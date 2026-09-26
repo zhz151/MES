@@ -89,8 +89,11 @@ public static class DbInitializer
         // ========== 3. Grade Mappings ==========
         // 牌号对照表数据由用户通过数据工具导入，此处不生成种子数据
 
-        // ========== 5. Initialize Test Customers ==========
-        if (!context.CustomerProfiles.Any())
+        // ========== 5. Initialize Test Customers（开发期演示数据，默认不种）==========
+        // 演示客户会出现在客户管理列表/下拉/报表中，生产库与骨架库必须保持关闭；
+        // 需要时在 appsettings.Development.json 设 "Seed:EnableTestData": "true"。
+        _ = bool.TryParse(configuration["Seed:EnableTestData"], out var enableTestData);
+        if (enableTestData && !context.CustomerProfiles.Any())
         {
             var customers = new List<CustomerProfile>
             {
@@ -656,35 +659,7 @@ public static class DbInitializer
         }
 
         // ========== 13. Initialize Workstations ==========
-        if (!context.Workstations.Any())
-        {
-            var workstations = new List<Workstation>
-            {
-                // 冷轧拔工段
-                new() { Code = "CR01", Name = "1号冷轧机",  EquipmentName = "LG60冷轧机",   SectionName = SectionKeys.ColdRollDraw, IsActive = true },
-                new() { Code = "CR02", Name = "2号冷轧机",  EquipmentName = "LG30冷轧机",   SectionName = SectionKeys.ColdRollDraw, IsActive = true },
-                new() { Code = "CR03", Name = "3号冷轧机",  EquipmentName = "LG20冷轧机",   SectionName = SectionKeys.ColdRollDraw, IsActive = true },
-                // 外抛光工段
-                new() { Code = "PL01", Name = "1号抛光机",  EquipmentName = "外抛光机",     SectionName = SectionKeys.OuterPolish, IsActive = true },
-                new() { Code = "PL02", Name = "2号抛光机",  EquipmentName = "外抛光机",     SectionName = SectionKeys.OuterPolish, IsActive = true },
-                // 酸洗工段
-                new() { Code = "PK01", Name = "酸洗槽1",    EquipmentName = "酸洗槽",       SectionName = SectionKeys.Pickle,  IsActive = true },
-                // 内修磨工段
-                new() { Code = "IG01", Name = "内磨机1",    EquipmentName = "内修磨机",     SectionName = SectionKeys.InnerGrinding, IsActive = true },
-                // 固溶工段
-                new() { Code = "SL01", Name = "固溶炉1",    EquipmentName = "固溶热处理炉", SectionName = SectionKeys.Solution,  IsActive = true },
-                // 断切工段
-                new() { Code = "CT01", Name = "切管机1",    EquipmentName = "自动切管机",   SectionName = SectionKeys.Cut,  IsActive = true },
-                // 矫直工段
-                new() { Code = "ST01", Name = "矫直机1",    EquipmentName = "矫直机",       SectionName = SectionKeys.Straighten,  IsActive = true },
-                // 检验工段
-                new() { Code = "IN01", Name = "检验台1",    EquipmentName = "检验设备",     SectionName = SectionKeys.Inspection,  IsActive = true },
-                // 仓储工段
-                new() { Code = "WH01", Name = "入库1",      EquipmentName = null,           SectionName = SectionKeys.Warehouse,  IsActive = true },
-            };
-
-            context.Workstations.AddRange(workstations);
-            await context.SaveChangesAsync();
-        }
+        // 工位/设备属于业务主数据（客户自己的机器），必须由客户通过数据工具导入或工位管理页录入，
+        // 此处不生成种子数据；空表是合法的「客户尚未录入设备」空态（无任何表对 Workstation 建 FK）。
     }
 }
