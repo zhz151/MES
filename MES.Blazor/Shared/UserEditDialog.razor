@@ -203,7 +203,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载参考用户失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载参考用户失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -227,7 +227,7 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = $"复制失败: {ex.Message}";
+            _errorMessage = $"复制失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {
@@ -294,7 +294,7 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = ex.Message;
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
         }
         finally
         {

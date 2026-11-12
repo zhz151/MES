@@ -5,7 +5,7 @@ namespace MES.Core.Models;
 /// </summary>
 public class FilterDescriptor
 {
-    /// <summary>实体属性名，如 "BatchNo"、"Status"</summary>
+    /// <summary>实体属性名，如 "ProductionBatchNo"、"Status"</summary>
     public string Field { get; set; } = "";
 
     /// <summary>

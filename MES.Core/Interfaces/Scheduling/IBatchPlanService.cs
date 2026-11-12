@@ -1,5 +1,6 @@
 using MES.Core.Models;
 
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 namespace MES.Core.Interfaces.Scheduling;
 
@@ -36,17 +37,7 @@ public interface IBatchPlanService
     Task<List<BatchPlanMonthlySummaryRowDto>> GetMonthlySummaryAsync();
 
     /// <summary>
-    /// 实时委外在产汇总（实时查询）：按「在产单位 × 工段」二维表统计批次有效投料重量。
-    /// 口径：状态为在产/未产且有当前委外单位（CurrentOutsource 非空）的批次，取有效投料重量（CurrentValidWeight），
-    /// 按（在产单位, 当前工段归列）聚合；不依赖委外发出/回收。
-    /// 每个单元格三值：总量 = 该格所有批次有效投料；流转 = 其中实时 IsFlow（批次计划流转=是）批次之和；
-    /// 特急 = 其中批次计划等级=急+（PlanFlowLevel 1）批次之和（与批次计划页"特急批重量"口径一致）。
-    /// 行 = 在产单位（合计降序），列 = 有数据的工段（近日生产量数据工段 Tab 规范序），末尾追加"合计"行。
-    /// </summary>
-    Task<BatchPlanOutsourcePendingDto> GetOutsourcePendingAsync();
-
-    /// <summary>
-    /// 获取工段筛选 Tab 选项（配置驱动）：冷轧冷拔类 = ProcessDefinitions 启用工序，
+    /// 获取工段筛选 Tab 选项（配置驱动）：冷轧冷拔类 = ProcessDefinitions 启用生产模式，
     /// 普通工段 = StandardWorkDays 启用工段（扣除冷轧拔/检验/入库），末尾固定「荒管检」「在制检」。
     /// 前端 Tab 渲染与委外在产列排序（Display→序）共用。
     /// </summary>

@@ -55,7 +55,7 @@ public partial class EquipmentScan : IDisposable
         }
         catch (Exception ex)
         {
-            _resolveError = $"启动摄像头失败: {ex.Message}";
+            _resolveError = $"启动摄像头失败: {ErrorMessageHelper.ToChinese(ex)}";
             _isCameraStarted = false;
             StateHasChanged();
         }

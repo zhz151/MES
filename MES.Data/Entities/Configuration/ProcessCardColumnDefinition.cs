@@ -18,7 +18,7 @@ public class ProcessCardColumnDefinition : BaseEntity
     /// <summary>是否启用</summary>
     public bool Visible { get; set; } = true;
 
-    /// <summary>所属行（区块内局部，1 起；工序组恒 1）</summary>
+    /// <summary>所属行（区块内局部，1 起；生产模式恒 1）</summary>
     public int RowIndex { get; set; } = 1;
 
     /// <summary>行内列顺序（区块内全局排序键，1 起）</summary>

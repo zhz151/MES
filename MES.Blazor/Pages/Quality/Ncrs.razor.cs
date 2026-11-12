@@ -104,7 +104,7 @@ public partial class Ncrs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -193,9 +193,9 @@ public partial class Ncrs
                EnumOptions = new List<EnumOption>
                {
                    new("TubeBlank", "荒管"), new("WorkInProgress", "在制品"), new("SurplusInventory", "余库料"),
-                   new("CriticalFinished", "临界成品"), new("PreparedFinished", "备料成品"), new("OrderFinished", "订单成品"), new("SpecialDelivery", "订成-非交付态"),
+                   new("CriticalFinished", "临界成品"), new("PreparedFinished", "备料成品"), new("OrderFinished", "订单成品"),
                } },
-        new() { Key = "BatchNo",              Label = "生产编号",    SortKey = "batchno",           FilterType = "string", Width = "120",
+        new() { Key = "ProductionBatchNo",              Label = "生产批号",    SortKey = "productionbatchno",           FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "WorkOrderNo",          Label = "工单号",      SortKey = "workorderno",       FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
@@ -289,7 +289,7 @@ public partial class Ncrs
 
     protected override async Task OnInitializedAsync()
     {
-        // 「生产编号」是否可点跳批次详情页：本页无页级策略（任意登录用户可达），
+        // 「生产批号」是否可点跳批次详情页：本页无页级策略（任意登录用户可达），
         // 而批次详情页策略为 BatchView → 按角色降级，无批次查看权者渲染纯文本，避免 403。
         // ⚠️ Policies.BatchView 是逗号分隔多角色串，ClaimsPrincipal.IsInRole 只认单个角色名 → 必须逐个展开。
         var authState = await AuthProvider.GetAuthenticationStateAsync();
@@ -425,7 +425,7 @@ public partial class Ncrs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
             _pageSums.Clear();
@@ -518,7 +518,7 @@ public partial class Ncrs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -597,10 +597,10 @@ public partial class Ncrs
         Navigation.NavigateTo($"/quality/ncr/{id}");
     }
 
-    /// <summary>当前用户是否有权查看批次详情（决定「生产编号」是否渲染为可点链接）</summary>
+    /// <summary>当前用户是否有权查看批次详情（决定「生产批号」是否渲染为可点链接）</summary>
     private bool _canViewBatch;
 
-    /// <summary>点「生产编号」跳生产批次详情页</summary>
+    /// <summary>点「生产批号」跳生产批次详情页</summary>
     private void OpenBatchDetail(int productionBatchId)
     {
         if (productionBatchId <= 0 || !_canViewBatch) return;
@@ -772,7 +772,7 @@ public partial class Ncrs
     }
 
 
-    /// <summary>物料类型（过程检验按工序名判荒管/在制；成品检验按物料名解析，与 NcrForm 口径一致）</summary>
+    /// <summary>物料类型（过程检验按生产模式名判荒管/在制；成品检验按物料名解析，与 NcrForm 口径一致）</summary>
     private static string GetPendingPipeCategoryText(NcrPendingCheckDto item)
     {
         if (item.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
@@ -810,7 +810,7 @@ public partial class Ncrs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -847,7 +847,7 @@ public partial class Ncrs
         {
             _monthlySummary = null;
             _monthlyRows = new();
-            Snackbar.Add($"加载异常: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -927,13 +927,13 @@ public partial class Ncrs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
     private void CreateFromPending(NcrPendingCheckDto item)
     {
-        var url = $"/quality/ncr/create?batchNo={Uri.EscapeDataString(item.BatchNo)}" +
+        var url = $"/quality/ncr/create?batchNo={Uri.EscapeDataString(item.ProductionBatchNo)}" +
             (item.FlowDirection.HasValue ? $"&flowDirection={item.FlowDirection.Value}" : "") +
             $"&sourceType={item.SourceType}" +
             $"&defectQty={item.DefectQuantity}" +
@@ -959,10 +959,7 @@ public partial class Ncrs
     private static string GetInspectionItemDisplay(string? item, string? sourceType)
     {
         _ = sourceType;
-        if (string.IsNullOrEmpty(item)) return "";
-        if (Enum.TryParse<InspectionItem>(item, true, out var enumItem))
-            return DisplayHelper.GetInspectionItemText(enumItem);
-        return item;
+        return string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
     }
 
     private static Color GetWarningColor() => Color.Warning;
@@ -1113,19 +1110,19 @@ public partial class Ncrs
     {
         switch (col.Key)
         {
-            case "BatchNo":
+            case "ProductionBatchNo":
                 // 有匹配的生产批次 + 有批次查看权才渲染链接；否则降级为纯文本
                 if (_canViewBatch && item.ProductionBatchId > 0)
                 {
                     builder.OpenComponent<MudLink>(0);
                     builder.AddAttribute(1, "Typo", Typo.body2);
                     builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs?>(this, () => OpenBatchDetail(item.ProductionBatchId)));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.BatchNo)));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.ProductionBatchNo)));
                     builder.CloseComponent();
                 }
                 else
                 {
-                    builder.AddContent(0, item.BatchNo);
+                    builder.AddContent(0, item.ProductionBatchNo);
                 }
                 break;
             case "Status":

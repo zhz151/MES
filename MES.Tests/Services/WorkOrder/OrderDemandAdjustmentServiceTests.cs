@@ -35,7 +35,6 @@ public class OrderDemandAdjustmentServiceTests : TestBase
             Id = id,
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = productionMainNo,
             OrderItemIds = "1",
             Status = WorkOrderStatus.Confirmed,
             RowVersion = Array.Empty<byte>(),
@@ -68,12 +67,11 @@ public class OrderDemandAdjustmentServiceTests : TestBase
             WorkOrderId = workOrderId,
             WorkOrderNo = workOrderNo,
             Salesman = salesman,
-            CustomerName = customerName,
+            CustomerShortName = customerName,
             SettlementMethod = "Theoretical",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
             MaterialName = "无缝管",
             DeliveryState = "SolutionAnnealedAndPickled",
             PlantGrade = plantGrade,
@@ -120,7 +118,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_关键字搜索客户名称()
+    public async Task GetPagedAsync_关键字搜索客户简称()
     {
         using var ctx = CreateDbContext();
         SeedSummary(ctx, "WO001", 1, customerName: "测试客户A");
@@ -131,7 +129,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "客户A" });
 
         result.TotalCount.Should().Be(1);
-        result.Items.Single().CustomerName.Should().Be("测试客户A");
+        result.Items.Single().CustomerShortName.Should().Be("测试客户A");
     }
 
     [Fact]
@@ -270,7 +268,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveUrgingAsync_主号联动连带_同主号未完结工单同步暂停()
+    public async Task SaveUrgingAsync_工单独立_暂停不牵连同主号兄弟工单()
     {
         using var ctx = CreateDbContext();
         SeedWorkOrder(ctx, 1, "WO001");
@@ -284,34 +282,32 @@ public class OrderDemandAdjustmentServiceTests : TestBase
         woMock.Setup(x => x.RefreshByWorkOrderNosAsync(It.IsAny<List<string>>())).Returns(Task.CompletedTask);
         var svc = CreateService(ctx, woMock);
 
-        // 暂停 WO001 → 主号暂停联动，WO002 一并暂停
-        var result = await svc.SaveUrgingAsync(1, true, false, true, false, "主号暂停备注");
+        // 暂停 WO001 → 原「主号联动整组暂停」已取消，仅当前工单生效
+        var result = await svc.SaveUrgingAsync(1, true, false, true, false, "工单暂停备注");
 
         result.Should().BeTrue();
         var adjustments = await ctx.Set<OrderDemandAdjustment>().ToListAsync();
-        adjustments.Should().HaveCount(2);
+        adjustments.Should().HaveCount(1);
 
         var w1 = adjustments.Single(u => u.WorkOrderId == 1);
         w1.IsUrging.Should().BeTrue();
         w1.IsPaused.Should().BeTrue();
-        w1.AdjustmentRemark.Should().Be("主号暂停备注");
+        w1.AdjustmentRemark.Should().Be("工单暂停备注");
 
-        var w2 = adjustments.Single(u => u.WorkOrderId == 2);
-        w2.IsUrging.Should().BeFalse();
-        w2.IsPaused.Should().BeTrue();
-        w2.AdjustmentRemark.Should().BeNull();
+        // 兄弟工单无调整记录、未被牵连
+        adjustments.Should().NotContain(u => u.WorkOrderId == 2);
 
         woMock.Verify(x => x.RefreshByWorkOrderNosAsync(It.Is<List<string>>(n =>
-            n.Contains("WO001", StringComparer.OrdinalIgnoreCase) && n.Contains("WO002", StringComparer.OrdinalIgnoreCase))), Times.Once);
+            n.Contains("WO001", StringComparer.OrdinalIgnoreCase) && !n.Contains("WO002", StringComparer.OrdinalIgnoreCase))), Times.Once);
     }
 
     [Fact]
-    public async Task SaveUrgingAsync_联动连带_已入库完结工单不同步()
+    public async Task SaveUrgingAsync_工单独立_已入库完结工单不参与且不受牵连()
     {
         using var ctx = CreateDbContext();
         SeedWorkOrder(ctx, 1, "WO001");
         SeedWorkOrder(ctx, 2, "WO002");
-        // WO001 未入库完结，WO002 已入库完结（主号闭环）
+        // WO001 未入库完结，WO002 已入库完结
         SeedSummary(ctx, "WO001", 1, woWarehousingStatus: 1);
         SeedSummary(ctx, "WO002", 2, woWarehousingStatus: 2);
         await ctx.SaveChangesAsync();
@@ -320,10 +316,10 @@ public class OrderDemandAdjustmentServiceTests : TestBase
         woMock.Setup(x => x.RefreshByWorkOrderNosAsync(It.IsAny<List<string>>())).Returns(Task.CompletedTask);
         var svc = CreateService(ctx, woMock);
 
-        var result = await svc.SaveUrgingAsync(1, true, false, true, false, "主号暂停备注");
+        var result = await svc.SaveUrgingAsync(1, true, false, true, false, "工单暂停备注");
 
         result.Should().BeTrue();
-        // 只有当前工单被写入，已完结工单不被牵连
+        // 只有当前工单被写入
         var adjustments = await ctx.Set<OrderDemandAdjustment>().ToListAsync();
         adjustments.Should().HaveCount(1);
         adjustments.Single().WorkOrderId.Should().Be(1);
@@ -334,7 +330,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveUrgingAsync_强制完成主号联动_同主号未完结工单同步强制完成()
+    public async Task SaveUrgingAsync_工单独立_强制完成不牵连同主号兄弟工单()
     {
         using var ctx = CreateDbContext();
         SeedWorkOrder(ctx, 1, "WO001");
@@ -347,25 +343,22 @@ public class OrderDemandAdjustmentServiceTests : TestBase
         woMock.Setup(x => x.RefreshByWorkOrderNosAsync(It.IsAny<List<string>>())).Returns(Task.CompletedTask);
         var svc = CreateService(ctx, woMock);
 
-        // 强制完成 WO001 → 主号联动，WO002 一并强制完成
+        // 强制完成 WO001 → 原「主号联动整组强制完成」已取消，仅当前工单生效
         var result = await svc.SaveUrgingAsync(1, false, false, false, true, "强制完成备注");
 
         result.Should().BeTrue();
         var adjustments = await ctx.Set<OrderDemandAdjustment>().ToListAsync();
-        adjustments.Should().HaveCount(2);
+        adjustments.Should().HaveCount(1);
 
         var w1 = adjustments.Single(u => u.WorkOrderId == 1);
         w1.IsForceCompleted.Should().BeTrue();
         w1.IsPaused.Should().BeFalse();
         w1.AdjustmentRemark.Should().Be("强制完成备注");
 
-        var w2 = adjustments.Single(u => u.WorkOrderId == 2);
-        w2.IsForceCompleted.Should().BeTrue();
-        w2.IsPaused.Should().BeFalse();
-        w2.AdjustmentRemark.Should().BeNull();
+        adjustments.Should().NotContain(u => u.WorkOrderId == 2);
 
         woMock.Verify(x => x.RefreshByWorkOrderNosAsync(It.Is<List<string>>(n =>
-            n.Contains("WO001", StringComparer.OrdinalIgnoreCase) && n.Contains("WO002", StringComparer.OrdinalIgnoreCase))), Times.Once);
+            n.Contains("WO001", StringComparer.OrdinalIgnoreCase) && !n.Contains("WO002", StringComparer.OrdinalIgnoreCase))), Times.Once);
     }
 
     [Fact]
@@ -423,7 +416,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetFilterContextsAsync();
 
-        result.Should().ContainKeys("WorkOrderNo", "Salesman", "CustomerName", "SalesOrderNo", "PlantGrade", "Specification");
+        result.Should().ContainKeys("WorkOrderNo", "Salesman", "CustomerShortName", "SalesOrderNo", "PlantGrade", "Specification");
         result["WorkOrderNo"].Should().BeEquivalentTo(new[] { "WO001", "WO002" }, options => options.WithStrictOrdering());
         result["Salesman"].Should().BeEquivalentTo(new[] { "张三", "李四" });
     }
@@ -436,7 +429,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        result.Should().ContainKeys("WorkOrderNo", "Salesman", "CustomerName");
+        result.Should().ContainKeys("WorkOrderNo", "Salesman", "CustomerShortName");
         foreach (var kvp in result)
             kvp.Value.Should().BeEmpty($"字段 {kvp.Key} 应返回空列表");
     }

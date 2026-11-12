@@ -25,7 +25,7 @@ public class NcrControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<NcrDto>
         {
-            Items = new List<NcrDto> { new() { Id = 1, BatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished } },
+            Items = new List<NcrDto> { new() { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
@@ -60,7 +60,7 @@ public class NcrControllerTests : ControllerTestBase
     public async Task GetById_ReturnsOk()
     {
         // Arrange
-        var dto = new NcrDto { Id = 1, BatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished };
+        var dto = new NcrDto { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished };
         _serviceMock.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(dto);
 
         // Act
@@ -68,7 +68,7 @@ public class NcrControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<NcrDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -90,8 +90,8 @@ public class NcrControllerTests : ControllerTestBase
     public async Task Create_ReturnsOk()
     {
         // Arrange
-        var request = new CreateNcrRequest { BatchNo = "BATCH001" };
-        var dto = new NcrDto { Id = 1, BatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished, Status = NcrStatus.Processing };
+        var request = new CreateNcrRequest { ProductionBatchNo = "BATCH001" };
+        var dto = new NcrDto { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished, Status = NcrStatus.Processing };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -99,7 +99,7 @@ public class NcrControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<NcrDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -170,7 +170,7 @@ public class NcrControllerTests : ControllerTestBase
         // Arrange
         var pendingList = new List<NcrPendingCheckDto>
         {
-            new() { BatchNo = "BATCH001", DefectQuantity = 10, TotalQuantity = 100, Percentage = 10m }
+            new() { ProductionBatchNo = "BATCH001", DefectQuantity = 10, TotalQuantity = 100, Percentage = 10m }
         };
         _serviceMock.Setup(x => x.GetPendingChecksAsync()).ReturnsAsync(pendingList);
 
@@ -221,7 +221,7 @@ public class NcrControllerTests : ControllerTestBase
         var request = new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             Status = NcrStatus.Ignored
         };

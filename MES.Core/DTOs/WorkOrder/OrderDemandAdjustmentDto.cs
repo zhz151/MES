@@ -14,18 +14,27 @@ public class OrderDemandAdjustmentDto
     // ========== G1: 工单基础数据 ==========
     public string WorkOrderNo { get; set; } = null!;
     public string Salesman { get; set; } = null!;
-    public string CustomerName { get; set; } = null!;
-    public string? EndCustomer { get; set; }
+    public string CustomerShortName { get; set; } = null!;
     public DateTime SignDate { get; set; }
     public DateTime DeliveryDate { get; set; }
     public bool DelayPenalty { get; set; }
     public SettlementMethod SettlementMethod { get; set; }
     public string SalesOrderNo { get; set; } = null!;
-    public string ProductionMainNo { get; set; } = null!;
-    public string? ProductionSubNo { get; set; }
     public string MaterialName { get; set; } = null!;
     public DeliveryState DeliveryState { get; set; }
+
+    // ========== 工单新增三字段（自源 WorkOrder 回查） ==========
+    /// <summary>交态附录（源订单项次，合并字段）</summary>
+    public string? DeliveryStateAppendix { get; set; }
+
     public string PlantGrade { get; set; } = null!;
+
+    /// <summary>标准牌号（源订单项次，合并字段）</summary>
+    public string? StandardGrade { get; set; }
+
+    /// <summary>壁厚类型（由壁厚上下偏差自动推导，不手工录入）</summary>
+    public WallThicknessType WallThicknessType { get; set; }
+
     public string Specification { get; set; } = null!;
     public LengthStatus LengthStatus { get; set; }
     public decimal? MinLength { get; set; }
@@ -54,7 +63,7 @@ public class OrderDemandAdjustmentDto
     /// <summary>工单暂停（手工填写）</summary>
     public bool IsPaused { get; set; }
 
-    /// <summary>强制完成（手工填写，主号级联动，与暂停互斥；置是后主号-关注=主号完成）</summary>
+    /// <summary>强制完成（手工填写，工单独立，与暂停互斥；置是后主号-关注=工单完成）</summary>
     public bool IsForceCompleted { get; set; }
 
     /// <summary>调整备注（手工填写）</summary>

@@ -29,20 +29,6 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudButton Variant="Variant.Outlined"
-                           Size="Size.Small"
-                           Color="@(_showEstimateCard ? Color.Primary : Color.Default)"
-                           StartIcon="@(_showEstimateCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="ToggleEstimateCard">
-                    完成预估及延期风险
-                </MudButton>
-                <MudButton Variant="Variant.Outlined"
-                           Size="Size.Small"
-                           Color="@(_showThroughputCard ? Color.Primary : Color.Default)"
-                           StartIcon="@(_showThroughputCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="ToggleThroughputCard">
-                    投料产出总况
-                </MudButton>
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Add"
@@ -53,185 +39,9 @@
         </MudCardHeader>
 
         <MudCardContent>
-            <!-- 完成预估及延期风险卡片（默认折叠，标题栏按钮切换显隐；内仅展示两张交期预估小表：订单(整单)完成预估 / 风险-已延期订单(整单)） -->
-            @if (_showEstimateCard)
-            {
-                <MudCard Class="mb-2 summary-card" Elevation="0">
-                    <MudCardContent>
-                        <MudText Typo="Typo.subtitle2" Class="mb-2"><b>完成预估及延期风险</b></MudText>
-                        @if (_deliveryEstimate != null)
-                        {
-                            @for (var i = 0; i < _deliveryEstimate.Tables.Count; i++)
-                            {
-                                var tableIndex = i; // 捕获副本（for 循环变量被闭包共享，事件触发时读到结束值）
-                                var estimateTable = _deliveryEstimate.Tables[i];
-                                var tableId = $"order-delivery-estimate-{i}";
-                                <div class="mt-3">
-                                    <div class="d-flex justify-space-between align-center mb-1">
-                                        <MudText Typo="Typo.body2"><b>@estimateTable.Name</b></MudText>
-                                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                                   StartIcon="@Icons.Material.Filled.Print"
-                                                   OnClick="@(() => PrintDeliveryEstimate("#" + tableId, estimateTable.Name))">
-                                            打印
-                                        </MudButton>
-                                    </div>
-                                    <div id="@tableId" style="overflow-x:auto;">
-                                    <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
-                                        <thead>
-                                            <tr>
-                                                <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">交货日期范围</th>
-                                                @foreach (var label in estimateTable.BucketLabels)
-                                                {
-                                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
-                                                }
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;">单数/重量/金额</td>
-                                                @for (var bi = 0; bi < estimateTable.Buckets.Count; bi++)
-                                                {
-                                                    var bucketIndex = bi; // 捕获副本（for 循环变量被闭包共享，事件触发时读到结束值）
-                                                    var bucket = estimateTable.Buckets[bi];
-                                                    var isClickable = bucket.Count > 0 || bucket.Weight > 0;
-                                                    var cellStyle = "padding:4px 10px; border:1px solid #e0e0e0; text-align:center;" + (isClickable ? " cursor:pointer;" : "");
-                                                    <td class="@(isClickable ? "estimate-cell" : "")"
-                                                        style="@cellStyle"
-                                                        @onclick="() => OnEstimateBucketClick(tableIndex, bucketIndex)">
-                                                        @FormatDeliveryBucket(bucket)
-                                                    </td>
-                                                }
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                    </div>
-                                </div>
-                            }
-                            <MudText Typo="Typo.caption" Class="text-hint">
-                                注：单元格 = 单数(蓝)/重量吨(绿)/金额万元(橙)，均取整显示，点击联动筛选订单。金额 = 桶内订单项次计价总价合计（未计价订单计 0）。
-                            </MudText>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.body2" Class="text-hint">正在加载...</MudText>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            }
-
-            <!-- 投料产出总况（行=订单完成月；口径可切换生产类型范围；默认折叠，标题栏按钮切换显隐） -->
-            @if (_showThroughputCard)
-            {
-                <MudCard Class="mb-2 summary-card" Elevation="0">
-                    <MudCardContent>
-                        <div class="d-flex align-center flex-wrap" style="gap: 12px;">
-                            <MudText Typo="Typo.subtitle2"><b>投料产出总况</b></MudText>
-                            <MudSelect T="string" Value="_throughputScope" ValueChanged="OnThroughputScopeChanged"
-                                       Label="生产类型范围" Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                       Style="min-width: 260px;">
-                                @foreach (var opt in _throughputScopeOptions)
-                                {
-                                    <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
-                                }
-                            </MudSelect>
-                            <MudSpacer />
-                            @if (_throughput != null)
-                            {
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                           StartIcon="@Icons.Material.Filled.Print"
-                                           OnClick="PrintThroughputCard">
-                                    打印
-                                </MudButton>
-                            }
-                            @* 完成日期范围：2 输入框 + 应用 + 清除 为一个整体，靠右紧凑排列 *@
-                            <div class="d-flex align-center" style="gap:8px;">
-                                <MudTextField T="string" @bind-Value="_throughputDateFrom" Immediate="true"
-                                              Label="完成日期起" Placeholder="yyyy-MM-dd" Dense="true" Variant="Variant.Outlined"
-                                              Margin="Margin.Dense" Style="width:140px" />
-                                <MudTextField T="string" @bind-Value="_throughputDateTo" Immediate="true"
-                                              Label="完成日期止" Placeholder="yyyy-MM-dd" Dense="true" Variant="Variant.Outlined"
-                                              Margin="Margin.Dense" Style="width:140px" />
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                           OnClick="ApplyThroughputRangeAsync">
-                                    应用
-                                </MudButton>
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Disabled="@(!_throughputRangeMode)"
-                                           OnClick="ClearThroughputRangeAsync">
-                                    清除
-                                </MudButton>
-                            </div>
-                        </div>
-
-                        @if (_throughput == null)
-                        {
-                            <MudText Typo="Typo.body2" Class="text-hint mt-3">正在加载...</MudText>
-                        }
-                        else
-                        {
-                            var rows = _throughputRows;
-                            <div id="order-throughput-table" class="mt-3" style="overflow-x:auto;">
-                                <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
-                                    <thead>
-                                        <tr>
-                                            @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "订单数", "生产投料", "订单成品入库", "余库料入库", "次品入库", "备料成品", "投料产出率", "产出成品比", "退货" })
-                                            {
-                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@header</th>
-                                            }
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @if (rows.Count == 0)
-                                        {
-                                            <tr>
-                                                <td colspan="10" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
-                                                    @(_throughputRangeMode ? "该日期区间内暂无完成订单" : "近 12 个月暂无完成订单")
-                                                </td>
-                                            </tr>
-                                        }
-                                        else
-                                        {
-                                            @foreach (var row in rows)
-                                            {
-                                                <tr>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600; white-space:nowrap;">@row.Month</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@row.OrderCount</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.InputWeight)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderFinishedWeight)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.SurplusWeight)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.DefectWeight)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.PreparedWeight)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.InputOutputRate)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FormatThroughputRate(row.FinishedOutputRate)</td>
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.ReturnWeight)</td>
-                                                </tr>
-                                            }
-                                        }
-                                    </tbody>
-                                </table>
-                            </div>
-                            <MudText Typo="Typo.caption" Class="text-hint">
-                                @ThroughputFootnote()
-                            </MudText>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            }
-
-            <!-- 订单交期预估小表点击联动筛选提示条 -->            @if (_estimateLinkFilter != null)
-            {
-                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-2" Dense="true">
-                    <div class="d-flex align-center justify-space-between" style="gap: 8px;">
-                        <MudText Class="d-inline">已按「@_estimateLinkLabel」联动筛选订单列表（共 @_totalCount 条）</MudText>
-                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="ClearEstimateLinkFilter">
-                            清除筛选
-                        </MudButton>
-                    </div>
-                </MudAlert>
-            }
-
             <!-- 筛选栏 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
                                   Label="模糊搜索 - 订单号/客户/业务员/状态"
                                   Value="@_searchKeyword" ValueExpression="@(() => _searchKeyword)"
@@ -241,7 +51,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="签订日期从"
@@ -257,7 +67,7 @@
                                       Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="交货日期从"
@@ -413,8 +223,8 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Cancel"
                                            Color="Color.Error"
                                            Size="Size.Small"
-                                           OnClick="() => CancelOrder(order)"
-                                           Title="取消订单" />
+                                           OnClick="() => DeleteOrder(order)"
+                                           Title="删除订单" />
                         </AuthorizeView>
                     </MudTd>
                 </RowTemplate>

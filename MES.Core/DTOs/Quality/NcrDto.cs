@@ -17,11 +17,11 @@ public class NcrDto
     public string? ReportDepartment { get; set; }
     public string? Reporter { get; set; }
     public MaterialType PipeCategory { get; set; }
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     public string? WorkOrderNo { get; set; }
 
     /// <summary>
-    /// 生产批次 Id（服务端按 BatchNo 反查 ProductionBatch 回填；0=未匹配到批次，前端降级为纯文本不渲染链接）
+    /// 生产批次 Id（服务端按 ProductionBatchNo 反查 ProductionBatch 回填；0=未匹配到批次，前端降级为纯文本不渲染链接）
     /// </summary>
     public int ProductionBatchId { get; set; }
 
@@ -104,7 +104,7 @@ public class CreateNcrRequest
     public string? ReportDepartment { get; set; }
     public string? Reporter { get; set; }
     public MaterialType PipeCategory { get; set; }
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
     public string? WorkOrderNo { get; set; }
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
@@ -240,7 +240,7 @@ public class UpdateNcrStatusRequest
 /// </summary>
 public class NcrLookupResultDto
 {
-    /// <summary>批次主键（建单页「生产编号」尾部图标据此打开「批次执行进度」卡片；未匹配到批次时为 0）</summary>
+    /// <summary>批次主键（建单页「生产批号」尾部图标据此打开「批次执行进度」卡片；未匹配到批次时为 0）</summary>
     public int ProductionBatchId { get; set; }
 
     public string? WorkOrderNo { get; set; }
@@ -249,7 +249,7 @@ public class NcrLookupResultDto
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
 
-    /// <summary>该批次检验记录的次品支数合计（手动输入生产编号时自动填入）</summary>
+    /// <summary>该批次检验记录的次品支数合计（手动输入生产批号时自动填入）</summary>
     public int? DefectiveQuantity { get; set; }
 
     /// <summary>该批次检验记录的次品重量合计（kg；过程检验取理论重量、成品检验取实际重量）</summary>
@@ -258,7 +258,7 @@ public class NcrLookupResultDto
 
 /// <summary>
 /// NCR 来源照片分组：一条检验记录（或一张不合格反馈单）为一组。
-/// 建单/编辑页「生产编号」旁的照片入口据此弹窗展示（只读）；无照片的记录不产生分组。
+/// 建单/编辑页「生产批号」旁的照片入口据此弹窗展示（只读）；无照片的记录不产生分组。
 /// </summary>
 public class NcrSourcePhotoGroupDto
 {

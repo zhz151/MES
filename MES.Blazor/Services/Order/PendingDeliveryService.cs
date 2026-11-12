@@ -40,7 +40,7 @@ public class PendingDeliveryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<PendingDeliveryItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<PendingDeliveryItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -53,7 +53,7 @@ public class PendingDeliveryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<CertificateHeaderOptionDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<CertificateHeaderOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -66,7 +66,7 @@ public class PendingDeliveryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

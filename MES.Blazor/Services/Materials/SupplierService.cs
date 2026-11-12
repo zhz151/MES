@@ -31,7 +31,7 @@ public class SupplierService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<SupplierProfileDto>>>(url)
                    ?? ApiResponse<PagedResult<SupplierProfileDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<SupplierProfileDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<SupplierProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SupplierProfileDto>> CreateAsync(CreateSupplierRequest request)
@@ -41,7 +41,7 @@ public class SupplierService
             return await _http.PostAsJsonAsync<CreateSupplierRequest, ApiResponse<SupplierProfileDto>>(BaseUrl, request)
                    ?? ApiResponse<SupplierProfileDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<SupplierProfileDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SupplierProfileDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<SupplierProfileDto>>> CreateBatchAsync(List<CreateSupplierRequest> requests)
@@ -51,7 +51,7 @@ public class SupplierService
             return await _http.PostAsJsonAsync<List<CreateSupplierRequest>, ApiResponse<List<SupplierProfileDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<SupplierProfileDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SupplierProfileDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SupplierProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SupplierProfileDto>> UpdateAsync(int id, UpdateSupplierRequest request)
@@ -61,7 +61,7 @@ public class SupplierService
             return await _http.PutAsJsonAsync<UpdateSupplierRequest, ApiResponse<SupplierProfileDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<SupplierProfileDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<SupplierProfileDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SupplierProfileDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -71,7 +71,7 @@ public class SupplierService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<List<SupplierProfileDto>> GetActiveAsync()
@@ -94,7 +94,7 @@ public class SupplierService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

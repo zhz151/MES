@@ -11,7 +11,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -27,7 +26,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -35,7 +33,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Materials;
@@ -88,7 +85,7 @@ public class OrderService : IOrderService
 
     #region 订单管理
 
-    public async Task<PagedResult<SalesOrderListDto>> GetPagedAsync(QueryParams query, string? technicalStatus = null, string? orderStatus = null, DateTime? signDateFrom = null, DateTime? signDateTo = null, DateTime? deliveryDateFrom = null, DateTime? deliveryDateTo = null, OrderDeliveryEstimateFilterDto? estimateFilter = null)
+    public async Task<PagedResult<SalesOrderListDto>> GetPagedAsync(QueryParams query, string? technicalStatus = null, string? orderStatus = null, DateTime? signDateFrom = null, DateTime? signDateTo = null, DateTime? deliveryDateFrom = null, DateTime? deliveryDateTo = null)
     {
         bool? hasTechnicalRequirement = technicalStatus?.ToLower() switch
         {
@@ -130,10 +127,6 @@ public class OrderService : IOrderService
         if (deliveryDateTo.HasValue)
             queryable = queryable.Where(s => s.DeliveryStart < deliveryDateTo.Value.AddDays(1));
 
-        // 订单交期预估小表点击联动筛选（表1 完成预估双口径 / 表2 延期按交期截止）
-        if (estimateFilter != null)
-            queryable = ApplyEstimateFilter(queryable, estimateFilter);
-
         // 关键字模糊搜索（多关键词AND + 状态中文映射）
         if (!string.IsNullOrEmpty(query.Keyword))
         {
@@ -149,9 +142,8 @@ public class OrderService : IOrderService
                 };
                 queryable = queryable.Where(s =>
                     s.OrderNumber.Contains(keyword) ||
-                    s.CustomerName.Contains(keyword) ||
+                    s.CustomerShortName.Contains(keyword) ||
                     s.Salesman.Contains(keyword) ||
-                    (s.EndCustomer != null && s.EndCustomer.Contains(keyword)) ||
                     (parsedStatus.HasValue && s.Status == parsedStatus.Value) ||
                     (keyword == "是" && s.HasDelayPenalty) ||
                     (keyword == "否" && !s.HasDelayPenalty));
@@ -199,11 +191,8 @@ public class OrderService : IOrderService
                 case "salesman":
                     queryable = query.IsDescending ? queryable.OrderByDescending(s => s.Salesman) : queryable.OrderBy(s => s.Salesman);
                     break;
-                case "customername":
-                    queryable = query.IsDescending ? queryable.OrderByDescending(s => s.CustomerName) : queryable.OrderBy(s => s.CustomerName);
-                    break;
-                case "endcustomer":
-                    queryable = query.IsDescending ? queryable.OrderByDescending(s => s.EndCustomer ?? "") : queryable.OrderBy(s => s.EndCustomer ?? "");
+                case "customershortname":
+                    queryable = query.IsDescending ? queryable.OrderByDescending(s => s.CustomerShortName) : queryable.OrderBy(s => s.CustomerShortName);
                     break;
                 case "deliverystart":
                     queryable = query.IsDescending ? queryable.OrderByDescending(s => s.DeliveryStart) : queryable.OrderBy(s => s.DeliveryStart);
@@ -275,9 +264,8 @@ public class OrderService : IOrderService
             Id = s.OrderId,
             OrderNumber = s.OrderNumber,
             SignDate = s.SignDate,
-            CustomerName = s.CustomerName,
+            CustomerShortName = s.CustomerShortName,
             Salesman = s.Salesman,
-            EndCustomer = s.EndCustomer,
             DeliveryStart = s.DeliveryStart,
             DeliveryEnd = s.DeliveryEnd,
             HasDelayPenalty = s.HasDelayPenalty,
@@ -310,12 +298,16 @@ public class OrderService : IOrderService
     }
 
     /// <summary>
-    /// 获取订单接单·出库及现负荷汇总（本年按月：接单量/出库量；当前存量：成品库存(完工/未完工)/订单负荷量(实时)）
+    /// 获取订单接单·出库及现库存 / 当前负荷 汇总（本年按月：接单量/出库量；当前存量：成品库存(完工/未完工)/订单负荷量(实时)）
     /// 口径：
-    /// 1. 接单量 = 本年签订、排除已取消订单的合同重量，按签订月份分布 12 列
-    /// 2. 出库量 = 本年成品销售出库（OutboundType=SalesOut 且批次 MaterialType=OrderFinished）重量，按出库月份分布 12 列
-    /// 3. 成品库存(完工/未完工) = 所有年份、排除已取消订单的成品库存量（FinishedStockWeight），按执行关注 ScheduleStage==1（主号完成）分档，为当前存量，非月度累计
-    /// 4. 订单负荷量(实时) = 执行关注&lt;&gt;主号完成 的订单合同重量 − 成品库存(未完工)，为当前存量，非月度累计
+    /// 1. 接单量 = 本年签订、排除已取消订单的合同重量，按签订月份分布 12 列；单数 = 同源订单数（每单仅一个签订日，年度值=各月之和）
+    /// 2. 出库量 = 本年成品销售出库（OutboundType=SalesOut 且批次 MaterialType=OrderFinished）重量，按出库月份分布 12 列；
+    ///    单数 = 该月出库批次所挂销售订单号（InventoryBatch.SalesOrderNo）的去重数（批次未挂订单号则只计重量不计单）；
+    ///    年度单数 = 本年去重订单数（⚠️ 非各月之和，同单跨月出库不去重相加会重复计）
+    /// 3. 成品库存(完工/未完工) = 所有年份、排除已取消订单的成品库存量（FinishedStockWeight），按执行关注 ScheduleStage==1（工单完成）分档，为当前存量，非月度累计；
+    ///    单数 = 对应分档<b>且已入成品库（FinishedInboundWeight&gt;0）</b>的订单数（2026-09-16 修正：原只按 ScheduleStage 计，会混入无任何成品入库的订单）
+    /// 4. 订单负荷量(实时) = 执行关注&lt;&gt;工单完成 的订单合同重量 − 成品库存(未完工)，为当前存量，非月度累计；
+    ///    单数 = 未完工订单<b>全量</b>计数（TurnoverOrderCount，不加「已入成品库」条件——尚无成品的在产订单同样占用负荷）
     /// </summary>
     public async Task<OrderInOutSummaryDto> GetOrderInOutSummaryAsync(int year)
     {
@@ -345,10 +337,14 @@ public class OrderService : IOrderService
 
         var orderWeightByMonth = new decimal[12];
         var orderAmountByMonth = new decimal[12];
+        var orderCountByMonth = new int[12];
         var finishedStockCompleted = 0m;
         var finishedStockCompletedAmount = 0m;
+        var completedOrderCount = 0;
         var finishedStockUncompleted = 0m;
         var finishedStockUncompletedAmount = 0m;
+        var uncompletedOrderCount = 0;
+        var turnoverOrderCount = 0;
         var uncompletedOrderWeight = 0m;
         var uncompletedOrderAmount = 0m;
         foreach (var o in orders)
@@ -361,6 +357,7 @@ public class OrderService : IOrderService
                 var idx = o.SignDate.Month - 1;
                 orderWeightByMonth[idx] += o.TotalContractWeight;
                 orderAmountByMonth[idx] += amount;
+                orderCountByMonth[idx]++;
             }
 
             // 金额折算（结算分治：过磅实称不封顶 / 固定池发货→库存阶梯认领封顶合同）
@@ -372,6 +369,9 @@ public class OrderService : IOrderService
             {
                 finishedStockCompleted += o.FinishedStockWeight;
                 finishedStockCompletedAmount += stockMoney;
+                // ⚠️ 单数只计「入成品库」的订单（FinishedInboundWeight>0）：工单完成但从未入成品库的订单不产生库存，
+                //    计入会让单数与库存重量对不上（2026-09-16 修正；重量口径不变——未入库订单库存量恒为 0）
+                if (o.FinishedInboundWeight > 0m) completedOrderCount++;
             }
             else
             {
@@ -379,46 +379,42 @@ public class OrderService : IOrderService
                 finishedStockUncompletedAmount += stockMoney;
                 uncompletedOrderWeight += o.TotalContractWeight;
                 uncompletedOrderAmount += amount;
+                // 负荷量单数 = 全部未完工订单（不含「已入成品库」条件：尚无成品的在产订单同样占用负荷）
+                turnoverOrderCount++;
+                // 「成品库存(未完工)」单数 = 未完工且已入成品库的订单（同上，与库存重量对齐）
+                if (o.FinishedInboundWeight > 0m) uncompletedOrderCount++;
             }
         }
 
         // 出库量：本年成品销售出库（SalesOut + OrderFinished 批次）；金额按订单结算折算、本年按月分摊
         var outboundWeightByMonth = new decimal[12];
         var outboundAmountByMonth = new decimal[12];
-        var finishedBatches = await _context.InventoryBatches.AsNoTracking()
-            .Where(ib => ib.MaterialType == InventoryMaterialTypes.OrderFinished && ib.SalesOrderNo != null)
-            .Select(ib => new { ib.Id, ib.SalesOrderNo })
-            .ToListAsync();
-        var salesNoByBatchId = new Dictionary<int, string>(finishedBatches.Count);
-        foreach (var fb in finishedBatches)
-        {
-            if (!string.IsNullOrEmpty(fb.SalesOrderNo))
-                salesNoByBatchId[fb.Id] = fb.SalesOrderNo!;
-        }
-
-        var outboundRows = await (
-            from r in _context.OutboundRecords
-            join ib in _context.InventoryBatches on r.InventoryBatchId equals ib.Id
-            where r.OutboundType == OutboundType.SalesOut
-                && ib.MaterialType == InventoryMaterialTypes.OrderFinished
-                && r.OutboundDate >= yearStart && r.OutboundDate < nextYearStart
-            select new { r.InventoryBatchId, Month = r.OutboundDate.Month, r.OutboundWeight })
-            .ToListAsync();
+        var outboundRows = await BuildSalesOutboundQuery(yearStart, nextYearStart).ToListAsync();
 
         var monthOutByOrderNo = new Dictionary<string, decimal[]>(StringComparer.OrdinalIgnoreCase);
+        // 出库单数：逐月去重订单号集合 + 年度去重集合（⚠️ 年度值取并集计数，不能对各月求和）
+        var monthOutOrderNos = new HashSet<string>[12];
+        for (var m = 0; m < 12; m++) monthOutOrderNos[m] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var yearOutOrderNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in outboundRows)
         {
-            outboundWeightByMonth[o.Month - 1] += o.OutboundWeight;
-            if (salesNoByBatchId.TryGetValue(o.InventoryBatchId, out var no) && orderByNo.ContainsKey(no))
+            outboundWeightByMonth[o.Date.Month - 1] += o.Weight;
+
+            var no = o.OrderNumber;
+            if (string.IsNullOrEmpty(no)) continue;   // 未挂销售订单号的批次：只计重量不计单、不计金额
+
+            monthOutOrderNos[o.Date.Month - 1].Add(no);
+            yearOutOrderNos.Add(no);
+
+            if (!orderByNo.ContainsKey(no)) continue;
+            if (!monthOutByOrderNo.TryGetValue(no, out var arr))
             {
-                if (!monthOutByOrderNo.TryGetValue(no, out var arr))
-                {
-                    arr = new decimal[12];
-                    monthOutByOrderNo[no] = arr;
-                }
-                arr[o.Month - 1] += o.OutboundWeight;
+                arr = new decimal[12];
+                monthOutByOrderNo[no] = arr;
             }
+            arr[o.Date.Month - 1] += o.Weight;
         }
+        var outboundOrderCountByMonth = monthOutOrderNos.Select(s => s.Count).ToArray();
 
         foreach (var kv in monthOutByOrderNo)
         {
@@ -449,12 +445,19 @@ public class OrderService : IOrderService
             MonthLabels = Enumerable.Range(1, 12).Select(m => $"{year}年{m}月").ToArray(),
             OrderWeightByMonth = orderWeightByMonth,
             OrderAmountByMonth = orderAmountByMonth,
+            OrderCountByMonth = orderCountByMonth,
+            OrderCountYear = orderCountByMonth.Sum(),
             OutboundWeightByMonth = outboundWeightByMonth,
             OutboundAmountByMonth = outboundAmountByMonth,
+            OutboundOrderCountByMonth = outboundOrderCountByMonth,
+            OutboundOrderCountYear = yearOutOrderNos.Count,
             FinishedStockCompleted = finishedStockCompleted,
             FinishedStockCompletedAmount = finishedStockCompletedAmount,
+            CompletedOrderCount = completedOrderCount,
             FinishedStockUncompleted = finishedStockUncompleted,
             FinishedStockUncompletedAmount = finishedStockUncompletedAmount,
+            UncompletedOrderCount = uncompletedOrderCount,
+            TurnoverOrderCount = turnoverOrderCount,
             TurnoverTotal = uncompletedOrderWeight - finishedStockUncompleted,
             TurnoverAmount = uncompletedOrderAmount - finishedStockUncompletedAmount
         };
@@ -666,6 +669,131 @@ public class OrderService : IOrderService
         return q;
     }
 
+    /// <summary>
+    /// 成品销售出库明细（出库类型=SalesOut 且批次物料类型=OrderFinished），按出库日期区间 [from, to)。
+    /// ⚠️ 业务总况「出库量」汇总与单元格下钻共用本查询，两处口径必须同源。
+    /// OrderNumber = 批次挂载的销售订单号（批次未挂则为 null → 只计重量、不计单不计金额）。
+    /// </summary>
+    private IQueryable<SalesOutboundRow> BuildSalesOutboundQuery(DateTime rangeFrom, DateTime rangeTo)
+        => from r in _context.OutboundRecords.AsNoTracking()
+           join ib in _context.InventoryBatches.AsNoTracking() on r.InventoryBatchId equals ib.Id
+           where r.OutboundType == OutboundType.SalesOut
+               && ib.MaterialType == InventoryMaterialTypes.OrderFinished
+               && r.OutboundDate >= rangeFrom && r.OutboundDate < rangeTo
+           select new SalesOutboundRow
+           {
+               OrderNumber = ib.SalesOrderNo,
+               Date = r.OutboundDate,
+               Weight = r.OutboundWeight
+           };
+
+    /// <summary>成品销售出库明细行（BuildSalesOutboundQuery 投影）</summary>
+    private sealed class SalesOutboundRow
+    {
+        public string? OrderNumber { get; set; }
+        public DateTime Date { get; set; }
+        public decimal Weight { get; set; }
+    }
+
+    /// <summary>统计区间解析：month 1-12 取该月，其余（含 0）取整年</summary>
+    private static (DateTime From, DateTime To) ResolveMonthRange(int year, int month)
+        => month is >= 1 and <= 12
+            ? (new DateTime(year, month, 1), new DateTime(year, month, 1).AddMonths(1))
+            : (new DateTime(year, 1, 1), new DateTime(year + 1, 1, 1));
+
+    /// <summary>
+    /// 下钻弹窗日期的排序维度（用户 2026-09-16 指定，按卡片区分）：
+    /// 卡 A（接单量/出库量/成品库存两档）= 按**签订日期**升序；卡 B（订单负荷量(实时)/两张交期预估桶表）= 按**交期截止**升序。
+    /// </summary>
+    private static bool SortByDeliveryEnd(string metric)
+        => metric is OrderCellMetrics.Load or OrderCellMetrics.Estimate;
+
+    /// <summary>
+    /// 订单精简行投影（下钻弹窗数据源；日期升序、同日期按订单号稳定排序，空日期列末，前端分组后同序）。
+    /// ⚠️ 排序维度随卡片区分，见 <see cref="SortByDeliveryEnd"/>。
+    /// </summary>
+    private static async Task<List<OrderCellOrderDto>> ProjectCellOrdersAsync(IQueryable<OrderListSummary> q, bool byDeliveryEnd)
+        => await (byDeliveryEnd
+                // 空值列末：SQL Server 的 ASC 会把 NULL 排最前，故首键用「有值 0 / 空 1」
+                ? q.OrderBy(s => s.DeliveryEnd.HasValue ? 0 : 1).ThenBy(s => s.DeliveryEnd).ThenBy(s => s.OrderNumber)
+                // 签订日期在读模型中非空，无需空值处理
+                : q.OrderBy(s => s.SignDate).ThenBy(s => s.OrderNumber))
+            .Select(s => new OrderCellOrderDto
+            {
+                OrderId = s.OrderId,
+                OrderNumber = s.OrderNumber,
+                SignDate = s.SignDate,
+                Salesman = s.Salesman,
+                CustomerShortName = s.CustomerShortName,
+                DeliveryEnd = s.DeliveryEnd,
+                TotalContractWeight = s.TotalContractWeight,
+                ScheduleStage = s.ScheduleStage,
+                UrgencyLevel = s.UrgencyLevel,
+                EstimatedCompletionDate = s.EstimatedCompletionDate
+            })
+            .ToListAsync();
+
+    /// <summary>
+    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单。
+    /// ⚠️ 参与范围与 <see cref="GetOrderInOutSummaryAsync"/> 严格同源（排除已取消订单；库存按 ScheduleStage 分档且须「已入成品库」、
+    /// 负荷按 ScheduleStage 分档；出库按批次挂载销售订单号去重；交期桶复用 <see cref="ApplyEstimateFilter"/>）。
+    /// </summary>
+    public async Task<List<OrderCellOrderDto>> GetInOutCellOrdersAsync(string metric, int year, int month = 0, string? table = null, DateTime? dateFrom = null, DateTime? dateTo = null)
+    {
+        var baseQuery = _context.Set<OrderListSummary>().AsNoTracking()
+            .Where(s => s.Status != SalesOrderStatus.Cancelled);
+
+        var m = (metric ?? "").Trim().ToLowerInvariant();
+
+        // 交期预估桶：直接复用订单列表页「点击联动筛选」同款条件，零重复口径
+        if (m == OrderCellMetrics.Estimate)
+        {
+            var filtered = ApplyEstimateFilter(baseQuery, new OrderDeliveryEstimateFilterDto
+            {
+                Table = string.IsNullOrWhiteSpace(table) ? "complete" : table,
+                DateFrom = dateFrom,
+                DateTo = dateTo
+            });
+            return await ProjectCellOrdersAsync(filtered, SortByDeliveryEnd(m));
+        }
+
+        // 出库量：本年（或本月）出库批次挂载的销售订单号去重集合（子查询下推为 IN，避免大参数列表）
+        if (m == OrderCellMetrics.Outbound)
+        {
+            var (from, to) = ResolveMonthRange(year, month);
+            var q = baseQuery.Where(s => BuildSalesOutboundQuery(from, to).Select(r => r.OrderNumber).Contains(s.OrderNumber));
+            return await ProjectCellOrdersAsync(q, SortByDeliveryEnd(m));
+        }
+
+        IQueryable<OrderListSummary> query;
+        switch (m)
+        {
+            case OrderCellMetrics.Sign:
+                {
+                    var (from, to) = ResolveMonthRange(year, month);
+                    query = baseQuery.Where(s => s.SignDate >= from && s.SignDate < to);
+                    break;
+                }
+            // ⚠️ 库存两档的「已入成品库」条件必须与 GetOrderInOutSummaryAsync 的单数口径完全一致（含 null 判据），
+            //    否则弹窗清单条数与单元格「z单」对不上（护栏测试逐格断言）
+            case OrderCellMetrics.StockCompleted:
+                query = baseQuery.Where(s => s.ScheduleStage == 1 && s.FinishedInboundWeight > 0m);
+                break;
+            // ⚠️ C# 中 null != 1 为真，SQL 的 <> 遇 NULL 为 UNKNOWN 会漏行 → 显式补 null 判断
+            case OrderCellMetrics.StockUncompleted:
+                query = baseQuery.Where(s => (s.ScheduleStage == null || s.ScheduleStage != 1) && s.FinishedInboundWeight > 0m);
+                break;
+            // 负荷量 = 全部未完工订单（不加「已入成品库」，与 TurnoverOrderCount 同口径）
+            case OrderCellMetrics.Load:
+                query = baseQuery.Where(s => s.ScheduleStage == null || s.ScheduleStage != 1);
+                break;
+            default:
+                throw new BusinessException($"未知的单元格口径：{metric}");
+        }
+
+        return await ProjectCellOrdersAsync(query, SortByDeliveryEnd(m));
+    }
+
     public async Task<SalesOrderDetailDto> GetByIdAsync(int id)
     {
         // 1. 查订单头（无 Include，避免 LEFT JOIN 数据重复）
@@ -704,9 +832,8 @@ public class OrderService : IOrderService
             Id = salesOrder.Id,
             OrderNumber = salesOrder.OrderNumber,
             SignDate = salesOrder.SignDate,
-            CustomerName = salesOrder.CustomerName,
+            CustomerShortName = salesOrder.CustomerShortName,
             Salesman = salesOrder.Salesman,
-            EndCustomer = salesOrder.EndCustomer,
             Status = salesOrder.Status,
             RowVersion = salesOrder.RowVersion,
             Items = orderItems.Select(oi =>
@@ -721,6 +848,7 @@ public class OrderService : IOrderService
                     PipeManufacturingType = oi.PipeManufacturingType,
                     StandardNo = oi.StandardNo ?? string.Empty,
                     DeliveryState = oi.DeliveryState,
+                    DeliveryStateAppendix = oi.DeliveryStateAppendix,
                     StandardGrade = oi.StandardGrade,
                     PlantGrade = gradeDict.TryGetValue(oi.StandardGrade, out var gm) ? gm.PlantGrade : oi.PlantGrade,
                     Density = gradeDict.TryGetValue(oi.StandardGrade, out var gm2) ? gm2.Density : oi.Density,
@@ -731,6 +859,7 @@ public class OrderService : IOrderService
                     OuterDiameterPositive = oi.OuterDiameterPositive,
                     WallThicknessNegative = oi.WallThicknessNegative,
                     WallThicknessPositive = oi.WallThicknessPositive,
+                    WallThicknessType = oi.WallThicknessType,
                     LengthStatus = oi.LengthStatus,
                     MinLength = oi.MinLength,
                     MaxLength = oi.MaxLength,
@@ -771,15 +900,14 @@ public class OrderService : IOrderService
             OrderNumber = request.OrderNumber,
             SignDate = request.SignDate,
             Status = SalesOrderStatus.Pending,
-            CustomerName = customer.CustomerUnit,
-            Salesman = customer.Salesman,
-            EndCustomer = customer.EndCustomer
+            CustomerShortName = customer.CustomerShortName,
+            Salesman = customer.Salesman
         };
 
         var sequence = 1;
         foreach (var itemRequest in request.Items)
         {
-            var orderItem = await CreateOrderItemFromCreateRequestAsync(itemRequest, salesOrder.Id, sequence);
+            var orderItem = await CreateOrderItemFromCreateRequestAsync(itemRequest, salesOrder.Id, sequence, salesOrder.OrderNumber);
             salesOrder.OrderItems.Add(orderItem);
             sequence++;
         }
@@ -791,16 +919,15 @@ public class OrderService : IOrderService
 
         _logger.LogInformation("创建订单成功: {OrderNumber}", salesOrder.OrderNumber);
 
-        await _operationLogService.AddLogAsync("Order", salesOrder.Id, "创建", $"订单号={salesOrder.OrderNumber}, 客户={salesOrder.CustomerName}");
+        await _operationLogService.AddLogAsync("Order", salesOrder.Id, "创建", $"订单号={salesOrder.OrderNumber}, 客户={salesOrder.CustomerShortName}");
 
         return new SalesOrderListDto
         {
             Id = salesOrder.Id,
             OrderNumber = salesOrder.OrderNumber,
             SignDate = salesOrder.SignDate,
-            CustomerName = salesOrder.CustomerName,
+            CustomerShortName = salesOrder.CustomerShortName,
             Salesman = salesOrder.Salesman,
-            EndCustomer = salesOrder.EndCustomer,
             Status = salesOrder.Status,
             RowVersion = salesOrder.RowVersion
         };
@@ -888,14 +1015,11 @@ public class OrderService : IOrderService
         if (request.SignDate.HasValue)
             salesOrder.SignDate = request.SignDate.Value;
 
-        if (request.CustomerName != null)
-            salesOrder.CustomerName = request.CustomerName;
+        if (request.CustomerShortName != null)
+            salesOrder.CustomerShortName = request.CustomerShortName;
 
         if (request.Salesman != null)
             salesOrder.Salesman = request.Salesman;
-
-        if (request.EndCustomer != null)
-            salesOrder.EndCustomer = request.EndCustomer;
 
         if (request.Status.HasValue)
         {
@@ -905,6 +1029,27 @@ public class OrderService : IOrderService
                 throw new BusinessException($"不允许从 {GetStatusText(salesOrder.Status)} 变更为 {GetStatusText(newStatus)}");
 
             salesOrder.Status = newStatus;
+        }
+
+        // 订单号变更 → 级联同步冗余副本（项次 + 技术要求）
+        //   ⚠️ 两处冗余列都是数据工具复合键的实体侧来源，漂移会让导入匹配不到既有行 → 静默新增重复数据。
+        if (oldOrderNumber != salesOrder.OrderNumber)
+        {
+            var items = await _context.OrderItems
+                .Where(oi => oi.SalesOrderId == id)
+                .ToListAsync();
+            foreach (var oi in items)
+                oi.OrderNumber = salesOrder.OrderNumber;
+
+            if (items.Count > 0)
+            {
+                var orderItemIds = items.Select(oi => oi.Id).ToList();
+                var requirements = await _context.ProductRequirements
+                    .Where(pr => orderItemIds.Contains(pr.OrderItemId))
+                    .ToListAsync();
+                foreach (var pr in requirements)
+                    pr.OrderNo = salesOrder.OrderNumber;
+            }
         }
 
         _context.Entry(salesOrder).Property(x => x.RowVersion).OriginalValue = request.RowVersion;
@@ -935,9 +1080,8 @@ public class OrderService : IOrderService
             Id = salesOrder.Id,
             OrderNumber = salesOrder.OrderNumber,
             SignDate = salesOrder.SignDate,
-            CustomerName = salesOrder.CustomerName,
+            CustomerShortName = salesOrder.CustomerShortName,
             Salesman = salesOrder.Salesman,
-            EndCustomer = salesOrder.EndCustomer,
             Status = salesOrder.Status,
             RowVersion = salesOrder.RowVersion
         };
@@ -979,12 +1123,10 @@ public class OrderService : IOrderService
                     var finishPlans = await _context.PurchaseFinishedPlans.Where(p => woIds.Contains(p.WorkOrderId)).ToListAsync();
                     var invPlans = await _context.InventoryPlans.Where(p => woIds.Contains(p.WorkOrderId)).ToListAsync();
                     var piercingPlans = await _context.RoundBarPiercingPlans.Where(p => woIds.Contains(p.WorkOrderId)).ToListAsync();
-                    var inProcessReworkPlans = await _context.InProcessReworkPlans.Where(p => woIds.Contains(p.WorkOrderId)).ToListAsync();
                     if (semiPlans.Any()) _context.PurchaseSemiPlans.RemoveRange(semiPlans);
                     if (finishPlans.Any()) _context.PurchaseFinishedPlans.RemoveRange(finishPlans);
                     if (invPlans.Any()) _context.InventoryPlans.RemoveRange(invPlans);
                     if (piercingPlans.Any()) _context.RoundBarPiercingPlans.RemoveRange(piercingPlans);
-                    if (inProcessReworkPlans.Any()) _context.InProcessReworkPlans.RemoveRange(inProcessReworkPlans);
 
                     // 清理定尺工单行与需求调整行（无FK约束，需手动清理，与 WorkOrderService 单删口径一致）
                     var fixedLengthRows = await _context.FixedLengthWorkOrders
@@ -1102,6 +1244,7 @@ public class OrderService : IOrderService
             .FirstOrDefaultAsync(so => so.Id == id);
         if (salesOrder == null)
             throw new BusinessException("订单不存在");
+        var oldOrderNumber = salesOrder.OrderNumber;
         // 2. RowVersion 乐观并发检查
         _context.Entry(salesOrder).Property(x => x.RowVersion).OriginalValue = request.RowVersion;
 
@@ -1140,6 +1283,10 @@ public class OrderService : IOrderService
             if (!gradeDict.ContainsKey(itemReq.StandardGrade))
                 throw new BusinessException($"标准牌号 '{itemReq.StandardGrade}' 不存在");
             ValidateLengthStatus(itemReq.LengthStatus, itemReq.MinLength, itemReq.MaxLength);
+            // 「圆棒」无壁厚：非圆棒时壁厚必须大于0（与单条新建同一口径）
+            if (!IsRoundBar(itemReq.PipeManufacturingType)
+                && OrderItemDerivationHelper.NormalizeDecimal(itemReq.WallThickness) <= 0)
+                throw new BusinessException("壁厚必须大于0");
         }
 
         // 5. 单事务处理
@@ -1178,19 +1325,22 @@ public class OrderService : IOrderService
                     }
 
                     // 归一化 + 计算
-                    var normalizedOd = NormalizeDecimalValue(updateReq.OuterDiameter);
-                    var normalizedWt = NormalizeDecimalValue(updateReq.WallThickness);
-                    var normalizedOdNeg = NormalizeDecimalValue(updateReq.OuterDiameterNegative);
-                    var normalizedOdPos = NormalizeDecimalValue(updateReq.OuterDiameterPositive);
-                    var normalizedWtNeg = NormalizeDecimalValue(updateReq.WallThicknessNegative);
-                    var normalizedWtPos = NormalizeDecimalValue(updateReq.WallThicknessPositive);
-                    var normalizedCw = NormalizeDecimalValue(updateReq.ContractWeight);
+                    var normalizedOd = OrderItemDerivationHelper.NormalizeDecimal(updateReq.OuterDiameter);
+                    var normalizedWt = OrderItemDerivationHelper.NormalizeDecimal(updateReq.WallThickness);
+                    var normalizedOdNeg = OrderItemDerivationHelper.NormalizeDecimal(updateReq.OuterDiameterNegative);
+                    var normalizedOdPos = OrderItemDerivationHelper.NormalizeDecimal(updateReq.OuterDiameterPositive);
+                    var normalizedWtNeg = OrderItemDerivationHelper.NormalizeDecimal(updateReq.WallThicknessNegative);
+                    var normalizedWtPos = OrderItemDerivationHelper.NormalizeDecimal(updateReq.WallThicknessPositive);
+                    var normalizedCw = OrderItemDerivationHelper.NormalizeDecimal(updateReq.ContractWeight);
 
-                    var meters = CalculateMeters(updateReq.LengthStatus, updateReq.MaxLength, updateReq.Quantity, updateReq.Meters);
+                    var meters = OrderItemDerivationHelper.ComputeMeters(updateReq.LengthStatus, updateReq.MaxLength, updateReq.Quantity, updateReq.Meters);
                     var metersValue = meters ?? 0m;
-                    var theoreticalWeight = CalculateTheoreticalWeight(
-                        gradeMapping.Density, normalizedOd, normalizedWt,
-                        normalizedOdNeg, normalizedOdPos, normalizedWtNeg, normalizedWtPos, metersValue);
+                    // 「圆棒」为实心料，不适用管材理算公式 → 理算重量恒 0，不参与重量比对
+                    var theoreticalWeight = IsRoundBar(updateReq.PipeManufacturingType)
+                        ? 0m
+                        : OrderItemDerivationHelper.ComputeTheoreticalWeight(
+                            gradeMapping.Density, normalizedOd, normalizedWt,
+                            normalizedOdNeg, normalizedOdPos, normalizedWtNeg, normalizedWtPos, metersValue);
 
                     if (updateReq.LengthStatus == LengthStatus.Fixed && theoreticalWeight > 0)
                     {
@@ -1203,9 +1353,10 @@ public class OrderService : IOrderService
                         deliveryDate: updateReq.DeliveryDate, delayPenalty: updateReq.DelayPenalty,
                         settlementMethod: updateReq.SettlementMethod, pipeManufacturingType: updateReq.PipeManufacturingType,
                         standardNo: updateReq.StandardNo, deliveryState: updateReq.DeliveryState,
+                        deliveryStateAppendix: updateReq.DeliveryStateAppendix,
                         standardGrade: updateReq.StandardGrade, plantGrade: gradeMapping.PlantGrade,
                         density: gradeMapping.Density, outerDiameter: normalizedOd, wallThickness: normalizedWt,
-                        specification: $"{normalizedOd}*{normalizedWt}",
+                        specification: OrderItemDerivationHelper.ComputeSpecification(updateReq.PipeManufacturingType, normalizedOd, normalizedWt),
                         outerDiameterNegative: normalizedOdNeg, outerDiameterPositive: normalizedOdPos,
                         wallThicknessNegative: normalizedWtNeg, wallThicknessPositive: normalizedWtPos,
                         lengthStatus: updateReq.LengthStatus, minLength: updateReq.MinLength,
@@ -1229,19 +1380,22 @@ public class OrderService : IOrderService
                     var sequence = nextSequence + i;
 
                     var orderItem = new OrderItem { SalesOrderId = salesOrder.Id, Sequence = sequence };
-                    var normalizedOd = NormalizeDecimalValue(newReq.OuterDiameter);
-                    var normalizedWt = NormalizeDecimalValue(newReq.WallThickness);
-                    var normalizedOdNeg = NormalizeDecimalValue(newReq.OuterDiameterNegative);
-                    var normalizedOdPos = NormalizeDecimalValue(newReq.OuterDiameterPositive);
-                    var normalizedWtNeg = NormalizeDecimalValue(newReq.WallThicknessNegative);
-                    var normalizedWtPos = NormalizeDecimalValue(newReq.WallThicknessPositive);
-                    var normalizedCw = NormalizeDecimalValue(newReq.ContractWeight);
+                    var normalizedOd = OrderItemDerivationHelper.NormalizeDecimal(newReq.OuterDiameter);
+                    var normalizedWt = OrderItemDerivationHelper.NormalizeDecimal(newReq.WallThickness);
+                    var normalizedOdNeg = OrderItemDerivationHelper.NormalizeDecimal(newReq.OuterDiameterNegative);
+                    var normalizedOdPos = OrderItemDerivationHelper.NormalizeDecimal(newReq.OuterDiameterPositive);
+                    var normalizedWtNeg = OrderItemDerivationHelper.NormalizeDecimal(newReq.WallThicknessNegative);
+                    var normalizedWtPos = OrderItemDerivationHelper.NormalizeDecimal(newReq.WallThicknessPositive);
+                    var normalizedCw = OrderItemDerivationHelper.NormalizeDecimal(newReq.ContractWeight);
 
-                    var meters = CalculateMeters(newReq.LengthStatus, newReq.MaxLength, newReq.Quantity, newReq.Meters);
+                    var meters = OrderItemDerivationHelper.ComputeMeters(newReq.LengthStatus, newReq.MaxLength, newReq.Quantity, newReq.Meters);
                     var metersValue = meters ?? 0m;
-                    var theoreticalWeight = CalculateTheoreticalWeight(
-                        gradeMapping.Density, normalizedOd, normalizedWt,
-                        normalizedOdNeg, normalizedOdPos, normalizedWtNeg, normalizedWtPos, metersValue);
+                    // 「圆棒」为实心料，不适用管材理算公式 → 理算重量恒 0，不参与重量比对
+                    var theoreticalWeight = IsRoundBar(newReq.PipeManufacturingType)
+                        ? 0m
+                        : OrderItemDerivationHelper.ComputeTheoreticalWeight(
+                            gradeMapping.Density, normalizedOd, normalizedWt,
+                            normalizedOdNeg, normalizedOdPos, normalizedWtNeg, normalizedWtPos, metersValue);
 
                     if (newReq.LengthStatus == LengthStatus.Fixed && theoreticalWeight > 0)
                     {
@@ -1254,9 +1408,10 @@ public class OrderService : IOrderService
                         deliveryDate: newReq.DeliveryDate, delayPenalty: newReq.DelayPenalty,
                         settlementMethod: newReq.SettlementMethod, pipeManufacturingType: newReq.PipeManufacturingType,
                         standardNo: newReq.StandardNo, deliveryState: newReq.DeliveryState,
+                        deliveryStateAppendix: newReq.DeliveryStateAppendix,
                         standardGrade: newReq.StandardGrade, plantGrade: gradeMapping.PlantGrade,
                         density: gradeMapping.Density, outerDiameter: normalizedOd, wallThickness: normalizedWt,
-                        specification: $"{normalizedOd}*{normalizedWt}",
+                        specification: OrderItemDerivationHelper.ComputeSpecification(newReq.PipeManufacturingType, normalizedOd, normalizedWt),
                         outerDiameterNegative: normalizedOdNeg, outerDiameterPositive: normalizedOdPos,
                         wallThicknessNegative: normalizedWtNeg, wallThicknessPositive: normalizedWtPos,
                         lengthStatus: newReq.LengthStatus, minLength: newReq.MinLength,
@@ -1276,16 +1431,36 @@ public class OrderService : IOrderService
                         throw new BusinessException("订单号已存在");
                     salesOrder.OrderNumber = request.OrderNumber;
                 }
+
+                // 5d-1. 冗余订单号同步（项次 + 技术要求）
+                //   ⚠️ OrderItem.OrderNumber / ProductRequirement.OrderNo 都是数据工具复合键的实体侧来源，
+                //      必须始终等于订单头；一旦漂移，导入按「订单号|项次号」匹配不到既有行 → 静默新增重复数据。
+                foreach (var oi in salesOrder.OrderItems)
+                    oi.OrderNumber = salesOrder.OrderNumber;
+                foreach (var (_, newItem) in allNewItems)
+                    newItem.OrderNumber = salesOrder.OrderNumber;
+
+                if (oldOrderNumber != salesOrder.OrderNumber)
+                {
+                    // 本方法未 Include ProductRequirement，按项次 ID 批量补正
+                    var orderItemIds = salesOrder.OrderItems.Select(oi => oi.Id).ToList();
+                    if (orderItemIds.Count > 0)
+                    {
+                        var requirements = await _context.ProductRequirements
+                            .Where(pr => orderItemIds.Contains(pr.OrderItemId))
+                            .ToListAsync();
+                        foreach (var pr in requirements)
+                            pr.OrderNo = salesOrder.OrderNumber;
+                    }
+                }
+
                 if (request.SignDate.HasValue)
                     salesOrder.SignDate = request.SignDate.Value;
-                if (request.CustomerName != null)
-                    salesOrder.CustomerName = request.CustomerName;
+                if (request.CustomerShortName != null)
+                    salesOrder.CustomerShortName = request.CustomerShortName;
 
                 if (request.Salesman != null)
                     salesOrder.Salesman = request.Salesman;
-
-                if (request.EndCustomer != null)
-                    salesOrder.EndCustomer = request.EndCustomer;
 
                 salesOrder.LastItemChangeTime = DateTimeOffset.Now;
                 _context.Entry(salesOrder).Property(x => x.LastItemChangeTime).IsModified = true;
@@ -1378,9 +1553,8 @@ public class OrderService : IOrderService
             Id = s.OrderId,
             OrderNumber = s.OrderNumber,
             SignDate = s.SignDate,
-            CustomerName = s.CustomerName,
+            CustomerShortName = s.CustomerShortName,
             Salesman = s.Salesman,
-            EndCustomer = s.EndCustomer,
             DeliveryStart = s.DeliveryStart,
             DeliveryEnd = s.DeliveryEnd,
             HasDelayPenalty = s.HasDelayPenalty,
@@ -1406,7 +1580,10 @@ public class OrderService : IOrderService
     public async Task RefreshAllAsync()
     {
         // 全量删除后重新插入
+        // 必须先落库再逐个重建：否则被跟踪为 Deleted 的实体会在 RefreshByOrderIdAsync
+        // 的 existing 查询中命中，导致首个订单走入删除路径而丢失读模型行。
         _context.Set<OrderListSummary>().RemoveRange(await _context.Set<OrderListSummary>().ToListAsync());
+        await _context.SaveChangesAsync();
 
         var orderIds = await _context.SalesOrders.Select(so => so.Id).ToListAsync();
         foreach (var orderId in orderIds)
@@ -1469,7 +1646,7 @@ public class OrderService : IOrderService
 
         if (executionSummaries.Count > 0)
         {
-            // ScheduleStage: 主号暂停(0) > 原料锁定(2) > 生产执行(3) > 成品检验(4) > 主号完成(1)
+            // ScheduleStage: 工单暂停(0) > 原料锁定(2) > 生产执行(3) > 成品检验(4) > 工单完成(1)
             if (executionSummaries.Any(e => e.ScheduleStage == 0))
                 scheduleStage = 0;
             else if (executionSummaries.Any(e => e.ScheduleStage == 2))
@@ -1490,7 +1667,7 @@ public class OrderService : IOrderService
                 .FirstOrDefault();
             urgencyLevel = nonEmpty;
 
-            // EstimatedCompletionDate: 主号完成取成品入库截止日最大值（实际入库完成时点），其余取预计生产完成日最大值
+            // EstimatedCompletionDate: 工单完成取成品入库截止日最大值（实际入库完成时点），其余取预计生产完成日最大值
             if (scheduleStage == 1)
             {
                 estimatedCompletionDate = executionSummaries
@@ -1511,9 +1688,9 @@ public class OrderService : IOrderService
 
         // ========== 成品数据聚合（入库/出库/库存） ==========
         // 成品批次 = 订单下工单关联的 InventoryBatch，仅 MaterialType=OrderFinished（"订单成品"）：
-        // BatchService 强制约束「制造物品≠订成-非交付态时，制造状态必须==交货状态」，
-        // 故 OrderFinished 天然是符合交货状态的可交付成品；SpecialDeliveryStatus（订成-非交付态，
-        // 制造状态≠交货状态）不满足交货要求，不属于可交付成品，不计入
+        // BatchService 强制约束「制造物品为订单成品时，制造状态必须==交货状态 且 制态附录==交态附录」，
+        // 故 OrderFinished 天然是符合交货状态的可交付成品；CriticalFinished（临界成品，
+        // 制造状态与制态附录至少一项≠交货状态/交态附录）不满足交货要求，不属于可交付成品，不计入
         var finishedBatches = await (
             from ib in _context.InventoryBatches
             join w in _context.WorkOrders on ib.WorkOrderNo equals w.WorkOrderNo
@@ -1536,7 +1713,7 @@ public class OrderService : IOrderService
                 .SumAsync(r => r.OutboundWeight);
         }
 
-        // 业务完结：主号完成(1) 且 有成品入库 且 库存清零
+        // 业务完结：工单完成(1) 且 有成品入库 且 库存清零
         var businessCompleted = scheduleStage == 1 && finishedInboundWeight > 0m && finishedStockWeight == 0m;
 
         var existingSummary = await _context.Set<OrderListSummary>()
@@ -1546,9 +1723,8 @@ public class OrderService : IOrderService
         {
             existingSummary.OrderNumber = salesOrder.OrderNumber;
             existingSummary.SignDate = salesOrder.SignDate;
-            existingSummary.CustomerName = salesOrder.CustomerName;
+            existingSummary.CustomerShortName = salesOrder.CustomerShortName;
             existingSummary.Salesman = salesOrder.Salesman;
-            existingSummary.EndCustomer = salesOrder.EndCustomer;
             existingSummary.DeliveryStart = deliveryStart;
             existingSummary.DeliveryEnd = deliveryEnd;
             existingSummary.HasDelayPenalty = items.Any(oi => oi.DelayPenalty);
@@ -1573,9 +1749,8 @@ public class OrderService : IOrderService
                 OrderId = salesOrder.Id,
                 OrderNumber = salesOrder.OrderNumber,
                 SignDate = salesOrder.SignDate,
-                CustomerName = salesOrder.CustomerName,
+                CustomerShortName = salesOrder.CustomerShortName,
                 Salesman = salesOrder.Salesman,
-                EndCustomer = salesOrder.EndCustomer,
                 DeliveryStart = deliveryStart,
                 DeliveryEnd = deliveryEnd,
                 HasDelayPenalty = items.Any(oi => oi.DelayPenalty),
@@ -1600,7 +1775,7 @@ public class OrderService : IOrderService
 
     #region Private Methods
 
-    private async Task<OrderItem> CreateOrderItemFromCreateRequestAsync(CreateOrderItemRequest request, int salesOrderId, int sequence)
+    private async Task<OrderItem> CreateOrderItemFromCreateRequestAsync(CreateOrderItemRequest request, int salesOrderId, int sequence, string orderNumber)
     {
         var lowerBound = await GetConfigAsync("ContractWeight", "LowerBound", 0.94m);
         var upperBound = await GetConfigAsync("ContractWeight", "UpperBound", 1.06m);
@@ -1612,31 +1787,40 @@ public class OrderService : IOrderService
 
         ValidateLengthStatus(request.LengthStatus, request.MinLength, request.MaxLength);
 
-        var normalizedOuterDiameter = NormalizeDecimalValue(request.OuterDiameter);
-        var normalizedWallThickness = NormalizeDecimalValue(request.WallThickness);
-        var normalizedOuterDiameterNegative = NormalizeDecimalValue(request.OuterDiameterNegative);
-        var normalizedOuterDiameterPositive = NormalizeDecimalValue(request.OuterDiameterPositive);
-        var normalizedWallThicknessNegative = NormalizeDecimalValue(request.WallThicknessNegative);
-        var normalizedWallThicknessPositive = NormalizeDecimalValue(request.WallThicknessPositive);
-        var normalizedContractWeight = NormalizeDecimalValue(request.ContractWeight);
+        // 「圆棒」无壁厚：非圆棒时壁厚必须大于0（原 DTO 的 [Range] 校验已下移至此，以按物料名称分档）
+        if (!IsRoundBar(request.PipeManufacturingType) && request.WallThickness <= 0)
+            throw new BusinessException("壁厚必须大于0");
 
-        var meters = CalculateMeters(request.LengthStatus, request.MaxLength, request.Quantity, request.Meters);
+        var normalizedOuterDiameter = OrderItemDerivationHelper.NormalizeDecimal(request.OuterDiameter);
+        var normalizedWallThickness = OrderItemDerivationHelper.NormalizeDecimal(request.WallThickness);
+        var normalizedOuterDiameterNegative = OrderItemDerivationHelper.NormalizeDecimal(request.OuterDiameterNegative);
+        var normalizedOuterDiameterPositive = OrderItemDerivationHelper.NormalizeDecimal(request.OuterDiameterPositive);
+        var normalizedWallThicknessNegative = OrderItemDerivationHelper.NormalizeDecimal(request.WallThicknessNegative);
+        var normalizedWallThicknessPositive = OrderItemDerivationHelper.NormalizeDecimal(request.WallThicknessPositive);
+        var normalizedContractWeight = OrderItemDerivationHelper.NormalizeDecimal(request.ContractWeight);
+
+        var meters = OrderItemDerivationHelper.ComputeMeters(request.LengthStatus, request.MaxLength, request.Quantity, request.Meters);
         var metersValue = meters ?? 0m;
-        var theoreticalWeight = CalculateTheoreticalWeight(
-            gradeMapping.Density,
-            normalizedOuterDiameter,
-            normalizedWallThickness,
-            normalizedOuterDiameterNegative, normalizedOuterDiameterPositive,
-            normalizedWallThicknessNegative, normalizedWallThicknessPositive,
-            metersValue);
+        // 「圆棒」为实心料，不适用管材理算公式 → 理算重量恒 0，不参与重量比对
+        var theoreticalWeight = IsRoundBar(request.PipeManufacturingType)
+            ? 0m
+            : OrderItemDerivationHelper.ComputeTheoreticalWeight(
+                gradeMapping.Density,
+                normalizedOuterDiameter,
+                normalizedWallThickness,
+                normalizedOuterDiameterNegative, normalizedOuterDiameterPositive,
+                normalizedWallThicknessNegative, normalizedWallThicknessPositive,
+                metersValue);
 
-        // 验证合同重量与理算重量的关系
+        // 验证合同重量与理算重量的关系（圆棒理算重量恒 0，本方法内已提前返回，天然不校验）
         if (request.LengthStatus == LengthStatus.Fixed && theoreticalWeight > 0)
         {
             ValidateContractWeightAgainstTheoreticalWeight(normalizedContractWeight, theoreticalWeight, lowerBound, upperBound);
         }
 
-        var item = new OrderItem { SalesOrderId = salesOrderId, Sequence = sequence };
+        // ⚠️ OrderNumber 冗余副本必须与订单头同源写入：数据工具按「订单号|项次号」复合键判断导入是覆盖还是新增，
+        //    该列漏写会让界面建的项次在导入时匹配不到既有行（2026-11-04 缺陷）
+        var item = new OrderItem { SalesOrderId = salesOrderId, Sequence = sequence, OrderNumber = orderNumber };
         SetOrderItemFields(item,
             deliveryDate: request.DeliveryDate,
             delayPenalty: request.DelayPenalty,
@@ -1644,12 +1828,13 @@ public class OrderService : IOrderService
             pipeManufacturingType: request.PipeManufacturingType,
             standardNo: request.StandardNo,
             deliveryState: request.DeliveryState,
+            deliveryStateAppendix: request.DeliveryStateAppendix,
             standardGrade: request.StandardGrade,
             plantGrade: gradeMapping.PlantGrade,
             density: gradeMapping.Density,
             outerDiameter: normalizedOuterDiameter,
             wallThickness: normalizedWallThickness,
-            specification: $"{normalizedOuterDiameter}*{normalizedWallThickness}",
+            specification: OrderItemDerivationHelper.ComputeSpecification(request.PipeManufacturingType, normalizedOuterDiameter, normalizedWallThickness),
             outerDiameterNegative: normalizedOuterDiameterNegative,
             outerDiameterPositive: normalizedOuterDiameterPositive,
             wallThicknessNegative: normalizedWallThicknessNegative,
@@ -1664,11 +1849,6 @@ public class OrderService : IOrderService
             remark: request.Remark,
             pricingUnit: request.PricingUnit, unitPrice: request.UnitPrice, totalPrice: request.TotalPrice);
         return item;
-    }
-
-    private static decimal NormalizeDecimalValue(decimal value)
-    {
-        return decimal.Parse(value.ToString("G29"));
     }
 
     /// <summary>
@@ -1695,6 +1875,13 @@ public class OrderService : IOrderService
     }
 
     /// <summary>
+    /// 是否为「圆棒」（只登记不生产：外购车削后转售的实心料）。
+    /// <para>圆棒无壁厚、不适用管材理算重量公式，故免「壁厚&gt;0」校验、理算重量恒 0、不做「合同重量 vs 理算重量」比对，规格只取外径。</para>
+    /// </summary>
+    private static bool IsRoundBar(PipeManufacturingType pipeManufacturingType)
+        => pipeManufacturingType == PipeManufacturingType.RoundBar;
+
+    /// <summary>
     /// 验证合同重量与理算重量的关系
     /// </summary>
     private static void ValidateContractWeightAgainstTheoreticalWeight(decimal contractWeight, decimal theoreticalWeight, decimal lowerBound, decimal upperBound)
@@ -1714,22 +1901,6 @@ public class OrderService : IOrderService
         }
     }
 
-    private static decimal? CalculateMeters(LengthStatus lengthStatus, decimal? maxLength, int? quantity, decimal? meters)
-    {
-        switch (lengthStatus)
-        {
-            case LengthStatus.Fixed:
-                if (quantity.HasValue && quantity > 0 && maxLength.HasValue && maxLength > 0)
-                    return maxLength.Value * quantity.Value / 1000;
-                return null;
-            case LengthStatus.Range:
-            case LengthStatus.NonFixed:
-                return meters.HasValue ? meters.Value : 0;
-            default:
-                return 0;
-        }
-    }
-
     private static decimal CalculateMaxLength(LengthStatus lengthStatus, decimal? minLength, decimal? maxLength)
     {
         switch (lengthStatus)
@@ -1743,32 +1914,9 @@ public class OrderService : IOrderService
         }
     }
 
-    private static decimal CalculateTheoreticalWeight(
-        decimal density,
-        decimal outerDiameter,
-        decimal wallThickness,
-        decimal outerDiameterNegative,
-        decimal outerDiameterPositive,
-        decimal wallThicknessNegative,
-        decimal wallThicknessPositive,
-        decimal meters)
-    {
-        const decimal pi = 3.1416m;
-        var effectiveWallThickness = wallThickness - 0.5m * wallThicknessNegative + 0.5m * wallThicknessPositive;
-        var effectiveOuterDiameter = outerDiameter - 0.5m * outerDiameterNegative + 0.5m * outerDiameterPositive;
-
-        if (effectiveWallThickness < 0) effectiveWallThickness = 0;
-        if (effectiveOuterDiameter <= effectiveWallThickness)
-            effectiveOuterDiameter = effectiveWallThickness + 0.001m;
-
-        var weight = density * pi * effectiveWallThickness * (effectiveOuterDiameter - effectiveWallThickness) * meters / 1000;
-        if (weight < 0) weight = 0;
-        return Math.Round(weight, 1, MidpointRounding.AwayFromZero);
-    }
-
     private static void SetOrderItemFields(OrderItem item,
         DateTime deliveryDate, bool delayPenalty, SettlementMethod settlementMethod, PipeManufacturingType pipeManufacturingType,
-        string standardNo, DeliveryState deliveryState, string standardGrade, string plantGrade,
+        string standardNo, DeliveryState deliveryState, string? deliveryStateAppendix, string standardGrade, string plantGrade,
         decimal density, decimal outerDiameter, decimal wallThickness, string specification,
         decimal outerDiameterNegative, decimal outerDiameterPositive, decimal wallThicknessNegative,
         decimal wallThicknessPositive, LengthStatus lengthStatus, decimal? minLength, decimal? maxLength,
@@ -1781,6 +1929,7 @@ public class OrderService : IOrderService
         item.PipeManufacturingType = pipeManufacturingType;
         item.StandardNo = standardNo;
         item.DeliveryState = deliveryState;
+        item.DeliveryStateAppendix = deliveryStateAppendix;
         item.StandardGrade = standardGrade;
         item.PlantGrade = plantGrade;
         item.Density = density;
@@ -1791,6 +1940,8 @@ public class OrderService : IOrderService
         item.OuterDiameterPositive = outerDiameterPositive;
         item.WallThicknessNegative = wallThicknessNegative;
         item.WallThicknessPositive = wallThicknessPositive;
+        // 壁厚类型为派生字段：由壁厚上/下偏差自动推导（与数据工具导入路径共用同一份口径）
+        item.WallThicknessType = WallThicknessTypeHelper.Compute(wallThicknessNegative, wallThicknessPositive);
         item.LengthStatus = lengthStatus;
         item.MinLength = minLength ?? item.MinLength;
         item.MaxLength = maxLength ?? item.MaxLength;
@@ -1896,9 +2047,8 @@ public class OrderService : IOrderService
                 Id = so.Id,
                 OrderNumber = so.OrderNumber,
                 SignDate = so.SignDate,
-                CustomerName = so.CustomerName,
+                CustomerShortName = so.CustomerShortName,
                 Salesman = so.Salesman,
-                EndCustomer = so.EndCustomer,
                 Status = so.Status,
                 RowVersion = so.RowVersion,
                 Items = so.OrderItems.Select(oi =>
@@ -1913,6 +2063,7 @@ public class OrderService : IOrderService
                         PipeManufacturingType = oi.PipeManufacturingType,
                         StandardNo = oi.StandardNo ?? string.Empty,
                         DeliveryState = oi.DeliveryState,
+                        DeliveryStateAppendix = oi.DeliveryStateAppendix,
                         StandardGrade = oi.StandardGrade,
                         PlantGrade = gradeDict.TryGetValue(oi.StandardGrade, out var gm) ? gm.PlantGrade : oi.PlantGrade,
                         Density = gradeDict.TryGetValue(oi.StandardGrade, out var gm2) ? gm2.Density : oi.Density,
@@ -1923,6 +2074,7 @@ public class OrderService : IOrderService
                         OuterDiameterPositive = oi.OuterDiameterPositive,
                         WallThicknessNegative = oi.WallThicknessNegative,
                         WallThicknessPositive = oi.WallThicknessPositive,
+                        WallThicknessType = oi.WallThicknessType,
                         LengthStatus = oi.LengthStatus,
                         MinLength = oi.MinLength,
                         MaxLength = oi.MaxLength,
@@ -1981,7 +2133,6 @@ public class OrderService : IOrderService
             ChemicalComposition = pr.ChemicalComposition,
             PmiInspection = pr.PmiInspection,
             SurfaceInspection = pr.SurfaceInspection,
-            Dimension = pr.Dimension,
             Endoscopy = pr.Endoscopy,
             HydrostaticTest = pr.HydrostaticTest,
             UnderwaterPressure = pr.UnderwaterPressure,
@@ -1989,6 +2140,16 @@ public class OrderService : IOrderService
             UltrasonicTest = pr.UltrasonicTest,
             PortColoring = pr.PortColoring,
             RadiographicTest = pr.RadiographicTest,
+            OuterDiameterNegative = pr.OuterDiameterNegative,
+            OuterDiameterPositive = pr.OuterDiameterPositive,
+            WallThicknessNegative = pr.WallThicknessNegative,
+            WallThicknessPositive = pr.WallThicknessPositive,
+            SurfaceQuality = pr.SurfaceQuality,
+            LengthDeviation = pr.LengthDeviation,
+            Straightness = pr.Straightness,
+            Ovality = pr.Ovality,
+            Roughness = pr.Roughness,
+            PipeCap = pr.PipeCap,
             HardnessRockwell = pr.HardnessRockwell,
             HardnessBrinell = pr.HardnessBrinell,
             HardnessVickers = pr.HardnessVickers,
@@ -2007,6 +2168,8 @@ public class OrderService : IOrderService
             PittingCorrosion = pr.PittingCorrosion,
             FerriteContent = pr.FerriteContent,
             Macrostructure = pr.Macrostructure,
+            PrintingContent = pr.PrintingContent,
+            ColorMarkRequirement = pr.ColorMarkRequirement,
             OtherRequirement = pr.OtherRequirement,
             Sequence = pr.OrderItem?.Sequence ?? 0,
             CreatedTime = pr.CreatedTime,
@@ -2120,8 +2283,7 @@ public class OrderService : IOrderService
                     x.OrderNumber,
                     x.SignDate,
                     x.Salesman,
-                    x.CustomerName,
-                    x.EndCustomer,
+                    x.CustomerShortName,
                     x.DeliveryStart,
                     x.DeliveryEnd,
                     x.LastChangeDate,
@@ -2135,8 +2297,7 @@ public class OrderService : IOrderService
                 ["OrderNumber"] = all.Select(x => x.OrderNumber).Distinct().OrderBy(x => x).ToList(),
                 ["SignDate"] = all.Select(x => x.SignDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["Salesman"] = all.Select(x => x.Salesman).Distinct().OrderBy(x => x).ToList(),
-                ["CustomerName"] = all.Select(x => x.CustomerName).Distinct().OrderBy(x => x).ToList(),
-                ["EndCustomer"] = all.Where(x => x.EndCustomer != null).Select(x => x.EndCustomer!).Distinct().OrderBy(x => x).ToList(),
+                ["CustomerShortName"] = all.Select(x => x.CustomerShortName).Distinct().OrderBy(x => x).ToList(),
                 ["DeliveryStart"] = all.Where(x => x.DeliveryStart != null).Select(x => x.DeliveryStart!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["DeliveryEnd"] = all.Where(x => x.DeliveryEnd != null).Select(x => x.DeliveryEnd!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["LastChangeDate"] = all.Where(x => x.LastChangeDate != null).Select(x => x.LastChangeDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),

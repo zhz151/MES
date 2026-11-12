@@ -3,12 +3,12 @@ namespace MES.Core.DTOs.Scheduling;
 using MES.Core.Constants;
 
 /// <summary>
-/// 生产工段待产量现况 DTO — 按(工序组, 工段, 产类)三维汇总各批次的有效原料重量。
+/// 生产工段待产量现况 DTO — 按(生产模式, 工段, 产类)三维汇总各批次的有效原料重量。
 /// 产类由 <see cref="MES.Services.Helpers.ProductStatusHelper.Calculate"/> 逐批次判定。
 /// </summary>
 public class SectionProductionStatusDto
 {
-    /// <summary>工序组名称（英文 Key）</summary>
+    /// <summary>生产模式名称（英文 Key）</summary>
     public string ProcessGroupName { get; set; } = null!;
 
     /// <summary>工段名称（英文 Key）</summary>
@@ -17,10 +17,10 @@ public class SectionProductionStatusDto
     /// <summary>产类（ProductStatuses.RoughTube/InProgress/Finished，口径=ProductStatusHelper.Calculate）</summary>
     public string ProductStatus { get; set; } = ProductStatuses.RoughTube;
 
-    /// <summary>生产中：批次的当前工序/工段匹配此维度且工段未完工的现有效原料重量汇总</summary>
+    /// <summary>生产中：批次的当前生产模式/工段匹配此维度且工段未完工的现有效原料重量汇总</summary>
     public decimal? InProduction { get; set; }
 
-    /// <summary>待产量：批次的下一工序/工段匹配此维度且工段已完工的现有效原料重量汇总</summary>
+    /// <summary>待产量：批次的下一生产模式/工段匹配此维度且工段已完工的现有效原料重量汇总</summary>
     public decimal? PendingProduction { get; set; }
 
     /// <summary>工段生产与待产汇总量 = 生产中 + 待产量</summary>

@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -27,7 +26,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -46,11 +44,19 @@ public class EmployeeService : IEmployeeService
 
     private readonly AppDbContext _context;
     private readonly IUserManagementService _userManagementService;
+    private readonly ISectionNameDisplayService _sectionNameDisplay;
+    private readonly IProcessDefinitionService _processDefinitionService;
 
-    public EmployeeService(AppDbContext context, IUserManagementService userManagementService)
+    public EmployeeService(
+        AppDbContext context,
+        IUserManagementService userManagementService,
+        ISectionNameDisplayService sectionNameDisplay,
+        IProcessDefinitionService processDefinitionService)
     {
         _context = context;
         _userManagementService = userManagementService;
+        _sectionNameDisplay = sectionNameDisplay;
+        _processDefinitionService = processDefinitionService;
     }
 
     public async Task<PagedResult<EmployeeDto>> GetPagedAsync(QueryParams query)
@@ -59,20 +65,18 @@ public class EmployeeService : IEmployeeService
             .AsNoTracking()
             .AsQueryable();
 
-        // 关键字模糊搜索（Position/Department 存英文 Key，中文名经 ToKey 归一后精确匹配）
+        // 关键字模糊搜索
         if (!string.IsNullOrEmpty(query.Keyword))
         {
             var keywords = query.Keyword.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             foreach (var kw in keywords)
             {
                 var keyword = kw;
-                var positionKey = ResolvePositionKey(keyword);
-                var categoryKey = ResolvePositionCategoryKey(keyword);
                 queryable = queryable.Where(e =>
                     e.Code.Contains(keyword) ||
                     e.Name.Contains(keyword) ||
-                    (e.Department != null && (e.Department.Contains(keyword) || (categoryKey != null && e.Department == categoryKey))) ||
-                    (e.Position != null && (e.Position.Contains(keyword) || (positionKey != null && e.Position == positionKey))));
+                    (e.Department != null && e.Department.Contains(keyword)) ||
+                    (e.Position != null && e.Position.Contains(keyword)));
             }
         }
 
@@ -97,17 +101,8 @@ public class EmployeeService : IEmployeeService
                 Department = e.Department,
                 Position = e.Position,
                 PositionRemark = e.PositionRemark,
-                SalaryMode = e.SalaryMode,
-                SalaryRemark = e.SalaryRemark,
-                AttendancePositions = e.AttendancePositions,
-                AttendanceCoefficient = e.AttendanceCoefficient,
-                HourlyWage = e.HourlyWage,
-                DailyWage = e.DailyWage,
-                MonthlyWage = e.MonthlyWage,
                 SectionName = e.SectionName,
                 GroupName = e.GroupName,
-                InspectionItems = e.InspectionItems,
-                MaterialReceiveCheckItems = e.MaterialReceiveCheckItems,
                 IsActive = e.IsActive
             })
             .ToListAsync();
@@ -121,60 +116,17 @@ public class EmployeeService : IEmployeeService
         };
     }
 
-    // ========== 岗位/岗位类别参数表动态解析（配置表可加值，常量类仅兜底） ==========
-
-    /// <summary>岗位中文 → Key：常量类优先，其次参数表 OverrideMap 动态反查（含配置新增岗位，如 cjws 车间卫生）</summary>
-    private static string? ResolvePositionKey(string? keyword)
-    {
-        if (string.IsNullOrEmpty(keyword)) return null;
-        var key = PositionKeys.ToKey(keyword);
-        if (key != null) return key;
-        return ReverseLookup(DictValueDefaults.PositionKey, keyword);
-    }
-
-    /// <summary>岗位类别中文 → Key：常量类优先，其次参数表 OverrideMap 动态反查</summary>
-    private static string? ResolvePositionCategoryKey(string? keyword)
-    {
-        if (string.IsNullOrEmpty(keyword)) return null;
-        var key = PositionCategoryKeys.ToKey(keyword);
-        if (key != null) return key;
-        return ReverseLookup(DictValueDefaults.PositionCategoryKey, keyword);
-    }
-
-    /// <summary>参数表中文显示名 → Key（OverrideMap 由 API 启动注入；未注入返回 null）</summary>
-    private static string? ReverseLookup(string dictKey, string chinese)
-    {
-        if (DictValueDisplayHelper.OverrideMap != null
-            && DictValueDisplayHelper.OverrideMap.TryGetValue(dictKey, out var inner))
-        {
-            foreach (var kvp in inner)
-                if (string.Equals(kvp.Value, chinese, StringComparison.Ordinal)) return kvp.Key;
-        }
-        return null;
-    }
-
-    /// <summary>参数表字典全量 Key（OverrideMap 注入，含配置新增；未注入降级静态常量兜底）</summary>
-    private static string[] GetDictBaseKeys(string dictKey, string[] fallback)
-    {
-        if (DictValueDisplayHelper.OverrideMap != null
-            && DictValueDisplayHelper.OverrideMap.TryGetValue(dictKey, out var inner))
-            return inner.Keys.ToArray();
-        return fallback;
-    }
-
     /// <summary>
-    /// 逗号分隔列表字段：SectionName（生产工段）/ GroupName（工序组，可多工序）/ InspectionItems（成检项目资质）
-    /// MaterialReceiveCheckItems 为布尔开关（是否属于成检到料确认人），走通用 bool 筛选
+    /// 逗号分隔列表字段：SectionName（生产工段）/ GroupName（生产模式，可多生产模式）
     /// </summary>
     private static readonly string[] CommaListFields =
     {
         nameof(Employee.SectionName),
-        nameof(Employee.GroupName),
-        nameof(Employee.InspectionItems)
+        nameof(Employee.GroupName)
     };
 
     /// <summary>
-    /// 员工通用筛选：逗号分隔列表字段（SectionName 多工段、GroupName 工序组、InspectionItems 多检验项目资质）
+    /// 员工通用筛选：逗号分隔列表字段（SectionName 多工段、GroupName 生产模式）
     /// 的 equals/in 均按「任一元素精确匹配」，避免子串误匹配（如 Welding ⊂ WeldingHead）。
     /// </summary>
     private static IQueryable<Employee> ApplyEmployeeFilters(IQueryable<Employee> queryable, List<FilterDescriptor>? filters)
@@ -259,17 +211,8 @@ public class EmployeeService : IEmployeeService
                 Department = e.Department,
                 Position = e.Position,
                 PositionRemark = e.PositionRemark,
-                SalaryMode = e.SalaryMode,
-                SalaryRemark = e.SalaryRemark,
-                AttendancePositions = e.AttendancePositions,
-                AttendanceCoefficient = e.AttendanceCoefficient,
-                HourlyWage = e.HourlyWage,
-                DailyWage = e.DailyWage,
-                MonthlyWage = e.MonthlyWage,
                 SectionName = e.SectionName,
                 GroupName = e.GroupName,
-                InspectionItems = e.InspectionItems,
-                MaterialReceiveCheckItems = e.MaterialReceiveCheckItems,
                 IsActive = e.IsActive
             })
             .FirstOrDefaultAsync();
@@ -297,17 +240,8 @@ public class EmployeeService : IEmployeeService
             entity.Department = dto.Department;
             entity.Position = dto.Position;
             entity.PositionRemark = dto.PositionRemark;
-            entity.SalaryMode = dto.SalaryMode;
-            entity.SalaryRemark = dto.SalaryRemark;
-            entity.AttendancePositions = dto.AttendancePositions;
-            entity.AttendanceCoefficient = dto.AttendanceCoefficient;
-            entity.HourlyWage = dto.HourlyWage;
-            entity.DailyWage = dto.DailyWage;
-            entity.MonthlyWage = dto.MonthlyWage;
             entity.SectionName = dto.SectionName;
             entity.GroupName = dto.GroupName;
-            entity.InspectionItems = dto.InspectionItems;
-            entity.MaterialReceiveCheckItems = dto.MaterialReceiveCheckItems;
             entity.IsActive = dto.IsActive;
         }
         else
@@ -320,17 +254,8 @@ public class EmployeeService : IEmployeeService
                 Department = dto.Department,
                 Position = dto.Position,
                 PositionRemark = dto.PositionRemark,
-                SalaryMode = dto.SalaryMode,
-                SalaryRemark = dto.SalaryRemark,
-                AttendancePositions = dto.AttendancePositions,
-                AttendanceCoefficient = dto.AttendanceCoefficient,
-                HourlyWage = dto.HourlyWage,
-                DailyWage = dto.DailyWage,
-                MonthlyWage = dto.MonthlyWage,
                 SectionName = dto.SectionName,
                 GroupName = dto.GroupName,
-                InspectionItems = dto.InspectionItems,
-                MaterialReceiveCheckItems = dto.MaterialReceiveCheckItems,
                 IsActive = dto.IsActive
             };
             _context.Employees.Add(entity);
@@ -415,14 +340,14 @@ public class EmployeeService : IEmployeeService
     };
 
     /// <summary>
-    /// 列头筛选上下文：自由文本列取存量去重值；工段/成检项目取标准选项（前端转中文显示）；
-    /// 过程检验/成检到料/启用列固定 是/否。筛选值=存储值（英文 Key/枚举名/bool 串），与 GetPagedAsync 筛选匹配
+    /// 列头筛选上下文：自由文本列取存量去重值；工段取标准选项（前端转中文显示）；
+    /// 启用列固定 是/否。筛选值=存储值（英文 Key/bool 串），与 GetPagedAsync 筛选匹配
     /// </summary>
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
     {
         var rows = await _context.Employees
             .AsNoTracking()
-            .Select(e => new { e.Code, e.Name, e.Department, e.Position, e.PositionRemark, e.SalaryMode, e.SalaryRemark, e.SectionName, e.GroupName, e.AttendancePositions })
+            .Select(e => new { e.Code, e.Name, e.Department, e.Position, e.PositionRemark, e.SectionName, e.GroupName })
             .ToListAsync();
 
         // 工段选项 = 26 标准工段 + 存量工段片段中非标准值（员工工段为逗号串多工段）
@@ -438,8 +363,8 @@ public class EmployeeService : IEmployeeService
             .OrderBy(v => v)
             .ToList();
 
-        // 工序组选项 = 标准工序 + 存量工序片段中非标准值（员工工序组为逗号串多工序 Key）
-        // 2026-08-31 修复：原直接取整串去重，导致列头筛选下拉显示英文逗号串（如 ColdRoll30,ColdRoll20）且无法按单工序筛选
+        // 生产模式选项 = 标准生产模式 + 存量生产模式片段中非标准值（员工生产模式为逗号串多生产模式 Key）
+        // 2026-08-31 修复：原直接取整串去重，导致列头筛选下拉显示英文逗号串（如 ColdRoll30,ColdRoll20）且无法按单生产模式筛选
         var processValues = rows.Select(r => r.GroupName)
             .Where(v => !string.IsNullOrEmpty(v))
             .SelectMany(v => v!.Split(',', StringSplitOptions.RemoveEmptyEntries))
@@ -452,48 +377,11 @@ public class EmployeeService : IEmployeeService
             .OrderBy(v => v)
             .ToList();
 
-        // 岗位选项 = 参数表 PositionKey 全量 Key（OverrideMap，含配置新增）+ 存量非标准值；OverrideMap 未注入降级常量类
-        var positionBase = GetDictBaseKeys(DictValueDefaults.PositionKey, PositionKeys.All);
-        var positionOptions = positionBase
-            .Concat(rows.Select(r => r.Position)
-                .Where(v => !string.IsNullOrEmpty(v))
-                .Select(v => v!.Trim())
-                .Where(v => v.Length > 0)
-                .Where(v => !positionBase.Contains(v, StringComparer.OrdinalIgnoreCase)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(v => v)
-            .ToList();
+        // 岗位选项 = 存量去重值
+        var positionOptions = Distinct(rows.Select(r => r.Position));
 
-        // 岗位类别选项 = 参数表 PositionCategoryKey 全量 Key（含配置新增）+ 存量非标准值
-        var categoryBase = GetDictBaseKeys(DictValueDefaults.PositionCategoryKey, PositionCategoryKeys.All);
-        var categoryOptions = categoryBase
-            .Concat(rows.Select(r => r.Department)
-                .Where(v => !string.IsNullOrEmpty(v))
-                .Select(v => v!.Trim())
-                .Where(v => v.Length > 0)
-                .Where(v => !categoryBase.Contains(v, StringComparer.OrdinalIgnoreCase)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(v => v)
-            .ToList();
-
-        // 靠工岗位选项 = 计件活岗（在册个人/集体计件员工岗位，内存从 rows 判定）+ 存量靠工岗位片段中非活岗值
-        var piecePositions = rows
-            .Where(r => (r.SalaryMode == SalaryMode.PieceIndividual || r.SalaryMode == SalaryMode.PieceCollective)
-                        && !string.IsNullOrEmpty(r.Position))
-            .Select(r => r.Position!.Trim())
-            .Where(v => v.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        var attendancePosOptions = piecePositions
-            .Concat(rows.Select(r => r.AttendancePositions)
-                .Where(v => !string.IsNullOrEmpty(v))
-                .SelectMany(v => v!.Split(',', StringSplitOptions.RemoveEmptyEntries))
-                .Select(s => s.Trim())
-                .Where(s => s.Length > 0)
-                .Where(s => !piecePositions.Contains(s, StringComparer.OrdinalIgnoreCase)))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(v => v)
-            .ToList();
+        // 岗位类别选项 = 存量去重值
+        var categoryOptions = Distinct(rows.Select(r => r.Department));
 
         return new Dictionary<string, List<string>>
         {
@@ -503,13 +391,8 @@ public class EmployeeService : IEmployeeService
             ["Name"] = Distinct(rows.Select(r => r.Name)),
             ["SectionName"] = sectionOptions,
             ["GroupName"] = processOptions,
-            ["MaterialReceiveCheckItems"] = new List<string> { "True", "False" },
-            ["InspectionItems"] = Enum.GetValues<InspectionItem>().Select(e => e.ToString()).ToList(),
             ["IsActive"] = new List<string> { "True", "False" },
-            ["PositionRemark"] = Distinct(rows.Select(r => r.PositionRemark)),
-            ["SalaryMode"] = Enum.GetNames<SalaryMode>().ToList(),
-            ["SalaryRemark"] = Distinct(rows.Select(r => r.SalaryRemark)),
-            ["AttendancePositions"] = attendancePosOptions
+            ["PositionRemark"] = Distinct(rows.Select(r => r.PositionRemark))
         };
     }
 
@@ -520,28 +403,13 @@ public class EmployeeService : IEmployeeService
             .OrderBy(v => v)
             .ToList();
 
-    /// <summary>
-    /// 靠工岗位候选 = 「计件活岗」：当前在册存在 个人计件 或 集体计件 员工的岗位（动态），返回去重英文 Position Key 列表。
-    /// 员工「靠工岗位」多选下拉专用（中文显示由前端 DisplayHelper.GetPositionText 统一）。
-    /// </summary>
-    public async Task<List<string>> GetPiecePositionOptionsAsync()
-    {
-        return await _context.Employees
-            .AsNoTracking()
-            .Where(e => e.IsActive
-                        && e.Position != null && e.Position != ""
-                        && (e.SalaryMode == SalaryMode.PieceIndividual || e.SalaryMode == SalaryMode.PieceCollective))
-            .Select(e => e.Position!)
-            .Distinct()
-            .OrderBy(p => p)
-            .ToListAsync();
-    }
-
     public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef> columns)
     {
         var query = new QueryParams { PageIndex = 1, PageSize = int.MaxValue };
         var all = await GetPagedAsync(query);
         var selected = all.Items.Where(i => ids.Contains(i.Id)).ToList();
-        return EmployeePrintHelper.GenerateBatchPdf(selected, columns);
+        return EmployeePrintHelper.GenerateBatchPdf(selected, columns,
+            await _sectionNameDisplay.GetSectionNameMapAsync(),
+            await _processDefinitionService.GetProcessNameMapAsync());
     }
 }

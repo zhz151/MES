@@ -17,7 +17,7 @@ public interface IPicklingService
     Task<PagedResult<PicklingInRecordDto>> GetPagedAsync(QueryParams query);
 
     /// <summary>
-    /// 创建入缸记录（使用 BatchNo 模式）
+    /// 创建入缸记录（使用 ProductionBatchNo 模式）
     /// </summary>
     Task<PicklingInRecordDto> CreateAsync(CreatePicklingInRecordRequest request);
 

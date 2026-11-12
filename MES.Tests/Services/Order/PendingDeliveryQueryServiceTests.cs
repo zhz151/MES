@@ -24,7 +24,7 @@ public class PendingDeliveryQueryServiceTests : TestBase
         var wh = await SeedWarehouseAsync(ctx);
         var batch = new InventoryBatch
         {
-            BatchNo = batchNo,
+            InventoryBatchNo = batchNo,
             WarehouseId = wh.Id,
             MaterialType = "OrderFinished",
             InboundSource = "Purchase",
@@ -50,9 +50,8 @@ public class PendingDeliveryQueryServiceTests : TestBase
             WorkOrderNo = workOrderNo,
             ScheduleStage = scheduleStage,
             Salesman = "测试业务员",
-            CustomerName = "测试客户",
+            CustomerShortName = "测试客户",
             SalesOrderNo = "SO001",
-            ProductionMainNo = "G001",
             MaterialName = "无缝管",
             DeliveryState = "Fixed",
             PlantGrade = "Q345B",
@@ -66,7 +65,7 @@ public class PendingDeliveryQueryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_批次有工单号且有读模型_工单关注填充主号关注档位()
+    public async Task GetPagedAsync_批次有工单号且有读模型_工单关注填充工单关注档位()
     {
         var ctx = CreateDbContext();
         await SeedFinishedBatchAsync(ctx, "PD-001", workOrderNo: "G001-01");

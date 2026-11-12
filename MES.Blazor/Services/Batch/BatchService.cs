@@ -23,16 +23,15 @@ public class BatchService
             if (!string.IsNullOrEmpty(query.Keyword)) url += $"&keyword={Uri.EscapeDataString(query.Keyword)}";
             if (!string.IsNullOrEmpty(query.WorkOrderNo)) url += $"&workOrderNo={Uri.EscapeDataString(query.WorkOrderNo)}";
             if (!string.IsNullOrEmpty(query.Status)) url += $"&status={Uri.EscapeDataString(query.Status)}";
-            if (!string.IsNullOrEmpty(query.HasInputChange)) url += $"&hasInputChange={Uri.EscapeDataString(query.HasInputChange)}";
             if (!string.IsNullOrEmpty(query.TagNo)) url += $"&tagNo={Uri.EscapeDataString(query.TagNo)}";
-            if (!string.IsNullOrEmpty(query.BatchNo)) url += $"&batchNo={Uri.EscapeDataString(query.BatchNo)}";
+            if (!string.IsNullOrEmpty(query.ProductionBatchNo)) url += $"&batchNo={Uri.EscapeDataString(query.ProductionBatchNo)}";
             if (query.StartDateFrom.HasValue) url += $"&startDateFrom={query.StartDateFrom:yyyy-MM-dd}";
             if (query.StartDateTo.HasValue) url += $"&startDateTo={query.StartDateTo:yyyy-MM-dd}";
             if (query.Filters is { Count: > 0 }) url += $"&filters={Uri.EscapeDataString(JsonSerializer.Serialize(query.Filters))}";
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<ProductionBatchListDto>>>(url)
                    ?? ApiResponse<PagedResult<ProductionBatchListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<ProductionBatchListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<ProductionBatchListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<ProductionBatchDetailDto>> GetByIdAsync(int id)
@@ -42,7 +41,7 @@ public class BatchService
             return await _http.GetFromJsonAsync<ApiResponse<ProductionBatchDetailDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<ProductionBatchDetailDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<ProductionBatchDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<ProductionBatchDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<ProductionBatchDetailDto>> GetByBatchNoAsync(string batchNo)
@@ -52,7 +51,7 @@ public class BatchService
             return await _http.GetFromJsonAsync<ApiResponse<ProductionBatchDetailDto>>($"{BaseUrl}/by-batch-no/{Uri.EscapeDataString(batchNo)}")
                    ?? ApiResponse<ProductionBatchDetailDto>.Fail("获取批次信息失败");
         }
-        catch (Exception ex) { return ApiResponse<ProductionBatchDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<ProductionBatchDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<AdjacentBatchDto>> GetAdjacentBatchAsync(int currentId)
@@ -62,7 +61,7 @@ public class BatchService
             return await _http.GetFromJsonAsync<ApiResponse<AdjacentBatchDto>>($"{BaseUrl}/{currentId}/adjacent")
                    ?? ApiResponse<AdjacentBatchDto>.Fail("获取导航信息失败");
         }
-        catch (Exception ex) { return ApiResponse<AdjacentBatchDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<AdjacentBatchDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<ProductionBatchListDto>> CreateAsync(CreateProductionBatchRequest request)
@@ -72,7 +71,7 @@ public class BatchService
             return await _http.PostAsJsonAsync<CreateProductionBatchRequest, ApiResponse<ProductionBatchListDto>>(BaseUrl, request)
                    ?? ApiResponse<ProductionBatchListDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<ProductionBatchListDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<ProductionBatchListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> UpdateStatusAsync(int id, UpdateBatchStatusRequest request)
@@ -82,7 +81,7 @@ public class BatchService
             return await _http.PutAsJsonAsync<UpdateBatchStatusRequest, ApiResponse<object>>($"{BaseUrl}/{id}/status", request)
                    ?? ApiResponse<object>.Fail("状态更新失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -92,7 +91,7 @@ public class BatchService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SaveBatchResponse>> SaveAllAsync(int id, SaveBatchRequest request)
@@ -103,7 +102,7 @@ public class BatchService
                 $"{BaseUrl}/{id}/save-all", request);
             return response ?? ApiResponse<SaveBatchResponse>.Fail("批量保存失败");
         }
-        catch (Exception ex) { return ApiResponse<SaveBatchResponse>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SaveBatchResponse>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 编号生成 ==========
@@ -115,7 +114,7 @@ public class BatchService
             var response = await _http.GetFromJsonAsync<ApiResponse<string>>($"{BaseUrl}/next-batch-no");
             return response ?? ApiResponse<string>.Fail("获取编号失败");
         }
-        catch (Exception ex) { return ApiResponse<string>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<string>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 查询 ==========
@@ -127,22 +126,40 @@ public class BatchService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<AvailableBatchDto>>>($"{BaseUrl}/available-batches");
             return response ?? ApiResponse<List<AvailableBatchDto>>.Fail("获取可用批次失败");
         }
-        catch (Exception ex) { return ApiResponse<List<AvailableBatchDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<AvailableBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    // ========== 工序组 ==========
+    /// <summary>
+    /// 获取可「编号拆分」的源生产批次
+    /// </summary>
+    /// <param name="excludeBatchId">需排除的生产批次 Id（编辑时排除本批次自身）</param>
+    public async Task<ApiResponse<List<AvailableSourceBatchDto>>> GetAvailableSourceBatchesAsync(
+        int? excludeBatchId = null)
+    {
+        try
+        {
+            var url = excludeBatchId.HasValue
+                ? $"{BaseUrl}/available-source-batches?excludeBatchId={excludeBatchId.Value}"
+                : $"{BaseUrl}/available-source-batches";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<AvailableSourceBatchDto>>>(url);
+            return response ?? ApiResponse<List<AvailableSourceBatchDto>>.Fail("获取源生产批次失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<AvailableSourceBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    // ========== 生产模式 ==========
 
     public async Task<ApiResponse<List<ProcessGroupDto>>> GetProcessGroupsAsync(int batchId)
     {
         try
         {
             return await _http.GetFromJsonAsync<ApiResponse<List<ProcessGroupDto>>>($"{BaseUrl}/{batchId}/records")
-                   ?? ApiResponse<List<ProcessGroupDto>>.Fail("获取工序组失败");
+                   ?? ApiResponse<List<ProcessGroupDto>>.Fail("获取生产模式失败");
         }
-        catch (Exception ex) { return ApiResponse<List<ProcessGroupDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<ProcessGroupDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    // ========== 复制上个工序组 ==========
+    // ========== 复制上个生产模式 ==========
 
     public async Task<ApiResponse<List<CreateProcessGroupRequest>>> GetLastBatchProcessGroupsAsync()
     {
@@ -151,19 +168,7 @@ public class BatchService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<CreateProcessGroupRequest>>>($"{BaseUrl}/last-process-groups");
             return response ?? ApiResponse<List<CreateProcessGroupRequest>>.Fail("获取失败");
         }
-        catch (Exception ex) { return ApiResponse<List<CreateProcessGroupRequest>>.Fail($"网络错误: {ex.Message}"); }
-    }
-
-    // ========== 成检到料强制完成通知 ==========
-
-    public async Task<ApiResponse<List<ForcedCompletedInspectionBatchDto>>> GetForcedCompletedInspectionBatchesAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<ForcedCompletedInspectionBatchDto>>>($"{BaseUrl}/forced-completed-inspection-batches");
-            return response ?? ApiResponse<List<ForcedCompletedInspectionBatchDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex) { return ApiResponse<List<ForcedCompletedInspectionBatchDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<CreateProcessGroupRequest>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 缺陷率预警 ==========
@@ -175,22 +180,22 @@ public class BatchService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<DefectRateBatchDto>>>($"{BaseUrl}/defect-rate-alerts");
             return response ?? ApiResponse<List<DefectRateBatchDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<DefectRateBatchDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<DefectRateBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 工单号验证 ==========
 
-    public async Task<ApiResponse<List<BatchWorkOrderMismatchDto>>> VerifyWorkOrderNosAsync()
+    public async Task<ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>> VerifyWorkOrderNosAsync()
     {
         try
         {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<BatchWorkOrderMismatchDto>>>($"{BaseUrl}/verify-workorders");
-            return response ?? ApiResponse<List<BatchWorkOrderMismatchDto>>.Fail("验证失败");
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>>($"{BaseUrl}/verify-workorders");
+            return response ?? ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>.Fail("验证失败");
         }
-        catch (Exception ex) { return ApiResponse<List<BatchWorkOrderMismatchDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-// ========== 按批次号调取工序组 ==========
+// ========== 按批次号调取生产模式 ==========
 
     public async Task<ApiResponse<List<CreateProcessGroupRequest>>> GetProcessGroupsByBatchNoAsync(string batchNo)
     {
@@ -199,7 +204,7 @@ public class BatchService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<CreateProcessGroupRequest>>>($"{BaseUrl}/{batchNo}/process-groups");
             return response ?? ApiResponse<List<CreateProcessGroupRequest>>.Fail("获取失败");
         }
-        catch (Exception ex) { return ApiResponse<List<CreateProcessGroupRequest>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<CreateProcessGroupRequest>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 批次操作日志 ==========
@@ -211,7 +216,7 @@ public class BatchService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<OperationLogDto>>>($"{BaseUrl}/{batchId}/operation-logs");
             return response ?? ApiResponse<List<OperationLogDto>>.Fail("获取失败");
         }
-        catch (Exception ex) { return ApiResponse<List<OperationLogDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<OperationLogDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 筛选上下文 ==========
@@ -223,17 +228,6 @@ public class BatchService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
-    }
-
-    /// <summary>「批次-错疑执行」卡片统计（4 类错疑批次数 + 领料重量合计）</summary>
-    public async Task<ApiResponse<List<BatchDoubtExecutionItemDto>>> GetDoubtExecutionSummaryAsync()
-    {
-        try
-        {
-            return await _http.GetFromJsonAsync<ApiResponse<List<BatchDoubtExecutionItemDto>>>($"{BaseUrl}/doubt-execution-summary")
-                   ?? ApiResponse<List<BatchDoubtExecutionItemDto>>.Fail("获取批次错疑执行统计失败");
-        }
-        catch (Exception ex) { return ApiResponse<List<BatchDoubtExecutionItemDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

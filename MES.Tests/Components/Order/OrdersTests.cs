@@ -56,7 +56,7 @@ public class OrdersTests : TestBase
                     OrderNumber = "SO001",
                     Status = status,
                     SignDate = DateTime.Today,
-                    CustomerName = "测试客户",
+                    CustomerShortName = "测试客户",
                     Salesman = "业务员A"
                 }
             },

@@ -15,6 +15,9 @@ public interface IGradeMappingService
     // 根据 ID 获取详情
     Task<StandardGradeMappingDto> GetByIdAsync(int id);
 
+    // 按工厂牌号取「建议固溶温度」（同一工厂牌号多行时取 Id 最小一行；无匹配或建议值为空时返回 null）
+    Task<decimal?> GetSuggestedSolutionTempAsync(string plantGrade);
+
     // 创建
     Task<StandardGradeMappingDto> CreateAsync(CreateGradeMappingRequest request);
 

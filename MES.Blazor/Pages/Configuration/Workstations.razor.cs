@@ -31,7 +31,7 @@ public partial class Workstations
     private bool _resetToFirstPage;
     private int _pageSize = 10;
 
-    // 工段下拉选项（从参数表加载启用工段，失败降级为预置 26 工段）
+    // 工段下拉选项（从参数表加载启用工段，失败降级为 SectionKeys 标准键空间）
     private List<(string Key, string Text)> _sectionOptions = new();
 
     // 排序状态
@@ -58,16 +58,26 @@ public partial class Workstations
         StateHasChanged();
     }
 
-    /// <summary>成品检验工位——扫码按工位绑定的检验项目过滤操作人，需绑定检验项目；过程检验/成检到料为布尔开关匹配</summary>
+    /// <summary>
+    /// 成品检验工位——2026-11-04 起检验项并入工段列，此列取检验项 Key（8 项之一）；
+    /// 过程检验固定「表检」，其余类型取生产工段。与后端 WorkstationService.SaveAsync 校验口径一致
+    /// </summary>
     private static bool IsInspectionWorkstation(ReportTemplateType? reportType)
         => reportType == ReportTemplateType.FinalInspection;
 
     /// <summary>
-    /// 工段是否必填：成检到料/成品检验工位业务不消费工段（扫码按项目/布尔开关分派，不读工段），选填可空；
-    /// 其余类型（普通生产/入缸/出缸/委外/过程检验）必填，与后端 WorkstationService.SaveAsync 校验口径一致
+    /// 切换报工模板类型：成品检验 ↔ 其余类型的「工段/检验项」取值域不同（检验项 vs 生产工段），
+    /// 跨界切换时清空重选；切到过程检验直接落唯一合法值「表检」
     /// </summary>
-    private static bool IsSectionRequired(ReportTemplateType? reportType)
-        => reportType is not (ReportTemplateType.MaterialReceiveCheck or ReportTemplateType.FinalInspection);
+    private static void OnReportTypeChanged(EditCache cache, ReportTemplateType? value)
+    {
+        if (value == ReportTemplateType.ProcessInspection)
+            cache.SectionName = SectionKeys.Inspection;
+        else if (IsInspectionWorkstation(cache.ReportType) != IsInspectionWorkstation(value))
+            cache.SectionName = null;
+
+        cache.ReportType = value;
+    }
 
     private List<PrintColumnDef> GetPrintColumnDefs() =>
         _allColumns.Where(c => c.Visible).Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList();
@@ -82,7 +92,7 @@ public partial class Workstations
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, JsonSerializer.Serialize(request));
             Snackbar.Add("正在生成PDF...", Severity.Info);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 二维码打印 ==========
@@ -105,14 +115,13 @@ public partial class Workstations
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // 默认列顺序=用户定稿：工位名称 工位编码* 报工模板类型 生产工段 成检项目 启用 设备名称
+    // 默认列顺序=用户定稿：工位名称 工位编码* 报工模板类型 工段/检验项 启用 设备名称
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "Name",           Label = "工位名称",     SortKey = "name",           FilterType = "string" },
         new() { Key = "Code",           Label = "工位编码",     SortKey = "code",           FilterType = "string", IsRequired = true },
         new() { Key = "ReportType",     Label = "报工模板类型", SortKey = "reporttype",     FilterType = "string" },
-        new() { Key = "SectionName",    Label = "生产工段",     SortKey = "sectionname",    FilterType = "string" },
-        new() { Key = "InspectionItem", Label = "成检项目",     SortKey = "inspectionitem", FilterType = "string" },
+        new() { Key = "SectionName",    Label = "工段/检验项",  SortKey = "sectionname",    FilterType = "string" },
         new() { Key = "IsActive",       Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
         new() { Key = "EquipmentName",  Label = "设备名称",     SortKey = "equipmentname",  FilterType = "string" },
     };
@@ -179,7 +188,7 @@ public partial class Workstations
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -246,7 +255,7 @@ public partial class Workstations
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -262,7 +271,6 @@ public partial class Workstations
                 {
                     "ReportType" => DisplayHelper.GetReportTypeText(v),
                     "SectionName" => SectionDisplayHelper.GetSectionNameText(v),
-                    "InspectionItem" => DisplayHelper.GetInspectionItemText(Enum.Parse<InspectionItem>(v)),
                     "IsActive" => v == "True" ? "启用" : "停用",
                     _ => v
                 },
@@ -289,7 +297,8 @@ public partial class Workstations
     }
 
     // 版本化列偏好 key：列顺序/默认显隐调整后，已保存过 localStorage 的用户也能看到新默认
-    private const string ColumnPrefsVersion = "v2";
+    // v3（2026-11-04）：删除「成检项目」列（并入工段列），旧偏好中该键自动失效
+    private const string ColumnPrefsVersion = "v3";
 
     private async Task SaveColumnPrefs()
     {
@@ -315,7 +324,7 @@ public partial class Workstations
 
     // ========== 初始化 ==========
 
-    // 加载启用工段下拉（从参数表，失败降级为预置 26 工段）
+    // 加载启用工段下拉（从参数表，失败降级为 SectionKeys 标准键空间）
     private async Task LoadSectionOptionsAsync()
     {
         var r = await StandardWorkDayService.GetEnabledSectionsAsync();
@@ -433,7 +442,6 @@ public partial class Workstations
         public string? EquipmentName { get; set; }
         public string? SectionName { get; set; }
         public ReportTemplateType? ReportType { get; set; }
-        public InspectionItem? InspectionItem { get; set; }
         public bool IsActive { get; set; } = true;
     }
 
@@ -447,9 +455,11 @@ public partial class Workstations
             Code = item.Code,
             Name = item.Name,
             EquipmentName = item.EquipmentName,
-            SectionName = item.SectionName,
+            // 过程检验工位只有「表检」一个合法工段，编辑态直接落定（避免历史脏值无法在只读格中修正）
+            SectionName = item.ReportType == ReportTemplateType.ProcessInspection
+                ? SectionKeys.Inspection
+                : item.SectionName,
             ReportType = item.ReportType,
-            InspectionItem = item.InspectionItem,
             IsActive = item.IsActive
         };
     }
@@ -473,9 +483,9 @@ public partial class Workstations
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(cache.Code)) errors.Add("工位编码不能为空");
         if (cache.ReportType == null) errors.Add("报工模板类型不能为空");
-        else if (IsSectionRequired(cache.ReportType) && string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段不能为空");
-        else if (cache.ReportType == ReportTemplateType.ProcessInspection && cache.SectionName != SectionKeys.Inspection) errors.Add("过程检验工位必须绑定「检验」工段");
-        if (IsInspectionWorkstation(cache.ReportType) && !cache.InspectionItem.HasValue) errors.Add("成品检验工位必须选择检验项目");
+        else if (IsInspectionWorkstation(cache.ReportType) && !InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("成品检验工位必须在「工段/检验项」中选择检验项目");
+        else if (cache.ReportType == ReportTemplateType.ProcessInspection && cache.SectionName != SectionKeys.Inspection) errors.Add("过程检验工位必须绑定「表检」工段");
+        else if (string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段不能为空");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSaving = true;
@@ -491,7 +501,6 @@ public partial class Workstations
                 EquipmentName = cache.EquipmentName,
                 SectionName = cache.SectionName,
                 ReportType = cache.ReportType!.Value,
-                InspectionItem = cache.InspectionItem,
                 IsActive = cache.IsActive
             };
 
@@ -510,7 +519,7 @@ public partial class Workstations
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -554,7 +563,7 @@ public partial class Workstations
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }

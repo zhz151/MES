@@ -27,6 +27,7 @@ using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 using MES.Data.Entities.Scheduling;
+using MES.Data.Entities.Configuration;
 
 namespace MES.Services.Scheduling;
 

@@ -23,7 +23,7 @@ public class WarehouseService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<WarehouseDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<WarehouseDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

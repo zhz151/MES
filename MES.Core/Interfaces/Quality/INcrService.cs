@@ -28,7 +28,7 @@ public interface INcrService
     /// </summary>
     Task<NcrDto> UpdateStatusAsync(int id, UpdateNcrStatusRequest request);
 
-    /// <summary>根据生产编号调取批次信息（用于新建页自动填充）
+    /// <summary>根据生产批号调取批次信息（用于新建页自动填充）
     /// </summary>
     Task<NcrLookupResultDto?> LookupBatchAsync(string batchNo);
 

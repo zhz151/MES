@@ -14,7 +14,7 @@ using System.Text.RegularExpressions;
 namespace MES.Services.Configuration;
 
 /// <summary>
-/// 字典值配置服务：管理 string 存储字典字段（工段/工序/紧急度/产类/流转/关注目标/汇总行/责任类别）
+/// 字典值配置服务：管理 string 存储字典字段（工段/生产模式/紧急度/产类/流转/关注目标/汇总行/责任类别）
 /// 的中文显示名、排序、隐藏与可加值。
 /// 显示名配置表优先 → 各 Keys 常量类兜底；IsEnabled=false 隐藏（下拉/筛选不出现）。
 /// </summary>

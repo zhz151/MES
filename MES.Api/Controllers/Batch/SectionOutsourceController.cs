@@ -17,10 +17,14 @@ namespace MES.Api.Controllers.Batch;
 public class SectionOutsourceController : ControllerBase
 {
     private readonly ISectionOutsourceService _service;
+    private readonly ISectionOutsourcePendingQueryService _pendingQuery;
 
-    public SectionOutsourceController(ISectionOutsourceService service)
+    public SectionOutsourceController(
+        ISectionOutsourceService service,
+        ISectionOutsourcePendingQueryService pendingQuery)
     {
         _service = service;
+        _pendingQuery = pendingQuery;
     }
 
     // ========== 工段委外 ==========
@@ -264,7 +268,7 @@ public class SectionOutsourceController : ControllerBase
         [FromQuery] string batchNo, [FromQuery] string sectionName)
     {
         if (string.IsNullOrWhiteSpace(batchNo) || string.IsNullOrWhiteSpace(sectionName))
-            return BadRequest(ApiResponse<List<SectionOutsourceDto>>.Fail("批次号和工段名不能为空"));
+            return BadRequest(ApiResponse<List<SectionOutsourceDto>>.Fail("生产批号和工段名不能为空"));
         var result = await _service.GetPendingByBatchAsync(batchNo, sectionName);
         return Ok(ApiResponse<List<SectionOutsourceDto>>.Ok(result, "查询成功"));
     }
@@ -281,6 +285,18 @@ public class SectionOutsourceController : ControllerBase
     }
 
     // ========== 汇总 ==========
+
+    /// <summary>
+    /// 实时委外在产汇总：按「在产单位 × 工段」二维表统计批次有效投料重量(kg，前端 /1000 显示 t)。
+    /// 数据源仅生产批次表，不依赖计划薄表；行 = 在产单位（合计降序），末尾追加「合计」行。
+    /// </summary>
+    [HttpGet("pending-summary")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<ActionResult<ApiResponse<SectionOutsourcePendingDto>>> GetPendingSummary()
+    {
+        var result = await _pendingQuery.GetPendingSummaryAsync();
+        return Ok(ApiResponse<SectionOutsourcePendingDto>.Ok(result, "查询成功"));
+    }
 
     /// <summary>
     /// 月度委外数据汇总（不含厂内单位）：发/回/退按 (委外单位 × 工段) 按月聚合 + 合计行

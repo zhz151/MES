@@ -86,6 +86,11 @@ public static class DisplayHelper
     public static string FormatWeight1(decimal? value) => value.HasValue ? FormatWeight1(value.Value) : "";
 
     /// <summary>
+    /// 数量/重量前端收敛（可空版）：null 或 0 显示空
+    /// </summary>
+    public static string FormatWeight1ZeroAsEmpty(decimal? value) => value is > 0 ? FormatWeight1(value.Value) : "";
+
+    /// <summary>
     /// 金额前端收敛：四舍五入保留≤2位小数并去除尾零（单价/总价）
     /// </summary>
     public static string FormatMoney2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero).ToString("G29");
@@ -132,19 +137,13 @@ public static class DisplayHelper
     public static string GetLengthStatusText(string? lengthStatus) => EnumHelper.GetDisplayName<LengthStatus>(lengthStatus);
 
     /// <summary>
-    /// 获取工单长度状态中文文本（定尺仅对"多种"情形附加标记，仅工单维度页面使用）
-    /// Fixed 且 最小长度≠最大长度 → "定尺（多）"；其余定尺（单种/长度缺失）→ "定尺"
+    /// 获取工单长度状态中文文本。
+    /// 2026-10-12：原由 (Fixed, 最小长度≠最大长度) 前端派生的「定尺（多）」已落库为独立枚举值
+    /// <see cref="LengthStatus.MultiFixed"/>（工单创建时自动生成），故此处直接走枚举显示出口。
+    /// 保留 minLength/maxLength 参数仅为兼容既有调用点签名（已无判定作用）。
     /// </summary>
     public static string GetWorkOrderLengthStatusText(LengthStatus status, decimal? minLength, decimal? maxLength)
-    {
-        if (status == LengthStatus.Fixed)
-        {
-            if (minLength.HasValue && maxLength.HasValue && minLength.Value != maxLength.Value)
-                return "定尺（多）";
-            return "定尺";
-        }
-        return GetLengthStatusText(status);
-    }
+        => GetLengthStatusText(status);
 
     /// <summary>获取交货状态中文文本</summary>
     public static string GetDeliveryStateText(DeliveryState state) => EnumHelper.GetDisplayName(state);
@@ -154,6 +153,15 @@ public static class DisplayHelper
 
     /// <summary>获取交货状态中文文本（字符串版本）</summary>
     public static string GetDeliveryStateText(string? deliveryState) => EnumHelper.GetDisplayName<DeliveryState>(deliveryState);
+
+    /// <summary>获取壁厚类型中文文本</summary>
+    public static string GetWallThicknessTypeText(WallThicknessType type) => EnumHelper.GetDisplayName(type);
+
+    /// <summary>获取壁厚类型中文文本（可空版本）</summary>
+    public static string GetWallThicknessTypeText(WallThicknessType? type) => type.HasValue ? EnumHelper.GetDisplayName(type.Value) : "-";
+
+    /// <summary>获取壁厚类型中文文本（字符串版本）</summary>
+    public static string GetWallThicknessTypeText(string? wallThicknessType) => EnumHelper.GetDisplayName<WallThicknessType>(wallThicknessType);
 
     /// <summary>获取钢管制造类别中文文本</summary>
     public static string GetPipeManufacturingTypeText(PipeManufacturingType type) => EnumHelper.GetDisplayName(type);
@@ -209,14 +217,19 @@ public static class DisplayHelper
     /// <summary>获取生产类型中文文本（可空版本）</summary>
     public static string GetProductionTypeText(ProductionType? productionType) => productionType.HasValue ? EnumHelper.GetDisplayName(productionType.Value) : "-";
 
-    /// <summary>获取成品检验项目中文文本</summary>
-    public static string GetInspectionItemText(InspectionItem item) => EnumHelper.GetDisplayName(item);
+    /// <summary>获取成品检验工段中文文本（存入/传入的均为检验工段英文 Key）</summary>
+    public static string GetInspectionItemText(string? itemKey)
+        => SectionKeys.ToChinese(InspectionItemDefs.ToSectionKey(itemKey)) ?? "-";
 
     /// <summary>获取成检类型中文文本</summary>
-    public static string GetInspectionTypeText(InspectionType? type) => type.HasValue ? EnumHelper.GetDisplayName(type.Value) : "-";
+    public static string GetInspectionTypeText(InspectionStage? type) => type.HasValue ? EnumHelper.GetDisplayName(type.Value) : "-";
 
-    /// <summary>获取成检类型中文文本（字符串版本）</summary>
-    public static string GetInspectionTypeText(string? type) => EnumHelper.GetDisplayName<InspectionType>(type);
+    /// <summary>获取成检类型中文文本（生产模式名称版本，由名称推导）
+    /// ⚠️ 2026-11-01：「预检」已删除 → 非「成检」生产模式显示 "-"</summary>
+    public static string GetInspectionTypeText(string? processName)
+        => InspectionModeHelper.IsFinalInspectionMode(processName)
+            ? EnumHelper.GetDisplayName(InspectionStage.FormalInspection)
+            : "-";
 
     /// <summary>获取设备生命周期状态中文文本（字符串版本）</summary>
     public static string GetLifecycleStatusText(string? status) => EnumHelper.GetDisplayName<LifecycleStatus>(status);
@@ -375,17 +388,12 @@ public static class DisplayHelper
     public static string GetFlowStatusText(int status) => IntStatusDisplayHelper.GetInputStatusText(status);
 
     /// <summary>
-    /// 获取有效主号状态中文文本（int 字段）
-    /// </summary>
-    public static string GetMainNoFlowStatusText(int status) => IntStatusDisplayHelper.GetMainNoFlowStatusText(status);
-
-    /// <summary>
-    /// 获取排程关注阶段中文文本（int 字段，主号关注 5 档：0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验）
+    /// 获取排程关注阶段中文文本（int 字段，工单关注 5 档：0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验）
     /// </summary>
     public static string GetScheduleStageText(int stage) => IntStatusDisplayHelper.GetScheduleStageText(stage);
 
     /// <summary>
-    /// 获取排程计划覆盖档位中文文本（WorkOrderPlan.ScheduleStage，4 档：0=主号完成 1=原料锁定 2=生产执行 3=成品检验）
+    /// 获取排程计划覆盖档位中文文本（WorkOrderPlan.ScheduleStage，4 档：0=工单完成 1=原料锁定 2=生产执行 3=成品检验）
     /// </summary>
     public static string GetPlanScheduleStageText(int stage) => IntStatusDisplayHelper.GetPlanScheduleStageText(stage);
 
@@ -419,13 +427,7 @@ public static class DisplayHelper
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>有效主号状态筛选选项（int 字段，0=未计划）</summary>
-    public static List<EnumOption> GetMainNoFlowStatusOptions()
-        => IntStatusDisplayHelper.GetMainNoFlowStatusOptions()
-                                 .Select(o => new EnumOption(o.Value, o.DisplayName))
-                                 .ToList();
-
-    /// <summary>排程主号关注筛选选项（summary 5 档）</summary>
+    /// <summary>排程工单关注筛选选项（summary 5 档）</summary>
     public static List<EnumOption> GetScheduleStageOptions()
         => IntStatusDisplayHelper.GetScheduleStageOptions()
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
@@ -443,12 +445,6 @@ public static class DisplayHelper
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>主号入库状态筛选选项（4 档）</summary>
-    public static List<EnumOption> GetMainNoWarehousingStatusOptions()
-        => IntStatusDisplayHelper.GetMainNoWarehousingStatusOptions()
-                                 .Select(o => new EnumOption(o.Value, o.DisplayName))
-                                 .ToList();
-
     /// <summary>用料计划状态筛选选项（int 字段，MaterialPlanStatus 4 档：0=未计划 1=部分 2=满足 3=超量）</summary>
     public static List<EnumOption> GetMaterialPlanStatusOptions()
         => IntStatusDisplayHelper.GetMaterialPlanStatusOptions()
@@ -462,8 +458,8 @@ public static class DisplayHelper
                                  .ToList();
 
     /// <summary>主号计划执行状态筛选选项（int 字段，4 档：0=无计划 1=未执行 2=执行中 3=计划落实）</summary>
-    public static List<EnumOption> GetMainNoPlanExecutionStatusOptions()
-        => IntStatusDisplayHelper.GetMainNoPlanExecutionStatusOptions()
+    public static List<EnumOption> GetMaterialPlanExecutionStatusOptions()
+        => IntStatusDisplayHelper.GetMaterialPlanExecutionStatusOptions()
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
@@ -473,11 +469,11 @@ public static class DisplayHelper
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>排程主号关注颜色（summary 5 档）</summary>
+    /// <summary>排程工单关注颜色（summary 5 档）</summary>
     public static Color GetScheduleStageColor(int stage) => stage switch
     {
-        0 => Color.Error,       // 主号暂停
-        1 => Color.Success,     // 主号完成（闭环）
+        0 => Color.Error,       // 工单暂停
+        1 => Color.Success,     // 工单完成（闭环）
         2 => Color.Warning,     // 原料锁定（待料）
         3 => Color.Info,        // 生产执行
         4 => Color.Primary,     // 成品检验
@@ -796,6 +792,17 @@ public static class DisplayHelper
                      .Select(o => new EnumOption(o.Value, o.DisplayName))
                      .ToList();
 
+    /// <summary>
+    /// 纯录入场景的「长度状态」下拉选项：排除工单层专用的 <see cref="LengthStatus.MultiFixed"/>（多种定尺）。
+    /// MultiFixed 由工单创建时「组内均为定尺但各支长度不一致」自动生成，不作为任何录入页的可选值。
+    /// ⚠️ 仅用于「值完全由用户选定」的页面；若该字段会从工单带入（如批次创建/编辑、成品计划创建），
+    /// 必须继续用 GetEnumOptions（全量），否则带入 MultiFixed 时下拉无匹配项会显示空白。
+    /// </summary>
+    public static List<EnumOption> GetInputLengthStatusOptions()
+        => GetEnumOptions<LengthStatus>()
+            .Where(o => o.Value != nameof(LengthStatus.MultiFixed))
+            .ToList();
+
     // ========== string 类型枚举映射（非 C# enum，string 存储） ==========
 
     /// <summary>
@@ -817,12 +824,11 @@ public static class DisplayHelper
     public static string GetCutLengthMatchText(CutLengthMatchType? match) => CutLengthMatchHelper.GetText(match);
 
     /// <summary>
-    /// 定尺切割长度匹配标识 MudChip 颜色：完全匹配=绿 / 主号匹配=橙 / 不适用=默认
+    /// 定尺切割长度匹配标识 MudChip 颜色：完全匹配=绿 / 不适用=默认
     /// </summary>
     public static Color GetCutLengthMatchColor(CutLengthMatchType? match) => match switch
     {
         CutLengthMatchType.FullMatch => Color.Success,
-        CutLengthMatchType.MainNoMatch => Color.Warning,
         _ => Color.Default
     };
 
@@ -830,7 +836,7 @@ public static class DisplayHelper
     /// 定尺切割长度匹配标识列筛选下拉选项（Value=枚举名、Display=中文）
     /// </summary>
     public static List<EnumOption> GetCutLengthMatchOptions()
-        => new() { new(nameof(CutLengthMatchType.FullMatch), "完全匹配"), new(nameof(CutLengthMatchType.MainNoMatch), "主号匹配") };
+        => new() { new(nameof(CutLengthMatchType.FullMatch), "完全匹配") };
 
     /// <summary>
     /// 报工模板类型中文显示（字符串版本）
@@ -864,27 +870,6 @@ public static class DisplayHelper
     public static string GetProductStatusText(string? productStatus)
         => DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, productStatus) ?? "在制";
 
-    /// <summary>工资结算模式中文显示（枚举存储，枚举名英文）：PieceIndividual→个人计件 等</summary>
-    public static string GetSalaryModeText(string? salaryMode) => EnumHelper.GetDisplayName<SalaryMode>(salaryMode);
-
-    /// <summary>工资结算模式中文显示（可空枚举版本）</summary>
-    public static string GetSalaryModeText(SalaryMode? salaryMode) => salaryMode.HasValue ? EnumHelper.GetDisplayName(salaryMode.Value) : "-";
-
-    /// <summary>
-    /// 工资额四舍五入到整元（用户口径 2026-09-03：所有工资显示/保存按整数元，四舍五入到元）。
-    /// 显示与落库统一经此取整：引擎草稿小数（如每日 12.5 元）显示与保存均按 13 元。null → 0（未填/0 元）。
-    /// </summary>
-    public static decimal RoundYuan(decimal? value)
-        => value.HasValue ? decimal.Round(value.Value, 0, MidpointRounding.AwayFromZero) : 0m;
-
-    /// <summary>岗位中文显示（字典字段，存英文 Key）：Cutting→切割 等（配置表优先 → PositionKeys 兜底）</summary>
-    public static string GetPositionText(string? position)
-        => DictValueDisplayHelper.GetText(DictValueDefaults.PositionKey, position) ?? "";
-
-    /// <summary>岗位类别中文显示（字典字段，存英文 Key）：Workshop→车间生产 等（配置表优先 → PositionCategoryKeys 兜底）</summary>
-    public static string GetPositionCategoryText(string? positionCategory)
-        => DictValueDisplayHelper.GetText(DictValueDefaults.PositionCategoryKey, positionCategory) ?? "";
-
     /// <summary>产类颜色映射（字符串字段存稳定英文 Key）</summary>
     public static Color GetProductStatusColor(string? productStatus) => productStatus switch
     {
@@ -894,12 +879,12 @@ public static class DisplayHelper
     };
 
     /// <summary>
-    /// 段落类别类型中文显示（配置驱动 3 类）：Cold→冷轧拔, Section→普通工段, Fixed→检验。
+    /// 段落类别类型中文显示（配置驱动 3 类）：Cold→冷轧, Section→普通工段, Fixed→检验。
     /// 空值/未知默认"-"（存量旧段落由同步机制清理前兜底）。
     /// </summary>
     public static string GetParagraphCategoryTypeText(string? categoryType) => categoryType switch
     {
-        ParagraphCategoryTypes.Cold => "冷轧拔",
+        ParagraphCategoryTypes.Cold => "冷轧",
         ParagraphCategoryTypes.Section => "普通工段",
         ParagraphCategoryTypes.Fixed => "检验",
         _ => "-"

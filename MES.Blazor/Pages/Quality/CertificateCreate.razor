@@ -210,7 +210,7 @@
                                                  Dense="true" />
                                 </MudTh>
                                 <MudTh Class="cursor-pointer" @onclick="@(() => ToggleBatchSort(nameof(PendingDeliveryItemDto.InventoryBatchNo)))">
-                                    仓库批次 @SortIcon(nameof(PendingDeliveryItemDto.InventoryBatchNo))
+                                    入库号 @SortIcon(nameof(PendingDeliveryItemDto.InventoryBatchNo))
                                 </MudTh>
                                 <MudTh Class="cursor-pointer" @onclick="@(() => ToggleBatchSort(nameof(PendingDeliveryItemDto.InboundDate)))">
                                     入库日期 @SortIcon(nameof(PendingDeliveryItemDto.InboundDate))
@@ -324,7 +324,7 @@
                                 <MudTh Style="width:40px;">#</MudTh>
                                 <MudTh Style="width:40px;" />
                                 @* 第1组：仓库信息 *@
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:120px;">仓库批次</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="width:120px;">入库号</MudTh>
                                 <MudTh Class="col-g1-cell table-head-blue" Style="width:120px;">生产批号</MudTh>
                                 <MudTh Class="col-g1-cell table-head-blue" Style="width:100px;">炉号</MudTh>
                                 <MudTh Class="col-g1-cell table-head-blue" Style="width:100px;">牌号</MudTh>
@@ -356,7 +356,7 @@
                                 <MudTh Class="col-g3-cell" Style="width:90px;">水下气压</MudTh>
                                 <MudTh Class="col-g3-cell" Style="width:90px;">涡流</MudTh>
                                 <MudTh Class="col-g3-cell" Style="width:90px;">超声波</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">端口着色</MudTh>
+                                <MudTh Class="col-g3-cell" Style="width:90px;">渗透</MudTh>
                                 @* 第4组：理化检测 *@
                                 <MudTh Class="col-g4-cell" Style="width:100px;">抗拉₁</MudTh>
                                 <MudTh Class="col-g4-cell" Style="width:100px;">抗拉₂</MudTh>

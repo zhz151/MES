@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -25,7 +24,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -33,7 +31,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -69,7 +66,8 @@ public class SupplierService : ISupplierService
             var kw = query.Keyword;
             queryable = queryable.Where(s =>
                 s.SupplierCode.Contains(kw) ||
-                s.SupplierName.Contains(kw) ||
+                s.SupplierFullName.Contains(kw) ||
+                (s.SupplierName != null && s.SupplierName.Contains(kw)) ||
                 (s.MaterialCategory != null && s.MaterialCategory.Contains(kw)) ||
                 (s.ContactPerson != null && s.ContactPerson.Contains(kw)) ||
                 (s.ContactPhone != null && s.ContactPhone.Contains(kw)) ||
@@ -96,6 +94,7 @@ public class SupplierService : ISupplierService
             {
                 s.Id,
                 s.SupplierCode,
+                s.SupplierFullName,
                 s.SupplierName,
                 s.MaterialCategory,
                 s.ContactPerson,
@@ -107,7 +106,7 @@ public class SupplierService : ISupplierService
             })
             .ToListAsync();
 
-        var dtos = items.Select(s => ToDto(s.Id, s.SupplierCode, s.SupplierName, s.MaterialCategory,
+        var dtos = items.Select(s => ToDto(s.Id, s.SupplierCode, s.SupplierFullName, s.SupplierName, s.MaterialCategory,
             s.ContactPerson, s.ContactPhone, s.Address, s.IsActive, s.Remark, s.CreatedTime)).ToList();
 
         // ② 往来信息统计回填（采购+委外合并，仅当前页明细行聚合）
@@ -122,12 +121,13 @@ public class SupplierService : ISupplierService
         };
     }
 
-    private static SupplierProfileDto ToDto(int id, string code, string name, string? materialCategory,
+    private static SupplierProfileDto ToDto(int id, string code, string fullName, string? name, string? materialCategory,
         string? contactPerson, string? contactPhone, string? address, bool isActive, string? remark, DateTimeOffset createdTime)
         => new()
         {
             Id = id,
             SupplierCode = code,
+            SupplierFullName = fullName,
             SupplierName = name,
             MaterialCategory = EnumHelper.TryParse<MaterialType>(materialCategory),
             ContactPerson = contactPerson,
@@ -150,6 +150,7 @@ public class SupplierService : ISupplierService
         {
             s.Id,
             s.SupplierCode,
+            s.SupplierFullName,
             s.SupplierName,
             s.MaterialCategory,
             s.ContactPerson,
@@ -163,7 +164,7 @@ public class SupplierService : ISupplierService
         var statsRows = rows.Select(r => new SupplierStatsRow
         {
             Id = r.Id,
-            SupplierName = r.SupplierName,
+            SupplierName = r.SupplierName ?? r.SupplierFullName,
             MaterialCategory = r.MaterialCategory ?? ""
         }).ToList();
 
@@ -178,7 +179,7 @@ public class SupplierService : ISupplierService
         var dtos = filtered
             .Skip(query.Skip)
             .Take(query.PageSize)
-            .Select(r => ToDto(r.Id, r.SupplierCode, r.SupplierName, r.MaterialCategory,
+            .Select(r => ToDto(r.Id, r.SupplierCode, r.SupplierFullName, r.SupplierName, r.MaterialCategory,
                 r.ContactPerson, r.ContactPhone, r.Address, r.IsActive, r.Remark, r.CreatedTime))
             .ToList();
 
@@ -217,10 +218,11 @@ public class SupplierService : ISupplierService
         public decimal YearReturnAmount;   // 本年退货货款（仅用于净额化，不输出 DTO）
     }
 
-    /// <summary>本页供应商档案行 =「供应商名称 + 物料分类」组合（真实场景同名供应商跨分类多档案，列表每行一行）</summary>
+    /// <summary>本页供应商档案行 =「供应商名（简称优先）+ 物料分类」组合（真实场景同名供应商跨分类多档案，列表每行一行）</summary>
     private sealed class SupplierStatsRow
     {
         public int Id;
+        /// <summary>归行名：简称优先、无简称回退全称（与单据 SupplierName 快照同口径）</summary>
         public string SupplierName = null!;
         public string MaterialCategory = null!;
     }
@@ -243,7 +245,8 @@ public class SupplierService : ISupplierService
         var rows = items.Select(x => new SupplierStatsRow
         {
             Id = x.Id,
-            SupplierName = x.SupplierName,
+            // 归行名与单据快照同口径：简称优先、无简称回退全称
+            SupplierName = x.SupplierName ?? x.SupplierFullName,
             MaterialCategory = x.MaterialCategory?.ToString() ?? ""
         }).ToList();
 
@@ -328,7 +331,8 @@ public class SupplierService : ISupplierService
     /// - 待收货货款(元，参考) = 同批未完成单 该单金额 × 欠交净重/应到重；
     /// - 本年退货(kg) = 退货出库 OutboundRecord(OutboundType==ReturnOut) 按 OutboundDate.Year==year 累计。
     /// 归行键：采购=PO.SupplierName+PO.MaterialCategory；委外=WW.SupplierName+WW.OutMaterialCategory（与供应商档案行名+分类精确相等，OrdinalIgnoreCase）。
-    /// 退货关联链：ReturnOut.ReturnSourceBatchNo → InventoryBatch.BatchNo → InventoryBatch.SourceOrderNo(CG=采购/WW=委外) → 订单号 → 订单(名,分类) → 档案行。
+    /// 注：单据 SupplierName 快照与档案行名统一存<b>简称</b>（无简称回退全称），故两侧天然同口径。
+    /// 退货关联链：ReturnOut.ReturnSourceBatchNo → InventoryBatch.ProductionBatchNo → InventoryBatch.SourceOrderNo(CG=采购/WW=委外) → 订单号 → 订单(名,分类) → 档案行。
     /// <para>
     /// **双区间（与客户往来同构，两个互相独立可叠加的窗口）**：
     /// <list type="bullet">
@@ -428,7 +432,7 @@ public class SupplierService : ISupplierService
                 orderKey.TryAdd(w.OrderNo, (w.SupplierName!, w.OutMaterialCategory));
 
         // 单次仓库批查询做两件事（一次带出避免重复扫）：
-        // ① 退货归单：ReturnOut.ReturnSourceBatchNo → 批.BatchNo → 批.SourceOrderNo(采购单/委外单号)
+        // ① 退货归单：ReturnOut.ReturnSourceBatchNo → 批.ProductionBatchNo → 批.SourceOrderNo(采购单/委外单号)
         // ② 到货毛：批.InboundSource∈{Purchase,Subcontract} 且批.InboundDate 落入到货窗口 → 按单累计 InitialWeight（到货发生在到货窗口，不按下单年）
         var orderReturn = new Dictionary<string, (decimal All, decimal Year)>(StringComparer.OrdinalIgnoreCase);
         var arrivalByOrder = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
@@ -437,7 +441,7 @@ public class SupplierService : ISupplierService
             var orderNos = orderKey.Keys.ToList();
             var batches = await ctx.InventoryBatches.AsNoTracking()
                 .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
-                .Select(b => new { b.BatchNo, b.SourceOrderNo, b.InboundSource, b.InboundDate, b.InitialWeight })
+                .Select(b => new { b.InventoryBatchNo, b.SourceOrderNo, b.InboundSource, b.InboundDate, b.InitialWeight })
                 .ToListAsync();
 
             var batchNoToOrderNo = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -445,8 +449,8 @@ public class SupplierService : ISupplierService
             {
                 if (string.IsNullOrEmpty(b.SourceOrderNo)) continue;
 
-                if (!string.IsNullOrEmpty(b.BatchNo))
-                    batchNoToOrderNo.TryAdd(b.BatchNo!, b.SourceOrderNo!);
+                if (!string.IsNullOrEmpty(b.InventoryBatchNo))
+                    batchNoToOrderNo.TryAdd(b.InventoryBatchNo!, b.SourceOrderNo!);
 
                 if (InArrivalWindow(b.InboundDate)
                     && (b.InboundSource == "Purchase" || b.InboundSource == "Subcontract"))
@@ -462,14 +466,14 @@ public class SupplierService : ISupplierService
                     var ids = chunk.ToList();
                     var returns = await ctx.OutboundRecords.AsNoTracking()
                         .Where(o => o.OutboundType == OutboundType.ReturnOut
-                                 && o.ReturnSourceBatchNo != null
-                                 && ids.Contains(o.ReturnSourceBatchNo))
-                        .Select(o => new { o.ReturnSourceBatchNo, o.OutboundDate, o.OutboundWeight })
+                                 && o.ReturnSourceInventoryBatchNo != null
+                                 && ids.Contains(o.ReturnSourceInventoryBatchNo))
+                        .Select(o => new { o.ReturnSourceInventoryBatchNo, o.OutboundDate, o.OutboundWeight })
                         .ToListAsync();
 
                     foreach (var r in returns)
                     {
-                        if (!batchNoToOrderNo.TryGetValue(r.ReturnSourceBatchNo!, out var orderNo))
+                        if (!batchNoToOrderNo.TryGetValue(r.ReturnSourceInventoryBatchNo!, out var orderNo))
                             continue;
                         var (all, yr) = orderReturn.GetValueOrDefault(orderNo);
                         all += r.OutboundWeight;
@@ -603,11 +607,13 @@ public class SupplierService : ISupplierService
         var items = await _context.SupplierProfiles
             .AsNoTracking()
             .Where(s => s.IsActive)
-            .OrderBy(s => s.SupplierName)
+            // 排序键与下拉显示值（MatchName=简称优先）同口径
+            .OrderBy(s => s.SupplierName ?? s.SupplierFullName)
             .Select(s => new
             {
                 s.Id,
                 s.SupplierCode,
+                s.SupplierFullName,
                 s.SupplierName,
                 s.MaterialCategory,
                 s.ContactPerson,
@@ -623,6 +629,7 @@ public class SupplierService : ISupplierService
         {
             Id = s.Id,
             SupplierCode = s.SupplierCode,
+            SupplierFullName = s.SupplierFullName,
             SupplierName = s.SupplierName,
             MaterialCategory = EnumHelper.TryParse<MaterialType>(s.MaterialCategory),
             ContactPerson = s.ContactPerson,
@@ -636,13 +643,16 @@ public class SupplierService : ISupplierService
 
     public async Task<SupplierProfileDto> CreateAsync(CreateSupplierRequest request)
     {
+        ValidateNames(request.SupplierFullName, request.SupplierName);
+
         var supplierCode = await CodeGenerator.GenerateNextAsync(
             _context.SupplierProfiles.Select(s => s.SupplierCode), "SU");
 
         var entity = new SupplierProfile
         {
             SupplierCode = supplierCode,
-            SupplierName = request.SupplierName,
+            SupplierFullName = request.SupplierFullName.Trim(),
+            SupplierName = request.SupplierName!.Trim(),
             MaterialCategory = request.MaterialCategory?.ToString(),
             ContactPerson = request.ContactPerson,
             ContactPhone = request.ContactPhone,
@@ -675,11 +685,13 @@ public class SupplierService : ISupplierService
         for (int i = 0; i < requests.Count; i++)
         {
             var r = requests[i];
+            ValidateNames(r.SupplierFullName, r.SupplierName, $"第{i + 1}行：");
             var code = $"SU{sequence + i:D4}";
             entities.Add(new SupplierProfile
             {
                 SupplierCode = code,
-                SupplierName = r.SupplierName,
+                SupplierFullName = r.SupplierFullName.Trim(),
+                SupplierName = r.SupplierName!.Trim(),
                 MaterialCategory = r.MaterialCategory?.ToString(),
                 ContactPerson = r.ContactPerson,
                 ContactPhone = r.ContactPhone,
@@ -700,7 +712,18 @@ public class SupplierService : ISupplierService
             .FirstOrDefaultAsync(s => s.Id == id);
         if (entity == null) throw new BusinessException("供应商不存在");
 
-        if (request.SupplierName != null) entity.SupplierName = request.SupplierName;
+        if (request.SupplierFullName != null)
+        {
+            if (string.IsNullOrWhiteSpace(request.SupplierFullName))
+                throw new BusinessException("供应商全称不能为空");
+            entity.SupplierFullName = request.SupplierFullName.Trim();
+        }
+        if (request.SupplierName != null)
+        {
+            if (string.IsNullOrWhiteSpace(request.SupplierName))
+                throw new BusinessException("供应商不能为空");
+            entity.SupplierName = request.SupplierName.Trim();
+        }
         if (request.MaterialCategory != null) entity.MaterialCategory = request.MaterialCategory.Value.ToString();
         if (request.ContactPerson != null) entity.ContactPerson = request.ContactPerson;
         if (request.ContactPhone != null) entity.ContactPhone = request.ContactPhone;
@@ -734,7 +757,8 @@ public class SupplierService : ISupplierService
             return new Dictionary<string, List<string>>
             {
                 ["SupplierCode"] = await query.Where(s => s.SupplierCode != null).Select(s => s.SupplierCode).Distinct().OrderBy(x => x).ToListAsync(),
-                ["SupplierName"] = await query.Where(s => s.SupplierName != null).Select(s => s.SupplierName).Distinct().OrderBy(x => x).ToListAsync(),
+                ["SupplierFullName"] = await query.Where(s => s.SupplierFullName != null).Select(s => s.SupplierFullName).Distinct().OrderBy(x => x).ToListAsync(),
+                ["SupplierName"] = await query.Where(s => s.SupplierName != null).Select(s => s.SupplierName!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["MaterialCategory"] = await query.Where(s => s.MaterialCategory != null).Select(s => s.MaterialCategory!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["ContactPerson"] = await query.Where(s => s.ContactPerson != null).Select(s => s.ContactPerson!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["ContactPhone"] = await query.Where(s => s.ContactPhone != null).Select(s => s.ContactPhone!).Distinct().OrderBy(x => x).ToListAsync(),
@@ -779,10 +803,22 @@ public class SupplierService : ISupplierService
             headerMaxLines: 0));
     }
 
+    /// <summary>
+    /// 名称校验：全称与简称新增/导入时均必填（存量空简称不追溯，仅编辑时不允许再清空）。
+    /// </summary>
+    private static void ValidateNames(string? supplierFullName, string? supplierName, string prefix = "")
+    {
+        if (string.IsNullOrWhiteSpace(supplierFullName))
+            throw new BusinessException($"{prefix}供应商全称不能为空");
+        if (string.IsNullOrWhiteSpace(supplierName))
+            throw new BusinessException($"{prefix}供应商不能为空");
+    }
+
     private static SupplierProfileDto ToDto(SupplierProfile entity) => new()
     {
         Id = entity.Id,
         SupplierCode = entity.SupplierCode,
+        SupplierFullName = entity.SupplierFullName,
         SupplierName = entity.SupplierName,
         MaterialCategory = EnumHelper.TryParse<MaterialType>(entity.MaterialCategory),
         ContactPerson = entity.ContactPerson,

@@ -9,7 +9,7 @@ namespace MES.Core.DTOs.Batch;
 public class BatchTrackingVisualDto
 {
     public int BatchId { get; set; }
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
 
     // ===== 整体进度 =====
     public int TotalSectionCount { get; set; }
@@ -38,18 +38,15 @@ public class BatchTrackingVisualDto
     public int? InputWeight { get; set; }
     /// <summary>目标支数 = 投料支数 × 制成倍数</summary>
     public int? TargetQuantity { get; set; }
-    /// <summary>目标重量(kg) = 投料重量 × 工序组折扣系数</summary>
+    /// <summary>目标重量(kg) = 投料重量 × 生产模式折扣系数</summary>
     public int? TargetWeight { get; set; }
 
-    // ===== 工序组列表（含工段级数据） =====
+    // ===== 生产模式列表（含工段级数据） =====
     public List<ProcessGroupVisualDto> ProcessGroups { get; set; } = new();
-
-    // ===== 成品检验 9 项（横向流程最右端追加展示，正式成检为主/预检仅角标） =====
-    public List<FinalInspectionItemVisualDto> FinalInspectionItems { get; set; } = new();
 }
 
 /// <summary>
-/// 工序组可视化DTO
+/// 生产模式可视化DTO
 /// </summary>
 public class ProcessGroupVisualDto
 {
@@ -113,47 +110,8 @@ public class SectionVisualDto
     public int? DefectQuantity { get; set; }
     public decimal? DefectWeight { get; set; }
 
-    // ===== 成品检验（成检到料）卡片：仅标注"检验到料日" =====
-    /// <summary>true=该"检验"工段为成检到料语义，卡片只显示到料日，不展示操作人/数量</summary>
-    public bool IsReceiveOnly { get; set; }
-
     // ===== 仓库入库信息（仅入库工段有值） =====
     public List<WarehouseDetailDto>? WarehouseDetails { get; set; }
-}
-
-/// <summary>
-/// 成品检验 9 项可视化 DTO — 批次详情横向流程最右端"成品检验"卡片组
-/// 数据源 FinalInspection：展示以正式成检为主，预成检仅作"预"角标；
-/// 某项无正式记录但存在预检记录时降级展示预检数据（PreOnly=true）。
-/// </summary>
-public class FinalInspectionItemVisualDto
-{
-    /// <summary>检验项目（InspectionItem 枚举：PMI检验/表检/尺寸/内窥/水压/水下气压/涡流/超声波/端口着色）</summary>
-    public InspectionItem InspectionItem { get; set; }
-
-    /// <summary>正式成检必检（来源=此订单技术要求 ProductRequirement，无要求记录时兜底 PMI+表检+尺寸）</summary>
-    public bool IsRequired { get; set; }
-
-    /// <summary>是否存在预检记录（卡片加"预"角标）</summary>
-    public bool HasPre { get; set; }
-
-    /// <summary>无正式记录且存在预检记录 → 降级展示预检数据，卡片标注"预"阶段</summary>
-    public bool PreOnly { get; set; }
-
-    /// <summary>检验日期（正式优先，无正式取预检）</summary>
-    public DateTime? InspectionDate { get; set; }
-
-    /// <summary>检验员（正式优先，无正式取预检）</summary>
-    public string? Inspector { get; set; }
-
-    /// <summary>合格支数（正式成检累计）</summary>
-    public int? QualifiedQuantity { get; set; }
-    /// <summary>合格重量(kg)（正式成检累计）</summary>
-    public int? QualifiedWeight { get; set; }
-    /// <summary>次品支数 = 返整+入库+报废（正式成检累计）</summary>
-    public int? DefectQuantity { get; set; }
-    /// <summary>次品重量(kg) = 返整+入库+报废重量（正式成检累计）</summary>
-    public int? DefectWeight { get; set; }
 }
 
 /// <summary>

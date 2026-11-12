@@ -39,6 +39,7 @@ using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Auth;
 using MES.Data.Entities.Scheduling;
+using MES.Data.Entities.Configuration;
 using MES.Services.Extensions;
 
 namespace MES.Services.Scheduling;
@@ -56,18 +57,18 @@ public class ColdRollPlanService : IColdRollPlanService
     /// 排机估算缓存键。排程保存/产能档案保存/机台数配置保存·删除时主动失效（四处失效点）；
     /// 批次/生产数据无统一失效入口，采用短 TTL（60 秒）保证新鲜度，兼顾重复展开时的加载性能。
     /// </summary>
-    public const string MachineEstimateCacheKey = "ColdRollPlanService:MachineEstimate";
+    public const string MachineEstimateCacheKey = CacheKeys.ColdRollPlanMachineEstimate;
 
     /// <summary>
     /// 排程建议缓存键。排程保存/产能档案保存/机台数配置保存·删除时主动失效（四处失效点）。
     /// </summary>
-    public const string ScheduleSuggestionCacheKey = "ColdRollPlanService:ScheduleSuggestion";
+    public const string ScheduleSuggestionCacheKey = CacheKeys.ColdRollPlanScheduleSuggestion;
 
     /// <summary>
     /// 机台组配置缓存键（引擎归组运行时从配置表 ColdRollMachineGroupConfigs 加载）。
     /// 机台组配置保存/删除时主动失效（ColdRollMachineGroupConfigService），短 TTL 60 秒双保险。
     /// </summary>
-    public const string MachineGroupCacheKey = "ColdRollPlanService:MachineGroups";
+    public const string MachineGroupCacheKey = CacheKeys.ColdRollPlanMachineGroups;
 
     public ColdRollPlanService(AppDbContext context, IProcessDefinitionService processDefService, IMemoryCache cache)
     {
@@ -78,7 +79,7 @@ public class ColdRollPlanService : IColdRollPlanService
 
     /// <summary>
     /// 构建中间分配数据（主列表 GetPlanAsync 与排程汇总 GetScheduleSummaryAsync 共用）
-    /// 批次 → 每个冷轧工序组一行，含三档分类输入(IsUrgent/IsNormal/AttentionMatchesCurrentCR)与时间桶(PositionDiff)
+    /// 批次 → 每个冷轧生产模式一行，含三档分类输入(IsUrgent/IsNormal/AttentionMatchesCurrentCR)与时间桶(PositionDiff)
     /// </summary>
     private async Task<List<BatchAllocation>> BuildAllocationsAsync(string? sectionFilter)
     {
@@ -107,7 +108,7 @@ public class ColdRollPlanService : IColdRollPlanService
                     SequenceNumber = pg.SequenceNumber,
                     ProcessName = pg.ProcessName,
                     ManufacturingSpec = pg.ManufacturingSpec,
-                    ColdRollDraw = pg.ColdRollDraw,
+                    ColdRolling = pg.ColdRolling,
                     OilPipeCut = pg.OilPipeCut,
                     Degrease = pg.Degrease,
                     EmulsionWash = pg.EmulsionWash,
@@ -116,7 +117,7 @@ public class ColdRollPlanService : IColdRollPlanService
                     BrightAnnealing = pg.BrightAnnealing,
                     Solution = pg.Solution,
                     Straighten = pg.Straighten,
-                    Cut = pg.Cut,
+                    CutToLength = pg.CutToLength,
                     ThicknessMeasure = pg.ThicknessMeasure,
                     Pickle = pg.Pickle,
                     OuterPolish = pg.OuterPolish,
@@ -133,6 +134,13 @@ public class ColdRollPlanService : IColdRollPlanService
                     Warehouse = pg.Warehouse,
                     Extra1 = pg.Extra1,
                     Extra2 = pg.Extra2,
+                    // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                    ColdDraw = pg.ColdDraw,
+                    EndCutting = pg.EndCutting,
+                    InspectionSpare1 = pg.InspectionSpare1,
+                    InspectionSpare2 = pg.InspectionSpare2,
+                    Chamfering = pg.Chamfering,
+                    OtherDeformation = pg.OtherDeformation,
                 }).ToList()
             })
             .ToListAsync();
@@ -168,17 +176,17 @@ public class ColdRollPlanService : IColdRollPlanService
                 .ToList();
             if (sortedPgs.Count == 0) continue;
 
-            // 所有冷轧类工序组
+            // 所有冷轧类生产模式
             var coldRollPgs = sortedPgs.Where(pg => crKeys.Contains(ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName)).ToList();
             if (coldRollPgs.Count == 0) continue;
 
-            // 确定批次当前所处的工序组序号
+            // 确定批次当前所处的生产模式序号
             int? currentPgSeq = sortedPgs
                 .Where(pg => pg.ProcessName == batch.CurrentGroupName)
                 .Select(pg => (int?)pg.SequenceNumber)
                 .FirstOrDefault();
 
-            // ===== 构建全局"工作序"：按工序组顺序累加实际非空工段数，得到每个工段在批次全流程中的执行序号 =====
+            // ===== 构建全局"工作序"：按生产模式顺序累加实际非空工段数，得到每个工段在批次全流程中的执行序号 =====
             // 例：荒管处理 3 道工段(工作序 1-3) → 三辊冷轧冷轧拔为第 4 道(工作序 4) → 附加成检(5...)。
             // 目标冷轧拔工作序与批次当前执行工作序对比：当前已越过目标 → 批次已轧完此冷轧，非待轧。
             var sectionGlobalSeq = new Dictionary<(int GroupSeq, string SectionKey), int>();
@@ -193,7 +201,7 @@ public class ColdRollPlanService : IColdRollPlanService
                         var key = SectionKeys.ToKey(name) ?? name;
                         sectionGlobalSeq[(pg.SequenceNumber, key)] = running;
                     }
-                    // 批次当前工序组已确定但无当前工段 → 视为该组已完成，当前执行工作序 = 该组最后一道工段
+                    // 批次当前生产模式已确定但无当前工段 → 视为该组已完成，当前执行工作序 = 该组最后一道工段
                     if (currentPgSeq.HasValue && pg.SequenceNumber == currentPgSeq.Value
                         && string.IsNullOrEmpty(batch.CurrentSectionName))
                     {
@@ -208,28 +216,28 @@ public class ColdRollPlanService : IColdRollPlanService
                 }
             }
 
-            // ===== 每个冷轧工序组都生成一行 =====
-            // 工序组追踪快照（仅排程建议方式B流转折算用，其余消费方只加不读）——每批次惰性构建一次，供其全部冷轧行共享，
+            // ===== 每个冷轧生产模式都生成一行 =====
+            // 生产模式追踪快照（仅排程建议方式B流转折算用，其余消费方只加不读）——每批次惰性构建一次，供其全部冷轧行共享，
             // 避免同一批次 N 个冷轧组重复物化同一份快照
             List<ProcessGroupTrace>? pgTrace = null;
             foreach (var crPg in coldRollPgs)
             {
-                // 工段筛选（中文 Tab 名归一为 Key 后与工序组 ProcessName(Key) 匹配）
+                // 工段筛选（中文 Tab 名归一为 Key 后与生产模式 ProcessName(Key) 匹配）
                 if (!string.IsNullOrEmpty(sectionFilter)
                     && crPg.ProcessName != (ProcessKeys.ToKey(sectionFilter) ?? sectionFilter))
                     continue;
 
                 // 目标冷轧拔的全局工作序（该工段在批次全流程中的执行序号）
                 int targetGlobalExecSeq = sectionGlobalSeq.GetValueOrDefault(
-                    (crPg.SequenceNumber, SectionKeys.ColdRollDraw), 0);
-                if (targetGlobalExecSeq <= 0) continue; // 该工序组无冷轧拔工段
+                    (crPg.SequenceNumber, SectionKeys.ColdRolling), 0);
+                if (targetGlobalExecSeq <= 0) continue; // 该生产模式无冷轧拔工段
 
-                // 批次当前就在目标冷轧工序组内且无当前工段 → 本组已完成，视为已过此冷轧
+                // 批次当前就在目标冷轧生产模式内且无当前工段 → 本组已完成，视为已过此冷轧
                 if (currentPgSeq.HasValue && crPg.SequenceNumber == currentPgSeq.Value)
                 {
                     if (string.IsNullOrEmpty(batch.CurrentSectionName)) continue;
                     // 当前工段是冷轧拔且已完成 → 已过
-                    if (batch.CurrentSectionName == SectionKeys.ColdRollDraw
+                    if (batch.CurrentSectionName == SectionKeys.ColdRolling
                         && batch.CurrentSectionCompleted == true)
                         continue;
                 }
@@ -238,10 +246,10 @@ public class ColdRollPlanService : IColdRollPlanService
                 int diff = targetGlobalExecSeq - currentGlobalExecSeq;
                 if (diff < 0) continue; // 批次当前执行工作序已越过目标冷轧拔工作序 → 已轧完，跳过
 
-                // 判断是否正在此工序组做冷轧拔（近日在轧）
+                // 判断是否正在此生产模式做冷轧拔（近日在轧）
                 bool isProducing = batch.Status == BatchStatus.InProgress
                     && !string.IsNullOrEmpty(batch.CurrentSectionName)
-                    && batch.CurrentSectionName == SectionKeys.ColdRollDraw
+                    && batch.CurrentSectionName == SectionKeys.ColdRolling
                     && batch.CurrentSectionCompleted == false
                     && currentPgSeq.HasValue
                     && crPg.SequenceNumber == currentPgSeq.Value;
@@ -257,11 +265,11 @@ public class ColdRollPlanService : IColdRollPlanService
                 var plan = summary != null ? planDict.GetValueOrDefault(summary.WorkOrderId) : null;
                 var urgency = plan?.UrgencyLevel ?? summary?.UrgencyLevel;
                 var productionFlowProperty = plan?.ProductionFlowProperty ?? summary?.ProductionFlowProperty;
-                var attentionProcess = plan?.ProductionAttentionProcess ?? summary?.MainNoAttentionProcess;
+                var attentionProcess = plan?.ProductionAttentionProcess ?? summary?.ProductionAttentionProcess;
 
                 // Model B：三档分类器输入（不再使用 IsKeyBatch/IsGeneralKeyBatch）
                 // isUrgent = UrgencyLevelKeys.IsUrgent(urgency)（与下方 IsUrgent 字段同源）
-                // isNormal = 正常流转；attentionMatchesCurrentCR = 关注工序 == 当前冷轧排程行 ProcessType（ProcessKeys 归一）
+                // isNormal = 正常流转；attentionMatchesCurrentCR = 关注生产模式 == 当前冷轧排程行 ProcessType（ProcessKeys 归一）
                 bool isNormal = productionFlowProperty == ProductionFlowKeys.Normal;
                 bool attentionMatchesCurrentCR = false;
                 if (!string.IsNullOrEmpty(attentionProcess))
@@ -287,9 +295,9 @@ public class ColdRollPlanService : IColdRollPlanService
                     // 在轧单位或设备：优先批次「委外单位」，为空再取「设备号」（实际后续基本只有委外单位）
                     MachineNo = isProducing ? (batch.CurrentOutsource ?? batch.CurrentEquipmentName) : null,
                     ShortDisplay = GetShortDisplay(billetSpec, rollingSpec),
-                    // 是否批次当前所在工序组（flowDemand 部分一 2030 本组批次判定：5060 批次的下游 30 组不属「2030 本组」）
+                    // 是否批次当前所在生产模式（flowDemand 部分一 2030 本组批次判定：5060 批次的下游 30 组不属「2030 本组」）
                     IsCurrentGroup = currentPgSeq.HasValue && crPg.SequenceNumber == currentPgSeq.Value,
-                    // 工序组追踪快照（仅排程建议方式B流转折算用，其余消费方只加不读）
+                    // 生产模式追踪快照（仅排程建议方式B流转折算用，其余消费方只加不读）
                     ProcessGroups = pgTrace ??= sortedPgs.Select(pg => new ProcessGroupTrace
                     {
                         ProcessName = pg.ProcessName,
@@ -517,7 +525,7 @@ public class ColdRollPlanService : IColdRollPlanService
     /// <summary>
     /// 获取冷轧排程排机估算：按轧机类型聚合 4 行（冷轧5060/冷轧2030/冷轧三辊/冷拔）
     /// 口径与排程汇总一致：仅已排程且匹配档位的批次，近6天（在轧+待轧，PositionDiff≤6，不含远日）
-    /// 在制品/成品按排程产出形态拆分（IsFinished=最后工序组为成品），成品+在制=流转总量
+    /// 在制品/成品按排程产出形态拆分（IsFinished=最后生产模式为成品），成品+在制=流转总量
     /// 机台需求数 = Σ(规格流转量 ÷ 单机单日量) ÷ 6天，对总数四舍五入（AwayFromZero）得每日台数；单机单日量为空/≤0 的规格不计入
     /// </summary>
     public async Task<List<ColdRollMachineEstimateDto>> GetMachineEstimateAsync()
@@ -917,7 +925,7 @@ public class ColdRollPlanService : IColdRollPlanService
         /// <summary>供给目标组 Key（可空）：本组为供给方时指向的下游需求组；引擎 isSupplier 判定 + 按链对流转折算依据</summary>
         public string? SupplyTargetGroupKey { get; init; }
 
-        /// <summary>组内工序判定（OrdinalIgnoreCase：SQL 大小写不敏感，内存比较须忽略大小写）</summary>
+        /// <summary>组内生产模式判定（OrdinalIgnoreCase：SQL 大小写不敏感，内存比较须忽略大小写）</summary>
         public bool ContainsKey(string? processType)
             => !string.IsNullOrEmpty(processType)
                && Keys.Any(k => string.Equals(k, processType, StringComparison.OrdinalIgnoreCase));
@@ -946,7 +954,7 @@ public class ColdRollPlanService : IColdRollPlanService
         }) ?? new List<MachineGroupDef>();
     }
 
-    /// <summary>逗号分隔工序串 → 工序 Key 数组（Trim + 去空）</summary>
+    /// <summary>逗号分隔生产模式串 → 生产模式 Key 数组（Trim + 去空）</summary>
     private static string[] SplitProcessKeys(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
@@ -974,7 +982,7 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 获取轧坯规格：冷轧工序组的前一个工序组的制造规格
+    /// 获取轧坯规格：冷轧生产模式的前一个生产模式的制造规格
     /// </summary>
     private static string GetBilletSpec(
         List<ProcessGroup> pgList, ProcessGroup targetPg, string? sourceSpec)
@@ -998,7 +1006,7 @@ public class ColdRollPlanService : IColdRollPlanService
 
     /// <summary>
     /// 待轧紧急批次三层拆分累加（三档分类器）：
-    /// 特急 = 正常流转 ∧ 关注==当前冷轧（关注工序==当前冷轧行 ProcessType）
+    /// 特急 = 正常流转 ∧ 关注==当前冷轧（关注生产模式==当前冷轧行 ProcessType）
     /// 特急- = 正常流转 ∧ 关注≠当前冷轧（含非冷轧关注/无关注）
     /// 急 = 非正常流转
     /// </summary>
@@ -1215,7 +1223,7 @@ public class ColdRollPlanService : IColdRollPlanService
     {
         var targetGroupByKey = groups.ToDictionary(g => g.Key, StringComparer.OrdinalIgnoreCase);
         var supplierGroups = groups.Where(g => !string.IsNullOrEmpty(g.SupplyTargetGroupKey)).ToList();
-        // 需求组集合 = 所有被供给组指向的组（含多级链中间节点；工序全局唯一归属一组，跨组不重叠）
+        // 需求组集合 = 所有被供给组指向的组（含多级链中间节点；生产模式全局唯一归属一组，跨组不重叠）
         var demanderGroups = supplierGroups
             .Select(s => targetGroupByKey.GetValueOrDefault(s.SupplyTargetGroupKey!))
             .Where(g => g != null)
@@ -1261,7 +1269,7 @@ public class ColdRollPlanService : IColdRollPlanService
             var tgtGroup = targetGroupByKey.GetValueOrDefault(srcGroup.SupplyTargetGroupKey!);
             if (tgtGroup == null || !tgtGroup.ContainsKey(nextKey)) continue;
 
-            // 目标组规格维度：ProcessType=下一冷轧组、BilletSpec=供给组轧坯(a.RollingSpec)、RollingSpec=next 制造规格、IsFinished=next 是否最后工序组
+            // 目标组规格维度：ProcessType=下一冷轧组、BilletSpec=供给组轧坯(a.RollingSpec)、RollingSpec=next 制造规格、IsFinished=next 是否最后生产模式
             var key = KeyOf(next.ProcessName, a.RollingSpec, next.ManufacturingSpec ?? "", next.IsFinished);
 
             decimal? daily = null;
@@ -1285,7 +1293,7 @@ public class ColdRollPlanService : IColdRollPlanService
         foreach (var a in allocations)
         {
             if (a.PositionDiff > 6) continue;
-            // 仅「需求组本组批次」（批次当前所在工序组属于某被指向的需求组）：供给组批次的下游延伸已由部分二（供给流入）计入，不得重复
+            // 仅「需求组本组批次」（批次当前所在生产模式属于某被指向的需求组）：供给组批次的下游延伸已由部分二（供给流入）计入，不得重复
             if (!a.IsCurrentGroup) continue;
             var sourceKey = ProcessKeys.ToKey(a.ProcessType) ?? a.ProcessType;
             var dGroup = demanderGroups.FirstOrDefault(g => g.ContainsKey(sourceKey));
@@ -1358,7 +1366,7 @@ public class ColdRollPlanService : IColdRollPlanService
 
     /// <summary>
     /// 供给方组 ②在制品供给机台（统一目标组基准）：在制品堆（IsFinished=false，调用处已过滤）按档位匹配后，
-    /// 经 ProcessGroups 追踪下一目标组工序，用目标组规格产能档案 daily（方式 B → 方式 A）折算供给机台——
+    /// 经 ProcessGroups 追踪下一目标组生产模式，用目标组规格产能档案 daily（方式 B → 方式 A）折算供给机台——
     /// 与 ComputeFlowDemand 部分二（本组流向目标组流入）同基准、同窗口(PositionDiff≤6)；
     /// 对倒判据用本组流向目标组流入：供给随档位放宽逐档计入——放宽至 All 时供给 = 流入 → 对倒自然停止；
     /// 无目标组延伸的批次贡献 0。
@@ -1542,20 +1550,20 @@ public class ColdRollPlanService : IColdRollPlanService
         public bool IsUrgent { get; set; }          // (A+急/A急)
         public string? UrgencyLevel { get; set; }   // 批次紧急性（B顺判定用）
         public bool IsNormal { get; set; }          // ProductionFlowProperty==正常
-        public bool AttentionMatchesCurrentCR { get; set; } // 关注工序==当前冷轧行 ProcessType
+        public bool AttentionMatchesCurrentCR { get; set; } // 关注生产模式==当前冷轧行 ProcessType
         public string ShortDisplay { get; set; } = ""; // 外径跨度
         public int PositionDiff { get; set; }
-        /// <summary>该分配对应的工序组是否为批次当前所在工序组（区分「本组批次」与下游延伸组，flowDemand 部分一 2030 本组判定用）</summary>
+        /// <summary>该分配对应的生产模式是否为批次当前所在生产模式（区分「本组批次」与下游延伸组，flowDemand 部分一 2030 本组判定用）</summary>
         public bool IsCurrentGroup { get; set; }
         public decimal Weight { get; set; }
         /// <summary>在产设备的设备名（仅 PositionDiff==0 时有值）</summary>
         public string? MachineNo { get; set; }
-        /// <summary>批次全工序组追踪（排程建议方式B流转折算用，仅建议引擎读取）</summary>
+        /// <summary>批次全生产模式追踪（排程建议方式B流转折算用，仅建议引擎读取）</summary>
         public List<ProcessGroupTrace> ProcessGroups { get; set; } = new();
     }
 
     /// <summary>
-    /// 工序组追踪快照（仅排程建议方式B流转折算用：5060 在制批次向下游延伸 2030 规格）
+    /// 生产模式追踪快照（仅排程建议方式B流转折算用：5060 在制批次向下游延伸 2030 规格）
     /// </summary>
     private class ProcessGroupTrace
     {

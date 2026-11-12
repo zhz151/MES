@@ -11,6 +11,7 @@
 @inject RawMaterialLockPlanAndExecutionService RawMaterialLockPlanService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
@@ -67,25 +68,25 @@
                                     <div class="d-flex flex-wrap" style="gap: 16px; align-items: center;">
                                         <MudText Typo="Typo.body2" Class="font-weight-bold text-brand" Style="min-width: 140px;">
                                             <MudIcon Icon="@Icons.Material.Filled.Assignment" Size="Size.Small" Color="Color.Primary" Class="mr-1" />
-                                            工单总数: @_pendingSummary.TotalOrderCount 批
+                                            工单总数: @_pendingSummary.MatrixDistinctOrderCount 批
                                         </MudText>
                                         <MudDivider Vertical="true" />
                                         <MudText Typo="Typo.body2" Class="text-warning-orange" Style="min-width: 120px;">
                                             <MudIcon Icon="@Icons.Material.Filled.HourglassEmpty" Size="Size.Small" Color="Color.Warning" Class="mr-1" />
-                                            待投料: @((_pendingSummary.PendingWeight / 1000m).ToString("F1"))t
-                                            @if (_pendingSummary.HasPurchaseData)
+                                            待投料: @((_pendingSummary.MatrixGrandTotals.PendingWeight / 1000m).ToString("F1"))t
+                                            @if (_pendingSummary.MatrixGrandTotals.PurchaseCount > 0)
                                             {
-                                                <text> + {成购：@((_pendingSummary.PurchaseWeight / 1000m).ToString("F1"))t}</text>
+                                                <text> + {成购：@((_pendingSummary.MatrixGrandTotals.PurchaseWeight / 1000m).ToString("F1"))t}</text>
                                             }
                                         </MudText>
                                     </div>
                                 </MudItem>
                                 <MudItem xs="12" Class="mt-2">
                                     <div style="display:flex; gap:16px; flex-wrap:wrap;">
-                                        @* 待投料矩阵：行=原料锁定备注，列=主号计划性；点击行/列/单元格联动筛选下方工单列表（严格限定原料锁定） *@
-                                        <div id="mpol-summary-pending" style="flex:1; min-width:340px;">
+                                        @* 待投料矩阵：行=原料锁定备注，列=计划性；点击行/列/单元格联动筛选下方工单列表（严格限定原料锁定） *@
+                                        <div id="mpol-summary-pending" style="flex:1; min-width:340px; overflow-x:auto;">
                                             <div style="font-weight:600; color:#E65100; margin-bottom:4px;">待投料</div>
-                                            <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
+                                            <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                                 <thead>
                                                     <tr>
                                                         <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 计划性</th>
@@ -101,15 +102,18 @@
                                                     </tr>
                                                 </thead>
                                                 <tbody>
-                                                    @for (var ri = 0; ri < _pendingSummary.MatrixRowLabels.Count; ri++)
+                                                    @* 待投料矩阵渲染 6 行（= RawMaterialLockMatrixRows.PendingRows）：
+                                                       ⚠️ 不含「完善·部分采购」——该行只表达外购成品（待投料格恒 0），只出现在成购矩阵 *@
+                                                    @foreach (var pendingRowIndex in PendingMatrixRowIndices)
                                                     {
-                                                        var riCopy = ri;
-                                                        var row = _pendingSummary.MatrixRows[ri];
+                                                        if (pendingRowIndex < 0) continue;
+                                                        var riCopy = pendingRowIndex;   // ⚠️ @foreach 内取本地副本供 lambda 使用
+                                                        var row = _pendingSummary.MatrixRows[riCopy];
                                                         var rowClickable = row.RowCount > 0;
                                                         <tr>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;@(rowClickable ? " cursor:pointer;" : "")"
                                                                 class="@(rowClickable ? "estimate-cell" : "")"
-                                                                @onclick="() => OnMatrixRowClick(riCopy)">@_pendingSummary.MatrixRowLabels[ri]</td>
+                                                                @onclick="() => OnMatrixRowClick(riCopy)">@_pendingSummary.MatrixRowLabels[riCopy]</td>
                                                             @for (var ci = 0; ci < row.Cells.Count; ci++)
                                                             {
                                                                 var ciCopy = ci;
@@ -141,11 +145,11 @@
                                             </table>
                                         </div>
                                         @* 成购矩阵：仅当有外购成品未到时显示；点击同待投料矩阵（共用备注/计划性联动筛选） *@
-                                        @if (_pendingSummary.HasPurchaseData)
+                                        @if (_pendingSummary.MatrixGrandTotals.PurchaseCount > 0)
                                         {
-                                            <div id="mpol-summary-purchase" style="flex:1; min-width:340px;">
+                                            <div id="mpol-summary-purchase" style="flex:1; min-width:340px; overflow-x:auto;">
                                                 <div style="font-weight:600; color:#1565C0; margin-bottom:4px;">成购（外购成品）</div>
-                                                <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
+                                                <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                                     <thead>
                                                         <tr>
                                                             <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 计划性</th>
@@ -161,19 +165,19 @@
                                                         </tr>
                                                     </thead>
                                                     <tbody>
-                                                        @* 成购仅为「执行用料计划」档的一个分支：只渲染该行（其余 3 档恒为 -，2026-09-10 用户决策） *@
-                                                        @{
-                                                            var pri = PurchaseMatrixRowIndex;
-                                                        }
-                                                        @if (pri >= 0)
+                                                        @* 成购渲染四行（= RawMaterialLockMatrixRows.PurchaseRows，其余行恒为 -，2026-09-10 用户决策）。
+                                                           ⚠️ 四行 = 完善·部分采购 / 完善·已计划（两量之和）/ 执行·未购（成品未购量）/ 执行·在途（成品在途量），
+                                                              点击按行口径联动（后端 ApplyMaterialPlanLinkFilter 的行条件分支）。 *@
+                                                        @foreach (var purchaseRowIndex in PurchaseMatrixRowIndices)
                                                         {
-                                                            var riCopy = pri;
-                                                            var row = _pendingSummary.MatrixRows[pri];
+                                                            if (purchaseRowIndex < 0) continue;
+                                                            var riCopy = purchaseRowIndex;   // ⚠️ @foreach 内取本地副本供 lambda 使用
+                                                            var row = _pendingSummary.MatrixRows[riCopy];
                                                             var rowClickable = row.RowPurchaseCount > 0;
                                                             <tr>
                                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;@(rowClickable ? " cursor:pointer;" : "")"
                                                                     class="@(rowClickable ? "estimate-cell" : "")"
-                                                                    @onclick="() => OnPurchaseMatrixRowClick(riCopy)">@_pendingSummary.MatrixRowLabels[pri]</td>
+                                                                    @onclick="() => OnPurchaseMatrixRowClick(riCopy)">@_pendingSummary.MatrixRowLabels[riCopy]</td>
                                                                 @for (var ci = 0; ci < row.Cells.Count; ci++)
                                                                 {
                                                                     var ciCopy = ci;
@@ -216,9 +220,9 @@
 
             <!-- 筛选栏 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工单号/订单号/主号/次号/业务员/最终用户/牌号/规格"
+                                  Label="模糊搜索 - 工单号/订单号/业务员/客户简称/牌号/规格"
                                   Value="@_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -226,7 +230,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="签订日期从"
@@ -242,7 +246,7 @@
                                       Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="交货日期从"
@@ -303,14 +307,6 @@
                     <MudText Typo="Typo.body2" Class="mr-3">荒管采购</MudText>
                     <MudCheckBox T="bool" Value="@includeFinish" ValueChanged="@((bool v) => OnPlanTypeFilterChangedAsync(v, 2))" Dense="true" />
                     <MudText Typo="Typo.body2" Class="mr-3">成品采购</MudText>
-                    <MudCheckBox T="bool" Value="@includeInventory" ValueChanged="@((bool v) => OnPlanTypeFilterChangedAsync(v, 3))" Dense="true" />
-                    <MudText Typo="Typo.body2" Class="mr-3">库存使用</MudText>
-                    <MudCheckBox T="bool" Value="@includeRework" ValueChanged="@((bool v) => OnPlanTypeFilterChangedAsync(v, 4))" Dense="true" />
-                    <MudText Typo="Typo.body2" Class="mr-3">库料改制</MudText>
-                    <MudCheckBox T="bool" Value="@includeInProcessRework" ValueChanged="@((bool v) => OnPlanTypeFilterChangedAsync(v, 6))" Dense="true" />
-                    <MudText Typo="Typo.body2" Class="mr-3">在产改制</MudText>
-                    <MudCheckBox T="bool" Value="@includeInMainWorkOrder" ValueChanged="@((bool v) => OnPlanTypeFilterChangedAsync(v, 7))" Dense="true" />
-                    <MudText Typo="Typo.body2" Class="mr-3">在产主工单</MudText>
                     <MudText Typo="Typo.body2" Class="ml-4">
                         共 @_totalCount 条记录
                     </MudText>

@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -24,7 +23,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -58,9 +56,9 @@ public class PurchaseOrderServiceTests : TestBase
         return new PurchaseOrderService(ctx, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()));
     }
 
-    private async Task<int> SeedSupplierAsync(AppDbContext ctx, string name = "测试供应商")
+    private async Task<int> SeedSupplierAsync(AppDbContext ctx, string name = "测试供应商", string? shortName = null)
     {
-        var entity = new SupplierProfile { SupplierCode = $"S{Guid.NewGuid():N}"[..10], SupplierName = name, IsActive = true };
+        var entity = new SupplierProfile { SupplierCode = $"S{Guid.NewGuid():N}"[..10], SupplierFullName = name, SupplierName = shortName, IsActive = true };
         ctx.SupplierProfiles.Add(entity);
         await ctx.SaveChangesAsync();
         return entity.Id;
@@ -71,7 +69,7 @@ public class PurchaseOrderServiceTests : TestBase
     {
         var supplierName = await ctx.SupplierProfiles
             .Where(s => s.Id == supplierId)
-            .Select(s => s.SupplierName)
+            .Select(s => s.SupplierName ?? s.SupplierFullName)
             .FirstOrDefaultAsync();
 
         var order = new PurchaseOrder
@@ -298,7 +296,30 @@ public class PurchaseOrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_未填单价_荒管按默认18元kg_按重量算总金额()
+    public async Task CreateAsync_供应商有简称_快照存简称而非全称()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx, name: "湖州明利不锈钢管有限公司", shortName: "湖州明利");
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreatePurchaseOrderRequest
+        {
+            SupplierId = sid,
+            OrderDate = DateTime.Today,
+            MaterialCategory = MaterialType.RoughTube,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            Weight = 1000m,
+            RequiredDate = DateTime.Today.AddDays(30)
+        });
+
+        result.SupplierName.Should().Be("湖州明利");
+        var saved = await ctx.PurchaseOrders.FirstAsync(p => p.OrderNo == result.OrderNo);
+        saved.SupplierName.Should().Be("湖州明利");
+    }
+
+    [Fact]
+    public async Task CreateAsync_未填单价_单价与总金额均为空()
     {
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
@@ -316,20 +337,20 @@ public class PurchaseOrderServiceTests : TestBase
             RequiredDate = DateTime.Today.AddDays(30)
         });
 
-        // 未填单价 → 荒管族默认 18 元/kg；PerKg 按重量：1000×18=18000
+        // 未填单价 → 不自动带默认价，单价与总金额均为空
         result.PricingUnit.Should().Be(PricingUnit.PerKg);
-        result.UnitPrice.Should().Be(18m);
-        result.TotalAmount.Should().Be(18000m);
+        result.UnitPrice.Should().BeNull();
+        result.TotalAmount.Should().BeNull();
     }
 
     [Fact]
-    public async Task CreateAsync_成品族默认26元kg_未定价分类单价为空_金额空()
+    public async Task CreateAsync_各分类未填单价_单价与总金额均为空()
     {
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
         var svc = CreateService(ctx);
 
-        // 成品族：临界成品 CriticalFinished → 26 元/kg
+        // 成品族（临界成品 CriticalFinished）：未填单价同样留空
         var finished = await svc.CreateAsync(new CreatePurchaseOrderRequest
         {
             SupplierId = sid,
@@ -340,10 +361,10 @@ public class PurchaseOrderServiceTests : TestBase
             Weight = 500m,
             RequiredDate = DateTime.Today.AddDays(30)
         });
-        finished.UnitPrice.Should().Be(26m);
-        finished.TotalAmount.Should().Be(13000m); // 500×26
+        finished.UnitPrice.Should().BeNull();
+        finished.TotalAmount.Should().BeNull();
 
-        // 未定价分类（圆钢 RoundBar）：默认单价为空 → 金额空
+        // 圆钢 RoundBar：同样留空
         var undef = await svc.CreateAsync(new CreatePurchaseOrderRequest
         {
             SupplierId = sid,
@@ -430,6 +451,33 @@ public class PurchaseOrderServiceTests : TestBase
 
         // Completed 订单允许编辑，不会抛出异常
         await act.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_管理员编辑已完成单_同样重算状态()
+    {
+        // 2026-11-09：管理员可无视状态锁编辑，但改了重量同样必须重算状态
+        // （原实现管理员分支直接 return，跳过 RecalcPurchaseStatus，导致改大采购量后仍停在「已完成」）
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid, status: PurchaseOrderStatus.Completed, quantity: 100);
+        order.ReceivedQuantity = 100;
+        order.ReceivedWeight = 1000m;   // 恰好满足原采购量 1000kg
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.UpdateAsync(order.Id, new UpdatePurchaseOrderRequest
+        {
+            SupplierId = sid,
+            MaterialCategory = MaterialType.RoughTube,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            Quantity = 300,
+            Weight = 3000m,             // 采购量增到 3000kg，实到 1000kg 已不满足完成条件
+            RequiredDate = DateTime.Today.AddDays(30)
+        }, isAdmin: true);
+
+        result.Status.Should().Be(PurchaseOrderStatus.Partial);
     }
 
     [Fact]
@@ -542,6 +590,38 @@ public class PurchaseOrderServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("采购单不存在");
     }
 
+    [Fact]
+    public async Task DeleteAsync_已有入库记录引用_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderAsync(ctx, sid);
+
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "CK_CG_REF001",
+            InboundSource = InboundSource.Purchase.ToString(),
+            SourceName = "测试供应商",
+            SourceOrderNo = order.OrderNo,
+            WorkOrderNo = "",
+            MaterialType = "RoughTube",
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InitialQuantity = 10,
+            InitialWeight = 100m,
+            WarehouseId = 1,
+            InboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+
+        var act = () => svc.DeleteAsync(order.Id);
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已有入库记录引用*");
+
+        (await ctx.PurchaseOrders.FindAsync(order.Id)).Should().NotBeNull();
+    }
+
     // ========== 圆棒穿孔采购状态 ==========
 
     [Fact]
@@ -596,8 +676,6 @@ public class PurchaseOrderServiceTests : TestBase
         {
             WorkOrderNo = $"WO-PIERCE-{Guid.NewGuid():N}"[..15],
             SalesOrderNo = order.OrderNumber,
-            ProductionMainNo = "D01",
-            ProductionSubNo = "C01",
             OrderItemIds = $"[{item.Id}]",
             Status = WorkOrderStatus.Pending,
             RowVersion = new byte[8],
@@ -648,13 +726,11 @@ public class PurchaseOrderServiceTests : TestBase
             WorkOrderId = wo.Id,
             WorkOrderNo = wo.WorkOrderNo,
             Salesman = "测试",
-            CustomerName = "测试客户",
+            CustomerShortName = "测试客户",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
             SettlementMethod = SettlementMethod.Theoretical.ToString(),
             SalesOrderNo = order.OrderNumber,
-            ProductionMainNo = wo.ProductionMainNo,
-            ProductionSubNo = wo.ProductionSubNo,
             MaterialName = "圆钢",
             DeliveryState = DeliveryState.SolutionAnnealedAndPickled.ToString(),
             PlantGrade = "20#",
@@ -683,90 +759,6 @@ public class PurchaseOrderServiceTests : TestBase
         row.ExecutionRawMaterialLockRemark.Should().Be("QualityReplenish");
         row.PlantGrade.Should().Be("20#");
         row.StatusText.Should().Be("未穿孔");
-    }
-
-    [Fact]
-    public async Task GetProcurementStatusAsync_成品计划订成非交付态_面板独立映射且采购量匹配()
-    {
-        var ctx = CreateDbContext();
-        var sid = await SeedSupplierAsync(ctx);
-
-        // 最小工单（InMemory 无外键约束，必填字段按实体契约补全）
-        var wo = new MES.Data.Entities.WorkOrder.WorkOrder
-        {
-            WorkOrderNo = $"WO-SDS-{Guid.NewGuid():N}"[..15],
-            SalesOrderNo = $"SO-SDS-{Guid.NewGuid():N}"[..15],
-            ProductionMainNo = "D01",
-            ProductionSubNo = "C01",
-            OrderItemIds = "[]",
-            Status = WorkOrderStatus.Pending,
-            RowVersion = new byte[8],
-            SignDate = DateTime.Today,
-            Salesman = "测试",
-            DeliveryDate = DateTime.Today.AddMonths(1),
-            PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
-            SettlementMethod = SettlementMethod.Theoretical,
-            StandardCode = "GB/T-8163",
-            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
-            PlantGrade = "20#",
-            Specification = "219*8",
-            OuterDiameterNegative = 0.5m,
-            OuterDiameterPositive = 0.5m,
-            WallThicknessNegative = 0.5m,
-            WallThicknessPositive = 0.5m,
-            LengthStatus = LengthStatus.Fixed,
-            TotalQuantity = 10,
-            TotalMeters = 60,
-            TotalWeight = 2500m,
-            TotalItemCount = 1
-        };
-        ctx.WorkOrders.Add(wo);
-        await ctx.SaveChangesAsync();
-
-        // 订成-非交付态成品采购计划
-        var plan = new PurchaseFinishedPlan
-        {
-            WorkOrderId = wo.Id,
-            PlanDate = DateTime.Today,
-            ProductType = FinishedProductType.SpecialDeliveryStatus,
-            RequiredWeight = 3000m,
-            PlantGrade = "20#",
-            Specification = "219*8",
-            LengthStatus = LengthStatus.Fixed,
-            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
-            StandardCycle = 3
-        };
-        ctx.PurchaseFinishedPlans.Add(plan);
-
-        // 订成-非交付态采购单（应与面板键匹配，不被归并到订单成品）
-        var po = new PurchaseOrder
-        {
-            OrderNo = $"CG{DateTime.Now:yyMMdd}001",
-            SupplierId = sid,
-            SupplierName = "测试供应商",
-            OrderDate = DateTime.Today,
-            Status = PurchaseOrderStatus.Open,
-            MaterialCategory = "SpecialDeliveryStatus",
-            PlantGrade = "20#",
-            Specification = "219*8",
-            Quantity = 10,
-            Weight = 1500m,
-            RequiredDate = DateTime.Today.AddDays(30),
-            SourceWorkOrderNo = wo.WorkOrderNo
-        };
-        ctx.PurchaseOrders.Add(po);
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var statuses = await svc.GetProcurementStatusAsync();
-
-        var row = statuses.Should().ContainSingle(s => s.WorkOrderNo == wo.WorkOrderNo).Subject;
-        row.MaterialCategory.Should().Be(MaterialType.SpecialDeliveryStatus);
-        row.PlanWeight.Should().Be(3000m);
-        row.PurchaseWeight.Should().Be(1500m);
-        row.MissingWeight.Should().Be(1500m);
-        row.PlantGrade.Should().Be("20#");
-        row.StatusText.Should().Be("部分采购");
     }
 
     [Fact]
@@ -881,7 +873,7 @@ public class PurchaseOrderServiceTests : TestBase
         // 采购入库的原仓库批（SourceOrderNo=采购单号）
         var batch = new InventoryBatch
         {
-            BatchNo = "BATCH001",
+            InventoryBatchNo = "BATCH001",
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
@@ -896,7 +888,7 @@ public class PurchaseOrderServiceTests : TestBase
         // 退货出库当前关联的仓库批（来源其它，无采购单号，仅用于验证不按 InventoryBatchId 关联）
         var current = new InventoryBatch
         {
-            BatchNo = "CUR001",
+            InventoryBatchNo = "CUR001",
             InboundSource = "其它",
             SourceName = "测试供应商",
             MaterialType = "RoughTube",
@@ -912,9 +904,9 @@ public class PurchaseOrderServiceTests : TestBase
 
         // 退货出库：ReturnSourceBatchNo=原仓库批批次号 BATCH001，按「退货-原仓库批」归集 + 生产领用（不应计入）
         ctx.OutboundRecords.AddRange(
-            new OutboundRecord { InventoryBatchId = current.Id, BatchNo = current.BatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceBatchNo = "BATCH001", OutboundQuantity = 5, OutboundWeight = 50m, OutboundDate = DateTime.Today },
-            new OutboundRecord { InventoryBatchId = current.Id, BatchNo = current.BatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceBatchNo = "BATCH001", OutboundQuantity = 3, OutboundWeight = 30m, OutboundDate = DateTime.Today },
-            new OutboundRecord { InventoryBatchId = current.Id, BatchNo = current.BatchNo, OutboundType = OutboundType.ProductionPick, ReturnSourceBatchNo = "BATCH001", OutboundQuantity = 10, OutboundWeight = 100m, OutboundDate = DateTime.Today }
+            new OutboundRecord { InventoryBatchId = current.Id, InventoryBatchNo = current.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceInventoryBatchNo = "BATCH001", OutboundQuantity = 5, OutboundWeight = 50m, OutboundDate = DateTime.Today },
+            new OutboundRecord { InventoryBatchId = current.Id, InventoryBatchNo = current.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceInventoryBatchNo = "BATCH001", OutboundQuantity = 3, OutboundWeight = 30m, OutboundDate = DateTime.Today },
+            new OutboundRecord { InventoryBatchId = current.Id, InventoryBatchNo = current.InventoryBatchNo, OutboundType = OutboundType.ProductionPick, ReturnSourceInventoryBatchNo = "BATCH001", OutboundQuantity = 10, OutboundWeight = 100m, OutboundDate = DateTime.Today }
         );
         await ctx.SaveChangesAsync();
 
@@ -934,7 +926,7 @@ public class PurchaseOrderServiceTests : TestBase
 
         var batch = new InventoryBatch
         {
-            BatchNo = "BATCH001",
+            InventoryBatchNo = "BATCH001",
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
@@ -950,7 +942,7 @@ public class PurchaseOrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         // 仅生产领用，无退货出库
-        ctx.OutboundRecords.Add(new OutboundRecord { InventoryBatchId = batch.Id, BatchNo = batch.BatchNo, OutboundType = OutboundType.ProductionPick, OutboundQuantity = 10, OutboundWeight = 100m, OutboundDate = DateTime.Today });
+        ctx.OutboundRecords.Add(new OutboundRecord { InventoryBatchId = batch.Id, InventoryBatchNo = batch.InventoryBatchNo, OutboundType = OutboundType.ProductionPick, OutboundQuantity = 10, OutboundWeight = 100m, OutboundDate = DateTime.Today });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -969,7 +961,7 @@ public class PurchaseOrderServiceTests : TestBase
 
         var batch = new InventoryBatch
         {
-            BatchNo = "BATCH001",
+            InventoryBatchNo = "BATCH001",
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
@@ -984,7 +976,7 @@ public class PurchaseOrderServiceTests : TestBase
         ctx.InventoryBatches.Add(batch);
         await ctx.SaveChangesAsync();
 
-        ctx.OutboundRecords.Add(new OutboundRecord { InventoryBatchId = batch.Id, BatchNo = batch.BatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceBatchNo = "BATCH001", OutboundQuantity = 2, OutboundWeight = 20m, OutboundDate = DateTime.Today });
+        ctx.OutboundRecords.Add(new OutboundRecord { InventoryBatchId = batch.Id, InventoryBatchNo = batch.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, ReturnSourceInventoryBatchNo = "BATCH001", OutboundQuantity = 2, OutboundWeight = 20m, OutboundDate = DateTime.Today });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -1052,9 +1044,8 @@ public class PurchaseOrderServiceTests : TestBase
         {
             WorkOrderNo = woNo,
             Salesman = "测试业务",
-            CustomerName = "测试客户",
+            CustomerShortName = "测试客户",
             SalesOrderNo = "SO-001",
-            ProductionMainNo = "X01",
             MaterialName = "无缝钢管",
             DeliveryState = "Normal",
             PlantGrade = "20#",
@@ -1207,8 +1198,6 @@ public class PurchaseOrderServiceTests : TestBase
         {
             WorkOrderNo = $"WO-SUM-{suffix}{Guid.NewGuid():N}"[..20],
             SalesOrderNo = $"SO-SUM-{Guid.NewGuid():N}"[..15],
-            ProductionMainNo = "D01",
-            ProductionSubNo = "C01",
             OrderItemIds = "[]",
             Status = WorkOrderStatus.Pending,
             RowVersion = new byte[8],
@@ -1412,7 +1401,7 @@ public class PurchaseOrderServiceTests : TestBase
         var order = await ctx.PurchaseOrders.FirstAsync(o => o.OrderNo == "CGIP11");
         var batch = new InventoryBatch
         {
-            BatchNo = "BATCH-IP11",
+            InventoryBatchNo = "BATCH-IP11",
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
@@ -1429,9 +1418,9 @@ public class PurchaseOrderServiceTests : TestBase
         ctx.OutboundRecords.Add(new OutboundRecord
         {
             InventoryBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            InventoryBatchNo = batch.InventoryBatchNo,
             OutboundType = OutboundType.ReturnOut,
-            ReturnSourceBatchNo = "BATCH-IP11",
+            ReturnSourceInventoryBatchNo = "BATCH-IP11",
             OutboundQuantity = 5,
             OutboundWeight = 50m,
             OutboundDate = DateTime.Today
@@ -1447,6 +1436,46 @@ public class PurchaseOrderServiceTests : TestBase
         var rowA = result.Rows.Should().ContainSingle(r => r.SupplierName == "A供应商").Subject;
         rowA.Total.TotalWeight.Should().Be(450m);
         result.Rows.Should().ContainSingle(r => r.SupplierName == "合计").Subject.Total.TotalWeight.Should().Be(450m);
+    }
+
+    [Fact]
+    public async Task GetInProgressOrdersAsync_与格值同源_工单冗余_维度过滤()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var wo = await SeedMinWorkOrderAsync(ctx, "IP");
+        wo.CustomerShortName = "最终客户甲";
+        await ctx.SaveChangesAsync();
+
+        // 同工单同分类两张单：3000-1000=2000 计入；500-1000<=0 跳过
+        await SeedSummaryOrderAsync(ctx, sid, "CGIPO1", 3000m, 1000m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", wo.WorkOrderNo);
+        await SeedSummaryOrderAsync(ctx, sid, "CGIPO2", 500m, 1000m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", wo.WorkOrderNo);
+        // 无来源工单的行（供应商B / 钢种304）
+        await SeedSummaryOrderAsync(ctx, sid, "CGIPO3", 2000m, 500m, PurchaseOrderStatus.Partial, "RoughTube", "B供应商", "304");
+        await SeedWorkOrderExecutionAsync(ctx, wo.WorkOrderNo, 3, "APlusUrgent", "QualityReplenish");
+
+        var svc = CreateService(ctx);
+        var grid = await svc.GetPurchaseInProgressAsync(false);
+        var cellValue = grid.Rows.Single(r => r.SupplierName == "A供应商").Cells["20#"].TotalWeight;
+
+        // 单格下钻：合计 ≡ 格值
+        var rows = await svc.GetInProgressOrdersAsync(false, "A供应商", "20#");
+        rows.Should().ContainSingle();
+        rows.Sum(r => r.InTransitWeight).Should().Be(cellValue);
+        rows[0].WorkOrderNo.Should().Be(wo.WorkOrderNo);
+        rows[0].Salesman.Should().Be("测试");
+        rows[0].CustomerShortName.Should().Be("最终客户甲");
+        rows[0].MaterialCategory.Should().Be(MaterialType.RoughTube);
+        rows[0].PlantGrade.Should().Be("20#");
+        rows[0].Specification.Should().Be("219*8");
+        rows[0].ExecutionScheduleStage.Should().Be(3);
+        rows[0].ExecutionUrgencyLevel.Should().Be("APlusUrgent");
+        rows[0].ExecutionRawMaterialLockRemark.Should().Be("QualityReplenish");
+
+        // 合计行（不限维度）：合计 ≡ 格「合计」值；无来源工单的行以 "-" 呈现
+        var all = await svc.GetInProgressOrdersAsync(false, null, null);
+        all.Sum(r => r.InTransitWeight).Should().Be(grid.Rows.Single(r => r.SupplierName == "合计").Total.TotalWeight);
+        all.Should().Contain(r => r.WorkOrderNo == "-" && r.Salesman == "");
     }
 
     [Fact]
@@ -1551,5 +1580,82 @@ public class PurchaseOrderServiceTests : TestBase
         var act = () => svc.PrintOrderBatchAsync(new[] { order.Id }, columns);
         await act.Should().ThrowAsync<BusinessException>()
             .WithMessage("*ANewColumnNotRegisteredInToPrintDict*");
+    }
+
+    // ========== GetMismatchedPurchaseOrdersAsync（衔接异常检测，2026-11-10） ==========
+
+    [Fact]
+    public async Task GetMismatchedPurchaseOrdersAsync_采购单类别与工单用料计划不符_按物料类型提示()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var wo = await SeedWorkOrderAsync(ctx);
+
+        // 计划侧只有成品采购计划
+        ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id,
+            PlanDate = DateTime.Today,
+            ProductType = FinishedProductType.Order,
+            RequiredWeight = 1000m,
+            RequiredDate = DateTime.Today.AddDays(7),
+            PlantGrade = "304",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled
+        });
+
+        // 采购单却是「荒管」→ 应提示物料类别与计划侧不符
+        var order = await SeedOrderAsync(ctx, sid);
+        order.SourceWorkOrderNo = "WO001";
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetMismatchedPurchaseOrdersAsync();
+
+        result.Should().ContainSingle();
+        result[0].OrderNo.Should().Be(order.OrderNo);
+        result[0].Issues.Should().ContainSingle(i => i.Contains("荒管") && i.Contains("成品"));
+    }
+
+    [Fact]
+    public async Task GetMismatchedPurchaseOrdersAsync_备料采购无工单号_不提示()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        await SeedOrderAsync(ctx, sid);
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetMismatchedPurchaseOrdersAsync();
+
+        result.Should().BeEmpty();
+    }
+
+    private static async Task<MES.Data.Entities.WorkOrder.WorkOrder> SeedWorkOrderAsync(AppDbContext ctx)
+    {
+        ctx.WorkOrders.Add(new MES.Data.Entities.WorkOrder.WorkOrder
+        {
+            WorkOrderNo = "WO001",
+            SalesOrderNo = "SO001",
+            OrderItemIds = "1",
+            Status = WorkOrderStatus.Confirmed,
+            RowVersion = new byte[8],
+            SignDate = DateTime.Today,
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            Salesman = "",
+            PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
+            SettlementMethod = SettlementMethod.Theoretical,
+            StandardCode = "GB/T 8163",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            PlantGrade = "304",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed,
+            TotalQuantity = 100,
+            TotalMeters = 600m,
+            TotalWeight = 2500m,
+            TotalItemCount = 1
+        });
+        await ctx.SaveChangesAsync();
+        return await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
     }
 }

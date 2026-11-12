@@ -218,7 +218,7 @@ public class DtoEnumMappingTests
 
         dto.Should().NotBeNull();
         dto!.LengthStatus.Should().Be(LengthStatus.Range);
-        dto.DeliveryState.Should().Be(DeliveryState.SolutionAnnealedAndPickledInternalPolished);
+        dto.DeliveryState.Should().Be(DeliveryState.SolidSolutionStraightening);
         dto.SettlementMethod.Should().Be(SettlementMethod.Weighing);
     }
 

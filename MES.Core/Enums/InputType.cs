@@ -13,10 +13,5 @@ public enum BatchInputType
     /// <summary>
     /// 编号拆分
     /// </summary>
-    SplitFromNumber = 1,
-
-    /// <summary>
-    /// 其它
-    /// </summary>
-    Other = 2
+    SplitFromNumber = 1
 }

@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Data;
@@ -9,7 +10,8 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services.Configuration;
 
 /// <summary>
-/// 工段显示名解析服务测试：通用行优先、兜底 26 键、缓存、双向转换。
+/// 工段显示名解析服务测试：配置表优先、兜底 SectionDefs 全键、缓存、双向转换。
+/// ⚠️ 2026-10-14 起删除牌号前缀维度（1 工段 1 行），原「同 Key 多行取通用行」用例已删除。
 /// </summary>
 public class SectionNameDisplayServiceTests : TestBase
 {
@@ -19,14 +21,15 @@ public class SectionNameDisplayServiceTests : TestBase
     // ========== GetSectionNameMapAsync ==========
 
     [Fact]
-    public async Task GetSectionNameMapAsync_无配置行_兜底SectionDefs26键()
+    public async Task GetSectionNameMapAsync_无配置行_兜底SectionDefs全键()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
         var map = await svc.GetSectionNameMapAsync();
 
-        map.Should().HaveCount(26);
+        // 键空间随工段演进（2026-11-01 中途检并入表检后为 39）：断言与 SectionKeys.All 同步，避免硬编码漂移
+        map.Should().HaveCount(SectionKeys.All.Length);
         foreach (var key in SectionKeys.All)
         {
             map.Should().ContainKey(key);
@@ -41,7 +44,7 @@ public class SectionNameDisplayServiceTests : TestBase
         ctx.StandardWorkDays.Add(new StandardWorkDay
         {
             SectionName = "成品切割",
-            SectionKey = SectionKeys.Cut,
+            SectionKey = SectionKeys.CutToLength,
             DisplayOrder = 1,
             IsEnabled = true,
         });
@@ -50,56 +53,8 @@ public class SectionNameDisplayServiceTests : TestBase
 
         var map = await svc.GetSectionNameMapAsync();
 
-        map[SectionKeys.Cut].Should().Be("成品切割"); // 配置优先
+        map[SectionKeys.CutToLength].Should().Be("成品切割"); // 配置优先
         map[SectionKeys.Pickle].Should().Be(SectionDefs.Pickle); // 未配置兜底
-    }
-
-    [Fact]
-    public async Task GetSectionNameMapAsync_同Key多行_通用行优先()
-    {
-        var ctx = CreateDbContext();
-        ctx.StandardWorkDays.Add(new StandardWorkDay
-        {
-            SectionName = "通用断切",
-            SectionKey = SectionKeys.Cut,
-            DisplayOrder = 1,
-            IsEnabled = true,
-            PlantGradePrefix = null, // 通用行
-        });
-        ctx.StandardWorkDays.Add(new StandardWorkDay
-        {
-            SectionName = "3号断切",
-            SectionKey = SectionKeys.Cut,
-            DisplayOrder = 2,
-            IsEnabled = true,
-            PlantGradePrefix = "3", // 专用行
-        });
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var map = await svc.GetSectionNameMapAsync();
-
-        map[SectionKeys.Cut].Should().Be("通用断切");
-    }
-
-    [Fact]
-    public async Task GetSectionNameMapAsync_同Key多行_仅专用行时取专用行()
-    {
-        var ctx = CreateDbContext();
-        ctx.StandardWorkDays.Add(new StandardWorkDay
-        {
-            SectionName = "3号断切",
-            SectionKey = SectionKeys.Cut,
-            DisplayOrder = 2,
-            IsEnabled = true,
-            PlantGradePrefix = "3",
-        });
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var map = await svc.GetSectionNameMapAsync();
-
-        map[SectionKeys.Cut].Should().Be("3号断切");
     }
 
     [Fact]
@@ -109,7 +64,7 @@ public class SectionNameDisplayServiceTests : TestBase
         ctx.StandardWorkDays.Add(new StandardWorkDay
         {
             SectionName = "小写key",
-            SectionKey = "cut", // 小写
+            SectionKey = "cuttolength", // 小写
             DisplayOrder = 1,
             IsEnabled = true,
         });
@@ -118,7 +73,7 @@ public class SectionNameDisplayServiceTests : TestBase
 
         var map = await svc.GetSectionNameMapAsync();
 
-        map[SectionKeys.Cut].Should().Be("小写key");
+        map[SectionKeys.CutToLength].Should().Be("小写key");
     }
 
     [Fact]
@@ -128,7 +83,7 @@ public class SectionNameDisplayServiceTests : TestBase
         ctx.StandardWorkDays.Add(new StandardWorkDay
         {
             SectionName = "", // 空显示名
-            SectionKey = SectionKeys.Cut,
+            SectionKey = SectionKeys.CutToLength,
             DisplayOrder = 1,
             IsEnabled = true,
         });
@@ -138,7 +93,7 @@ public class SectionNameDisplayServiceTests : TestBase
         var map = await svc.GetSectionNameMapAsync();
 
         // 空显示名不覆盖兜底
-        map[SectionKeys.Cut].Should().Be(SectionDefs.Cut);
+        map[SectionKeys.CutToLength].Should().Be(SectionDefs.CutToLength);
     }
 
     [Fact]
@@ -147,8 +102,8 @@ public class SectionNameDisplayServiceTests : TestBase
         var ctx = CreateDbContext();
         ctx.StandardWorkDays.Add(new StandardWorkDay
         {
-            SectionName = nameof(SectionDefs.ColdRollDraw), // 种子 SectionName 存英文 Key（如 "ColdRollDraw"）
-            SectionKey = SectionKeys.ColdRollDraw,
+            SectionName = nameof(SectionDefs.ColdRolling), // 种子 SectionName 存英文 Key（如 "ColdRolling"）
+            SectionKey = SectionKeys.ColdRolling,
             DisplayOrder = 1,
             IsEnabled = true,
         });
@@ -157,7 +112,7 @@ public class SectionNameDisplayServiceTests : TestBase
 
         var map = await svc.GetSectionNameMapAsync();
 
-        map[SectionKeys.ColdRollDraw].Should().Be(SectionDefs.ColdRollDraw); // 英文种子值回退规范中文
+        map[SectionKeys.ColdRolling].Should().Be(SectionDefs.ColdRolling); // 英文种子值回退规范中文
     }
 
     // ========== 缓存 ==========
@@ -169,20 +124,77 @@ public class SectionNameDisplayServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var map1 = await svc.GetSectionNameMapAsync();
-        map1[SectionKeys.Cut].Should().Be(SectionDefs.Cut);
+        map1[SectionKeys.CutToLength].Should().Be(SectionDefs.CutToLength);
 
         // 修改数据库后，同一 service（同一缓存实例）仍返回缓存旧值
         ctx.StandardWorkDays.Add(new StandardWorkDay
         {
             SectionName = "改了",
-            SectionKey = SectionKeys.Cut,
+            SectionKey = SectionKeys.CutToLength,
             DisplayOrder = 1,
             IsEnabled = true,
         });
         await ctx.SaveChangesAsync();
 
         var map2 = await svc.GetSectionNameMapAsync();
-        map2[SectionKeys.Cut].Should().Be(SectionDefs.Cut, "5 分钟 TTL 内应命中缓存");
+        map2[SectionKeys.CutToLength].Should().Be(SectionDefs.CutToLength, "5 分钟 TTL 内应命中缓存");
+    }
+
+    [Fact]
+    public async Task SaveAsync_工段改名_映射缓存立即失效()
+    {
+        var ctx = CreateDbContext();
+        ctx.StandardWorkDays.Add(new StandardWorkDay
+        {
+            SectionName = SectionDefs.OilPipeCut, // 「油管断」
+            SectionKey = SectionKeys.OilPipeCut,
+            DisplayOrder = 1,
+            IsEnabled = true,
+        });
+        await ctx.SaveChangesAsync();
+
+        // 共用一个缓存实例：模拟同一进程内 写服务 与 显示服务 面对同一份 IMemoryCache
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var displaySvc = new SectionNameDisplayService(ctx, cache);
+        var daySvc = new StandardWorkDayService(ctx, cache);
+
+        (await displaySvc.GetSectionNameMapAsync())[SectionKeys.OilPipeCut]
+            .Should().Be(SectionDefs.OilPipeCut);
+
+        // 改名（页面上把「油管断」改成「断切」）
+        var id = await ctx.StandardWorkDays.Select(w => w.Id).FirstAsync();
+        var dto = await daySvc.GetByIdAsync(id);
+        dto!.SectionName = "断切";
+        await daySvc.SaveAsync(dto);
+
+        (await displaySvc.GetSectionNameMapAsync())[SectionKeys.OilPipeCut]
+            .Should().Be("断切", "保存工段配置必须立即失效 Key→显示中文 映射缓存，否则生产模式定义「默认工段」等消费方最长 5 分钟仍显示旧名");
+    }
+
+    [Fact]
+    public async Task DeleteAsync_删除工段_映射缓存立即失效()
+    {
+        var ctx = CreateDbContext();
+        ctx.StandardWorkDays.Add(new StandardWorkDay
+        {
+            SectionName = "断切", // 自定义名，与规范中文「油管断」不同，便于区分缓存与兜底
+            SectionKey = SectionKeys.OilPipeCut,
+            DisplayOrder = 1,
+            IsEnabled = true,
+        });
+        await ctx.SaveChangesAsync();
+
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var displaySvc = new SectionNameDisplayService(ctx, cache);
+        var daySvc = new StandardWorkDayService(ctx, cache);
+
+        (await displaySvc.GetSectionNameMapAsync())[SectionKeys.OilPipeCut].Should().Be("断切");
+
+        var id = await ctx.StandardWorkDays.Select(w => w.Id).FirstAsync();
+        await daySvc.DeleteAsync(id);
+
+        (await displaySvc.GetSectionNameMapAsync())[SectionKeys.OilPipeCut]
+            .Should().Be(SectionDefs.OilPipeCut, "删除工段配置后应立即失效缓存，回退规范中文");
     }
 
     // ========== ToDisplayAsync ==========
@@ -194,14 +206,14 @@ public class SectionNameDisplayServiceTests : TestBase
         ctx.StandardWorkDays.Add(new StandardWorkDay
         {
             SectionName = "成品切割",
-            SectionKey = SectionKeys.Cut,
+            SectionKey = SectionKeys.CutToLength,
             DisplayOrder = 1,
             IsEnabled = true,
         });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        (await svc.ToDisplayAsync(SectionKeys.Cut)).Should().Be("成品切割");
+        (await svc.ToDisplayAsync(SectionKeys.CutToLength)).Should().Be("成品切割");
     }
 
     [Fact]
@@ -210,7 +222,7 @@ public class SectionNameDisplayServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        (await svc.ToDisplayAsync(SectionKeys.Cut)).Should().Be(SectionDefs.Cut);
+        (await svc.ToDisplayAsync(SectionKeys.CutToLength)).Should().Be(SectionDefs.CutToLength);
     }
 
     [Fact]

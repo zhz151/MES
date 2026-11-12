@@ -24,7 +24,7 @@ public class GrainSizeTestService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<GrainSizeTestDto>>>(url)
                    ?? ApiResponse<PagedResult<GrainSizeTestDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<GrainSizeTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<GrainSizeTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<GrainSizeTestDto>> UpdateAsync(int id, UpdateGrainSizeTestRequest request)
@@ -34,7 +34,7 @@ public class GrainSizeTestService
             return await _http.PutAsJsonAsync<UpdateGrainSizeTestRequest, ApiResponse<GrainSizeTestDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<GrainSizeTestDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<GrainSizeTestDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<GrainSizeTestDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -44,7 +44,7 @@ public class GrainSizeTestService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<GrainSizeTestDto>>> BatchCreateAsync(List<CreateGrainSizeTestRequest> requests)
@@ -54,7 +54,7 @@ public class GrainSizeTestService
             return await _http.PostAsJsonAsync<List<CreateGrainSizeTestRequest>, ApiResponse<List<GrainSizeTestDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<GrainSizeTestDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<GrainSizeTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<GrainSizeTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -64,6 +64,6 @@ public class GrainSizeTestService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

@@ -69,7 +69,7 @@ function checkTC06() {
   const DISPHELPER_METHODS = [
     'GetDisplayName', 'GetEnumDisplay', 'TryGetEnumDisplay',
     'GetProductionTypeText', 'GetManufacturingItemText', 'GetMaterialPlanStatusText',
-    'GetInputStatusText', 'GetFlowStatusText', 'GetValidMainNoStatusText',
+    'GetInputStatusText', 'GetFlowStatusText', 'GetReworkStatusColor',
     'GetScheduleStageText', 'GetNcrStatusText', 'GetSeverityLevelText',
     'GetDisposalMethodText', 'GetVerifyResultText', 'GetReportTypeText',
     'GetBatchStatusText', 'GetWorkOrderStatusText',

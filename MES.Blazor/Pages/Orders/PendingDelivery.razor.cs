@@ -54,7 +54,7 @@ public partial class PendingDelivery
     // ========== 列定义 ==========
 
     // 列偏好版本键：变更默认显隐后递增，强制老用户按新默认重新加载（col_prefs_orders_pending_delivery_v2）
-    private const string ColumnPrefsVersion = "v2";
+    private const string ColumnPrefsVersion = "v3";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
@@ -68,14 +68,12 @@ public partial class PendingDelivery
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        // Group 1：订单关联（默认隐藏：工单号/最终客户）
+        // Group 1：订单关联（默认隐藏：工单号）
         new() { Key = "salesorderno",       Label = "订单号",     SortKey = "SalesOrderNo",    FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 订单关联" },
-        new() { Key = "productionmainno",   Label = "主号",       SortKey = "ProductionMainNo",FilterType = "string", Width = "100", GroupKey = 1, GroupName = "① 订单关联" },
         new() { Key = "workorderno",        Label = "工单号",     SortKey = "WorkOrderNo",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 订单关联", Visible = false },
         new() { Key = "workorderattention", Label = "执行关注",   SortKey = "WorkOrderAttention", FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "① 订单关联" },
         new() { Key = "salesman",           Label = "业务员",     SortKey = "Salesman",        FilterType = "string", Width = "60",  GroupKey = 1, GroupName = "① 订单关联" },
-        new() { Key = "customername",       Label = "客户名称",   SortKey = "CustomerName",    FilterType = "string", Width = "100", GroupKey = 1, GroupName = "① 订单关联" },
-        new() { Key = "endcustomer",        Label = "最终客户",   SortKey = "EndCustomer",     FilterType = "string", Width = "100", GroupKey = 1, GroupName = "① 订单关联", Visible = false },
+        new() { Key = "customershortname",  Label = "客户简称",   SortKey = "CustomerShortName", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "① 订单关联" },
         // Group 2：材料规格（默认隐藏：产品标准/工厂牌号/最小长度/最大长度）
         new() { Key = "productstandard",    Label = "产品标准",   SortKey = "ProductStandard", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "② 材料规格", Visible = false },
         new() { Key = "deliverystatus",     Label = "交货状态",   SortKey = "DeliveryStatus",  FilterType = "string", Width = "80",  GroupKey = 2, GroupName = "② 材料规格" },
@@ -88,8 +86,8 @@ public partial class PendingDelivery
                DisplayConverter = v => DisplayHelper.GetLengthStatusText(v as string) },
         new() { Key = "minlength",          Label = "最小长度",   SortKey = "MinLength",       FilterType = "string", Width = "80",  GroupKey = 2, GroupName = "② 材料规格", Visible = false },
         new() { Key = "maxlength",          Label = "最大长度",   SortKey = "MaxLength",       FilterType = "string", Width = "80",  GroupKey = 2, GroupName = "② 材料规格", Visible = false },
-        // Group 3：仓库信息（默认隐藏：仓库批次/来源/来料单位/剩余米数/物料类型）
-        new() { Key = "inventorybatchno",   Label = "仓库批次",   SortKey = "InventoryBatchNo",FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
+        // Group 3：仓库信息（默认隐藏：入库号/来源/来料单位/剩余米数/物料类型）
+        new() { Key = "inventorybatchno",   Label = "入库号",   SortKey = "InventoryBatchNo",FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
         new() { Key = "inboundsource",      Label = "来源",       SortKey = "InboundSource",   FilterType = "string", Width = "60",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false,
                DisplayConverter = v => DisplayHelper.GetInboundSourceText(v as string) },
         new() { Key = "sourcename",         Label = "来料单位",   SortKey = "SourceName",      FilterType = "string", Width = "80",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
@@ -283,7 +281,7 @@ public partial class PendingDelivery
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -334,7 +332,7 @@ public partial class PendingDelivery
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -526,7 +524,7 @@ public partial class PendingDelivery
 
         return col.Key switch
         {
-            "remainingweight" => item.RemainingWeight.ToString("G29"),
+            "remainingweight" => DisplayHelper.FormatWeight1(item.RemainingWeight),
             "remainingmeters" => item.RemainingMeters?.ToString("G29") ?? "-",
             "inbounddate" => item.InboundDate.ToString("yyyy-MM-dd"),
             "materialtype" => DisplayHelper.GetMaterialTypeText(item.MaterialType),
@@ -554,12 +552,10 @@ public partial class PendingDelivery
         "remainingmeters" => item.RemainingMeters,
         "inbounddate" => item.InboundDate,
         "salesorderno" => item.SalesOrderNo,
-        "productionmainno" => item.ProductionMainNo,
         "workorderno" => item.WorkOrderNo,
         "workorderattention" => item.WorkOrderAttention,
-        "customername" => item.CustomerName,
+        "customershortname" => item.CustomerShortName,
         "salesman" => item.Salesman,
-        "endcustomer" => item.EndCustomer,
         "productstandard" => item.ProductStandard,
         "deliverystatus" => item.DeliveryStatus,
         "standardgrade" => item.StandardGrade,
@@ -598,7 +594,7 @@ public partial class PendingDelivery
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -615,7 +611,7 @@ public partial class PendingDelivery
                 builder.AddContent(0, DisplayHelper.GetLengthStatusText(item.LengthStatus?.ToString()));
                 break;
             case "remainingweight":
-                builder.AddContent(0, item.RemainingWeight.ToString("G29"));
+                builder.AddContent(0, DisplayHelper.FormatWeight1(item.RemainingWeight));
                 break;
             case "remainingmeters":
                 builder.AddContent(0, item.RemainingMeters?.ToString("G29") ?? "-");
@@ -629,18 +625,15 @@ public partial class PendingDelivery
             case "inbounddate":
                 builder.AddContent(0, item.InboundDate.ToString("yyyy-MM-dd"));
                 break;
-            case "customername":
+            case "customershortname":
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "class", "table-cell-clamp-1");
-                builder.AddAttribute(2, "title", item.CustomerName ?? "-");
-                builder.AddContent(3, item.CustomerName ?? "-");
+                builder.AddAttribute(2, "title", item.CustomerShortName ?? "-");
+                builder.AddContent(3, item.CustomerShortName ?? "-");
                 builder.CloseElement();
                 break;
             case "salesorderno":
                 builder.AddContent(0, item.SalesOrderNo ?? "-");
-                break;
-            case "productionmainno":
-                builder.AddContent(0, item.ProductionMainNo ?? "-");
                 break;
             case "workorderno":
                 builder.AddContent(0, item.WorkOrderNo ?? "-");
@@ -686,9 +679,6 @@ public partial class PendingDelivery
                 break;
             case "salesman":
                 builder.AddContent(0, item.Salesman ?? "-");
-                break;
-            case "endcustomer":
-                builder.AddContent(0, item.EndCustomer ?? "-");
                 break;
             case "productstandard":
                 builder.AddContent(0, item.ProductStandard ?? "-");

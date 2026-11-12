@@ -1,5 +1,6 @@
 @page "/outsource-vendors/create"
 @using MES.Blazor.Services
+@using MES.Blazor.Helpers
 @using MES.Core.DTOs.Batch
 @using MES.Core.Constants
 @using Microsoft.AspNetCore.Authorization
@@ -33,7 +34,8 @@
                 <MudTable T="VendorRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                     <HeaderContent>
                         <MudTh Style="width: 50px;">行号</MudTh>
-                        <MudTh Style="width:200px;">委外单位名<span class="required-star">*</span></MudTh>
+                        <MudTh Style="width:160px;">委外单位<span class="required-star">*</span></MudTh>
+                        <MudTh Style="width:230px;">委外单位全称</MudTh>
                         <MudTh Style="width:140px;">委外工段<span class="required-star">*</span></MudTh>
                         <MudTh Style="width: 90px;">本厂</MudTh>
                         <MudTh Style="width:110px;">联系人</MudTh>
@@ -55,16 +57,24 @@
                                           MaxLength="100" />
                         </MudTd>
                         <MudTd>
+                            <MudTextField T="string"
+                                          @bind-Value="row.VendorFullName"
+                                          Dense="true"
+                                          Variant="Variant.Outlined"
+                                          Size="Size.Small"
+                                          Placeholder="留空自动生成"
+                                          MaxLength="150" />
+                        </MudTd>
+                        <MudTd>
                             <MudSelect T="string"
                                        Value="row.SectionName"
-                                       ValueChanged="(string? v) => row.SectionName = v ?? SectionKeys.ColdRollDraw"
-                                       Disabled="@row.IsWorkshop"
+                                       ValueChanged="(string? v) => row.SectionName = v ?? string.Empty"
                                        Dense="true"
                                        Variant="Variant.Outlined"
                                        Placeholder="选择委外工段">
                                 @foreach (var k in SectionKeys.All)
                                 {
-                                    <MudSelectItem Value="k" Text="@(SectionKeys.ToChinese(k) ?? k)" />
+                                    <MudSelectItem Value="k" Text="@SectionDisplayHelper.GetSectionNameText(k)" />
                                 }
                             </MudSelect>
                         </MudTd>
@@ -124,6 +134,8 @@
     {
         public int Sequence { get; set; }
         public string VendorName { get; set; } = string.Empty;
+        /// <summary>委外单位名称（全称）；留空由服务端按规则生成</summary>
+        public string VendorFullName { get; set; } = string.Empty;
         public string SectionName { get; set; } = string.Empty;
         public bool IsWorkshop { get; set; }
         public string? ContactPerson { get; set; }
@@ -149,12 +161,10 @@
         for (int i = 0; i < rows.Count; i++) rows[i].Sequence = i + 1;
     }
 
-    /// <summary>本厂车间勾选 → 工段锁定冷轧拔（厂内虚拟发外仅冷轧拔开放）</summary>
+    /// <summary>本厂车间勾选：厂内（虚拟发外）自 2026-11-03 起可挂任意工段，不再锁定冷轧</summary>
     private static void OnWorkshopChanged(VendorRow row, bool isWorkshop)
     {
         row.IsWorkshop = isWorkshop;
-        if (isWorkshop)
-            row.SectionName = SectionKeys.ColdRollDraw;
     }
 
     private async Task SaveAll()
@@ -164,7 +174,7 @@
         {
             var r = rows[i];
             var seq = i + 1;
-            if (string.IsNullOrWhiteSpace(r.VendorName)) errors.Add($"行{seq}: 委外单位名不能为空");
+            if (string.IsNullOrWhiteSpace(r.VendorName)) errors.Add($"行{seq}: 委外单位不能为空");
             else if (string.IsNullOrWhiteSpace(r.SectionName)) errors.Add($"行{seq}: 请选择委外工段");
         }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
@@ -174,7 +184,9 @@
         var requests = rows.Select(r => new CreateOutsourceVendorRequest
         {
             VendorName = r.VendorName.Trim(),
-            SectionName = r.IsWorkshop ? SectionKeys.ColdRollDraw : r.SectionName.Trim(),
+            // 留空 = 服务端按规则生成（厂内「本厂-简称」/ 外协「无锡+简称+有限公司」）
+            VendorFullName = string.IsNullOrWhiteSpace(r.VendorFullName) ? null : r.VendorFullName.Trim(),
+            SectionName = r.SectionName.Trim(),
             IsWorkshop = r.IsWorkshop,
             ContactPerson = r.ContactPerson,
             ContactPhone = r.ContactPhone,
@@ -200,7 +212,7 @@
         catch (Exception ex)
         {
             isSubmitting = false; StateHasChanged();
-            Snackbar.Add($"批量创建失败：{ex.Message}", Severity.Error);
+            Snackbar.Add($"批量创建失败：{ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

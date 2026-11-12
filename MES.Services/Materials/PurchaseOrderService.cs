@@ -10,7 +10,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -24,7 +23,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Helpers;
@@ -33,7 +31,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -107,44 +104,11 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     /// <summary>
     /// 按采购单号汇总退货量（仅统计退货出库 ReturnOut 的出库支数/重量）。
-    /// 关联链：采购单号 → 仓库批（InventoryBatch.SourceOrderNo）→ 退货出库记录（OutboundRecord.InventoryBatchId）。
+    /// 关联链：采购单号 → 仓库批（InventoryBatch.SourceOrderNo）→ 退货出库记录（ReturnSourceInventoryBatchNo）。
+    /// 实现统一在 PurchaseOrderStatusHelper，入库同步与编辑共用同一份。
     /// </summary>
-    private async Task<Dictionary<string, (int Quantity, decimal Weight)>> BuildReturnSummaryAsync(IReadOnlyCollection<string> orderNos)
-    {
-        var result = new Dictionary<string, (int, decimal)>(StringComparer.OrdinalIgnoreCase);
-        if (orderNos.Count == 0) return result;
-        foreach (var no in orderNos.Distinct(StringComparer.OrdinalIgnoreCase))
-            result[no] = (0, 0m);
-
-        // 按采购单号查其采购入库的仓库批，建立「原仓库批批次号 → 采购单号」映射
-        var batches = await _context.InventoryBatches.AsNoTracking()
-            .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
-            .Select(b => new { b.BatchNo, b.SourceOrderNo })
-            .ToListAsync();
-
-        var batchNoToOrderNo = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var b in batches.Where(b => !string.IsNullOrEmpty(b.BatchNo) && !string.IsNullOrEmpty(b.SourceOrderNo)))
-            batchNoToOrderNo[b.BatchNo!] = b.SourceOrderNo!;
-        if (batchNoToOrderNo.Count == 0) return result;
-
-        // 退货出库以「退货-原仓库批（ReturnSourceBatchNo=原仓库批批次号）」反查原仓库批再关联采购单
-        var batchNos = batchNoToOrderNo.Keys.ToList();
-        foreach (var chunk in batchNos.Chunk(1000))
-        {
-            var outbounds = await _context.OutboundRecords.AsNoTracking()
-                .Where(o => o.OutboundType == OutboundType.ReturnOut
-                         && o.ReturnSourceBatchNo != null
-                         && chunk.Contains(o.ReturnSourceBatchNo))
-                .ToListAsync();
-            foreach (var o in outbounds)
-            {
-                if (!batchNoToOrderNo.TryGetValue(o.ReturnSourceBatchNo!, out var orderNo)) continue;
-                var (q, w) = result[orderNo];
-                result[orderNo] = (q + o.OutboundQuantity, w + o.OutboundWeight);
-            }
-        }
-        return result;
-    }
+    private Task<Dictionary<string, (int Quantity, decimal Weight)>> BuildReturnSummaryAsync(IReadOnlyCollection<string> orderNos)
+        => PurchaseOrderStatusHelper.GetReturnSummaryByOrderNoAsync(_context, orderNos);
 
     public async Task<PagedResult<PurchaseOrderDto>> GetPagedAsync(PurchaseOrderQueryParams query)
     {
@@ -168,12 +132,11 @@ public class PurchaseOrderService : IPurchaseOrderService
                 (x.p.SupplierName != null && x.p.SupplierName.Contains(kw)) ||
                 (x.p.SourceWorkOrderNo != null && x.p.SourceWorkOrderNo.Contains(kw)) ||
                 (x.w.SalesOrderNo != null && x.w.SalesOrderNo.Contains(kw)) ||
-                (x.w.ProductionMainNo != null && x.w.ProductionMainNo.Contains(kw)) ||
-                (x.w.ProductionSubNo != null && x.w.ProductionSubNo.Contains(kw)) ||
                 (x.w.Salesman != null && x.w.Salesman.Contains(kw)) ||
-                (x.w.EndCustomer != null && x.w.EndCustomer.Contains(kw)) ||
+                (x.w.CustomerShortName != null && x.w.CustomerShortName.Contains(kw)) ||
                 (x.w.PlantGrade != null && x.w.PlantGrade.Contains(kw)) ||
                 (x.w.Specification != null && x.w.Specification.Contains(kw)) ||
+                (x.w.DeliveryStateAppendix != null && x.w.DeliveryStateAppendix.Contains(kw)) ||
                 (x.p.Remark != null && x.p.Remark.Contains(kw)));
         }
 
@@ -219,11 +182,9 @@ public class PurchaseOrderService : IPurchaseOrderService
             x.p.SourceWorkOrderNo, x.p.InputMultiple, x.p.Remark, x.p.CreatedTime,
             x.p.CreatedBy, x.p.UpdatedBy, x.p.UpdatedTime,
             WoSalesOrderNo = x.w != null ? x.w.SalesOrderNo : null,
-            WoProductionMainNo = x.w != null ? x.w.ProductionMainNo : null,
-            WoProductionSubNo = x.w != null ? x.w.ProductionSubNo : null,
             WoSignDate = x.w != null ? (DateTime?)x.w.SignDate : null,
             WoSalesman = x.w != null ? x.w.Salesman : null,
-            WoEndCustomer = x.w != null ? x.w.EndCustomer : null,
+            CustomerShortName = x.w != null ? x.w.CustomerShortName : null,
             WoDeliveryDate = x.w != null ? (DateTime?)x.w.DeliveryDate : null,
             WoDelayPenalty = x.w != null && x.w.DelayPenalty,
             WoSettlementMethod = x.w != null ? (SettlementMethod?)x.w.SettlementMethod : null,
@@ -234,6 +195,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             WoTotalQuantity = x.w != null ? (int?)x.w.TotalQuantity : null,
             WoTotalWeight = x.w != null ? (decimal?)x.w.TotalWeight : null,
             WoDeliveryState = x.w != null ? (DeliveryState?)x.w.DeliveryState : null,
+            WoDeliveryStateAppendix = x.w != null ? x.w.DeliveryStateAppendix : null,
             WoTotalItemCount = x.w != null ? (int?)x.w.TotalItemCount : null,
             ExecutionScheduleStage = x.e != null ? (int?)x.e.ScheduleStage : null,
             ExecutionUrgencyLevel = x.e != null ? x.e.UrgencyLevel : null,
@@ -246,7 +208,7 @@ public class PurchaseOrderService : IPurchaseOrderService
 
         var totalCount = await dtoQuery.CountAsync();
 
-        // 排序：按 SortKey 反射属性名排序，覆盖全部列（含来源销售订单 G3 隐藏列）
+        // 排序：按 SortKey 反射属性名排序，覆盖全部列（含工单信息 G4 隐藏列）
         dtoQuery = dtoQuery.ApplySort(query.SortBy ?? "orderdate", query.IsDescending);
 
         var items = await dtoQuery
@@ -284,11 +246,9 @@ public class PurchaseOrderService : IPurchaseOrderService
             UpdatedBy = x.UpdatedBy,
             UpdatedTime = x.UpdatedTime,
             WoSalesOrderNo = x.WoSalesOrderNo,
-            WoProductionMainNo = x.WoProductionMainNo,
-            WoProductionSubNo = x.WoProductionSubNo,
             WoSignDate = x.WoSignDate,
             WoSalesman = x.WoSalesman,
-            WoEndCustomer = x.WoEndCustomer,
+            CustomerShortName = x.CustomerShortName,
             WoDeliveryDate = x.WoDeliveryDate,
             WoDelayPenalty = x.WoDelayPenalty,
             WoSettlementMethod = x.WoSettlementMethod,
@@ -299,6 +259,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             WoTotalQuantity = x.WoTotalQuantity,
             WoTotalWeight = x.WoTotalWeight,
             WoDeliveryState = x.WoDeliveryState,
+            WoDeliveryStateAppendix = x.WoDeliveryStateAppendix,
             WoTotalItemCount = x.WoTotalItemCount,
             ExecutionScheduleStage = x.ExecutionScheduleStage,
             ExecutionUrgencyLevel = x.ExecutionUrgencyLevel,
@@ -366,11 +327,9 @@ public class PurchaseOrderService : IPurchaseOrderService
             UpdatedBy = item.p.UpdatedBy,
             UpdatedTime = item.p.UpdatedTime,
             WoSalesOrderNo = item.w?.SalesOrderNo,
-            WoProductionMainNo = item.w?.ProductionMainNo,
-            WoProductionSubNo = item.w?.ProductionSubNo,
             WoSignDate = (DateTime?)item.w?.SignDate,
             WoSalesman = item.w?.Salesman,
-            WoEndCustomer = item.w?.EndCustomer,
+            CustomerShortName = item.w?.CustomerShortName,
             WoDeliveryDate = (DateTime?)item.w?.DeliveryDate,
             WoDelayPenalty = item.w != null && item.w.DelayPenalty,
             WoSettlementMethod = item.w != null ? (SettlementMethod?)item.w.SettlementMethod : null,
@@ -381,6 +340,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             WoTotalQuantity = (int?)item.w?.TotalQuantity,
             WoTotalWeight = (decimal?)item.w?.TotalWeight,
             WoDeliveryState = item.w != null ? (DeliveryState?)item.w.DeliveryState : null,
+            WoDeliveryStateAppendix = item.w?.DeliveryStateAppendix,
             WoTotalItemCount = (int?)item.w?.TotalItemCount,
             ExecutionScheduleStage = item.e != null ? (int?)item.e.ScheduleStage : null,
             ExecutionUrgencyLevel = item.e != null ? item.e.UrgencyLevel : null,
@@ -407,11 +367,11 @@ public class PurchaseOrderService : IPurchaseOrderService
                 var orderNo = await GenerateOrderNoAsync();
                 var supplierName = await _context.SupplierProfiles
                     .Where(s => s.Id == request.SupplierId)
-                    .Select(s => s.SupplierName)
+                    .Select(s => s.SupplierName ?? s.SupplierFullName)
                     .FirstOrDefaultAsync();
 
                 var pricingUnit = request.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit;
-                var unitPrice = request.UnitPrice ?? MaterialPricingDefaults.DefaultPurchaseUnitPrice(request.MaterialCategory);
+                var unitPrice = request.UnitPrice;
 
                 entity = new PurchaseOrder
                 {
@@ -480,11 +440,11 @@ public class PurchaseOrderService : IPurchaseOrderService
                 }
                 int seq = maxSeq + 1;
 
-                // 批量查询供应商名称
+                // 批量查询供应商简称（无简称时回退全称）
                 var supplierIdsBatch = requests.Select(r => r.SupplierId).Distinct().ToList();
                 var supplierNames = await _context.SupplierProfiles
                     .Where(s => supplierIdsBatch.Contains(s.Id))
-                    .ToDictionaryAsync(s => s.Id, s => s.SupplierName);
+                    .ToDictionaryAsync(s => s.Id, s => s.SupplierName ?? s.SupplierFullName);
 
                 foreach (var request in requests)
                 {
@@ -492,7 +452,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     seq++;
 
                     var pricingUnit = request.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit;
-                    var unitPrice = request.UnitPrice ?? MaterialPricingDefaults.DefaultPurchaseUnitPrice(request.MaterialCategory);
+                    var unitPrice = request.UnitPrice;
 
                     var entity = new PurchaseOrder
                     {
@@ -549,28 +509,11 @@ public class PurchaseOrderService : IPurchaseOrderService
         // 来源工单号变更时，旧工单读模型也需刷新（G4~G10 可用余量等）
         var oldSourceWorkOrderNo = entity.SourceWorkOrderNo;
 
-        // 管理员可无视状态编辑任何采购单
-        if (isAdmin)
+        // 管理员可无视状态编辑任何采购单（Completed 也可改），但改了内容同样必须重算状态
+        // ⚠️ 2026-11-09：原管理员分支直接返回、跳过 RecalcPurchaseStatus，导致管理员改重量/支数后状态长期背离实际到货
+        if (entity.Status == PurchaseOrderStatus.Completed && !isAdmin)
         {
-            var oldSupplierId = entity.SupplierId;
-            MapUpdateFields(entity, request);
-            if (entity.SupplierId != oldSupplierId)
-            {
-                entity.SupplierName = await _context.SupplierProfiles
-                    .Where(s => s.Id == entity.SupplierId)
-                    .Select(s => s.SupplierName)
-                    .FirstOrDefaultAsync();
-            }
-            await _context.SaveChangesAsync();
-
-            var dto = ToDto(entity);
-            await TryRefreshExecutionSummaryBothAsync(oldSourceWorkOrderNo, entity.SourceWorkOrderNo);
-            return dto;
-        }
-
-        if (entity.Status == PurchaseOrderStatus.Completed)
-        {
-            // 已完成：仅允许修改来源工单号
+            // 已完成：非管理员仅允许修改来源工单号
             entity.SourceWorkOrderNo = request.SourceWorkOrderNo ?? entity.SourceWorkOrderNo;
         }
         else
@@ -581,17 +524,17 @@ public class PurchaseOrderService : IPurchaseOrderService
             {
                 entity.SupplierName = await _context.SupplierProfiles
                     .Where(s => s.Id == entity.SupplierId)
-                    .Select(s => s.SupplierName)
+                    .Select(s => s.SupplierName ?? s.SupplierFullName)
                     .FirstOrDefaultAsync();
             }
 
             // 非强制完成时自动计算状态（净到货 = 已到货 - 退货）
             if (!entity.IsForceCompleted)
             {
-                var ratio = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteRatio", 0.965m);
-                var deviation = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteDeviation", 200m);
-                var overRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseOverRatio", 1.05m);
-                var overDeviation = await GetConfigAsync("WarehouseThreshold", "PurchaseOverDeviation", 100m);
+                var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+                var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+                var overRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
+                var overDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
                 var retW = (await BuildReturnSummaryAsync(new[] { entity.OrderNo })).GetValueOrDefault(entity.OrderNo).Weight;
                 RecalcPurchaseStatus(entity, ratio, deviation, overRatio, overDeviation, retW);
             }
@@ -650,10 +593,10 @@ public class PurchaseOrderService : IPurchaseOrderService
 
             if (!order.IsForceCompleted)
             {
-                var ratio = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteRatio", 0.965m);
-                var deviation = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteDeviation", 200m);
-                var overRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseOverRatio", 1.05m);
-                var overDeviation = await GetConfigAsync("WarehouseThreshold", "PurchaseOverDeviation", 100m);
+                var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+                var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+                var overRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
+                var overDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
                 RecalcPurchaseStatus(order, ratio, deviation, overRatio, overDeviation, returnSummary.GetValueOrDefault(order.OrderNo).Weight);
             }
         }
@@ -679,10 +622,10 @@ public class PurchaseOrderService : IPurchaseOrderService
             entity.Status = PurchaseOrderStatus.Completed;
         else
         {
-            var ratio = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteRatio", 0.965m);
-            var deviation = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteDeviation", 200m);
-            var overRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseOverRatio", 1.05m);
-            var overDeviation = await GetConfigAsync("WarehouseThreshold", "PurchaseOverDeviation", 100m);
+            var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+            var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+            var overRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
+            var overDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
             var retW = (await BuildReturnSummaryAsync(new[] { entity.OrderNo })).GetValueOrDefault(entity.OrderNo).Weight;
             RecalcPurchaseStatus(entity, ratio, deviation, overRatio, overDeviation, retW);
         }
@@ -697,6 +640,13 @@ public class PurchaseOrderService : IPurchaseOrderService
             .FirstOrDefaultAsync(p => p.Id == id);
         if (entity == null) throw new BusinessException("采购单不存在");
 
+        // 已有入库记录引用 → 不允许删除（避免入库批成为孤儿）
+        var referenced = await _context.InventoryBatches
+            .AsNoTracking()
+            .AnyAsync(b => b.SourceOrderNo == entity.OrderNo);
+        if (referenced)
+            throw new BusinessException($"采购单「{entity.OrderNo}」已有入库记录引用，不能删除");
+
         // 管理员可无视状态删除任何采购单
         if (!isAdmin)
         {
@@ -709,20 +659,10 @@ public class PurchaseOrderService : IPurchaseOrderService
         await TryRefreshExecutionSummaryAsync(deletedWoNo);
     }
 
+    // 净到货量 = 已到货量（多次到货累加）- 退货量（不合格退回回冲），统一实现见 PurchaseOrderStatusHelper
     private static void RecalcPurchaseStatus(PurchaseOrder order, decimal purchaseCompleteRatio, decimal purchaseCompleteDeviation, decimal purchaseOverRatio, decimal purchaseOverDeviation, decimal returnWeight)
-    {
-        // 净到货量 = 已到货量（多次到货累加）- 退货量（不合格退回回冲），以净到货对比采购量确定状态
-        var received = Math.Max(0, order.ReceivedWeight - returnWeight);
-        if (received == 0)
-            order.Status = PurchaseOrderStatus.Open;
-        else if (received > order.Weight * purchaseOverRatio
-                 && received - order.Weight > purchaseOverDeviation)
-            order.Status = PurchaseOrderStatus.OverReceived;
-        else if (IsThresholdMet(received, order.Weight, purchaseCompleteRatio, purchaseCompleteDeviation))
-            order.Status = PurchaseOrderStatus.Completed;
-        else
-            order.Status = PurchaseOrderStatus.Partial;
-    }
+        => PurchaseOrderStatusHelper.Recalc(order, purchaseCompleteRatio, purchaseCompleteDeviation,
+            purchaseOverRatio, purchaseOverDeviation, returnWeight);
 
     private async Task<string> GenerateOrderNoAsync()
     {
@@ -776,9 +716,9 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     public async Task<List<ProcurementStatusDto>> GetProcurementStatusAsync()
     {
-        var purchaseCompleteRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteRatio", 0.965m);
-        var purchaseCompleteDeviation = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteDeviation", 200m);
-        var purchaseOverRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseOverRatio", 1.05m);
+        var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+        var purchaseCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+        var purchaseOverRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
 
         // 1. 分别查询两个表的 WorkOrderId（避免 Union 不同 DbSet 导致 EF Core 翻译失败）
         var semiWorkOrderIds = await _context.PurchaseSemiPlans
@@ -829,8 +769,8 @@ public class PurchaseOrderService : IPurchaseOrderService
             .Select(g => new
             {
                 g.Key.WorkOrderId,
-                CategoryName = g.Key.ProductType == FinishedProductType.Critical ? InventoryMaterialTypes.CriticalFinished
-                    : g.Key.ProductType == FinishedProductType.SpecialDeliveryStatus ? InventoryMaterialTypes.SpecialDeliveryStatus
+                CategoryName = g.Key.ProductType == FinishedProductType.Critical
+                    ? InventoryMaterialTypes.CriticalFinished
                     : InventoryMaterialTypes.OrderFinished,
                 PlanWeight = g.Sum(p => p.RequiredWeight),
                 PlantGrades = g.Select(p => p.PlantGrade).Distinct().ToList()
@@ -889,9 +829,9 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     public async Task<List<ProcurementStatusDto>> GetPiercingProcurementStatusAsync()
     {
-        var purchaseCompleteRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteRatio", 0.965m);
-        var purchaseCompleteDeviation = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteDeviation", 200m);
-        var purchaseOverRatio = await GetConfigAsync("WarehouseThreshold", "PurchaseOverRatio", 1.05m);
+        var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+        var purchaseCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+        var purchaseOverRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
 
         // 1. 查询圆棒穿孔计划的工单ID
         var piercingWorkOrderIds = await _context.RoundBarPiercingPlans
@@ -1001,7 +941,7 @@ public class PurchaseOrderService : IPurchaseOrderService
     private static readonly string[] SemiCategories = { InventoryMaterialTypes.RoughTube, InventoryMaterialTypes.SemiFinished };
 
     // 成品物料分类（采购单 MaterialCategory 存储值 = MaterialType 枚举名）
-    private static readonly string[] FinishedCategories = { InventoryMaterialTypes.CriticalFinished, InventoryMaterialTypes.OrderFinished, InventoryMaterialTypes.SpecialDeliveryStatus };
+    private static readonly string[] FinishedCategories = { InventoryMaterialTypes.CriticalFinished, InventoryMaterialTypes.OrderFinished };
 
     private static HashSet<string> GetCategorySet(bool isFinished)
         => new(isFinished ? FinishedCategories : SemiCategories, StringComparer.OrdinalIgnoreCase);
@@ -1024,8 +964,8 @@ public class PurchaseOrderService : IPurchaseOrderService
                 .ToListAsync();
             planRows = rows.Select(p => (
                 p.WorkOrderId,
-                CategoryName: p.ProductType == FinishedProductType.Critical ? InventoryMaterialTypes.CriticalFinished
-                    : p.ProductType == FinishedProductType.SpecialDeliveryStatus ? InventoryMaterialTypes.SpecialDeliveryStatus
+                CategoryName: p.ProductType == FinishedProductType.Critical
+                    ? InventoryMaterialTypes.CriticalFinished
                     : InventoryMaterialTypes.OrderFinished,
                 p.PlantGrade, p.Specification, p.RequiredWeight)).ToList();
         }
@@ -1043,12 +983,14 @@ public class PurchaseOrderService : IPurchaseOrderService
         if (planRows.Count == 0)
             return new List<PurchasePendingDto>();
 
-        // 2. 工单号映射
+        // 2. 工单号映射（含订单关联冗余：业务员/最终客户，2026-09-17 用户指定展示在「工单关注」列之前）
         var woIds = planRows.Select(p => p.WorkOrderId).Distinct().ToList();
         var workOrders = await _context.WorkOrders.AsNoTracking()
             .Where(w => woIds.Contains(w.Id))
-            .ToDictionaryAsync(w => w.Id, w => w.WorkOrderNo);
-        var allWorkOrderNos = workOrders.Values.ToList();
+            .Select(w => new { w.Id, w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+            .ToListAsync();
+        var woById = workOrders.ToDictionary(w => w.Id);
+        var allWorkOrderNos = workOrders.Select(w => w.WorkOrderNo).ToList();
 
         // 3. 已采购按（工单号+物料分类）聚合
         var purchaseWeights = new Dictionary<string, decimal>();
@@ -1072,7 +1014,8 @@ public class PurchaseOrderService : IPurchaseOrderService
             .GroupBy(x => new { x.WorkOrderId, x.CategoryName })
             .Select(g =>
             {
-                var workOrderNo = workOrders.GetValueOrDefault(g.Key.WorkOrderId, "");
+                var wo = woById.GetValueOrDefault(g.Key.WorkOrderId);
+                var workOrderNo = wo?.WorkOrderNo ?? "";
                 var purchaseW = purchaseWeights.GetValueOrDefault($"{workOrderNo}|{g.Key.CategoryName}", 0);
                 var (execStage, execUrgency, execLock) = execMap.GetValueOrDefault(workOrderNo);
                 return new PurchasePendingDto
@@ -1082,6 +1025,8 @@ public class PurchaseOrderService : IPurchaseOrderService
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     PendingWeight = Math.Max(0, g.Sum(x => x.PlanWeight) - purchaseW),
+                    Salesman = wo?.Salesman ?? "",
+                    CustomerShortName = wo?.CustomerShortName,
                     ExecutionScheduleStage = execStage,
                     ExecutionUrgencyLevel = execUrgency,
                     ExecutionRawMaterialLockRemark = execLock
@@ -1201,6 +1146,89 @@ public class PurchaseOrderService : IPurchaseOrderService
     }
 
     /// <summary>
+    /// 在购二维表单元格下钻（荒管/成品）：一行 = 一个（工单号 × 物料分类），
+    /// 在途量 = Σ 逐单 Math.Max(0, 采购重量 + 退货量 − 已到货量)（与单元格口径同源，故弹窗合计 ≡ 格值）；
+    /// supplierName/plantGrade 任一为空 = 该维度不限；空供应商以「未填写供应商」表达。2026-09-17 新增
+    /// </summary>
+    public async Task<List<InProgressOrderDto>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade)
+    {
+        var categorySet = GetCategorySet(isFinished);
+        var statuses = new[] { PurchaseOrderStatus.Open, PurchaseOrderStatus.Partial };
+
+        var orders = await _context.PurchaseOrders.AsNoTracking()
+            .Where(p => statuses.Contains(p.Status) && categorySet.Contains(p.MaterialCategory))
+            .Select(p => new { p.OrderNo, p.SupplierName, p.PlantGrade, p.Specification, p.MaterialCategory, p.Weight, p.ReceivedWeight, p.SourceWorkOrderNo })
+            .ToListAsync();
+        if (orders.Count == 0)
+            return new List<InProgressOrderDto>();
+
+        var filterSupplier = string.IsNullOrWhiteSpace(supplierName) ? null : supplierName.Trim();
+        var filterGrade = string.IsNullOrWhiteSpace(plantGrade) ? null : plantGrade.Trim();
+
+        var returnSummary = await BuildReturnSummaryAsync(orders.Select(o => o.OrderNo).ToList());
+
+        // 逐单在购量 > 0 才计（与单元格一致）
+        var rows = new List<(string WorkOrderNo, string CategoryName, string PlantGrade, string Spec, decimal InProgress)>();
+        foreach (var o in orders)
+        {
+            var supplier = string.IsNullOrWhiteSpace(o.SupplierName) ? "未填写供应商" : o.SupplierName.Trim();
+            var grade = string.IsNullOrWhiteSpace(o.PlantGrade) ? "" : o.PlantGrade.Trim();
+            if (filterSupplier != null && !string.Equals(supplier, filterSupplier, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (filterGrade != null && !string.Equals(grade, filterGrade, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var retW = returnSummary.GetValueOrDefault(o.OrderNo).Weight;
+            var inProgress = o.Weight + retW - o.ReceivedWeight;
+            if (inProgress <= 0)
+                continue;
+
+            rows.Add((o.SourceWorkOrderNo ?? "", o.MaterialCategory, grade, o.Specification ?? "", inProgress));
+        }
+        if (rows.Count == 0)
+            return new List<InProgressOrderDto>();
+
+        // 工单冗余（业务员/最终客户）+ 执行读模型（工单关注/原锁执行/工单计划性）
+        var workOrderNos = rows.Select(r => r.WorkOrderNo).Where(n => !string.IsNullOrEmpty(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName)>(StringComparer.OrdinalIgnoreCase);
+        if (workOrderNos.Count > 0)
+        {
+            var wos = await _context.WorkOrders.AsNoTracking()
+                .Where(w => workOrderNos.Contains(w.WorkOrderNo))
+                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+                .ToListAsync();
+            foreach (var w in wos)
+                woMap[w.WorkOrderNo] = (w.Salesman, w.CustomerShortName);
+        }
+        var execMap = await BuildExecutionMapAsync(workOrderNos);
+
+        return rows
+            .GroupBy(r => new { r.WorkOrderNo, r.CategoryName })
+            .Select(g =>
+            {
+                var wo = woMap.GetValueOrDefault(g.Key.WorkOrderNo);
+                var (execStage, execUrgency, execLock) = execMap.GetValueOrDefault(g.Key.WorkOrderNo);
+                return new InProgressOrderDto
+                {
+                    WorkOrderNo = string.IsNullOrEmpty(g.Key.WorkOrderNo) ? "-" : g.Key.WorkOrderNo,
+                    Salesman = wo.Salesman ?? "",
+                    CustomerShortName = wo.CustomerShortName,
+                    MaterialCategory = EnumHelper.TryParse<MaterialType>(g.Key.CategoryName),
+                    PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    InTransitWeight = g.Sum(x => x.InProgress),
+                    ExecutionScheduleStage = execStage,
+                    ExecutionUrgencyLevel = execUrgency,
+                    ExecutionRawMaterialLockRemark = execLock
+                };
+            })
+            .OrderBy(x => x.WorkOrderNo)
+            .ThenBy(x => x.MaterialCategory)
+            .ToList();
+    }
+
+    /// <summary>
     /// 月度采购数据（荒管/成品）：按下单日期分月（本年1月~12月），按供应商聚合；
     /// 单元格格式「购X/回Y」，购=该月下单采购重量，回=已到货量-退货量；合计列=12月购/回各自求和；
     /// 现在购=状态已下单+部分到货的 采购重量+退货量-已到货量（不分厂内钢种）；含合计行
@@ -1289,51 +1317,87 @@ public class PurchaseOrderService : IPurchaseOrderService
 
     public async Task<List<OrderMismatchInfo>> GetMismatchedPurchaseOrdersAsync()
     {
-        // 1. 获取所有涉及采购的工单号（有用料计划且需采购）
-        var semiWoIds = await _context.PurchaseSemiPlans
-            .AsNoTracking()
-            .Where(p => p.RequiredWeight > 0)
-            .Select(p => p.WorkOrderId)
-            .Distinct()
-            .ToListAsync();
-
-        var finishWoIds = await _context.PurchaseFinishedPlans
-            .AsNoTracking()
-            .Where(p => p.RequiredWeight > 0)
-            .Select(p => p.WorkOrderId)
-            .Distinct()
-            .ToListAsync();
-
-        var allWoIds = semiWoIds.Union(finishWoIds).ToList();
-        if (allWoIds.Count == 0)
-            return new List<OrderMismatchInfo>();
-
-        var validWorkOrderNos = (await _context.WorkOrders
-            .AsNoTracking()
-            .Where(w => allWoIds.Contains(w.Id))
-            .Select(w => w.WorkOrderNo)
-            .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // 2. 查询所有采购单中 SourceWorkOrderNo 不为空的
+        // 1. 有来源工单号的采购单
         var purchaseOrders = await _context.PurchaseOrders
             .AsNoTracking()
             .Where(p => p.SourceWorkOrderNo != null && p.SourceWorkOrderNo != "")
-            .Select(p => new { p.OrderNo, p.SourceWorkOrderNo })
+            .Select(p => new { p.OrderNo, p.SourceWorkOrderNo, p.MaterialCategory })
             .ToListAsync();
 
-        // 3. 找出不匹配的
-        var mismatches = purchaseOrders
-            .Where(p => !validWorkOrderNos.Contains(p.SourceWorkOrderNo!))
-            .GroupBy(p => p.OrderNo)
-            .Select(g => new OrderMismatchInfo
+        if (purchaseOrders.Count == 0)
+            return new List<OrderMismatchInfo>();
+
+        // 2. 来源工单是否存在
+        var workOrderNos = purchaseOrders.Select(p => p.SourceWorkOrderNo!.Trim()).Distinct().ToList();
+        var workOrders = await _context.WorkOrders
+            .AsNoTracking()
+            .Where(w => workOrderNos.Contains(w.WorkOrderNo))
+            .Select(w => new { w.Id, w.WorkOrderNo })
+            .ToListAsync();
+        var woIdByNo = workOrders.ToDictionary(w => w.WorkOrderNo, w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var woIds = workOrders.Select(w => w.Id).ToList();
+
+        // 3. 各类采购用料计划的工单集（按物料类型区分：荒管/半成品 → 荒管采购计划；成品/订单成品 → 成品采购计划）
+        var semiWoIds = woIds.Count == 0
+            ? new HashSet<int>()
+            : (await _context.PurchaseSemiPlans.AsNoTracking()
+                .Where(p => woIds.Contains(p.WorkOrderId) && p.RequiredWeight > 0)
+                .Select(p => p.WorkOrderId).Distinct().ToListAsync()).ToHashSet();
+        var finishWoIds = woIds.Count == 0
+            ? new HashSet<int>()
+            : (await _context.PurchaseFinishedPlans.AsNoTracking()
+                .Where(p => woIds.Contains(p.WorkOrderId) && p.RequiredWeight > 0)
+                .Select(p => p.WorkOrderId).Distinct().ToListAsync()).ToHashSet();
+
+        // 4. 逐单判定（衔接点必须涉及物料类型）
+        var mismatches = new List<OrderMismatchInfo>();
+        foreach (var po in purchaseOrders)
+        {
+            var woNo = po.SourceWorkOrderNo!.Trim();
+            var issues = new List<string>();
+
+            if (!woIdByNo.TryGetValue(woNo, out var woId))
             {
-                OrderNo = g.Key,
-                MismatchedWorkOrderNos = g.Select(p => p.SourceWorkOrderNo!).Distinct().ToList()
-            })
-            .ToList();
+                issues.Add($"采购单号「{po.OrderNo}」的来源工单号「{woNo}」在工单管理中不存在，需修改！");
+            }
+            else
+            {
+                var hasSemiPlan = semiWoIds.Contains(woId);
+                var hasFinishPlan = finishWoIds.Contains(woId);
+                var cat = po.MaterialCategory;
+
+                if (!hasSemiPlan && !hasFinishPlan)
+                {
+                    issues.Add($"采购单号「{po.OrderNo}」的来源工单号「{woNo}」已不关联采购用料计划，需修改！");
+                }
+                else if ((cat is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished) && !hasSemiPlan)
+                {
+                    issues.Add($"采购单号「{po.OrderNo}」的物料类别为「{GetMaterialTypeText(cat)}」，"
+                        + $"但来源工单「{woNo}」的用料计划中只有成品采购计划、没有荒管采购计划，物料类别需修改！");
+                }
+                else if ((cat is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished) && !hasFinishPlan)
+                {
+                    issues.Add($"采购单号「{po.OrderNo}」的物料类别为「{GetMaterialTypeText(cat)}」，"
+                        + $"但来源工单「{woNo}」的用料计划中只有荒管采购计划、没有成品采购计划，物料类别需修改！");
+                }
+            }
+
+            if (issues.Count == 0) continue;
+
+            mismatches.Add(new OrderMismatchInfo
+            {
+                OrderNo = po.OrderNo,
+                MismatchedWorkOrderNos = new List<string> { woNo },
+                Issues = issues
+            });
+        }
 
         return mismatches;
     }
+
+    /// <summary>物料类型 Key → 中文显示名（衔接异常提示用）</summary>
+    private static string GetMaterialTypeText(string materialCategory)
+        => EnumHelper.GetDisplayName(EnumHelper.TryParse<MaterialType>(materialCategory) ?? MaterialType.Finished);
 
     public async Task<PlanDetailDto?> GetPlanDetailAsync(string workOrderNo, string materialCategory)
     {
@@ -1366,8 +1430,8 @@ public class PurchaseOrderService : IPurchaseOrderService
             };
         }
 
-        // 成品采购（临界成品/订单成品/订成-非交付态）
-        if (materialCategory == InventoryMaterialTypes.CriticalFinished || materialCategory == InventoryMaterialTypes.OrderFinished || materialCategory == InventoryMaterialTypes.SpecialDeliveryStatus)
+        // 成品采购（临界成品/订单成品）
+        if (materialCategory == InventoryMaterialTypes.CriticalFinished || materialCategory == InventoryMaterialTypes.OrderFinished)
         {
             var finishedPlan = await _context.PurchaseFinishedPlans
                 .AsNoTracking()
@@ -1434,14 +1498,13 @@ public class PurchaseOrderService : IPurchaseOrderService
                             p.SourceWorkOrderNo,
                             p.SupplierName,
                             WoSalesOrderNo = w.SalesOrderNo,
-                            WoProductionMainNo = w.ProductionMainNo,
-                            WoProductionSubNo = w.ProductionSubNo,
                             WoSignDate = (DateTime?)w.SignDate,
                             WoSalesman = w.Salesman,
-                            WoEndCustomer = w.EndCustomer,
+                            CustomerShortName = w.CustomerShortName,
                             WoDeliveryDate = (DateTime?)w.DeliveryDate,
                             WoPlantGrade = w.PlantGrade,
                             WoSpecification = w.Specification,
+                            WoDeliveryStateAppendix = w.DeliveryStateAppendix,
                             ExecutionUrgencyLevel = e != null ? e.UrgencyLevel : null,
                             ExecutionRawMaterialLockRemark = e != null ? e.RawMaterialLockRemark : null,
                             ExecutionTheoreticalCutoffDate = e != null ? (DateTime?)e.TheoreticalCutoffDate : null
@@ -1463,14 +1526,13 @@ public class PurchaseOrderService : IPurchaseOrderService
                 ["Specification"] = all.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
                 ["SupplierName"] = all.Where(x => x.SupplierName != null).Select(x => x.SupplierName!).Distinct().OrderBy(x => x).ToList(),
                 ["WoSalesOrderNo"] = all.Where(x => x.WoSalesOrderNo != null).Select(x => x.WoSalesOrderNo!).Distinct().OrderBy(x => x).ToList(),
-                ["WoProductionMainNo"] = all.Where(x => x.WoProductionMainNo != null).Select(x => x.WoProductionMainNo!).Distinct().OrderBy(x => x).ToList(),
-                ["WoProductionSubNo"] = all.Where(x => x.WoProductionSubNo != null).Select(x => x.WoProductionSubNo!).Distinct().OrderBy(x => x).ToList(),
                 ["WoSignDate"] = all.Where(x => x.WoSignDate != null).Select(x => x.WoSignDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["WoSalesman"] = all.Where(x => x.WoSalesman != null).Select(x => x.WoSalesman!).Distinct().OrderBy(x => x).ToList(),
-                ["WoEndCustomer"] = all.Where(x => x.WoEndCustomer != null).Select(x => x.WoEndCustomer!).Distinct().OrderBy(x => x).ToList(),
+                ["CustomerShortName"] = all.Where(x => x.CustomerShortName != null).Select(x => x.CustomerShortName!).Distinct().OrderBy(x => x).ToList(),
                 ["WoDeliveryDate"] = all.Where(x => x.WoDeliveryDate != null).Select(x => x.WoDeliveryDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["WoPlantGrade"] = all.Where(x => x.WoPlantGrade != null).Select(x => x.WoPlantGrade!).Distinct().OrderBy(x => x).ToList(),
                 ["WoSpecification"] = all.Where(x => x.WoSpecification != null).Select(x => x.WoSpecification!).Distinct().OrderBy(x => x).ToList(),
+                ["WoDeliveryStateAppendix"] = all.Where(x => x.WoDeliveryStateAppendix != null).Select(x => x.WoDeliveryStateAppendix!).Distinct().OrderBy(x => x).ToList(),
                 // 空值（无工单号/读模型无记录）以哨兵 "__EXCEL_FILTER_NULL__" 输出，供筛选下拉「空值」选项体现
                 ["ExecutionUrgencyLevel"] = all
                     .Select(x => x.ExecutionUrgencyLevel ?? FilterNull)
@@ -1560,11 +1622,9 @@ public class PurchaseOrderService : IPurchaseOrderService
             UpdatedBy = x.p.UpdatedBy,
             UpdatedTime = x.p.UpdatedTime,
             WoSalesOrderNo = x.w?.SalesOrderNo,
-            WoProductionMainNo = x.w?.ProductionMainNo,
-            WoProductionSubNo = x.w?.ProductionSubNo,
             WoSignDate = x.w != null ? (DateTime?)x.w.SignDate : null,
             WoSalesman = x.w?.Salesman,
-            WoEndCustomer = x.w?.EndCustomer,
+            CustomerShortName = x.w?.CustomerShortName,
             WoDeliveryDate = x.w != null ? (DateTime?)x.w.DeliveryDate : null,
             WoDelayPenalty = x.w != null && x.w.DelayPenalty,
             WoSettlementMethod = x.w != null ? (SettlementMethod?)x.w.SettlementMethod : null,
@@ -1575,6 +1635,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             WoTotalQuantity = x.w != null ? (int?)x.w.TotalQuantity : null,
             WoTotalWeight = x.w != null ? (decimal?)x.w.TotalWeight : null,
             WoDeliveryState = x.w != null ? (DeliveryState?)x.w.DeliveryState : null,
+            WoDeliveryStateAppendix = x.w != null ? x.w.DeliveryStateAppendix : null,
             WoTotalItemCount = x.w != null ? (int?)x.w.TotalItemCount : null,
             ExecutionScheduleStage = x.e != null ? (int?)x.e.ScheduleStage : null,
             ExecutionUrgencyLevel = x.e != null ? x.e.UrgencyLevel : null,
@@ -1621,13 +1682,11 @@ public class PurchaseOrderService : IPurchaseOrderService
             : $"{dto.ReturnQuantity}支/{dto.ReturnWeight:G29}kg",
         ["IsForceCompleted"] = dto.IsForceCompleted ? "是" : "-",
         ["Remark"] = (object?)dto.Remark ?? "",
-        // 来源销售订单字段
+        // 工单信息字段
         ["WoSalesOrderNo"] = (object?)dto.WoSalesOrderNo ?? "",
-        ["WoProductionMainNo"] = (object?)dto.WoProductionMainNo ?? "",
-        ["WoProductionSubNo"] = (object?)dto.WoProductionSubNo ?? "",
         ["WoSignDate"] = (object?)dto.WoSignDate ?? "",
         ["WoSalesman"] = (object?)dto.WoSalesman ?? "",
-        ["WoEndCustomer"] = (object?)dto.WoEndCustomer ?? "",
+        ["CustomerShortName"] = (object?)dto.CustomerShortName ?? "",
         ["WoDeliveryDate"] = (object?)dto.WoDeliveryDate ?? "",
         ["WoDelayPenalty"] = dto.WoDelayPenalty,
         ["WoSettlementMethod"] = (object?)dto.WoSettlementMethod ?? "",
@@ -1638,6 +1697,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         ["WoTotalQuantity"] = (object?)dto.WoTotalQuantity ?? "",
         ["WoTotalWeight"] = (object?)dto.WoTotalWeight ?? "",
         ["WoDeliveryState"] = (object?)dto.WoDeliveryState ?? "",
+        ["WoDeliveryStateAppendix"] = (object?)dto.WoDeliveryStateAppendix ?? "",
         ["WoTotalItemCount"] = (object?)dto.WoTotalItemCount ?? "",
         // 工单实时关注组（与前端 RenderCell 口径一致）
         ["ExecutionScheduleStage"] = dto.ExecutionScheduleStage.HasValue ? IntStatusDisplayHelper.GetScheduleStageText(dto.ExecutionScheduleStage.Value) : "-",
@@ -1652,7 +1712,5 @@ public class PurchaseOrderService : IPurchaseOrderService
     /// 且 total >= planWeight - purchaseCompleteDeviation（绝对偏差≤阈值kg）
     /// </summary>
     internal static bool IsThresholdMet(decimal total, decimal planWeight, decimal purchaseCompleteRatio, decimal purchaseCompleteDeviation)
-    {
-        return total >= planWeight * purchaseCompleteRatio && total >= planWeight - purchaseCompleteDeviation;
-    }
+        => PurchaseOrderStatusHelper.IsThresholdMet(total, planWeight, purchaseCompleteRatio, purchaseCompleteDeviation);
 }

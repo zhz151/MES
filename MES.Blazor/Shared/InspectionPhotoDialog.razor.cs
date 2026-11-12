@@ -6,16 +6,9 @@ using MES.Core.Constants;
 
 namespace MES.Blazor.Shared;
 
-/// <summary>检验照片弹窗数据源（过程检验 / 成品检验）</summary>
-public enum InspectionPhotoKind
-{
-    Process,
-    Final
-}
-
 /// <summary>
 /// 检验记录照片弹窗 — 查看 / 补拍 / 删除。
-/// 过程检验与成品检验仅在数据源上不同，逻辑同源（避免复制两份）。
+/// 2026-10-18 过程检验与成品检验合并为「检验记录」，附件同表同端点。
 /// </summary>
 public partial class InspectionPhotoDialog
 {
@@ -23,14 +16,11 @@ public partial class InspectionPhotoDialog
 
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
-    /// <summary>数据源类型</summary>
-    [Parameter] public InspectionPhotoKind Kind { get; set; }
-
-    /// <summary>记录主键（过程检验记录 Id / 成品检验记录 Id）</summary>
+    /// <summary>检验记录主键</summary>
     [Parameter] public int RecordId { get; set; }
 
-    /// <summary>生产编号（仅标题展示）</summary>
-    [Parameter] public string? BatchNo { get; set; }
+    /// <summary>生产批号（仅标题展示）</summary>
+    [Parameter] public string? ProductionBatchNo { get; set; }
 
     /// <summary>照片张数上限</summary>
     [Parameter] public int MaxCount { get; set; } = QualityPhotoLimits.PerRecord;
@@ -112,23 +102,14 @@ public partial class InspectionPhotoDialog
             {
                 var bytes = Convert.FromBase64String(photo.Base64);
 
-                if (Kind == InspectionPhotoKind.Process)
-                {
-                    var r = await ProcessService.UploadAttachmentAsync(RecordId, bytes, photo.FileName, photo.ContentType);
-                    if (r.Success && r.Data != null) photo.AttachmentId = r.Data.Id;
-                    else { failed++; _warningMessage = r.Message ?? "上传失败"; }
-                }
-                else
-                {
-                    var r = await FinalService.UploadAttachmentAsync(RecordId, bytes, photo.FileName, photo.ContentType);
-                    if (r.Success && r.Data != null) photo.AttachmentId = r.Data.Id;
-                    else { failed++; _warningMessage = r.Message ?? "上传失败"; }
-                }
+                var r = await InspectionRecordService.UploadAttachmentAsync(RecordId, bytes, photo.FileName, photo.ContentType);
+                if (r.Success && r.Data != null) photo.AttachmentId = r.Data.Id;
+                else { failed++; _warningMessage = r.Message ?? "上传失败"; }
             }
             catch (Exception ex)
             {
                 failed++;
-                _warningMessage = ex.Message;
+                _warningMessage = ErrorMessageHelper.ToChinese(ex);
             }
         }
 
@@ -145,9 +126,7 @@ public partial class InspectionPhotoDialog
 
         try
         {
-            var r = Kind == InspectionPhotoKind.Process
-                ? await ProcessService.DeleteAttachmentAsync(RecordId, photo.AttachmentId.Value)
-                : await FinalService.DeleteAttachmentAsync(RecordId, photo.AttachmentId.Value);
+            var r = await InspectionRecordService.DeleteAttachmentAsync(RecordId, photo.AttachmentId.Value);
 
             if (!r.Success)
             {
@@ -160,31 +139,21 @@ public partial class InspectionPhotoDialog
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除照片失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             return false;
         }
     }
 
     private async Task<List<PhotoMeta>?> LoadMetaAsync()
     {
-        if (Kind == InspectionPhotoKind.Process)
-        {
-            var r = await ProcessService.GetAttachmentsAsync(RecordId);
-            return r.Success
-                ? r.Data?.Select(a => new PhotoMeta(a.Id, a.FileName, a.ContentType)).ToList()
-                : null;
-        }
-
-        var f = await FinalService.GetAttachmentsAsync(RecordId);
-        return f.Success
-            ? f.Data?.Select(a => new PhotoMeta(a.Id, a.FileName, a.ContentType)).ToList()
+        var r = await InspectionRecordService.GetAttachmentsAsync(RecordId);
+        return r.Success
+            ? r.Data?.Select(a => new PhotoMeta(a.Id, a.FileName, a.ContentType)).ToList()
             : null;
     }
 
     private Task<byte[]?> DownloadAsync(int attachmentId)
-        => Kind == InspectionPhotoKind.Process
-            ? ProcessService.GetAttachmentBytesAsync(RecordId, attachmentId)
-            : FinalService.GetAttachmentBytesAsync(RecordId, attachmentId);
+        => InspectionRecordService.GetAttachmentBytesAsync(RecordId, attachmentId);
 
     private void Close() => MudDialog.Close();
 

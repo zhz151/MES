@@ -1,3 +1,4 @@
+using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -124,9 +125,10 @@ public partial class OutsourceVendors
 
     // ========== 列定义 ==========
 
-    // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_outsource-vendors_v2）
-    // v2：①/② 两分组（① 基本信息 8 列 + ② 往来信息 5 统计列）；默认显 单位名/工段/本厂/状态 + 5 统计列，隐藏 编码/联系人/电话/备注
-    private const string ColumnPrefsVersion = "v2";
+    // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_outsource-vendors_v4）
+    // v3：① 基本信息 9 列（「委外单位名」改名「简称」+ 新增「委外单位名称」全称列）
+    // v4：列名逆袭 —— 简称列回归「委外单位」、全称列显式标注「委外单位全称」
+    private const string ColumnPrefsVersion = "v4";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -227,7 +229,7 @@ public partial class OutsourceVendors
 
     /// <summary>委外工段全部可选档（英文 key + 中文显示），供列筛/编辑下拉</summary>
     private static List<EnumOption> SectionOptions() => SectionKeys.All
-        .Select(k => new EnumOption(k, SectionKeys.ToChinese(k) ?? k))
+        .Select(k => new EnumOption(k, SectionDisplayHelper.GetSectionNameText(k)))
         .ToList();
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -235,7 +237,8 @@ public partial class OutsourceVendors
         // ========== ① 基本信息（实体列，可排序/筛选/内联编辑） ==========
         // v2：编码/联系人/联系电话/备注 默认隐藏（可在列显隐中打开）
         new() { Key = "VendorCode",    Label = "编码",       SortKey = "vendorcode",    FilterType = "string",  Width = "90",  GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "VendorName",    Label = "委外单位名", SortKey = "vendorname",    FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "VendorName",    Label = "委外单位",     SortKey = "vendorname",    FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "VendorFullName",Label = "委外单位全称", SortKey = "vendorfullname", FilterType = "string", Width = "220", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "SectionName",   Label = "委外工段",   SortKey = "sectionname",   FilterType = "enum",    Width = "120", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = SectionOptions() },
         new() { Key = "IsWorkshop",    Label = "本厂",       SortKey = "isworkshop",    FilterType = "boolean", Width = "110", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "外协" },
         new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string",  Width = "110", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
@@ -314,7 +317,7 @@ public partial class OutsourceVendors
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
             _pageSums.Clear();
@@ -358,7 +361,7 @@ public partial class OutsourceVendors
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -375,11 +378,11 @@ public partial class OutsourceVendors
             }).ToList();
         }
 
-        // 委外工段列显示中文（英文 key → SectionKeys 中文）
+        // 委外工段列显示中文（英文 key → 配置表显示名，兜底 SectionDefs 规范中文）
         if (_filterContextOptions.TryGetValue("SectionName", out var sectionOpts))
         {
             foreach (var opt in sectionOpts)
-                opt.Display = SectionKeys.ToChinese(opt.Value) ?? opt.Value;
+                opt.Display = SectionDisplayHelper.GetSectionNameText(opt.Value);
         }
 
         // 本厂、启用列显示中文（本厂→是，外协→外协供筛选用）
@@ -453,6 +456,23 @@ public partial class OutsourceVendors
         _resetToFirstPage = true;
         await SavePageStateAsync();
         if (table != null) await table.ReloadServerData();
+    }
+
+    // ========== 金额显示开关（2026-09-17：与报表总览「往来数据」卡同款，默认隐藏，本机持久化） ==========
+
+    private const string ShowAmountStorageKey = "outsource_vendors_show_amount";
+
+    /// <summary>是否显示 ② 往来信息 各列的金额（万）成分；false 时单元格与页内合计均收敛为「z单/x吨」</summary>
+    private bool _showTradeAmount;
+
+    /// <summary>翻转金额显示开关：重算页内合计（合计文本同样含金额成分）后重渲染</summary>
+    private async Task ToggleTradeAmountAsync()
+    {
+        _showTradeAmount = !_showTradeAmount;
+        try { await LocalStorage.SetItemAsync(ShowAmountStorageKey, _showTradeAmount); }
+        catch { }
+        ComputePageSums();
+        StateHasChanged();
     }
 
     // ========== 分页汇总（仿供应商管理：仅对 ② 往来信息 数值列做页内合计） ==========
@@ -531,6 +551,10 @@ public partial class OutsourceVendors
 
     protected override async Task OnInitializedAsync()
     {
+        // 金额显示开关（默认隐藏）
+        try { _showTradeAmount = await LocalStorage.GetItemAsync<bool?>(ShowAmountStorageKey) ?? false; }
+        catch { }
+
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync("outsource-vendors", ColumnPrefsVersion);
         if (saved.Count > 0)
@@ -608,6 +632,7 @@ public partial class OutsourceVendors
     private class EditCache
     {
         public string VendorName { get; set; } = string.Empty;
+        public string VendorFullName { get; set; } = string.Empty;
         public string SectionName { get; set; } = string.Empty;
         public bool IsWorkshop { get; set; }
         public string ContactPerson { get; set; } = string.Empty;
@@ -622,6 +647,7 @@ public partial class OutsourceVendors
         _editCache[item.Id] = new EditCache
         {
             VendorName = item.VendorName,
+            VendorFullName = item.VendorFullName ?? "",
             SectionName = item.SectionName,
             IsWorkshop = item.IsWorkshop,
             ContactPerson = item.ContactPerson ?? "",
@@ -643,12 +669,10 @@ public partial class OutsourceVendors
 
         if (string.IsNullOrWhiteSpace(cache.VendorName) || string.IsNullOrWhiteSpace(cache.SectionName))
         {
-            Snackbar.Add("委外单位名与委外工段不能为空", Severity.Warning);
+            Snackbar.Add("简称与委外工段不能为空", Severity.Warning);
             return;
         }
-        // 本厂车间锁定冷轧拔
-        if (cache.IsWorkshop && !string.Equals(cache.SectionName, SectionKeys.ColdRollDraw, StringComparison.Ordinal))
-            cache.SectionName = SectionKeys.ColdRollDraw;
+        // 本厂车间可挂任意工段（2026-11-03 起不再锁定冷轧）
 
         _isSaving = true;
         StateHasChanged();
@@ -658,6 +682,8 @@ public partial class OutsourceVendors
             var request = new UpdateOutsourceVendorRequest
             {
                 VendorName = cache.VendorName.Trim(),
+                // 留空 = 由服务端按规则生成（厂内「本厂-简称」/ 外协「无锡+简称+有限公司」）
+                VendorFullName = cache.VendorFullName.Trim(),
                 SectionName = cache.SectionName.Trim(),
                 IsWorkshop = cache.IsWorkshop,
                 ContactPerson = cache.ContactPerson,
@@ -670,6 +696,7 @@ public partial class OutsourceVendors
             if (result.Success)
             {
                 item.VendorName = cache.VendorName;
+                item.VendorFullName = result.Data?.VendorFullName ?? cache.VendorFullName;
                 item.SectionName = cache.SectionName;
                 item.IsWorkshop = cache.IsWorkshop;
                 item.ContactPerson = cache.ContactPerson;
@@ -689,7 +716,7 @@ public partial class OutsourceVendors
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"更新失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -727,14 +754,14 @@ public partial class OutsourceVendors
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
 
     // ========== 单元格渲染 ==========
 
-    private static string GetSectionCn(string key) => SectionKeys.ToChinese(key) ?? key;
+    private static string GetSectionCn(string key) => SectionDisplayHelper.GetSectionNameText(key);
 
     /// <summary>本厂字段显示文本：属于本厂=是，外协=空（与列表/打印一致）</summary>
     private static string GetWorkshopText(bool isWorkshop) => isWorkshop ? "是" : "";
@@ -778,6 +805,24 @@ public partial class OutsourceVendors
                 }
                 break;
 
+            case "VendorFullName":
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Value", cache.VendorFullName);
+                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.VendorFullName = v ?? ""));
+                    builder.AddAttribute(5, "Placeholder", "留空自动生成");
+                    builder.AddAttribute(6, "Class", "compact-input");
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, string.IsNullOrWhiteSpace(item.VendorFullName) ? "—" : item.VendorFullName);
+                }
+                break;
+
             case "SectionName":
                 if (isEditing && cache != null)
                 {
@@ -787,8 +832,6 @@ public partial class OutsourceVendors
                     builder.AddAttribute(3, "Value", cache.SectionName);
                     builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.SectionName = v ?? ""));
                     builder.AddAttribute(5, "Class", "compact-input");
-                    // 本厂车间行工段锁定冷轧拔，禁止改选
-                    builder.AddAttribute(6, "Disabled", cache.IsWorkshop);
                     builder.AddAttribute(6, "ChildContent", (RenderFragment)(b2 =>
                     {
                         foreach (var k in SectionKeys.All)
@@ -815,9 +858,6 @@ public partial class OutsourceVendors
                     builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<bool>(this, v =>
                     {
                         cache.IsWorkshop = v;
-                        // 勾选本厂车间 → 工段锁定冷轧拔（厂内虚拟发外仅冷轧拔开放）
-                        if (v && !string.Equals(cache.SectionName, SectionKeys.ColdRollDraw, StringComparison.Ordinal))
-                            cache.SectionName = SectionKeys.ColdRollDraw;
                     }));
                     builder.AddAttribute(3, "Dense", true);
                     builder.AddAttribute(4, "Color", Color.Success);
@@ -913,19 +953,19 @@ public partial class OutsourceVendors
     // ========== ② 委外往来统计列渲染 ==========
 
     /// <summary>统计 5 列三色富文本：累计·本年委外(单数+吨+万)/本年回收·委外未回收(吨+万)/本年退回(吨)；非统计列返回 null</summary>
-    private static MarkupString? RenderStatMarkup(OutsourceVendorProfileDto item, string key)
+    private MarkupString? RenderStatMarkup(OutsourceVendorProfileDto item, string key)
     {
         if (!ResolveStat(item, key, out var withCount, out var count, out var weight, out var amount))
             return null;
-        return OrderOverviewFormatter.RenderTradeMarkup(count, weight, amount, withCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(count, weight, amount, withCount, _showTradeAmount);
     }
 
     /// <summary>统计列纯文本（同 RenderStatMarkup 数值口径，供 tooltip/打印）；非统计列返回 null</summary>
-    private static string? RenderStatText(OutsourceVendorProfileDto item, string key)
+    private string? RenderStatText(OutsourceVendorProfileDto item, string key)
     {
         if (!ResolveStat(item, key, out var withCount, out var count, out var weight, out var amount))
             return null;
-        return OrderOverviewFormatter.RenderTradeText(count, weight, amount, withCount);
+        return OrderOverviewFormatter.RenderTradeText(count, weight, amount, withCount, _showTradeAmount);
     }
 
     /// <summary>解析统计 5 列成分（委外/累计·本年 带单数；回收/未回收 吨+万；退回 仅吨）</summary>
@@ -944,8 +984,8 @@ public partial class OutsourceVendors
     }
 
     /// <summary>统计列页内合计文本（同 RenderStatText 数值口径，单/吨/万 取整）</summary>
-    private static string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
-        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount);
+    private string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
+        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount, _showTradeAmount);
 
     // ========== 打印方法（Mode A 列表打印：按当前可见列——含 ② 往来信息 全部统计列——完整打印选中行） ==========
 
@@ -983,7 +1023,7 @@ public partial class OutsourceVendors
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -991,8 +1031,8 @@ public partial class OutsourceVendors
     private List<PrintColumnDef> GetPrintColumnDefs() =>
         _visibleColumns.Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList();
 
-    /// <summary>按列取打印显示文本：① 基本信息原样，② 往来信息走统计渲染（单/吨/万），与页面单元格口径一致</summary>
-    private static string? GetCellDisplayText(OutsourceVendorProfileDto item, ColumnDef col)
+    /// <summary>按列取打印显示文本：① 基本信息原样，② 往来信息走统计渲染（单/吨/万），与页面单元格口径一致（金额开关同屏上状态）</summary>
+    private string? GetCellDisplayText(OutsourceVendorProfileDto item, ColumnDef col)
     {
         if (col.GroupKey == 2)
             return RenderStatText(item, col.Key) ?? "-";
@@ -1001,6 +1041,7 @@ public partial class OutsourceVendors
         {
             "VendorCode" => item.VendorCode,
             "VendorName" => item.VendorName,
+            "VendorFullName" => item.VendorFullName,
             "SectionName" => GetSectionCn(item.SectionName),
             "IsWorkshop" => GetWorkshopText(item.IsWorkshop),
             "ContactPerson" => item.ContactPerson,

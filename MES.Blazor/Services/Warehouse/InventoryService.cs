@@ -53,7 +53,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<InventoryBatchDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<InventoryBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -66,7 +66,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<BatchInboundResult>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<BatchInboundResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -79,7 +79,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<BatchOutboundResult>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<BatchOutboundResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -114,7 +114,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<OutboundRecordDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<OutboundRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -127,7 +127,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<InventoryBatchDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<InventoryBatchDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -140,7 +140,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -153,7 +153,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<OutboundRecordDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<OutboundRecordDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -166,7 +166,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -181,7 +181,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<SourceOrderValidationResult>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<SourceOrderValidationResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -196,7 +196,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<SourceOrderValidationResult>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<SourceOrderValidationResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -205,17 +205,17 @@ public class InventoryService
     /// <summary>
     /// 获取入库批次中工单号不存在的批次列表（实时扫描）
     /// </summary>
-    public async Task<ApiResponse<List<BatchWorkOrderMismatchDto>>> GetMismatchedBatchesAsync(int? warehouseId = null)
+    public async Task<ApiResponse<List<InventoryBatchWorkOrderMismatchDto>>> GetMismatchedBatchesAsync(int? warehouseId = null)
     {
         try
         {
             var url = $"{BaseUrl}/mismatched-batches";
             if (warehouseId.HasValue)
                 url += $"?warehouseId={warehouseId.Value}";
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<BatchWorkOrderMismatchDto>>>(url);
-            return response ?? ApiResponse<List<BatchWorkOrderMismatchDto>>.Fail("查询失败");
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<InventoryBatchWorkOrderMismatchDto>>>(url);
+            return response ?? ApiResponse<List<InventoryBatchWorkOrderMismatchDto>>.Fail("查询失败");
         }
-        catch (Exception ex) { return ApiResponse<List<BatchWorkOrderMismatchDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<InventoryBatchWorkOrderMismatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
@@ -231,11 +231,11 @@ public class InventoryService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<SourceOrderChangedBatchDto>>>(url);
             return response ?? ApiResponse<List<SourceOrderChangedBatchDto>>.Fail("查询失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SourceOrderChangedBatchDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SourceOrderChangedBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
-    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号+主号
+    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号
     /// （入库更正页点击「关联工单=是」时即时回填）
     /// </summary>
     public async Task<ApiResponse<SourceOrderValidationResult>> ResolveLinkedWorkOrderAsync(int batchId)
@@ -246,7 +246,7 @@ public class InventoryService
                 $"{BaseUrl}/resolve-linked-work-order?batchId={batchId}");
             return response ?? ApiResponse<SourceOrderValidationResult>.Fail("查询失败");
         }
-        catch (Exception ex) { return ApiResponse<SourceOrderValidationResult>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SourceOrderValidationResult>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
@@ -259,7 +259,7 @@ public class InventoryService
             var response = await _http.GetFromJsonAsync<ApiResponse<List<string>>>($"{BaseUrl}/workorder-nos/{warehouseId}");
             return response ?? ApiResponse<List<string>>.Fail("查询失败");
         }
-        catch (Exception ex) { return ApiResponse<List<string>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<string>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 // ========== 筛选上下文 ==========
@@ -276,7 +276,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -292,7 +292,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -308,7 +308,7 @@ public class InventoryService
         }
         catch (Exception ex)
         {
-            return ApiResponse<MonthlyStockSummaryResultDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<MonthlyStockSummaryResultDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

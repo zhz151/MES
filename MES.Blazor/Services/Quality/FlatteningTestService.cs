@@ -24,7 +24,7 @@ public class FlatteningTestService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<FlatteningTestDto>>>(url)
                    ?? ApiResponse<PagedResult<FlatteningTestDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<FlatteningTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<FlatteningTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<FlatteningTestDto>> UpdateAsync(int id, UpdateFlatteningTestRequest request)
@@ -34,7 +34,7 @@ public class FlatteningTestService
             return await _http.PutAsJsonAsync<UpdateFlatteningTestRequest, ApiResponse<FlatteningTestDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<FlatteningTestDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<FlatteningTestDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<FlatteningTestDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -44,7 +44,7 @@ public class FlatteningTestService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<FlatteningTestDto>>> BatchCreateAsync(List<CreateFlatteningTestRequest> requests)
@@ -54,7 +54,7 @@ public class FlatteningTestService
             return await _http.PostAsJsonAsync<List<CreateFlatteningTestRequest>, ApiResponse<List<FlatteningTestDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<FlatteningTestDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<FlatteningTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<FlatteningTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -64,6 +64,6 @@ public class FlatteningTestService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

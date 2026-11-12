@@ -6,7 +6,7 @@
 @using MES.Blazor.Helpers
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Shared
-@using MES.Core.DTOs.Scheduling
+@using MES.Core.DTOs.Configuration
 @using System.Text.Json
 @inject MES.Blazor.Services.ColdRollCapacityService Service
 @inject ISnackbar Snackbar
@@ -138,7 +138,7 @@
                             }
                             else
                             {
-                                @(item.DailyOutput?.ToString("G29"))
+                                @DisplayHelper.FormatWeight1(item.DailyOutput)
                             }
                         }
                         else if (col.Key == "SampleCount")

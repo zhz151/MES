@@ -14,6 +14,13 @@ public class ColumnDef
     public string Key { get; set; } = "";
     [JsonPropertyName("l")]
     public string Label { get; set; } = "";
+
+    /// <summary>
+    /// 表头多行显示（按顺序逐行渲染，用于压缩过宽的表头列；不影响列选择器显示的 Label）。
+    /// 为空则按 Label 单行渲染。不序列化到 localStorage。
+    /// </summary>
+    [JsonIgnore]
+    public string[]? HeaderLines { get; set; }
     [JsonPropertyName("v")]
     public bool Visible { get; set; } = true;
 
@@ -55,7 +62,7 @@ public class ColumnDef
 
     /// <summary>
     /// 筛选时实际使用的后端字段名（默认等于 Key）。
-    /// 用于 DTO 显示名与实体字段名不一致的列，如 ActualInputWeight→InputWeight、MainNoInputRatio→MainNoInputOutputRatio。
+    /// 用于 DTO 显示名与实体字段名不一致的列，如 ActualInputWeight→InputWeight、InputRatio→InputOutputRatio。
     /// </summary>
     [JsonIgnore]
     public string? FilterField { get; set; }

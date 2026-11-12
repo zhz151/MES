@@ -64,7 +64,7 @@
 
                     <MudText Typo="Typo.body2" Class="mb-3" Color="Color.Secondary" Style="text-align: center;">
                         请扫描生产批次上的二维码。<br />
-                        扫描后选择「工序 + 工段」，无需扫工位码与员工码。
+                        扫描后选择「生产模式 + 工段」，无需扫工位码与员工码。
                     </MudText>
 
                     <MudButton Variant="Variant.Filled" Color="Color.Primary"
@@ -94,10 +94,10 @@
                         </div>
                     }
 
-                    <MudText Typo="Typo.body2" Class="mt-4 mb-1" Color="Color.Secondary">或手动输入生产编号</MudText>
+                    <MudText Typo="Typo.body2" Class="mt-4 mb-1" Color="Color.Secondary">或手动输入生产批号</MudText>
                     <div style="width: 100%;" class="manual-input-container">
                         <MudTextField @bind-Value="_manualInput"
-                                      Label="输入生产编号"
+                                      Label="输入生产批号"
                                       Variant="Variant.Outlined"
                                       Class="mb-2"
                                       Style="font-size: 0.875rem; height: 44px;" />
@@ -111,19 +111,19 @@
             }
 
             @* ============================================================
-               步骤2：选工序 + 工段
+               步骤2：选生产模式 + 工段
                ============================================================ *@
             @if (_step == PageStep.PickPosition && _batchGroupResult != null)
             {
                 <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.AccountTree" Color="Color.Primary" Class="mr-1" />
-                    步骤2：@(IsFinalInspectionSource ? "选择工序与检验项目" : "选择工序与工段")
+                    步骤2：@(IsFinalInspectionSource ? "选择生产模式与检验项目" : "选择生产模式与工段")
                 </MudText>
 
                 <MudGrid>
                     @if (!IsPatrol)
                     {
-                        @* 来源类型：决定位置信息取「工序+工段」还是「工序+检验项目」 *@
+                        @* 来源类型：决定位置信息取「生产模式+工段」还是「生产模式+检验项目」 *@
                         <MudItem xs="12" sm="6" md="3">
                             <MudSelect T="string" Label="来源类型 *" Value="_sourceType"
                                        ValueExpression="@(() => _sourceType)"
@@ -138,7 +138,7 @@
                         </MudItem>
                     }
                     <MudItem xs="12" sm="6" md="3">
-                        <MudSelect T="ProcessGroupOption" Label="工序名称 *"
+                        <MudSelect T="ProcessGroupOption" Label="生产模式 *"
                                    Value="_selectedGroup"
                                    ValueExpression="@(() => _selectedGroup)"
                                    ValueChanged="OnGroupChanged"
@@ -154,23 +154,22 @@
                     </MudItem>
                     @if (IsFinalInspectionSource)
                     {
-                        @* 成品检验：无工段，位置=工序+检验项目；成检类型由「工序+批次附加成检」推导，只读 *@
+                        @* 成品检验：无工段，位置=生产模式+检验项目；成检类型由「生产模式+批次附加成检」推导，只读 *@
                         <MudItem xs="12" sm="6" md="3">
-                            <MudSelect T="InspectionItem?" Label="检验项目 *" Value="_inspectionItem"
+                            <MudSelect T="string" Label="检验项目 *" Value="_inspectionItem"
                                        ValueExpression="@(() => _inspectionItem)"
                                        ValueChanged="@(v => _inspectionItem = v)"
-                                       ToStringFunc="@((InspectionItem? v) => v.HasValue ? DisplayHelper.GetInspectionItemText(v.Value) : "")"
+                                       ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? "" : DisplayHelper.GetInspectionItemText(v))"
                                        Variant="Variant.Outlined" Dense="true">
-                                @foreach (var opt in DisplayHelper.GetEnumOptions<InspectionItem>())
+                                @foreach (var opt in MES.Core.Constants.InspectionItemDefs.Ordered)
                                 {
-                                    var item = Enum.Parse<InspectionItem>(opt.Value);
-                                    <MudSelectItem T="InspectionItem?" Value="@((InspectionItem?)item)">@opt.Display</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudItem>
                         <MudItem xs="12" sm="6" md="3">
                             <MudTextField T="string" Label="成检类型" Value="@FeedbackStageText" ReadOnly="true"
-                                          HelperText="按工序与批次附加成检推导"
+                                          HelperText="按生产模式与批次附加成检推导"
                                           Variant="Variant.Outlined" Dense="true" />
                         </MudItem>
                     }
@@ -394,7 +393,7 @@
                         <MudDivider Class="my-3" />
                         <div class="d-flex align-center flex-wrap" style="gap:10px;">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                同批次同工序工段已有 @_locatedPatrols.Count 张巡检单
+                                同批次同生产模式工段已有 @_locatedPatrols.Count 张巡检单
                             </MudText>
                             <MudButton Variant="Variant.Text" Color="Color.Default" Size="Size.Small"
                                        OnClick="@(() => _showLocatedPanel = !_showLocatedPanel)">

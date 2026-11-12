@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -14,8 +15,11 @@ using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Models;
+using MES.Core.Constants;
 using MES.Data.Entities;
 using MES.Data.Entities.Order;
+using MES.Data.Entities.Materials;
+using MES.Data.Entities.Warehouse;
 using MES.Data.Entities.WorkOrder;
 using MES.Core.Helpers;
 using MES.Services.WorkOrder;
@@ -114,7 +118,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = itemIds }
+                new() { OrderItemIds = itemIds }
             }
         });
 
@@ -165,8 +169,62 @@ public class WorkOrderServiceTests : TestBase
 
         items.Should().NotBeEmpty();
         items[0].OrderNumber.Should().Be(orderNo);
-        items[0].SuggestedMainNo.Should().NotBeNullOrEmpty();
+        items[0].SuggestedCombinedItemNos.Should().NotBeNullOrEmpty();
     }
+
+    [Fact]
+    public async Task GetOrderItemsForWorkOrderAsync_圆棒项次_不列入生成页()
+    {
+        var ctx = CreateDbContext();
+        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
+        ctx.OrderItems.Add(NewRoundBarItem(orderId));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var items = await svc.GetOrderItemsForWorkOrderAsync(orderNo);
+
+        // 项次1（无缝管）仍在；项次2（圆棒）只登记不生产，不列出
+        items.Should().NotBeEmpty();
+        items.Should().OnlyContain(i => i.PipeManufacturingType != PipeManufacturingType.RoundBar);
+        items.Select(i => i.SuggestedCombinedItemNos).Should().Equal("1");
+    }
+
+    [Fact]
+    public async Task GetOrderItemsForWorkOrderAsync_整单圆棒_提示无可生成项次()
+    {
+        var ctx = CreateDbContext();
+        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
+
+        // 把仅有的项次改成圆棒
+        var only = await ctx.OrderItems.SingleAsync(oi => oi.SalesOrderId == orderId);
+        only.PipeManufacturingType = PipeManufacturingType.RoundBar;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var act = () => svc.GetOrderItemsForWorkOrderAsync(orderNo);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*只登记不生产*");
+    }
+
+    /// <summary>构造一个「圆棒」项次（只登记不生产）</summary>
+    private static OrderItem NewRoundBarItem(int salesOrderId) => new()
+    {
+        SalesOrderId = salesOrderId,
+        Sequence = 2,
+        DeliveryDate = DateTime.Today.AddMonths(1),
+        SettlementMethod = SettlementMethod.Theoretical,
+        PipeManufacturingType = PipeManufacturingType.RoundBar,
+        DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+        StandardGrade = "304",
+        PlantGrade = "304",
+        Specification = "50*10",
+        OuterDiameter = 50m,
+        WallThickness = 10m,
+        LengthStatus = LengthStatus.Fixed,
+        Quantity = 5,
+        ContractWeight = 100m,
+        TheoreticalWeight = 100m
+    };
 
     // ========== 生成工单 ==========
 
@@ -181,7 +239,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = "NONEXISTENT",
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = new List<int> { 1 } }
+                new() { OrderItemIds = new List<int> { 1 } }
             }
         });
 
@@ -209,19 +267,114 @@ public class WorkOrderServiceTests : TestBase
             {
                 new()
                 {
-                    ProductionMainNo = "X01",
-                    ProductionSubNo = "01",
                     OrderItemIds = itemIds
                 }
             }
         });
 
         result.Should().HaveCount(1);
-        result[0].WorkOrderNo.Should().Be($"{orderNo}-X01-01");
+        // 工单号格式: {订单号}:{合项次}（2026-10-12 起，原 {订单号}-{主号}-{次号} 已废弃）
+        result[0].WorkOrderNo.Should().Be($"{orderNo}:1");
         result[0].SalesOrderNo.Should().Be(orderNo);
-        result[0].ProductionMainNo.Should().Be("X01");
-        result[0].ProductionSubNo.Should().Be("01");
         result[0].Status.Should().Be(WorkOrderStatus.Confirmed);
+        // 合项次按 OrderItemIds 派生（种子单项目次 → "1"）
+        result[0].CombinedItemNos.Should().Be("1");
+    }
+
+    [Fact]
+    public async Task GenerateWorkOrdersAsync_请求值优先_手工指定的合项次落库()
+    {
+        var ctx = CreateDbContext();
+        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
+
+        var items = await ctx.OrderItems
+            .Where(oi => oi.SalesOrderId == orderId)
+            .ToListAsync();
+        var itemIds = items.Select(i => i.Sequence).ToList();
+
+        var svc = CreateService(ctx);
+
+        var result = await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
+        {
+            SalesOrderNo = orderNo,
+            WorkOrders = new List<WorkOrderItemGroup>
+            {
+                new()
+                {
+                    OrderItemIds = itemIds,
+                    // 人工指定 → 应覆盖自动推导值（推导值为 "1"）
+                    CombinedItemNos = "1~3"
+                }
+            }
+        });
+
+        result[0].CombinedItemNos.Should().Be("1~3");
+
+        var stored = await ctx.WorkOrders.FirstAsync(w => w.SalesOrderNo == orderNo);
+        stored.CombinedItemNos.Should().Be("1~3");
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_返回合项次()
+    {
+        // 回归：/workorders（菜单「工单生成」）走 GetPagedBasicAsync → ToListItemDto，
+        // 该映射曾漏 CombinedItemNos → 合项次列恒为空（前端渲染 "-"）。
+        var ctx = CreateDbContext();
+        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
+
+        var items = await ctx.OrderItems
+            .Where(oi => oi.SalesOrderId == orderId)
+            .ToListAsync();
+        var itemIds = items.Select(i => i.Sequence).ToList();
+
+        var svc = CreateService(ctx);
+        await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
+        {
+            SalesOrderNo = orderNo,
+            WorkOrders = new List<WorkOrderItemGroup>
+            {
+                new()
+                {
+                    OrderItemIds = itemIds
+                }
+            }
+        });
+
+        var paged = await svc.GetPagedAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 10 });
+
+        paged.Items.Should().ContainSingle();
+        paged.Items[0].CombinedItemNos.Should().Be("1");
+    }
+
+    [Fact]
+    public async Task GetOrderItemsForWorkOrderAsync_已生成工单_回填原合项次()
+    {
+        var ctx = CreateDbContext();
+        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
+
+        var items = await ctx.OrderItems
+            .Where(oi => oi.SalesOrderId == orderId)
+            .ToListAsync();
+        var itemIds = items.Select(i => i.Sequence).ToList();
+
+        var svc = CreateService(ctx);
+
+        await svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
+        {
+            SalesOrderNo = orderNo,
+            WorkOrders = new List<WorkOrderItemGroup>
+            {
+                new()
+                {
+                    OrderItemIds = itemIds,
+                    CombinedItemNos = "1~3"
+                }
+            }
+        });
+
+        var dto = await svc.GetOrderItemsForWorkOrderAsync(orderNo);
+
+        dto.Should().OnlyContain(d => d.OriginalCombinedItemNos == "1~3");
     }
 
     [Fact]
@@ -243,7 +396,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = itemIds }
+                new() { OrderItemIds = itemIds }
             }
         });
 
@@ -253,7 +406,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X02", ProductionSubNo = "02", OrderItemIds = itemIds }
+                new() { OrderItemIds = itemIds }
             }
         });
 
@@ -263,75 +416,6 @@ public class WorkOrderServiceTests : TestBase
             .ToListAsync();
 
         workOrders.Should().HaveCount(1);
-        workOrders[0].ProductionMainNo.Should().Be("X02");
-    }
-
-    [Fact]
-    public async Task GenerateWorkOrdersAsync_次号为空_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
-        var itemIds = await ctx.OrderItems
-            .Where(oi => oi.SalesOrderId == orderId)
-            .Select(oi => oi.Sequence).ToListAsync();
-        var svc = CreateService(ctx);
-
-        var act = () => svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
-        {
-            SalesOrderNo = orderNo,
-            WorkOrders = new List<WorkOrderItemGroup>
-            {
-                new() { ProductionMainNo = "X01", ProductionSubNo = null, OrderItemIds = itemIds }
-            }
-        });
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*次号不能为空*");
-    }
-
-    [Fact]
-    public async Task GenerateWorkOrdersAsync_定尺次号格式非法_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
-        var itemIds = await ctx.OrderItems
-            .Where(oi => oi.SalesOrderId == orderId)
-            .Select(oi => oi.Sequence).ToListAsync();
-        var svc = CreateService(ctx);
-
-        var act = () => svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
-        {
-            SalesOrderNo = orderNo,
-            WorkOrders = new List<WorkOrderItemGroup>
-            {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "123", OrderItemIds = itemIds }
-            }
-        });
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*两位数字*");
-    }
-
-    [Fact]
-    public async Task GenerateWorkOrdersAsync_非定尺次号非F0_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var (orderId, orderNo) = await SeedConfirmedOrderAsync(ctx);
-
-        // 将订单项次改为非定尺，次号必须为 F0
-        var items = await ctx.OrderItems.Where(oi => oi.SalesOrderId == orderId).ToListAsync();
-        foreach (var i in items) i.LengthStatus = LengthStatus.NonFixed;
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var act = () => svc.GenerateWorkOrdersAsync(new CreateWorkOrderRequest
-        {
-            SalesOrderNo = orderNo,
-            WorkOrders = new List<WorkOrderItemGroup>
-            {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
-            }
-        });
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*F0*");
     }
 
     // ========== 工单状态变更 ==========
@@ -349,7 +433,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
+                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
             }
         });
 
@@ -379,7 +463,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
+                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
             }
         });
 
@@ -446,7 +530,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
+                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
             }
         });
 
@@ -469,7 +553,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
+                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
             }
         });
 
@@ -516,7 +600,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
+                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
             }
         });
 
@@ -544,17 +628,15 @@ public class WorkOrderServiceTests : TestBase
         var wo = await ctx.WorkOrders.FindAsync(generated[0].Id);
         var salesOrder = await ctx.SalesOrders.FirstAsync(so => so.OrderNumber == wo!.SalesOrderNo);
         var orderItem = await ctx.OrderItems.FirstAsync(oi => oi.SalesOrderId == salesOrder.Id);
-        var customer = await ctx.CustomerProfiles.FirstOrDefaultAsync(c => c.CustomerUnit == salesOrder.CustomerName);
+        var customer = await ctx.CustomerProfiles.FirstOrDefaultAsync(c => c.CustomerUnit == salesOrder.CustomerShortName);
         ctx.Set<WorkOrderListSummary>().Add(new WorkOrderListSummary
         {
             WorkOrderId = wo!.Id,
             WorkOrderNo = wo.WorkOrderNo,
             SalesOrderNo = wo.SalesOrderNo,
-            ProductionMainNo = wo.ProductionMainNo,
-            ProductionSubNo = wo.ProductionSubNo,
             SignDate = salesOrder?.SignDate ?? DateTime.Today,
             Salesman = customer?.Salesman ?? "",
-            EndCustomer = customer?.EndCustomer,
+            CustomerShortName = customer?.CustomerShortName,
             DeliveryDate = orderItem.DeliveryDate,
             DelayPenalty = orderItem.DelayPenalty,
             SettlementMethod = orderItem.SettlementMethod.ToString(),
@@ -604,8 +686,6 @@ public class WorkOrderServiceTests : TestBase
             WorkOrderId = woA!.Id,
             WorkOrderNo = woA.WorkOrderNo,
             SalesOrderNo = woA.SalesOrderNo,
-            ProductionMainNo = woA.ProductionMainNo,
-            ProductionSubNo = woA.ProductionSubNo,
             SignDate = woA.SignDate,
             Salesman = woA.Salesman,
             DeliveryDate = woA.DeliveryDate,
@@ -630,8 +710,6 @@ public class WorkOrderServiceTests : TestBase
             WorkOrderId = woB!.Id,
             WorkOrderNo = woB.WorkOrderNo,
             SalesOrderNo = woB.SalesOrderNo,
-            ProductionMainNo = woB.ProductionMainNo,
-            ProductionSubNo = woB.ProductionSubNo,
             SignDate = woB.SignDate,
             Salesman = woB.Salesman,
             DeliveryDate = woB.DeliveryDate,
@@ -678,7 +756,7 @@ public class WorkOrderServiceTests : TestBase
             SalesOrderNo = orderNo,
             WorkOrders = new List<WorkOrderItemGroup>
             {
-                new() { ProductionMainNo = "X01", ProductionSubNo = "01", OrderItemIds = items.Select(i => i.Sequence).ToList() }
+                new() { OrderItemIds = items.Select(i => i.Sequence).ToList() }
             }
         });
 
@@ -687,7 +765,6 @@ public class WorkOrderServiceTests : TestBase
         relation.Should().NotBeNull();
         relation.OrderNumber.Should().Be(orderNo);
         relation.WorkOrders.Should().HaveCount(1);
-        relation.WorkOrders[0].ProductionMainNo.Should().Be("X01");
         relation.WorkOrders[0].OrderItems.Should().HaveCount(1);
     }
 
@@ -774,8 +851,6 @@ public class WorkOrderServiceTests : TestBase
         {
             WorkOrderNo = $"WO-KW-{Guid.NewGuid():N}"[..15],
             SalesOrderNo = "SO-KWTEST",
-            ProductionMainNo = "X01",
-            ProductionSubNo = "01",
             Status = WorkOrderStatus.Pending,
             SignDate = DateTime.Today,
             Salesman = "测试",
@@ -820,8 +895,6 @@ public class WorkOrderServiceTests : TestBase
         {
             WorkOrderNo = $"WO-KW-{Guid.NewGuid():N}"[..15],
             SalesOrderNo = "SO-KWTEST",
-            ProductionMainNo = "X01",
-            ProductionSubNo = "01",
             Status = WorkOrderStatus.Pending,
             SignDate = DateTime.Today,
             Salesman = "测试",
@@ -865,8 +938,6 @@ public class WorkOrderServiceTests : TestBase
             {
                 WorkOrderNo = "WO001",
                 SalesOrderNo = "SO001",
-                ProductionMainNo = "X01",
-                ProductionSubNo = "01",
                 SignDate = DateTime.Today,
                 Salesman = "张三",
                 DeliveryDate = DateTime.Today.AddMonths(1),
@@ -889,8 +960,6 @@ public class WorkOrderServiceTests : TestBase
             {
                 WorkOrderNo = "WO002",
                 SalesOrderNo = "SO002",
-                ProductionMainNo = "X02",
-                ProductionSubNo = null,
                 SignDate = DateTime.Today,
                 Salesman = "李四",
                 DeliveryDate = DateTime.Today.AddMonths(1),
@@ -915,10 +984,9 @@ public class WorkOrderServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        result.Should().ContainKeys("WorkOrderNo", "SalesOrderNo", "ProductionMainNo", "ProductionSubNo", "SignDate", "Salesman", "PlantGrade", "Specification", "DeliveryDate");
+        result.Should().ContainKeys("WorkOrderNo", "SalesOrderNo", "SignDate", "Salesman", "PlantGrade", "Specification", "DeliveryDate");
         result["WorkOrderNo"].Should().BeEquivalentTo(new[] { "WO001", "WO002" }, options => options.WithStrictOrdering());
         result["Salesman"].Should().BeEquivalentTo(new[] { "张三", "李四" });
-        result["ProductionSubNo"].Should().HaveCount(1).And.Contain("01");
     }
 
     [Fact]
@@ -929,7 +997,7 @@ public class WorkOrderServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        result.Should().ContainKeys("WorkOrderNo", "SalesOrderNo", "ProductionMainNo", "ProductionSubNo", "SignDate", "Salesman", "EndCustomer", "DeliveryDate", "PlantGrade", "Specification", "LatestPlanDate");
+        result.Should().ContainKeys("WorkOrderNo", "SalesOrderNo", "SignDate", "Salesman", "CustomerShortName", "DeliveryDate", "PlantGrade", "Specification", "LatestPlanDate");
         foreach (var kvp in result)
             kvp.Value.Should().BeEmpty($"字段 {kvp.Key} 应返回空列表");
     }
@@ -1003,6 +1071,534 @@ public class WorkOrderServiceTests : TestBase
         pendingResult.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id, woB!.Id });
     }
 
+    // ==================== 原料未至拆两列：未购量 + 在途量（2026-09-17） ====================
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_未购量三档逐档3pct门槛与求和()
+    {
+        var ctx = CreateDbContext();
+        MaterialPlanToleranceProvider.Apply(0.03m);
+
+        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, wo!);
+
+        // 圆棒穿孔：计划 2000 委外 1000 → 缺口 1000 > 60（2000×3%）→ 计 1000
+        // 荒管采购：计划 1000 采购 1000 → 缺口 0 → 计 0
+        // 成品采购：计划 1000 采购 900 → 缺口 100 > 30 → 计 100
+        //   → 未购量 = 1100；原料未至 = 计划4000 − 到货(0) = 4000 → 在途量 = 4000 − 1100 = 2900
+        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        {
+            s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 1000m;
+            s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 1000m;
+            s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 900m;
+        }));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Single();
+        item.UnpurchasedWeight.Should().Be(1100m);
+        item.TotalMissingWeight.Should().Be(4000m);
+        item.InTransitWeight.Should().Be(2900m);
+        // 拆分不变量：未购量 + 在途量 == 原「原料未至」
+        (item.UnpurchasedWeight!.Value + item.InTransitWeight!.Value).Should().Be(item.TotalMissingWeight!.Value);
+    }
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_未购量小缺口按3pct门槛归零_在途量取残差()
+    {
+        var ctx = CreateDbContext();
+        MaterialPlanToleranceProvider.Apply(0.03m);
+
+        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, wo!);
+
+        // 三档缺口均未超计划量 3%（1000×3%=30 / 缺口 30 与 20 均不 > 阈值）→ 未购量 0，全部归入在途量
+        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        {
+            s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 970m;    // 缺口 30 = 阈值（不 >）→ 0
+            s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 980m; // 缺口 20 < 阈值 → 0
+            s.SemiInWeight = 700m;                                  // 到货 700
+        }));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Single();
+        item.UnpurchasedWeight.Should().Be(0m);
+        // 原料未至 = 计划2000 − 到货700 = 1300 → 在途量 = 1300 − 0 = 1300
+        item.TotalMissingWeight.Should().Be(1300m);
+        item.InTransitWeight.Should().Be(1300m);
+    }
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_200kg绝对下限_缺口在3pct容差内仍计入未购量()
+    {
+        // 2026-09-17 回归（D26Z2159001-X03-01）：荒管计划 104025 / 已采购 101200 → 缺口 2825。
+        // 2825 ≤ 104025×3%=3120.75（比例容差内）但 > 200kg 绝对下限 → 未购量计 2825（原口径仅看比例 → 被降噪归零、整单从矩阵消失）。
+        // 到货 101200 → 原料未至 = 104025 − 101200 = 2825 → 在途量 = 2825 − 2825 = 0。
+        var ctx = CreateDbContext();
+        MaterialPlanToleranceProvider.Apply(0.03m, 200m);
+
+        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, wo!);
+
+        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        {
+            s.SemiPlanWeight = 104025m;
+            s.SemiOrderWeight = 101200m;
+            s.SemiInWeight = 101200m;
+        }));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Single();
+        item.UnpurchasedWeight.Should().Be(2825m);
+        item.TotalMissingWeight.Should().Be(2825m);
+        item.InTransitWeight.Should().Be(0m);
+        (item.UnpurchasedWeight!.Value + item.InTransitWeight!.Value).Should().Be(item.TotalMissingWeight!.Value);
+    }
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_无执行摘要_未购量与在途量均为空()    {
+        var ctx = CreateDbContext();
+        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, wo!);
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Single();
+        item.UnpurchasedWeight.Should().BeNull();
+        item.InTransitWeight.Should().BeNull();
+    }
+
+    // ==================== 卡片联动拆行伪键（2026-09-17：执行档拆 未购/在途、完善档拆 未完整/已计划/部分采购） ====================
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_卡片联动_拆行伪键()
+    {
+        var ctx = CreateDbContext();
+        MaterialPlanToleranceProvider.Apply(0.03m);
+
+        var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsC) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsD) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsE) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
+        var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
+        var woC = await ctx.WorkOrders.FindAsync(woIdsC[0]);
+        var woD = await ctx.WorkOrders.FindAsync(woIdsD[0]);
+        var woE = await ctx.WorkOrders.FindAsync(woIdsE[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, woA!);                              // 未计划
+        await SeedWorkOrderListSummaryAsync(ctx, woB!);
+        await SeedWorkOrderListSummaryAsync(ctx, woC!, materialPlanStatus: 2);        // 满足
+        await SeedWorkOrderListSummaryAsync(ctx, woD!);                              // 未计划
+        await SeedWorkOrderListSummaryAsync(ctx, woE!, materialPlanStatus: 1);        // 部分
+
+        // WO-A（执行档）：穿孔 2000−2000（未购 0）、到货 500；成品 300−100（未购 200）、到货 100
+        //   原料未至 = 2300 − 600 = 1700 > 69 → 1700；未购 = 200；在途 = 1700 − 200 − 200 = 1300
+        // WO-B（执行档）：穿孔 1000−0（未购 1000 > 30）；到货 0 → 原料未至 1000、在途 = 1000 − 1000 − 0 = 0
+        // WO-C（完善档 + 现用料计划 = 满足）→ 落「完善·已计划」，需按量出数（未购 100 + 在途 900）
+        // WO-D（完善档 + 现用料计划 = 未计划）→ 落「完善·未完整」
+        // WO-E（完善档 + 现用料计划 = 部分 + 已发生外购）→ 待投料侧落「未完整」、成购侧落「部分采购」
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(
+            SeedExecSummary(woA!, s =>
+            {
+                s.ScheduleStage = 2;
+                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
+                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 2000m; s.PiercingSubInWeight = 500m;
+                s.FinishPlanWeight = 300m; s.FinishInWeight = 100m;
+            }),
+            SeedExecSummary(woB!, s =>
+            {
+                s.ScheduleStage = 2;
+                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
+                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                s.PiercingPlanWeight = 1000m;
+            }),
+            SeedExecSummary(woC!, s =>
+            {
+                s.ScheduleStage = 2;
+                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                s.PiercingPlanWeight = 1000m; s.PiercingSubOutWeight = 900m;
+            }),
+            SeedExecSummary(woD!, s =>
+            {
+                s.ScheduleStage = 2;
+                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+            }),
+            SeedExecSummary(woE!, s =>
+            {
+                s.ScheduleStage = 2;
+                s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+                s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
+                s.PiercingPlanWeight = 1000m; s.PiercingSubOutWeight = 1000m;
+                s.FinishPlanWeight = 600m; s.FinishOrderWeight = 200m; s.FinishInWeight = 100m;
+            }));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+
+        // 执行·未购行伪键（待投料侧）→ 仅 WO-B（穿孔计划 1000 全未委外 → 原料侧未购 1000）
+        // ⚠️ WO-A 的缺口**全在成品档**（成品计划 300 未下单 → 成品未购 300）→ 原料侧未购 0，
+        //    2026-09-17 修正后不再列入原料表（其成品缺口由下方 purchaseOnly 侧列出）
+        var unpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent });
+        unpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+
+        // 同伪键的**成购侧**（PurchaseOnly）→ 仅 WO-A（成品未购 300；WO-B 成品计划为 0）
+        var purchaseUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto
+            {
+                Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased,
+                Urgency = UrgencyLevelKeys.APlusUrgent,
+                PurchaseOnly = true,
+            });
+        purchaseUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+
+        // 执行·在途行伪键 → 仅 WO-A（WO-B 在途 = 0）
+        var transit = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanInTransit, Urgency = UrgencyLevelKeys.APlusUrgent });
+        transit.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+
+        // 完善·未完整（未计划 + 部分）→ WO-D + WO-E（完善档 + 读模型 MaterialPlanStatus = 未计划 / 部分）；
+        // ⚠️ WO-A / WO-B 是执行档，伪键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
+        var incomplete = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ImprovePlanIncomplete });
+        incomplete.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woD!.Id, woE!.Id });
+
+        // 完善·已计划（满足 + 超量）→ 仅 WO-C（完善档工单，且原料侧未购 100 + 在途 900 > 0）
+        var planned = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ImprovePlanPlanned });
+        planned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woC!.Id });
+
+        // 完善·部分采购（成购口径：成品未购 / 成品在途 > 0）→ 仅 WO-E（成品未购 400 + 成品在途 100）
+        var partialPurchase = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto
+            {
+                Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase,
+                PurchaseOnly = true,
+            });
+        partialPurchase.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woE!.Id });
+
+        // 同键但**待投料侧**（该行只在成购矩阵渲染）→ 恒空
+        var partialPurchasePending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase });
+        partialPurchasePending.Items.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ApplyMaterialPlanLinkFilter_拆行伪键_SQL可翻译()
+    {
+        // 回归：拆行伪键（未购 / 在途）附加条件用内联三元做「> 该档计划×3%」判定（禁用 Math.Max —— EF Core 无法翻译），
+        // 容差捕获为局部变量（EF 参数化）；ToQueryString 只编译表达式不连库。
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
+            .Options;
+        using var ctx = new AppDbContext(options);
+
+        var method = typeof(MES.Services.WorkOrder.WorkOrderService)
+            .GetMethod("ApplyMaterialPlanLinkFilter", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+
+        // ① 需带「显著门槛内联三元」的伪键：待投料侧 未购 / 在途 / 已计划（OR 析取）+
+        //    成购侧 未购（成品未购）/ 已计划 / 部分采购（均含成品未购门槛；成购在途无门槛，单列 ②）
+        var caseFilters = new List<MaterialPlanLinkFilterDto>
+        {
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanInTransit, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ImprovePlanPlanned, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+            new() { Remark = RawMaterialLockMatrixRows.ImprovePlanPlanned, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+            new() { Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+        };
+
+        foreach (var filter in caseFilters)
+        {
+            var sql = InvokeLinkFilter(method, ctx, filter).ToQueryString();
+            sql.Should().NotBeNullOrWhiteSpace();
+            sql.Should().Contain("CASE", $"行键 {filter.Remark}（成购 = {filter.PurchaseOnly}）的门槛判定须为内联三元");
+        }
+
+        // ② 成购·在途行 = 成品已采购 − 成品已到货 > 0（不设显著门槛，同矩阵口径）→ 只须可翻译
+        var purchaseTransitSql = InvokeLinkFilter(method, ctx, new MaterialPlanLinkFilterDto
+        {
+            Remark = RawMaterialLockMatrixRows.ExecutePlanInTransit, Urgency = UrgencyLevelKeys.APlusUrgent,
+            PurchaseOnly = true,
+        }).ToQueryString();
+        purchaseTransitSql.Should().NotBeNullOrWhiteSpace();
+
+        // ② 「完善·未完整」无按量门槛（走 CalcPending 侧）→ 只验可翻译
+        var incompleteSql = InvokeLinkFilter(method, ctx, new MaterialPlanLinkFilterDto
+        {
+            Remark = RawMaterialLockMatrixRows.ImprovePlanIncomplete, Urgency = UrgencyLevelKeys.APlusUrgent,
+        }).ToQueryString();
+        incompleteSql.Should().NotBeNullOrWhiteSpace();
+
+        // ③ 待投料侧「部分采购」行（成购矩阵专用）→ 恒空集，同样须可翻译
+        var partialPendingSql = InvokeLinkFilter(method, ctx, new MaterialPlanLinkFilterDto
+        {
+            Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, Urgency = UrgencyLevelKeys.APlusUrgent,
+        }).ToQueryString();
+        partialPendingSql.Should().NotBeNullOrWhiteSpace();
+    }
+
+    /// <summary>反射调用私有静态 <c>ApplyMaterialPlanLinkFilter</c>（仅编译表达式、不连库）</summary>
+    private static IQueryable<WorkOrderListSummary> InvokeLinkFilter(
+        System.Reflection.MethodInfo method, AppDbContext ctx, MaterialPlanLinkFilterDto filter)
+        => (IQueryable<WorkOrderListSummary>)method.Invoke(null, new object?[]
+        {
+            ctx.Set<WorkOrderListSummary>().AsNoTracking(),
+            ctx.Set<WorkOrderExecutionSummary>().AsNoTracking(),
+            filter,
+        })!;
+
+    [Fact]
+    public void 原料未至两列排序_表达式SQL可翻译()
+    {
+        // 回归：工单用料页「未购量 / 在途量」列表排序键（2026-09-17 新增）必须能被 EF Core 翻译为 SQL。
+        // ⚠️ 在途量 = max(0, 理论缺失总料重 − 未购量)，EF 无法翻译 Math.Max → 展开内联三元；
+        // 容差 / 200kg 下限捕获为局部变量参数化（与投影段同口径）。ToQueryString 只编译表达式不连库。
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
+            .Options;
+        using var ctx = new AppDbContext(options);
+
+        var execSummary = ctx.Set<WorkOrderExecutionSummary>().AsNoTracking();
+        var summary = ctx.Set<WorkOrderListSummary>().AsNoTracking();
+        var svcType = typeof(MES.Services.WorkOrder.WorkOrderService);
+
+        var selectors = new List<Expression<Func<WorkOrderListSummary, decimal?>>>();
+        foreach (var name in new[] { "BuildUnpurchasedWeightSelector", "BuildInTransitWeightSelector" })
+        {
+            var method = svcType.GetMethod(name, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            method.Should().NotBeNull($"{name} 应存在（工单用料页排序键表达式工厂）");
+            selectors.Add((Expression<Func<WorkOrderListSummary, decimal?>>)method!
+                .Invoke(null, new object[] { execSummary, 0.03m, 200m })!);
+        }
+
+        foreach (var selector in selectors)
+        {
+            var sql = summary.OrderByDescending(selector).ToQueryString();
+            sql.Should().NotBeNullOrWhiteSpace();
+            sql.Should().Contain("CASE", "未购量/在途量口径均为内联三元（EF 唯一可翻译形态）");
+        }
+    }
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_原料未至两列排序_与DTO显示值同序()
+    {
+        var ctx = CreateDbContext();
+        var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
+        var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, woA!);
+        await SeedWorkOrderListSummaryAsync(ctx, woB!);
+
+        // WO-A：穿孔 2000−2000（未购 0）、到货 500；成品 300−100（未购 200）、到货 100
+        //   原料未至 = 2300 − 600 = 1700 → 未购 200、在途 = 1700 − 200 = 1500
+        // WO-B：穿孔 1000−0（未购 1000）→ 原料未至 1000、未购 1000、在途 0
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(
+            SeedExecSummary(woA!, s =>
+            {
+                s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 2000m; s.PiercingSubInWeight = 500m;
+                s.FinishPlanWeight = 300m; s.FinishOrderWeight = 100m; s.FinishInWeight = 100m;
+            }),
+            SeedExecSummary(woB!, s => s.PiercingPlanWeight = 1000m));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var ascUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams
+        { PageIndex = 1, PageSize = 20, SortBy = "UnpurchasedWeight", IsDescending = false });
+        var descUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams
+        { PageIndex = 1, PageSize = 20, SortBy = "UnpurchasedWeight", IsDescending = true });
+        var ascInTransit = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams
+        { PageIndex = 1, PageSize = 20, SortBy = "InTransitWeight", IsDescending = false });
+
+        // 显示值口径（DTO）：排序键取值必须与列表展示的数值同源
+        var rowA = ascUnpurchased.Items.Single(i => i.Id == woA!.Id);
+        rowA.UnpurchasedWeight.Should().Be(200m);
+        rowA.InTransitWeight.Should().Be(1500m);
+        ascUnpurchased.Items.Single(i => i.Id == woB!.Id).InTransitWeight.Should().Be(0m);
+
+        static int IndexOf(PagedResult<WorkOrderListDto> page, int id)
+            => page.Items.Select((x, i) => (x.Id, i)).First(t => t.Id == id).i;
+
+        IndexOf(ascUnpurchased, woA!.Id).Should().BeLessThan(IndexOf(ascUnpurchased, woB!.Id));
+        IndexOf(descUnpurchased, woA!.Id).Should().BeGreaterThan(IndexOf(descUnpurchased, woB!.Id));
+        IndexOf(ascInTransit, woB!.Id).Should().BeLessThan(IndexOf(ascInTransit, woA!.Id));
+    }
+
+    // ==================== 投料执行实况 11 列（2026-11-10：从「查询工单执行」G4 整合到工单用料「原料未至」组） ====================
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_投料执行实况十一列_按不门控口径回填()
+    {
+        var ctx = CreateDbContext();
+        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, wo!);
+
+        // 三档计划/已下单：穿孔 2000−1000、荒管 1000−1000、成品 1000−900 → 计划未购 = 1000 + 0 + 100 = 1100（不门控）
+        ctx.Set<WorkOrderExecutionSummary>().Add(SeedExecSummary(wo!, s =>
+        {
+            s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 1000m;
+            s.SemiPlanWeight = 1000m; s.SemiOrderWeight = 1000m;
+            s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 900m;
+            // 已购未到 = 50 + 60 + 70 = 180
+            s.PiercingSubPendingWeight = 50m; s.SemiPendingWeight = 60m; s.FinishPendingWeight = 70m;
+            // 到料未出库 = 10 + 20 + 30 = 60
+            s.PiercingPendingOutWeight = 10m; s.SemiPendingOutWeight = 20m; s.FinishPendingOutWeight = 30m;
+            // 到料出库未开卡（本工单）= 5 + 6 + 7 = 18 → 到料未至批次 = 60 + 18 = 78
+            s.PiercingOutSelfUnopenedWeight = 5m; s.SemiOutSelfUnopenedWeight = 6m; s.FinishOutSelfUnopenedWeight = 7m;
+            // 被挪用：未开卡 1+2+3=6、已开卡 4+5+6=15 → 21
+            s.PiercingOutOtherUnopenedWeight = 1m; s.SemiOutOtherUnopenedWeight = 2m; s.FinishOutOtherUnopenedWeight = 3m;
+            s.PiercingOutOtherUsedWeight = 4m; s.SemiOutOtherUsedWeight = 5m; s.FinishOutOtherUsedWeight = 6m;
+            // 到料出库已开卡（本工单，= 附加-计划料已投）= 8 + 9 + 10 = 27
+            s.PiercingOutSelfUsedWeight = 8m; s.SemiOutSelfUsedWeight = 9m; s.FinishOutSelfUsedWeight = 10m;
+            // 计划外已投 = 库料开卡 12 + 批次拆分 13 = 25；计划外待投 = 库料未开卡 11
+            s.InventoryOutUnopenedWeight = 11m; s.InventoryOutSelfUsedWeight = 12m; s.SplitInputWeight = 13m;
+            // 估算投料总比：工单满足率 80 + 计划外投料率 0 − 被挪用投料率 0（生产/外购满足率均为 0）= 80
+            s.MaterialPlanRate = 80m;
+            s.EstimatedInputStatus = 2;
+        }));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Single();
+        item.PlanUnpurchasedWeight.Should().Be(1100m);
+        item.OrderedPendingWeight.Should().Be(180m);
+        item.ArrivedPendingBatchWeight.Should().Be(78m);
+        item.DivertedPlanWeight.Should().Be(21m);
+        item.UnplannedUsedWeight.Should().Be(25m);
+        item.UnplannedPendingWeight.Should().Be(11m);
+        // 总待投料 = 计划未购 + 已购未到 + 到料未出库 + 到料出库未开卡 + 库料未开卡 = 1100+180+60+18+11
+        item.PendingInputTotalWeight.Should().Be(1369m);
+        // 批次已投料 = 到料出库已开卡 + 库料开卡 + 批次拆分 = 27+12+13
+        item.TotalBatchInputWeight.Should().Be(52m);
+        item.PlanMaterialInputWeight.Should().Be(27m);
+        // 加法闭合：总量-批次已投 = 附加-计划料已投 + 附加-计划外已投
+        (item.PlanMaterialInputWeight + item.UnplannedUsedWeight).Should().Be(item.TotalBatchInputWeight);
+        // 加法闭合：总量-待投计划料 = 计划料-未购量 + 已购未至 + 已至未投 + 附加-计划外待投
+        (item.PlanUnpurchasedWeight + item.OrderedPendingWeight + item.ArrivedPendingBatchWeight + item.UnplannedPendingWeight)
+            .Should().Be(item.PendingInputTotalWeight);
+        item.EstimatedInputRatio.Should().Be(80m);
+        item.EstimatedInputStatus.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_投料执行实况_无执行摘要时全为空()
+    {
+        var ctx = CreateDbContext();
+        var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var wo = await ctx.WorkOrders.FindAsync(woIds[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, wo!);
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Single();
+        item.PlanUnpurchasedWeight.Should().BeNull();
+        item.OrderedPendingWeight.Should().BeNull();
+        item.ArrivedPendingBatchWeight.Should().BeNull();
+        item.DivertedPlanWeight.Should().BeNull();
+        item.UnplannedUsedWeight.Should().BeNull();
+        item.UnplannedPendingWeight.Should().BeNull();
+        item.PendingInputTotalWeight.Should().BeNull();
+        item.TotalBatchInputWeight.Should().BeNull();
+        item.PlanMaterialInputWeight.Should().BeNull();
+        item.EstimatedInputRatio.Should().BeNull();
+        item.EstimatedInputStatus.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetPagedWithPlansAsync_总用料状态筛选_按执行摘要整数值命中()
+    {
+        var ctx = CreateDbContext();
+        var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
+        var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, woA!);
+        await SeedWorkOrderListSummaryAsync(ctx, woB!);
+
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(
+            SeedExecSummary(woA!, s => s.EstimatedInputStatus = 2),
+            SeedExecSummary(woB!, s => s.EstimatedInputStatus = 0));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "EstimatedInputStatus", Operator = "in", Values = new List<string> { "2" } }
+            }
+        });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().Id.Should().Be(woA!.Id);
+        result.Items.Single().EstimatedInputStatus.Should().Be(2);
+    }
+
+    [Fact]
+    public void 投料执行实况十一列排序_表达式SQL可翻译()
+    {
+        // 回归：工单用料页「投料执行实况」11 列排序键走 BuildExecValueSelector（关联子查询 + Select/FirstOrDefault），
+        // 必须能被 EF Core 翻译为 SQL；ToQueryString 只编译表达式不连库。
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
+            .Options;
+        using var ctx = new AppDbContext(options);
+        var execSummary = ctx.Set<WorkOrderExecutionSummary>().AsQueryable();
+        var summary = ctx.Set<WorkOrderListSummary>().AsQueryable();
+
+        var method = typeof(MES.Services.WorkOrder.WorkOrderService)
+            .GetMethod("BuildExecValueSelector", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        method.Should().NotBeNull("BuildExecValueSelector 应存在（投料执行实况排序键表达式工厂）");
+        var generic = method!.MakeGenericMethod(typeof(decimal));
+
+        var expressions = new (string Name, Expression<Func<WorkOrderExecutionSummary, decimal>> Expr)[]
+        {
+            ("PlanUnpurchasedWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.PlanUnpurchasedWeight),
+            ("OrderedPendingWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.OrderedPendingWeight),
+            ("ArrivedPendingBatchWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.ArrivedPendingBatchWeight),
+            ("DivertedPlanWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.DivertedPlanWeight),
+            ("UnplannedUsedWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.UnplannedUsedWeight),
+            ("UnplannedPendingWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.UnplannedPendingWeight),
+            ("PendingInputTotalWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.PendingInputTotalWeight),
+            ("TotalBatchInputWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.TotalBatchInputWeight),
+            ("PlanMaterialInputWeight", MES.Services.Helpers.MaterialPlanExecutionExpressions.OutSelfUsedTotalWeight),
+            ("EstimatedInputRatio", MES.Services.Helpers.MaterialPlanExecutionExpressions.EstimatedInputRatio),
+        };
+
+        foreach (var (name, expr) in expressions)
+        {
+            var selector = (Expression<Func<WorkOrderListSummary, decimal?>>)generic
+                .Invoke(null, new object[] { execSummary, expr })!;
+            var sql = summary.OrderByDescending(selector).ToQueryString();
+            sql.Should().NotBeNullOrWhiteSpace($"{name} 排序须可翻译为 SQL");
+            sql.Should().Contain("SELECT TOP(1)", $"{name} 取值应走关联子查询（Queryable.Select + FirstOrDefault）");
+        }
+    }
+
     private static WorkOrderExecutionSummary SeedExecSummary(MES.Data.Entities.WorkOrder.WorkOrder wo, Action<WorkOrderExecutionSummary> configure)
     {
         var s = new WorkOrderExecutionSummary
@@ -1010,13 +1606,11 @@ public class WorkOrderServiceTests : TestBase
             WorkOrderId = wo.Id,
             WorkOrderNo = wo.WorkOrderNo,
             Salesman = wo.Salesman,
-            CustomerName = "",
+            CustomerShortName = "",
             SignDate = wo.SignDate,
             DeliveryDate = wo.DeliveryDate,
             SettlementMethod = wo.SettlementMethod.ToString(),
             SalesOrderNo = wo.SalesOrderNo,
-            ProductionMainNo = wo.ProductionMainNo,
-            ProductionSubNo = wo.ProductionSubNo,
             MaterialName = wo.PipeManufacturingType.ToString(),
             DeliveryState = wo.DeliveryState.ToString(),
             PlantGrade = wo.PlantGrade,
@@ -1031,15 +1625,14 @@ public class WorkOrderServiceTests : TestBase
         return s;
     }
 
-    private static async Task SeedWorkOrderListSummaryAsync(AppDbContext ctx, MES.Data.Entities.WorkOrder.WorkOrder wo)
+    private static async Task SeedWorkOrderListSummaryAsync(AppDbContext ctx, MES.Data.Entities.WorkOrder.WorkOrder wo, int materialPlanStatus = 0)
     {
         ctx.Set<WorkOrderListSummary>().Add(new WorkOrderListSummary
         {
+            MaterialPlanStatus = materialPlanStatus,
             WorkOrderId = wo.Id,
             WorkOrderNo = wo.WorkOrderNo,
             SalesOrderNo = wo.SalesOrderNo,
-            ProductionMainNo = wo.ProductionMainNo,
-            ProductionSubNo = wo.ProductionSubNo,
             SignDate = wo.SignDate,
             Salesman = wo.Salesman,
             DeliveryDate = wo.DeliveryDate,
@@ -1059,5 +1652,184 @@ public class WorkOrderServiceTests : TestBase
             DeliveryState = wo.DeliveryState.ToString()
         });
         await ctx.SaveChangesAsync();
+    }
+
+    // ========== 在途明细（工单用料列表「在途量」下钻） ==========
+
+    /// <summary>
+    /// 只列仍有未到货/未回收余量的单据：
+    /// · 采购单 —— 排除 Weight &lt;= ReceivedWeight（已到货完成）；
+    /// · 委外单 —— 排除 RequiredWeight &lt;= ReturnedWeight（已回收完成）+ 排除非荒管产出（非圆棒穿孔）。
+    /// 退货量由退货出库(ReturnOut) → 原仓库批 → 来源单号 反查归集。
+    /// </summary>
+    [Fact]
+    public async Task GetInTransitDetailsAsync_只列未到货未回收单据_含退货量反查()
+    {
+        using var ctx = CreateDbContext();
+        const string woNo = "D26Z1104003-X01-01";
+
+        // 采购 1：未到货（Weight 1000 > ReceivedWeight 400）→ 应列出，退货 100
+        ctx.PurchaseOrders.Add(new PurchaseOrder
+        {
+            OrderNo = "CG-IT-001", SupplierId = 1, SupplierName = "供应商甲",
+            OrderDate = new DateTime(2026, 3, 1), MaterialCategory = MaterialType.RoughTube.ToString(),
+            PlantGrade = "20G", Specification = "Φ89×6", Quantity = 20, Weight = 1000m,
+            RequiredDate = new DateTime(2026, 3, 20), ReceivedQuantity = 8, ReceivedWeight = 400m,
+            Status = PurchaseOrderStatus.Partial, SourceWorkOrderNo = woNo,
+        });
+        // 采购 2：已到货完成（Weight 500 <= ReceivedWeight 500）→ 不列出
+        ctx.PurchaseOrders.Add(new PurchaseOrder
+        {
+            OrderNo = "CG-IT-002", SupplierId = 1, SupplierName = "供应商乙",
+            OrderDate = new DateTime(2026, 3, 2), MaterialCategory = MaterialType.RoughTube.ToString(),
+            PlantGrade = "20G", Specification = "Φ89×6", Quantity = 10, Weight = 500m,
+            RequiredDate = new DateTime(2026, 3, 21), ReceivedQuantity = 10, ReceivedWeight = 500m,
+            Status = PurchaseOrderStatus.Completed, SourceWorkOrderNo = woNo,
+        });
+        // 采购 3：来源工单不匹配 → 不列出
+        ctx.PurchaseOrders.Add(new PurchaseOrder
+        {
+            OrderNo = "CG-IT-003", SupplierId = 1, SupplierName = "供应商丙",
+            OrderDate = new DateTime(2026, 3, 3), MaterialCategory = MaterialType.RoughTube.ToString(),
+            PlantGrade = "20G", Specification = "Φ89×6", Quantity = 5, Weight = 300m,
+            RequiredDate = new DateTime(2026, 3, 22), ReceivedQuantity = 0, ReceivedWeight = 0m,
+            Status = PurchaseOrderStatus.Open, SourceWorkOrderNo = "其它工单号",
+        });
+
+        // 委外单：圆棒穿孔（产出荒管）
+        var sub = new SubcontractOrder
+        {
+            OrderNo = "WW-IT-001", SupplierId = 2, SupplierName = "委外厂甲",
+            OrderDate = new DateTime(2026, 3, 5), ProcessType = "Piercing",
+            OutMaterialCategory = MaterialType.RoundBar.ToString(),
+            OutPlantGrade = "20G", OutSpecification = "Φ100", OutQuantity = 30, OutWeight = 1800m,
+            ReturnDeadline = new DateTime(2026, 3, 25),
+        };
+        ctx.SubcontractOrders.Add(sub);
+        await ctx.SaveChangesAsync();
+
+        // 序号 1 未回收完 → 应列出
+        ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
+        {
+            SubcontractOrderId = sub.Id, OrderNo = sub.OrderNo, Sequence = 1,
+            MaterialCategory = MaterialType.RoughTube.ToString(), PlantGrade = "20G",
+            ProcessSpecification = "Φ89×6", RequiredQuantity = 20, RequiredWeight = 1000m,
+            ReturnedQuantity = 8, ReturnedWeight = 400m,
+            ProcessStatus = SubcontractOrderStatus.PartialReturned.ToString(),
+            SourceWorkOrderNo = woNo,
+        });
+        // 序号 2 已回收完 → 不列出
+        ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
+        {
+            SubcontractOrderId = sub.Id, OrderNo = sub.OrderNo, Sequence = 2,
+            MaterialCategory = MaterialType.RoughTube.ToString(), PlantGrade = "20G",
+            ProcessSpecification = "Φ89×6", RequiredQuantity = 10, RequiredWeight = 500m,
+            ReturnedQuantity = 10, ReturnedWeight = 500m,
+            ProcessStatus = SubcontractOrderStatus.Completed.ToString(),
+            SourceWorkOrderNo = woNo,
+        });
+        // 非荒管产出（如成品）→ 非「圆棒穿孔」→ 不列出
+        ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
+        {
+            SubcontractOrderId = sub.Id, OrderNo = sub.OrderNo, Sequence = 3,
+            MaterialCategory = MaterialType.OrderFinished.ToString(), PlantGrade = "20G",
+            ProcessSpecification = "Φ89×6", RequiredQuantity = 5, RequiredWeight = 250m,
+            ReturnedQuantity = 0, ReturnedWeight = 0m,
+            ProcessStatus = SubcontractOrderStatus.Sent.ToString(),
+            SourceWorkOrderNo = woNo,
+        });
+        await ctx.SaveChangesAsync();
+
+        // 退货出库反查：采购 CG-IT-001 的入库批 → 退货 100kg；委外 WW-IT-001 序号 1 的入库批 → 退货 50kg
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "CK-IT-001", WarehouseId = 1, MaterialType = MaterialType.RoughTube.ToString(),
+            PlantGrade = "20G", Specification = "Φ89×6", InboundSource = "Purchase",
+            SourceName = "供应商甲", InboundDate = new DateTime(2026, 3, 10),
+            InitialQuantity = 20, InitialWeight = 1000m,
+            SourceOrderNo = "CG-IT-001",
+        });
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "CK-IT-002", WarehouseId = 1, MaterialType = MaterialType.RoughTube.ToString(),
+            PlantGrade = "20G", Specification = "Φ89×6", InboundSource = "Subcontract",
+            SourceName = "委外厂甲", InboundDate = new DateTime(2026, 3, 12),
+            InitialQuantity = 20, InitialWeight = 1000m,
+            SourceOrderNo = "WW-IT-001", SourceOrderSequence = 1,
+        });
+        await ctx.SaveChangesAsync();
+
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchId = 1, InventoryBatchNo = "CK-IT-001", OutboundType = OutboundType.ReturnOut,
+            ReturnSourceInventoryBatchNo = "CK-IT-001", OutboundQuantity = 2, OutboundWeight = 100m,
+            OutboundDate = new DateTime(2026, 3, 15),
+        });
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchId = 2, InventoryBatchNo = "CK-IT-002", OutboundType = OutboundType.ReturnOut,
+            ReturnSourceInventoryBatchNo = "CK-IT-002", OutboundQuantity = 1, OutboundWeight = 50m,
+            OutboundDate = new DateTime(2026, 3, 16),
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetInTransitDetailsAsync(woNo);
+
+        result.Should().HaveCount(2);
+
+        // 采购优先（SourceType 升序）
+        var purchase = result[0];
+        purchase.SourceType.Should().Be(InTransitSourceType.Purchase);
+        purchase.OrderNo.Should().Be("CG-IT-001");
+        purchase.SupplierName.Should().Be("供应商甲");
+        purchase.MaterialCategory.Should().Be(MaterialType.RoughTube.ToString());
+        purchase.PlantGrade.Should().Be("20G");
+        purchase.Specification.Should().Be("Φ89×6");
+        purchase.RequiredQuantity.Should().Be(20);
+        purchase.RequiredWeight.Should().Be(1000m);
+        purchase.StatusKey.Should().Be(PurchaseOrderStatus.Partial.ToString());
+        purchase.DeadlineDate.Should().Be(new DateTime(2026, 3, 20));
+        purchase.ReceivedQuantity.Should().Be(8);
+        purchase.ReceivedWeight.Should().Be(400m);
+        purchase.ReturnQuantity.Should().Be(2);
+        purchase.ReturnWeight.Should().Be(100m);
+
+        var subcontract = result[1];
+        subcontract.SourceType.Should().Be(InTransitSourceType.Subcontract);
+        subcontract.OrderNo.Should().Be("WW-IT-001");
+        subcontract.SupplierName.Should().Be("委外厂甲");
+        subcontract.MaterialCategory.Should().Be(MaterialType.RoughTube.ToString());
+        subcontract.Specification.Should().Be("Φ89×6");
+        subcontract.RequiredQuantity.Should().Be(20);
+        subcontract.RequiredWeight.Should().Be(1000m);
+        subcontract.StatusKey.Should().Be(SubcontractOrderStatus.PartialReturned.ToString());
+        subcontract.DeadlineDate.Should().Be(new DateTime(2026, 3, 25));
+        subcontract.ReceivedQuantity.Should().Be(8);
+        subcontract.ReceivedWeight.Should().Be(400m);
+        // 委外退货按序号归集：只取序号 1 的退货量（序号 2 已回收完、不在结果中）
+        subcontract.ReturnQuantity.Should().Be(1);
+        subcontract.ReturnWeight.Should().Be(50m);
+    }
+
+    [Fact]
+    public async Task GetInTransitDetailsAsync_工单号为空_抛业务异常()
+    {
+        using var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await FluentActions.Invoking(() => svc.GetInTransitDetailsAsync("  "))
+            .Should().ThrowAsync<BusinessException>();
+    }
+
+    [Fact]
+    public async Task GetInTransitDetailsAsync_无在途单据_返回空列表()
+    {
+        using var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetInTransitDetailsAsync("NOT-EXIST-WO");
+
+        result.Should().BeEmpty();
     }
 }

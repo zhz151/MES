@@ -29,7 +29,7 @@ public class ConfigParameterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<ConfigParameterDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<ConfigParameterDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -42,7 +42,7 @@ public class ConfigParameterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -55,7 +55,7 @@ public class ConfigParameterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -68,7 +68,7 @@ public class ConfigParameterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

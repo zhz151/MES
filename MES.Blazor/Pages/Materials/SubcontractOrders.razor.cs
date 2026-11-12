@@ -279,7 +279,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -322,7 +322,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -649,7 +649,7 @@ public partial class SubcontractOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载圆棒穿孔计划执行状态异常: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载圆棒穿孔计划执行状态异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -691,7 +691,7 @@ public partial class SubcontractOrders : IAsyncDisposable
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     /// <summary>打印选中列表（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）</summary>
@@ -734,7 +734,7 @@ public partial class SubcontractOrders : IAsyncDisposable
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 取消订单 ==========
@@ -751,7 +751,7 @@ public partial class SubcontractOrders : IAsyncDisposable
                 if (result.Success) { Snackbar.Add("取消成功", Severity.Success); if (table != null) await table.ReloadServerData(); await LoadProcurementStatus(); await LoadFilterContextsAsync(); }
                 else { Snackbar.Add(result.Message ?? "取消失败", Severity.Error); }
             }
-            catch (Exception ex) { Snackbar.Add($"取消失败: {ex.Message}", Severity.Error); }
+            catch (Exception ex) { Snackbar.Add($"取消失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         }
     }
 

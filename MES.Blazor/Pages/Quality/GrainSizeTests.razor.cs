@@ -60,7 +60,7 @@ public partial class GrainSizeTests
     {
         new() { Key = "InspectionDate",    Label = "检验日期",   SortKey = "inspectiondate", FilterType = "date", Width = "110" },
         new() { Key = "Inspector",         Label = "检验员",     SortKey = "inspector", FilterType = "string", Width = "80" },
-        new() { Key = "BatchNo",         Label = "生产编号",     SortKey = "batchno", FilterType = "string", Width = "100" },
+        new() { Key = "ProductionBatchNo",         Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "100" },
         new() { Key = "Grade",             Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "100" },
         new() { Key = "Specification",     Label = "规格",       SortKey = "specification", FilterType = "string", Width = "100" },
         new() { Key = "SampleNo",          Label = "试样编号",   SortKey = "sampleno", Width = "80" },
@@ -132,7 +132,7 @@ public partial class GrainSizeTests
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -205,7 +205,7 @@ public partial class GrainSizeTests
     {
         public string InspectionDate { get; set; } = "";
         public string? Inspector { get; set; }
-        public string? BatchNo { get; set; }
+        public string? ProductionBatchNo { get; set; }
         public string? Grade { get; set; }
         public string? Specification { get; set; }
         public int? SampleNo { get; set; }
@@ -224,7 +224,7 @@ public partial class GrainSizeTests
         {
             InspectionDate = item.InspectionDate.ToString("yyyy-MM-dd"),
             Inspector = item.Inspector,
-            BatchNo = item.BatchNo,
+            ProductionBatchNo = item.ProductionBatchNo,
             Grade = item.Grade,
             Specification = item.Specification,
             SampleNo = item.SampleNo,
@@ -251,7 +251,7 @@ public partial class GrainSizeTests
             {
                 InspectionDate = date,
                 Inspector = cache.Inspector,
-                BatchNo = cache.BatchNo,
+                ProductionBatchNo = cache.ProductionBatchNo,
                 Grade = cache.Grade,
                 Specification = cache.Specification,
                 SampleNo = cache.SampleNo,
@@ -265,7 +265,7 @@ public partial class GrainSizeTests
             if (result.Success && result.Data != null)
             {
                 item.InspectionDate = result.Data.InspectionDate; item.Inspector = result.Data.Inspector;
-                item.BatchNo = result.Data.BatchNo; item.Grade = result.Data.Grade;
+                item.ProductionBatchNo = result.Data.ProductionBatchNo; item.Grade = result.Data.Grade;
                 item.Specification = result.Data.Specification; item.SampleNo = result.Data.SampleNo;
                 item.SampleSize = result.Data.SampleSize; item.InspectionStandard = result.Data.InspectionStandard;
                 item.GrainSizeGrade = result.Data.GrainSizeGrade; item.GrainSizeMethod = result.Data.GrainSizeMethod;
@@ -277,7 +277,7 @@ public partial class GrainSizeTests
             }
             else Snackbar.Add(result.Message ?? "更新失败", Severity.Error);
         }
-        catch (Exception ex) { Snackbar.Add($"更新失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isSaving = false; StateHasChanged(); }
     }
 
@@ -304,7 +304,7 @@ public partial class GrainSizeTests
                     RenderStr(builder, true, cache?.Inspector, v => { if (cache != null) cache.Inspector = v; }, item.Inspector);
                 else builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Inspector));
                 break;
-            case "BatchNo": RenderStr(builder, isEditing, cache?.BatchNo, v => { if (cache != null) cache.BatchNo = v; }, item.BatchNo); break;
+            case "ProductionBatchNo": RenderStr(builder, isEditing, cache?.ProductionBatchNo, v => { if (cache != null) cache.ProductionBatchNo = v; }, item.ProductionBatchNo); break;
             case "Grade": RenderStr(builder, isEditing, cache?.Grade, v => { if (cache != null) cache.Grade = v; }, item.Grade); break;
             case "Specification": RenderStr(builder, isEditing, cache?.Specification, v => { if (cache != null) cache.Specification = v; }, item.Specification); break;
             case "SampleNo": RenderInt(builder, isEditing, cache?.SampleNo, v => { if (cache != null) cache.SampleNo = v; }, item.SampleNo); break;
@@ -368,7 +368,7 @@ public partial class GrainSizeTests
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除生产编号 \"{item.BatchNo}\" 的晶粒度检验记录吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的晶粒度检验记录吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -381,7 +381,7 @@ public partial class GrainSizeTests
                 if (result.Success) { Snackbar.Add("删除成功", Severity.Success); if (table != null) await table.ReloadServerData(); await LoadFilterContextsAsync(); }
                 else Snackbar.Add(result.Message ?? "删除失败", Severity.Error);
             }
-            catch (Exception ex) { Snackbar.Add($"删除失败: {ex.Message}", Severity.Error); }
+            catch (Exception ex) { Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         }
     }
 

@@ -98,7 +98,7 @@ public partial class CertificateCreate
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -229,7 +229,7 @@ public partial class CertificateCreate
                 // 按选中的头 4 字段过滤
                 var all = result.Data.Items.Where(d =>
                     (d.SalesOrderNo ?? "") == _certOrderNo &&
-                    (d.CustomerName ?? "") == (_certCustomerName ?? "") &&
+                    (d.CustomerShortName ?? "") == (_certCustomerName ?? "") &&
                     (d.ProductStandard ?? "") == (_certProductStandard ?? "") &&
                     (d.DeliveryStatus?.ToString() ?? "") == (_certDeliveryStatus ?? "")
                 ).ToList();
@@ -247,7 +247,7 @@ public partial class CertificateCreate
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载批次失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载批次失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _allFilteredItems = new();
             _pageItems = new();
         }
@@ -528,7 +528,7 @@ public partial class CertificateCreate
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"填充失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"填充失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -635,7 +635,7 @@ public partial class CertificateCreate
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"提交失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"提交失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

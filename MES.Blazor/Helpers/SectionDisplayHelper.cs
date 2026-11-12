@@ -13,17 +13,78 @@ public static class SectionDisplayHelper
     /// <summary>Key → 显示中文（由配置表加载，全局共享）</summary>
     public static Dictionary<string, string>? OverrideMap { get; set; }
 
+    // 规范中文 → 稳定 Key（仅 PropertyToName 的规范名，不含别名）。
+    // 用于把「已是规范中文」的派生显示值（SectionDefs / 汇总行产出）再映射到配置表当前中文名；
+    // 不含别名是有意为之：存量别名（如「内修磨」）保持原样，不被改写成规范名。
+    private static readonly Dictionary<string, string> CanonicalChineseToKey =
+        SectionDefs.PropertyToName.ToDictionary(kvp => kvp.Value, kvp => kvp.Key, StringComparer.Ordinal);
+
     /// <summary>工段 Key/中文 → 显示中文</summary>
     public static string GetSectionNameText(string? value)
     {
         if (string.IsNullOrEmpty(value)) return value ?? string.Empty;
         if (OverrideMap != null && OverrideMap.TryGetValue(value, out var cn))
         {
-            // 防旧 API/英文种子库：OverrideMap 若返回的是英文 Key（如 "ColdRollDraw"），视为种子值未改名，回退规范中文
+            // 防旧 API/英文种子库：OverrideMap 若返回的是英文 Key（如 "ColdRolling"），视为种子值未改名，回退规范中文
             if (SectionKeys.IsKey(cn)) return SectionKeys.ToChinese(cn) ?? cn;
             return cn;
         }
+        // 规范中文 → Key → 配置表当前中文名（配置改名后，后端产出的中文派生值也能跟随）
+        if (CanonicalChineseToKey.TryGetValue(value, out var key))
+            return ResolveConfiguredName(key);
         return SectionKeys.ToChinese(value) ?? value;
+    }
+
+    /// <summary>
+    /// 生产量汇总行标签 → 显示中文（跟随 StandardWorkDays 配置改名）。
+    /// 汇总行由 <see cref="MES.Core.Helpers.ProductionSummaryHelper.SummaryAllSectionTabs"/> 生成，取的是规范中文：
+    /// - 纯工段行（如「酸洗」）按规范中文反查 Key 再取配置名；
+    /// - 冷轧分化行（如「冷轧-90冷轧」）只替换工段前缀，生产模式后缀不动；
+    /// - 合并行（如「内抛+内修磨」）逐个组成工段替换（未改名时保留原标签文字）；
+    /// - 「检验-荒管/检验-在制」「合计」等非纯工段行原样返回。
+    /// </summary>
+    public static string GetSummarySectionText(string? tab)
+    {
+        if (string.IsNullOrEmpty(tab)) return tab ?? string.Empty;
+        if (tab == "合计") return tab;
+
+        var dash = tab.IndexOf('-');
+        if (dash > 0 && SectionKeys.ToKey(tab[..dash]) is { } prefixKey
+            && prefixKey == SectionKeys.ColdRolling)
+        {
+            var configured = ResolveConfiguredName(prefixKey);
+            return configured == SectionDefs.PropertyToName[prefixKey] ? tab : configured + tab[dash..];
+        }
+
+        if (tab.Contains('+'))
+        {
+            var parts = tab.Split('+');
+            var changed = false;
+            for (var i = 0; i < parts.Length; i++)
+            {
+                var key = SectionKeys.ToKey(parts[i]);
+                if (key == null) continue;
+                var configured = ResolveConfiguredName(key);
+                // 未改名时保留原标签文字（「内修磨」等历史别名不被改成规范名「内修」）
+                if (configured != SectionDefs.PropertyToName[key])
+                {
+                    parts[i] = configured;
+                    changed = true;
+                }
+            }
+            return changed ? string.Join('+', parts) : tab;
+        }
+
+        return GetSectionNameText(tab);
+    }
+
+    /// <summary>Key → 配置表当前中文名（无配置时回退规范中文）</summary>
+    private static string ResolveConfiguredName(string key)
+    {
+        if (OverrideMap != null && OverrideMap.TryGetValue(key, out var configured)
+            && !string.IsNullOrWhiteSpace(configured))
+            return SectionKeys.IsKey(configured) ? SectionKeys.ToChinese(configured) ?? configured : configured;
+        return SectionKeys.ToChinese(key) ?? key;
     }
 
     /// <summary>工段中文/别名 → 稳定 Key（提交层用）；未知返回 null</summary>

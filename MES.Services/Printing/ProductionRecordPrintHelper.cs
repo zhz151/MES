@@ -7,7 +7,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -35,8 +34,8 @@ public static class ProductionRecordPrintHelper
         {
             columns = new List<PrintColumnDef>
             {
-                new() { Key = "BatchNo", Label = "批次号" },
-                new() { Key = "ProcessName", Label = "工序名称" },
+                new() { Key = "ProductionBatchNo", Label = "生产批号" },
+                new() { Key = "ProcessName", Label = "生产模式名称" },
                 new() { Key = "ManufacturingSpec", Label = "制造规格" },
                 new() { Key = "SectionName", Label = "工段名称" },
                 new() { Key = "ExecDate", Label = "执行日期" },
@@ -46,7 +45,7 @@ public static class ProductionRecordPrintHelper
                 new() { Key = "Quantity", Label = "加工支数" },
                 new() { Key = "Weight", Label = "加工重量" },
                 new() { Key = "ProductStatus", Label = "产类" },
-                new() { Key = "DataSource", Label = "数据来源" },
+                new() { Key = "CutLines", Label = "定尺明细" },
                 new() { Key = "Remark", Label = "备注" },
             };
         }
@@ -55,10 +54,9 @@ public static class ProductionRecordPrintHelper
         {
             var dict = new Dictionary<string, object>
             {
-                ["BatchNo"] = r.BatchNo ?? "",
+                ["ProductionBatchNo"] = r.ProductionBatchNo ?? "",
                 ["WorkOrderNo"] = r.WorkOrderNo ?? "",
                 ["SalesOrderNo"] = r.SalesOrderNo ?? "",
-                ["ProductionMainNo"] = r.ProductionMainNo ?? "",
                 ["ProcessName"] = ProcessDisplayText(r.ProcessName, processNameMap),
                 ["ManufacturingSpec"] = r.ManufacturingSpec ?? "",
                 ["SectionName"] = SectionDisplayText(r.SectionName, sectionNameMap),
@@ -69,20 +67,21 @@ public static class ProductionRecordPrintHelper
                 ["Shift"] = EnumHelper.GetDisplayName<ShiftType>(r.Shift?.ToString()),
                 ["Quantity"] = r.Quantity?.ToString("G29") ?? "",
                 ["Weight"] = r.Weight?.ToString("G29") ?? "",
-                ["CuttingMultiple"] = r.CuttingMultiple?.ToString("G29") ?? "",
-                ["FinishedCutLength"] = r.FinishedCutLength?.ToString("G29") ?? "",
-                ["CutLengthMatchType"] = r.CutLengthMatchTypeDisplay ?? "",
-                ["PostCutQuantity"] = r.PostCutQuantity?.ToString() ?? "",
-                ["FaceCutCount"] = r.FaceCutCount?.ToString() ?? "",
-                ["SolutionTemperature"] = r.SolutionTemperature?.ToString("G29") ?? "",
-                ["SoakTime"] = r.SoakTime?.ToString() ?? "",
+                ["CutLines"] = string.Join(" / ", r.CutLines.OrderBy(c => c.SortOrder)
+                    .Select(c => $"{c.FinishedCutLength.ToString("G29")}×{c.PostCutQuantity ?? 0}{(c.IsPreCut == true ? "(预)" : string.Empty)}")),
                 ["TagNo"] = r.TagNo ?? "",
                 ["PlantGrade"] = r.PlantGrade ?? "",
-                ["DataSource"] = StringEnumDisplayHelper.GetDataSourceText(r.DataSource),
                 ["ProductStatus"] = DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, r.ProductStatus) ?? "在制",
-                ["IsPreCut"] = r.IsPreCut == true ? "是" : "",
-                ["LengthStatus"] = r.LengthStatus.HasValue ? EnumHelper.GetDisplayName(r.LengthStatus.Value) : "",
                 ["Remark"] = r.Remark ?? "",
+                // 完工信息（仅去油/酸洗行有值）
+                ["OutTankStatus"] = r.OutTankStatus is { } st ? EnumHelper.GetDisplayName(st) : "",
+                ["CompletedDate"] = r.CompletedDate?.ToString("yyyy-MM-dd") ?? "",
+                ["CompletedOperator"] = r.CompletedOperator ?? "",
+                ["CompletedShift"] = r.CompletedShift is { } cs ? EnumHelper.GetDisplayName(cs) : "",
+                ["CompletedRemark"] = r.CompletedRemark ?? "",
+                // 数据来源（记录/完工两环节各自独立）
+                ["DataSource"] = StringEnumDisplayHelper.GetDataSourceText(r.DataSource),
+                ["CompletedDataSource"] = StringEnumDisplayHelper.GetDataSourceText(r.CompletedDataSource),
                 ["CreatedTime"] = r.CreatedTime.ToString("yyyy-MM-dd HH:mm"),
                 ["UpdatedTime"] = r.UpdatedTime.ToString("yyyy-MM-dd HH:mm")
             };
@@ -103,7 +102,7 @@ public static class ProductionRecordPrintHelper
     }
 
     /// <summary>
-    /// 工序 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）。
+    /// 生产模式 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）。
     /// </summary>
     private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
     {

@@ -301,7 +301,7 @@ input[type="number"]::-webkit-outer-spin-button {
     white-space: nowrap !important;
 }
 
-/* 员工管理多选（生产工段/工序组/靠工岗位）：表格单元格内弹层窄导致中文选项文字被截断——
+/* 员工管理多选（生产工段/生产模式）：表格单元格内弹层窄导致中文选项文字被截断——
    加宽弹层让选项完整可见 + 压缩勾选框（mud-list-item-icon）与文字之间的占位间距 */
 .cell-multi-select-popover {
     min-width: 340px !important;
@@ -475,6 +475,23 @@ input[type="number"]::-webkit-outer-spin-button {
     text-align: center !important;
 }
 
+/* 数值列表头居中时，表头内层若为「固定宽度的 inline-flex」（质量域各页
+   <div style="display:inline-flex; width:@col.Width">），text-align 无腾挪空间，
+   需让内容在盒内居中。非 flex 子元素不受影响。 */
+th.mud-table-cell.text-center > div {
+    justify-content: center;
+}
+
+/* 生产模式录入表（工单用料 / 荒管 新建·编辑）整表居中：表头与数据格一并居中。
+   ⚠️ 选择器必须同时带 compact-table / mud-table 两个类（(0,4,0)），
+   否则被上方 `.compact-table.mud-table tbody .mud-table-cell`((0,3,1)) 的
+   text-align:left !important 压回左对齐 —— 表现为「表头居中、数据左对齐」。
+   同时把单元格内输入框/下拉框的取值一并居中（表单控件不继承单元格 text-align）。 */
+.compact-table.mud-table.pg-center-table .mud-table-cell,
+.compact-table.mud-table.pg-center-table .mud-table-cell input {
+    text-align: center !important;
+}
+
 /* 定尺联通视图 - 关键数值单元格强调（2026-09-08）：实切支数=蓝字加粗；需求总支/现有效产支=琥珀底加粗（供需对比对） */
 .auto-table td.mud-table-cell.flwo-emph-actual {
     color: #1565C0 !important;
@@ -499,6 +516,41 @@ input[type="number"]::-webkit-outer-spin-button {
 /* MudSelect 内层输入容器预留下拉图标空间 */
 .compact-table.mud-table .mud-select .mud-input {
     padding-right: 16px !important;
+}
+
+/* ============================================================
+   生产模式表（批次新建/编辑）- 工段列压缩（2026-10-16）
+   工段列实际只需填 2~3 位数，宽度可大幅压缩：
+   表头竖向显示（writing-mode 竖排），数据格输入框收窄到 30px。
+   ============================================================ */
+
+.compact-table.mud-table th.pg-sec-th {
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    letter-spacing: 0;
+    line-height: 1.1;
+    text-align: center !important;
+    vertical-align: middle !important;
+    /* 覆盖 .compact-table.mud-table .mud-table-cell 的固定 38px 高度，否则竖排文字被裁切 */
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 4px 0 !important;
+}
+
+.compact-table.mud-table .mud-table-cell.pg-sec-td {
+    padding: 1px 0 !important;
+}
+
+.compact-table.mud-table .mud-table-cell.pg-sec-td .mud-input {
+    min-width: 0 !important;
+}
+
+.compact-table.mud-table .mud-table-cell.pg-sec-td .mud-input input {
+    width: 30px !important;
+    min-width: 0 !important;
+    padding: 0 !important;
+    /* 工段数值居中显示（2026-10-18） */
+    text-align: center !important;
 }
 
 /* 下拉选择框验证样式 */
@@ -628,6 +680,23 @@ input[type="number"]::-webkit-outer-spin-button {
 
 .auto-table th {
     font-size: 0.875rem !important;
+}
+
+/* ============================================================
+   表头两行显示（2026-11-12）
+   数值类列的数据值很窄，表头文字过长会把列撑宽；用 HeaderLines 显式折成两行，
+   列宽可压缩到「数据值宽度」。th 默认被固定 38px 高度约束，两行需要放开高度。
+   ============================================================ */
+.auto-table th .th-two-line {
+    display: inline-block;
+    line-height: 1.15;
+}
+
+.auto-table th:has(.th-two-line) {
+    height: auto !important;
+    min-height: 38px;
+    line-height: 1.15;
+    vertical-align: middle;
 }
 
 /* 单行表单 MudSimpleTable 的 <th>/<td> 表头截断 */
@@ -871,14 +940,6 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 /* 分组起始列 - 左侧竖线分隔 */
 .col-group-start { border-left: 2px solid #BDBDBD !important; }
 .col-group-start-cell { border-left: 2px solid #E0E0E0 !important; }
-
-/* ========== 成检到料列表分组（G1=检验到料实体, G2=批次自动填充） ========== */
-#material-checks-list-table .col-g1 { background: #F5F9FF !important; }
-#material-checks-list-table .col-g1 .col-group-badge { color: #1565C0; background: #BBDEFB; }
-#material-checks-list-table .col-g1-cell { background: #F5F9FF !important; }
-#material-checks-list-table .col-g2 { background: #F4FAF5 !important; }
-#material-checks-list-table .col-g2 .col-group-badge { color: #2E7D32; background: #C8E6C9; }
-#material-checks-list-table .col-g2-cell { background: #F4FAF5 !important; }
 
 /* 页脚汇总行样式 */
 .col-footer-cell {
@@ -1202,37 +1263,6 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
     row-gap: 6px;
 }
 
-/* ---- 6. 工资结算密集网格（考勤 / 津贴处罚 / 月工资 / 月工资津贴汇总，4 页）：手机端同样不冻结任何列 ---- */
-/* 2026-09-14 V139 用户拍板「一并去掉」。这 4 页的 `.sticky-left`（工号/姓名/岗位类别/岗位）
-   与 `.sticky-right`（出勤天数 / 总小时 / 本月合计）是**页面级显式冻结**（定义在下方「考勤网格」段），
-   不属第 4 组的通用表格规则，故此处单独覆盖。
-   ⚠️ 覆盖的是 `position:sticky` 与 `left/right`：`.attendance-grid .sticky-left`(0,2,0) 与
-      `.attendance-grid .sticky-right`(0,2,0) 被本组 (0,3,0) 压过；`thead th.sticky-left/right`(0,3,1)
-      只声明 z-index，static 后 z-index 不适用、无需覆盖。表头 `thead th{position:sticky;top:0}` 不受影响
-      （那是**纵向**冻结，仍保留）。
-   ⚠️ **仅限手机壳内**：桌面 1920px 下「岗位 4 列 + 31 天 + 合计 2 列」约 1900px 仍会横向滚动，
-      冻结仍有价值 → 桌面 `MainLayout` 不带 `.mh-shell`，故桌面行为不变。 */
-.mh-shell .attendance-grid .sticky-left,
-.mh-shell .attendance-grid .sticky-right {
-    position: static;
-    left: auto;
-    right: auto;
-    z-index: auto;
-}
-
-/* 同上第 6 组：**「月工资津贴汇总」（MonthlySummary）手机端放开横向滚动**。
-   该页额外带 `.monthly-summary-grid`，把基类的 `min-width:max-content` 覆盖成
-   `width:100%; min-width:0; table-layout:fixed`（设计目标＝桌面 18 列 ≈1478px 在 1900px 容器内
-   正好放得下、整表免横滚）。但手机 360px 下 fixed + 100% 会把 18 列**等比压到屏宽**（每列约 20px），
-   既看不清也不会横滚 → 手机壳内改回「列按内容撑开 + 横向滚动」，与其它 3 页口径一致。
-   ⚠️ 特异性 (0,3,0) 压过原 `.attendance-grid.monthly-summary-grid` (0,2,0)。
-   ⚠️ 仅限手机壳内；桌面无 `.mh-shell` → 维持「免横滚」原状。 */
-.mh-shell .attendance-grid.monthly-summary-grid {
-    width: auto;
-    min-width: max-content;
-    table-layout: auto;
-}
-
 /* 移动端导航分组样式 */
 .mobile-nav-group .mud-expand-panel-header {
     padding: 12px 16px !important;
@@ -1418,195 +1448,9 @@ td.col-edit-actions { background: #E8EAF6 !important; }
     font-weight: 700;
 }
 
-/* ============================================================
-   考勤表（月视图网格）
-   ============================================================ */
-
-.attendance-scroll {
-    /* 考勤表竖向+横向滚动都发生在该容器内，sticky 表头才能相对容器锁定 */
-    overflow: auto;
-    max-height: calc(100vh - 200px);
-}
-
-.attendance-grid {
-    border-collapse: collapse;
-    min-width: max-content;
-    font-size: 0.875rem;
-}
-
-.attendance-grid th,
-.attendance-grid td {
-    border: 1px solid #E0E0E0;
-    padding: 2px 4px;
-    text-align: center;
-    white-space: nowrap;
-}
-
-.attendance-grid thead th {
-    background: #E3F2FD;
-    font-weight: 600;
-    position: sticky;
-    top: 0;
-    z-index: 2;
-}
-
-.attendance-grid .sticky-left {
-    position: sticky;
-    left: 0;
-    background: #fff;
-    z-index: 1;
-    min-width: 56px;
-}
-
-.attendance-grid .sticky-right {
-    position: sticky;
-    right: 0;
-    background: #fff;
-    z-index: 1;
-    min-width: 64px;
-    font-weight: 600;
-}
-
-.attendance-grid thead th.sticky-left,
-.attendance-grid thead th.sticky-right {
-    z-index: 3;
-}
-
-.attendance-grid .attendance-day {
-    min-width: 44px;
-    color: #546E7A;
-}
-
-.attendance-grid .attendance-cell-td {
-    padding: 0;
-}
-
-/* 考勤格子原生输入框（替代 MudNumericField，密集网格性能优化） */
-.attendance-grid .attendance-cell-input {
-    width: 44px;
-    min-width: 44px;
-    border: none;
-    background: transparent;
-    text-align: center;
-    font-size: 0.875rem;
-    line-height: 1.5;
-    padding: 4px 0;
-    box-sizing: border-box;
-}
-
-.attendance-grid .attendance-cell-input:hover {
-    background: #F5F5F5;
-}
-
-.attendance-grid .attendance-cell-input:focus {
-    outline: 2px solid #2196F3;
-    outline-offset: -1px;
-    background: #fff;
-}
-
-.attendance-grid .attendance-total-td {
-    background: #F5F5F5;
-}
-
-.attendance-grid .attendance-foot td {
-    background: #ECEFF1;
-    font-weight: 600;
-    color: #37474F;
-}
-
-/* 「津贴与处罚」月度网格：已停用员工的当月历史行灰显（仍可编辑） */
-.attendance-grid tr.allowance-inactive-row {
-    background-color: #FAFAFA;
-}
-
-.attendance-grid tr.allowance-inactive-row td.sticky-left {
-    color: #9E9E9E;
-}
-
-/* 「月工资津贴汇总」只读汇总网格：压缩列宽整表免横向滚动
-   （列宽由 thead th 行内 style 定义 + fixed 布局撑满容器；金额列表头允许多行换行） */
-.attendance-grid.monthly-summary-grid {
-    width: 100%;
-    min-width: 0;
-    table-layout: fixed;
-    font-size: 0.8125rem;
-}
-.monthly-summary-grid th,
-.monthly-summary-grid td {
-    padding: 2px 3px;
-}
-.monthly-summary-grid thead th {
-    white-space: normal;
-    line-height: 1.2;
-    vertical-align: middle;
-}
-.monthly-summary-grid thead th.sticky-left {
-    white-space: nowrap;
-}
-.monthly-summary-grid tfoot td {
-    padding: 3px;
-}
-
-/* 考勤表头可点击排序（工号/姓名/岗位类别/岗位） */
-.attendance-grid .sortable-th {
-    cursor: pointer;
-    user-select: none;
-    white-space: nowrap;
-}
-
-.attendance-grid .sortable-th:hover {
-    background: #E3F2FD;
-}
-
 /* 表格表头蓝底 */
 .table-head-blue {
     background: #E3F2FD;
-}
-
-/* ===== 生产计件类别编辑页：维度档分区块 ===== */
-.dim-block {
-    border: 1px solid rgba(0, 0, 0, 0.12);
-    border-radius: 4px;
-    padding: 8px 10px;
-    margin-bottom: 12px;
-    background: #fff;
-}
-
-.dim-block-warning {
-    border-color: #f44336;
-    background: #fff8f8;
-}
-
-.dim-block-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 6px;
-}
-
-.tier-editor-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 4px 0;
-    border-top: 1px dashed rgba(0, 0, 0, 0.08);
-}
-
-.tier-editor-row:first-of-type {
-    border-top: none;
-}
-
-.dim-ratio-input {
-    width: 110px;
-    flex: none;
-}
-
-.dim-hint {
-    flex: none;
-    max-width: 120px;
-    line-height: 1.2;
-    white-space: normal;
-    word-break: break-all;
 }
 
 /* ============================================================
@@ -1834,7 +1678,7 @@ td.col-edit-actions { background: #E8EAF6 !important; }
     padding: 4px 0;
 }
 
-/* 工段卡片——工序组容器 */
+/* 工段卡片——生产模式容器 */
 .detail-group-card {
     display: inline-flex;
     flex-direction: column;
@@ -1909,12 +1753,6 @@ td.col-edit-actions { background: #E8EAF6 !important; }
     color: #666;
     white-space: normal;
     word-break: break-all;
-}
-
-/* 成品检验组标题——浅绿底与生产组区分 */
-.detail-final-header {
-    background: #e8f5e9;
-    border-color: #c8e6c9;
 }
 
 /* 工段卡片——委外套签 */

@@ -10,7 +10,7 @@ namespace MES.Tests.Services.Helpers;
 /// <summary>
 /// 生产执行 8 节点待量共享计算器测试（纯内存，不依赖 DbContext）：
 /// 节点表单源锁定（顺序/Key/工段映射）、在产/在途分段不变式（Σ段 == 节点总量）、
-/// 命中口径旁证（未到达工序组 → 在途；工序组含目标工段才计；已越过/成检/完成 → 不计）、
+/// 命中口径旁证（未到达生产模式 → 在途；生产模式含目标工段才计；已越过/成检/完成 → 不计）、
 /// 段内稳定序、Totals/ApplyTo 出口语义。
 /// </summary>
 public class ProductionPendingNodeHelperTests
@@ -22,7 +22,7 @@ public class ProductionPendingNodeHelperTests
         {
             ProcessName = processName,
             SequenceNumber = seq,
-            ColdRollDraw = coldRollDraw,
+            ColdRolling = coldRollDraw,
             OuterPolish = outerPolish,
             Inspection = inspection,
             Straighten = straighten,
@@ -34,7 +34,7 @@ public class ProductionPendingNodeHelperTests
         => new()
         {
             Id = id,
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             Status = status,
             CurrentValidWeight = weight == null ? null : (int)weight.Value,
             CurrentGroupName = currentGroup,
@@ -43,8 +43,6 @@ public class ProductionPendingNodeHelperTests
             ManufacturingItem = InventoryMaterialTypes.OrderFinished,
             WorkOrderNo = "WO-1",
             SalesOrderNo = "SO001",
-            ProductionMainNo = "G100",
-            OrderItemIds = "1",
             Salesman = "业务员",
             MaterialName = "无缝管",
             SettlementMethod = "电汇",
@@ -67,16 +65,19 @@ public class ProductionPendingNodeHelperTests
             "ColdRoll30", "ColdRoll20", "ThreeRollColdRoll", "ColdDraw");
 
         ProductionPendingNodeHelper.NodeDefs.Select(d => d.Label).Should().Equal(
-            "荒管处理", "在制修检", "60冷轧", "50冷轧", "30冷轧", "20冷轧", "三辊冷轧", "冷拔");
+            "荒管处理", "在制检", "60冷轧", "50冷轧", "30冷轧", "20冷轧", "三辊冷轧", "冷拔");
 
-        // Key == 工序组名（叶子 Key 直接复用工序组 Key）
+        // Key == 生产模式名（叶子 Key 直接复用生产模式 Key）
         ProductionPendingNodeHelper.NodeDefs.Should().OnlyContain(d => d.Key == d.ProcessName);
 
-        // 目标工段：荒管处理→外抛光、在制修检→检验，其余 6 项→冷轧拔
+        // 目标工段：荒管处理→外抛光、在制检→表检、5 个冷轧→冷轧、冷拔→冷拔
+        // 拉机（IsColdDraw=1）的数据自 2026-10-19 起落在 ColdDraw 工段列，不能再匹配 ColdRolling
         ProductionPendingNodeHelper.NodeDefs[0].SectionName.Should().Be(SectionKeys.OuterPolish);
         ProductionPendingNodeHelper.NodeDefs[1].SectionName.Should().Be(SectionKeys.Inspection);
-        ProductionPendingNodeHelper.NodeDefs.Skip(2)
-            .Should().OnlyContain(d => d.SectionName == SectionKeys.ColdRollDraw);
+        ProductionPendingNodeHelper.NodeDefs.Skip(2).Take(5)
+            .Should().OnlyContain(d => d.SectionName == SectionKeys.ColdRolling);
+        ProductionPendingNodeHelper.NodeDefs.Last().Key.Should().Be(ProcessKeys.ColdDraw);
+        ProductionPendingNodeHelper.NodeDefs.Last().SectionName.Should().Be(SectionKeys.ColdDraw);
     }
 
     // ===================== ActiveBatches =====================
@@ -92,14 +93,14 @@ public class ProductionPendingNodeHelperTests
             Batch(4, "B4", BatchStatus.None, 100m, null, null, null),
         };
 
-        ProductionPendingNodeHelper.ActiveBatches(batches).Select(b => b.BatchNo)
+        ProductionPendingNodeHelper.ActiveBatches(batches).Select(b => b.ProductionBatchNo)
             .Should().Equal("B1", "B4");
     }
 
     // ===================== 在产 / 在途 分段 =====================
 
     [Fact]
-    public void Compute_未到达工序组计在途_已在本工序组计在产()
+    public void Compute_未到达生产模式计在途_已在本生产模式计在产()
     {
         // 批次当前在 荒管处理（seq1）：荒管处理=在产（无当前工段 → 未到外抛光），60冷轧（seq2）=在途
         var batch = Batch(1, "B1", BatchStatus.InProgress, 100m,
@@ -111,13 +112,13 @@ public class ProductionPendingNodeHelperTests
 
         var rough = map[ProcessKeys.RoughTubeProcessing];
         rough.TotalKg.Should().Be(100m);
-        rough.InProgress.Should().ContainSingle().Which.BatchNo.Should().Be("B1");
+        rough.InProgress.Should().ContainSingle().Which.ProductionBatchNo.Should().Be("B1");
         rough.InTransit.Should().BeEmpty();
 
         var roll60 = map[ProcessKeys.ColdRoll60];
         roll60.TotalKg.Should().Be(100m);
         roll60.InProgress.Should().BeEmpty();
-        roll60.InTransit.Should().ContainSingle().Which.BatchNo.Should().Be("B1");
+        roll60.InTransit.Should().ContainSingle().Which.ProductionBatchNo.Should().Be("B1");
     }
 
     [Fact]
@@ -129,7 +130,7 @@ public class ProductionPendingNodeHelperTests
                 Pg(ProcessKeys.RoughTubeProcessing, 1, outerPolish: 5),
                 Pg(ProcessKeys.ColdRoll60, 2, coldRollDraw: 1),
                 Pg(ProcessKeys.ColdDraw, 3, coldRollDraw: 1)),
-            Batch(2, "B2", BatchStatus.InProgress, 250m, ProcessKeys.ColdRoll50, SectionKeys.ColdRollDraw, false,
+            Batch(2, "B2", BatchStatus.InProgress, 250m, ProcessKeys.ColdRoll50, SectionKeys.ColdRolling, false,
                 Pg(ProcessKeys.ColdRoll50, 1, coldRollDraw: 2)),
             Batch(3, "B3", BatchStatus.InProgress, 70m, ProcessKeys.ColdRoll60, SectionKeys.Straighten, false,
                 Pg(ProcessKeys.RoughTubeProcessing, 1, outerPolish: 5),
@@ -166,7 +167,7 @@ public class ProductionPendingNodeHelperTests
         }
     }
 
-    // ===================== 荒管处理 / 在制修检：工段级到达判定 =====================
+    // ===================== 荒管处理 / 在制检：工段级到达判定 =====================
 
     [Fact]
     public void Compute_荒管处理_无当前工段计入在产()
@@ -182,7 +183,7 @@ public class ProductionPendingNodeHelperTests
     [Fact]
     public void Compute_荒管处理_当前工段早于目标工段计入在产_晚于目标工段不计()
     {
-        // 工序组内：整直=3、外抛光=5、酸洗=7
+        // 生产模式内：整直=3、外抛光=5、酸洗=7
         static ProcessGroup[] Groups() =>
         [
             Pg(ProcessKeys.RoughTubeProcessing, 1, outerPolish: 5, straighten: 3, pickle: 7)
@@ -200,11 +201,11 @@ public class ProductionPendingNodeHelperTests
     }
 
     [Fact]
-    public void Compute_荒管处理_批次当前已不在该工序组不计()
+    public void Compute_荒管处理_批次当前已不在该生产模式不计()
     {
-        // 当前工序组 = 60冷轧（seq2）→ 已越过荒管处理（seq1）
+        // 当前生产模式 = 60冷轧（seq2）→ 已越过荒管处理（seq1）
         var batch = Batch(1, "B1", BatchStatus.InProgress, 100m,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false,
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
             Pg(ProcessKeys.RoughTubeProcessing, 1, outerPolish: 5),
             Pg(ProcessKeys.ColdRoll60, 2, coldRollDraw: 1));
 
@@ -212,28 +213,28 @@ public class ProductionPendingNodeHelperTests
             .TotalKg.Should().Be(0m);
     }
 
-    // ===================== 冷轧/冷拔：工段完成判定 + 工序组不含目标工段 =====================
+    // ===================== 冷轧/冷拔：工段完成判定 + 生产模式不含目标工段 =====================
 
     [Fact]
     public void Compute_冷轧_正在目标工段且未完成计入在产_已完成不计()
     {
         var running = Batch(1, "B1", BatchStatus.InProgress, 100m,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false,
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
             Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1));
         ProductionPendingNodeHelper.Compute(new List<ProductionBatch> { running })[ProcessKeys.ColdRoll60]
             .InProgress.Should().ContainSingle();
 
         var done = Batch(2, "B2", BatchStatus.InProgress, 100m,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, true,
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, true,
             Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1));
         ProductionPendingNodeHelper.Compute(new List<ProductionBatch> { done })[ProcessKeys.ColdRoll60]
             .TotalKg.Should().Be(0m);
     }
 
     [Fact]
-    public void Compute_工序组不含目标工段不计入()
+    public void Compute_生产模式不含目标工段不计入()
     {
-        // 批次未到达 60冷轧（在途分支），但该工序组未定义冷轧拔工段 → 不计
+        // 批次未到达 60冷轧（在途分支），但该生产模式未定义冷轧拔工段 → 不计
         var batch = Batch(1, "B1", BatchStatus.InProgress, 100m,
             ProcessKeys.RoughTubeProcessing, null, null,
             Pg(ProcessKeys.RoughTubeProcessing, 1, outerPolish: 5),
@@ -243,13 +244,13 @@ public class ProductionPendingNodeHelperTests
             .TotalKg.Should().Be(0m);
     }
 
-    // ===================== 边界：完成批次 / 空集合 / 无工序组 =====================
+    // ===================== 边界：完成批次 / 空集合 / 无生产模式 =====================
 
     [Fact]
     public void Compute_已完成批次不参与()
     {
         var completed = Batch(1, "B1", BatchStatus.Completed, 100m,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false,
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
             Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1));
 
         var map = ProductionPendingNodeHelper.Compute(new List<ProductionBatch> { completed });
@@ -258,14 +259,14 @@ public class ProductionPendingNodeHelperTests
     }
 
     [Fact]
-    public void Compute_空集合与无工序组批次_返回全0且不抛()
+    public void Compute_空集合与无生产模式批次_返回全0且不抛()
     {
         var empty = ProductionPendingNodeHelper.Compute(new List<ProductionBatch>());
         empty.Should().HaveCount(8);
         empty.Values.Should().OnlyContain(n => n.TotalKg == 0m && n.InProgress.Count == 0 && n.InTransit.Count == 0);
 
         var noGroups = Batch(1, "B1", BatchStatus.InProgress, 100m,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false);
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false);
         var map = ProductionPendingNodeHelper.Compute(new List<ProductionBatch> { noGroups });
         map.Values.Should().OnlyContain(n => n.TotalKg == 0m);
     }
@@ -274,7 +275,7 @@ public class ProductionPendingNodeHelperTests
     public void Compute_未填有效重量_按0计入名单()
     {
         var batch = Batch(1, "B1", BatchStatus.InProgress, null,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false,
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
             Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1));
 
         var node = ProductionPendingNodeHelper.Compute(new List<ProductionBatch> { batch })[ProcessKeys.ColdRoll60];
@@ -286,7 +287,7 @@ public class ProductionPendingNodeHelperTests
     // ===================== 段内稳定序 =====================
 
     [Fact]
-    public void Compute_段内按生产编号Ordinal升序()
+    public void Compute_段内按生产批号Ordinal升序()
     {
         var batches = new List<ProductionBatch>
         {
@@ -296,7 +297,7 @@ public class ProductionPendingNodeHelperTests
         };
 
         ProductionPendingNodeHelper.Compute(batches)[ProcessKeys.ColdRoll60]
-            .InTransit.Select(b => b.BatchNo).Should().Equal("2603-100", "2603-200", "2603-300");
+            .InTransit.Select(b => b.ProductionBatchNo).Should().Equal("2603-100", "2603-200", "2603-300");
     }
 
     // ===================== 出口：Totals / ApplyTo =====================
@@ -305,7 +306,7 @@ public class ProductionPendingNodeHelperTests
     public void Totals_按节点Key返回合计_大小写不敏感()
     {
         var batch = Batch(1, "B1", BatchStatus.InProgress, 100m,
-            ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false,
+            ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
             Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1));
 
         var totals = ProductionPendingNodeHelper.Totals(ProductionPendingNodeHelper.Compute(new List<ProductionBatch> { batch }));
@@ -321,9 +322,9 @@ public class ProductionPendingNodeHelperTests
         // 每节点给互不相同的重量，任何字段错位/互换都会被断言抓住
         var batches = new List<ProductionBatch>
         {
-            Batch(1, "B1", BatchStatus.InProgress, 11m, ProcessKeys.ColdRoll60, SectionKeys.ColdRollDraw, false,
+            Batch(1, "B1", BatchStatus.InProgress, 11m, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
                 Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1)),
-            Batch(2, "B2", BatchStatus.InProgress, 22m, ProcessKeys.ColdRoll50, SectionKeys.ColdRollDraw, false,
+            Batch(2, "B2", BatchStatus.InProgress, 22m, ProcessKeys.ColdRoll50, SectionKeys.ColdRolling, false,
                 Pg(ProcessKeys.ColdRoll50, 1, coldRollDraw: 1)),
             Batch(3, "B3", BatchStatus.InProgress, 33m, ProcessKeys.RoughTubeProcessing, null, null,
                 Pg(ProcessKeys.RoughTubeProcessing, 1, outerPolish: 5)),

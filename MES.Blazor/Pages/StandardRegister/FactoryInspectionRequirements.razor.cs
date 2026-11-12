@@ -49,7 +49,7 @@ public partial class FactoryInspectionRequirements
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, JsonSerializer.Serialize(request));
             Snackbar.Add("正在生成PDF...", Severity.Info);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== ExcelFilter 筛选 ==========
@@ -67,13 +67,12 @@ public partial class FactoryInspectionRequirements
         new() { Key = "ChemicalComposition",    Label = "化学分析(成品)",       SortKey = "chemicalcomposition",   FilterType = "string" },
         new() { Key = "PmiInspection",          Label = "PMI检验",             SortKey = "pmiinspection",         FilterType = "string" },
         new() { Key = "SurfaceInspection",      Label = "表检",                SortKey = "surfaceinspection",     FilterType = "string" },
-        new() { Key = "Dimension",              Label = "尺寸",                SortKey = "dimension",             FilterType = "string" },
         new() { Key = "Endoscopy",              Label = "内窥",                SortKey = "endoscopy",             FilterType = "string" },
         new() { Key = "HydrostaticTest",        Label = "液压检验",             SortKey = "hydrostatictest",       FilterType = "string" },
         new() { Key = "UnderwaterPressure",     Label = "水下气压",             SortKey = "underwaterpressure",    FilterType = "string" },
         new() { Key = "EddyCurrent",            Label = "涡流探伤",             SortKey = "eddycurrent",           FilterType = "string" },
         new() { Key = "UltrasonicTest",         Label = "超声波检验",           SortKey = "ultrasonictest",        FilterType = "string" },
-        new() { Key = "PortColoring",           Label = "端口着色",             SortKey = "portcoloring",          FilterType = "string" },
+        new() { Key = "PortColoring",           Label = "渗透",                 SortKey = "portcoloring",          FilterType = "string" },
         new() { Key = "RadiographicTest",       Label = "射线探伤",             SortKey = "radiographictest",      FilterType = "string" },
         new() { Key = "HardnessRockwell",       Label = "硬度(洛氏)",           SortKey = "hardnessrockwell",      FilterType = "string" },
         new() { Key = "HardnessBrinell",        Label = "硬度(布氏)",           SortKey = "hardnessbrinell",       FilterType = "string" },
@@ -148,7 +147,7 @@ public partial class FactoryInspectionRequirements
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -345,7 +344,6 @@ public partial class FactoryInspectionRequirements
         public string? ChemicalComposition { get; set; }
         public string? PmiInspection { get; set; }
         public string? SurfaceInspection { get; set; }
-        public string? Dimension { get; set; }
         public string? Endoscopy { get; set; }
         public string? HydrostaticTest { get; set; }
         public string? UnderwaterPressure { get; set; }
@@ -382,7 +380,6 @@ public partial class FactoryInspectionRequirements
             ChemicalComposition = item.ChemicalComposition,
             PmiInspection = item.PmiInspection,
             SurfaceInspection = item.SurfaceInspection,
-            Dimension = item.Dimension,
             Endoscopy = item.Endoscopy,
             HydrostaticTest = item.HydrostaticTest,
             UnderwaterPressure = item.UnderwaterPressure,
@@ -436,7 +433,6 @@ public partial class FactoryInspectionRequirements
                 ChemicalComposition = cache.ChemicalComposition,
                 PmiInspection = cache.PmiInspection,
                 SurfaceInspection = cache.SurfaceInspection,
-                Dimension = cache.Dimension,
                 Endoscopy = cache.Endoscopy,
                 HydrostaticTest = cache.HydrostaticTest,
                 UnderwaterPressure = cache.UnderwaterPressure,
@@ -471,7 +467,6 @@ public partial class FactoryInspectionRequirements
                 item.ChemicalComposition = cache.ChemicalComposition;
                 item.PmiInspection = cache.PmiInspection;
                 item.SurfaceInspection = cache.SurfaceInspection;
-                item.Dimension = cache.Dimension;
                 item.Endoscopy = cache.Endoscopy;
                 item.HydrostaticTest = cache.HydrostaticTest;
                 item.UnderwaterPressure = cache.UnderwaterPressure;
@@ -510,7 +505,7 @@ public partial class FactoryInspectionRequirements
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"更新失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -553,7 +548,7 @@ public partial class FactoryInspectionRequirements
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -619,7 +614,6 @@ public partial class FactoryInspectionRequirements
         "ChemicalComposition" => item.ChemicalComposition,
         "PmiInspection" => item.PmiInspection,
         "SurfaceInspection" => item.SurfaceInspection,
-        "Dimension" => item.Dimension,
         "Endoscopy" => item.Endoscopy,
         "HydrostaticTest" => item.HydrostaticTest,
         "UnderwaterPressure" => item.UnderwaterPressure,
@@ -653,7 +647,6 @@ public partial class FactoryInspectionRequirements
         "ChemicalComposition" => cache.ChemicalComposition,
         "PmiInspection" => cache.PmiInspection,
         "SurfaceInspection" => cache.SurfaceInspection,
-        "Dimension" => cache.Dimension,
         "Endoscopy" => cache.Endoscopy,
         "HydrostaticTest" => cache.HydrostaticTest,
         "UnderwaterPressure" => cache.UnderwaterPressure,
@@ -689,7 +682,6 @@ public partial class FactoryInspectionRequirements
             case "ChemicalComposition": cache.ChemicalComposition = value; break;
             case "PmiInspection": cache.PmiInspection = value; break;
             case "SurfaceInspection": cache.SurfaceInspection = value; break;
-            case "Dimension": cache.Dimension = value; break;
             case "Endoscopy": cache.Endoscopy = value; break;
             case "HydrostaticTest": cache.HydrostaticTest = value; break;
             case "UnderwaterPressure": cache.UnderwaterPressure = value; break;

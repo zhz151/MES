@@ -24,7 +24,7 @@ public class BatchPlanControllerTests : ControllerTestBase
     {
         var pagedResult = new PagedResult<BatchPlanDto>
         {
-            Items = new List<BatchPlanDto> { new() { BatchNo = "B001" } },
+            Items = new List<BatchPlanDto> { new() { ProductionBatchNo = "B001" } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20,
@@ -42,7 +42,7 @@ public class BatchPlanControllerTests : ControllerTestBase
     [Fact]
     public async Task GetFilterContexts_ReturnsOk()
     {
-        var ctx = new Dictionary<string, List<string>> { ["BatchNo"] = new() { "B001" } };
+        var ctx = new Dictionary<string, List<string>> { ["ProductionBatchNo"] = new() { "B001" } };
         _serviceMock.Setup(x => x.GetFilterContextsAsync()).ReturnsAsync(ctx);
 
         var result = await _controller.GetFilterContexts();
@@ -80,7 +80,7 @@ public class BatchPlanControllerTests : ControllerTestBase
         _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<QueryParams>()))
             .ReturnsAsync(new PagedResult<BatchPlanDto> { Items = new List<BatchPlanDto>() });
 
-        var filtersJson = "[{\"Field\":\"BatchNo\",\"Value\":\"B001\"}]";
+        var filtersJson = "[{\"Field\":\"ProductionBatchNo\",\"Value\":\"B001\"}]";
         await _controller.GetPaged(filters: filtersJson);
 
         _serviceMock.Verify(x => x.GetPagedAsync(It.Is<QueryParams>(q => q.Filters != null && q.Filters.Count > 0)), Times.Once);

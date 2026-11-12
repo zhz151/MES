@@ -7,11 +7,9 @@
 @using Microsoft.AspNetCore.Components.Rendering
 @using MES.Blazor.Models
 @using MES.Core.DTOs.Batch
-@using MES.Core.DTOs.Scheduling
 @using System.Text.Json
 @inject SectionOutsourceService SectionOutsourceService
 @inject OutsourceVendorService OutsourceVendorService
-@inject BatchPlanService BatchPlanSvc
 @inject ProductionRecordService ProductionRecordService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -184,7 +182,7 @@
                                                 {
                                                     <td style="display:none"></td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SectionName</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
                                                 @for (var m = 0; m < _monthlyLabels.Count; m++)
                                                 {
                                                     var mv = m < r.Months.Count ? r.Months[m] : null;
@@ -209,9 +207,9 @@
 
             <!-- 搜索栏（布局仿订单管理：模糊搜索 + 发出日期 + 回收日期，各占 1/3） -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 批次号/工序/工段/委外单位"
+                                  Label="模糊搜索 - 生产批号/生产模式/工段/委外单位"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -219,7 +217,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="发出日期从"
@@ -239,7 +237,7 @@
                                       Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="回收日期从"

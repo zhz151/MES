@@ -26,7 +26,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<NcrDto>>>(url)
                    ?? ApiResponse<PagedResult<NcrDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<NcrDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<NcrDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NcrDto>> GetByIdAsync(int id)
@@ -36,7 +36,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<NcrDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<NcrDto>.Fail("获取详情失败");
         }
-        catch (Exception ex) { return ApiResponse<NcrDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NcrDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NcrDto>> CreateAsync(CreateNcrRequest request)
@@ -46,7 +46,7 @@ public class NcrService
             return await _http.PostAsJsonAsync<CreateNcrRequest, ApiResponse<NcrDto>>(BaseUrl, request)
                    ?? ApiResponse<NcrDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<NcrDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NcrDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NcrDto>> UpdateAsync(int id, UpdateNcrRequest request)
@@ -56,7 +56,7 @@ public class NcrService
             return await _http.PutAsJsonAsync<UpdateNcrRequest, ApiResponse<NcrDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<NcrDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<NcrDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NcrDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -66,7 +66,7 @@ public class NcrService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NcrDto>> UpdateStatusAsync(int id, string status)
@@ -76,7 +76,7 @@ public class NcrService
             return await _http.PutAsJsonAsync<object, ApiResponse<NcrDto>>($"{BaseUrl}/{id}/status", new { Status = status })
                    ?? ApiResponse<NcrDto>.Fail("状态更新失败");
         }
-        catch (Exception ex) { return ApiResponse<NcrDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NcrDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NcrLookupResultDto?>> LookupBatchAsync(string batchNo)
@@ -87,7 +87,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<NcrLookupResultDto?>>(url)
                    ?? ApiResponse<NcrLookupResultDto?>.Ok(null, "查询成功");
         }
-        catch (Exception ex) { return ApiResponse<NcrLookupResultDto?>.Ok(null, $"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NcrLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>取来源关联的照片（主动来源传 feedbackId；被动来源传 groupKey；无照片时返回空列表）</summary>
@@ -103,7 +103,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<List<NcrSourcePhotoGroupDto>>>(url)
                    ?? ApiResponse<List<NcrSourcePhotoGroupDto>>.Fail("获取照片失败");
         }
-        catch (Exception ex) { return ApiResponse<List<NcrSourcePhotoGroupDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<NcrSourcePhotoGroupDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -113,7 +113,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<NcrPendingCheckDto>>> GetPendingChecksAsync()
@@ -123,7 +123,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<List<NcrPendingCheckDto>>>($"{BaseUrl}/pending-checks")
                    ?? ApiResponse<List<NcrPendingCheckDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<NcrPendingCheckDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<NcrPendingCheckDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NcrMonthlySummaryDto>> GetMonthlySummaryAsync()
@@ -133,7 +133,7 @@ public class NcrService
             return await _http.GetFromJsonAsync<ApiResponse<NcrMonthlySummaryDto>>($"{BaseUrl}/monthly-summary")
                    ?? ApiResponse<NcrMonthlySummaryDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<NcrMonthlySummaryDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NcrMonthlySummaryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

@@ -55,11 +55,10 @@ public class BatchesTests : TestBase
                 new()
                 {
                     Id = 1,
-                    BatchNo = "BATCH001",
+                    ProductionBatchNo = "BATCH001",
                     Status = status,
                     WorkOrderNo = "WO001",
                     SalesOrderNo = "SO001",
-                    ProductionMainNo = "D01",
                     ManufacturingItem = MaterialType.OrderFinished,
                     CreatedBy = "test",
                     SignDate = DateTime.Today,

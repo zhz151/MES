@@ -21,8 +21,8 @@ public class Ncr : BaseEntity
     /// <summary>钢管类别</summary>
     public MaterialType PipeCategory { get; set; }
 
-    /// <summary>生产编号（用户输入）</summary>
-    public string BatchNo { get; set; } = null!;
+    /// <summary>生产批号（用户输入）</summary>
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>工单号（从批次冗余）</summary>
     public string? WorkOrderNo { get; set; }
@@ -65,7 +65,7 @@ public class Ncr : BaseEntity
 
     /// <summary>
     /// 来源「待处理组」定位键（仅被动来源：过程检验/成品检验超阈值建单时写入）。
-    /// 格式 = <c>{来源类型}|{生产批次Id}|{工序}|{成检类型}|{检验项目}</c>，不适用段留空。
+    /// 格式 = <c>{来源类型}|{生产批次Id}|{生产模式}|{成检类型}|{检验项目}</c>，不适用段留空。
     /// 用于「待处理批次（超阈值遗漏）」去重：同组已建单则不再重复列出；人工上报来源为空。
     /// </summary>
     public string? SourceGroupKey { get; set; }

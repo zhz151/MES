@@ -129,7 +129,7 @@ function extractFieldName(binding) {
 //       T="string" 下拉合法，但属性名与 DTO 枚举属性同名导致启发式误报。
 //       此处按绑定目标精确登记；新增同类合法场景时人工追加。
 const KNOWN_LEGIT_BINDINGS = new Set([
-  'rowCache.DeliveryState', // StandardWorkDayDeliveryStates EditCache.DeliveryState 为 string
+  // 2026-11-04：原唯一登记项 'rowCache.DeliveryState'（StandardWorkDayDeliveryStates 页）随该页删除而移除
 ]);
 
 // ============================================================

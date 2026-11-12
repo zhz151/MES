@@ -30,14 +30,9 @@ public class OrderWorkOrderRelationDto
     public string Salesman { get; set; } = null!;
 
     /// <summary>
-    /// 客户名称
+    /// 客户简称
     /// </summary>
-    public string CustomerName { get; set; } = null!;
-
-    /// <summary>
-    /// 最终用户
-    /// </summary>
-    public string? EndCustomer { get; set; }
+    public string CustomerShortName { get; set; } = null!;
 
     /// <summary>
     /// 该订单下的工单列表
@@ -59,16 +54,6 @@ public class WorkOrderRelationDto
     /// 工单号
     /// </summary>
     public string WorkOrderNo { get; set; } = null!;
-
-    /// <summary>
-    /// 主号
-    /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
 
     /// <summary>
     /// 工单状态

@@ -6,7 +6,6 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.Models;
-using MES.Blazor.Shared;
 using MES.Core.DTOs.Configuration;
 using System.Text.Json;
 
@@ -27,7 +26,7 @@ public partial class StandardWorkDays
     private bool _resetToFirstPage;
 
     // 排序状态
-    private string sortColumn = "SectionName";
+    private string sortColumn = "DisplayOrder";
     private bool sortDescending = false;
 
     // ========== 列选择管理 ==========
@@ -41,8 +40,6 @@ public partial class StandardWorkDays
         new() { Key = "SectionKey",      Label = "稳定 Key",   SortKey = "sectionkey",      FilterType = null },
         new() { Key = "DisplayOrder",    Label = "显示顺序",   SortKey = "displayorder",    FilterType = null, IsRequired = true },
         new() { Key = "IsEnabled",       Label = "启用",       SortKey = "isenabled",       FilterType = null },
-        new() { Key = "PlantGradePrefix",Label = "牌号前缀",   SortKey = "plantgradeprefix",FilterType = null },
-        new() { Key = "StandardDays",    Label = "标准天数",   SortKey = "standarddays",    FilterType = null, IsRequired = true },
         new() { Key = "Remark",          Label = "备注",       SortKey = "remark",          FilterType = null },
     };
 
@@ -54,7 +51,7 @@ public partial class StandardWorkDays
         var version = ++_loadVersion;
         try
         {
-            var sortBy = _allColumns.FirstOrDefault(c => c.Key == sortColumn)?.SortKey ?? "sectionname";
+            var sortBy = _allColumns.FirstOrDefault(c => c.Key == sortColumn)?.SortKey ?? "displayorder";
 
             // 首次加载覆盖页码
             if (_isFirstLoad)
@@ -98,7 +95,7 @@ public partial class StandardWorkDays
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -196,7 +193,7 @@ public partial class StandardWorkDays
         var savedState = await PageState.LoadAsync("standard_work_days");
         if (savedState != null)
         {
-            sortColumn = savedState.SortBy ?? "SectionName";
+            sortColumn = savedState.SortBy ?? "DisplayOrder";
             sortDescending = savedState.IsDescending;
             _searchKeyword = savedState.Keyword ?? string.Empty;
             _restoredPageIndex = Math.Max(0, savedState.PageIndex - 1);
@@ -216,41 +213,6 @@ public partial class StandardWorkDays
         }
     }
 
-    // ========== 新增 ==========
-
-    private async Task AddNew()
-    {
-        // 使用一个临时负 ID 作为新增行标识
-        var hash = DateTime.Now.Ticks.GetHashCode();
-        var newId = hash < 0 ? hash : -hash - 1;
-        var newItem = new StandardWorkDayDto
-        {
-            Id = newId,
-            SectionName = "",
-            DisplayOrder = 999,
-            IsEnabled = true,
-            StandardDays = 1
-        };
-
-        // 如果当前在第一页，直接加到 pageItems
-        if (_currentPage == 1)
-        {
-            _pageItems.Insert(0, newItem);
-            StartEdit(newItem);
-            await InvokeAsync(StateHasChanged);
-        }
-        else
-        {
-            // 不在第一页则跳转到第一页
-            _currentPage = 1;
-            _restoredPageIndex = 0;
-            _isFirstLoad = true;
-            if (table != null) await table.ReloadServerData();
-            // 重新加载后通过状态保持新增模式较复杂，提示用户手动操作
-            Snackbar.Add("请在首页点击\"新建\"添加记录", Severity.Info);
-        }
-    }
-
     // ========== 内联编辑 ==========
 
     private HashSet<int> _editingIds = new();
@@ -263,14 +225,10 @@ public partial class StandardWorkDays
         public string? SectionKey { get; set; }
         public int DisplayOrder { get; set; }
         public bool IsEnabled { get; set; } = true;
-        public string? PlantGradePrefix { get; set; }
-        public double StandardDays { get; set; }
         public string? Remark { get; set; }
     }
 
     // 编辑中的新增行 ID
-    private bool IsNewItem(int id) => id < 0;
-
     private void StartEdit(StandardWorkDayDto item)
     {
         if (!_editingIds.Add(item.Id)) return;
@@ -280,8 +238,6 @@ public partial class StandardWorkDays
             SectionKey = item.SectionKey,
             DisplayOrder = item.DisplayOrder,
             IsEnabled = item.IsEnabled,
-            PlantGradePrefix = item.PlantGradePrefix,
-            StandardDays = item.StandardDays,
             Remark = item.Remark
         };
     }
@@ -290,13 +246,6 @@ public partial class StandardWorkDays
     {
         _editingIds.Remove(item.Id);
         _editCache.Remove(item.Id);
-
-        // 如果是新增行且取消编辑，移除该行
-        if (IsNewItem(item.Id))
-        {
-            _pageItems.Remove(item);
-            StateHasChanged();
-        }
     }
 
     private async Task SaveEdit(StandardWorkDayDto item)
@@ -306,7 +255,6 @@ public partial class StandardWorkDays
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段名称不能为空");
         if (cache.DisplayOrder <= 0) errors.Add("显示顺序必须大于0");
-        if (cache.StandardDays <= 0) errors.Add("标准天数必须大于0");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSaving = true;
@@ -325,20 +273,18 @@ public partial class StandardWorkDays
                 // 反查不到（自定义名且无预置 Key）时阻止保存，避免产生无 Key 行
                 if (string.IsNullOrWhiteSpace(sectionKey))
                 {
-                    Snackbar.Add($"工段名\"{cache.SectionName}\"不在预置 26 工段中，无法自动映射稳定 Key；请改用预置工段名，或复用\"备用1/备用2\"槽位改名", Severity.Warning);
+                    Snackbar.Add($"工段名\"{cache.SectionName}\"不在预置 32 生产工段中，无法自动映射稳定 Key；请改用预置工段名，或复用\"备用1/备用2\"槽位改名", Severity.Warning);
                     return;
                 }
             }
 
             var dto = new StandardWorkDayDto
             {
-                Id = IsNewItem(item.Id) ? 0 : item.Id,
+                Id = item.Id,
                 SectionName = cache.SectionName,
                 SectionKey = sectionKey,
                 DisplayOrder = cache.DisplayOrder,
                 IsEnabled = cache.IsEnabled,
-                PlantGradePrefix = cache.PlantGradePrefix,
-                StandardDays = cache.StandardDays,
                 Remark = cache.Remark
             };
 
@@ -347,6 +293,8 @@ public partial class StandardWorkDays
             {
                 _editingIds.Remove(item.Id);
                 _editCache.Remove(item.Id);
+                // 工段名可能已改：立即重取全站「Key→显示中文」映射，避免其它页面沿用旧名
+                await StandardWorkDayService.RefreshSectionNameMapAsync();
                 Snackbar.Add("保存成功", Severity.Success);
                 if (table != null) await table.ReloadServerData();
             }
@@ -357,53 +305,12 @@ public partial class StandardWorkDays
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
             _isSaving = false;
             StateHasChanged();
-        }
-    }
-
-    // ========== 删除 ==========
-
-    private async Task DeleteItem(StandardWorkDayDto item)
-    {
-        // 新增行直接移除
-        if (IsNewItem(item.Id))
-        {
-            _pageItems.Remove(item);
-            StateHasChanged();
-            return;
-        }
-
-        var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
-        {
-            ["ContentText"] = $"确定要删除\"{item.SectionName}\" 的标准工量天数配置吗？",
-            ["ConfirmText"] = "确认删除",
-            ["Color"] = Color.Error
-        });
-        var dialogResult = await dialog.Result;
-        if (!dialogResult.Canceled)
-        {
-            try
-            {
-                var result = await StandardWorkDayService.DeleteAsync(item.Id);
-                if (result.Success)
-                {
-                    Snackbar.Add("删除成功", Severity.Success);
-                    if (table != null) await table.ReloadServerData();
-                }
-                else
-                {
-                    Snackbar.Add(result.Message ?? "删除失败", Severity.Error);
-                }
-            }
-            catch (Exception ex)
-            {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
-            }
         }
     }
 

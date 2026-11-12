@@ -7,8 +7,8 @@ public class ColdRollPlanRowDto
 {
     // ===== 规格维度 =====
     public string ProcessType { get; set; } = "";          // 冷轧类型 (60冷轧/50冷轧/30冷轧/20冷轧/三辊冷轧/冷拔)
-    public string BilletSpec { get; set; } = "";           // 轧坯规格（前一工序组制造规格）
-    public string RollingSpec { get; set; } = "";          // 轧制规格（当前冷轧工序组制造规格）
+    public string BilletSpec { get; set; } = "";           // 轧坯规格（前一生产模式制造规格）
+    public string RollingSpec { get; set; } = "";          // 轧制规格（当前冷轧生产模式制造规格）
     public bool IsFinished { get; set; }                    // 是否成品
     public string MergeDisplay { get; set; } = "";        // 合并: "BilletSpec×RollingSpec-是否成品"
     public string ShortDisplay { get; set; } = "";        // 简化: "外径1-外径2"

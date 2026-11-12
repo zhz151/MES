@@ -136,7 +136,7 @@
                         <td>
                             <MudAutocomplete T="SupplierProfileDto"
                                              Value="@selectedSupplier"
-                                             ValueChanged="@(v => { selectedSupplier = v; if (v != null) supplierName = v.SupplierName; })"
+                                             ValueChanged="@(v => { selectedSupplier = v; if (v != null) supplierName = v.MatchName; })"
                                              Text="@supplierName"
                                              TextChanged="@(t => { if (selectedSupplier == null) supplierName = t ?? string.Empty; })"
                                              SearchFunc="@FilterSuppliers"
@@ -197,12 +197,11 @@
                                         {
                                             <div><strong>工单号：</strong>@item.WorkOrderInfo.WorkOrderNo</div>
                                             <div><strong>订单号：</strong>@item.WorkOrderInfo.SalesOrderNo</div>
-                                            <div><strong>主号/次号：</strong>@item.WorkOrderInfo.ProductionMainNo@(!string.IsNullOrEmpty(item.WorkOrderInfo.ProductionSubNo) ? "/" + item.WorkOrderInfo.ProductionSubNo : "")</div>
                                             <div><strong>厂内牌号：</strong>@item.WorkOrderInfo.PlantGrade</div>
                                             <div><strong>规格：</strong>@item.WorkOrderInfo.Specification</div>
                                             <div><strong>交货状态：</strong>@DisplayHelper.GetDeliveryStateText(item.WorkOrderInfo.DeliveryState)</div>
                                             <div><strong>交货日期：</strong>@item.WorkOrderInfo.DeliveryDate.ToString("yyyy-MM-dd")</div>
-                                            <div><strong>数量/重量：</strong>@item.WorkOrderInfo.TotalQuantity 支 / @item.WorkOrderInfo.TotalWeight kg</div>
+                                            <div><strong>数量/重量：</strong>@item.WorkOrderInfo.TotalQuantity 支 / @DisplayHelper.FormatWeight1(item.WorkOrderInfo.TotalWeight) kg</div>
                                         }
                                         else
                                         {
@@ -294,9 +293,6 @@
         public decimal? UnitPrice => decimal.TryParse(UnitPriceStr, out var v) ? v : null;
         public decimal? TotalAmount => decimal.TryParse(TotalAmountStr, out var v) ? v : null;
 
-        /// <summary>自动带出默认单价（穿孔 1.2 元/kg）</summary>
-        public void ApplyDefaultUnitPrice() => UnitPriceStr = MaterialPricingDefaults.PiercingUnitPrice.ToString("G29");
-
         /// <summary>金额自动=单价×需求量（未手动改金额时）：PerKg→需求重量、PerPiece→需求支数</summary>
         public void AutoFillTotalAmount()
         {
@@ -319,7 +315,7 @@
         }
         catch (Exception ex)
         {
-            procurementStatusError = ex.Message;
+            procurementStatusError = ErrorMessageHelper.ToChinese(ex);
         }
         procurementStatusLoaded = true;
     }
@@ -327,7 +323,7 @@
     private void ToggleProcurementStatus() => showProcurementStatus = !showProcurementStatus;
 
     private string FormatSupplier(SupplierProfileDto? s) =>
-        s == null ? "" : $"{s.MaterialCategoryDisplay ?? DisplayHelper.GetMaterialTypeText(s.MaterialCategory)} - {s.SupplierName}";
+        s == null ? "" : $"{s.MaterialCategoryDisplay ?? DisplayHelper.GetMaterialTypeText(s.MaterialCategory)} - {s.MatchName}";
 
     private Task<IEnumerable<SupplierProfileDto>> FilterSuppliers(string search)
     {
@@ -337,14 +333,14 @@
             query = query.Where(s => s.MaterialCategory != null &&
                 string.Equals(s.MaterialCategory?.ToString(), category, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(s => s.SupplierName.Contains(search, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(s => s.SupplierFullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (s.SupplierName != null && s.SupplierName.Contains(search, StringComparison.OrdinalIgnoreCase)));
         return Task.FromResult(query.Take(30));
     }
 
     private void AddReturnItem()
     {
         var row = new ReturnItemRow { Sequence = returnItems.Count + 1 };
-        row.ApplyDefaultUnitPrice();
         returnItems.Add(row);
     }
 
@@ -379,7 +375,6 @@
             InputMultipleStr = plan.InputMultiple?.ToString() ?? "",
             Remark = plan.Remark
         };
-        row.ApplyDefaultUnitPrice();
         row.AutoFillTotalAmount();
         returnItems.Add(row);
         Snackbar.Add($"已添加工单 {plan.WorkOrderNo}（{DisplayHelper.GetMaterialTypeText(planCategory)}）", Severity.Success);
@@ -436,7 +431,7 @@
         if (selectedSupplier == null && string.IsNullOrWhiteSpace(supplierName))
             errors.Add("请选择供应商");
         else if (selectedSupplier == null && supplierName.Trim().Length < 2)
-            errors.Add("供应商名称至少2个字符");
+            errors.Add("供应商至少2个字符");
         if (!DateTime.TryParse(orderDateText, out var orderDate))
             errors.Add("下单日期格式错误，请使用 yyyy-MM-dd");
         if (!string.IsNullOrWhiteSpace(returnDeadlineText) && !DateTime.TryParse(returnDeadlineText, out _))
@@ -465,9 +460,9 @@
         }
         else
         {
-            // 按名称查找已有供应商
+            // 按简称查找已有供应商
             var existing = allSuppliers.FirstOrDefault(s =>
-                s.SupplierName.Equals(supplierName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                s.MatchName.Equals(supplierName.Trim(), StringComparison.OrdinalIgnoreCase) &&
                 (s.MaterialCategory == null ||
                  string.Equals(s.MaterialCategory?.ToString(), outMaterialCategory.ToString(), StringComparison.OrdinalIgnoreCase)));
             if (existing != null)
@@ -495,7 +490,7 @@
                 }
                 catch (Exception ex)
                 {
-                    Snackbar.Add($"创建供应商失败: {ex.Message}", Severity.Error);
+                    Snackbar.Add($"创建供应商失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
                     return;
                 }
             }
@@ -549,7 +544,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"创建失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

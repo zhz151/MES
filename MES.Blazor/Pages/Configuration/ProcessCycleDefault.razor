@@ -1,0 +1,105 @@
+@page "/process-cycle-default"
+@using MES.Blazor.Services
+@using MES.Core.Constants
+@using Microsoft.AspNetCore.Authorization
+@using MES.Core.DTOs.Configuration
+@inject ProcessCycleDefaultService ProcessCycleDefaultService
+@inject ISnackbar Snackbar
+@attribute [Authorize(Roles = Roles.Policies.ProductionParamView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.Timelapse" Class="mr-2" Color="Color.Primary" />
+                    周期-默认天数
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    用料计划的工艺周期兜底值：库存批次取「库存使用」，库料改制或无生产模式工时时取「改制/无工时」；
+                    交期排程的原料锁定节点加「缓冲天数」、成品检验节点取「检验固定天数」。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+
+        <MudCardContent>
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_formData != null)
+            {
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="库存使用（天）"
+                                         Value="_formData.StandardCycle"
+                                         ValueChanged="@(v => _formData.StandardCycle = v)"
+                                         ValueExpression="@(() => _formData.StandardCycle)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="365"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="库料改制/无工时（天）"
+                                         Value="_formData.DefaultProcessCycle"
+                                         ValueChanged="@(v => _formData.DefaultProcessCycle = v)"
+                                         ValueExpression="@(() => _formData.DefaultProcessCycle)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="365"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="缓冲天数（天）"
+                                         Value="_formData.BufferDays"
+                                         ValueChanged="@(v => _formData.BufferDays = v)"
+                                         ValueExpression="@(() => _formData.BufferDays)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="30"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="检验固定天数（天）"
+                                         Value="_formData.InspectionFixedDays"
+                                         ValueChanged="@(v => _formData.InspectionFixedDays = v)"
+                                         ValueExpression="@(() => _formData.InspectionFixedDays)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="30"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudTextField T="string"
+                                      Label="备注"
+                                      Value="_formData.Remark"
+                                      ValueChanged="@(v => _formData.Remark = v)"
+                                      ValueExpression="@(() => _formData.Remark)"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="SaveAsync"
+                                   Disabled="@(_saving || !_canEdit)">
+                            保存
+                        </MudButton>
+                        @if (_formData.UpdatedTime.HasValue)
+                        {
+                            <MudText Typo="Typo.body2" Class="text-hint d-inline-block ml-4">
+                                最后更新：@_formData.UpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
+                            </MudText>
+                        }
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

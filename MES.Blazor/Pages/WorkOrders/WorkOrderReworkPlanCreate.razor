@@ -1,5 +1,4 @@
 @page "/workorders/{WorkOrderId:int}/rework-plan/create"
-@page "/workorders/{WorkOrderId:int}/rework-plan/edit/{PlanId:int}"
 @using MES.Blazor.Services
 @using MES.Core.Enums
 @using MES.Blazor.Shared
@@ -9,11 +8,7 @@
 @using MES.Core.DTOs.WorkOrder
 @using Microsoft.AspNetCore.Authorization
 @inject MaterialPlanService MaterialPlanService
-@inject MaterialPlanProcessGroupService ProcessGroupService
-@inject StandardWorkDayService StandardWorkDayService
-@inject ProcessDefinitionService ProcessDefinitionService
 @inject WorkOrderService WorkOrderService
-@inject ColumnPrefsService ColumnPrefs
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -37,7 +32,7 @@
             <CardHeaderContent>
                 <div class="d-flex align-center">
                     <MudIcon Icon="@Icons.Material.Filled.Construction" Class="mr-2" Color="Color.Primary" Size="Size.Medium" />
-                    <MudText Typo="Typo.h5" Class="font-weight-bold">@(IsEditMode ? "编辑" : "新增")库料生产改制</MudText>
+                    <MudText Typo="Typo.h5" Class="font-weight-bold">库料改制查询</MudText>
                 </div>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -56,95 +51,7 @@
                 <!-- ===== 工单信息 ===== -->
                 <WorkOrderInfoCard WorkOrder="workOrder" />
 
-                @if (IsEditMode && existingPlan?.IsOutbound == true)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
-                        该计划批次（@existingPlan.BatchNo）已生产领用出库，不可编辑或取消。如需调整请先删除出库记录。
-                    </MudAlert>
-                }
-
-                <!-- ===== 二、工序组（内联编辑） ===== -->
-                <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="mb-2 mt-2">
-                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Class="mr-1" />工序组
-                </MudText>
-
-                <div class="d-flex flex-wrap align-center" style="gap:8px; margin-bottom:12px; justify-content:flex-end;">
-                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Add" OnClick="AddProcessGroupRow">新增工序</MudButton>
-                    <ColumnDisplaySelect Columns="pgCols" ShowCommonFields="false"
-                                       OnColumnToggle="OnPgColumnToggle"
-                                       OnMoveUp="OnPgColumnMove"
-                                       OnMoveDown="OnPgColumnMove" />
-                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
-                               StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="ResetPgColumns" Class="ml-2">
-                        重置
-                    </MudButton>
-                </div>
-
-                <div class="table-container" style="overflow-x:auto; margin-bottom:12px;">
-                    <MudTable Breakpoint="Breakpoint.None" Items="@_pendingProcessGroups" Dense="true" Hover="true" Elevation="0" Striped="true"
-                              Class="auto-table compact-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
-                        <HeaderContent>
-                            <MudTh Style="width:45px;">#</MudTh>
-                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="width:120px;">工序名称<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="width:100px;">制造规格<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="width:80px;">外径公差</MudTh> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="width:80px;">壁厚公差</MudTh> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="width:80px;">制造长度</MudTh> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="width:80px;">断切处理</MudTh> }
-                            @if (GetPgCol("Remark").Visible) { <MudTh Style="width:120px;">备注</MudTh> }
-                            @foreach (var sc in _sectionCols)
-                            {
-                                if (GetPgCol(sc.SectionKey).Visible)
-                                {
-                                    <MudTh Style="width:60px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
-                                }
-                            }
-                            <MudTh Style="width:60px;">操作</MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="pg">
-                            <MudTd Style="width:45px;">@(_pendingProcessGroups.IndexOf(pg) + 1)</MudTd>
-                            @if (GetPgCol("ProcessName").Visible)
-                            {
-                                <MudTd Style="width:120px;">
-                                    <MudSelect T="string" Value="@pg.ProcessName"
-                                               ValueChanged="@((string v) => { pg.ProcessName = v; ApplyProcessGroupDefaults(pg); })"
-                                               Dense="true" Variant="Variant.Outlined" Size="Size.Small"
-                                               ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))">
-                                        @foreach (var opt in _processOptions)
-                                        {
-                                            <MudSelectItem Value="@opt.ProcessKey">@ProcessDisplayHelper.GetProcessNameText(opt.ProcessName)</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                </MudTd>
-                            }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("Remark").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @foreach (var sc in _sectionCols)
-                            {
-                                if (GetPgCol(sc.SectionKey).Visible)
-                                {
-                                    <MudTd>
-                                        <MudNumericField T="int?"
-                                                         Value="@GetSectionValue(pg, sc.SectionKey)"
-                                                         ValueChanged="@((int? v) => SetSectionValue(pg, sc.SectionKey, v))"
-                                                         Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" />
-                                    </MudTd>
-                                }
-                            }
-                            <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="@(() => DeleteProcessGroupRow(pg))" /></MudTd>
-                        </RowTemplate>
-                        <NoRecordsContent>
-                            <MudText Class="pa-4 text-center" Color="Color.Secondary">暂无工序组，可点击"新增工序"添加</MudText>
-                        </NoRecordsContent>
-                    </MudTable>
-                </div>
-
-                <!-- ===== 三、改制类型切换 ===== -->
+                <!-- ===== 二、改制类型切换 ===== -->
                 <MudTabs @bind-ActivePanelIndex="activeTab" Class="mb-3" Elevation="0" Outlined="true" Centered="true">
                     <MudTabPanel Text="空拉改制" />
                     <MudTabPanel Text="少道次改制" />
@@ -187,11 +94,11 @@
                         </MudButton>
                         <span class="flex-grow-1"></span>
                         <MudButton Variant="Variant.Text" OnClick="GoBack" Size="Size.Small">取消</MudButton>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                   OnClick="SavePlans"
-                                   Disabled="selectedBatchIds.Count == 0 || (IsEditMode && existingPlan?.IsOutbound == true)"
-                                   Loading="@isSaving">
-                            保存
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" Size="Size.Small"
+                                   StartIcon="@Icons.Material.Filled.Print"
+                                   OnClick="PrintCheckSheet"
+                                   Disabled="selectedBatchIds.Count == 0">
+                            打印核料单
                         </MudButton>
                     </div>
 
@@ -255,9 +162,8 @@
                                     </span>
                                 </MudTh>
                                 <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">投料制成倍</MudTh>
-                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">使用模式</MudTh>
-                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">出库支数</MudTh>
-                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">出库重量</MudTh>
+                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">计划出库支数</MudTh>
+                                <MudTh Style="width:48px; background-color: rgba(255, 152, 0, 0.08);">计划出库重量</MudTh>
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd>
@@ -271,15 +177,9 @@
                                 <MudTd DataLabel="长度状态">@DisplayHelper.GetLengthStatusText(context.LengthStatus?.ToString())</MudTd>
                                 <MudTd DataLabel="最小长度" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.MinLength)</MudTd>
                                 <MudTd DataLabel="最大长度" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.MaxLength)</MudTd>
-                                <MudTd DataLabel="可用支数" Class="text-center">
-                                    @(context.RemainingQuantity - context.ReservedQuantity)
-                                    @if (context.ReservedQuantity > 0)
-                                    {
-                                        <MudText Typo="Typo.caption" Color="Color.Warning" Style="display:inline;">（已预留@(context.ReservedQuantity)）</MudText>
-                                    }
-                                </MudTd>
-                                <MudTd DataLabel="可用重量" Class="text-center">@((context.RemainingWeight - context.ReservedWeight).ToString("G29"))</MudTd>
-                                <MudTd DataLabel="理论单支重" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.UnitWeight)</MudTd>
+                                <MudTd DataLabel="可用支数" Class="text-center">@context.RemainingQuantity</MudTd>
+                                <MudTd DataLabel="可用重量" Class="text-center">@DisplayHelper.FormatWeight1(context.RemainingWeight)</MudTd>
+                                <MudTd DataLabel="理论单支重" Class="text-center">@DisplayHelper.FormatWeight1(context.UnitWeight)</MudTd>
                                 <MudTd DataLabel="制造状态">@DisplayHelper.GetDeliveryStateText(context.ManufacturingStatus)</MudTd>
                                 <MudTd DataLabel="放置框架">@GetLocation(context)</MudTd>
                                 <MudTd DataLabel="投料制成倍" Style="background-color: rgba(255, 152, 0, 0.08);">
@@ -293,36 +193,19 @@
                                                          Class="my-n2" Style="width:42px;" Format="G29" />
                                     }
                                 </MudTd>
-                                <MudTd DataLabel="使用模式" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                <MudTd DataLabel="计划出库支数" Style="background-color: rgba(255, 152, 0, 0.08);">
                                     @if (GetSelection(context.Id))
-                                    {
-                                        <MudSelect Value="@GetUsageMode(context.Id)"
-                                                   ValueChanged="@((string v) => OnUsageModeChanged(context.Id, v))"
-                                                   Size="Size.Small"
-                                                   Variant="Variant.Outlined"
-                                                   Class="my-n2" Style="width:52px;">
-                                            <MudSelectItem Value="@("All")" Disabled="@(context.ReservedQuantity > 0)">全部</MudSelectItem>
-                                            <MudSelectItem Value="@("Partial")">部分</MudSelectItem>
-                                        </MudSelect>
-                                    }
-                                </MudTd>
-                                <MudTd DataLabel="出库支数" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id) && GetUsageMode(context.Id) == "Partial")
                                     {
                                         <MudNumericField HideSpinButtons="true" Value="@GetUsedQuantity(context.Id)"
                                                          ValueChanged="@((int? v) => OnUsedQuantityChanged(context.Id, v))"
                                                          Size="Size.Small"
                                                          Variant="Variant.Outlined"
-                                                         Min="1" Max="@(context.RemainingQuantity - context.ReservedQuantity)"
+                                                         Min="1" Max="@context.RemainingQuantity"
                                                          Class="my-n2" Style="width:42px;" Format="G29" />
                                     }
-                                    else if (GetSelection(context.Id))
-                                    {
-                                        <MudText Typo="Typo.body2">全部</MudText>
-                                    }
                                 </MudTd>
-                                <MudTd DataLabel="出库重量" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id) && GetUsageMode(context.Id) == "Partial")
+                                <MudTd DataLabel="计划出库重量" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                    @if (GetSelection(context.Id))
                                     {
                                         <MudNumericField HideSpinButtons="true" Value="@GetUsedWeight(context.Id)" Format="G29"
                                                          ValueChanged="@((decimal? v) => OnUsedWeightChanged(context.Id, v))"
@@ -330,10 +213,6 @@
                                                          Variant="Variant.Outlined"
                                                          Min="0"
                                                          Class="my-n2" Style="width:48px;" />
-                                    }
-                                    else if (GetSelection(context.Id))
-                                    {
-                                        <MudText Typo="Typo.body2">@context.RemainingWeight.ToString("G29")</MudText>
                                     }
                                 </MudTd>
                             </RowTemplate>
@@ -349,16 +228,11 @@
 
 @code {
     [Parameter] public int WorkOrderId { get; set; }
-    [Parameter] public int PlanId { get; set; }
-
-    private bool IsEditMode => PlanId > 0;
 
     private WorkOrderDetailDto? workOrder;
-    private InventoryPlanDto? existingPlan;
     private List<AvailableInventoryBatchDto> availableBatches = new();
     private bool isLoadingWorkOrder = true;
     private bool isLoadingInventory = false;
-    private bool isSaving = false;
     private string? errorMessage;
     private int activeTab;
     private bool showSelectedOnly = false;
@@ -425,170 +299,21 @@
     // 选择数据：batchId -> selected
     private Dictionary<int, bool> selections = new();
     private Dictionary<int, int> inputMultiples = new();
-    private Dictionary<int, string> usageModes = new();
     private Dictionary<int, int?> usedQuantities = new();
     private Dictionary<int, decimal?> usedWeights = new();
-
-    // 工序组（页面级，编辑/创建共用）
-    private List<SavePlanProcessGroupItem> _pendingProcessGroups = new();
-    private const string PgColPrefsKey = "wo_rework_plan_create_pg";
-    private List<ColumnDef> pgCols = new();
-
-    private async Task InitProcessGroupColumnsAsync()
-    {
-        await LoadSectionColsAsync();
-        _processOptions = await ProcessOptionsHelper.LoadAsync(ProcessDefinitionService);
-
-        pgCols = new List<ColumnDef>
-        {
-            new() { Key = "ProcessName", Label = "工序名称", Visible = true },
-            new() { Key = "ManufacturingSpec", Label = "制造规格", Visible = true },
-            new() { Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true },
-            new() { Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true },
-            new() { Key = "ManufacturingLength", Label = "制造长度", Visible = true },
-            new() { Key = "CuttingTreatment", Label = "断切处理", Visible = true },
-            new() { Key = "Remark", Label = "备注", Visible = false },
-        };
-
-        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 26 工段）
-        foreach (var sc in _sectionCols)
-        {
-            pgCols.Add(new ColumnDef { Key = sc.SectionKey, Label = SectionDisplayHelper.GetSectionNameText(sc.SectionKey), Visible = true });
-        }
-
-        var saved = await ColumnPrefs.LoadAsync(PgColPrefsKey, null);
-        if (saved.Count > 0)
-        {
-            foreach (var savedCol in saved)
-            {
-                var match = pgCols.FirstOrDefault(c => c.Key == savedCol.Key);
-                if (match != null) match.Visible = savedCol.Visible;
-            }
-            var ordered = new List<ColumnDef>();
-            foreach (var savedCol in saved)
-            {
-                var match = pgCols.FirstOrDefault(c => c.Key == savedCol.Key);
-                if (match != null) ordered.Add(match);
-            }
-            foreach (var col in pgCols)
-            {
-                if (!ordered.Contains(col)) ordered.Add(col);
-            }
-            pgCols = ordered;
-        }
-    }
-
-    private ColumnDef GetPgCol(string key) =>
-        pgCols.FirstOrDefault(c => c.Key == key) ?? new ColumnDef { Key = key, Label = key, Visible = true };
-
-    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 26 工段）
-    private List<SectionInfoDto> _sectionCols = new();
-    private List<ProcessInfoDto> _processOptions = new();
-
-    private async Task LoadSectionColsAsync()
-    {
-        var r = await StandardWorkDayService.GetEnabledSectionsAsync();
-        if (r.Success && r.Data != null)
-        {
-            _sectionCols = r.Data;
-        }
-        else
-        {
-            _sectionCols = SectionDefs.PropertyNames
-                .Select((k, i) => new SectionInfoDto
-                {
-                    SectionKey = k,
-                    SectionName = SectionDefs.PropertyToName[k],
-                    DisplayOrder = i + 1,
-                    IsEnabled = true
-                })
-                .ToList();
-        }
-    }
-
-    // 工段列值读写（SectionKey → SavePlanProcessGroupItem 属性）
-    private static int? GetSectionValue(SavePlanProcessGroupItem pg, string key) => key switch
-    {
-        "ColdRollDraw" => pg.ColdRollDraw,
-        "OilPipeCut" => pg.OilPipeCut,
-        "Degrease" => pg.Degrease,
-        "EmulsionWash" => pg.EmulsionWash,
-        "UltrasonicWash" => pg.UltrasonicWash,
-        "ClothPolish" => pg.ClothPolish,
-        "BrightAnnealing" => pg.BrightAnnealing,
-        "Solution" => pg.Solution,
-        "Straighten" => pg.Straighten,
-        "Cut" => pg.Cut,
-        "ThicknessMeasure" => pg.ThicknessMeasure,
-        "Pickle" => pg.Pickle,
-        "OuterPolish" => pg.OuterPolish,
-        "InnerPolish" => pg.InnerPolish,
-        "InnerGrinding" => pg.InnerGrinding,
-        "OuterSpotGrinding" => pg.OuterSpotGrinding,
-        "SandBlasting" => pg.SandBlasting,
-        "ShotBlasting" => pg.ShotBlasting,
-        "Inspection" => pg.Inspection,
-        "WeldingHead" => pg.WeldingHead,
-        "Welding" => pg.Welding,
-        "Lubrication" => pg.Lubrication,
-        "Packing" => pg.Packing,
-        "Warehouse" => pg.Warehouse,
-        "Extra1" => pg.Extra1,
-        "Extra2" => pg.Extra2,
-        _ => null
-    };
-
-    private static void SetSectionValue(SavePlanProcessGroupItem pg, string key, int? v)
-    {
-        switch (key)
-        {
-            case "ColdRollDraw": pg.ColdRollDraw = v; break;
-            case "OilPipeCut": pg.OilPipeCut = v; break;
-            case "Degrease": pg.Degrease = v; break;
-            case "EmulsionWash": pg.EmulsionWash = v; break;
-            case "UltrasonicWash": pg.UltrasonicWash = v; break;
-            case "ClothPolish": pg.ClothPolish = v; break;
-            case "BrightAnnealing": pg.BrightAnnealing = v; break;
-            case "Solution": pg.Solution = v; break;
-            case "Straighten": pg.Straighten = v; break;
-            case "Cut": pg.Cut = v; break;
-            case "ThicknessMeasure": pg.ThicknessMeasure = v; break;
-            case "Pickle": pg.Pickle = v; break;
-            case "OuterPolish": pg.OuterPolish = v; break;
-            case "InnerPolish": pg.InnerPolish = v; break;
-            case "InnerGrinding": pg.InnerGrinding = v; break;
-            case "OuterSpotGrinding": pg.OuterSpotGrinding = v; break;
-            case "SandBlasting": pg.SandBlasting = v; break;
-            case "ShotBlasting": pg.ShotBlasting = v; break;
-            case "Inspection": pg.Inspection = v; break;
-            case "WeldingHead": pg.WeldingHead = v; break;
-            case "Welding": pg.Welding = v; break;
-            case "Lubrication": pg.Lubrication = v; break;
-            case "Packing": pg.Packing = v; break;
-            case "Warehouse": pg.Warehouse = v; break;
-            case "Extra1": pg.Extra1 = v; break;
-            case "Extra2": pg.Extra2 = v; break;
-        }
-    }
 
     private HashSet<int> selectedBatchIds => selections.Where(s => s.Value).Select(s => s.Key).ToHashSet();
 
     protected override async Task OnInitializedAsync()
     {
-        await InitProcessGroupColumnsAsync();
         try
         {
             var result = await WorkOrderService.GetByIdAsync(WorkOrderId);
             workOrder = result.Success ? result.Data : null;
-
-            if (IsEditMode)
-            {
-                await LoadExistingPlan();
-            }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载工单失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载工单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -607,141 +332,7 @@
         };
     }
 
-    private async Task LoadExistingPlan()
-    {
-        try
-        {
-            var planResult = await MaterialPlanService.GetInventoryPlanByIdAsync(PlanId);
-            if (!planResult.Success || planResult.Data == null)
-            {
-                Snackbar.Add("改制计划不存在", Severity.Error);
-                GoBack();
-                return;
-            }
-
-            existingPlan = planResult.Data;
-            var plan = planResult.Data;
-
-            // 设置改制类型Tab
-            activeTab = plan.ReworkType switch
-            {
-                ReworkType.EmptyDrawing => 0,
-                ReworkType.FewerPass => 1,
-                ReworkType.ManualSelect => 2,
-                _ => 0
-            };
-
-            // 加载可用库存（排除自身）
-            await LoadAvailableInventory(excludePlanId: PlanId);
-
-            // 自动选中匹配批次
-            var matchBatch = availableBatches.FirstOrDefault(b => b.BatchNo == plan.InventoryBatchNo);
-            if (matchBatch != null)
-            {
-                var batchId = matchBatch.Id;
-                selections[batchId] = true;
-                inputMultiples[batchId] = plan.InputMultiple;
-                usageModes[batchId] = plan.UsageMode;
-                usedQuantities[batchId] = plan.UsedQuantity;
-                usedWeights[batchId] = plan.UsedWeight;
-                StateHasChanged();
-            }
-
-            // 加载已有的工序组
-            var pgResult = await ProcessGroupService.GetByPlanAsync(3, PlanId);
-            if (pgResult.Success && pgResult.Data != null)
-            {
-                _pendingProcessGroups = pgResult.Data.Select(p => new SavePlanProcessGroupItem
-                {
-                    Id = p.Id,
-                    SequenceNumber = p.SequenceNumber,
-                    ProcessName = p.ProcessName,
-                    ManufacturingSpec = p.ManufacturingSpec,
-                    OuterDiameterTolerance = p.OuterDiameterTolerance,
-                    WallThicknessTolerance = p.WallThicknessTolerance,
-                    ManufacturingLength = p.ManufacturingLength,
-                    CuttingTreatment = p.CuttingTreatment,
-                    Remark = p.Remark,
-                    ColdRollDraw = p.ColdRollDraw,
-                    OilPipeCut = p.OilPipeCut,
-                    Degrease = p.Degrease,
-                    EmulsionWash = p.EmulsionWash,
-                    UltrasonicWash = p.UltrasonicWash,
-                    ClothPolish = p.ClothPolish,
-                    BrightAnnealing = p.BrightAnnealing,
-                    Solution = p.Solution,
-                    Straighten = p.Straighten,
-                    Cut = p.Cut,
-                    ThicknessMeasure = p.ThicknessMeasure,
-                    Pickle = p.Pickle,
-                    OuterPolish = p.OuterPolish,
-                    InnerPolish = p.InnerPolish,
-                    InnerGrinding = p.InnerGrinding,
-                    OuterSpotGrinding = p.OuterSpotGrinding,
-                    SandBlasting = p.SandBlasting,
-                    ShotBlasting = p.ShotBlasting,
-                    Inspection = p.Inspection,
-                    WeldingHead = p.WeldingHead,
-                    Welding = p.Welding,
-                    Lubrication = p.Lubrication,
-                    Packing = p.Packing,
-                    Warehouse = p.Warehouse,
-                    Extra1 = p.Extra1,
-                    Extra2 = p.Extra2
-                }).ToList();
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"加载改制计划失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    // ===== 工序组内联操作 =====
-
-    private void AddProcessGroupRow()
-    {
-        _pendingProcessGroups.Add(new SavePlanProcessGroupItem
-        {
-            ProcessName = ProcessKeys.RoughTubeProcessing
-        });
-        ApplyProcessGroupDefaults(_pendingProcessGroups.Last());
-    }
-
-    private void DeleteProcessGroupRow(SavePlanProcessGroupItem pg)
-    {
-        _pendingProcessGroups.Remove(pg);
-    }
-
-    private void ApplyProcessGroupDefaults(SavePlanProcessGroupItem pg)
-    {
-        // 清空所有工段
-        foreach (var key in SectionDefs.PropertyNames)
-            SetSectionValue(pg, key, null);
-
-        // 配置驱动：从工序配置表（ProcessDefinitions.DefaultSections）读取默认工段，新增工序/改默认工段无需改代码
-        var opt = _processOptions.FirstOrDefault(o => string.Equals(o.ProcessKey, pg.ProcessName, StringComparison.OrdinalIgnoreCase));
-        if (opt?.DefaultSections is { Count: > 0 })
-        {
-            foreach (var key in opt.DefaultSections)
-                SetSectionValue(pg, key, 1);
-        }
-    }
-
-    private async Task OnPgColumnToggle(ColumnDef col) =>
-        await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
-
-    private async Task OnPgColumnMove(ColumnDef col) =>
-        await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
-
-    private async Task ResetPgColumns()
-    {
-        foreach (var col in pgCols) col.Visible = true;
-        await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
-        Snackbar.Add("已重置工序组列显示", Severity.Normal);
-    }
-
-    private async Task LoadAvailableInventory(int? excludePlanId = null)
+    private async Task LoadAvailableInventory()
     {
         isLoadingInventory = true;
         errorMessage = null;
@@ -750,13 +341,10 @@
         try
         {
             var reworkType = GetReworkType();
-            var result = await MaterialPlanService.GetAvailableReworkInventoryAsync(WorkOrderId, reworkType, excludePlanId);
+            var result = await MaterialPlanService.GetAvailableReworkInventoryAsync(WorkOrderId, reworkType);
             if (result.Success)
             {
                 availableBatches = (result.Data ?? new()).ToList();
-                // 编辑模式锁定批次：仅保留原批次，不允许换批次或新增批次（换料源请删除重建）
-                if (IsEditMode && existingPlan != null)
-                    availableBatches = availableBatches.Where(b => b.BatchNo == existingPlan.InventoryBatchNo).ToList();
                 ResetSelections();
 
                 if (availableBatches.Count == 0)
@@ -771,7 +359,7 @@
         }
         catch (Exception ex)
         {
-            errorMessage = $"加载失败: {ex.Message}";
+            errorMessage = $"加载失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {
@@ -784,7 +372,6 @@
     {
         selections.Clear();
         inputMultiples.Clear();
-        usageModes.Clear();
         usedQuantities.Clear();
         usedWeights.Clear();
 
@@ -792,15 +379,13 @@
         {
             selections[batch.Id] = false;
             inputMultiples[batch.Id] = 1;
-            usageModes[batch.Id] = "All";
-            usedQuantities[batch.Id] = null;
-            usedWeights[batch.Id] = null;
+            usedQuantities[batch.Id] = batch.RemainingQuantity;
+            usedWeights[batch.Id] = batch.RemainingWeight;
         }
     }
 
     private bool GetSelection(int batchId) => selections.GetValueOrDefault(batchId, false);
     private int GetInputMultiple(int batchId) => inputMultiples.GetValueOrDefault(batchId, 1);
-    private string GetUsageMode(int batchId) => usageModes.GetValueOrDefault(batchId, "All");
     private int? GetUsedQuantity(int batchId) => usedQuantities.GetValueOrDefault(batchId);
     private decimal? GetUsedWeight(int batchId) => usedWeights.GetValueOrDefault(batchId);
     private void OnSelectionChanged(int batchId, bool value)
@@ -815,12 +400,6 @@
             inputMultiples[batchId] = value;
     }
 
-    private void OnUsageModeChanged(int batchId, string value)
-    {
-        if (usageModes.ContainsKey(batchId))
-            usageModes[batchId] = value;
-    }
-
     private void OnUsedQuantityChanged(int batchId, int? value)
     {
         if (usedQuantities.ContainsKey(batchId))
@@ -831,11 +410,6 @@
     {
         if (usedWeights.ContainsKey(batchId))
             usedWeights[batchId] = value;
-        var mode = usageModes.GetValueOrDefault(batchId, "All");
-        if (mode == "Partial" && !usedQuantities.ContainsKey(batchId))
-        {
-            usedQuantities[batchId] = 0;
-        }
     }
 
     private string GetLocation(AvailableInventoryBatchDto dto)
@@ -862,164 +436,64 @@
         }
     }
 
-    private async Task SavePlans()
+    /// <summary>
+    /// 打印核料单：仅把当前勾选的批次打印给仓库核料，不生成 InventoryPlan
+    /// （不进满足率、不进仓库待处理列表）。
+    /// </summary>
+    private async Task PrintCheckSheet()
     {
-        if (IsEditMode && existingPlan?.IsOutbound == true)
-        {
-            Snackbar.Add($"批次{existingPlan.InventoryBatchNo}已生产领用出库，不可编辑", Severity.Warning);
-            return;
-        }
-
         var selectedIds = selectedBatchIds.ToList();
         if (selectedIds.Count == 0)
         {
-            Snackbar.Add("请至少选择一个库存批次", Severity.Warning);
+            Snackbar.Add("请至少勾选一个库存批次", Severity.Warning);
             return;
         }
 
-        // 库料改制必须填写工序组（无工序组不可提交，工量需工序组内算）
-        if (_pendingProcessGroups.Count == 0)
-        {
-            Snackbar.Add("请先添加工序组", Severity.Warning);
-            return;
-        }
-
-        // 前端验证
-        var errors = new List<string>();
+        var rows = new List<string[]>();
         foreach (var batchId in selectedIds)
         {
             var batch = availableBatches.FirstOrDefault(b => b.Id == batchId);
             if (batch == null) continue;
 
-            var mode = usageModes.GetValueOrDefault(batchId, "All");
-            if (mode == "Partial")
+            rows.Add(new[]
             {
-                var qty = usedQuantities.GetValueOrDefault(batchId);
-                var wt = usedWeights.GetValueOrDefault(batchId);
-                if (qty == null || qty <= 0)
-                    errors.Add($"批次 {batch.BatchNo}：部分使用模式下出库支数必须大于0");
-                if (wt == null || wt <= 0)
-                    errors.Add($"批次 {batch.BatchNo}：部分使用模式下出库重量必须大于0");
-                var availQty = batch.RemainingQuantity - batch.ReservedQuantity;
-                var availWt = batch.RemainingWeight - batch.ReservedWeight;
-                if (qty > availQty)
-                    errors.Add($"批次 {batch.BatchNo}：出库支数({qty})超过可用支数({availQty})");
-                if (wt > availWt)
-                    errors.Add($"批次 {batch.BatchNo}：出库重量({wt})超过可用重量({availWt.ToString("G29")})");
-            }
+                batch.InventoryBatchNo,
+                DisplayHelper.GetMaterialTypeText(batch.MaterialType),
+                batch.PlantGrade ?? "-",
+                batch.Specification ?? "-",
+                DisplayHelper.GetLengthStatusText(batch.LengthStatus?.ToString()),
+                DisplayHelper.FormatNullableDecimal(batch.MinLength),
+                DisplayHelper.FormatNullableDecimal(batch.MaxLength),
+                DisplayHelper.GetDeliveryStateText(batch.ManufacturingStatus),
+                GetLocation(batch),
+                batch.RemainingQuantity.ToString(),
+                DisplayHelper.FormatWeight1(batch.RemainingWeight),
+                (usedQuantities.GetValueOrDefault(batchId) ?? 0).ToString(),
+                DisplayHelper.FormatWeight1(usedWeights.GetValueOrDefault(batchId) ?? 0),
+                string.Empty, // 可用支数 —— 仓库核料时手填
+                string.Empty, // 可用重量 —— 仓库核料时手填
+            });
         }
 
-        if (errors.Any())
+        var meta = new List<(string Label, string Value)>
         {
-            foreach (var err in errors)
-                Snackbar.Add(err, Severity.Warning);
-            return;
-        }
+            ("工单号", workOrder?.WorkOrderNo ?? "-"),
+            ("工厂牌号", workOrder?.PlantGrade ?? "-"),
+            ("成品规格", workOrder?.Specification ?? "-"),
+            ("外径公差", workOrder == null ? "-" : DisplayHelper.FormatTolerance(workOrder.OuterDiameterNegative, workOrder.OuterDiameterPositive)),
+            ("壁厚公差", workOrder == null ? "-" : DisplayHelper.FormatTolerance(workOrder.WallThicknessNegative, workOrder.WallThicknessPositive)),
+            ("长度状态", workOrder == null ? "-" : DisplayHelper.GetWorkOrderLengthStatusText(workOrder.LengthStatus, workOrder.MinLength, workOrder.MaxLength)),
+            ("最小长度", workOrder == null ? "-" : DisplayHelper.FormatNullableDecimal(workOrder.MinLength) + " mm"),
+            ("最大长度", workOrder == null ? "-" : DisplayHelper.FormatNullableDecimal(workOrder.MaxLength) + " mm"),
+            ("交货状态", workOrder == null ? "-" : DisplayHelper.GetDeliveryStateText(workOrder.DeliveryState)),
+            ("交态附录", workOrder?.DeliveryStateAppendix is { Length: > 0 } appendix ? appendix : "-"),
+            ("交货日期", workOrder?.DeliveryDate.ToString("yyyy-MM-dd") ?? "-"),
+            ("工单支数", workOrder?.TotalQuantity.ToString() ?? "-"),
+            ("工单重量(kg)", workOrder == null ? "-" : DisplayHelper.FormatWeight1(workOrder.TotalWeight)),
+        };
+        var headers = new[] { "入库号", "物料类型", "工厂牌号", "名义规格", "长度状态", "最小长度", "最大长度", "制造状态", "放置框架", "库存支", "库存重", "计划出库支", "计划出库重", "可用支数", "可用重量" };
 
-        isSaving = true;
-        StateHasChanged();
-
-        try
-        {
-            if (IsEditMode && existingPlan != null)
-            {
-                // 编辑模式：更新单个改制计划
-                var batchId = selectedIds.FirstOrDefault();
-                if (batchId == 0)
-                {
-                    Snackbar.Add("未选择库存批次", Severity.Warning);
-                    return;
-                }
-
-                var batch = availableBatches.FirstOrDefault(b => b.Id == batchId);
-                var reworkType = GetReworkType();
-                var mode = usageModes.GetValueOrDefault(batchId, "All");
-
-                var request = new CreateInventoryPlanRequest
-                {
-                    WorkOrderId = WorkOrderId,
-                    PlanDate = DateTime.Today,
-                    InventoryBatchNo = batch?.BatchNo ?? existingPlan.InventoryBatchNo,
-                    MaterialType = batch?.MaterialType ?? existingPlan.MaterialType,
-                    InputMultiple = inputMultiples.GetValueOrDefault(batchId, 1),
-                    UsageMode = mode,
-                    RequiredDate = null,
-                    Remark = null,
-                    ReworkType = reworkType,
-                    UsedQuantity = mode == "Partial" ? usedQuantities.GetValueOrDefault(batchId) : null,
-                    UsedWeight = mode == "Partial" ? usedWeights.GetValueOrDefault(batchId) ?? 0 : 0,
-                    // 工序组随更新请求内算工量并全量替换
-                    ProcessGroups = _pendingProcessGroups,
-                };
-
-                var updateResult = await MaterialPlanService.UpdateInventoryPlanAsync(PlanId, request);
-                if (updateResult.Success)
-                {
-                    Snackbar.Add("更新成功", Severity.Success);
-                    GoBack();
-                }
-                else
-                {
-                    errors.Add(updateResult.Message ?? "更新失败");
-                }
-            }
-            else
-            {
-                // 新建模式：批量创建
-                var reworkType = GetReworkType();
-                var requests = new List<CreateInventoryPlanRequest>();
-                foreach (var batchId in selectedIds)
-                {
-                    var batch = availableBatches.FirstOrDefault(b => b.Id == batchId);
-                    if (batch == null) continue;
-
-                    var mode = usageModes.GetValueOrDefault(batchId, "All");
-
-                    requests.Add(new CreateInventoryPlanRequest
-                    {
-                        WorkOrderId = WorkOrderId,
-                        PlanDate = DateTime.Today,
-                        InventoryBatchNo = batch.BatchNo,
-                        MaterialType = batch.MaterialType,
-                        InputMultiple = inputMultiples.GetValueOrDefault(batchId, 1),
-                        UsageMode = mode,
-                        RequiredDate = null,
-                        Remark = null,
-                        ReworkType = reworkType,
-                        UsedQuantity = mode == "Partial" ? usedQuantities.GetValueOrDefault(batchId) : null,
-                        UsedWeight = mode == "Partial" ? usedWeights.GetValueOrDefault(batchId) ?? 0 : 0,
-                        // 工序组随创建请求内算工量
-                        ProcessGroups = _pendingProcessGroups,
-                    });
-                }
-
-                var result = await MaterialPlanService.CreateInventoryPlanBatchAsync(requests);
-                if (result.Success)
-                {
-                    var createdPlans = result.Data ?? new();
-                    Snackbar.Add($"成功创建 {createdPlans.Count} 条改制计划", Severity.Success);
-                    GoBack();
-                }
-                else
-                {
-                    errors.Add(result.Message ?? "批量创建失败");
-                }
-            }
-
-            if (errors.Any())
-            {
-                foreach (var err in errors)
-                    Snackbar.Add(err, Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
-        }
-        finally
-        {
-            isSaving = false;
-            StateHasChanged();
-        }
+        var html = InventoryCheckSheetPrintHelper.BuildHtml("库料改制核料单", meta, headers, rows, DateTime.Now);
+        await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "库料改制核料单", "landscape");
     }
 }

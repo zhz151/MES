@@ -4,9 +4,9 @@ namespace MES.Data.Entities.Quality;
 
 /// <summary>
 /// 巡检单 — 质量检验的一种类型（过程巡检记录）。
-/// 记录「谁、何时、对哪个批次哪道工序工段、在什么在产条件下、巡检了哪些项、结果如何」，
+/// 记录「谁、何时、对哪个批次哪道生产模式工段、在什么在产条件下、巡检了哪些项、结果如何」，
 /// 涉及整改时记录整改内容与验证结果；照片按类型分存附件子表（巡检照片 / 整改验证照片）。
-/// 记录模式对齐不合格反馈：从批次冗余工单号/牌号，从工序组对齐执行序号，产类自动计算。
+/// 记录模式对齐不合格反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算。
 /// </summary>
 public class InspectionPatrol : BaseEntity
 {
@@ -35,9 +35,9 @@ public class InspectionPatrol : BaseEntity
     public int ProductionBatchId { get; set; }
 
     /// <summary>
-    /// 生产编号
+    /// 生产批号
     /// </summary>
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>
     /// 工单号（从批次冗余）
@@ -45,17 +45,17 @@ public class InspectionPatrol : BaseEntity
     public string? WorkOrderNo { get; set; }
 
     /// <summary>
-    /// 关联工序组ID
+    /// 关联生产模式ID
     /// </summary>
     public int ProcessGroupId { get; set; }
 
     /// <summary>
-    /// 工序名称（从工序组冗余，存英文 Key）
+    /// 生产模式名称（从生产模式冗余，存英文 Key）
     /// </summary>
     public string ProcessName { get; set; } = null!;
 
     /// <summary>
-    /// 制造规格（从工序组冗余）
+    /// 制造规格（从生产模式冗余）
     /// </summary>
     public string? ManufacturingSpec { get; set; }
 
@@ -65,7 +65,7 @@ public class InspectionPatrol : BaseEntity
     public string SectionName { get; set; } = null!;
 
     /// <summary>
-    /// 执行序号（来自工序组中该工段的顺序值）
+    /// 执行序号（来自生产模式中该工段的顺序值）
     /// </summary>
     public int SequenceNumber { get; set; }
 
@@ -129,7 +129,7 @@ public class InspectionPatrol : BaseEntity
     public ProductionBatch ProductionBatch { get; set; } = null!;
 
     /// <summary>
-    /// 所属工序组
+    /// 所属生产模式
     /// </summary>
     public ProcessGroup ProcessGroup { get; set; } = null!;
 

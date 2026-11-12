@@ -8,9 +8,21 @@ public class SupplierProfile : BaseEntity
     public string SupplierCode { get; set; } = null!;
 
     /// <summary>
-    /// 供应商名称
+    /// 供应商全称（工商注册名）。对外展示/匹配一律用简称 <see cref="SupplierName"/>。
     /// </summary>
-    public string SupplierName { get; set; } = null!;
+    public string SupplierFullName { get; set; } = null!;
+
+    /// <summary>
+    /// 供应商（简称，如「江苏德龙」）。全站对外一律使用简称，为空时回退全称 SupplierFullName。
+    /// 允许重复（同一家单位供应不同物料会建多条档案，如「湖州明利」两条），故不建唯一索引。
+    /// </summary>
+    public string? SupplierName { get; set; }
+
+    /// <summary>
+    /// 统一展示/匹配名：简称优先，无简称回退全称。不映射数据库列。
+    /// 采购/委外单的 SupplierName 快照与数据工具导入导出的名称列均以此为准。
+    /// </summary>
+    public string MatchName => string.IsNullOrWhiteSpace(SupplierName) ? SupplierFullName : SupplierName;
 
     /// <summary>
     /// 物料分类（MaterialType 枚举名，用于采购时按物料筛选供应商）

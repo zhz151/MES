@@ -10,9 +10,8 @@ public partial class FactoryInspectionRequirementCreate
     private bool _isSaving;
     private readonly CreateFactoryInspectionRequirementRequest _model = new()
     {
-        // 新增字段创建默认值：表检+尺寸默认"必检"，PMI检验+内窥+水下气压+端口着色默认"按需"
+        // 新增字段创建默认值：表检默认"必检"，PMI检验+内窥+水下气压+渗透默认"按需"
         SurfaceInspection = "必检",
-        Dimension = "必检",
         PmiInspection = "按需",
         Endoscopy = "按需",
         UnderwaterPressure = "按需",
@@ -57,7 +56,7 @@ public partial class FactoryInspectionRequirementCreate
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"创建失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

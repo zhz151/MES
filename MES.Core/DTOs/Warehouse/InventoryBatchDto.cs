@@ -9,7 +9,7 @@ namespace MES.Core.DTOs.Warehouse;
 public class InventoryBatchDto
 {
     public int Id { get; set; }
-    public string BatchNo { get; set; } = string.Empty;
+    public string InventoryBatchNo { get; set; } = string.Empty;
 
     // 仓库
     public int WarehouseId { get; set; }
@@ -27,6 +27,12 @@ public class InventoryBatchDto
     // 炉号/批号/长度
     public string? HeatNo { get; set; }
     public string? ProductionBatchNo { get; set; }
+
+    /// <summary>
+    /// 附加生产批号明细（原始存储串，格式 ,批号:支数, ；前端展示时用 BatchEntryHelper.Parse 格式化）
+    /// </summary>
+    public string? AdditionalBatchEntries { get; set; }
+
     public LengthStatus? LengthStatus { get; set; }
     public decimal? MinLength { get; set; }
     public decimal? MaxLength { get; set; }
@@ -48,6 +54,7 @@ public class InventoryBatchDto
     // 位置状态
     public DeliveryState? ManufacturingStatus { get; set; }
     public string? ManufacturingStatusDisplay => ManufacturingStatus.HasValue ? EnumHelper.GetDisplayName(ManufacturingStatus.Value) : null;
+    public string? ManufacturingStatusAppendix { get; set; }
     public string? LocationArea { get; set; }
     public string? LocationRack { get; set; }
     public string? Remark { get; set; }
@@ -63,7 +70,6 @@ public class InventoryBatchDto
     public bool IsLinkedToWorkOrder { get; set; }
     public string? WorkOrderNo { get; set; }
     public string? SalesOrderNo { get; set; }
-    public string? ProductionMainNo { get; set; }
     public string? OrderItemIds { get; set; }
 
     // 跨上下文关联

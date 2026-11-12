@@ -31,12 +31,10 @@ public class BatchPlanScheduleServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             Status = status,
             WorkOrderNo = workOrderNo,
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
-            OrderItemIds = "1",
             SignDate = DateTime.Today,
             Salesman = "业务员",
             DeliveryDate = DateTime.Today.AddMonths(1),
@@ -71,7 +69,7 @@ public class BatchPlanScheduleServiceTests : TestBase
 
     private void SeedSummary(AppDbContext ctx, string workOrderNo,
         int scheduleStage = 1, string? urgencyLevel = null,
-        string? mainNoAttentionProcess = null, string? productionFlowProperty = null)
+        string? productionAttentionProcess = null, string? productionFlowProperty = null)
     {
         int wid = Math.Abs(workOrderNo.GetHashCode());
         var summary = new WorkOrderExecutionSummary
@@ -80,12 +78,11 @@ public class BatchPlanScheduleServiceTests : TestBase
             WorkOrderId = wid,
             WorkOrderNo = workOrderNo,
             Salesman = "业务员",
-            CustomerName = "客户",
+            CustomerShortName = "客户",
             SettlementMethod = "Theoretical",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
             MaterialName = "无缝管",
             DeliveryState = "SolutionAnnealedAndPickled",
             PlantGrade = "304",
@@ -96,7 +93,7 @@ public class BatchPlanScheduleServiceTests : TestBase
             TotalWeight = 2500m,
             ScheduleStage = scheduleStage,
             UrgencyLevel = urgencyLevel,
-            MainNoAttentionProcess = mainNoAttentionProcess,
+            ProductionAttentionProcess = productionAttentionProcess,
             ProductionFlowProperty = productionFlowProperty,
         };
         ctx.Set<WorkOrderExecutionSummary>().Add(summary);
@@ -104,7 +101,8 @@ public class BatchPlanScheduleServiceTests : TestBase
 
     private static ProcessGroup AddProcessGroup(AppDbContext ctx, int batchId, string processName,
         int sequenceNumber, string? manufacturingSpec = null,
-        int? coldRollDraw = null, int? inspection = null)
+        int? coldRollDraw = null, int? inspection = null,
+        int? cut = null, int? oilPipeCut = null)
     {
         var pg = new ProcessGroup
         {
@@ -112,8 +110,10 @@ public class BatchPlanScheduleServiceTests : TestBase
             ProcessName = processName,
             SequenceNumber = sequenceNumber,
             ManufacturingSpec = manufacturingSpec,
-            ColdRollDraw = coldRollDraw,
+            ColdRolling = coldRollDraw,
             Inspection = inspection,
+            CutToLength = cut,
+            OilPipeCut = oilPipeCut,
         };
         ctx.ProcessGroups.Add(pg);
         return pg;
@@ -136,7 +136,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.BOrder,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll60,
+            productionAttentionProcess: ProcessKeys.ColdRoll60,
             productionFlowProperty: ProductionFlowKeys.Normal);
         await ctx.SaveChangesAsync();
 
@@ -159,17 +159,17 @@ public class BatchPlanScheduleServiceTests : TestBase
     public async Task PlanAllAsync_规则3_在产降级批次_执行序按现执行序填入()
     {
         using var ctx = CreateDbContext();
-        // 在产批次：当前工序组冷轧60、冷轧拔工段未完成 → 现执行序 = 冷轧拔工段序 1
+        // 在产批次：当前生产模式冷轧60、冷轧拔工段未完成 → 现执行序 = 冷轧拔工段序 1
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false);
         AddProcessGroup(ctx, batch.Id, ProcessKeys.ColdRoll60, 2, coldRollDraw: 1);
         // BOrder 非急单：既无冷轧排程命中，重点判定也不满足 → 规则3 降级
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.BOrder,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll60,
+            productionAttentionProcess: ProcessKeys.ColdRoll60,
             productionFlowProperty: ProductionFlowKeys.Normal);
         await ctx.SaveChangesAsync();
 
@@ -191,13 +191,14 @@ public class BatchPlanScheduleServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
-        // 未产批次（无当前工序组）：执行序视为 0，0 < 相应工段序(2) → 重点
+        // 未产批次（无当前生产模式）：执行序视为 0，0 < 相应工段序(2) → 重点
+        // 工段号逐组从 1 连续：CutToLength=1 → Inspection=2（全局工位号 2）
         AddProcessGroup(ctx, batch.Id, ProcessKeys.RoughTubeProcessing, 1,
-            manufacturingSpec: "219*8", inspection: 2);
+            manufacturingSpec: "219*8", inspection: 2, cut: 1);
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.AUrgent,
-            mainNoAttentionProcess: ProcessKeys.RoughTubeProcessing,
+            productionAttentionProcess: ProcessKeys.RoughTubeProcessing,
             productionFlowProperty: ProductionFlowKeys.Normal);
         await ctx.SaveChangesAsync();
 
@@ -210,7 +211,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         plan.FlowTarget.Should().Be(FlowTargetKeys.RoughTubeCheck);   // 冷轧类型=荒管处理 → 荒管检
         plan.FlowCRType.Should().Be(ProcessKeys.RoughTubeProcessing);
         plan.PlanOuterDiameterSpan.Should().BeNull();
-        plan.FlowExecSpec.Should().Be("219*8");   // 关注工序对应工序组的规格
+        plan.FlowExecSpec.Should().Be("219*8");   // 关注生产模式对应生产模式的规格
         plan.TargetSequence.Should().Be(2);        // 相应工段序 = 检验工段序
         plan.ExecutionSequence.Should().BeNull();
     }
@@ -221,19 +222,20 @@ public class BatchPlanScheduleServiceTests : TestBase
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false,
             currentSpec: "89*8",
             correspondingSpec: "76*8",
             currentEquipmentName: "M1");
-        // 最大工序组（成品检验）检验工段序 3 → 相应工段序 2
+        // 最大生产模式（成品检验）检验工段序 3 → 相应工段序 2
         AddProcessGroup(ctx, batch.Id, ProcessKeys.RoughTubeProcessing, 1, manufacturingSpec: "110*8");
-        AddProcessGroup(ctx, batch.Id, ProcessKeys.ColdRoll60, 2, manufacturingSpec: "89*8", coldRollDraw: 1);
+        // ColdRoll60 两个工段（冷轧拔=1、切管=2）→ 成品检验 Inspection=3 的全局工位号确为 3
+        AddProcessGroup(ctx, batch.Id, ProcessKeys.ColdRoll60, 2, manufacturingSpec: "89*8", coldRollDraw: 1, oilPipeCut: 2);
         AddProcessGroup(ctx, batch.Id, ProcessKeys.AdditionalFinalInspection, 3, manufacturingSpec: "89*8", inspection: 3);
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.AUrgent,
-            mainNoAttentionProcess: ProductionAttentionKeys.Finish,
+            productionAttentionProcess: ProductionAttentionKeys.Finish,
             productionFlowProperty: ProductionFlowKeys.Normal);
         await ctx.SaveChangesAsync();
 
@@ -246,12 +248,12 @@ public class BatchPlanScheduleServiceTests : TestBase
         plan.FlowTarget.Should().Be(FlowTargetKeys.FinalCheck);   // 冷轧类型=生产收尾 → 成品检验
         plan.FlowCRType.Should().Be(ProductionAttentionKeys.Finish);
         plan.FlowExecSpec.Should().Be("89*8");   // 生产收尾 → 状态跟踪组执行规格（未完工 → CurrentSpec）
-        plan.TargetSequence.Should().Be(2);        // 最大工序组检验 3 - 1
-        plan.ExecutionSequence.Should().Be(1);     // 当前工序组冷轧拔工段序
+        plan.TargetSequence.Should().Be(2);        // 最大生产模式检验 3 - 1
+        plan.ExecutionSequence.Should().Be(1);     // 当前生产模式冷轧拔工段序
     }
 
     [Fact]
-    public async Task PlanAllAsync_规则2_在制修检重点批次_流转目标在制检()
+    public async Task PlanAllAsync_规则2_在制检重点批次_流转目标在制检()
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
@@ -261,7 +263,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.AUrgent,
-            mainNoAttentionProcess: ProcessKeys.InProcessRepair,
+            productionAttentionProcess: ProcessKeys.InProcessRepair,
             productionFlowProperty: ProductionFlowKeys.Normal);
         await ctx.SaveChangesAsync();
 
@@ -271,12 +273,12 @@ public class BatchPlanScheduleServiceTests : TestBase
         var plan = await SinglePlanAsync(ctx);
         plan.IsFlow.Should().BeTrue();
         plan.FlowLevel.Should().Be(2);   // 急
-        plan.FlowTarget.Should().Be(FlowTargetKeys.InProcessCheck);   // 冷轧类型=在制修检 → 在制检
+        plan.FlowTarget.Should().Be(FlowTargetKeys.InProcessCheck);   // 冷轧类型=在制检 → 在制检
         plan.FlowCRType.Should().Be(ProcessKeys.InProcessRepair);
     }
 
     [Fact]
-    public async Task PlanAllAsync_规则2_冷轧类关注工序_流转目标冷轧()
+    public async Task PlanAllAsync_规则2_冷轧类关注生产模式_流转目标冷轧()
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
@@ -285,7 +287,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.AUrgent,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll60,
+            productionAttentionProcess: ProcessKeys.ColdRoll60,
             productionFlowProperty: ProductionFlowKeys.Normal);
         await ctx.SaveChangesAsync();
 
@@ -295,7 +297,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         var plan = await SinglePlanAsync(ctx);
         plan.IsFlow.Should().BeTrue();
         plan.FlowLevel.Should().Be(2);   // 急
-        plan.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);   // 剩余（冷轧类工序）→ 冷轧
+        plan.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);   // 剩余（冷轧类生产模式）→ 冷轧
         plan.FlowCRType.Should().Be(ProcessKeys.ColdRoll60);
     }
 
@@ -307,18 +309,18 @@ public class BatchPlanScheduleServiceTests : TestBase
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false,
             currentSpec: "89*8",
             correspondingSpec: "76*8",
             currentEquipmentName: "M1");
         AddProcessGroup(ctx, batch.Id, ProcessKeys.RoughTubeProcessing, 1, manufacturingSpec: "110*8");
         AddProcessGroup(ctx, batch.Id, ProcessKeys.ColdRoll60, 2, manufacturingSpec: "89*8", coldRollDraw: 1);
-        // 关注工序 ≠ 命中冷轧排程行工序 → AttentionMatchesCurrentCR=false → 排程档位 2 急
+        // 关注生产模式 ≠ 命中冷轧排程行生产模式 → AttentionMatchesCurrentCR=false → 排程档位 2 急
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.AUrgent,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll50,
+            productionAttentionProcess: ProcessKeys.ColdRoll50,
             productionFlowProperty: ProductionFlowKeys.Normal);
         ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
         {
@@ -342,7 +344,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         plan.PlanOuterDiameterSpan.Should().Be("110-89");
         plan.FlowExecSpec.Should().Be("89*8");
         plan.TargetSequence.Should().Be(2);               // 冷轧拔工段序 1 + 1
-        plan.ExecutionSequence.Should().Be(1);            // 当前工序组冷轧拔工段序
+        plan.ExecutionSequence.Should().Be(1);            // 当前生产模式冷轧拔工段序
     }
 
     [Fact]
@@ -351,18 +353,18 @@ public class BatchPlanScheduleServiceTests : TestBase
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false,
             currentSpec: "89*8",
             correspondingSpec: "76*8",
             currentEquipmentName: "M1");
         AddProcessGroup(ctx, batch.Id, ProcessKeys.RoughTubeProcessing, 1, manufacturingSpec: "110*8");
         AddProcessGroup(ctx, batch.Id, ProcessKeys.ColdRoll60, 2, manufacturingSpec: "89*8", coldRollDraw: 1);
-        // 关注工序 == 命中冷轧排程行工序 → AttentionMatchesCurrentCR=true → 排程档位 1 急+
+        // 关注生产模式 == 命中冷轧排程行生产模式 → AttentionMatchesCurrentCR=true → 排程档位 1 急+
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.AUrgent,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll60,
+            productionAttentionProcess: ProcessKeys.ColdRoll60,
             productionFlowProperty: ProductionFlowKeys.Normal);
         ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
         {
@@ -390,7 +392,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         // 待轧批次：在轧设备为空 → 待轧要求场景1 匹配本层冷轧维度（命中冷轧排程 MachineNo）
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false,
             currentSpec: "89*8",
             correspondingSpec: "76*8");
@@ -399,7 +401,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.BOrder,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll50,
+            productionAttentionProcess: ProcessKeys.ColdRoll50,
             productionFlowProperty: ProductionFlowKeys.Normal);
         ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
         {
@@ -432,7 +434,7 @@ public class BatchPlanScheduleServiceTests : TestBase
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.BOrder,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll60,
+            productionAttentionProcess: ProcessKeys.ColdRoll60,
             productionFlowProperty: ProductionFlowKeys.Normal);
         ctx.BatchPlanSchedules.Add(new BatchPlanSchedule
         {
@@ -471,11 +473,11 @@ public class BatchPlanScheduleServiceTests : TestBase
         // 批次 A：已有非空备注；批次 B：已有空备注；两者均待轧（在轧设备为空）命中冷轧排程设备号
         var batchA = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false);
         var batchB = CreateBatch(ctx, "B002", "WO002", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60,
-            currentSectionName: SectionKeys.ColdRollDraw,
+            currentSectionName: SectionKeys.ColdRolling,
             currentSectionCompleted: false);
         AddProcessGroup(ctx, batchA.Id, ProcessKeys.RoughTubeProcessing, 1, manufacturingSpec: "110*8");
         AddProcessGroup(ctx, batchA.Id, ProcessKeys.ColdRoll60, 2, manufacturingSpec: "89*8", coldRollDraw: 1);
@@ -484,12 +486,12 @@ public class BatchPlanScheduleServiceTests : TestBase
         SeedSummary(ctx, "WO001",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.BOrder,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll50,
+            productionAttentionProcess: ProcessKeys.ColdRoll50,
             productionFlowProperty: ProductionFlowKeys.Normal);
         SeedSummary(ctx, "WO002",
             scheduleStage: 3,
             urgencyLevel: UrgencyLevelKeys.BOrder,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll50,
+            productionAttentionProcess: ProcessKeys.ColdRoll50,
             productionFlowProperty: ProductionFlowKeys.Normal);
         ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
         {

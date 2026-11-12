@@ -10,7 +10,7 @@ namespace MES.Services.Printing;
 
 /// <summary>
 /// 不合格反馈单 PDF 打印模板（QuestPDF — 单据/富布局），按反馈单逐条成页，含问题照片原图。
-/// 工序名称/工段名称以配置表映射（ProcessNameMap / SectionNameMap）转中文，缺配置兜底常量规范中文。
+/// 生产模式名称/工段名称以配置表映射（ProcessNameMap / SectionNameMap）转中文，缺配置兜底常量规范中文。
 /// </summary>
 public static class NonconformingFeedbackPrintHelper
 {
@@ -104,11 +104,11 @@ public static class NonconformingFeedbackPrintHelper
                     "来源类型", GetSourceTypeText(n.SourceType));
             });
 
-            // G2 位置信息（工序名称 → 工段名称 → 工厂牌号 → 制造规格，对齐录入页字段顺序）
+            // G2 位置信息（生产模式名称 → 工段名称 → 工厂牌号 → 制造规格，对齐录入页字段顺序）
             ComposeSection(col, "G2 位置信息", "f57c00", "fff8e1", table =>
             {
-                AppendFieldRow(table, "生产编号", n.BatchNo, "工单号", n.WorkOrderNo ?? "");
-                AppendFieldRow(table, "工序名称", ProcessDisplayText(n.ProcessName, processNameMap),
+                AppendFieldRow(table, "生产批号", n.ProductionBatchNo, "工单号", n.WorkOrderNo ?? "");
+                AppendFieldRow(table, "生产模式名称", ProcessDisplayText(n.ProcessName, processNameMap),
                     "工段名称", SectionDisplayText(n.SectionName, sectionNameMap));
                 AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "制造规格", n.ManufacturingSpec ?? "");
                 AppendFieldRow(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "",
@@ -237,7 +237,7 @@ public static class NonconformingFeedbackPrintHelper
         return SectionKeys.ToChinese(keyOrName) ?? "";
     }
 
-    /// <summary>工序 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）</summary>
+    /// <summary>生产模式 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）</summary>
     private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
     {
         if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))
@@ -251,7 +251,9 @@ public static class NonconformingFeedbackPrintHelper
             ? "-"
             : EnumHelper.GetDisplayName<NonconformingFeedbackSourceType>(sourceType);
 
-    /// <summary>检验项目 → 中文（空返回 "-"，仅成品检验来源有值）</summary>
-    private static string GetInspectionItemText(InspectionItem? item)
-        => item.HasValue ? EnumHelper.GetDisplayName(item.Value) : "-";
+    /// <summary>检验工段 Key → 中文（空返回 "-"，仅成品检验来源有值）</summary>
+    private static string GetInspectionItemText(string? sectionKey)
+        => string.IsNullOrWhiteSpace(sectionKey)
+            ? "-"
+            : SectionKeys.ToChinese(InspectionItemDefs.ToSectionKey(sectionKey)) ?? "-";
 }

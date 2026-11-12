@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -24,14 +23,12 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Materials;
@@ -71,6 +68,10 @@ public class ProductRequirementService : IProductRequirementService
         if (orderItem == null)
             throw new BusinessException("订单项次不存在");
 
+        // 「圆棒」为外购转售物料（只登记不生产），不适用产品技术要求
+        if (orderItem.PipeManufacturingType == PipeManufacturingType.RoundBar)
+            throw new BusinessException("「圆棒」为外购转售物料，不适用产品技术要求");
+
         var orderNo = orderItem.SalesOrder?.OrderNumber ?? await _context.SalesOrders
             .Where(so => so.Id == orderItem.SalesOrderId)
             .Select(so => so.OrderNumber)
@@ -86,7 +87,6 @@ public class ProductRequirementService : IProductRequirementService
             existing.ChemicalComposition = request.ChemicalComposition;
             existing.PmiInspection = request.PmiInspection;
             existing.SurfaceInspection = request.SurfaceInspection;
-            existing.Dimension = request.Dimension;
             existing.Endoscopy = request.Endoscopy;
             existing.HydrostaticTest = request.HydrostaticTest;
             existing.UnderwaterPressure = request.UnderwaterPressure;
@@ -94,6 +94,16 @@ public class ProductRequirementService : IProductRequirementService
             existing.UltrasonicTest = request.UltrasonicTest;
             existing.PortColoring = request.PortColoring;
             existing.RadiographicTest = request.RadiographicTest;
+            existing.OuterDiameterNegative = request.OuterDiameterNegative;
+            existing.OuterDiameterPositive = request.OuterDiameterPositive;
+            existing.WallThicknessNegative = request.WallThicknessNegative;
+            existing.WallThicknessPositive = request.WallThicknessPositive;
+            existing.SurfaceQuality = request.SurfaceQuality;
+            existing.LengthDeviation = request.LengthDeviation;
+            existing.Straightness = request.Straightness;
+            existing.Ovality = request.Ovality;
+            existing.Roughness = request.Roughness;
+            existing.PipeCap = request.PipeCap;
             existing.HardnessRockwell = request.HardnessRockwell;
             existing.HardnessBrinell = request.HardnessBrinell;
             existing.HardnessVickers = request.HardnessVickers;
@@ -112,6 +122,8 @@ public class ProductRequirementService : IProductRequirementService
             existing.PittingCorrosion = request.PittingCorrosion;
             existing.FerriteContent = request.FerriteContent;
             existing.Macrostructure = request.Macrostructure;
+            existing.PrintingContent = request.PrintingContent;
+            existing.ColorMarkRequirement = request.ColorMarkRequirement;
             existing.OtherRequirement = request.OtherRequirement;
             existing.OrderNo = orderNo;
             existing.ItemSequence = orderItem.Sequence;
@@ -135,7 +147,6 @@ public class ProductRequirementService : IProductRequirementService
                 ChemicalComposition = request.ChemicalComposition,
                 PmiInspection = request.PmiInspection,
                 SurfaceInspection = request.SurfaceInspection,
-                Dimension = request.Dimension,
                 Endoscopy = request.Endoscopy,
                 HydrostaticTest = request.HydrostaticTest,
                 UnderwaterPressure = request.UnderwaterPressure,
@@ -143,6 +154,16 @@ public class ProductRequirementService : IProductRequirementService
                 UltrasonicTest = request.UltrasonicTest,
                 PortColoring = request.PortColoring,
                 RadiographicTest = request.RadiographicTest,
+                OuterDiameterNegative = request.OuterDiameterNegative,
+                OuterDiameterPositive = request.OuterDiameterPositive,
+                WallThicknessNegative = request.WallThicknessNegative,
+                WallThicknessPositive = request.WallThicknessPositive,
+                SurfaceQuality = request.SurfaceQuality,
+                LengthDeviation = request.LengthDeviation,
+                Straightness = request.Straightness,
+                Ovality = request.Ovality,
+                Roughness = request.Roughness,
+                PipeCap = request.PipeCap,
                 HardnessRockwell = request.HardnessRockwell,
                 HardnessBrinell = request.HardnessBrinell,
                 HardnessVickers = request.HardnessVickers,
@@ -161,6 +182,8 @@ public class ProductRequirementService : IProductRequirementService
                 PittingCorrosion = request.PittingCorrosion,
                 FerriteContent = request.FerriteContent,
                 Macrostructure = request.Macrostructure,
+                PrintingContent = request.PrintingContent,
+                ColorMarkRequirement = request.ColorMarkRequirement,
                 OtherRequirement = request.OtherRequirement
             };
 
@@ -238,7 +261,6 @@ public class ProductRequirementService : IProductRequirementService
         ChemicalComposition = entity.ChemicalComposition,
         PmiInspection = entity.PmiInspection,
         SurfaceInspection = entity.SurfaceInspection,
-        Dimension = entity.Dimension,
         Endoscopy = entity.Endoscopy,
         HydrostaticTest = entity.HydrostaticTest,
         UnderwaterPressure = entity.UnderwaterPressure,
@@ -246,6 +268,16 @@ public class ProductRequirementService : IProductRequirementService
         UltrasonicTest = entity.UltrasonicTest,
         PortColoring = entity.PortColoring,
         RadiographicTest = entity.RadiographicTest,
+        OuterDiameterNegative = entity.OuterDiameterNegative,
+        OuterDiameterPositive = entity.OuterDiameterPositive,
+        WallThicknessNegative = entity.WallThicknessNegative,
+        WallThicknessPositive = entity.WallThicknessPositive,
+        SurfaceQuality = entity.SurfaceQuality,
+        LengthDeviation = entity.LengthDeviation,
+        Straightness = entity.Straightness,
+        Ovality = entity.Ovality,
+        Roughness = entity.Roughness,
+        PipeCap = entity.PipeCap,
         HardnessRockwell = entity.HardnessRockwell,
         HardnessBrinell = entity.HardnessBrinell,
         HardnessVickers = entity.HardnessVickers,
@@ -264,6 +296,8 @@ public class ProductRequirementService : IProductRequirementService
         PittingCorrosion = entity.PittingCorrosion,
         FerriteContent = entity.FerriteContent,
         Macrostructure = entity.Macrostructure,
+        PrintingContent = entity.PrintingContent,
+        ColorMarkRequirement = entity.ColorMarkRequirement,
         OtherRequirement = entity.OtherRequirement,
         CreatedTime = entity.CreatedTime,
         UpdatedTime = entity.UpdatedTime,
@@ -287,7 +321,6 @@ public class ProductRequirementService : IProductRequirementService
         defaults.ChemicalComposition = IsMandatory(req.ChemicalComposition);
         defaults.PmiInspection = MapFactoryRequirement(req.PmiInspection);
         defaults.SurfaceInspection = MapFactoryRequirement(req.SurfaceInspection);
-        defaults.Dimension = MapFactoryRequirement(req.Dimension);
         defaults.Endoscopy = MapFactoryRequirement(req.Endoscopy);
         defaults.HydrostaticTest = MapFactoryRequirement(req.HydrostaticTest);
         defaults.UnderwaterPressure = MapFactoryRequirement(req.UnderwaterPressure);
@@ -331,9 +364,11 @@ public class ProductRequirementService : IProductRequirementService
             .ToList();
         if (seqs.Count == 0) return string.Empty;
 
+        // ⚠️ 订单号走导航 SalesOrder.OrderNumber，不用 OrderItem.OrderNumber 冗余快照列——
+        //    该列 UI 创建订单时从未写入（真库实测 3 行 NULL），按列比对会让新建订单整批查不到
         var remarks = await (from oi in _context.OrderItems
                              join pr in _context.ProductRequirements on oi.Id equals pr.OrderItemId
-                             where oi.OrderNumber == salesOrderNo
+                             where oi.SalesOrder.OrderNumber == salesOrderNo
                                    && seqs.Contains(oi.Sequence)
                                    && pr.OtherRequirement != null
                                    && pr.OtherRequirement.Trim() != ""
@@ -349,14 +384,38 @@ public class ProductRequirementService : IProductRequirementService
     }
 
     /// <summary>
+    /// 按销售订单号 + 工单关联订单项次序号列表（取首个序号）取产品技术要求。
+    /// ⚠️ OrderItemIds 存的是「项次序号 Sequence」（非 OrderItem.Id）。
+    /// 与 BatchService 开卡快照同口径：只认首个项次序号。查不到返回 null。
+    /// </summary>
+    public async Task<ProductRequirementDto?> GetByOrderNoAndItemIdsAsync(string? salesOrderNo, string? orderItemIds)
+    {
+        if (string.IsNullOrWhiteSpace(salesOrderNo) || string.IsNullOrWhiteSpace(orderItemIds)) return null;
+
+        var firstSeqText = orderItemIds
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
+        if (firstSeqText == null || !int.TryParse(firstSeqText, out var seq)) return null;
+
+        var orderNo = salesOrderNo.Trim();
+        // ⚠️ 订单号走导航（同上）：OrderItem.OrderNumber 冗余列 UI 创建路径从不写值
+        var entity = await (from oi in _context.OrderItems.AsNoTracking()
+                            join pr in _context.ProductRequirements.AsNoTracking() on oi.Id equals pr.OrderItemId
+                            where oi.SalesOrder.OrderNumber == orderNo && oi.Sequence == seq
+                            select pr).FirstOrDefaultAsync();
+
+        return entity == null ? null : ToDto(entity, seq);
+    }
+
+    /// <summary>
     /// 工厂检验项要求字段是否含"必检"（含"必检"→true，表示需检验；"按需"/"-"/空 → false）
     /// 用于理化检测项（bool 存储）
     /// </summary>
     private static bool IsMandatory(string? value) => value?.Contains("必检") == true;
 
     /// <summary>
-    /// 工厂检验项要求字段 → 检验阶段枚举（10 个成品检验项）
-    /// 含"必检"→「终」（仅正式成检，默认）；"按需"/"-"/空 →「-」（不要求）
+    /// 工厂检验项要求字段 → 检验阶段枚举（9 个成品检验项）
+    /// 含"必检"→「是」（FinalOnly·仅正式成检，默认）；"按需"/"-"/空 →「-」（不要求）
     /// </summary>
     private static InspectionRequirementStage MapFactoryRequirement(string? value)
         => IsMandatory(value) ? InspectionRequirementStage.FinalOnly : InspectionRequirementStage.None;

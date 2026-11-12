@@ -26,7 +26,7 @@ public class OrderProgressService
         }
         catch (Exception ex)
         {
-            return ApiResponse<OrderProgressTreeDto?>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<OrderProgressTreeDto?>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

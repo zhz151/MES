@@ -3,6 +3,7 @@
 @using MES.Blazor.Services
 @using MES.Core.Models
 @using MES.Core.Enums
+@using MES.Core.Helpers
 @using Microsoft.AspNetCore.Authorization
 @inject OrderService OrderService
 @inject CustomerService CustomerService
@@ -15,6 +16,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
 @inject IJSRuntime JS
+@inject DictValueDefinitionService DictValueDefinitionService
 @attribute [Authorize(Roles = Roles.Policies.OrderEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -47,11 +49,10 @@
                 <div style="overflow-x: auto;" class="mb-6">
                     <MudTable Items="@_headerDummy" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh>订单号<span class="required-star">*</span></MudTh>
-                            <MudTh>签订日期<span class="required-star">*</span></MudTh>
-                            <MudTh>业务员</MudTh>
-                            <MudTh>客户单位</MudTh>
-                            <MudTh>最终客户</MudTh>
+                            <MudTh Style="width:180px">订单号<span class="required-star">*</span></MudTh>
+                            <MudTh Style="width:160px">签订日期<span class="required-star">*</span></MudTh>
+                            <MudTh Style="width:160px">业务员</MudTh>
+                            <MudTh Style="width:220px">客户简称</MudTh>
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>
@@ -69,43 +70,36 @@
                                               Size="Size.Small" />
                             </MudTd>
                             <MudTd>
-                                <MudSelect T="string"
-                                           Value="headerData.SelectedSalesman"
-                                           ValueChanged="EventCallback.Factory.Create<string>(this, OnSalesmanValueChanged)"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Size="Size.Small">
-                                    @foreach (var s in _salesmen)
-                                    {
-                                        <MudSelectItem Value="@s">@s</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                @* 固定宽度：避免选中业务员后下拉内容变化导致整行列宽重排 *@
+                                <div style="width:160px">
+                                    <MudSelect T="string"
+                                               Value="headerData.SelectedSalesman"
+                                               ValueChanged="EventCallback.Factory.Create<string>(this, OnSalesmanValueChanged)"
+                                               Dense="true"
+                                               Variant="Variant.Outlined"
+                                               Size="Size.Small">
+                                        @foreach (var s in _salesmen)
+                                        {
+                                            <MudSelectItem Value="@s">@s</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </div>
                             </MudTd>
                             <MudTd>
-                                <MudSelect T="string"
-                                           Value="headerData.SelectedCustomerUnit"
-                                           ValueChanged="EventCallback.Factory.Create<string>(this, OnCustomerUnitValueChanged)"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Size="Size.Small">
-                                    @foreach (var u in _customerUnits)
-                                    {
-                                        <MudSelectItem Value="@u">@u</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            </MudTd>
-                            <MudTd>
-                                <MudSelect T="string"
-                                           Value="headerData.SelectedEndCustomer"
-                                           ValueChanged="EventCallback.Factory.Create<string>(this, OnEndCustomerValueChanged)"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Size="Size.Small">
-                                    @foreach (var e in _endCustomers)
-                                    {
-                                        <MudSelectItem Value="@e">@e</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                @* 固定宽度：避免选中业务员后客户简称候选变化导致整行列宽重排 *@
+                                <div style="width:220px">
+                                    <MudSelect T="string"
+                                               Value="headerData.SelectedCustomerShortName"
+                                               ValueChanged="EventCallback.Factory.Create<string>(this, OnCustomerShortNameValueChanged)"
+                                               Dense="true"
+                                               Variant="Variant.Outlined"
+                                               Size="Size.Small">
+                                        @foreach (var s in _customerShortNames)
+                                        {
+                                            <MudSelectItem Value="@s">@s</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </div>
                             </MudTd>
                         </RowTemplate>
                     </MudTable>
@@ -132,9 +126,10 @@
                                 <MudTh Style="width:45px">项次</MudTh>
                                 <MudTh Style="width:120px">交货日期<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:60px">延期罚款</MudTh>
-                                <MudTh Style="width:120px">钢管制造</MudTh>
+                                <MudTh Style="width:120px">物料名称</MudTh>
                                 <MudTh Style="width:120px">产品标准</MudTh>
                                 <MudTh Style="width:120px">交货状态<span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:120px">交态附录</MudTh>
                                 <MudTh Style="width:120px">标准牌号<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:80px">外径<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:80px">壁厚<span class="required-star">*</span></MudTh>
@@ -180,7 +175,7 @@
                                     <MudCheckBox @bind-Value="item.DelayPenalty" />
                                 </MudTd>
 
-                                <!-- 钢管制造 - 下拉选择 -->
+                                <!-- 物料名称 - 下拉选择 -->
                                 <MudTd>
                                     <MudSelect T="PipeManufacturingType" @bind-Value="item.PipeManufacturingType" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
                                         @foreach (var opt in DisplayHelper.GetEnumOptions<PipeManufacturingType>())
@@ -206,6 +201,19 @@
                                         @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
                                         {
                                             <MudSelectItem Value="@(Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudTd>
+
+                                <!-- 交态附录 - 字典下拉（含「（无）」空项，DictKey=DeliveryStateAppendixKey） -->
+                                <MudTd>
+                                    <MudSelect T="string" Value="@item.DeliveryStateAppendix"
+                                               ValueChanged="@((string? v) => item.DeliveryStateAppendix = v)"
+                                               Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                        <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                        @foreach (var opt in appendixOptions)
+                                        {
+                                            <MudSelectItem T="string" Value="@opt.Value">@opt.DisplayName</MudSelectItem>
                                         }
                                     </MudSelect>
                                 </MudTd>
@@ -280,10 +288,10 @@
                                                   />
                                 </MudTd>
 
-                                <!-- 长度状态 - 下拉选择 -->
+                                <!-- 长度状态 - 下拉选择（切到定尺时最大长度自动 = 最小长度） -->
                                 <MudTd>
-                                    <MudSelect T="LengthStatus" @bind-Value="item.LengthStatus" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<LengthStatus>())
+                                    <MudSelect T="LengthStatus" Value="@item.LengthStatus" ValueChanged="@((LengthStatus v) => OnLengthStatusChanged(item, v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                        @foreach (var opt in DisplayHelper.GetInputLengthStatusOptions())
                                         {
                                             <MudSelectItem Value="@(Enum.Parse<LengthStatus>(opt.Value))">@opt.Display</MudSelectItem>
                                         }
@@ -293,17 +301,20 @@
                                 <!-- 最小长度 - 文本输入 -->
                                 <MudTd Class="narrow-cell">
                                     <MudTextField T="string"
-                                                  @bind-Value="item.MinLengthStr"
+                                                  Value="@item.MinLengthStr"
+                                                  ValueChanged="@((string v) => OnMinLengthChanged(item, v))"
                                                   Dense="true"
                                                   Variant="Variant.Outlined"
                                                   Size="Size.Small"
                                                   />
                                 </MudTd>
 
-                                <!-- 最大长度 - 文本输入 -->
+                                <!-- 最大长度 - 定尺时只读（恒等于最小长度），其余模式可手填 -->
                                 <MudTd Class="narrow-cell">
                                     <MudTextField T="string"
-                                                  @bind-Value="item.MaxLengthStr"
+                                                  Value="@item.MaxLengthStr"
+                                                  ValueChanged="@((string v) => { item.MaxLengthStr = v; OnAmountSourceChanged(item); })"
+                                                  ReadOnly="@(item.LengthStatus == LengthStatus.Fixed)"
                                                   Dense="true"
                                                   Variant="Variant.Outlined"
                                                   Size="Size.Small"
@@ -321,9 +332,14 @@
                                                   />
                                 </MudTd>
 
-                                <!-- 米数 - 文本输入 + 计算按钮 -->
+                                <!-- 米数 - 定尺模式自动计算（最大长度×支数/1000），其余模式手工填写 -->
                                 <MudTd Class="narrow-cell">
-                                    <div style="display: flex; align-items: center; gap: 4px;">
+                                    @if (item.LengthStatus == LengthStatus.Fixed)
+                                    {
+                                        <MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(item.Meters)</MudText>
+                                    }
+                                    else
+                                    {
                                         <MudTextField T="string"
                                                       Value="@item.MetersStr"
                                                       ValueChanged="@((string v) => { item.MetersStr = RoundWeightInput(v); OnAmountSourceChanged(item); })"
@@ -331,11 +347,7 @@
                                                       Variant="Variant.Outlined"
                                                       Size="Size.Small"
                                                       />
-                                        <MudIconButton Icon="@Icons.Material.Filled.Calculate"
-                                                       Color="Color.Primary"
-                                                       Size="Size.Small"
-                                                       OnClick="() => CalculateMetersForItem(item)" />
-                                    </div>
+                                    }
                                 </MudTd>
 
                                 <!-- 合同重量 - 文本输入 -->
@@ -349,15 +361,9 @@
                                                   />
                                 </MudTd>
 
-                                <!-- 理算重量 - 只读 + 计算按钮 -->
+                                <!-- 理算重量 - 随牌号/规格/公差/米数自动计算，只读；「圆棒」为实心料不适用管材公式，显示「-」 -->
                                 <MudTd Class="narrow-cell">
-                                    <div style="display: flex; align-items: center; gap: 4px;">
-                                        <MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(item.TheoreticalWeight)</MudText>
-                                        <MudIconButton Icon="@Icons.Material.Filled.Calculate"
-                                                       Color="Color.Primary"
-                                                       Size="Size.Small"
-                                                       OnClick="() => CalculateTheoreticalWeightForItem(item)" />
-                                    </div>
+                                    <MudText Typo="Typo.body2">@(item.IsRoundBar ? "-" : DisplayHelper.FormatWeight1(item.TheoreticalWeight))</MudText>
                                 </MudTd>
 
                                 <!-- 结算方式 - 下拉选择 -->
@@ -462,8 +468,7 @@
         public string OrderNumber { get; set; } = string.Empty;
         public string SignDateStr { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
         public string SelectedSalesman { get; set; } = string.Empty;
-        public string SelectedCustomerUnit { get; set; } = string.Empty;
-        public string SelectedEndCustomer { get; set; } = string.Empty;
+        public string SelectedCustomerShortName { get; set; } = string.Empty;
     }
 
     private class OrderItemViewModel
@@ -473,8 +478,16 @@
         public bool DelayPenalty { get; set; }
         public SettlementMethod SettlementMethod { get; set; } = SettlementMethod.Theoretical;
         public PipeManufacturingType PipeManufacturingType { get; set; } = PipeManufacturingType.SeamlessPipe;
+
+        /// <summary>
+        /// 是否为「圆棒」（只登记不生产）：实心料，无壁厚、不适用管材理算重量公式，
+        /// 故免「壁厚&gt;0」与「理算重量」相关校验。
+        /// </summary>
+        public bool IsRoundBar => PipeManufacturingType == PipeManufacturingType.RoundBar;
+
         public string StandardNo { get; set; } = string.Empty;
         public DeliveryState DeliveryState { get; set; } = DeliveryState.SolutionAnnealedAndPickled;
+        public string? DeliveryStateAppendix { get; set; }
         public string StandardGrade { get; set; } = string.Empty;
         public LengthStatus LengthStatus { get; set; } = LengthStatus.Fixed;
 
@@ -509,13 +522,36 @@
         public decimal? MinLength => ParseNullableDecimal(MinLengthStr);
         public decimal? MaxLength => ParseNullableDecimal(MaxLengthStr);
         public int? Quantity => ParseNullableInt(QuantityStr);
-        public decimal? Meters => ParseNullableDecimal(MetersStr);
+        // 米数：定尺（Fixed）由「最大长度×支数/1000」自动计算，其余长度状态取手工输入
+        // （口径统一走 OrderItemDerivationHelper.ComputeMeters，与服务端保存口径完全一致）
+        public decimal? Meters => OrderItemDerivationHelper.ComputeMeters(LengthStatus, MaxLength, Quantity, ParseNullableDecimal(MetersStr));
         public decimal ContractWeight => ParseDecimal(ContractWeightStr);
         public decimal? UnitPrice => ParseNullableDecimal(UnitPriceStr);
         public decimal? TotalPrice => ParseNullableDecimal(TotalPriceStr);
 
-        // 理算重量（系统计算，只读）
-        public decimal TheoreticalWeight { get; set; }
+        // 牌号 → 密度（由页面注入，用于理算重量自动计算）
+        public Func<string?, decimal?>? DensityResolver { get; set; }
+
+        /// <summary>
+        /// 理算重量（系统自动计算，只读）：随 标准牌号密度/外径/壁厚/上下差/米数 变化实时刷新。
+        /// 公式统一走 OrderItemDerivationHelper，与「计算」按钮原口径及服务端保存口径一致；缺密度或米数不足时返回 0。
+        /// </summary>
+        public decimal TheoreticalWeight
+        {
+            get
+            {
+                var density = DensityResolver?.Invoke(StandardGrade);
+                if (density is not > 0) return 0m;
+
+                var meters = Meters ?? 0m;
+                if (meters <= 0) return 0m;
+
+                return OrderItemDerivationHelper.ComputeTheoreticalWeight(
+                    density.Value, OuterDiameter, WallThickness,
+                    OuterDiameterNegative, OuterDiameterPositive,
+                    WallThicknessNegative, WallThicknessPositive, meters);
+            }
+        }
 
         public string? Remark { get; set; }
 
@@ -531,6 +567,7 @@
     private List<StandardRegisterDto> productionStandards = new();
     private List<StandardGradeMappingDto> gradeMappings = new();
     private List<CustomerProfileDto> allCustomers = new();
+    private List<DictValueInfoDto> appendixOptions = new();
     private int? _selectedCustomerId;
     private bool isSubmitting = false;
     private bool isLoading = true;
@@ -550,36 +587,14 @@
         ? new List<CustomerProfileDto>()
         : allCustomers.Where(c => c.Salesman == headerData.SelectedSalesman).ToList();
 
-    private List<string> _customerUnits => _filteredBySalesman
-        .Where(c => !string.IsNullOrEmpty(c.CustomerUnit))
-        .Select(c => c.CustomerUnit)
+    private List<string> _customerShortNames => _filteredBySalesman
+        .Where(c => !string.IsNullOrEmpty(c.CustomerShortName))
+        .Select(c => c.CustomerShortName)
         .Distinct()
-        .OrderBy(u => u)
+        .OrderBy(s => s)
         .ToList();
 
-    private List<CustomerProfileDto> _matchedCustomers => string.IsNullOrEmpty(headerData.SelectedCustomerUnit)
-        ? new List<CustomerProfileDto>()
-        : _filteredBySalesman.Where(c => c.CustomerUnit == headerData.SelectedCustomerUnit).ToList();
-
-    private List<string> _endCustomers => _matchedCustomers
-        .Where(c => !string.IsNullOrEmpty(c.EndCustomer))
-        .Select(c => c.EndCustomer!)
-        .Distinct()
-        .OrderBy(e => e)
-        .ToList();
-
-    private bool _isEndCustomerAuto
-    {
-        get
-        {
-            var uniqueEndCustomers = _matchedCustomers
-                .Where(c => !string.IsNullOrEmpty(c.EndCustomer))
-                .Select(c => c.EndCustomer)
-                .Distinct()
-                .ToList();
-            return uniqueEndCustomers.Count == 1;
-        }
-    }
+    private bool _isCustomerShortNameAuto => _customerShortNames.Count == 1;
 
     // ========== 辅助方法 ==========
 
@@ -595,46 +610,34 @@
         AfterSalesmanChanged();
     }
 
-    private void OnCustomerUnitValueChanged(string value)
+    private void OnCustomerShortNameValueChanged(string value)
     {
-        headerData.SelectedCustomerUnit = value;
-        AfterCustomerUnitChanged();
-    }
-
-    private void OnEndCustomerValueChanged(string value)
-    {
-        headerData.SelectedEndCustomer = value;
-        AfterEndCustomerChanged();
+        headerData.SelectedCustomerShortName = value;
+        AfterCustomerShortNameChanged();
     }
 
     // ========== 值变更后续回调 ==========
 
     private void AfterSalesmanChanged()
     {
-        headerData.SelectedCustomerUnit = string.Empty;
-        headerData.SelectedEndCustomer = string.Empty;
-        _selectedCustomerId = null;
-    }
-
-    private void AfterCustomerUnitChanged()
-    {
-        headerData.SelectedEndCustomer = string.Empty;
+        headerData.SelectedCustomerShortName = string.Empty;
         _selectedCustomerId = null;
 
-        if (_isEndCustomerAuto)
+        // 该业务员下只有一个客户简称时自动选中
+        if (_isCustomerShortNameAuto)
         {
-            var matched = _matchedCustomers.FirstOrDefault(c => !string.IsNullOrEmpty(c.EndCustomer));
+            var matched = _filteredBySalesman.FirstOrDefault(c => !string.IsNullOrEmpty(c.CustomerShortName));
             if (matched != null)
             {
-                headerData.SelectedEndCustomer = matched.EndCustomer!;
+                headerData.SelectedCustomerShortName = matched.CustomerShortName;
                 _selectedCustomerId = matched.Id;
             }
         }
     }
 
-    private void AfterEndCustomerChanged()
+    private void AfterCustomerShortNameChanged()
     {
-        var matched = _matchedCustomers.FirstOrDefault(c => c.EndCustomer == headerData.SelectedEndCustomer);
+        var matched = _filteredBySalesman.FirstOrDefault(c => string.Equals(c.CustomerShortName, headerData.SelectedCustomerShortName, StringComparison.OrdinalIgnoreCase));
         _selectedCustomerId = matched?.Id;
     }
 
@@ -654,7 +657,8 @@
             OuterDiameterNegativeStr = string.Empty,
             OuterDiameterPositiveStr = string.Empty,
             WallThicknessNegativeStr = string.Empty,
-            WallThicknessPositiveStr = string.Empty
+            WallThicknessPositiveStr = string.Empty,
+            DensityResolver = ResolveDensity
         });
         StateHasChanged();
     }
@@ -677,6 +681,7 @@
             PipeManufacturingType = last.PipeManufacturingType,
             StandardNo = last.StandardNo,
             DeliveryState = last.DeliveryState,
+            DeliveryStateAppendix = last.DeliveryStateAppendix,
             StandardGrade = last.StandardGrade,
             OuterDiameterStr = last.OuterDiameterStr,
             WallThicknessStr = last.WallThicknessStr,
@@ -691,7 +696,7 @@
             QuantityStr = "0",
             MetersStr = "0",
             ContractWeightStr = "0",
-            TheoreticalWeight = 0,
+            DensityResolver = ResolveDensity,
             // 计价信息沿用上一行（单价/计价单位），总价留空待自动重算
             PricingUnit = last.PricingUnit,
             UnitPriceStr = last.UnitPriceStr,
@@ -716,70 +721,32 @@
         StateHasChanged();
     }
 
-    private void CalculateMetersForItem(OrderItemViewModel item)
+    /// <summary>牌号 → 密度（理算重量自动计算用；牌号为空或不存在返回 null）。</summary>
+    private decimal? ResolveDensity(string? standardGrade) =>
+        string.IsNullOrWhiteSpace(standardGrade)
+            ? null
+            : gradeMappings.FirstOrDefault(g => g.StandardGrade == standardGrade)?.Density;
+
+    /// <summary>长度状态切换：切到定尺时最大长度自动 = 最小长度（定尺下最大长度只读）。</summary>
+    private void OnLengthStatusChanged(OrderItemViewModel item, LengthStatus value)
     {
-        if (item.LengthStatus == LengthStatus.Fixed)
-        {
-            if (item.MaxLength.HasValue && item.MaxLength > 0 && item.Quantity.HasValue && item.Quantity > 0)
-            {
-                var meters = Math.Round(item.MaxLength.Value * item.Quantity.Value / 1000m, 1, MidpointRounding.AwayFromZero);
-                item.MetersStr = meters.ToString();
-                RefreshTotalIfAuto(item);
-                StateHasChanged();
-                Snackbar.Add($"米数已自动计算为 {meters} 米", Severity.Info);
-            }
-            else
-            {
-                Snackbar.Add("请先填写最大长度和支数", Severity.Warning);
-            }
-        }
-        else
-        {
-            Snackbar.Add("仅在定尺模式下支持自动计算米数", Severity.Info);
-        }
-    }
-
-    private void CalculateTheoreticalWeightForItem(OrderItemViewModel item)
-    {
-        var grade = gradeMappings.FirstOrDefault(g => g.StandardGrade == item.StandardGrade);
-        if (grade == null)
-        {
-            Snackbar.Add($"标准牌号 '{item.StandardGrade}' 不存在", Severity.Warning);
-            return;
-        }
-
-        var meters = item.Meters ?? 0m;
-        if (meters <= 0 && item.LengthStatus == LengthStatus.Fixed && item.MaxLength.HasValue && item.Quantity.HasValue)
-        {
-            meters = Math.Round(item.MaxLength.Value * item.Quantity.Value / 1000m, 1, MidpointRounding.AwayFromZero);
-            item.MetersStr = meters.ToString();
-        }
-
-        RefreshTotalIfAuto(item);
-
-        if (meters <= 0)
-        {
-            Snackbar.Add("请先填写米数或定尺模式下的最大长度和支数", Severity.Warning);
-            return;
-        }
-
-        const decimal pi = 3.1416m;
-        var effectiveWall = item.WallThickness - 0.5m * item.WallThicknessNegative + 0.5m * item.WallThicknessPositive;
-        var effectiveOd = item.OuterDiameter - 0.5m * item.OuterDiameterNegative + 0.5m * item.OuterDiameterPositive;
-        if (effectiveWall < 0) effectiveWall = 0;
-        if (effectiveOd <= effectiveWall) effectiveOd = effectiveWall + 0.001m;
-
-        var weight = grade.Density * pi * effectiveWall * (effectiveOd - effectiveWall) * meters / 1000;
-        item.TheoreticalWeight = Math.Round(weight < 0 ? 0 : weight, 1, MidpointRounding.AwayFromZero);
-
-        // 定尺模式下设置最大长度等于最小长度
-        if (item.LengthStatus == LengthStatus.Fixed && item.MinLength.HasValue)
+        item.LengthStatus = value;
+        if (value == LengthStatus.Fixed)
         {
             item.MaxLengthStr = item.MinLengthStr;
         }
-        
+        OnAmountSourceChanged(item);
+    }
+
+    /// <summary>最小长度变动：定尺下同步到最大长度（最大长度只读）。</summary>
+    private void OnMinLengthChanged(OrderItemViewModel item, string value)
+    {
+        item.MinLengthStr = value;
+        if (item.LengthStatus == LengthStatus.Fixed)
+        {
+            item.MaxLengthStr = value;
+        }
         StateHasChanged();
-        Snackbar.Add($"理算重量已计算为 {item.TheoreticalWeight} kg", Severity.Info);
     }
 
     // ========== 金额联动（单价/计价单位/取量变动 → 自动重算总价；手动输入总价则覆盖） ==========
@@ -830,7 +797,7 @@
         decimal? amount = item.PricingUnit switch
         {
             PricingUnit.PerKg => decimal.TryParse(item.ContractWeightStr, out var cw) && cw > 0 ? Math.Round(cw, 1, MidpointRounding.AwayFromZero) : null,
-            PricingUnit.PerMeter => decimal.TryParse(item.MetersStr, out var m) && m > 0 ? Math.Round(m, 1, MidpointRounding.AwayFromZero) : null,
+            PricingUnit.PerMeter => item.Meters is > 0 ? item.Meters : null,
             PricingUnit.PerPiece => int.TryParse(item.QuantityStr, out var q) && q > 0 ? q : null,
             _ => null
         };
@@ -851,6 +818,22 @@
         await LoadDataAsync();
     }
 
+    /// <summary>加载交态附录字典下拉（配置表动态，失败/空兜底内置 9 值）</summary>
+    private async Task LoadAppendixOptionsAsync()
+    {
+        var result = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.DeliveryStateAppendixKey);
+        if (result.Success && result.Data is { Count: > 0 })
+        {
+            appendixOptions = result.Data;
+        }
+        else
+        {
+            appendixOptions = DeliveryStateAppendixKeys.All
+                .Select(k => new DictValueInfoDto { Value = k, DisplayName = k, DisplayOrder = 0, IsEnabled = true })
+                .ToList();
+        }
+    }
+
     private async Task LoadDataAsync()
     {
         isLoading = true;
@@ -858,11 +841,12 @@
 
         try
         {
-            // 并行加载：客户列表、产品标准、牌号对照（三者无依赖关系）
+            // 并行加载：客户列表、产品标准、牌号对照、交态附录字典（四者无依赖关系）
             var customersTask = CustomerService.GetAllAsync();
             var standardsTask = StandardService.GetAllAsync();
             var gradesTask = GradeMappingService.GetAllAsync();
-            await Task.WhenAll(customersTask, standardsTask, gradesTask);
+            var appendixTask = LoadAppendixOptionsAsync();
+            await Task.WhenAll(customersTask, standardsTask, gradesTask, appendixTask);
 
             // 处理客户数据
             allCustomers = await customersTask;
@@ -878,7 +862,7 @@
         catch (Exception ex)
         {
             Console.WriteLine($"加载数据异常: {ex.Message}");
-            Snackbar.Add($"加载数据失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载数据失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -901,10 +885,6 @@
         {
             errors.Add("订单号不能为空");
         }
-        else if (headerData.OrderNumber.Length != 11)
-        {
-            errors.Add("订单号必须为11位字符");
-        }
 
         if (string.IsNullOrEmpty(headerData.SignDateStr))
         {
@@ -919,13 +899,9 @@
         {
             errors.Add("请选择业务员");
         }
-        else if (string.IsNullOrEmpty(headerData.SelectedCustomerUnit))
+        else if (string.IsNullOrEmpty(headerData.SelectedCustomerShortName))
         {
-            errors.Add("请选择客户单位");
-        }
-        else if (string.IsNullOrEmpty(headerData.SelectedEndCustomer))
-        {
-            errors.Add("请选择最终客户");
+            errors.Add("请选择客户简称");
         }
         else if (_selectedCustomerId == null)
         {
@@ -968,7 +944,8 @@
             {
                 errors.Add($"项次 {seq}: 外径必须大于0");
             }
-            if (item.WallThickness <= 0)
+            // 「圆棒」为实心料、无壁厚，跳过壁厚校验
+            if (!item.IsRoundBar && item.WallThickness <= 0)
             {
                 errors.Add($"项次 {seq}: 壁厚必须大于0");
             }
@@ -1005,13 +982,13 @@
                     break;
             }
 
-            // 理算重量验证（定尺模式需要计算）
-            if (item.LengthStatus == LengthStatus.Fixed)
+            // 理算重量验证（定尺模式必须可算出：自动计算，为 0 说明缺牌号密度/规格/米数）
+            // 「圆棒」为实心料、不适用管材理算公式，跳过「无法计算理算重量」与「合同重量 vs 理算重量」比对
+            if (item.LengthStatus == LengthStatus.Fixed && !item.IsRoundBar)
             {
-                // 检查理算重量是否已计算
                 if (item.TheoreticalWeight <= 0)
                 {
-                    errors.Add($"项次 {seq}: 请先计算理算重量");
+                    errors.Add($"项次 {seq}: 无法计算理算重量，请检查标准牌号（密度）、外径壁厚、最大长度与支数");
                 }
                 else
                 {
@@ -1058,12 +1035,8 @@
         var items = new List<CreateOrderItemRequest>();
         foreach (var item in editItemViewModels)
         {
-            // 计算米数
+            // 米数：定尺由「最大长度×支数/1000」自动得出，其余模式取手填值（口径见 OrderItemViewModel.Meters）
             var meters = item.Meters ?? 0m;
-            if (item.LengthStatus == LengthStatus.Fixed && item.MaxLength.HasValue && item.Quantity.HasValue)
-            {
-                meters = item.MaxLength.Value * item.Quantity.Value / 1000m;
-            }
 
             // 总价：手动覆盖则用输入值，否则按 计价单位×取量 自动计算
             var totalPrice = item.IsTotalManual ? item.TotalPrice : ComputeAutoTotal(item);
@@ -1076,6 +1049,7 @@
                 PipeManufacturingType = item.PipeManufacturingType,
                 StandardNo = item.StandardNo,
                 DeliveryState = item.DeliveryState,
+                DeliveryStateAppendix = item.DeliveryStateAppendix,
                 StandardGrade = item.StandardGrade,
                 OuterDiameter = item.OuterDiameter,
                 WallThickness = item.WallThickness,
@@ -1125,7 +1099,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"创建失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

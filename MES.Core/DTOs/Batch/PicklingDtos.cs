@@ -17,14 +17,12 @@ public class PicklingInRecordDto
     public int ProcessGroupId { get; set; }
 
     /// <summary>批次号（冗余自 ProductionBatch）</summary>
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     /// <summary>工单号（从批次导航属性投影）</summary>
     public string? WorkOrderNo { get; set; }
     /// <summary>订单号（从批次导航属性投影）</summary>
     public string? SalesOrderNo { get; set; }
-    /// <summary>主号（从批次导航属性投影）</summary>
-    public string? ProductionMainNo { get; set; }
-    /// <summary>工序名称</summary>
+    /// <summary>生产模式名称</summary>
     public string ProcessName { get; set; } = null!;
     /// <summary>制造规格</summary>
     public string? ManufacturingSpec { get; set; }
@@ -54,7 +52,6 @@ public class PicklingInRecordDto
     public string? TagNo { get; set; }
     public string? PlantGrade { get; set; }
     public string? Remark { get; set; }
-    public string? DataSource { get; set; }
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
 
@@ -65,20 +62,25 @@ public class PicklingInRecordDto
     public ShiftType? CompleteShift { get; set; }
     /// <summary>完工操作人（出缸时登记的，区别于入缸操作人）</summary>
     public string? CompleteOperator { get; set; }
+
+    /// <summary>数据来源（记录创建/入缸环节）：SCAN=扫码登记，MANUAL=手工登记</summary>
+    public string? DataSource { get; set; }
+    /// <summary>完工（出缸）数据来源：SCAN=扫码登记，MANUAL=手工登记，未完工为 null</summary>
+    public string? CompletedDataSource { get; set; }
 }
 
 /// <summary>
-/// 创建入缸记录请求（使用 BatchNo 替代 ProductionBatchId）
+/// 创建入缸记录请求（使用 ProductionBatchNo 替代 ProductionBatchId）
 /// </summary>
 public class CreatePicklingInRecordRequest
 {
-    [Required(ErrorMessage = "批次号不能为空")]
+    [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
 
     public int? ProcessGroupId { get; set; }
 
-    [Required(ErrorMessage = "工序名称不能为空")]
+    [Required(ErrorMessage = "生产模式名称不能为空")]
     [MaxLength(50)]
     public string ProcessName { get; set; } = null!;
 
@@ -90,7 +92,7 @@ public class CreatePicklingInRecordRequest
     [MaxLength(50)]
     public string SectionName { get; set; } = null!;
 
-    /// <summary>执行序号（0=由系统自动从工序组解析）</summary>
+    /// <summary>执行序号（0=由系统自动从生产模式解析）</summary>
     public int SequenceNumber { get; set; }
 
     [Required(ErrorMessage = "入缸日期不能为空")]
@@ -119,6 +121,7 @@ public class CreatePicklingInRecordRequest
     [MaxLength(500)]
     public string? Remark { get; set; }
 
+    /// <summary>数据来源：SCAN=扫码登记，MANUAL=手工登记（留空由服务端按 MANUAL 兜底）</summary>
     [MaxLength(10)]
     public string? DataSource { get; set; }
 }
@@ -152,13 +155,12 @@ public class PicklingOutRecordDto
     public int PicklingInRecordId { get; set; }
     public DateTime CompleteDate { get; set; }
     public string? Remark { get; set; }
-    public string? DataSource { get; set; }
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
 
     // ========== 冗余字段（与实体字段对齐）==========
     public int ProductionBatchId { get; set; }
-    public string? BatchNo { get; set; }
+    public string? ProductionBatchNo { get; set; }
     public string? ProcessName { get; set; }
     public string? ManufacturingSpec { get; set; }
     public string SectionName { get; set; } = null!;
@@ -170,6 +172,9 @@ public class PicklingOutRecordDto
     public int? Quantity { get; set; }
     public decimal? Weight { get; set; }
     public string? ProductStatus { get; set; }
+
+    /// <summary>完工（出缸）数据来源：SCAN=扫码登记，MANUAL=手工登记</summary>
+    public string? CompletedDataSource { get; set; }
 }
 
 /// <summary>
@@ -186,15 +191,16 @@ public class CreatePicklingOutRecordRequest
     [MaxLength(500)]
     public string? Remark { get; set; }
 
-    [MaxLength(10)]
-    public string? DataSource { get; set; }
-
     /// <summary>完工班次（出缸时登记，区别于入缸班次）</summary>
     public ShiftType? Shift { get; set; }
 
     /// <summary>完工操作人（出缸时登记，区别于入缸操作人）</summary>
     [MaxLength(100)]
     public string? Operator { get; set; }
+
+    /// <summary>出缸数据来源：SCAN=扫码登记，MANUAL=手工登记（留空由服务端按 MANUAL 兜底）</summary>
+    [MaxLength(10)]
+    public string? DataSource { get; set; }
 }
 
 /// <summary>

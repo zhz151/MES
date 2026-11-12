@@ -3,7 +3,7 @@ using MES.Core.Enums;
 namespace MES.Data.Entities.WorkOrder;
 
 /// <summary>
-/// 圆棒穿孔计划（圆棒原料经穿孔工序，含用料测算+工艺路线）
+/// 圆棒穿孔计划（圆棒原料经穿孔生产模式，含用料测算+工艺路线）
 /// </summary>
 public class RoundBarPiercingPlan : BaseEntity
 {

@@ -126,7 +126,7 @@ public partial class WorkOrderSchedules
     };
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化列偏好失效、新默认立即生效（2026-09-08）
-    private const string ColumnPrefsVersion = "v1";
+    private const string ColumnPrefsVersion = "v3";
 
     private static List<ColumnDef> GetAllColumnDefs()
     {
@@ -135,16 +135,13 @@ public partial class WorkOrderSchedules
         {
             new() { Key = "WorkOrderNo",             Label = "工单号",          SortKey = "WorkOrderNo",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "Salesman",                Label = "业务员",          SortKey = "Salesman",                FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "CustomerName",            Label = "往来单位",        SortKey = "CustomerName",            FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "EndCustomer",             Label = "最终客户",        SortKey = "EndCustomer",             FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "CustomerShortName",       Label = "客户简称",        SortKey = "CustomerShortName",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "SignDate",                Label = "订单日期",        SortKey = "SignDate",                FilterType = "date", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "DeliveryDate",            Label = "交货日期",        SortKey = "DeliveryDate",            FilterType = "date", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "DelayPenalty",            Label = "延期罚款",        SortKey = "DelayPenalty",            FilterType = "boolean", Width = "120", BoolTrueLabel = "是", BoolFalseLabel = "否", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "SettlementMethod",        Label = "结算方式",        SortKey = "SettlementMethod",        FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "SalesOrderNo",            Label = "订单号",          SortKey = "SalesOrderNo",            FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "ProductionMainNo",        Label = "主号",            SortKey = "ProductionMainNo",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "ProductionSubNo",         Label = "次号",            SortKey = "ProductionSubNo",         FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "MaterialName",            Label = "钢管制造",        SortKey = "MaterialName",            FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "MaterialName",            Label = "物料名称",        SortKey = "MaterialName",            FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "DeliveryState",           Label = "交货状态",        SortKey = "DeliveryState",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>(), GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "PlantGrade",              Label = "工厂牌号",        SortKey = "PlantGrade",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "Specification",           Label = "规格",            SortKey = "Specification",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
@@ -160,8 +157,6 @@ public partial class WorkOrderSchedules
         // G13: 实际生产总流转（整组默认隐藏）
         var g7 = new List<ColumnDef>
         {
-            new() { Key = "MainNoFlowStatus",       Label = "主号-流转状态",  SortKey = "MainNoFlowStatus",       FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetMainNoFlowStatusOptions(), Visible = false, GroupKey = 13, GroupName = "实际生产总流转", Level = ColumnLevel.MainNo },
-            new() { Key = "MainNoFlowOutputRatio",  Label = "主号-流转比",    SortKey = "MainNoFlowOutputRatio",   FilterType = "number", Width = "80", Visible = false, GroupKey = 13, GroupName = "实际生产总流转", Level = ColumnLevel.MainNo },
             new() { Key = "FlowStatus",             Label = "工单流转状态",   SortKey = "FlowStatus",             FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetFlowStatusOptions(), Visible = false, GroupKey = 13, GroupName = "实际生产总流转" },
             new() { Key = "FlowOutputRatio",        Label = "工单流转比",     SortKey = "FlowOutputRatio",        FilterType = "number", Width = "80", Visible = false, GroupKey = 13, GroupName = "实际生产总流转" },
             new() { Key = "FlowTotalBatchCount",    Label = "总批次数",       SortKey = "FlowTotalBatchCount",    FilterType = "number", Width = "80", Visible = false, GroupKey = 13, GroupName = "实际生产总流转" },
@@ -169,16 +164,16 @@ public partial class WorkOrderSchedules
             new() { Key = "FlowMaxRemainingWorkDays", Label = "最大剩余工量(天)",SortKey = "FlowMaxRemainingWorkDays", FilterType = "number", Width = "80", Visible = false, GroupKey = 13, GroupName = "实际生产总流转" },
         };
 
-        // G3: 实时关注（整组默认隐藏，顺序/显隐/标签对齐工单执行状况，整组主号级）
+        // G3: 实时关注（整组默认隐藏，顺序/显隐/标签对齐工单执行状况；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "主号-关注",     SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "UrgencyLevel",            Label = "主号-计划性",   SortKey = "UrgencyLevel",            FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "EstimatedProcessCompletionDate",Label = "主号-预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "DaysDiffFromDelivery",    Label = "主号-交期相差天数",SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "TotalRemainingWorkDays",  Label = "主号-剩余总工量(天)",SortKey = "TotalRemainingWorkDays",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "CapacityWorkDays",        Label = "主号-产能工量(天)",SortKey = "CapacityWorkDays",      FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "RawMaterialLockRemark",   Label = "主号-原锁备注", SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注", Level = ColumnLevel.MainNo },
+            new() { Key = "ScheduleStage",           Label = "关注",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "UrgencyLevel",            Label = "计划性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日", SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  SortKey = "TotalRemainingWorkDays",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "CapacityWorkDays",        Label = "产能工量(天)",    SortKey = "CapacityWorkDays",      FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "RawMaterialLockRemark",   Label = "原锁备注",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
         };
 
         // G2: 工单需求调整（整组默认隐藏，对齐工单执行状况）
@@ -193,17 +188,16 @@ public partial class WorkOrderSchedules
         // G18: 在产节点待量（整组默认隐藏）
         var g14 = new List<ColumnDef>
         {
-            new() { Key = "MainNoAttentionProcess",      Label = "主号-关注工序",   SortKey = "MainNoAttentionProcess",    FilterType = "string", Width = "120", Visible = false, GroupKey = 18, GroupName = "在产节点待量", Level = ColumnLevel.MainNo },
             new() { Key = "PendingSectionRoughTube",       Label = "荒管处理待量(kg)",   SortKey = "PendingSectionRoughTube",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionWarehouseFix",    Label = "在制修检待量(kg)",   SortKey = "PendingSectionWarehouseFix",    FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "PendingSectionWarehouseFix",    Label = "在制检待量(kg)",     SortKey = "PendingSectionWarehouseFix",    FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "PendingSection60Roll",          Label = "60冷轧待量(kg)",     SortKey = "PendingSection60Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "PendingSection50Roll",          Label = "50冷轧待量(kg)",     SortKey = "PendingSection50Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "PendingSection30Roll",          Label = "30冷轧待量(kg)",     SortKey = "PendingSection30Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "PendingSection20Roll",          Label = "20冷轧待量(kg)",     SortKey = "PendingSection20Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "PendingSectionThreeRoll",       Label = "三辊冷轧待量(kg)",   SortKey = "PendingSectionThreeRoll",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "PendingSectionDrawBench",       Label = "冷拔待量(kg)",       SortKey = "PendingSectionDrawBench",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "DeformedProcessCompleted",      Label = "变形工序完成",       SortKey = "DeformedProcessCompleted",      FilterType = "boolean", Width = "100", Visible = false, BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "ProductionAttentionProcess",    Label = "生产关注工序",       SortKey = "ProductionAttentionProcess",    FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "DeformedProcessCompleted",      Label = "变形生产模式完成",       SortKey = "DeformedProcessCompleted",      FilterType = "boolean", Width = "100", Visible = false, BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "ProductionAttentionProcess",    Label = "生产关注生产模式",       SortKey = "ProductionAttentionProcess",    FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "ProductionFlowProperty",        Label = "生产流转性",         SortKey = "ProductionFlowProperty",        FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "MaxBatchRemainingWorkDays",   Label = "最大剩余工量(天)", SortKey = "MaxBatchRemainingWorkDays", FilterType = "number", Width = "80",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
         };
@@ -334,7 +328,7 @@ public partial class WorkOrderSchedules
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _allItems = new();
         }
 
@@ -371,7 +365,7 @@ public partial class WorkOrderSchedules
                         Display = (col.Key switch
                         {
                             "SectionName" or "CurrentSectionName" or "NextSectionName" or "PendingSectionName" => SectionDisplayHelper.GetSectionNameText(val!),
-                            "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "ProductionAttentionProcess" or "MainNoAttentionProcess" or "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(val!),
+                            "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "ProductionAttentionProcess" or "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(val!),
                             "UrgencyLevel" or "PlanUrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,val!),
                             "ProductionFlowProperty" or "PlanProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey,val!),
                             "RawMaterialLockRemark" => DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, val!),
@@ -436,11 +430,8 @@ public partial class WorkOrderSchedules
     {
         "WorkOrderNo" => item.WorkOrderNo,
         "Salesman" => item.Salesman,
-        "CustomerName" => item.CustomerName,
-        "EndCustomer" => item.EndCustomer,
+        "CustomerShortName" => item.CustomerShortName,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
-        "ProductionSubNo" => item.ProductionSubNo,
         "PlantGrade" => item.PlantGrade,
         "Specification" => item.Specification,
         "MinLength" => item.MinLength?.ToString(),
@@ -454,9 +445,7 @@ public partial class WorkOrderSchedules
         "DeliveryState" => item.DeliveryState.ToString(),
         "LengthStatus" => item.LengthStatus.ToString(),
         "FlowStatus" => item.FlowStatus.ToString(),
-        "MainNoFlowStatus" => item.MainNoFlowStatus.ToString(),
         "FlowOutputRatio" => item.FlowOutputRatio.ToString(),
-        "MainNoFlowOutputRatio" => item.MainNoFlowOutputRatio.ToString(),
         "FlowTotalBatchCount" => item.FlowTotalBatchCount.ToString(),
         "FlowIncompleteBatchCount" => item.FlowIncompleteBatchCount.ToString(),
         "FlowMaxRemainingWorkDays" => item.FlowMaxRemainingWorkDays.ToString(),
@@ -483,7 +472,6 @@ public partial class WorkOrderSchedules
         "ProductionAttentionProcess" => item.ProductionAttentionProcess,
         "ProductionFlowProperty" => item.ProductionFlowProperty,
         "MaxBatchRemainingWorkDays" => item.MaxBatchRemainingWorkDays?.ToString(),
-        "MainNoAttentionProcess" => item.MainNoAttentionProcess,
         "ConsistencyStatus" => item.ConsistencyStatus,
         "PlanScheduleStage" => item.PlanScheduleStage?.ToString() ?? FilterNull,
         "PlanUrgencyLevel" => item.PlanUrgencyLevel ?? FilterNull,
@@ -506,12 +494,9 @@ public partial class WorkOrderSchedules
                 (x.WorkOrderNo?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.SalesOrderNo?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.Salesman?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.CustomerName?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.EndCustomer?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
+                (x.CustomerShortName?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.PlantGrade?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.Specification?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.ProductionMainNo?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.ProductionSubNo?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (DisplayHelper.GetSettlementMethodText(x.SettlementMethod).Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.MaterialName?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (DisplayHelper.GetDeliveryStateText(x.DeliveryState).Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
@@ -520,8 +505,7 @@ public partial class WorkOrderSchedules
                 (x.RawMaterialLockRemark?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.AdjustmentRemark?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.ProductionAttentionProcess?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.ProductionFlowProperty?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.MainNoAttentionProcess?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true));
+                (x.ProductionFlowProperty?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true));
         }
 
         // 列筛选
@@ -566,15 +550,12 @@ public partial class WorkOrderSchedules
         {
             "WorkOrderNo" => sortDescending ? query.OrderByDescending(x => x.WorkOrderNo) : query.OrderBy(x => x.WorkOrderNo),
             "Salesman" => sortDescending ? query.OrderByDescending(x => x.Salesman) : query.OrderBy(x => x.Salesman),
-            "CustomerName" => sortDescending ? query.OrderByDescending(x => x.CustomerName) : query.OrderBy(x => x.CustomerName),
-            "EndCustomer" => sortDescending ? query.OrderByDescending(x => x.EndCustomer) : query.OrderBy(x => x.EndCustomer),
+            "CustomerShortName" => sortDescending ? query.OrderByDescending(x => x.CustomerShortName) : query.OrderBy(x => x.CustomerShortName),
             "SignDate" => sortDescending ? query.OrderByDescending(x => x.SignDate) : query.OrderBy(x => x.SignDate),
             "DeliveryDate" => sortDescending ? query.OrderByDescending(x => x.DeliveryDate) : query.OrderBy(x => x.DeliveryDate),
             "DelayPenalty" => sortDescending ? query.OrderByDescending(x => x.DelayPenalty) : query.OrderBy(x => x.DelayPenalty),
             "SettlementMethod" => sortDescending ? query.OrderByDescending(x => x.SettlementMethod) : query.OrderBy(x => x.SettlementMethod),
             "SalesOrderNo" => sortDescending ? query.OrderByDescending(x => x.SalesOrderNo) : query.OrderBy(x => x.SalesOrderNo),
-            "ProductionMainNo" => sortDescending ? query.OrderByDescending(x => x.ProductionMainNo) : query.OrderBy(x => x.ProductionMainNo),
-            "ProductionSubNo" => sortDescending ? query.OrderByDescending(x => x.ProductionSubNo) : query.OrderBy(x => x.ProductionSubNo),
             "MaterialName" => sortDescending ? query.OrderByDescending(x => x.MaterialName) : query.OrderBy(x => x.MaterialName),
             "DeliveryState" => sortDescending ? query.OrderByDescending(x => x.DeliveryState) : query.OrderBy(x => x.DeliveryState),
             "PlantGrade" => sortDescending ? query.OrderByDescending(x => x.PlantGrade) : query.OrderBy(x => x.PlantGrade),
@@ -588,8 +569,6 @@ public partial class WorkOrderSchedules
             "TotalWeight" => sortDescending ? query.OrderByDescending(x => x.TotalWeight) : query.OrderBy(x => x.TotalWeight),
             "FlowOutputRatio" => sortDescending ? query.OrderByDescending(x => x.FlowOutputRatio) : query.OrderBy(x => x.FlowOutputRatio),
             "FlowStatus" => sortDescending ? query.OrderByDescending(x => x.FlowStatus) : query.OrderBy(x => x.FlowStatus),
-            "MainNoFlowOutputRatio" => sortDescending ? query.OrderByDescending(x => x.MainNoFlowOutputRatio) : query.OrderBy(x => x.MainNoFlowOutputRatio),
-            "MainNoFlowStatus" => sortDescending ? query.OrderByDescending(x => x.MainNoFlowStatus) : query.OrderBy(x => x.MainNoFlowStatus),
             "FlowTotalBatchCount" => sortDescending ? query.OrderByDescending(x => x.FlowTotalBatchCount) : query.OrderBy(x => x.FlowTotalBatchCount),
             "FlowIncompleteBatchCount" => sortDescending ? query.OrderByDescending(x => x.FlowIncompleteBatchCount) : query.OrderBy(x => x.FlowIncompleteBatchCount),
             "FlowMaxRemainingWorkDays" => sortDescending ? query.OrderByDescending(x => x.FlowMaxRemainingWorkDays) : query.OrderBy(x => x.FlowMaxRemainingWorkDays),
@@ -616,7 +595,6 @@ public partial class WorkOrderSchedules
             "ProductionAttentionProcess" => sortDescending ? query.OrderByDescending(x => x.ProductionAttentionProcess) : query.OrderBy(x => x.ProductionAttentionProcess),
             "ProductionFlowProperty" => sortDescending ? query.OrderByDescending(x => x.ProductionFlowProperty) : query.OrderBy(x => x.ProductionFlowProperty),
             "MaxBatchRemainingWorkDays" => sortDescending ? query.OrderByDescending(x => x.MaxBatchRemainingWorkDays) : query.OrderBy(x => x.MaxBatchRemainingWorkDays),
-            "MainNoAttentionProcess" => sortDescending ? query.OrderByDescending(x => x.MainNoAttentionProcess) : query.OrderBy(x => x.MainNoAttentionProcess),
             "ConsistencyStatus" => sortDescending ? query.OrderByDescending(x => x.ConsistencyStatus) : query.OrderBy(x => x.ConsistencyStatus),
             "PlanScheduleStage" => sortDescending ? query.OrderByDescending(x => x.PlanScheduleStage) : query.OrderBy(x => x.PlanScheduleStage),
             "PlanUrgencyLevel" => sortDescending ? query.OrderByDescending(x => x.PlanUrgencyLevel) : query.OrderBy(x => x.PlanUrgencyLevel),
@@ -731,7 +709,7 @@ public partial class WorkOrderSchedules
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
         "MinLength" or "MaxLength" or "TotalItemCount" or "TotalQuantity" or "TotalMeters" or "TotalWeight" or
-        "MainNoFlowOutputRatio" or "FlowOutputRatio" or "FlowTotalBatchCount" or "FlowIncompleteBatchCount" or "FlowMaxRemainingWorkDays" or
+        "FlowOutputRatio" or "FlowTotalBatchCount" or "FlowIncompleteBatchCount" or "FlowMaxRemainingWorkDays" or
         "DaysDiffFromDelivery" or "TotalRemainingWorkDays" or "CapacityWorkDays" or
         "PendingSectionRoughTube" or "PendingSectionWarehouseFix" or "PendingSection60Roll" or "PendingSection50Roll" or
         "PendingSection30Roll" or "PendingSection20Roll" or "PendingSectionThreeRoll" or "PendingSectionDrawBench" or "MaxBatchRemainingWorkDays" => "text-center",
@@ -898,11 +876,8 @@ public partial class WorkOrderSchedules
             case "Salesman":
                 builder.AddContent(0, item.Salesman);
                 break;
-            case "CustomerName":
-                builder.AddContent(0, item.CustomerName);
-                break;
-            case "EndCustomer":
-                builder.AddContent(0, item.EndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, item.CustomerShortName ?? "-");
                 break;
             case "SignDate":
                 builder.AddContent(0, item.SignDate.ToString("yyyy-MM-dd"));
@@ -918,12 +893,6 @@ public partial class WorkOrderSchedules
                 break;
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo);
-                break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo);
-                break;
-            case "ProductionSubNo":
-                builder.AddContent(0, item.ProductionSubNo ?? "-");
                 break;
             case "MaterialName":
                 builder.AddContent(0, DisplayHelper.GetPipeManufacturingTypeText(item.MaterialName));
@@ -968,16 +937,6 @@ public partial class WorkOrderSchedules
                 builder.AddAttribute(1, "Size", Size.Small);
                 builder.AddAttribute(2, "Color", DisplayHelper.GetInputStatusColor(item.FlowStatus));
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetFlowStatusText(item.FlowStatus))));
-                builder.CloseComponent();
-                break;
-            case "MainNoFlowOutputRatio":
-                builder.AddContent(0, item.MainNoFlowOutputRatio > 0 ? $"{item.MainNoFlowOutputRatio:F1}%" : "-");
-                break;
-            case "MainNoFlowStatus":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", DisplayHelper.GetInputStatusColor(item.MainNoFlowStatus));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetValidMainNoStatusText(item.MainNoFlowStatus))));
                 builder.CloseComponent();
                 break;
             case "FlowTotalBatchCount":
@@ -1084,10 +1043,6 @@ public partial class WorkOrderSchedules
             case "MaxBatchRemainingWorkDays":
                 builder.AddContent(0, item.MaxBatchRemainingWorkDays.HasValue ? $"{item.MaxBatchRemainingWorkDays}天" : "-");
                 break;
-            case "MainNoAttentionProcess":
-                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.MainNoAttentionProcess ?? "-"));
-                break;
-
             // ========== G15: 工单计划（内联编辑） ==========
             case "ConsistencyStatus":
                 var cs = item.ConsistencyStatus;
@@ -1238,9 +1193,6 @@ public partial class WorkOrderSchedules
     private static string GetFlowStatusText(int status) =>
         DisplayHelper.GetFlowStatusText(status);
 
-    private static string GetValidMainNoStatusText(int status) =>
-        DisplayHelper.GetMainNoFlowStatusText(status);
-
     // ========== 颜色 ==========
 
     // ========== 计划安排 ==========
@@ -1283,7 +1235,7 @@ public partial class WorkOrderSchedules
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"计划安排失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"计划安排失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1325,7 +1277,7 @@ public partial class WorkOrderSchedules
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"进度调整保留计划失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"进度调整保留计划失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1349,8 +1301,8 @@ public partial class WorkOrderSchedules
     // ========== 工单计划保存 ==========
 
     /// <summary>
-    /// 校验手工调整"生产关注"的工序：该工序在"在产节点待量"中对应待量必须 &gt; 0。
-    /// 待量 ≤0（含 null，后端仅 &gt;0 才存值）或工序非 8 个待量工序之一 → 视为手动调整错误，回滚选择并提示。
+    /// 校验手工调整"生产关注"的生产模式：该生产模式在"在产节点待量"中对应待量必须 &gt; 0。
+    /// 待量 ≤0（含 null，后端仅 &gt;0 才存值）或生产模式非 8 个待量生产模式之一 → 视为手动调整错误，回滚选择并提示。
     /// </summary>
     private bool ValidateAttentionProcess(WorkOrderScheduleDto item, string? oldVal)
     {
@@ -1446,7 +1398,7 @@ public partial class WorkOrderSchedules
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1459,7 +1411,6 @@ public partial class WorkOrderSchedules
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod) ?? "",
         // G7: 流转状态
         "FlowStatus" => DisplayHelper.GetFlowStatusText(item.FlowStatus),
-        "MainNoFlowStatus" => DisplayHelper.GetMainNoFlowStatusText(item.MainNoFlowStatus),
         // G12: 关注状态
         "ScheduleStage" => DisplayHelper.GetScheduleStageText(item.ScheduleStage),
         // G15: 覆盖字段（排程计划覆盖档位，4 档）
@@ -1475,14 +1426,11 @@ public partial class WorkOrderSchedules
         {
             "WorkOrderNo" => item.WorkOrderNo ?? "",
             "Salesman" => item.Salesman ?? "",
-            "CustomerName" => item.CustomerName ?? "",
-            "EndCustomer" => item.EndCustomer ?? "",
+            "CustomerShortName" => item.CustomerShortName ?? "",
             "SignDate" => item.SignDate,
             "DeliveryDate" => item.DeliveryDate,
             "DelayPenalty" => item.DelayPenalty,
             "SalesOrderNo" => item.SalesOrderNo ?? "",
-            "ProductionMainNo" => item.ProductionMainNo ?? "",
-            "ProductionSubNo" => item.ProductionSubNo ?? "",
             "PlantGrade" => item.PlantGrade ?? "",
             "Specification" => item.Specification ?? "",
             "MinLength" => item.MinLength,
@@ -1495,7 +1443,6 @@ public partial class WorkOrderSchedules
             "FlowTotalBatchCount" => item.FlowTotalBatchCount,
             "FlowIncompleteBatchCount" => item.FlowIncompleteBatchCount,
             "FlowMaxRemainingWorkDays" => item.FlowMaxRemainingWorkDays,
-            "MainNoFlowOutputRatio" => item.MainNoFlowOutputRatio,
             "TotalRemainingWorkDays" => item.TotalRemainingWorkDays,
             "CapacityWorkDays" => item.CapacityWorkDays,
             "UrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,item.UrgencyLevel) ?? "",
@@ -1518,7 +1465,6 @@ public partial class WorkOrderSchedules
             "ProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.ProductionAttentionProcess),
             "ProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey,item.ProductionFlowProperty) ?? "",
             "MaxBatchRemainingWorkDays" => item.MaxBatchRemainingWorkDays,
-            "MainNoAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.MainNoAttentionProcess),
             "PlanUrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,item.PlanUrgencyLevel) ?? "",
             "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.PlanProductionAttentionProcess),
             "PlanProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey,item.PlanProductionFlowProperty) ?? "",

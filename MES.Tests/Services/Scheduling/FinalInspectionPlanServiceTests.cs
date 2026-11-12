@@ -8,28 +8,30 @@ using MES.Data.Entities.Order;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.Warehouse;
 using WorkOrderEntity = MES.Data.Entities.WorkOrder.WorkOrder;
+using MES.Services.Batch;
 using MES.Services.Scheduling;
 using MES.Tests.Tests;
 
 namespace MES.Tests.Services.Scheduling;
 
 /// <summary>
-/// 成检计划服务测试：三档看板（待到料/待检验/检验中）批次归类口径。
+/// 成检计划服务测试：两档看板（待检验/检验中）+「完成检验待入库」批次归类口径。
 /// 候选口径：批次状态 == InFinalInspection（成检）的批次；
-/// 行粒度 = 生产编号 + 成检类型（批次「成检附加」InspectionStage，空默认正式成检）；
-/// 检验日期/数量按「生产编号+成检类型」匹配。
+/// 行粒度 = 生产批号 + 成检类型（2026-11-01 起批次字段 InspectionStage 已删除 → 看板行恒为正式成检）；
+/// 检验日期/数量按「生产批号+成检类型」匹配；
+/// 2026-10-18 起「成检到料」已删除，「待到料」档取消，「到料日」由批次最近生产记录执行日派生。
 /// </summary>
 public class FinalInspectionPlanServiceTests : TestBase
 {
+    /// <summary>2026-11-04 起看板主体在批次执行上下文，计划服务为薄壳委托（断言口径不变）</summary>
     private static FinalInspectionPlanService CreateService(AppDbContext ctx)
-        => new(ctx);
+        => new(new InspectionBoardQueryService(ctx));
 
     /// <summary>
-    /// 种子一个批次（含工序组），默认模拟「已完成生产、处于成品检验阶段」的 InFinalInspection 字段形态。
+    /// 种子一个批次（含生产模式），默认模拟「已完成生产、处于成品检验阶段」的 InFinalInspection 字段形态。
     /// </summary>
     private static async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo,
         BatchStatus status,
-        string? inspectionStage = null,
         string? manufacturingStatus = null,
         string lengthStatus = "Fixed",
         bool cutRequirement = false,
@@ -41,17 +43,14 @@ public class FinalInspectionPlanServiceTests : TestBase
         string? nextSectionName = null, string? nextProcess = null,
         string? productionType = null, string? sourceHeatNo = null, string? sourceName = null,
         string? workOrderNo = null, string? salesOrderNo = null, string? productionMainNo = null,
-        string? orderItemIds = null,
         params (string ProcessName, int Seq)[] processGroups)
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             Status = status,
             WorkOrderNo = workOrderNo ?? "WO-" + batchNo,
             SalesOrderNo = salesOrderNo ?? "SO001",
-            ProductionMainNo = productionMainNo ?? "D01",
-            OrderItemIds = orderItemIds ?? "1",
             SignDate = DateTime.Today,
             Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1),
@@ -62,7 +61,6 @@ public class FinalInspectionPlanServiceTests : TestBase
             LengthStatus = lengthStatus,
             ManufacturingItem = "OrderFinished",
             ManufacturingStatus = manufacturingStatus,
-            InspectionStage = inspectionStage,
             ProductionType = productionType,
             SourceHeatNo = sourceHeatNo,
             SourceName = sourceName,
@@ -94,33 +92,17 @@ public class FinalInspectionPlanServiceTests : TestBase
         return batch;
     }
 
-    private static async Task SeedReceiveCheckAsync(AppDbContext ctx, ProductionBatch batch,
-        bool isForceCompleted = false, string? inspectionType = null)
-    {
-        var pg = batch.ProcessGroups.First();
-        ctx.MaterialReceiveChecks.Add(new MaterialReceiveCheck
-        {
-            ProductionBatchId = batch.Id,
-            ReceiveDate = DateTime.Today,
-            ProcessGroupId = pg.Id,
-            ProcessName = SectionKeys.Inspection,
-            SequenceNumber = 2,
-            IsForceCompleted = isForceCompleted,
-            InspectionType = inspectionType
-        });
-        await ctx.SaveChangesAsync();
-    }
-
     private static async Task SeedFinalInspectionAsync(AppDbContext ctx, ProductionBatch batch,
-        string? inspectionType = null, int quantity = 50)
+        string? processName = null, int quantity = 50)
     {
-        ctx.FinalInspections.Add(new FinalInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.PMIInspection,
+            SectionName = nameof(SectionKeys.PMIInspection),
             InspectionDate = DateTime.Today,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = inspectionType,
+            // 2026-10-18：空 = 成检（保守口径）
+            ProcessName = processName,
             Quantity = quantity,
             QualifiedQuantity = quantity
         });
@@ -129,17 +111,17 @@ public class FinalInspectionPlanServiceTests : TestBase
 
     /// <summary>种子多条正式成检记录（指定检验项集合）</summary>
     private static async Task SeedFinalInspectionsAsync(AppDbContext ctx, ProductionBatch batch,
-        params InspectionItem[] items)
+        params string[] sectionKeys)
     {
-        foreach (var item in items)
+        foreach (var sectionKey in sectionKeys)
         {
-            ctx.FinalInspections.Add(new FinalInspection
+            ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
             {
-                InspectionItem = item,
+                SectionName = sectionKey,
                 InspectionDate = DateTime.Today,
-                BatchNo = batch.BatchNo,
+                ProductionBatchNo = batch.ProductionBatchNo,
                 ProductionBatchId = batch.Id,
-                InspectionType = "FormalInspection",
+                ProcessName = ProcessKeys.AdditionalFinalInspection, // 2026-10-18：成检判定看生产模式名称
                 Quantity = 50,
                 QualifiedQuantity = 50
             });
@@ -147,10 +129,9 @@ public class FinalInspectionPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
     }
 
-    /// <summary>种子订单项次（Sequence=1）+ 技术要求（10 个成品检验项 4 值枚举；表检/尺寸默认「终」=正式成检）</summary>
+    /// <summary>种子订单项次（Sequence=1）+ 技术要求（9 个成品检验项 2 值枚举；表检默认「是」=要求正式成检）</summary>
     private static async Task SeedRequirementAsync(AppDbContext ctx,
         InspectionRequirementStage surfaceInspection = InspectionRequirementStage.FinalOnly,
-        InspectionRequirementStage dimension = InspectionRequirementStage.FinalOnly,
         InspectionRequirementStage eddyCurrent = InspectionRequirementStage.None,
         InspectionRequirementStage ultrasonicTest = InspectionRequirementStage.None,
         InspectionRequirementStage pmiInspection = InspectionRequirementStage.None)
@@ -180,7 +161,6 @@ public class FinalInspectionPlanServiceTests : TestBase
             RequirementType = RequirementType.Normal,
             PmiInspection = pmiInspection,
             SurfaceInspection = surfaceInspection,
-            Dimension = dimension,
             Endoscopy = InspectionRequirementStage.None,
             HydrostaticTest = InspectionRequirementStage.None,
             UnderwaterPressure = InspectionRequirementStage.None,
@@ -193,15 +173,16 @@ public class FinalInspectionPlanServiceTests : TestBase
 
     /// <summary>种子指定检验项 + 检验类型（预成检/正式成检）的成检记录</summary>
     private static async Task SeedInspectionAsync(AppDbContext ctx, ProductionBatch batch,
-        InspectionItem item, string? inspectionType = null)
+        string sectionKey, string? processName = null)
     {
-        ctx.FinalInspections.Add(new FinalInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = item,
+            SectionName = sectionKey,
             InspectionDate = DateTime.Today,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = inspectionType,
+            // 2026-10-18：空 = 成检（保守口径）
+            ProcessName = processName,
             Quantity = 50,
             QualifiedQuantity = 50
         });
@@ -215,7 +196,6 @@ public class FinalInspectionPlanServiceTests : TestBase
         {
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = "D01",
             OrderItemIds = orderItemIds,
             Salesman = "业务员A",
             StandardCode = "GB/T 8163",
@@ -232,18 +212,29 @@ public class FinalInspectionPlanServiceTests : TestBase
         int? postCutQuantity = null, int? quantity = null)
     {
         var pg = batch.ProcessGroups.First();
-        ctx.ProductionRecords.Add(new ProductionRecord
+        var rec = new ProductionRecord
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = pg.Id,
             ProcessName = pg.ProcessName,
-            SectionName = SectionKeys.Cut,
+            SectionName = SectionKeys.CutToLength,
             SequenceNumber = 2,
             ExecDate = DateTime.Today,
             ProductStatus = ProductStatuses.Finished,
-            Quantity = quantity,
-            PostCutQuantity = postCutQuantity
-        });
+            Quantity = quantity
+        };
+        if (postCutQuantity.HasValue)
+        {
+            rec.CutLines.Add(new ProductionRecordCutLine
+            {
+                FinishedCutLength = 4000m,
+                PostCutQuantity = postCutQuantity,
+                SortOrder = 1,
+                ProcessGroupId = pg.Id,
+                ProcessName = pg.ProcessName
+            });
+        }
+        ctx.ProductionRecords.Add(rec);
         await ctx.SaveChangesAsync();
     }
 
@@ -251,7 +242,7 @@ public class FinalInspectionPlanServiceTests : TestBase
     {
         ctx.InventoryBatches.Add(new InventoryBatch
         {
-            BatchNo = "IB-" + batch.BatchNo,
+            InventoryBatchNo = "IB-" + batch.ProductionBatchNo,
             WarehouseId = 1,
             MaterialType = "OrderFinished",
             PlantGrade = "304",
@@ -263,17 +254,17 @@ public class FinalInspectionPlanServiceTests : TestBase
             InitialWeight = 1000,
             RemainingQuantity = 50,
             RemainingWeight = 1000,
-            ProductionBatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             RowVersion = new byte[8]
         });
         await ctx.SaveChangesAsync();
     }
 
     [Fact]
-    public async Task GetKanbanAsync_InFinalInspection批次无到料_归入待到料()
+    public async Task GetKanbanAsync_InFinalInspection批次无检验_归入待检验()
     {
         using var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx, "B-FIN-1", BatchStatus.InFinalInspection,
+        var batch = await SeedBatchAsync(ctx, "B-FIN-1", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             productionType: "RoughTube", sourceHeatNo: "HN-001", sourceName: "供应商X",
@@ -285,54 +276,74 @@ public class FinalInspectionPlanServiceTests : TestBase
 
         result.Should().HaveCount(1);
         var row = result.Single();
-        row.BatchNo.Should().Be("B-FIN-1");
-        row.KanbanStage.Should().Be("待到料");
-        // 成检附加为空默认正式成检 + 合并字段基础映射
-        row.InspectionType.Should().Be(InspectionType.FormalInspection);
-        row.InspectionTypeDisplay.Should().Be("终检");
+        row.ProductionBatchNo.Should().Be("B-FIN-1");
+        row.KanbanStage.Should().Be("待检验");
+        // 无生产记录 → 到料日兜底批次创建时间（仅排队展示，不参与等待时长）
+        row.ReceiveDate.Should().Be(batch.CreatedTime.DateTime);
+        // 看板行恒为正式成检 + 合并字段基础映射
+        row.InspectionType.Should().Be(InspectionStage.FormalInspection);
+        row.InspectionTypeDisplay.Should().Be("成检");
         row.ManufacturingItem.Should().Be(MaterialType.OrderFinished);
         row.ManufacturingStatusDisplay.Should().Be("-");
         row.IsDeliveryStatusDisplay.Should().Be("否");
-        // 新增批次信息列：生产类型/炉号/来料单位/工单号/订单号/主号
+        // 新增批次信息列：生产类型/炉号/来料单位/工单号/订单号
         row.ProductionType.Should().Be(ProductionType.RoughTube);
         row.ProductionTypeDisplay.Should().Be("荒管生产");
         row.SourceHeatNo.Should().Be("HN-001");
         row.SourceName.Should().Be("供应商X");
         row.WorkOrderNo.Should().Be("WO-B-FIN-1");
         row.SalesOrderNo.Should().Be("SO001");
-        row.ProductionMainNo.Should().Be("D01");
         row.Salesman.Should().Be("业务员A");
     }
 
     [Fact]
-    public async Task GetKanbanAsync_InFinalInspection批次有到料无检验_归入待检验()
+    public async Task GetKanbanAsync_到料日_取批次最近生产记录执行日()
     {
         using var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "B-FIN-2", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
+        var pgId = batch.ProcessGroups.First().Id;
+        ctx.ProductionRecords.AddRange(
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = pgId,
+                ProcessName = ProcessKeys.InProcessRepair,
+                SectionName = SectionKeys.OuterPolish,
+                SequenceNumber = 1,
+                ExecDate = new DateTime(2026, 8, 3)
+            },
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = pgId,
+                ProcessName = ProcessKeys.InProcessRepair,
+                SectionName = SectionKeys.OuterPolish,
+                SequenceNumber = 1,
+                ExecDate = new DateTime(2026, 8, 9)
+            });
+        await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.GetKanbanAsync();
 
         result.Should().HaveCount(1);
         var row = result.Single();
-        row.BatchNo.Should().Be("B-FIN-2");
         row.KanbanStage.Should().Be("待检验");
-        result.Should().NotContain(x => x.KanbanStage == "待到料");
+        row.ReceiveDate.Should().Be(new DateTime(2026, 8, 9)); // 最近生产记录执行日
     }
 
     [Fact]
-    public async Task GetKanbanAsync_有检验无到料批次_归入检验中()
+    public async Task GetKanbanAsync_有检验无生产记录批次_归入检验中()
     {
         using var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "B-FIN-5", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        // 无到料记录，但已有检验记录（真实库 6 个批次形态）——必须归入检验中而非待到料
+        // 已有检验记录 → 归入检验中（不再有「待到料」档）
         await SeedFinalInspectionAsync(ctx, batch);
 
         var svc = CreateService(ctx);
@@ -341,9 +352,8 @@ public class FinalInspectionPlanServiceTests : TestBase
         result.Should().HaveCount(1);
         var row = result.Single();
         row.KanbanStage.Should().Be("检验中");
-        row.ReceiveDate.Should().BeNull();
+        row.ReceiveDate.Should().Be(batch.CreatedTime.DateTime); // 无生产记录 → 兜底批次创建时间
         row.MaxInspectionDate.Should().Be(DateTime.Today);
-        result.Should().NotContain(x => x.KanbanStage == "待到料");
     }
 
     [Fact]
@@ -363,31 +373,6 @@ public class FinalInspectionPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetKanbanAsync_成检附加预检_预成检且是否交付态制造状态显示减号()
-    {
-        using var ctx = CreateDbContext();
-        // 制造状态==交货状态，底层是否交付态="是"，但预成检统一显示 "-"
-        var batch = await SeedBatchAsync(ctx, "B-PRE-1", BatchStatus.InFinalInspection,
-            inspectionStage: "PreInspection",
-            manufacturingStatus: "SolutionAnnealedAndPickled",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch, inspectionType: "PreInspection");
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        result.Should().HaveCount(1);
-        var row = result.Single();
-        row.KanbanStage.Should().Be("待检验");
-        row.InspectionType.Should().Be(InspectionType.PreInspection);
-        row.InspectionTypeDisplay.Should().Be("预检");
-        row.IsDeliveryStatusDisplay.Should().Be("-");
-        row.ManufacturingStatusDisplay.Should().Be("-");
-    }
-
-    [Fact]
     public async Task GetKanbanAsync_已入库批次_脱离看板()
     {
         using var ctx = CreateDbContext();
@@ -395,7 +380,6 @@ public class FinalInspectionPlanServiceTests : TestBase
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
         await SeedFinalInspectionAsync(ctx, batch);
         await SeedInboundAsync(ctx, batch);
 
@@ -406,69 +390,34 @@ public class FinalInspectionPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetKanbanAsync_强制完成的到料批次_无检验_脱离看板()
-    {
-        using var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "B-FIN-4", BatchStatus.InFinalInspection,
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch, isForceCompleted: true);
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        // 强制完成 = 到料后执行有特殊情况，属异常完成批次，不属于待到料/待检验/检验中任一档 → 看板主动跳过
-        result.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GetKanbanAsync_强制完成的到料批次_有检验_仍脱离看板()
-    {
-        using var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "B-FIN-6", BatchStatus.InFinalInspection,
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        // 即使已产生检验记录，强制完成到料批次仍应脱离看板（避免被误归入「检验中/完成检验待入库」）
-        await SeedReceiveCheckAsync(ctx, batch, isForceCompleted: true);
-        await SeedFinalInspectionAsync(ctx, batch);
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        result.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GetKanbanAsync_检验数据按生产编号成检类型匹配()
+    public async Task GetKanbanAsync_检验数据按生产批号成检类型匹配()
     {
         using var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "B-TYPE-1", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch, inspectionType: "FormalInspection");
 
-        // 同批次两条检验记录：预成检(PMI) + 正式成检(表检)，正式成检行只应匹配正式成检记录
-        ctx.FinalInspections.Add(new FinalInspection
+        // 同批次两条检验记录：非成检生产模式(PMI) + 正式成检(表检)，正式成检行只应匹配正式成检记录
+        // 无技术要求 → 兜底 {表检}，正式成检行唯一要求项(表检)已检 → 完成检验待入库
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.PMIInspection,
+            SectionName = nameof(SectionKeys.PMIInspection),
             InspectionDate = DateTime.Today,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = "PreInspection",
+            ProcessName = "外观检验", // 非「成检」生产模式 → 无成检类型
             Quantity = 50,
             QualifiedQuantity = 50
         });
-        ctx.FinalInspections.Add(new FinalInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.VisualInspection,
+            SectionName = nameof(SectionKeys.Inspection),
             InspectionDate = DateTime.Today.AddDays(1),
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = "FormalInspection",
-            Quantity = 30,
+            ProcessName = ProcessKeys.AdditionalFinalInspection, // 2026-10-18：成检判定看生产模式名称
+            Quantity =30,
             QualifiedQuantity = 30
         });
         await ctx.SaveChangesAsync();
@@ -478,9 +427,9 @@ public class FinalInspectionPlanServiceTests : TestBase
 
         result.Should().HaveCount(1);
         var row = result.Single();
-        row.KanbanStage.Should().Be("检验中");
-        row.InspectionType.Should().Be(InspectionType.FormalInspection);
-        row.PmiDate.Should().BeNull();                     // PMI 记录为预成检，不匹配正式成检行
+        row.KanbanStage.Should().Be("完成检验待入库");
+        row.InspectionType.Should().Be(InspectionStage.FormalInspection);
+        row.PmiDate.Should().BeNull();                     // PMI 记录无成检类型，不匹配正式成检行
         row.VisualDate.Should().Be(DateTime.Today.AddDays(1));
         row.InspectionCount.Should().Be(1);
         row.TotalQuantity.Should().Be(30);
@@ -488,47 +437,45 @@ public class FinalInspectionPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetKanbanAsync_理论合格支_检验支数分组求和取最大减三次品()
+    public async Task GetKanbanAsync_流转支数_检验支数分组求和取最大减严重次品()
     {
         using var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "B-REQ-1", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch, inspectionType: "FormalInspection");
 
-        // 同项目(表检)两条记录求和 100，另一项目(超声) 100 → 检验支数取最大 100；三次品=10+5+5=20 → 理论合格=80
-        ctx.FinalInspections.Add(new FinalInspection
+        // 同项目(表检)两条记录求和 100，另一项目(超声) 100 → 检验支数取最大 100；严重次品=20 → 流转支数=80
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.VisualInspection,
+            SectionName = nameof(SectionKeys.Inspection),
             InspectionDate = DateTime.Today,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = "FormalInspection",
-            Quantity = 60,
+            ProcessName = ProcessKeys.AdditionalFinalInspection, // 2026-10-18：成检判定看生产模式名称
+            Quantity =60,
             QualifiedQuantity = 60,
-            DefectReworkQuantity = 10,
-            DefectWarehouseQuantity = 5,
-            DefectScrapQuantity = 5
+            // 2026-11-02 起三档（返整 10 + 可入备库 5 + 入次品库 5）合并为单值严重次品支
+            DefectTotalQuantity = 20
         });
-        ctx.FinalInspections.Add(new FinalInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.VisualInspection,
+            SectionName = nameof(SectionKeys.Inspection),
             InspectionDate = DateTime.Today.AddDays(1),
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = "FormalInspection",
-            Quantity = 40,
+            ProcessName = ProcessKeys.AdditionalFinalInspection, // 2026-10-18：成检判定看生产模式名称
+            Quantity =40,
             QualifiedQuantity = 40
         });
-        ctx.FinalInspections.Add(new FinalInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.Ultrasonic,
+            SectionName = nameof(SectionKeys.Ultrasonic),
             InspectionDate = DateTime.Today,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = "FormalInspection",
-            Quantity = 100,
+            ProcessName = ProcessKeys.AdditionalFinalInspection, // 2026-10-18：成检判定看生产模式名称
+            Quantity =100,
             QualifiedQuantity = 100
         });
         await ctx.SaveChangesAsync();
@@ -538,33 +485,33 @@ public class FinalInspectionPlanServiceTests : TestBase
 
         var row = result.Single();
         row.TotalQuantity.Should().Be(100);       // 表检求和 100 = 超声 100 → 取最大 100
-        row.DefectReworkQuantity.Should().Be(10);
-        row.DefectWarehouseQuantity.Should().Be(5);
-        row.DefectScrapQuantity.Should().Be(5);
+        // 2026-11-02 起严重次品支统一落在「入次品库」列承载，返整/可入备库两列恒 0
+        row.DefectReworkQuantity.Should().Be(0);
+        row.DefectWarehouseQuantity.Should().Be(0);
+        row.DefectScrapQuantity.Should().Be(20);
         row.QualifiedQuantity.Should().Be(80);    // 100 - 20
     }
 
     [Fact]
-    public async Task GetKanbanAsync_理论合格支_次品大于检验支数归零()
+    public async Task GetKanbanAsync_流转支数_次品大于检验支数归零()
     {
         using var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "B-REQ-2", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch, inspectionType: "FormalInspection");
 
-        ctx.FinalInspections.Add(new FinalInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
-            InspectionItem = InspectionItem.VisualInspection,
+            SectionName = nameof(SectionKeys.Inspection),
             InspectionDate = DateTime.Today,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProductionBatchId = batch.Id,
-            InspectionType = "FormalInspection",
-            Quantity = 10,
+            ProcessName = ProcessKeys.AdditionalFinalInspection, // 2026-10-18：成检判定看生产模式名称
+            Quantity =10,
             QualifiedQuantity = 10,
-            DefectReworkQuantity = 8,
-            DefectWarehouseQuantity = 9
+            // 2026-11-02 起三档合并为单值严重次品支：8 + 9 = 17
+            DefectTotalQuantity = 17
         });
         await ctx.SaveChangesAsync();
 
@@ -585,7 +532,6 @@ public class FinalInspectionPlanServiceTests : TestBase
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
         await SeedCutRecordAsync(ctx, batch, postCutQuantity: 40);
 
         var svc = CreateService(ctx);
@@ -605,7 +551,6 @@ public class FinalInspectionPlanServiceTests : TestBase
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
         await SeedCutRecordAsync(ctx, batch, quantity: 30);
 
         var svc = CreateService(ctx);
@@ -620,20 +565,20 @@ public class FinalInspectionPlanServiceTests : TestBase
     public async Task GetKanbanAsync_技术要求要求项全部检验_归入完成检验待入库()
     {
         using var ctx = CreateDbContext();
-        // 要求项 = 表检+尺寸（恒必检）+ 涡流+超声波（技术要求）= 4 项
+        // 要求项 = 表检 + 涡流+超声波（技术要求）= 3 项
         await SeedRequirementAsync(ctx,
-            surfaceInspection: InspectionRequirementStage.FinalOnly, dimension: InspectionRequirementStage.FinalOnly,
+            surfaceInspection: InspectionRequirementStage.FinalOnly,
             eddyCurrent: InspectionRequirementStage.FinalOnly, ultrasonicTest: InspectionRequirementStage.FinalOnly);
+        // 批次已不再冗余项次 → 技术要求一律经「批次工单号 → 工单() → OrderItem → ProductRequirement」关联
+        await SeedWorkOrderAsync(ctx, "WO-B-REQ-1", "SO001", "1");
         var batch = await SeedBatchAsync(ctx, "B-REQ-1", BatchStatus.InFinalInspection,
-            orderItemIds: "1", // 项次序号 Sequence=1（OrderItemIds 存 Sequence 非 OrderItem.Id）
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        // 4 项要求全部检验完毕 → 完成检验待入库
+        // 3 项要求全部检验完毕 → 完成检验待入库
         await SeedFinalInspectionsAsync(ctx, batch,
-            InspectionItem.VisualInspection, InspectionItem.Dimension,
-            InspectionItem.EddyCurrent, InspectionItem.Ultrasonic);
+            SectionKeys.Inspection,
+            SectionKeys.EddyCurrent, SectionKeys.Ultrasonic);
 
         var svc = CreateService(ctx);
         var result = await svc.GetKanbanAsync();
@@ -642,9 +587,8 @@ public class FinalInspectionPlanServiceTests : TestBase
         var row = result.Single();
         row.KanbanStage.Should().Be("完成检验待入库");
         // 技术要求检验项填充（含必检项数）
-        row.ReqCount.Should().Be(4);
+        row.ReqCount.Should().Be(3);
         row.ReqVisual.Should().BeTrue();
-        row.ReqDimension.Should().BeTrue();
         row.ReqEddy.Should().BeTrue();
         row.ReqUltrasonic.Should().BeTrue();
         row.ReqPmi.Should().BeFalse();
@@ -659,272 +603,89 @@ public class FinalInspectionPlanServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         await SeedRequirementAsync(ctx,
-            surfaceInspection: InspectionRequirementStage.FinalOnly, dimension: InspectionRequirementStage.FinalOnly,
+            surfaceInspection: InspectionRequirementStage.FinalOnly,
             eddyCurrent: InspectionRequirementStage.FinalOnly, ultrasonicTest: InspectionRequirementStage.FinalOnly);
+        await SeedWorkOrderAsync(ctx, "WO-B-REQ-2", "SO001", "1");
         var batch = await SeedBatchAsync(ctx, "B-REQ-2", BatchStatus.InFinalInspection,
-            orderItemIds: "1", // 项次序号 Sequence=1
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        // 只检验了表检+尺寸，涡流+超声波未检 → 要求项 4 ⊄ 已检 2 → 仍检验中
+        // 只检验了表检，涡流+超声波未检 → 要求项 3 ⊄ 已检 1 → 仍检验中
         await SeedFinalInspectionsAsync(ctx, batch,
-            InspectionItem.VisualInspection, InspectionItem.Dimension);
+            SectionKeys.Inspection);
 
         var svc = CreateService(ctx);
         var result = await svc.GetKanbanAsync();
 
         var row = result.Single();
         row.KanbanStage.Should().Be("检验中");
-        row.ReqCount.Should().Be(4);
+        row.ReqCount.Should().Be(3);
         result.Should().NotContain(x => x.KanbanStage == "完成检验待入库");
     }
 
     [Fact]
-    public async Task GetKanbanAsync_无技术要求_默认PMI表检尺寸全检_归入完成检验待入库()
+    public async Task GetKanbanAsync_无技术要求_默认表检全检_归入完成检验待入库()
     {
         using var ctx = CreateDbContext();
-        // 无 OrderItem/ProductRequirement 关联 → 非工单批次兜底：{PMI,表检,尺寸} 正式成检与预成检均要求
+        // 无 OrderItem/ProductRequirement 关联 → 非工单批次兜底：{表检} 正式成检与预成检均要求
         var batch = await SeedBatchAsync(ctx, "B-REQ-3", BatchStatus.InFinalInspection,
             currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
             nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        // PMI+表检+尺寸已检 → 完成检验待入库
+        // 表检已检 → 完成检验待入库
         await SeedFinalInspectionsAsync(ctx, batch,
-            InspectionItem.PMIInspection, InspectionItem.VisualInspection, InspectionItem.Dimension);
+            SectionKeys.Inspection);
 
         var svc = CreateService(ctx);
         var result = await svc.GetKanbanAsync();
 
         var row = result.Single();
         row.KanbanStage.Should().Be("完成检验待入库");
-        row.ReqCount.Should().Be(3);
+        row.ReqCount.Should().Be(1);
         row.ReqVisual.Should().BeTrue();
-        row.ReqDimension.Should().BeTrue();
-        row.ReqPmi.Should().BeTrue();
+        row.ReqPmi.Should().BeFalse();
         row.ReqEddy.Should().BeFalse();
     }
 
-    [Fact]
-    public async Task GetKanbanAsync_批次OrderItemIds为空_经工单号回退关联技术要求()
-    {
-        using var ctx = CreateDbContext();
-        // 存量形态：批次自身 OrderItemIds 为空，技术要求经「批次工单号 → 工单 OrderItemIds(Sequence) → OrderItem → ProductRequirement」关联
-        await SeedRequirementAsync(ctx,
-            surfaceInspection: InspectionRequirementStage.FinalOnly, dimension: InspectionRequirementStage.FinalOnly,
-            eddyCurrent: InspectionRequirementStage.FinalOnly, ultrasonicTest: InspectionRequirementStage.FinalOnly);
-        await SeedWorkOrderAsync(ctx, "WO-B-REQ-4", "SO001", "1");
-        var batch = await SeedBatchAsync(ctx, "B-REQ-4", BatchStatus.InFinalInspection,
-            orderItemIds: "", // 批次 OrderItemIds 为空 → 回退工单关联
-            workOrderNo: "WO-B-REQ-4", salesOrderNo: "SO001",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        await SeedFinalInspectionsAsync(ctx, batch,
-            InspectionItem.VisualInspection, InspectionItem.Dimension,
-            InspectionItem.EddyCurrent, InspectionItem.Ultrasonic);
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        var row = result.Single();
-        row.KanbanStage.Should().Be("完成检验待入库");
-        row.ReqCount.Should().Be(4);
-        row.ReqVisual.Should().BeTrue();
-        row.ReqDimension.Should().BeTrue();
-        row.ReqEddy.Should().BeTrue();
-        row.ReqUltrasonic.Should().BeTrue();
-        row.ReqPmi.Should().BeFalse();
-    }
-
-    // ===== R17：按类型独立判定（「预」只需预成检、「终」只需正式成检、「预+终」两者均需检验，不互相认可）=====
-
-    [Fact]
-    public async Task GetKanbanAsync_预加终_预成检已检PMI_正式成检需复检PMI_仍归入检验中()
-    {
-        using var ctx = CreateDbContext();
-        // PMI=预+终 → 预成检与正式成检均要求 PMI；正式行要求项 = {表检,尺寸(终), PMI}
-        await SeedRequirementAsync(ctx, pmiInspection: InspectionRequirementStage.PreAndFinal);
-        var batch = await SeedBatchAsync(ctx, "B-PRE-FIN-1", BatchStatus.InFinalInspection,
-            orderItemIds: "1",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        // PMI 仅在「预成检」检验过，正式成检只做了表检+尺寸 → 正式行 PMI 需复检 → 仍检验中（不互相认可）
-        await SeedInspectionAsync(ctx, batch, InspectionItem.PMIInspection, "PreInspection");
-        await SeedInspectionAsync(ctx, batch, InspectionItem.VisualInspection, "FormalInspection");
-        await SeedInspectionAsync(ctx, batch, InspectionItem.Dimension, "FormalInspection");
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        var row = result.Single();
-        row.KanbanStage.Should().Be("检验中");
-        row.ReqCount.Should().Be(3);
-        row.ReqPmi.Should().BeTrue();
-        row.ReqVisual.Should().BeTrue();
-        row.ReqDimension.Should().BeTrue();
-        // 日期按「批次+成检类型」填充：PMI 仅有预成检记录，正式行 PMI 日期为空（类型不跨显）
-        row.PmiDate.Should().BeNull();
-        result.Should().NotContain(x => x.KanbanStage == "完成检验待入库");
-    }
-
-    [Fact]
-    public async Task GetKanbanAsync_预加终_正式成检仅部分检验_仍归入检验中()
-    {
-        using var ctx = CreateDbContext();
-        await SeedRequirementAsync(ctx, pmiInspection: InspectionRequirementStage.PreAndFinal);
-        var batch = await SeedBatchAsync(ctx, "B-PRE-FIN-2", BatchStatus.InFinalInspection,
-            orderItemIds: "1",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        // 正式成检只做了表检（尺寸+PMI 未检）→ 正式行要求项 {表检,尺寸,PMI} ⊄ 已检 {表检} → 检验中
-        await SeedInspectionAsync(ctx, batch, InspectionItem.VisualInspection, "FormalInspection");
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        var row = result.Single();
-        row.KanbanStage.Should().Be("检验中");
-        row.ReqCount.Should().Be(3);
-        result.Should().NotContain(x => x.KanbanStage == "完成检验待入库");
-    }
-
-    [Fact]
-    public async Task GetKanbanAsync_预成检行_不认可正式成检PMI_仍待检验()
-    {
-        using var ctx = CreateDbContext();
-        // PMI=预（PreOnly）→ 预成检行要求项 = {PMI}；表检/尺寸(终)不进入预成检要求
-        await SeedRequirementAsync(ctx, pmiInspection: InspectionRequirementStage.PreOnly);
-        var batch = await SeedBatchAsync(ctx, "B-PRE-FIN-3", BatchStatus.InFinalInspection,
-            inspectionStage: "PreInspection", // 预成检行
-            orderItemIds: "1",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        // 预成检已到料，但 PMI 仅在「正式成检」检验过 → 预成检行不认可正式记录 → 仍待检验
-        await SeedReceiveCheckAsync(ctx, batch, inspectionType: "PreInspection");
-        await SeedInspectionAsync(ctx, batch, InspectionItem.PMIInspection, "FormalInspection");
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        var row = result.Single();
-        row.KanbanStage.Should().Be("待检验");
-        row.ReqCount.Should().Be(1);
-        row.ReqPmi.Should().BeTrue();
-        row.ReqVisual.Should().BeFalse();
-        row.ReqDimension.Should().BeFalse();
-        result.Should().NotContain(x => x.KanbanStage == "完成检验待入库");
-    }
-
-    [Fact]
-    public async Task GetKanbanAsync_预成检行_预成检已检PMI_归入完成检验待入库()
-    {
-        using var ctx = CreateDbContext();
-        // PMI=预（PreOnly）→ 预成检行要求项 = {PMI}；预成检自己做 PMI → 完成检验待入库（「预」仅需预成检）
-        await SeedRequirementAsync(ctx, pmiInspection: InspectionRequirementStage.PreOnly);
-        var batch = await SeedBatchAsync(ctx, "B-PRE-FIN-5", BatchStatus.InFinalInspection,
-            inspectionStage: "PreInspection", // 预成检行
-            orderItemIds: "1",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch, inspectionType: "PreInspection");
-        await SeedInspectionAsync(ctx, batch, InspectionItem.PMIInspection, "PreInspection");
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        var row = result.Single();
-        row.KanbanStage.Should().Be("完成检验待入库");
-        row.ReqCount.Should().Be(1);
-        row.ReqPmi.Should().BeTrue();
-        row.ReqVisual.Should().BeFalse();
-        row.ReqDimension.Should().BeFalse();
-        // 预成检行 PMI 日期取预成检记录
-        row.PmiDate.Should().NotBeNull();
-    }
-
-    [Fact]
-    public async Task GetKanbanAsync_预加终_预终均未做PMI_正式成检行归入检验中()
-    {
-        using var ctx = CreateDbContext();
-        await SeedRequirementAsync(ctx, pmiInspection: InspectionRequirementStage.PreAndFinal);
-        var batch = await SeedBatchAsync(ctx, "B-PRE-FIN-4", BatchStatus.InFinalInspection,
-            orderItemIds: "1",
-            currentSectionName: SectionKeys.Inspection, currentSectionCompleted: true,
-            nextSectionName: SectionKeys.Warehouse, nextProcess: ProcessKeys.InProcessRepair,
-            processGroups: new[] { (ProcessKeys.InProcessRepair, 1), (ProcessKeys.AdditionalFinalInspection, 2) });
-        await SeedReceiveCheckAsync(ctx, batch);
-        // 预成检与正式均未做 PMI → 正式行要求项 {表检,尺寸,PMI} ⊄ 已检 {表检,尺寸} → 检验中
-        await SeedInspectionAsync(ctx, batch, InspectionItem.VisualInspection, "FormalInspection");
-        await SeedInspectionAsync(ctx, batch, InspectionItem.Dimension, "FormalInspection");
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetKanbanAsync();
-
-        var row = result.Single();
-        row.KanbanStage.Should().Be("检验中");
-        row.ReqPmi.Should().BeTrue();
-        result.Should().NotContain(x => x.KanbanStage == "完成检验待入库");
-    }
-
-    // ========== 待检批支重汇总（行=检验项，列=待到料/待检验/检验中/汇总数据；
+    // ========== 待检批支重汇总（行=检验项，列=待检验/检验中/汇总数据；
     // 统计要求该检验项且尚未完成该检验的看板批次，每列批次数/生产支数/生产重量，预+正式合并、按批次去重） ==========
 
     [Fact]
     public async Task GetSummaryAsync_待检量_已检检验项不纳入_按看板状态分列()
     {
         using var ctx = CreateDbContext();
-        // A：待到料（无到料无检验），无技术要求 → 兜底 {PMI,表检,尺寸}，全部未检
+        // A：待检验（无检验记录），无技术要求 → 兜底 {表检}，未检
         await SeedBatchAsync(ctx, "B-SUM-A", BatchStatus.InFinalInspection,
-            orderItemIds: "1", salesOrderNo: "SO001",
+            salesOrderNo: "SO001",
             theoreticalOutputQty: 100, productUnitWeight: 80m);
-        // B：检验中（正式成检只做了表检），PMI/尺寸未检 → PMI 计入「检验中」；表检已检不计入
+        // B：正式成检只做了表检 → 表检已检不计入待检
         var b = await SeedBatchAsync(ctx, "B-SUM-B", BatchStatus.InFinalInspection,
-            orderItemIds: "1", salesOrderNo: "SO002",
+            salesOrderNo: "SO002",
             theoreticalOutputQty: 50, productUnitWeight: 60m);
-        await SeedInspectionAsync(ctx, b, InspectionItem.VisualInspection);
-        // C：待检验（有到料无检验），全部未检
-        var c = await SeedBatchAsync(ctx, "B-SUM-C", BatchStatus.InFinalInspection,
-            orderItemIds: "1", salesOrderNo: "SO003",
+        await SeedInspectionAsync(ctx, b, SectionKeys.Inspection);
+        // C：待检验（无检验记录），全部未检
+        await SeedBatchAsync(ctx, "B-SUM-C", BatchStatus.InFinalInspection,
+            salesOrderNo: "SO003",
             theoreticalOutputQty: 80, productUnitWeight: 70m,
             processGroups: new[] { (ProcessKeys.InProcessRepair, 1) });
-        await SeedReceiveCheckAsync(ctx, c);
-        // D：完成检验待入库（PMI+表检+尺寸全检，未入库）→ 全部已检，不计入任何检验项
+        // D：完成检验待入库（表检已检，未入库）→ 已检，不计入任何检验项
         var d = await SeedBatchAsync(ctx, "B-SUM-D", BatchStatus.InFinalInspection,
-            orderItemIds: "1", salesOrderNo: "SO004",
+            salesOrderNo: "SO004",
             theoreticalOutputQty: 120, productUnitWeight: 100m);
-        await SeedInspectionAsync(ctx, d, InspectionItem.PMIInspection);
-        await SeedInspectionAsync(ctx, d, InspectionItem.VisualInspection);
-        await SeedInspectionAsync(ctx, d, InspectionItem.Dimension);
+        await SeedInspectionAsync(ctx, d, SectionKeys.Inspection);
 
         var svc = CreateService(ctx);
         var rows = await svc.GetSummaryAsync();
 
-        // PMI：待到料=A、待检验=C、检验中=B（D 完成检验待入库已检不计入）→ 汇总 3 批 / 230 支 / 16600kg
+        // PMI：兜底不含 PMI（A/C/D 均无技术要求）→ 全 0
         var pmi = rows.Single(r => r.InspectionItemName == "PMI检验");
-        pmi.WaitingMaterialCount.Should().Be(1);
-        pmi.WaitingMaterialQuantity.Should().Be(100);
-        pmi.WaitingMaterialWeight.Should().Be(8000m);
-        pmi.WaitingInspectionCount.Should().Be(1);
-        pmi.WaitingInspectionQuantity.Should().Be(80);
-        pmi.WaitingInspectionWeight.Should().Be(5600m);
-        pmi.InspectingCount.Should().Be(1);
-        pmi.InspectingQuantity.Should().Be(50);
-        pmi.InspectingWeight.Should().Be(3000m);
-        pmi.TotalCount.Should().Be(3);
-        pmi.TotalQuantity.Should().Be(230);
-        pmi.TotalWeight.Should().Be(16600m);
+        pmi.WaitingInspectionCount.Should().Be(0);
+        pmi.InspectingCount.Should().Be(0);
+        pmi.TotalCount.Should().Be(0);
 
-        // 表检：待到料=A、待检验=C；检验中=0（B 表检已检，不纳入待检）→ 汇总 2 批 / 180 支 / 13600kg
+        // 表检：待检验=A+C；检验中=0（B/D 表检已检，不纳入待检）→ 汇总 2 批 / 180 支 / 13600kg
         var visual = rows.Single(r => r.InspectionItemName == "表检");
+        visual.WaitingInspectionCount.Should().Be(2);
         visual.InspectingCount.Should().Be(0);
         visual.TotalCount.Should().Be(2);
         visual.TotalQuantity.Should().Be(180);
@@ -935,38 +696,5 @@ public class FinalInspectionPlanServiceTests : TestBase
         eddy.TotalCount.Should().Be(0);
         eddy.TotalQuantity.Should().Be(0);
         eddy.TotalWeight.Should().Be(0);
-    }
-
-    [Fact]
-    public async Task GetSummaryAsync_预成检与正式成检批次_待检合并按各自要求项统计()
-    {
-        using var ctx = CreateDbContext();
-        // PMI=预+终 → 预成检批次要求 {PMI}；正式成检批次要求 {表检,尺寸,PMI}
-        await SeedRequirementAsync(ctx, pmiInspection: InspectionRequirementStage.PreAndFinal);
-        await SeedBatchAsync(ctx, "B-SUM-PRE", BatchStatus.InFinalInspection,
-            inspectionStage: "PreInspection",
-            orderItemIds: "1", salesOrderNo: "SO001",
-            theoreticalOutputQty: 100, productUnitWeight: 80m);
-        await SeedBatchAsync(ctx, "B-SUM-FORMAL", BatchStatus.InFinalInspection,
-            orderItemIds: "1", salesOrderNo: "SO001",
-            theoreticalOutputQty: 200, productUnitWeight: 90m);
-
-        var svc = CreateService(ctx);
-        var rows = await svc.GetSummaryAsync();
-
-        // PMI：预+正式两批都要求且未检 → 待到料合并 2 批 / 300 支 / 26000kg
-        var pmi = rows.Single(r => r.InspectionItemName == "PMI检验");
-        pmi.WaitingMaterialCount.Should().Be(2);
-        pmi.WaitingMaterialQuantity.Should().Be(300);
-        pmi.WaitingMaterialWeight.Should().Be(26000m);
-        pmi.TotalCount.Should().Be(2);
-        pmi.TotalQuantity.Should().Be(300);
-        pmi.TotalWeight.Should().Be(26000m);
-        // 表检：仅正式批次要求（表检=终，不入预成检）→ 待到料 1 批 / 200 支 / 18000kg
-        var visual = rows.Single(r => r.InspectionItemName == "表检");
-        visual.WaitingMaterialCount.Should().Be(1);
-        visual.WaitingMaterialQuantity.Should().Be(200);
-        visual.WaitingMaterialWeight.Should().Be(18000m);
-        visual.TotalCount.Should().Be(1);
     }
 }

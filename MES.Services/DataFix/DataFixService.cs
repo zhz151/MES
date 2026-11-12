@@ -13,6 +13,7 @@ using MES.Data.Entities.Batch;
 using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Quality;
 using MES.Services.Extensions;
+using MES.Services.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace MES.Services.DataFix;
@@ -105,7 +106,7 @@ public class DataFixService : IDataFixService
         var pgLookup = new Dictionary<string, ProcessGroup>(StringComparer.OrdinalIgnoreCase);
         foreach (var pg in processGroups)
         {
-            var key = $"{pg.ProductionBatch.BatchNo}|{pg.ProcessName}|{pg.ManufacturingSpec ?? ""}";
+            var key = $"{pg.ProductionBatch.ProductionBatchNo}|{pg.ProcessName}|{pg.ManufacturingSpec ?? ""}";
             if (!pgLookup.ContainsKey(key))
                 pgLookup[key] = pg;
         }
@@ -121,7 +122,7 @@ public class DataFixService : IDataFixService
             // 孤儿记录（批次外键指向已删/不存在的批次，导入禁 FK 约束时可能产生）跳过，避免 NRE
             if (rec.ProductionBatch == null) continue;
 
-            var key = $"{rec.ProductionBatch.BatchNo}|{rec.ProcessName}|{rec.ManufacturingSpec ?? ""}";
+            var key = $"{rec.ProductionBatch.ProductionBatchNo}|{rec.ProcessName}|{rec.ManufacturingSpec ?? ""}";
             if (pgLookup.TryGetValue(key, out var pg))
             {
                 bool changed = false;
@@ -134,7 +135,7 @@ public class DataFixService : IDataFixService
                     changed = true;
                 }
 
-                // 修正 ProcessGroupId（旧版导入可能指向了错误的工序组）
+                // 修正 ProcessGroupId（旧版导入可能指向了错误的生产模式）
                 if (rec.ProcessGroupId != pg.Id)
                 {
                     rec.ProcessGroupId = pg.Id;
@@ -145,8 +146,9 @@ public class DataFixService : IDataFixService
             }
         }
 
-        // ProcessInspection
-        var inspections = await _context.Set<ProcessInspection>()
+        // 检验记录（2026-10-18 起并入 QualityInspectionRecord，按 SectionName 识别）；
+        // 序号修复须覆盖过程 + 成品全部记录
+        var inspections = await _context.QualityInspectionRecords
             .Include(r => r.ProductionBatch)
             .ToListAsync();
         foreach (var insp in inspections)
@@ -154,7 +156,7 @@ public class DataFixService : IDataFixService
             // 孤儿记录跳过，避免 NRE
             if (insp.ProductionBatch == null) continue;
 
-            var key = $"{insp.ProductionBatch.BatchNo}|{insp.ProcessName}|{insp.ManufacturingSpec ?? ""}";
+            var key = $"{insp.ProductionBatch.ProductionBatchNo}|{insp.ProcessName}|{insp.ManufacturingSpec ?? ""}";
             if (pgLookup.TryGetValue(key, out var pg))
             {
                 bool changed = false;
@@ -185,7 +187,7 @@ public class DataFixService : IDataFixService
             // 孤儿记录跳过，避免 NRE
             if (os.ProductionBatch == null) continue;
 
-            var key = $"{os.ProductionBatch.BatchNo}|{os.ProcessName}|{os.ManufacturingSpec ?? ""}";
+            var key = $"{os.ProductionBatch.ProductionBatchNo}|{os.ProcessName}|{os.ManufacturingSpec ?? ""}";
             if (pgLookup.TryGetValue(key, out var pg))
             {
                 bool changed = false;
@@ -207,10 +209,11 @@ public class DataFixService : IDataFixService
             }
         }
 
-        // PicklingInRecord（入缸）：按 ProcessGroupId 直接定位工序组对齐序号（语义A：序号=工段步骤号）
+        // 去油/酸洗行（2026-10-18 已并入 ProductionRecord）：按 ProcessGroupId 直接定位生产模式对齐序号
+        // （语义A：序号=工段步骤号）。上方 ProductionRecord 循环已按「批次+生产模式+规格」修过一遍，
+        // 此处补「批次导航缺失但 ProcessGroupId 有效」的行。
         var picklingPgMap = processGroups.ToDictionary(pg => pg.Id);
-        var picklingRecords = await _context.Set<PicklingInRecord>().ToListAsync();
-        foreach (var pr in picklingRecords)
+        foreach (var pr in records.Where(r => r.SectionName == SectionKeys.Degrease || r.SectionName == SectionKeys.Pickle))
         {
             if (pr.ProcessGroupId > 0 && picklingPgMap.TryGetValue(pr.ProcessGroupId, out var pg))
             {
@@ -223,38 +226,21 @@ public class DataFixService : IDataFixService
             }
         }
 
-        // MaterialReceiveCheck（成检到料）：序号 = 检验工段步骤号（pg.Inspection），按 ProcessGroupId 定位
-        var receiveChecks = await _context.Set<MaterialReceiveCheck>().ToListAsync();
-        foreach (var rc in receiveChecks)
-        {
-            if (rc.ProcessGroupId > 0 && picklingPgMap.TryGetValue(rc.ProcessGroupId, out var pg))
-            {
-                var newSeq = pg.Inspection;
-                if (newSeq.HasValue && rc.SequenceNumber != newSeq.Value)
-                {
-                    rc.SequenceNumber = newSeq.Value;
-                    totalFixed++;
-                }
-            }
-        }
-
         await _context.SaveChangesAsync();
         _logger.LogInformation("组内序号修复完成: {Count} 条", totalFixed);
         return totalFixed;
     }
 
-    // ==================== 1.5 工序组工段步骤号连续化 ====================
+    // ==================== 1.5 生产模式工段步骤号连续化 ====================
 
     /// <summary>
-    /// 按批次将工序组全部非空工段步骤号重排为 1..N 连续（仅补缺号、不改变相对执行顺序）。
-    /// 记录序号 = 工段步骤号（语义A），工段步骤号缺号不连续会直接导致 FlowJudgment 规则2 误报疑问，故先连续化。
+    /// 将每个生产模式（ProcessGroup 行）的全部非空工段步骤号重排为 1..N 连续（仅补缺号/去重号，不改变相对执行顺序）。
+    /// 2026-10-18 起工段步骤号按生产模式各自从 1 开始（不再跨生产模式连续），故按行逐个重排。
+    /// 记录序号 = 该行的工段步骤号（语义A），工段步骤号缺号不连续会直接导致 FlowJudgment 规则2 误报疑问，故先连续化。
     /// </summary>
     private async Task<int> FixProcessGroupSectionNumbersAsync()
     {
         var processGroups = await _context.Set<ProcessGroup>().ToListAsync();
-        var groupsByBatch = processGroups
-            .Where(pg => pg.ProductionBatchId > 0)
-            .GroupBy(pg => pg.ProductionBatchId);
 
         // 工段定义顺序（同序号冲突时的确定性排序键）
         var sectionOrder = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -263,29 +249,21 @@ public class DataFixService : IDataFixService
 
         int totalFixed = 0;
 
-        foreach (var batchGroup in groupsByBatch)
+        foreach (var pg in processGroups)
         {
-            // 收集该批次全部非空工段（工段名 → 当前步骤号 → 所属工序组）
-            var sections = new List<(string SectionName, int CurrentSeq, ProcessGroup Pg)>();
-            foreach (var pg in batchGroup)
-            {
-                foreach (var (name, seq) in pg.GetNonEmptySections())
-                    sections.Add((name, seq, pg));
-            }
-
+            var sections = pg.GetNonEmptySections();
             if (sections.Count == 0) continue;
 
-            // 按当前步骤号升序稳定排序（保持相对执行顺序），再按工序组序号 + 工段定义顺序保证确定性
+            // 按当前步骤号升序稳定排序（保持相对执行顺序），再按工段定义顺序保证确定性
             var ordered = sections
-                .OrderBy(s => s.CurrentSeq)
-                .ThenBy(s => s.Pg.SequenceNumber)
+                .OrderBy(s => s.SequenceNumber)
                 .ThenBy(s => sectionOrder.GetValueOrDefault(SectionKeys.ToKey(s.SectionName) ?? "", int.MaxValue))
                 .ToList();
 
-            // 重新编号 1..N 连续
+            // 重新编号 1..N 连续（组内）
             for (int i = 0; i < ordered.Count; i++)
             {
-                var (sectionName, currentSeq, pg) = ordered[i];
+                var (sectionName, currentSeq) = ordered[i];
                 var newSeq = i + 1;
                 if (currentSeq != newSeq)
                 {
@@ -298,7 +276,7 @@ public class DataFixService : IDataFixService
         if (totalFixed > 0)
             await _context.SaveChangesAsync();
 
-        _logger.LogInformation("工序组工段步骤号连续化完成: {Count} 处", totalFixed);
+        _logger.LogInformation("生产模式工段步骤号连续化完成: {Count} 处", totalFixed);
         return totalFixed;
     }
 
@@ -318,7 +296,7 @@ public class DataFixService : IDataFixService
 
         var recoveryLookup = recoveryStats.ToDictionary(x => x.SectionOutsourceId, x => x.TotalRecoveredWeight);
 
-        var outsourceRecoveryRatio = await GetConfigAsync("WarehouseThreshold", "OutsourceRecoveryRatio", 0.99m);
+        var outsourceRecoveryRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
         var allOutsources = await _context.Set<SectionOutsource>().ToListAsync();
         int fixedCount = 0;
 
@@ -467,7 +445,7 @@ public class DataFixService : IDataFixService
     private async Task<int> FixSalesOrderSnapshotsAsync()
     {
         var salesOrders = await _context.SalesOrders
-            .Where(so => string.IsNullOrEmpty(so.CustomerName) || string.IsNullOrEmpty(so.Salesman) || string.IsNullOrEmpty(so.EndCustomer))
+            .Where(so => string.IsNullOrEmpty(so.CustomerShortName) || string.IsNullOrEmpty(so.Salesman))
             .ToListAsync();
 
         int fixedCount = 0;
@@ -475,21 +453,15 @@ public class DataFixService : IDataFixService
         {
             // CustomerId FK 已移除，快照字段已独立维护，此修复脚本保留骨架以备手动处理
             bool changed = false;
-            if (string.IsNullOrEmpty(so.CustomerName))
+            if (string.IsNullOrEmpty(so.CustomerShortName))
             {
-                so.CustomerName = "未知客户";
+                so.CustomerShortName = "未知客户";
                 changed = true;
             }
 
             if (string.IsNullOrEmpty(so.Salesman))
             {
                 so.Salesman = "未知";
-                changed = true;
-            }
-
-            if (string.IsNullOrEmpty(so.EndCustomer))
-            {
-                so.EndCustomer = "未知客户";
                 changed = true;
             }
 

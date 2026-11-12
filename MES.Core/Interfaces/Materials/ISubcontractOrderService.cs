@@ -28,6 +28,9 @@ public interface ISubcontractOrderService
     Task<SubcontractPiercingInProgressResultDto> GetPiercingInProgressAsync();
     Task<SubcontractPiercingMonthlyResultDto> GetPiercingMonthlyAsync();
 
+    /// <summary>在穿孔二维表单元格下钻（委外单位/加工规格任一为空 = 不限该维度，即合计行/合计列）。2026-09-17 新增</summary>
+    Task<List<InProgressOrderDto>> GetPiercingInProgressOrdersAsync(string? supplierName, string? processSpec);
+
     // ========== 筛选上下文 ==========
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 

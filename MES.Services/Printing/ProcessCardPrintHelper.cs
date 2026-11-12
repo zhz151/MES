@@ -7,7 +7,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -16,7 +15,6 @@ using MES.Core.Helpers;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -34,12 +32,12 @@ namespace MES.Services.Printing;
 
 /// <summary>
 /// 工艺流转卡 PDF 打印模板（QuestPDF）
-/// A4 横向，表格行布局：
-/// - 批次基本信息 → 多列1行
-/// - 质量要求 → 多列1行
+/// A4 横向，表格行布局（区块顺序与 Excel「工艺流转卡」对齐）：
+/// - 批次基本信息 → 多列多行（备注2/备注3 并入本区块）
 /// - 投料信息 → 多列1行
-/// - 工单信息 → 多列2行
-/// - 工序组 → 动态列表格
+/// - 工单信息 → 多列多行
+/// - 技术要求 → 多列多行（批次技术要求快照，非工单批次不渲染）
+/// - 生产模式 → 动态列表格
 /// 列宽根据内容自动调整（AutoColumn）
 /// </summary>
 public static class ProcessCardPrintHelper
@@ -75,13 +73,13 @@ public static class ProcessCardPrintHelper
 
     private static void ComposeHeader(IContainer container, string title, ProductionBatch batch, IReadOnlyDictionary<string, string>? style)
     {
-        var qrBytes = QRCodeHelper.GeneratePng(batch.BatchNo);
+        var qrBytes = QRCodeHelper.GeneratePng(batch.ProductionBatchNo);
 
         container.Column(col =>
         {
             col.Item().Row(row =>
             {
-                // 左占位：与右侧生产编号列等宽，保证中间内容视觉上整行居中
+                // 左占位：与右侧生产批号列等宽，保证中间内容视觉上整行居中
                 row.RelativeItem();
                 // 中间：二维码在左、主标题在右，二者整体居中
                 row.RelativeItem(2).AlignCenter().Row(inner =>
@@ -93,11 +91,11 @@ public static class ProcessCardPrintHelper
                     // 标题右侧对称二维码
                     inner.AutoItem().Width(60).Height(60).Image(qrBytes);
                 });
-                // 右侧：生产编号（垂直居中显示）
+                // 右侧：生产批号（垂直居中显示）
                 row.RelativeItem().AlignRight().AlignMiddle().Text(t =>
                 {
-                    t.Span("生产编号：").Bold().FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 12));
-                    t.Span(batch.BatchNo).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 12));
+                    t.Span("生产批号：").Bold().FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 12));
+                    t.Span(batch.ProductionBatchNo).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 12));
                 });
             });
 
@@ -127,7 +125,7 @@ public static class ProcessCardPrintHelper
             // 各区块行/列顺序/列宽权重全部由列定义（RowIndex/ColumnIndex/ColumnWeight）动态驱动，
             // 经格式设置（ProcessCardColumnDefinition 配置表）可调，不再硬编码 rows/rowCols/rowColRatios。
 
-            // Block 1: 批次基本信息（多行）
+            // Block 1: 批次基本信息（多行；备注1/备注2/备注3 同区块）
             var batchInfoFields = GetBatchInfoFields(batch, visibleCols, sectionNameMap, processNameMap);
             if (batchInfoFields.Count > 0)
             {
@@ -135,16 +133,7 @@ public static class ProcessCardPrintHelper
                 anyBlockRendered = true;
             }
 
-            // Block 2: 质量要求
-            var qualityFields = GetQualityFields(batch, visibleCols);
-            if (qualityFields.Count > 0)
-            {
-                if (anyBlockRendered) col.Item().PaddingTop(1);
-                col.Item().Element(c => ComposeBlockTable(c, "质量要求", qualityFields, style));
-                anyBlockRendered = true;
-            }
-
-            // Block 3: 投料信息
+            // Block 2: 投料信息
             var warehouseFields = GetWarehouseFields(batch, visibleCols);
             if (warehouseFields.Count > 0)
             {
@@ -153,7 +142,7 @@ public static class ProcessCardPrintHelper
                 anyBlockRendered = true;
             }
 
-            // Block 4: 工单信息（多行）
+            // Block 3: 工单信息（多行）
             var workOrderFields = GetWorkOrderFields(batch, visibleCols);
             if (workOrderFields.Count > 0)
             {
@@ -162,12 +151,21 @@ public static class ProcessCardPrintHelper
                 anyBlockRendered = true;
             }
 
-            // Block 5: 工序组（独立表格，列顺序/权重按配置动态）
+            // Block 4: 技术要求（批次快照；非工单批次（无源订单号）不渲染）
+            var techReqFields = GetTechRequirementFields(batch, visibleCols);
+            if (techReqFields.Count > 0)
+            {
+                if (anyBlockRendered) col.Item().PaddingTop(1);
+                col.Item().Element(c => ComposeBlockTable(c, "技术要求", techReqFields, style));
+                anyBlockRendered = true;
+            }
+
+            // Block 5: 生产模式（独立表格，列顺序/权重按配置动态）
             var pgColumns = GetProcessGroupColumns(visibleCols);
             if (pgColumns.Count > 0 && groups.Count > 0)
             {
                 if (anyBlockRendered) col.Item().PaddingTop(1);
-                col.Item().Element(c => ComposeBlockTitle(c, "工序组", style));
+                col.Item().Element(c => ComposeBlockTitle(c, "生产模式", style));
                 col.Item().Element(c => ComposeProcessGroupTable(c, groups, pgColumns, style, processNameMap));
             }
 
@@ -176,7 +174,7 @@ public static class ProcessCardPrintHelper
 
     // ========== 区块组件 ==========
 
-    /// <summary>独立区块标题（用于工序组）</summary>
+    /// <summary>独立区块标题（用于生产模式）</summary>
     private static void ComposeBlockTitle(IContainer container, string title, IReadOnlyDictionary<string, string>? style)
     {
         container.Background(Colors.Grey.Lighten4)
@@ -227,16 +225,23 @@ public static class ProcessCardPrintHelper
         });
     }
 
-    /// <summary>工序组动态列表格（列顺序/权重按配置 ColumnIndex/ColumnWeight 动态）</summary>
+    /// <summary>生产模式动态列表格（列顺序/权重按配置 ColumnIndex/ColumnWeight 动态）</summary>
     private static void ComposeProcessGroupTable(IContainer container, List<ProcessGroup> groups, List<(string Key, string Label, int ColumnIndex, int ColumnWeight)> columns, IReadOnlyDictionary<string, string>? style, IReadOnlyDictionary<string, string>? processNameMap = null)
     {
         if (groups.Count == 0 || columns.Count == 0) return;
+
+        // 列数可达 33 列（8 基础 + 16 启用工段 + 9 检验项），窄列按权重分到的宽可能放不下一个汉字，
+        // 此时 QuestPDF 直接抛 DocumentLayoutException（conflicting size constraints）致整页打印失败 →
+        // 按「可用宽度 ÷ 权重总和 − 内边距」反算最窄列可用宽，必要时同比缩小本表字号（下限 6pt）。
+        var narrowest = GetNarrowestColumnContentWidth(columns.Select(c => c.ColumnWeight).ToList());
+        var headerFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 8.5f), narrowest);
+        var cellFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 8.5f), narrowest);
 
         container.Table(table =>
         {
             table.ColumnsDefinition(cd =>
             {
-                cd.ConstantColumn(20);
+                cd.ConstantColumn(SeqColumnWidth);
                 foreach (var (_, _, _, weight) in columns)
                     cd.RelativeColumn(Math.Max(1, weight));
             });
@@ -245,10 +250,10 @@ public static class ProcessCardPrintHelper
             table.Header(header =>
             {
                 header.Cell().Element(CellHeaderStyle).Text("#")
-                    .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 8.5f)).AlignCenter();
+                    .FontSize(headerFontSize).AlignCenter();
                 foreach (var (_, label, _, _) in columns)
                     header.Cell().Element(CellHeaderStyle).Text(label)
-                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 8.5f)).AlignCenter();
+                        .FontSize(headerFontSize).AlignCenter();
             });
 
             // 数据行
@@ -257,15 +262,45 @@ public static class ProcessCardPrintHelper
             {
                 seq++;
                 table.Cell().Element(CellStyle).Text(seq.ToString())
-                    .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 8.5f)).AlignCenter();
+                    .FontSize(cellFontSize).AlignCenter();
                 foreach (var (key, _, _, _) in columns)
                 {
                     var value = GetProcessGroupFieldValue(g, key, processNameMap);
                     table.Cell().Element(CellStyle).Text(value)
-                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 8.5f)).AlignCenter();
+                        .FontSize(cellFontSize).AlignCenter();
                 }
             }
         });
+    }
+
+    /// <summary>生产模式表格「#」序号固定列宽（pt），与 <see cref="GetNarrowestColumnContentWidth"/> 共用同一常量</summary>
+    private const float SeqColumnWidth = 20f;
+
+    /// <summary>生产模式表格单元格左右内边距（pt，单侧）；加宽会挤压窄列可用宽、可能重新触发布局异常</summary>
+    private const float ProcessGroupCellPadding = 2f;
+
+    /// <summary>
+    /// 生产模式表格「最窄列」的内容可用宽（pt）：A4 横向页宽 − 左右页边距 − 序号固定列，再按权重总和均分、
+    /// 扣除单元格左右内边距。用于判断配置字号是否排得下一个汉字。
+    /// </summary>
+    private static float GetNarrowestColumnContentWidth(List<int> weights)
+    {
+        const float pageContentWidth = 841.89f - 24f;   // A4 横向 841.89pt − 页边距 12×2
+
+        var totalWeight = weights.Sum(w => Math.Max(1, w));
+        if (totalWeight <= 0) return pageContentWidth;
+
+        return (pageContentWidth - SeqColumnWidth) / totalWeight - ProcessGroupCellPadding * 2;
+    }
+
+    /// <summary>
+    /// 字号自适应：可用宽放得下配置字号时原样返回，否则缩到可用宽（不低于 6pt），
+    /// 保证「任何列数 × 任何配置字号」都不会因单列放不下一个字符而整页打印失败。
+    /// </summary>
+    private static float FitFontSize(float configured, float availableWidth)
+    {
+        var floor = Math.Min(6f, configured);
+        return Math.Clamp(Math.Min(configured, availableWidth), floor, configured);
     }
 
     // ========== 单元格样式 ==========
@@ -296,7 +331,7 @@ public static class ProcessCardPrintHelper
     private static IContainer CellStyle(IContainer container)
     {
         return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
-            .PaddingVertical(1).PaddingHorizontal(4)
+            .PaddingVertical(1).PaddingHorizontal(ProcessGroupCellPadding)
             .AlignMiddle();
     }
 
@@ -304,7 +339,7 @@ public static class ProcessCardPrintHelper
     {
         return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
             .Background(Colors.Grey.Lighten3)
-            .PaddingVertical(1).PaddingHorizontal(3)
+            .PaddingVertical(1).PaddingHorizontal(ProcessGroupCellPadding)
             .AlignMiddle();
     }
 
@@ -314,7 +349,7 @@ public static class ProcessCardPrintHelper
     {
         var map = new Dictionary<string, (string Label, Func<string> Value)>
         {
-            ["BatchNo"] = ("生产编号", () => b.BatchNo),
+            ["ProductionBatchNo"] = ("生产批号", () => b.ProductionBatchNo),
             ["Status"] = ("状态", () => EnumHelper.GetDisplayName(b.Status)),
             ["TagNo"] = ("挂牌号", () => b.TagNo ?? "-"),
             ["ProductionType"] = ("生产类型", () => Enum.TryParse<ProductionType>(b.ProductionType, out var pt) ? EnumHelper.GetDisplayName(pt) : (b.ProductionType ?? "-")),
@@ -324,35 +359,28 @@ public static class ProcessCardPrintHelper
             ["CurrentExecDate"] = ("截止执行日", () => FormatDate(b.CurrentExecDate)),
             ["ManufacturingItem"] = ("制造物品", () => EnumHelper.GetDisplayName<MaterialType>(b.ManufacturingItem)),
             ["ManufacturingStatus"] = ("制造状态", () => string.IsNullOrEmpty(b.ManufacturingStatus) ? "-" : (Enum.TryParse<DeliveryState>(b.ManufacturingStatus, out var ms) ? EnumHelper.GetDisplayName(ms) : b.ManufacturingStatus)),
-            ["CurrentGroupName"] = ("当前工序", () => ProcessDisplayText(b.CurrentGroupName, processNameMap) ?? "-"),
+            ["CurrentGroupName"] = ("当前生产模式", () => ProcessDisplayText(b.CurrentGroupName, processNameMap) ?? "-"),
             ["CurrentSectionName"] = ("当前工段", () => SectionDisplayText(b.CurrentSectionName, sectionNameMap) ?? "-"),
             ["CurrentEquipmentName"] = ("当前设备", () => b.CurrentEquipmentName ?? "-"),
             ["CurrentOutsource"] = ("当前委外", () => b.CurrentOutsource ?? "-"),
             ["CurrentSpec"] = ("当前规格", () => b.CurrentSpec ?? "-"),
             ["NextSectionName"] = ("下一工段", () => SectionDisplayText(b.NextSectionName, sectionNameMap) ?? "-"),
             ["CorrespondingSpec"] = ("对应规格", () => b.CorrespondingSpec ?? "-"),
-            ["NextProcess"] = ("下一工序", () => ProcessDisplayText(b.NextProcess, processNameMap) ?? "-"),
+            ["NextProcess"] = ("下一生产模式", () => ProcessDisplayText(b.NextProcess, processNameMap) ?? "-"),
             ["CreatedBy"] = ("创建人", () => b.CreatedBy ?? "-"),
             ["CreatedTime"] = ("创建时间", () => FormatDate(b.CreatedTime, "yyyy-MM-dd HH:mm")),
+            // 备注2/备注3 原属独立「质量要求」区块，2026-10-14 起并入本区块（对齐 Excel 备注要求 5 行同区）
+            ["Remark2"] = ("备注2", () => b.Remark2 ?? "-"),
+            ["Remark3"] = ("备注3", () => b.Remark3 ?? "-"),
         };
         return BuildFieldList(visibleCols, "BatchInfo", map);
-    }
-
-    private static List<FieldEntry> GetQualityFields(ProductionBatch b, List<ProcessCardColumnDef> visibleCols)
-    {
-        var map = new Dictionary<string, (string Label, Func<string> Value)>
-        {
-            ["SolutionParams"] = ("固溶参数", () => b.SolutionParams ?? "-"),
-            ["QualityRemark"] = ("质量备注", () => b.QualityRemark ?? "-"),
-        };
-        return BuildFieldList(visibleCols, "Quality", map);
     }
 
     private static List<FieldEntry> GetWarehouseFields(ProductionBatch b, List<ProcessCardColumnDef> visibleCols)
     {
         var map = new Dictionary<string, (string Label, Func<string> Value)>
         {
-            ["SourceBatchNo"] = ("仓库批", () => b.SourceBatchNo ?? "-"),
+            ["SourceInventoryBatchNo"] = ("入库号", () => b.SourceInventoryBatchNo ?? "-"),
             ["SourceMaterialType"] = ("原料类型", () => EnumHelper.GetDisplayName<MaterialType>(b.SourceMaterialType)),
             ["SourceName"] = ("来料单位", () => b.SourceName ?? "-"),
             ["SourceHeatNo"] = ("炉号", () => b.SourceHeatNo ?? "-"),
@@ -363,7 +391,7 @@ public static class ProcessCardPrintHelper
             ["InputQuantity"] = ("领料支数", () => b.InputQuantity?.ToString() ?? "-"),
             ["InputWeight"] = ("领料重量(kg)", () => b.InputWeight?.ToString("G29") ?? "-"),
             ["InputType"] = ("投料类型", () => EnumHelper.GetDisplayName<BatchInputType>(b.InputType)),
-            ["SourceProductionNo"] = ("源生产编号", () => b.SourceProductionNo ?? "-"),
+            ["SourceProductionNo"] = ("源生产批号", () => b.SourceProductionNo ?? "-"),
             ["SourceRemark"] = ("原料备注", () => b.SourceRemark ?? "-"),
             ["CurrentValidQty"] = ("有效原料支数", () => b.CurrentValidQty?.ToString() ?? "-"),
             ["CurrentValidWeight"] = ("有效原料重量(kg)", () => b.CurrentValidWeight?.ToString("G29") ?? "-"),
@@ -377,22 +405,18 @@ public static class ProcessCardPrintHelper
         {
             ["WorkOrderNo"] = ("工单号", () => b.WorkOrderNo),
             ["SalesOrderNo"] = ("源订单号", () => b.SalesOrderNo),
-            ["ProductionMainNo"] = ("主号", () => b.ProductionMainNo),
-            ["ProductionSubNo"] = ("次号", () => b.ProductionSubNo ?? "-"),
-            ["OrderItemIds"] = ("项次ID", () => b.OrderItemIds),
             ["SignDate"] = ("签订日期", () => FormatDate(b.SignDate)),
             ["Salesman"] = ("业务员", () => b.Salesman),
-            ["EndCustomer"] = ("最终用户", () => b.EndCustomer ?? "-"),
+            ["CustomerShortName"] = ("客户简称", () => b.CustomerShortName ?? "-"),
             ["DeliveryDate"] = ("交货日期", () => FormatDate(b.DeliveryDate)),
             ["DelayPenalty"] = ("延期罚款", () => b.DelayPenalty ? "是" : "否"),
             ["MaterialName"] = ("物料名称", () => Enum.TryParse<PipeManufacturingType>(b.MaterialName, out var pmt) ? EnumHelper.GetDisplayName(pmt) : (b.MaterialName ?? "-")),
             ["SettlementMethod"] = ("结算方式", () => Enum.TryParse<SettlementMethod>(b.SettlementMethod, out var sm) ? EnumHelper.GetDisplayName(sm) : (b.SettlementMethod ?? "-")),
             ["StandardCode"] = ("标准编码", () => b.StandardCode),
             ["DeliveryState"] = ("交货状态", () => Enum.TryParse<DeliveryState>(b.DeliveryState, out var ds) ? EnumHelper.GetDisplayName(ds) : (b.DeliveryState ?? "-")),
+            ["DeliveryStateAppendix"] = ("交态附录", () => b.DeliveryStateAppendix ?? "-"),
             ["PlantGrade"] = ("工厂牌号", () => b.PlantGrade),
             ["Specification"] = ("规格", () => b.Specification),
-            ["OuterDiameterTolerance"] = ("外径公差", () => $"-{b.OuterDiameterNegative:G29}/+{b.OuterDiameterPositive:G29}"),
-            ["WallThicknessTolerance"] = ("壁厚公差", () => $"-{b.WallThicknessNegative:G29}/+{b.WallThicknessPositive:G29}"),
             ["LengthStatus"] = ("长度状态", () => Enum.TryParse<LengthStatus>(b.LengthStatus, out var ls) ? EnumHelper.GetDisplayName(ls) : (b.LengthStatus ?? "-")),
             ["MinLength"] = ("最小长度(mm)", () => b.MinLength?.ToString("G29") ?? "-"),
             ["MaxLength"] = ("最大长度(mm)", () => b.MaxLength?.ToString("G29") ?? "-"),
@@ -401,9 +425,47 @@ public static class ProcessCardPrintHelper
             ["TotalWeight"] = ("总重量(kg)", () => b.TotalWeight.ToString("G29")),
             ["TotalItemCount"] = ("总项次数", () => b.TotalItemCount.ToString()),
             ["ItemDetails"] = ("明细", () => b.ItemDetails ?? "-"),
-            ["TechnicalRequirements"] = ("技术要求", () => Enum.TryParse<RequirementType>(b.TechnicalRequirements, out var tr) ? EnumHelper.GetDisplayName(tr) : (b.TechnicalRequirements ?? "-")),
         };
         return BuildFieldList(visibleCols, "WorkOrder", map);
+    }
+
+    /// <summary>
+    /// 技术要求区块字段：数据源为批次自身的技术要求快照（开卡时从订单技术要求 ProductRequirement 复制）。
+    /// 非工单批次（无源订单号）返回空列表 → 整个区块不渲染。
+    /// </summary>
+    private static List<FieldEntry> GetTechRequirementFields(ProductionBatch b, List<ProcessCardColumnDef> visibleCols)
+    {
+        if (string.IsNullOrWhiteSpace(b.SalesOrderNo)) return new List<FieldEntry>();
+
+        var map = new Dictionary<string, (string Label, Func<string> Value)>
+        {
+            // === 表检 ===
+            ["OuterDiameterNegative"] = ("外径下差", () => b.OuterDiameterNegative.ToString("G29")),
+            ["OuterDiameterPositive"] = ("外径上差", () => b.OuterDiameterPositive.ToString("G29")),
+            ["WallThicknessNegative"] = ("壁厚下差", () => b.WallThicknessNegative.ToString("G29")),
+            ["WallThicknessPositive"] = ("壁厚上差", () => b.WallThicknessPositive.ToString("G29")),
+            ["SurfaceQuality"] = ("表面质量", () => b.SurfaceQuality ?? "-"),
+            ["LengthDeviation"] = ("长度偏差", () => b.LengthDeviation ?? "-"),
+            ["Straightness"] = ("直线度", () => b.Straightness ?? "-"),
+            ["Ovality"] = ("椭圆度", () => b.Ovality ?? "-"),
+            ["Roughness"] = ("粗糙度", () => b.Roughness ?? "-"),
+            ["PipeCap"] = ("管帽", () => b.PipeCap ?? "-"),
+            // === 成品检验 ===
+            ["PmiInspection"] = ("PMI检验", () => EnumHelper.GetDisplayName(b.PmiInspection)),
+            ["SurfaceInspection"] = ("表检", () => EnumHelper.GetDisplayName(b.SurfaceInspection)),
+            ["Endoscopy"] = ("内窥", () => EnumHelper.GetDisplayName(b.Endoscopy)),
+            ["HydrostaticTest"] = ("液压检验", () => EnumHelper.GetDisplayName(b.HydrostaticTest)),
+            ["UnderwaterPressure"] = ("水下气压", () => EnumHelper.GetDisplayName(b.UnderwaterPressure)),
+            ["EddyCurrent"] = ("涡流探伤", () => EnumHelper.GetDisplayName(b.EddyCurrent)),
+            ["UltrasonicTest"] = ("超声波检验", () => EnumHelper.GetDisplayName(b.UltrasonicTest)),
+            ["PortColoring"] = ("渗透", () => EnumHelper.GetDisplayName(b.PortColoring)),
+            // 射线探伤仅属焊管范畴，生产批次层无该字段（订单/工单/产品标准层保留）
+            // === 技术要求 ===
+            ["PrintingContent"] = ("喷印内容", () => b.PrintingContent ?? "-"),
+            ["ColorMarkRequirement"] = ("色标要求", () => b.ColorMarkRequirement ?? "-"),
+            ["OtherRequirement"] = ("其他要求", () => b.OtherRequirement ?? "-"),
+        };
+        return BuildFieldList(visibleCols, "TechReq", map);
     }
 
     private static List<(string Key, string Label, int ColumnIndex, int ColumnWeight)> GetProcessGroupColumns(List<ProcessCardColumnDef> visibleCols)
@@ -424,9 +486,12 @@ public static class ProcessCardPrintHelper
             "OuterDiameterTolerance" => g.OuterDiameterTolerance ?? "-",
             "WallThicknessTolerance" => g.WallThicknessTolerance ?? "-",
             "ManufacturingLength" => g.ManufacturingLength ?? "-",
-            "CuttingTreatment" => g.CuttingTreatment ?? "-",
+            "CuttingTreatment" => g.CuttingTreatment?.ToString() ?? "-",
+            "InnerDieSpec" => g.InnerDieSpec ?? "-",
+            "HeatTreatmentTemp" => g.HeatTreatmentTemp ?? "-",
+            "HeatTreatmentSoak" => g.HeatTreatmentSoak ?? "-",
             "Remark" => g.Remark ?? "-",
-            "ColdRollDraw" => g.ColdRollDraw?.ToString() ?? "-",
+            "ColdRolling" => g.ColdRolling?.ToString() ?? "-",
             "OilPipeCut" => g.OilPipeCut?.ToString() ?? "-",
             "Degrease" => g.Degrease?.ToString() ?? "-",
             "EmulsionWash" => g.EmulsionWash?.ToString() ?? "-",
@@ -435,7 +500,7 @@ public static class ProcessCardPrintHelper
             "BrightAnnealing" => g.BrightAnnealing?.ToString() ?? "-",
             "Solution" => g.Solution?.ToString() ?? "-",
             "Straighten" => g.Straighten?.ToString() ?? "-",
-            "Cut" => g.Cut?.ToString() ?? "-",
+            "CutToLength" => g.CutToLength?.ToString() ?? "-",
             "ThicknessMeasure" => g.ThicknessMeasure?.ToString() ?? "-",
             "Pickle" => g.Pickle?.ToString() ?? "-",
             "OuterPolish" => g.OuterPolish?.ToString() ?? "-",
@@ -452,6 +517,21 @@ public static class ProcessCardPrintHelper
             "Warehouse" => g.Warehouse?.ToString() ?? "-",
             "Extra1" => g.Extra1?.ToString() ?? "-",
             "Extra2" => g.Extra2?.ToString() ?? "-",
+            // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+            "ColdDraw" => g.ColdDraw?.ToString() ?? "-",
+            "EndCutting" => g.EndCutting?.ToString() ?? "-",
+            "InspectionSpare1" => g.InspectionSpare1?.ToString() ?? "-",
+            "InspectionSpare2" => g.InspectionSpare2?.ToString() ?? "-",
+            "Chamfering" => g.Chamfering?.ToString() ?? "-",
+            "OtherDeformation" => g.OtherDeformation?.ToString() ?? "-",
+            // 检验项（「表检」由 Inspection 键承载）
+            "PMIInspection" => g.PMIInspection?.ToString() ?? "-",
+            "Endoscopy" => g.Endoscopy?.ToString() ?? "-",
+            "HydrostaticPressure" => g.HydrostaticPressure?.ToString() ?? "-",
+            "UnderwaterPneumatic" => g.UnderwaterPneumatic?.ToString() ?? "-",
+            "EddyCurrent" => g.EddyCurrent?.ToString() ?? "-",
+            "Ultrasonic" => g.Ultrasonic?.ToString() ?? "-",
+            "PortColoring" => g.PortColoring?.ToString() ?? "-",
             _ => "-"
         };
     }
@@ -514,7 +594,7 @@ public static class ProcessCardPrintHelper
     }
 
     /// <summary>
-    /// 工序 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）。
+    /// 生产模式 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）。
     /// </summary>
     private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
     {

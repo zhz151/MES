@@ -7,7 +7,7 @@ using MES.Core.Helpers;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 字典值配置服务（前端）：管理 string 存储字典字段（工段/工序/紧急度/产类/流转/关注目标/汇总行/责任类别）
+/// 字典值配置服务（前端）：管理 string 存储字典字段（工段/生产模式/紧急度/产类/流转/关注目标/汇总行/责任类别）
 /// 的中文显示名、排序、隐藏与可加值。
 /// GetDisplayMapAsync 返回全量 DictKey→Value→DisplayName 映射，供前端显示层/筛选覆盖使用。
 /// </summary>
@@ -35,7 +35,7 @@ public class DictValueDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<DictValueDefinitionDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<DictValueDefinitionDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -69,7 +69,7 @@ public class DictValueDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<DictValueInfoDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<DictValueInfoDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -82,7 +82,7 @@ public class DictValueDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -96,7 +96,7 @@ public class DictValueDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -111,7 +111,7 @@ public class DictValueDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -126,7 +126,7 @@ public class DictValueDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

@@ -18,6 +18,8 @@
 @inject HttpClient Http
 @inject MaterialPlanService MaterialPlanService
 @inject NotificationService NotificationService
+@inject IDialogService DialogService
+@inject AuthenticationStateProvider AuthProvider
 @attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
 
 @if (string.IsNullOrEmpty(Code))
@@ -100,18 +102,6 @@ else
             </MudCardHeader>
 
             <MudCardContent>
-                <!-- 待出库用料计划通知 -->
-                @if (_pendingPlanBatches.Count > 0)
-                {
-                    <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
-                        <div>
-                            @foreach (var item in _pendingPlanBatches)
-                            {
-                                <div>仓库批 "@item.BatchNo"用料计划，（@item.PlanType，@item.WorkOrderNo，需出库 @(item.RequiredQuantity?.ToString() ?? "-")支 + @item.RequiredWeight.ToString("G29")kg），请出库！</div>
-                            }
-                        </div>
-                    </MudAlert>
-                }
                 <!-- 工单内容变更通知（当前仓库相关） -->
                 @if (_warehouseWorkOrderChangedNotices is { Count: > 0 })
                 {
@@ -134,7 +124,7 @@ else
                         <MudTextField T="string"
                                       Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                       ValueChanged="@OnSearchChanged"
-                                      Label="模糊搜索 - 批次/炉号/工单号/订单号"
+                                      Label="模糊搜索 - 入库号/炉号/工单号/订单号"
                                       Immediate="true"
                                       DebounceInterval="500"
                                       Adornment="Adornment.End"

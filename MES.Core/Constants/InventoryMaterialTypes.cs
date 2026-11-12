@@ -20,8 +20,27 @@ public static class InventoryMaterialTypes
     public const string DefectRoundBar = "DefectRoundBar";
     public const string DefectRoughTube = "DefectRoughTube";
     public const string Scrap = "Scrap";
-    public const string SpecialDeliveryStatus = "SpecialDeliveryStatus";
     public const string DefectWIP = "DefectWIP";
+
+    /// <summary>
+    /// 旧枚举名 → 新枚举名（物料枚举合并/重命名后，DB 可能仍存旧值）
+    /// </summary>
+    private static readonly Dictionary<string, string> LegacyNameMap = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["OrderFinishedProduct"] = OrderFinished,
+        ["PreparedMaterial"] = Finished,
+        ["PreparedFinished"] = Finished,
+        ["SurplusStock"] = Surplus,
+        ["IntermediateProduct"] = SemiFinished,
+        ["StockFinished"] = Finished,
+    };
+
+    /// <summary>把 DB 中的历史枚举名归一化为当前枚举名（空值返回空串）</summary>
+    public static string Normalize(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return string.Empty;
+        return LegacyNameMap.TryGetValue(name, out var mapped) ? mapped : name;
+    }
 
     /// <summary>
     /// 库存使用计划可用的物料类型（DB 字符串比较）
@@ -36,7 +55,7 @@ public static class InventoryMaterialTypes
     /// <summary>
     /// 人工选择改制排除的物料类型（DB 字符串比较）
     /// </summary>
-    public static readonly string[] ManualSelectReworkExcluded = { RoundBar, DefectRoundBar, DefectRoughTube, Scrap, CriticalFinished, OrderFinished, SpecialDeliveryStatus };
+    public static readonly string[] ManualSelectReworkExcluded = { RoundBar, DefectRoundBar, DefectRoughTube, Scrap, CriticalFinished, OrderFinished };
 
     /// <summary>
     /// 各仓库允许的物料类型白名单
@@ -44,7 +63,7 @@ public static class InventoryMaterialTypes
     public static readonly Dictionary<string, HashSet<MaterialType>> WarehouseAllowedTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         ["RAW"] =     new() { MaterialType.RoughTube, MaterialType.RoundBar, MaterialType.SemiFinished },
-        ["FG"] =      new() { MaterialType.Finished, MaterialType.OrderFinished, MaterialType.CriticalFinished, MaterialType.SpecialDeliveryStatus },
+        ["FG"] =      new() { MaterialType.Finished, MaterialType.OrderFinished, MaterialType.CriticalFinished },
         ["DEFECT"] =  new() { MaterialType.DefectRoundBar, MaterialType.DefectRoughTube, MaterialType.DefectSemi, MaterialType.DefectFinished, MaterialType.DefectWIP, MaterialType.Scrap },
         ["WIP"] =     new() { MaterialType.Surplus },
     };

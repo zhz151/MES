@@ -1,0 +1,83 @@
+@* 生产记录「定尺明细」编辑弹窗：成品长度 / 切后支数 / 预成切 / 备注。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Batch
+@using MES.Blazor.Helpers
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.Straighten" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">定尺明细</MudText>
+            @if (!string.IsNullOrWhiteSpace(ProductionBatchNo))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ProductionBatchNo</MudText>
+            }
+            @if (!string.IsNullOrWhiteSpace(SectionName))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@SectionDisplayHelper.GetSectionNameText(SectionName)</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <div class="d-flex align-center mb-2">
+            <MudText Typo="Typo.body2" Color="Color.Secondary">
+                每行一个成品长度，同一长度不可重复；切后支数可空。
+            </MudText>
+            <MudSpacer />
+            <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                       OnClick="AddRow">
+                添加行
+            </MudButton>
+        </div>
+
+        <MudTable Items="_rows" Dense="true" Hover="true" Elevation="0"
+                  Class="edit-table auto-table" SortMode="SortMode.None"
+                  Breakpoint="Breakpoint.None">
+            <HeaderContent>
+                <MudTh Class="text-center" Style="width:160px;">
+                    成品长度(mm)<span class="required-star">*</span>
+                </MudTh>
+                <MudTh Class="text-center" Style="width:120px;">切后支数</MudTh>
+                <MudTh Class="text-center" Style="width:90px;">预成切</MudTh>
+                <MudTh>备注</MudTh>
+                <MudTh Style="width:64px;">操作</MudTh>
+            </HeaderContent>
+            <RowTemplate Context="row">
+                <MudTd>
+                    <MudNumericField T="decimal?" @bind-Value="row.FinishedCutLength"
+                                     Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                     HideSpinButtons="true" Format="G29" />
+                </MudTd>
+                <MudTd>
+                    <MudNumericField T="int?" @bind-Value="row.PostCutQuantity"
+                                     Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                     HideSpinButtons="true" />
+                </MudTd>
+                <MudTd Class="text-center">
+                    <MudCheckBox T="bool" @bind-Value="row.IsPreCut" Size="Size.Small" />
+                </MudTd>
+                <MudTd>
+                    <MudTextField T="string" @bind-Value="row.Remark"
+                                  Dense="true" Variant="Variant.Outlined" Size="Size.Small"
+                                  MaxLength="500" />
+                </MudTd>
+                <MudTd>
+                    <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
+                                   Color="Color.Error" Size="Size.Small"
+                                   Title="删除本行"
+                                   OnClick="() => RemoveRow(row)" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-2">@_error</MudText>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">取消</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Confirm">确定</MudButton>
+    </DialogActions>
+</MudDialog>

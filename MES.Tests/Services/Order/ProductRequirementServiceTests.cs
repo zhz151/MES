@@ -98,6 +98,26 @@ public class ProductRequirementServiceTests : TestBase
     }
 
     [Fact]
+    public async Task CreateOrUpdateAsync_圆棒项次_抛不适用技术要求()
+    {
+        var ctx = CreateDbContext();
+        var (_, itemId) = await SeedOrderItemAsync(ctx);
+        var item = await ctx.OrderItems.FirstAsync(oi => oi.Id == itemId);
+        item.PipeManufacturingType = PipeManufacturingType.RoundBar;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateOrUpdateAsync(itemId, new CreateProductRequirementRequest
+        {
+            RequirementType = RequirementType.Normal,
+            ChemicalComposition = true
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不适用产品技术要求*");
+        (await ctx.ProductRequirements.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
     public async Task CreateOrUpdateAsync_首次创建_成功()
     {
         var ctx = CreateDbContext();
@@ -227,7 +247,6 @@ public class ProductRequirementServiceTests : TestBase
             ChemicalComposition = "必检",
             PmiInspection = "按需",
             SurfaceInspection = "必检",
-            Dimension = "必检",
             Endoscopy = "按需",
             GrainSize = null
         });
@@ -240,7 +259,6 @@ public class ProductRequirementServiceTests : TestBase
         defaults.ChemicalComposition.Should().BeTrue();
         defaults.PmiInspection.Should().Be(InspectionRequirementStage.None);
         defaults.SurfaceInspection.Should().Be(InspectionRequirementStage.FinalOnly);
-        defaults.Dimension.Should().Be(InspectionRequirementStage.FinalOnly);
         defaults.Endoscopy.Should().Be(InspectionRequirementStage.None);
         defaults.GrainSize.Should().BeFalse();
     }
@@ -266,19 +284,22 @@ public class ProductRequirementServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetDefaultRequirementsByStandardNoAsync_标准号为空或不存在_返回默认终()
+    public async Task GetDefaultRequirementsByStandardNoAsync_标准号为空或不存在_返回默认减号()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        // 标准号为空/匹配不到：不覆盖，保持 DTO 默认「终」（FinalOnly），前端预填为「终」
+        // 标准号为空/匹配不到：不覆盖，保持 DTO 默认「-」（None），前端预填为「-」
+        // ⚠️ 不默认「是」：查不到工厂检验项要求时不能假装已经要求成检
         var nullResult = await svc.GetDefaultRequirementsByStandardNoAsync(null);
         nullResult.Should().NotBeNull();
         nullResult.ChemicalComposition.Should().BeFalse();
-        nullResult.PmiInspection.Should().Be(InspectionRequirementStage.FinalOnly);
+        nullResult.PmiInspection.Should().Be(InspectionRequirementStage.None);
+        nullResult.RadiographicTest.Should().Be(InspectionRequirementStage.None);
 
         var missingResult = await svc.GetDefaultRequirementsByStandardNoAsync("NO-SUCH-STANDARD");
         missingResult.ChemicalComposition.Should().BeFalse();
+        missingResult.SurfaceInspection.Should().Be(InspectionRequirementStage.None);
     }
 
 
@@ -288,14 +309,17 @@ public class ProductRequirementServiceTests : TestBase
         var ctx = CreateDbContext();
         var (orderId, itemId) = await SeedOrderItemAsync(ctx);
 
-        // 项次1 固定 Sequence=1 且同订单号 "X"，并加第二个项次 Sequence=2
+        // 项次1 固定 Sequence=1 且订单号统一改为 "X"，并加第二个项次 Sequence=2
+        // ⚠️ 有意不写 OrderItem.OrderNumber（UI 创建订单时该冗余列恒为 NULL）——
+        //    本用例专门守住「取数必须走导航 SalesOrder.OrderNumber，而不是 OrderItem.OrderNumber」
+        var order = await ctx.SalesOrders.FirstAsync(so => so.Id == orderId);
+        order.OrderNumber = "X";
         var oi1 = await ctx.OrderItems.FirstAsync(oi => oi.Id == itemId);
         oi1.Sequence = 1;
-        oi1.OrderNumber = "X";
+        oi1.OrderNumber = null;
         var item2 = new OrderItem
         {
             SalesOrderId = orderId,
-            OrderNumber = "X",
             Sequence = 2,
             StandardNo = "GB",
             StandardGrade = "304",
@@ -327,6 +351,37 @@ public class ProductRequirementServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetByOrderNoAndItemIdsAsync_项次冗余订单号为NULL_仍按导航取到技术要求()
+    {
+        // 回归：工艺卡新建页「工单技术要求」卡取数。UI 创建订单时 OrderItem.OrderNumber 从不赋值（恒 NULL），
+        // 若按该列比对订单号则整批查不到 → 卡片 17 个订单技术要求字段全空（2026-11-04 真库实证）
+        var ctx = CreateDbContext();
+        var (orderId, itemId) = await SeedOrderItemAsync(ctx);
+
+        var order = await ctx.SalesOrders.FirstAsync(so => so.Id == orderId);
+        var item = await ctx.OrderItems.FirstAsync(oi => oi.Id == itemId);
+        item.OrderNumber = null;
+        ctx.ProductRequirements.Add(new ProductRequirement
+        {
+            OrderItemId = itemId,
+            OrderNo = order.OrderNumber,
+            ItemSequence = item.Sequence,
+            SurfaceQuality = "表面要求A",
+            LengthDeviation = "长度偏差A",
+            PmiInspection = InspectionRequirementStage.FinalOnly
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetByOrderNoAndItemIdsAsync(order.OrderNumber, item.Sequence.ToString());
+
+        result.Should().NotBeNull();
+        result!.SurfaceQuality.Should().Be("表面要求A");
+        result.LengthDeviation.Should().Be("长度偏差A");
+        result.PmiInspection.Should().Be(InspectionRequirementStage.FinalOnly);
+    }
+
+    [Fact]
     public async Task GetQualityRemarkByOrderItemIdsAsync_无其他要求或参数为空_返回空()
     {
         var ctx = CreateDbContext();
@@ -344,5 +399,39 @@ public class ProductRequirementServiceTests : TestBase
         (await svc.GetQualityRemarkByOrderItemIdsAsync("X", "999999")).Should().BeEmpty();
         // ⚠️ 传 OrderItem.Id（非 Sequence）作为项次列表 → 匹配不到 → 空（验证 Sequence 语义）
         (await svc.GetQualityRemarkByOrderItemIdsAsync(orderNo, itemId.ToString())).Should().BeEmpty();
+    }
+
+    /// <summary>
+    /// 护栏：9 个成品检验项的哨兵值必须避开枚举的 0 值（None「-」）。
+    /// HasDefaultValue 会把列标记为库生成并取 CLR 默认值 0 当哨兵值 → INSERT 时 None 被省略、
+    /// 落库取 DEFAULT 变成「是」（2026-11-04 实测：保存后成品检验项全选「是」）。
+    /// </summary>
+    [Fact]
+    public void 成品检验项九列_哨兵值必须避开None_否则插入时被默认值覆盖()
+    {
+        var ctx = CreateDbContext();
+        var entityType = ctx.Model.FindEntityType(typeof(ProductRequirement))!;
+
+        string[] stageProperties =
+        [
+            nameof(ProductRequirement.PmiInspection),
+            nameof(ProductRequirement.SurfaceInspection),
+            nameof(ProductRequirement.Endoscopy),
+            nameof(ProductRequirement.HydrostaticTest),
+            nameof(ProductRequirement.UnderwaterPressure),
+            nameof(ProductRequirement.EddyCurrent),
+            nameof(ProductRequirement.UltrasonicTest),
+            nameof(ProductRequirement.PortColoring),
+            nameof(ProductRequirement.RadiographicTest),
+        ];
+
+        foreach (var propName in stageProperties)
+        {
+            var property = entityType.FindProperty(propName)!;
+            property.Sentinel.Should().NotBe(
+                InspectionRequirementStage.None,
+                $"{propName} 的哨兵值不能是 None（枚举 0 值），否则 INSERT 时「-」会被省略并落成「是」");
+            property.GetDefaultValue().Should().Be(InspectionRequirementStage.FinalOnly);
+        }
     }
 }

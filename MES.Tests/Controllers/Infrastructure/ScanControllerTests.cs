@@ -25,7 +25,7 @@ public class ScanControllerTests : ControllerTestBase
     public async Task Resolve_ReturnsOk()
     {
         // Arrange
-        var dto = new ScanResolveResultDto { BatchNo = "BATCH001" };
+        var dto = new ScanResolveResultDto { ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.ResolveAsync("BATCH001", 1)).ReturnsAsync(dto);
 
         // Act
@@ -33,7 +33,7 @@ public class ScanControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ScanResolveResultDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public class ScanControllerTests : ControllerTestBase
     public async Task GetBatchProcessGroups_ReturnsOk()
     {
         // Arrange
-        var dto = new ScanBatchResolveResultDto { BatchNo = "BATCH001" };
+        var dto = new ScanBatchResolveResultDto { ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.GetBatchProcessGroupsAsync("BATCH001")).ReturnsAsync(dto);
 
         // Act
@@ -59,7 +59,7 @@ public class ScanControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ScanBatchResolveResultDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]

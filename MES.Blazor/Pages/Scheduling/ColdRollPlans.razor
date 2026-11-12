@@ -229,7 +229,7 @@
                                                        Dense="true" Variant="Variant.Outlined" Class="compact-select">
                                                 @foreach (var opt in _machineTypeOptions)
                                                 {
-                                                    <MudSelectItem Value="@opt.ProcessKey">@ProcessDisplayHelper.GetProcessNameText(opt.ProcessKey)</MudSelectItem>
+                                                    <MudSelectItem Value="@opt.ProcessKey">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
                                                 }
                                             </MudSelect>
                                         }
@@ -512,9 +512,9 @@
                     <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Class="mr-1" />
                     <b>档位说明</b>：急+ / 急 / 急- 均为工单紧急性为「A+急」「A急」的特急工单（其余工单归入「一般」，即各档余量）。
                     <br />
-                    急+：投料齐全（或投料未齐但销售催单，视同齐全），关注点 = 当前冷轧工序；
+                    急+：投料齐全（或投料未齐但销售催单，视同齐全），关注点 = 当前冷轧生产模式；
                     <br />
-                    急：投料齐全（或投料未齐但销售催单，视同齐全），关注点 ≠ 当前冷轧工序；
+                    急：投料齐全（或投料未齐但销售催单，视同齐全），关注点 ≠ 当前冷轧生产模式；
                     <br />
                     急-：投料未齐（等待原料等非正常流转）。
                 </MudText>

@@ -1,0 +1,158 @@
+@* 投料产出总况「订单数」单元格下钻弹窗（2026-09-16）：一单一块卡片 + 可展开工单明细 + 单内可弹订单进度树。
+   ⚠️ 数据由调用方预取后经 Items 传入（本组件同步渲染、无加载态）。
+   ⚠️ 打印走 getElementHtml（多张卡片块，getTableHtml 只能取第一张表）+ printRawHtml，故：
+      ① 全部样式内联（打印窗口不加载 app.css / scoped CSS）；② 打印时应剔除的元素挂 class="print-hide"。
+   ⚠️ 「查看进度树」在报表页内再弹一层进度树弹窗（不跳转、不离开报表页）。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Order
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.Factory" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+            @if (!string.IsNullOrWhiteSpace(ScopeText))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ScopeText</MudText>
+            }
+            @if (Items.Count > 0)
+            {
+                <MudText Typo="Typo.caption" Class="text-hint">共 @Items.Count 单 / @FmtTons(TotalWeightKg)</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (Items.Count == 0)
+        {
+            <MudText Class="text-hint" Style="padding:8px 0;">该口径下暂无订单</MudText>
+        }
+        else
+        {
+            var totals = TotalSegments();
+            <div id="throughput-orders-print" style="overflow:auto; max-height:64vh;">
+                @foreach (var o in Items)
+                {
+                    var orderSegs = OrderSegments(o);
+                    <div style="border:1px solid #d0d7e2; border-left:4px solid #1565C0; border-radius:4px; padding:8px 10px; margin-bottom:10px; background:#fbfcfe;">
+                        @* ===== 订单头（对齐订单进度树订单号两行头） ===== *@
+                        <div style="font-size:0.875rem; line-height:1.9;">
+                            <span style="font-weight:700; color:#1565C0;">订单号：@o.OrderNumber</span>
+                            <span style="margin-left:12px; color:#555;">完成日期</span>
+                            <span style="font-weight:600;">@FmtDate(o.CompletedDate)</span>
+                            <span style="margin-left:12px; color:#555;">签订日期</span>
+                            <span>@FmtDate(o.SignDate)</span>
+                            @if (!string.IsNullOrWhiteSpace(o.Salesman))
+                            {
+                                <span style="margin-left:12px; color:#555;">业务员</span>
+                                <span>@o.Salesman</span>
+                            }
+                            <span style="margin-left:12px; color:#555;">客户简称</span>
+                            <span>@(string.IsNullOrWhiteSpace(o.CustomerShortName) ? "-" : o.CustomerShortName)</span>
+                            <span style="margin-left:12px; color:#555;">交期截止</span>
+                            <span>@FmtDate(o.DeliveryEnd)</span>
+                            <span style="margin-left:12px; color:#555;">延期罚款</span>
+                            <span>@(o.HasDelayPenalty ? "有" : "无")</span>
+                            <span style="margin-left:12px; color:#555;">订单总重量</span>
+                            <span style="font-weight:600;">@MES.Blazor.Helpers.DisplayHelper.FormatWeight1(o.TotalContractWeight) kg</span>
+                            <span style="margin-left:12px; color:#555;">含项次数</span>
+                            <span>@o.ItemCount</span>
+                            @* 进度树入口（2026-09-17 用户要求简化为图标，与「订单接单/现库存」「当前负荷」下钻弹窗同形） *@
+                            <span class="print-hide" style="margin-left:8px;">
+                                <MudIconButton Icon="@Icons.Material.Filled.AccountTree"
+                                               Color="Color.Primary"
+                                               Size="Size.Small"
+                                               OnClick="@(() => OnViewProgressTree.InvokeAsync(o.OrderNumber))"
+                                               Title="订单进度树" />
+                            </span>
+                        </div>
+
+                        @* ===== 总投料产出（口径与报表行同源，故逐列可对） ===== *@
+                        <div style="font-size:0.8125rem; line-height:1.9;">
+                            <span style="font-weight:600;">总投料产出：</span>
+                            @for (var i = 0; i < orderSegs.Count; i++)
+                            {
+                                <span style="@(orderSegs[i].Highlight ? "color:#c62828; font-weight:700;" : null)">@orderSegs[i].Text</span>
+                                @if (i < orderSegs.Count - 1)
+                                {
+                                    <span>；</span>
+                                }
+                            }
+                            <span>。</span>
+                        </div>
+
+                        @* ===== 工单级明细（默认折叠；打印时若未展开则只出订单块） ===== *@
+                        @if (o.WorkOrders.Count > 0)
+                        {
+                            <div style="margin-top:4px; font-size:0.8125rem;">
+                                <span style="cursor:pointer; color:#1565C0; font-weight:600;"
+                                      @onclick="@(() => Toggle(o.OrderNumber))">
+                                    <span class="print-hide">@(IsExpanded(o.OrderNumber) ? "▾" : "▸") </span>工单明细（@o.WorkOrders.Count 个）
+                                </span>
+                            </div>
+                            @if (IsExpanded(o.OrderNumber))
+                            {
+                                <div style="overflow-x:auto; margin-top:4px;">
+                                    <table style="border-collapse:collapse; width:100%; font-size:0.8125rem;">
+                                        <thead>
+                                            <tr>
+                                                @foreach (var header in new[] { "工单号", "生产投料", "订单成品入库", "余库料入库", "次品入库", "备料成品", "退货", "投料产出率", "产出成品比" })
+                                                {
+                                                    <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:center; white-space:nowrap;">@header</th>
+                                                }
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var w in o.WorkOrders)
+                                            {
+                                                <tr>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; font-weight:600;">@WorkOrderLabel(w.WorkOrderNo)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.InputWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.OrderFinishedWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.SurplusWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.DefectWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.PreparedWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.ReturnWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FmtRate(w.InputOutputRate)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@FmtRate(w.FinishedOutputRate)</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+
+                @* ===== 合计（各单求和，与报表行逐列核对用） ===== *@
+                <div style="border-top:2px solid #c5cae9; padding-top:6px; font-size:0.8125rem; line-height:1.9;">
+                    <span style="font-weight:700;">合计 @Items.Count 单 / @FmtTons(TotalWeightKg)：</span>
+                    @for (var i = 0; i < totals.Count; i++)
+                    {
+                        <span style="@(totals[i].Highlight ? "color:#c62828; font-weight:700;" : null)">@totals[i].Text</span>
+                        @if (i < totals.Count - 1)
+                        {
+                            <span>；</span>
+                        }
+                    }
+                    <span>。</span>
+                </div>
+
+                <div style="margin-top:6px; font-size:0.75rem; color:#777; line-height:1.7;">
+                    注：各量按当前「生产类型范围」口径过滤，故合计与报表行对应列一致（重量四舍五入取整，比率 0~1）。
+                    生产投料、次品入库已扣退货，退货单列供核对。口径「全部」下订单成品入库只计交付态成品，
+                    「纯生产 / 单一生产类型」口径含临界成品——两者口径差异详见报表卡脚注。
+                </div>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="PrintAsync"
+                   Disabled="@(Items.Count == 0)">
+            打印
+        </MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

@@ -26,14 +26,9 @@ public class WorkOrderListDto
     public string SalesOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 主号
+    /// 合项次（项次表达式，如 1~3 / 11,14~15）
     /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
+    public string CombinedItemNos { get; set; } = string.Empty;
 
     /// <summary>
     /// 签订日期
@@ -48,7 +43,7 @@ public class WorkOrderListDto
     /// <summary>
     /// 最终用户
     /// </summary>
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
 
     /// <summary>
     /// 交货日期
@@ -64,6 +59,11 @@ public class WorkOrderListDto
     /// 结算方式
     /// </summary>
     public SettlementMethod SettlementMethod { get; set; }
+
+    /// <summary>
+    /// 标准牌号（源订单项次，合并字段）
+    /// </summary>
+    public string? StandardGrade { get; set; }
 
     /// <summary>
     /// 工厂牌号
@@ -84,6 +84,11 @@ public class WorkOrderListDto
     /// 长度状态
     /// </summary>
     public LengthStatus LengthStatus { get; set; }
+
+    /// <summary>
+    /// 壁厚类型（由壁厚上下偏差自动推导，不手工录入）
+    /// </summary>
+    public WallThicknessType WallThicknessType { get; set; }
 
     /// <summary>
     /// 最小长度
@@ -111,13 +116,18 @@ public class WorkOrderListDto
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交态附录（源订单项次，合并字段）
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
     /// 总项次数（含项次数）
     /// </summary>
     public int TotalItemCount { get; set; }
 
     /// <summary>
-    /// 主号-关注（int 5 档：0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验）
-    /// 来自 WorkOrderExecutionSummary（主号级），无执行摘要时为空
+    /// 主号-关注（int 5 档：0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验）
+    /// 来自 WorkOrderExecutionSummary（工单级），无执行摘要时为空
     /// </summary>
     public int? ScheduleStage { get; set; }
 
@@ -133,15 +143,76 @@ public class WorkOrderListDto
 
     /// <summary>
     /// 工单到料未投（kg）= Max(0, 现可投料总重 TotalAvailableWeight − 工单投料量 InputWeight)。
-    /// 现可投料总重 = 七类到货/出库/投料量之和（G4委外到货+G5采购到货+G6采购到货+G7出库量+G8投料量+G9投料量+G10投料量，与 WorkOrderExecutionSummaryDto.TotalAvailableWeight 同口径）
+    /// 现可投料总重 = 五类到货/出库/投料量之和（G4委外到货+G5采购到货+G6采购到货+G7出库量+G8投料量，与 WorkOrderExecutionSummaryDto.TotalAvailableWeight 同口径）
     /// </summary>
     public decimal? PendingInputWeight { get; set; }
 
     /// <summary>
-    /// 理论缺失总料重（kg）= Max(0, 计划投料总重 TotalPlanWeight − 现可投料总重 TotalAvailableWeight)，
+    /// 理论缺失总料重（kg）= 计划投料总重 TotalPlanWeight − 现可投料总重 TotalAvailableWeight，
+    /// 仅当缺口 &gt; 计划投料总重×3%（InputConsistencyTolerance）**或** &gt; 200kg（GapMinWeight）才取值，否则为 0（小缺口降噪）；
     /// 与 WorkOrderExecutionSummaryDto.TotalMissingWeight 同口径（原料未至），无执行摘要时为空
     /// </summary>
     public decimal? TotalMissingWeight { get; set; }
+
+    /// <summary>
+    /// 未购量（kg）= 三档「计划 − 已委外/已采购」缺口之和：
+    /// 圆棒穿孔(穿孔计划量−穿孔委外量) + 荒管采购(荒管计划量−荒管采购量) + 成品采购(成品计划量−成品采购量)；
+    /// 每档仅当缺口 &gt; 该档计划量×3%（InputConsistencyTolerance）**或** &gt; 200kg（GapMinWeight）才取值，否则该档计 0。
+    /// 与 WorkOrderExecutionSummaryDto.UnpurchasedWeight 同口径（下单口径，非到货）
+    /// </summary>
+    public decimal? UnpurchasedWeight { get; set; }
+
+    /// <summary>
+    /// 在途量（kg）= 原料未至 TotalMissingWeight − 未购量 UnpurchasedWeight（残差，直接相减不设档位门槛——残差兜底可避免 3% 门槛在高基数档位下造成「在途」被整体丢弃，用户口径定案「在途量取残差」，两列之和恒等于原「原料未至」）；
+    /// 含 已下单未到货（三档，穿孔/荒管/成品）。Max(0,...) 防负
+    /// </summary>
+    public decimal? InTransitWeight => TotalMissingWeight.HasValue && UnpurchasedWeight.HasValue
+        ? Math.Max(0m, TotalMissingWeight.Value - UnpurchasedWeight.Value)
+        : null;
+
+    // ========== 投料执行实况（11 列，2026-11-10 从「查询工单执行」G4 整合而来） ==========
+    // ⚠️ 以下各列取 WorkOrderExecutionSummaryDto 的**不门控**口径（与源页恒等）；
+    //    与本类上方 UnpurchasedWeight（逐档 3%/200kg 显著门控，供用料矩阵）**有意不同，勿互改**。
+    // 顺序与 MaterialPlanOverview 第 4 组列定义一致：结论 → 已投 → 待投 → 待投构成链 → 计划外待投。
+    // 加法闭合：TotalBatchInputWeight = PlanMaterialInputWeight + UnplannedUsedWeight；
+    //          PendingInputTotalWeight = PlanUnpurchasedWeight + OrderedPendingWeight
+    //                                 + ArrivedPendingBatchWeight + UnplannedPendingWeight。
+
+    /// <summary>总量-批次已投（kg）= 到料出库已开卡 + 库料开卡 + 批次拆分</summary>
+    public decimal? TotalBatchInputWeight { get; set; }
+
+    /// <summary>附加-计划料已投（kg）= 到料出库已开卡（三档本工单已开卡使用之和，属「总量-批次已投」的子项）</summary>
+    public decimal? PlanMaterialInputWeight { get; set; }
+
+    /// <summary>附加-计划外已投（kg）= 库料开卡 + 批次拆分（属「总量-批次已投」的子项）</summary>
+    public decimal? UnplannedUsedWeight { get; set; }
+
+    /// <summary>附加-计划外待投（kg）= 库料未开卡（属「总量-待投计划料」的子项）</summary>
+    public decimal? UnplannedPendingWeight { get; set; }
+
+    /// <summary>总量-待投计划料（kg）= 计划未购 + 已购未至 + 已至未投 + 库料未开卡</summary>
+    public decimal? PendingInputTotalWeight { get; set; }
+
+    /// <summary>计划料-未购量（kg）= 三档 Max(0, 计划 − 已委外/已采购) 之和（不门控）；无执行摘要时为空</summary>
+    public decimal? PlanUnpurchasedWeight { get; set; }
+
+    /// <summary>计划料-已购未至（kg）= 三档待回收/未到货量之和</summary>
+    public decimal? OrderedPendingWeight { get; set; }
+
+    /// <summary>计划料-已至未投（kg）= 到料-未出库 + 到料出库-未开卡（三档计划未出库量 + 三档本工单未开卡量）</summary>
+    public decimal? ArrivedPendingBatchWeight { get; set; }
+
+    /// <summary>计划料-已至被挪用（kg）= 三档挪用其它未开卡 + 三档挪用其它已开卡量之和（前端按负数显示）</summary>
+    public decimal? DivertedPlanWeight { get; set; }
+
+    /// <summary>总用料满足率（%）= 工单满足率 + 计划外投料率 − 被挪用投料率，钳制 [0, 999]</summary>
+    public decimal? EstimatedInputRatio { get; set; }
+
+    /// <summary>
+    /// 总用料状态（int 4 档：0=未计划 1=部分 2=满足 3=超量），中文显示走 DisplayHelper.GetMaterialPlanStatusText。
+    /// ⚠️ 与上方 MaterialPlanStatus（用料计划状态）是不同字段：此为「估算」后状态，来自 WorkOrderExecutionSummary.EstimatedInputStatus
+    /// </summary>
+    public int? EstimatedInputStatus { get; set; }
 
     /// <summary>
     /// 工单投料量（kg）：WorkOrderExecutionSummary.InputWeight（原始投料组「总重量」），无执行摘要时为空
@@ -174,21 +245,6 @@ public class WorkOrderListDto
     public decimal MaterialPlanRate { get; set; }
 
     /// <summary>
-    /// 关联主号用料状态（同一订单+主号下所有工单聚合后的状态，4 档：未计划/部分/满足/超量）
-    /// </summary>
-    public MaterialPlanStatus MainNoMaterialPlanStatus { get; set; }
-
-    /// <summary>
-    /// 主号满足率(%)
-    /// </summary>
-    public decimal MainNoMaterialPlanRate { get; set; }
-
-    /// <summary>
-    /// 关联订单用料状态（同一订单下所有主号均无"部分"和"未计划"即为全部满足）
-    /// </summary>
-    public MaterialPlanStatus OrderMaterialPlanStatus { get; set; }
-
-    /// <summary>
     /// 创建时间
     /// </summary>
     public DateTimeOffset CreatedTime { get; set; }
@@ -212,16 +268,6 @@ public class WorkOrderListDto
     /// </summary>
     public decimal? FinishedPlanTotalWeight { get; set; }
 
-    /// <summary>
-    /// 库存使用计划总重量(kg)
-    /// </summary>
-    public decimal? InventoryPlanTotalWeight { get; set; }
-
-    /// <summary>
-    /// 库料改制计划总重量(kg)
-    /// </summary>
-    public decimal? ReworkPlanTotalWeight { get; set; }
-
     // 各类计划总支数（定尺时使用）
 
     /// <summary>
@@ -235,16 +281,6 @@ public class WorkOrderListDto
     public int? FinishedPlanTotalPieces { get; set; }
 
     /// <summary>
-    /// 库存使用计划出库总支数
-    /// </summary>
-    public int? InventoryPlanTotalPieces { get; set; }
-
-    /// <summary>
-    /// 库料改制计划出库总支数
-    /// </summary>
-    public int? ReworkPlanTotalPieces { get; set; }
-
-    /// <summary>
     /// 圆棒穿孔计划总重量(kg)
     /// </summary>
     public decimal? PiercingPlanTotalWeight { get; set; }
@@ -255,37 +291,17 @@ public class WorkOrderListDto
     public int? PiercingPlanTotalPieces { get; set; }
 
     /// <summary>
-    /// 在产改制计划总重量(kg)
-    /// </summary>
-    public decimal? InProcessReworkPlanTotalWeight { get; set; }
-
-    /// <summary>
-    /// 在产改制计划总支数
-    /// </summary>
-    public int? InProcessReworkPlanTotalPieces { get; set; }
-
-    /// <summary>
-    /// 在产主工单计划总重量(kg)
-    /// </summary>
-    public decimal? InMainWorkOrderPlanTotalWeight { get; set; }
-
-    /// <summary>
-    /// 在产主工单计划总支数
-    /// </summary>
-    public int? InMainWorkOrderPlanTotalPieces { get; set; }
-
-    /// <summary>
     /// 最大工艺周期（天）
     /// </summary>
     public int MaxStandardCycle { get; set; }
 
     /// <summary>
-    /// 主号最大工艺周期（天）：同主号下所有工单 MaxStandardCycle 的最大值
+    /// 本工单最大工艺周期（天）：取本工单 MaxStandardCycle
     /// </summary>
-    public int MainNoMaxStandardCycle { get; set; }
+    public int WorkOrderMaxStandardCycle { get; set; }
 
     /// <summary>
-    /// 产能工量（天）：主号完成时为 null（显示「-」），其余无剩余产能时为 0
+    /// 产能工量（天）：工单完成时为 null（显示「-」），其余无剩余产能时为 0
     /// </summary>
     public int? CapacityWorkDays { get; set; }
 
@@ -295,12 +311,7 @@ public class WorkOrderListDto
     public DateTime? TheoreticalCutoffDate { get; set; }
 
     /// <summary>
-    /// 用料占比：有做计划的料态种数(0-4)
-    /// </summary>
-    public int MaterialPlanCoveredCount { get; set; }
-
-    /// <summary>
-    /// 用料占比文本（如 "穿105% 荒160% 成20% 库40% 改30%"）
+    /// 用料占比文本（如 "穿105% 荒160% 成20%"）
     /// </summary>
     public string? MaterialPlanProportion { get; set; }
 
@@ -309,7 +320,7 @@ public class WorkOrderListDto
     /// </summary>
     public DateTime? LatestRequiredDate { get; set; }
 
-    // ========== 分类到料重量（kg，来源 WorkOrderExecutionSummary，与占比列同 7 类口径） ==========
+    // ========== 分类到料重量（kg，来源 WorkOrderExecutionSummary，与占比列同 5 类口径） ==========
 
     /// <summary>穿-圆棒穿孔到料重量(kg)</summary>
     public decimal? PiercingSubInWeight { get; set; }
@@ -320,27 +331,15 @@ public class WorkOrderListDto
     /// <summary>成-成品采购到料重量(kg)</summary>
     public decimal? FinishInWeight { get; set; }
 
-    /// <summary>库-库存使用到料(出库)重量(kg)</summary>
-    public decimal? InventoryOutWeight { get; set; }
-
-    /// <summary>改-库料改制到料(投料)重量(kg)</summary>
-    public decimal? ReworkPlanInputWeight { get; set; }
-
-    /// <summary>在-在产改制到料(投料)重量(kg)</summary>
-    public decimal? InProcessReworkInputWeight { get; set; }
-
-    /// <summary>主-在产主工单到料(投料)重量(kg)</summary>
-    public decimal? InMainInputWeight { get; set; }
-
     /// <summary>
-    /// 获取各类占比文本（如 "原30% 成20% 库40% 改10% 穿5%"）
+    /// 获取各类占比文本（如 "穿30% 荒20% 成10%"）
     /// 定尺按支数，非定尺/范围尺按重量
     /// </summary>
     public string? PlanProportionText
     {
         get
         {
-            var isFixed = LengthStatus == LengthStatus.Fixed;
+            var isFixed = LengthStatus.IsFixedFamily();
             var parts = new List<string>();
 
             if (isFixed)
@@ -353,14 +352,6 @@ public class WorkOrderListDto
                     parts.Add($"荒{SemiPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
                 if (FinishedPlanTotalPieces > 0)
                     parts.Add($"成{FinishedPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-                if (InventoryPlanTotalPieces > 0)
-                    parts.Add($"库{InventoryPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-                if (ReworkPlanTotalPieces > 0)
-                    parts.Add($"改{ReworkPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-                if (InProcessReworkPlanTotalPieces > 0)
-                    parts.Add($"在{InProcessReworkPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
-                if (InMainWorkOrderPlanTotalPieces > 0)
-                    parts.Add($"主{InMainWorkOrderPlanTotalPieces.Value / (decimal)totalQty * 100:F0}%");
             }
             else
             {
@@ -372,14 +363,6 @@ public class WorkOrderListDto
                     parts.Add($"荒{SemiPlanTotalWeight.Value / totalWt * 100:F0}%");
                 if (FinishedPlanTotalWeight > 0)
                     parts.Add($"成{FinishedPlanTotalWeight.Value / totalWt * 100:F0}%");
-                if (InventoryPlanTotalWeight > 0)
-                    parts.Add($"库{InventoryPlanTotalWeight.Value / totalWt * 100:F0}%");
-                if (ReworkPlanTotalWeight > 0)
-                    parts.Add($"改{ReworkPlanTotalWeight.Value / totalWt * 100:F0}%");
-                if (InProcessReworkPlanTotalWeight > 0)
-                    parts.Add($"在{InProcessReworkPlanTotalWeight.Value / totalWt * 100:F0}%");
-                if (InMainWorkOrderPlanTotalWeight > 0)
-                    parts.Add($"主{InMainWorkOrderPlanTotalWeight.Value / totalWt * 100:F0}%");
             }
 
             return parts.Any() ? string.Join(" ", parts) : null;
@@ -387,7 +370,7 @@ public class WorkOrderListDto
     }
 
     /// <summary>
-    /// 分类到料文本（如 "成1200 荒1500"，整数 kg、空格分隔、顺序同占比列：穿/荒/成/库/改/在/主），
+    /// 分类到料文本（如 "成1200 荒1500"，整数 kg、空格分隔、顺序同占比列：穿/荒/成），
     /// 仅列出到料量 &gt; 0 的分类；全部为 0 时返回 null（显示「-」）。
     /// </summary>
     public string? CategoryArrivalText
@@ -398,10 +381,6 @@ public class WorkOrderListDto
             if (PiercingSubInWeight > 0) parts.Add($"穿{((int)PiercingSubInWeight.Value).ToString()}");
             if (SemiInWeight > 0) parts.Add($"荒{((int)SemiInWeight.Value).ToString()}");
             if (FinishInWeight > 0) parts.Add($"成{((int)FinishInWeight.Value).ToString()}");
-            if (InventoryOutWeight > 0) parts.Add($"库{((int)InventoryOutWeight.Value).ToString()}");
-            if (ReworkPlanInputWeight > 0) parts.Add($"改{((int)ReworkPlanInputWeight.Value).ToString()}");
-            if (InProcessReworkInputWeight > 0) parts.Add($"在{((int)InProcessReworkInputWeight.Value).ToString()}");
-            if (InMainInputWeight > 0) parts.Add($"主{((int)InMainInputWeight.Value).ToString()}");
             return parts.Any() ? string.Join(" ", parts) : null;
         }
     }

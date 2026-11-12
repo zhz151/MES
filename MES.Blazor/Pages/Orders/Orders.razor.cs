@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -14,7 +15,6 @@ using MES.Blazor.Shared;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
-using System.Globalization;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Orders;
@@ -40,39 +40,6 @@ public partial class Orders
     private int _loadVersion;
     private bool _resetToFirstPage;
 
-    // ========== 完成预估及延期风险（卡片仅展示两张交期预估小表） ==========
-    private bool _showEstimateCard;
-    /// <summary>订单交期预估（两小表：订单(整单)完成预估 / 风险-已延期订单(整单)，x单/y吨，订单级口径）</summary>
-    private OrderDeliveryEstimateDto? _deliveryEstimate;
-
-    // ========== 投料产出总况（卡片：按订单完成月聚合的投料 / 产出 / 退货） ==========
-    private bool _showThroughputCard;
-    /// <summary>投料产出总况（默认近 12 个月按完成月分行；口径随 <see cref="_throughputScope"/>、日期区间随起/止切换）</summary>
-    private OrderThroughputSummaryDto? _throughput;
-    /// <summary>生产类型范围口径（默认「全部四种」：荒管 + 在制 + 库存 + 外购）</summary>
-    private string _throughputScope = ProductionScopeKeys.All;
-    /// <summary>完成日期范围-起（yyyy-MM-dd；与止同时为空 = 默认最近 12 个月）</summary>
-    private string _throughputDateFrom = string.Empty;
-    /// <summary>完成日期范围-止（yyyy-MM-dd；含当天）</summary>
-    private string _throughputDateTo = string.Empty;
-
-    /// <summary>口径下拉选项（合计 2 档 + 单一生产类型 4 档）</summary>
-    private static readonly (string Key, string Label)[] _throughputScopeOptions =
-    [
-        (ProductionScopeKeys.All, "全部（荒管+在制+库存+外购）"),
-        (ProductionScopeKeys.Pure, "纯生产（荒管+在制）"),
-        (ProductionTypeKeys.RoughTube, "荒管生产"),
-        (ProductionTypeKeys.InProcess, "在制生产"),
-        (ProductionTypeKeys.Inventory, "库存料生产"),
-        (ProductionTypeKeys.OutsourcedPurchased, "外购生产"),
-    ];
-
-    // ========== 小表点击联动筛选订单列表 ==========
-    /// <summary>小表点击联动筛选条件（null=未联动），点击后覆盖现有搜索/列筛选</summary>
-    private OrderDeliveryEstimateFilterDto? _estimateLinkFilter;
-    /// <summary>联动提示条文案（如「风险-已延期订单(整单)·≤26/8/26」）</summary>
-    private string? _estimateLinkLabel;
-
     private string sortColumn = "signdate";
     private bool sortDescending = true;
 
@@ -83,7 +50,7 @@ public partial class Orders
     // ========== 列定义 ==========
 
     // 列偏好版本键：变更默认显隐/分组后递增，强制老用户按新默认重新加载（col_prefs_orders_v2）
-    private const string ColumnPrefsVersion = "v3";
+    private const string ColumnPrefsVersion = "v4";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
@@ -185,12 +152,11 @@ public partial class Orders
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        // ========== ① 基本信息（基本信息 + 合同交付 合并；默认仅显示：订单号/签订日期/业务员/客户名称/交期截止/订单总重量/含项次数） ==========
+        // ========== ① 基本信息（基本信息 + 合同交付 合并；默认仅显示：订单号/签订日期/业务员/客户简称/交期截止/订单总重量/含项次数） ==========
         new() { Key = "ordernumber",   Label = "订单号",   SortKey = "ordernumber",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "signdate",      Label = "签订日期", SortKey = "signdate",     FilterType = "date", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "salesman",      Label = "业务员",   SortKey = "salesman",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "customername",  Label = "客户名称", SortKey = "customername", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "endcustomer",   Label = "最终客户", SortKey = "endcustomer",  FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
+        new() { Key = "customershortname", Label = "客户简称", SortKey = "customershortname", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "deliverystart", Label = "交期起始", SortKey = "deliverystart", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "deliveryend",   Label = "交期截止", SortKey = "deliveryend",  FilterType = "date", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "hasdelaypenalty", Label = "延期罚款", SortKey = "hasdelaypenalty", FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
@@ -212,11 +178,11 @@ public partial class Orders
         new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "80", GroupKey = 3, GroupName = "③ 订单执行" },
         new() { Key = "estimatedcompletiondate", Label = "预计完成", SortKey = "estimatedcompletiondate", FilterType = "date", Width = "100", GroupKey = 3, GroupName = "③ 订单执行" },
         new() { Key = "FinishedInboundWeight",  Label = "成品入库量", SortKey = "finishedinboundweight",  Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
-               DisplayConverter = v => v is SalesOrderListDto d ? d.FinishedInboundWeight.ToString("G29") : "-" },
+               DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedInboundWeight) : "-" },
         new() { Key = "FinishedOutboundWeight", Label = "成品出库量", SortKey = "finishedoutboundweight", Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
-               DisplayConverter = v => v is SalesOrderListDto d ? d.FinishedOutboundWeight.ToString("G29") : "-" },
+               DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedOutboundWeight) : "-" },
         new() { Key = "FinishedStockWeight",   Label = "成品库存量", SortKey = "finishedstockweight",   Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
-               DisplayConverter = v => v is SalesOrderListDto d ? d.FinishedStockWeight.ToString("G29") : "-" },
+               DisplayConverter = v => v is SalesOrderListDto d ? DisplayHelper.FormatWeight1(d.FinishedStockWeight) : "-" },
         new() { Key = "businesscompleted",     Label = "业务完结",   SortKey = "businesscompleted",     FilterType = "boolean", BoolTrueLabel = "完结", BoolFalseLabel = "否", Width = "90", GroupKey = 3, GroupName = "③ 订单执行" },
     };
 
@@ -310,8 +276,7 @@ public partial class Orders
                 dateFrom: DateTime.TryParse(_dateFrom, out var dFrom) ? dFrom : null,
                 dateTo: DateTime.TryParse(_dateTo, out var dTo) ? dTo : null,
                 deliveryDateFrom: DateTime.TryParse(_deliveryDateFrom, out var ddFrom) ? ddFrom : null,
-                deliveryDateTo: DateTime.TryParse(_deliveryDateTo, out var ddTo) ? ddTo : null,
-                estimateFilter: _estimateLinkFilter);
+                deliveryDateTo: DateTime.TryParse(_deliveryDateTo, out var ddTo) ? ddTo : null);
 
             // 竞态保护：丢弃过期请求结果（搜索/筛选并发时旧请求晚返回不得覆盖新结果）
             if (version != _loadVersion)
@@ -331,7 +296,7 @@ public partial class Orders
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -377,7 +342,7 @@ public partial class Orders
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -570,8 +535,18 @@ public partial class Orders
         var savedState = await PageState.LoadAsync("orders");
         if (savedState != null)
         {
-            sortColumn = savedState.SortBy ?? "signdate";
-            sortDescending = savedState.IsDescending;
+            // 排序：没有保存有效的排序列时回落到默认「签订日期倒序」。
+            // 否则老状态 SortBy=null + IsDescending=false 会让默认排序变成签订日期升序。
+            if (string.IsNullOrWhiteSpace(savedState.SortBy))
+            {
+                sortColumn = "signdate";
+                sortDescending = true;
+            }
+            else
+            {
+                sortColumn = savedState.SortBy;
+                sortDescending = savedState.IsDescending;
+            }
             _searchKeyword = savedState.Keyword ?? string.Empty;
             _dateFrom = savedState.Extras?.ContainsKey("dateFrom") == true ? savedState.Extras["dateFrom"] ?? string.Empty : string.Empty;
             _dateTo = savedState.Extras?.ContainsKey("dateTo") == true ? savedState.Extras["dateTo"] ?? string.Empty : string.Empty;
@@ -585,26 +560,6 @@ public partial class Orders
                     var dict = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(raw);
                     if (dict != null)
                         _columnFilters = dict.ToDictionary(kv => kv.Key, kv => new HashSet<string>(kv.Value));
-                }
-                catch { }
-            }
-
-            // 恢复小表点击联动筛选（若存在，则联动时已覆盖并清空其他搜索/日期/列筛选，保持一致）
-            if (savedState.Extras?.ContainsKey("estimateLinkFilter") == true)
-            {
-                try
-                {
-                    _estimateLinkFilter = JsonSerializer.Deserialize<OrderDeliveryEstimateFilterDto>(savedState.Extras["estimateLinkFilter"]);
-                    _estimateLinkLabel = savedState.Extras.TryGetValue("estimateLinkLabel", out var label) ? label : null;
-                    if (_estimateLinkFilter != null)
-                    {
-                        _searchKeyword = string.Empty;
-                        _dateFrom = string.Empty;
-                        _dateTo = string.Empty;
-                        _deliveryDateFrom = string.Empty;
-                        _deliveryDateTo = string.Empty;
-                        _columnFilters.Clear();
-                    }
                 }
                 catch { }
             }
@@ -654,11 +609,8 @@ public partial class Orders
             case "salesman":
                 builder.AddContent(0, order.Salesman);
                 break;
-            case "customername":
-                builder.AddContent(0, order.CustomerName);
-                break;
-            case "endcustomer":
-                builder.AddContent(0, order.EndCustomer);
+            case "customershortname":
+                builder.AddContent(0, order.CustomerShortName);
                 break;
             case "deliverystart":
                 builder.AddContent(0, order.DeliveryStart?.ToString("yyyy-MM-dd") ?? "-");
@@ -670,7 +622,7 @@ public partial class Orders
                 builder.AddContent(0, DisplayHelper.GetYesNoText(order.HasDelayPenalty));
                 break;
             case "TotalContractWeight":
-                builder.AddContent(0, order.TotalContractWeight.ToString("G29"));
+                builder.AddContent(0, DisplayHelper.FormatWeight1(order.TotalContractWeight));
                 break;
             case "ItemCount":
                 builder.AddContent(0, order.ItemCount);
@@ -736,7 +688,7 @@ public partial class Orders
                 builder.CloseComponent();
                 break;
             case "estimatedcompletiondate":
-                // 主号完成（档1）时该值为实际入库截止日（事实值），用绿色 Chip 与预测值区分
+                // 工单完成（档1）时该值为实际入库截止日（事实值），用绿色 Chip 与预测值区分
                 if (order.ScheduleStage == 1 && order.EstimatedCompletionDate.HasValue)
                 {
                     builder.OpenComponent<MudChip>(0);
@@ -751,13 +703,13 @@ public partial class Orders
                 }
                 break;
             case "FinishedInboundWeight":
-                builder.AddContent(0, order.FinishedInboundWeight.ToString("G29"));
+                builder.AddContent(0, DisplayHelper.FormatWeight1(order.FinishedInboundWeight));
                 break;
             case "FinishedOutboundWeight":
-                builder.AddContent(0, order.FinishedOutboundWeight.ToString("G29"));
+                builder.AddContent(0, DisplayHelper.FormatWeight1(order.FinishedOutboundWeight));
                 break;
             case "FinishedStockWeight":
-                builder.AddContent(0, order.FinishedStockWeight.ToString("G29"));
+                builder.AddContent(0, DisplayHelper.FormatWeight1(order.FinishedStockWeight));
                 break;
             case "businesscompleted":
                 builder.OpenComponent<MudChip>(0);
@@ -776,8 +728,7 @@ public partial class Orders
         "ordernumber" => item.OrderNumber,
         "signdate" => item.SignDate.ToString("yyyy-MM-dd"),
         "salesman" => item.Salesman,
-        "customername" => item.CustomerName,
-        "endcustomer" => item.EndCustomer,
+        "customershortname" => item.CustomerShortName,
         "deliverystart" => item.DeliveryStart?.ToString("yyyy-MM-dd"),
         "deliveryend" => item.DeliveryEnd?.ToString("yyyy-MM-dd"),
         "hasdelaypenalty" => item.HasDelayPenalty.ToString(),
@@ -792,9 +743,9 @@ public partial class Orders
         "schedulestage" => item.ScheduleStage?.ToString(),
         "urgencylevel" => item.UrgencyLevel,
         "estimatedcompletiondate" => item.EstimatedCompletionDate?.ToString("yyyy-MM-dd"),
-        "FinishedInboundWeight" => item.FinishedInboundWeight.ToString("G29"),
-        "FinishedOutboundWeight" => item.FinishedOutboundWeight.ToString("G29"),
-        "FinishedStockWeight" => item.FinishedStockWeight.ToString("G29"),
+        "FinishedInboundWeight" => DisplayHelper.FormatWeight1(item.FinishedInboundWeight),
+        "FinishedOutboundWeight" => DisplayHelper.FormatWeight1(item.FinishedOutboundWeight),
+        "FinishedStockWeight" => DisplayHelper.FormatWeight1(item.FinishedStockWeight),
         "businesscompleted" => item.BusinessCompleted.ToString(),
         _ => null
     };
@@ -851,16 +802,16 @@ public partial class Orders
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"确认失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"确认失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
-    private async Task CancelOrder(SalesOrderListDto order)
+    private async Task DeleteOrder(SalesOrderListDto order)
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要取消订单 \"{order.OrderNumber}\" 吗？\n\n取消后订单将被永久删除，不可恢复！",
-            ["ConfirmText"] = "确认取消",
+            ["ContentText"] = $"确定要删除订单 \"{order.OrderNumber}\" 吗？\n\n删除后订单及其关联工单、用料计划将被永久删除，不可恢复！",
+            ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
         var dialogResult = await dialog.Result;
@@ -871,17 +822,17 @@ public partial class Orders
             var result = await OrderService.DeleteAsync(order.Id);
             if (result.Success)
             {
-                Snackbar.Add($"订单 \"{order.OrderNumber}\" 已取消", Severity.Success);
+                Snackbar.Add($"订单 \"{order.OrderNumber}\" 已删除", Severity.Success);
                 if (table != null) await table.ReloadServerData();
             }
             else
             {
-                Snackbar.Add(result.Message ?? "取消失败", Severity.Error);
+                Snackbar.Add(result.Message ?? "删除失败", Severity.Error);
             }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"取消失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -889,199 +840,6 @@ public partial class Orders
 
     private Color GetStatusColor(SalesOrderStatus status) => DisplayHelper.GetSalesOrderStatusColor(status);
     private string GetStatusText(SalesOrderStatus status) => DisplayHelper.GetSalesOrderStatusText(status);
-
-    // ========== 完成预估及延期风险（卡片，仅加载两张交期预估小表） ==========
-
-    private async Task ToggleEstimateCard()
-    {
-        _showEstimateCard = !_showEstimateCard;
-        if (_showEstimateCard && _deliveryEstimate == null)
-        {
-            try
-            {
-                var estimate = await OrderService.GetDeliveryEstimateAsync();
-                // 交期预估加载失败不阻断主表：保留 null，页面显示「正在加载...」
-                if (estimate.Success && estimate.Data != null)
-                    _deliveryEstimate = estimate.Data;
-            }
-            catch (Exception ex)
-            {
-                Snackbar.Add($"加载交期预估失败: {ex.Message}", Severity.Error);
-            }
-        }
-    }
-
-    /// <summary>小表单元格点击：按桶口径联动筛选订单列表（覆盖现有搜索/列筛选，显示可清除提示条）</summary>
-    private async Task OnEstimateBucketClick(int tableIndex, int bucketIndex)
-    {
-        var estimateTable = _deliveryEstimate?.Tables.ElementAtOrDefault(tableIndex);
-        var bucket = estimateTable?.Buckets.ElementAtOrDefault(bucketIndex);
-        if (estimateTable == null || bucket == null || (bucket.Count <= 0 && bucket.Weight <= 0)) return;
-
-        _estimateLinkFilter = new OrderDeliveryEstimateFilterDto
-        {
-            Table = estimateTable.Id,
-            DateFrom = bucket.DateFrom,
-            DateTo = bucket.DateTo
-        };
-        _estimateLinkLabel = $"{estimateTable.Name}·{estimateTable.BucketLabels[bucketIndex]}";
-
-        // 覆盖现有搜索/签订日期/交货日期/列筛选
-        _searchKeyword = string.Empty;
-        _dateFrom = string.Empty;
-        _dateTo = string.Empty;
-        _deliveryDateFrom = string.Empty;
-        _deliveryDateTo = string.Empty;
-        _columnFilters.Clear();
-        _resetToFirstPage = true;
-
-        await SavePageStateAsync();
-        if (table != null) await table.ReloadServerData();
-        Snackbar.Add($"已按「{_estimateLinkLabel}」联动筛选订单列表（{bucket.Count}单/{bucket.Weight.ToString("F1")}吨）", Severity.Info);
-    }
-
-    /// <summary>清除小表联动筛选，恢复全量列表</summary>
-    private async Task ClearEstimateLinkFilter()
-    {
-        _estimateLinkFilter = null;
-        _estimateLinkLabel = null;
-        _resetToFirstPage = true;
-        await SavePageStateAsync();
-        if (table != null) await table.ReloadServerData();
-    }
-
-    /// <summary>订单交期预估小表单元格（z单/x吨/y万，彩色取整；延期罚款不再单列显示）</summary>
-    private static MarkupString FormatDeliveryBucket(OrderDeliveryBucketDto b)
-        => OrderOverviewFormatter.RenderEstimateCell(b.Count, b.Weight, b.Amount);
-
-    /// <summary>打印订单交期预估小表（两小表：订单(整单)完成预估 / 风险-已延期订单(整单)）</summary>
-    private async Task PrintDeliveryEstimate(string tableId, string title)
-    {
-        try
-        {
-            var html = await JS.InvokeAsync<string>("getTableHtml", tableId);
-            if (string.IsNullOrEmpty(html))
-            {
-                Snackbar.Add("未找到可打印的交期预估表", Severity.Warning);
-                return;
-            }
-            await JS.InvokeVoidAsync("printRawHtml", html, title);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    // ========== 投料产出总况（卡片，懒加载 + 口径切换 + 完成日期范围） ==========
-
-    /// <summary>是否处于完成日期区间模式（任一端有值）</summary>
-    private bool _throughputRangeMode =>
-        !string.IsNullOrWhiteSpace(_throughputDateFrom) || !string.IsNullOrWhiteSpace(_throughputDateTo);
-
-    private async Task ToggleThroughputCard()
-    {
-        _showThroughputCard = !_showThroughputCard;
-        if (_showThroughputCard && _throughput == null)
-            await LoadThroughputAsync();
-    }
-
-    /// <summary>加载投料产出总况（首次展开 / 口径切换 / 应用日期区间）；失败不阻断主表，保留既有数据</summary>
-    private async Task LoadThroughputAsync()
-    {
-        try
-        {
-            var result = await OrderService.GetThroughputSummaryAsync(
-                _throughputScope, ParseThroughputDate(_throughputDateFrom), ParseThroughputDate(_throughputDateTo));
-            if (result.Success && result.Data != null)
-                _throughput = result.Data;
-            else
-                Snackbar.Add(result.Message ?? "加载投料产出总况失败", Severity.Error);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"加载投料产出总况失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    private async Task OnThroughputScopeChanged(string scope)
-    {
-        _throughputScope = ProductionScopeKeys.Resolve(scope);
-        await LoadThroughputAsync();
-    }
-
-    /// <summary>应用完成日期区间（重新取数，服务端按「订单真实完成日落入区间」过滤）</summary>
-    private async Task ApplyThroughputRangeAsync() => await LoadThroughputAsync();
-
-    /// <summary>清除完成日期区间并回落到默认最近 12 个月</summary>
-    private async Task ClearThroughputRangeAsync()
-    {
-        _throughputDateFrom = string.Empty;
-        _throughputDateTo = string.Empty;
-        await LoadThroughputAsync();
-    }
-
-    /// <summary>解析 yyyy-MM-dd 日期文本（空/非法返回 null，该端不参与过滤）</summary>
-    private static DateTime? ParseThroughputDate(string text)
-        => DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture,
-            DateTimeStyles.None, out var d) ? d : null;
-
-    /// <summary>
-    /// 卡内脚注（随日期区间模式切换）：区间模式须显式提示「按真实完成日过滤」与
-    /// 「各列为命中订单的全生命周期合计（含区间外投料/入库量）」，避免被误读为区间内发生量。
-    /// </summary>
-    private string ThroughputFootnote()
-        => _throughputRangeMode
-            ? "注：行 = 所选完成日期范围（按订单真实完成日落入该区间过滤，起止当日均含；整区间聚合为 1 行）。"
-              + "各列为命中订单的全生命周期合计、与完成日不相关——生产投料 = 各批次工艺卡领料重之和，入库列为各批次入库量之和，"
-              + "故区间之外发生的投料/入库量也会计入本行。重量单位 kg 四舍五入取整，比率 = 0~1（分母 ≤0 显示 —）。"
-              + "生产投料、次品入库已扣退货，退货单列供核对。订单数 = 本口径（生产类型范围）内有生产批次的订单数（非区间内完成订单总数）。"
-              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含非交付态（U 型管自产只到非交付态，交付态由外购委外产出）。"
-            : "注：行 = 订单完成月（订单级「完成」，即该订单全部主号最终入库完成日所在月；固定近 12 个月，无完成订单的月不显示）；"
-              + "重量单位 kg 四舍五入取整，比率 = 0~1（分母 ≤0 显示 —）。生产投料、次品入库已扣退货，退货单列供核对。"
-              + "订单数 = 该完成月中在本口径（生产类型范围）内有生产批次的订单数，与本行各列同口径（非该月完成订单总数）；某月在该口径下无相关订单则该月整行不显示。"
-              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含非交付态（U 型管自产只到非交付态，交付态由外购委外产出）。";
-
-    /// <summary>当前口径下由服务端返回的行（日期过滤已在服务端完成；区间模式下为整区间聚合的单行）</summary>
-    private List<OrderThroughputMonthDto> _throughputRows => _throughput?.Months ?? new List<OrderThroughputMonthDto>();
-
-    /// <summary>重量显示：四舍五入取整（本报表口径，不用 DisplayHelper.FormatDecimalAsInt 的截断）</summary>
-    private static string FormatThroughputWeight(decimal value)
-        => Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("0");
-
-    /// <summary>比率显示：0~1 转百分数一位小数；分母 ≤0（null）显示占位符</summary>
-    private static string FormatThroughputRate(decimal? ratio)
-        => ratio.HasValue ? (ratio.Value * 100m).ToString("0.0") + "%" : "—";
-
-    /// <summary>口径中文标签（打印标题用）</summary>
-    private static string ThroughputScopeLabel(string scope)
-    {
-        var key = ProductionScopeKeys.Resolve(scope);
-        foreach (var opt in _throughputScopeOptions)
-        {
-            if (opt.Key == key) return opt.Label;
-        }
-        return key;
-    }
-
-    /// <summary>打印投料产出总况表（所见即所得：按当前口径 + 完成日期范围结果输出；页脚由 print.js 带打印日期）</summary>
-    private async Task PrintThroughputCard()
-    {
-        try
-        {
-            var html = await JS.InvokeAsync<string>("getTableHtml", "#order-throughput-table");
-            if (string.IsNullOrEmpty(html))
-            {
-                Snackbar.Add("未找到可打印的投料产出总况表", Severity.Warning);
-                return;
-            }
-            await JS.InvokeVoidAsync("printRawHtml", html, $"投料产出总况（{ThroughputScopeLabel(_throughputScope)}）");
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
-        }
-    }
 
     // ========== 打印方法 ==========
     /// <summary>打印选中列表（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）</summary>
@@ -1117,7 +875,7 @@ public partial class Orders
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1146,7 +904,7 @@ public partial class Orders
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1161,11 +919,6 @@ public partial class Orders
         if (!string.IsNullOrWhiteSpace(_deliveryDateTo)) extras["deliveryDateTo"] = _deliveryDateTo;
         if (_columnFilters.Count > 0)
             extras["columnFilters"] = JsonSerializer.Serialize(_columnFilters.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()));
-        if (_estimateLinkFilter != null)
-        {
-            extras["estimateLinkFilter"] = JsonSerializer.Serialize(_estimateLinkFilter);
-            if (!string.IsNullOrWhiteSpace(_estimateLinkLabel)) extras["estimateLinkLabel"] = _estimateLinkLabel;
-        }
         var state = new PageState
         {
             SortBy = sortColumn,

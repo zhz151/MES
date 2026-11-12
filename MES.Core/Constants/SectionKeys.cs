@@ -1,15 +1,17 @@
 namespace MES.Core.Constants;
 
 /// <summary>
-/// 工段英文稳定 Key 常量及双向映射。存储层与后端匹配一律使用英文 Key（如 "Cut"），
+/// 工段英文稳定 Key 常量及双向映射。存储层与后端匹配一律使用英文 Key（如 "CutToLength"），
 /// 显示层使用中文（SectionDefs 中文常量或配置表 SectionName）。
 /// 与 <see cref="SectionDefs"/> 一一对应：SectionDefs 值是中文（显示契约），
 /// SectionKeys 值是与常量名一致的英文 Key（程序识别契约），两者通过本类双向转换。
 /// </summary>
 public static class SectionKeys
 {
-    // ========== 26 个工段英文 Key 常量（与 SectionDefs 常量名一致） ==========
-    public const string ColdRollDraw = "ColdRollDraw";
+    // ========== 26 个标准工段英文 Key 常量（与 SectionDefs 常量名一致） ==========
+    // ⚠️ 2026-11-01：键空间 40 → 39（「中途检」并入「表检」）
+    /// <summary>冷轧（原 ColdRollDraw，2026-10-18 按中文名对齐更名）</summary>
+    public const string ColdRolling = "ColdRolling";
     public const string OilPipeCut = "OilPipeCut";
     public const string Degrease = "Degrease";
     public const string EmulsionWash = "EmulsionWash";
@@ -18,7 +20,8 @@ public static class SectionKeys
     public const string BrightAnnealing = "BrightAnnealing";
     public const string Solution = "Solution";
     public const string Straighten = "Straighten";
-    public const string Cut = "Cut";
+    /// <summary>定尺（原 Cut，2026-10-18 按中文名对齐更名）</summary>
+    public const string CutToLength = "CutToLength";
     public const string ThicknessMeasure = "ThicknessMeasure";
     public const string Pickle = "Pickle";
     public const string OuterPolish = "OuterPolish";
@@ -36,13 +39,38 @@ public static class SectionKeys
     public const string Extra1 = "Extra1";
     public const string Extra2 = "Extra2";
 
+    // ========== 6 个「库内自定义工段」英文 Key 常量（2026-09-27 由配置表提升为一等工段） ==========
+    public const string ColdDraw = "ColdDraw";
+    /// <summary>切头尾（原 Cut2，2026-10-18 按中文名对齐更名）</summary>
+    public const string EndCutting = "EndCutting";
+    /// <summary>备用3（原 Printing/喷印，2026-10-18 槽位改作检验备用）</summary>
+    public const string InspectionSpare1 = "InspectionSpare1";
+    /// <summary>备用4（原 ColorMark/色标，2026-10-18 槽位改作检验备用）</summary>
+    public const string InspectionSpare2 = "InspectionSpare2";
+    public const string Chamfering = "Chamfering";
+    /// <summary>其它变形（2026-10-14 新增；原「弯管/打波/打翅」三工段已转为生产模式）</summary>
+    public const string OtherDeformation = "OtherDeformation";
+
+    // ========== 7 个检验项英文 Key 常量（第 8 项「表检」= Inspection；与 SectionDefs 同名常量一一对应） ==========
+    // ⚠️ 2026-11-01：InterProcessInspection（中途检，原 Dimension/尺寸）已并入 Inspection（表检），常量与列一并删除。
+    public const string PMIInspection = "PMIInspection";
+    public const string Endoscopy = "Endoscopy";
+    public const string HydrostaticPressure = "HydrostaticPressure";
+    public const string UnderwaterPneumatic = "UnderwaterPneumatic";
+    public const string EddyCurrent = "EddyCurrent";
+    public const string Ultrasonic = "Ultrasonic";
+    public const string PortColoring = "PortColoring";
+
     /// <summary>所有工段 Key 的有序列表（顺序同 SectionDefs.All）</summary>
     public static readonly string[] All =
     [
-        ColdRollDraw, OilPipeCut, Degrease, EmulsionWash, UltrasonicWash, ClothPolish, BrightAnnealing,
-        Solution, Straighten, Cut, ThicknessMeasure, Pickle, OuterPolish, InnerPolish, InnerGrinding,
+        ColdRolling, OilPipeCut, Degrease, EmulsionWash, UltrasonicWash, ClothPolish, BrightAnnealing,
+        Solution, Straighten, CutToLength, ThicknessMeasure, Pickle, OuterPolish, InnerPolish, InnerGrinding,
         OuterSpotGrinding, SandBlasting, ShotBlasting, Inspection, WeldingHead, Welding, Lubrication,
-        Packing, Warehouse, Extra1, Extra2
+        Packing, Warehouse, Extra1, Extra2,
+        ColdDraw, EndCutting, InspectionSpare1, InspectionSpare2, Chamfering, OtherDeformation,
+        PMIInspection, Endoscopy, HydrostaticPressure, UnderwaterPneumatic, EddyCurrent,
+        Ultrasonic, PortColoring
     ];
 
     /// <summary>Key → 规范中文（SectionDefs.PropertyToName，显示兜底）</summary>

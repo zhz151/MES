@@ -14,6 +14,14 @@ public class EntityDef
     public string[]? CompositeKeyColumns { get; }
     public List<ColumnDef> Columns { get; }
 
+    /// <summary>
+    /// 「下载数据」与「下载模板」的列集合（唯一出口）：剔除全部系统列，只保留主键 ID 系统列。
+    /// ID 必须保留——它是覆盖导入的匹配依据（有 ID 替换、无 ID 新增）。
+    /// 其余系统列（系统计算值 / 系统回写标记 / 系统发号）一律不出现在导出文件中，
+    /// 避免使用者误以为这些列需要在 Excel 里先算好/填好再上传；导入侧本就跳过它们。
+    /// </summary>
+    public List<ColumnDef> ExportColumns { get; }
+
     public EntityDef(string key, string displayName, Type type, int importOrder, string? keyColumn, List<ColumnDef> columns, string[]? compositeKeyColumns = null)
     {
         Key = key;
@@ -31,6 +39,7 @@ public class EntityDef
             columns.Insert(0, new ColumnDef("ID", "Id", idType, isRequired: false, isSystem: true));
         }
         Columns = columns;
+        ExportColumns = columns.Where(c => !c.IsSystem || c.Property == "Id").ToList();
     }
 }
 

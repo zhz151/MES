@@ -6,14 +6,13 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Models;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Configuration;
 
 namespace MES.Blazor.Pages.Configuration;
 
 /// <summary>
-/// 冷轧机台组配置页：冷轧工序归组参数表维护（哪个工序归入哪组、组显示名、组排序、供给目标组）。
-/// 引擎归组/排机估算/排程建议据此聚合机台类型，新增冷轧工序可经配置归组，无需改代码。
+/// 冷轧机台组配置页：冷轧生产模式归组参数表维护（哪个生产模式归入哪组、组显示名、组排序、供给目标组）。
+/// 引擎归组/排机估算/排程建议据此聚合机台类型，新增冷轧生产模式可经配置归组，无需改代码。
 /// </summary>
 public partial class ColdRollMachineGroupConfigs
 {
@@ -33,7 +32,7 @@ public partial class ColdRollMachineGroupConfigs
     private string sortColumn = "DisplayOrder";
     private bool sortDescending = false;
 
-    /// <summary>冷轧/冷拔工序选项（配置表 ProcessDefinitions 驱动，MudSelectMulti 选项）</summary>
+    /// <summary>冷轧/冷拔生产模式选项（配置表 ProcessDefinitions 驱动，MudSelectMulti 选项）</summary>
     private List<ProcessInfoDto> _machineTypeOptions = new();
 
     /// <summary>全部机台组选项（供给目标组下拉选项/显示名映射）</summary>
@@ -43,7 +42,11 @@ public partial class ColdRollMachineGroupConfigs
     {
         var result = await ProcessDefSvc.GetColdRollOptionsAsync();
         if (result.Success && result.Data != null)
+        {
             _machineTypeOptions = result.Data;
+            // 顺带把配置表名称并入全局映射，保证多选闭合框（ToStringFunc）与只读列不回退硬编码中文
+            ProcessOptionsHelper.MergeProcessNameMap(result.Data);
+        }
     }
 
     private async Task LoadGroupOptionsAsync()
@@ -62,7 +65,7 @@ public partial class ColdRollMachineGroupConfigs
     {
         new() { Key = "GroupKey",       Label = "组Key",      SortKey = "groupkey",      IsRequired = true },
         new() { Key = "DisplayName",    Label = "组显示名",    SortKey = "displayname",   IsRequired = true },
-        new() { Key = "ProcessKeys",    Label = "组内工序" },
+        new() { Key = "ProcessKeys",    Label = "组内生产模式" },
         new() { Key = "DisplayOrder",   Label = "显示顺序",    SortKey = "displayorder" },
         new() { Key = "SupplyTargetGroupKey", Label = "供给目标组", SortKey = "supplytargetgroupkey" },
         new() { Key = "Remark",         Label = "备注" },
@@ -121,7 +124,7 @@ public partial class ColdRollMachineGroupConfigs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -139,7 +142,7 @@ public partial class ColdRollMachineGroupConfigs
     private async Task ToggleSort(string colKey)
     {
         var sortKey = _allColumns.FirstOrDefault(c => c.Key == colKey)?.SortKey;
-        if (string.IsNullOrEmpty(sortKey)) return; // 组内工序/备注列不排序
+        if (string.IsNullOrEmpty(sortKey)) return; // 组内生产模式/备注列不排序
         if (sortColumn == colKey)
             sortDescending = !sortDescending;
         else
@@ -325,7 +328,7 @@ public partial class ColdRollMachineGroupConfigs
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(cache.GroupKey)) errors.Add("组Key不能为空");
         if (string.IsNullOrWhiteSpace(cache.DisplayName)) errors.Add("组显示名不能为空");
-        if (cache.ProcessKeys.Count == 0) errors.Add("组内工序不能为空（须至少选一个冷轧/冷拔工序）");
+        if (cache.ProcessKeys.Count == 0) errors.Add("组内生产模式不能为空（须至少选一个冷轧/冷拔生产模式）");
         if (cache.DisplayOrder < 0) errors.Add("显示顺序不能为负");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
@@ -360,7 +363,7 @@ public partial class ColdRollMachineGroupConfigs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -404,14 +407,14 @@ public partial class ColdRollMachineGroupConfigs
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
 
     // ========== 显示辅助 ==========
 
-    /// <summary>组内工序中文显示（Key → 中文，未知原样）</summary>
+    /// <summary>组内生产模式中文显示（Key → 中文，未知原样）</summary>
     private static string GetProcessKeysText(ColdRollMachineGroupConfigDto item)
         => string.Join("、", item.ProcessKeys.Select(ProcessDisplayHelper.GetProcessNameText));
 

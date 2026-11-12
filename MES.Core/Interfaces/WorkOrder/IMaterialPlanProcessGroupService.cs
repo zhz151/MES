@@ -4,7 +4,7 @@ using MES.Core.DTOs.Batch;
 namespace MES.Core.Interfaces.WorkOrder;
 
 /// <summary>
-/// planType: 1=PurchaseSemiPlan, 3=InventoryPlan, 4=RoundBarPiercingPlan
+/// planType: 1=PurchaseSemiPlan, 4=RoundBarPiercingPlan
 /// </summary>
 public interface IMaterialPlanProcessGroupService
 {

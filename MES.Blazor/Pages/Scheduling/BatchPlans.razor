@@ -5,10 +5,12 @@
 @using MES.Blazor.Components
 @using MES.Blazor.Models
 @using MES.Core.DTOs.Scheduling
+@using MES.Core.DTOs.Batch
 @using Microsoft.AspNetCore.Authorization
 @using System.Text.Json
 @attribute [Authorize(Roles = Roles.Policies.SchedulingView)]
 @inject BatchPlanService BatchPlanSvc
+@inject SectionOutsourceService SectionOutsourceSvc
 @inject BatchPlanScheduleService BatchPlanScheduleSvc
 @inject SectionParagraphFlowAnalysisService SectionParagraphFlowAnalysisSvc
 @inject DictValueDefinitionService DictValueDefinitionService
@@ -60,7 +62,7 @@
             </div>
         </div>
 
-        <!-- 工段筛选 Tab（配置驱动：冷轧冷拔工序 + 普通工段 + 固定检验，Key=筛选传值、Display=显示名） -->
+        <!-- 工段筛选 Tab（配置驱动：冷轧冷拔生产模式 + 普通工段 + 固定检验，Key=筛选传值、Display=显示名） -->
         <div class="d-flex flex-wrap align-center mb-2" style="gap: 4px 8px;">
             @foreach (var sec in _sectionTabs)
             {
@@ -133,7 +135,7 @@
                             {
                                 var isTotal = r.SectionName == "合计";
                                 <tr>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SectionName</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last7DaysWeight)</td>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last3DaysWeight)</td>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.TodayWeight)</td>
@@ -194,9 +196,9 @@
                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.OutsourceUnit</td>
                                         @foreach (var s in _outsourcePendingData.Sections)
                                         {
-                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatOutsourceCell(r.Cells.TryGetValue(s, out var c) ? c : null)</td>
+                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatOutsourceTotal(r.Cells.TryGetValue(s, out var c) ? c : null)</td>
                                         }
-                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatOutsourceCell(r.TotalCell)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatOutsourceTotal(r.TotalCell)</td>
                                     </tr>
                                 }
                             </tbody>
@@ -204,7 +206,7 @@
                     </div>
                     <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
                         注：在产委外 = 状态在产/未产且当前委外单位非空的批次「有效投料重量」，按（在产单位, 当前工段）统计；
-                        单元格格式「总量/[流转]/[*特急]」= 总量、其中生产计划实时流转（IsFlow=是）重量、其中生产计划等级急+（特急批）重量（<span style="color:#d32f2f;">*</span> 标红）；0 值留空，单位为重量(t)。
+                        单元格为该格总量，0 值留空，单位为重量(t)。
                     </MudText>
                 }
             </MudCardContent>

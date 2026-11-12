@@ -69,7 +69,7 @@ public class CertificateItem : BaseEntity
     public string? InspEddyCurrent { get; set; }
     /// <summary>超声波</summary>
     public string? InspUltrasonic { get; set; }
-    /// <summary>端口着色</summary>
+    /// <summary>渗透</summary>
     public string? InspPortDye { get; set; }
 
     // ========== 第4类：理化检测结果 ==========

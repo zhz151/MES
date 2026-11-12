@@ -17,7 +17,7 @@
             <MudText Typo="Typo.h6">不合格反馈单</MudText>
             @if (_dto != null)
             {
-                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@_dto.BatchNo</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@_dto.ProductionBatchNo</MudText>
             }
         </div>
     </TitleContent>
@@ -148,18 +148,18 @@
         _isLoading = false;
     }
 
-    /// <summary>只读字段（顺序对齐录入页：来源类型 → 工序名称 → 工段名称/检验项目 → 工厂牌号 → 制造规格）</summary>
+    /// <summary>只读字段（顺序对齐录入页：来源类型 → 生产模式名称 → 工段名称/检验项目 → 工厂牌号 → 制造规格）</summary>
     private void BuildFields(NonconformingFeedbackDto d)
     {
         _fields.Clear();
         _fields.Add(("反馈日期", d.ReportDate.ToString("yyyy-MM-dd")));
         _fields.Add(("反馈人", MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(d.Reporter)));
-        _fields.Add(("生产编号", d.BatchNo));
+        _fields.Add(("生产批号", d.ProductionBatchNo));
         _fields.Add(("工单号", d.WorkOrderNo));
         _fields.Add(("来源类型", DisplayHelper.GetNonconformingFeedbackSourceTypeText(d.SourceType)));
-        _fields.Add(("工序名称", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
+        _fields.Add(("生产模式", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
         _fields.Add(("工段名称", SectionDisplayHelper.GetSectionNameText(d.SectionName)));
-        _fields.Add(("检验项目", d.InspectionItem.HasValue ? DisplayHelper.GetInspectionItemText(d.InspectionItem.Value) : null));
+        _fields.Add(("检验项目", string.IsNullOrEmpty(d.InspectionItem) ? null : DisplayHelper.GetInspectionItemText(d.InspectionItem)));
         _fields.Add(("工厂牌号", d.PlantGrade));
         _fields.Add(("制造规格", d.ManufacturingSpec));
         _fields.Add(("产类", string.IsNullOrEmpty(d.ProductStatus) ? null : DisplayHelper.GetProductStatusText(d.ProductStatus)));
@@ -183,7 +183,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

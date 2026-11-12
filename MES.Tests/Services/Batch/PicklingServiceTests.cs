@@ -8,7 +8,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -45,7 +44,7 @@ public class PicklingServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = "219*8",
@@ -55,8 +54,6 @@ public class PicklingServiceTests : TestBase
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             TagNo = "TAG001",
-            ProductionMainNo = "M-001",
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -87,15 +84,16 @@ public class PicklingServiceTests : TestBase
         return pg;
     }
 
-    private async Task<PicklingInRecord> SeedInRecordAsync(AppDbContext ctx,
+    /// <summary>入缸行 = 生产记录（2026-10-18 合表；出缸为同一行的 Completed* 列）</summary>
+    private async Task<ProductionRecord> SeedInRecordAsync(AppDbContext ctx,
         string batchNo = "BATCH001", string sectionName = SectionKeys.Pickle)
     {
-        var batch = await ctx.ProductionBatches.FirstOrDefaultAsync(b => b.BatchNo == batchNo);
+        var batch = await ctx.ProductionBatches.FirstOrDefaultAsync(b => b.ProductionBatchNo == batchNo);
         if (batch == null) batch = await SeedBatchAsync(ctx, batchNo);
 
         var pg = await SeedProcessGroupAsync(ctx, batch.Id);
 
-        var record = new PicklingInRecord
+        var record = new ProductionRecord
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = pg.Id,
@@ -103,12 +101,11 @@ public class PicklingServiceTests : TestBase
             ManufacturingSpec = pg.ManufacturingSpec,
             SectionName = sectionName,
             SequenceNumber = 1,
-            InDate = DateTime.Today,
-            Status = PicklingStatus.Soaking,
+            ExecDate = DateTime.Today,
             Quantity = 10,
             Weight = 1000m
         };
-        ctx.PicklingInRecords.Add(record);
+        ctx.ProductionRecords.Add(record);
         await ctx.SaveChangesAsync();
         return record;
     }
@@ -138,7 +135,7 @@ public class PicklingServiceTests : TestBase
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "BATCH001" });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].BatchNo.Should().Be("BATCH001");
+        result.Items[0].ProductionBatchNo.Should().Be("BATCH001");
     }
 
     // ========== 入缸记录 — CreateAsync ==========
@@ -150,14 +147,14 @@ public class PicklingServiceTests : TestBase
         var batch = await SeedBatchAsync(ctx);
         var pg = await SeedProcessGroupAsync(ctx, batch.Id);
 
-        // 先创建冷轧拔生产记录（酸洗的前置条件：冷拔工序必须先有冷轧拔工段）
+        // 先创建冷拔生产记录（酸洗的前置条件：拉机（冷拔）生产模式必须先有「冷拔」工段）
         ctx.ProductionRecords.Add(new ProductionRecord
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = pg.Id,
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdDraw,
             SequenceNumber = 1,
             ExecDate = DateTime.Today,
             Quantity = 20,
@@ -169,7 +166,7 @@ public class PicklingServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreatePicklingInRecordRequest
         {
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.Pickle,
@@ -179,11 +176,65 @@ public class PicklingServiceTests : TestBase
         });
 
         result.Should().NotBeNull();
-        result.BatchNo.Should().Be("BATCH001");
+        result.ProductionBatchNo.Should().Be("BATCH001");
         result.Quantity.Should().Be(20);
 
-        var saved = await ctx.PicklingInRecords.FirstAsync();
-        saved.Status.Should().Be(PicklingStatus.Soaking);
+        var saved = await ctx.ProductionRecords.FirstAsync(r => r.SectionName == SectionKeys.Pickle);
+        saved.CompletedDate.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CreateAsync_该工段已登记委外_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+
+        // 前置：冷拔生产记录（酸洗的前置条件）
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "冷拔",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdDraw,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Quantity = 20,
+            Weight = 2000m
+        });
+        // 同工段（酸洗）已走委外形态
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "冷拔",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Pickle,
+            SequenceNumber = 1,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 20,
+            SendWeight = 2000m,
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+
+        // 去油/酸洗：本厂入缸与委外两种执行形态二选一，禁止并存
+        var act = () => svc.CreateAsync(new CreatePicklingInRecordRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "冷拔",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Pickle,
+            InDate = DateTime.Today,
+            Quantity = 20,
+            Weight = 2000m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已登记委外*");
     }
 
     [Fact]
@@ -193,14 +244,14 @@ public class PicklingServiceTests : TestBase
         var batch = await SeedBatchAsync(ctx); // 批次牌号=304
         var pg = await SeedProcessGroupAsync(ctx, batch.Id);
 
-        // 先创建冷轧拔生产记录（酸洗的前置条件：冷拔工序必须先有冷轧拔工段）
+        // 先创建冷拔生产记录（酸洗的前置条件：拉机（冷拔）生产模式必须先有「冷拔」工段）
         ctx.ProductionRecords.Add(new ProductionRecord
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = pg.Id,
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdDraw,
             SequenceNumber = 1,
             ExecDate = DateTime.Today,
             Quantity = 20,
@@ -213,7 +264,7 @@ public class PicklingServiceTests : TestBase
         // 桌面端入缸空牌号会序列化成空串（非 null），不得挡住服务端回退到批次牌号
         var result = await svc.CreateAsync(new CreatePicklingInRecordRequest
         {
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.Pickle,
@@ -224,7 +275,7 @@ public class PicklingServiceTests : TestBase
         });
 
         result.Should().NotBeNull();
-        var saved = await ctx.PicklingInRecords.FirstAsync();
+        var saved = await ctx.ProductionRecords.FirstAsync(r => r.SectionName == SectionKeys.Pickle);
         saved.PlantGrade.Should().Be("304");
     }
 
@@ -236,7 +287,7 @@ public class PicklingServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreatePicklingInRecordRequest
         {
-            BatchNo = "NONEXISTENT",
+            ProductionBatchNo = "NONEXISTENT",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.Pickle,
@@ -256,7 +307,7 @@ public class PicklingServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreatePicklingInRecordRequest
         {
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
             SectionName = "不存在的工段",
@@ -298,22 +349,15 @@ public class PicklingServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateAsync_入缸变更字段_级联同步到出缸快照()
+    public async Task UpdateAsync_已完工_入缸字段与完工信息同属一行()
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        // 出缸记录冗余字段为空（设备/支数/重量待入缸变更同步）
-        ctx.PicklingOutRecords.Add(new PicklingOutRecord
-        {
-            PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today,
-            ProductionBatchId = record.ProductionBatchId,
-            SectionName = record.SectionName
-        });
+        record.CompletedDate = DateTime.Today;
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        // 入缸变更：设备/支数/重量
+        // 入缸变更：设备/支数/重量（1:1 合表，无出缸快照需同步）
         await svc.UpdateAsync(record.Id, new UpdatePicklingInRecordRequest
         {
             EquipmentName = "酸洗槽2",
@@ -321,27 +365,20 @@ public class PicklingServiceTests : TestBase
             Weight = 3000m
         });
 
-        var outRec = await ctx.PicklingOutRecords.AsNoTracking().FirstAsync();
-        outRec.EquipmentName.Should().Be("酸洗槽2"); // 入缸变更字段跟随
-        outRec.Quantity.Should().Be(30);
-        outRec.Weight.Should().Be(3000m);
+        var row = await ctx.ProductionRecords.AsNoTracking().FirstAsync(r => r.Id == record.Id);
+        row.EquipmentName.Should().Be("酸洗槽2");
+        row.Quantity.Should().Be(30);
+        row.Weight.Should().Be(3000m);
+        row.CompletedDate.Should().NotBeNull();
     }
 
     [Fact]
-    public async Task UpdateAsync_入缸未变更字段_出缸保持原值()
+    public async Task UpdateAsync_只变更重量_完工信息保留()
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        // 出缸记录已有部分快照值
-        ctx.PicklingOutRecords.Add(new PicklingOutRecord
-        {
-            PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today,
-            ProductionBatchId = record.ProductionBatchId,
-            SectionName = record.SectionName,
-            Quantity = 88,
-            EquipmentName = "老设备"
-        });
+        record.CompletedDate = DateTime.Today;
+        record.CompletedOperator = "李四";
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -351,10 +388,10 @@ public class PicklingServiceTests : TestBase
             Weight = 5000m
         });
 
-        var outRec = await ctx.PicklingOutRecords.AsNoTracking().FirstAsync();
-        outRec.Weight.Should().Be(5000m);            // 入缸变更字段跟随
-        outRec.Quantity.Should().Be(88);             // 未变更字段保持出缸原值
-        outRec.EquipmentName.Should().Be("老设备");   // 未变更字段保持出缸原值
+        var row = await ctx.ProductionRecords.AsNoTracking().FirstAsync(r => r.Id == record.Id);
+        row.Weight.Should().Be(5000m);
+        row.Quantity.Should().Be(10);
+        row.CompletedOperator.Should().Be("李四");
     }
 
     // ========== 入缸记录 — DeleteAsync ==========
@@ -368,7 +405,7 @@ public class PicklingServiceTests : TestBase
 
         await svc.DeleteAsync(record.Id);
 
-        var deleted = await ctx.PicklingInRecords.FindAsync(record.Id);
+        var deleted = await ctx.ProductionRecords.FindAsync(record.Id);
         deleted.Should().BeNull();
     }
 
@@ -387,13 +424,7 @@ public class PicklingServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        ctx.PicklingOutRecords.Add(new PicklingOutRecord
-        {
-            PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today,
-            ProductionBatchId = record.ProductionBatchId,
-            SectionName = record.SectionName
-        });
+        record.CompletedDate = DateTime.Today;
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -425,15 +456,37 @@ public class PicklingServiceTests : TestBase
         var result = await svc.CreateOutRecordAsync(new CreatePicklingOutRecordRequest
         {
             PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today
+            CompleteDate = DateTime.Today,
+            Operator = "姚本军(YG020)、薛本全(YG019)"
         });
 
         result.Should().NotBeNull();
         result.PicklingInRecordId.Should().Be(record.Id);
 
-        // 入缸状态应更新为 Completed
-        var inRecord = await ctx.PicklingInRecords.FindAsync(record.Id);
-        inRecord!.Status.Should().Be(PicklingStatus.Completed);
+        // 入缸行应带完工日期，且多人操作人完整保留
+        var inRecord = await ctx.ProductionRecords.FindAsync(record.Id);
+        inRecord!.CompletedDate.Should().NotBeNull();
+        inRecord.CompletedOperator.Should().Be("姚本军(YG020)、薛本全(YG019)");
+    }
+
+    [Fact]
+    public async Task CreateOutRecordAsync_未填操作人_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var record = await SeedInRecordAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateOutRecordAsync(new CreatePicklingOutRecordRequest
+        {
+            PicklingInRecordId = record.Id,
+            CompleteDate = DateTime.Today
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*操作人不能为空*");
+
+        // 不得回退写入入缸操作人
+        var inRecord = await ctx.ProductionRecords.FindAsync(record.Id);
+        inRecord!.CompletedOperator.Should().BeNull();
     }
 
     [Fact]
@@ -441,7 +494,7 @@ public class PicklingServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        record.Status = PicklingStatus.Completed;
+        record.CompletedDate = DateTime.Today;
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -459,23 +512,40 @@ public class PicklingServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        var outRecord = new PicklingOutRecord
-        {
-            PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today,
-            ProductionBatchId = record.ProductionBatchId,
-            SectionName = record.SectionName
-        };
-        ctx.PicklingOutRecords.Add(outRecord);
+        record.CompletedDate = DateTime.Today;
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var result = await svc.UpdateOutRecordAsync(outRecord.Id, new UpdatePicklingOutRecordRequest
+        var result = await svc.UpdateOutRecordAsync(record.Id, new UpdatePicklingOutRecordRequest
         {
-            Remark = "更新完工备注"
+            Remark = "更新完工备注",
+            Operator = "谢红林(YG018)、唐国祥(YG017)"
         });
 
         result.Remark.Should().Be("更新完工备注");
+        var row = await ctx.ProductionRecords.FindAsync(record.Id);
+        row!.CompletedOperator.Should().Be("谢红林(YG018)、唐国祥(YG017)");
+    }
+
+    [Fact]
+    public async Task UpdateOutRecordAsync_未填操作人_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var record = await SeedInRecordAsync(ctx);
+        record.CompletedDate = DateTime.Today;
+        record.CompletedOperator = "姚本军(YG020)";
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.UpdateOutRecordAsync(record.Id, new UpdatePicklingOutRecordRequest
+        {
+            Remark = "只改备注"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*操作人不能为空*");
+
+        var row = await ctx.ProductionRecords.FindAsync(record.Id);
+        row!.CompletedOperator.Should().Be("姚本军(YG020)");
     }
 
     [Fact]
@@ -483,25 +553,16 @@ public class PicklingServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        var outRecord = new PicklingOutRecord
-        {
-            PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today,
-            ProductionBatchId = record.ProductionBatchId,
-            SectionName = record.SectionName
-        };
-        ctx.PicklingOutRecords.Add(outRecord);
+        record.CompletedDate = DateTime.Today;
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        await svc.DeleteOutRecordAsync(outRecord.Id);
+        await svc.DeleteOutRecordAsync(record.Id);
 
-        var deleted = await ctx.PicklingOutRecords.FindAsync(outRecord.Id);
-        deleted.Should().BeNull();
-
-        // 入缸状态应恢复为 Soaking
-        var inRecord = await ctx.PicklingInRecords.FindAsync(record.Id);
-        inRecord!.Status.Should().Be(PicklingStatus.Soaking);
+        // 1:1 合表：删除完工仅清完工列，入缸行保留并恢复「浸泡中」
+        var row = await ctx.ProductionRecords.FindAsync(record.Id);
+        row.Should().NotBeNull();
+        row!.CompletedDate.Should().BeNull();
     }
 
     // ========== GetByBatchAsync ==========
@@ -517,7 +578,7 @@ public class PicklingServiceTests : TestBase
         var result = await svc.GetByBatchAsync("BATCH001");
 
         result.Should().HaveCount(1);
-        result[0].BatchNo.Should().Be("BATCH001");
+        result[0].ProductionBatchNo.Should().Be("BATCH001");
     }
 
     // ========== 筛选上下文 ==========
@@ -540,14 +601,8 @@ public class PicklingServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var record = await SeedInRecordAsync(ctx);
-        ctx.PicklingOutRecords.Add(new PicklingOutRecord
-        {
-            PicklingInRecordId = record.Id,
-            CompleteDate = DateTime.Today,
-            ProductionBatchId = record.ProductionBatchId,
-            SectionName = record.SectionName,
-            EquipmentName = "设备A"
-        });
+        record.CompletedDate = DateTime.Today;
+        record.EquipmentName = "设备A";
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 

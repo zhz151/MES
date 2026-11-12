@@ -10,7 +10,7 @@ public class GrainSizeTestDto
     public int Id { get; set; }
     public DateTime InspectionDate { get; set; }
     public string Inspector { get; set; } = null!;
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     public string Grade { get; set; } = null!;
     public string Specification { get; set; } = null!;
     public int? SampleNo { get; set; }
@@ -36,9 +36,9 @@ public class CreateGrainSizeTestRequest
     [MaxLength(50)]
     public string Inspector { get; set; } = string.Empty;
 
-    [Required(ErrorMessage = "生产编号不能为空")]
+    [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "牌号不能为空")]
     [MaxLength(50)]
@@ -80,7 +80,7 @@ public class UpdateGrainSizeTestRequest
     public string? Inspector { get; set; }
 
     [MaxLength(50)]
-    public string? BatchNo { get; set; }
+    public string? ProductionBatchNo { get; set; }
 
     [MaxLength(50)]
     public string? Grade { get; set; }

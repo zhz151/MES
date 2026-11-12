@@ -12,7 +12,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.Helpers;
@@ -28,7 +27,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -36,7 +34,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -337,7 +334,7 @@ public class SubcontractOrderService : ISubcontractOrderService
                 var orderNo = await GenerateOrderNoAsync();
                 var supplierName = await _context.SupplierProfiles
                     .Where(s => s.Id == request.SupplierId)
-                    .Select(s => s.SupplierName)
+                    .Select(s => s.SupplierName ?? s.SupplierFullName)
                     .FirstOrDefaultAsync();
 
                 entity = new SubcontractOrder
@@ -360,7 +357,7 @@ public class SubcontractOrderService : ISubcontractOrderService
                 int seq = 1;
                 foreach (var item in request.ReturnItems)
                 {
-                    var (pricingUnit, unitPrice, totalAmount) = ResolveItemPricing(item, entity.ProcessType);
+                    var (pricingUnit, unitPrice, totalAmount) = ResolveItemPricing(item);
                     entity.ReturnItems.Add(new SubcontractReturnItem
                     {
                         Sequence = seq++,
@@ -454,7 +451,7 @@ public class SubcontractOrderService : ISubcontractOrderService
             entity.SupplierId = request.SupplierId;
             entity.SupplierName = await _context.SupplierProfiles
                 .Where(s => s.Id == request.SupplierId)
-                .Select(s => s.SupplierName)
+                .Select(s => s.SupplierName ?? s.SupplierFullName)
                 .FirstOrDefaultAsync();
             entity.ProcessType = "Piercing";
             entity.FurnaceNumber = request.FurnaceNumber ?? entity.FurnaceNumber;
@@ -472,7 +469,7 @@ public class SubcontractOrderService : ISubcontractOrderService
             int seq = 1;
             foreach (var item in request.ReturnItems)
             {
-                var (pricingUnit, unitPrice, totalAmount) = ResolveItemPricing(item, entity.ProcessType);
+                var (pricingUnit, unitPrice, totalAmount) = ResolveItemPricing(item);
                 entity.ReturnItems.Add(new SubcontractReturnItem
                 {
                     Sequence = seq++,
@@ -498,8 +495,8 @@ public class SubcontractOrderService : ISubcontractOrderService
                 .AsNoTracking()
                 .Where(b => b.SourceOrderNo == entity.OrderNo)
                 .ToListAsync();
-            var overRatio = await GetConfigAsync("WarehouseThreshold", "SubcontractOverRatio", 1.05m);
-            var overDeviation = await GetConfigAsync("WarehouseThreshold", "SubcontractOverDeviation", 100m);
+            var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
+            var overDeviation = await GetConfigAsync("SubcontractThreshold", "SubcontractOverDeviation", 100m);
             // 退货量（序号级）：状态判定按「净回收 = 回收 - 退货」
             var returnSummary = await BuildReturnSummaryAsync(new[] { entity.OrderNo });
             var returnBySequence = returnSummary.TryGetValue(entity.OrderNo, out var rs) ? rs.BySequence : null;
@@ -570,8 +567,8 @@ public class SubcontractOrderService : ISubcontractOrderService
             .ToListAsync();
 
         // 委外超量回收配置（仿采购订单超量到货判定）
-        var overRatio = await GetConfigAsync("WarehouseThreshold", "SubcontractOverRatio", 1.05m);
-        var overDeviation = await GetConfigAsync("WarehouseThreshold", "SubcontractOverDeviation", 100m);
+        var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
+        var overDeviation = await GetConfigAsync("SubcontractThreshold", "SubcontractOverDeviation", 100m);
 
         // 退货量（序号级）：状态判定按「净回收 = 回收 - 退货」
         var returnSummary = await BuildReturnSummaryAsync(orderNos);
@@ -625,8 +622,8 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         else
         {
             // 委外超量回收配置（仿采购订单超量到货判定）
-            var overRatio = await GetConfigAsync("WarehouseThreshold", "SubcontractOverRatio", 1.05m);
-            var overDeviation = await GetConfigAsync("WarehouseThreshold", "SubcontractOverDeviation", 100m);
+            var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
+            var overDeviation = await GetConfigAsync("SubcontractThreshold", "SubcontractOverDeviation", 100m);
             // 退货量（序号级）：状态判定按「净回收 = 回收 - 退货」
             var returnSummary = await BuildReturnSummaryAsync(new[] { entity.OrderNo });
             var returnBySequence = returnSummary.TryGetValue(entity.OrderNo, out var rs) ? rs.BySequence : null;
@@ -669,6 +666,14 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             .Include(s => s.ReturnItems)
             .FirstOrDefaultAsync(s => s.Id == id);
         if (entity == null) throw new BusinessException("委外单不存在");
+
+        // 已有入库记录引用 → 不允许删除（避免入库批成为孤儿）
+        var referenced = await _context.InventoryBatches
+            .AsNoTracking()
+            .AnyAsync(b => b.SourceOrderNo == entity.OrderNo);
+        if (referenced)
+            throw new BusinessException($"委外单「{entity.OrderNo}」已有入库记录引用，不能删除");
+
         if (entity.Status == SubcontractOrderStatus.Completed) throw new BusinessException("已完成的委外单无法删除");
 
         var woNos = entity.ReturnItems
@@ -690,59 +695,82 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
     public async Task<List<OrderMismatchInfo>> GetMismatchedSubcontractOrdersAsync()
     {
-        // 1. 获取所有涉及采购的工单号
-        var semiWoIds = await _context.PurchaseSemiPlans
-            .AsNoTracking()
-            .Where(p => p.RequiredWeight > 0)
-            .Select(p => p.WorkOrderId)
-            .Distinct()
-            .ToListAsync();
-
-        var finishWoIds = await _context.PurchaseFinishedPlans
-            .AsNoTracking()
-            .Where(p => p.RequiredWeight > 0)
-            .Select(p => p.WorkOrderId)
-            .Distinct()
-            .ToListAsync();
-
-        var allWoIds = semiWoIds.Union(finishWoIds).ToList();
-        if (allWoIds.Count == 0)
-            return new List<OrderMismatchInfo>();
-
-        var validWorkOrderNos = (await _context.WorkOrders
-            .AsNoTracking()
-            .Where(w => allWoIds.Contains(w.Id))
-            .Select(w => w.WorkOrderNo)
-            .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // 2. 查询委外明细中 SourceWorkOrderNo 不为空的记录，关联主表获取委外单号
-        var mismatchedItems = await _context.SubcontractReturnItems
+        // 委外明细中挂了来源工单号的记录（含物料类别，用于衔接点物料类型校验）
+        var returnItems = await _context.SubcontractReturnItems
             .AsNoTracking()
             .Where(r => r.SourceWorkOrderNo != null && r.SourceWorkOrderNo != "")
-            .Select(r => new { r.SubcontractOrderId, r.SourceWorkOrderNo })
+            .Select(r => new { r.SubcontractOrderId, r.SourceWorkOrderNo, r.MaterialCategory })
             .ToListAsync();
 
-        // 3. 获取委外单号映射
-        var subcontractIds = mismatchedItems.Select(r => r.SubcontractOrderId).Distinct().ToList();
+        if (returnItems.Count == 0)
+            return new List<OrderMismatchInfo>();
+
+        // 委外单号映射
+        var subcontractIds = returnItems.Select(r => r.SubcontractOrderId).Distinct().ToList();
         var orderNoMap = await _context.SubcontractOrders
             .AsNoTracking()
             .Where(o => subcontractIds.Contains(o.Id))
             .ToDictionaryAsync(o => o.Id, o => o.OrderNo);
 
-        // 4. 找出不匹配的，按委外单号分组
-        var mismatches = mismatchedItems
-            .Where(r => !validWorkOrderNos.Contains(r.SourceWorkOrderNo!))
-            .GroupBy(r => r.SubcontractOrderId)
-            .Select(g => new OrderMismatchInfo
+        // 来源工单是否存在 + 是否仍关联圆棒穿孔计划
+        // 委外侧基准 = RoundBarPiercingPlan（圆棒穿孔计划），不是采购用料计划
+        var woNos = returnItems.Select(r => r.SourceWorkOrderNo!.Trim()).Distinct().ToList();
+        var workOrders = await _context.WorkOrders
+            .AsNoTracking()
+            .Where(w => woNos.Contains(w.WorkOrderNo))
+            .Select(w => new { w.Id, w.WorkOrderNo })
+            .ToListAsync();
+        var woIdByNo = workOrders.ToDictionary(w => w.WorkOrderNo, w => w.Id, StringComparer.OrdinalIgnoreCase);
+        var woIds = workOrders.Select(w => w.Id).ToList();
+        var piercingWoIdSet = woIds.Count == 0
+            ? new HashSet<int>()
+            : (await _context.RoundBarPiercingPlans
+                .AsNoTracking()
+                .Where(p => woIds.Contains(p.WorkOrderId) && p.RequiredWeight > 0)
+                .Select(p => p.WorkOrderId)
+                .Distinct()
+                .ToListAsync()).ToHashSet();
+
+        var mismatches = new List<OrderMismatchInfo>();
+        foreach (var group in returnItems.GroupBy(r => r.SubcontractOrderId))
+        {
+            var orderNo = orderNoMap.GetValueOrDefault(group.Key, "");
+            if (string.IsNullOrEmpty(orderNo)) continue;
+
+            var issues = new List<string>();
+            foreach (var r in group)
             {
-                OrderNo = orderNoMap.GetValueOrDefault(g.Key, ""),
-                MismatchedWorkOrderNos = g.Select(r => r.SourceWorkOrderNo!).Distinct().ToList()
-            })
-            .Where(m => !string.IsNullOrEmpty(m.OrderNo))
-            .ToList();
+                var woNo = r.SourceWorkOrderNo!.Trim();
+                if (!woIdByNo.TryGetValue(woNo, out var woId))
+                {
+                    issues.Add($"委外单号「{orderNo}」的来源工单号「{woNo}」在工单管理中不存在，需修改！");
+                }
+                else if (!piercingWoIdSet.Contains(woId))
+                {
+                    issues.Add($"委外单号「{orderNo}」的来源工单号「{woNo}」已不关联圆棒穿孔计划，需修改！");
+                }
+                else if (!string.Equals(r.MaterialCategory, InventoryMaterialTypes.RoughTube, StringComparison.OrdinalIgnoreCase))
+                {
+                    issues.Add($"委外单号「{orderNo}」中来源工单「{woNo}」的明细物料类别为「{GetMaterialTypeText(r.MaterialCategory)}」，圆棒穿孔的回收物料类别应为「荒管」，需修改！");
+                }
+            }
+
+            if (issues.Count == 0) continue;
+
+            mismatches.Add(new OrderMismatchInfo
+            {
+                OrderNo = orderNo,
+                MismatchedWorkOrderNos = group.Select(r => r.SourceWorkOrderNo!).Distinct().ToList(),
+                Issues = issues
+            });
+        }
 
         return mismatches;
     }
+
+    /// <summary>物料类型 Key → 中文显示名（衔接异常提示用）</summary>
+    private static string GetMaterialTypeText(string? materialCategory)
+        => EnumHelper.GetDisplayName<MaterialType>(materialCategory);
 
     public async Task<PlanDetailDto?> GetPlanDetailAsync(string workOrderNo, string materialCategory)
     {
@@ -1042,6 +1070,13 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
            && i.ProcessStatus is not (SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived);
 
     /// <summary>
+    /// 待穿孔缺少量进表下限（kg）：缺少量在前端一律按整数展示（`FormatKg` 取整），
+    /// 小于 0.5 的尾差（穿孔计划重量保 3 位小数、委外子项需求重量取整）会显示成「0」引起误解，
+    /// 故按「四舍五入后仍 &gt; 0」判定，与展示口径对齐。
+    /// </summary>
+    private const decimal MissingWeightMinDisplayable = 0.5m;
+
+    /// <summary>
     /// 加载全部子项执行数据（含序号级退货量 + 工单实时关注），供三个穿孔汇总表复用。
     /// 退货量/工单关注口径与 GetReturnItemListAsync 完全一致。
     /// </summary>
@@ -1160,12 +1195,14 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         if (planRows.Count == 0)
             return new List<SubcontractPiercingPendingDto>();
 
-        // 2. 工单号映射
+        // 2. 工单号映射（含订单关联冗余：业务员/最终客户，2026-09-17 用户指定展示在「工单关注」列之前）
         var woIds = planRows.Select(p => p.WorkOrderId).Distinct().ToList();
         var workOrders = await _context.WorkOrders.AsNoTracking()
             .Where(w => woIds.Contains(w.Id))
-            .ToDictionaryAsync(w => w.Id, w => w.WorkOrderNo);
-        var allWorkOrderNos = workOrders.Values.ToList();
+            .Select(w => new { w.Id, w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+            .ToListAsync();
+        var woById = workOrders.ToDictionary(w => w.Id);
+        var allWorkOrderNos = workOrders.Select(w => w.WorkOrderNo).ToList();
 
         // 3. 已下委外量 = 子项需求重量按工单聚合（发出量口径，与 GetPiercingProcurementStatusAsync 一致）
         var dispatchedWeights = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
@@ -1188,12 +1225,15 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             .GroupBy(x => x.WorkOrderId)
             .Select(g =>
             {
-                var workOrderNo = workOrders.GetValueOrDefault(g.Key, "");
+                var wo = woById.GetValueOrDefault(g.Key);
+                var workOrderNo = wo?.WorkOrderNo ?? "";
                 var dispatched = dispatchedWeights.GetValueOrDefault(workOrderNo, 0);
                 var (stage, urgency, lockRemark) = execMap.GetValueOrDefault(workOrderNo);
                 return new SubcontractPiercingPendingDto
                 {
                     WorkOrderNo = workOrderNo,
+                    Salesman = wo?.Salesman ?? "",
+                    CustomerShortName = wo?.CustomerShortName,
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     PiercingSpec = string.Join(",", g.Select(x => x.PiercingSpec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     MissingWeight = Math.Max(0, g.Sum(x => x.RequiredWeight) - dispatched),
@@ -1202,7 +1242,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     ExecutionRawMaterialLockRemark = lockRemark
                 };
             })
-            .Where(x => x.MissingWeight > 0 && !string.IsNullOrEmpty(x.WorkOrderNo))
+            .Where(x => x.MissingWeight >= MissingWeightMinDisplayable && !string.IsNullOrEmpty(x.WorkOrderNo))
             .OrderBy(x => x.WorkOrderNo)
             .ToList();
     }
@@ -1285,6 +1325,95 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         });
 
         return result;
+    }
+
+    /// <summary>
+    /// 在穿孔二维表单元格下钻（委外单位×加工规格）：一行 = 一个（工单号 × 物料分类），
+    /// 在途量 = Σ Max(0, 需求重量 − 净回收重量)（仅未完成子项、&gt;0 才计，与单元格口径同源，故弹窗合计 ≡ 格值）；
+    /// supplierName/processSpec 任一为空 = 该维度不限；空委外单位以「未填写单位」表达。2026-09-17 新增
+    /// </summary>
+    public async Task<List<InProgressOrderDto>> GetPiercingInProgressOrdersAsync(string? supplierName, string? processSpec)
+    {
+        var items = await LoadPiercingSummaryItemsAsync();
+        if (items.Count == 0)
+            return new List<InProgressOrderDto>();
+
+        var filterSupplier = string.IsNullOrWhiteSpace(supplierName) ? null : supplierName.Trim();
+        var filterSpec = string.IsNullOrWhiteSpace(processSpec) ? null : processSpec.Trim();
+
+        // 逐子项在穿孔量 > 0 才计（与单元格一致）
+        var rows = new List<(int Id, string WorkOrderNo, string Spec, string PlantGrade, decimal Pending,
+            int? Stage, string? Urgency, string? LockRemark)>();
+        foreach (var i in items)
+        {
+            if (!IsUnfinished(i))
+                continue;
+            var pending = Math.Max(0, (i.RequiredWeight ?? 0m) - Math.Max(0, i.ReturnedWeight - i.ReturnWeight));
+            if (pending <= 0)
+                continue;
+
+            var supplier = string.IsNullOrWhiteSpace(i.SupplierName) ? "未填写单位" : i.SupplierName.Trim();
+            var spec = string.IsNullOrWhiteSpace(i.ProcessSpecification) ? "" : i.ProcessSpecification.Trim();
+            if (filterSupplier != null && !string.Equals(supplier, filterSupplier, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (filterSpec != null && !string.Equals(spec, filterSpec, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            rows.Add((i.Id, i.SourceWorkOrderNo ?? "", spec, i.PlantGrade ?? "", pending,
+                i.ExecutionScheduleStage, i.ExecutionUrgencyLevel, i.ExecutionRawMaterialLockRemark));
+        }
+        if (rows.Count == 0)
+            return new List<InProgressOrderDto>();
+
+        // 物料分类（MaterialType 枚举名，按子项 Id 回查）
+        var categoryById = new Dictionary<int, string>();
+        foreach (var chunk in rows.Select(r => r.Id).Distinct().Chunk(1000))
+        {
+            var cats = await _context.SubcontractReturnItems.AsNoTracking()
+                .Where(i => chunk.Contains(i.Id))
+                .Select(i => new { i.Id, i.MaterialCategory })
+                .ToListAsync();
+            foreach (var c in cats)
+                categoryById[c.Id] = c.MaterialCategory;
+        }
+
+        // 工单冗余（业务员/最终客户）
+        var workOrderNos = rows.Select(r => r.WorkOrderNo).Where(n => !string.IsNullOrEmpty(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var woMap = new Dictionary<string, (string Salesman, string? CustomerShortName)>(StringComparer.OrdinalIgnoreCase);
+        if (workOrderNos.Count > 0)
+        {
+            var wos = await _context.WorkOrders.AsNoTracking()
+                .Where(w => workOrderNos.Contains(w.WorkOrderNo))
+                .Select(w => new { w.WorkOrderNo, w.Salesman, w.CustomerShortName })
+                .ToListAsync();
+            foreach (var w in wos)
+                woMap[w.WorkOrderNo] = (w.Salesman, w.CustomerShortName);
+        }
+
+        return rows
+            .GroupBy(r => new { r.WorkOrderNo, CategoryName = categoryById.GetValueOrDefault(r.Id, "") })
+            .Select(g =>
+            {
+                var wo = woMap.GetValueOrDefault(g.Key.WorkOrderNo);
+                var first = g.First();
+                return new InProgressOrderDto
+                {
+                    WorkOrderNo = string.IsNullOrEmpty(g.Key.WorkOrderNo) ? "-" : g.Key.WorkOrderNo,
+                    Salesman = wo.Salesman ?? "",
+                    CustomerShortName = wo.CustomerShortName,
+                    MaterialCategory = EnumHelper.TryParse<MaterialType>(g.Key.CategoryName),
+                    PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
+                    InTransitWeight = g.Sum(x => x.Pending),
+                    ExecutionScheduleStage = first.Stage,
+                    ExecutionUrgencyLevel = first.Urgency,
+                    ExecutionRawMaterialLockRemark = first.LockRemark
+                };
+            })
+            .OrderBy(x => x.WorkOrderNo)
+            .ThenBy(x => x.MaterialCategory)
+            .ToList();
     }
 
     /// <summary>
@@ -1476,7 +1605,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     }
 
     /// <summary>
-    /// 按「委外单号 × 序号」汇总其退货量：退货出库 ReturnSourceBatchNo（原仓库批批次号）→ 反查 InventoryBatch.BatchNo → 其 SourceOrderNo == 委外单号。
+    /// 按「委外单号 × 序号」汇总其退货量：退货出库 ReturnSourceBatchNo（原仓库批批次号）→ 反查 InventoryBatch.ProductionBatchNo → 其 SourceOrderNo == 委外单号。
     /// 返回（委外单号 →（序号 → 退货量/退货重, 截止回收日））；截止回收日=该委外单号回收入库仓库批 InboundDate 的最大值（实际收回入库日期）。
     /// 委外单号级退货量由 BySequence 各序号求和派生（详情表头/列表页/主表状态判定使用）。
     /// 聚合复用 SubcontractHelper.AggregateReturnsBySequence（与 InventorySyncService 退货口径一致）。
@@ -1492,7 +1621,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         // 按委外单号查其回收入库的仓库批
         var batches = await _context.InventoryBatches.AsNoTracking()
             .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
-            .Select(b => new { b.BatchNo, b.SourceOrderNo, b.SourceOrderSequence, b.InboundDate })
+            .Select(b => new { b.InventoryBatchNo, b.SourceOrderNo, b.SourceOrderSequence, b.InboundDate })
             .ToListAsync();
 
         // 截止回收日：按委外单号取 InboundDate 最大值（无回收入库 → 保持 null）
@@ -1511,7 +1640,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             }
         }
 
-        var batchNos = batches.Where(b => !string.IsNullOrEmpty(b.BatchNo)).Select(b => b.BatchNo!).ToList();
+        var batchNos = batches.Where(b => !string.IsNullOrEmpty(b.InventoryBatchNo)).Select(b => b.InventoryBatchNo!).ToList();
         if (batchNos.Count == 0) return result;
 
         var outbounds = new List<OutboundRecord>();
@@ -1519,14 +1648,14 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         {
             outbounds.AddRange(await _context.OutboundRecords.AsNoTracking()
                 .Where(o => o.OutboundType == OutboundType.ReturnOut
-                         && o.ReturnSourceBatchNo != null
-                         && chunk.Contains(o.ReturnSourceBatchNo))
+                         && o.ReturnSourceInventoryBatchNo != null
+                         && chunk.Contains(o.ReturnSourceInventoryBatchNo))
                 .ToListAsync());
         }
 
         var bySeqMap = SubcontractHelper.AggregateReturnsBySequence(
             outbounds,
-            batches.Select(b => (b.BatchNo, b.SourceOrderNo, b.SourceOrderSequence)));
+            batches.Select(b => (b.InventoryBatchNo, b.SourceOrderNo, b.SourceOrderSequence)));
 
         foreach (var no in result.Keys.ToList())
         {
@@ -1761,19 +1890,12 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
     private async Task RecalcSubcontractStatusAsync(SubcontractOrder order, decimal? knownReturnWeight = null)
     {
-        var ratio = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteRatio", 0.965m);
-        var deviation = await GetConfigAsync("WarehouseThreshold", "PurchaseCompleteDeviation", 200m);
+        var ratio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+        var deviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
 
         // 净回收 = 总回收 - 退货量（与采购订单「按回收量-退货量计算真正的回收量」口径一致）
         var returnWeight = knownReturnWeight ?? await GetOrderReturnWeightAsync(order.OrderNo);
-        var netRecover = order.InWeight.HasValue ? Math.Max(0m, order.InWeight.Value - returnWeight) : 0m;
-
-        if (netRecover <= 0m)
-            order.Status = SubcontractOrderStatus.Sent;
-        else if (PurchaseOrderService.IsThresholdMet(netRecover, order.OutWeight, ratio, deviation))
-            order.Status = SubcontractOrderStatus.Completed;
-        else
-            order.Status = SubcontractOrderStatus.PartialReturned;
+        SubcontractHelper.RecalcOrderStatus(order, ratio, deviation, returnWeight);
     }
 
     private async Task<string> GenerateOrderNoAsync()
@@ -1832,16 +1954,13 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     }
 
     /// <summary>
-    /// 委外明细计价三字段解析：计价单位默认 PerKg；未手填单价且为穿孔工序自动带 1.2 元/kg；
+    /// 委外明细计价三字段解析：计价单位默认 PerKg；单价只取手填值（不再按生产模式自动带默认价）；
     /// 总价 = 手填优先，否则单价存在时按计价单位自动算（PerKg→RequiredWeight、PerPiece→RequiredQuantity）。
-    /// 默认价与 MaterialPricingDefaults 常量人工一致（EF 迁移回填 SQL 同源，勿单独改）。
     /// </summary>
-    private static (PricingUnit Unit, decimal? UnitPrice, decimal? TotalAmount) ResolveItemPricing(CreateReturnItemRequest item, string processType)
+    private static (PricingUnit Unit, decimal? UnitPrice, decimal? TotalAmount) ResolveItemPricing(CreateReturnItemRequest item)
     {
         var unit = item.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit;
         var unitPrice = item.ProcessUnitPrice;
-        if (!unitPrice.HasValue && string.Equals(processType, "Piercing", StringComparison.OrdinalIgnoreCase))
-            unitPrice = MaterialPricingDefaults.PiercingUnitPrice;
 
         decimal? total;
         if (item.ProcessTotalAmount.HasValue)
@@ -1857,11 +1976,9 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     private static void FillWorkOrderFields(SubcontractReturnItemDto dto, WoEntity wo)
     {
         dto.WoSalesOrderNo = wo.SalesOrderNo;
-        dto.WoProductionMainNo = wo.ProductionMainNo;
-        dto.WoProductionSubNo = wo.ProductionSubNo;
         dto.WoSignDate = wo.SignDate;
         dto.WoSalesman = wo.Salesman;
-        dto.WoEndCustomer = wo.EndCustomer;
+        dto.CustomerShortName = wo.CustomerShortName;
         dto.WoDeliveryDate = wo.DeliveryDate;
         dto.WoDelayPenalty = wo.DelayPenalty;
         dto.WoSettlementMethod = wo.SettlementMethod;
@@ -1872,6 +1989,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         dto.WoTotalQuantity = wo.TotalQuantity;
         dto.WoTotalWeight = wo.TotalWeight;
         dto.WoDeliveryState = wo.DeliveryState;
+        dto.WoDeliveryStateAppendix = wo.DeliveryStateAppendix;
         dto.WoTotalItemCount = wo.TotalItemCount;
     }
 }

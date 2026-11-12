@@ -9,18 +9,18 @@ namespace MES.Core.DTOs.Batch;
 public class ProductionBatchListDto
 {
     public int Id { get; set; }
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     public string? TagNo { get; set; }
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
     public string WorkOrderNo { get; set; } = null!;
     public string SalesOrderNo { get; set; } = null!;
-    public string ProductionMainNo { get; set; } = null!;
-    public string? ProductionSubNo { get; set; }
     public ProductionType? ProductionType { get; set; }
-    public MaterialType ManufacturingItem { get; set; }
+    /// <summary>制造物品（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
+    public MaterialType? ManufacturingItem { get; set; }
     public BatchStatus Status { get; set; }
     public bool IsForceCompleted { get; set; }
+
     public int ProductionRatio { get; set; }
     public DateTime? CurrentExecDate { get; set; }
     public string? CurrentGroupName { get; set; }
@@ -42,18 +42,25 @@ public class ProductionBatchListDto
     // ========== 工单冗余字段 ==========
     public DateTime SignDate { get; set; }
     public string Salesman { get; set; } = null!;
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
     public DateTime DeliveryDate { get; set; }
     public bool DelayPenalty { get; set; }
     public string MaterialName { get; set; } = null!;
-    public SettlementMethod SettlementMethod { get; set; }
+    /// <summary>结算方式（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
+    public SettlementMethod? SettlementMethod { get; set; }
     public string StandardCode { get; set; } = null!;
-    public DeliveryState DeliveryState { get; set; }
+    /// <summary>交货状态（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
+    public DeliveryState? DeliveryState { get; set; }
+    /// <summary>交态附录（交货状态的补充说明，字典 DeliveryStateAppendixKey，存中文原文）</summary>
+    public string? DeliveryStateAppendix { get; set; }
     public DeliveryState? ManufacturingStatus { get; set; }
     public string? ManufacturingStatusDisplay => ManufacturingStatus.HasValue ? EnumHelper.GetDisplayName(ManufacturingStatus.Value) : null;
+    /// <summary>制态附录（制造状态的补充说明，字典 DeliveryStateAppendixKey，存中文原文）</summary>
+    public string? ManufacturingStatusAppendix { get; set; }
     public string PlantGrade { get; set; } = null!;
     public string Specification { get; set; } = null!;
-    public LengthStatus LengthStatus { get; set; }
+    /// <summary>长度状态（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
+    public LengthStatus? LengthStatus { get; set; }
     public decimal OuterDiameterNegative { get; set; }
     public decimal OuterDiameterPositive { get; set; }
     public decimal WallThicknessNegative { get; set; }
@@ -71,67 +78,28 @@ public class ProductionBatchListDto
 
     public string TechnicalRequirements { get; set; } = null!;
 
-    /// <summary>
-    /// 有效投料变更：有效投料支数与领料支数是否一致，有/无
-    /// </summary>
-    public bool? HasInputChange { get; set; }
+    // ========== 定尺跟踪 ==========
 
-    /// <summary>
-    /// 过程检合格支：批次当前执行工序组全部过程检验的合格支数聚合；无检验/不在产 → null
-    /// </summary>
-    public int? ProcessInspectionQualifiedQty { get; set; }
-
-    /// <summary>
-    /// 过程检合格量(kg)：批次当前执行工序组全部过程检验的合格重量聚合；无检验/不在产 → null
-    /// </summary>
-    public decimal? ProcessInspectionQualifiedWeight { get; set; }
-
-    /// <summary>
-    /// 过程检理论成品支：Round(合格量 ÷ 合格支 ÷ 成品的理论单支重, AwayFromZero) × 合格支（重量口径折算）
-    /// </summary>
-    public int? ProcessInspectionTheoreticalQty { get; set; }
-
-    /// <summary>
-    /// 需调整：批次状态为 成检/完成 时固定 null（-）不判定；其余状态 过程检理论成品支 与 当前理论成品支 偏差 &gt; 3% → true（是）；否则/无数据 → null（-）
-    /// </summary>
-    public bool? ProcessInspectionNeedAdjust { get; set; }
-
-    /// <summary>
-    /// 缺陷-返整量（重量 kg）：过程检验 理论返整重 全量聚合（返整会另开批次，不延续本批）
-    /// </summary>
-    public int ProcessInspectionReworkWeight { get; set; }
-
-    /// <summary>
-    /// 缺陷-纯次品量（重量 kg）：过程检验 理论报废重+理论入库重 全量聚合（彻底退出正常流）
-    /// </summary>
-    public int ProcessInspectionScrapWeight { get; set; }
-
-    // ========== 成检附加 ==========
-
-    /// <summary>成检附加：仅"成检"状态有效——PreInspection=预检，FormalInspection=终检；其余状态/无到料为 null（空）</summary>
-    public string? InspectionStage { get; set; }
-    public string? InspectionStageDisplay => string.Equals(InspectionStage, nameof(InspectionType.PreInspection), StringComparison.OrdinalIgnoreCase)
-        ? "预检"
-        : string.Equals(InspectionStage, nameof(InspectionType.FormalInspection), StringComparison.OrdinalIgnoreCase)
-            ? "终检"
-            : "";
-
-    // ========== 成切跟踪 ==========
-
-    /// <summary>成切需求：成品工序组（制造规格=成品规格）内是否有「断切」工段</summary>
+    /// <summary>定尺需求：批次中任一生产模式是否含「定尺」工段</summary>
     public bool CutRequirement { get; set; }
-    public string CutRequirementDisplay => CutRequirement ? "是" : "否";
 
-    /// <summary>成切执行：需求=否→略；成品工序组内已有断切生产记录→是；否则→否</summary>
+    /// <summary>定尺执行：需求=否→略；「最后一个含定尺工段的生产模式」内已有定尺生产记录→是；否则→否</summary>
     public bool? CutExecution { get; set; }
-    public string? CutExecutionDisplay => CutExecution switch { true => "是", false => "否", null => "略" };
 
-    /// <summary>成切支数：断切生产记录 PostCutQuantity（切后支数）汇总；无→略</summary>
+    /// <summary>过程检次成支：定尺工位（含）之前的全部过程检验项按倍数法 ×Σ严重次品支累加；只要有定尺工段即有值，无定尺工段→null（略）</summary>
+    public int? ProcessInspectionDefectQty { get; set; }
+
+    /// <summary>定尺支数：「最后一个含定尺工段的生产模式」的定尺生产记录，按明细行 PostCutQuantity 汇总（排除 IsPreCut=true 预成切行）；无记录→略</summary>
     public int? CutQuantity { get; set; }
 
-    /// <summary>成切存疑：略/正常/疑问-数量/疑问-缺少（统一走 EnumHelper，与详情版 CutDoubtDisplay 同口径）</summary>
+    /// <summary>
+    /// 余料未切量（纯展示）：最后一个含定尺工段的生产模式的定尺记录中，各记录非空文本去重后以「；」拼接。
+    /// ⚠️ 不参与任何判定。
+    /// </summary>
+    public string? UncutRemainderRemark { get; set; }
+
+    /// <summary>定尺存疑：略/正常/疑问-数量/疑问-缺少（显示文本由页面层按 EnumHelper 口径转换）</summary>
     public CutDoubtType? CutDoubt { get; set; }
-    public string? CutDoubtDisplay => CutDoubt.HasValue ? EnumHelper.GetDisplayName(CutDoubt.Value) : "略";
 
     // ========== 扩展字段（从 Entity 补充） ==========
     public string? Remark { get; set; }
@@ -140,32 +108,47 @@ public class ProductionBatchListDto
     public string? SourceSpecification { get; set; }
     public int? InputQuantity { get; set; }
     public decimal? InputWeight { get; set; }
-    public string? SolutionParams { get; set; }
-    public string? QualityRemark { get; set; }
+    public string? Remark2 { get; set; }
+    public string? Remark3 { get; set; }
     public MaterialType? SourceMaterialType { get; set; }
     public string? SourceMaterialTypeDisplay => SourceMaterialType.HasValue ? EnumHelper.GetDisplayName(SourceMaterialType.Value) : null;
     public string? SourceName { get; set; }
-    public string? SourceBatchNo { get; set; }
+    public string? SourceInventoryBatchNo { get; set; }
     public string? SourcePlantGrade { get; set; }
     public decimal? SourceUnitWeight { get; set; }
-    public BatchInputType InputType { get; set; }
+    // 2026-11-12：与详情 DTO 对齐为可空，空/非法值显示「-」而非枚举首成员
+    public BatchInputType? InputType { get; set; }
     public LengthStatus? SourceLengthStatus { get; set; }
     public string? SourceProductionNo { get; set; }
 
-    // ========== 理论计算字段 ==========
+    // ========== 理论计算字段（投料口径） ==========
     public int? TheoreticalOutputQty { get; set; }
     public int? TheoreticalOutputWeight { get; set; }
     public decimal? TheoreticalUnitWeight { get; set; }
 
+    // ========== 实时理论成品（定尺记录 / 检验记录 / 坯料称重 三类来源按全局工序序取最新） ==========
+    public int? RealtimeTheoreticalOutputQty { get; set; }
+    public int? RealtimeTheoreticalOutputWeight { get; set; }
+
+    // ========== 实时理论次成（累计）+ 数量均衡 ==========
+    /// <summary>实时理论次成支（累计）：检验记录「严重次品支数」按倍数法推算后跨组累加</summary>
+    public int? RealtimeTheoreticalDefectQty { get; set; }
+
+    /// <summary>实时理论次成重(kg) = 实时理论次成支 ÷ 投料理论成品支 × 投料理论成品重（整数值）</summary>
+    public int? RealtimeTheoreticalDefectWeight { get; set; }
+
+    /// <summary>数量均衡：（实时理论次成支 + 实时理论成品支）÷ 投料理论成品支 落在阈值区间内=正常，否则疑问；null=略</summary>
+    public BatchQuantityBalanceStatus? QuantityBalance { get; set; }
+
     // ========== 关联工单状态（派生字段，来自工单执行状况读模型 WorkOrderExecutionSummary，按批次.WorkOrderNo 关联） ==========
 
     /// <summary>
-    /// 工单关注（"实时关注"组"主号-关注"档位）：0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验；null=略（批次为非工单）；-1=无此工单（摘要表无该工单记录）
+    /// 工单关注（"实时关注"组"主号-关注"档位）：0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验；null=略（批次为非工单）；-1=无此工单（摘要表无该工单记录）
     /// </summary>
     public int? ScheduleStage { get; set; }
 
     /// <summary>
-    /// 执行匹配英文 Key（稳定值，前端转中文显示）：Normal/Error。Error=工单关注为"无此工单"，或工单关注为"主号完成"但批次现执行状态≠完成
+    /// 执行匹配英文 Key（稳定值，前端转中文显示）：Normal/Error。Error=工单关注为"无此工单"，或工单关注为"工单完成"但批次现执行状态≠完成
     /// </summary>
     public string? ExecutionMatch { get; set; }
 

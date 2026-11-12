@@ -11,19 +11,19 @@ public class ProductionRecord : BaseEntity
     public int ProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联工序组ID
+    /// 关联生产模式ID
     /// </summary>
     public int ProcessGroupId { get; set; }
 
-    // ========== 工序冗余字段 ==========
+    // ========== 生产模式冗余字段 ==========
 
     /// <summary>
-    /// 工序名称（从ProcessGroup冗余）
+    /// 生产模式名称（写入时快照，取值以生产模式的配置为准，不采信前端传值）
     /// </summary>
     public string ProcessName { get; set; } = null!;
 
     /// <summary>
-    /// 制造规格（从ProcessGroup冗余）
+    /// 制造规格（写入时快照，取值以生产模式的配置为准，不采信前端传值）
     /// </summary>
     public string? ManufacturingSpec { get; set; }
 
@@ -35,7 +35,7 @@ public class ProductionRecord : BaseEntity
     public string SectionName { get; set; } = null!;
 
     /// <summary>
-    /// 执行序号（来自工序组中该工段的顺序值，前端计算传入）
+    /// 执行序号（来自生产模式中该工段的顺序值，前端计算传入）
     /// </summary>
     public int SequenceNumber { get; set; }
 
@@ -72,57 +72,23 @@ public class ProductionRecord : BaseEntity
     public decimal? Weight { get; set; }
 
     /// <summary>
-    /// 固溶温度(℃)，仅固溶工段使用
-    /// </summary>
-    public decimal? SolutionTemperature { get; set; }
-
-    /// <summary>
-    /// 保温时间(min)，仅固溶工段使用
-    /// </summary>
-    public int? SoakTime { get; set; }
-
-    /// <summary>
-    /// 产类（荒管/在制/成品），由系统根据工序组和批次信息自动计算
+    /// 产类（荒管/在制/成品），由系统根据生产模式和批次信息自动计算
     /// </summary>
     public string? ProductStatus { get; set; }
 
     /// <summary>
-    /// 预成切（虽然是成品切割，但不是正式成品切割；不计入成品切割统计支数）
+    /// 余料未切量（2026-11-12 新增）：成品定尺数量已满足、多余坯料不再定尺时的近似文字说明
+    /// （如「约 120kg 未切」）。
+    /// ⚠️ 纯标识 / 备注性质，不用于任何判定 —— 定尺存疑、数量均衡等口径均不受影响。
     /// </summary>
-    public bool? IsPreCut { get; set; }
-
-    /// <summary>
-    /// 长度状态（定尺/范围尺/非定尺），断切成品时自动从批次冗余（存储枚举字符串）
-    /// </summary>
-    public string? LengthStatus { get; set; }
-
-    /// <summary>
-    /// 断切倍数
-    /// </summary>
-    public decimal? CuttingMultiple { get; set; }
-
-    /// <summary>
-    /// 成品断切长度(mm)
-    /// </summary>
-    public decimal? FinishedCutLength { get; set; }
-
-    /// <summary>
-    /// 定尺切割长度匹配标识（存储 CutLengthMatchType 枚举名：FullMatch=完全匹配 / MainNoMatch=主号匹配 / null=不适用）
-    /// 仅「成品切割 + 定尺 + 非预成切 + 有成品长度」时计算，其余为 null
-    /// </summary>
-    public string? CutLengthMatchType { get; set; }
-
-    /// <summary>
-    /// 切后支数
-    /// </summary>
-    public int? PostCutQuantity { get; set; }
-
-    /// <summary>
-    /// 平头数，仅荒管切割时使用：1=一端，2=两端
-    /// </summary>
-    public int? FaceCutCount { get; set; }
+    public string? UncutRemainderRemark { get; set; }
 
     // ========== 批次冗余字段 ==========
+
+    /// <summary>
+    /// 生产批号（从 ProductionBatch 冗余，用于数据导入覆盖匹配与列表筛选/排序）
+    /// </summary>
+    public string? ProductionBatchNo { get; set; }
 
     /// <summary>
     /// 挂牌号
@@ -140,9 +106,36 @@ public class ProductionRecord : BaseEntity
     public string? Remark { get; set; }
 
     /// <summary>
-    /// 数据来源（SCAN=扫码报工，MANUAL=手动录入），默认 MANUAL
+    /// 数据来源（记录创建/入缸环节）：SCAN=扫码登记，MANUAL=手工登记
     /// </summary>
     public string? DataSource { get; set; }
+
+    // ========== 完工信息（仅去油/酸洗入缸-出缸 1:1 使用） ==========
+
+    /// <summary>
+    /// 完工（出缸）日期；为空表示仍在浸泡中
+    /// </summary>
+    public DateTime? CompletedDate { get; set; }
+
+    /// <summary>
+    /// 完工（出缸）操作人
+    /// </summary>
+    public string? CompletedOperator { get; set; }
+
+    /// <summary>
+    /// 完工（出缸）班次
+    /// </summary>
+    public string? CompletedShift { get; set; }
+
+    /// <summary>
+    /// 完工（出缸）备注
+    /// </summary>
+    public string? CompletedRemark { get; set; }
+
+    /// <summary>
+    /// 完工（出缸）数据来源：SCAN=扫码登记，MANUAL=手工登记，未完工为 null
+    /// </summary>
+    public string? CompletedDataSource { get; set; }
 
     // ========== 导航属性 ==========
 
@@ -152,7 +145,17 @@ public class ProductionRecord : BaseEntity
     public ProductionBatch ProductionBatch { get; set; } = null!;
 
     /// <summary>
-    /// 所属工序组
+    /// 所属生产模式
     /// </summary>
     public ProcessGroup ProcessGroup { get; set; } = null!;
+
+    /// <summary>
+    /// 定尺长度明细行（仅「定尺」工段使用）
+    /// </summary>
+    public ICollection<ProductionRecordCutLine> CutLines { get; set; } = new List<ProductionRecordCutLine>();
+
+    /// <summary>
+    /// 照片附件
+    /// </summary>
+    public ICollection<ProductionRecordAttachment> Attachments { get; set; } = new List<ProductionRecordAttachment>();
 }

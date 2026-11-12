@@ -87,14 +87,17 @@ public partial class WarehouseInventory
     // 多选
     private HashSet<InventoryBatchDto> _selectedItems = new();
 
-    // ========== 待出库用料计划通知 ==========
-    private List<PendingPlanBatchDto> _pendingPlanBatches = new();
+    // ========== 附加生产批号内联编辑（仅成品库 FG，需仓库编辑权限） ==========
+    private bool _canEditAdditional;
+    private int? _editingAdditionalRowId;
+    private string? _additionalEditText;
+    private bool _savingAdditional;
 
     // ========== 列定义 ==========
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "BatchNo",             Label = "仓库批次", SortKey = "BatchNo", FilterType = "string", Width = "120" },
+        new() { Key = "InventoryBatchNo",             Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "120" },
         new() { Key = "InboundDate",         Label = "入库日期", SortKey = "InboundDate", FilterType = "date", Width = "120" },
         new() { Key = "InboundSource",       Label = "来源",     SortKey = "InboundSource", FilterType = "string", Width = "120" },
         new() { Key = "SourceOrderNo",       Label = "来源单号", SortKey = "SourceOrderNo", FilterType = "string", Width = "120" },
@@ -102,6 +105,7 @@ public partial class WarehouseInventory
         new() { Key = "SourceName",          Label = "来料单位", SortKey = "SourceName", FilterType = "string", Width = "120" },
         new() { Key = "ManufacturingStatus",    Label = "制造状态", SortKey = "ManufacturingStatus", FilterType = "enum", Width = "120",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+        new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "ManufacturingStatusAppendix", FilterType = "string", Width = "120" },
         new() { Key = "LocationArea",        Label = "区域", SortKey = "LocationArea", FilterType = "string", Width = "120" },
         new() { Key = "LocationRack",        Label = "框架", SortKey = "LocationRack", FilterType = "string", Width = "120" },
         new() { Key = "HeatNo",              Label = "炉号",     SortKey = "HeatNo", FilterType = "string", Width = "120" },
@@ -121,9 +125,10 @@ public partial class WarehouseInventory
         new() { Key = "IsLinkedToWorkOrder", Label = "关联工单", SortKey = "IsLinkedToWorkOrder", FilterType = "boolean", Width = "120", BoolTrueLabel = "是", BoolFalseLabel = "否" },
         new() { Key = "WorkOrderNo",         Label = "工单号",   SortKey = "WorkOrderNo", FilterType = "string", Width = "120" },
         new() { Key = "SalesOrderNo",        Label = "订单号",   SortKey = "SalesOrderNo", FilterType = "string", Width = "120" },
-        new() { Key = "ProductionMainNo",    Label = "主号",   SortKey = "ProductionMainNo", FilterType = "string", Width = "120" },
         new() { Key = "OrderItemIds",        Label = "项次", SortKey = "OrderItemIds", FilterType = "string", Width = "120" },
         new() { Key = "ProductionBatchNo",   Label = "生产批号", SortKey = "ProductionBatchNo", FilterType = "string", Width = "120" },
+        // 附加生产批号：成品库 FG 支持行内编辑（不支持排序/筛选，后端未提供对应白名单）
+        new() { Key = "AdditionalBatchEntries", Label = "附加生产批号", Width = "240" },
         new() { Key = "ActualSpecification", Label = "实际规格", SortKey = "ActualSpecification", FilterType = "string", Width = "120" },
         new() { Key = "DefectReason",        Label = "次品原因", SortKey = "DefectReason", FilterType = "string", Width = "120" },
         new() { Key = "LiabilityType",       Label = "责任类型", SortKey = "LiabilityType", FilterType = "string", Width = "120" },
@@ -155,8 +160,8 @@ public partial class WarehouseInventory
                 SetNotApplicable(cols, "TagNo");
                 SetNotApplicable(cols, "DefectRemark");
                 SetNotApplicable(cols, "SalesOrderNo");
-                SetNotApplicable(cols, "ProductionMainNo");
                 SetNotApplicable(cols, "OrderItemIds");
+                SetNotApplicable(cols, "AdditionalBatchEntries");
                 AssignGroups(cols);
                 break;
             case "FG":
@@ -166,10 +171,8 @@ public partial class WarehouseInventory
                     SetNotApplicable(cols, "OriginalSupplier");
                     SetNotApplicable(cols, "TagNo");
                     SetNotApplicable(cols, "DefectRemark");
-                    // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用；主号列加入但默认隐藏（可手动开启列显隐）
+                    // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用
                     SetNotApplicable(cols, "OrderItemIds");
-                    var fgMainNo = cols.FirstOrDefault(x => x.Key == "ProductionMainNo");
-                    if (fgMainNo != null) fgMainNo.Visible = false;
                     AssignGroups(cols);
                     break;
                 }
@@ -179,6 +182,7 @@ public partial class WarehouseInventory
                 SetNotApplicable(cols, "ActualSpecification");
                 // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用
                 SetNotApplicable(cols, "OrderItemIds");
+                SetNotApplicable(cols, "AdditionalBatchEntries");
                 AssignGroups(cols);
                 break;
             case "WIP":
@@ -186,7 +190,6 @@ public partial class WarehouseInventory
                 SetNotApplicable(cols, "IsLinkedToWorkOrder");
                 SetNotApplicable(cols, "WorkOrderNo");
                 SetNotApplicable(cols, "SalesOrderNo");
-                SetNotApplicable(cols, "ProductionMainNo");
                 SetNotApplicable(cols, "OrderItemIds");
                 SetNotApplicable(cols, "DefectReason");
                 SetNotApplicable(cols, "LiabilityType");
@@ -196,9 +199,11 @@ public partial class WarehouseInventory
                 SetNotApplicable(cols, "Meters");
                 SetNotApplicable(cols, "RemainingMeters");
                 SetNotApplicable(cols, "SourceOrderNo");
+                SetNotApplicable(cols, "AdditionalBatchEntries");
                 AssignGroups(cols);
                 break;
             default:
+                SetNotApplicable(cols, "AdditionalBatchEntries");
                 AssignGroups(cols);
                 break;
         }
@@ -207,16 +212,16 @@ public partial class WarehouseInventory
     private static void AssignGroups(List<ColumnDef> cols)
     {
         // G1 来源信息
-        SetGroup(cols, "BatchNo", 1, "来源信息");
+        SetGroup(cols, "InventoryBatchNo", 1, "来源信息");
         SetGroup(cols, "InboundDate", 1, "来源信息");
         SetGroup(cols, "InboundSource", 1, "来源信息");
         SetGroup(cols, "SourceOrderNo", 1, "来源信息");
         SetGroup(cols, "ProductionBatchNo", 1, "来源信息");
+        SetGroup(cols, "AdditionalBatchEntries", 1, "来源信息");
         SetGroup(cols, "TagNo", 1, "来源信息");
 
         // G2 订单信息
         SetGroup(cols, "SalesOrderNo", 2, "订单信息");
-        SetGroup(cols, "ProductionMainNo", 2, "订单信息");
         SetGroup(cols, "OrderItemIds", 2, "订单信息");
         SetGroup(cols, "WorkOrderNo", 2, "订单信息");
         SetGroup(cols, "IsLinkedToWorkOrder", 2, "订单信息");
@@ -227,6 +232,7 @@ public partial class WarehouseInventory
         SetGroup(cols, "Specification", 3, "物料信息");
         SetGroup(cols, "SourceName", 3, "物料信息");
         SetGroup(cols, "ManufacturingStatus", 3, "物料信息");
+        SetGroup(cols, "ManufacturingStatusAppendix", 3, "物料信息");
         SetGroup(cols, "HeatNo", 3, "物料信息");
         SetGroup(cols, "ActualSpecification", 3, "物料信息");
 
@@ -291,9 +297,9 @@ public partial class WarehouseInventory
     {
         switch (col.Key)
         {
-            case "BatchNo":
-                if (!string.IsNullOrEmpty(item.BatchNo))
-                    builder.AddContent(0, item.BatchNo);
+            case "InventoryBatchNo":
+                if (!string.IsNullOrEmpty(item.InventoryBatchNo))
+                    builder.AddContent(0, item.InventoryBatchNo);
                 break;
             case "MaterialType":
                 builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialType));
@@ -365,6 +371,10 @@ public partial class WarehouseInventory
             case "ManufacturingStatus":
                 builder.AddContent(0, item.ManufacturingStatusDisplay);
                 break;
+            case "ManufacturingStatusAppendix":
+                if (!string.IsNullOrEmpty(item.ManufacturingStatusAppendix))
+                    builder.AddContent(0, item.ManufacturingStatusAppendix);
+                break;
             case "LocationArea":
                 builder.AddContent(0, TruncateSourceName(item.LocationArea));
                 break;
@@ -393,6 +403,9 @@ public partial class WarehouseInventory
             case "ProductionBatchNo":
                 builder.AddContent(0, item.ProductionBatchNo);
                 break;
+            case "AdditionalBatchEntries":
+                RenderAdditionalBatchEntriesCell(builder, item);
+                break;
             case "IsLinkedToWorkOrder":
                 if (item.IsLinkedToWorkOrder)
                 {
@@ -416,9 +429,6 @@ public partial class WarehouseInventory
                 break;
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo);
-                break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo);
                 break;
             case "OrderItemIds":
                 builder.AddContent(0, item.OrderItemIds);
@@ -514,7 +524,7 @@ public partial class WarehouseInventory
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
             _pageSums.Clear();
@@ -558,7 +568,7 @@ public partial class WarehouseInventory
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -741,15 +751,145 @@ public partial class WarehouseInventory
         return cls;
     }
 
+    /// <summary>
+    /// 附加生产批号展示文本：把持久化串 <c>,批号:支数,</c> 还原为「批号:支数，批号:支数」
+    /// （支数为空时只显示批号）。只读展示，不参与排序/筛选。
+    /// </summary>
+    private static string FormatAdditionalBatchEntries(string? raw)
+    {
+        var entries = BatchEntryHelper.Parse(raw);
+        if (entries.Count == 0) return string.Empty;
+        return string.Join("，", entries.Select(e =>
+            e.Quantity.HasValue ? $"{e.ProductionBatchNo}:{e.Quantity.Value}" : e.ProductionBatchNo));
+    }
+
+    /// <summary>
+    /// 「附加生产批号」单元格：阅读态显示「批号:支数，批号:支数」并附编辑图标（有权限时）；
+    /// 编辑态显示行内输入框 + 保存/取消图标（禁止弹窗编辑表格）。
+    /// </summary>
+    private void RenderAdditionalBatchEntriesCell(RenderTreeBuilder builder, InventoryBatchDto item)
+    {
+        if (_editingAdditionalRowId == item.Id)
+        {
+            builder.OpenComponent<MudTextField<string>>(0);
+            builder.AddAttribute(1, "Value", _additionalEditText);
+            builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, OnAdditionalEditTextChanged));
+            builder.AddAttribute(3, "Variant", Variant.Outlined);
+            builder.AddAttribute(4, "Margin", Margin.Dense);
+            builder.AddAttribute(5, "Dense", true);
+            builder.AddAttribute(6, "Style", "width:190px");
+            builder.AddAttribute(7, "Placeholder", "批号:支数，批号:支数");
+            // 即时回写：点击保存/取消前先确保输入已同步到 _additionalEditText，避免保存到旧值
+            builder.AddAttribute(8, "Immediate", true);
+            builder.CloseComponent();
+
+            builder.OpenComponent<MudIconButton>(9);
+            builder.AddAttribute(10, "Icon", Icons.Material.Filled.Check);
+            builder.AddAttribute(11, "Size", Size.Small);
+            builder.AddAttribute(12, "Color", Color.Success);
+            builder.AddAttribute(13, "Disabled", _savingAdditional);
+            builder.AddAttribute(14, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => SaveAdditionalEntriesAsync(item)));
+            builder.CloseComponent();
+
+            builder.OpenComponent<MudIconButton>(15);
+            builder.AddAttribute(16, "Icon", Icons.Material.Filled.Close);
+            builder.AddAttribute(17, "Size", Size.Small);
+            builder.AddAttribute(18, "Disabled", _savingAdditional);
+            builder.AddAttribute(19, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, CancelAdditionalEdit));
+            builder.CloseComponent();
+            return;
+        }
+
+        builder.AddContent(0, FormatAdditionalBatchEntries(item.AdditionalBatchEntries));
+
+        if (_canEditAdditional)
+        {
+            builder.OpenComponent<MudIconButton>(1);
+            builder.AddAttribute(2, "Icon", Icons.Material.Filled.Edit);
+            builder.AddAttribute(3, "Size", Size.Small);
+            builder.AddAttribute(4, "Class", "ml-1");
+            builder.AddAttribute(5, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => StartAdditionalEdit(item)));
+            builder.CloseComponent();
+        }
+    }
+
+    private void OnAdditionalEditTextChanged(string? value) => _additionalEditText = value;
+
+    private void StartAdditionalEdit(InventoryBatchDto item)
+    {
+        _editingAdditionalRowId = item.Id;
+        _additionalEditText = FormatAdditionalBatchEntries(item.AdditionalBatchEntries);
+    }
+
+    private void CancelAdditionalEdit()
+    {
+        _editingAdditionalRowId = null;
+        _additionalEditText = null;
+    }
+
+    /// <summary>
+    /// 保存附加生产批号：前端先按与后端同一套 helper 预校验（格式 + 语义），再走入库批次更新接口。
+    /// 后端保存后会按「旧 ∪ 新」批号重判生产批次完成状态，故保存成功后重载列表。
+    /// </summary>
+    private async Task SaveAdditionalEntriesAsync(InventoryBatchDto item)
+    {
+        if (_savingAdditional) return;
+
+        var text = _additionalEditText ?? string.Empty;
+        if (text.Length > 0)
+        {
+            var formatErrors = BatchEntryHelper.ValidateFormat(text);
+            if (formatErrors.Count > 0)
+            {
+                Snackbar.Add(string.Join("；", formatErrors), Severity.Warning);
+                return;
+            }
+
+            var entryErrors = BatchEntryHelper.Validate(
+                BatchEntryHelper.Parse(text), item.ProductionBatchNo, item.InitialQuantity);
+            if (entryErrors.Count > 0)
+            {
+                Snackbar.Add(string.Join("；", entryErrors), Severity.Warning);
+                return;
+            }
+        }
+
+        _savingAdditional = true;
+        try
+        {
+            var result = await InventoryService.UpdateInventoryBatchAsync(item.Id,
+                new UpdateInventoryBatchRequest { AdditionalBatchEntries = text });
+            if (result.Success)
+            {
+                Snackbar.Add("附加生产批号已保存", Severity.Success);
+                CancelAdditionalEdit();
+                if (table != null) await table.ReloadServerData();
+            }
+            else
+            {
+                Snackbar.Add(result.Message ?? "保存失败", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ErrorMessageHelper.ToChinese(ex), Severity.Error);
+        }
+        finally
+        {
+            _savingAdditional = false;
+            StateHasChanged();
+        }
+    }
+
     private static int GetColWidth(string key) => key switch
     {
-        "BatchNo" => 120,
+        "InventoryBatchNo" => 120,
         "InboundDate" => 120,
         "InboundSource" => 120,
         "SourceOrderNo" => 120,
         "ProductionBatchNo" => 120,
+        "AdditionalBatchEntries" => 240,
         "SalesOrderNo" => 120,
-        "ProductionMainNo" => 120,
         "OrderItemIds" => 120,
         "WorkOrderNo" => 120,
         "IsLinkedToWorkOrder" => 120,
@@ -758,6 +898,7 @@ public partial class WarehouseInventory
         "Specification" => 120,
         "SourceName" => 120,
         "ManufacturingStatus" => 120,
+        "ManufacturingStatusAppendix" => 120,
         "HeatNo" => 120,
         "ActualSpecification" => 120,
         "LengthStatus" => 120,
@@ -864,6 +1005,11 @@ public partial class WarehouseInventory
         if (result.Success && result.Data != null)
             warehouses = result.Data;
 
+        // 附加生产批号行内编辑：需仓库编辑权限（策略串逗号分隔，不能整体传给 IsInRole）
+        var user = (await AuthProvider.GetAuthenticationStateAsync()).User;
+        _canEditAdditional = Roles.Policies.WarehouseEdit
+            .Split(',', StringSplitOptions.RemoveEmptyEntries).Any(user.IsInRole);
+
         if (!string.IsNullOrEmpty(Code))
         {
             await ResolveWarehouse();
@@ -894,7 +1040,6 @@ public partial class WarehouseInventory
             }
 
             // 注意：筛选上下文已在 ResolveWarehouse() 中加载
-            await LoadPendingPlanBatches(); // 自动检查待出库用料计划
             await CheckWorkOrderChangedNotificationsAsync();
             _initialized = true;
         }
@@ -995,6 +1140,17 @@ public partial class WarehouseInventory
             _allColumns = reordered;
         }
 
+        // 「附加生产批号」强制紧随「生产批号」之后（旧偏好里无该列时会被追加到末尾）
+        var mainIdx = _allColumns.FindIndex(c => c.Key == "ProductionBatchNo");
+        var addIdx = _allColumns.FindIndex(c => c.Key == "AdditionalBatchEntries");
+        if (mainIdx >= 0 && addIdx >= 0 && addIdx != mainIdx + 1)
+        {
+            var addCol = _allColumns[addIdx];
+            _allColumns.RemoveAt(addIdx);
+            var target = _allColumns.FindIndex(c => c.Key == "ProductionBatchNo");
+            _allColumns.Insert(target + 1, addCol);
+        }
+
         foreach (var c in _allColumns)
         {
             if (!c.IsApplicable) c.Visible = false;
@@ -1047,7 +1203,7 @@ public partial class WarehouseInventory
     {
         if (!_selectedItems.Any())
         {
-            Snackbar.Add("请先选择要打印的批次", Severity.Warning);
+            Snackbar.Add("请先选择要打印的入库号", Severity.Warning);
             return;
         }
         try
@@ -1064,7 +1220,7 @@ public partial class WarehouseInventory
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 导航 ==========
@@ -1087,29 +1243,6 @@ public partial class WarehouseInventory
         _ => Icons.Material.Filled.Warehouse
     };
 
-    // ========== 待出库用料计划通知（页面加载时执行） ==========
-
-    private async Task LoadPendingPlanBatches()
-    {
-        if (warehouseId <= 0) return;
-
-        try
-        {
-            var result = await MaterialPlanService.GetPendingPlanBatchesAsync(warehouseId);
-            if (result.Success && result.Data != null)
-            {
-                _pendingPlanBatches = result.Data;
-            }
-            else
-            {
-                _pendingPlanBatches.Clear();
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"查询待出库计划失败: {ex.Message}", Severity.Error);
-        }
-    }
 
     // ========== 工单内容变更通知（按仓库过滤） ==========
 

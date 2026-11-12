@@ -16,10 +16,8 @@ const BASE = 'http://localhost:5000';
 
 const PAGES = [
   { name: 'ProductionRecordCreate',   path: '/production-records/create' },
-  { name: 'PicklingInRecordCreate',   path: '/pickling-in-records/create' },
   { name: 'ProductionRecords',        path: '/production-records' },
   { name: 'ProcessInspectionCreate',  path: '/quality/process-inspection/create' },
-  { name: 'MaterialReceiveCheckCreate', path: '/quality/material-receive-checks/create' },
   { name: 'FinalInspectionCreate',    path: '/quality/final-inspection/create' },
 ];
 

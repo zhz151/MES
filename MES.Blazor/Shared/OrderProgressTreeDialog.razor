@@ -1,0 +1,32 @@
+@* 订单进度树弹窗（2026-09-16）：报表页下钻卡片内「查看进度树」就地弹出，树本体复用 OrderProgressTree（Compact=true）。
+   取数由调用方（报表总览页）完成后经 Tree 传入；本弹窗无打印（树样式在 scoped CSS 中，打印窗口会丢版式）。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Order
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">订单进度树</MudText>
+            @if (Tree != null)
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@Tree.SalesOrderNo</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (Tree == null)
+        {
+            <MudText Class="text-hint" Style="padding:8px 0;">未找到该订单的工单数据</MudText>
+        }
+        else
+        {
+            <div style="overflow:auto; max-height:68vh;">
+                <OrderProgressTree Tree="Tree" Compact="true" />
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

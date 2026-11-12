@@ -4,6 +4,7 @@ using MES.Core.DTOs.Configuration;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Configuration;
+using MES.Services.Extensions;
 
 namespace MES.Services.Configuration;
 
@@ -23,7 +24,7 @@ public class SectionParagraphConfigService : ISectionParagraphConfigService
     }
 
     /// <summary>
-    /// 构建期望段落集（3 类配置展开）：冷轧拔=机台组（DisplayOrder 排序）、普通工段=启用工段（扣冷轧拔/检验/入库）、
+    /// 构建期望段落集（3 类配置展开）：冷轧拔=机台组（DisplayOrder 排序）、普通工段=启用工段（扣冷轧拔/8 个检验项/入库）、
     /// 检验=固定「荒管检」「在制检」。返回按展示顺序排列的 (类型, 稳定Key, 显示名)。
     /// </summary>
     private async Task<List<(string CategoryType, string ParagraphKey, string DisplayName)>> BuildExpectedParagraphsAsync()
@@ -41,12 +42,12 @@ public class SectionParagraphConfigService : ISectionParagraphConfigService
                 string.IsNullOrWhiteSpace(g.DisplayName) ? g.GroupKey : g.DisplayName));
         }
 
-        // 普通工段：启用工段，扣除冷轧拔/检验/入库
+        // 普通工段：启用工段，扣除冷轧拔/8 个检验项/入库（检验由「荒管检/在制检」固定段落承接）
         var sections = await _standardWorkDayService.GetEnabledSectionsAsync();
         foreach (var s in sections)
         {
-            if (s.SectionKey == SectionKeys.ColdRollDraw
-                || s.SectionKey == SectionKeys.Inspection
+            if (s.SectionKey == SectionKeys.ColdRolling
+                || ProcessGroupExtensions.IsInspectionItem(s.SectionKey)
                 || s.SectionKey == SectionKeys.Warehouse)
                 continue;
             expected.Add((ParagraphCategoryTypes.Section, s.SectionKey, s.SectionName));

@@ -24,7 +24,7 @@ public class TensileTestService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<TensileTestDto>>>(url)
                    ?? ApiResponse<PagedResult<TensileTestDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<TensileTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<TensileTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<TensileTestDto>> UpdateAsync(int id, UpdateTensileTestRequest request)
@@ -34,7 +34,7 @@ public class TensileTestService
             return await _http.PutAsJsonAsync<UpdateTensileTestRequest, ApiResponse<TensileTestDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<TensileTestDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<TensileTestDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<TensileTestDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -44,7 +44,7 @@ public class TensileTestService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<TensileTestDto>>> BatchCreateAsync(List<CreateTensileTestRequest> requests)
@@ -54,7 +54,7 @@ public class TensileTestService
             return await _http.PostAsJsonAsync<List<CreateTensileTestRequest>, ApiResponse<List<TensileTestDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<TensileTestDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<TensileTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<TensileTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -64,6 +64,6 @@ public class TensileTestService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

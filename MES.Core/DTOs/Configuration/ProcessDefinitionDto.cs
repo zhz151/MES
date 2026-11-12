@@ -1,7 +1,7 @@
 namespace MES.Core.DTOs.Configuration;
 
 /// <summary>
-/// 工序组定义 DTO（配置页内联编辑用）
+/// 生产模式定义 DTO（配置页内联编辑用）
 /// </summary>
 public class ProcessDefinitionDto
 {
@@ -13,14 +13,14 @@ public class ProcessDefinitionDto
     public bool IsColdRoll { get; set; }
     public bool IsColdDraw { get; set; }
 
-    /// <summary>默认工段（SectionKey 列表，计划页新增该工序行自动填充；null 表示无默认）</summary>
+    /// <summary>默认工段（SectionKey 列表，计划页新增该生产模式行自动填充；null 表示无默认）</summary>
     public List<string>? DefaultSections { get; set; }
 
     public string? Remark { get; set; }
 }
 
 /// <summary>
-/// 启用工序信息：展示层动态化用（下拉选项/名称/顺序运行时从参数表加载）
+/// 启用生产模式信息：展示层动态化用（下拉选项/名称/顺序运行时从参数表加载）
 /// </summary>
 public class ProcessInfoDto
 {
@@ -39,9 +39,9 @@ public class ProcessInfoDto
     /// <summary>是否冷轧系列（含三辊冷轧）</summary>
     public bool IsColdRoll { get; set; }
 
-    /// <summary>是否冷拔工序</summary>
+    /// <summary>是否冷拔生产模式</summary>
     public bool IsColdDraw { get; set; }
 
-    /// <summary>默认工段（SectionKey 列表，计划页新增该工序行自动填充；null 表示无默认）</summary>
+    /// <summary>默认工段（SectionKey 列表，计划页新增该生产模式行自动填充；null 表示无默认）</summary>
     public List<string>? DefaultSections { get; set; }
 }

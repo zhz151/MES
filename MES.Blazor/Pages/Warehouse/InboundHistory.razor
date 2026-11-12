@@ -72,7 +72,7 @@
                     <div>
                         @foreach (var item in _mismatchBatches)
                         {
-                            <div>入库批次 "@item.BatchNo" 的工单号 "@item.WorkOrderNo" 已不存在，需修改！</div>
+                            <div>入库号 "@item.InventoryBatchNo" 的工单号 "@item.WorkOrderNo" 已不存在，需修改！</div>
                         }
                     </div>
                 </MudAlert>
@@ -84,13 +84,25 @@
                     <div>
                         @foreach (var item in _sourceOrderChangedBatches)
                         {
-                            @if (item.IsCancelled)
+                            @if (item.IsSourceOrderMissing)
                             {
-                                <div>仓库批 "@item.BatchNo"，来源单号相关联的"工单号"已取消（原工单号：@item.ExpectedWorkOrderNo），请修改关联工单或清空工单号！</div>
+                                <div>入库号 "@item.InventoryBatchNo"，来源单号 "@item.SourceOrderNo" 在采购/委外单中已不存在，请修改来源单号或删除该入库记录！</div>
+                            }
+                            else if (item.IsMaterialTypeMismatch)
+                            {
+                                <div>入库号 "@item.InventoryBatchNo"，物料类型「@DisplayHelper.GetMaterialTypeText(item.ActualMaterialType)」与来源单 "@item.SourceOrderNo" 的物料类别「@DisplayHelper.GetMaterialTypeText(item.ExpectedMaterialType)」不一致，请修改！</div>
+                            }
+                            else if (item.IsWorkOrderNotLinkedInSource)
+                            {
+                                <div>入库号 "@item.InventoryBatchNo"，来源单 "@item.SourceOrderNo" 当前未关联工单，但入库批填写了工单号 "@item.ExpectedWorkOrderNo"，请核对后清空或重新关联来源单！</div>
+                            }
+                            else if (item.IsCancelled)
+                            {
+                                <div>入库号 "@item.InventoryBatchNo"，来源单号相关联的"工单号"已取消（原工单号：@item.ExpectedWorkOrderNo），请修改关联工单或清空工单号！</div>
                             }
                             else
                             {
-                                <div>仓库批 "@item.BatchNo"，来源单号相关联的"工单号"已变更［工单号：@item.ExpectedWorkOrderNo］，请更改！</div>
+                                <div>入库号 "@item.InventoryBatchNo"，来源单号相关联的"工单号"已变更［工单号：@item.ExpectedWorkOrderNo］，请更改！</div>
                             }
                         }
                     </div>
@@ -102,7 +114,7 @@
                     <MudTextField T="string"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
-                                  Label="模糊搜索 - 批次/炉号/工单号/来料单位"
+                                  Label="模糊搜索 - 入库号/炉号/工单号/来料单位"
                                   Immediate="true"
                                   DebounceInterval="500"
                                   Adornment="Adornment.End"

@@ -58,14 +58,14 @@ public partial class EnumDisplayDefinitions
     private static readonly Dictionary<string, string> EnumKeyTexts = new(StringComparer.Ordinal)
     {
         ["WorkOrderStatus"] = "工单状态",
-        ["MaterialPlanStatus"] = "物料计划状态",
+        ["MaterialPlanStatus"] = "用料计划状态",
         ["InventoryPlanStatus"] = "库存计划状态",
         ["LengthStatus"] = "长度状态",
         ["DeliveryState"] = "制造状态",
         ["SettlementMethod"] = "结算方式",
         ["SalesOrderStatus"] = "销售订单状态",
         ["PipeManufacturingType"] = "管型",
-        ["ReworkType"] = "返整方式",
+        ["ReworkType"] = "库料改制类型",
         ["FinishedProductType"] = "成品类型",
         ["ProductionType"] = "生产方式",
         ["OutboundType"] = "出库类型",
@@ -84,7 +84,7 @@ public partial class EnumDisplayDefinitions
         ["RepairOrderStatus"] = "维修单状态",
         ["EquipmentTaskStatus"] = "设备任务状态",
         ["InspectionItem"] = "检验项目",
-        ["InspectionType"] = "成检类型",
+        ["InspectionStage"] = "成检类型",
         ["DisposalMethod"] = "处理方式",
         ["NcrStatus"] = "NCR 状态",
         ["PicklingStatus"] = "酸洗状态",
@@ -95,7 +95,7 @@ public partial class EnumDisplayDefinitions
         ["MaterialType"] = "物料类型",
         ["ReportTemplateType"] = "报工模板类型",
         ["BatchInputType"] = "批次投料方式",
-        ["CutDoubtType"] = "成切疑问",
+        ["CutDoubtType"] = "定尺存疑",
         ["InspectionRequirementStage"] = "技术要求检验阶段",
     };
 
@@ -174,7 +174,7 @@ public partial class EnumDisplayDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -242,7 +242,7 @@ public partial class EnumDisplayDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -330,7 +330,7 @@ public partial class EnumDisplayDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"恢复默认失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"恢复默认失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -479,7 +479,7 @@ public partial class EnumDisplayDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -516,7 +516,7 @@ public partial class EnumDisplayDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

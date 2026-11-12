@@ -12,7 +12,6 @@ using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.WorkOrder;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Shared.Constants;
@@ -24,7 +23,13 @@ public partial class MaterialPlanOverview
     private MudTable<WorkOrderListDto>? table;
     private List<WorkOrderListDto> _pageItems = new();
     private Dictionary<string, string> _pageSums = new();
-    private static readonly HashSet<string> _summableColumnKeys = new() { "TotalWeight", "TotalItemCount", "TotalQuantity", "TotalMissingWeight", "PendingInputWeight", "InputWeight" };
+    private static readonly HashSet<string> _summableColumnKeys = new()
+    {
+        "TotalWeight", "TotalItemCount", "TotalQuantity", "TotalMissingWeight", "PendingInputWeight", "InputWeight",
+        // 投料执行实况（2026-11-10）：9 个重量列可合计；两率/状态列不合计
+        "PlanUnpurchasedWeight", "OrderedPendingWeight", "ArrivedPendingBatchWeight", "DivertedPlanWeight",
+        "UnplannedUsedWeight", "UnplannedPendingWeight", "PendingInputTotalWeight", "TotalBatchInputWeight", "PlanMaterialInputWeight"
+    };
     private int _totalCount;
     private string errorMessage = string.Empty;
 
@@ -36,14 +41,31 @@ public partial class MaterialPlanOverview
     // ========== 卡片点击联动筛选（仿订单首页小表点击，覆盖式 + 提示条） ==========
     private MaterialPlanLinkFilterDto? _linkFilter;   // 联动筛选条件（null=未联动）
     private string? _linkLabel;                       // 联动提示条文案（卡片中文标签）
-    // 矩阵行/列序 → 英文 Key（与后端 pending-summary 的行列序一致：备注 4 类，计划性排除 EPaused）
-    private static readonly string[] _matrixRemarkKeys = RawMaterialLockRemarkKeys.All;
+    // 矩阵行/列序 → 英文 Key（与后端 pending-summary 的行列序一致：拆行 7 行，计划性排除 EPaused）
+    // 2026-09-17 用户决策：本页卡片模式与报表总览 Tab3 对齐（完善档拆 未完整/已计划/部分采购；执行档按量拆 未购/在途），
+    // 故行序取 RawMaterialLockMatrixRows.SplitRows 并传 splitRows: true（原锁计划页仍为基础 4 行）
+    private static readonly string[] _matrixRemarkKeys = RawMaterialLockMatrixRows.SplitRows;
     private static readonly string[] _matrixUrgencyKeys = UrgencyLevelKeys.All.Where(k => k != UrgencyLevelKeys.EPaused).ToArray();
+
     /// <summary>
-    /// 成购矩阵唯一有值的行号（=「执行用料计划」档）。成购只是该档的一个分支，
-    /// 其余 3 档恒为 0 不渲染（2026-09-10 用户决策，防止误读为「成购横跨 4 档」）。
+    /// 待投料矩阵渲染的行号（6 行 = <see cref="RawMaterialLockMatrixRows.PendingRows"/>）。
+    /// ⚠️ 不含「完善·部分采购」：该行只表达外购成品（待投料格恒 0），只出现在成购矩阵。
     /// </summary>
-    private static int PurchaseMatrixRowIndex => Array.IndexOf(RawMaterialLockRemarkKeys.All, RawMaterialLockRemarkKeys.ExecutePlan);
+    private static int[] PendingMatrixRowIndices
+        => RawMaterialLockMatrixRows.PendingRows
+            .Select(k => Array.IndexOf(_matrixRemarkKeys, k))
+            .ToArray();
+
+    /// <summary>
+    /// 成购矩阵渲染的行号（= <see cref="RawMaterialLockMatrixRows.PurchaseRows"/> 的**四行**：
+    /// 完善·部分采购 → 完善·已计划 → 执行·未购 → 执行·在途），其余各行恒为 0 不渲染
+    /// （2026-09-10 用户决策，防止误读为「成购横跨多档」）。
+    /// ⚠️ 2026-09-17 用户决策：成购由 1 行扩为四行，点击联动按行口径筛（<c>ApplyMaterialPlanLinkFilter</c>）。
+    /// </summary>
+    private static int[] PurchaseMatrixRowIndices
+        => RawMaterialLockMatrixRows.PurchaseRows
+            .Select(k => Array.IndexOf(_matrixRemarkKeys, k))
+            .ToArray();
     // 选中状态
     private bool allSelected => _pageItems.Any() && _pageItems.All(i => selectedWorkOrderIds.Contains(i.Id));
     private HashSet<int> selectedWorkOrderIds = new();
@@ -67,20 +89,16 @@ public partial class MaterialPlanOverview
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
-    // 计划类型筛选
+    // 计划类型筛选（库存使用/库料改制已改为纯查询，不再属于用料范围，故不在此筛选）
     private bool includeSemi = true;
     private bool includeFinish = true;
-    private bool includeInventory = true;
-    private bool includeRework = true;
     private bool includePiercing = true;
-    private bool includeInProcessRework = true;
-    private bool includeInMainWorkOrder = true;
-    private bool anyPlanTypeSelected => includeSemi || includeFinish || includeInventory || includeRework || includePiercing || includeInProcessRework || includeInMainWorkOrder;
+    private bool anyPlanTypeSelected => includeSemi || includeFinish || includePiercing;
 
     // ========== 列定义 ==========
 
     // 列偏好持久化 key（带版本号：列定义变更后自动丢弃旧偏好，强制采用新默认显隐/顺序）
-    private const string ColumnPrefsKey = "materialPlanOverview_v6";
+    private const string ColumnPrefsKey = "materialPlanOverview_v17";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -91,11 +109,9 @@ public partial class MaterialPlanOverview
         // ========== 1 基础数据 ==========
         new() { Key = "WorkOrderNo",        Label = "工单号",     SortKey = "WorkOrderNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "SalesOrderNo",       Label = "订单号",     SortKey = "SalesOrderNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "ProductionMainNo",   Label = "主号",       SortKey = "ProductionMainNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "ProductionSubNo",    Label = "次号",       SortKey = "ProductionSubNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "Salesman",           Label = "业务员",     SortKey = "Salesman", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "EndCustomer",        Label = "最终用户",   SortKey = "EndCustomer", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
-        new() { Key = "MaterialName",       Label = "钢管制造",   SortKey = "MaterialName", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
+        new() { Key = "CustomerShortName",  Label = "客户简称",   SortKey = "CustomerShortName", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
+        new() { Key = "MaterialName",       Label = "物料名称",   SortKey = "MaterialName", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>() },
         new() { Key = "SettlementMethod",   Label = "结算方式",   SortKey = "SettlementMethod", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>() },
@@ -105,40 +121,58 @@ public partial class MaterialPlanOverview
         new() { Key = "DeliveryDate",       Label = "交货日期",   SortKey = "DeliveryDate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "DeliveryState",      Label = "交货状态",   SortKey = "DeliveryState", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
+        new() { Key = "StandardGrade",      Label = "标准牌号",   SortKey = "StandardGrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "PlantGrade",         Label = "工厂牌号",   SortKey = "PlantGrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "Specification",      Label = "规格",       SortKey = "Specification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "LengthStatus",       Label = "长度状态",   SortKey = "LengthStatus", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
+        new() { Key = "WallThicknessType",  Label = "壁厚类型",   SortKey = "WallThicknessType", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>() },
         new() { Key = "TotalItemCount",     Label = "含项次数",   SortKey = "TotalItemCount", Width = "80", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "MinLength",          Label = "最小长度",   SortKey = "MinLength", Width = "80", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "MaxLength",          Label = "最大长度",   SortKey = "MaxLength", Width = "80", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "TotalQuantity",      Label = "总支数",     SortKey = "TotalQuantity", Width = "80", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "TotalWeight",        Label = "总重量",     SortKey = "TotalWeight", Width = "80", GroupKey = 1, GroupName = "基础数据" },
 
-        // ========== 2 实时关注（来源 WorkOrderExecutionSummary，主号级） ==========
-        new() { Key = "ScheduleStage",          Label = "主号-关注",      SortKey = "ScheduleStage",          FilterType = "enum", Width = "110",
-            EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-        new() { Key = "RawMaterialLockRemark",  Label = "主号-原锁备注",  SortKey = "RawMaterialLockRemark",  FilterType = "string", Width = "120",
-            GroupKey = 2, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-        new() { Key = "UrgencyLevel",           Label = "主号-计划性",    SortKey = "UrgencyLevel",           FilterType = "string", Width = "110",
-            GroupKey = 2, GroupName = "实时关注", Level = ColumnLevel.MainNo },
+        // ========== 2 实时关注（来源 WorkOrderExecutionSummary；原「主号-」前缀已取消，改按工单独立） ==========
+        new() { Key = "ScheduleStage",          Label = "关注",          SortKey = "ScheduleStage",          FilterType = "enum", Width = "110",
+            EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
+        new() { Key = "RawMaterialLockRemark",  Label = "原锁备注",      SortKey = "RawMaterialLockRemark",  FilterType = "string", Width = "120",
+            GroupKey = 2, GroupName = "实时关注" },
+        new() { Key = "UrgencyLevel",           Label = "计划性",        SortKey = "UrgencyLevel",           FilterType = "string", Width = "110",
+            GroupKey = 2, GroupName = "实时关注" },
 
         // ========== 3 用料计划 ==========
-        new() { Key = "OrderMaterialPlanStatus", Label = "订单-关联用料态", SortKey = "OrderMaterialPlanStatus", FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "用料计划", Visible = false,
-            EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), Level = ColumnLevel.Order },
-        new() { Key = "MainNoMaterialPlanStatus",Label = "主号-关联用料态", SortKey = "MainNoMaterialPlanStatus", FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "用料计划", Visible = false,
-            EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), Level = ColumnLevel.MainNo },
-        new() { Key = "MaterialPlanStatus",      Label = "工单用料计划",   SortKey = "MaterialPlanStatus", FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "用料计划",
+        // 「订单-关联用料态」「关联用料态」两列已于 2026-10-13 删除：
+        // 前者=订单级聚合（主号概念取消后不再需要），后者与「工单用料计划」恒等
+        new() { Key = "MaterialPlanStatus",      Label = "用料计划状态",   SortKey = "MaterialPlanStatus", FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "用料计划",
             EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions() },
-        new() { Key = "MaterialPlanRate",        Label = "工单满足率",     SortKey = "MaterialPlanRate", Width = "80", GroupKey = 3, GroupName = "用料计划" },
+        new() { Key = "MaterialPlanRate",        Label = "用料计划满足率",  SortKey = "MaterialPlanRate", Width = "110", GroupKey = 3, GroupName = "用料计划" },
         new() { Key = "LatestPlanDate",          Label = "计划日期",       SortKey = "LatestPlanDate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "用料计划" },
         new() { Key = "PlanProportion",          Label = "分类用料占比",   SortKey = "MaterialPlanProportion", Width = "120", GroupKey = 3, GroupName = "用料计划" },
-        new() { Key = "MaterialPlanCoveredCount",Label = "料态种数",      SortKey = "MaterialPlanCoveredCount", Width = "80", GroupKey = 3, GroupName = "用料计划", Visible = false },
         new() { Key = "LatestRequiredDate",      Label = "要求到货日",    SortKey = "LatestRequiredDate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "用料计划" },
         new() { Key = "TheoreticalCutoffDate",  Label = "理论截止投料日", SortKey = "TheoreticalCutoffDate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "用料计划" },
         new() { Key = "MaxStandardCycle",       Label = "工单最大工艺周期", SortKey = "MaxStandardCycle", Width = "80", GroupKey = 3, GroupName = "用料计划", Visible = false },
-        new() { Key = "MainNoMaxStandardCycle", Label = "主号最大工艺周期", SortKey = "MainNoMaxStandardCycle", Width = "80", GroupKey = 3, GroupName = "用料计划", Visible = false, Level = ColumnLevel.MainNo },
-        new() { Key = "CapacityWorkDays",       Label = "主号产能工量",   SortKey = "CapacityWorkDays", Width = "80", GroupKey = 3, GroupName = "用料计划", Visible = false, Level = ColumnLevel.MainNo },
+        new() { Key = "CapacityWorkDays",       Label = "产能工量",       SortKey = "CapacityWorkDays", Width = "80", GroupKey = 3, GroupName = "用料计划", Visible = false },
+
+        // ========== 4 投料执行实况（2026-11-10：由「查询工单执行」G4 整合 11 列，原「原料未至」未购量/在途量两列删除） ==========
+        // ⚠️ 值取 WorkOrderExecutionSummary 读模型（不门控口径），仅供用料计划者参考；明细列仍保留在查询工单执行 G4。
+        // 顺序：结论（状态/满足率）→ 已投总量 + 其两个子项 → 待投总量 + 其构成链（未购→已购未至→已至未投→已至被挪用）→ 计划外待投
+        // 加法闭合：总量-批次已投 = 附加-计划料已投 + 附加-计划外已投；
+        //          总量-待投计划料 = 计划料-未购量 + 已购未至 + 已至未投 + 附加-计划外待投
+        new() { Key = "EstimatedInputStatus",      Label = "总用料状态",       SortKey = "EstimatedInputStatus",      Width = "110", GroupKey = 4, GroupName = "投料执行实况",
+            FilterType = "enum", EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions() },
+        new() { Key = "EstimatedInputRatio",       Label = "总用料满足率",     SortKey = "EstimatedInputRatio",       Width = "110", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "TotalBatchInputWeight",     Label = "总量-批次已投",    SortKey = "TotalBatchInputWeight",     Width = "130", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "PlanMaterialInputWeight",   Label = "附加-计划料已投",  SortKey = "PlanMaterialInputWeight",   Width = "130", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "UnplannedUsedWeight",       Label = "附加-计划外已投",  SortKey = "UnplannedUsedWeight",       Width = "130", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "PendingInputTotalWeight",   Label = "总量-待投计划料",  SortKey = "PendingInputTotalWeight",   Width = "130", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "PlanUnpurchasedWeight",     Label = "计划料-未购量",    SortKey = "PlanUnpurchasedWeight",     Width = "120", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "OrderedPendingWeight",      Label = "计划料-已购未至",  SortKey = "OrderedPendingWeight",      Width = "120", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "ArrivedPendingBatchWeight", Label = "计划料-已至未投",  SortKey = "ArrivedPendingBatchWeight", Width = "130", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "DivertedPlanWeight",        Label = "计划料-已至被挪用", SortKey = "DivertedPlanWeight",        Width = "150", GroupKey = 4, GroupName = "投料执行实况" },
+        new() { Key = "UnplannedPendingWeight",    Label = "附加-计划外待投",  SortKey = "UnplannedPendingWeight",    Width = "130", GroupKey = 4, GroupName = "投料执行实况" },
     };
 
     // ========== 分页汇总 ==========
@@ -183,7 +217,12 @@ public partial class MaterialPlanOverview
 
     private string RenderFooterCell(ColumnDef col)
     {
-        if (_pageSums.TryGetValue(col.Key, out var sum)) return sum;
+        if (_pageSums.TryGetValue(col.Key, out var sum))
+        {
+            // 已至被挪用：单元格按负数显示，页脚合计同步取负（0 仍按 "-" 与单元格一致）
+            if (col.Key == "DivertedPlanWeight") return sum == "0" ? "-" : "-" + sum;
+            return sum;
+        }
         return "-";
     }
 
@@ -191,8 +230,11 @@ public partial class MaterialPlanOverview
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
         "TotalItemCount" or "MinLength" or "MaxLength" or "TotalQuantity" or "TotalWeight" or
-        "MaterialPlanRate" or "MaterialPlanCoveredCount" or
-        "MaxStandardCycle" or "MainNoMaxStandardCycle" or "CapacityWorkDays" => "text-center",
+        "MaterialPlanRate" or
+        "MaxStandardCycle" or "CapacityWorkDays" or
+        "PlanUnpurchasedWeight" or "OrderedPendingWeight" or "ArrivedPendingBatchWeight" or "DivertedPlanWeight" or
+        "UnplannedUsedWeight" or "UnplannedPendingWeight" or "PendingInputTotalWeight" or "TotalBatchInputWeight" or "PlanMaterialInputWeight" or
+        "EstimatedInputRatio" => "text-center",
         _ => ""
     };
 
@@ -256,7 +298,7 @@ public partial class MaterialPlanOverview
         }
         catch (Exception ex)
         {
-            errorMessage = $"加载异常: {ex.Message}";
+            errorMessage = $"加载异常: {ErrorMessageHelper.ToChinese(ex)}";
             Snackbar.Add(errorMessage, Severity.Error);
             _pageItems = new();
             _totalCount = 0;
@@ -295,11 +337,7 @@ public partial class MaterialPlanOverview
         if (includePiercing) planTypes.Add("piercing");
         if (includeSemi) planTypes.Add("semi");
         if (includeFinish) planTypes.Add("finish");
-        if (includeInventory) planTypes.Add("inventory");
-        if (includeRework) planTypes.Add("rework");
-        if (includeInProcessRework) planTypes.Add("inprocess");
-        if (includeInMainWorkOrder) planTypes.Add("inmain");
-        return planTypes.Count < 7 ? string.Join(",", planTypes) : null;
+        return planTypes.Count < 3 ? string.Join(",", planTypes) : null;
     }
 
     // ========== 筛选上下文加载（ExcelFilter 下拉选项） ==========
@@ -353,7 +391,7 @@ public partial class MaterialPlanOverview
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -427,11 +465,7 @@ public partial class MaterialPlanOverview
         {
             case 1: includeSemi = value; break;
             case 2: includeFinish = value; break;
-            case 3: includeInventory = value; break;
-            case 4: includeRework = value; break;
             case 5: includePiercing = value; break;
-            case 6: includeInProcessRework = value; break;
-            case 7: includeInMainWorkOrder = value; break;
         }
         selectedWorkOrderIds.Clear();
         await SavePageStateAsync();
@@ -516,14 +550,6 @@ public partial class MaterialPlanOverview
                 bool.TryParse(savedState.Extras["includeSemi"], out includeSemi);
             if (savedState.Extras?.ContainsKey("includeFinish") == true)
                 bool.TryParse(savedState.Extras["includeFinish"], out includeFinish);
-            if (savedState.Extras?.ContainsKey("includeInventory") == true)
-                bool.TryParse(savedState.Extras["includeInventory"], out includeInventory);
-            if (savedState.Extras?.ContainsKey("includeRework") == true)
-                bool.TryParse(savedState.Extras["includeRework"], out includeRework);
-            if (savedState.Extras?.ContainsKey("includeInProcessRework") == true)
-                bool.TryParse(savedState.Extras["includeInProcessRework"], out includeInProcessRework);
-            if (savedState.Extras?.ContainsKey("includeInMainWorkOrder") == true)
-                bool.TryParse(savedState.Extras["includeInMainWorkOrder"], out includeInMainWorkOrder);
             // 恢复卡片点击联动筛选（若存在，则联动时已覆盖并清空其他搜索/日期/列筛选，保持一致）
             if (savedState.Extras?.ContainsKey("linkFilter") == true)
             {
@@ -546,7 +572,7 @@ public partial class MaterialPlanOverview
             }
         }
 
-        // 默认视角：主号-关注 = 原料锁定（档位 2）。仅当「主号-关注」列筛选未持久化时套用，
+        // 默认视角：关注 = 原料锁定（档位 2）。仅当「关注」列筛选未持久化时套用，
         // 用户已持久化该列筛选（含查看全部）则以用户为准；用料计划工作台默认聚焦「待规划原料」工单
         if (!_columnFilters.ContainsKey("ScheduleStage"))
             _columnFilters["ScheduleStage"] = new HashSet<string> { "2" };
@@ -605,7 +631,8 @@ public partial class MaterialPlanOverview
         _summaryLoading = true;
         try
         {
-            var result = await RawMaterialLockPlanService.GetPendingSummaryAsync();
+            // 拆行模式（6 行）：与报表总览 Tab3 卡片一致（2026-09-17 用户决策）
+            var result = await RawMaterialLockPlanService.GetPendingSummaryAsync(splitRows: true);
             if (result.Success && result.Data != null)
                 _pendingSummary = result.Data;
             else
@@ -613,7 +640,7 @@ public partial class MaterialPlanOverview
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"获取待投料量汇总失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"获取待投料量汇总失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -643,15 +670,15 @@ public partial class MaterialPlanOverview
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
-    // 待投料矩阵（单数 + 待投料吨）
+    // 待投料矩阵（工单数 + 待投料吨）——⚠️ 计数口径是「工单数」，故文案显式写「工单」
     private static string FormatMatrixPending(int count, decimal weight)
-        => count > 0 ? $"{count} 单 / {weight / 1000m:F1}吨" : "-";
+        => count > 0 ? $"{count} 工单 / {weight / 1000m:F1}吨" : "-";
     private static string FormatMatrixPurchase(int count, decimal weight)
-        => count > 0 ? $"{count} 单 / {weight / 1000m:F1}吨" : "-";
+        => count > 0 ? $"{count} 工单 / {weight / 1000m:F1}吨" : "-";
 
     // ========== 卡片点击联动筛选（仿订单首页小表点击，覆盖式 + 提示条） ==========
 
@@ -665,7 +692,7 @@ public partial class MaterialPlanOverview
         _deliveryDateFrom = string.Empty;
         _deliveryDateTo = string.Empty;
         _columnFilters.Clear();
-        includeSemi = includeFinish = includeInventory = includeRework = includePiercing = includeInProcessRework = includeInMainWorkOrder = true;
+        includeSemi = includeFinish = includePiercing = true;
         _resetToFirstPage = true;
 
         await SavePageStateAsync();
@@ -674,17 +701,24 @@ public partial class MaterialPlanOverview
     }
 
     /// <summary>矩阵单元格/行/列点击：按备注×计划性联动筛选下方工单列表（严格限定原料锁定，后端 linkFilter 生效）。
-    /// purchaseOnly=true 为成购矩阵联动（「包含」口径）；excludeSingleFinishPurchase=true 为待投料矩阵联动（排除「单一成品采购」工单）</summary>
-    private async Task ApplyMatrixLink(string? remarkKey, string? urgencyKey, bool purchaseOnly = false, bool excludeSingleFinishPurchase = false)
+    /// purchaseOnly=true 为成购矩阵联动（「包含」口径）。
+    /// 「单一成品采购」排除口径**按行判定**（与矩阵口径逐行对齐）：按量分流的四行
+    /// （完善·已计划 + 完善·部分采购 + 执行未购/在途）的矩阵格**不排除**该批工单，其余行排除。</summary>
+    private async Task ApplyMatrixLink(string? remarkKey, string? urgencyKey, bool purchaseOnly = false)
     {
         if (remarkKey == null && urgencyKey == null) return;
+
+        var isQuantitySplitRow = remarkKey is RawMaterialLockMatrixRows.ImprovePlanPlanned
+                                          or RawMaterialLockMatrixRows.ImprovePlanPartialPurchase
+                                          or RawMaterialLockMatrixRows.ExecutePlanUnpurchased
+                                          or RawMaterialLockMatrixRows.ExecutePlanInTransit;
 
         _linkFilter = new MaterialPlanLinkFilterDto
         {
             Remark = remarkKey,
             Urgency = urgencyKey,
             PurchaseOnly = purchaseOnly,
-            ExcludeSingleFinishPurchase = excludeSingleFinishPurchase,
+            ExcludeSingleFinishPurchase = !purchaseOnly && !isQuantitySplitRow,
         };
 
         // 提示条文案：用卡片显示中文（矩阵标签），避免重复查字典；成购联动附加「成购缺口」标识
@@ -711,34 +745,36 @@ public partial class MaterialPlanOverview
     }
 
 
-    /// <summary>点击矩阵行（备注）：该行有数据才联动（待投料口径：排除「单一成品采购」工单）</summary>
+    /// <summary>点击矩阵行（备注）：该行有数据才联动（「单一成品采购」排除口径见 <see cref="ApplyMatrixLink"/>）</summary>
     private async Task OnMatrixRowClick(int remarkIndex)
     {
         if (_pendingSummary == null || remarkIndex < 0 || remarkIndex >= _pendingSummary.MatrixRows.Count) return;
         if (_pendingSummary.MatrixRows[remarkIndex].RowCount <= 0) return;
-        await ApplyMatrixLink(_matrixRemarkKeys[remarkIndex], null, excludeSingleFinishPurchase: true);
+        await ApplyMatrixLink(_matrixRemarkKeys[remarkIndex], null);
     }
 
-    /// <summary>点击矩阵列（计划性）：该列有数据才联动（待投料口径：排除「单一成品采购」工单）</summary>
+    /// <summary>点击矩阵列（计划性）：该列有数据才联动（列不区分行，按待投料口径滤除「单一成品采购」工单）</summary>
     private async Task OnMatrixColumnClick(int urgencyIndex)
     {
         if (_pendingSummary == null || urgencyIndex < 0 || urgencyIndex >= _pendingSummary.MatrixColumnTotals.Count) return;
         if (_pendingSummary.MatrixColumnTotals[urgencyIndex].Count <= 0) return;
-        await ApplyMatrixLink(null, _matrixUrgencyKeys[urgencyIndex], excludeSingleFinishPurchase: true);
+        await ApplyMatrixLink(null, _matrixUrgencyKeys[urgencyIndex]);
     }
 
-    /// <summary>点击矩阵单元格（备注×计划性）：该单元格有数据才联动（待投料口径：排除「单一成品采购」工单）</summary>
+    /// <summary>点击矩阵单元格（备注×计划性）：该单元格有数据才联动</summary>
     private async Task OnMatrixCellClick(int remarkIndex, int urgencyIndex)
     {
         if (_pendingSummary == null || remarkIndex < 0 || remarkIndex >= _pendingSummary.MatrixRows.Count) return;
         var cell = _pendingSummary.MatrixRows[remarkIndex].Cells.ElementAtOrDefault(urgencyIndex);
         if (cell == null || (cell.Count <= 0 && cell.PendingWeight <= 0 && cell.PurchaseCount <= 0 && cell.PurchaseWeight <= 0)) return;
-        await ApplyMatrixLink(_matrixRemarkKeys[remarkIndex], _matrixUrgencyKeys[urgencyIndex], excludeSingleFinishPurchase: true);
+        await ApplyMatrixLink(_matrixRemarkKeys[remarkIndex], _matrixUrgencyKeys[urgencyIndex]);
     }
 
-    // ========== 成购（外购成品）矩阵联动：语义=按「包含」口径筛成品采购计划量 > 0 的工单（FinishPlanWeight > 0，含单一成品采购），与待投料联动共用备注/计划性，但附加成购包含条件 ==========
+    // ========== 成购（外购成品）矩阵联动：语义=筛成品采购计划量 > 0 的工单（含单一成品采购），与待投料联动共用备注/计划性 ==========
+    // ⚠️ 2026-09-17 成购拆两行后，行/格点击传**拆行伪键** + purchaseOnly：后端按**成品口径**过滤
+    //    （未购行 = 成品未购量 > 0、在途行 = 成品在途量 > 0），与格内数字逐一对应。
 
-    /// <summary>点击成购矩阵行（备注）：该行有成购数据才联动</summary>
+    /// <summary>点击成购矩阵行（备注）：该行有成购数据才联动（按行伪键 → 后端成品口径）</summary>
     private async Task OnPurchaseMatrixRowClick(int remarkIndex)
     {
         if (_pendingSummary == null || remarkIndex < 0 || remarkIndex >= _pendingSummary.MatrixRows.Count) return;
@@ -754,7 +790,7 @@ public partial class MaterialPlanOverview
         await ApplyMatrixLink(null, _matrixUrgencyKeys[urgencyIndex], purchaseOnly: true);
     }
 
-    /// <summary>点击成购矩阵单元格（备注×计划性）：该单元格有成购数据才联动</summary>
+    /// <summary>点击成购矩阵单元格（备注×计划性）：该单元格有成购数据才联动（按行伪键 → 后端成品口径）</summary>
     private async Task OnPurchaseMatrixCellClick(int remarkIndex, int urgencyIndex)
     {
         if (_pendingSummary == null || remarkIndex < 0 || remarkIndex >= _pendingSummary.MatrixRows.Count) return;
@@ -799,13 +835,23 @@ public partial class MaterialPlanOverview
     {
         // 各列显示口径与 RenderCell 一致（0 值防视觉污染显示 "-"、枚举/字典走中文、周期带「天」）
         "TotalMissingWeight" => item.TotalMissingWeight.HasValue && item.TotalMissingWeight.Value > 0 ? ((int)item.TotalMissingWeight.Value).ToString() : "-",
+        // 投料执行实况（2026-11-10）：重量 0 显示 "-"；被挪用按负数（与 RenderCell 一致）；状态走中文；比率 F1%
+        "PlanUnpurchasedWeight" => item.PlanUnpurchasedWeight.HasValue && item.PlanUnpurchasedWeight.Value > 0 ? ((int)item.PlanUnpurchasedWeight.Value).ToString() : "-",
+        "OrderedPendingWeight" => item.OrderedPendingWeight.HasValue && item.OrderedPendingWeight.Value > 0 ? ((int)item.OrderedPendingWeight.Value).ToString() : "-",
+        "ArrivedPendingBatchWeight" => item.ArrivedPendingBatchWeight.HasValue && item.ArrivedPendingBatchWeight.Value > 0 ? ((int)item.ArrivedPendingBatchWeight.Value).ToString() : "-",
+        "DivertedPlanWeight" => item.DivertedPlanWeight.HasValue && item.DivertedPlanWeight.Value > 0 ? "-" + ((int)item.DivertedPlanWeight.Value).ToString() : "-",
+        "UnplannedUsedWeight" => item.UnplannedUsedWeight.HasValue && item.UnplannedUsedWeight.Value > 0 ? ((int)item.UnplannedUsedWeight.Value).ToString() : "-",
+        "UnplannedPendingWeight" => item.UnplannedPendingWeight.HasValue && item.UnplannedPendingWeight.Value > 0 ? ((int)item.UnplannedPendingWeight.Value).ToString() : "-",
+        "PendingInputTotalWeight" => item.PendingInputTotalWeight.HasValue && item.PendingInputTotalWeight.Value > 0 ? ((int)item.PendingInputTotalWeight.Value).ToString() : "-",
+        "TotalBatchInputWeight" => item.TotalBatchInputWeight.HasValue && item.TotalBatchInputWeight.Value > 0 ? ((int)item.TotalBatchInputWeight.Value).ToString() : "-",
+        "PlanMaterialInputWeight" => item.PlanMaterialInputWeight.HasValue && item.PlanMaterialInputWeight.Value > 0 ? ((int)item.PlanMaterialInputWeight.Value).ToString() : "-",
+        "EstimatedInputRatio" => item.EstimatedInputRatio.HasValue && item.EstimatedInputRatio.Value > 0 ? $"{item.EstimatedInputRatio.Value:F1}%" : "-",
+        "EstimatedInputStatus" => item.EstimatedInputStatus.HasValue ? DisplayHelper.GetMaterialPlanStatusText((MaterialPlanStatus)item.EstimatedInputStatus.Value) : "-",
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
-        "ProductionSubNo" => item.ProductionSubNo,
         "SignDate" => item.SignDate.ToString("yyyy-MM-dd"),
         "Salesman" => item.Salesman,
-        "EndCustomer" => item.EndCustomer,
+        "CustomerShortName" => item.CustomerShortName,
         "DeliveryDate" => item.DeliveryDate.ToString("yyyy-MM-dd"),
         "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
@@ -818,6 +864,9 @@ public partial class MaterialPlanOverview
         "TotalQuantity" => item.TotalQuantity.ToString("G29"),
         "TotalWeight" => ((int)item.TotalWeight).ToString(),
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "DeliveryStateAppendix" => item.DeliveryStateAppendix,
+        "StandardGrade" => item.StandardGrade,
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "TotalItemCount" => item.TotalItemCount.ToString("G29"),
         "ScheduleStage" => item.ScheduleStage.HasValue ? IntStatusDisplayHelper.GetScheduleStageText(item.ScheduleStage) : "-",
         "UrgencyLevel" => string.IsNullOrEmpty(item.UrgencyLevel) ? "-" : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "-"),
@@ -830,12 +879,8 @@ public partial class MaterialPlanOverview
         "MaterialPlanStatus" => DisplayHelper.GetMaterialPlanStatusText(item.MaterialPlanStatus),
         "MaterialPlanRate" => $"{item.MaterialPlanRate:F1}%",
         "PlanProportion" => string.IsNullOrEmpty(item.PlanProportionText) ? "-" : item.PlanProportionText,
-        "MainNoMaterialPlanStatus" => GetStatusText(item.MainNoMaterialPlanStatus),
-        "OrderMaterialPlanStatus" => GetStatusText(item.OrderMaterialPlanStatus),
-        "MaterialPlanCoveredCount" => item.MaterialPlanCoveredCount > 0 ? $"{item.MaterialPlanCoveredCount}/7" : "-",
         "MaxStandardCycle" => item.MaxStandardCycle > 0 ? $"{item.MaxStandardCycle}天" : "-",
         "LatestRequiredDate" => item.LatestRequiredDate?.ToString("yyyy-MM-dd"),
-        "MainNoMaxStandardCycle" => item.MainNoMaxStandardCycle > 0 ? $"{item.MainNoMaxStandardCycle}天" : "-",
         "CapacityWorkDays" => item.CapacityWorkDays.HasValue ? $"{item.CapacityWorkDays}天" : "-",
         "TheoreticalCutoffDate" => item.TheoreticalCutoffDate?.ToString("yyyy-MM-dd"),
         _ => null
@@ -848,9 +893,8 @@ public partial class MaterialPlanOverview
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
         "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength),
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "MaterialPlanStatus" => DisplayHelper.GetMaterialPlanStatusText(item.MaterialPlanStatus),
-        "MainNoMaterialPlanStatus" => GetStatusText(item.MainNoMaterialPlanStatus),
-        "OrderMaterialPlanStatus" => GetStatusText(item.OrderMaterialPlanStatus),
         _ => GetCellRawValue(item, key) ?? ""
     };
 
@@ -930,6 +974,7 @@ public partial class MaterialPlanOverview
             1 => "col-g1",
             2 => "col-g2",
             3 => "col-g3",
+            4 => "col-g4",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -943,6 +988,7 @@ public partial class MaterialPlanOverview
             1 => "col-g1-cell",
             2 => "col-g2-cell",
             3 => "col-g3-cell",
+            4 => "col-g4-cell",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
@@ -965,20 +1011,14 @@ public partial class MaterialPlanOverview
             case "SalesOrderNo":
                 builder.AddContent(0, wo.SalesOrderNo);
                 break;
-            case "ProductionMainNo":
-                builder.AddContent(0, wo.ProductionMainNo);
-                break;
-            case "ProductionSubNo":
-                builder.AddContent(0, wo.ProductionSubNo);
-                break;
             case "SignDate":
                 builder.AddContent(0, wo.SignDate.ToString("yyyy-MM-dd"));
                 break;
             case "Salesman":
                 builder.AddContent(0, wo.Salesman);
                 break;
-            case "EndCustomer":
-                builder.AddContent(0, wo.EndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, wo.CustomerShortName ?? "-");
                 break;
             case "DeliveryDate":
                 builder.AddContent(0, wo.DeliveryDate.ToString("yyyy-MM-dd"));
@@ -1015,6 +1055,15 @@ public partial class MaterialPlanOverview
                 break;
             case "DeliveryState":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(wo.DeliveryState));
+                break;
+            case "DeliveryStateAppendix":
+                builder.AddContent(0, wo.DeliveryStateAppendix ?? "-");
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, wo.StandardGrade ?? "-");
+                break;
+            case "WallThicknessType":
+                builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(wo.WallThicknessType));
                 break;
             case "TotalItemCount":
                 builder.AddContent(0, wo.TotalItemCount);
@@ -1058,6 +1107,94 @@ public partial class MaterialPlanOverview
                     builder.AddAttribute(1, "Size", Size.Small);
                     builder.AddAttribute(2, "Color", Color.Default);
                     builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, ((int)wo.TotalMissingWeight.Value).ToString())));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
+                break;
+            // ===== 投料执行实况（2026-11-10）=====
+            case "PlanMaterialInputWeight":
+            case "PlanUnpurchasedWeight":
+            case "OrderedPendingWeight":
+            case "ArrivedPendingBatchWeight":
+            case "PendingInputTotalWeight":
+            case "TotalBatchInputWeight":
+            {
+                // 6 个计划料/总量重量列：0 默认不显示（防视觉污染），>0 黑色 Chip
+                decimal? weight = col.Key switch
+                {
+                    "PlanMaterialInputWeight" => wo.PlanMaterialInputWeight,
+                    "PlanUnpurchasedWeight" => wo.PlanUnpurchasedWeight,
+                    "OrderedPendingWeight" => wo.OrderedPendingWeight,
+                    "ArrivedPendingBatchWeight" => wo.ArrivedPendingBatchWeight,
+                    "PendingInputTotalWeight" => wo.PendingInputTotalWeight,
+                    _ => wo.TotalBatchInputWeight
+                };
+                if (weight.HasValue && weight.Value > 0)
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Default);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, ((int)weight.Value).ToString())));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
+                break;
+            }
+            case "UnplannedUsedWeight":
+            case "UnplannedPendingWeight":
+            {
+                // 附加-计划外（已投 / 待投）：橙色 Chip（与计划料量区分，提示属计划外来源）
+                decimal? unplanned = col.Key == "UnplannedUsedWeight" ? wo.UnplannedUsedWeight : wo.UnplannedPendingWeight;
+                if (unplanned.HasValue && unplanned.Value > 0)
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Warning);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, ((int)unplanned.Value).ToString())));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
+                break;
+            }
+            case "DivertedPlanWeight":
+                // 计划料-已至被挪用：红色 Chip + 负数显示（值本身为正，仅显示取负，突出「料被别人占用」的损失语义）
+                if (wo.DivertedPlanWeight.HasValue && wo.DivertedPlanWeight.Value > 0)
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Error);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "-" + ((int)wo.DivertedPlanWeight.Value).ToString())));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
+                break;
+            case "EstimatedInputRatio":
+                // 总用料满足率：0 不显示，>0 按 F1% 显示（与用料计划满足率/投料比同范式）
+                builder.AddContent(0, wo.EstimatedInputRatio.HasValue && wo.EstimatedInputRatio!.Value > 0
+                    ? $"{wo.EstimatedInputRatio.Value:F1}%" : "-");
+                break;
+            case "EstimatedInputStatus":
+                // 总用料状态：与「用料计划状态」同色系 Chip（0 未计划/1 部分/2 满足/3 超量）
+                if (wo.EstimatedInputStatus.HasValue)
+                {
+                    var estimatedStatus = (MaterialPlanStatus)wo.EstimatedInputStatus.Value;
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", GetStatusColor(estimatedStatus));
+                    builder.AddAttribute(3, "Class", GetStatusChipClass(estimatedStatus));
+                    builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetStatusText(estimatedStatus))));
                     builder.CloseComponent();
                 }
                 else
@@ -1138,27 +1275,8 @@ public partial class MaterialPlanOverview
                     builder.CloseComponent();
                 }
                 break;
-            case "MainNoMaterialPlanStatus":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", GetStatusColor(wo.MainNoMaterialPlanStatus));
-                builder.AddAttribute(3, "Class", GetStatusChipClass(wo.MainNoMaterialPlanStatus));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetStatusText(wo.MainNoMaterialPlanStatus))));
-                builder.CloseComponent();
-                break;
-            case "OrderMaterialPlanStatus":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", GetStatusColor(wo.OrderMaterialPlanStatus));
-                builder.AddAttribute(3, "Class", GetStatusChipClass(wo.OrderMaterialPlanStatus));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetStatusText(wo.OrderMaterialPlanStatus))));
-                builder.CloseComponent();
-                break;
             case "MaxStandardCycle":
                 builder.AddContent(0, wo.MaxStandardCycle > 0 ? $"{wo.MaxStandardCycle}天" : "-");
-                break;
-            case "MainNoMaxStandardCycle":
-                builder.AddContent(0, wo.MainNoMaxStandardCycle > 0 ? $"{wo.MainNoMaxStandardCycle}天" : "-");
                 break;
             case "CapacityWorkDays":
                 builder.AddContent(0, wo.CapacityWorkDays.HasValue ? $"{wo.CapacityWorkDays}天" : "-");
@@ -1176,9 +1294,6 @@ public partial class MaterialPlanOverview
                 {
                     builder.AddContent(0, "-");
                 }
-                break;
-            case "MaterialPlanCoveredCount":
-                builder.AddContent(0, wo.MaterialPlanCoveredCount > 0 ? $"{wo.MaterialPlanCoveredCount}/7" : "-");
                 break;
             case "LatestRequiredDate":
                 if (wo.LatestRequiredDate.HasValue)
@@ -1233,7 +1348,7 @@ public partial class MaterialPlanOverview
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1247,11 +1362,7 @@ public partial class MaterialPlanOverview
             WorkOrderIds = selectedWorkOrderIds.ToArray(),
             IncludeSemi = includeSemi,
             IncludeFinish = includeFinish,
-            IncludeInventory = includeInventory,
-            IncludeRework = includeRework,
-            IncludeRoundBarPiercing = includePiercing,
-            IncludeInProcessRework = includeInProcessRework,
-            IncludeInMainWorkOrder = includeInMainWorkOrder
+            IncludeRoundBarPiercing = includePiercing
         };
 
         try
@@ -1263,7 +1374,7 @@ public partial class MaterialPlanOverview
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1281,10 +1392,6 @@ public partial class MaterialPlanOverview
         extras["includePiercing"] = includePiercing.ToString();
         extras["includeSemi"] = includeSemi.ToString();
         extras["includeFinish"] = includeFinish.ToString();
-        extras["includeInventory"] = includeInventory.ToString();
-        extras["includeRework"] = includeRework.ToString();
-        extras["includeInProcessRework"] = includeInProcessRework.ToString();
-        extras["includeInMainWorkOrder"] = includeInMainWorkOrder.ToString();
         if (_linkFilter != null)
             extras["linkFilter"] = JsonSerializer.Serialize(_linkFilter);
         var state = new PageState

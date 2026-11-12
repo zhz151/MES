@@ -9,6 +9,7 @@ using MES.Core.Enums;
 using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Blazor.Services;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
@@ -28,12 +29,12 @@ public partial class FinalInspectionPlan
     private string _searchKeyword = string.Empty;
 
     // 排序
-    private string sortColumn = "BatchNo";
+    private string sortColumn = "ProductionBatchNo";
     private bool sortDescending;
 
-    // 四档 Tab
-    private string? _selectedTab = KanbanStageKeys.WaitingMaterial;
-    private static readonly string[] _tabs = { "全部", KanbanStageKeys.WaitingMaterial, KanbanStageKeys.WaitingInspection, KanbanStageKeys.Inspecting, KanbanStageKeys.CompletedAwaitingInbound };
+    // 档位 Tab（两档 + 完成检验待入库）
+    private string? _selectedTab = KanbanStageKeys.WaitingInspection;
+    private static readonly string[] _tabs = { "全部", KanbanStageKeys.WaitingInspection, KanbanStageKeys.Inspecting, KanbanStageKeys.CompletedAwaitingInbound };
 
     // Tab 汇总
     private int _tabCount;
@@ -54,7 +55,7 @@ public partial class FinalInspectionPlan
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使浏览器已持久化 PageState 失效、新默认立即生效（2026-09-08）
     // ⚠️ 与 ColumnPrefs 用法不同：本页整页状态（排序/筛选/关键词/Tab/列显隐）一体存于 PageState，版本并入存储键整体重置一次。
-    private const string ColumnLayoutVersion = "v3";
+    private const string ColumnLayoutVersion = "v4";
     private string PageStateStorageKey => $"final-inspection-plan-{ColumnLayoutVersion}";
 
     // B33: 分页汇总
@@ -66,11 +67,7 @@ public partial class FinalInspectionPlan
         "InspectionCount",
         "TotalQuantity",
         "QualifiedQuantity",
-        "DefectReworkQuantity",
-        "DefectInProcessWarehouseQuantity",
-        "DefectWarehouseQuantity",
-        "DefectScrapQuantity",
-        "DefectReturnQuantity"
+        "DefectScrapQuantity"
     };
     private int _lastSummedPage = -1;
     private int _lastSummedCount = -1;
@@ -87,7 +84,7 @@ public partial class FinalInspectionPlan
     // ========== 近日成检量数据卡片（按检验项目统计检验重量，与成品检验页口径一致） ==========
     private bool _showRecentSummaryCard;
     private bool _isLoadingRecentSummary;
-    private List<FinalInspectionSummaryRowDto> _recentSummaryRows = new();
+    private List<QualityInspectionRecentSummaryRowDto> _recentSummaryRows = new();
 
     private void SelectAllItems(bool selected)
     {
@@ -134,14 +131,14 @@ public partial class FinalInspectionPlan
 
     private static List<ColumnDef> GetAllColumnDefs()
     {
-        // G1: 批次信息 + 关联工单（合并，参照成检追踪；成检类型取批次「成检附加」，预检时是否交付态/制造状态显 "-"）
-        // 列顺序按业务约定：生产编号/成检类型/是否交付态/生产类型/制造物品/制造状态/交货状态/工厂牌号/规格/长度状态/生产支数/生产重量/炉号/来料单位/工单号/订单号/主号/业务员/最终用户
-        // 默认显隐（2026-09-08 调整）：默认显示 生产编号/生产类型/制造状态/工厂牌号/规格/长度状态/支数/重量/订单号/主号/业务员；
-        // 其余（成检类型/是否交付态/制造物品/交货状态/炉号/来料单位/工单号/最终用户）默认隐藏（列选择器可随时打开）。
+        // G1: 批次信息 + 关联工单（合并，沿用原成检追踪口径；成检类型取批次「成检附加」，非成检时是否交付态/制造状态显 "-"）
+        // 列顺序按业务约定：生产批号/成检类型/是否交付态/生产类型/制造物品/制造状态/交货状态/工厂牌号/规格/长度状态/生产支数/生产重量/炉号/来料单位/工单号/订单号/业务员/客户简称
+        // 默认显隐（2026-09-08 调整）：默认显示 生产批号/生产类型/制造状态/工厂牌号/规格/长度状态/支数/重量/订单号/业务员；
+        // 其余（成检类型/是否交付态/制造物品/交货状态/炉号/来料单位/工单号/客户简称）默认隐藏（列选择器可随时打开）。
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "BatchNo",              Label = "生产编号",   SortKey = "BatchNo",              FilterType = "string", Width = "130", GroupKey = 1, GroupName = "批次信息" },
-            new() { Key = "InspectionType",       Label = "成检类型",   SortKey = "InspectionType",       FilterType = "enum",   Width = "100", EnumOptions = DisplayHelper.GetEnumFilterOptions<InspectionType>(), GroupKey = 1, GroupName = "批次信息", Visible = false },
+            new() { Key = "ProductionBatchNo",              Label = "生产批号",   SortKey = "ProductionBatchNo",              FilterType = "string", Width = "130", GroupKey = 1, GroupName = "批次信息" },
+            new() { Key = "InspectionType",       Label = "成检类型",   SortKey = "InspectionType",       FilterType = "enum",   Width = "100", EnumOptions = DisplayHelper.GetEnumFilterOptions<InspectionStage>(), GroupKey = 1, GroupName = "批次信息", Visible = false },
             new() { Key = "IsDeliveryStatus",     Label = "是否交付态", SortKey = "IsDeliveryStatus",     FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "批次信息", Visible = false },
             new() { Key = "ProductionType",       Label = "生产类型",   SortKey = "ProductionType",       FilterType = "enum",   Width = "100", EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>(), DisplayConverter = v => v is ProductionType pt ? DisplayHelper.GetProductionTypeText(pt) : DisplayHelper.GetProductionTypeText(v as string), GroupKey = 1, GroupName = "批次信息" },
             new() { Key = "ManufacturingItem",    Label = "制造物品",   SortKey = "ManufacturingItem",    FilterType = "enum",   Width = "90",  EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialType>(), GroupKey = 1, GroupName = "批次信息", Visible = false },
@@ -156,9 +153,8 @@ public partial class FinalInspectionPlan
             new() { Key = "SourceName",           Label = "来料单位",   SortKey = "SourceName",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次信息", Visible = false },
             new() { Key = "WorkOrderNo",          Label = "工单号",     SortKey = "WorkOrderNo",          FilterType = "string", Width = "110", GroupKey = 1, GroupName = "批次信息", Visible = false },
             new() { Key = "SalesOrderNo",         Label = "订单号",     SortKey = "SalesOrderNo",         FilterType = "string", Width = "110", GroupKey = 1, GroupName = "批次信息" },
-            new() { Key = "ProductionMainNo",     Label = "主号",       SortKey = "ProductionMainNo",     FilterType = "string", Width = "110", GroupKey = 1, GroupName = "批次信息" },
             new() { Key = "Salesman",             Label = "业务员",     SortKey = "Salesman",             FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "批次信息" },
-            new() { Key = "EndCustomer",          Label = "最终用户",   SortKey = "EndCustomer",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次信息", Visible = false },
+            new() { Key = "CustomerShortName",    Label = "客户简称",   SortKey = "CustomerShortName",    FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次信息" },
         };
 
         // G2: 排程信息
@@ -172,25 +168,24 @@ public partial class FinalInspectionPlan
         // 默认显隐（2026-09-08 调整）：默认显示 成检阶段/到料日期；最晚检验默认隐藏（列选择器可随时打开）。
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "KanbanStage",           Label = "成检阶段",   FilterType = "enum", Width = "100", EnumOptions = new() { new(KanbanStageKeys.WaitingMaterial, KanbanStageKeys.WaitingMaterial), new(KanbanStageKeys.WaitingInspection, KanbanStageKeys.WaitingInspection), new(KanbanStageKeys.Inspecting, KanbanStageKeys.Inspecting), new(KanbanStageKeys.CompletedAwaitingInbound, KanbanStageKeys.CompletedAwaitingInbound) }, GroupKey = 3, GroupName = "成检状态" },
+            new() { Key = "KanbanStage",           Label = "成检阶段",   FilterType = "enum", Width = "100", EnumOptions = new() { new(KanbanStageKeys.WaitingInspection, KanbanStageKeys.WaitingInspection), new(KanbanStageKeys.Inspecting, KanbanStageKeys.Inspecting), new(KanbanStageKeys.CompletedAwaitingInbound, KanbanStageKeys.CompletedAwaitingInbound) }, GroupKey = 3, GroupName = "成检状态" },
             new() { Key = "ReceiveDate",           Label = "到料日期",   SortKey = "ReceiveDate",           Width = "110", GroupKey = 3, GroupName = "成检状态" },
             new() { Key = "MaxInspectionDate",     Label = "最晚检验",   SortKey = "MaxInspectionDate",     Width = "110", GroupKey = 3, GroupName = "成检状态", Visible = false },
         };
 
         // G4: 技术要求检验项（ProductRequirement 成品检验组；表检+尺寸恒必检；与「完成检验待入库」判定同源）
-        // 标签（2026-09-08 简化）：必检项数→必检项 / PMI检验→PMI / 水下气压→气压 / 端口着色→着色
+        // 标签（2026-09-08 简化）：必检项数→必检项 / PMI检验→PMI / 水下气压→气压 / 渗透→渗透
         var g4 = new List<ColumnDef>
         {
             new() { Key = "ReqCount",              Label = "必检项",     Width = "80",  GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqPmi",                Label = "PMI",       FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqVisual",             Label = "表检",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
-            new() { Key = "ReqDimension",          Label = "尺寸",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqEndoscopy",          Label = "内窥",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqHydro",              Label = "水压",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqUnderwater",         Label = "气压",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqEddy",               Label = "涡流",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
             new() { Key = "ReqUltrasonic",         Label = "超声波",    FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
-            new() { Key = "ReqPortColoring",       Label = "着色",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
+            new() { Key = "ReqPortColoring",       Label = "渗透",      FilterType = "boolean", Width = "90", BoolTrueLabel = "是", BoolFalseLabel = "-", GroupKey = 4, GroupName = "技术要求检验项" },
         };
 
         // G5: 各项检验的日期（2026-09-08 起整组默认隐藏，见下方 g5/g6 统一置 Visible=false）
@@ -199,25 +194,21 @@ public partial class FinalInspectionPlan
             new() { Key = "InspectionCount",      Label = "检测项数",   Width = "80",  GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "PmiDate",              Label = "PMI检验",   SortKey = "PmiDate",              Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "VisualDate",           Label = "表检",      SortKey = "VisualDate",           Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
-            new() { Key = "DimensionDate",        Label = "尺寸",      SortKey = "DimensionDate",        Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "EndoscopyDate",        Label = "内窥",      SortKey = "EndoscopyDate",        Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "HydroDate",            Label = "水压",      SortKey = "HydroDate",            Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "UnderwaterPneumaticDate", Label = "水下气压", SortKey = "UnderwaterPneumaticDate", Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "EddyCurrentDate",      Label = "涡流",      SortKey = "EddyCurrentDate",      Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
             new() { Key = "UltrasonicDate",       Label = "超声波",    SortKey = "UltrasonicDate",       Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
-            new() { Key = "PortColoringDate",     Label = "端口着色",  SortKey = "PortColoringDate",     Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
+            new() { Key = "PortColoringDate",     Label = "渗透",      SortKey = "PortColoringDate",     Width = "110", GroupKey = 5, GroupName = "各项检验的日期" },
         };
 
         // G6: 检验的数量信息
         var g6 = new List<ColumnDef>
         {
+            // 2026-11-02：不合格口径收敛为单值（严重次品支），其余分档列删除
             new() { Key = "TotalQuantity",         Label = "检验支数",   SortKey = "TotalQuantity",         Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
-            new() { Key = "QualifiedQuantity",      Label = "理论合格支", SortKey = "QualifiedQuantity",      Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
-            new() { Key = "DefectReworkQuantity",   Label = "返整支数",   SortKey = "DefectReworkQuantity",   Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
-            new() { Key = "DefectInProcessWarehouseQuantity", Label = "入在制库支", SortKey = "DefectInProcessWarehouseQuantity", Width = "90", GroupKey = 6, GroupName = "检验的数量信息" },
-            new() { Key = "DefectScrapQuantity",    Label = "入次品库支", SortKey = "DefectScrapQuantity",    Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
-            new() { Key = "DefectReturnQuantity",   Label = "退货支数",   SortKey = "DefectReturnQuantity",   Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
-            new() { Key = "DefectWarehouseQuantity",Label = "可入备库支", SortKey = "DefectWarehouseQuantity",Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
+            new() { Key = "QualifiedQuantity",      Label = "流转支数",   SortKey = "QualifiedQuantity",      Width = "80",  GroupKey = 6, GroupName = "检验的数量信息" },
+            new() { Key = "DefectScrapQuantity",    Label = "严重次品支", SortKey = "DefectScrapQuantity",    Width = "90",  GroupKey = 6, GroupName = "检验的数量信息" },
         };
 
         // G5/G6 默认隐藏（2026-09-08 调整）：各项检验的日期 + 检验的数量信息 两组整组默认隐藏（列选择器可随时打开）
@@ -329,7 +320,7 @@ public partial class FinalInspectionPlan
         var savedState = await PageState.LoadAsync(PageStateStorageKey);
         if (savedState != null)
         {
-            sortColumn = savedState.SortBy ?? "BatchNo";
+            sortColumn = savedState.SortBy ?? "ProductionBatchNo";
             sortDescending = savedState.IsDescending;
             _searchKeyword = savedState.Keyword ?? string.Empty;
 
@@ -368,7 +359,7 @@ public partial class FinalInspectionPlan
             }
         }
 
-        // 「生产编号」是否可点开「批次执行进度」弹窗：追踪端点策略为 BatchView，本页页级为 SchedulingView，
+        // 「生产批号」是否可点开「批次执行进度」弹窗：追踪端点策略为 BatchView，本页页级为 SchedulingView，
         // 两策略不对称 → 按角色降级：无批次查看权限的用户保持纯文本，不出现可点样式。
         // ⚠️ Policies.BatchView 是逗号分隔多角色串，ClaimsPrincipal.IsInRole 只认单个角色名 → 必须逐个展开判定。
         var authState = await AuthProvider.GetAuthenticationStateAsync();
@@ -381,17 +372,17 @@ public partial class FinalInspectionPlan
 
     // ========== 批次执行进度弹窗 ==========
 
-    /// <summary>当前用户是否有权查看批次执行进度（决定「生产编号」是否为可点链接）</summary>
+    /// <summary>当前用户是否有权查看批次执行进度（决定「生产批号」是否为可点链接）</summary>
     private bool _canViewBatchProgress;
 
-    /// <summary>点「生产编号」弹「批次执行进度」卡片（不跳转批次详情页）</summary>
+    /// <summary>点「生产批号」弹「批次执行进度」卡片（不跳转批次详情页）</summary>
     private async Task OpenBatchProgressAsync(int batchId, string? batchNo)
     {
         if (batchId <= 0) return;
         var parameters = new DialogParameters
         {
             { nameof(BatchProgressDialog.BatchId), batchId },
-            { nameof(BatchProgressDialog.BatchNo), batchNo }
+            { nameof(BatchProgressDialog.ProductionBatchNo), batchNo }
         };
         var options = new DialogOptions
         {
@@ -448,7 +439,7 @@ public partial class FinalInspectionPlan
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _allItems = new();
         }
     }
@@ -490,7 +481,7 @@ public partial class FinalInspectionPlan
 
     private static string? GetFilterValue(FinalInspectionPlanDto item, string key) => key switch
     {
-        "BatchNo" => item.BatchNo,
+        "ProductionBatchNo" => item.ProductionBatchNo,
         "InspectionType" => item.InspectionType?.ToString(),
         "IsDeliveryStatus" => item.IsDeliveryStatusDisplay,
         "ProductionType" => item.ProductionType?.ToString(),
@@ -504,16 +495,14 @@ public partial class FinalInspectionPlan
         "SourceName" => item.SourceName,
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
         "Salesman" => item.Salesman,
-        "EndCustomer" => item.EndCustomer,
+        "CustomerShortName" => item.CustomerShortName,
         "ScheduleStage" => item.ScheduleStage.ToString(),
         "UrgencyLevel" => item.UrgencyLevel,
         "KanbanStage" => item.KanbanStage,
         // G4: 技术要求检验项（boolean 列按约定返回 "True"/"False"）
         "ReqPmi" => item.ReqPmi ? "True" : "False",
         "ReqVisual" => item.ReqVisual ? "True" : "False",
-        "ReqDimension" => item.ReqDimension ? "True" : "False",
         "ReqEndoscopy" => item.ReqEndoscopy ? "True" : "False",
         "ReqHydro" => item.ReqHydro ? "True" : "False",
         "ReqUnderwater" => item.ReqUnderwater ? "True" : "False",
@@ -578,16 +567,15 @@ public partial class FinalInspectionPlan
         {
             var kw = _searchKeyword;
             filtered = filtered.Where(x =>
-                (x.BatchNo != null && x.BatchNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (x.ProductionBatchNo != null && x.ProductionBatchNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.PlantGrade != null && x.PlantGrade.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.Specification != null && x.Specification.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.SourceHeatNo != null && x.SourceHeatNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.SourceName != null && x.SourceName.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.WorkOrderNo != null && x.WorkOrderNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.SalesOrderNo != null && x.SalesOrderNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
-                (x.ProductionMainNo != null && x.ProductionMainNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.Salesman != null && x.Salesman.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
-                (x.EndCustomer != null && x.EndCustomer.Contains(kw, StringComparison.OrdinalIgnoreCase))
+                (x.CustomerShortName != null && x.CustomerShortName.Contains(kw, StringComparison.OrdinalIgnoreCase))
             ).ToList();
         }
 
@@ -615,7 +603,7 @@ public partial class FinalInspectionPlan
     {
         var query = sortBy.ToLower() switch
         {
-            "batchno" => items.OrderBy(x => x.BatchNo ?? ""),
+            "productionbatchno" => items.OrderBy(x => x.ProductionBatchNo ?? ""),
             "inspectiontype" => items.OrderBy(x => x.InspectionType),
             "isdeliverystatus" => items.OrderBy(x => x.IsDeliveryStatusDisplay ?? ""),
             "productiontype" => items.OrderBy(x => x.ProductionType),
@@ -631,16 +619,14 @@ public partial class FinalInspectionPlan
             "sourcename" => items.OrderBy(x => x.SourceName ?? ""),
             "workorderno" => items.OrderBy(x => x.WorkOrderNo ?? ""),
             "salesorderno" => items.OrderBy(x => x.SalesOrderNo ?? ""),
-            "productionmainno" => items.OrderBy(x => x.ProductionMainNo ?? ""),
             "salesman" => items.OrderBy(x => x.Salesman ?? ""),
-            "endcustomer" => items.OrderBy(x => x.EndCustomer ?? ""),
+            "customershortname" => items.OrderBy(x => x.CustomerShortName ?? ""),
             "schedulestage" => items.OrderBy(x => x.ScheduleStage),
             "urgencylevel" => items.OrderBy(x => x.UrgencyLevel ?? ""),
             "receivedate" => items.OrderBy(x => x.ReceiveDate),
             "maxinspectiondate" => items.OrderBy(x => x.MaxInspectionDate),
             "pmidate" => items.OrderBy(x => x.PmiDate),
             "visualdate" => items.OrderBy(x => x.VisualDate),
-            "dimensiondate" => items.OrderBy(x => x.DimensionDate),
             "endoscopydate" => items.OrderBy(x => x.EndoscopyDate),
             "hydrodate" => items.OrderBy(x => x.HydroDate),
             "underwaterpneumaticdate" => items.OrderBy(x => x.UnderwaterPneumaticDate),
@@ -650,7 +636,6 @@ public partial class FinalInspectionPlan
             "reqcount" => items.OrderBy(x => x.ReqCount),
             "reqpmi" => items.OrderBy(x => x.ReqPmi),
             "reqvisual" => items.OrderBy(x => x.ReqVisual),
-            "reqdimension" => items.OrderBy(x => x.ReqDimension),
             "reqendoscopy" => items.OrderBy(x => x.ReqEndoscopy),
             "reqhydro" => items.OrderBy(x => x.ReqHydro),
             "requnderwater" => items.OrderBy(x => x.ReqUnderwater),
@@ -659,12 +644,8 @@ public partial class FinalInspectionPlan
             "reqportcoloring" => items.OrderBy(x => x.ReqPortColoring),
             "totalquantity" => items.OrderBy(x => x.TotalQuantity),
             "qualifiedquantity" => items.OrderBy(x => x.QualifiedQuantity),
-            "defectreworkquantity" => items.OrderBy(x => x.DefectReworkQuantity),
-            "defectinprocesswarehousequantity" => items.OrderBy(x => x.DefectInProcessWarehouseQuantity),
-            "defectwarehousequantity" => items.OrderBy(x => x.DefectWarehouseQuantity),
             "defectscrapquantity" => items.OrderBy(x => x.DefectScrapQuantity),
-            "defectreturnquantity" => items.OrderBy(x => x.DefectReturnQuantity),
-            _ => items.OrderBy(x => x.BatchNo ?? "")
+            _ => items.OrderBy(x => x.ProductionBatchNo ?? "")
         };
         return desc ? query.Reverse().ToList() : query.ToList();
     }
@@ -771,7 +752,7 @@ public partial class FinalInspectionPlan
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
         "ProductionCutQuantity" or "ProductionWeight" or "ReqCount" or "InspectionCount" or
-        "TotalQuantity" or "QualifiedQuantity" or "DefectReworkQuantity" or "DefectInProcessWarehouseQuantity" or "DefectWarehouseQuantity" or "DefectScrapQuantity" or "DefectReturnQuantity" => "text-center",
+        "TotalQuantity" or "QualifiedQuantity" or "DefectScrapQuantity" => "text-center",
         _ => ""
     };
 
@@ -849,7 +830,7 @@ public partial class FinalInspectionPlan
         builder.OpenElement(0, "span");
         switch (col.Key)
         {
-            case "BatchNo":
+            case "ProductionBatchNo":
                 if (_canViewBatchProgress && item.ProductionBatchId > 0)
                 {
                     // 可点：弹「批次执行进度」卡片（不跳转批次详情页）
@@ -857,13 +838,13 @@ public partial class FinalInspectionPlan
                     builder.AddAttribute(2, "class", "cell-link");
                     builder.AddAttribute(3, "title", "查看批次执行进度");
                     builder.AddAttribute(4, "onclick", EventCallback.Factory.Create(this,
-                        () => OpenBatchProgressAsync(item.ProductionBatchId, item.BatchNo)));
-                    builder.AddContent(5, item.BatchNo ?? "-");
+                        () => OpenBatchProgressAsync(item.ProductionBatchId, item.ProductionBatchNo)));
+                    builder.AddContent(5, item.ProductionBatchNo ?? "-");
                     builder.CloseElement();
                 }
                 else
                 {
-                    builder.AddContent(0, item.BatchNo ?? "-");
+                    builder.AddContent(0, item.ProductionBatchNo ?? "-");
                 }
                 break;
             case "InspectionType":
@@ -911,21 +892,18 @@ public partial class FinalInspectionPlan
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo ?? "-");
                 break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo ?? "-");
-                break;
             case "Salesman":
                 builder.AddContent(0, item.Salesman ?? "-");
                 break;
-            case "EndCustomer":
-                builder.AddContent(0, item.EndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, item.CustomerShortName ?? "-");
                 break;
             case "ScheduleStage":
                 var stageColor = item.ScheduleStage switch
                 {
                     -1 => Color.Error,
-                    0 => Color.Error,       // 主号暂停
-                    1 => Color.Success,     // 主号完成
+                    0 => Color.Error,       // 工单暂停
+                    1 => Color.Success,     // 工单完成
                     2 => Color.Warning,     // 原料锁定
                     3 => Color.Info,        // 生产执行
                     4 => Color.Primary,     // 成品检验
@@ -987,9 +965,6 @@ public partial class FinalInspectionPlan
             case "ReqVisual":
                 builder.AddContent(0, item.ReqVisual ? "是" : "-");
                 break;
-            case "ReqDimension":
-                builder.AddContent(0, item.ReqDimension ? "是" : "-");
-                break;
             case "ReqEndoscopy":
                 builder.AddContent(0, item.ReqEndoscopy ? "是" : "-");
                 break;
@@ -1018,9 +993,6 @@ public partial class FinalInspectionPlan
             case "VisualDate":
                 builder.AddContent(0, item.VisualDate?.ToString("yyyy-MM-dd") ?? "-");
                 break;
-            case "DimensionDate":
-                builder.AddContent(0, item.DimensionDate?.ToString("yyyy-MM-dd") ?? "-");
-                break;
             case "EndoscopyDate":
                 builder.AddContent(0, item.EndoscopyDate?.ToString("yyyy-MM-dd") ?? "-");
                 break;
@@ -1046,20 +1018,8 @@ public partial class FinalInspectionPlan
             case "QualifiedQuantity":
                 builder.AddContent(0, item.QualifiedQuantity.ToString());
                 break;
-            case "DefectReworkQuantity":
-                builder.AddContent(0, item.DefectReworkQuantity.ToString());
-                break;
-            case "DefectInProcessWarehouseQuantity":
-                builder.AddContent(0, item.DefectInProcessWarehouseQuantity.ToString());
-                break;
-            case "DefectWarehouseQuantity":
-                builder.AddContent(0, item.DefectWarehouseQuantity.ToString());
-                break;
             case "DefectScrapQuantity":
                 builder.AddContent(0, item.DefectScrapQuantity.ToString());
-                break;
-            case "DefectReturnQuantity":
-                builder.AddContent(0, item.DefectReturnQuantity.ToString());
                 break;
             default:
                 builder.AddContent(0, "-");
@@ -1108,7 +1068,7 @@ public partial class FinalInspectionPlan
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"汇总加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"汇总加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1136,7 +1096,7 @@ public partial class FinalInspectionPlan
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1155,12 +1115,12 @@ public partial class FinalInspectionPlan
         {
             _isLoadingRecentSummary = true;
             StateHasChanged();
-            var result = await FinalInspectionService.GetRecentSummaryAsync();
+            var result = await QualityInspectionRecordService.GetRecentSummaryAsync();
             _recentSummaryRows = result.Data ?? new();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"近日成检量加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"近日成检量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1186,7 +1146,7 @@ public partial class FinalInspectionPlan
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1233,7 +1193,7 @@ public partial class FinalInspectionPlan
 
     private static object? GetRawPropertyValue(FinalInspectionPlanDto item, string key) => key switch
     {
-        "BatchNo" => item.BatchNo ?? "",
+        "ProductionBatchNo" => item.ProductionBatchNo ?? "",
         "InspectionType" => item.InspectionTypeDisplay ?? "",
         "IsDeliveryStatus" => item.IsDeliveryStatusDisplay ?? "",
         "ProductionType" => item.ProductionTypeDisplay ?? "",
@@ -1249,9 +1209,8 @@ public partial class FinalInspectionPlan
         "SourceName" => item.SourceName ?? "",
         "WorkOrderNo" => item.WorkOrderNo ?? "",
         "SalesOrderNo" => item.SalesOrderNo ?? "",
-        "ProductionMainNo" => item.ProductionMainNo ?? "",
         "Salesman" => item.Salesman ?? "",
-        "EndCustomer" => item.EndCustomer ?? "",
+        "CustomerShortName" => item.CustomerShortName ?? "",
         "ScheduleStage" => item.ScheduleStage,
         "UrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "",
         "KanbanStage" => item.KanbanStage,
@@ -1260,7 +1219,6 @@ public partial class FinalInspectionPlan
         "ReqCount" => item.ReqCount,
         "ReqPmi" => item.ReqPmi ? "是" : "-",
         "ReqVisual" => item.ReqVisual ? "是" : "-",
-        "ReqDimension" => item.ReqDimension ? "是" : "-",
         "ReqEndoscopy" => item.ReqEndoscopy ? "是" : "-",
         "ReqHydro" => item.ReqHydro ? "是" : "-",
         "ReqUnderwater" => item.ReqUnderwater ? "是" : "-",
@@ -1270,7 +1228,6 @@ public partial class FinalInspectionPlan
         "InspectionCount" => item.InspectionCount,
         "PmiDate" => item.PmiDate,
         "VisualDate" => item.VisualDate,
-        "DimensionDate" => item.DimensionDate,
         "EndoscopyDate" => item.EndoscopyDate,
         "HydroDate" => item.HydroDate,
         "UnderwaterPneumaticDate" => item.UnderwaterPneumaticDate,
@@ -1279,11 +1236,7 @@ public partial class FinalInspectionPlan
         "PortColoringDate" => item.PortColoringDate,
         "TotalQuantity" => item.TotalQuantity,
         "QualifiedQuantity" => item.QualifiedQuantity,
-        "DefectReworkQuantity" => item.DefectReworkQuantity,
-        "DefectInProcessWarehouseQuantity" => item.DefectInProcessWarehouseQuantity,
-        "DefectWarehouseQuantity" => item.DefectWarehouseQuantity,
         "DefectScrapQuantity" => item.DefectScrapQuantity,
-        "DefectReturnQuantity" => item.DefectReturnQuantity,
         _ => ""
     };
 }

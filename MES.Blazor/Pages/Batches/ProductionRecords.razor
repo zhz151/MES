@@ -6,9 +6,8 @@
 @using MES.Blazor.Shared
 @using MES.Blazor.Components
 @using MES.Core.DTOs.Batch
-@using MES.Core.DTOs.Scheduling
 @inject ProductionRecordService ProductionRecordService
-@inject BatchPlanService BatchPlanSvc
+@inject ProductionSummaryService ProductionSummarySvc
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -39,6 +38,12 @@
                            StartIcon="@(_showMonthlySummaryCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleMonthlySummaryCard">
                     月度生产量数据
+                </MudButton>
+                <MudButton Variant="Variant.Outlined"
+                           Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Straighten"
+                           OnClick="@(() => Navigation.NavigateTo("/cut-length-data"))">
+                    定尺数据
                 </MudButton>
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
@@ -86,7 +91,7 @@
                                         {
                                             var isTotal = r.SectionName == "合计";
                                             <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SectionName</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last7DaysWeight)</td>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last3DaysWeight)</td>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.TodayWeight)</td>
@@ -141,7 +146,7 @@
                                         {
                                             var isTotal = r.SectionName == "合计";
                                             <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SectionName</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
                                                 @for (var m = 0; m < _monthlyLabels.Count; m++)
                                                 {
                                                     var val = m < r.MonthlyWeights.Count ? r.MonthlyWeights[m] : 0m;
@@ -165,7 +170,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 批次号/工序/工段"
+                                  Label="模糊搜索 - 生产批号/生产模式/工段"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -199,7 +204,8 @@
             <div id="production-records-list-table">
             @{
                 var _groupHeaders = GetGroupHeaders();
-                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40 + 90;
+                // 选择列 40 + 数据列 + 「操作」列 90 + 「完工」列 90
+                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100) + 40 + 90 + 90;
             }
             @* 工具栏 *@
             <div class="list-toolbar">
@@ -250,38 +256,50 @@
                 <HeaderContent>
                     @{
                         int? _prevGk = null;
+                        var _renderColumns = GetRenderColumns();
                     }
-                    <MudTh Class="col-selection-th" Style="width:40px;padding:0 4px;">
+                    <MudTh Class="col-selection-th" Style="width:40px;padding:0 4px;" data-group-key="0">
                         <MudCheckBox T="bool" @bind-Value="allSelected" Dense="true" />
                     </MudTh>
-                    @foreach (var col in _visibleColumns)
+                    @foreach (var col in _renderColumns)
                     {
-                        var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
-                        _prevGk = col.GroupKey;
-                        var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
-                        <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
-                            <div style="display:inline-flex; align-items:center; gap:4px;">
-                                <span @onclick="() => ToggleSort(col.Key)" style="cursor:pointer">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
-                                @if (col.FilterType != null)
-                                {
-                                    <ExcelFilter T="ProductionRecordDto"
-                                                 Label="@col.Label"
-                                                 FieldKey="@col.Key"
-                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
-                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
-                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
-                                }
-                            </div>
-                        </MudTh>
+                        if (col == null)
+                        {
+                            @* 常规操作列：位于「酸洗去油完工信息」组之前 *@
+                            <MudTh Style="width: 90px;" data-group-key="-1">操作</MudTh>
+                        }
+                        else
+                        {
+                            var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                            _prevGk = col.GroupKey;
+                            var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
+                            <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")" data-group-key="@(col.GroupKey ?? 0)">
+                                <div style="display:inline-flex; align-items:center; gap:4px;">
+                                    <span @onclick="() => ToggleSort(col.Key)" style="cursor:pointer">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                    @if (col.FilterType != null)
+                                    {
+                                        <ExcelFilter T="ProductionRecordDto"
+                                                     Label="@col.Label"
+                                                     FieldKey="@col.Key"
+                                                     FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                     ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                     FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                    }
+                                </div>
+                            </MudTh>
+                        }
                     }
-                    <MudTh Style="width: 90px;">操作</MudTh>
+                    @* 完工操作列：位于表格最末（酸洗去油完工信息组内） *@
+                    <MudTh Style="width: 90px;" data-group-key="0">完工</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="item">
                     @{
                         int? _prevGk2 = null;
+                        var _renderColumns2 = GetRenderColumns();
+                        var isEditing = _editingIds.Contains(item.Id);
                     }
                     <MudTd Class="col-selection-td" Style="width:40px;padding:0 4px;">
-                        @if (!_editingIds.Contains(item.Id))
+                        @if (!isEditing)
                         {
                             <MudCheckBox T="bool"
                                          Value="@selectedIds.Contains(item.Id)"
@@ -289,42 +307,67 @@
                                          Dense="true" />
                         }
                     </MudTd>
-                    @foreach (var col in _visibleColumns)
+                    @foreach (var col in _renderColumns2)
                     {
-                        var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
-                        _prevGk2 = col.GroupKey;
-                        var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
-                        <MudTd Class="@($"{_cellClass} {GetAlignClass(col)}")">@RenderCell(item, col)</MudTd>
-                    }
-                    <MudTd Style="white-space: nowrap;">
-                        @{
-                            var isEditing = _editingIds.Contains(item.Id);
-                        }
-                        @if (isEditing)
+                        if (col == null)
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" OnClick="() => CancelEdit(item)" />
+                            <MudTd Style="white-space: nowrap;">
+                                @if (isEditing)
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
+                                    <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" OnClick="() => CancelEdit(item)" />
+                                }
+                                else
+                                {
+                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="() => StartEdit(item)" />
+                                    <AuthorizeView Roles="@Roles.Policies.BatchDelete">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
+                                    </AuthorizeView>
+                                }
+                            </MudTd>
                         }
                         else
                         {
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small" OnClick="() => StartEdit(item)" />
-                        <AuthorizeView Roles="@Roles.Policies.BatchDelete">
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
-                        </AuthorizeView>
+                            var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                            _prevGk2 = col.GroupKey;
+                            var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
+                            <MudTd Class="@($"{_cellClass} {GetAlignClass(col)}")">@RenderCell(item, col)</MudTd>
+                        }
+                    }
+                    @* 完工操作列：酸洗去油完工 *@
+                    <MudTd Style="white-space: nowrap;" Class="text-center">
+                        @if (IsPicklingSection(item.SectionName))
+                        {
+                            @if (item.CompletedDate == null)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Small" Title="完工登记" OnClick="() => OpenCompleteDialog(item)" />
+                            }
+                            else
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.EditNote" Color="Color.Primary" Size="Size.Small" Title="完工信息（可更正 / 撤销完工）" OnClick="() => OpenCompleteDialog(item)" />
+                            }
                         }
                     </MudTd>
                 </RowTemplate>
                 <FooterContent>
                     @{
                         int? _prevGk3 = null;
+                        var _renderColumns3 = GetRenderColumns();
                     }
                     <MudTd Class="col-selection-td col-footer-cell" Style="width:40px;padding:0 4px;"></MudTd>
-                    @foreach (var col in _visibleColumns)
+                    @foreach (var col in _renderColumns3)
                     {
-                        var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
-                        _prevGk3 = col.GroupKey;
-                        var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart3) + " col-footer-cell";
-                        <MudTd Class="@($"{_footerClass} {GetAlignClass(col)}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        if (col == null)
+                        {
+                            <MudTd Class="col-footer-cell"></MudTd>
+                        }
+                        else
+                        {
+                            var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
+                            _prevGk3 = col.GroupKey;
+                            var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart3) + " col-footer-cell";
+                            <MudTd Class="@($"{_footerClass} {GetAlignClass(col)}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                        }
                     }
                     <MudTd Class="col-footer-cell"></MudTd>
                 </FooterContent>

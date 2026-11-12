@@ -48,7 +48,7 @@
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
                     <div class="d-flex align-center">
-                        <MudTextField T="string" Label="生产编号 *" Value="_batchNo"
+                        <MudTextField T="string" Label="生产批号 *" Value="_batchNo"
                                       ValueExpression="@(() => _batchNo)"
                                       ValueChanged="@OnBatchNoChanged"
                                       Immediate="true" DebounceInterval="500"
@@ -65,7 +65,7 @@
                 </MudItem>
 
                 <MudItem xs="12" sm="6" md="3">
-                    <MudSelect T="string" Label="工序名称 *" Value="_processName"
+                    <MudSelect T="string" Label="生产模式 *" Value="_processName"
                                ValueExpression="@(() => _processName)"
                                ValueChanged="@OnProcessNameChanged"
                                ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))"

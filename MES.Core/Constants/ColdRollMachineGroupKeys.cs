@@ -3,7 +3,7 @@ namespace MES.Core.Constants;
 /// <summary>
 /// 冷轧排程机台类型组常量：稳定英文 Key（比较用）+ 显示名 + ProcessType 归并集合 + 供给目标组 SupplyTargetGroupKey（可空）。
 /// 2026-08-29 起本常量**仅作种子/测试的规范定义源**，引擎归组已配置表驱动
-/// （ColdRollMachineGroupConfigs，见 <see cref="MES.Data.Entities.Scheduling.ColdRollMachineGroupConfig"/>），
+/// （ColdRollMachineGroupConfigs，见 MES.Data.Entities.Configuration.ColdRollMachineGroupConfig），
 /// 排程建议/排机估算运行时从配置表加载（ColdRollPlanService.LoadMachineGroupsAsync）。
 /// </summary>
 public static class ColdRollMachineGroupKeys

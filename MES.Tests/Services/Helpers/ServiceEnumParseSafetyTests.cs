@@ -49,7 +49,6 @@ public class ServiceEnumParseSafetyTests
         typeof(RunningStatus),
         typeof(RepairOrderStatus),
         typeof(EquipmentTaskStatus),
-        typeof(InspectionItem),
         typeof(FlowDirection),
         typeof(NcrStatus),
         typeof(PicklingStatus),
@@ -232,7 +231,7 @@ public class ServiceEnumParseSafetyTests
             typeof(SubcontractOrderStatus), typeof(SectionOutsourceStatus), typeof(RepairPriority),
             typeof(LifecycleStatus), typeof(UsageType), typeof(RunningStatus),
             typeof(RepairOrderStatus), typeof(EquipmentTaskStatus),
-            typeof(InspectionItem), typeof(FlowDirection),
+            typeof(FlowDirection),
             typeof(NcrStatus), typeof(PicklingStatus),
             typeof(SeverityLevel), typeof(VerifyResult), typeof(SectionStatus),
             typeof(InspectionRequirementStage)

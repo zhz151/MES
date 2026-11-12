@@ -47,7 +47,7 @@ public class NcrPrintHelperTests
         ReportDepartment = "质量部",
         Reporter = "李四",
         PipeCategory = MaterialType.DefectFinished,
-        BatchNo = "M26-09-001-01",
+        ProductionBatchNo = "M26-09-001-01",
         WorkOrderNo = "WO20260901-001-01",
         PlantGrade = "304",
         Specification = "60*6.2*8000",

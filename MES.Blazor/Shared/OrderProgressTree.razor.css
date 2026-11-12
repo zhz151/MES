@@ -57,12 +57,12 @@
     font-weight: 600;
 }
 
-/* ===== 树体：每主号一个节点 ===== */
+/* ===== 树体：每工单一个节点 ===== */
 .op-main-node {
     margin: 0 0 6px;
 }
 
-/* 二级：主号标题（两行头，整块可点击折叠） */
+/* 二级：工单标题（两行头，整块可点击折叠） */
 .op-main-head {
     display: flex;
     flex-direction: column;
@@ -131,7 +131,7 @@
     color: #37474f;
 }
 
-/* 完结主号灰显 */
+/* 完结工单灰显 */
 .op-main-completed .op-main-head {
     background: #f2f2f2;
     border-color: #dedede;
@@ -164,7 +164,7 @@
     margin-left: 26px;
 }
 
-/* 行3：已完结主号「投料产出」汇总（置于「执行关注：已完结」下方，主号折叠时亦可见）
+/* 行3：已完结工单「投料产出」汇总（置于「执行关注：已完结」下方，工单折叠时亦可见）
    用 flex 承载分段，段间不产生换行空白；自动在段边界折行 */
 .op-main-line3 {
     display: flex;
@@ -176,7 +176,7 @@
     line-height: 1.6;
 }
 
-/* 订单级「总投料产出」行（订单号块第三行，主号全完结时才出现） */
+/* 订单级「总投料产出」行（订单号块第三行，工单全完结时才出现） */
 .op-root-line3 {
     display: flex;
     flex-wrap: wrap;
@@ -292,7 +292,7 @@
 .op-stage-title.op-stage-FinalInspection { color: #303f9f; }
 .op-stage-dot.op-stage-Warehousing { background: #2e7d32; }          /* 成品入库 · 绿 */
 .op-stage-title.op-stage-Warehousing { color: #2e7d32; }
-/* 完结主号专属 4 分支（生产投料/在制品入库/次品入库/备料成品）+ 订单成品入库 */
+/* 完结工单专属 4 分支（生产投料/在制品入库/次品入库/备料成品）+ 订单成品入库 */
 .op-stage-dot.op-stage-ProductionInput { background: #5d4037; }      /* 生产投料 · 棕 */
 .op-stage-title.op-stage-ProductionInput { color: #4e342e; }
 .op-stage-dot.op-stage-SurplusInbound { background: #00695c; }        /* 在制品入库 · 深青 */

@@ -52,7 +52,7 @@ public class OutboundHistoryTests : TestBase
                 {
                     Id = 1,
                     InventoryBatchId = 1,
-                    BatchNo = "BATCH-OB-001",
+                    InventoryBatchNo = "BATCH-OB-001",
                     OutboundType = OutboundType.ProductionPick,
                     OutboundQuantity = 50,
                     OutboundWeight = 2500m,

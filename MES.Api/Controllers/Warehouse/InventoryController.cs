@@ -68,7 +68,7 @@ public class InventoryController : ControllerBase
             PlantGrade = plantGrade,
             OnlyWithStock = onlyWithStock,
             WorkOrderNo = workOrderNo,
-            BatchNo = batchNo,
+            InventoryBatchNo = batchNo,
             InboundSource = string.IsNullOrEmpty(inboundSource) ? null : Enum.Parse<InboundSource>(inboundSource),
             SourceName = sourceName,
             InboundDateFrom = inboundDateFrom,
@@ -281,11 +281,11 @@ public class InventoryController : ControllerBase
     /// </summary>
     [HttpGet("mismatched-batches")]
     [Authorize(Roles = Roles.Policies.WarehouseView)]
-    public async Task<ActionResult<ApiResponse<List<BatchWorkOrderMismatchDto>>>> GetMismatchedBatches(
+    public async Task<ActionResult<ApiResponse<List<InventoryBatchWorkOrderMismatchDto>>>> GetMismatchedBatches(
         [FromQuery] int? warehouseId = null)
     {
         var result = await _service.GetMismatchedWorkOrderBatchesAsync(warehouseId);
-        return Ok(ApiResponse<List<BatchWorkOrderMismatchDto>>.Ok(result, "查询成功"));
+        return Ok(ApiResponse<List<InventoryBatchWorkOrderMismatchDto>>.Ok(result, "查询成功"));
     }
 
     /// <summary>
@@ -301,7 +301,7 @@ public class InventoryController : ControllerBase
     }
 
     /// <summary>
-    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号+主号
+    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号
     /// （入库更正页点击「关联工单=是」时即时回填）
     /// </summary>
     [HttpGet("resolve-linked-work-order")]

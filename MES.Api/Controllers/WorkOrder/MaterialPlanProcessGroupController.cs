@@ -8,8 +8,8 @@ using MES.Core.Interfaces.WorkOrder;
 namespace MES.Api.Controllers.WorkOrder;
 
 /// <summary>
-/// 用料计划工序组控制器
-/// planType: 1=PurchaseSemiPlan, 3=InventoryPlan, 4=RoundBarPiercingPlan
+/// 用料计划生产模式控制器
+/// planType: 1=PurchaseSemiPlan, 4=RoundBarPiercingPlan
 /// </summary>
 [ApiController]
 [Route("api/material-plan/{planType}/process-groups")]
@@ -24,7 +24,7 @@ public class MaterialPlanProcessGroupController : ControllerBase
     }
 
     /// <summary>
-    /// 获取指定用料计划的工序组列表
+    /// 获取指定用料计划的生产模式列表
     /// </summary>
     [HttpGet("{planId}")]
     [Authorize(Roles = Roles.Policies.WorkOrderView)]
@@ -36,7 +36,7 @@ public class MaterialPlanProcessGroupController : ControllerBase
     }
 
     /// <summary>
-    /// 保存用料计划工序组（全量替换）
+    /// 保存用料计划生产模式（全量替换）
     /// </summary>
     [HttpPost("{planId}/save")]
     [Authorize(Roles = Roles.Policies.WorkOrderEdit)]

@@ -1,3 +1,4 @@
+using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
@@ -126,9 +127,12 @@ public partial class Suppliers
 
     // ========== 列定义 ==========
 
-    // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_suppliers_v3）
+    // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_suppliers_v6）
     // v3：默认隐藏 编码/联系人/联系电话/地址 四列；「已到货」改口径为本年到货[扣除退货]、「本年累计退货」更名「本年退货」
-    private const string ColumnPrefsVersion = "v3";
+    // v4：新增「简称」列（位于供应商名称之后，默认显示）
+    // v5：列名逆袭 —— 全称列显式标注「供应商全称」、简称列回归「供应商」
+    // v6：属性名对齐 —— DTO 全称列 Key=>SupplierFullName、简称列 Key=>SupplierName（与单据快照同名同义）
+    private const string ColumnPrefsVersion = "v6";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -232,7 +236,8 @@ public partial class Suppliers
         // ========== ① 基本信息（实体列，可排序/筛选/内联编辑） ==========
         // v3：编码/联系人/联系电话/地址 默认隐藏（可在列显隐中打开）
         new() { Key = "SupplierCode",     Label = "供应商编码", SortKey = "suppliercode",     FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
-        new() { Key = "SupplierName",     Label = "供应商名称", SortKey = "suppliername",     FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SupplierFullName", Label = "供应商全称", SortKey = "supplierfullname", FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "SupplierName",     Label = "供应商",     SortKey = "suppliername",     FilterType = "string",  Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "MaterialCategory", Label = "物料分类",   SortKey = "materialcategory", FilterType = "enum",    Width = "100", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialType>() },
         new() { Key = "ContactPerson",    Label = "联系人",     SortKey = "contactperson",    FilterType = "string",  Width = "100", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "ContactPhone",     Label = "联系电话",   SortKey = "contactphone",     FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
@@ -310,7 +315,7 @@ public partial class Suppliers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -353,7 +358,7 @@ public partial class Suppliers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -450,6 +455,23 @@ public partial class Suppliers
         if (table != null) await table.ReloadServerData();
     }
 
+    // ========== 金额显示开关（2026-09-17：与报表总览「往来数据」卡同款，默认隐藏，本机持久化） ==========
+
+    private const string ShowAmountStorageKey = "suppliers_show_amount";
+
+    /// <summary>是否显示 ② 往来信息 各列的金额（万）成分；false 时单元格与页内合计均收敛为「z单/x吨」</summary>
+    private bool _showTradeAmount;
+
+    /// <summary>翻转金额显示开关：重算页内合计（合计文本同样含金额成分）后重渲染</summary>
+    private async Task ToggleTradeAmountAsync()
+    {
+        _showTradeAmount = !_showTradeAmount;
+        try { await LocalStorage.SetItemAsync(ShowAmountStorageKey, _showTradeAmount); }
+        catch { }
+        ComputePageSums();
+        StateHasChanged();
+    }
+
     // ========== 分页汇总（仿客户管理：仅对 ② 往来信息 数值列做页内合计） ==========
 
     private void ComputePageSums()
@@ -526,6 +548,10 @@ public partial class Suppliers
 
     protected override async Task OnInitializedAsync()
     {
+        // 金额显示开关（默认隐藏）
+        try { _showTradeAmount = await LocalStorage.GetItemAsync<bool?>(ShowAmountStorageKey) ?? false; }
+        catch { }
+
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync("suppliers", ColumnPrefsVersion);
         if (saved.Count > 0)
@@ -604,6 +630,7 @@ public partial class Suppliers
 
     private class EditCache
     {
+        public string SupplierFullName { get; set; } = string.Empty;
         public string SupplierName { get; set; } = string.Empty;
         public string MaterialCategory { get; set; } = string.Empty;
         public string ContactPerson { get; set; } = string.Empty;
@@ -618,7 +645,8 @@ public partial class Suppliers
         if (!_editingIds.Add(item.Id)) return;
         _editCache[item.Id] = new EditCache
         {
-            SupplierName = item.SupplierName,
+            SupplierFullName = item.SupplierFullName,
+            SupplierName = item.SupplierName ?? "",
             MaterialCategory = item.MaterialCategory?.ToString() ?? "",
             ContactPerson = item.ContactPerson ?? "",
             ContactPhone = item.ContactPhone ?? "",
@@ -638,6 +666,18 @@ public partial class Suppliers
     {
         if (!_editCache.TryGetValue(item.Id, out var cache)) return;
 
+        if (string.IsNullOrWhiteSpace(cache.SupplierFullName))
+        {
+            Snackbar.Add("供应商全称不能为空", Severity.Warning);
+            return;
+        }
+        // 简称新增起必填；存量空值允许保持原样（不随请求清空），但不允许把已有简称清空
+        if (string.IsNullOrWhiteSpace(cache.SupplierName) && !string.IsNullOrWhiteSpace(item.SupplierName))
+        {
+            Snackbar.Add("供应商不能为空", Severity.Warning);
+            return;
+        }
+
         _isSaving = true;
         StateHasChanged();
 
@@ -645,7 +685,8 @@ public partial class Suppliers
         {
             var request = new UpdateSupplierRequest
             {
-                SupplierName = cache.SupplierName,
+                SupplierFullName = cache.SupplierFullName,
+                SupplierName = string.IsNullOrWhiteSpace(cache.SupplierName) ? null : cache.SupplierName,
                 MaterialCategory = EnumHelper.TryParse<MaterialType>(cache.MaterialCategory),
                 ContactPerson = cache.ContactPerson,
                 ContactPhone = cache.ContactPhone,
@@ -657,7 +698,8 @@ public partial class Suppliers
             var result = await SupplierService.UpdateAsync(item.Id, request);
             if (result.Success)
             {
-                item.SupplierName = cache.SupplierName;
+                item.SupplierFullName = cache.SupplierFullName;
+                item.SupplierName = string.IsNullOrWhiteSpace(cache.SupplierName) ? null : cache.SupplierName;
                 item.MaterialCategory = EnumHelper.TryParse<MaterialType>(cache.MaterialCategory);
                 item.ContactPerson = cache.ContactPerson;
                 item.ContactPhone = cache.ContactPhone;
@@ -677,7 +719,7 @@ public partial class Suppliers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"更新失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -692,7 +734,7 @@ public partial class Suppliers
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除供应商 \"{item.SupplierName}\" 吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除供应商 \"{item.MatchName}\" 吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -715,7 +757,7 @@ public partial class Suppliers
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -742,6 +784,23 @@ public partial class Suppliers
         {
             case "SupplierCode":
                 builder.AddContent(0, item.SupplierCode);
+                break;
+
+            case "SupplierFullName":
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Value", cache.SupplierFullName);
+                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.SupplierFullName = v ?? ""));
+                    builder.AddAttribute(5, "Class", "compact-input");
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, item.SupplierFullName);
+                }
                 break;
 
             case "SupplierName":
@@ -886,19 +945,19 @@ public partial class Suppliers
     // ========== 供应商往来统计列渲染 ==========
 
     /// <summary>统计 5 列三色富文本：累计·本年出单(单数+吨+万)/到货·待收(吨+万)/本年退货(吨)；非统计列返回 null</summary>
-    private static MarkupString? RenderStatMarkup(SupplierProfileDto item, string key)
+    private MarkupString? RenderStatMarkup(SupplierProfileDto item, string key)
     {
         if (!ResolveStat(item, key, out var withCount, out var count, out var weight, out var amount))
             return null;
-        return OrderOverviewFormatter.RenderTradeMarkup(count, weight, amount, withCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(count, weight, amount, withCount, _showTradeAmount);
     }
 
     /// <summary>统计列纯文本（同 RenderStatMarkup 数值口径，供 tooltip/打印）；非统计列返回 null</summary>
-    private static string? RenderStatText(SupplierProfileDto item, string key)
+    private string? RenderStatText(SupplierProfileDto item, string key)
     {
         if (!ResolveStat(item, key, out var withCount, out var count, out var weight, out var amount))
             return null;
-        return OrderOverviewFormatter.RenderTradeText(count, weight, amount, withCount);
+        return OrderOverviewFormatter.RenderTradeText(count, weight, amount, withCount, _showTradeAmount);
     }
 
     /// <summary>解析统计 5 列成分（出单列 带单数；到货/待收 吨+万；退货 仅吨）</summary>
@@ -917,8 +976,8 @@ public partial class Suppliers
     }
 
     /// <summary>统计列页内合计文本（同 RenderStatText 数值口径，单/吨/万 取整）</summary>
-    private static string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
-        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount);
+    private string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
+        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount, _showTradeAmount);
 
     // ========== 打印方法（Mode A 列表打印：按当前可见列——含 ② 往来信息 全部统计列——完整打印选中行） ==========
 
@@ -956,7 +1015,7 @@ public partial class Suppliers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -964,8 +1023,8 @@ public partial class Suppliers
     private List<PrintColumnDef> GetPrintColumnDefs() =>
         _visibleColumns.Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList();
 
-    /// <summary>按列取打印显示文本：① 基本信息原样，② 往来信息走统计渲染（单/吨/万），与页面单元格口径一致</summary>
-    private static string? GetCellDisplayText(SupplierProfileDto item, ColumnDef col)
+    /// <summary>按列取打印显示文本：① 基本信息原样，② 往来信息走统计渲染（单/吨/万），与页面单元格口径一致（金额开关同屏上状态）</summary>
+    private string? GetCellDisplayText(SupplierProfileDto item, ColumnDef col)
     {
         if (col.GroupKey == 2)
             return RenderStatText(item, col.Key) ?? "-";
@@ -973,6 +1032,7 @@ public partial class Suppliers
         return col.Key switch
         {
             "SupplierCode" => item.SupplierCode,
+            "SupplierFullName" => item.SupplierFullName,
             "SupplierName" => item.SupplierName,
             "MaterialCategory" => DisplayHelper.GetMaterialTypeText(item.MaterialCategory),
             "ContactPerson" => item.ContactPerson,

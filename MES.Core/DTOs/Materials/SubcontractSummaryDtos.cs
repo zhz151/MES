@@ -13,6 +13,14 @@ public class SubcontractPiercingPendingDto
     /// <summary>工单号</summary>
     public string WorkOrderNo { get; set; } = null!;
 
+    // ========== 订单关联（工单冗余字段；2026-09-17 用户指定：展示位置在「工单关注」列之前） ==========
+
+    /// <summary>业务员（工单冗余）</summary>
+    public string Salesman { get; set; } = "";
+
+    /// <summary>最终客户（工单冗余，可为空）</summary>
+    public string? CustomerShortName { get; set; }
+
     /// <summary>钢种（工厂牌号，该工单计划多值合并）</summary>
     public string PlantGrade { get; set; } = "";
 
@@ -23,7 +31,7 @@ public class SubcontractPiercingPendingDto
     public decimal MissingWeight { get; set; }
 
     // ========== 工单实时关注（按工单号关联工单执行状况读模型，无记录 null → 前端 "-"） ==========
-    /// <summary>工单关注（ScheduleStage：0主号暂停/1主号完成/2原料锁定/3生产执行/4成品检验）</summary>
+    /// <summary>工单关注（ScheduleStage：0工单暂停/1工单完成/2原料锁定/3生产执行/4成品检验）</summary>
     public int? ExecutionScheduleStage { get; set; }
 
     /// <summary>原锁执行备注（RawMaterialLockRemark Key）</summary>

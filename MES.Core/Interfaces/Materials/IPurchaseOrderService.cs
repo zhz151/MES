@@ -24,6 +24,9 @@ public interface IPurchaseOrderService
     Task<PurchaseInProgressResultDto> GetPurchaseInProgressAsync(bool isFinished);
     Task<PurchaseMonthlyResultDto> GetPurchaseMonthlyAsync(bool isFinished);
 
+    /// <summary>在购二维表单元格下钻（供应商/厂内钢种任一为空 = 不限该维度，即合计行/合计列）。2026-09-17 新增</summary>
+    Task<List<InProgressOrderDto>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade);
+
     // ========== 筛选上下文 ==========
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 

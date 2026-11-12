@@ -44,9 +44,9 @@ public partial class InspectionPatrols
     {
         new() { Key = "PatrolDate",         Label = "巡检日期",     SortKey = "patroldate", FilterType = "date", Width = "110" },
         new() { Key = "Inspector",          Label = "巡检人",       SortKey = "inspector", FilterType = "string", Width = "90" },
-        new() { Key = "BatchNo",            Label = "生产编号",     SortKey = "batchno", FilterType = "string", Width = "110" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "110" },
         new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "110" },
-        new() { Key = "ProcessName",        Label = "工序名称",     SortKey = "processname", FilterType = "string", Width = "110" },
+        new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
         new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "100" },
         new() { Key = "ProductStatus",      Label = "产类",         SortKey = "productstatus", FilterType = "string", Width = "80" },
         new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
@@ -119,11 +119,11 @@ public partial class InspectionPatrols
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
-    /// <summary>筛选下拉显示值中文化（工序/工段/产类）</summary>
+    /// <summary>筛选下拉显示值中文化（生产模式/工段/产类）</summary>
     private static string DisplayFilterValue(string fieldKey, string value) => fieldKey switch
     {
         "ProcessName" => ProcessDisplayHelper.GetProcessNameText(value),
@@ -200,7 +200,7 @@ public partial class InspectionPatrols
         {
             case "PatrolDate": builder.AddContent(0, item.PatrolDate.ToString("yyyy-MM-dd")); break;
             case "Inspector": builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Inspector)); break;
-            case "BatchNo": builder.AddContent(0, item.BatchNo); break;
+            case "ProductionBatchNo": builder.AddContent(0, item.ProductionBatchNo); break;
             case "WorkOrderNo": builder.AddContent(0, item.WorkOrderNo ?? ""); break;
             case "ProcessName": builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName)); break;
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
@@ -310,14 +310,14 @@ public partial class InspectionPatrols
             }
             else Snackbar.Add(result.Message ?? "操作失败", Severity.Error);
         }
-        catch (Exception ex) { Snackbar.Add($"操作失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"操作失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     private async Task DeleteItem(InspectionPatrolDto item)
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除生产编号 \"{item.BatchNo}\" 的巡检单吗？\n\n关联的巡检明细与照片将一并删除，且数据不可恢复！",
+            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的巡检单吗？\n\n关联的巡检明细与照片将一并删除，且数据不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -330,6 +330,6 @@ public partial class InspectionPatrols
             if (result.Success) { Snackbar.Add("删除成功", Severity.Success); if (table != null) await table.ReloadServerData(); await LoadFilterContextsAsync(); }
             else Snackbar.Add(result.Message ?? "删除失败", Severity.Error);
         }
-        catch (Exception ex) { Snackbar.Add($"删除失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 }

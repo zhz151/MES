@@ -35,7 +35,6 @@ const CONTROLLERS = [
   { name: 'DailyOutputEstimate',           route: 'api/daily-output-estimate',         listPath: 'list' },
   { name: 'DailyProductionCapacity',       route: 'api/daily-production-capacity',     listPath: 'list' },
   { name: 'StandardWorkDay',               route: 'api/standard-work-day',              listPath: 'list' },
-  { name: 'StandardWorkDayDeliveryState',  route: 'api/standard-work-day-delivery-state', listPath: 'list' },
   { name: 'ProcessDefinition',             route: 'api/process-definition',                  listPath: 'list' },
   { name: 'DictValueDefinition',           route: 'api/dict-value-definition',                listPath: 'list',  fcPath: 'filter-contexts' },
   { name: 'EnumDisplayDefinition',         route: 'api/enum-display-definition',              listPath: 'list',  fcPath: 'filter-contexts' },
@@ -75,7 +74,6 @@ const CONTROLLERS = [
   { name: 'GrainSizeTest',                 route: 'api/grain-size-test',      listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'HardnessTest',                  route: 'api/hardness-test',        listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'IntergranularCorrosionTest',    route: 'api/intergranular-corrosion-test', listPath: 'all', fcPath: 'filter-contexts' },
-  { name: 'MaterialReceiveCheck',          route: 'api/material-receive-check', listPath: 'all',     fcPath: 'filter-contexts' },
   { name: 'MetallographicTest',            route: 'api/metallographic-test',  listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'Ncr',                           route: 'api/ncr',                  listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'PittingCorrosionTest',          route: 'api/pitting-corrosion-test', listPath: 'all',     fcPath: 'filter-contexts' },
@@ -84,9 +82,10 @@ const CONTROLLERS = [
   { name: 'TensileTest',                   route: 'api/tensile-test',         listPath: 'all',       fcPath: 'filter-contexts' },
 
   // ========== Scheduling (11 controllers, 3 有标准列表) ==========
+  // ※ 2026-10-15：RawMaterialLockPlan 列表页与 list 端点已删除（连带数据工具实体「工单-原锁预执行」），
+  //    仅保留 pending-summary / pending-orders 两端点，故本轮不纳入列表页校验。
   { name: 'BatchPlan',                     route: 'api/batch-plan',            listPath: 'list',      fcPath: 'filter-contexts' },
   { name: 'WorkOrderSchedule',             route: 'api/workorder-schedule',    listPath: 'list',      fcPath: 'filter-contexts' },
-  { name: 'RawMaterialLockPlan',           route: 'api/raw-material-lock-plan', listPath: 'list' },
   { name: 'BatchPlanSchedule',             route: 'api/batch-plan-schedule',          listPath: 'all' },
   { name: 'ColdRollCapacity',              route: 'api/cold-roll-capacity',           listPath: 'list' },
   { name: 'ColdRollMachineConfig',         route: 'api/cold-roll-machine-config',     listPath: 'list' },
@@ -128,15 +127,15 @@ const CONTROLLERS = [
 // ApplySort 服务：提供通用字段（Id/CreatedTime 等几乎所有实体都有）
 const SORT_KEYS = {
   // --- Hand-rolled: OrderService ---
-  'Order': ['ordernumber', 'signdate', 'status', 'salesman', 'customername',
-    'endcustomer', 'deliverystart', 'totalcontractweight', 'schedulestage'],
+  'Order': ['ordernumber', 'signdate', 'status', 'salesman', 'customershortname',
+    'deliverystart', 'totalcontractweight', 'schedulestage'],
 
   // --- Hand-rolled: ProductionRecordService ---
   'ProductionRecord': ['batchno', 'processname', 'sectionname', 'sequencenumber',
     'equipmentname', 'operator', 'shift', 'quantity', 'weight', 'plantgrade', 'datasource'],
 
   // --- Hand-rolled: WorkOrderExecutionService ---
-  'WorkOrderExecution': ['workorderno', 'salesman', 'customername', 'plantgrade',
+  'WorkOrderExecution': ['workorderno', 'salesman', 'customershortname', 'plantgrade',
     'specification', 'totalquantity', 'totalweight', 'inputquantity', 'inputstatus',
     'deliverystate', 'materialplanrate', 'schedulestage', 'urgencylevel'],
 
@@ -147,10 +146,6 @@ const SORT_KEYS = {
   // --- Hand-rolled: InventoryOutbound ---
   'InventoryOutbound': ['batchno', 'outbounddate', 'outboundtype', 'outboundquantity',
     'outboundweight', 'outboundmeters', 'targetcompany'],
-
-  // --- Hand-rolled: MaterialReceiveCheck ---
-  'MaterialReceiveCheck': ['batchno', 'receivedate', 'checker', 'plantgrade',
-    'specification', 'workorderno', 'datasource'],
 
   // --- Hand-rolled: CertificateService ---
   'Certificate': ['certificateno', 'customername', 'issuedate',
@@ -168,7 +163,6 @@ const SORT_KEYS = {
   'DailyOutputEstimate': ['createdtime'],
   'DailyProductionCapacity': ['createdtime'],
   'StandardWorkDay': ['createdtime'],
-  'StandardWorkDayDeliveryState': ['createdtime'],
   'ProcessDefinition': ['createdtime'],
   'DictValueDefinition': ['createdtime'],
   'EnumDisplayDefinition': ['createdtime'],
@@ -201,7 +195,6 @@ const SORT_KEYS = {
   'TensileTest': ['createdtime'],
   'BatchPlan': ['createdtime'],
   'WorkOrderSchedule': ['createdtime'],
-  'RawMaterialLockPlan': ['createdtime'],
   'BatchPlanSchedule': ['createdtime'],
   'ColdRollCapacity': ['createdtime'],
   'ColdRollMachineConfig': ['createdtime'],

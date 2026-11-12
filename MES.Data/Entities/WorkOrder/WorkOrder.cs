@@ -11,7 +11,7 @@ public class WorkOrder : BaseEntity
 {
     /// <summary>
     /// 工单号（业务唯一标识）
-    /// 格式：{订单号}-{主号}[-{次号}]，如 PO2026001-X01-01
+    /// 格式：{订单号}:{合项次}（半角冒号），如 D26Z2250001:1~2；原「主号+次号」规则已于 2026-10-12 废弃
     /// </summary>
     public string WorkOrderNo { get; set; } = null!;
 
@@ -21,21 +21,15 @@ public class WorkOrder : BaseEntity
     public string SalesOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 主号
-    /// 格式：前缀 + 2位数字（H=焊管 / X=无缝管 + 01-99）
-    /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号（2 位，全模式非空）
-    /// 格式：定尺=01~99；范围尺/非定尺=F0
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
-
-    /// <summary>
     /// 合并的项次ID列表（逗号分隔）
     /// </summary>
     public string OrderItemIds { get; set; } = null!;
+
+    /// <summary>
+    /// 合项次（订单项次表达式，升序去重 + 连续段压缩，如 1~3 / 11,14~15 / 2）
+    /// 由 OrderItemIds 派生（只读，服务层写入），已替代「主号+次号」（2026-10-12 Block 3）
+    /// </summary>
+    public string CombinedItemNos { get; set; } = string.Empty;
 
     /// <summary>
     /// 工单状态
@@ -60,9 +54,9 @@ public class WorkOrder : BaseEntity
     public string Salesman { get; set; } = null!;
 
     /// <summary>
-    /// 最终用户
+    /// 客户简称
     /// </summary>
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
 
     // ========== 项次公共字段（从OrderItem合并） ==========
 
@@ -97,6 +91,16 @@ public class WorkOrder : BaseEntity
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交态附录（自由文本，随订单项次带入）
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
+    /// 标准牌号（随订单项次带入）
+    /// </summary>
+    public string? StandardGrade { get; set; }
+
+    /// <summary>
     /// 工厂牌号
     /// </summary>
     public string PlantGrade { get; set; } = null!;
@@ -125,6 +129,11 @@ public class WorkOrder : BaseEntity
     /// 壁厚+壁厚正公差
     /// </summary>
     public decimal WallThicknessPositive { get; set; }
+
+    /// <summary>
+    /// 壁厚类型（由壁厚上/下偏差自动推导：仅正公差=正、仅负公差=负、其余含双零=均）
+    /// </summary>
+    public WallThicknessType WallThicknessType { get; set; }
 
     /// <summary>
     /// 长度状态
@@ -174,16 +183,4 @@ public class WorkOrder : BaseEntity
     /// 技术要求（Special=特殊，Normal=常规）
     /// </summary>
     public RequirementType TechnicalRequirements { get; set; } = RequirementType.Normal;
-
-    // ========== 用料计划状态 ==========
-
-    /// <summary>
-    /// 用料计划状态（0=未计划 1=部分 2=满足 3=超量）
-    /// </summary>
-    public MaterialPlanStatus MaterialPlanStatus { get; set; } = MaterialPlanStatus.NotPlanned;
-
-    /// <summary>
-    /// 用料计划满足率(%)
-    /// </summary>
-    public decimal MaterialPlanRate { get; set; }
 }

@@ -6,7 +6,6 @@ using MES.Core.DTOs.Infrastructure;
 using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -21,7 +20,6 @@ using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -29,7 +27,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Materials;
@@ -76,20 +73,21 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                     WorkOrderId = e.WorkOrderId,
                     WorkOrderNo = e.WorkOrderNo,
                     Salesman = e.Salesman,
-                    CustomerName = e.CustomerName,
-                    EndCustomer = e.EndCustomer,
+                    CustomerShortName = e.CustomerShortName,
                     SignDate = e.SignDate,
                     DeliveryDate = e.DeliveryDate,
                     DelayPenalty = e.DelayPenalty,
                     SettlementMethod = string.IsNullOrEmpty(e.SettlementMethod) ? default : Enum.Parse<SettlementMethod>(e.SettlementMethod),
                     SalesOrderNo = e.SalesOrderNo,
-                    ProductionMainNo = e.ProductionMainNo,
-                    ProductionSubNo = e.ProductionSubNo,
                     MaterialName = e.MaterialName,
                     DeliveryState = string.IsNullOrEmpty(e.DeliveryState) ? default : Enum.Parse<DeliveryState>(e.DeliveryState),
+                    // 三字段读模型无列，回查源 WorkOrder（Option B：关联子查询，零迁移、恒实时）
+                    DeliveryStateAppendix = wo != null ? wo.DeliveryStateAppendix : null,
                     PlantGrade = e.PlantGrade,
+                    StandardGrade = wo != null ? wo.StandardGrade : null,
                     Specification = e.Specification,
                     LengthStatus = string.IsNullOrEmpty(e.LengthStatus) ? default : Enum.Parse<LengthStatus>(e.LengthStatus),
+                    WallThicknessType = wo != null ? wo.WallThicknessType : default,
                     MinLength = e.MinLength,
                     MaxLength = e.MaxLength,
                     TotalItemCount = e.TotalItemCount,
@@ -134,13 +132,12 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                 x.WorkOrderNo.Contains(kw) ||
                 x.SalesOrderNo.Contains(kw) ||
                 x.Salesman.Contains(kw) ||
-                x.CustomerName.Contains(kw) ||
-                (x.EndCustomer != null && x.EndCustomer.Contains(kw)) ||
-                (x.ProductionSubNo != null && x.ProductionSubNo.Contains(kw)) ||
+                x.CustomerShortName.Contains(kw) ||
                 x.PlantGrade.Contains(kw) ||
                 x.Specification.Contains(kw) ||
-                x.ProductionMainNo.Contains(kw) ||
                 x.MaterialName.Contains(kw) ||
+                (x.StandardGrade != null && x.StandardGrade.Contains(kw)) ||
+                (x.DeliveryStateAppendix != null && x.DeliveryStateAppendix.Contains(kw)) ||
                 (x.UrgencyLevel != null && x.UrgencyLevel.Contains(kw)) ||
                 (x.RawMaterialLockRemark != null && x.RawMaterialLockRemark.Contains(kw)) ||
                 (x.AdjustmentRemark != null && x.AdjustmentRemark.Contains(kw)));
@@ -169,76 +166,45 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
 
     public async Task<bool> SaveUrgingAsync(int workOrderId, bool isUrging, bool isBatchDelivery, bool isPaused, bool isForceCompleted, string? adjustmentRemark)
     {
-        // 联动连带：不允许"工单暂停"，只能"主号暂停"。
-        // 联动范围 = 同主号（SalesOrderNo + ProductionMainNo）下未入库完结的工单（WoWarehousingStatus != 2），
-        // 已闭环（入库完结/超额）的工单不被暂停/恢复牵连。
-        // 强制完成同暂停：主号级联动，置是后同主号未完结工单保持一致（ScheduleStage=主号完成）。
+        // 暂停/强制完成均为工单独立（原「同主号联动连带」已取消）。
         // 互斥：暂停与强制完成不能同时为真（前端 Switch 互斥，此处后端兜底保留强制完成、解除暂停）。
         if (isPaused && isForceCompleted)
         {
             isPaused = false;
         }
 
-        var currentSummary = await _context.Set<WorkOrderExecutionSummary>()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(s => s.WorkOrderId == workOrderId);
+        var existingAdj = await _context.Set<OrderDemandAdjustment>()
+            .FirstOrDefaultAsync(u => u.WorkOrderId == workOrderId);
 
-        var affectedWorkOrderIds = new List<int> { workOrderId };
-        if (currentSummary != null && !string.IsNullOrEmpty(currentSummary.SalesOrderNo))
+        if (existingAdj != null)
         {
-            var siblings = await _context.Set<WorkOrderExecutionSummary>()
-                .AsNoTracking()
-                .Where(s => s.SalesOrderNo == currentSummary.SalesOrderNo
-                    && s.ProductionMainNo == currentSummary.ProductionMainNo
-                    && s.WorkOrderId != workOrderId
-                    && s.WoWarehousingStatus != 2)
-                .Select(s => s.WorkOrderId)
-                .ToListAsync();
-            affectedWorkOrderIds.AddRange(siblings);
+            existingAdj.IsUrging = isUrging;
+            existingAdj.IsBatchDelivery = isBatchDelivery;
+            existingAdj.AdjustmentRemark = adjustmentRemark;
+            existingAdj.IsPaused = isPaused;
+            existingAdj.IsForceCompleted = isForceCompleted;
+            _context.Entry(existingAdj).State = EntityState.Modified;
         }
-
-        var existingAdjustments = await _context.Set<OrderDemandAdjustment>()
-            .Where(u => affectedWorkOrderIds.Contains(u.WorkOrderId))
-            .ToListAsync();
-        var existingByWorkOrderId = existingAdjustments.ToDictionary(u => u.WorkOrderId);
-
-        foreach (var wid in affectedWorkOrderIds)
+        else
         {
-            var isCurrent = wid == workOrderId;
-            if (existingByWorkOrderId.TryGetValue(wid, out var adj))
+            _context.Set<OrderDemandAdjustment>().Add(new OrderDemandAdjustment
             {
-                if (isCurrent)
-                {
-                    adj.IsUrging = isUrging;
-                    adj.IsBatchDelivery = isBatchDelivery;
-                    adj.AdjustmentRemark = adjustmentRemark;
-                }
-                // 暂停/强制完成联动同步：同主号下未完结工单保持一致（两者互斥）
-                adj.IsPaused = isPaused;
-                adj.IsForceCompleted = isForceCompleted;
-                _context.Entry(adj).State = EntityState.Modified;
-            }
-            else
-            {
-                _context.Set<OrderDemandAdjustment>().Add(new OrderDemandAdjustment
-                {
-                    WorkOrderId = wid,
-                    IsUrging = isCurrent ? isUrging : false,
-                    IsBatchDelivery = isCurrent ? isBatchDelivery : false,
-                    IsPaused = isPaused,
-                    IsForceCompleted = isForceCompleted,
-                    AdjustmentRemark = isCurrent ? adjustmentRemark : null,
-                });
-            }
+                WorkOrderId = workOrderId,
+                IsUrging = isUrging,
+                IsBatchDelivery = isBatchDelivery,
+                IsPaused = isPaused,
+                IsForceCompleted = isForceCompleted,
+                AdjustmentRemark = adjustmentRemark,
+            });
         }
 
         await _context.SaveChangesAsync();
 
         // 实时同步读模型：IsPaused 变化需立即反映到 WorkOrderExecutionSummary.UrgencyLevel（E停）及关注状态
-        // 增量刷新：刷新当前工单及其同主号下被联动改动的工单（从 WorkOrders 取工单号，保证无 summary 行也能刷新）
+        // 增量刷新：仅刷新当前工单（从 WorkOrders 取工单号，保证无 summary 行也能刷新）
         var affectedNos = (await _context.WorkOrders
                 .AsNoTracking()
-                .Where(w => affectedWorkOrderIds.Contains(w.Id))
+                .Where(w => w.Id == workOrderId)
                 .Select(w => w.WorkOrderNo)
                 .ToListAsync())
             .Where(n => !string.IsNullOrEmpty(n))
@@ -266,11 +232,8 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                     s.WorkOrderId,
                     s.WorkOrderNo,
                     s.Salesman,
-                    s.CustomerName,
-                    s.EndCustomer,
+                    s.CustomerShortName,
                     s.SalesOrderNo,
-                    s.ProductionMainNo,
-                    s.ProductionSubNo,
                     s.PlantGrade,
                     s.Specification,
                     s.UrgencyLevel,
@@ -280,6 +243,19 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
 
             // AdjustmentRemark 来自 OrderDemandAdjustment 表（LEFT JOIN）
             var workOrderIds = all.Select(x => x.WorkOrderId).Distinct().ToHashSet();
+
+            // 三字段读模型无列，回查源 WorkOrder 供筛选下拉取值（Option B：零迁移、恒实时）
+            var threeFieldMap = new Dictionary<int, (string? StandardGrade, string? DeliveryStateAppendix)>();
+            if (workOrderIds.Count > 0)
+            {
+                var threeFieldRows = await _context.WorkOrders.AsNoTracking()
+                    .Where(w => workOrderIds.Contains(w.Id))
+                    .Select(w => new { w.Id, w.StandardGrade, w.DeliveryStateAppendix })
+                    .ToListAsync();
+                foreach (var r in threeFieldRows)
+                    threeFieldMap[r.Id] = (r.StandardGrade, r.DeliveryStateAppendix);
+            }
+
             var adjustmentRemarks = workOrderIds.Count > 0
                 ? await _context.Set<OrderDemandAdjustment>()
                     .Where(u => workOrderIds.Contains(u.WorkOrderId))
@@ -294,13 +270,12 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
             {
                 ["WorkOrderNo"] = all.Select(x => x.WorkOrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["Salesman"] = all.Select(x => x.Salesman).Distinct().OrderBy(x => x).ToList(),
-                ["CustomerName"] = all.Select(x => x.CustomerName).Distinct().OrderBy(x => x).ToList(),
-                ["EndCustomer"] = all.Where(x => x.EndCustomer != null).Select(x => x.EndCustomer!).Distinct().OrderBy(x => x).ToList(),
+                ["CustomerShortName"] = all.Select(x => x.CustomerShortName).Distinct().OrderBy(x => x).ToList(),
                 ["SalesOrderNo"] = all.Select(x => x.SalesOrderNo).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionMainNo"] = all.Select(x => x.ProductionMainNo).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionSubNo"] = all.Where(x => x.ProductionSubNo != null).Select(x => x.ProductionSubNo!).Distinct().OrderBy(x => x).ToList(),
                 ["PlantGrade"] = all.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
                 ["Specification"] = all.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
+                ["StandardGrade"] = threeFieldMap.Values.Where(v => v.StandardGrade != null).Select(v => v.StandardGrade!).Distinct().OrderBy(x => x).ToList(),
+                ["DeliveryStateAppendix"] = threeFieldMap.Values.Where(v => v.DeliveryStateAppendix != null).Select(v => v.DeliveryStateAppendix!).Distinct().OrderBy(x => x).ToList(),
                 ["UrgencyLevel"] = all.Where(x => x.UrgencyLevel != null).Select(x => x.UrgencyLevel!).Distinct().OrderBy(x => x).ToList(),
                 ["RawMaterialLockRemark"] = all.Where(x => x.RawMaterialLockRemark != null).Select(x => x.RawMaterialLockRemark!).Distinct().OrderBy(x => x).ToList(),
                 ["AdjustmentRemark"] = adjustmentRemarks,

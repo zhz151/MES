@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MES.Core.Models;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Interfaces.Scheduling;
 using MES.Shared.Constants;
@@ -36,7 +37,7 @@ public class BatchPlanController : ControllerBase
             PageIndex = pageIndex,
             PageSize = pageSize,
             Keyword = keyword,
-            SortBy = string.IsNullOrEmpty(sortBy) ? "BatchNo" : sortBy,
+            SortBy = string.IsNullOrEmpty(sortBy) ? "ProductionBatchNo" : sortBy,
             IsDescending = isDescending
         };
         if (!string.IsNullOrEmpty(filters))
@@ -69,14 +70,6 @@ public class BatchPlanController : ControllerBase
     {
         var result = await _service.GetMonthlySummaryAsync();
         return Ok(ApiResponse<List<BatchPlanMonthlySummaryRowDto>>.Ok(result));
-    }
-
-    [HttpGet("outsource-pending")]
-    [Authorize(Roles = Roles.Policies.BatchPlanSummaryView)]
-    public async Task<ActionResult<ApiResponse<BatchPlanOutsourcePendingDto>>> GetOutsourcePending()
-    {
-        var result = await _service.GetOutsourcePendingAsync();
-        return Ok(ApiResponse<BatchPlanOutsourcePendingDto>.Ok(result));
     }
 
     [HttpGet("filter-contexts")]

@@ -4,7 +4,6 @@ using MES.Core.Models;
 using MES.Blazor.Pages.Batches;
 using MES.Blazor.Services;
 using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Scheduling;
 
 namespace MES.Tests.Components;
 
@@ -12,19 +11,46 @@ public class ProductionRecordsTests : TestBase
 {
     public ProductionRecordsTests()
     {
-        RegisterServices(typeof(ProductionRecordService), typeof(BatchPlanService), typeof(EmployeeService));
+        RegisterServices(typeof(ProductionRecordService), typeof(ProductionSummaryService), typeof(EmployeeService));
         ConfigureEmptyResponse("/api/production-record/all/records");
         // 操作人下拉候选（EmployeeService）——返回空列表，避免渲染时 NRE
         ConfigureEmptyResponse("/api/employee/list");
-        // 月度/近日生产量汇总（BatchPlanSvc）——返回空列表，避免渲染时 NRE
-        ConfigureResponse("/api/batch-plan/summary", new ApiResponse<List<BatchPlanSummaryRowDto>>
+        // 月度/近日生产量汇总（ProductionSummaryService）——返回空列表，避免渲染时 NRE
+        ConfigureResponse("/api/production-summary/recent", new ApiResponse<List<BatchPlanSummaryRowDto>>
         {
             Success = true, Code = 200, Data = new List<BatchPlanSummaryRowDto>()
         });
-        ConfigureResponse("/api/batch-plan/monthly-summary", new ApiResponse<List<BatchPlanMonthlySummaryRowDto>>
+        ConfigureResponse("/api/production-summary/monthly", new ApiResponse<List<BatchPlanMonthlySummaryRowDto>>
         {
             Success = true, Code = 200, Data = new List<BatchPlanMonthlySummaryRowDto>()
         });
+    }
+
+    /// <summary>
+    /// 分组标题栏与表头必须逐段对应。
+    /// table-nav.js 的 initGroupHeaders 按 th 上连续的 data-group-key 切段，
+    /// 再把每段实测宽度依次写回 .col-group-header-item；两边数量/顺序不一致即整条错位。
+    /// ⚠️ 每个 th 都必须带 data-group-key：若回退到 CSS 类 col-gN，
+    /// 「操作」列（GroupKey=-1）与「酸洗去油完工信息」（GroupKey=5，无 col-gN 类）会被并成一段。
+    /// </summary>
+    [Fact]
+    public void GroupHeaderItems_MatchTableHeaderSegments()
+    {
+        var cut = RenderPage<ProductionRecords>();
+        var keys = cut.FindAll("thead th")
+            .Select(t => t.GetAttribute("data-group-key"))
+            .ToList();
+
+        keys.Should().OnlyContain(k => !string.IsNullOrEmpty(k));
+
+        var segments = new List<string>();
+        foreach (var k in keys)
+        {
+            if (segments.Count == 0 || segments[^1] != k) segments.Add(k!);
+        }
+
+        cut.FindAll(".col-group-header-item").Count.Should().Be(segments.Count);
+        segments.Should().Equal("0", "1", "2", "-1", "5", "0");
     }
 
     [Fact]

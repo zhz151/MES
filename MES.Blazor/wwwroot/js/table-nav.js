@@ -256,8 +256,18 @@ window.initGroupHeaders = function (tableSelector) {
         var thCells = headerRow.querySelectorAll('th');
         if (thCells.length === 0) return;
 
-        function getGroupKey(className) {
-            var match = className.match(/\bcol-g(\d+)\b/);
+        // 组标识优先取 th 上的 data-group-key（与页面 ColumnDef.GroupKey 一致，任何组都能区分）；
+        // 未标注的旧页面回退到 CSS 类 col-gN。
+        // ⚠️ 某组的 GroupKey 在 GetHeaderGroupCss 中没有对应类（如 GroupKey=5 → 空串）时，
+        //    仅靠类名会把它与操作列（同样无类）合并成同一组，导致末组宽度吞并列宽、
+        //    分组栏多出未更新宽度的占位项 → 整条分组栏被 flex 压缩而错位。
+        function getGroupKey(th) {
+            var attr = th.getAttribute ? th.getAttribute('data-group-key') : null;
+            if (attr !== null && attr !== '') {
+                var n = parseInt(attr, 10);
+                return isNaN(n) ? 0 : n;
+            }
+            var match = (th.className || '').match(/\bcol-g(\d+)\b/);
             return match ? parseInt(match[1]) : 0;
         }
 
@@ -268,7 +278,7 @@ window.initGroupHeaders = function (tableSelector) {
         var liveGroupItems = headerBar.querySelectorAll('.col-group-header-item');
 
         thCells.forEach(function (th) {
-            var gk = getGroupKey(th.className);
+            var gk = getGroupKey(th);
             if (gk !== currentGk && currentGk !== null) {
                 if (itemIndex < liveGroupItems.length) {
                     liveGroupItems[itemIndex].style.width = groupItemWidth + 'px';
@@ -330,6 +340,26 @@ window.initGroupHeaders = function (tableSelector) {
             wrapper._groupMo = mo;
         }
         wrapper._groupRo = ro;
+
+        // ⚠️ ServerData 异步返回时 MudTable 只重渲染自己的 tbody，父组件的
+        // OnAfterRenderAsync 不会再次触发；thead 的 MutationObserver 也看不到行渲染。
+        // 而数据行会把「操作」「完工」这类窄列的 th 撑开 → 必须补一次同步，
+        // 否则默认打开（未强刷）时分组栏停留在首帧量到的宽度、与字段错位。
+        if (tableContainer) {
+            var moTable = new MutationObserver(function () {
+                requestAnimationFrame(syncGroupWidths);
+            });
+            moTable.observe(tableContainer, { childList: true, subtree: true });
+            wrapper._groupTableMo = moTable;
+        }
+
+        // 首屏兜底：字体/图标加载、行数据首次渲染都可能晚于首帧
+        [0, 80, 250, 600, 1200].forEach(function (ms) {
+            setTimeout(syncGroupWidths, ms);
+        });
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(function () { requestAnimationFrame(syncGroupWidths); });
+        }
     } else {
         // 非首次调用：重新同步一次
         requestAnimationFrame(syncGroupWidths);
@@ -359,8 +389,14 @@ window.syncGroupHeadersForPrint = function (tableSelector) {
     var groupItems = headerBar.querySelectorAll('.col-group-header-item');
     if (groupItems.length === 0) return false;
 
-    function getGroupKey(className) {
-        var m = className.match(/\bcol-g(\d+)\b/);
+    // 同 syncGroupWidths：优先 data-group-key，旧页面回退 CSS 类
+    function getGroupKey(th) {
+        var attr = th.getAttribute ? th.getAttribute('data-group-key') : null;
+        if (attr !== null && attr !== '') {
+            var n = parseInt(attr, 10);
+            return isNaN(n) ? 0 : n;
+        }
+        var m = (th.className || '').match(/\bcol-g(\d+)\b/);
         return m ? parseInt(m[1]) : 0;
     }
     // 优先解析 th 内联 width（col.Width，打印固定布局列宽来源）；解析失败回退 offsetWidth
@@ -377,7 +413,7 @@ window.syncGroupHeadersForPrint = function (tableSelector) {
     var groupItemWidth = 0;
     var currentGk = null;
     thCells.forEach(function (th) {
-        var gk = getGroupKey(th.className);
+        var gk = getGroupKey(th);
         if (gk !== currentGk && currentGk !== null) {
             if (itemIndex < groupItems.length) {
                 groupItems[itemIndex].style.width = groupItemWidth + 'px';
@@ -405,28 +441,75 @@ window.syncGroupHeadersForPrint = function (tableSelector) {
     return true;
 };
 
-// === 考勤表键盘导航（2026-09-01）===
-// 定义在本文件而非独立 attendance-nav.js：本文件被所有页面必加载，若浏览器缓存了不含新脚本引用的旧 index.html，
-// 独立脚本不会被加载导致 enableAttendanceKeyNav undefined（红屏）。聚焦全选用 focusin 事件委托，不随 Blazor 重渲染失效。
-(function () {
-    window.initAttendanceCellSelect = function () {
-        var grid = document.querySelector('.attendance-grid');
-        if (!grid || grid.__cellSelectInited) return true;
-        grid.__cellSelectInited = true;
-        grid.addEventListener('focusin', function (e) {
-            var t = e.target;
-            if (t && t.classList && t.classList.contains('attendance-cell-input')) {
-                requestAnimationFrame(function () { t.select(); });
-            }
-        });
-        return true;
-    };
+// ============================================================
+// 数值列表头居中：让表头与数值数据格对齐到同一列线
+// ------------------------------------------------------------
+// 背景：app.css 全局把 th 强制 text-align:left（!important），而数值数据格
+//       由各页 GetAlignClass / IsNumericColumn 加上 .text-center
+//       （.mud-table-cell.text-center 特异性 (0,2,0) 高于 .auto-table th (0,1,1)）
+//       → 数据居中、表头仍靠左，视觉上表头文字与数值不在同一列。
+// 做法：对每张表按索引把「首行数据 td 的 text-center」复制给「thead 末行 th」。
+//       只增删 class、不改内联样式；含手写表头的配置页同样生效。
+// 观察器只监听 childList/subtree（不监听 attributes），自身改 class 不会自激。
+// ============================================================
+window.syncTableHeaderAlign = function () {
+    var tables = document.querySelectorAll(
+        'table.mud-table-root, table.auto-table, table.edit-table, table.compact-table, table.pg-center-table');
+    for (var t = 0; t < tables.length; t++) {
+        var table = tables[t];
+        var thead = table.querySelector('thead');
+        var tbody = table.querySelector('tbody');
+        if (!thead || !tbody) continue;
 
-    window.enableAttendanceKeyNav = function () {
-        window.initAttendanceCellSelect();
-        if (window.enableTableArrowNav) {
-            window.enableTableArrowNav('.attendance-scroll');
+        var headerRows = thead.querySelectorAll('tr');
+        if (headerRows.length === 0) continue;
+        var ths = headerRows[headerRows.length - 1].cells;
+        if (ths.length === 0) continue;
+
+        var firstRow = tbody.querySelector('tr');
+        if (!firstRow) continue;
+        var tds = firstRow.cells;
+
+        // 空数据行（单格 colspan）或列数不匹配时保持原样，不做猜测
+        if (tds.length !== ths.length) continue;
+
+        for (var i = 0; i < ths.length; i++) {
+            var wantCenter = tds[i].classList.contains('text-center');
+            var hasCenter = ths[i].classList.contains('text-center');
+            if (wantCenter && !hasCenter) {
+                ths[i].classList.add('text-center');
+            } else if (!wantCenter && hasCenter) {
+                ths[i].classList.remove('text-center');
+            }
         }
-        return true;
-    };
+    }
+};
+
+(function () {
+    if (window.__headerAlignInstalled) return;
+    window.__headerAlignInstalled = true;
+
+    var pending = null;
+    function schedule() {
+        if (pending) return;
+        pending = setTimeout(function () {
+            pending = null;
+            try { window.syncTableHeaderAlign(); } catch (e) { }
+        }, 60);
+    }
+
+    function install() {
+        new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true });
+        schedule();
+        if (document.fonts && document.fonts.ready) {
+            document.fonts.ready.then(schedule);
+        }
+    }
+
+    if (document.body) {
+        install();
+    } else {
+        document.addEventListener('DOMContentLoaded', install);
+    }
 })();
+

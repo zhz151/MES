@@ -52,27 +52,30 @@ public class DataExportService : IDataExportService
         var fkReverseCache = await BuildFkReverseCacheForExportAsync(def);
         // 特殊缓存：OrderItem 复合键（用于 ProductRequirement 导出）
         var orderItemExportCache = await BuildOrderItemExportCacheAsync(def);
+        // 特殊缓存：出库记录 Id(long) → 出库日期（用于 ProductionBatchInventory 导出）
+        var outboundExportCache = await BuildOutboundRecordExportCacheAsync(def);
 
         using var package = new ExcelPackage();
         var sheet = package.Workbook.Worksheets.Add(def.DisplayName);
 
-        // 表头
-        for (int i = 0; i < def.Columns.Count; i++)
-            sheet.Cells[1, i + 1].Value = def.Columns[i].Header;
-        sheet.Cells[1, 1, 1, def.Columns.Count].Style.Font.Bold = true;
+        // 表头（导出只呈现基础字段：系统列一律不带出，仅保留主键 ID）
+        var exportColumns = def.ExportColumns;
+        for (int i = 0; i < exportColumns.Count; i++)
+            sheet.Cells[1, i + 1].Value = exportColumns[i].Header;
+        sheet.Cells[1, 1, 1, exportColumns.Count].Style.Font.Bold = true;
 
         // 数据行
         var row = 2;
         foreach (var item in data)
         {
-            for (int col = 0; col < def.Columns.Count; col++)
+            for (int col = 0; col < exportColumns.Count; col++)
             {
-                var colDef = def.Columns[col];
+                var colDef = exportColumns[col];
 
                 // FK列：解析引用实体的业务主键值
                 if (colDef.IsFkColumn)
                 {
-                    var fkValue = await ResolveFkExportValue(colDef, item, propertyCache, fkReverseCache, orderItemExportCache);
+                    var fkValue = await ResolveFkExportValue(colDef, item, propertyCache, fkReverseCache, orderItemExportCache, outboundExportCache);
                     if (fkValue != null)
                         sheet.Cells[row, col + 1].Value = fkValue;
                     continue;
@@ -85,10 +88,15 @@ public class DataExportService : IDataExportService
                 if (value == null)
                     continue;
 
-                // 特殊处理：WorkOrder.OrderItemIds → 解析为"订单号|项次号"格式
+                // 特殊处理：WorkOrder / InventoryBatch 的 OrderItemIds → 归一为「项次号」逗号串
                 if (colDef.Property == "OrderItemIds" && value is string idsStr)
                 {
-                    sheet.Cells[row, col + 1].Value = await ResolveOrderItemIdsForExportAsync(idsStr);
+                    // ⚠️ OrderItem.Sequence 是「项次号（订单内唯一）」，跨订单会重复，
+                    // 必须带上本行的订单号才能精确定位，否则会把其它订单的同序号项次一并带出。
+                    var orderNo = propertyCache.TryGetValue("SalesOrderNo", out var soProp)
+                        ? soProp.GetValue(item) as string
+                        : null;
+                    sheet.Cells[row, col + 1].Value = await ResolveOrderItemIdsForExportAsync(idsStr, orderNo);
                     continue;
                 }
 
@@ -126,23 +134,30 @@ public class DataExportService : IDataExportService
                 }
                 else if (value is decimal dec)
                 {
-                    sheet.Cells[row, col + 1].Value = dec.ToString("G29");
+                    // 重量列统一四舍五入到 1 位小数（与写入侧 AppDbContext、前端 FormatWeight1 同一个出口）
+                    var weighted = WeightRoundingHelper.IsWeightProperty(colDef.Property)
+                        ? WeightRoundingHelper.Round(dec)
+                        : dec;
+                    sheet.Cells[row, col + 1].Value = weighted.ToString("G29");
                 }
                 else if ((colDef.Property == "SectionName"
                         || colDef.Property == "CurrentSectionName"
                         || colDef.Property == "NextSectionName") && value is string sectionKeys)
                 {
-                    // 工段类 Key：可能是单个英文 Key，也可能是员工多工段的逗号分隔列表（如 "Cut,OilPipeCut"）。
+                    // 工段类 Key：可能是单个英文 Key，也可能是员工多工段的逗号分隔列表（如 "CutToLength,OilPipeCut"）。
                     // 逐项转中文后按 "、" 连接（与员工管理页显示口径一致）；单值行行为不变。
                     sheet.Cells[row, col + 1].Value = await TranslateKeyListAsync(sectionKeys, ToSectionDisplayAsync);
                 }
-                else if ((colDef.Property == "ProcessName"
+                else if (def.Type != typeof(MES.Data.Entities.Configuration.ProcessDefinition)
+                        && (colDef.Property == "ProcessName"
                         || colDef.Property == "ProcessGroupName"
                         || colDef.Property == "CurrentGroupName"
                         || colDef.Property == "NextProcess"
                         || colDef.Property == "GroupName") && value is string processKeys)
                 {
-                    // 工序/工序组类 Key：GroupName=员工工序组逗号列表，同样逐项转中文（配置表 ProcessDefinitions 优先）
+                    // 生产模式/生产模式类 Key：GroupName=员工生产模式逗号列表，同样逐项转中文（配置表 ProcessDefinitions 优先）
+                    // ⚠️ 例外：ProcessDefinition.ProcessName 存的是「中文显示名」而非稳定 Key（Key 在 ProcessKey 列）
+                    // → 该实体原样输出，避免显示名恰为某个生产模式 Key 时被反向映射成别的生产模式名
                     sheet.Cells[row, col + 1].Value = await TranslateKeyListAsync(processKeys, ToProcessDisplayAsync);
                 }
                 else if (colDef.Property == "ProductStatus" && value is string productStatus)
@@ -165,19 +180,16 @@ public class DataExportService : IDataExportService
                     // DisposalMethod 存储为英文 Key（NCR 处置方式字典），导出显示中文（配置表优先，兜底 NcrDisposalKeys）
                     sheet.Cells[row, col + 1].Value = DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, disposalMethod) ?? disposalMethod;
                 }
-                else if (colDef.Property == "Department" && value is string department)
+                else if (def.Type == typeof(MES.Data.Entities.Warehouse.InventoryBatch)
+                        && colDef.Property == "AdditionalBatchEntries" && value is string additionalEntries)
                 {
-                    // 员工岗位类别（PositionCategoryKey 字典值）导出中文（配置表优先，兜底 PositionCategoryKeys）
-                    sheet.Cells[row, col + 1].Value = DictValueDisplayHelper.GetText(DictValueDefaults.PositionCategoryKey, department) ?? department;
-                }
-                else if (colDef.Property == "Position" && value is string position)
-                {
-                    // 员工岗位（PositionKey 字典值）导出中文（配置表优先，兜底 PositionKeys）
-                    sheet.Cells[row, col + 1].Value = DictValueDisplayHelper.GetText(DictValueDefaults.PositionKey, position) ?? position;
+                    // 附加生产批号：持久化串 ,批号:支数, → 展示文本「批号:支数，批号:支数」
+                    // （与库存页展示口径一致；再次导入时按宽松文本重新解析归一，往返无损）
+                    sheet.Cells[row, col + 1].Value = FormatAdditionalBatchEntriesForExport(additionalEntries);
                 }
                 else if (colDef.Property != null && value is string dictKeyValue)
                 {
-                    // 字典/Key 字段（string 属性但存英文 Key/枚举名）：DataSource/UsageMode/ProcessType/Module/InspectionItems → 中文；未识别的原样
+                    // 字典/Key 字段（string 属性但存英文 Key/枚举名）：DataSource/ProcessType/Module/SourceInspectionItem → 中文；未识别的原样
                     sheet.Cells[row, col + 1].Value = DataExchangeValueHelper.ToDisplay(colDef.Property, dictKeyValue) ?? value;
                 }
                 else
@@ -188,8 +200,19 @@ public class DataExportService : IDataExportService
             row++;
         }
 
-        sheet.Cells[1, 1, row - 1, def.Columns.Count].AutoFitColumns();
+        sheet.Cells[1, 1, row - 1, exportColumns.Count].AutoFitColumns();
         return await package.GetAsByteArrayAsync();
+    }
+
+    /// <summary>
+    /// 附加生产批号：持久化串 <c>,批号:支数,</c> → 展示文本「批号:支数，批号:支数」（支数为空时只显示批号）。
+    /// </summary>
+    private static string FormatAdditionalBatchEntriesForExport(string? raw)
+    {
+        var entries = BatchEntryHelper.Parse(raw);
+        if (entries.Count == 0) return string.Empty;
+        return string.Join("，", entries.Select(e =>
+            e.Quantity.HasValue ? $"{e.ProductionBatchNo}:{e.Quantity.Value}" : e.ProductionBatchNo));
     }
 
     /// <summary>列表分隔符：存储层英文逗号串，兼容中文顿号/全角逗号输入（导出仅为逗号分隔存量）</summary>
@@ -227,7 +250,7 @@ public class DataExportService : IDataExportService
         return map.TryGetValue(token, out var cn) ? cn : SectionKeys.ToChinese(token) ?? token;
     }
 
-    /// <summary>工序/工序组 Key → 中文（配置表 ProcessDefinitions 优先 → ProcessKeys 规范兜底；未知/已中文原样）</summary>
+    /// <summary>生产模式/生产模式 Key → 中文（配置表 ProcessDefinitions 优先 → ProcessKeys 规范兜底；未知/已中文原样）</summary>
     private async Task<string?> ToProcessDisplayAsync(string token)
     {
         var map = await _processDefService.GetProcessNameMapAsync();
@@ -246,8 +269,9 @@ public class DataExportService : IDataExportService
         if (!DataExchangeRegistry.Registry.TryGetValue(entityKey, out var def))
             throw new BusinessException($"不支持的实体类型: {entityKey}");
 
-        // 模板含主键 ID 列（与"下载数据"列完全一致）：ID 留空即新增，填写 ID 则按 ID 覆盖
-        var importColumns = def.Columns;
+        // 模板列与「下载数据」完全一致（同一出口 def.ExportColumns，只含基础字段 + 主键 ID）：
+        // ID 留空即新增，填写 ID 则按 ID 覆盖；系统列一律不出现在模板中。
+        var importColumns = def.ExportColumns;
 
         using var package = new ExcelPackage();
         var sheet = package.Workbook.Worksheets.Add(def.DisplayName);
@@ -257,20 +281,14 @@ public class DataExportService : IDataExportService
             sheet.Cells[1, i + 1].Value = importColumns[i].Header;
         sheet.Cells[1, 1, 1, importColumns.Count].Style.Font.Bold = true;
 
-        // 系统字段标记为灰色底色
-        for (int i = 0; i < importColumns.Count; i++)
-        {
-            if (importColumns[i].IsSystem)
-                sheet.Cells[1, i + 1].Style.Fill.PatternType = OfficeOpenXml.Style.ExcelFillStyle.Solid;
-        }
-
         // 示例数据行（尽量提供示例值）
         var sampleRow = 2;
         var fkReverseCache = await BuildFkReverseCacheForExportAsync(def);
         var orderItemExportCache = await BuildOrderItemExportCacheAsync(def);
         foreach (var colDef in importColumns)
         {
-            if (colDef.IsSystem) continue;
+            // 主键 ID 列不给示例值（空 = 新增；填了会按 ID 覆盖既有记录，示例值易被误用）
+            if (colDef.Property == "Id") continue;
             if (colDef.EnumType != null)
             {
                 if (!colDef.EnumType.IsEnum)
@@ -302,15 +320,13 @@ public class DataExportService : IDataExportService
             {
                 sheet.Cells[sampleRow, importColumns.IndexOf(colDef) + 1].Value = "0.00";
             }
-            else if (colDef.Property is "UsageMode" or "ProcessType" or "Module" or "InspectionItems")
+            else if (colDef.Property is "ProcessType" or "Module")
             {
-                // 字典/Key 字段模板示例给中文，与导出显示一致（DataSource 为 isSystem 已在上面跳过）
+                // 字典/Key 字段模板示例给中文，与导出显示一致
                 sheet.Cells[sampleRow, importColumns.IndexOf(colDef) + 1].Value = colDef.Property switch
                 {
-                    "UsageMode" => "全部",
                     "ProcessType" => "穿孔",
                     "Module" => "订单",
-                    "InspectionItems" => "超声波,涡流",
                     _ => colDef.Header
                 };
             }
@@ -320,7 +336,7 @@ public class DataExportService : IDataExportService
             }
         }
 
-        sheet.Cells[1, 1, 2, def.Columns.Count].AutoFitColumns();
+        sheet.Cells[1, 1, 2, importColumns.Count].AutoFitColumns();
         return await package.GetAsByteArrayAsync();
     }
 
@@ -400,7 +416,7 @@ public class DataExportService : IDataExportService
             var pgReverseLookup = new Dictionary<int, string>();
             foreach (var pg in processGroups)
             {
-                var key = $"{pg.ProductionBatch.BatchNo}|{pg.SequenceNumber}";
+                var key = $"{pg.ProductionBatch.ProductionBatchNo}|{pg.SequenceNumber}";
                 if (!pgReverseLookup.ContainsKey(pg.Id))
                     pgReverseLookup[pg.Id] = key;
             }
@@ -408,7 +424,7 @@ public class DataExportService : IDataExportService
             cache["ProcessGroup"] = pgReverseLookup;
         }
 
-        // 特殊处理：SectionOutsource 反向缓存（用于导出时解析 SectionOutsourceId → BatchNo,SectionName,Vendor）
+        // 特殊处理：SectionOutsource 反向缓存（用于导出时解析 SectionOutsourceId → ProductionBatchNo,SectionName,Vendor）
         if (def.Columns.Any(c => c.FkEntityKey == "SectionOutsource"))
         {
             var sectionOutsources = await _context.Set<SectionOutsource>()
@@ -418,30 +434,12 @@ public class DataExportService : IDataExportService
             var soReverseLookup = new Dictionary<int, string>();
             foreach (var so in sectionOutsources)
             {
-                var key = $"{so.ProductionBatch.BatchNo}|{so.SectionName}|{so.OutsourceVendor}";
+                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.OutsourceVendor}";
                 if (!soReverseLookup.ContainsKey(so.Id))
                     soReverseLookup[so.Id] = key;
             }
 
             cache["SectionOutsource"] = soReverseLookup;
-        }
-
-        // 特殊处理：PicklingInRecord 反向缓存（用于导出时解析 PicklingInRecordId → BatchNo,SectionName）
-        if (def.Columns.Any(c => c.FkEntityKey == "PicklingInRecord"))
-        {
-            var picklingInRecords = await _context.Set<PicklingInRecord>()
-                .Include(p => p.ProductionBatch)
-                .ToListAsync();
-
-            var pkReverseLookup = new Dictionary<int, string>();
-            foreach (var p in picklingInRecords)
-            {
-                var key = $"{p.ProductionBatch.BatchNo}|{p.SectionName}";
-                if (!pkReverseLookup.ContainsKey(p.Id))
-                    pkReverseLookup[p.Id] = key;
-            }
-
-            cache["PicklingInRecord"] = pkReverseLookup;
         }
 
         return cache;
@@ -472,12 +470,36 @@ public class DataExportService : IDataExportService
     }
 
     /// <summary>
+    /// 构建出库记录反向缓存（用于 ProductionBatchInventory 导出）
+    /// 映射：OutboundRecord.Id(long) → 出库日期（yyyy-MM-dd）
+    /// ⚠️ OutboundRecord.Id 是 bigint，无法复用 <see cref="BuildFkReverseCacheForExportAsync"/>
+    /// 的 int 键缓存（内部按 int 强转），故单独建一套 long 键缓存。
+    /// </summary>
+    private async Task<Dictionary<long, string>> BuildOutboundRecordExportCacheAsync(EntityDef def)
+    {
+        var cache = new Dictionary<long, string>();
+
+        if (!def.Columns.Any(c => c.FkRequiresJoin && c.FkEntityKey == "OutboundRecord"))
+            return cache;
+
+        var outbounds = await _context.Set<MES.Data.Entities.Warehouse.OutboundRecord>()
+            .Select(o => new { o.Id, o.OutboundDate })
+            .ToListAsync();
+
+        foreach (var o in outbounds)
+            cache[o.Id] = o.OutboundDate.ToString("yyyy-MM-dd");
+
+        return cache;
+    }
+
+    /// <summary>
     /// 解析导出时 FK 列的显示值
     /// </summary>
     private async Task<string?> ResolveFkExportValue(ColumnDef colDef, object entity,
         Dictionary<string, PropertyInfo> propertyCache,
         Dictionary<string, Dictionary<int, string>> fkReverseCache,
-        Dictionary<int, (string orderNo, int sequence)> orderItemExportCache)
+        Dictionary<int, (string orderNo, int sequence)> orderItemExportCache,
+        Dictionary<long, string> outboundExportCache)
     {
         // 特殊处理：ProductRequirement → OrderItem 复合键
         if (colDef.FkRequiresJoin && colDef.FkEntityKey == "OrderItem")
@@ -499,7 +521,7 @@ public class DataExportService : IDataExportService
             return null;
         }
 
-        // 特殊处理：ProcessGroup 复合键（BatchNo|SequenceNumber → ProcessGroupId）
+        // 特殊处理：ProcessGroup 复合键（ProductionBatchNo|SequenceNumber → ProcessGroupId）
         if (colDef.FkRequiresJoin && colDef.FkEntityKey == "ProcessGroup")
         {
             if (colDef.FkTargetProperty != null &&
@@ -518,7 +540,7 @@ public class DataExportService : IDataExportService
             return null;
         }
 
-        // 特殊处理：SectionOutsource 复合键（BatchNo|SectionName|Vendor → SectionOutsourceId）
+        // 特殊处理：SectionOutsource 复合键（ProductionBatchNo|SectionName|Vendor → SectionOutsourceId）
         if (colDef.FkRequiresJoin && colDef.FkEntityKey == "SectionOutsource")
         {
             if (colDef.FkTargetProperty != null &&
@@ -530,7 +552,7 @@ public class DataExportService : IDataExportService
                     soCache.TryGetValue(soId, out var soCompositeKey))
                 {
                     var parts = soCompositeKey.Split('|', 3);
-                    if (colDef.FkLookupProperty == "BatchNo" && parts.Length > 0)
+                    if (colDef.FkLookupProperty == "ProductionBatchNo" && parts.Length > 0)
                         return parts[0];
                     if (colDef.FkLookupProperty == "SectionName" && parts.Length > 1)
                         return await _sectionNameDisplay.ToDisplayAsync(parts[1]);
@@ -541,23 +563,16 @@ public class DataExportService : IDataExportService
             return null;
         }
 
-        // 特殊处理：PicklingInRecord 复合键（BatchNo|SectionName → PicklingInRecordId）
-        if (colDef.FkRequiresJoin && colDef.FkEntityKey == "PicklingInRecord")
+        // 特殊处理：出库记录（OutboundRecordId(long) → 出库日期 yyyy-MM-dd）
+        // 同一入库号可分批多次出库，导出只带日期；导入侧再按「入库号 + 日期 + 支数 + 重量」四元组反查
+        if (colDef.FkRequiresJoin && colDef.FkEntityKey == "OutboundRecord")
         {
             if (colDef.FkTargetProperty != null &&
-                propertyCache.TryGetValue(colDef.FkTargetProperty, out var pkIdProp))
+                propertyCache.TryGetValue(colDef.FkTargetProperty, out var orIdProp) &&
+                orIdProp.GetValue(entity) is long orId &&
+                outboundExportCache.TryGetValue(orId, out var outboundDate))
             {
-                var pkIdVal = pkIdProp.GetValue(entity);
-                if (pkIdVal is int pkId &&
-                    fkReverseCache.TryGetValue("PicklingInRecord", out var pkCache) &&
-                    pkCache.TryGetValue(pkId, out var pkCompositeKey))
-                {
-                    var parts = pkCompositeKey.Split('|', 2);
-                    if (colDef.FkLookupProperty == "BatchNo" && parts.Length > 0)
-                        return parts[0];
-                    if (colDef.FkLookupProperty == "SectionName" && parts.Length > 1)
-                        return await _sectionNameDisplay.ToDisplayAsync(parts[1]);
-                }
+                return outboundDate;
             }
             return null;
         }
@@ -599,9 +614,13 @@ public class DataExportService : IDataExportService
     }
 
     /// <summary>
-    /// 导出时解析 WorkOrder.OrderItemIds（"1,2,3" → "D26Z2117001|1;D26Z2117001|2"）
+    /// 导出时归一 WorkOrder / InventoryBatch 的 OrderItemIds（"1,2,3" → "1,2,3"）。
+    /// <para>列值只输出「项次号」，订单域由同行的「订单号」列承担，列内不再重复订单号
+    /// （2026-10-15 起；此前输出 <c>订单号|项次号;订单号|项次号</c>，因订单号在同一行已出现多次而纯冗余）。</para>
+    /// <para>⚠️ 仍必须查库：<see cref="OrderItem.Sequence"/> 是「项次号（订单内唯一）」，跨订单必然重复，
+    /// 只有叠加本行订单号过滤才能确认项次归属；顺带剔除已被删除的项次、并按项次号升序归一。</para>
     /// </summary>
-    private async Task<string?> ResolveOrderItemIdsForExportAsync(string orderItemIds)
+    private async Task<string?> ResolveOrderItemIdsForExportAsync(string orderItemIds, string? salesOrderNo)
     {
         if (string.IsNullOrWhiteSpace(orderItemIds))
             return null;
@@ -620,20 +639,18 @@ public class DataExportService : IDataExportService
         if (idList.Count == 0)
             return null;
 
-        var orderItems = await _context.Set<OrderItem>()
-            .Include(oi => oi.SalesOrder)
-            .Where(oi => idList.Contains(oi.Sequence))
+        // 无订单域可校验时按存储值原样输出，绝不跨订单匹配（否则会串出其它订单的同序号项次）
+        if (string.IsNullOrWhiteSpace(salesOrderNo))
+            return string.Join(",", idList);
+
+        // 订单号过滤（SQL Server 大小写不敏感）
+        var sequences = await _context.Set<OrderItem>()
+            .Where(oi => idList.Contains(oi.Sequence) && oi.SalesOrder.OrderNumber == salesOrderNo)
             .OrderBy(oi => oi.Sequence)
+            .Select(oi => oi.Sequence)
             .ToListAsync();
 
-        var result = new List<string>();
-        foreach (var oi in orderItems)
-        {
-            var orderNo = oi.SalesOrder?.OrderNumber ?? "?";
-            result.Add($"{orderNo}|{oi.Sequence}");
-        }
-
-        return string.Join(";", result);
+        return sequences.Count == 0 ? null : string.Join(",", sequences);
     }
 
     #endregion

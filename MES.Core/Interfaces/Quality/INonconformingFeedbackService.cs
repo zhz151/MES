@@ -23,7 +23,7 @@ public interface INonconformingFeedbackService
     /// <summary>各列去重值，用于 ExcelFilter 下拉</summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 
-    /// <summary>按生产编号查询批次信息（前端自动带出工单号/牌号/规格/工序组）</summary>
+    /// <summary>按生产批号查询批次信息（前端自动带出工单号/牌号/规格/生产模式）</summary>
     Task<NonconformingFeedbackLookupResultDto?> LookupBatchAsync(string batchNo);
 
     // ---------- 附件 ----------
@@ -41,7 +41,7 @@ public interface INonconformingFeedbackService
     /// <summary>删除附件（同时删除磁盘文件）</summary>
     Task DeleteAttachmentAsync(int feedbackId, int attachmentId);
 
-    /// <summary>生成单条不合格反馈单打印 PDF（含问题照片原图，工序/工段名称转中文）</summary>
+    /// <summary>生成单条不合格反馈单打印 PDF（含问题照片原图，生产模式/工段名称转中文）</summary>
     Task<byte[]> GetPrintPdfAsync(int feedbackId);
 
     /// <summary>附件张数上限（前端预校验用）</summary>
@@ -62,38 +62,39 @@ public class AttachmentContent
 }
 
 /// <summary>
-/// 不合格反馈单 — 生产编号带出结果
+/// 不合格反馈单 — 生产批号带出结果
 /// </summary>
 public class NonconformingFeedbackLookupResultDto
 {
     public int ProductionBatchId { get; set; }
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     public string? WorkOrderNo { get; set; }
     public string? PlantGrade { get; set; }
 
     /// <summary>
-    /// 该批次是否存在「附加成检」工序 —— 成品检验档据此推导「预检/终检」：
-    /// 有附加成检 → 附加成检工序=终检、其余工序=预检；无附加成检 → 全部=终检。
+    /// 该批次是否存在「附加成检」生产模式 —— 成品检验档据此推导成检类型显示：
+    /// 有附加成检 → 附加成检生产模式=成检、其余生产模式无成检类型（显示 "-"）；无附加成检 → 全部=成检。
+    /// ⚠️ 2026-11-01：「预检」已删除。
     /// </summary>
     public bool HasAdditionalFinalInspection { get; set; }
 
-    /// <summary>该批次全部工序组（供前端选 工序名称/制造规格/工段名称）</summary>
+    /// <summary>该批次全部生产模式（供前端选 生产模式名称/制造规格/工段名称）</summary>
     public List<NonconformingFeedbackProcessGroupOption> ProcessGroups { get; set; } = new();
 }
 
 /// <summary>
-/// 生产编号带出 — 工序组选项
+/// 生产批号带出 — 生产模式选项
 /// </summary>
 public class NonconformingFeedbackProcessGroupOption
 {
     public int ProcessGroupId { get; set; }
 
-    /// <summary>工序名称（英文 Key）</summary>
+    /// <summary>生产模式名称（英文 Key）</summary>
     public string ProcessName { get; set; } = null!;
 
     /// <summary>制造规格</summary>
     public string? ManufacturingSpec { get; set; }
 
-    /// <summary>该工序组下的工段（英文 Key，按执行顺序）</summary>
+    /// <summary>该生产模式下的工段（英文 Key，按执行顺序）</summary>
     public List<string> Sections { get; set; } = new();
 }

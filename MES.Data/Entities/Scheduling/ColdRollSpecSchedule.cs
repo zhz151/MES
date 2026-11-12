@@ -9,13 +9,13 @@ public class ColdRollSpecSchedule : BaseEntity
     /// <summary>冷轧类型（60冷轧/50冷轧/30冷轧/20冷轧/三辊冷轧/冷拔）</summary>
     public string ProcessType { get; set; } = null!;
 
-    /// <summary>轧坯规格（前一工序组制造规格）</summary>
+    /// <summary>轧坯规格（前一生产模式制造规格）</summary>
     public string BilletSpec { get; set; } = null!;
 
-    /// <summary>轧制规格（当前冷轧工序组制造规格）</summary>
+    /// <summary>轧制规格（当前冷轧生产模式制造规格）</summary>
     public string RollingSpec { get; set; } = null!;
 
-    /// <summary>是否成品（是否最后工序）</summary>
+    /// <summary>是否成品（是否最后生产模式）</summary>
     public bool IsFinished { get; set; }
 
     /// <summary>轧机设备号（多台用分号分隔，如"60-1#；60-2#"）</summary>

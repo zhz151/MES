@@ -2,9 +2,9 @@ namespace MES.Core.Constants;
 
 /// <summary>
 /// 原锁备注（RawMaterialLockRemark）四类英文稳定 Key 常量及双向映射。
-/// 存储层与后端匹配一律使用英文 Key（QualityReplenish/ExecuteRework/ExecutePlan/ImprovePlan），
-/// 显示层使用中文（质量补料/生产返整补足/执行用料计划/完善用料计划）。由 WorkOrderExecutionService
-/// 在 ScheduleStage=2（原料锁定）主号级判定产生，属固定四值状态机（枚举化，非配置字典）。
+/// 存储层与后端匹配一律使用英文 Key（ImprovePlan/ExecutePlan/QualityReplenish/ExecuteRework），
+/// 显示层使用中文（完善用料计划/执行用料计划/质量补料/生产返整补足）。由 WorkOrderExecutionService
+/// 在 ScheduleStage=2（原料锁定）工单级判定产生，属固定四值状态机（枚举化，非配置字典）。
 /// 存量中文值经 ToKey/ToChinese 幂等兼容（2026-08-06 英文 Key 化后由迁移统一转英文）。
 /// </summary>
 public static class RawMaterialLockRemarkKeys
@@ -21,10 +21,13 @@ public static class RawMaterialLockRemarkKeys
     /// <summary>完善用料计划：投料不满足且用料计划不完善，需完善用料计划</summary>
     public const string ImprovePlan = "ImprovePlan";
 
-    /// <summary>全部四类 Key 有序列表</summary>
+    /// <summary>
+    /// 全部四类 Key 有序列表（同时是「待投原料 / 待投料量 / 用料计划」矩阵的行序）：
+    /// 完善用料计划 → 执行用料计划 → 质量补料 → 生产返整补足（2026-09-17 用户指定）
+    /// </summary>
     public static readonly string[] All =
     [
-        QualityReplenish, ExecuteRework, ExecutePlan, ImprovePlan
+        ImprovePlan, ExecutePlan, QualityReplenish, ExecuteRework
     ];
 
     /// <summary>Key → 规范中文（显示兜底）</summary>

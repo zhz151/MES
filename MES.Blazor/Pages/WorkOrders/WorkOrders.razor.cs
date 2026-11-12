@@ -85,33 +85,36 @@ public partial class WorkOrders : IAsyncDisposable
         _allColumns.Where(c => c.Visible).ToList();
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化列偏好失效、新默认立即生效（2026-09-08）
-    private const string ColumnPrefsVersion = "v1";
+    private const string ColumnPrefsVersion = "v5";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "WorkOrderNo",       Label = "工单号",   SortKey = "WorkOrderNo",       FilterType = "string", Width = "120" },
         new() { Key = "SalesOrderNo",      Label = "订单号",   SortKey = "SalesOrderNo",      FilterType = "string", Width = "120" },
-        new() { Key = "ProductionMainNo",  Label = "主号",     SortKey = "ProductionMainNo",  FilterType = "string", Width = "120" },
-        new() { Key = "ProductionSubNo",   Label = "次号",     SortKey = "ProductionSubNo",   FilterType = "string", Width = "120", Visible = false },
+        new() { Key = "CombinedItemNos",   Label = "合项次",   SortKey = "CombinedItemNos",   FilterType = "string", Width = "120" },
         new() { Key = "SignDate",          Label = "签订日期", SortKey = "SignDate", FilterType = "date", Width = "120" },
         new() { Key = "Salesman",          Label = "业务员",   SortKey = "Salesman",          FilterType = "string", Width = "120" },
-        new() { Key = "EndCustomer",       Label = "最终客户", SortKey = "EndCustomer",       FilterType = "string", Width = "120", Visible = false },
+        new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "CustomerShortName", FilterType = "string", Width = "120" },
         new() { Key = "DeliveryDate",      Label = "交货日期", SortKey = "DeliveryDate", FilterType = "date", Width = "120" },
         new() { Key = "DelayPenalty",      Label = "延期罚款", SortKey = "DelayPenalty",      FilterType = "boolean", Width = "60", BoolTrueLabel = "是", BoolFalseLabel = "否" },
         new() { Key = "SettlementMethod",  Label = "结算方式", SortKey = "SettlementMethod",  FilterType = "enum", Width = "120",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>() },
+        new() { Key = "StandardGrade",     Label = "标准牌号", SortKey = "StandardGrade",     FilterType = "string", Width = "120" },
         new() { Key = "PlantGrade",        Label = "工厂牌号", SortKey = "PlantGrade",        FilterType = "string", Width = "120" },
-        new() { Key = "MaterialName",      Label = "钢管制造", SortKey = "MaterialName",      FilterType = "enum", Width = "120",
+        new() { Key = "MaterialName",      Label = "物料名称", SortKey = "MaterialName",      FilterType = "enum", Width = "120",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>(), Visible = false },
         new() { Key = "Specification",     Label = "规格",     SortKey = "Specification",     FilterType = "string", Width = "120" },
         new() { Key = "LengthStatus",      Label = "长度状态", SortKey = "LengthStatus",      FilterType = "enum", Width = "120",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
+        new() { Key = "WallThicknessType", Label = "壁厚类型", SortKey = "WallThicknessType", FilterType = "enum", Width = "90",
+               EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>() },
         new() { Key = "MinLength",         Label = "最小长度", SortKey = "MinLength", Width = "80" },
         new() { Key = "MaxLength",         Label = "最大长度", SortKey = "MaxLength", Width = "80" },
         new() { Key = "TotalQuantity",     Label = "总支数",   SortKey = "TotalQuantity", Width = "80" },
         new() { Key = "TotalWeight",       Label = "总重量",   SortKey = "TotalWeight", Width = "80" },
         new() { Key = "DeliveryState",     Label = "交货状态", SortKey = "DeliveryState",    FilterType = "enum", Width = "120",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "120" },
         new() { Key = "TotalItemCount",    Label = "含项次数", SortKey = "TotalItemCount", Width = "80" },
         new() { Key = "Status",            Label = "状态",     SortKey = "Status",            FilterType = "enum", Width = "120",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<WorkOrderStatus>() },
@@ -228,7 +231,7 @@ public partial class WorkOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -275,7 +278,7 @@ public partial class WorkOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -333,19 +336,12 @@ public partial class WorkOrders : IAsyncDisposable
             }
         }
 
-        // LengthStatus 列显示中文
+        // LengthStatus 列显示中文（工单长度状态，含工单层专用的「多种定尺」→ 统一走枚举显示出口）
         if (_filterContextOptions.TryGetValue("LengthStatus", out var lengthOptions))
         {
             foreach (var opt in lengthOptions)
             {
-                opt.Display = opt.Value switch
-                {
-                    "Fixed" => "定尺",
-                    "Range" => "范围尺",
-                    "Multiple" => "倍尺",
-                    "Unlimited" => "不限",
-                    _ => opt.Value
-                };
+                opt.Display = DisplayHelper.GetLengthStatusText(opt.Value);
             }
         }
 
@@ -493,11 +489,8 @@ public partial class WorkOrders : IAsyncDisposable
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.SalesOrderNo)));
                 builder.CloseComponent();
                 break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo);
-                break;
-            case "ProductionSubNo":
-                builder.AddContent(0, item.ProductionSubNo ?? "-");
+            case "CombinedItemNos":
+                builder.AddContent(0, string.IsNullOrEmpty(item.CombinedItemNos) ? "-" : item.CombinedItemNos);
                 break;
             case "SignDate":
                 builder.AddContent(0, item.SignDate.ToString("yyyy-MM-dd"));
@@ -505,8 +498,8 @@ public partial class WorkOrders : IAsyncDisposable
             case "Salesman":
                 builder.AddContent(0, item.Salesman);
                 break;
-            case "EndCustomer":
-                builder.AddContent(0, item.EndCustomer);
+            case "CustomerShortName":
+                builder.AddContent(0, item.CustomerShortName ?? "-");
                 break;
             case "DeliveryDate":
                 builder.AddContent(0, item.DeliveryDate.ToString("yyyy-MM-dd"));
@@ -516,6 +509,9 @@ public partial class WorkOrders : IAsyncDisposable
                 break;
             case "SettlementMethod":
                 builder.AddContent(0, DisplayHelper.GetSettlementMethodText(item.SettlementMethod));
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.StandardGrade) ? "-" : item.StandardGrade);
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);
@@ -543,6 +539,12 @@ public partial class WorkOrders : IAsyncDisposable
                 break;
             case "DeliveryState":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryState));
+                break;
+            case "DeliveryStateAppendix":
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.DeliveryStateAppendix) ? "-" : item.DeliveryStateAppendix);
+                break;
+            case "WallThicknessType":
+                builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType));
                 break;
             case "TotalItemCount":
                 builder.AddContent(0, item.TotalItemCount);
@@ -777,7 +779,7 @@ public partial class WorkOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -796,7 +798,7 @@ public partial class WorkOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -842,7 +844,7 @@ public partial class WorkOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -855,11 +857,10 @@ public partial class WorkOrders : IAsyncDisposable
     {
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
-        "ProductionSubNo" => item.ProductionSubNo ?? "-",
+        "CombinedItemNos" => string.IsNullOrEmpty(item.CombinedItemNos) ? "-" : item.CombinedItemNos,
         "SignDate" => item.SignDate.ToString("yyyy-MM-dd"),
         "Salesman" => item.Salesman,
-        "EndCustomer" => item.EndCustomer ?? "-",
+        "CustomerShortName" => item.CustomerShortName ?? "-",
         "DeliveryDate" => item.DeliveryDate.ToString("yyyy-MM-dd"),
         "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),

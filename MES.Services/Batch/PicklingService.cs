@@ -1,46 +1,16 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Infrastructure;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Core.Exceptions;
 using MES.Core.Constants;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.DataExchange;
-using MES.Core.Interfaces.Equipment;
 using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.Order;
-using MES.Core.Interfaces.StandardRegister;
-using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
-using MES.Core.Interfaces.Warehouse;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
 using MES.Data;
-using MES.Data.Entities;
-using MES.Data.Entities.WorkOrder;
-using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
-using MES.Data.Entities.Quality;
-using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Order;
-using MES.Data.Entities.Materials;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Auth;
 using MES.Data.Entities.Batch;
 using MES.Services.Extensions;
 using MES.Services.Helpers;
@@ -49,6 +19,12 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace MES.Services.Batch;
 
+/// <summary>
+/// 去油/酸洗报工服务。
+/// 2026-10-18 合表：原 PicklingInRecord + PicklingOutRecord 两表已并入 ProductionRecord，
+/// 入缸=一行（ExecDate），出缸=同一行的 Completed* 列（1:1，不再有子表）。
+/// 本服务对外 DTO/接口保持原样，仅把数据存取切到 ProductionRecords（按 SectionName 过滤）。
+/// </summary>
 public class PicklingService : IPicklingService
 {
     private readonly AppDbContext _context;
@@ -72,14 +48,22 @@ public class PicklingService : IPicklingService
         _operatorNameValidator = operatorNameValidator;
     }
 
+    /// <summary>酸洗类记录的工段范围（去油 / 酸洗）</summary>
+    private static bool IsPicklingSection(string? sectionName)
+        => sectionName == SectionKeys.Degrease || sectionName == SectionKeys.Pickle;
+
+    /// <summary>酸洗类记录查询基（含导航）</summary>
+    private IQueryable<ProductionRecord> PicklingQuery()
+        => _context.ProductionRecords
+            .AsNoTracking()
+            .Where(r => r.SectionName == SectionKeys.Degrease || r.SectionName == SectionKeys.Pickle);
+
     // ========== 入缸记录 ==========
 
     public async Task<PagedResult<PicklingInRecordDto>> GetPagedAsync(QueryParams query)
     {
-        var queryable = _context.PicklingInRecords
-            .AsNoTracking()
+        var queryable = PicklingQuery()
             .Include(s => s.ProductionBatch)
-            .Include(s => s.PicklingOutRecords)
             .AsQueryable();
 
         // 关键字搜索
@@ -89,52 +73,52 @@ public class PicklingService : IPicklingService
             queryable = queryable.Where(s =>
                 s.ProcessName.Contains(kw) ||
                 s.SectionName.Contains(kw) ||
-                s.ProductionBatch.BatchNo.Contains(kw) ||
+                s.ProductionBatch.ProductionBatchNo.Contains(kw) ||
                 (s.ProductionBatch.WorkOrderNo != null && s.ProductionBatch.WorkOrderNo.Contains(kw)) ||
                 (s.ProductionBatch.SalesOrderNo != null && s.ProductionBatch.SalesOrderNo.Contains(kw)) ||
-                (s.ProductionBatch.ProductionMainNo != null && s.ProductionBatch.ProductionMainNo.Contains(kw)) ||
                 (s.TagNo != null && s.TagNo.Contains(kw)) ||
                 (s.ManufacturingSpec != null && s.ManufacturingSpec.Contains(kw)) ||
                 (s.PlantGrade != null && s.PlantGrade.Contains(kw)) ||
                 (s.Remark != null && s.Remark.Contains(kw)) ||
+                (s.CompletedRemark != null && s.CompletedRemark.Contains(kw)) ||
                 (s.EquipmentName != null && s.EquipmentName.Contains(kw)) ||
                 (s.Operator != null && s.Operator.Contains(kw)) ||
                 (s.Shift != null && s.Shift.Contains(kw)) ||
-                (s.DataSource != null && s.DataSource.Contains(kw)));
+                (s.CompletedOperator != null && s.CompletedOperator.Contains(kw)));
         }
 
         // 入缸日期范围筛选
         if (query.InDateFrom.HasValue)
         {
             var from = query.InDateFrom.Value.Date;
-            queryable = queryable.Where(s => s.InDate >= from);
+            queryable = queryable.Where(s => s.ExecDate >= from);
         }
         if (query.InDateTo.HasValue)
         {
             var to = query.InDateTo.Value.Date.AddDays(1);
-            queryable = queryable.Where(s => s.InDate < to);
+            queryable = queryable.Where(s => s.ExecDate < to);
         }
 
         // 完工日期范围筛选
         if (query.CompleteDateFrom.HasValue)
         {
             var from = query.CompleteDateFrom.Value.Date;
-            queryable = queryable.Where(s => s.PicklingOutRecords.Any(r => r.CompleteDate >= from));
+            queryable = queryable.Where(s => s.CompletedDate != null && s.CompletedDate >= from);
         }
         if (query.CompleteDateTo.HasValue)
         {
             var to = query.CompleteDateTo.Value.Date.AddDays(1);
-            queryable = queryable.Where(s => s.PicklingOutRecords.Any(r => r.CompleteDate < to));
+            queryable = queryable.Where(s => s.CompletedDate != null && s.CompletedDate < to);
         }
 
-        // 处理批次导航属性筛选（PicklingInRecord 实体无 BatchNo/WorkOrderNo/SalesOrderNo/ProductionMainNo 属性，ApplyFilters 反射不到）
+        // 处理批次导航属性筛选（ProductionRecord 实体无 ProductionBatchNo/WorkOrderNo/SalesOrderNo 属性，ApplyFilters 反射不到）
         if (query.Filters != null)
         {
-            var batchNoFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("BatchNo", StringComparison.OrdinalIgnoreCase));
+            var batchNoFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("ProductionBatchNo", StringComparison.OrdinalIgnoreCase));
             if (batchNoFilter != null && batchNoFilter.Values?.Count > 0)
             {
                 queryable = queryable.Where(s => s.ProductionBatch != null
-                    && batchNoFilter.Values.Contains(s.ProductionBatch.BatchNo));
+                    && batchNoFilter.Values.Contains(s.ProductionBatch.ProductionBatchNo));
                 query.Filters.Remove(batchNoFilter);
             }
 
@@ -156,16 +140,7 @@ public class PicklingService : IPicklingService
                 query.Filters.Remove(salesOrderNoFilter);
             }
 
-            var productionMainNoFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("ProductionMainNo", StringComparison.OrdinalIgnoreCase));
-            if (productionMainNoFilter != null && productionMainNoFilter.Values?.Count > 0)
-            {
-                queryable = queryable.Where(s => s.ProductionBatch != null
-                    && s.ProductionBatch.ProductionMainNo != null
-                    && productionMainNoFilter.Values.Contains(s.ProductionBatch.ProductionMainNo));
-                query.Filters.Remove(productionMainNoFilter);
-            }
-
-            // 完工日期（CompleteDate）来自出缸子表，非入缸实体列，ApplyFilters 反射不到，需手工接子表筛选
+            // 完工日期（CompleteDate）映射到 CompletedDate 列
             var completeDateFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("CompleteDate", StringComparison.OrdinalIgnoreCase));
             if (completeDateFilter != null && completeDateFilter.Values?.Count > 0)
             {
@@ -176,7 +151,7 @@ public class PicklingService : IPicklingService
                     .ToList();
                 if (dates.Count > 0)
                 {
-                    queryable = queryable.Where(s => s.PicklingOutRecords.Any(o => dates.Contains(o.CompleteDate.Date)));
+                    queryable = queryable.Where(s => s.CompletedDate != null && dates.Contains(s.CompletedDate.Value.Date));
                     query.Filters.Remove(completeDateFilter);
                 }
             }
@@ -189,28 +164,24 @@ public class PicklingService : IPicklingService
         // 排序
         queryable = (query.SortBy?.ToLower(), query.IsDescending) switch
         {
-            ("batchno", false) => queryable.OrderBy(s => s.ProductionBatch.BatchNo),
-            ("batchno", true) => queryable.OrderByDescending(s => s.ProductionBatch.BatchNo),
+            ("productionbatchno", false) => queryable.OrderBy(s => s.ProductionBatch.ProductionBatchNo),
+            ("productionbatchno", true) => queryable.OrderByDescending(s => s.ProductionBatch.ProductionBatchNo),
             ("workorderno", false) => queryable.OrderBy(s => s.ProductionBatch.WorkOrderNo ?? ""),
             ("workorderno", true) => queryable.OrderByDescending(s => s.ProductionBatch.WorkOrderNo ?? ""),
             ("salesorderno", false) => queryable.OrderBy(s => s.ProductionBatch.SalesOrderNo ?? ""),
             ("salesorderno", true) => queryable.OrderByDescending(s => s.ProductionBatch.SalesOrderNo ?? ""),
-            ("productionmainno", false) => queryable.OrderBy(s => s.ProductionBatch.ProductionMainNo ?? ""),
-            ("productionmainno", true) => queryable.OrderByDescending(s => s.ProductionBatch.ProductionMainNo ?? ""),
             ("processname", false) => queryable.OrderBy(s => s.ProcessName),
             ("processname", true) => queryable.OrderByDescending(s => s.ProcessName),
             ("sectionname", false) => queryable.OrderBy(s => s.SectionName),
             ("sectionname", true) => queryable.OrderByDescending(s => s.SectionName),
-            ("indate", false) => queryable.OrderBy(s => s.InDate),
-            ("indate", true) => queryable.OrderByDescending(s => s.InDate),
-            ("status", false) => queryable.OrderBy(s => s.Status),
-            ("status", true) => queryable.OrderByDescending(s => s.Status),
+            ("indate", false) => queryable.OrderBy(s => s.ExecDate),
+            ("indate", true) => queryable.OrderByDescending(s => s.ExecDate),
+            ("status", false) => queryable.OrderBy(s => s.CompletedDate != null),
+            ("status", true) => queryable.OrderByDescending(s => s.CompletedDate != null),
             ("manufacturingspec", false) => queryable.OrderBy(s => s.ManufacturingSpec ?? ""),
             ("manufacturingspec", true) => queryable.OrderByDescending(s => s.ManufacturingSpec ?? ""),
             ("sequencenumber", false) => queryable.OrderBy(s => s.SequenceNumber),
             ("sequencenumber", true) => queryable.OrderByDescending(s => s.SequenceNumber),
-            ("datasource", false) => queryable.OrderBy(s => s.DataSource ?? ""),
-            ("datasource", true) => queryable.OrderByDescending(s => s.DataSource ?? ""),
             ("tagno", false) => queryable.OrderBy(s => s.TagNo ?? ""),
             ("tagno", true) => queryable.OrderByDescending(s => s.TagNo ?? ""),
             ("plantgrade", false) => queryable.OrderBy(s => s.PlantGrade ?? ""),
@@ -231,8 +202,8 @@ public class PicklingService : IPicklingService
             ("weight", true) => queryable.OrderByDescending(s => s.Weight ?? 0),
             ("productstatus", false) => queryable.OrderBy(s => s.ProductStatus ?? ""),
             ("productstatus", true) => queryable.OrderByDescending(s => s.ProductStatus ?? ""),
-            ("completedate", false) => queryable.OrderBy(s => s.PicklingOutRecords.Select(r => (DateTime?)r.CompleteDate).FirstOrDefault()),
-            ("completedate", true) => queryable.OrderByDescending(s => s.PicklingOutRecords.Select(r => (DateTime?)r.CompleteDate).FirstOrDefault()),
+            ("completedate", false) => queryable.OrderBy(s => s.CompletedDate),
+            ("completedate", true) => queryable.OrderByDescending(s => s.CompletedDate),
             _ => query.IsDescending
                 ? queryable.OrderByDescending(s => s.CreatedTime)
                 : queryable.OrderBy(s => s.CreatedTime)
@@ -246,16 +217,15 @@ public class PicklingService : IPicklingService
                 Id = s.Id,
                 ProductionBatchId = s.ProductionBatchId,
                 ProcessGroupId = s.ProcessGroupId,
-                BatchNo = s.ProductionBatch.BatchNo,
+                ProductionBatchNo = s.ProductionBatch.ProductionBatchNo,
                 WorkOrderNo = s.ProductionBatch.WorkOrderNo,
                 SalesOrderNo = s.ProductionBatch.SalesOrderNo,
-                ProductionMainNo = s.ProductionBatch.ProductionMainNo,
                 ProcessName = s.ProcessName,
                 ManufacturingSpec = s.ManufacturingSpec,
                 SectionName = s.SectionName,
                 SequenceNumber = s.SequenceNumber,
-                InDate = s.InDate,
-                Status = s.Status,
+                InDate = s.ExecDate,
+                Status = s.CompletedDate != null ? PicklingStatus.Completed : PicklingStatus.Soaking,
                 EquipmentName = s.EquipmentName,
                 Operator = s.Operator,
                 Shift = s.Shift,
@@ -265,12 +235,13 @@ public class PicklingService : IPicklingService
                 TagNo = s.TagNo,
                 PlantGrade = s.PlantGrade,
                 Remark = s.Remark,
-                DataSource = s.DataSource,
                 CreatedTime = s.CreatedTime,
                 UpdatedTime = s.UpdatedTime,
-                CompleteDate = s.PicklingOutRecords.Select(r => (DateTime?)r.CompleteDate).FirstOrDefault(),
-                CompleteShift = s.PicklingOutRecords.Select(po => po.Shift).FirstOrDefault(),
-                CompleteOperator = s.PicklingOutRecords.Select(r => r.Operator).FirstOrDefault()
+                CompleteDate = s.CompletedDate,
+                CompleteShift = s.CompletedShift,
+                CompleteOperator = s.CompletedOperator,
+                DataSource = s.DataSource,
+                CompletedDataSource = s.CompletedDataSource
             })
             .ToListAsync();
 
@@ -279,10 +250,9 @@ public class PicklingService : IPicklingService
             Id = s.Id,
             ProductionBatchId = s.ProductionBatchId,
             ProcessGroupId = s.ProcessGroupId,
-            BatchNo = s.BatchNo,
+            ProductionBatchNo = s.ProductionBatchNo,
             WorkOrderNo = s.WorkOrderNo,
             SalesOrderNo = s.SalesOrderNo,
-            ProductionMainNo = s.ProductionMainNo,
             ProcessName = s.ProcessName,
             ManufacturingSpec = s.ManufacturingSpec,
             SectionName = s.SectionName,
@@ -298,12 +268,13 @@ public class PicklingService : IPicklingService
             TagNo = s.TagNo,
             PlantGrade = s.PlantGrade,
             Remark = s.Remark,
-            DataSource = s.DataSource,
             CreatedTime = s.CreatedTime,
             UpdatedTime = s.UpdatedTime,
             CompleteDate = s.CompleteDate,
             CompleteShift = s.CompleteShift is null ? null : EnumHelper.TryParse<ShiftType>(s.CompleteShift),
-            CompleteOperator = s.CompleteOperator
+            CompleteOperator = s.CompleteOperator,
+            DataSource = s.DataSource,
+            CompletedDataSource = s.CompletedDataSource
         }).ToList();
 
         return new PagedResult<PicklingInRecordDto>
@@ -317,93 +288,119 @@ public class PicklingService : IPicklingService
 
     public async Task<PicklingInRecordDto> CreateAsync(CreatePicklingInRecordRequest request)
     {
-        var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
+        var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+        // 报错文案取配置表显示名（含不在 SectionKeys 内的自定义工段）
+        var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
         var batch = await _context.ProductionBatches
-            .FirstOrDefaultAsync(b => b.BatchNo == request.BatchNo)
-            ?? throw new BusinessException($"批次不存在: {request.BatchNo}");
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == request.ProductionBatchNo)
+            ?? throw new BusinessException($"批次不存在: {request.ProductionBatchNo}");
 
-        // 自动解析 ProcessGroupId 和 SequenceNumber（语义A：序号=工段步骤号，始终对齐工序组；工段不存在时下方抛错）
+        if (!IsPicklingSection(request.SectionName))
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不是去油/酸洗工段，无法提交");
+
+        // 自动解析 ProcessGroupId 和 SequenceNumber（语义A：序号=工段步骤号，始终对齐生产模式；工段不存在时下方抛错）
+        // 2026-11-03：去掉「解析不到兜底为 0」——0 无对应生产模式，落库只会抛底层外键异常（报错不可读）
         var processGroupId = request.ProcessGroupId;
         var sequenceNumber = request.SequenceNumber;
         if (processGroupId == null || processGroupId == 0)
         {
-            var pg = await _context.ProcessGroups
+            var candidates = await _context.ProcessGroups
                 .Where(pg => pg.ProductionBatchId == batch.Id
                     && pg.ProcessName == request.ProcessName
                     && pg.ManufacturingSpec == request.ManufacturingSpec)
-                .FirstOrDefaultAsync();
-            processGroupId = pg?.Id ?? 0;
-            if (pg != null)
-                sequenceNumber = pg.GetSectionSequence(request.SectionName) ?? 0;
+                .Select(pg => pg.Id)
+                .ToListAsync();
+
+            if (candidates.Count == 0)
+                throw new BusinessException($"未找到匹配的生产模式（{request.ProcessName}／{request.ManufacturingSpec}），请先确认批次已配置该生产模式");
+            if (candidates.Count > 1)
+                throw new BusinessException($"存在多个同名生产模式（{request.ProcessName}），请指定制造规格后再提交");
+
+            processGroupId = candidates[0];
         }
         else
         {
-            var pg = await _context.ProcessGroups.FindAsync(processGroupId.Value);
-            if (pg != null)
-                sequenceNumber = pg.GetSectionSequence(request.SectionName) ?? 0;
+            var belongsToBatch = await _context.ProcessGroups
+                .AnyAsync(pg => pg.Id == processGroupId.Value && pg.ProductionBatchId == batch.Id);
+            if (!belongsToBatch)
+                throw new BusinessException($"生产模式(Id={processGroupId})不属于批次 {request.ProductionBatchNo}");
         }
 
+        var pg = await _context.ProcessGroups.FindAsync(processGroupId.Value);
+        if (pg != null)
+            sequenceNumber = pg.GetSectionSequence(request.SectionName) ?? 0;
+
         if (sequenceNumber == 0)
-            throw new BusinessException($"工段「{SectionKeys.ToChinese(request.SectionName)}」不存在于工序组「{ProcessKeys.ToChinese(request.ProcessName)}」中，无法提交");
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(request.ProcessName, processNameMap)}」中，无法提交");
 
         // 校验：加工重量不能大于批次现有效原料重量
         if (request.Weight.HasValue && request.Weight > 0 && request.Weight > (batch.CurrentValidWeight ?? batch.InputWeight))
             throw new BusinessException($"加工重量({request.Weight})不能大于有效原料重量({batch.CurrentValidWeight ?? batch.InputWeight})");
 
-        // 规则⑦：重复记录校验 — 同批次+同工序组+同工段禁止重复
-        var dupExists = await _context.PicklingInRecords
+        // 规则⑦：重复记录校验 — 同批次+同生产模式+同工段禁止重复
+        var dupExists = await _context.ProductionRecords
             .AnyAsync(pr => pr.ProductionBatchId == batch.Id
                 && pr.ProcessGroupId == processGroupId
                 && pr.SectionName == request.SectionName);
         if (dupExists)
-            throw new BusinessException($"工段「{SectionKeys.ToChinese(request.SectionName)}」在该批次该工序组中已存在入缸记录，不能重复创建");
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建");
 
-        // 规则④：冷轧/冷拔工序必须先有「冷轧拔」工段记录
-        if (crKeys.Contains(ProcessKeys.ToKey(request.ProcessName) ?? request.ProcessName))
+        // 去油/酸洗：本厂入缸与委外（SectionOutsource）两种执行形态二选一，禁止并存
+        var hasOutsource = await _context.SectionOutsources
+            .AnyAsync(o => o.ProductionBatchId == batch.Id
+                && o.ProcessGroupId == processGroupId
+                && o.SectionName == request.SectionName);
+        if (hasOutsource)
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记委外，不能同时登记入缸；请先删除委外记录");
+
+        // 规则④：变形类生产模式必须先有对应前置工段记录
+        //   冷轧类 →「冷轧」；拉机（冷拔）类 →「冷拔」；其它变形类（弯管/打波/打翅等）→「其它变形」
+        var pgKey = ProcessKeys.ToKey(request.ProcessName) ?? request.ProcessName;
+        if (!string.IsNullOrEmpty(pgKey) && sectionPrereqMap.TryGetValue(pgKey, out var requiredSection))
         {
-            var hasColdRollDraw = await _context.ProductionRecords
+            var hasPrerequisite = await _context.ProductionRecords
                 .AnyAsync(r => r.ProductionBatchId == batch.Id
                     && r.ProcessGroupId == processGroupId
-                    && r.SectionName == SectionKeys.ColdRollDraw)
+                    && r.SectionName == requiredSection)
                 || await _context.SectionOutsources
                     .AnyAsync(o => o.ProductionBatchId == batch.Id
                         && o.ProcessGroupId == processGroupId
-                        && o.SectionName == SectionKeys.ColdRollDraw);
-            if (!hasColdRollDraw)
-                throw new BusinessException($"工序「{ProcessKeys.ToChinese(request.ProcessName)}」必须首先记录「冷轧拔」工段，才能进行去油/酸洗");
+                        && o.SectionName == requiredSection);
+            if (!hasPrerequisite)
+            {
+                var pgDisplay = processNameMap.TryGetValue(pgKey, out var pn) ? pn : ProcessKeys.ToChinese(request.ProcessName);
+                throw new BusinessException($"生产模式「{pgDisplay}」必须首先记录「{SectionDisplayText(requiredSection, sectionNameMap)}」工段，才能进行去油/酸洗");
+            }
         }
 
-        // 规则③：执行序号跳跃限制 — 对比该批次在此日期前已执行的最大序号（涵盖生产记录/委外/过程检验/入缸4类），不能 > +7
+        // 规则③：执行序号跳跃限制 — 对比该批次「该生产模式」在此日期前已执行的最大序号
+        //   （合表后生产记录/入缸同表，涵盖生产记录/委外/过程检验3类；生产模式内部序号各自从 1 开始，故按生产模式分组比较）
         if (sequenceNumber > 0)
         {
             var prevMax = 0;
-            // 生产记录
+            // 生产记录（含酸洗行）
             var prodMax = await _context.ProductionRecords
-                .Where(r => r.ProductionBatchId == batch.Id && r.ExecDate.Date < request.InDate.Date)
+                .Where(r => r.ProductionBatchId == batch.Id && r.ProcessGroupId == processGroupId && r.ExecDate.Date < request.InDate.Date)
                 .MaxAsync(r => (int?)r.SequenceNumber) ?? 0;
             if (prodMax > prevMax) prevMax = prodMax;
             // 工段委外
             var outsourceMax = await _context.SectionOutsources
-                .Where(o => o.ProductionBatchId == batch.Id && o.SendOutDate.Date < request.InDate.Date)
+                .Where(o => o.ProductionBatchId == batch.Id && o.ProcessGroupId == processGroupId && o.SendOutDate.Date < request.InDate.Date)
                 .MaxAsync(o => (int?)o.SequenceNumber) ?? 0;
             if (outsourceMax > prevMax) prevMax = outsourceMax;
-            // 过程检验
-            var inspectMax = await _context.ProcessInspections
-                .Where(pi => pi.ProductionBatchId == batch.Id && pi.InspectionDate.Date < request.InDate.Date)
+            // 全部检验记录（过程 + 成品）：与批次进度三源合一同一口径
+            var inspectMax = await _context.QualityInspectionRecords
+                .Where(pi => pi.ProductionBatchId == batch.Id && pi.ProcessGroupId == processGroupId && pi.InspectionDate.Date < request.InDate.Date)
                 .MaxAsync(pi => (int?)pi.SequenceNumber) ?? 0;
             if (inspectMax > prevMax) prevMax = inspectMax;
-            // 入缸记录
-            var picklingMax = await _context.PicklingInRecords
-                .Where(pr => pr.ProductionBatchId == batch.Id && pr.InDate.Date < request.InDate.Date)
-                .MaxAsync(pr => (int?)pr.SequenceNumber) ?? 0;
-            if (picklingMax > prevMax) prevMax = picklingMax;
 
             var maxAllowed = prevMax + 7;
             if (sequenceNumber > maxAllowed)
                 throw new BusinessException($"执行序号({sequenceNumber})超过该日期前已执行最大值({prevMax})+7={maxAllowed}");
         }
 
-        // 加载工序组列表用于计算产类
+        // 加载生产模式列表用于计算产类
         var pgList = await _context.ProcessGroups
             .Where(pg => pg.ProductionBatchId == batch.Id)
             .ToListAsync();
@@ -411,7 +408,7 @@ public class PicklingService : IPicklingService
         // 操作人强制实名：非空才校验，未命中启用员工表即拒绝
         await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
 
-        var entity = new PicklingInRecord
+        var entity = new ProductionRecord
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = processGroupId ?? 0,
@@ -419,22 +416,22 @@ public class PicklingService : IPicklingService
             ManufacturingSpec = request.ManufacturingSpec,
             SectionName = request.SectionName,
             SequenceNumber = sequenceNumber,
-            InDate = request.InDate,
-            Status = PicklingStatus.Soaking,
+            ExecDate = request.InDate,
             EquipmentName = request.EquipmentName,
             Operator = request.Operator,
             Shift = (request.Shift ?? ShiftHelper.GetShiftByTime()).ToString(),
             Quantity = request.Quantity ?? 0,
             Weight = request.Weight ?? 0,
+            ProductionBatchNo = batch.ProductionBatchNo,
             TagNo = request.TagNo ?? batch.TagNo,
             PlantGrade = string.IsNullOrWhiteSpace(request.PlantGrade) ? batch.PlantGrade : request.PlantGrade,
             Remark = request.Remark,
-            DataSource = request.DataSource ?? "MANUAL",
+            DataSource = DataSourceKeys.Normalize(request.DataSource),
             ProductStatus = ProductStatusHelper.Calculate(
                 request.ProcessName, request.ManufacturingSpec, batch.ManufacturingItem, pgList, batch.Specification)
         };
 
-        _context.PicklingInRecords.Add(entity);
+        _context.ProductionRecords.Add(entity);
         await _context.SaveChangesAsync();
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(batch.Id);
 
@@ -443,13 +440,13 @@ public class PicklingService : IPicklingService
             Id = entity.Id,
             ProductionBatchId = entity.ProductionBatchId,
             ProcessGroupId = entity.ProcessGroupId,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             ProcessName = entity.ProcessName,
             ManufacturingSpec = entity.ManufacturingSpec,
             SectionName = entity.SectionName,
             SequenceNumber = entity.SequenceNumber,
-            InDate = entity.InDate,
-            Status = entity.Status,
+            InDate = entity.ExecDate,
+            Status = PicklingStatus.Soaking,
             EquipmentName = entity.EquipmentName,
             Operator = entity.Operator,
             Shift = EnumHelper.TryParse<ShiftType>(entity.Shift),
@@ -460,6 +457,7 @@ public class PicklingService : IPicklingService
             PlantGrade = entity.PlantGrade,
             Remark = entity.Remark,
             DataSource = entity.DataSource,
+            CompletedDataSource = entity.CompletedDataSource,
             CreatedTime = entity.CreatedTime,
             UpdatedTime = entity.UpdatedTime
         };
@@ -470,21 +468,21 @@ public class PicklingService : IPicklingService
         if (requests.Count == 0)
             return new List<PicklingInRecordDto>();
 
-        var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
-        var sequenceMaxJump = 7;
+        var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
 
         // 预加载所有涉及批次
-        var batchNos = requests.Select(r => r.BatchNo).Distinct().ToList();
+        var batchNos = requests.Select(r => r.ProductionBatchNo).Distinct().ToList();
         var batches = await _context.ProductionBatches
-            .Where(b => batchNos.Contains(b.BatchNo))
-            .ToDictionaryAsync(b => b.BatchNo);
+            .Where(b => batchNos.Contains(b.ProductionBatchNo))
+            .ToDictionaryAsync(b => b.ProductionBatchNo);
         foreach (var bn in batchNos)
         {
             if (!batches.ContainsKey(bn))
                 throw new BusinessException($"批次不存在: {bn}");
         }
 
-        // 预加载所有涉及批次的工序组
+        // 预加载所有涉及批次的生产模式
         var allBatchIds = batches.Values.Select(b => b.Id).ToList();
         var allProcessGroups = await _context.ProcessGroups
             .Where(pg => allBatchIds.Contains(pg.ProductionBatchId))
@@ -493,72 +491,49 @@ public class PicklingService : IPicklingService
             .GroupBy(pg => pg.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 预查询已有的入缸记录（用于重复校验和跳跃验证）
-        var existingRecords = await _context.PicklingInRecords
-            .Where(pr => allBatchIds.Contains(pr.ProductionBatchId))
+        // 预查询已有的酸洗记录（用于重复校验和跳跃验证）
+        var existingRecords = await _context.ProductionRecords
+            .Where(pr => allBatchIds.Contains(pr.ProductionBatchId)
+                && (pr.SectionName == SectionKeys.Degrease || pr.SectionName == SectionKeys.Pickle))
             .ToListAsync();
         var recordsByBatch = existingRecords
             .GroupBy(r => r.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 预查询所有已有执行记录序列号（生产记录/委外/过程检验/入缸）
-        var allSequenceData = new List<(int BatchId, int Seq, DateTime Date)>();
-        var prodSeqData = await _context.ProductionRecords
-            .Where(r => allBatchIds.Contains(r.ProductionBatchId))
-            .Select(r => new { r.ProductionBatchId, r.SequenceNumber, Date = r.ExecDate })
+        // 预查询已存在的变形三工段记录（生产记录 + 委外；合表后生产记录已含酸洗行）
+        var deformationSectionNames = new[]
+        {
+            SectionKeys.ColdRolling, SectionKeys.ColdDraw, SectionKeys.OtherDeformation
+        };
+        var existingDeformation = new HashSet<(int batchId, int pgId, string sectionName)>();
+        var prodDeformation = await _context.ProductionRecords
+            .Where(r => allBatchIds.Contains(r.ProductionBatchId) && deformationSectionNames.Contains(r.SectionName))
+            .Select(r => new { r.ProductionBatchId, r.ProcessGroupId, r.SectionName })
             .ToListAsync();
-        allSequenceData.AddRange(prodSeqData.Select(r => (r.ProductionBatchId, r.SequenceNumber, r.Date)));
-        var outsourceSeqData = await _context.SectionOutsources
-            .Where(o => allBatchIds.Contains(o.ProductionBatchId))
-            .Select(o => new { o.ProductionBatchId, o.SequenceNumber, Date = o.SendOutDate })
+        foreach (var item in prodDeformation)
+            existingDeformation.Add((item.ProductionBatchId, item.ProcessGroupId, item.SectionName));
+        var outsourcedDeformation = await _context.SectionOutsources
+            .Where(o => allBatchIds.Contains(o.ProductionBatchId) && deformationSectionNames.Contains(o.SectionName))
+            .Select(o => new { o.ProductionBatchId, o.ProcessGroupId, o.SectionName })
             .ToListAsync();
-        allSequenceData.AddRange(outsourceSeqData.Select(o => (o.ProductionBatchId, o.SequenceNumber, o.Date)));
-        var inspectionSeqData = await _context.ProcessInspections
-            .Where(pi => allBatchIds.Contains(pi.ProductionBatchId))
-            .Select(pi => new { pi.ProductionBatchId, pi.SequenceNumber, Date = pi.InspectionDate })
-            .ToListAsync();
-        allSequenceData.AddRange(inspectionSeqData.Select(pi => (pi.ProductionBatchId, pi.SequenceNumber, pi.Date)));
-        var picklingSeqData = existingRecords
-            .Select(r => (r.ProductionBatchId, r.SequenceNumber, Date: r.InDate))
-            .ToList();
-        allSequenceData.AddRange(picklingSeqData);
-        var seqDataByBatch = allSequenceData
-            .GroupBy(s => s.BatchId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        // 预查询已存在的冷轧拔记录（含生产记录、委外和入缸）
-        var existingColdRollDraw = new HashSet<(int batchId, int pgId)>();
-        var prodColdRollDraw = await _context.ProductionRecords
-            .Where(r => allBatchIds.Contains(r.ProductionBatchId) && r.SectionName == SectionKeys.ColdRollDraw)
-            .Select(r => new { r.ProductionBatchId, r.ProcessGroupId })
-            .ToListAsync();
-        foreach (var item in prodColdRollDraw)
-            existingColdRollDraw.Add((item.ProductionBatchId, item.ProcessGroupId));
-        var outsourcedColdRollDraw = await _context.SectionOutsources
-            .Where(o => allBatchIds.Contains(o.ProductionBatchId) && o.SectionName == SectionKeys.ColdRollDraw)
-            .Select(o => new { o.ProductionBatchId, o.ProcessGroupId })
-            .ToListAsync();
-        foreach (var item in outsourcedColdRollDraw)
-            existingColdRollDraw.Add((item.ProductionBatchId, item.ProcessGroupId));
-        var picklingColdRollDraw = existingRecords
-            .Where(r => r.SectionName == SectionKeys.ColdRollDraw)
-            .Select(r => (r.ProductionBatchId, r.ProcessGroupId));
-        foreach (var item in picklingColdRollDraw)
-            existingColdRollDraw.Add(item);
+        foreach (var item in outsourcedDeformation)
+            existingDeformation.Add((item.ProductionBatchId, item.ProcessGroupId, item.SectionName));
 
         var errors = new List<string>();
-        var entities = new List<PicklingInRecord>();
+        var entities = new List<ProductionRecord>();
         var pendingKeys = new HashSet<(int batchId, int pgId, string section)>();
+        // 报错文案取配置表显示名（含不在 SectionKeys 内的自定义工段）
+        var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
 
         // 操作人强制实名：预加载启用员工快照，逐行校验
         var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
 
-        // 收集本次提交中的冷轧拔记录
-        var pendingColdRollDraw = new HashSet<(int batchId, int pgId)>();
+        // 收集本次提交中的变形三工段记录
+        var pendingDeformation = new HashSet<(int batchId, int pgId, string sectionName)>();
         foreach (var request in requests)
         {
-            if (request.SectionName != SectionKeys.ColdRollDraw) continue;
-            if (!batches.TryGetValue(request.BatchNo, out var batch)) continue;
+            if (!deformationSectionNames.Contains(request.SectionName)) continue;
+            if (!batches.TryGetValue(request.ProductionBatchNo, out var batch)) continue;
             var pgId = request.ProcessGroupId;
             if (pgId == null || pgId == 0)
             {
@@ -567,7 +542,7 @@ public class PicklingService : IPicklingService
                 pgId = matchedPg?.Id;
             }
             if (pgId > 0)
-                pendingColdRollDraw.Add((batch.Id, pgId.Value));
+                pendingDeformation.Add((batch.Id, pgId.Value, request.SectionName));
         }
 
         // 逐行验证
@@ -575,14 +550,20 @@ public class PicklingService : IPicklingService
         {
             var request = requests[i];
 
+            if (!IsPicklingSection(request.SectionName))
+            {
+                errors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不是去油/酸洗工段，无法提交");
+                continue;
+            }
+
             // 操作人强制实名：非空才校验，未命中启用员工表收集进 errors
             var opUnmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Operator);
             if (opUnmatched.Count > 0)
                 errors.Add($"第{i + 1}行：操作人「{string.Join("、", opUnmatched)}」不在启用员工表中，请选择有效操作人");
 
-            if (!batches.TryGetValue(request.BatchNo, out var batch))
+            if (!batches.TryGetValue(request.ProductionBatchNo, out var batch))
             {
-                errors.Add($"第{i + 1}行：批次不存在: {request.BatchNo}");
+                errors.Add($"第{i + 1}行：批次不存在: {request.ProductionBatchNo}");
                 continue;
             }
             var batchId = batch.Id;
@@ -607,12 +588,12 @@ public class PicklingService : IPicklingService
 
             if (sequenceNumber == 0)
             {
-                errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」不存在于工序组「{ProcessKeys.ToChinese(request.ProcessName)}」中，无法提交");
+                errors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(request.ProcessName, processNameMap)}」中，无法提交");
                 continue;
             }
             if (processGroupId == null || processGroupId == 0)
             {
-                errors.Add($"第{i + 1}行：未找到匹配的工序组，无法提交");
+                errors.Add($"第{i + 1}行：未找到匹配的生产模式，无法提交");
                 continue;
             }
 
@@ -623,53 +604,44 @@ public class PicklingService : IPicklingService
                 continue;
             }
 
-            // 重复校验：同批次+同工序组+同工段 → 重复（pendingKeys 模式）
+            // 重复校验：同批次+同生产模式+同工段 → 重复（pendingKeys 模式）
             if (processGroupId > 0)
             {
                 var key = (batchId, processGroupId.Value, request.SectionName);
-                var dupInDb = recordsByBatch.GetValueOrDefault(batchId, new List<PicklingInRecord>())
+                var dupInDb = recordsByBatch.GetValueOrDefault(batchId, new List<ProductionRecord>())
                     .Any(r => r.ProcessGroupId == processGroupId.Value && r.SectionName == request.SectionName);
                 var dupInPending = pendingKeys.Contains(key);
                 if (dupInDb || dupInPending)
                 {
-                    errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」在该批次该工序组中已存在入缸记录，不能重复创建");
+                    errors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建");
                     continue;
                 }
                 pendingKeys.Add(key);
             }
 
-            // 冷轧/冷拔工序必须先有「冷轧拔」工段记录
-            if (crKeys.Contains(ProcessKeys.ToKey(request.ProcessName) ?? request.ProcessName))
+            // 变形类生产模式必须先有对应前置工段记录
+            //   冷轧类 →「冷轧」；拉机（冷拔）类 →「冷拔」；其它变形类（弯管/打波/打翅等）→「其它变形」
+            var pgName = allProcessGroups.FirstOrDefault(p => p.Id == processGroupId.Value)?.ProcessName ?? request.ProcessName;
+            var pgKey = ProcessKeys.ToKey(pgName) ?? pgName;
+            if (!string.IsNullOrEmpty(pgKey) && sectionPrereqMap.TryGetValue(pgKey, out var requiredSection))
             {
-                var hasColdRollDraw = existingColdRollDraw.Contains((batchId, processGroupId.Value))
-                    || pendingColdRollDraw.Contains((batchId, processGroupId.Value));
-                if (!hasColdRollDraw)
+                var hasPrerequisite = existingDeformation.Contains((batchId, processGroupId.Value, requiredSection))
+                    || pendingDeformation.Contains((batchId, processGroupId.Value, requiredSection));
+                if (!hasPrerequisite)
                 {
-                    errors.Add($"第{i + 1}行：工序「{ProcessKeys.ToChinese(request.ProcessName)}」必须首先记录「冷轧拔」工段，才能进行去油/酸洗");
+                    var pgDisplay = processNameMap.TryGetValue(pgKey, out var pn) ? pn : ProcessKeys.ToChinese(pgName);
+                    errors.Add($"第{i + 1}行：生产模式「{pgDisplay}」必须首先记录「{SectionDisplayText(requiredSection, sectionNameMap)}」工段，才能进行去油/酸洗");
                     continue;
                 }
             }
 
-            // 执行序号跳跃限制
-            if (sequenceNumber > 0)
-            {
-                var batchSeqData = seqDataByBatch.GetValueOrDefault(batchId, new List<(int BatchId, int Seq, DateTime Date)>());
-                var prevMax = batchSeqData
-                    .Where(s => s.Date.Date < request.InDate.Date)
-                    .Select(s => (int?)s.Seq)
-                    .Max() ?? 0;
-                var maxAllowed = prevMax + sequenceMaxJump;
-                if (sequenceNumber > maxAllowed)
-                {
-                    errors.Add($"第{i + 1}行：执行序号({sequenceNumber})超过该日期前已执行最大值({prevMax})+7={maxAllowed}");
-                    continue;
-                }
-            }
+            // 「执行序号跳跃」规则已于 2026-11-06 统一废弃（生产报工/去油酸洗/过程检验三条路径一致），
+            // 序号只表达工段在生成模式内的步骤位置，不作为跨日期的人为跳号约束
 
             // 计算产类
             var pgList = pgByBatch.GetValueOrDefault(batchId, new List<ProcessGroup>());
 
-            entities.Add(new PicklingInRecord
+            entities.Add(new ProductionRecord
             {
                 ProductionBatchId = batchId,
                 ProcessGroupId = processGroupId.Value,
@@ -677,17 +649,17 @@ public class PicklingService : IPicklingService
                 ManufacturingSpec = request.ManufacturingSpec,
                 SectionName = request.SectionName,
                 SequenceNumber = sequenceNumber,
-                InDate = request.InDate,
-                Status = PicklingStatus.Soaking,
+                ExecDate = request.InDate,
                 EquipmentName = request.EquipmentName,
                 Operator = request.Operator,
                 Shift = request.Shift?.ToString(),
                 Quantity = request.Quantity ?? 0,
                 Weight = request.Weight ?? 0,
+                ProductionBatchNo = batch.ProductionBatchNo,
                 TagNo = request.TagNo ?? batch.TagNo,
                 PlantGrade = string.IsNullOrWhiteSpace(request.PlantGrade) ? batch.PlantGrade : request.PlantGrade,
                 Remark = request.Remark,
-                DataSource = request.DataSource ?? "MANUAL",
+                DataSource = DataSourceKeys.Normalize(request.DataSource),
                 ProductStatus = ProductStatusHelper.Calculate(
                     request.ProcessName, request.ManufacturingSpec, batch.ManufacturingItem, pgList, batch.Specification)
             });
@@ -696,7 +668,7 @@ public class PicklingService : IPicklingService
         if (errors.Any())
             throw new BusinessException(string.Join("；", errors));
 
-        _context.PicklingInRecords.AddRange(entities);
+        _context.ProductionRecords.AddRange(entities);
         await _context.SaveChangesAsync();
 
         // 批量刷新批次追踪字段
@@ -713,13 +685,13 @@ public class PicklingService : IPicklingService
                 Id = e.Id,
                 ProductionBatchId = e.ProductionBatchId,
                 ProcessGroupId = e.ProcessGroupId,
-                BatchNo = batch?.BatchNo ?? "",
+                ProductionBatchNo = batch?.ProductionBatchNo ?? "",
                 ProcessName = e.ProcessName,
                 ManufacturingSpec = e.ManufacturingSpec,
                 SectionName = e.SectionName,
                 SequenceNumber = e.SequenceNumber,
-                InDate = e.InDate,
-                Status = e.Status,
+                InDate = e.ExecDate,
+                Status = PicklingStatus.Soaking,
                 EquipmentName = e.EquipmentName,
                 Operator = e.Operator,
                 Shift = EnumHelper.TryParse<ShiftType>(e.Shift),
@@ -730,6 +702,7 @@ public class PicklingService : IPicklingService
                 PlantGrade = e.PlantGrade,
                 Remark = e.Remark,
                 DataSource = e.DataSource,
+                CompletedDataSource = e.CompletedDataSource,
                 CreatedTime = e.CreatedTime,
                 UpdatedTime = e.UpdatedTime
             };
@@ -738,16 +711,17 @@ public class PicklingService : IPicklingService
 
     public async Task<PicklingInRecordDto> UpdateAsync(int id, UpdatePicklingInRecordRequest request)
     {
-        var entity = await _context.PicklingInRecords
+        var entity = await _context.ProductionRecords
             .Include(s => s.ProductionBatch)
-            .FirstOrDefaultAsync(s => s.Id == id)
+            .Where(s => (s.SectionName == SectionKeys.Degrease || s.SectionName == SectionKeys.Pickle) && s.Id == id)
+            .FirstOrDefaultAsync()
             ?? throw new BusinessException($"入缸记录不存在: {id}");
 
         // 操作人强制实名：非空才校验（只校验新传入值）
         await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
 
         if (request.InDate.HasValue)
-            entity.InDate = request.InDate.Value;
+            entity.ExecDate = request.InDate.Value;
         if (request.EquipmentName != null)
             entity.EquipmentName = request.EquipmentName;
         if (request.Operator != null)
@@ -774,7 +748,7 @@ public class PicklingService : IPicklingService
                 .Where(pg => pg.ProductionBatchId == entity.ProductionBatchId)
                 .ToListAsync();
 
-            // 语义A：更新时重对齐序号 = 工段步骤号（工序组编辑后纠正漂移；工段不在工序组时保留原值）
+            // 语义A：更新时重对齐序号 = 工段步骤号（生产模式编辑后纠正漂移；工段不在生产模式时保留原值）
             var inPg = pgList.FirstOrDefault(pg => pg.Id == entity.ProcessGroupId);
             if (inPg != null)
             {
@@ -785,22 +759,6 @@ public class PicklingService : IPicklingService
 
             entity.ProductStatus = ProductStatusHelper.Calculate(
                 entity.ProcessName, entity.ManufacturingSpec, entity.ProductionBatch.ManufacturingItem, pgList, entity.ProductionBatch.Specification);
-
-            // 级联同步该入缸下所有完工记录的产类，使其跟随入缸最新产类
-            var outRecords = await _context.PicklingOutRecords
-                .Where(r => r.PicklingInRecordId == entity.Id)
-                .ToListAsync();
-            foreach (var or in outRecords)
-            {
-                or.ProductStatus = entity.ProductStatus;
-                // 入缸可编辑字段逐字段同步到出缸快照列：仅 request 中变更的字段跟随，
-                // 未变更的字段保持出缸原值（对齐「入缸变动哪条、出缸跟哪条」语义）
-                if (request.EquipmentName != null) or.EquipmentName = entity.EquipmentName;
-                if (request.Operator != null) or.Operator = entity.Operator;
-                if (request.Shift != null) or.Shift = entity.Shift;
-                if (request.Quantity.HasValue) or.Quantity = entity.Quantity;
-                if (request.Weight.HasValue) or.Weight = entity.Weight;
-            }
         }
 
         await _context.SaveChangesAsync();
@@ -811,13 +769,13 @@ public class PicklingService : IPicklingService
             Id = entity.Id,
             ProductionBatchId = entity.ProductionBatchId,
             ProcessGroupId = entity.ProcessGroupId,
-            BatchNo = entity.ProductionBatch!.BatchNo,
+            ProductionBatchNo = entity.ProductionBatch!.ProductionBatchNo,
             ProcessName = entity.ProcessName,
             ManufacturingSpec = entity.ManufacturingSpec,
             SectionName = entity.SectionName,
             SequenceNumber = entity.SequenceNumber,
-            InDate = entity.InDate,
-            Status = entity.Status,
+            InDate = entity.ExecDate,
+            Status = entity.CompletedDate != null ? PicklingStatus.Completed : PicklingStatus.Soaking,
             EquipmentName = entity.EquipmentName,
             Operator = entity.Operator,
             Shift = EnumHelper.TryParse<ShiftType>(entity.Shift),
@@ -827,23 +785,27 @@ public class PicklingService : IPicklingService
             TagNo = entity.TagNo,
             PlantGrade = entity.PlantGrade,
             Remark = entity.Remark,
-            DataSource = entity.DataSource,
             CreatedTime = entity.CreatedTime,
-            UpdatedTime = entity.UpdatedTime
+            UpdatedTime = entity.UpdatedTime,
+            CompleteDate = entity.CompletedDate,
+            CompleteShift = entity.CompletedShift is null ? null : EnumHelper.TryParse<ShiftType>(entity.CompletedShift),
+            CompleteOperator = entity.CompletedOperator,
+            DataSource = entity.DataSource,
+            CompletedDataSource = entity.CompletedDataSource
         };
     }
 
     public async Task DeleteAsync(int id)
     {
-        var entity = await _context.PicklingInRecords
-            .Include(s => s.PicklingOutRecords)
-            .FirstOrDefaultAsync(s => s.Id == id)
+        var entity = await _context.ProductionRecords
+            .Where(s => (s.SectionName == SectionKeys.Degrease || s.SectionName == SectionKeys.Pickle) && s.Id == id)
+            .FirstOrDefaultAsync()
             ?? throw new BusinessException($"入缸记录不存在: {id}");
 
-        if (entity.PicklingOutRecords.Count > 0)
+        if (entity.CompletedDate != null)
             throw new BusinessException("该入缸记录已有完工记录，无法删除。请先删除完工记录");
 
-        _context.PicklingInRecords.Remove(entity);
+        _context.ProductionRecords.Remove(entity);
         await _context.SaveChangesAsync();
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.ProductionBatchId);
     }
@@ -852,22 +814,23 @@ public class PicklingService : IPicklingService
 
     public async Task<PagedResult<PicklingOutRecordDto>> GetOutRecordsPagedAsync(QueryParams query)
     {
-        var queryable = _context.PicklingOutRecords
-            .AsNoTracking()
-            .AsQueryable();
+        var queryable = PicklingQuery()
+            .Include(r => r.ProductionBatch)
+            .Where(r => r.CompletedDate != null);
 
         if (!string.IsNullOrWhiteSpace(query.Keyword))
         {
             var kw = query.Keyword;
             queryable = queryable.Where(r =>
-                (r.BatchNo != null && r.BatchNo.Contains(kw)) ||
-                (r.ProcessName != null && r.ProcessName.Contains(kw)) ||
+                r.ProductionBatch.ProductionBatchNo.Contains(kw) ||
+                r.ProcessName.Contains(kw) ||
                 r.SectionName.Contains(kw) ||
-                (r.Remark != null && r.Remark.Contains(kw)) ||
-                (r.DataSource != null && r.DataSource.Contains(kw)) ||
+                (r.CompletedRemark != null && r.CompletedRemark.Contains(kw)) ||
                 (r.EquipmentName != null && r.EquipmentName.Contains(kw)) ||
                 (r.Operator != null && r.Operator.Contains(kw)) ||
+                (r.CompletedOperator != null && r.CompletedOperator.Contains(kw)) ||
                 (r.Shift != null && r.Shift.Contains(kw)) ||
+                (r.CompletedShift != null && r.CompletedShift.Contains(kw)) ||
                 (r.ManufacturingSpec != null && r.ManufacturingSpec.Contains(kw)) ||
                 (r.TagNo != null && r.TagNo.Contains(kw)) ||
                 (r.PlantGrade != null && r.PlantGrade.Contains(kw)));
@@ -877,37 +840,82 @@ public class PicklingService : IPicklingService
         if (query.CompleteDateFrom.HasValue)
         {
             var from = query.CompleteDateFrom.Value.Date;
-            queryable = queryable.Where(r => r.CompleteDate >= from);
+            queryable = queryable.Where(r => r.CompletedDate >= from);
         }
         if (query.CompleteDateTo.HasValue)
         {
             var to = query.CompleteDateTo.Value.Date.AddDays(1);
-            queryable = queryable.Where(r => r.CompleteDate < to);
+            queryable = queryable.Where(r => r.CompletedDate < to);
         }
 
-        // 列头筛选（完工记录冗余列均为出缸实体列，ApplyFilters 反射即可命中；此前缺失导致所有列筛无效）
+        // 列头筛选：完工侧字段映射到 Completed* 列（实体无同名列，ApplyFilters 反射不到），手工处理后摘除
+        if (query.Filters != null)
+        {
+            var batchNoFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("ProductionBatchNo", StringComparison.OrdinalIgnoreCase));
+            if (batchNoFilter != null && batchNoFilter.Values?.Count > 0)
+            {
+                queryable = queryable.Where(r => batchNoFilter.Values.Contains(r.ProductionBatch.ProductionBatchNo));
+                query.Filters.Remove(batchNoFilter);
+            }
+
+            var completeDateFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("CompleteDate", StringComparison.OrdinalIgnoreCase));
+            if (completeDateFilter != null && completeDateFilter.Values?.Count > 0)
+            {
+                var dates = completeDateFilter.Values
+                    .Select(v => DateTime.TryParse(v, out var d) ? (DateTime?)d.Date : null)
+                    .Where(d => d.HasValue)
+                    .Select(d => d!.Value)
+                    .ToList();
+                if (dates.Count > 0)
+                {
+                    queryable = queryable.Where(r => r.CompletedDate != null && dates.Contains(r.CompletedDate.Value.Date));
+                    query.Filters.Remove(completeDateFilter);
+                }
+            }
+
+            var remarkFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("Remark", StringComparison.OrdinalIgnoreCase));
+            if (remarkFilter != null && remarkFilter.Values?.Count > 0)
+            {
+                queryable = queryable.Where(r => r.CompletedRemark != null && remarkFilter.Values.Contains(r.CompletedRemark));
+                query.Filters.Remove(remarkFilter);
+            }
+
+            var operatorFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("Operator", StringComparison.OrdinalIgnoreCase));
+            if (operatorFilter != null && operatorFilter.Values?.Count > 0)
+            {
+                queryable = queryable.Where(r => r.CompletedOperator != null && operatorFilter.Values.Contains(r.CompletedOperator));
+                query.Filters.Remove(operatorFilter);
+            }
+
+            var shiftFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("Shift", StringComparison.OrdinalIgnoreCase));
+            if (shiftFilter != null && shiftFilter.Values?.Count > 0)
+            {
+                queryable = queryable.Where(r => r.CompletedShift != null && shiftFilter.Values.Contains(r.CompletedShift));
+                query.Filters.Remove(shiftFilter);
+            }
+        }
+
+        // 其余列头筛选（ProcessName/SectionName/EquipmentName/Quantity/Weight/ProductStatus/TagNo/PlantGrade/ManufacturingSpec）反射可命中
         queryable = queryable.ApplyFilters(query.Filters);
 
         var totalCount = await queryable.CountAsync();
 
         queryable = (query.SortBy?.ToLower(), query.IsDescending) switch
         {
-            ("batchno", false) => queryable.OrderBy(r => r.BatchNo ?? ""),
-            ("batchno", true) => queryable.OrderByDescending(r => r.BatchNo ?? ""),
+            ("productionbatchno", false) => queryable.OrderBy(r => r.ProductionBatch.ProductionBatchNo),
+            ("productionbatchno", true) => queryable.OrderByDescending(r => r.ProductionBatch.ProductionBatchNo),
             ("processname", false) => queryable.OrderBy(r => r.ProcessName ?? ""),
             ("processname", true) => queryable.OrderByDescending(r => r.ProcessName ?? ""),
             ("tagno", false) => queryable.OrderBy(r => r.TagNo ?? ""),
             ("tagno", true) => queryable.OrderByDescending(r => r.TagNo ?? ""),
-            ("completedate", false) => queryable.OrderBy(r => r.CompleteDate),
-            ("completedate", true) => queryable.OrderByDescending(r => r.CompleteDate),
-            ("datasource", false) => queryable.OrderBy(r => r.DataSource ?? ""),
-            ("datasource", true) => queryable.OrderByDescending(r => r.DataSource ?? ""),
+            ("completedate", false) => queryable.OrderBy(r => r.CompletedDate),
+            ("completedate", true) => queryable.OrderByDescending(r => r.CompletedDate),
             ("equipmentname", false) => queryable.OrderBy(r => r.EquipmentName ?? ""),
             ("equipmentname", true) => queryable.OrderByDescending(r => r.EquipmentName ?? ""),
-            ("operator", false) => queryable.OrderBy(r => r.Operator ?? ""),
-            ("operator", true) => queryable.OrderByDescending(r => r.Operator ?? ""),
-            ("shift", false) => queryable.OrderBy(r => r.Shift ?? ""),
-            ("shift", true) => queryable.OrderByDescending(r => r.Shift ?? ""),
+            ("operator", false) => queryable.OrderBy(r => r.CompletedOperator ?? ""),
+            ("operator", true) => queryable.OrderByDescending(r => r.CompletedOperator ?? ""),
+            ("shift", false) => queryable.OrderBy(r => r.CompletedShift ?? ""),
+            ("shift", true) => queryable.OrderByDescending(r => r.CompletedShift ?? ""),
             ("quantity", false) => queryable.OrderBy(r => r.Quantity ?? 0),
             ("quantity", true) => queryable.OrderByDescending(r => r.Quantity ?? 0),
             ("weight", false) => queryable.OrderBy(r => r.Weight ?? 0),
@@ -920,8 +928,8 @@ public class PicklingService : IPicklingService
             ("manufacturingspec", true) => queryable.OrderByDescending(r => r.ManufacturingSpec ?? ""),
             ("plantgrade", false) => queryable.OrderBy(r => r.PlantGrade ?? ""),
             ("plantgrade", true) => queryable.OrderByDescending(r => r.PlantGrade ?? ""),
-            ("remark", false) => queryable.OrderBy(r => r.Remark ?? ""),
-            ("remark", true) => queryable.OrderByDescending(r => r.Remark ?? ""),
+            ("remark", false) => queryable.OrderBy(r => r.CompletedRemark ?? ""),
+            ("remark", true) => queryable.OrderByDescending(r => r.CompletedRemark ?? ""),
             ("updatedtime", false) => queryable.OrderBy(r => r.UpdatedTime),
             ("updatedtime", true) => queryable.OrderByDescending(r => r.UpdatedTime),
             _ => query.IsDescending
@@ -935,39 +943,37 @@ public class PicklingService : IPicklingService
             .Select(r => new
             {
                 Id = r.Id,
-                PicklingInRecordId = r.PicklingInRecordId,
-                CompleteDate = r.CompleteDate,
-                Remark = r.Remark,
-                DataSource = r.DataSource,
+                CompleteDate = r.CompletedDate,
+                Remark = r.CompletedRemark,
                 CreatedTime = r.CreatedTime,
                 UpdatedTime = r.UpdatedTime,
                 ProductionBatchId = r.ProductionBatchId,
-                BatchNo = r.BatchNo,
+                ProductionBatchNo = r.ProductionBatch.ProductionBatchNo,
                 ProcessName = r.ProcessName,
                 ManufacturingSpec = r.ManufacturingSpec,
                 SectionName = r.SectionName,
                 TagNo = r.TagNo,
                 PlantGrade = r.PlantGrade,
                 EquipmentName = r.EquipmentName,
-                Operator = r.Operator,
-                Shift = r.Shift,
+                Operator = r.CompletedOperator ?? r.Operator,
+                Shift = r.CompletedShift ?? r.Shift,
                 Quantity = r.Quantity,
                 Weight = r.Weight,
-                ProductStatus = r.ProductStatus
+                ProductStatus = r.ProductStatus,
+                CompletedDataSource = r.CompletedDataSource
             })
             .ToListAsync();
 
         var items = rawItems.Select(r => new PicklingOutRecordDto
         {
             Id = r.Id,
-            PicklingInRecordId = r.PicklingInRecordId,
-            CompleteDate = r.CompleteDate,
+            PicklingInRecordId = r.Id,
+            CompleteDate = r.CompleteDate ?? default,
             Remark = r.Remark,
-            DataSource = r.DataSource,
             CreatedTime = r.CreatedTime,
             UpdatedTime = r.UpdatedTime,
             ProductionBatchId = r.ProductionBatchId,
-            BatchNo = r.BatchNo,
+            ProductionBatchNo = r.ProductionBatchNo,
             ProcessName = r.ProcessName,
             ManufacturingSpec = r.ManufacturingSpec,
             SectionName = r.SectionName,
@@ -978,7 +984,8 @@ public class PicklingService : IPicklingService
             Shift = EnumHelper.TryParse<ShiftType>(r.Shift),
             Quantity = r.Quantity,
             Weight = r.Weight,
-            ProductStatus = r.ProductStatus
+            ProductStatus = r.ProductStatus,
+            CompletedDataSource = r.CompletedDataSource
         }).ToList();
 
         return new PagedResult<PicklingOutRecordDto>
@@ -992,94 +999,27 @@ public class PicklingService : IPicklingService
 
     public async Task<PicklingOutRecordDto> CreateOutRecordAsync(CreatePicklingOutRecordRequest request)
     {
-        var inRecord = await _context.PicklingInRecords
+        var entity = await _context.ProductionRecords
             .Include(p => p.ProductionBatch)
-            .FirstOrDefaultAsync(p => p.Id == request.PicklingInRecordId)
+            .Where(p => (p.SectionName == SectionKeys.Degrease || p.SectionName == SectionKeys.Pickle)
+                && p.Id == request.PicklingInRecordId)
+            .FirstOrDefaultAsync()
             ?? throw new BusinessException($"入缸记录不存在: {request.PicklingInRecordId}");
 
-        if (inRecord.Status == PicklingStatus.Completed)
+        if (entity.CompletedDate != null)
             throw new BusinessException("该入缸记录已完工，不能重复完工");
 
-        // 操作人强制实名：非空才校验（出缸操作人覆盖入缸值，仅校验新传入值）
+        // 出缸操作人必填且实名（不得沿用入缸操作人，避免把入缸人员静默登记为出缸人员）
+        if (string.IsNullOrWhiteSpace(request.Operator))
+            throw new BusinessException("出缸操作人不能为空");
         await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
 
-        // 从入缸记录复制冗余字段（计件工资结算/数据冻结）
-        var entity = new PicklingOutRecord
-        {
-            PicklingInRecordId = request.PicklingInRecordId,
-            CompleteDate = request.CompleteDate,
-            Remark = request.Remark,
-            DataSource = request.DataSource ?? "MANUAL",
-            ProductionBatchId = inRecord.ProductionBatchId,
-            ManufacturingSpec = inRecord.ManufacturingSpec,
-            SectionName = inRecord.SectionName,
-            EquipmentName = inRecord.EquipmentName,
-            Operator = request.Operator ?? inRecord.Operator,
-            Shift = (request.Shift ?? ShiftHelper.GetShiftByTime()).ToString(),
-            Quantity = inRecord.Quantity,
-            Weight = inRecord.Weight,
-            ProductStatus = inRecord.ProductStatus,
-            PlantGrade = inRecord.PlantGrade,
-            BatchNo = inRecord.ProductionBatch.BatchNo,
-            ProcessName = inRecord.ProcessName,
-            TagNo = inRecord.TagNo
-        };
-
-        // 自动更新入缸状态为 Completed
-        inRecord.Status = PicklingStatus.Completed;
-
-        _context.PicklingOutRecords.Add(entity);
-        await _context.SaveChangesAsync();
-        await _productionRecordService.RefreshBatchTrackingFieldsAsync(inRecord.ProductionBatchId);
-
-        return new PicklingOutRecordDto
-        {
-            Id = entity.Id,
-            PicklingInRecordId = entity.PicklingInRecordId,
-            CompleteDate = entity.CompleteDate,
-            Remark = entity.Remark,
-            DataSource = entity.DataSource,
-            CreatedTime = entity.CreatedTime,
-            UpdatedTime = entity.UpdatedTime,
-            ProductionBatchId = entity.ProductionBatchId,
-            ManufacturingSpec = entity.ManufacturingSpec,
-            SectionName = entity.SectionName,
-            PlantGrade = entity.PlantGrade,
-            BatchNo = entity.BatchNo,
-            ProcessName = entity.ProcessName,
-            TagNo = entity.TagNo,
-            EquipmentName = entity.EquipmentName,
-            Operator = entity.Operator,
-            Shift = EnumHelper.TryParse<ShiftType>(entity.Shift),
-            Quantity = entity.Quantity,
-            Weight = entity.Weight,
-            ProductStatus = entity.ProductStatus
-        };
-    }
-
-    public async Task<PicklingOutRecordDto> UpdateOutRecordAsync(int id, UpdatePicklingOutRecordRequest request)
-    {
-        var entity = await _context.PicklingOutRecords
-            .FirstOrDefaultAsync(r => r.Id == id)
-            ?? throw new BusinessException($"完工记录不存在: {id}");
-
-        // 操作人强制实名：非空才校验（只校验新传入值）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
-
-        if (request.CompleteDate.HasValue)
-            entity.CompleteDate = request.CompleteDate.Value;
-        if (request.Remark != null)
-            entity.Remark = request.Remark;
-        if (request.Operator != null)
-            entity.Operator = request.Operator;
-        if (request.Shift != null)
-            entity.Shift = request.Shift.ToString();
-
-        // 跟随入缸最新产类：完工记录的产类始终与关联入缸记录保持一致
-        var inRecord = await _context.PicklingInRecords
-            .FirstOrDefaultAsync(p => p.Id == entity.PicklingInRecordId);
-        if (inRecord != null)
-            entity.ProductStatus = inRecord.ProductStatus;
+        // 入缸-出缸 1:1：出缸只补完工列，数量/重量/设备等继续沿用同一行（不另存快照）
+        entity.CompletedDate = request.CompleteDate;
+        entity.CompletedRemark = request.Remark;
+        entity.CompletedOperator = request.Operator.Trim();
+        entity.CompletedShift = (request.Shift ?? ShiftHelper.GetShiftByTime()).ToString();
+        entity.CompletedDataSource = DataSourceKeys.Normalize(request.DataSource);
 
         await _context.SaveChangesAsync();
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.ProductionBatchId);
@@ -1087,41 +1027,95 @@ public class PicklingService : IPicklingService
         return new PicklingOutRecordDto
         {
             Id = entity.Id,
-            PicklingInRecordId = entity.PicklingInRecordId,
-            CompleteDate = entity.CompleteDate,
-            Remark = entity.Remark,
-            DataSource = entity.DataSource,
+            PicklingInRecordId = entity.Id,
+            CompleteDate = entity.CompletedDate.Value,
+            Remark = entity.CompletedRemark,
             CreatedTime = entity.CreatedTime,
             UpdatedTime = entity.UpdatedTime,
             ProductionBatchId = entity.ProductionBatchId,
             ManufacturingSpec = entity.ManufacturingSpec,
             SectionName = entity.SectionName,
             PlantGrade = entity.PlantGrade,
-            BatchNo = entity.BatchNo,
+            ProductionBatchNo = entity.ProductionBatch.ProductionBatchNo,
             ProcessName = entity.ProcessName,
             TagNo = entity.TagNo,
             EquipmentName = entity.EquipmentName,
-            Operator = entity.Operator,
-            Shift = EnumHelper.TryParse<ShiftType>(entity.Shift),
+            Operator = entity.CompletedOperator ?? entity.Operator,
+            Shift = EnumHelper.TryParse<ShiftType>(entity.CompletedShift ?? entity.Shift),
             Quantity = entity.Quantity,
             Weight = entity.Weight,
-            ProductStatus = entity.ProductStatus
+            ProductStatus = entity.ProductStatus,
+            CompletedDataSource = entity.CompletedDataSource
+        };
+    }
+
+    public async Task<PicklingOutRecordDto> UpdateOutRecordAsync(int id, UpdatePicklingOutRecordRequest request)
+    {
+        var entity = await _context.ProductionRecords
+            .Include(r => r.ProductionBatch)
+            .Where(r => (r.SectionName == SectionKeys.Degrease || r.SectionName == SectionKeys.Pickle)
+                && r.CompletedDate != null && r.Id == id)
+            .FirstOrDefaultAsync()
+            ?? throw new BusinessException($"完工记录不存在: {id}");
+
+        // 出缸操作人必填且实名，不允许更新时清空
+        if (string.IsNullOrWhiteSpace(request.Operator))
+            throw new BusinessException("出缸操作人不能为空");
+        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
+
+        if (request.CompleteDate.HasValue)
+            entity.CompletedDate = request.CompleteDate.Value;
+        if (request.Remark != null)
+            entity.CompletedRemark = request.Remark;
+        entity.CompletedOperator = request.Operator.Trim();
+        if (request.Shift != null)
+            entity.CompletedShift = request.Shift.ToString();
+
+        await _context.SaveChangesAsync();
+        await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.ProductionBatchId);
+
+        return new PicklingOutRecordDto
+        {
+            Id = entity.Id,
+            PicklingInRecordId = entity.Id,
+            CompleteDate = entity.CompletedDate ?? default,
+            Remark = entity.CompletedRemark,
+            CreatedTime = entity.CreatedTime,
+            UpdatedTime = entity.UpdatedTime,
+            ProductionBatchId = entity.ProductionBatchId,
+            ManufacturingSpec = entity.ManufacturingSpec,
+            SectionName = entity.SectionName,
+            PlantGrade = entity.PlantGrade,
+            ProductionBatchNo = entity.ProductionBatch.ProductionBatchNo,
+            ProcessName = entity.ProcessName,
+            TagNo = entity.TagNo,
+            EquipmentName = entity.EquipmentName,
+            Operator = entity.CompletedOperator ?? entity.Operator,
+            Shift = EnumHelper.TryParse<ShiftType>(entity.CompletedShift ?? entity.Shift),
+            Quantity = entity.Quantity,
+            Weight = entity.Weight,
+            ProductStatus = entity.ProductStatus,
+            CompletedDataSource = entity.CompletedDataSource
         };
     }
 
     public async Task DeleteOutRecordAsync(int id)
     {
-        var entity = await _context.PicklingOutRecords
-            .Include(r => r.PicklingInRecord)
-            .FirstOrDefaultAsync(r => r.Id == id)
+        var entity = await _context.ProductionRecords
+            .Where(r => (r.SectionName == SectionKeys.Degrease || r.SectionName == SectionKeys.Pickle)
+                && r.CompletedDate != null && r.Id == id)
+            .FirstOrDefaultAsync()
             ?? throw new BusinessException($"完工记录不存在: {id}");
 
-        var batchId = entity.PicklingInRecord.ProductionBatchId;
+        var batchId = entity.ProductionBatchId;
 
-        // 恢复入缸状态为 Soaking
-        entity.PicklingInRecord.Status = PicklingStatus.Soaking;
+        // 恢复为浸泡中（清除完工列）
+        entity.CompletedDate = null;
+        entity.CompletedOperator = null;
+        entity.CompletedShift = null;
+        entity.CompletedRemark = null;
+        entity.CompletedDataSource = null;
 
-        _context.PicklingOutRecords.Remove(entity);
         await _context.SaveChangesAsync();
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(batchId);
     }
@@ -1130,10 +1124,8 @@ public class PicklingService : IPicklingService
 
     public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef> columns)
     {
-        var items = await _context.PicklingInRecords
-            .AsNoTracking()
+        var items = await PicklingQuery()
             .Include(s => s.ProductionBatch)
-            .Include(s => s.PicklingOutRecords)
             .Where(s => ids.Contains(s.Id))
             .ToListAsync();
 
@@ -1144,14 +1136,13 @@ public class PicklingService : IPicklingService
         var processNameMap = await _processDefService.GetProcessNameMapAsync();
         var data = items.Select(s => new Dictionary<string, object>
         {
-            ["BatchNo"] = s.ProductionBatch.BatchNo,
+            ["ProductionBatchNo"] = s.ProductionBatch.ProductionBatchNo,
             ["WorkOrderNo"] = s.ProductionBatch.WorkOrderNo ?? "",
             ["SalesOrderNo"] = s.ProductionBatch.SalesOrderNo ?? "",
-            ["ProductionMainNo"] = s.ProductionBatch.ProductionMainNo ?? "",
             ["ProcessName"] = ProcessDisplayText(s.ProcessName, processNameMap),
             ["ManufacturingSpec"] = s.ManufacturingSpec ?? "",
             ["SequenceNumber"] = s.SequenceNumber,
-            ["InDate"] = s.InDate.ToString("yyyy-MM-dd"),
+            ["InDate"] = s.ExecDate.ToString("yyyy-MM-dd"),
             ["SectionName"] = SectionDisplayText(s.SectionName, sectionNameMap),
             ["EquipmentName"] = s.EquipmentName ?? "",
             ["Operator"] = s.Operator ?? "",
@@ -1161,12 +1152,11 @@ public class PicklingService : IPicklingService
             ["ProductStatus"] = DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, s.ProductStatus) ?? "在制",
             ["TagNo"] = s.TagNo ?? "",
             ["PlantGrade"] = s.PlantGrade ?? "",
-            ["Status"] = EnumHelper.GetDisplayName(s.Status),
-            ["CompleteDate"] = s.PicklingOutRecords.Select(r => (DateTime?)r.CompleteDate).FirstOrDefault()?.ToString("yyyy-MM-dd") ?? "",
-            ["CompleteShift"] = EnumHelper.TryParse<ShiftType>(s.PicklingOutRecords.Select(po => po.Shift).FirstOrDefault()) is { } cs ? EnumHelper.GetDisplayName(cs) : "",
-            ["CompleteOperator"] = s.PicklingOutRecords.Select(r => r.Operator).FirstOrDefault() ?? "",
+            ["Status"] = EnumHelper.GetDisplayName(s.CompletedDate != null ? PicklingStatus.Completed : PicklingStatus.Soaking),
+            ["CompleteDate"] = s.CompletedDate?.ToString("yyyy-MM-dd") ?? "",
+            ["CompleteShift"] = EnumHelper.TryParse<ShiftType>(s.CompletedShift) is { } cs ? EnumHelper.GetDisplayName(cs) : "",
+            ["CompleteOperator"] = s.CompletedOperator ?? "",
             ["Remark"] = s.Remark ?? "",
-            ["DataSource"] = StringEnumDisplayHelper.GetDataSourceText(s.DataSource),
             ["UpdatedTime"] = s.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
         }).ToList();
 
@@ -1177,9 +1167,9 @@ public class PicklingService : IPicklingService
 
     public async Task<byte[]> PrintOutBatchAsync(int[] ids, List<PrintColumnDef> columns)
     {
-        var items = await _context.PicklingOutRecords
-            .AsNoTracking()
-            .Where(s => ids.Contains(s.Id))
+        var items = await PicklingQuery()
+            .Include(s => s.ProductionBatch)
+            .Where(s => s.CompletedDate != null && ids.Contains(s.Id))
             .ToListAsync();
 
         if (items.Count == 0)
@@ -1189,21 +1179,20 @@ public class PicklingService : IPicklingService
         var processNameMap = await _processDefService.GetProcessNameMapAsync();
         var data = items.Select(s => new Dictionary<string, object>
         {
-            ["BatchNo"] = s.BatchNo ?? "",
+            ["ProductionBatchNo"] = s.ProductionBatch.ProductionBatchNo,
             ["ProcessName"] = ProcessDisplayText(s.ProcessName, processNameMap),
             ["SectionName"] = SectionDisplayText(s.SectionName, sectionNameMap),
             ["ManufacturingSpec"] = s.ManufacturingSpec ?? "",
-            ["CompleteDate"] = s.CompleteDate.ToString("yyyy-MM-dd"),
+            ["CompleteDate"] = s.CompletedDate?.ToString("yyyy-MM-dd") ?? "",
             ["EquipmentName"] = s.EquipmentName ?? "",
-            ["Operator"] = s.Operator ?? "",
-            ["Shift"] = EnumHelper.GetDisplayName<ShiftType>(s.Shift),
+            ["Operator"] = s.CompletedOperator ?? s.Operator ?? "",
+            ["Shift"] = EnumHelper.GetDisplayName<ShiftType>(s.CompletedShift ?? s.Shift),
             ["Quantity"] = s.Quantity ?? 0,
             ["Weight"] = s.Weight ?? 0,
             ["ProductStatus"] = DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, s.ProductStatus) ?? "在制",
             ["TagNo"] = s.TagNo ?? "",
             ["PlantGrade"] = s.PlantGrade ?? "",
-            ["Remark"] = s.Remark ?? "",
-            ["DataSource"] = StringEnumDisplayHelper.GetDataSourceText(s.DataSource),
+            ["Remark"] = s.CompletedRemark ?? "",
             ["UpdatedTime"] = s.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")
         }).ToList();
 
@@ -1218,7 +1207,7 @@ public class PicklingService : IPicklingService
         return SectionKeys.ToChinese(keyOrName) ?? "";
     }
 
-    /// <summary>工序 Key/中文 → 打印显示中文（配置表优先，ProcessKeys 兜底）</summary>
+    /// <summary>生产模式 Key/中文 → 打印显示中文（配置表优先，ProcessKeys 兜底）</summary>
     private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
     {
         if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))
@@ -1232,10 +1221,10 @@ public class PicklingService : IPicklingService
         {
             entry.AbsoluteExpirationRelativeToNow = CacheDefaults.MemoryCacheExpiry;
             var dict = new Dictionary<string, List<string>>();
+            var baseQuery = PicklingQuery();
 
-            // 从入缸记录获取各列去重值
-            var processNames = await _context.PicklingInRecords
-                .AsNoTracking()
+            // 从酸洗记录获取各列去重值
+            var processNames = await baseQuery
                 .Where(s => s.ProcessName != null)
                 .Select(s => s.ProcessName)
                 .Distinct()
@@ -1243,8 +1232,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (processNames.Count > 0) dict["ProcessName"] = processNames;
 
-            var sectionNames = await _context.PicklingInRecords
-                .AsNoTracking()
+            var sectionNames = await baseQuery
                 .Where(s => s.SectionName != null)
                 .Select(s => s.SectionName)
                 .Distinct()
@@ -1252,8 +1240,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (sectionNames.Count > 0) dict["SectionName"] = sectionNames;
 
-            var specs = await _context.PicklingInRecords
-                .AsNoTracking()
+            var specs = await baseQuery
                 .Where(s => s.ManufacturingSpec != null)
                 .Select(s => s.ManufacturingSpec!)
                 .Distinct()
@@ -1261,8 +1248,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (specs.Count > 0) dict["ManufacturingSpec"] = specs;
 
-            var tagNos = await _context.PicklingInRecords
-                .AsNoTracking()
+            var tagNos = await baseQuery
                 .Where(s => s.TagNo != null)
                 .Select(s => s.TagNo!)
                 .Distinct()
@@ -1270,8 +1256,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (tagNos.Count > 0) dict["TagNo"] = tagNos;
 
-            var plantGrades = await _context.PicklingInRecords
-                .AsNoTracking()
+            var plantGrades = await baseQuery
                 .Where(s => s.PlantGrade != null)
                 .Select(s => s.PlantGrade!)
                 .Distinct()
@@ -1279,8 +1264,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (plantGrades.Count > 0) dict["PlantGrade"] = plantGrades;
 
-            var equipmentNames = await _context.PicklingInRecords
-                .AsNoTracking()
+            var equipmentNames = await baseQuery
                 .Where(s => s.EquipmentName != null)
                 .Select(s => s.EquipmentName!)
                 .Distinct()
@@ -1288,8 +1272,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (equipmentNames.Count > 0) dict["EquipmentName"] = equipmentNames;
 
-            var operators = await _context.PicklingInRecords
-                .AsNoTracking()
+            var operators = await baseQuery
                 .Where(s => s.Operator != null)
                 .Select(s => s.Operator!)
                 .Distinct()
@@ -1297,8 +1280,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (operators.Count > 0) dict["Operator"] = operators;
 
-            var shifts = await _context.PicklingInRecords
-                .AsNoTracking()
+            var shifts = await baseQuery
                 .Where(s => s.Shift != null)
                 .Select(s => s.Shift!)
                 .Distinct()
@@ -1306,27 +1288,24 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (shifts.Count > 0) dict["Shift"] = shifts;
 
-            var sequenceNumbers = await _context.PicklingInRecords
-                .AsNoTracking()
+            var sequenceNumbers = await baseQuery
                 .Select(s => s.SequenceNumber.ToString())
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
             if (sequenceNumbers.Count > 0) dict["SequenceNumber"] = sequenceNumbers;
 
-            // BatchNo / 工单三字段来自导航属性
-            var batchNos = await _context.PicklingInRecords
-                .AsNoTracking()
+            // ProductionBatchNo / 工单三字段来自导航属性
+            var batchNos = await baseQuery
                 .Include(s => s.ProductionBatch)
-                .Where(s => s.ProductionBatch.BatchNo != null)
-                .Select(s => s.ProductionBatch.BatchNo)
+                .Where(s => s.ProductionBatch.ProductionBatchNo != null)
+                .Select(s => s.ProductionBatch.ProductionBatchNo)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
-            if (batchNos.Count > 0) dict["BatchNo"] = batchNos;
+            if (batchNos.Count > 0) dict["ProductionBatchNo"] = batchNos;
 
-            var workOrderNos = await _context.PicklingInRecords
-                .AsNoTracking()
+            var workOrderNos = await baseQuery
                 .Include(s => s.ProductionBatch)
                 .Where(s => s.ProductionBatch.WorkOrderNo != null)
                 .Select(s => s.ProductionBatch.WorkOrderNo)
@@ -1335,8 +1314,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (workOrderNos.Count > 0) dict["WorkOrderNo"] = workOrderNos;
 
-            var salesOrderNos = await _context.PicklingInRecords
-                .AsNoTracking()
+            var salesOrderNos = await baseQuery
                 .Include(s => s.ProductionBatch)
                 .Where(s => s.ProductionBatch.SalesOrderNo != null)
                 .Select(s => s.ProductionBatch.SalesOrderNo)
@@ -1345,18 +1323,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (salesOrderNos.Count > 0) dict["SalesOrderNo"] = salesOrderNos;
 
-            var productionMainNos = await _context.PicklingInRecords
-                .AsNoTracking()
-                .Include(s => s.ProductionBatch)
-                .Where(s => s.ProductionBatch.ProductionMainNo != null)
-                .Select(s => s.ProductionBatch.ProductionMainNo)
-                .Distinct()
-                .OrderBy(x => x)
-                .ToListAsync();
-            if (productionMainNos.Count > 0) dict["ProductionMainNo"] = productionMainNos;
-
-            var remarks = await _context.PicklingInRecords
-                .AsNoTracking()
+            var remarks = await baseQuery
                 .Where(r => r.Remark != null)
                 .Select(r => r.Remark!)
                 .Distinct()
@@ -1364,8 +1331,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (remarks.Count > 0) dict["Remark"] = remarks;
 
-            var productStatusValues = await _context.PicklingInRecords
-                .AsNoTracking()
+            var productStatusValues = await baseQuery
                 .Where(r => r.ProductStatus != null)
                 .Select(r => r.ProductStatus!)
                 .Distinct()
@@ -1374,17 +1340,16 @@ public class PicklingService : IPicklingService
             if (productStatusValues.Count > 0) dict["ProductStatus"] = productStatusValues;
 
             // 入缸/完工日期候选（列头筛选 date 漏斗使用；取整天去重后于内存格式化 yyyy-MM-dd）
-            var inDates = await _context.PicklingInRecords
-                .AsNoTracking()
-                .Select(s => s.InDate.Date)
+            var inDates = await baseQuery
+                .Select(s => s.ExecDate.Date)
                 .Distinct()
                 .ToListAsync();
             if (inDates.Count > 0)
                 dict["InDate"] = inDates.Select(d => d.ToString("yyyy-MM-dd")).OrderBy(x => x).ToList();
 
-            var completeDates = await _context.PicklingOutRecords
-                .AsNoTracking()
-                .Select(o => o.CompleteDate.Date)
+            var completeDates = await baseQuery
+                .Where(s => s.CompletedDate != null)
+                .Select(s => s.CompletedDate!.Value.Date)
                 .Distinct()
                 .ToListAsync();
             if (completeDates.Count > 0)
@@ -1396,23 +1361,22 @@ public class PicklingService : IPicklingService
 
     public async Task<List<PicklingInRecordDto>> GetByBatchAsync(string batchNo)
     {
-        var rawItems = await _context.PicklingInRecords
-            .AsNoTracking()
+        var rawItems = await PicklingQuery()
             .Include(s => s.ProductionBatch)
-            .Where(s => s.ProductionBatch.BatchNo == batchNo)
-            .OrderByDescending(s => s.InDate)
+            .Where(s => s.ProductionBatch.ProductionBatchNo == batchNo)
+            .OrderByDescending(s => s.ExecDate)
             .Select(s => new
             {
                 Id = s.Id,
                 ProductionBatchId = s.ProductionBatchId,
                 ProcessGroupId = s.ProcessGroupId,
-                BatchNo = s.ProductionBatch.BatchNo,
+                ProductionBatchNo = s.ProductionBatch.ProductionBatchNo,
                 ProcessName = s.ProcessName,
                 ManufacturingSpec = s.ManufacturingSpec,
                 SectionName = s.SectionName,
                 SequenceNumber = s.SequenceNumber,
-                InDate = s.InDate,
-                Status = s.Status,
+                InDate = s.ExecDate,
+                Status = s.CompletedDate != null ? PicklingStatus.Completed : PicklingStatus.Soaking,
                 EquipmentName = s.EquipmentName,
                 Operator = s.Operator,
                 Shift = s.Shift,
@@ -1422,9 +1386,10 @@ public class PicklingService : IPicklingService
                 TagNo = s.TagNo,
                 PlantGrade = s.PlantGrade,
                 Remark = s.Remark,
-                DataSource = s.DataSource,
                 CreatedTime = s.CreatedTime,
-                UpdatedTime = s.UpdatedTime
+                UpdatedTime = s.UpdatedTime,
+                DataSource = s.DataSource,
+                CompletedDataSource = s.CompletedDataSource
             })
             .ToListAsync();
 
@@ -1433,7 +1398,7 @@ public class PicklingService : IPicklingService
             Id = s.Id,
             ProductionBatchId = s.ProductionBatchId,
             ProcessGroupId = s.ProcessGroupId,
-            BatchNo = s.BatchNo,
+            ProductionBatchNo = s.ProductionBatchNo,
             ProcessName = s.ProcessName,
             ManufacturingSpec = s.ManufacturingSpec,
             SectionName = s.SectionName,
@@ -1449,9 +1414,10 @@ public class PicklingService : IPicklingService
             TagNo = s.TagNo,
             PlantGrade = s.PlantGrade,
             Remark = s.Remark,
-            DataSource = s.DataSource,
             CreatedTime = s.CreatedTime,
-            UpdatedTime = s.UpdatedTime
+            UpdatedTime = s.UpdatedTime,
+            DataSource = s.DataSource,
+            CompletedDataSource = s.CompletedDataSource
         }).ToList();
     }
 
@@ -1461,9 +1427,9 @@ public class PicklingService : IPicklingService
         {
             entry.AbsoluteExpirationRelativeToNow = CacheDefaults.MemoryCacheExpiry;
             var dict = new Dictionary<string, List<string>>();
+            var baseQuery = PicklingQuery().Where(r => r.CompletedDate != null);
 
-            var processNames = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var processNames = await baseQuery
                 .Where(r => r.ProcessName != null)
                 .Select(r => r.ProcessName!)
                 .Distinct()
@@ -1471,9 +1437,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (processNames.Count > 0) dict["ProcessName"] = processNames;
 
-            // SectionName 现为出缸记录实体字段
-            var sectionNames = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var sectionNames = await baseQuery
                 .Where(r => r.SectionName != null)
                 .Select(r => r.SectionName)
                 .Distinct()
@@ -1481,17 +1445,16 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (sectionNames.Count > 0) dict["SectionName"] = sectionNames;
 
-            var batchNos = await _context.PicklingOutRecords
-                .AsNoTracking()
-                .Where(r => r.BatchNo != null)
-                .Select(r => r.BatchNo!)
+            var batchNos = await baseQuery
+                .Include(r => r.ProductionBatch)
+                .Where(r => r.ProductionBatch.ProductionBatchNo != null)
+                .Select(r => r.ProductionBatch.ProductionBatchNo)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
-            if (batchNos.Count > 0) dict["BatchNo"] = batchNos;
+            if (batchNos.Count > 0) dict["ProductionBatchNo"] = batchNos;
 
-            var equipmentNames = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var equipmentNames = await baseQuery
                 .Where(r => r.EquipmentName != null)
                 .Select(r => r.EquipmentName!)
                 .Distinct()
@@ -1499,44 +1462,39 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (equipmentNames.Count > 0) dict["EquipmentName"] = equipmentNames;
 
-            var operators = await _context.PicklingOutRecords
-                .AsNoTracking()
-                .Where(r => r.Operator != null)
-                .Select(r => r.Operator!)
+            var operators = await baseQuery
+                .Where(r => r.CompletedOperator != null)
+                .Select(r => r.CompletedOperator!)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
             if (operators.Count > 0) dict["Operator"] = operators;
 
-            var shifts = await _context.PicklingOutRecords
-                .AsNoTracking()
-                .Where(r => r.Shift != null)
-                .Select(r => r.Shift!)
+            var shifts = await baseQuery
+                .Where(r => r.CompletedShift != null)
+                .Select(r => r.CompletedShift!)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
             if (shifts.Count > 0) dict["Shift"] = shifts;
 
-            var isFinishedValues = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var productStatusValues = await baseQuery
                 .Where(r => r.ProductStatus != null).Select(r => r.ProductStatus!)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
-            if (isFinishedValues.Count > 0) dict["ProductStatus"] = isFinishedValues;
+            if (productStatusValues.Count > 0) dict["ProductStatus"] = productStatusValues;
 
-            // 补充滤网：Remark / PlantGrade / TagNo / ManufacturingSpec
-            var remarks = await _context.PicklingOutRecords
-                .AsNoTracking()
-                .Where(r => r.Remark != null)
-                .Select(r => r.Remark!)
+            // 补充滤网：Remark / PlantGrade / TagNo / ManufacturingSpec（完工侧）
+            var remarks = await baseQuery
+                .Where(r => r.CompletedRemark != null)
+                .Select(r => r.CompletedRemark!)
                 .Distinct()
                 .OrderBy(x => x)
                 .ToListAsync();
             if (remarks.Count > 0) dict["Remark"] = remarks;
 
-            var plantGrades = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var plantGrades = await baseQuery
                 .Where(r => r.PlantGrade != null)
                 .Select(r => r.PlantGrade!)
                 .Distinct()
@@ -1544,8 +1502,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (plantGrades.Count > 0) dict["PlantGrade"] = plantGrades;
 
-            var tagNos = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var tagNos = await baseQuery
                 .Where(r => r.TagNo != null)
                 .Select(r => r.TagNo!)
                 .Distinct()
@@ -1553,8 +1510,7 @@ public class PicklingService : IPicklingService
                 .ToListAsync();
             if (tagNos.Count > 0) dict["TagNo"] = tagNos;
 
-            var mfSpecs = await _context.PicklingOutRecords
-                .AsNoTracking()
+            var mfSpecs = await baseQuery
                 .Where(r => r.ManufacturingSpec != null)
                 .Select(r => r.ManufacturingSpec!)
                 .Distinct()
@@ -1563,9 +1519,8 @@ public class PicklingService : IPicklingService
             if (mfSpecs.Count > 0) dict["ManufacturingSpec"] = mfSpecs;
 
             // 完工日期候选（列头筛选 date 漏斗使用）
-            var completeDates = await _context.PicklingOutRecords
-                .AsNoTracking()
-                .Select(r => r.CompleteDate.Date)
+            var completeDates = await baseQuery
+                .Select(r => r.CompletedDate!.Value.Date)
                 .Distinct()
                 .ToListAsync();
             if (completeDates.Count > 0)

@@ -49,7 +49,7 @@
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
                     <div class="d-flex align-center">
-                        <MudTextField T="string" Label="生产编号 *" Value="_batchNo"
+                        <MudTextField T="string" Label="生产批号 *" Value="_batchNo"
                                       ValueExpression="@(() => _batchNo)"
                                       ValueChanged="@OnBatchNoChanged"
                                       Immediate="true" DebounceInterval="500"
@@ -66,7 +66,7 @@
                 </MudItem>
 
                 <MudItem xs="12" sm="6" md="3">
-                    @* 来源类型：决定位置信息取「工序+工段」还是「工序+检验项目」 *@
+                    @* 来源类型：决定位置信息取「生产模式+工段」还是「生产模式+检验项目」 *@
                     <MudSelect T="string" Label="来源类型 *" Value="_sourceType"
                                ValueExpression="@(() => _sourceType)"
                                ValueChanged="@OnSourceTypeChanged"
@@ -79,7 +79,7 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
-                    <MudSelect T="string" Label="工序名称 *" Value="_processName"
+                    <MudSelect T="string" Label="生产模式 *" Value="_processName"
                                ValueExpression="@(() => _processName)"
                                ValueChanged="@OnProcessNameChanged"
                                ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))"
@@ -92,23 +92,22 @@
                 </MudItem>
                 @if (IsFinalInspectionSource)
                 {
-                    @* 成品检验：无工段，位置=工序+检验项目；成检类型由「工序+批次附加成检」推导，只读 *@
+                    @* 成品检验：无工段，位置=生产模式+检验项目；成检类型由「生产模式+批次附加成检」推导，只读 *@
                     <MudItem xs="12" sm="6" md="3">
-                        <MudSelect T="InspectionItem?" Label="检验项目 *" Value="_inspectionItem"
+                        <MudSelect T="string" Label="检验项目 *" Value="_inspectionItem"
                                    ValueExpression="@(() => _inspectionItem)"
                                    ValueChanged="@(v => _inspectionItem = v)"
-                                   ToStringFunc="@((InspectionItem? v) => v.HasValue ? DisplayHelper.GetInspectionItemText(v.Value) : string.Empty)"
+                                   ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? string.Empty : DisplayHelper.GetInspectionItemText(v))"
                                    Variant="Variant.Outlined" Dense="true">
-                            @foreach (var opt in DisplayHelper.GetEnumOptions<InspectionItem>())
+                            @foreach (var opt in MES.Core.Constants.InspectionItemDefs.Ordered)
                             {
-                                var item = Enum.Parse<InspectionItem>(opt.Value);
-                                <MudSelectItem T="InspectionItem?" Value="@((InspectionItem?)item)">@opt.Display</MudSelectItem>
+                                <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
                             }
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="12" sm="6" md="3">
                         <MudTextField T="string" Label="成检类型" Value="@FinalInspectionStageText" ReadOnly="true"
-                                      HelperText="按工序与批次附加成检推导"
+                                      HelperText="按生产模式与批次附加成检推导"
                                       Variant="Variant.Outlined" Dense="true" />
                     </MudItem>
                 }

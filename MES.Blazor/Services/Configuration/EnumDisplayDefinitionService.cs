@@ -34,7 +34,7 @@ public class EnumDisplayDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<EnumDisplayDefinitionDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<EnumDisplayDefinitionDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -81,7 +81,7 @@ public class EnumDisplayDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -97,7 +97,7 @@ public class EnumDisplayDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -112,7 +112,7 @@ public class EnumDisplayDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -127,7 +127,7 @@ public class EnumDisplayDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

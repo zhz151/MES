@@ -13,6 +13,7 @@ using MES.Data;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Warehouse;
+using MES.Services.Helpers;
 using MES.Services.Printing;
 using System.Text.RegularExpressions;
 
@@ -582,131 +583,133 @@ public class CertificateService : ICertificateService
         }
 
         // 2. 查成品检验（按生产批号取每个检验项目的最新一条）
-        Dictionary<string, List<FinalInspection>>? finalInspMap = null;
+        Dictionary<string, List<QualityInspectionRecord>>? finalInspMap = null;
         if (batchNos.Count > 0)
         {
-            var finalInspections = await _context.Set<FinalInspection>()
+            var finalInspections = await _context.QualityInspectionRecords
                 .AsNoTracking()
-                .Where(fi => batchNos.Contains(fi.BatchNo))
-                .GroupBy(fi => new { fi.BatchNo, fi.InspectionItem })
+                .Where(InspectionRecordFilters.Final)
+                .Where(fi => fi.ProductionBatchNo != null
+                    && batchNos.Contains(fi.ProductionBatchNo))
+                .GroupBy(fi => new { fi.ProductionBatchNo, fi.SectionName })
                 .Select(g => g.OrderByDescending(fi => fi.InspectionDate).First())
                 .ToListAsync();
 
             finalInspMap = finalInspections
-                .GroupBy(fi => fi.BatchNo)
+                .GroupBy(fi => fi.ProductionBatchNo!)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3. 查拉伸检验（按生产编号+试样号取最新）
+        // 3. 查拉伸检验（按生产批号+试样号取最新）
         Dictionary<string, List<TensileTest>>? tensileMap = null;
         if (batchNos.Count > 0)
         {
             var tensileTests = await _context.Set<TensileTest>()
                 .AsNoTracking()
-                .Where(tt => batchNos.Contains(tt.BatchNo))
-                .GroupBy(tt => new { tt.BatchNo, tt.SampleNo })
+                .Where(tt => batchNos.Contains(tt.ProductionBatchNo))
+                .GroupBy(tt => new { tt.ProductionBatchNo, tt.SampleNo })
                 .Select(g => g.OrderByDescending(tt => tt.InspectionDate).First())
                 .ToListAsync();
             tensileMap = tensileTests
-                .GroupBy(t => t.BatchNo)
+                .GroupBy(t => t.ProductionBatchNo)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3b. 查硬度检验（按生产编号+试样号取最新）
+        // 3b. 查硬度检验（按生产批号+试样号取最新）
         Dictionary<string, List<HardnessTest>>? hardnessMap = null;
         if (batchNos.Count > 0)
         {
             var hardnessTests = await _context.Set<HardnessTest>()
                 .AsNoTracking()
-                .Where(ht => batchNos.Contains(ht.BatchNo))
-                .GroupBy(ht => new { ht.BatchNo, ht.SampleNo })
+                .Where(ht => batchNos.Contains(ht.ProductionBatchNo))
+                .GroupBy(ht => new { ht.ProductionBatchNo, ht.SampleNo })
                 .Select(g => g.OrderByDescending(ht => ht.InspectionDate).First())
                 .ToListAsync();
             hardnessMap = hardnessTests
-                .GroupBy(t => t.BatchNo)
+                .GroupBy(t => t.ProductionBatchNo)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3c. 查晶粒度检验（按生产编号+试样号取最新）
+        // 3c. 查晶粒度检验（按生产批号+试样号取最新）
         Dictionary<string, List<GrainSizeTest>>? grainSizeMap = null;
         if (batchNos.Count > 0)
         {
             var grainSizeTests = await _context.Set<GrainSizeTest>()
                 .AsNoTracking()
-                .Where(gt => batchNos.Contains(gt.BatchNo))
-                .GroupBy(gt => new { gt.BatchNo, gt.SampleNo })
+                .Where(gt => batchNos.Contains(gt.ProductionBatchNo))
+                .GroupBy(gt => new { gt.ProductionBatchNo, gt.SampleNo })
                 .Select(g => g.OrderByDescending(gt => gt.InspectionDate).First())
                 .ToListAsync();
             grainSizeMap = grainSizeTests
-                .GroupBy(t => t.BatchNo)
+                .GroupBy(t => t.ProductionBatchNo)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3d. 查扩口试验（按生产编号取最新）
+        // 3d. 查扩口试验（按生产批号取最新）
         Dictionary<string, FlaringTest>? flaringMap = null;
         if (batchNos.Count > 0)
         {
             var flaringTests = await _context.Set<FlaringTest>()
                 .AsNoTracking()
-                .Where(ft => batchNos.Contains(ft.BatchNo))
-                .GroupBy(ft => ft.BatchNo)
+                .Where(ft => batchNos.Contains(ft.ProductionBatchNo))
+                .GroupBy(ft => ft.ProductionBatchNo)
                 .Select(g => g.OrderByDescending(ft => ft.InspectionDate).First())
                 .ToListAsync();
-            flaringMap = flaringTests.ToDictionary(t => t.BatchNo, t => t, StringComparer.OrdinalIgnoreCase);
+            flaringMap = flaringTests.ToDictionary(t => t.ProductionBatchNo, t => t, StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3e. 查压扁试验（按生产编号取最新）
+        // 3e. 查压扁试验（按生产批号取最新）
         Dictionary<string, FlatteningTest>? flatteningMap = null;
         if (batchNos.Count > 0)
         {
             var flatteningTests = await _context.Set<FlatteningTest>()
                 .AsNoTracking()
-                .Where(ft => batchNos.Contains(ft.BatchNo))
-                .GroupBy(ft => ft.BatchNo)
+                .Where(ft => batchNos.Contains(ft.ProductionBatchNo))
+                .GroupBy(ft => ft.ProductionBatchNo)
                 .Select(g => g.OrderByDescending(ft => ft.InspectionDate).First())
                 .ToListAsync();
-            flatteningMap = flatteningTests.ToDictionary(t => t.BatchNo, t => t, StringComparer.OrdinalIgnoreCase);
+            flatteningMap = flatteningTests.ToDictionary(t => t.ProductionBatchNo, t => t, StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3f. 查晶间腐蚀试验（按生产编号取最新）
+        // 3f. 查晶间腐蚀试验（按生产批号取最新）
         Dictionary<string, IntergranularCorrosionTest>? intergranularMap = null;
         if (batchNos.Count > 0)
         {
             var intergranularTests = await _context.Set<IntergranularCorrosionTest>()
                 .AsNoTracking()
-                .Where(it => batchNos.Contains(it.BatchNo))
-                .GroupBy(it => it.BatchNo)
+                .Where(it => batchNos.Contains(it.ProductionBatchNo))
+                .GroupBy(it => it.ProductionBatchNo)
                 .Select(g => g.OrderByDescending(it => it.InspectionDate).First())
                 .ToListAsync();
-            intergranularMap = intergranularTests.ToDictionary(t => t.BatchNo, t => t, StringComparer.OrdinalIgnoreCase);
+            intergranularMap = intergranularTests.ToDictionary(t => t.ProductionBatchNo, t => t, StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3g. 查金相检验（按生产编号+试样号取最新）
+        // 3g. 查金相检验（按生产批号+试样号取最新）
         Dictionary<string, List<MetallographicTest>>? metallographicMap = null;
         if (batchNos.Count > 0)
         {
             var metallographicTests = await _context.Set<MetallographicTest>()
                 .AsNoTracking()
-                .Where(mt => batchNos.Contains(mt.BatchNo))
-                .GroupBy(mt => new { mt.BatchNo, mt.SampleNo })
+                .Where(mt => batchNos.Contains(mt.ProductionBatchNo))
+                .GroupBy(mt => new { mt.ProductionBatchNo, mt.SampleNo })
                 .Select(g => g.OrderByDescending(mt => mt.InspectionDate).First())
                 .ToListAsync();
             metallographicMap = metallographicTests
-                .GroupBy(t => t.BatchNo)
+                .GroupBy(t => t.ProductionBatchNo)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
         }
 
-        // 3h. 查点腐蚀试验（按生产编号取最新）
+        // 3h. 查点腐蚀试验（按生产批号取最新）
         Dictionary<string, PittingCorrosionTest>? pittingMap = null;
         if (batchNos.Count > 0)
         {
             var pittingTests = await _context.Set<PittingCorrosionTest>()
                 .AsNoTracking()
-                .Where(pt => batchNos.Contains(pt.BatchNo))
-                .GroupBy(pt => pt.BatchNo)
+                .Where(pt => batchNos.Contains(pt.ProductionBatchNo))
+                .GroupBy(pt => pt.ProductionBatchNo)
                 .Select(g => g.OrderByDescending(pt => pt.InspectionDate).First())
                 .ToListAsync();
-            pittingMap = pittingTests.ToDictionary(t => t.BatchNo, t => t, StringComparer.OrdinalIgnoreCase);
+            pittingMap = pittingTests.ToDictionary(t => t.ProductionBatchNo, t => t, StringComparer.OrdinalIgnoreCase);
         }
 
         // 4. 组装结果
@@ -749,22 +752,24 @@ public class CertificateService : ICertificateService
                 foreach (var fi in inspList)
                 {
                     var resultText = IsInspectionQualified(fi) ? "合格" : "不合格";
-                    switch (fi.InspectionItem)
+                    var inspectionItem = InspectionItemDefs.ToSectionKey(fi.SectionName);
+                    if (inspectionItem == null) continue;
+                    switch (inspectionItem)
                     {
-                        case InspectionItem.PMIInspection: dto.InspPMI = resultText; break;
-                        case InspectionItem.VisualInspection: dto.InspVisual = resultText; break;
-                        case InspectionItem.Dimension: dto.InspDimension = resultText; break;
-                        case InspectionItem.Endoscopy: dto.InspEndoscopy = resultText; break;
-                        case InspectionItem.HydrostaticPressure: dto.InspHydro = resultText; break;
-                        case InspectionItem.UnderwaterPneumatic: dto.InspUnderwaterPneumatic = resultText; break;
-                        case InspectionItem.EddyCurrent: dto.InspEddyCurrent = resultText; break;
-                        case InspectionItem.Ultrasonic: dto.InspUltrasonic = resultText; break;
-                        case InspectionItem.PortColoring: dto.InspPortDye = resultText; break;
+                        case SectionKeys.PMIInspection: dto.InspPMI = resultText; break;
+                        case SectionKeys.Inspection: dto.InspVisual = resultText; break;
+                        // 2026-10-18：「尺寸」已并入「表检」，不再单列（历史证书快照列 InspDimension 保留不动）
+                        case SectionKeys.Endoscopy: dto.InspEndoscopy = resultText; break;
+                        case SectionKeys.HydrostaticPressure: dto.InspHydro = resultText; break;
+                        case SectionKeys.UnderwaterPneumatic: dto.InspUnderwaterPneumatic = resultText; break;
+                        case SectionKeys.EddyCurrent: dto.InspEddyCurrent = resultText; break;
+                        case SectionKeys.Ultrasonic: dto.InspUltrasonic = resultText; break;
+                        case SectionKeys.PortColoring: dto.InspPortDye = resultText; break;
                     }
                 }
             }
 
-            // 4c. 填充拉伸检验（按生产编号+试样号分别匹配 _1/_2）
+            // 4c. 填充拉伸检验（按生产批号+试样号分别匹配 _1/_2）
             if (!string.IsNullOrEmpty(item.ProductionBatchNo) && tensileMap != null
                 && tensileMap.TryGetValue(item.ProductionBatchNo, out var tensileList))
             {
@@ -786,7 +791,7 @@ public class CertificateService : ICertificateService
                 }
             }
 
-            // 4d. 填充硬度检验值（按生产编号+试样号分别匹配 _1/_2 取 HardnessValue）
+            // 4d. 填充硬度检验值（按生产批号+试样号分别匹配 _1/_2 取 HardnessValue）
             if (!string.IsNullOrEmpty(item.ProductionBatchNo) && hardnessMap != null
                 && hardnessMap.TryGetValue(item.ProductionBatchNo, out var hardnessList))
             {
@@ -798,7 +803,7 @@ public class CertificateService : ICertificateService
                     dto.Hardness_2 = hSample2.HardnessValue;
             }
 
-            // 4e. 填充晶粒度检验值（按生产编号+试样号分别匹配 _1/_2 取 GrainSizeGrade）
+            // 4e. 填充晶粒度检验值（按生产批号+试样号分别匹配 _1/_2 取 GrainSizeGrade）
             if (!string.IsNullOrEmpty(item.ProductionBatchNo) && grainSizeMap != null
                 && grainSizeMap.TryGetValue(item.ProductionBatchNo, out var grainSizeList))
             {
@@ -831,7 +836,7 @@ public class CertificateService : ICertificateService
                 dto.IntergranularResult = intergranular.Judgment;
             }
 
-            // 4i. 填充金相检验铁素体含量（按生产编号+试样号分别匹配 _1/_2）
+            // 4i. 填充金相检验铁素体含量（按生产批号+试样号分别匹配 _1/_2）
             if (!string.IsNullOrEmpty(item.ProductionBatchNo) && metallographicMap != null
                 && metallographicMap.TryGetValue(item.ProductionBatchNo, out var metallographicList))
             {
@@ -862,7 +867,7 @@ public class CertificateService : ICertificateService
     /// <summary>
     /// 判断成品检验是否合格（合格支数 > 0 或 合格支数 = 检验支数）
     /// </summary>
-    private static bool IsInspectionQualified(FinalInspection fi)
+    private static bool IsInspectionQualified(QualityInspectionRecord fi)
     {
         if (fi.QualifiedQuantity.HasValue && fi.Quantity.HasValue)
             return fi.QualifiedQuantity.Value >= fi.Quantity.Value;

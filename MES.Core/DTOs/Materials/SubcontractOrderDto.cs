@@ -42,11 +42,9 @@ public class SubcontractOrderDto
     // ========== 工单来源字段（从 ReturnItems 首个 SourceWorkOrderNo 关联 WorkOrder 查询） ==========
     public string? SourceWorkOrderNo { get; set; }
     public string? WoSalesOrderNo { get; set; }
-    public string? WoProductionMainNo { get; set; }
-    public string? WoProductionSubNo { get; set; }
     public DateTime? WoSignDate { get; set; }
     public string? WoSalesman { get; set; }
-    public string? WoEndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
     public DateTime? WoDeliveryDate { get; set; }
     public bool WoDelayPenalty { get; set; }
     public SettlementMethod? WoSettlementMethod { get; set; }
@@ -57,6 +55,7 @@ public class SubcontractOrderDto
     public int? WoTotalQuantity { get; set; }
     public decimal? WoTotalWeight { get; set; }
     public DeliveryState? WoDeliveryState { get; set; }
+    public string? WoDeliveryStateAppendix { get; set; }
     public int? WoTotalItemCount { get; set; }
 }
 
@@ -91,11 +90,9 @@ public class SubcontractReturnItemDto
 
     // ========== 工单来源字段（按每个SourceWorkOrderNo各自关联） ==========
     public string? WoSalesOrderNo { get; set; }
-    public string? WoProductionMainNo { get; set; }
-    public string? WoProductionSubNo { get; set; }
     public DateTime? WoSignDate { get; set; }
     public string? WoSalesman { get; set; }
-    public string? WoEndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
     public DateTime? WoDeliveryDate { get; set; }
     public bool WoDelayPenalty { get; set; }
     public SettlementMethod? WoSettlementMethod { get; set; }
@@ -106,6 +103,7 @@ public class SubcontractReturnItemDto
     public int? WoTotalQuantity { get; set; }
     public decimal? WoTotalWeight { get; set; }
     public DeliveryState? WoDeliveryState { get; set; }
+    public string? WoDeliveryStateAppendix { get; set; }
     public int? WoTotalItemCount { get; set; }
 }
 

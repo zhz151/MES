@@ -3,8 +3,8 @@ namespace MES.Core.DTOs.WorkOrder;
 /// <summary>
 /// 用料计划总览「待投料量汇总」卡片点击联动筛选条件。
 /// 由卡片矩阵单元格/行列点击产生，后端在工单列表查询时附加：
-/// 备注(RawMaterialLockRemark) + 计划性(UrgencyLevel) 精确匹配，且严格限定 ScheduleStage=2（原料锁定主号），
-/// 保证联动结果与卡片统计域（原料锁定主号）完全一致。
+/// 备注(RawMaterialLockRemark) + 计划性(UrgencyLevel) 精确匹配，且严格限定 ScheduleStage=2（原料锁定工单），
+/// 保证联动结果与卡片统计域（原料锁定工单）完全一致。
 /// </summary>
 public class MaterialPlanLinkFilterDto
 {
@@ -21,7 +21,7 @@ public class MaterialPlanLinkFilterDto
     public bool ExcludeSingleFinishPurchase { get; set; }
 
     /// <summary>
-    /// 「错误-用料计划及其执行」卡片联动：主号-关注档位（1=主号完成 3=生产执行 4=成品检验）。
+    /// 「错误-用料计划及其执行」卡片联动：主号-关注档位（1=工单完成 3=生产执行 4=成品检验）。
     /// 与下方 HasMissingWeight/HasPendingInputWeight 组合生效；设置时忽略 Remark/Urgency/PurchaseOnly/ExcludeSingleFinishPurchase。
     /// </summary>
     public int? ScheduleStage { get; set; }

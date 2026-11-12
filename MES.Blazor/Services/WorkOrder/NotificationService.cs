@@ -29,7 +29,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -45,7 +45,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<NotificationDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<NotificationDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -61,7 +61,7 @@ public class NotificationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

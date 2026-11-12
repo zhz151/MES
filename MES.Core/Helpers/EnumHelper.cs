@@ -29,11 +29,11 @@ public static class EnumHelper
     {
         ["InboundSource"] = "入库来源",
         ["MaterialType"] = "物料类型（对应库存批次 MaterialType / 生产批次 SourceMaterialType）",
-        ["PipeManufacturingType"] = "钢管制造类别",
-        ["InspectionType"] = "成检类型",
-        ["CutDoubtType"] = "成切存疑类型（疑问-数量 / 疑问-缺少 / 正常）",
+        ["PipeManufacturingType"] = "物料名称（订单项次物料类别，对应 DB 列 MaterialName）",
+        ["InspectionStage"] = "成检类型",
+        ["CutDoubtType"] = "定尺存疑类型（疑问-数量 / 疑问-缺少 / 正常）",
         ["BatchInputType"] = "批次投料类型",
-        ["InspectionRequirementStage"] = "技术要求检验项阶段（终=仅终检；预=仅预检；预+终=预检与终检均需；-=不要求）",
+        ["InspectionRequirementStage"] = "技术要求检验项阶段（是=需要·正式成检；-=不要求；⚠️ 2026-10-12 收敛为 2 值，原「预」/「预+终」已删除）",
         ["ReportTemplateType"] = "报工模板类型（决定报工写入哪张表及使用哪个表单模板）",
         ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/不合格反馈）",
         ["NonconformingFeedbackSourceType"] = "不合格反馈单来源类型（生产工段/过程检验/成品检验）",
@@ -50,11 +50,10 @@ public static class EnumHelper
         ["ProductionType"] = "生产类型",
         ["MaterialPlanStatus"] = "用料计划状态（4档，已取消理论满足并入满足）",
         ["RepairPriority"] = "维修优先级",
-        ["InventoryPlanStatus"] = "库存使用计划状态",
-        ["ReworkType"] = "库料生产改制类型",
+        ["InventoryPlanStatus"] = "库存计划状态",
+        ["ReworkType"] = "库料改制类型",
         ["FinishedProductType"] = "成品类型（外购成品计划）",
         ["NcrStatus"] = "NCR 不合格品报告状态",
-        ["InspectionItem"] = "成品检验项目",
         ["RunningStatus"] = "设备运行状态（由维修记录自动驱动）",
         ["SalesOrderStatus"] = "订单状态（三态）",
         ["BatchStatus"] = "批次状态",
@@ -65,8 +64,8 @@ public static class EnumHelper
         ["WorkOrderStatus"] = "工单状态（3态，不含已取消——工单物理删除）",
         ["VerifyResult"] = "纠正预防措施验证结论",
         ["UsageType"] = "设备作用类型（使用分类）",
-        ["SalaryMode"] = "工资结算模式（员工配置，决定计件/计时/固定结算路径）",
-        ["PricingUnit"] = "订单项次计价单位（元/Kg·元/米·元/支，决定总价取量）"
+        ["PricingUnit"] = "订单项次计价单位（元/Kg·元/米·元/支，决定总价取量）",
+        ["WallThicknessType"] = "订单项次壁厚类型（由壁厚上/下偏差自动推导：仅正公差=正、仅负公差=负、其余含双零=均）"
     };
 
     static EnumHelper()
@@ -90,23 +89,21 @@ public static class EnumHelper
 
         Register<LengthStatus>(("Fixed", "定尺"),
                                 ("Range", "范围尺"),
-                                ("NonFixed", "非定尺"));
+                                ("NonFixed", "非定尺"),
+                                ("MultiFixed", "多种定尺"));
 
         Register<DeliveryState>(("SolutionAnnealedAndPickled", "固溶酸洗"),
-                                 ("SolutionAnnealedAndPickledUTube", "固溶酸洗-U型管"),
-                                 ("SolutionAnnealedAndPickledExternalPolished", "固溶酸洗-外抛光"),
-                                 ("SolutionAnnealedAndPickledInternalPolished", "固溶酸洗-内抛光"),
-                                 ("SolutionAnnealedAndPickledBothPolished", "固溶酸洗-内外抛光"),
-                                 ("SolutionAnnealedAndPickledCoiled", "固溶酸洗-盘管"),
                                  ("Bright", "光亮"),
-                                 ("BrightUTube", "光亮-U型管"),
-                                 ("BrightCoiled", "光亮-盘管"),
                                  ("Hard", "硬态"),
                                  ("SolidSolutionStraightening", "固溶矫直"));
 
         Register<SettlementMethod>(("Theoretical", "理算"),
                                     ("Weighing", "过磅"),
                                     ("WeighingNegative", "过磅-负"));
+
+        Register<WallThicknessType>(("Bilateral", "均"),
+                                    ("Positive", "正"),
+                                    ("Negative", "负"));
 
         Register<PricingUnit>(("PerKg", "元/Kg"),
                                ("PerMeter", "元/米"),
@@ -117,21 +114,20 @@ public static class EnumHelper
                                     ("Cancelled", "已取消"));
 
         Register<PipeManufacturingType>(("SeamlessPipe", "无缝管"),
-                                         ("WeldedPipe", "焊管"));
+                                         ("WeldedPipe", "焊管"),
+                                         ("RoundBar", "圆棒"));
 
         Register<ReworkType>(("EmptyDrawing", "空拉改制"),
                               ("FewerPass", "少道次改制"),
                               ("ManualSelect", "人工选择改制"));
 
         Register<FinishedProductType>(("Critical", "临界成品"),
-                                       ("Order", "订单成品"),
-                                       ("SpecialDeliveryStatus", "订成-非交付态"));
+                                       ("Order", "订单成品"));
 
         Register<ProductionType>(("RoughTube", "荒管生产"),
                                   ("InProcess", "在制生产"),
                                   ("Inventory", "库存"),
                                   ("OutsourcedPurchased", "外购"),
-                                  ("Rework", "返整"),
                                   ("Subcontract", "委外生产"),
                                   ("ExternalProcessing", "对外加工"));
 
@@ -140,6 +136,10 @@ public static class EnumHelper
                                 ("ReturnOut", "退货出库"),
                                 ("SubcontractOut", "委外出库"),
                                 ("OtherOut", "其它出库"));
+
+        Register<OutboundUsageDestination>(("SelfWorkOrder", "本工单"),
+                                           ("OtherWorkOrder", "其它工单"),
+                                           ("NotWorkOrder", "非工单"));
 
         Register<InboundSource>(("Purchase", "外购"),
                                  ("Subcontract", "委外"),
@@ -209,23 +209,13 @@ public static class EnumHelper
                                        ("Normal", "正常"),
                                        ("Overdue", "逾期"));
 
-        Register<InspectionItem>(("PMIInspection", "PMI检验"),
-                                  ("VisualInspection", "表检"),
-                                  ("Dimension", "尺寸"),
-                                  ("Endoscopy", "内窥"),
-                                  ("HydrostaticPressure", "水压"),
-                                  ("UnderwaterPneumatic", "水下气压"),
-                                  ("EddyCurrent", "涡流"),
-                                  ("Ultrasonic", "超声波"),
-                                  ("PortColoring", "端口着色"));
+        // 2026-11-02：检验项已与生产工段并级，InspectionItem 枚举删除；显示名统一走 SectionKeys / SectionDisplayHelper。
 
-        Register<InspectionType>(("PreInspection", "预检"),
-                                  ("FormalInspection", "终检"));
+        // 2026-11-01：「预检」概念已删除，仅保留「成检」
+        Register<InspectionStage>(("FormalInspection", "成检"));
 
         Register<InspectionRequirementStage>(("None", "-"),
-                                              ("FinalOnly", "终"),
-                                              ("PreOnly", "预"),
-                                              ("PreAndFinal", "预+终"));
+                                              ("FinalOnly", "是"));
 
         Register<FlowDirection>(("Rework", "返整"),
                                  ("InProcessWarehouse", "入在制库"),
@@ -271,7 +261,6 @@ public static class EnumHelper
                                 ("DefectRoundBar", "次品圆棒"),
                                 ("DefectRoughTube", "次品荒管"),
                                 ("Scrap", "报废品"),
-                                ("SpecialDeliveryStatus", "订成-非交付态"),
                                 ("WorkInProgress", "在制品"),
                                 ("DefectWIP", "次品在制"));
 
@@ -281,8 +270,7 @@ public static class EnumHelper
                                       ("SectionOutsource", "工段委外"),
                                       ("OutsourceRecovery", "委外回收"),
                                       ("ProcessInspection", "过程检验"),
-                                      ("FinalInspection", "成品检验"),
-                                      ("MaterialReceiveCheck", "成检到料"));
+                                      ("FinalInspection", "成品检验"));
 
         Register<NcrPendingSourceType>(("ProcessInspection", "过程检验"),
                                        ("FinalInspection", "成品检验"),
@@ -296,22 +284,16 @@ public static class EnumHelper
                                    ("OverageMissing", "超阈值遗漏"));
 
         Register<BatchInputType>(("Warehouse", "仓库投料"),
-                                 ("SplitFromNumber", "编号拆分"),
-                                 ("Other", "其它"));
+                                 ("SplitFromNumber", "编号拆分"));
 
         Register<CutDoubtType>(("QuantityMismatch", "疑问-数量"),
                                 ("MissingRecords", "疑问-缺少"),
                                 ("Normal", "正常"));
 
-        Register<CutLengthMatchType>(("FullMatch", "完全匹配"),
-                                     ("MainNoMatch", "主号匹配"));
+        Register<BatchQuantityBalanceStatus>(("Normal", "正常"),
+                                             ("Doubt", "疑问"));
 
-        Register<SalaryMode>(("PieceIndividual", "个人计件"),
-                             ("PieceCollective", "集体计件"),
-                             ("PieceAttendance", "靠工计件"),
-                             ("Hourly", "计小时"),
-                             ("Daily", "计日期"),
-                             ("Fixed", "固定月薪"));
+        Register<CutLengthMatchType>(("FullMatch", "完全匹配"));
     }
 
     private static void Register<T>(params (string value, string display)[] mappings) where T : Enum

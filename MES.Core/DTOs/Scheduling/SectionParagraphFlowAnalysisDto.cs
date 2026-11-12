@@ -32,7 +32,7 @@ public class SectionParagraphFlowAnalysisDto
     /// <summary>状态判定：偏少/正常/过多（计算值，前端显示名"总况判定"）</summary>
     public string? StatusJudgment { get; set; }
 
-    /// <summary>重点批次计数（来自批次计划，按(待产工序组, 工段, 产类)匹配段落 3 类规则上卷）</summary>
+    /// <summary>重点批次计数（来自批次计划，按(待产生产模式, 工段, 产类)匹配段落 3 类规则上卷）</summary>
     public int KeyBatchCount { get; set; }
 
     /// <summary>重点批次重量（来自批次计划）</summary>

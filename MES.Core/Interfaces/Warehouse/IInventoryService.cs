@@ -73,14 +73,14 @@ public interface IInventoryService
     Task<SourceOrderValidationResult> ValidateProductionBatchAsync(string productionBatchNo);
 
     /// <summary>
-    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号+主号
+    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号
     /// </summary>
     Task<SourceOrderValidationResult> ResolveLinkedWorkOrderAsync(int inventoryBatchId);
 
     /// <summary>
     /// 获取入库批次中工单号不存在的批次列表（实时扫描）
     /// </summary>
-    Task<List<BatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null);
+    Task<List<InventoryBatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null);
 
     /// <summary>
     /// 获取来源单号关联工单号已变更的入库批次列表（实时扫描）

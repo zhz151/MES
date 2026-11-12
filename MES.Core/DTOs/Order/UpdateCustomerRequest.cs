@@ -12,6 +12,11 @@ public class UpdateCustomerRequest
 
     public string? EndCustomer { get; set; }
 
+    /// <summary>
+    /// 客户简称（传 null 表示不修改；传空白视为非法）
+    /// </summary>
+    public string? CustomerShortName { get; set; }
+
     public string? ContactPerson { get; set; }
     public string? ContactPhone { get; set; }
 

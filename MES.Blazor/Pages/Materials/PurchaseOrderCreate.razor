@@ -144,12 +144,11 @@
                                         {
                                             <div><strong>工单号：</strong>@row.WorkOrderInfo.WorkOrderNo</div>
                                             <div><strong>订单号：</strong>@row.WorkOrderInfo.SalesOrderNo</div>
-                                            <div><strong>主号/次号：</strong>@row.WorkOrderInfo.ProductionMainNo@(!string.IsNullOrEmpty(row.WorkOrderInfo.ProductionSubNo) ? "/" + row.WorkOrderInfo.ProductionSubNo : "")</div>
                                             <div><strong>厂内牌号：</strong>@row.WorkOrderInfo.PlantGrade</div>
                                             <div><strong>规格：</strong>@row.WorkOrderInfo.Specification</div>
                                             <div><strong>交货状态：</strong>@DisplayHelper.GetDeliveryStateText(row.WorkOrderInfo.DeliveryState)</div>
                                             <div><strong>交货日期：</strong>@row.WorkOrderInfo.DeliveryDate.ToString("yyyy-MM-dd")</div>
-                                            <div><strong>数量/重量：</strong>@row.WorkOrderInfo.TotalQuantity 支 / @row.WorkOrderInfo.TotalWeight kg</div>
+                                            <div><strong>数量/重量：</strong>@row.WorkOrderInfo.TotalQuantity 支 / @DisplayHelper.FormatWeight1(row.WorkOrderInfo.TotalWeight) kg</div>
                                         }
                                         else
                                         {
@@ -224,7 +223,7 @@
                             <MudTd>
                                 <MudAutocomplete T="SupplierProfileDto"
                                                  Value="@row.SelectedSupplier"
-                                                 ValueChanged="@(v => { row.SelectedSupplier = v; if (v != null) row.SupplierName = v.SupplierName; })"
+                                                 ValueChanged="@(v => { row.SelectedSupplier = v; if (v != null) row.SupplierName = v.MatchName; })"
                                                  Text="@row.SupplierName"
                                                  TextChanged="@(t => { if (row.SelectedSupplier == null) row.SupplierName = t ?? string.Empty; })"
                                                  SearchFunc="@(search => FilterSuppliers(row, search))"
@@ -299,16 +298,8 @@
         public decimal Weight => decimal.TryParse(WeightStr, out var v) ? v : 0;
         public decimal? UnitPrice => ParseDecimal(UnitPriceStr);
 
-        /// <summary>切换物料分类并自动带出默认单价（仅当未手输或当前值为自动默认时覆盖）</summary>
-        public void ApplyCategory(MaterialType category)
-        {
-            var prevDefault = MaterialPricingDefaults.DefaultPurchaseUnitPrice(MaterialCategory);
-            var auto = string.IsNullOrWhiteSpace(UnitPriceStr)
-                || (prevDefault.HasValue && ParseDecimal(UnitPriceStr) == prevDefault.Value);
-            MaterialCategory = category;
-            if (auto)
-                UnitPriceStr = MaterialPricingDefaults.DefaultPurchaseUnitPrice(category)?.ToString("G29") ?? string.Empty;
-        }
+        /// <summary>切换物料分类（不自动带出默认单价，单价须人工填写）</summary>
+        public void ApplyCategory(MaterialType category) => MaterialCategory = category;
 
         /// <summary>总价只读预览（与后端 ComputeTotal 口径一致：PerKg→重量kg、PerPiece→支数，保留 2 位小数）</summary>
         public string TotalAmountPreview
@@ -345,7 +336,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载用料计划执行状态异常: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载用料计划执行状态异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -384,7 +375,6 @@
             QuantityStr = plan.Quantity?.ToString() ?? string.Empty,
             InputMultipleStr = plan.InputMultiple?.ToString() ?? string.Empty,
             WeightStr = plan.Weight.ToString("G29"),
-            UnitPriceStr = MaterialPricingDefaults.DefaultPurchaseUnitPrice(planCategory)?.ToString("G29") ?? string.Empty,
             Remark = plan.Remark,
             RequiredDateStr = plan.RequiredDate?.ToString("yyyy-MM-dd") ?? string.Empty
         });
@@ -392,7 +382,7 @@
     }
 
     private string FormatSupplier(SupplierProfileDto? s) =>
-        s == null ? "" : $"{s.MaterialCategoryDisplay ?? DisplayHelper.GetMaterialTypeText(s.MaterialCategory)} - {s.SupplierName}";
+        s == null ? "" : $"{s.MaterialCategoryDisplay ?? DisplayHelper.GetMaterialTypeText(s.MaterialCategory)} - {s.MatchName}";
 
     private Task<IEnumerable<SupplierProfileDto>> FilterSuppliers(PurchaseOrderRow row, string search)
     {
@@ -402,7 +392,8 @@
             query = query.Where(s => s.MaterialCategory != null &&
                 string.Equals(s.MaterialCategory?.ToString(), catName, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(s => s.SupplierName.Contains(search, StringComparison.OrdinalIgnoreCase));
+            query = query.Where(s => s.SupplierFullName.Contains(search, StringComparison.OrdinalIgnoreCase)
+                || (s.SupplierName != null && s.SupplierName.Contains(search, StringComparison.OrdinalIgnoreCase)));
         return Task.FromResult(query.Take(30));
     }
 
@@ -459,9 +450,9 @@
             var seq = i + 1;
             if (!DateTime.TryParse(r.OrderDateStr, out _)) errors.Add($"行{seq}: 下单日期格式错误");
             if (string.IsNullOrWhiteSpace(r.SupplierName))
-                errors.Add($"行{seq}: 请输入供应商名称");
+                errors.Add($"行{seq}: 请输入供应商");
             else if (r.SupplierName.Trim().Length < 2)
-                errors.Add($"行{seq}: 供应商名称至少2个字符");
+                errors.Add($"行{seq}: 供应商至少2个字符");
             if (!string.IsNullOrWhiteSpace(r.RequiredDateStr) && !DateTime.TryParse(r.RequiredDateStr, out _))
                 errors.Add($"行{seq}: 要求到货日期格式错误");
             if (string.IsNullOrWhiteSpace(r.PlantGrade)) errors.Add($"行{seq}: 厂内钢种不能为空");
@@ -470,11 +461,11 @@
         }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
-        // 构建供应商(名称+物料分类)→ID 查询（同名不同分类视为不同供应商）
+        // 构建供应商(简称+物料分类)→ID 查询（同名不同分类视为不同供应商）
         var supplierLookup = allSuppliers
-            .Where(s => !string.IsNullOrWhiteSpace(s.SupplierName))
+            .Where(s => !string.IsNullOrWhiteSpace(s.MatchName))
             .ToDictionary(
-                s => $"{s.SupplierName.Trim()}|{s.MaterialCategory?.ToString() ?? ""}",
+                s => $"{s.MatchName.Trim()}|{s.MaterialCategory?.ToString() ?? ""}",
                 s => s.Id,
                 StringComparer.OrdinalIgnoreCase);
 
@@ -511,8 +502,9 @@
         {
             var r = rows[i];
             var supplierName = r.SupplierName.Trim();
-            var catDisplay = DisplayHelper.GetMaterialTypeText(r.MaterialCategory);
-            var lookupKey = $"{supplierName}|{catDisplay}";
+            // 键必须与上方 supplierLookup / newSupplierEntries 一致（均为枚举名而非中文显示名），
+            // 否则 TryGetValue 恒不命中 → 手打已有供应商会重复建档。
+            var lookupKey = $"{supplierName}|{r.MaterialCategory}";
             int supplierId;
 
             if (r.SelectedSupplier != null)
@@ -530,7 +522,7 @@
                     var createResult = await SupplierService.CreateAsync(new CreateSupplierRequest
                     {
                         SupplierName = supplierName,
-                        MaterialCategory = EnumHelper.TryParse<MaterialType>(catDisplay),
+                        MaterialCategory = r.MaterialCategory,
                         IsActive = true
                     });
                     if (createResult.Success && createResult.Data != null)
@@ -543,7 +535,7 @@
                 }
                 catch (Exception ex)
                 {
-                    failMessages.Add($"行{i + 1}: 创建供应商失败 - {ex.Message}");
+                    failMessages.Add($"行{i + 1}: 创建供应商失败 - {ErrorMessageHelper.ToChinese(ex)}");
                     continue;
                 }
             }
@@ -590,7 +582,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"批量创建失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"批量创建失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

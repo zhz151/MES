@@ -1,0 +1,162 @@
+@page "/section-standard-days"
+@using MES.Blazor.Services
+@using MES.Core.Constants
+@using MES.Core.Models
+@using MES.Blazor.Helpers
+@using Microsoft.AspNetCore.Authorization
+@using MES.Blazor.Shared
+@using MES.Core.DTOs.Configuration
+@inject SectionStandardDayService SectionStandardDayService
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
+@inject PageStateService PageState
+@attribute [Authorize(Roles = Roles.Policies.ProductionParamView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="mr-2" Color="Color.Primary" />
+                    周期-工段天数
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    仅列出「系统参数 → 结构-工段」中已启用的工段。标准天数用于工单剩余工量与工艺周期计算，可按现场实际产能调整。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Label="模糊搜索 - 工段名称/稳定Key/备注"
+                                  Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
+                                  ValueChanged="@OnSearchChanged"
+                                  Immediate="true"
+                                  DebounceInterval="500"
+                                  Adornment="Adornment.End"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" />
+                </MudItem>
+            </MudGrid>
+
+            <div id="section-standard-days-list-table">
+                <MudTable Breakpoint="Breakpoint.None" @ref="table"
+                          T="SectionStandardDayDto"
+                          ServerData="@LoadDataFromServer"
+                          Dense="true"
+                          Hover="true"
+                          Class="mt-4 auto-table"
+                          Elevation="0"
+                          RowsPerPage="@_pageSize"
+                          RowsPerPageLabel="每页行数:">
+                    <ToolBarContent>
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
+                        <MudSpacer />
+                        <MudText Typo="Typo.body2" Class="ml-auto">
+                            共 @_totalCount 条记录
+                        </MudText>
+                    </ToolBarContent>
+                    <HeaderContent>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTh>
+                                <div style="display:inline-flex; align-items:center; gap:4px;">
+                                    <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label@if (col.IsRequired) {<span class="required-star">*</span>} @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                </div>
+                            </MudTh>
+                        }
+                        <MudTh Style="width: 90px;">操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="item">
+                        @{
+                            var rowEditing = _editingKeys.Contains(item.SectionKey);
+                            var rowCache = rowEditing && _editCache.TryGetValue(item.SectionKey, out var rc) ? rc : null;
+                        }
+                        @foreach (var col in _visibleColumns)
+                        {
+                            <MudTd Class="@(col.Key == "StandardDays" ? "text-center" : null)">
+                                @if (col.Key == "SectionName")
+                                {
+                                    @item.SectionName
+                                }
+                                else if (col.Key == "SectionKey")
+                                {
+                                    @item.SectionKey
+                                }
+                                else if (col.Key == "DisplayOrder")
+                                {
+                                    @item.DisplayOrder
+                                }
+                                else if (col.Key == "StandardDays")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudNumericField T="double"
+                                                         Dense="true"
+                                                         Variant="Variant.Outlined"
+                                                         HideSpinButtons="true"
+                                                         Value="@rowCache.StandardDays"
+                                                         ValueChanged="@(v => rowCache.StandardDays = v)"
+                                                         Class="compact-input"
+                                                         Min="0"
+                                                         Max="365"
+                                                         Format="0.####" />
+                                    }
+                                    else
+                                    {
+                                        @item.StandardDays.ToString("0.####")
+                                    }
+                                }
+                                else if (col.Key == "Remark")
+                                {
+                                    if (rowEditing && rowCache != null)
+                                    {
+                                        <MudTextField T="string"
+                                                      Dense="true"
+                                                      Variant="Variant.Outlined"
+                                                      Value="@rowCache.Remark"
+                                                      ValueChanged="@(v => rowCache.Remark = v)"
+                                                      Class="compact-input" />
+                                    }
+                                    else
+                                    {
+                                        @item.Remark
+                                    }
+                                }
+                                else
+                                {
+                                    @("")
+                                }
+                            </MudTd>
+                        }
+                        <MudTd Style="white-space: nowrap; width: 90px;">
+                            @if (rowEditing)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" OnClick="() => CancelEdit(item)" />
+                            }
+                            else
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEdit(item)" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                    <PagerContent>
+                        <MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" />
+                    </PagerContent>
+                </MudTable>
+            </div>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

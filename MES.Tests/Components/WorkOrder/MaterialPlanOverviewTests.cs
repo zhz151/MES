@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Headers;
+using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Web;
@@ -16,6 +17,7 @@ using MES.Blazor.Services;
 using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Core.DTOs.WorkOrder;
+using MES.Data.Entities.WorkOrder;
 
 namespace MES.Tests.Components;
 
@@ -95,10 +97,8 @@ public class MaterialPlanOverviewTests : IDisposable
                 _captured.PageSize = int.TryParse(q["pageSize"], out var ps) ? ps : -1;
                 _captured.MaterialPlanStatus = q["materialPlanStatus"] is { Length: > 0 } s
                     ? (MaterialPlanStatus)int.Parse(s) : null;
-                _captured.MainNoStatus = q["mainNoMaterialPlanStatus"] is { Length: > 0 } ms
-                    ? (MaterialPlanStatus)int.Parse(ms) : null;
-                _captured.OrderStatus = q["orderMaterialPlanStatus"] is { Length: > 0 } os
-                    ? (MaterialPlanStatus)int.Parse(os) : null;
+                _captured.SortBy = q["sortBy"] is { Length: > 0 } sb ? sb : null;
+                _captured.IsDescending = q["isDescending"] is { Length: > 0 } d ? bool.Parse(d) : null;
             }
 
             var result = new PagedResult<WorkOrderListDto>
@@ -162,8 +162,6 @@ public class MaterialPlanOverviewTests : IDisposable
         var cut = Render();
         cut.WaitForState(() => _captured.PageIndex > 0);
         _captured.MaterialPlanStatus.Should().BeNull();
-        _captured.MainNoStatus.Should().BeNull();
-        _captured.OrderStatus.Should().BeNull();
     }
 
     // ========== 渲染 ==========
@@ -190,8 +188,8 @@ public class MaterialPlanOverviewTests : IDisposable
             r.Items = new List<WorkOrderListDto>
             {
                 new() { Id = 1, WorkOrderNo = "WO-TEST-001", SalesOrderNo = "SO-001",
-                    ProductionMainNo = "M-001", ProductionSubNo = "001", MaterialPlanStatus = (MaterialPlanStatus)2,
-                    MaterialPlanRate = 100, MainNoMaterialPlanStatus = (MaterialPlanStatus)2, OrderMaterialPlanStatus = (MaterialPlanStatus)2 }
+                    MaterialPlanStatus = (MaterialPlanStatus)2,
+                    MaterialPlanRate = 100 }
             };
             r.TotalCount = 1;
         });
@@ -213,9 +211,7 @@ public class MaterialPlanOverviewTests : IDisposable
             r.Items = new List<WorkOrderListDto>
             {
                 new() { Id = 1, WorkOrderNo = "WO-001", SalesOrderNo = "SO-001",
-                    ProductionMainNo = "M-001", ProductionSubNo = "001",
-                    MaterialPlanStatus = (MaterialPlanStatus)status, MaterialPlanRate = 0,
-                    MainNoMaterialPlanStatus = MaterialPlanStatus.NotPlanned, OrderMaterialPlanStatus = MaterialPlanStatus.NotPlanned }
+                    MaterialPlanStatus = (MaterialPlanStatus)status, MaterialPlanRate = 0 }
             };
             r.TotalCount = 1;
         });
@@ -223,31 +219,68 @@ public class MaterialPlanOverviewTests : IDisposable
         cut.WaitForState(() => cut.Markup.Contains(expected));
     }
 
-    [Theory]
-    [InlineData(0, "未计划")]
-    [InlineData(1, "部分")]
-    [InlineData(2, "满足")]
-    public void OrderStatusText_ShowsCorrectLabel(int status, string expected)
+    // ========== 排序（原料未至两列 + 列定义护栏） ==========
+
+    /// <summary>
+    /// 跨表 / 计算列排序键（不在 WorkOrderListSummary/WorkOrderExecutionSummary 实体属性上）。
+    /// ⚠️ 须与 WorkOrderService.GetPagedEnrichedAsync 排序段 `if (sortBy is ...)` 白名单同步：
+    /// 后端对不在白名单且非实体属性的键会走 QueryableExtensions.ApplySort → 找不到属性**静默兜底为 CreatedTime**（不报错、排错序）。
+    /// </summary>
+    private static readonly HashSet<string> CrossTableSortKeys = new(StringComparer.OrdinalIgnoreCase)
     {
-        // OrderMaterialPlanStatus 默认隐藏，模拟列偏好将其显示
-        _localStorage.Setup(x => x.GetItemAsStringAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(new[]
-            {
-                new { k = "OrderMaterialPlanStatus", v = true }
-            }));
-        ConfigureResponse(r =>
-        {
-            r.Items = new List<WorkOrderListDto>
-            {
-                new() { Id = 1, WorkOrderNo = "WO-001", SalesOrderNo = "SO-001",
-                    ProductionMainNo = "M-001", ProductionSubNo = "001",
-                    MaterialPlanStatus = MaterialPlanStatus.NotPlanned, MaterialPlanRate = 0,
-                    MainNoMaterialPlanStatus = MaterialPlanStatus.NotPlanned, OrderMaterialPlanStatus = (MaterialPlanStatus)status }
-            };
-            r.TotalCount = 1;
-        });
+        "ScheduleStage", "RawMaterialLockRemark", "UrgencyLevel", "InputWeight",
+        "InputOutputRatio", "InputStatus", "PendingInputWeight", "TotalMissingWeight",
+        "UnpurchasedWeight", "InTransitWeight",
+        // 批七十一 三字段：读模型无列，回查源 WorkOrder 排序
+        "StandardGrade", "DeliveryStateAppendix", "WallThicknessType"
+    };
+
+    private static List<ColumnDef> GetColumnDefs()
+    {
+        var method = typeof(MaterialPlanOverview).GetMethod("GetAllColumnDefs", BindingFlags.NonPublic | BindingFlags.Static);
+        method.Should().NotBeNull("列定义工厂 GetAllColumnDefs 应为 private static");
+        return (List<ColumnDef>)method!.Invoke(null, null)!;
+    }
+
+    [Theory]
+    [InlineData("未购量", "UnpurchasedWeight")]
+    [InlineData("在途量", "InTransitWeight")]
+    public void Sort_原料未至两列_点表头发送排序键(string label, string expectedSortKey)
+    {
         var cut = Render();
-        cut.WaitForState(() => cut.Markup.Contains(expected));
+        cut.WaitForState(() => _captured.PageIndex > 0);
+
+        var header = cut.FindAll("span.th-label").First(s => s.TextContent.Contains(label));
+        header.Click();
+
+        cut.WaitForState(() => _captured.SortBy == expectedSortKey);
+        _captured.IsDescending.Should().BeFalse("首次点击该列应升序");
+    }
+
+    [Fact]
+    public void Sort_全部列排序键_均能被后端识别()
+    {
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entity in new[] { typeof(WorkOrderListSummary), typeof(WorkOrderExecutionSummary) })
+            foreach (var prop in entity.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+                known.Add(prop.Name);
+        known.UnionWith(CrossTableSortKeys);
+
+        var unknown = GetColumnDefs()
+            .Where(c => !string.IsNullOrEmpty(c.SortKey))
+            .Where(c => !known.Contains(c.SortKey!))
+            .Select(c => $"{c.Key}→{c.SortKey}")
+            .ToList();
+
+        unknown.Should().BeEmpty("排序键写错会被 ApplySort 静默兜底为 CreatedTime 排序");
+    }
+
+    [Fact]
+    public void Sort_原料未至两列_已配置排序键()
+    {
+        var cols = GetColumnDefs();
+        cols.Single(c => c.Key == "UnpurchasedWeight").SortKey.Should().Be("UnpurchasedWeight");
+        cols.Single(c => c.Key == "InTransitWeight").SortKey.Should().Be("InTransitWeight");
     }
 
     // ========== 辅助 ==========
@@ -265,8 +298,8 @@ public class MaterialPlanOverviewTests : IDisposable
         public int PageIndex { get; set; } = -1;
         public int PageSize { get; set; } = -1;
         public MaterialPlanStatus? MaterialPlanStatus { get; set; }
-        public MaterialPlanStatus? MainNoStatus { get; set; }
-        public MaterialPlanStatus? OrderStatus { get; set; }
+        public string? SortBy { get; set; }
+        public bool? IsDescending { get; set; }
     }
 
     public void Dispose() => _ctx.Dispose();

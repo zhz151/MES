@@ -19,4 +19,13 @@ public static class MaterialPlanToleranceDefaults
 
     /// <summary>投料滞后判定系数（已投 &lt; 现可 × 0.97）</summary>
     public const decimal InputConsistencyLower = 1m - InputConsistencyTolerance;
+
+    /// <summary>
+    /// 缺口绝对下限(kg，200)：缺口必须**同时**满足「≤ 基准 × 比例容差」与「≤ 本值」才被视为可忽略的小缺口。
+    /// 即 忽略条件 = (缺口 ≤ 基准 × InputConsistencyTolerance) <b>且</b> (缺口 ≤ GapMinWeight)；
+    /// 计入条件 = 缺口 &gt; 基准 × InputConsistencyTolerance <b>或</b> 缺口 &gt; GapMinWeight。
+    /// 作用：防大基数工单下比例阈值吞掉真实缺口（如计划 104,025kg × 3% = 3,120.75kg，缺口 2,825kg 本属真实未购）。
+    /// 对应 ConfigParameter 配置类目 MaterialPlanTolerance 的 GapMinWeight 键。
+    /// </summary>
+    public const decimal GapMinWeight = 200m;
 }

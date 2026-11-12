@@ -26,7 +26,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<SubcontractOrderDto>>>(url)
                    ?? ApiResponse<PagedResult<SubcontractOrderDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<SubcontractOrderDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<SubcontractOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SubcontractOrderDto>> GetByIdAsync(int id)
@@ -36,7 +36,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<SubcontractOrderDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<SubcontractOrderDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<SubcontractOrderDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SubcontractOrderDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SubcontractOrderDto>> CreateAsync(CreateSubcontractOrderRequest request)
@@ -46,7 +46,7 @@ public class SubcontractOrderService
             return await _http.PostAsJsonAsync<CreateSubcontractOrderRequest, ApiResponse<SubcontractOrderDto>>(BaseUrl, request)
                    ?? ApiResponse<SubcontractOrderDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<SubcontractOrderDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SubcontractOrderDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SubcontractOrderDto>> UpdateAsync(int id, UpdateSubcontractOrderRequest request)
@@ -56,7 +56,7 @@ public class SubcontractOrderService
             return await _http.PutAsJsonAsync<UpdateSubcontractOrderRequest, ApiResponse<SubcontractOrderDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<SubcontractOrderDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<SubcontractOrderDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SubcontractOrderDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
@@ -66,7 +66,7 @@ public class SubcontractOrderService
             return await _http.PutAsJsonAsync<UpdateOrderStatusRequest, ApiResponse<object>>($"{BaseUrl}/{id}/status", request)
                    ?? ApiResponse<object>.Fail("状态更新失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -76,7 +76,7 @@ public class SubcontractOrderService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<ProcurementStatusDto>>> GetProcurementStatusAsync()
@@ -86,7 +86,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<ProcurementStatusDto>>>($"{BaseUrl}/procurement-status")
                    ?? ApiResponse<List<ProcurementStatusDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<ProcurementStatusDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<ProcurementStatusDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<OrderMismatchInfo>>> GetMismatchedOrdersAsync()
@@ -96,7 +96,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<OrderMismatchInfo>>>($"{BaseUrl}/mismatched-orders")
                    ?? ApiResponse<List<OrderMismatchInfo>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<OrderMismatchInfo>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<OrderMismatchInfo>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 子项执行查询 ==========
@@ -125,7 +125,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<SubcontractReturnItemListDto>>>(url)
                    ?? ApiResponse<PagedResult<SubcontractReturnItemListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<SubcontractReturnItemListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<SubcontractReturnItemListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetReturnItemFilterContextsAsync()
@@ -135,7 +135,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/return-items/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 圆钢穿孔汇总（按子项聚合） ==========
@@ -147,7 +147,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<SubcontractPiercingPendingDto>>>($"{BaseUrl}/piercing-pending")
                    ?? ApiResponse<List<SubcontractPiercingPendingDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SubcontractPiercingPendingDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SubcontractPiercingPendingDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SubcontractPiercingInProgressResultDto>> GetPiercingInProgressAsync()
@@ -157,7 +157,7 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<SubcontractPiercingInProgressResultDto>>($"{BaseUrl}/piercing-in-progress")
                    ?? ApiResponse<SubcontractPiercingInProgressResultDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<SubcontractPiercingInProgressResultDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SubcontractPiercingInProgressResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SubcontractPiercingMonthlyResultDto>> GetPiercingMonthlyAsync()
@@ -167,7 +167,21 @@ public class SubcontractOrderService
             return await _http.GetFromJsonAsync<ApiResponse<SubcontractPiercingMonthlyResultDto>>($"{BaseUrl}/piercing-monthly")
                    ?? ApiResponse<SubcontractPiercingMonthlyResultDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<SubcontractPiercingMonthlyResultDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SubcontractPiercingMonthlyResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>在穿孔二维表单元格下钻（委外单位/加工规格传 null 或空串 = 不限该维度）。2026-09-17 新增</summary>
+    public async Task<ApiResponse<List<InProgressOrderDto>>> GetPiercingInProgressOrdersAsync(string? supplierName, string? processSpec)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/piercing-in-progress-orders"
+                    + $"?supplierName={Uri.EscapeDataString(supplierName ?? "")}"
+                    + $"&processSpec={Uri.EscapeDataString(processSpec ?? "")}";
+            return await _http.GetFromJsonAsync<ApiResponse<List<InProgressOrderDto>>>(url)
+                   ?? ApiResponse<List<InProgressOrderDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<InProgressOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

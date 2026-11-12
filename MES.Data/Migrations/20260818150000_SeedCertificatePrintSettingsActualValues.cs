@@ -10,7 +10,7 @@ namespace MES.Data.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // 质量证明书打印配置：按真库（zhou/MESMN）已设定的实际数据填入种子（用户要求）。
+            // 质量证明书打印配置：按真库（zhou/MESSN）已设定的实际数据填入种子（用户要求）。
             // 幂等 upsert 实际值策略（用户确认）：
             //  ① 缺失键（本迁移新增的 3 个英文键：CompanyNameEn/CompanyAddressEn/HeaderTitleEn）→ IF NOT EXISTS INSERT；
             //  ② 已存在键且从未被用户修改（CreatedBy=System AND UpdatedBy=System）→ 更新为真库实际值；

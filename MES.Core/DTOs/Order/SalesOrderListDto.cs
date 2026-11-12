@@ -24,19 +24,14 @@ public class SalesOrderListDto
     public DateTime SignDate { get; set; }
 
     /// <summary>
-    /// 客户名称
+    /// 客户简称
     /// </summary>
-    public string CustomerName { get; set; } = null!;
+    public string CustomerShortName { get; set; } = null!;
 
     /// <summary>
     /// 业务员
     /// </summary>
     public string Salesman { get; set; } = null!;
-
-    /// <summary>
-    /// 最终客户
-    /// </summary>
-    public string? EndCustomer { get; set; }
 
     /// <summary>
     /// 交期起始（项次最小交货日期）
@@ -106,7 +101,7 @@ public class SalesOrderListDto
     // ========== 工单执行聚合字段 ==========
 
     /// <summary>
-    /// 执行关注阶段（null=未排产, 0=主号暂停, 1=主号完成, 2=原料锁定, 3=生产执行, 4=成品检验）
+    /// 执行关注阶段（null=未排产, 0=工单暂停, 1=工单完成, 2=原料锁定, 3=生产执行, 4=成品检验）
     /// </summary>
     public int? ScheduleStage { get; set; }
 
@@ -128,7 +123,7 @@ public class SalesOrderListDto
     // ========== 业务完结 / 成品库存聚合字段 ==========
 
     /// <summary>
-    /// 成品入库量（订单成品入库重量聚合，仅 MaterialType=OrderFinished，订成-非交付态不计入）
+    /// 成品入库量（订单成品入库重量聚合，仅 MaterialType=OrderFinished，临界成品不计入）
     /// </summary>
     public decimal FinishedInboundWeight { get; set; }
 
@@ -143,7 +138,7 @@ public class SalesOrderListDto
     public decimal FinishedStockWeight { get; set; }
 
     /// <summary>
-    /// 业务完结（主号完成 且 有成品入库 且 库存清零）
+    /// 业务完结（工单完成 且 有成品入库 且 库存清零）
     /// </summary>
     public bool BusinessCompleted { get; set; }
 

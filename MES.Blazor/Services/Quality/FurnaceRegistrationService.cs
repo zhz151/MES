@@ -25,7 +25,7 @@ public class FurnaceRegistrationService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<FurnaceRegistrationDto>>>(url)
                    ?? ApiResponse<PagedResult<FurnaceRegistrationDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<FurnaceRegistrationDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<FurnaceRegistrationDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<FurnaceRegistrationDto>>> BatchCreateAsync(List<CreateFurnaceRegistrationRequest> requests)
@@ -35,7 +35,7 @@ public class FurnaceRegistrationService
             return await _http.PostAsJsonAsync<List<CreateFurnaceRegistrationRequest>, ApiResponse<List<FurnaceRegistrationDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<FurnaceRegistrationDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<FurnaceRegistrationDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<FurnaceRegistrationDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<FurnaceRegistrationDto>> UpdateAsync(int id, UpdateFurnaceRegistrationRequest request)
@@ -45,7 +45,7 @@ public class FurnaceRegistrationService
             return await _http.PutAsJsonAsync<UpdateFurnaceRegistrationRequest, ApiResponse<FurnaceRegistrationDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<FurnaceRegistrationDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<FurnaceRegistrationDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<FurnaceRegistrationDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -55,7 +55,7 @@ public class FurnaceRegistrationService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<string?>> LookupPlantGradeAsync(string registeredGrade)
@@ -66,7 +66,7 @@ public class FurnaceRegistrationService
             return await _http.GetFromJsonAsync<ApiResponse<string?>>(url)
                    ?? ApiResponse<string?>.Ok(null, "查询成功");
         }
-        catch (Exception ex) { return ApiResponse<string?>.Ok(null, $"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<string?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -76,6 +76,6 @@ public class FurnaceRegistrationService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

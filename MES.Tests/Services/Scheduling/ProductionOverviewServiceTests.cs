@@ -1,5 +1,6 @@
 using FluentAssertions;
 using MES.Core.Constants;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Enums;
@@ -9,6 +10,7 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Scheduling;
+using MES.Data.Entities.Configuration;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Scheduling;
 using MES.Tests.Tests;
@@ -59,17 +61,18 @@ public class ProductionOverviewServiceTests : TestBase
         string? rawMaterialLockRemark = null,
         DateTime? deliveryDate = null, DateTime? estimatedProcessCompletionDate = null,
         // 非 0 即表示「非单一成品采购」工单（不被待投料口径排除）；默认 0 = 模拟纯成品外购单
-        decimal piercingPlanWeight = 0m)
+        decimal piercingPlanWeight = 0m,
+        // 其余字段（用料计划态 MaterialPlanStatus / 「原料未至」分解所需的计划与到位量）按需覆写
+        Action<WorkOrderExecutionSummary>? configure = null)
     {
         var s = new WorkOrderExecutionSummary
         {
             PiercingPlanWeight = piercingPlanWeight,
             WorkOrderNo = workOrderNo,
             Salesman = "业务员",
-            CustomerName = "客户",
+            CustomerShortName = "客户",
             SettlementMethod = "Theoretical",
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
             MaterialName = "无缝管",
             DeliveryState = "SolutionAnnealedAndPickled",
             PlantGrade = "304",
@@ -85,6 +88,7 @@ public class ProductionOverviewServiceTests : TestBase
             FlowOutputRatio = flowOutputRatio,
             RawMaterialLockRemark = rawMaterialLockRemark,
         };
+        configure?.Invoke(s);
         ctx.Set<WorkOrderExecutionSummary>().Add(s);
         return s;
     }
@@ -96,7 +100,7 @@ public class ProductionOverviewServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = specification ?? "219*8",
@@ -105,8 +109,6 @@ public class ProductionOverviewServiceTests : TestBase
             ManufacturingItem = manufacturingItem ?? "OrderFinished",
             WorkOrderNo = workOrderNo ?? "WO-B1",
             SalesOrderNo = "SO-B1",
-            ProductionMainNo = "M-B1",
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -135,12 +137,12 @@ public class ProductionOverviewServiceTests : TestBase
         ctx.ProcessGroups.Add(new ProcessGroup
         {
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             SequenceNumber = seq,
             ProcessName = processName,
             OuterPolish = outerPolish,
             ManufacturingSpec = manufacturingSpec,
-            ColdRollDraw = coldRollDraw
+            ColdRolling = coldRollDraw
         });
     }
 
@@ -242,16 +244,21 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOverviewAsync_完善计划量_仅D完善计划合计_且待产量列删除()
+    public async Task GetOverviewAsync_完善档未完整行_仅未计划与部分子档_已计划档不落本行()
     {
         using var ctx = CreateDbContext();
-        // D完善计划两单：待投料 = 7800 + 5000 = 12800kg → 13 吨
+        // 完善档「未完整」= 未计划(NotPlanned) + 部分(Partial)，两单待投料 = 7800 + 5000 = 12800kg → 13 吨
         // 注：piercingPlanWeight>0 → 非「单一成品采购」，待投料口径不排除（否则整单不计）
         SeedSummary(ctx, "WO-D1", 2, totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m,
             inputWeight: 1000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m);
         SeedSummary(ctx, "WO-D2", 2, totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m,
-            inputWeight: 500m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan);
-        // A质量补料不计入待计划量
+            inputWeight: 500m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan,
+            configure: s => s.MaterialPlanStatus = (int)MaterialPlanStatus.Partial);
+        // 完善档「已计划」(Satisfied) → **不落本行**（2026-09-17 用户决策：改落「执行用料-原料类」行）
+        SeedSummary(ctx, "WO-D3", 2, totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m,
+            inputWeight: 0m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m,
+            configure: s => s.MaterialPlanStatus = (int)MaterialPlanStatus.Satisfied);
+        // A质量补料不计入（2026-09-17 用户拍板：本页不展示该档）
         SeedSummary(ctx, "WO-A", 2, totalWeight: 8000m, finishPlanWeight: 0m, finishInWeight: 0m,
             inputWeight: 0m, flowOutputRatio: 50m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.QualityReplenish);
         await ctx.SaveChangesAsync();
@@ -260,37 +267,45 @@ public class ProductionOverviewServiceTests : TestBase
         var result = await svc.GetOverviewAsync();
 
         var row = result.Rows[0];
-        row.PendingPlanTons.Should().Be(13m);          // (7800+5000)/1000=12.8 → 13
+        row.PendingPlanTons.Should().Be(13m);          // (7800+5000)/1000=12.8 → 13（WO-D3 待投料 5500kg 不计入）
         row.TotalRemainingTons.Should().BeNull();       // 待产量（待投料量）已删除
         row.InProcurementTons.Should().BeNull();
     }
 
     [Fact]
-    public async Task GetOverviewAsync_执行计划与外购成品行_数值正确()
+    public async Task GetOverviewAsync_执行用料原料类_未购与在途分解_成购行取成品未购与在途()
     {
         using var ctx = CreateDbContext();
-        // 执行计划 = ΣC执行计划（ExecutePlan）待投料 = (6000×1.1−1000) + (4000×1.1−500) = 5600+3900 = 9500kg → 10 吨
-        SeedSummary(ctx, "WO-C1", 2, totalWeight: 6000m, finishPlanWeight: 0m, finishInWeight: 0m,
-            inputWeight: 1000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan);
-        SeedSummary(ctx, "WO-C2", 2, totalWeight: 4000m, finishPlanWeight: 0m, finishInWeight: 0m,
-            inputWeight: 500m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan);
-        // 执行计划 + 成品外购 3000、已到 1000 → 成购缺口 2000kg → 2 吨；待投料按扣成购后计 (5000−2000)×1.1 = 3300kg
+        // WO-C1 原料全在途：计划 10000 全部委外下单、到货 4000 → 原料未至 6000、未购 0 → 在途 6000
+        SeedSummary(ctx, "WO-C1", 2, totalWeight: 6000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan,
+            piercingPlanWeight: 10000m,
+            configure: s => { s.PiercingSubOutWeight = 10000m; s.PiercingSubInWeight = 4000m; });
+        // WO-C2 未购与在途各半：计划 10000、下单 3000、到货 1000 → 未购 7000、原料未至 9000 → 在途 2000
+        SeedSummary(ctx, "WO-C2", 2, totalWeight: 6000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan,
+            piercingPlanWeight: 10000m,
+            configure: s => { s.PiercingSubOutWeight = 3000m; s.PiercingSubInWeight = 1000m; });
+        // WO-C3 原料到位、成品在途：原料未至 0；成品计划 3000 已下单 3000 到货 1000 → 成品在途 2000
         SeedSummary(ctx, "WO-C3", 2, totalWeight: 5000m, finishPlanWeight: 3000m, finishInWeight: 1000m,
-            inputWeight: 0m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan, piercingPlanWeight: 5000m);
-        // 完善计划（WO-D1）：待投料 7800kg → 8 吨；其成品外购 2000kg 不计入成购行（成购仅 ExecutePlan，2026-09-10）
-        SeedSummary(ctx, "WO-D1", 2, totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m,
+            rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan, piercingPlanWeight: 5000m,
+            configure: s => { s.PiercingSubOutWeight = 5000m; s.PiercingSubInWeight = 5000m; s.FinishOrderWeight = 3000m; });
+        // WO-D1 完善档「已计划」也落「执行用料-原料类」行：计划 6000 下单 6000 到货 2000 → 原料未至 4000 → 在途 4000
+        SeedSummary(ctx, "WO-D1", 2, totalWeight: 6000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan,
+            piercingPlanWeight: 6000m,
+            configure: s => { s.MaterialPlanStatus = (int)MaterialPlanStatus.Satisfied; s.PiercingSubOutWeight = 6000m; s.PiercingSubInWeight = 2000m; });
+        // WO-D2 完善档「未计划」只落行 1：待投料 = (10000−2000)×1.1 − 1000 = 7800kg → 8 吨
+        SeedSummary(ctx, "WO-D2", 2, totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m,
             inputWeight: 1000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 执行计划行：数值由「待落实量」列承载（2026-09-10 用户决策搬列），待投原料 = 9500+3300 = 12800kg → 13 吨
-        result.Rows[1].PendingPlanTons.Should().BeNull();
-        result.Rows[1].InProcurementTons.Should().Be(13m);
-        // 完善计划行 = D完善计划待投料 = 7800kg → 8 吨（与执行计划互不串行）
+        // 行 1 完善用料-原料类 = 仅未完整档 WO-D2 = 7800kg → 8 吨
         result.Rows[0].PendingPlanTons.Should().Be(8m);
-        // 成购行 = 仅 ExecutePlan 工单成购缺口 = WO-C3 的 2000kg → 2 吨（WO-D1 的 2000kg 不计入）
+        // 行 2 执行用料-原料类 = 执行档(6000+9000+0) + 已计划档(4000) = 19000kg → 19 吨（数值搬「待落实量」列）
+        result.Rows[1].PendingPlanTons.Should().BeNull();
+        result.Rows[1].InProcurementTons.Should().Be(19m);
+        // 行 3 执行用料-成购类 = 成品未购量 0 + 成品在途量 2000kg → 2 吨（与行 2 互补不重复）
         result.Rows[2].InProcurementTons.Should().Be(2m);
     }
 
@@ -299,23 +314,25 @@ public class ProductionOverviewServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         // 纯成购单（其余 6 类计划量全 ≤0）→ 待投料口径整单排除，不计入 1-1/1-2，只计入 1-3
-        // 待投料若计入会是 (4000−3000)×1.1 = 1100kg → 1 吨，本用例断言其**不出现**
+        // 成品在途 = 已下单 3000 − 已到货 0 = 3000kg → 3 吨
         SeedSummary(ctx, "WO-P1", 2, totalWeight: 4000m, finishPlanWeight: 3000m, finishInWeight: 0m,
-            inputWeight: 0m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan);
-        // 普通执行计划单（有穿孔计划量 → 非单一成品采购）→ 待投料 5000×1.1−0 = 5500kg → 6 吨
-        SeedSummary(ctx, "WO-C1", 2, totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m,
-            inputWeight: 0m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan, piercingPlanWeight: 5000m);
+            rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan,
+            configure: s => s.FinishOrderWeight = 3000m);
+        // 普通执行计划单（有穿孔计划量 → 非单一成品采购）：计划 5000 全部下单未到 → 原料未至 5000 → 在途 5000
+        SeedSummary(ctx, "WO-C1", 2, totalWeight: 5000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan,
+            piercingPlanWeight: 5000m,
+            configure: s => { s.PiercingSubOutWeight = 5000m; s.PiercingSubInWeight = 0m; });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 1-2 执行用料-原料类 = 仅普通单 5500kg → 6 吨（纯成购单的 1100kg 已被排除）
-        result.Rows[1].InProcurementTons.Should().Be(6m);
-        // 1-3 执行用料-成购类 = 纯成购单缺口 3000kg → 3 吨
+        // 1-2 执行用料-原料类 = 仅普通单原料未至 5000kg → 5 吨（纯成购单已整单排除）
+        result.Rows[1].InProcurementTons.Should().Be(5m);
+        // 1-3 执行用料-成购类 = 纯成购单成品在途 3000kg → 3 吨
         result.Rows[2].InProcurementTons.Should().Be(3m);
-        // 汇总待落实量 = 6 + 3 = 9 吨（两行互斥不重复）
-        result.Rows[3].InProcurementTons.Should().Be(9m);
+        // 汇总待落实量 = 5 + 3 = 8 吨（两行互斥不重复）
+        result.Rows[3].InProcurementTons.Should().Be(8m);
     }
 
     [Fact]
@@ -359,10 +376,11 @@ public class ProductionOverviewServiceTests : TestBase
         SeedSummary(ctx, "WO-D2", 2, deliveryDate: DateTime.Today.AddDays(20),
             totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m, inputWeight: 500m,
             rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan);
-        // C执行计划：WO-C1 20 天后（(6000×1.1−1000)=5600kg → 6 吨）
+        // C执行计划：WO-C1 20 天后（穿孔计划 10000 已全下单、到货 4000 → 原料未至 6000，未购 0 → 全在途 6000kg → 6 吨）
         SeedSummary(ctx, "WO-C1", 2, deliveryDate: DateTime.Today.AddDays(20),
             totalWeight: 6000m, finishPlanWeight: 0m, finishInWeight: 0m, inputWeight: 1000m,
-            rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan);
+            rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan, piercingPlanWeight: 10000m,
+            configure: s => { s.PiercingSubOutWeight = 10000m; s.PiercingSubInWeight = 4000m; });
         // A质量补料不计入完善/执行/外购任何明细行
         SeedSummary(ctx, "WO-A", 2, deliveryDate: DateTime.Today,
             totalWeight: 8000m, finishPlanWeight: 0m, finishInWeight: 0m, inputWeight: 0m,
@@ -401,7 +419,7 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_冷轧5060_同批次50与60两道次未到达_各计一次构成合重量()
     {
         using var ctx = CreateDbContext();
-        // 批次流转 1000kg：工序 荒管处理(1)→冷轧60(2)→冷轧50(3)，未开始生产（CurrentGroupName 空）：
+        // 批次流转 1000kg：生产模式 荒管处理(1)→冷轧60(2)→冷轧50(3)，未开始生产（CurrentGroupName 空）：
         // 「冷轧5060」= 50+60 合重量，两道次均未到达 → 各计入 1000kg → 2000kg（非只计第一道次的 1000kg）
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
@@ -416,7 +434,7 @@ public class ProductionOverviewServiceTests : TestBase
         // 冷轧5060 行（Rows[5]）：60+50 两道次各 1 吨 → 合重量 2 吨
         var cr50_60 = result.Rows[5];
         cr50_60.TotalRemainingTons.Should().Be(2m);
-        // 冷轧2030/三辊/冷拔行无匹配工序组 → 0
+        // 冷轧2030/三辊/冷拔行无匹配生产模式 → 0
         result.Rows[6].TotalRemainingTons.Should().Be(0m);
         result.Rows[7].TotalRemainingTons.Should().Be(0m);
         result.Rows[8].TotalRemainingTons.Should().Be(0m);
@@ -426,7 +444,7 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_冷轧5060_同批次多次60多次50各道次各计待产量()
     {
         using var ctx = CreateDbContext();
-        // 批次流转 1000kg：工序 荒管(1)→60(2,180*6)→50(3,159*6)→60(4,114*4)→50(5,89*3)，未开始生产：
+        // 批次流转 1000kg：生产模式 荒管(1)→60(2,180*6)→50(3,159*6)→60(4,114*4)→50(5,89*3)，未开始生产：
         // 多次60、多次50 与多次冷拔同语义：每道未到达的 60/50 各计一次 → 冷轧5060 = 4×1000 = 4000kg
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
@@ -448,7 +466,7 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_拉机行_同批次多次冷拔规格不同_各计一次待产量()
     {
         using var ctx = CreateDbContext();
-        // 批次流转 1000kg：工序 荒管(1)→冷拔(2,规格180*6)→冷轧30(3)→冷拔(4,规格219*8)，未开始生产：
+        // 批次流转 1000kg：生产模式 荒管(1)→冷拔(2,规格180*6)→冷轧30(3)→冷拔(4,规格219*8)，未开始生产：
         // 多次冷拔每次规格不同，属独立加工道次 → 拉机行两道次各计入 1000kg → 2000kg
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
@@ -466,20 +484,20 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOverviewAsync_冷轧5060_当前工序组内已过冷轧拔做脱脂未完工_不计入待产()
+    public async Task GetOverviewAsync_冷轧5060_当前生产模式内已过冷轧拔做脱脂未完工_不计入待产()
     {
         using var ctx = CreateDbContext();
-        // 批次流转 1000kg，工序组 冷轧50(2)：冷轧拔=序号6、脱脂=序号8；当前在 ColdRoll50 组内脱脂工段未完工。
+        // 批次流转 1000kg，生产模式 冷轧50(2)：冷轧拔=序号6、脱脂=序号8；当前在 ColdRoll50 组内脱脂工段未完工。
         // 冷轧拔(第一道工段)已完成 → 已轧完、不再占用 50/60 机台 → 不计入 5060 行待产
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
         ctx.ProcessGroups.Add(new ProcessGroup
         {
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             SequenceNumber = 2,
             ProcessName = ProcessKeys.ColdRoll50,
-            ColdRollDraw = 6,
+            ColdRolling = 6,
             Degrease = 8
         });
         batch.CurrentGroupName = ProcessKeys.ColdRoll50;
@@ -495,7 +513,7 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOverviewAsync_冷轧5060_当前工序组内冷轧拔生产中_计入待产()
+    public async Task GetOverviewAsync_冷轧5060_当前生产模式内冷轧拔生产中_计入待产()
     {
         using var ctx = CreateDbContext();
         // 批次流转 1000kg，当前在 ColdRoll50 组内冷轧拔(序号6)工段未完工（正在轧制）→ 计入 5060 行待产
@@ -504,14 +522,14 @@ public class ProductionOverviewServiceTests : TestBase
         ctx.ProcessGroups.Add(new ProcessGroup
         {
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             SequenceNumber = 2,
             ProcessName = ProcessKeys.ColdRoll50,
-            ColdRollDraw = 6,
+            ColdRolling = 6,
             Degrease = 8
         });
         batch.CurrentGroupName = ProcessKeys.ColdRoll50;
-        batch.CurrentSectionName = SectionKeys.ColdRollDraw;
+        batch.CurrentSectionName = SectionKeys.ColdRolling;
         batch.CurrentSectionCompleted = false;
         await ctx.SaveChangesAsync();
 
@@ -526,7 +544,7 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_生产汇总_按批次去重_区别于工段行重复统计()
     {
         using var ctx = CreateDbContext();
-        // 单批次含「荒管处理(带抛光) + 50冷轧」两个工序组，且未开始生产（CurrentGroupName 空）：
+        // 单批次含「荒管处理(带抛光) + 50冷轧」两个生产模式，且未开始生产（CurrentGroupName 空）：
         // 荒管抛光行与冷轧5060行均计入该批次 6000kg（节点重复统计），生产汇总行按批次只计一次
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 6000, DateTime.Today);
         await ctx.SaveChangesAsync();
@@ -650,7 +668,7 @@ public class ProductionOverviewServiceTests : TestBase
         {
             new() { ProductionBatchId = 1, KanbanStage = "待检验", ProductionWeight = 3000m },
             new() { ProductionBatchId = 2, KanbanStage = "检验中", ProductionWeight = 2000m },
-            new() { ProductionBatchId = 3, KanbanStage = "待到料", ProductionWeight = 9999m },   // 非待检验/检验中不计
+            new() { ProductionBatchId = 3, KanbanStage = "完成检验待入库", ProductionWeight = 9999m },   // 非待检验/检验中不计
             new() { ProductionBatchId = 1, KanbanStage = "检验中", ProductionWeight = 9999m },   // 同批次去重
         };
         await ctx.SaveChangesAsync();
@@ -763,7 +781,7 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_含110机台组_动态出行且按DisplayOrder排最前()
     {
         using var ctx = CreateDbContext();
-        // 批次 1000kg：工序 荒管(1)→冷轧110(2)，未开始生产 → 110 组行应计入 1 吨
+        // 批次 1000kg：生产模式 荒管(1)→冷轧110(2)，未开始生产 → 110 组行应计入 1 吨
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
         SeedProcessGroup(ctx, batch, 1, ProcessKeys.RoughTubeProcessing, outerPolish: 1);

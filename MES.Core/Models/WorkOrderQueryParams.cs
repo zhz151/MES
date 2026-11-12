@@ -11,16 +11,6 @@ public class WorkOrderQueryParams : QueryParams
     public string? SalesOrderNo { get; set; }
 
     /// <summary>
-    /// 主号筛选
-    /// </summary>
-    public string? ProductionMainNo { get; set; }
-
-    /// <summary>
-    /// 次号筛选
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
-
-    /// <summary>
     /// 工单状态筛选（0=未编制，1=已确定，2=待修正，3=已取消）
     /// </summary>
     public int? Status { get; set; }
@@ -58,7 +48,7 @@ public class WorkOrderQueryParams : QueryParams
     /// <summary>
     /// 最终客户筛选
     /// </summary>
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
 
     /// <summary>
     /// 工厂牌号筛选
@@ -71,18 +61,8 @@ public class WorkOrderQueryParams : QueryParams
     public int? MaterialPlanStatus { get; set; }
 
     /// <summary>
-    /// 关联主号用料状态筛选
-    /// </summary>
-    public int? MainNoMaterialPlanStatus { get; set; }
-
-    /// <summary>
-    /// 关联订单用料状态筛选
-    /// </summary>
-    public int? OrderMaterialPlanStatus { get; set; }
-
-    /// <summary>
     /// 计划类型过滤：仅显示包含指定类型计划的工单
-    /// 可选值: Semi(原料采购), Finish(成品采购), Inventory(库存使用), Rework(库料改制), Piercing(圆棒穿孔)
+    /// 可选值: Semi(原料采购), Finish(成品采购), Piercing(圆棒穿孔)
     /// 多个用逗号分隔，如 "Semi,Finish"
     /// </summary>
     public string? PlanTypeFilter { get; set; }

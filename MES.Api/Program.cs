@@ -53,7 +53,6 @@ using MES.Core.Interfaces.Quality;
 using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
-using MES.Core.Interfaces.Payroll;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -210,11 +209,14 @@ builder.Services.AddScoped<ISubStandardQuickViewService, SubStandardQuickViewSer
 builder.Services.AddScoped<IStandardInspectionRequirementService, StandardInspectionRequirementService>();
 builder.Services.AddScoped<IFactoryInspectionRequirementService, FactoryInspectionRequirementService>();
 builder.Services.AddScoped<IStandardWorkDayService, StandardWorkDayService>();
+// 「周期类」配置（2026-11-04 自「系统参数」拆出，归属「生产参数」菜单）
+builder.Services.AddScoped<ISectionStandardDayService, SectionStandardDayService>();
+builder.Services.AddScoped<IProcessCycleDefaultService, ProcessCycleDefaultService>();
+builder.Services.AddScoped<IAttachmentRetentionConfigService, AttachmentRetentionConfigService>();
 builder.Services.AddScoped<ISectionNameDisplayService, SectionNameDisplayService>();
 builder.Services.AddScoped<IProcessDefinitionService, ProcessDefinitionService>();
 builder.Services.AddScoped<IEnumDisplayDefinitionService, EnumDisplayDefinitionService>();
 builder.Services.AddScoped<IDictValueDefinitionService, DictValueDefinitionService>();
-builder.Services.AddScoped<IStandardWorkDayDeliveryStateService, StandardWorkDayDeliveryStateService>();
 builder.Services.AddScoped<IConfigParameterService, ConfigParameterService>();
 builder.Services.AddScoped<IProcessCardColumnDefinitionService, ProcessCardColumnDefinitionService>();
 builder.Services.AddScoped<IProcessCardStyleDefinitionService, ProcessCardStyleDefinitionService>();
@@ -238,11 +240,14 @@ builder.Services.AddScoped<ICertificateService, CertificateService>();
 // Register batch context services
 builder.Services.AddScoped<IBatchService, BatchService>();
 builder.Services.AddScoped<IProductionRecordService, ProductionRecordService>();
-builder.Services.AddScoped<IProcessInspectionService, ProcessInspectionService>();
+// 成检看板查询（核心域）：订单进度树 / 工单执行 / 成检计划页共用，数据源全部核心表
+builder.Services.AddScoped<IInspectionBoardQueryService, InspectionBoardQueryService>();
+// 生产量汇总（核心域）：批次页 / 报表总览 / 计划排程批次计划页共用，数据源仅核心表
+builder.Services.AddScoped<IProductionSummaryQueryService, ProductionSummaryQueryService>();
+builder.Services.AddScoped<IQualityInspectionRecordService, QualityInspectionRecordService>();
 builder.Services.AddScoped<IChemicalCompositionService, ChemicalCompositionService>();
 builder.Services.AddScoped<IFurnaceRegistrationService, FurnaceRegistrationService>();
 builder.Services.AddScoped<IChemicalValidationRuleService, ChemicalValidationRuleService>();
-builder.Services.AddScoped<IFinalInspectionService, FinalInspectionService>();
 builder.Services.AddScoped<IChemicalAnalysisService, ChemicalAnalysisService>();
 builder.Services.AddScoped<IHardnessTestService, HardnessTestService>();
 builder.Services.AddScoped<IGrainSizeTestService, GrainSizeTestService>();
@@ -252,16 +257,20 @@ builder.Services.AddScoped<ITensileTestService, TensileTestService>();
 builder.Services.AddScoped<IMetallographicTestService, MetallographicTestService>();
 builder.Services.AddScoped<IFlatteningTestService, FlatteningTestService>();
 builder.Services.AddScoped<IFlaringTestService, FlaringTestService>();
+builder.Services.AddScoped<INdtInspectionReportService, NdtInspectionReportService>();
 builder.Services.AddScoped<INcrService, NcrService>();
 builder.Services.AddScoped<INonconformingFeedbackService, NonconformingFeedbackService>();
 builder.Services.AddScoped<IInspectionPatrolService, InspectionPatrolService>();
 // 扫码链质量包装（仅登录端点用；内部转发到上面两个质量服务）
 builder.Services.AddScoped<IScanQualityService, ScanQualityService>();
 builder.Services.AddSingleton<IAttachmentStorage, AttachmentStorage>();
+builder.Services.AddScoped<IAttachmentRetentionService, AttachmentRetentionService>();
 builder.Services.AddScoped<ISectionOutsourceService, SectionOutsourceService>();
+builder.Services.AddScoped<IBatchWeighingService, BatchWeighingService>();
+// 实时委外在产汇总（核心域）：批次页 / 报表总览共用，数据源仅生产批次表
+builder.Services.AddScoped<ISectionOutsourcePendingQueryService, SectionOutsourcePendingQueryService>();
 builder.Services.AddScoped<IOutsourceVendorProfileService, OutsourceVendorProfileService>();
 builder.Services.AddScoped<IPicklingService, PicklingService>();
-builder.Services.AddScoped<IMaterialReceiveCheckService, MaterialReceiveCheckService>();
 
 // Register material context services
 builder.Services.AddScoped<ISupplierService, SupplierService>();
@@ -287,20 +296,14 @@ builder.Services.AddScoped<IScanService, ScanService>();
 builder.Services.AddScoped<IQrCodeService, QrCodeService>();
 builder.Services.AddScoped<IWorkstationService, WorkstationService>();
 builder.Services.AddScoped<IEmployeeService, MES.Services.Configuration.EmployeeService>();
-builder.Services.AddScoped<IAttendanceService, MES.Services.Payroll.AttendanceService>();
-builder.Services.AddScoped<IPieceRateProductionCategoryService, MES.Services.Payroll.PieceRateProductionCategoryService>();
-builder.Services.AddScoped<IPieceRateCategoryImportService, MES.Services.Payroll.PieceRateCategoryImportService>();
-builder.Services.AddScoped<IPieceRateFinalInspectionCategoryService, MES.Services.Payroll.PieceRateFinalInspectionCategoryService>();
-builder.Services.AddScoped<IPieceRateFinalInspectionCategoryImportService, MES.Services.Payroll.PieceRateFinalInspectionCategoryImportService>();
-builder.Services.AddScoped<IPayrollDailyWageService, MES.Services.Payroll.PayrollDailyWageService>();
-builder.Services.AddScoped<IPayrollCollectiveService, MES.Services.Payroll.PayrollCollectiveService>();
-builder.Services.AddScoped<IPayrollAttendanceService, MES.Services.Payroll.PayrollAttendanceService>();
-builder.Services.AddScoped<IPayrollMiscWorkService, MES.Services.Payroll.PayrollMiscWorkService>();
-builder.Services.AddScoped<IPayrollAllowanceService, MES.Services.Payroll.PayrollAllowanceService>();
-builder.Services.AddScoped<IPayrollMonthlySummaryService, MES.Services.Payroll.PayrollMonthlySummaryService>();
 builder.Services.AddScoped<IOperatorNameValidator, OperatorNameValidator>();
 builder.Services.AddScoped<IDailyProductionCapacityService, MES.Services.Configuration.DailyProductionCapacityService>();
 builder.Services.AddScoped<IStandardRegisterService, StandardRegisterService>();
+
+// 冷轧产能/机台/机台组配置（基础资料上下文：2026-11-04 由计划排程迁入，本上下文不反向依赖计划排程）
+builder.Services.AddScoped<IColdRollCapacityService, ColdRollCapacityService>();
+builder.Services.AddScoped<IColdRollMachineConfigService, ColdRollMachineConfigService>();
+builder.Services.AddScoped<IColdRollMachineGroupConfigService, ColdRollMachineGroupConfigService>();
 
 // ========== 读模型上下文 ==========
 builder.Services.AddScoped<IWorkOrderExecutionService, WorkOrderExecutionService>();
@@ -317,17 +320,11 @@ builder.Services.AddScoped<IWorkOrderScheduleService, WorkOrderScheduleService>(
 builder.Services.AddScoped<IBatchPlanService, BatchPlanService>();
 builder.Services.AddScoped<IColdRollPlanService, ColdRollPlanService>();
 builder.Services.AddScoped<IColdRollSpecScheduleService, ColdRollSpecScheduleService>();
-builder.Services.AddScoped<IColdRollCapacityService, ColdRollCapacityService>();
-builder.Services.AddScoped<IColdRollMachineConfigService, ColdRollMachineConfigService>();
-builder.Services.AddScoped<IColdRollMachineGroupConfigService, ColdRollMachineGroupConfigService>();
 builder.Services.AddScoped<IBatchPlanScheduleService, BatchPlanScheduleService>();
 builder.Services.AddScoped<IFinalInspectionPlanService, FinalInspectionPlanService>();
 
 // 操作日志服务
 builder.Services.AddScoped<IOperationLogService, OperationLogService>();
-
-// 质量过程跟踪
-builder.Services.AddScoped<IQualityProcessTrackingService, QualityProcessTrackingService>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
@@ -390,11 +387,12 @@ using (var scope = app.Services.CreateScope())
     var dictDisplayMap = await dictDisplayService.GetDisplayMapAsync();
     DictValueDisplayHelper.OverrideMap = dictDisplayMap;
 
-    // 用料计划执行容差静态快照注入 MaterialPlanToleranceProvider（读 MaterialPlanTolerance 类目 InputConsistencyTolerance 键），
+    // 用料计划执行容差静态快照注入 MaterialPlanToleranceProvider（读 MaterialPlanTolerance 类目 InputConsistencyTolerance + GapMinWeight 键），
     // 三处消费（排序/筛选表达式 + DTO 计算属性）口径一致；改配置表由 ConfigParameterService 写操作即时刷新，无需重启
     var configParamService = scope.ServiceProvider.GetRequiredService<IConfigParameterService>();
     var configMap = await configParamService.GetConfigMapAsync("MaterialPlanTolerance");
-    MaterialPlanToleranceProvider.Apply(configMap.GetValueOrDefault("InputConsistencyTolerance"));
+    MaterialPlanToleranceProvider.Apply(configMap.GetValueOrDefault("InputConsistencyTolerance"),
+        configMap.GetValueOrDefault("GapMinWeight"));
 
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     logger.LogInformation("读模型刷新已移除，使用实时查询模式");
@@ -429,14 +427,15 @@ recurringJobManager.AddOrUpdate<HangfireJobService>(
     service => service.CleanupOldNotificationsJob(),
     "0 2 * * *");  // 每天凌晨2点执行
 
-// 质量过程跟踪物化表增量刷新：每小时执行一次（避开整点减少并发峰值）
+// 附件过期清理：每天凌晨 3:10 执行（避开 2:00 的通知清理）
+// 保留年限见「系统参数」分类 AttachmentRetention（生产记录/检验记录/巡检默认 1 年，不合格反馈默认 5 年）
 recurringJobManager.AddOrUpdate<HangfireJobService>(
-    "refresh-quality-process-tracking",
-    service => service.RefreshQualityProcessTrackingJob(),
-    "7 * * * *");
+    "cleanup-expired-attachments",
+    service => service.CleanupExpiredAttachmentsJob(),
+    "10 3 * * *");
 
 // 全项目数据更新兜底任务：中午 11:55 + 晚上 23:55 各一次
-// 重建所有物化读模型（工单执行/订单列表/用料计划总览/质量过程跟踪）+ 失效派生缓存，
+// 重建所有物化读模型（工单执行/订单列表/用料计划总览）+ 失效派生缓存，
 // 修复增量刷新漏网（如 DataExchange Excel 导入直写 DbContext 无刷新）导致的读模型过期。
 recurringJobManager.AddOrUpdate<HangfireJobService>(
     "full-project-data-refresh-noon",

@@ -15,7 +15,7 @@ public class GradeChemicalCompositionService
     public async Task<ApiResponse<GradeChemicalCompositionDto>> CreateAsync(CreateGradeChemicalCompositionRequest request)
     {
         try { return await _http.PostAsJsonAsync<CreateGradeChemicalCompositionRequest, ApiResponse<GradeChemicalCompositionDto>>(BaseUrl, request) ?? ApiResponse<GradeChemicalCompositionDto>.Fail("创建失败"); }
-        catch (Exception ex) { return ApiResponse<GradeChemicalCompositionDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<GradeChemicalCompositionDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PagedResult<GradeChemicalCompositionDto>>> GetPagedAsync(QueryParams query)
@@ -28,24 +28,24 @@ public class GradeChemicalCompositionService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<GradeChemicalCompositionDto>>>(url)
                    ?? ApiResponse<PagedResult<GradeChemicalCompositionDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<GradeChemicalCompositionDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<GradeChemicalCompositionDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<GradeChemicalCompositionDto>> UpdateAsync(int id, UpdateGradeChemicalCompositionRequest request)
     {
         try { return await _http.PutAsJsonAsync<UpdateGradeChemicalCompositionRequest, ApiResponse<GradeChemicalCompositionDto>>($"{BaseUrl}/{id}", request) ?? ApiResponse<GradeChemicalCompositionDto>.Fail("更新失败"); }
-        catch (Exception ex) { return ApiResponse<GradeChemicalCompositionDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<GradeChemicalCompositionDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
     {
         try { return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}") ?? ApiResponse<object>.Fail("删除失败"); }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
     {
         try { return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts") ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败"); }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

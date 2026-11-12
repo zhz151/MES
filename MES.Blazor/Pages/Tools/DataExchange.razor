@@ -299,6 +299,23 @@
                         </RowTemplate>
                     </MudTable>
                 }
+
+                @if (importResult.Warnings.Any())
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Warning" Class="mb-2 mt-3">
+                        以下 @importResult.Warnings.Count 行已导入成功，但存在需人工跟进的事项：
+                    </MudText>
+                    <MudTable Breakpoint="Breakpoint.None" Items="@importResult.Warnings" Dense="true" Hover="true" Elevation="0" Class="auto-table">
+                        <HeaderContent>
+                            <MudTh>行号</MudTh>
+                            <MudTh>警告信息</MudTh>
+                        </HeaderContent>
+                        <RowTemplate>
+                            <MudTd>@context.RowNumber</MudTd>
+                            <MudTd>@context.Message</MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                }
             </MudPaper>
         }
 
@@ -313,7 +330,7 @@
 
                 <MudText Typo="Typo.body2" Class="mb-3">
                     部分系统计算字段可能因数据导入被错误覆盖。点击下方按钮可一键重新计算所有系统推导字段：
-                    组内序号、工段委外状态、批次当前跟踪信息（规格/工序/工段）、采购/委外订单状态、设备日期等。
+                    组内序号、工段委外状态、批次当前跟踪信息（规格/生产模式/工段）、采购/委外订单状态、设备日期等。
                 </MudText>
 
                 <MudButton Variant="Variant.Filled"
@@ -388,7 +405,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载实体列表失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载实体列表失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -410,7 +427,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"下载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"下载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -433,7 +450,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"导出失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"导出失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -516,7 +533,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"预览失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"预览失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -577,7 +594,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"导入失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"导入失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -641,7 +658,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"修复失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"修复失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

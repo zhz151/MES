@@ -6,17 +6,12 @@ namespace MES.Core.Enums;
 public enum FinishedProductType
 {
     /// <summary>
-    /// 临界成品（需要回厂复检）
+    /// 临界成品：交货状态或交态附录与工单不一致（至少一项不同，需要回厂复检）
     /// </summary>
     Critical = 1,
 
     /// <summary>
-    /// 订单成品（不需再检验）
+    /// 订单成品：交货状态与交态附录与工单完全一致（不需再检验）
     /// </summary>
-    Order = 2,
-
-    /// <summary>
-    /// 订成-非交付态
-    /// </summary>
-    SpecialDeliveryStatus = 3
+    Order = 2
 }

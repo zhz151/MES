@@ -10,9 +10,8 @@ namespace MES.Core.DTOs.Order;
 public class UpdateSalesOrderRequest
 {
     /// <summary>
-    /// 订单号
+    /// 订单号（无格式限制，长度上限由数据库约束为 50 字符）
     /// </summary>
-    [StringLength(11, MinimumLength = 11, ErrorMessage = "订单号必须为11位字符")]
     public string? OrderNumber { get; set; }
 
     /// <summary>
@@ -20,14 +19,11 @@ public class UpdateSalesOrderRequest
     /// </summary>
     public DateTime? SignDate { get; set; }
 
-    /// <summary>客户名称（手动输入）</summary>
-    public string? CustomerName { get; set; }
+    /// <summary>客户简称（手动输入）</summary>
+    public string? CustomerShortName { get; set; }
 
     /// <summary>业务员（手动输入）</summary>
     public string? Salesman { get; set; }
-
-    /// <summary>最终用户（手动输入）</summary>
-    public string? EndCustomer { get; set; }
 
     /// <summary>
     /// 订单状态

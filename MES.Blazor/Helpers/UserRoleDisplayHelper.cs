@@ -38,7 +38,7 @@ public static class UserRoleDisplayHelper
         return tiers;
     }
 
-    /// <summary>16 主菜单（前缀 + 中文名），顺序与 Roles.Menus / GetAllRoles 一致（工资结算与基础资料归系统菜单，新建默认无）。
+    /// <summary>16 主菜单（前缀 + 中文名），顺序与 Roles.Menus / GetAllRoles 一致（基础资料归系统菜单，新建默认无）。
     /// ⚠️ 本列表顺序按**角色代码分组**排，与侧栏 AppMenu 的展示顺序**不必相同**（侧栏把「报表总览」排第 2、把「扫码操作 / 数据工具 / 用户管理」排尾部）。</summary>
     public static readonly IReadOnlyList<MenuTier> MenuTiers = new List<MenuTier>
     {
@@ -54,9 +54,9 @@ public static class UserRoleDisplayHelper
         new("Report", "报表系统"),
         new("DataTool", "数据工具"),
         new("Scan", "扫码操作"),   // 2026-09-16 原「扫码管理」更名；角色代码前缀仍是 Scan，勿改
-        new("Salary", "工资结算"),
-        new("BasicData", "基础资料"),   // 2026-09-16 新增（工位/员工档案 + 生产/成检计件标准）
+        new("BasicData", "基础资料"),   // 2026-09-16 新增（工位/员工档案）
         new("Configuration", "系统参数"),   // 2026-09-16 原「参数表」更名；角色代码前缀仍是 Configuration，勿改
+        new("ProductionParam", "生产参数"),   // 2026-11-04 新增（周期类配置：工段天数/默认天数/规格日产预估）
         new("User", "用户管理"),
     };
 

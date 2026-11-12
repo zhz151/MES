@@ -1,0 +1,49 @@
+@* 生产记录「定尺子表」只读弹窗：成品长度 / 切后支数 / 预成切 / 备注。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Batch
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">定尺子表</MudText>
+            @if (!string.IsNullOrWhiteSpace(ProductionBatchNo))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ProductionBatchNo</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (CutLines.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary">暂无定尺明细</MudText>
+        }
+        else
+        {
+            <MudSimpleTable Dense="true" Class="auto-table">
+                <thead>
+                    <tr>
+                        <th class="text-center">成品长度(mm)</th>
+                        <th class="text-center">切后支数</th>
+                        <th class="text-center">预成切</th>
+                        <th>备注</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var line in CutLines.OrderBy(c => c.SortOrder))
+                    {
+                        <tr>
+                            <td class="text-center">@line.FinishedCutLength.ToString("G29")</td>
+                            <td class="text-center">@(line.PostCutQuantity?.ToString() ?? "")</td>
+                            <td class="text-center">@(line.IsPreCut == true ? "是" : "")</td>
+                            <td>@line.Remark</td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

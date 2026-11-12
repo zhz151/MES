@@ -8,18 +8,17 @@ using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Configuration;
 using MES.Services.Helpers;
-using MES.Services.Scheduling;
 
 namespace MES.Services.Configuration;
 
 /// <summary>
-/// 工序组定义服务：配置表管理（分页/增删改）+ 显示名双向映射 + 冷轧类判定集合。
+/// 生产模式定义服务：配置表管理（分页/增删改）+ 显示名双向映射 + 冷轧类判定集合。
 /// 显示名优先取配置表 ProcessDefinitions.ProcessName，兜底 ProcessNames 规范中文。
 /// </summary>
 public class ProcessDefinitionService : IProcessDefinitionService
 {
-    private const string MapCacheKey = "ProcessNameDisplay:Map";
     private const string ColdRollOrDrawCacheKey = "ProcessDefinition:ColdRollOrDrawKeys";
+    private const string SectionPrerequisiteCacheKey = "ProcessDefinition:SectionPrerequisiteMap";
 
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
@@ -107,7 +106,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
             .FirstOrDefaultAsync(w => w.Id == id);
 
         if (entity == null)
-            throw new BusinessException("工序组定义不存在");
+            throw new BusinessException("生产模式定义不存在");
 
         return new ProcessDefinitionDto
         {
@@ -126,13 +125,13 @@ public class ProcessDefinitionService : IProcessDefinitionService
     public async Task<bool> SaveAsync(ProcessDefinitionDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.ProcessKey) || string.IsNullOrWhiteSpace(dto.ProcessName))
-            throw new BusinessException("工序 Key 与工序名称不能为空");
+            throw new BusinessException("生产模式 Key 与生产模式名称不能为空");
 
         // 格式校验：字母开头，仅含字母/数字/下划线（程序识别契约，禁中文/空格/特殊字符）
         if (dto.ProcessKey.Length > 50)
-            throw new BusinessException("工序 Key 不能超过 50 字符");
+            throw new BusinessException("生产模式 Key 不能超过 50 字符");
         if (!IsValidKey(dto.ProcessKey))
-            throw new BusinessException($"工序 Key「{dto.ProcessKey}」格式不正确：须字母开头，仅含字母/数字/下划线");
+            throw new BusinessException($"生产模式 Key「{dto.ProcessKey}」格式不正确：须字母开头，仅含字母/数字/下划线");
 
         // 唯一性校验（ProcessKey 全局唯一，忽略自身）
         // 注意：SQL Server 默认 collation 大小写不敏感，直接 == 即等价 OrdinalIgnoreCase；
@@ -140,7 +139,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
         var duplicate = await _context.ProcessDefinitions
             .AnyAsync(w => w.Id != dto.Id && w.ProcessKey == dto.ProcessKey);
         if (duplicate)
-            throw new BusinessException($"工序 Key「{dto.ProcessKey}」已存在");
+            throw new BusinessException($"生产模式 Key「{dto.ProcessKey}」已存在");
 
         if (dto.Id > 0)
         {
@@ -148,7 +147,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
             var entity = await _context.ProcessDefinitions
                 .FirstOrDefaultAsync(w => w.Id == dto.Id);
             if (entity == null)
-                throw new BusinessException("工序组定义不存在");
+                throw new BusinessException("生产模式定义不存在");
 
             entity.ProcessKey = dto.ProcessKey;
             entity.ProcessName = dto.ProcessName;
@@ -176,8 +175,8 @@ public class ProcessDefinitionService : IProcessDefinitionService
             _context.ProcessDefinitions.Add(entity);
         }
 
-        // 2026-08-29 Q2：工序禁用时自动删除其机台数配置记录，并从机台组配置中移除该工序
-        //（禁用工序不参与排程建议产能平衡与机台组归组；存量批次仍按冷轧/冷拔处理由 GetColdRollOrDrawKeysAsync 口径保障）
+        // 2026-08-29 Q2：生产模式禁用时自动删除其机台数配置记录，并从机台组配置中移除该生产模式
+        //（禁用生产模式不参与排程建议产能平衡与机台组归组；存量批次仍按冷轧/冷拔处理由 GetColdRollOrDrawKeysAsync 口径保障）
         if (!dto.IsEnabled)
         {
             var machineConfigs = await _context.ColdRollMachineConfigs
@@ -199,9 +198,9 @@ public class ProcessDefinitionService : IProcessDefinitionService
             }
 
             // 组配置/机台数配置变更 → 失效排机估算、排程建议、机台组三处引擎缓存
-            _cache.Remove(ColdRollPlanService.MachineGroupCacheKey);
-            _cache.Remove(ColdRollPlanService.MachineEstimateCacheKey);
-            _cache.Remove(ColdRollPlanService.ScheduleSuggestionCacheKey);
+            _cache.Remove(CacheKeys.ColdRollPlanMachineGroups);
+            _cache.Remove(CacheKeys.ColdRollPlanMachineEstimate);
+            _cache.Remove(CacheKeys.ColdRollPlanScheduleSuggestion);
         }
 
         await _context.SaveChangesAsync();
@@ -214,7 +213,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
         var entity = await _context.ProcessDefinitions
             .FirstOrDefaultAsync(w => w.Id == id);
         if (entity == null)
-            throw new BusinessException("工序组定义不存在");
+            throw new BusinessException("生产模式定义不存在");
 
         _context.ProcessDefinitions.Remove(entity);
         await _context.SaveChangesAsync();
@@ -223,7 +222,7 @@ public class ProcessDefinitionService : IProcessDefinitionService
     }
 
     /// <summary>
-    /// 获取启用工序列表：IsEnabled=true，按 DisplayOrder 升序。
+    /// 获取启用生产模式列表：IsEnabled=true，按 DisplayOrder 升序。
     /// </summary>
     public async Task<List<ProcessInfoDto>> GetEnabledProcessesAsync()
     {
@@ -258,13 +257,13 @@ public class ProcessDefinitionService : IProcessDefinitionService
 
     public async Task<IReadOnlyDictionary<string, string>> GetProcessNameMapAsync()
     {
-        return (await _cache.GetOrCreateAsync(MapCacheKey, async entry =>
+        return (await _cache.GetOrCreateAsync(CacheKeys.ProcessNameDisplayMap, async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = CacheDefaults.MemoryCacheExpiry;
 
             var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            // 配置表全量（不禁用过滤：存量记录可能仍引用已禁用工序）
+            // 配置表全量（不禁用过滤：存量记录可能仍引用已禁用生产模式）
             var rows = await _context.ProcessDefinitions
                 .AsNoTracking()
                 .ToListAsync();
@@ -311,9 +310,42 @@ public class ProcessDefinitionService : IProcessDefinitionService
         }))!;
     }
 
+    public async Task<Dictionary<string, string>> GetSectionPrerequisiteMapAsync()
+    {
+        return (await _cache.GetOrCreateAsync(SectionPrerequisiteCacheKey, async entry =>
+        {
+            entry.AbsoluteExpirationRelativeToNow = CacheDefaults.MemoryCacheExpiry;
+            var rows = await _context.ProcessDefinitions
+                .AsNoTracking()
+                .Select(w => new { w.ProcessKey, w.ProcessName, w.IsColdRoll, w.IsColdDraw, w.DefaultSections })
+                .ToListAsync();
+
+            var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var w in rows)
+            {
+                // 三类变形生产模式的前置工段：冷轧 → 冷轧；拉机（冷拔）→ 冷拔；其它变形（弯管等）→ 其它变形
+                var required = w.IsColdRoll ? SectionKeys.ColdRolling
+                    : w.IsColdDraw ? SectionKeys.ColdDraw
+                    : IsOtherDeformationProcess(w.DefaultSections) ? SectionKeys.OtherDeformation
+                    : null;
+                if (required == null) continue;
+
+                // ProcessGroup.ProcessName 存 Key（如 ColdRoll60），但兼容存显示名的存量数据 → 两个键都登记
+                if (!string.IsNullOrWhiteSpace(w.ProcessKey)) map[w.ProcessKey] = required;
+                if (!string.IsNullOrWhiteSpace(w.ProcessName)) map[w.ProcessName] = required;
+            }
+            return map;
+        }))!;
+    }
+
+    /// <summary>默认工段首项为「其它变形」→ 该生产模式属于其它变形类（弯管/打波/打翅等）</summary>
+    private static bool IsOtherDeformationProcess(string? defaultSectionsJson)
+        => ParseDefaultSections(defaultSectionsJson) is { Count: > 0 } list
+            && string.Equals(list[0], SectionKeys.OtherDeformation, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
-    /// 获取冷轧或冷拔工序选项（仅 IsEnabled=true 的启用工序，禁用工序不参与机型下拉/工段 Tab/机台组归组），按 DisplayOrder 升序。
-    /// 2026-08-29 收紧：原不过滤 IsEnabled，用户决策改为仅启用工序可选（禁用工序无法归组/配置机台数/工段 Tab）。
+    /// 获取冷轧或冷拔生产模式选项（仅 IsEnabled=true 的启用生产模式，禁用生产模式不参与机型下拉/工段 Tab/机台组归组），按 DisplayOrder 升序。
+    /// 2026-08-29 收紧：原不过滤 IsEnabled，用户决策改为仅启用生产模式可选（禁用生产模式无法归组/配置机台数/工段 Tab）。
     /// </summary>
     public async Task<List<ProcessInfoDto>> GetColdRollOrDrawOptionsAsync()
     {
@@ -348,8 +380,9 @@ public class ProcessDefinitionService : IProcessDefinitionService
 
     private void InvalidateCaches()
     {
-        _cache.Remove(MapCacheKey);
+        _cache.Remove(CacheKeys.ProcessNameDisplayMap);
         _cache.Remove(ColdRollOrDrawCacheKey);
+        _cache.Remove(SectionPrerequisiteCacheKey);
     }
 
     /// <summary>稳定 Key 格式校验：字母开头，仅含字母/数字/下划线（程序识别契约，禁中文/空格/特殊字符）</summary>

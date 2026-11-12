@@ -34,7 +34,7 @@ public class PicklingService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<PicklingInRecordDto>>>(url)
                    ?? ApiResponse<PagedResult<PicklingInRecordDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<PicklingInRecordDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<PicklingInRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PicklingInRecordDto>> CreateAsync(CreatePicklingInRecordRequest request)
@@ -44,7 +44,7 @@ public class PicklingService
             return await _http.PostAsJsonAsync<CreatePicklingInRecordRequest, ApiResponse<PicklingInRecordDto>>(BaseUrl, request)
                    ?? ApiResponse<PicklingInRecordDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<PicklingInRecordDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PicklingInRecordDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<PicklingInRecordDto>>> BatchCreateAsync(List<CreatePicklingInRecordRequest> requests)
@@ -54,7 +54,7 @@ public class PicklingService
             return await _http.PostAsJsonAsync<List<CreatePicklingInRecordRequest>, ApiResponse<List<PicklingInRecordDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<PicklingInRecordDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<PicklingInRecordDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<PicklingInRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PicklingInRecordDto>> UpdateAsync(int id, UpdatePicklingInRecordRequest request)
@@ -64,7 +64,7 @@ public class PicklingService
             return await _http.PutAsJsonAsync<UpdatePicklingInRecordRequest, ApiResponse<PicklingInRecordDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<PicklingInRecordDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<PicklingInRecordDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PicklingInRecordDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -74,7 +74,7 @@ public class PicklingService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 完工记录 ==========
@@ -96,7 +96,7 @@ public class PicklingService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<PicklingOutRecordDto>>>(url)
                    ?? ApiResponse<PagedResult<PicklingOutRecordDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<PicklingOutRecordDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<PicklingOutRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PicklingOutRecordDto>> CreateOutRecordAsync(CreatePicklingOutRecordRequest request)
@@ -106,7 +106,7 @@ public class PicklingService
             return await _http.PostAsJsonAsync<CreatePicklingOutRecordRequest, ApiResponse<PicklingOutRecordDto>>($"{BaseUrl}/out-record", request)
                    ?? ApiResponse<PicklingOutRecordDto>.Fail("创建完工记录失败");
         }
-        catch (Exception ex) { return ApiResponse<PicklingOutRecordDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PicklingOutRecordDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PicklingOutRecordDto>> UpdateOutRecordAsync(int id, UpdatePicklingOutRecordRequest request)
@@ -116,7 +116,7 @@ public class PicklingService
             return await _http.PutAsJsonAsync<UpdatePicklingOutRecordRequest, ApiResponse<PicklingOutRecordDto>>($"{BaseUrl}/out-record/{id}", request)
                    ?? ApiResponse<PicklingOutRecordDto>.Fail("更新完工记录失败");
         }
-        catch (Exception ex) { return ApiResponse<PicklingOutRecordDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PicklingOutRecordDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteOutRecordAsync(int id)
@@ -126,7 +126,7 @@ public class PicklingService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/out-record/{id}")
                    ?? ApiResponse<object>.Fail("删除完工记录失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 筛选上下文 ==========
@@ -140,7 +140,7 @@ public class PicklingService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -153,7 +153,7 @@ public class PicklingService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -167,6 +167,6 @@ public class PicklingService
             return await _http.GetFromJsonAsync<ApiResponse<List<PicklingInRecordDto>>>(url)
                    ?? ApiResponse<List<PicklingInRecordDto>>.Fail("请求失败");
         }
-        catch (Exception ex) { return ApiResponse<List<PicklingInRecordDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<PicklingInRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

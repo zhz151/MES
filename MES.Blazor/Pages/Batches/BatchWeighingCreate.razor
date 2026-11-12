@@ -1,0 +1,711 @@
+@page "/batch-weighings/create"
+@using MES.Blazor.Services
+@using MES.Blazor.Helpers
+@using MES.Core.DTOs.Batch
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Rendering
+@using MES.Shared.Constants
+@inject BatchWeighingService BatchWeighingSvc
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
+@attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <style>
+        .edit-table td.mud-table-cell,
+        .edit-table th.mud-table-cell {
+            padding: 1px 4px !important;
+        }
+        .edit-table .mud-input-input-control {
+            margin-top: 0;
+        }
+        .edit-table .mud-input {
+            font-size: 13px;
+            width: 100%;
+            min-width: 0;
+        }
+        .edit-table th.mud-table-cell {
+            white-space: nowrap;
+        }
+        .table-scroll {
+            max-height: calc(100vh - 310px);
+            overflow: hidden;
+        }
+        .table-scroll .mud-table-container {
+            overflow-x: auto !important;
+        }
+    </style>
+
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.Scale" Class="mr-2" Color="Color.Primary" />
+                    新建坯料称重
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <MudText Typo="Typo.caption" Class="text-hint mb-3">
+                按列表模式录入：「记录填写」列手工填写，「填充数据」列随生产批号 + 所选生产模式自动带出。
+                生产模式选「刚刚完成的那个模式」，系统据此推导其后第一个含变形工段的生产模式作为下生产模式。
+                同一生产模式可跨天多次称重（如酸洗前后各称一次，均为该批次整批实测，非分捆），
+                下游取值以最近一次为准；但同批次 + 同生产模式 + 同一天只允许一条。
+            </MudText>
+
+            <div id="batch-weighing-create-table">
+                @if (_rows.Any())
+                {
+                    <div class="d-flex align-center mb-2">
+                        <ColumnDisplaySelect Columns="_allColumns"
+                                             OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp"
+                                             OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">
+                            重置
+                        </MudButton>
+                        <MudSpacer />
+                        <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                                   OnClick="AddRow" Class="ml-2">
+                            添加行
+                        </MudButton>
+                    </div>
+                    <div class="table-scroll">
+                        @* 分组标题栏 *@
+                        <div class="col-group-header-scroll">
+                            <div class="col-group-header-bar" style="width: @(_totalTableWidth)px">
+                                @foreach (var gh in _groupHeaders)
+                                {
+                                    <div class="col-group-header-item @gh.CssClass" style="width: @(gh.TotalWidth)px">
+                                        <span class="col-group-badge">@gh.GroupName</span>
+                                    </div>
+                                }
+                                <div class="col-group-header-item" style="width:80px;flex:none;"></div>
+                            </div>
+                        </div>
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
+                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                            <HeaderContent>
+                                @{
+                                    int? _prevGk = null;
+                                }
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                                    _prevGk = col.GroupKey;
+                                    var _headerClass = col.GroupKey.HasValue ? GetHeaderGroupCss(col.GroupKey.Value, _isGroupStart) : "";
+                                    <MudTh Class="@_headerClass" Style="@($"width:{GetColWidth(col.Key)}px")">
+                                        @col.Label
+                                        @if (col.IsRequired)
+                                        {
+                                            <span class="required-star">*</span>
+                                        }
+                                    </MudTh>
+                                }
+                                <MudTh Style="width:80px;">操作</MudTh>
+                            </HeaderContent>
+                            <RowTemplate Context="r">
+                                @{
+                                    int? _prevGk2 = null;
+                                }
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                                    _prevGk2 = col.GroupKey;
+                                    var _cellClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart2) : "";
+                                    <MudTd Class="@_cellClass" Style="@($"width:{GetColWidth(col.Key)}px")">
+                                        @RenderCell(r, col)
+                                    </MudTd>
+                                }
+                                <MudTd Style="white-space:nowrap;">
+                                    @if (_rows.IndexOf(r) > 0)
+                                    {
+                                        <MudIconButton Icon="@Icons.Material.Filled.ContentCopy"
+                                                       Color="Color.Info" Size="Size.Small"
+                                                       Title="与上行相同"
+                                                       OnClick="() => CopyFromAbove(r, _rows.IndexOf(r))" />
+                                    }
+                                    <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
+                                                   Color="Color.Error" Size="Size.Small"
+                                                   Title="删除"
+                                                   OnClick="() => RemoveRow(r)"
+                                                   Disabled="@(_rows.Count <= 1)" />
+                                </MudTd>
+                            </RowTemplate>
+                            <FooterContent>
+                                @{
+                                    int? _prevGk3 = null;
+                                }
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
+                                    _prevGk3 = col.GroupKey;
+                                    var _footerClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart3) : "";
+                                    <MudTd Class="@_footerClass" Style="@($"width:{GetColWidth(col.Key)}px")"></MudTd>
+                                }
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
+                                                   Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="AddRow" />
+                                </MudTd>
+                            </FooterContent>
+                        </MudTable>
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-4">@_errorMessage</MudText>
+            }
+
+            @if (_rows.Any())
+            {
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12" Class="d-flex justify-end">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.CloudUpload"
+                                   OnClick="Submit" Loading="@_isSubmitting"
+                                   Size="Size.Large">
+                            确认提交 (@_rows.Count 条)
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    private List<EditRow> _rows = new();
+    private bool _isSubmitting;
+    private bool _isArrowNavSetup;
+    private string _errorMessage = string.Empty;
+
+    // ========== 列定义 ==========
+
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns =>
+        _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
+
+    private const string ColumnPrefsStorageKey = "batch-weighings-create";
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        // ========== A 组：记录填写 ==========
+        new() { Key = "WeighDate",         Label = "称重日期", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "WeighMan",          Label = "称重人",                     GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "ProductionBatchNo", Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "WeighProcessName",  Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "Quantity",          Label = "支数",     IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "Weight",            Label = "重量(kg)", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
+        new() { Key = "Remark",            Label = "备注",                       GroupKey = 1, GroupName = "记录填写" },
+
+        // ========== B 组：填充数据（只读，随批号/生产模式自动带出） ==========
+        new() { Key = "PlantGrade",          Label = "工厂牌号",   GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "WeighProcessSpec",    Label = "规格",       GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "UnitWeight",           Label = "理论单重", GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "TagNo",               Label = "挂牌号",     GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "WorkOrderNo",         Label = "工单号",     GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "SalesOrderNo",        Label = "订单号",     GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "ProcessName",         Label = "下生产模式", GroupKey = 2, GroupName = "填充数据" },
+        new() { Key = "ManufacturingSpec",   Label = "下模式规格", GroupKey = 2, GroupName = "填充数据" },
+    };
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
+    private async Task SaveColumnPrefs()
+        => await ColumnPrefs.SaveAsync(ColumnPrefsStorageKey, null, _allColumns);
+
+    private async Task ResetColumnDisplay()
+    {
+        _allColumns = GetAllColumnDefs();
+        await SaveColumnPrefs();
+    }
+
+    // ========== 行模型 ==========
+
+    private class EditRow
+    {
+        // A 组：手工填写
+        public string WeighDate { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
+        public string? WeighMan { get; set; }
+        public string ProductionBatchNo { get; set; } = string.Empty;
+        /// <summary>称重时选定的生产模式（刚完成的那个模式）；服务端据此推导下生产模式</summary>
+        public int? WeighProcessGroupId { get; set; }
+        public int? Quantity { get; set; }
+        public decimal? Weight { get; set; }
+        public string? Remark { get; set; }
+
+        // B 组：由批次 + 所选生产模式自动带出（只读）
+        public string? PlantGrade { get; set; }
+        public string? WeighProcessSpec { get; set; }
+        /// <summary>理论单重(kg) = 本次称重重量 ÷ 本次点支数（均为实测值）</summary>
+        public decimal? UnitWeight => Quantity is > 0 && Weight.HasValue ? Weight.Value / Quantity.Value : null;
+        public string? TagNo { get; set; }
+        public string? WorkOrderNo { get; set; }
+        public string? SalesOrderNo { get; set; }
+        public string? NextProcessName { get; set; }
+        public string? NextManufacturingSpec { get; set; }
+    }
+
+    // ========== 批次联动缓存 ==========
+
+    private readonly Dictionary<string, BatchWeighingBatchInfoDto> _batchCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private List<BatchWeighingProcessGroupOptionDto> GetRowOptions(EditRow r)
+        => !string.IsNullOrWhiteSpace(r.ProductionBatchNo) && _batchCache.TryGetValue(r.ProductionBatchNo, out var info)
+            ? info.ProcessGroups
+            : new List<BatchWeighingProcessGroupOptionDto>();
+
+    private BatchWeighingProcessGroupOptionDto? FindOption(EditRow r, int? pgId)
+        => pgId.HasValue ? GetRowOptions(r).FirstOrDefault(o => o.ProcessGroupId == pgId.Value) : null;
+
+    /// <summary>该生产模式可选：之后存在含变形工段的生产模式，且该下生产模式今天尚无称重记录（跨天可再录）</summary>
+    private static bool CanWeigh(BatchWeighingProcessGroupOptionDto o)
+        => o.NextProcessGroupId.HasValue && !o.HasWeighing;
+
+    /// <summary>下拉项只显示「模式名（规格）」，不带序号与不可选原因（不可选项仅置灰）</summary>
+    private static string GetOptionText(BatchWeighingProcessGroupOptionDto o)
+    {
+        var name = ProcessDisplayHelper.GetProcessNameText(o.ProcessName);
+        var spec = string.IsNullOrWhiteSpace(o.ManufacturingSpec)
+            ? ""
+            : $"（{DisplayHelper.FormatSpecification(o.ManufacturingSpec)}）";
+        return $"{name}{spec}";
+    }
+
+    private string GetSelectedModeText(EditRow r)
+    {
+        var o = FindOption(r, r.WeighProcessGroupId);
+        return o == null ? "" : GetOptionText(o);
+    }
+
+    /// <summary>生产批号变更 → 取批次联动信息并回填 B 组；同时清空已选生产模式</summary>
+    private async Task OnBatchNoChangedAsync(EditRow row)
+    {
+        row.ProductionBatchNo = row.ProductionBatchNo?.Trim() ?? string.Empty;
+        row.WeighProcessGroupId = null;
+        ClearDerived(row);
+
+        if (string.IsNullOrWhiteSpace(row.ProductionBatchNo))
+        {
+            StateHasChanged();
+            return;
+        }
+
+        if (_batchCache.TryGetValue(row.ProductionBatchNo, out var cached))
+        {
+            FillFromBatch(row, cached);
+            StateHasChanged();
+            return;
+        }
+
+        var result = await BatchWeighingSvc.GetBatchInfoAsync(row.ProductionBatchNo);
+        if (!result.Success || result.Data == null)
+        {
+            Snackbar.Add(result.Message ?? $"生产批号「{row.ProductionBatchNo}」不存在", Severity.Warning);
+            StateHasChanged();
+            return;
+        }
+
+        _batchCache[row.ProductionBatchNo] = result.Data;
+        FillFromBatch(row, result.Data);
+        StateHasChanged();
+    }
+
+    private static void FillFromBatch(EditRow row, BatchWeighingBatchInfoDto info)
+    {
+        row.PlantGrade = info.PlantGrade;
+        row.TagNo = info.TagNo;
+        row.WorkOrderNo = info.WorkOrderNo;
+        row.SalesOrderNo = info.SalesOrderNo;
+    }
+
+    private static void ClearDerived(EditRow row)
+    {
+        row.PlantGrade = null;
+        row.WeighProcessSpec = null;
+        row.TagNo = null;
+        row.WorkOrderNo = null;
+        row.SalesOrderNo = null;
+        row.NextProcessName = null;
+        row.NextManufacturingSpec = null;
+    }
+
+    /// <summary>选中生产模式 → 带出规格 + 下生产模式 + 下模式规格</summary>
+    private void OnProcessGroupSelected(EditRow row, int? pgId)
+    {
+        row.WeighProcessGroupId = pgId;
+        var opt = FindOption(row, pgId);
+        row.WeighProcessSpec = opt?.ManufacturingSpec;
+        row.NextProcessName = opt?.NextProcessName;
+        row.NextManufacturingSpec = opt?.NextManufacturingSpec;
+        StateHasChanged();
+    }
+
+    // ========== 分组标题栏 ==========
+
+    private int _totalTableWidth => _visibleColumns.Sum(c => GetColWidth(c.Key)) + 80;
+
+    private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
+
+    private class GroupHeaderInfo
+    {
+        public int GroupKey { get; init; }
+        public string GroupName { get; init; } = "";
+        public int TotalWidth { get; init; }
+        public int ColumnCount { get; init; }
+        public string CssClass { get; init; } = "";
+    }
+
+    private List<GroupHeaderInfo> GetGroupHeaders()
+    {
+        var result = new List<GroupHeaderInfo>();
+        int? lastKey = null; int totalWidth = 0;
+        var groupKey = 0; var groupName = ""; var count = 0;
+        foreach (var col in _visibleColumns)
+        {
+            var gk = col.GroupKey ?? 0;
+            if (gk != lastKey && lastKey.HasValue)
+            {
+                result.Add(new GroupHeaderInfo { GroupKey = groupKey, GroupName = groupName, TotalWidth = totalWidth, ColumnCount = count, CssClass = GetHeaderGroupCss(groupKey, true) });
+                totalWidth = 0; count = 0;
+            }
+            groupKey = gk; groupName = col.GroupName ?? "";
+            totalWidth += GetColWidth(col.Key);
+            count++; lastKey = gk;
+        }
+        if (count > 0)
+            result.Add(new GroupHeaderInfo { GroupKey = groupKey, GroupName = groupName, TotalWidth = totalWidth, ColumnCount = count, CssClass = GetHeaderGroupCss(groupKey, true) });
+        return result;
+    }
+
+    private static string GetHeaderGroupCss(int groupKey, bool isGroupStart) =>
+        groupKey switch { 1 => "col-g1", 2 => "col-g2", _ => "" };
+
+    private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
+        groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", _ => "" };
+
+    private static int GetColWidth(string key) => key switch
+    {
+        "WeighDate" => 130,
+        "WeighMan" => 110,
+        "ProductionBatchNo" => 160,
+        "WeighProcessName" => 300,
+        "Quantity" => 90,
+        "Weight" => 120,
+        "Remark" => 170,
+        "PlantGrade" => 110,
+        "WeighProcessSpec" => 120,
+        "UnitWeight" => 110,
+        "TagNo" => 120,
+        "WorkOrderNo" => 140,
+        "SalesOrderNo" => 140,
+        "ProcessName" => 150,
+        "ManufacturingSpec" => 120,
+        _ => 130
+    };
+
+    // ========== 生命周期 ==========
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsStorageKey, null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null)
+                    match.Visible = s.Visible;
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match))
+                    reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c))
+                    reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+
+        if (!_rows.Any())
+            _rows.Add(new EditRow());
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("initGroupHeaders", "#batch-weighing-create-table");
+        }
+        catch { }
+
+        if (!_isArrowNavSetup)
+        {
+            _isArrowNavSetup = true;
+            if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#batch-weighing-create-table"))
+                _isArrowNavSetup = false;
+        }
+    }
+
+    // ========== 行操作 ==========
+
+    private void AddRow()
+    {
+        var newRow = new EditRow();
+        if (_rows.Any())
+        {
+            var source = _rows[^1];
+            newRow.WeighDate = source.WeighDate;
+            newRow.WeighMan = source.WeighMan;
+        }
+        _rows.Add(newRow);
+    }
+
+    private void RemoveRow(EditRow row)
+    {
+        if (_rows.Count <= 1) return;
+        _rows.Remove(row);
+    }
+
+    /// <summary>与上行相同：仅复制 A 组的手工填写项（生产模式按批次重新选择，避免误带出同日重复称重）</summary>
+    private async Task CopyFromAbove(EditRow row, int index)
+    {
+        if (index <= 0) return;
+        var source = _rows[index - 1];
+        row.WeighDate = source.WeighDate;
+        row.WeighMan = source.WeighMan;
+        row.ProductionBatchNo = source.ProductionBatchNo;
+        row.WeighProcessGroupId = null;
+        ClearDerived(row);
+        await OnBatchNoChangedAsync(row);
+    }
+
+    // ========== 单元格渲染 ==========
+
+    private RenderFragment RenderCell(EditRow r, ColumnDef col) => builder =>
+    {
+        switch (col.Key)
+        {
+            case "WeighDate":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "Placeholder", "yyyy-MM-dd");
+                builder.AddAttribute(5, "Value", r.WeighDate);
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.WeighDate = v));
+                builder.CloseComponent();
+                break;
+            case "WeighMan":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "MaxLength", 50);
+                builder.AddAttribute(5, "Value", r.WeighMan);
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.WeighMan = v));
+                builder.CloseComponent();
+                break;
+            case "ProductionBatchNo":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                // 失焦/回车才提交（避免逐字符请求批次接口并反复清空已填内容）
+                builder.AddAttribute(4, "Immediate", false);
+                builder.AddAttribute(5, "Value", r.ProductionBatchNo);
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string>(this, async v => { r.ProductionBatchNo = v; await OnBatchNoChangedAsync(r); }));
+                builder.CloseComponent();
+                break;
+            case "WeighProcessName":
+                builder.OpenComponent<MudSelect<int?>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "ToStringFunc", (Func<int?, string>)(_ => GetSelectedModeText(r)));
+                builder.AddAttribute(5, "Value", r.WeighProcessGroupId);
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, id => OnProcessGroupSelected(r, id)));
+                builder.AddAttribute(7, "ChildContent", (RenderFragment)(b =>
+                {
+                    foreach (var opt in GetRowOptions(r))
+                    {
+                        b.OpenComponent<MudSelectItem<int?>>(0);
+                        b.AddAttribute(1, "Value", (int?)opt.ProcessGroupId);
+                        b.AddAttribute(2, "Disabled", !CanWeigh(opt));
+                        b.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetOptionText(opt))));
+                        b.CloseComponent();
+                    }
+                }));
+                builder.CloseComponent();
+                break;
+            case "Quantity":
+                builder.OpenComponent<MudNumericField<int?>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "HideSpinButtons", true);
+                builder.AddAttribute(5, "Value", r.Quantity);
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => r.Quantity = v));
+                builder.CloseComponent();
+                break;
+            case "Weight":
+                builder.OpenComponent<MudNumericField<decimal?>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "HideSpinButtons", true);
+                builder.AddAttribute(5, "Format", "G29");
+                builder.AddAttribute(6, "Value", r.Weight);
+                builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => r.Weight = v));
+                builder.CloseComponent();
+                break;
+            case "Remark":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "MaxLength", 500);
+                builder.AddAttribute(5, "Value", r.Remark);
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.Remark = v));
+                builder.CloseComponent();
+                break;
+            // ========== B 组：只读展示 ==========
+            case "PlantGrade":
+                RenderReadOnly(builder, r.PlantGrade);
+                break;
+            case "WeighProcessSpec":
+                RenderReadOnly(builder, r.WeighProcessSpec == null ? "" : DisplayHelper.FormatSpecification(r.WeighProcessSpec));
+                break;
+            case "UnitWeight":
+                RenderReadOnly(builder, r.UnitWeight.HasValue ? DisplayHelper.FormatWeight1(r.UnitWeight.Value) : "");
+                break;
+            case "TagNo":
+                RenderReadOnly(builder, r.TagNo);
+                break;
+            case "WorkOrderNo":
+                RenderReadOnly(builder, r.WorkOrderNo);
+                break;
+            case "SalesOrderNo":
+                RenderReadOnly(builder, r.SalesOrderNo);
+                break;
+            case "ProcessName":
+                RenderReadOnly(builder, r.NextProcessName == null ? "" : ProcessDisplayHelper.GetProcessNameText(r.NextProcessName));
+                break;
+            case "ManufacturingSpec":
+                RenderReadOnly(builder, r.NextManufacturingSpec == null ? "" : DisplayHelper.FormatSpecification(r.NextManufacturingSpec));
+                break;
+            default:
+                builder.AddContent(0, "");
+                break;
+        }
+    };
+
+    /// <summary>B 组只读展示（灰底输入框，不可编辑、不参与键盘导航提交）</summary>
+    private static void RenderReadOnly(RenderTreeBuilder builder, string? text)
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "ReadOnly", true);
+        builder.AddAttribute(5, "Value", text ?? "");
+        builder.CloseComponent();
+    }
+
+    // ========== 提交 ==========
+
+    private async Task Submit()
+    {
+        _errorMessage = string.Empty;
+
+        var errors = new List<string>();
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            if (string.IsNullOrWhiteSpace(r.ProductionBatchNo))
+                errors.Add($"第{i + 1}行：生产批号不能为空");
+            if (!r.WeighProcessGroupId.HasValue)
+                errors.Add($"第{i + 1}行：请选择生产模式");
+            if (!r.Quantity.HasValue || r.Quantity.Value <= 0)
+                errors.Add($"第{i + 1}行：支数必须大于 0");
+            if (!r.Weight.HasValue || r.Weight.Value <= 0)
+                errors.Add($"第{i + 1}行：重量必须大于 0");
+            if (!DateTime.TryParse(r.WeighDate, out _))
+                errors.Add($"第{i + 1}行：称重日期格式无效（请用 yyyy-MM-dd）");
+        }
+
+        if (errors.Any())
+        {
+            Snackbar.Add(string.Join("；", errors), Severity.Error);
+            return;
+        }
+
+        _isSubmitting = true;
+        StateHasChanged();
+
+        try
+        {
+            var request = new CreateBatchWeighingsRequest
+            {
+                Items = _rows.Select(r => new CreateBatchWeighingRequest
+                {
+                    ProductionBatchNo = r.ProductionBatchNo,
+                    WeighProcessGroupId = r.WeighProcessGroupId!.Value,
+                    Quantity = r.Quantity!.Value,
+                    Weight = r.Weight!.Value,
+                    WeighDate = DateTime.Parse(r.WeighDate),
+                    WeighMan = r.WeighMan,
+                    TagNo = r.TagNo,
+                    PlantGrade = r.PlantGrade,
+                    Remark = r.Remark
+                }).ToList()
+            };
+
+            var result = await BatchWeighingSvc.CreateManyAsync(request);
+
+            if (result.Success)
+            {
+                Snackbar.Add(result.Message ?? $"已创建 {result.Data?.Count ?? _rows.Count} 条称重记录", Severity.Success);
+                Navigation.NavigateTo("/batch-weighings");
+            }
+            else
+            {
+                _errorMessage = result.Message ?? "创建失败";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoBack() => Navigation.NavigateTo("/batch-weighings");
+}

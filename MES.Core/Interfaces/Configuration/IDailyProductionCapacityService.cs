@@ -4,7 +4,7 @@ using MES.Core.DTOs.Configuration;
 namespace MES.Core.Interfaces.Configuration;
 
 /// <summary>
-/// 重点工序日产能力服务接口
+/// 重点生产模式日产能力服务接口
 /// </summary>
 public interface IDailyProductionCapacityService
 {

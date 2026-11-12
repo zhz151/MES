@@ -83,7 +83,7 @@ public class ConfigParameterServiceTests : TestBase
     public async Task GetPagedAsync_关键字命中分类或备注()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, category: "WarehouseThreshold", paramKey: "CompleteRatio", remark: "仓库完工阈值");
+        await SeedAsync(ctx, category: "WorkOrderWarehouseThreshold", paramKey: "CompleteRatio", remark: "仓库完工阈值");
         await SeedAsync(ctx, category: "OrderDays", paramKey: "Cycle", remark: "工单天数");
         var svc = CreateService(ctx);
 

@@ -14,7 +14,6 @@ public static class WorkOrderExecutionPrintHelper
             ["SettlementMethod"] = v => EnumHelper.GetDisplayName<SettlementMethod>(v?.ToString()),
             ["LengthStatus"] = v => EnumHelper.GetDisplayName<LengthStatus>(v?.ToString()),
             ["MaterialPlanStatus"] = v => EnumHelper.GetDisplayName<MaterialPlanStatus>(v?.ToString()),
-            ["MainNoMaterialPlanStatus"] = v => EnumHelper.GetDisplayName<MaterialPlanStatus>(v?.ToString()),
         };
         return TablePrintHelper.GeneratePdf(title, items, columns, resolvers);
     }

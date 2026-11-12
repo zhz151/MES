@@ -52,6 +52,78 @@ public class OrderOverviewFormatterTests
         OrderOverviewFormatter.RenderTradeText(0, 0m, 0m, false).Should().Be("—");
     }
 
+    [Fact]
+    public void RenderTradeText_隐藏金额_只出单吨()
+    {
+        // 源列表页开关关闭时：单数/吨照出，金额成分整体消失（tooltip 与打印文本同步跟随）
+        OrderOverviewFormatter.RenderTradeText(115, 606000m, 16450000m, true, false).Should().Be("115单/606吨");
+    }
+
+    [Fact]
+    public void RenderTradeText_隐藏金额且仅金额列_显示破折号()
+    {
+        // 仅金额有值的列（如 仅万），隐藏金额后无任何成分 → 「—」
+        OrderOverviewFormatter.RenderTradeText(0, 0m, 30000m, false, false).Should().Be("—");
+    }
+
+    [Fact]
+    public void RenderTradeText_默认显示金额_既有调用方行为不变()
+    {
+        OrderOverviewFormatter.RenderTradeText(2, 1500m, 25000m).Should().Be("2单/2吨/3万");
+    }
+
+    // ========== 业务总况主表格（RenderInOutCell：z单/x吨/y万，单数=整数计数） ==========
+
+    [Fact]
+    public void RenderInOutCell_三成分_单为整数_吨万取整()
+    {
+        // count=3、weightKg=1500(1.5吨→2)、amountYuan=25000(2.5万→3)
+        var m = OrderOverviewFormatter.RenderInOutCell(3, 1500m, 25000m).Value;
+        m.Should().Contain("3单").And.Contain("2吨").And.Contain("3万");
+        m.Should().Contain("#1565C0").And.Contain("#2E7D32").And.Contain("#E65100");
+        m.Should().Contain("<span style=\"color:#9e9e9e;\">/</span>");
+    }
+
+    [Fact]
+    public void RenderInOutCell_三成分全零_显示破折号()
+    {
+        OrderOverviewFormatter.RenderInOutCell(0, 0m, 0m).Value.Should().Be("-");
+    }
+
+    [Fact]
+    public void RenderInOutCell_有重量无单数_仍出三成分()
+    {
+        // 出库批次未挂销售订单号场景：只计重量不计单 → 「0单/x吨/y万」
+        var m = OrderOverviewFormatter.RenderInOutCell(0, 5000m, 0m).Value;
+        m.Should().Contain("0单").And.Contain("5吨").And.Contain("0万");
+    }
+
+    [Fact]
+    public void RenderInOutCell_隐藏金额_只出单吨_无金额色与万()
+    {
+        // 业务总况两卡「显示金额」开关关闭（默认态）→ 单元格收敛为 z单/x吨
+        var m = OrderOverviewFormatter.RenderInOutCell(115, 606000m, 16450000m, false).Value;
+        m.Should().Contain("115单").And.Contain("606吨");
+        m.Should().NotContain("万");
+        m.Should().NotContain("#E65100");
+    }
+
+    [Fact]
+    public void RenderInOutCell_隐藏金额且全零_仍显示破折号()
+    {
+        OrderOverviewFormatter.RenderInOutCell(0, 0m, 0m, false).Value.Should().Be("-");
+    }
+
+    [Fact]
+    public void RenderEstimateCell_隐藏金额_只出单吨_无金额色与万()
+    {
+        // 交期预估两小表 Weight 已是吨、Amount 为元
+        var m = OrderOverviewFormatter.RenderEstimateCell(3, 12m, 25000m, false).Value;
+        m.Should().Contain("3单").And.Contain("12吨");
+        m.Should().NotContain("万");
+        m.Should().NotContain("#E65100");
+    }
+
     // ========== 富文本（RenderTradeMarkup：三色内联，供屏幕 + DOM 打印） ==========
 
     [Fact]
@@ -85,5 +157,29 @@ public class OrderOverviewFormatterTests
         var m = OrderOverviewFormatter.RenderTradeMarkup(0, 0m, 30000m, false).Value;
         m.Should().Contain("3万");
         m.Should().NotContain("单").And.NotContain("吨");
+    }
+
+    [Fact]
+    public void RenderTradeMarkup_隐藏金额_只出单吨_无金额色与万()
+    {
+        // 报表页三张往来卡「显示金额」开关关闭（默认态）→ 单元格收敛为 z单/x吨
+        var m = OrderOverviewFormatter.RenderTradeMarkup(115, 606000m, 16450000m, true, false).Value;
+        m.Should().Contain("115单").And.Contain("606吨");
+        m.Should().NotContain("万").And.NotContain("#E65100");
+    }
+
+    [Fact]
+    public void RenderTradeMarkup_隐藏金额且仅金额列_显破折号()
+    {
+        // 隐藏金额后「到货/待收/回收」这类只有吨+万的列若吨也为 0 → 无成分 → 「—」
+        OrderOverviewFormatter.RenderTradeMarkup(0, 0m, 30000m, false, false).Value.Should().Be("—");
+    }
+
+    [Fact]
+    public void RenderTradeMarkup_默认显示金额_源列表页行为不变()
+    {
+        // 不传 showAmount（源列表页 客户管理/供应商管理/委外单位档案 三处调用）→ 恒出金额成分
+        var m = OrderOverviewFormatter.RenderTradeMarkup(1, 1000m, 10000m).Value;
+        m.Should().Contain("1单").And.Contain("1吨").And.Contain("1万");
     }
 }

@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -27,7 +26,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -35,7 +33,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Materials;
@@ -97,8 +94,8 @@ public class NcrService : INcrService
     }
 
     /// <summary>
-    /// 按生产编号批量构造「批号 → 生产批次 Id」映射（大小写不敏感，未命中批号的键不在字典中）。
-    /// NCR 表仅存 BatchNo 字符串（无外键），故查询后按批号一次性反查 ProductionBatch 表；
+    /// 按生产批号批量构造「批号 → 生产批次 Id」映射（大小写不敏感，未命中批号的键不在字典中）。
+    /// NCR 表仅存 ProductionBatchNo 字符串（无外键），故查询后按批号一次性反查 ProductionBatch 表；
     /// 未命中（历史数据批次可能已清理）由调用方保持 0，前端据此降级为纯文本不渲染链接。
     /// </summary>
     private async Task<Dictionary<string, int>> GetBatchIdMapAsync(IEnumerable<string?> batchNos)
@@ -112,13 +109,13 @@ public class NcrService : INcrService
 
         var rows = await _context.ProductionBatches
             .AsNoTracking()
-            .Where(b => keys.Contains(b.BatchNo))
-            .Select(b => new { b.BatchNo, b.Id })
+            .Where(b => keys.Contains(b.ProductionBatchNo))
+            .Select(b => new { b.ProductionBatchNo, b.Id })
             .ToListAsync();
 
         // ⚠️ SQL Server 大小写不敏感、C# 内存默认 Ordinal 区分大小写 → 必须显式 OrdinalIgnoreCase
         return rows
-            .GroupBy(r => r.BatchNo, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(r => r.ProductionBatchNo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
     }
 
@@ -126,10 +123,10 @@ public class NcrService : INcrService
     private async Task FillProductionBatchIdsAsync(IEnumerable<NcrDto> items)
     {
         var list = items.ToList();
-        var map = await GetBatchIdMapAsync(list.Select(i => i.BatchNo));
+        var map = await GetBatchIdMapAsync(list.Select(i => i.ProductionBatchNo));
         foreach (var item in list)
         {
-            if (!string.IsNullOrWhiteSpace(item.BatchNo) && map.TryGetValue(item.BatchNo, out var batchId))
+            if (!string.IsNullOrWhiteSpace(item.ProductionBatchNo) && map.TryGetValue(item.ProductionBatchNo, out var batchId))
                 item.ProductionBatchId = batchId;
         }
     }
@@ -137,10 +134,10 @@ public class NcrService : INcrService
     /// <summary>回填 NCR 待处理批次卡片的生产批次 Id（未命中保持 0）</summary>
     private async Task FillProductionBatchIdsAsync(List<NcrPendingCheckDto> items)
     {
-        var map = await GetBatchIdMapAsync(items.Select(i => i.BatchNo));
+        var map = await GetBatchIdMapAsync(items.Select(i => i.ProductionBatchNo));
         foreach (var item in items)
         {
-            if (!string.IsNullOrWhiteSpace(item.BatchNo) && map.TryGetValue(item.BatchNo, out var batchId))
+            if (!string.IsNullOrWhiteSpace(item.ProductionBatchNo) && map.TryGetValue(item.ProductionBatchNo, out var batchId))
                 item.ProductionBatchId = batchId;
         }
     }
@@ -155,7 +152,7 @@ public class NcrService : INcrService
         {
             var kw = query.Keyword;
             queryable = queryable.Where(r =>
-                r.BatchNo.Contains(kw) ||
+                r.ProductionBatchNo.Contains(kw) ||
                 (r.WorkOrderNo != null && r.WorkOrderNo.Contains(kw)) ||
                 (r.PlantGrade != null && r.PlantGrade.Contains(kw)) ||
                 (r.Specification != null && r.Specification.Contains(kw)) ||
@@ -207,10 +204,10 @@ public class NcrService : INcrService
         if (request.Status.HasValue && request.Status != NcrStatus.Ignored)
             throw new BusinessException("登记状态仅支持「忽略」");
 
-        // 尝试根据 BatchNo 填充冗余字段
+        // 尝试根据 ProductionBatchNo 填充冗余字段
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .Where(b => b.BatchNo == request.BatchNo)
+            .Where(b => b.ProductionBatchNo == request.ProductionBatchNo)
             .Select(b => new
             {
                 b.WorkOrderNo,
@@ -226,7 +223,7 @@ public class NcrService : INcrService
             ReportDepartment = request.ReportDepartment,
             Reporter = request.Reporter,
             PipeCategory = request.PipeCategory,
-            BatchNo = request.BatchNo,
+            ProductionBatchNo = request.ProductionBatchNo,
             WorkOrderNo = request.WorkOrderNo ?? batch?.WorkOrderNo,
             PlantGrade = request.PlantGrade ?? batch?.PlantGrade,
             Specification = request.Specification ?? batch?.Specification,
@@ -393,31 +390,23 @@ public class NcrService : INcrService
     {
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .Where(b => b.BatchNo == batchNo)
+            .Where(b => b.ProductionBatchNo == batchNo)
             .Select(b => new { b.Id, b.WorkOrderNo, b.SalesOrderNo, b.TagNo, b.PlantGrade, b.Specification })
             .FirstOrDefaultAsync();
         if (batch == null) return null;
 
-        // 手动输入生产编号时自动填入：该批次检验记录的次品支数/重量合计
-        //（过程检验取理论重量、成品检验取实际重量；各处置类型合计）
-        var processDefects = await _context.ProcessInspections
+        // 手动输入生产批号时自动填入：该批次检验记录的次品支数合计
+        //（2026-11-02 起不合格口径收敛为单值「严重次品支」，次品重量不再计算 → Weight 恒 0）
+        var processDefectQty = await _context.QualityInspectionRecords
             .AsNoTracking()
+            .Where(InspectionRecordFilters.Process)
             .Where(pi => pi.ProductionBatchId == batch.Id)
-            .Select(pi => new
-            {
-                Qty = (pi.DefectReworkQuantity ?? 0) + (pi.DefectWarehouseQuantity ?? 0) + (pi.DefectScrapQuantity ?? 0) + (pi.DefectReturnQuantity ?? 0),
-                Weight = (pi.TheoreticalReworkWeight ?? 0) + (pi.TheoreticalWarehouseWeight ?? 0) + (pi.TheoreticalScrapWeight ?? 0) + (pi.TheoreticalReturnWeight ?? 0)
-            })
-            .ToListAsync();
-        var finalDefects = await _context.FinalInspections
+            .SumAsync(pi => pi.DefectTotalQuantity ?? 0);
+        var finalDefectQty = await _context.QualityInspectionRecords
             .AsNoTracking()
+            .Where(InspectionRecordFilters.Final)
             .Where(fi => fi.ProductionBatchId == batch.Id)
-            .Select(fi => new
-            {
-                Qty = (fi.DefectReworkQuantity ?? 0) + (fi.DefectInProcessWarehouseQuantity ?? 0) + (fi.DefectWarehouseQuantity ?? 0) + (fi.DefectScrapQuantity ?? 0) + (fi.DefectReturnQuantity ?? 0),
-                Weight = (fi.DefectReworkWeight ?? 0) + (fi.DefectInProcessWarehouseWeight ?? 0) + (fi.DefectWarehouseWeight ?? 0) + (fi.DefectScrapWeight ?? 0) + (fi.DefectReturnWeight ?? 0)
-            })
-            .ToListAsync();
+            .SumAsync(fi => fi.DefectTotalQuantity ?? 0);
 
         return new NcrLookupResultDto
         {
@@ -427,16 +416,16 @@ public class NcrService : INcrService
             TagNo = batch.TagNo,
             PlantGrade = batch.PlantGrade,
             Specification = batch.Specification,
-            DefectiveQuantity = processDefects.Sum(x => x.Qty) + finalDefects.Sum(x => x.Qty),
-            DefectiveWeight = processDefects.Sum(x => x.Weight) + finalDefects.Sum(x => x.Weight)
+            DefectiveQuantity = processDefectQty + finalDefectQty,
+            DefectiveWeight = 0
         };
     }
 
     /// <summary>
-    /// 取不合格报告「来源」关联的照片（建单/编辑页生产编号旁的照片入口，只读）。
+    /// 取不合格报告「来源」关联的照片（建单/编辑页生产批号旁的照片入口，只读）。
     /// <para>
     /// 主动来源（不合格反馈）传 <paramref name="feedbackId"/>；被动来源传 <paramref name="groupKey"/>
-    /// （格式 <c>{来源类型}|{批次Id}|{工序}|{成检类型}|{检验项目}|{检验记录Id}</c>，与 <c>Ncr.SourceGroupKey</c> 同源）。
+    /// （格式 <c>{来源类型}|{批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}</c>，与 <c>Ncr.SourceGroupKey</c> 同源）。
     /// 被动来源按<b>检验记录 Id</b> 精确定位该条记录的照片；<b>该记录无照片时返回空列表</b>（前端据此不渲染入口）。
     /// </para>
     /// </summary>
@@ -474,46 +463,22 @@ public class NcrService : INcrService
 
         if (string.IsNullOrWhiteSpace(groupKey)) return groups;
 
-        // 记录级定位键：{来源类型}|{批次Id}|{工序}|{成检类型}|{检验项目}|{检验记录Id}
+        // 记录级定位键：{来源类型}|{批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}
         var parts = groupKey.Split('|');
         if (parts.Length < 6 || !int.TryParse(parts[5], out var recordId) || recordId <= 0) return groups;
 
-        if (parts[0] == nameof(NcrPendingSourceType.ProcessInspection))
+        // 2026-10-18：过程检/成品检合并为 QualityInspectionRecord，附件同表（记录级键仍保留来源类型前缀）
+        if (parts[0] == nameof(NcrPendingSourceType.ProcessInspection)
+            || parts[0] == nameof(NcrPendingSourceType.FinalInspection))
         {
-            var record = await _context.ProcessInspections.AsNoTracking()
-                .Where(pi => pi.Id == recordId)
-                .Select(pi => new { pi.InspectionDate, pi.Inspector })
-                .FirstOrDefaultAsync();
-            if (record == null) return groups;
-
-            var photos = await _context.ProcessInspectionAttachments.AsNoTracking()
-                .Where(a => a.ProcessInspectionId == recordId)
-                .OrderBy(a => a.SortOrder).ThenBy(a => a.Id)
-                .Select(a => new NcrSourcePhotoDto { AttachmentId = a.Id, FileName = a.FileName, ContentType = a.ContentType })
-                .ToListAsync();
-
-            if (photos.Count > 0)
-            {
-                groups.Add(new NcrSourcePhotoGroupDto
-                {
-                    Kind = nameof(NcrPendingSourceType.ProcessInspection),
-                    RecordId = recordId,
-                    RecordDate = record.InspectionDate,
-                    Inspector = record.Inspector,
-                    Photos = photos
-                });
-            }
-        }
-        else if (parts[0] == nameof(NcrPendingSourceType.FinalInspection))
-        {
-            var record = await _context.FinalInspections.AsNoTracking()
+            var record = await _context.QualityInspectionRecords.AsNoTracking()
                 .Where(fi => fi.Id == recordId)
-                .Select(fi => new { fi.InspectionDate, Inspector = fi.Operator })
+                .Select(fi => new { fi.InspectionDate, fi.Inspector })
                 .FirstOrDefaultAsync();
             if (record == null) return groups;
 
-            var photos = await _context.FinalInspectionAttachments.AsNoTracking()
-                .Where(a => a.FinalInspectionId == recordId)
+            var photos = await _context.QualityInspectionRecordAttachments.AsNoTracking()
+                .Where(a => a.QualityInspectionRecordId == recordId)
                 .OrderBy(a => a.SortOrder).ThenBy(a => a.Id)
                 .Select(a => new NcrSourcePhotoDto { AttachmentId = a.Id, FileName = a.FileName, ContentType = a.ContentType })
                 .ToListAsync();
@@ -522,7 +487,7 @@ public class NcrService : INcrService
             {
                 groups.Add(new NcrSourcePhotoGroupDto
                 {
-                    Kind = nameof(NcrPendingSourceType.FinalInspection),
+                    Kind = parts[0],
                     RecordId = recordId,
                     RecordDate = record.InspectionDate,
                     Inspector = record.Inspector,
@@ -550,7 +515,7 @@ public class NcrService : INcrService
                 {
                     r.ReportDepartment,
                     r.Reporter,
-                    r.BatchNo,
+                    r.ProductionBatchNo,
                     r.WorkOrderNo,
                     r.PlantGrade,
                     r.Specification,
@@ -575,7 +540,7 @@ public class NcrService : INcrService
             {
                 ["ReportDepartment"] = results.Select(x => x.ReportDepartment).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["Reporter"] = results.Select(x => x.Reporter).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["BatchNo"] = results.Select(x => x.BatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["Specification"] = results.Select(x => x.Specification).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -608,32 +573,24 @@ public class NcrService : INcrService
         var ncrThresholdCount = await GetConfigAsync("NcrThreshold", "Count", 5m);
         var ncrThresholdPercent = await GetConfigAsync("NcrThreshold", "Percent", 0.10m);
 
-        // ======== 1. 过程检验分析（2026-09-13 起逐条记录判定，不再按「批次+工序」组合计）========
-        var processRows = await _context.ProcessInspections
+        // ======== 1. 过程检验分析（2026-09-13 起逐条记录判定，不再按「批次+生产模式」组合计）========
+        var processRows = await _context.QualityInspectionRecords
             .AsNoTracking()
+            .Where(InspectionRecordFilters.Process)
             .Where(pi => pi.Quantity > 0)
             .Select(pi => new
             {
                 pi.Id,
                 pi.ProductionBatchId,
                 pi.ProcessName,
-                pi.InspectionItem,
                 pi.SectionName,
                 pi.ManufacturingSpec,
-                pi.BatchNo,
+                pi.ProductionBatchNo,
                 pi.InspectionDate,
                 pi.Inspector,
                 pi.DefectDescription,
-                pi.ConcessionRemark,
-                Rework = pi.DefectReworkQuantity ?? 0,
-                Warehouse = pi.DefectWarehouseQuantity ?? 0,
-                Scrap = pi.DefectScrapQuantity ?? 0,
-                Return = pi.DefectReturnQuantity ?? 0,
-                Concession = pi.QualifiedConcessionQuantity ?? 0,
-                ReworkWeight = pi.TheoreticalReworkWeight ?? 0,
-                WarehouseWeight = pi.TheoreticalWarehouseWeight ?? 0,
-                ScrapWeight = pi.TheoreticalScrapWeight ?? 0,
-                ReturnWeight = pi.TheoreticalReturnWeight ?? 0,
+                // 2026-11-02：不合格口径收敛为单值「严重次品支」，次品重量不再计算
+                DefectTotal = pi.DefectTotalQuantity ?? 0,
                 Quantity = pi.Quantity ?? 0,
             })
             .ToListAsync();
@@ -645,16 +602,16 @@ public class NcrService : INcrService
         {
             if (a.Quantity <= 0) continue;
 
-            // 该条记录的不合格合计 = 让步放行支 + 各档流向支（让步放行计入分子但不单独成行）
-            var defectQty = a.Rework + a.Warehouse + a.Scrap + a.Return;
-            var overageQty = defectQty + a.Concession;
+            // 该条记录的不合格合计 = 严重次品支（2026-11-02 起三档流向支收敛为单值）
+            var defectQty = a.DefectTotal;
+            var overageQty = defectQty;
             if (overageQty <= (int)ncrThresholdCount) continue;
             if ((decimal)overageQty / a.Quantity <= ncrThresholdPercent) continue;
 
             var batch = procBatchLookup.GetValueOrDefault(a.ProductionBatchId);
             results.Add(new NcrPendingCheckDto
             {
-                BatchNo = a.BatchNo ?? batch?.BatchNo ?? "",
+                ProductionBatchNo = a.ProductionBatchNo ?? batch?.ProductionBatchNo ?? "",
                 ProductionBatchId = a.ProductionBatchId,
                 WorkOrderNo = batch?.WorkOrderNo,
                 PlantGrade = batch?.PlantGrade,
@@ -663,20 +620,17 @@ public class NcrService : INcrService
                 SourceType = nameof(NcrPendingSourceType.ProcessInspection),
                 Bucket = NcrPendingBucket.OverageMissing,
                 InspectionRecordId = a.Id,
-                InspectionItem = a.InspectionItem,
+                // 2026-10-18：过程检验已无「检验项目」字段，排重键该段恒空
                 ProcessName = a.ProcessName,
                 SectionName = a.SectionName,
                 Inspector = a.Inspector,
                 DefectDescription = a.DefectDescription,
-                ConcessionRemark = a.ConcessionRemark,
-                ReworkQuantity = a.Rework,
-                InProcessWarehouseQuantity = a.Warehouse,
-                ScrapQuantity = a.Scrap,
-                ReturnQuantity = a.Return,
-                ConcessionQuantity = a.Concession,
-                FlowDirection = PickMajorFlowDirection(a.Rework, a.Warehouse, 0, a.Scrap, a.Return),
+                ReworkQuantity = 0,
+                InProcessWarehouseQuantity = 0,
+                ScrapQuantity = a.DefectTotal,
+                FlowDirection = PickMajorFlowDirection(0, 0, 0, a.DefectTotal, 0),
                 DefectQuantity = defectQty,
-                DefectiveWeight = a.ReworkWeight + a.WarehouseWeight + a.ScrapWeight + a.ReturnWeight,
+                DefectiveWeight = 0,
                 TotalQuantity = a.Quantity,
                 Percentage = Math.Round((decimal)overageQty / a.Quantity * 100, 1)
             });
@@ -684,35 +638,26 @@ public class NcrService : INcrService
         }
 
         // ======== 2. 成品检验分析（2026-09-13 起逐条记录判定，不再按「批次+成检类型+检验项目」组合计）========
-        var finalRows = await _context.FinalInspections
+        var finalRows = await _context.QualityInspectionRecords
             .AsNoTracking()
+            .Where(InspectionRecordFilters.Final)
             .Where(fi => fi.Quantity > 0)
             .Select(fi => new
             {
                 fi.Id,
                 fi.ProductionBatchId,
-                fi.InspectionType,
-                fi.InspectionItem,
-                fi.BatchNo,
+                fi.ProcessName,
+                fi.SectionName,
+                fi.ProductionBatchNo,
                 fi.InspectionDate,
                 fi.DefectDescription,
-                fi.ConcessionRemark,
-                Inspector = fi.Operator,
+                fi.Inspector,
                 ManufacturingItem = fi.ProductionBatch.ManufacturingItem,
                 Specification = fi.ProductionBatch.Specification,
                 WorkOrderNo = fi.ProductionBatch.WorkOrderNo,
                 PlantGrade = fi.ProductionBatch.PlantGrade,
-                Rework = fi.DefectReworkQuantity ?? 0,
-                InProcessWarehouse = fi.DefectInProcessWarehouseQuantity ?? 0,
-                Warehouse = fi.DefectWarehouseQuantity ?? 0,
-                Scrap = fi.DefectScrapQuantity ?? 0,
-                Return = fi.DefectReturnQuantity ?? 0,
-                Concession = fi.QualifiedConcessionQuantity ?? 0,
-                ReworkWeight = fi.DefectReworkWeight ?? 0,
-                InProcessWarehouseWeight = fi.DefectInProcessWarehouseWeight ?? 0,
-                WarehouseWeight = fi.DefectWarehouseWeight ?? 0,
-                ScrapWeight = fi.DefectScrapWeight ?? 0,
-                ReturnWeight = fi.DefectReturnWeight ?? 0,
+                // 2026-11-02：不合格口径收敛为单值「严重次品支」，次品重量不再计算
+                DefectTotal = fi.DefectTotalQuantity ?? 0,
                 Quantity = fi.Quantity ?? 0,
             })
             .ToListAsync();
@@ -721,15 +666,15 @@ public class NcrService : INcrService
         {
             if (a.Quantity <= 0) continue;
 
-            // 该条记录的不合格合计 = 让步放行支 + 各档流向支（让步放行计入分子但不单独成行）
-            var defectQty = a.Rework + a.InProcessWarehouse + a.Warehouse + a.Scrap + a.Return;
-            var overageQty = defectQty + a.Concession;
+            // 该条记录的不合格合计 = 严重次品支（2026-11-02 起三档流向支收敛为单值）
+            var defectQty = a.DefectTotal;
+            var overageQty = defectQty;
             if (overageQty <= (int)ncrThresholdCount) continue;
             if ((decimal)overageQty / a.Quantity <= ncrThresholdPercent) continue;
 
             results.Add(new NcrPendingCheckDto
             {
-                BatchNo = a.BatchNo ?? "",
+                ProductionBatchNo = a.ProductionBatchNo ?? "",
                 ProductionBatchId = a.ProductionBatchId,
                 WorkOrderNo = a.WorkOrderNo,
                 PlantGrade = a.PlantGrade,
@@ -738,21 +683,21 @@ public class NcrService : INcrService
                 SourceType = nameof(NcrPendingSourceType.FinalInspection),
                 Bucket = NcrPendingBucket.OverageMissing,
                 InspectionRecordId = a.Id,
-                InspectionItem = a.InspectionItem.ToString(),
-                InspectionType = a.InspectionType,
+                InspectionItem = a.SectionName,
+                // 成检类型（由生产模式名称推导；6 段排重键口径保持不变）
+                // ⚠️ 2026-11-01：「预检」已删除 → 非「成检」生产模式一律 null（键段为空串）
+                InspectionType = InspectionModeHelper.IsFinalInspectionMode(a.ProcessName)
+                    ? nameof(InspectionStage.FormalInspection)
+                    : null,
                 MaterialName = a.ManufacturingItem,
                 Inspector = a.Inspector,
                 DefectDescription = a.DefectDescription,
-                ConcessionRemark = a.ConcessionRemark,
-                ReworkQuantity = a.Rework,
-                InProcessWarehouseQuantity = a.InProcessWarehouse,
-                FinishedWarehouseQuantity = a.Warehouse,
-                ScrapQuantity = a.Scrap,
-                ReturnQuantity = a.Return,
-                ConcessionQuantity = a.Concession,
-                FlowDirection = PickMajorFlowDirection(a.Rework, a.InProcessWarehouse, a.Warehouse, a.Scrap, a.Return),
+                ReworkQuantity = 0,
+                FinishedWarehouseQuantity = 0,
+                ScrapQuantity = a.DefectTotal,
+                FlowDirection = PickMajorFlowDirection(0, 0, 0, a.DefectTotal, 0),
                 DefectQuantity = defectQty,
-                DefectiveWeight = a.ReworkWeight + a.InProcessWarehouseWeight + a.WarehouseWeight + a.ScrapWeight + a.ReturnWeight,
+                DefectiveWeight = 0,
                 TotalQuantity = a.Quantity,
                 Percentage = Math.Round((decimal)overageQty / a.Quantity * 100, 1)
             });
@@ -761,7 +706,7 @@ public class NcrService : INcrService
 
         // ======== 2.1 被动条去重：该记录已有 NCR 或该维度已有主动反馈的不再重复列出 ========
         // NCR 侧按 Ncr.SourceGroupKey 比对（记录级 6 段键；存量 5 段旧键视为覆盖该维度全部记录）；
-        // 主动侧按「批次+工序」（过程检验口径）与「批次+检验项目」（成品检验口径）比对。
+        // 主动侧按「批次+生产模式」（过程检验口径）与「批次+检验项目」（成品检验口径）比对。
         var existingNcrGroupKeys = new HashSet<string>(
             await _context.Ncrs.AsNoTracking()
                 .Where(n => n.SourceGroupKey != null && n.SourceGroupKey != "")
@@ -776,8 +721,8 @@ public class NcrService : INcrService
         {
             if (!string.IsNullOrEmpty(f.ProcessName))
                 feedbackKeys.Add($"{f.ProductionBatchId}|{f.ProcessName}");
-            if (f.InspectionItem.HasValue)
-                feedbackKeys.Add($"{f.ProductionBatchId}|{f.InspectionItem.Value}");
+            if (!string.IsNullOrWhiteSpace(f.InspectionItem))
+                feedbackKeys.Add($"{f.ProductionBatchId}|{f.InspectionItem}");
         }
 
         results.RemoveAll(r =>
@@ -802,7 +747,7 @@ public class NcrService : INcrService
             {
                 f.Id,
                 f.ReportDate,
-                f.BatchNo,
+                f.ProductionBatchNo,
                 f.WorkOrderNo,
                 f.PlantGrade,
                 f.ManufacturingSpec,
@@ -823,7 +768,7 @@ public class NcrService : INcrService
             var defectQty = f.DefectQuantity ?? 0;
             results.Add(new NcrPendingCheckDto
             {
-                BatchNo = f.BatchNo,
+                ProductionBatchNo = f.ProductionBatchNo,
                 ProductionBatchId = f.ProductionBatchId,
                 WorkOrderNo = f.WorkOrderNo,
                 PlantGrade = f.PlantGrade,
@@ -851,14 +796,14 @@ public class NcrService : INcrService
     }
 
     /// <summary>
-    /// 被动「待处理记录」定位键：<c>{来源类型}|{生产批次Id}|{工序}|{成检类型}|{检验项目}|{检验记录Id}</c>，不适用段为空。
+    /// 被动「待处理记录」定位键：<c>{来源类型}|{生产批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}</c>，不适用段为空。
     /// 与 <c>Ncr.SourceGroupKey</c> 一致（该条检验记录已有 NCR 时不再列出，含「忽略」状态）。
     /// </summary>
     private static string BuildGroupKey(NcrPendingCheckDto r)
         => $"{BuildLegacyGroupKey(r)}|{r.InspectionRecordId}";
 
     /// <summary>
-    /// 记录级改造前（2026-09-13 之前）的 5 段旧键：<c>{来源类型}|{生产批次Id}|{工序}|{成检类型}|{检验项目}</c>。
+    /// 记录级改造前（2026-09-13 之前）的 5 段旧键：<c>{来源类型}|{生产批次Id}|{生产模式}|{成检类型}|{检验项目}</c>。
     /// 仅用于存量 NCR 的排重兼容——旧键按「该维度全部检验记录已处理」处理。
     /// </summary>
     private static string BuildLegacyGroupKey(NcrPendingCheckDto r)
@@ -1069,7 +1014,7 @@ public class NcrService : INcrService
             .Select(b => new BatchInfo
             {
                 Id = b.Id,
-                BatchNo = b.BatchNo,
+                ProductionBatchNo = b.ProductionBatchNo,
                 WorkOrderNo = b.WorkOrderNo,
                 SalesOrderNo = b.SalesOrderNo,
                 TagNo = b.TagNo,
@@ -1081,7 +1026,7 @@ public class NcrService : INcrService
     private class BatchInfo
     {
         public int Id { get; set; }
-        public string BatchNo { get; set; } = null!;
+        public string ProductionBatchNo { get; set; } = null!;
         public string? WorkOrderNo { get; set; }
         public string? SalesOrderNo { get; set; }
         public string? TagNo { get; set; }
@@ -1097,7 +1042,7 @@ public class NcrService : INcrService
             ReportDepartment = r.ReportDepartment,
             Reporter = r.Reporter,
             PipeCategory = r.PipeCategory,
-            BatchNo = r.BatchNo,
+            ProductionBatchNo = r.ProductionBatchNo,
             WorkOrderNo = r.WorkOrderNo,
             PlantGrade = r.PlantGrade,
             Specification = r.Specification,
@@ -1148,7 +1093,7 @@ public class NcrService : INcrService
             ReportDepartment = entity.ReportDepartment,
             Reporter = entity.Reporter,
             PipeCategory = entity.PipeCategory,
-            BatchNo = entity.BatchNo,
+            ProductionBatchNo = entity.ProductionBatchNo,
             WorkOrderNo = entity.WorkOrderNo,
             PlantGrade = entity.PlantGrade,
             Specification = entity.Specification,

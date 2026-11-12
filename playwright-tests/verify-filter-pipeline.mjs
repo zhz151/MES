@@ -26,7 +26,7 @@ const APPLYFILTER_SERVICES = new Set([
   'BatchService', 'ProductionRecordService', 'SectionOutsourceService', 'PicklingService',
   // Configuration
   'ConfigParameterService', 'EmployeeService', 'WorkstationService', 'DailyOutputEstimateService',
-  'DailyProductionCapacityService', 'StandardWorkDayService', 'StandardWorkDayDeliveryStateService',
+  'DailyProductionCapacityService', 'StandardWorkDayService',
   // Equipment
   'EquipmentService', 'InspectionRecordService', 'MaintenanceOrderService', 'RepairOrderService',
   // Materials
@@ -38,9 +38,10 @@ const APPLYFILTER_SERVICES = new Set([
   'FurnaceRegistrationService', 'GrainSizeTestService', 'HardnessTestService',
   'IntergranularCorrosionTestService', 'MetallographicTestService', 'NcrService',
   'PittingCorrosionTestService', 'ProcessInspectionService', 'TensileTestService',
-  'MaterialReceiveCheckService', 'QualityProcessTrackingService',
+  'QualityProcessTrackingService',
   // Scheduling
-  'BatchPlanService', 'WorkOrderScheduleService', 'RawMaterialLockPlanAndExecutionService',
+  // ※ 2026-10-15：RawMaterialLockPlanAndExecutionService 列表页已删除（仅余待投料量汇总两端点、不走筛选管道）
+  'BatchPlanService', 'WorkOrderScheduleService',
   // StandardRegister
   'ChemicalCompositionService', 'ChemicalValidationRuleService', 'GradeChemicalCompositionService',
   'GradeMappingService', 'GradePhysicalPropertyService', 'StandardInspectionRequirementService',
@@ -75,7 +76,6 @@ const PAGE_SERVICE_MAP = {
   'DailyOutputEstimates': 'DailyOutputEstimateService',
   'DailyProductionCapacities': 'DailyProductionCapacityService',
   'StandardWorkDays': 'StandardWorkDayService',
-  'StandardWorkDayDeliveryStates': 'StandardWorkDayDeliveryStateService',
   // Equipment
   'Equipments': 'EquipmentService',
   'InspectionRecords': 'InspectionRecordService',
@@ -99,7 +99,6 @@ const PAGE_SERVICE_MAP = {
   'GrainSizeTests': 'GrainSizeTestService',
   'HardnessTests': 'HardnessTestService',
   'IntergranularCorrosionTests': 'IntergranularCorrosionTestService',
-  'MaterialReceiveChecks': 'MaterialReceiveCheckService',
   'MetallographicTests': 'MetallographicTestService',
   'Ncrs': 'NcrService',
   'PittingCorrosionTests': 'PittingCorrosionTestService',
@@ -110,7 +109,7 @@ const PAGE_SERVICE_MAP = {
   'BatchPlans': 'BatchPlanService',
   'ColdRollPlans': 'BatchPlanService',  // likely
   'FinalInspectionPlan': 'FinalInspectionPlanService',
-  'RawMaterialLockPlanAndExecution': 'RawMaterialLockPlanAndExecutionService',
+  // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'WorkOrderSchedules': 'WorkOrderScheduleService',
   // StandardRegister
   'ChemicalCompositions': 'ChemicalCompositionService',

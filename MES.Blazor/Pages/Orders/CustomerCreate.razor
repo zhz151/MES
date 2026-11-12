@@ -45,6 +45,7 @@
                             <MudTh Style="width: 130px;">业务员<span class="required-star">*</span></MudTh>
                             <MudTh Style="width:180px;">客户单位<span class="required-star">*</span></MudTh>
                             <MudTh Style="width:130px;">最终用户</MudTh>
+                            <MudTh Style="width:130px;">客户简称<span class="required-star">*</span></MudTh>
                             <MudTh Style="width: 130px;">联系人</MudTh>
                             <MudTh Style="width: 130px;">联系电话</MudTh>
                             <MudTh Style="width:180px;">联系地址</MudTh>
@@ -82,6 +83,14 @@
                             <MudTd>
                                 <MudTextField T="string"
                                               @bind-Value="row.EndCustomer"
+                                              Dense="true"
+                                              Variant="Variant.Outlined"
+                                              Size="Size.Small"
+                                              />
+                            </MudTd>
+                            <MudTd>
+                                <MudTextField T="string"
+                                              @bind-Value="row.CustomerShortName"
                                               Dense="true"
                                               Variant="Variant.Outlined"
                                               Size="Size.Small"
@@ -149,6 +158,7 @@
         public string Salesman { get; set; } = string.Empty;
         public string CustomerUnit { get; set; } = string.Empty;
         public string EndCustomer { get; set; } = string.Empty;
+        public string CustomerShortName { get; set; } = string.Empty;
         public string? ContactPerson { get; set; }
         public string? ContactPhone { get; set; }
         public string? Address { get; set; }
@@ -193,6 +203,7 @@
             if (string.IsNullOrWhiteSpace(r.CustomerCode)) errors.Add($"行{seq}: 客户编码不能为空");
             if (string.IsNullOrWhiteSpace(r.Salesman)) errors.Add($"行{seq}: 业务员不能为空");
             if (string.IsNullOrWhiteSpace(r.CustomerUnit)) errors.Add($"行{seq}: 客户单位不能为空");
+            if (string.IsNullOrWhiteSpace(r.CustomerShortName)) errors.Add($"行{seq}: 客户简称不能为空");
         }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
@@ -210,6 +221,7 @@
                 Salesman = r.Salesman,
                 CustomerUnit = r.CustomerUnit,
                 EndCustomer = r.EndCustomer,
+                CustomerShortName = r.CustomerShortName,
                 ContactPerson = r.ContactPerson,
                 ContactPhone = r.ContactPhone,
                 Address = r.Address,
@@ -222,7 +234,7 @@
                 if (result.Success) successCount++;
                 else { failCount++; failMessages.Add($"行{i + 1}: {result.Message}"); }
             }
-            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ex.Message}"); }
+            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ErrorMessageHelper.ToChinese(ex)}"); }
         }
 
         isSubmitting = false; StateHasChanged();

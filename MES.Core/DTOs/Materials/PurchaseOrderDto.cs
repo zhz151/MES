@@ -37,11 +37,9 @@ public class PurchaseOrderDto
 
     // ========== 工单来源字段（从 WorkOrder 关联查询） ==========
     public string? WoSalesOrderNo { get; set; }
-    public string? WoProductionMainNo { get; set; }
-    public string? WoProductionSubNo { get; set; }
     public DateTime? WoSignDate { get; set; }
     public string? WoSalesman { get; set; }
-    public string? WoEndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
     public DateTime? WoDeliveryDate { get; set; }
     public bool WoDelayPenalty { get; set; }
     public SettlementMethod? WoSettlementMethod { get; set; }
@@ -52,10 +50,11 @@ public class PurchaseOrderDto
     public int? WoTotalQuantity { get; set; }
     public decimal? WoTotalWeight { get; set; }
     public DeliveryState? WoDeliveryState { get; set; }
+    public string? WoDeliveryStateAppendix { get; set; }
     public int? WoTotalItemCount { get; set; }
 
     // ========== 工单实时关注（从工单执行状况读模型 WorkOrderExecutionSummary 按来源工单号关联，无记录默认 null → 前端 "-"） ==========
-    /// <summary>工单关注(0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验)</summary>
+    /// <summary>工单关注(0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验)</summary>
     public int? ExecutionScheduleStage { get; set; }
 
     /// <summary>原锁执行备注（原料锁定原因）</summary>

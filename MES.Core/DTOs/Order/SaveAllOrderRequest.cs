@@ -14,14 +14,11 @@ public class SaveAllOrderRequest
     /// <summary>签订日期（为 null 表示不修改）</summary>
     public DateTime? SignDate { get; set; }
 
-    /// <summary>客户名称（手动输入，为 null 表示不修改）</summary>
-    public string? CustomerName { get; set; }
+    /// <summary>客户简称（手动输入，为 null 表示不修改）</summary>
+    public string? CustomerShortName { get; set; }
 
     /// <summary>业务员（手动输入，为 null 表示不修改）</summary>
     public string? Salesman { get; set; }
-
-    /// <summary>最终用户（手动输入，为 null 表示不修改）</summary>
-    public string? EndCustomer { get; set; }
 
     /// <summary>乐观并发控制版本号</summary>
     public byte[] RowVersion { get; set; } = null!;
@@ -64,6 +61,9 @@ public class OrderItemSaveRequest
 
     /// <summary>交货状态</summary>
     public DeliveryState DeliveryState { get; set; }
+
+    /// <summary>交货状态附录（自由文本，可空）</summary>
+    public string? DeliveryStateAppendix { get; set; }
 
     /// <summary>标准牌号</summary>
     public string StandardGrade { get; set; } = null!;

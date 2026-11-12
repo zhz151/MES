@@ -65,6 +65,18 @@ public class GradeMappingController : ControllerBase
     }
 
     /// <summary>
+    /// 按工厂牌号取「建议固溶温度」（批次生产模式「热处理温度」自动填充用）
+    /// ⚠️ 仅需登录：批次页用户可能无产品标准权限
+    /// </summary>
+    [HttpGet("suggested-solution-temp")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<decimal?>>> GetSuggestedSolutionTemp([FromQuery] string? plantGrade)
+    {
+        var result = await _service.GetSuggestedSolutionTempAsync(plantGrade ?? string.Empty);
+        return Ok(ApiResponse<decimal?>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
     /// 根据ID获取牌号对照详情
     /// </summary>
     [HttpGet("{id}")]
@@ -104,7 +116,7 @@ public class GradeMappingController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintGradeMappingBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "牌号对照打印.pdf");
+        return File(pdfBytes, "application/pdf", "工厂牌号对照打印.pdf");
     }
 
     /// <summary>

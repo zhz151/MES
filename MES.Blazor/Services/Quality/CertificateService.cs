@@ -31,7 +31,7 @@ public class CertificateService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<CertificateDto>>>(url)
                    ?? ApiResponse<PagedResult<CertificateDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<CertificateDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<CertificateDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<CertificateDetailDto>> GetByIdAsync(int id)
@@ -41,7 +41,7 @@ public class CertificateService
             return await _http.GetFromJsonAsync<ApiResponse<CertificateDetailDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<CertificateDetailDto>.Fail("获取详情失败");
         }
-        catch (Exception ex) { return ApiResponse<CertificateDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<CertificateDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<CertificateDetailDto>> CreateAsync(CertificateCreateRequest request)
@@ -51,7 +51,7 @@ public class CertificateService
             return await _http.PostAsJsonAsync<CertificateCreateRequest, ApiResponse<CertificateDetailDto>>(BaseUrl, request)
                    ?? ApiResponse<CertificateDetailDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<CertificateDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<CertificateDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<CertificateDetailDto>> UpdateAsync(int id, CertificateUpdateRequest request)
@@ -61,7 +61,7 @@ public class CertificateService
             return await _http.PutAsJsonAsync<CertificateUpdateRequest, ApiResponse<CertificateDetailDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<CertificateDetailDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<CertificateDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<CertificateDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -71,7 +71,7 @@ public class CertificateService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -81,7 +81,7 @@ public class CertificateService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<CertificateItemDto>>> AutoFillInspectionDataAsync(
@@ -94,7 +94,7 @@ public class CertificateService
                        $"{BaseUrl}/auto-fill", request)
                    ?? ApiResponse<List<CertificateItemDto>>.Fail("自动填充失败");
         }
-        catch (Exception ex) { return ApiResponse<List<CertificateItemDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<CertificateItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

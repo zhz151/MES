@@ -1,7 +1,7 @@
 namespace MES.Core.DTOs.Batch;
 
 /// <summary>
-/// 工序组DTO
+/// 生产模式DTO
 /// </summary>
 public class ProcessGroupDto
 {
@@ -13,11 +13,15 @@ public class ProcessGroupDto
     public string? OuterDiameterTolerance { get; set; }
     public string? WallThicknessTolerance { get; set; }
     public string? ManufacturingLength { get; set; }
-    public string? CuttingTreatment { get; set; }
+    /// <summary>断切倍率（整数，空 = 1）</summary>
+    public int? CuttingTreatment { get; set; }
+    public string? InnerDieSpec { get; set; }
+    public string? HeatTreatmentTemp { get; set; }
+    public string? HeatTreatmentSoak { get; set; }
     public string? Remark { get; set; }
 
     // 26个工段
-    public int? ColdRollDraw { get; set; }
+    public int? ColdRolling { get; set; }
     public int? OilPipeCut { get; set; }
     public int? Degrease { get; set; }
     public int? EmulsionWash { get; set; }
@@ -26,7 +30,7 @@ public class ProcessGroupDto
     public int? BrightAnnealing { get; set; }
     public int? Solution { get; set; }
     public int? Straighten { get; set; }
-    public int? Cut { get; set; }
+    public int? CutToLength { get; set; }
     public int? ThicknessMeasure { get; set; }
     public int? Pickle { get; set; }
     public int? OuterPolish { get; set; }
@@ -43,6 +47,24 @@ public class ProcessGroupDto
     public int? Warehouse { get; set; }
     public int? Extra1 { get; set; }
     public int? Extra2 { get; set; }
+
+    // 6个库内自定义工段（2026-09-27 提升为一等工段）
+    public int? ColdDraw { get; set; }
+    public int? EndCutting { get; set; }
+    public int? InspectionSpare1 { get; set; }
+    public int? InspectionSpare2 { get; set; }
+    public int? Chamfering { get; set; }
+    // 其它变形（2026-10-14 新增；原「弯管/打波/打翅」已转为生产模式，不再占工段位）
+    public int? OtherDeformation { get; set; }
+
+    // 7个检验项执行顺序（与工段共用同一序号空间；第 8 项「表检」由 Inspection 承载）
+    public int? PMIInspection { get; set; }
+    public int? Endoscopy { get; set; }
+    public int? HydrostaticPressure { get; set; }
+    public int? UnderwaterPneumatic { get; set; }
+    public int? EddyCurrent { get; set; }
+    public int? Ultrasonic { get; set; }
+    public int? PortColoring { get; set; }
 
     // 审计字段
     public DateTimeOffset CreatedTime { get; set; }

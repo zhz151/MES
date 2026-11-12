@@ -25,7 +25,7 @@ public class DataExchangeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<EntityInfo>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<EntityInfo>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -53,7 +53,7 @@ public class DataExchangeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<ImportPreviewResult>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<ImportPreviewResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -69,7 +69,7 @@ public class DataExchangeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<ImportResult>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<ImportResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -85,7 +85,7 @@ public class DataExchangeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<DataFixReport>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<DataFixReport>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }
@@ -133,6 +133,8 @@ public class ImportResult
     public bool HasRolledBack { get; set; }
     public string? RollbackReason { get; set; }
     public List<ImportRowError> Errors { get; set; } = new();
+    /// <summary>行级警告：导入成功但需人工跟进（不计入 FailedCount，不回滚）</summary>
+    public List<ImportRowError> Warnings { get; set; } = new();
 }
 
 public class ImportRowError

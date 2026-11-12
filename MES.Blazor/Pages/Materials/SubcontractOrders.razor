@@ -29,14 +29,24 @@
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
-            @* 工单关联异常通知 *@
+            @* 衔接异常通知（圆棒穿孔计划 ↔ 委外单，含物料类型维度） *@
             @if (mismatchItems.Count > 0)
             {
                 <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
+                    <MudText Typo="Typo.subtitle2" Class="font-weight-bold mb-1">
+                        衔接异常通知（共 @mismatchItems.Count 张委外单，请按提示更正）
+                    </MudText>
                     <div>
                         @foreach (var item in mismatchItems)
                         {
-                            <div>委外单号 "@item.OrderNo" 中，来源工单号：@string.Join("；", item.MismatchedWorkOrderNos) 已不关联采购用料计划，需修改！</div>
+                            @if (item.Issues.Count > 0)
+                            {
+                                @foreach (var issue in item.Issues) { <div>@issue</div> }
+                            }
+                            else
+                            {
+                                <div>委外单号 "@item.OrderNo" 中，来源工单号：@string.Join("；", item.MismatchedWorkOrderNos) 已不关联圆棒穿孔计划，需修改！</div>
+                            }
                         }
                     </div>
                 </MudAlert>

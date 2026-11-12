@@ -205,7 +205,7 @@
         Add("Inspection", "UnderwaterPneumatic", "水下气压", "Underwater Pressure", 6, 2);
         Add("Inspection", "EddyCurrent", "涡流", "Eddy Current", 7, 2);
         Add("Inspection", "Ultrasonic", "超声波", "Ultrasonic Test", 8, 2);
-        Add("Inspection", "PortDye", "端口着色", "Port Coloring", 9, 2);
+        Add("Inspection", "PortDye", "渗透", "Port Coloring", 9, 2);
         Add("Inspection", "TensileStrength", "抗拉强度", "Tensile Strength", 10, 3);
         Add("Inspection", "YieldRp02", "屈服Rp0.2", "Yield Rp0.2", 11, 3);
         Add("Inspection", "YieldRp10", "屈服Rp1.0", "Yield Rp1.0", 12, 3);
@@ -357,7 +357,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

@@ -86,7 +86,7 @@ public partial class EquipmentRepair : IDisposable
         }
         catch (Exception ex)
         {
-            _resolveError = $"启动摄像头失败: {ex.Message}";
+            _resolveError = $"启动摄像头失败: {ErrorMessageHelper.ToChinese(ex)}";
             _isCameraStarted = false;
             StateHasChanged();
         }
@@ -177,7 +177,7 @@ public partial class EquipmentRepair : IDisposable
         }
         catch (Exception ex)
         {
-            _submitError = $"提交失败: {ex.Message}";
+            _submitError = $"提交失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {

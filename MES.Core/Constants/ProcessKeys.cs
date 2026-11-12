@@ -1,14 +1,14 @@
 namespace MES.Core.Constants;
 
 /// <summary>
-/// 工序组英文稳定 Key 常量及双向映射。存储层与后端匹配一律使用英文 Key（如 "ColdRoll60"），
+/// 生产模式英文稳定 Key 常量及双向映射。存储层与后端匹配一律使用英文 Key（如 "ColdRoll60"），
 /// 显示层使用中文（ProcessNames 中文常量或配置表 ProcessDefinition.ProcessName）。
 /// 与 <see cref="ProcessNames"/> 一一对应：ProcessNames 值是中文（显示契约），
 /// ProcessKeys 值是与常量名一致的英文 Key（程序识别契约），两者通过本类双向转换。
 /// </summary>
 public static class ProcessKeys
 {
-    // ========== 9 个工序组英文 Key 常量（与 ProcessNames 常量名一致） ==========
+    // ========== 9 个生产模式英文 Key 常量（与 ProcessNames 常量名一致） ==========
     public const string RoughTubeProcessing = "RoughTubeProcessing";
     public const string InProcessRepair = "InProcessRepair";
     public const string ColdRoll60 = "ColdRoll60";
@@ -19,7 +19,7 @@ public static class ProcessKeys
     public const string ColdDraw = "ColdDraw";
     public const string AdditionalFinalInspection = "AdditionalFinalInspection";
 
-    /// <summary>所有工序组 Key 的有序列表（顺序同 ProcessNames.All）</summary>
+    /// <summary>所有生产模式 Key 的有序列表（顺序同 ProcessNames.All）</summary>
     public static readonly string[] All =
     [
         RoughTubeProcessing, InProcessRepair, ColdRoll60, ColdRoll50,
@@ -37,16 +37,16 @@ public static class ProcessKeys
     /// <summary>所有 Key 的集合（Ordinal 比较，供 IsKey 快速判定）</summary>
     private static readonly HashSet<string> KeySet = new(All, StringComparer.Ordinal);
 
-    /// <summary>冷轧类工序 Key 集（五档冷轧，不含冷拔），Ordinal 比较</summary>
+    /// <summary>冷轧类生产模式 Key 集（五档冷轧，不含冷拔），Ordinal 比较</summary>
     private static readonly HashSet<string> ColdRollKeySet = new(
         new[] { ColdRoll60, ColdRoll50, ColdRoll30, ColdRoll20, ThreeRollColdRoll },
         StringComparer.Ordinal);
 
-    /// <summary>是否为冷轧类工序（五档冷轧）</summary>
+    /// <summary>是否为冷轧类生产模式（五档冷轧）</summary>
     public static bool IsColdRoll(string? value)
         => !string.IsNullOrEmpty(value) && ColdRollKeySet.Contains(value!);
 
-    /// <summary>是否为冷轧或冷拔类工序（需冷轧拔工段）</summary>
+    /// <summary>是否为冷轧或冷拔类生产模式（需冷轧拔工段）</summary>
     public static bool IsColdRollOrColdDraw(string? value)
         => IsColdRoll(value) || value == ColdDraw;
 

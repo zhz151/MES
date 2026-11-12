@@ -17,6 +17,7 @@ public partial class AppDbContext
             entity.Property(e => e.PlantGrade).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Density).IsRequired().HasColumnType("decimal(18,4)");
             entity.Property(e => e.HeatTreatment).HasMaxLength(100);
+            entity.Property(e => e.SuggestedSolutionTemp).HasColumnType("decimal(18,1)");
             entity.Property(e => e.SpecialMaterial).HasDefaultValue(false);
             entity.Property(e => e.SpecialNote).HasMaxLength(500);
             entity.Property(e => e.SteelProperty).IsRequired().HasMaxLength(20).HasDefaultValue("镍基合金");
@@ -128,7 +129,6 @@ public partial class AppDbContext
             entity.Property(e => e.ChemicalComposition).HasMaxLength(200);
             entity.Property(e => e.PmiInspection).HasMaxLength(200);
             entity.Property(e => e.SurfaceInspection).HasMaxLength(200);
-            entity.Property(e => e.Dimension).HasMaxLength(200);
             entity.Property(e => e.Endoscopy).HasMaxLength(200);
             entity.Property(e => e.HydrostaticTest).HasMaxLength(200);
             entity.Property(e => e.UnderwaterPressure).HasMaxLength(200);

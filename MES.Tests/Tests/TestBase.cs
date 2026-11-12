@@ -139,6 +139,7 @@ public abstract class TestBase
         {
             CustomerCode = $"C{DateTime.Now:yyyyMMddHHmmss}",
             CustomerUnit = unit,
+            CustomerShortName = unit,
             Salesman = "测试业务员",
             Status = Core.Enums.CustomerStatus.Active
         };
@@ -187,20 +188,20 @@ public abstract class TestBase
     }
 
     /// <summary>
-    /// 创建 IProcessDefinitionService 统一 Mock：冷轧 Key 集合（预置 9 工序中 5 冷轧 + 冷拔）与 Key↔中文映射。
+    /// 创建 IProcessDefinitionService 统一 Mock：冷轧 Key 集合（预置 9 生产模式中 5 冷轧 + 冷拔）与 Key↔中文映射。
     /// </summary>
     protected static IProcessDefinitionService CreateProcessDefinitionServiceMock()
         => CreateProcessDefinitionServiceMock(Array.Empty<string>());
 
     /// <summary>
-    /// 同上，附加额外冷轧/冷拔 Key（集成测试模拟配置表新增工序用，如 ColdRoll75/ColdRoll55）。
+    /// 同上，附加额外冷轧/冷拔 Key（集成测试模拟配置表新增生产模式用，如 ColdRoll75/ColdRoll55）。
     /// </summary>
     protected static IProcessDefinitionService CreateProcessDefinitionServiceMock(params string[] extraKeys)
         => CreateProcessDefinitionServiceMock(extraKeys, Array.Empty<string>());
 
     /// <summary>
-    /// 同上，可额外指定禁用工序 Key（disabledKeys 中的冷轧/冷拔工序 IsEnabled=false，
-    /// 用于「禁用工序无法归组」场景；GetColdRollOrDrawOptionsAsync 仅返回启用工序）。
+    /// 同上，可额外指定禁用生产模式 Key（disabledKeys 中的冷轧/冷拔生产模式 IsEnabled=false，
+    /// 用于「禁用生产模式无法归组」场景；GetColdRollOrDrawOptionsAsync 仅返回启用生产模式）。
     /// </summary>
     protected static IProcessDefinitionService CreateProcessDefinitionServiceMock(string[] extraKeys, string[] disabledKeys)
     {
@@ -219,7 +220,7 @@ public abstract class TestBase
         foreach (var key in extraKeys)
             coldRollOrDrawKeys.Add(key);
 
-        // 工序选项（仅启用的冷轧/冷拔工序）：禁用工序 IsEnabled=false 但保留在集合内，Options 过滤掉
+        // 生产模式选项（仅启用的冷轧/冷拔生产模式）：禁用生产模式 IsEnabled=false 但保留在集合内，Options 过滤掉
         var disabled = new HashSet<string>(disabledKeys, StringComparer.OrdinalIgnoreCase);
         var options = coldRollOrDrawKeys
             .Select((key, i) => new ProcessInfoDto
@@ -235,8 +236,17 @@ public abstract class TestBase
             .Where(o => o.IsEnabled)
             .ToList();
 
+        // 前置工段映射：冷轧类 →「冷轧」、冷拔类 →「冷拔」（与生产配置一致）
+        var sectionPrereqMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in coldRollKeys)
+            sectionPrereqMap[key] = SectionKeys.ColdRolling;
+        foreach (var key in extraKeys)
+            sectionPrereqMap[key] = SectionKeys.ColdRolling;
+        sectionPrereqMap[ProcessKeys.ColdDraw] = SectionKeys.ColdDraw;
+
         mock.Setup(x => x.GetColdRollOrDrawKeysAsync()).ReturnsAsync(coldRollOrDrawKeys);
         mock.Setup(x => x.GetColdRollOrDrawOptionsAsync()).ReturnsAsync(options);
+        mock.Setup(x => x.GetSectionPrerequisiteMapAsync()).ReturnsAsync(sectionPrereqMap);
         mock.Setup(x => x.GetProcessNameMapAsync()).ReturnsAsync(ProcessKeys.KeyToChinese);
         mock.Setup(x => x.ToDisplayAsync(It.IsAny<string?>()))
             .ReturnsAsync((string? v) => ProcessKeys.ToChinese(v));

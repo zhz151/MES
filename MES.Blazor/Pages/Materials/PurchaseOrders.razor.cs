@@ -78,7 +78,7 @@ public partial class PurchaseOrders : IAsyncDisposable
     private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
     // 列偏好版本（v2：计价单位/单价/总价 三列默认隐藏；变更默认显隐后需 bump 使存量偏好失效）
-    private const string ColumnPrefsVersion = "v2";
+    private const string ColumnPrefsVersion = "v4";
 
     // ========== 采购状态 & 关联异常 ==========
     private List<ProcurementStatusDto> procurementItems = new();
@@ -162,30 +162,29 @@ public partial class PurchaseOrders : IAsyncDisposable
                 EnumOptions = DisplayHelper.GetBoolOptions() },
         };
 
-        // G3: 来源销售订单（默认隐藏）
+        // G4: 工单信息（默认隐藏）
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "WoSalesOrderNo",      Label = "订单号",       SortKey = "wosalesorderno", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoProductionMainNo",  Label = "主号",         SortKey = "woproductionmainno", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoProductionSubNo",   Label = "次号",         SortKey = "woproductionsubno", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoSignDate",          Label = "签订日期",     SortKey = "wosigndate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoSalesman",          Label = "业务员",       SortKey = "wosalesman", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoEndCustomer",       Label = "最终用户",     SortKey = "woendcustomer", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoDeliveryDate",      Label = "交货日期",     SortKey = "wodeliverydate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoDelayPenalty",      Label = "延期罚款",     SortKey = "wodelaypenalty", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false,
+            new() { Key = "WoSalesOrderNo",      Label = "订单号",       SortKey = "wosalesorderno", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoSignDate",          Label = "签订日期",     SortKey = "wosigndate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoSalesman",          Label = "业务员",       SortKey = "wosalesman", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "CustomerShortName",   Label = "客户简称",     SortKey = "customershortname", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = true },
+            new() { Key = "WoDeliveryDate",      Label = "交货日期",     SortKey = "wodeliverydate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoDelayPenalty",      Label = "延期罚款",     SortKey = "wodelaypenalty", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false,
                 EnumOptions = DisplayHelper.GetBoolOptions() },
-            new() { Key = "WoSettlementMethod",  Label = "结算方式",     SortKey = "wosettlementmethod", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false,
+            new() { Key = "WoSettlementMethod",  Label = "结算方式",     SortKey = "wosettlementmethod", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false,
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>() },
-            new() { Key = "WoPlantGrade",        Label = "工厂牌号",     SortKey = "woplantgrade", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoSpecification",     Label = "成品规格",     SortKey = "wospecification", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoLengthStatus",      Label = "长度状态",     SortKey = "wolengthstatus", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false,
+            new() { Key = "WoPlantGrade",        Label = "工厂牌号",     SortKey = "woplantgrade", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoSpecification",     Label = "成品规格",     SortKey = "wospecification", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoLengthStatus",      Label = "长度状态",     SortKey = "wolengthstatus", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false,
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
-            new() { Key = "WoMaxLength",         Label = "最大长度",     SortKey = "womaxlength", Width = "80", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoTotalQuantity",     Label = "总支数",       SortKey = "wototalquantity", Width = "80", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoTotalWeight",       Label = "总重量",       SortKey = "wototalweight", Width = "80", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
-            new() { Key = "WoDeliveryState",     Label = "交货状态",     SortKey = "wodeliverystate", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "来源销售订单", Visible = false,
+            new() { Key = "WoMaxLength",         Label = "最大长度",     SortKey = "womaxlength", Width = "80", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoTotalQuantity",     Label = "总支数",       SortKey = "wototalquantity", Width = "80", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoTotalWeight",       Label = "总重量",       SortKey = "wototalweight", Width = "80", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoDeliveryState",     Label = "交货状态",     SortKey = "wodeliverystate", FilterType = "enum", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false,
                 EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-            new() { Key = "WoTotalItemCount",    Label = "含项次数",     SortKey = "wototalitemcount", Width = "80", GroupKey = 4, GroupName = "来源销售订单", Visible = false },
+            new() { Key = "WoDeliveryStateAppendix", Label = "交态附录",  SortKey = "wodeliverystateappendix", FilterType = "string", Width = "120", GroupKey = 4, GroupName = "工单信息", Visible = false },
+            new() { Key = "WoTotalItemCount",    Label = "含项次数",     SortKey = "wototalitemcount", Width = "80", GroupKey = 4, GroupName = "工单信息", Visible = false },
             new() { Key = "CreatedBy",           Label = "创建人",       SortKey = "createdby", FilterType = "string", Width = "100", GroupKey = 5, GroupName = "审计信息", Visible = false },
             new() { Key = "CreatedTime",         Label = "创建时间",     SortKey = "createdtime", FilterType = "date", Width = "130", GroupKey = 5, GroupName = "审计信息", Visible = false },
             new() { Key = "UpdatedBy",           Label = "更新人",       SortKey = "updatedby", FilterType = "string", Width = "100", GroupKey = 5, GroupName = "审计信息", Visible = false },
@@ -321,7 +320,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -376,7 +375,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -432,17 +431,12 @@ public partial class PurchaseOrders : IAsyncDisposable
             }
         }
 
-        // WoLengthStatus 列显示中文
+        // WoLengthStatus 列显示中文（工单长度状态，含工单层专用的「多种定尺」→ 统一走枚举显示出口）
         if (_filterContextOptions.TryGetValue("WoLengthStatus", out var lengthOptions))
         {
             foreach (var opt in lengthOptions)
             {
-                opt.Display = opt.Value switch
-                {
-                    "Fixed" => "定尺",
-                    "Range" => "范围尺",
-                    _ => opt.Value
-                };
+                opt.Display = DisplayHelper.GetLengthStatusText(opt.Value);
             }
         }
 
@@ -633,20 +627,14 @@ public partial class PurchaseOrders : IAsyncDisposable
             case "WoSalesOrderNo":
                 builder.AddContent(0, item.WoSalesOrderNo);
                 break;
-            case "WoProductionMainNo":
-                builder.AddContent(0, item.WoProductionMainNo);
-                break;
-            case "WoProductionSubNo":
-                builder.AddContent(0, item.WoProductionSubNo);
-                break;
             case "WoSignDate":
                 builder.AddContent(0, item.WoSignDate?.ToString("yyyy-MM-dd"));
                 break;
             case "WoSalesman":
                 builder.AddContent(0, item.WoSalesman);
                 break;
-            case "WoEndCustomer":
-                builder.AddContent(0, item.WoEndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, item.CustomerShortName ?? "-");
                 break;
             case "WoDeliveryDate":
                 builder.AddContent(0, item.WoDeliveryDate?.ToString("yyyy-MM-dd"));
@@ -677,6 +665,9 @@ public partial class PurchaseOrders : IAsyncDisposable
                 break;
             case "WoDeliveryState":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.WoDeliveryState));
+                break;
+            case "WoDeliveryStateAppendix":
+                builder.AddContent(0, item.WoDeliveryStateAppendix ?? "-");
                 break;
             case "WoTotalItemCount":
                 builder.AddContent(0, item.WoTotalItemCount);
@@ -849,6 +840,8 @@ public partial class PurchaseOrders : IAsyncDisposable
             1 => "col-g1",
             2 => "col-g2",
             3 => "col-g3",
+            4 => "col-g4",
+            5 => "col-g5",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -862,6 +855,8 @@ public partial class PurchaseOrders : IAsyncDisposable
             1 => "col-g1-cell",
             2 => "col-g2-cell",
             3 => "col-g3-cell",
+            4 => "col-g4-cell",
+            5 => "col-g5-cell",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
@@ -975,7 +970,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载用料计划执行状态异常: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载用料计划执行状态异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1031,7 +1026,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"{(isFinished ? "成品" : "荒管")}待购数据加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"{(isFinished ? "成品" : "荒管")}待购数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1052,7 +1047,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"{(isFinished ? "成品" : "荒管")}在购数据加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"{(isFinished ? "成品" : "荒管")}在购数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1073,7 +1068,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"{(isFinished ? "成品" : "荒管")}月度采购数据加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"{(isFinished ? "成品" : "荒管")}月度采购数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1127,7 +1122,7 @@ public partial class PurchaseOrders : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1174,7 +1169,7 @@ public partial class PurchaseOrders : IAsyncDisposable
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 导航 ==========
@@ -1197,7 +1192,7 @@ public partial class PurchaseOrders : IAsyncDisposable
                 if (result.Success) { Snackbar.Add("取消成功", Severity.Success); await LoadProcurementStatus(); if (table != null) await table.ReloadServerData(); await LoadFilterContextsAsync(); }
                 else { Snackbar.Add(result.Message ?? "取消失败", Severity.Error); }
             }
-            catch (Exception ex) { Snackbar.Add($"取消失败: {ex.Message}", Severity.Error); }
+            catch (Exception ex) { Snackbar.Add($"取消失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         }
     }
 

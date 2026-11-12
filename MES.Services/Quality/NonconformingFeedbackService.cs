@@ -21,7 +21,7 @@ namespace MES.Services.Quality;
 
 /// <summary>
 /// 不合格反馈单服务 — 只登记问题（含问题照片），处置由质量负责人在不合格报告中决定。
-/// 记录模式对齐生产记录：从批次冗余工单号/牌号，从工序组对齐执行序号，产类自动计算。
+/// 记录模式对齐生产记录：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算。
 /// </summary>
 public class NonconformingFeedbackService : INonconformingFeedbackService
 {
@@ -67,7 +67,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         {
             var kw = query.Keyword;
             queryable = queryable.Where(r =>
-                r.BatchNo.Contains(kw) ||
+                r.ProductionBatchNo.Contains(kw) ||
                 (r.WorkOrderNo != null && r.WorkOrderNo.Contains(kw)) ||
                 r.Reporter.Contains(kw) ||
                 r.ProcessName.Contains(kw) ||
@@ -127,8 +127,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == request.BatchNo)
-            ?? throw new BusinessException($"生产编号不存在：{request.BatchNo}");
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == request.ProductionBatchNo)
+            ?? throw new BusinessException($"生产批号不存在：{request.ProductionBatchNo}");
 
         var processGroups = await _context.ProcessGroups
             .AsNoTracking()
@@ -148,7 +148,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             DataSource = string.IsNullOrWhiteSpace(request.DataSource) ? "MANUAL" : request.DataSource,
             SourceType = sourceType.ToString(),
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             WorkOrderNo = batch.WorkOrderNo,
             ProcessGroupId = pgId,
             ProcessName = request.ProcessName,
@@ -180,8 +180,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == request.BatchNo)
-            ?? throw new BusinessException($"生产编号不存在：{request.BatchNo}");
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == request.ProductionBatchNo)
+            ?? throw new BusinessException($"生产批号不存在：{request.ProductionBatchNo}");
 
         var processGroups = await _context.ProcessGroups
             .AsNoTracking()
@@ -202,7 +202,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         entity.Reporter = string.IsNullOrWhiteSpace(request.Reporter) ? entity.Reporter : request.Reporter;
         entity.SourceType = sourceType.ToString();
         entity.ProductionBatchId = batch.Id;
-        entity.BatchNo = batch.BatchNo;
+        entity.ProductionBatchNo = batch.ProductionBatchNo;
         entity.WorkOrderNo = batch.WorkOrderNo;
         entity.ProcessGroupId = pgId;
         entity.ProcessName = processName;
@@ -254,7 +254,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 .Select(r => new
                 {
                     r.Reporter,
-                    r.BatchNo,
+                    r.ProductionBatchNo,
                     r.WorkOrderNo,
                     r.ProcessName,
                     r.SourceType,
@@ -271,7 +271,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             return new Dictionary<string, List<string>>
             {
                 ["Reporter"] = Distinct(all.Select(x => x.Reporter)),
-                ["BatchNo"] = Distinct(all.Select(x => x.BatchNo)),
+                ["ProductionBatchNo"] = Distinct(all.Select(x => x.ProductionBatchNo)),
                 ["WorkOrderNo"] = Distinct(all.Select(x => x.WorkOrderNo)),
                 ["ProcessName"] = Distinct(all.Select(x => x.ProcessName)),
                 ["SourceType"] = Distinct(all.Select(x => x.SourceType)),
@@ -292,8 +292,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .Where(b => b.BatchNo == batchNo)
-            .Select(b => new { b.Id, b.BatchNo, b.WorkOrderNo, b.PlantGrade })
+            .Where(b => b.ProductionBatchNo == batchNo)
+            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.PlantGrade })
             .FirstOrDefaultAsync();
         if (batch == null) return null;
 
@@ -306,11 +306,12 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         return new NonconformingFeedbackLookupResultDto
         {
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             WorkOrderNo = batch.WorkOrderNo,
             PlantGrade = batch.PlantGrade,
-            // 该批次是否存在「附加成检」工序 —— 成品检验档据此推导「预检/终检」
-            // （有附加成检：附加成检工序=终检，其余工序=预检；无附加成检：全部=终检）
+            // 该批次是否存在「附加成检」生产模式 —— 成品检验档据此推导成检类型显示
+            // （有附加成检：附加成检生产模式=成检，其余生产模式无成检类型；无附加成检：全部=成检）
+            // ⚠️ 2026-11-01：「预检」已删除
             HasAdditionalFinalInspection = processGroups.Any(pg => pg.ProcessName == ProcessKeys.AdditionalFinalInspection),
             ProcessGroups = processGroups.Select(pg => new NonconformingFeedbackProcessGroupOption
             {
@@ -441,7 +442,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 });
         }
 
-        // 工序/工段存英文 Key，打印层须转中文（配置表优先，兜底常量规范中文）
+        // 生产模式/工段存英文 Key，打印层须转中文（配置表优先，兜底常量规范中文）
         var processNameMap = await _processDefinitionService.GetProcessNameMapAsync();
         var sectionNameMap = await _sectionNameDisplayService.GetSectionNameMapAsync();
 
@@ -455,7 +456,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     private static List<string> Distinct(IEnumerable<string?> values)
         => values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!).Distinct().OrderBy(v => v).ToList();
 
-    /// <summary>解析工序组ID：优先用前端传入，否则按 工序名+制造规格 匹配</summary>
+    /// <summary>解析生产模式ID：优先用前端传入，否则按 生产模式名+制造规格 匹配</summary>
     private static int ResolveProcessGroupId(
         int? requested, string processName, string? manufacturingSpec, List<ProcessGroup> processGroups)
     {
@@ -478,17 +479,17 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
 
     /// <summary>
     /// 按来源分档归一化位置信息：
-    /// 成品检验档无工段概念（清空工段/执行序号）、必须选择检验项目；
-    /// 生产工段与过程检验档必须选择工段、检验项目置空。
+    /// 成品检验档无工段概念（清空工段/执行序号）、必须选择检验工段 Key；
+    /// 生产工段与过程检验档必须选择工段、检验工段 Key 置空。
     /// </summary>
-    private static (string? SectionName, InspectionItem? InspectionItem) NormalizeLocation(
-        NonconformingFeedbackSourceType sourceType, string? sectionName, InspectionItem? inspectionItem)
+    private static (string? SectionName, string? InspectionItem) NormalizeLocation(
+        NonconformingFeedbackSourceType sourceType, string? sectionName, string? inspectionItem)
     {
         if (sourceType == NonconformingFeedbackSourceType.FinalInspection)
         {
-            if (inspectionItem == null)
+            if (string.IsNullOrWhiteSpace(inspectionItem))
                 throw new BusinessException("成品检验来源须选择检验项目");
-            return (null, inspectionItem);
+            return (null, inspectionItem.Trim());
         }
 
         if (string.IsNullOrWhiteSpace(sectionName))
@@ -497,7 +498,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     }
 
     /// <summary>
-    /// 解析执行序号（工段步骤号）：定位工序组后对齐，解析不到保留前端值兜底。
+    /// 解析执行序号（工段步骤号）：定位生产模式后对齐，解析不到保留前端值兜底。
     /// 成品检验档无工段 → 无执行序号，返回 null。
     /// </summary>
     private static int? ResolveSequenceNumber(
@@ -534,7 +535,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         DataSource = e.DataSource,
         SourceType = e.SourceType,
         ProductionBatchId = e.ProductionBatchId,
-        BatchNo = e.BatchNo,
+        ProductionBatchNo = e.ProductionBatchNo,
         WorkOrderNo = e.WorkOrderNo,
         ProcessGroupId = e.ProcessGroupId,
         ProcessName = e.ProcessName,

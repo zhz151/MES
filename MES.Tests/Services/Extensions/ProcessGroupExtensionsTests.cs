@@ -13,9 +13,9 @@ public class ProcessGroupExtensionsTests
     private static ProcessGroup CreatePg() => new()
     {
         ProcessName = "60冷轧",
-        ColdRollDraw = 3,
+        ColdRolling = 3,
         OilPipeCut = 5,
-        Cut = 1,
+        CutToLength = 1,
         Pickle = 2,
         Inspection = 4,
     };
@@ -44,12 +44,12 @@ public class ProcessGroupExtensionsTests
         var keys = pg.GetNonEmptySectionKeys();
 
         keys.Select(k => k.SectionKey).Should().Equal(
-            SectionKeys.Cut, SectionKeys.Pickle, SectionKeys.ColdRollDraw, SectionKeys.Inspection, SectionKeys.OilPipeCut);
+            SectionKeys.CutToLength, SectionKeys.Pickle, SectionKeys.ColdRolling, SectionKeys.Inspection, SectionKeys.OilPipeCut);
         keys.Select(k => k.SequenceNumber).Should().BeInAscendingOrder();
     }
 
     [Fact]
-    public void GetNonEmptySectionKeys_空工序组_返回空列表()
+    public void GetNonEmptySectionKeys_空生产模式_返回空列表()
     {
         var pg = new ProcessGroup { ProcessName = "空" };
 
@@ -63,8 +63,8 @@ public class ProcessGroupExtensionsTests
     {
         var pg = CreatePg();
 
-        pg.GetSectionSequence(SectionKeys.Cut).Should().Be(1);
-        pg.GetSectionSequence(SectionDefs.Cut).Should().Be(1);
+        pg.GetSectionSequence(SectionKeys.CutToLength).Should().Be(1);
+        pg.GetSectionSequence(SectionDefs.CutToLength).Should().Be(1);
         pg.GetSectionSequence("切管").Should().Be(5, "别名'切管'应归一到 OilPipeCut");
         pg.GetSectionSequence("脱脂").Should().BeNull("未设置的工段返回 null");
     }
@@ -77,5 +77,85 @@ public class ProcessGroupExtensionsTests
         pg.GetSectionSequence("不存在的工段").Should().BeNull();
         pg.GetSectionSequence(null).Should().BeNull();
         pg.GetSectionSequence("").Should().BeNull();
+    }
+
+    // ========== 40 键空间全覆盖（防新键静默丢失） ==========
+
+    [Fact]
+    public void GetNonEmptySectionKeys_40键全集_无静默丢失()
+    {
+        var pg = new ProcessGroup { ProcessName = "全集" };
+        for (var i = 0; i < SectionKeys.All.Length; i++)
+            pg.SetSectionNumber(SectionKeys.All[i], i + 1);
+
+        var keys = pg.GetNonEmptySectionKeys();
+
+        keys.Should().HaveCount(SectionKeys.All.Length, "32 生产工段 + 8 检验项必须全部可读可写");
+        keys.Select(k => k.SectionKey).Should().Equal(SectionKeys.All);
+        pg.GetNonEmptySections().Should().HaveCount(SectionKeys.All.Length);
+        foreach (var key in SectionKeys.All)
+            pg.GetSectionSequence(key).Should().NotBeNull($"'{key}' 应能被 GetSectionSequence 读出");
+    }
+
+    // ========== IsInspectionItem（9 项检验判定统一出口） ==========
+
+    [Theory]
+    [InlineData("Inspection", true)]
+    [InlineData("表检", true)]            // 规范中文（原「检验」已改名）
+    [InlineData("探伤", true)]            // 历史别名
+    [InlineData("PMIInspection", true)]
+    [InlineData("PMI检验", true)]
+    [InlineData("EddyCurrent", true)]
+    [InlineData("涡流", true)]
+    [InlineData("PortColoring", true)]
+    [InlineData("渗透", true)]
+    [InlineData("CutToLength", false)]
+    [InlineData("断切", false)]
+    [InlineData("不存在的工段", false)]
+    [InlineData(null, false)]
+    public void IsInspectionItem_九项检验判定_含中文与别名(string? value, bool expected)
+    {
+        ProcessGroupExtensions.IsInspectionItem(value).Should().Be(expected);
+    }
+
+    // ========== GetInspectionPoint（组内 9 项取最大序号） ==========
+
+    [Fact]
+    public void GetInspectionPoint_取组内检验项最大序号()
+    {
+        var pg = new ProcessGroup { ProcessName = "焊接" };
+        pg.SetSectionNumber(SectionKeys.CutToLength, 1);
+        pg.SetSectionNumber(SectionKeys.Inspection, 4);
+        pg.SetSectionNumber(SectionKeys.EddyCurrent, 9);
+
+        var point = pg.GetInspectionPoint();
+
+        point.Should().NotBeNull();
+        point!.Value.SectionKey.Should().Be(SectionKeys.EddyCurrent);
+        point.Value.SequenceNumber.Should().Be(9);
+    }
+
+    [Fact]
+    public void GetInspectionPoint_只做非表检检验项_仍能定位()
+    {
+        // 「只做涡流」的组：原先按 pg.Inspection 单键判定会落到序号 0 / 查不到 → 必须命中
+        var pg = new ProcessGroup { ProcessName = "涡流专组" };
+        pg.SetSectionNumber(SectionKeys.CutToLength, 1);
+        pg.SetSectionNumber(SectionKeys.EddyCurrent, 2);
+
+        var point = pg.GetInspectionPoint();
+
+        point.Should().NotBeNull();
+        point!.Value.SectionKey.Should().Be(SectionKeys.EddyCurrent);
+        point.Value.SequenceNumber.Should().Be(2);
+    }
+
+    [Fact]
+    public void GetInspectionPoint_无检验项_返回null()
+    {
+        var pg = new ProcessGroup { ProcessName = "纯生产" };
+        pg.SetSectionNumber(SectionKeys.CutToLength, 1);
+
+        pg.GetInspectionPoint().Should().BeNull();
     }
 }

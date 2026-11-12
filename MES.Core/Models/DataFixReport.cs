@@ -8,7 +8,7 @@ public class DataFixReport
     /// <summary>组内序号修复条数</summary>
     public int SequenceNumbersFixed { get; set; }
 
-    /// <summary>工序组工段步骤号连续化重排条数（步骤号变更的工段数）</summary>
+    /// <summary>生产模式工段步骤号连续化重排条数（步骤号变更的工段数）</summary>
     public int ProcessGroupSectionNumbersFixed { get; set; }
 
     /// <summary>工段委外状态修复条数</summary>

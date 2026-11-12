@@ -34,9 +34,6 @@ const PAGES = [
   { name: 'BatchCreate',           path: '/batches/create',               type: 'CREATE' },
   { name: 'BatchDetail',           path: '/batches/1',                    type: 'PARAM' },
   { name: 'BatchEdit',             path: '/batches/1/edit',               type: 'PARAM' },
-  { name: 'PicklingInRecords',     path: '/pickling-in-records',          type: 'LIST' },
-  { name: 'PicklingInRecordCreate',path: '/pickling-in-records/create',   type: 'CREATE' },
-  { name: 'PicklingOutRecords',    path: '/pickling-out-records',         type: 'LIST' },
   { name: 'OutsourceRecoveries',   path: '/outsource-recoveries',         type: 'LIST' },
   { name: 'OutsourceRecoveryCreate',path: '/section-outsources/create-recovery', type: 'CREATE' },
   { name: 'SectionOutsources',     path: '/section-outsources',           type: 'LIST' },
@@ -52,7 +49,6 @@ const PAGES = [
   { name: 'DailyOutputEstimates',        path: '/daily-output-estimates',           type: 'LIST' },
   { name: 'DailyProductionCapacities',   path: '/daily-production-capacities',      type: 'LIST' },
   { name: 'StandardWorkDays',            path: '/standard-work-days',               type: 'LIST' },
-  { name: 'StandardWorkDayDeliveryStates',path: '/standard-work-day-delivery-states',type: 'LIST' },
   { name: 'DictValueDefinitions',        path: '/dict-value-definitions',           type: 'LIST' },
   { name: 'EnumDisplayDefinitions',      path: '/enum-display-definitions',         type: 'LIST' },
   { name: 'ProcessDefinitions',          path: '/process-definitions',              type: 'LIST' },
@@ -111,8 +107,6 @@ const PAGES = [
   { name: 'HardnessTestCreate',            path: '/quality/hardness-test/create',         type: 'CREATE' },
   { name: 'IntergranularCorrosionTests',   path: '/quality/intergranular-corrosion-test',type: 'LIST' },
   { name: 'IntergranularCorrosionTestCreate',path: '/quality/intergranular-corrosion-test/create', type: 'CREATE' },
-  { name: 'MaterialReceiveChecks',         path: '/quality/material-receive-checks',      type: 'LIST' },
-  { name: 'MaterialReceiveCheckCreate',    path: '/quality/material-receive-checks/create',type: 'CREATE' },
   { name: 'MetallographicTests',           path: '/quality/metallographic-test',          type: 'LIST' },
   { name: 'MetallographicTestCreate',      path: '/quality/metallographic-test/create',   type: 'CREATE' },
   { name: 'Ncrs',                          path: '/quality/ncr',                          type: 'LIST' },
@@ -133,7 +127,7 @@ const PAGES = [
   { name: 'ColdRollMachineGroupConfigs',path: '/cold-roll-machine-group-configs',type: 'LIST' },
   { name: 'FinalInspectionPlan',      path: '/final-inspection-plan',         type: 'LIST' },
   { name: 'PlanOverview',             path: '/plan-overview',                 type: 'SPECIAL' },  // 纯看板页，无表格
-  { name: 'RawMaterialLockPlan',      path: '/raw-material-lock-plan',        type: 'LIST' },
+  // ※ 2026-10-15：RawMaterialLockPlan 页面已删除
   { name: 'WorkOrderSchedules',       path: '/scheduling-plans',              type: 'LIST' },
 
   // ================ StandardRegister ================
@@ -180,8 +174,6 @@ const PAGES = [
   { name: 'FixedLengthWorkOrderView',path: '/fixed-length-work-order-view',   type: 'LIST' },
   { name: 'WorkOrderDetail',         path: '/workorders/1',                   type: 'PARAM' },
   { name: 'WorkOrderFinishPlanCreate',path: '/workorders/1/finish-plan/create',type: 'PARAM' },
-  { name: 'WorkOrderInMainWorkOrderPlanCreate',path: '/workorders/1/in-main-work-order-plan/create',type: 'PARAM' },
-  { name: 'WorkOrderInProcessReworkPlanCreate',path: '/workorders/1/in-process-rework-plan/create',type: 'PARAM' },
   { name: 'WorkOrderInventoryPlanCreate',path: '/workorders/1/inventory-plan/create',type: 'PARAM' },
   { name: 'WorkOrderMaterialPlan',   path: '/workorders/1/material-plan',     type: 'PARAM' },
   { name: 'WorkOrderMaterialPlanCreate',path: '/workorders/1/material-plan/create',type: 'PARAM' },
@@ -203,7 +195,7 @@ const TC22_EXEMPT = new Set([
 const TC23_EXEMPT = new Set([
   'Users',                        // 用户管理页无打印功能（预期）
   'ConfigParameters', 'DailyOutputEstimates', 'DailyProductionCapacities',
-  'StandardWorkDays', 'StandardWorkDayDeliveryStates', 'DictValueDefinitions',
+  'StandardWorkDays', 'DictValueDefinitions',
   'EnumDisplayDefinitions', 'ProcessDefinitions', 'SectionParagraphConfigSettings',
   'ColdRollCapacities', 'ColdRollMachineConfigs', 'ColdRollMachineGroupConfigs', // 配置页无打印（预期）
 ]);

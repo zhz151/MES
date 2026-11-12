@@ -8,7 +8,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -23,7 +22,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -105,13 +103,13 @@ public class DailyProductionCapacityService : IDailyProductionCapacityService
     public async Task<bool> SaveAsync(DailyProductionCapacityDto dto)
     {
         if (string.IsNullOrWhiteSpace(dto.ProcessName))
-            throw new BusinessException("工序名称不能为空");
+            throw new BusinessException("生产模式名称不能为空");
         // 合法行名：荒管抛光（固定首行）或冷轧机台组 GroupKey（2026-08-30 起产能档案键=机台组 GroupKey）
         if (dto.ProcessName != ProductionOverviewRowKeys.Polish)
         {
             var groups = await _groupConfigService.GetAllAsync();
             if (!groups.Any(g => string.Equals(g.GroupKey, dto.ProcessName, StringComparison.OrdinalIgnoreCase)))
-                throw new BusinessException("工序名称不合法，仅支持荒管抛光或冷轧机台组");
+                throw new BusinessException("生产模式名称不合法，仅支持荒管抛光或冷轧机台组");
         }
 
         if (dto.Id > 0)

@@ -16,7 +16,7 @@ using Moq;
 namespace MES.Tests.Services.Scheduling;
 
 /// <summary>
-/// 生产工段待产量现况服务测试：配置表驱动维度（启用工序组 × 启用工段全笛卡尔）与聚合计算
+/// 生产工段待产量现况服务测试：配置表驱动维度（启用生产模式 × 启用工段全笛卡尔）与聚合计算
 /// </summary>
 public class SectionProductionStatusServiceTests : TestBase
 {
@@ -52,12 +52,10 @@ public class SectionProductionStatusServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             Status = status,
             WorkOrderNo = "WO001",
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
-            OrderItemIds = "1",
             SignDate = DateTime.Today,
             Salesman = "业务员",
             DeliveryDate = DateTime.Today.AddMonths(1),
@@ -114,7 +112,7 @@ public class SectionProductionStatusServiceTests : TestBase
     // ==================== 配置表驱动维度 ====================
 
     [Fact]
-    public async Task GetStatusAsync_维度由启用工序组乘启用工段全笛卡尔生成_排除入库()
+    public async Task GetStatusAsync_维度由启用生产模式乘启用工段全笛卡尔生成_排除入库()
     {
         using var ctx = CreateDbContext();
         var processes = new[] { Process(ProcessKeys.RoughTubeProcessing, 1), Process(ProcessKeys.ColdRoll60, 3) };
@@ -128,13 +126,13 @@ public class SectionProductionStatusServiceTests : TestBase
 
         var result = await svc.GetStatusAsync();
 
-        result.Should().HaveCount(12); // 2 工序 × 2 工段（入库排除）× 3 产类行
+        result.Should().HaveCount(12); // 2 生产模式 × 2 工段（入库排除）× 3 产类行
         result.Select(r => r.ProcessGroupName).Distinct()
             .Should().BeEquivalentTo(new[] { ProcessKeys.RoughTubeProcessing, ProcessKeys.ColdRoll60 });
         result.Select(r => r.SectionName).Distinct()
             .Should().BeEquivalentTo(new[] { SectionKeys.Pickle, SectionKeys.Straighten });
         result.Should().NotContain(r => r.SectionName == SectionKeys.Warehouse);
-        // 每(工序组,工段)固定输出 RoughTube/InProgress/Finished 三行
+        // 每(生产模式,工段)固定输出 RoughTube/InProgress/Finished 三行
         foreach (var pg in new[] { ProcessKeys.RoughTubeProcessing, ProcessKeys.ColdRoll60 })
         {
             foreach (var sec in new[] { SectionKeys.Pickle, SectionKeys.Straighten })
@@ -152,10 +150,10 @@ public class SectionProductionStatusServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetStatusAsync_批次引用的配置外工序不出现()
+    public async Task GetStatusAsync_批次引用的配置外生产模式不出现()
     {
         using var ctx = CreateDbContext();
-        // 批次在 (RoughTubeProcessing, Pickle) 生产中，但配置仅含 ColdRoll60 工序
+        // 批次在 (RoughTubeProcessing, Pickle) 生产中，但配置仅含 ColdRoll60 生产模式
         var batch = CreateBatch(ctx, "B001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.RoughTubeProcessing, currentSectionName: SectionKeys.Pickle,
             currentSectionCompleted: false, currentValidWeight: 2000);
@@ -194,7 +192,7 @@ public class SectionProductionStatusServiceTests : TestBase
 
         var result = await svc.GetStatusAsync();
 
-        // 两批次无工序组制造规格（spec=null），产类均判定为在制 InProgress
+        // 两批次无生产模式制造规格（spec=null），产类均判定为在制 InProgress
         var pickleInProg = result.Single(r => r.SectionName == SectionKeys.Pickle && r.ProductStatus == ProductStatuses.InProgress);
         pickleInProg.InProduction.Should().Be(2000m);
         pickleInProg.PendingProduction.Should().BeNull();
@@ -213,11 +211,11 @@ public class SectionProductionStatusServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetStatusAsync_未产批次无当前工序_按下一工序工段计入待产量()
+    public async Task GetStatusAsync_未产批次无当前生产模式_按下一生产模式工段计入待产量()
     {
         using var ctx = CreateDbContext();
-        // 未产批次（Status=None）：无当前工序组（CurrentGroupName 为空）→ CurrentSectionCompleted=null，
-        // 但持有下一步待产动作（NextProcess/NextSectionName），须按下一工序/下一工段计入待产维度
+        // 未产批次（Status=None）：无当前生产模式（CurrentGroupName 为空）→ CurrentSectionCompleted=null，
+        // 但持有下一步待产动作（NextProcess/NextSectionName），须按下一生产模式/下一工段计入待产维度
         CreateBatch(ctx, "B001", BatchStatus.None,
             currentGroupName: null, currentSectionName: null,
             currentSectionCompleted: null,
@@ -265,15 +263,15 @@ public class SectionProductionStatusServiceTests : TestBase
     public async Task GetStatusAsync_同工段不同产类批次分列_产类行重量正确()
     {
         using var ctx = CreateDbContext();
-        // 荒管批次：当前工序组=荒管处理 → 产类 RoughTube（RoughTubeProcessing 工序组无成品规格）
+        // 荒管批次：当前生产模式=荒管处理 → 产类 RoughTube（RoughTubeProcessing 生产模式无成品规格）
         var b1 = CreateBatch(ctx, "B001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.RoughTubeProcessing, currentSectionName: SectionKeys.Pickle,
             currentSectionCompleted: false, currentValidWeight: 1000);
-        // 成品批次：冷轧60 工序组制造规格==批次规格("219*8")，制造物品=OrderFinished → 产类 Finished
+        // 成品批次：冷轧60 生产模式制造规格==批次规格("219*8")，制造物品=OrderFinished → 产类 Finished
         var b2 = CreateBatch(ctx, "B002", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.Pickle,
             currentSectionCompleted: false, currentValidWeight: 500);
-        // 在制批次：冷轧60 工序组制造规格≠批次规格 → 产类 InProgress
+        // 在制批次：冷轧60 生产模式制造规格≠批次规格 → 产类 InProgress
         var b3 = CreateBatch(ctx, "B003", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.Pickle,
             currentSectionCompleted: false, currentValidWeight: 300);

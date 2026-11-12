@@ -4,7 +4,7 @@ namespace MES.Data.Entities.Configuration;
 
 /// <summary>
 /// 日产估算：以成品外径区分日产能（吨/天），
-/// 用于计算产能工量 = 主号汇总总量 / 日产估算
+/// 用于计算产能工量 = 工单汇总总量 / 日产估算
 /// </summary>
 public class DailyOutputEstimate : BaseEntity
 {

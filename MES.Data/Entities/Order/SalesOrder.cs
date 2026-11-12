@@ -33,19 +33,14 @@ public class SalesOrder : BaseEntity
     public DateTimeOffset? LastItemChangeTime { get; set; }
 
     /// <summary>
-    /// 客户名称（订单签约时的快照，从 CustomerProfile 复制，后续独立维护）
-    /// </summary>
-    public string CustomerName { get; set; } = string.Empty;
-
-    /// <summary>
     /// 业务员（订单签约时的快照，从 CustomerProfile 复制，后续独立维护）
     /// </summary>
     public string Salesman { get; set; } = string.Empty;
 
     /// <summary>
-    /// 最终用户（订单签约时的快照，从 CustomerProfile 复制，后续独立维护）
+    /// 客户简称（订单签约时的快照，从 CustomerProfile.CustomerShortName 复制，后续独立维护）
     /// </summary>
-    public string? EndCustomer { get; set; }
+    public string CustomerShortName { get; set; } = string.Empty;
 
     /// <summary>
     /// 订单项次列表

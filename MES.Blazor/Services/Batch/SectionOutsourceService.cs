@@ -13,6 +13,19 @@ public class SectionOutsourceService
 
     public SectionOutsourceService(AuthHttpClient http) => _http = http;
 
+    // ========== 实时委外在产汇总 ==========
+
+    /// <summary>实时委外在产汇总（行 = 在产单位，列 = 有数据的工段，末尾含「合计」行）</summary>
+    public async Task<ApiResponse<SectionOutsourcePendingDto>> GetPendingSummaryAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<SectionOutsourcePendingDto>>($"{BaseUrl}/pending-summary")
+                   ?? ApiResponse<SectionOutsourcePendingDto>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<SectionOutsourcePendingDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     // ========== 工段委外 ==========
 
     public async Task<ApiResponse<List<SectionOutsourceDto>>> GetByIdsAsync(int[] ids)
@@ -24,7 +37,7 @@ public class SectionOutsourceService
             return await _http.GetFromJsonAsync<ApiResponse<List<SectionOutsourceDto>>>(url)
                    ?? ApiResponse<List<SectionOutsourceDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SectionOutsourceDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SectionOutsourceDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PagedResult<SectionOutsourceDto>>> GetPagedAsync(
@@ -47,7 +60,7 @@ public class SectionOutsourceService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<SectionOutsourceDto>>>(url)
                    ?? ApiResponse<PagedResult<SectionOutsourceDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<SectionOutsourceDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<SectionOutsourceDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SectionOutsourceDto>> CreateAsync(CreateSectionOutsourceRequest request)
@@ -57,7 +70,7 @@ public class SectionOutsourceService
             return await _http.PostAsJsonAsync<CreateSectionOutsourceRequest, ApiResponse<SectionOutsourceDto>>(BaseUrl, request)
                    ?? ApiResponse<SectionOutsourceDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<SectionOutsourceDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SectionOutsourceDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<SectionOutsourceDto>>> BatchCreateAsync(List<CreateSectionOutsourceRequest> requests)
@@ -67,7 +80,7 @@ public class SectionOutsourceService
             return await _http.PostAsJsonAsync<List<CreateSectionOutsourceRequest>, ApiResponse<List<SectionOutsourceDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<SectionOutsourceDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SectionOutsourceDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SectionOutsourceDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SectionOutsourceDto>> UpdateAsync(int id, UpdateSectionOutsourceRequest request)
@@ -77,7 +90,7 @@ public class SectionOutsourceService
             return await _http.PutAsJsonAsync<UpdateSectionOutsourceRequest, ApiResponse<SectionOutsourceDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<SectionOutsourceDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<SectionOutsourceDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<SectionOutsourceDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -87,7 +100,7 @@ public class SectionOutsourceService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 委外回收 ==========
@@ -109,7 +122,7 @@ public class SectionOutsourceService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<OutsourceRecoveryDto>>>(url)
                    ?? ApiResponse<PagedResult<OutsourceRecoveryDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<OutsourceRecoveryDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<OutsourceRecoveryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<OutsourceRecoveryDto>> CreateRecoveryAsync(CreateOutsourceRecoveryRequest request)
@@ -119,7 +132,7 @@ public class SectionOutsourceService
             return await _http.PostAsJsonAsync<CreateOutsourceRecoveryRequest, ApiResponse<OutsourceRecoveryDto>>($"{BaseUrl}/recovery", request)
                    ?? ApiResponse<OutsourceRecoveryDto>.Fail("创建回收失败");
         }
-        catch (Exception ex) { return ApiResponse<OutsourceRecoveryDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<OutsourceRecoveryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<OutsourceRecoveryDto>>> BatchCreateRecoveriesAsync(List<CreateOutsourceRecoveryRequest> requests)
@@ -129,7 +142,7 @@ public class SectionOutsourceService
             return await _http.PostAsJsonAsync<List<CreateOutsourceRecoveryRequest>, ApiResponse<List<OutsourceRecoveryDto>>>($"{BaseUrl}/recoveries/batch", requests)
                    ?? ApiResponse<List<OutsourceRecoveryDto>>.Fail("批量创建回收失败");
         }
-        catch (Exception ex) { return ApiResponse<List<OutsourceRecoveryDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<OutsourceRecoveryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteRecoveryAsync(int id)
@@ -139,7 +152,7 @@ public class SectionOutsourceService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/recovery/{id}")
                    ?? ApiResponse<object>.Fail("删除回收失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 按批次查询待回收记录 ==========
@@ -155,7 +168,7 @@ public class SectionOutsourceService
             return await _http.GetFromJsonAsync<ApiResponse<List<SectionOutsourceDto>>>(url)
                    ?? ApiResponse<List<SectionOutsourceDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SectionOutsourceDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SectionOutsourceDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 筛选上下文 ==========
@@ -172,7 +185,7 @@ public class SectionOutsourceService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -188,7 +201,7 @@ public class SectionOutsourceService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -204,7 +217,7 @@ public class SectionOutsourceService
             return await _http.GetFromJsonAsync<ApiResponse<List<SectionOutsourceMonthlyRowDto>>>($"{BaseUrl}/monthly-summary")
                    ?? ApiResponse<List<SectionOutsourceMonthlyRowDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<SectionOutsourceMonthlyRowDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<SectionOutsourceMonthlyRowDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
@@ -217,6 +230,6 @@ public class SectionOutsourceService
             return await _http.GetFromJsonAsync<ApiResponse<List<string>>>($"{BaseUrl}/internal-vendors")
                    ?? ApiResponse<List<string>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<string>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<string>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

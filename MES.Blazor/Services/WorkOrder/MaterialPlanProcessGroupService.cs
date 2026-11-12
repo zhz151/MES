@@ -5,7 +5,7 @@ using MES.Core.DTOs.WorkOrder;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 用料计划工序组前端服务
+/// 用料计划生产模式前端服务
 /// </summary>
 public class MaterialPlanProcessGroupService
 {
@@ -26,7 +26,7 @@ public class MaterialPlanProcessGroupService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<MaterialPlanProcessGroupDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<MaterialPlanProcessGroupDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

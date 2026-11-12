@@ -113,6 +113,11 @@ public class PurchaseFinishedPlanDto
     /// </summary>
     public DeliveryState DeliveryState { get; set; }
 
+    /// <summary>
+    /// 交态附录
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
     /// <summary>工艺周期（天）</summary>
     public int StandardCycle { get; set; }
 }
@@ -211,4 +216,9 @@ public class CreatePurchaseFinishedPlanRequest
     /// 交货状态
     /// </summary>
     public DeliveryState DeliveryState { get; set; }
+
+    /// <summary>
+    /// 交态附录
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
 }

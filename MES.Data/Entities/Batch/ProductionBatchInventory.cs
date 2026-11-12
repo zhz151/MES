@@ -1,9 +1,10 @@
+using MES.Core.Enums;
 using MES.Data.Entities.Warehouse;
 
 namespace MES.Data.Entities.Batch;
 
 /// <summary>
-/// 生产批次与库存批次多对多关联（合并投料）
+/// 生产批次的投料来源明细（每行 = 一笔来源；仓库投料 / 原批次拆分）
 /// </summary>
 public class ProductionBatchInventory : BaseEntity
 {
@@ -13,9 +14,19 @@ public class ProductionBatchInventory : BaseEntity
     public int ProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联库存批次ID
+    /// 行来源类型：Warehouse=仓库投料（库存批次）/ SplitFromNumber=原批次拆分（源生产批次）
     /// </summary>
-    public int InventoryBatchId { get; set; }
+    public BatchInputType SourceType { get; set; } = BatchInputType.Warehouse;
+
+    /// <summary>
+    /// 关联库存批次ID（仓库投料行必填；拆分行 = null）
+    /// </summary>
+    public int? InventoryBatchId { get; set; }
+
+    /// <summary>
+    /// 源生产批次ID（原批次拆分行必填；仓库投料行 = null）
+    /// </summary>
+    public int? SourceProductionBatchId { get; set; }
 
     /// <summary>
     /// 关联出库记录ID（bigint），按出库记录粒度跟踪消耗
@@ -36,9 +47,9 @@ public class ProductionBatchInventory : BaseEntity
     // ========== 来源批次快照（创建/编辑时从关联库存批次复制，用于合并投料明细追溯展示，不实时 JOIN 仓库） ==========
 
     /// <summary>
-    /// 来源批次号快照
+    /// 来源批号快照（仓库投料 = 入库号；原批次拆分 = 源生产批号）
     /// </summary>
-    public string? SnapshotBatchNo { get; set; }
+    public string? SnapshotInventoryBatchNo { get; set; }
 
     /// <summary>
     /// 炉号快照
@@ -73,7 +84,11 @@ public class ProductionBatchInventory : BaseEntity
     // ========== 导航属性 ==========
 
     public ProductionBatch ProductionBatch { get; set; } = null!;
-    public InventoryBatch InventoryBatch { get; set; } = null!;
+
+    /// <summary>
+    /// 库存批次导航（仓库投料行有值，拆分行 = null）
+    /// </summary>
+    public InventoryBatch? InventoryBatch { get; set; }
 
     /// <summary>
     /// 出库记录导航属性

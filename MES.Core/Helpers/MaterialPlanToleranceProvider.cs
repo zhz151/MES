@@ -20,10 +20,26 @@ public static class MaterialPlanToleranceProvider
     /// <summary>投料滞后判定系数（已投 &lt; 现可 × 下界）</summary>
     public static decimal InputConsistencyLower => 1m - InputConsistencyTolerance;
 
+    /// <summary>
+    /// 缺口绝对下限(kg，默认 200，ConfigParameter.MaterialPlanTolerance.GapMinWeight 键)。
+    /// 与比例容差是「同时满足才忽略」的两个忽略条件，详见 <see cref="MaterialPlanToleranceDefaults.GapMinWeight"/>。
+    /// </summary>
+    public static decimal GapMinWeight { get; set; } = MaterialPlanToleranceDefaults.GapMinWeight;
+
     /// <summary>应用配置值（无值保持默认），由 API 启动 + ConfigParameter 写操作后调用</summary>
-    public static void Apply(decimal? tolerance)
+    public static void Apply(decimal? tolerance, decimal? gapMinWeight = null)
     {
         if (tolerance.HasValue)
             InputConsistencyTolerance = tolerance.Value;
+        if (gapMinWeight.HasValue)
+            GapMinWeight = gapMinWeight.Value;
     }
+
+    /// <summary>
+    /// 缺口是否显著（需计入）：<c>缺口 &gt; 基准 × 比例容差</c> <b>或</b> <c>缺口 &gt; 绝对下限</c>。
+    /// 两个忽略条件之间取「且」（都满足才归零），故计入条件之间取「或」。
+    /// ⚠️ 仅内存侧（DTO 计算属性 / 服务内存计算）可用；EF 表达式不可翻译方法调用，须内联写三元。
+    /// </summary>
+    public static bool IsSignificantGap(decimal gap, decimal basis)
+        => gap > basis * InputConsistencyTolerance || gap > GapMinWeight;
 }

@@ -26,7 +26,7 @@ public class DailyProductionCapacityService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<DailyProductionCapacityDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<DailyProductionCapacityDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -40,7 +40,7 @@ public class DailyProductionCapacityService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<DailyProductionCapacityDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<DailyProductionCapacityDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -53,7 +53,7 @@ public class DailyProductionCapacityService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -66,7 +66,7 @@ public class DailyProductionCapacityService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

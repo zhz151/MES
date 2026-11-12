@@ -1,6 +1,5 @@
 using FluentAssertions;
 using MES.Core.DTOs.Order;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
 using MES.Core.Helpers;
@@ -29,30 +28,20 @@ public class IntStatusDisplayHelperTests
     }
 
     [Fact]
-    public void GetMainNoFlowStatusText_4档映射()
+    public void GetMaterialPlanExecutionStatusText_4档映射()
     {
-        IntStatusDisplayHelper.GetMainNoFlowStatusText(0).Should().Be("未计划");
-        IntStatusDisplayHelper.GetMainNoFlowStatusText(1).Should().Be("部分");
-        IntStatusDisplayHelper.GetMainNoFlowStatusText(2).Should().Be("满足");
-        IntStatusDisplayHelper.GetMainNoFlowStatusText(3).Should().Be("超量");
-        IntStatusDisplayHelper.GetMainNoFlowStatusText(5).Should().Be("未知");
-    }
-
-    [Fact]
-    public void GetMainNoPlanExecutionStatusText_4档映射()
-    {
-        IntStatusDisplayHelper.GetMainNoPlanExecutionStatusText(0).Should().Be("无计划");
-        IntStatusDisplayHelper.GetMainNoPlanExecutionStatusText(1).Should().Be("未执行");
-        IntStatusDisplayHelper.GetMainNoPlanExecutionStatusText(2).Should().Be("执行中");
-        IntStatusDisplayHelper.GetMainNoPlanExecutionStatusText(3).Should().Be("计划落实");
-        IntStatusDisplayHelper.GetMainNoPlanExecutionStatusText(9).Should().Be("未知");
+        IntStatusDisplayHelper.GetMaterialPlanExecutionStatusText(0).Should().Be("无计划");
+        IntStatusDisplayHelper.GetMaterialPlanExecutionStatusText(1).Should().Be("未执行");
+        IntStatusDisplayHelper.GetMaterialPlanExecutionStatusText(2).Should().Be("执行中");
+        IntStatusDisplayHelper.GetMaterialPlanExecutionStatusText(3).Should().Be("计划落实");
+        IntStatusDisplayHelper.GetMaterialPlanExecutionStatusText(9).Should().Be("未知");
     }
 
     [Fact]
     public void GetScheduleStageText_5档映射_支持null与fallback()
     {
-        IntStatusDisplayHelper.GetScheduleStageText(0).Should().Be("主号暂停");
-        IntStatusDisplayHelper.GetScheduleStageText(1).Should().Be("主号完成");
+        IntStatusDisplayHelper.GetScheduleStageText(0).Should().Be("工单暂停");
+        IntStatusDisplayHelper.GetScheduleStageText(1).Should().Be("工单完成");
         IntStatusDisplayHelper.GetScheduleStageText(2).Should().Be("原料锁定");
         IntStatusDisplayHelper.GetScheduleStageText(3).Should().Be("生产执行");
         IntStatusDisplayHelper.GetScheduleStageText(4).Should().Be("成品检验");
@@ -66,7 +55,7 @@ public class IntStatusDisplayHelperTests
     [Fact]
     public void GetPlanScheduleStageText_4档映射()
     {
-        IntStatusDisplayHelper.GetPlanScheduleStageText(0).Should().Be("主号完成");
+        IntStatusDisplayHelper.GetPlanScheduleStageText(0).Should().Be("工单完成");
         IntStatusDisplayHelper.GetPlanScheduleStageText(1).Should().Be("原料锁定");
         IntStatusDisplayHelper.GetPlanScheduleStageText(2).Should().Be("生产执行");
         IntStatusDisplayHelper.GetPlanScheduleStageText(3).Should().Be("成品检验");
@@ -82,16 +71,6 @@ public class IntStatusDisplayHelperTests
         IntStatusDisplayHelper.GetWarehousingStatusText(2).Should().Be("入库完结");
         IntStatusDisplayHelper.GetWarehousingStatusText(3).Should().Be("入库超额");
         IntStatusDisplayHelper.GetWarehousingStatusText(4).Should().Be("未知");
-    }
-
-    [Fact]
-    public void GetMainNoWarehousingStatusText_4档映射()
-    {
-        IntStatusDisplayHelper.GetMainNoWarehousingStatusText(0).Should().Be("无入库");
-        IntStatusDisplayHelper.GetMainNoWarehousingStatusText(1).Should().Be("入库部分");
-        IntStatusDisplayHelper.GetMainNoWarehousingStatusText(2).Should().Be("入库完结");
-        IntStatusDisplayHelper.GetMainNoWarehousingStatusText(3).Should().Be("入库超额");
-        IntStatusDisplayHelper.GetMainNoWarehousingStatusText(4).Should().Be("未知");
     }
 
     [Fact]
@@ -133,26 +112,14 @@ public class IntStatusDisplayHelperTests
     }
 
     [Fact]
-    public void GetMainNoFlowStatusOptions_与Text一致()
+    public void GetMaterialPlanExecutionStatusOptions_与Text一致()
     {
-        var options = IntStatusDisplayHelper.GetMainNoFlowStatusOptions();
+        var options = IntStatusDisplayHelper.GetMaterialPlanExecutionStatusOptions();
         options.Should().HaveCount(4);
         for (int i = 0; i < options.Count; i++)
         {
             options[i].Value.Should().Be(i.ToString());
-            options[i].DisplayName.Should().Be(IntStatusDisplayHelper.GetMainNoFlowStatusText(i));
-        }
-    }
-
-    [Fact]
-    public void GetMainNoPlanExecutionStatusOptions_与Text一致()
-    {
-        var options = IntStatusDisplayHelper.GetMainNoPlanExecutionStatusOptions();
-        options.Should().HaveCount(4);
-        for (int i = 0; i < options.Count; i++)
-        {
-            options[i].Value.Should().Be(i.ToString());
-            options[i].DisplayName.Should().Be(IntStatusDisplayHelper.GetMainNoPlanExecutionStatusText(i));
+            options[i].DisplayName.Should().Be(IntStatusDisplayHelper.GetMaterialPlanExecutionStatusText(i));
         }
     }
 
@@ -189,18 +156,6 @@ public class IntStatusDisplayHelperTests
         {
             options[i].Value.Should().Be(i.ToString());
             options[i].DisplayName.Should().Be(IntStatusDisplayHelper.GetWarehousingStatusText(i));
-        }
-    }
-
-    [Fact]
-    public void GetMainNoWarehousingStatusOptions_与Text一致()
-    {
-        var options = IntStatusDisplayHelper.GetMainNoWarehousingStatusOptions();
-        options.Should().HaveCount(4);
-        for (int i = 0; i < options.Count; i++)
-        {
-            options[i].Value.Should().Be(i.ToString());
-            options[i].DisplayName.Should().Be(IntStatusDisplayHelper.GetMainNoWarehousingStatusText(i));
         }
     }
 
@@ -248,23 +203,17 @@ public class IntStatusDisplayHelperTests
         var dto = new WorkOrderExecutionSummaryDto
         {
             InputStatus = 2,
-            MainNoInputStatus = 1,
             FlowStatus = 0,
-            MainNoFlowStatus = 2,
-            ReworkMainNoStatus = 1,
+            ReworkStatus = 1,
             WoWarehousingStatus = 2,
-            MainNoWarehousingStatus = 3,
             OrderWarehousingStatus = 1,
             ScheduleStage = 3,
         };
 
         dto.InputStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(2));
-        dto.MainNoInputStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(1));
         dto.FlowStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(0));
-        dto.MainNoFlowStatusText.Should().Be(IntStatusDisplayHelper.GetMainNoFlowStatusText(2));
-        dto.ReworkMainNoStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(1));
+        dto.ReworkStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(1));
         dto.WoWarehousingStatusText.Should().Be(IntStatusDisplayHelper.GetWarehousingStatusText(2));
-        dto.MainNoWarehousingStatusText.Should().Be(IntStatusDisplayHelper.GetMainNoWarehousingStatusText(3));
         dto.OrderWarehousingStatusText.Should().Be(IntStatusDisplayHelper.GetWarehousingStatusText(1));
         dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetScheduleStageText(3));
     }
@@ -274,20 +223,6 @@ public class IntStatusDisplayHelperTests
     {
         var dto = new SalesOrderListDto { ScheduleStage = 2 };
         dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetScheduleStageText(2));
-    }
-
-    [Fact]
-    public void WorkOrderScheduleDto_ScheduleStageText_走Helper()
-    {
-        var dto = new WorkOrderScheduleDto { ScheduleStage = 4 };
-        dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetScheduleStageText(4));
-    }
-
-    [Fact]
-    public void RawMaterialLockPlanAndExecutionDto_ScheduleStageText_走Helper()
-    {
-        var dto = new RawMaterialLockPlanAndExecutionDto { ScheduleStage = 1 };
-        dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetScheduleStageText(1));
     }
 
     [Fact]

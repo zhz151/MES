@@ -26,9 +26,9 @@ public class OutboundRecord : IAuditableEntity
     public int InventoryBatchId { get; set; }
 
     /// <summary>
-    /// 仓库批次号（从 InventoryBatch 冗余快照）
+    /// 库存批号（从 InventoryBatch 冗余快照）
     /// </summary>
-    public string? BatchNo { get; set; }
+    public string? InventoryBatchNo { get; set; }
 
     /// <summary>
     /// 出库类型
@@ -41,9 +41,14 @@ public class OutboundRecord : IAuditableEntity
     public string? WorkOrderNo { get; set; }
 
     /// <summary>
-    /// 退货-原仓库批（退货出库时记录原仓库批号）
+    /// 领用去向（仅生产领料出库使用；可空以兼容历史数据）
     /// </summary>
-    public string? ReturnSourceBatchNo { get; set; }
+    public OutboundUsageDestination? UsageDestination { get; set; }
+
+    /// <summary>
+    /// 退货-原库存批号（退货出库时记录原库存批号）
+    /// </summary>
+    public string? ReturnSourceInventoryBatchNo { get; set; }
 
     /// <summary>
     /// 委外-穿孔号（委外出库+圆棒时关联委外单号）

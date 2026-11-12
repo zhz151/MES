@@ -4,8 +4,8 @@ namespace MES.Core.DTOs.Order;
 
 /// <summary>
 /// 投料产出总况（订单列表页卡片数据源）。行维度 = 订单完成月
-/// —— 订单完成日 = 该订单全部主号完成（ScheduleStage==1）时各主号 WarehousingEndDate 的最大值
-/// （与订单列表「预计完成」列主号完成档的绿色 Chip 同源，即真实入库完成时点）。
+/// —— 订单完成日 = 该订单全部工单完成（ScheduleStage==1）时各工单 WarehousingEndDate 的最大值
+/// （与订单列表「预计完成」列工单完成档的绿色 Chip 同源，即真实入库完成时点）。
 /// </summary>
 public class OrderThroughputSummaryDto
 {

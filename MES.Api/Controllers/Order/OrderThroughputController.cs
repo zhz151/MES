@@ -38,4 +38,21 @@ public class OrderThroughputController : ControllerBase
         var result = await _service.GetMonthlySummaryAsync(scope, dateFrom, dateTo);
         return Ok(ApiResponse<OrderThroughputSummaryDto>.Ok(result));
     }
+
+    /// <summary>
+    /// 「订单数」单元格下钻明细：该行口径内的订单清单（订单头 + 投料产出六项量 + 两比率 + 工单级明细）。
+    /// 默认模式传 month（yyyy-MM，行为空则返回空列表）；日期区间模式传 dateFrom / dateTo（任一端有值即生效，
+    /// 此时忽略 month、返回区间内全部订单）。与月度行同口径，故卡片合计恒等于报表行对应列。
+    /// </summary>
+    [HttpGet("orders")]
+    [Authorize(Roles = Roles.Policies.OrderView)]
+    public async Task<ActionResult<ApiResponse<List<OrderThroughputOrderDto>>>> GetOrderDetails(
+        [FromQuery] string? scope,
+        [FromQuery] string? month = null,
+        [FromQuery] DateTime? dateFrom = null,
+        [FromQuery] DateTime? dateTo = null)
+    {
+        var result = await _service.GetOrderDetailsAsync(scope, month, dateFrom, dateTo);
+        return Ok(ApiResponse<List<OrderThroughputOrderDto>>.Ok(result));
+    }
 }

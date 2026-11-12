@@ -36,14 +36,61 @@ public partial class AppDbContext
             entity.Property(e => e.SectionKey).HasMaxLength(50);
             entity.Property(e => e.DisplayOrder).IsRequired();
             entity.Property(e => e.IsEnabled).IsRequired();
-            entity.Property(e => e.PlantGradePrefix).HasMaxLength(50);
-            entity.Property(e => e.StandardDays).IsRequired().HasColumnType("float");
             entity.Property(e => e.Remark).HasMaxLength(200);
-            entity.HasIndex(e => new { e.SectionName, e.PlantGradePrefix })
+            // 一个工段恰一行 —— 原 (SectionName, PlantGradePrefix)
+            // 唯一索引按「可改名的显示名」约束，改名后同 Key 两行会静默只留 1 行，故改正为按稳定 Key
+            entity.HasIndex(e => e.SectionKey)
                 .IsUnique()
-                .HasDatabaseName("UK_SWD_SectionName_PlantGradePrefix");
+                .HasDatabaseName("UK_SWD_SectionKey");
         });
     }
+    /// <summary>工段标准天数（2026-11-04 自 StandardWorkDays 拆出，按 SectionKey 一对一）</summary>
+    private static void ConfigureSectionStandardDay(ModelBuilder builder)
+    {
+        builder.Entity<SectionStandardDay>(entity =>
+        {
+            entity.ToTable("SectionStandardDays");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.SectionKey).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.StandardDays).IsRequired().HasColumnType("float");
+            entity.Property(e => e.Remark).HasMaxLength(200);
+            entity.HasIndex(e => e.SectionKey)
+                .IsUnique()
+                .HasDatabaseName("UK_SSD_SectionKey");
+        });
+    }
+    /// <summary>默认工艺周期（2026-11-04 自全局参数 DefaultValue 类目拆出，单行配置）</summary>
+    private static void ConfigureProcessCycleDefault(ModelBuilder builder)
+    {
+        builder.Entity<ProcessCycleDefault>(entity =>
+        {
+            entity.ToTable("ProcessCycleDefaults");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.StandardCycle).IsRequired();
+            entity.Property(e => e.DefaultProcessCycle).IsRequired();
+            entity.Property(e => e.BufferDays).IsRequired();
+            entity.Property(e => e.InspectionFixedDays).IsRequired();
+            entity.Property(e => e.Remark).HasMaxLength(200);
+        });
+    }
+
+    /// <summary>附件保留期（2026-11-04 自全局参数 AttachmentRetention 类目拆出，单行配置）</summary>
+    private static void ConfigureAttachmentRetentionConfig(ModelBuilder builder)
+    {
+        builder.Entity<AttachmentRetentionConfig>(entity =>
+        {
+            entity.ToTable("AttachmentRetentionConfigs");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Enabled).IsRequired();
+            entity.Property(e => e.BatchSize).IsRequired();
+            entity.Property(e => e.ProductionRecordYears).IsRequired();
+            entity.Property(e => e.QualityInspectionYears).IsRequired();
+            entity.Property(e => e.InspectionPatrolYears).IsRequired();
+            entity.Property(e => e.NonconformingFeedbackYears).IsRequired();
+            entity.Property(e => e.Remark).HasMaxLength(200);
+        });
+    }
+
     private static void ConfigureProcessDefinition(ModelBuilder builder)
     {
         builder.Entity<ProcessDefinition>(entity =>
@@ -61,21 +108,6 @@ public partial class AppDbContext
             entity.HasIndex(e => e.ProcessKey)
                 .IsUnique()
                 .HasDatabaseName("UK_PD_ProcessKey");
-        });
-    }
-    private static void ConfigureStandardWorkDayDeliveryState(ModelBuilder builder)
-    {
-        builder.Entity<StandardWorkDayDeliveryState>(entity =>
-        {
-            entity.ToTable("StandardWorkDayDeliveryStates");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.DeliveryState).IsRequired().HasMaxLength(100);
-            entity.Property(e => e.ExtraDays).IsRequired().HasColumnType("float");
-            entity.Property(e => e.PlantGradePrefix).HasMaxLength(50);
-            entity.Property(e => e.Remark).HasMaxLength(200);
-            entity.HasIndex(e => new { e.DeliveryState, e.PlantGradePrefix })
-                .IsUnique()
-                .HasDatabaseName("UK_SWDDS_DeliveryState_PlantGradePrefix");
         });
     }
     private static void ConfigureEnumDisplayDefinition(ModelBuilder builder)
@@ -209,17 +241,9 @@ public partial class AppDbContext
             entity.Property(e => e.Department).HasMaxLength(100);
             entity.Property(e => e.Position).HasMaxLength(100);
             entity.Property(e => e.PositionRemark).HasMaxLength(200);
-            entity.Property(e => e.SalaryMode).HasMaxLength(50).HasConversion(new NullableEnumStringConverter<SalaryMode>());
-            entity.Property(e => e.SalaryRemark).HasMaxLength(200);
-            entity.Property(e => e.AttendancePositions).HasMaxLength(200);
-            entity.Property(e => e.AttendanceCoefficient).HasColumnType("decimal(18,4)");
-            entity.Property(e => e.HourlyWage).HasColumnType("decimal(18,2)");
-            entity.Property(e => e.DailyWage).HasColumnType("decimal(18,2)");
-            entity.Property(e => e.MonthlyWage).HasColumnType("decimal(18,2)");
             entity.Property(e => e.SectionName).HasMaxLength(200);
-            entity.Property(e => e.InspectionItems).HasMaxLength(200);
             entity.Property(e => e.GroupName).HasMaxLength(200);
-            // 过程检验/成检到料为布尔开关（是否属于该环节操作人），存 bit
+            // 过程检验为布尔开关（是否属于该环节操作人），存 bit
             entity.HasIndex(e => e.Code)
                 .IsUnique()
                 .HasDatabaseName("UK_Emp_Code");
@@ -252,10 +276,9 @@ public partial class AppDbContext
             entity.Property(e => e.Code).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Name).HasMaxLength(100);
             entity.Property(e => e.EquipmentName).HasMaxLength(100);
-            // 工段可空：成检到料/成品检验工位业务不消费工段，选填；其余类型由 Service 校验必填
+            // 工段列同时承载检验项 Key（2026-11-04 起），统一 50 长度；必填由 Service 按报工类型校验
             entity.Property(e => e.SectionName).HasMaxLength(50);
             entity.Property(e => e.ReportType).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.InspectionItem).HasMaxLength(30);
             entity.HasIndex(e => e.Code)
                 .IsUnique()
                 .HasDatabaseName("UK_WS_Code");

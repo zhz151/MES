@@ -1,7 +1,8 @@
 namespace MES.Core.DTOs.Configuration;
 
 /// <summary>
-/// 标准工量天数 DTO
+/// 工段定义 DTO（「结构-工段」，1 工段 1 行）。
+/// ⚠️ 2026-11-04 标准天数已拆至「周期-工段天数」（<see cref="SectionStandardDayDto"/>）。
 /// </summary>
 public class StandardWorkDayDto
 {
@@ -10,8 +11,6 @@ public class StandardWorkDayDto
     public string? SectionKey { get; set; }
     public int DisplayOrder { get; set; }
     public bool IsEnabled { get; set; } = true;
-    public string? PlantGradePrefix { get; set; }
-    public double StandardDays { get; set; }
     public string? Remark { get; set; }
 }
 
@@ -31,4 +30,11 @@ public class SectionInfoDto
 
     /// <summary>是否启用</summary>
     public bool IsEnabled { get; set; }
+
+    /// <summary>
+    /// 备注（「结构-工段」备注栏）：首字符为归属分类序号
+    /// 1生产 / 2生产备用 / 3检验 / 4检验备用 / 5包装入库。
+    /// 录入入口据此决定下拉归属（生产记录只列 1/2，检验记录只列 3/4）。
+    /// </summary>
+    public string? Remark { get; set; }
 }

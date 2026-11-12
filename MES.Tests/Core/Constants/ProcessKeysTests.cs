@@ -4,14 +4,14 @@ using MES.Core.Constants;
 namespace MES.Tests;
 
 /// <summary>
-/// 工序英文 Key 常量映射测试：Key↔中文双向转换、幂等性、冷轧类判定。
+/// 生产模式英文 Key 常量映射测试：Key↔中文双向转换、幂等性、冷轧类判定。
 /// </summary>
 public class ProcessKeysTests
 {
     // ========== All 与 ProcessNames 一致性 ==========
 
     [Fact]
-    public void All_包含9个工序Key_与ProcessNames一一对应()
+    public void All_包含9个生产模式Key_与ProcessNames一一对应()
     {
         ProcessKeys.All.Should().HaveCount(9);
         ProcessKeys.All.Should().HaveCount(ProcessNames.All.Length);
@@ -70,7 +70,7 @@ public class ProcessKeysTests
     [Fact]
     public void ToKey_未知值返回null()
     {
-        ProcessKeys.ToKey("不存在的工序").Should().BeNull();
+        ProcessKeys.ToKey("不存在的生产模式").Should().BeNull();
         ProcessKeys.ToKey("ColdRollX").Should().BeNull();
     }
 
@@ -110,7 +110,7 @@ public class ProcessKeysTests
     [Fact]
     public void ToChinese_未知值原样返回()
     {
-        ProcessKeys.ToChinese("不存在的工序").Should().Be("不存在的工序");
+        ProcessKeys.ToChinese("不存在的生产模式").Should().Be("不存在的生产模式");
     }
 
     [Fact]

@@ -69,7 +69,7 @@ public partial class ColdRollPlans
         public string RollType { get; set; } = "None";
     }
 
-    // ========== 工段筛选（配置驱动：冷轧/冷拔工序选项动态加载） ==========
+    // ========== 工段筛选（配置驱动：冷轧/冷拔生产模式选项动态加载） ==========
     private string? _selectedSection;
     private List<SectionTab> _sectionTabs = new()
     {
@@ -83,8 +83,8 @@ public partial class ColdRollPlans
     }
 
     /// <summary>
-    /// 加载冷轧/冷拔工序选项（配置表 ProcessDefinitions，仅启用的 IsEnabled=true），
-    /// 填充机型下拉与工段 Tab；同时校验持久化恢复的 _selectedSection 是否悬空（配置已删/禁用工序 → 置 null）。
+    /// 加载冷轧/冷拔生产模式选项（配置表 ProcessDefinitions，仅启用的 IsEnabled=true），
+    /// 填充机型下拉与工段 Tab；同时校验持久化恢复的 _selectedSection 是否悬空（配置已删/禁用生产模式 → 置 null）。
     /// </summary>
     private async Task LoadMachineTypeOptionsAsync()
     {
@@ -97,8 +97,14 @@ public partial class ColdRollPlans
             return;
         }
         _machineTypeOptions = result.Data;
+        // 顺带把配置表名称并入全局映射，保证单元格/弹窗里的生产模式名不回退硬编码中文
+        ProcessOptionsHelper.MergeProcessNameMap(result.Data);
         _sectionTabs = new List<SectionTab> { new SectionTab { Key = "", Display = "全部" } };
-        _sectionTabs.AddRange(result.Data.Select(p => new SectionTab { Key = p.ProcessKey, Display = ProcessDisplayHelper.GetProcessNameText(p.ProcessKey) }));
+        _sectionTabs.AddRange(result.Data.Select(p => new SectionTab
+        {
+            Key = p.ProcessKey,
+            Display = string.IsNullOrWhiteSpace(p.ProcessName) ? p.ProcessKey : p.ProcessName
+        }));
         if (_selectedSection != null && !_sectionTabs.Any(t => t.Key == _selectedSection))
             _selectedSection = null;
     }
@@ -237,7 +243,7 @@ public partial class ColdRollPlans
             {
                 var savedSection = savedState.Extras["selectedSection"];
                 _selectedSection = savedSection == "全部" ? null : savedSection;
-                // 悬空校验：配置表已删该工序 → 置 null 防筛选无结果（LoadMachineTypeOptionsAsync 亦兜底）
+                // 悬空校验：配置表已删该生产模式 → 置 null 防筛选无结果（LoadMachineTypeOptionsAsync 亦兜底）
                 if (_selectedSection != null && !_sectionTabs.Any(t => t.Key == _selectedSection))
                     _selectedSection = null;
             }
@@ -319,7 +325,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载排机估算失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载排机估算失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -355,7 +361,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载排程建议失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载排程建议失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -374,8 +380,8 @@ public partial class ColdRollPlans
             ? $"[在制 {SuggestionTierText(group.InProdTier)}；成品 {SuggestionTierText(group.FinishedTier)}]"
             : group.SuggestedTier;
 
-    /// <summary>重量(kg) → 吨显示（G29 去零）</summary>
-    private static string TonsText(decimal kg) => (kg / 1000m).ToString("G29");
+    /// <summary>重量(kg) → 吨显示（保留 1 位小数，与全站吨位口径一致）</summary>
+    private static string TonsText(decimal kg) => (kg / 1000m).ToString("F1");
 
     /// <summary>
     /// 一键采用排程建议：suggestion Items（suggested 档位 + 保留 MachineNo/DailyOutput/MergeDisplay/Remark）
@@ -446,7 +452,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"采用排程建议失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"采用排程建议失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -463,7 +469,7 @@ public partial class ColdRollPlans
     private readonly HashSet<int> _machineConfigEditingIds = new();
     private readonly Dictionary<int, MachineConfigEditCache> _machineConfigCache = new();
 
-    /// <summary>机型选项（配置驱动：ProcessDefinitions 冷轧/冷拔工序，LoadMachineTypeOptionsAsync 加载）</summary>
+    /// <summary>机型选项（配置驱动：ProcessDefinitions 冷轧/冷拔生产模式，LoadMachineTypeOptionsAsync 加载）</summary>
     private List<ProcessInfoDto> _machineTypeOptions = new();
 
     private class MachineConfigEditCache
@@ -505,7 +511,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载机台数配置失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载机台数配置失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -605,7 +611,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -647,7 +653,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -922,7 +928,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存排程失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存排程失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -982,7 +988,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载排程汇总失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载排程汇总失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1234,7 +1240,7 @@ public partial class ColdRollPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载冷轧计划数据失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载冷轧计划数据失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             return new TableData<ColdRollPlanRowDto>
             {
                 Items = new List<ColdRollPlanRowDto>(),

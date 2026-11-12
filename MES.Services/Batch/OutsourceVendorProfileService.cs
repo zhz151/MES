@@ -43,6 +43,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             queryable = queryable.Where(v =>
                 v.VendorCode.Contains(kw) ||
                 v.VendorName.Contains(kw) ||
+                (v.VendorFullName != null && v.VendorFullName.Contains(kw)) ||
                 v.SectionName.Contains(kw) ||
                 (v.ContactPerson != null && v.ContactPerson.Contains(kw)) ||
                 (v.ContactPhone != null && v.ContactPhone.Contains(kw)) ||
@@ -67,6 +68,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
                 v.Id,
                 v.VendorCode,
                 v.VendorName,
+                v.VendorFullName,
                 v.SectionName,
                 v.IsWorkshop,
                 v.ContactPerson,
@@ -77,7 +79,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             })
             .ToListAsync();
 
-        var dtos = items.Select(v => ToDto(v.Id, v.VendorCode, v.VendorName, v.SectionName, v.IsWorkshop, v.ContactPerson, v.ContactPhone, v.IsActive, v.Remark, v.CreatedTime)).ToList();
+        var dtos = items.Select(v => ToDto(v.Id, v.VendorCode, v.VendorName, v.VendorFullName, v.SectionName, v.IsWorkshop, v.ContactPerson, v.ContactPhone, v.IsActive, v.Remark, v.CreatedTime)).ToList();
 
         // ② 往来信息统计回填（仅当前页明细行聚合）
         await AttachTradeStatsAsync(dtos);
@@ -104,6 +106,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             v.Id,
             v.VendorCode,
             v.VendorName,
+            v.VendorFullName,
             v.SectionName,
             v.IsWorkshop,
             v.ContactPerson,
@@ -131,7 +134,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         var dtos = filtered
             .Skip(query.Skip)
             .Take(query.PageSize)
-            .Select(r => ToDto(r.Id, r.VendorCode, r.VendorName, r.SectionName, r.IsWorkshop,
+            .Select(r => ToDto(r.Id, r.VendorCode, r.VendorName, r.VendorFullName, r.SectionName, r.IsWorkshop,
                 r.ContactPerson, r.ContactPhone, r.IsActive, r.Remark, r.CreatedTime))
             .ToList();
 
@@ -442,6 +445,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
                 v.Id,
                 v.VendorCode,
                 v.VendorName,
+                v.VendorFullName,
                 v.SectionName,
                 v.IsWorkshop,
                 v.ContactPerson,
@@ -452,7 +456,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             })
             .ToListAsync();
 
-        return items.Select(v => ToDto(v.Id, v.VendorCode, v.VendorName, v.SectionName, v.IsWorkshop, v.ContactPerson, v.ContactPhone, v.IsActive, v.Remark, v.CreatedTime)).ToList();
+        return items.Select(v => ToDto(v.Id, v.VendorCode, v.VendorName, v.VendorFullName, v.SectionName, v.IsWorkshop, v.ContactPerson, v.ContactPhone, v.IsActive, v.Remark, v.CreatedTime)).ToList();
     }
 
     public async Task<OutsourceVendorProfileDto> CreateAsync(CreateOutsourceVendorRequest request)
@@ -467,6 +471,9 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         {
             VendorCode = code,
             VendorName = name,
+            VendorFullName = string.IsNullOrWhiteSpace(request.VendorFullName)
+                ? BuildFullName(name, request.IsWorkshop)
+                : request.VendorFullName.Trim(),
             SectionName = section,
             IsWorkshop = request.IsWorkshop,
             ContactPerson = request.ContactPerson,
@@ -509,6 +516,9 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             {
                 VendorCode = $"{VendorPrefix}{sequence + i:D4}",
                 VendorName = name,
+                VendorFullName = string.IsNullOrWhiteSpace(requests[i].VendorFullName)
+                    ? BuildFullName(name, requests[i].IsWorkshop)
+                    : requests[i].VendorFullName!.Trim(),
                 SectionName = section,
                 IsWorkshop = requests[i].IsWorkshop,
                 ContactPerson = requests[i].ContactPerson,
@@ -532,6 +542,11 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         if (request.VendorName != null) entity.VendorName = request.VendorName.Trim();
         if (request.SectionName != null) entity.SectionName = request.SectionName.Trim();
         if (request.IsWorkshop.HasValue) entity.IsWorkshop = request.IsWorkshop.Value;
+        // 全称：null = 不触碰；空白 = 按规则重新生成
+        if (request.VendorFullName != null)
+            entity.VendorFullName = string.IsNullOrWhiteSpace(request.VendorFullName)
+                ? BuildFullName(entity.VendorName, entity.IsWorkshop)
+                : request.VendorFullName.Trim();
         if (request.ContactPerson != null) entity.ContactPerson = request.ContactPerson;
         if (request.ContactPhone != null) entity.ContactPhone = request.ContactPhone;
         if (request.IsActive.HasValue) entity.IsActive = request.IsActive.Value;
@@ -564,6 +579,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             {
                 ["VendorCode"] = await query.Where(v => v.VendorCode != null).Select(v => v.VendorCode).Distinct().OrderBy(x => x).ToListAsync(),
                 ["VendorName"] = await query.Where(v => v.VendorName != null).Select(v => v.VendorName).Distinct().OrderBy(x => x).ToListAsync(),
+                ["VendorFullName"] = await query.Where(v => v.VendorFullName != null).Select(v => v.VendorFullName!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["SectionName"] = await query.Where(v => v.SectionName != null).Select(v => v.SectionName).Distinct().OrderBy(x => x).ToListAsync(),
                 ["ContactPerson"] = await query.Where(v => v.ContactPerson != null).Select(v => v.ContactPerson!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["ContactPhone"] = await query.Where(v => v.ContactPhone != null).Select(v => v.ContactPhone!).Distinct().OrderBy(x => x).ToListAsync(),
@@ -611,11 +627,25 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             throw new BusinessException($"委外单位「{vendorName}」在工段「{sectionName}」已存在档案，请勿重复建档");
     }
 
+    /// <summary>
+    /// 按规则生成委外单位名称（全称）：厂内 = 「本厂-简称」；外协 = 「无锡+简称+有限公司」，
+    /// 简称已以「无锡」开头则不重复加前缀。用户显式填写时以填写值为准。
+    /// </summary>
+    private static string BuildFullName(string vendorName, bool isWorkshop)
+    {
+        var name = vendorName.Trim();
+        if (isWorkshop) return $"本厂-{name}";
+        return name.StartsWith("无锡", StringComparison.Ordinal)
+            ? $"{name}有限公司"
+            : $"无锡{name}有限公司";
+    }
+
     private static OutsourceVendorProfileDto ToDto(OutsourceVendorProfile e) => new()
     {
         Id = e.Id,
         VendorCode = e.VendorCode,
         VendorName = e.VendorName,
+        VendorFullName = e.VendorFullName,
         SectionName = e.SectionName,
         IsWorkshop = e.IsWorkshop,
         ContactPerson = e.ContactPerson,
@@ -625,11 +655,12 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         CreatedTime = e.CreatedTime
     };
 
-    private static OutsourceVendorProfileDto ToDto(int id, string code, string name, string section, bool isWorkshop, string? contactPerson, string? contactPhone, bool isActive, string? remark, DateTimeOffset createdTime) => new()
+    private static OutsourceVendorProfileDto ToDto(int id, string code, string name, string? fullName, string section, bool isWorkshop, string? contactPerson, string? contactPhone, bool isActive, string? remark, DateTimeOffset createdTime) => new()
     {
         Id = id,
         VendorCode = code,
         VendorName = name,
+        VendorFullName = fullName,
         SectionName = section,
         IsWorkshop = isWorkshop,
         ContactPerson = contactPerson,

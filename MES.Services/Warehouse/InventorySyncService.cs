@@ -25,25 +25,8 @@ public class InventorySyncService : IInventorySyncService
     private readonly ILogger<InventorySyncService> _logger;
     private readonly IMemoryCache _cache;
 
-    /// <summary>
-    /// 旧枚举名 → 新枚举名映射（物料枚举合并/重命名后，DB 可能仍存旧值）
-    /// </summary>
-    private static readonly Dictionary<string, string> MaterialTypeNameMap = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["OrderFinishedProduct"] = InventoryMaterialTypes.OrderFinished,
-        ["PreparedMaterial"] = InventoryMaterialTypes.Finished,
-        ["PreparedFinished"] = InventoryMaterialTypes.Finished,
-        ["SurplusStock"] = InventoryMaterialTypes.Surplus,
-        ["IntermediateProduct"] = InventoryMaterialTypes.SemiFinished,
-        ["StockFinished"] = InventoryMaterialTypes.Finished,
-    };
-
-    /// <summary>映射旧 MaterialType 枚举名为新名称</summary>
-    private static string MapMaterialTypeName(string? name)
-    {
-        if (string.IsNullOrEmpty(name)) return name ?? "";
-        return MaterialTypeNameMap.TryGetValue(name, out var mapped) ? mapped : name;
-    }
+    /// <summary>映射旧 MaterialType 枚举名为新名称（映射表统一维护在 InventoryMaterialTypes.Normalize）</summary>
+    private static string MapMaterialTypeName(string? name) => InventoryMaterialTypes.Normalize(name);
 
     public InventorySyncService(
         AppDbContext context,
@@ -117,7 +100,7 @@ public class InventorySyncService : IInventorySyncService
                     var supplier = await _context.SupplierProfiles
                         .AsNoTracking()
                         .FirstOrDefaultAsync(s => s.Id == order.SupplierId);
-                    result.SupplierName = supplier?.SupplierName;
+                    result.SupplierName = supplier?.SupplierName ?? supplier?.SupplierFullName;
                 }
             }
         }
@@ -155,7 +138,7 @@ public class InventorySyncService : IInventorySyncService
                         var supplier = await _context.SupplierProfiles
                             .AsNoTracking()
                             .FirstOrDefaultAsync(s => s.Id == order.SupplierId);
-                        result.SupplierName = supplier?.SupplierName;
+                        result.SupplierName = supplier?.SupplierName ?? supplier?.SupplierFullName;
                     }
                 }
             }
@@ -169,12 +152,12 @@ public class InventorySyncService : IInventorySyncService
                     var supplier = await _context.SupplierProfiles
                         .AsNoTracking()
                         .FirstOrDefaultAsync(s => s.Id == order.SupplierId);
-                    result.SupplierName = supplier?.SupplierName;
+                    result.SupplierName = supplier?.SupplierName ?? supplier?.SupplierFullName;
                 }
             }
         }
 
-        // 来源工单解析出后，回填权威「订单号+主号」用于自动填充（与定尺核查口径一致）
+        // 来源工单解析出后，回填权威「订单号」用于自动填充（与定尺核查口径一致）
         if (!string.IsNullOrEmpty(result.ExpectedWorkOrderNo))
         {
             var sourceWo = await _context.WorkOrders
@@ -183,7 +166,6 @@ public class InventorySyncService : IInventorySyncService
             if (sourceWo != null)
             {
                 result.SalesOrderNo = sourceWo.SalesOrderNo;
-                result.ProductionMainNo = sourceWo.ProductionMainNo;
             }
         }
 
@@ -203,7 +185,7 @@ public class InventorySyncService : IInventorySyncService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == productionBatchNo);
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == productionBatchNo);
 
         if (batch == null)
         {
@@ -213,13 +195,20 @@ public class InventorySyncService : IInventorySyncService
         }
 
         if (!string.IsNullOrEmpty(batch.WorkOrderNo))
+        {
             result.ExpectedWorkOrderNo = batch.WorkOrderNo;
+            // 批次已不再冗余项次（OrderItemIds 于 2026-10-14 删除）→ 经工单取其项次序号
+            var wo = await _context.WorkOrders
+                .AsNoTracking()
+                .Where(w => w.WorkOrderNo == batch.WorkOrderNo)
+                .Select(w => new { w.OrderItemIds })
+                .FirstOrDefaultAsync();
+            result.OrderItemIds = wo?.OrderItemIds;
+        }
         result.MaterialCategory = EnumHelper.TryParse<MaterialType>(MapMaterialTypeName(batch.ManufacturingItem));
         result.PlantGrade = batch.PlantGrade;
         result.Specification = batch.Specification;
         result.SalesOrderNo = batch.SalesOrderNo;
-        result.ProductionMainNo = batch.ProductionMainNo;
-        result.OrderItemIds = batch.OrderItemIds;
         result.HeatNo = batch.SourceHeatNo;
         result.ManufacturingStatus = EnumHelper.TryParse<DeliveryState>(batch.ManufacturingStatus);
         result.SupplierName = batch.SourceName;
@@ -227,7 +216,7 @@ public class InventorySyncService : IInventorySyncService
     }
 
     /// <summary>
-    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号+主号。
+    /// 按入库批次来源（采购单号/委外单号+序号/生产批号）解析应关联的工单号+订单号。
     /// 用于入库更正页点击「关联工单=是」时即时回填；来源单未关联工单时 IsValid 仍为 true 但 ExpectedWorkOrderNo 为空。
     /// </summary>
     public async Task<SourceOrderValidationResult> ResolveLinkedWorkOrderAsync(int inventoryBatchId)
@@ -271,7 +260,7 @@ public class InventorySyncService : IInventorySyncService
         };
     }
 
-    public async Task<List<BatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null)
+    public async Task<List<InventoryBatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null)
     {
         var query = _context.InventoryBatches
             .AsNoTracking()
@@ -283,11 +272,11 @@ public class InventorySyncService : IInventorySyncService
             query = query.Where(b => b.WarehouseId == warehouseId.Value);
 
         var batchWorkOrders = await query
-            .Select(b => new { b.Id, b.BatchNo, WorkOrderNo = b.WorkOrderNo ?? string.Empty })
+            .Select(b => new { b.Id, b.InventoryBatchNo, WorkOrderNo = b.WorkOrderNo ?? string.Empty })
             .ToListAsync();
 
         if (batchWorkOrders.Count == 0)
-            return new List<BatchWorkOrderMismatchDto>();
+            return new List<InventoryBatchWorkOrderMismatchDto>();
 
         var workOrderNos = batchWorkOrders.Select(b => b.WorkOrderNo).Distinct().ToList();
         var existingNos = await _context.WorkOrders
@@ -300,10 +289,10 @@ public class InventorySyncService : IInventorySyncService
 
         return batchWorkOrders
             .Where(b => !existingSet.Contains(b.WorkOrderNo))
-            .Select(b => new BatchWorkOrderMismatchDto
+            .Select(b => new InventoryBatchWorkOrderMismatchDto
             {
-                BatchId = b.Id,
-                BatchNo = b.BatchNo,
+                InventoryBatchId = b.Id,
+                InventoryBatchNo = b.InventoryBatchNo,
                 WorkOrderNo = b.WorkOrderNo
             })
             .ToList();
@@ -326,10 +315,11 @@ public class InventorySyncService : IInventorySyncService
             .Select(b => new
             {
                 b.Id,
-                b.BatchNo,
+                b.InventoryBatchNo,
                 SourceOrderNo = b.SourceOrderNo ?? string.Empty,
                 b.SourceOrderSequence,
-                WorkOrderNo = b.WorkOrderNo ?? string.Empty
+                WorkOrderNo = b.WorkOrderNo ?? string.Empty,
+                MaterialType = b.MaterialType ?? string.Empty
             })
             .ToListAsync();
 
@@ -338,13 +328,15 @@ public class InventorySyncService : IInventorySyncService
 
         var sourceOrderNos = batches.Select(b => b.SourceOrderNo).Distinct().ToList();
 
-        // 采购单：OrderNo → 当前关联工单号（含空值，用于识别「来源单已清空工单号=已取消」）
+        // 采购单：OrderNo → 当前关联工单号 + 物料类别（含空工单号，用于识别「来源单已清空工单号=已取消」）
         var purchaseMap = (await _context.PurchaseOrders
                 .AsNoTracking()
                 .Where(p => sourceOrderNos.Contains(p.OrderNo))
-                .Select(p => new { p.OrderNo, p.SourceWorkOrderNo })
+                .Select(p => new { p.OrderNo, p.SourceWorkOrderNo, p.MaterialCategory })
                 .ToListAsync())
-            .ToDictionary(x => x.OrderNo, x => x.SourceWorkOrderNo ?? string.Empty, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(x => x.OrderNo,
+                x => (WorkOrderNo: x.SourceWorkOrderNo ?? string.Empty, MaterialCategory: x.MaterialCategory ?? string.Empty),
+                StringComparer.OrdinalIgnoreCase);
 
         // 委外单：OrderNo → 主表 Id
         var subOrders = await _context.SubcontractOrders
@@ -355,24 +347,25 @@ public class InventorySyncService : IInventorySyncService
         var subOrderIdByNo = subOrders.ToDictionary(x => x.OrderNo, x => x.Id, StringComparer.OrdinalIgnoreCase);
         var subOrderIds = subOrders.Select(s => s.Id).ToList();
 
-        // 委外明细：(主表Id, 序号) → 当前关联工单号（含空值，用于识别「明细已清空工单号=已取消」）
-        var subItemMap = new Dictionary<(int SubOrderId, int Sequence), string>();
+        // 委外明细：(主表Id, 序号) → 当前关联工单号 + 物料类别（含空工单号，用于识别「明细已清空工单号=已取消」）
+        var subItemMap = new Dictionary<(int SubOrderId, int Sequence), (string WorkOrderNo, string MaterialCategory)>();
         if (subOrderIds.Count > 0)
         {
             var items = await _context.SubcontractReturnItems
                 .AsNoTracking()
                 .Where(i => subOrderIds.Contains(i.SubcontractOrderId))
-                .Select(i => new { i.SubcontractOrderId, i.Sequence, i.SourceWorkOrderNo })
+                .Select(i => new { i.SubcontractOrderId, i.Sequence, i.SourceWorkOrderNo, i.MaterialCategory })
                 .ToListAsync();
             foreach (var it in items)
-                subItemMap[(it.SubcontractOrderId, it.Sequence)] = it.SourceWorkOrderNo ?? string.Empty;
+                subItemMap[(it.SubcontractOrderId, it.Sequence)] =
+                    (it.SourceWorkOrderNo ?? string.Empty, it.MaterialCategory ?? string.Empty);
         }
 
         // 工单存在集：批次冗余工单号与来源单当前工单号中，仍存在于工单管理（未被删除=未取消）的工单号
         var candidateWorkOrderNos = batches
             .Select(b => b.WorkOrderNo)
-            .Concat(purchaseMap.Values)
-            .Concat(subItemMap.Values)
+            .Concat(purchaseMap.Values.Select(v => v.WorkOrderNo))
+            .Concat(subItemMap.Values.Select(v => v.WorkOrderNo))
             .Where(w => !string.IsNullOrEmpty(w))
             .Distinct()
             .ToList();
@@ -388,63 +381,107 @@ public class InventorySyncService : IInventorySyncService
         var result = new List<SourceOrderChangedBatchDto>();
         foreach (var b in batches)
         {
-            string? expected = null;
-
-            // 委外来源（带序号）：以委外明细工单号为准
-            if (b.SourceOrderSequence.HasValue
-                && subOrderIdByNo.TryGetValue(b.SourceOrderNo, out var subId)
-                && subItemMap.TryGetValue((subId, b.SourceOrderSequence.Value), out var subWo))
-                expected = subWo;
-
-            // 采购来源（或无序号委外）：以采购单工单号为准
-            if (expected == null && purchaseMap.TryGetValue(b.SourceOrderNo, out var poWo))
-                expected = poWo;
-
             var batchWo = b.WorkOrderNo;
+            var batchMaterialType = MapMaterialTypeName(b.MaterialType);
 
-            // 场景一：来源单当前无工单号（已清空/来源单不存在）→ 批次残留工单号判定为「已取消」
-            if (string.IsNullOrEmpty(expected))
-            {
-                if (!string.IsNullOrEmpty(batchWo))
-                {
-                    result.Add(new SourceOrderChangedBatchDto
-                    {
-                        BatchId = b.Id,
-                        BatchNo = b.BatchNo,
-                        SourceOrderNo = b.SourceOrderNo,
-                        SourceOrderSequence = b.SourceOrderSequence,
-                        ExpectedWorkOrderNo = batchWo,
-                        IsCancelled = true
-                    });
-                }
-                continue;
-            }
-
-            // 场景二：来源单当前工单号 ≠ 批次冗余工单号 → 「已变更」（含批次未填工单号需同步填写）
-            if (!string.Equals(batchWo, expected, StringComparison.OrdinalIgnoreCase))
+            // 场景零：来源单在物料管理中已不存在（采购单/委外单被删除）→ 孤儿入库批
+            var sourceOrderExists = purchaseMap.ContainsKey(b.SourceOrderNo)
+                || subOrderIdByNo.ContainsKey(b.SourceOrderNo);
+            if (!sourceOrderExists)
             {
                 result.Add(new SourceOrderChangedBatchDto
                 {
                     BatchId = b.Id,
-                    BatchNo = b.BatchNo,
+                    InventoryBatchNo = b.InventoryBatchNo,
                     SourceOrderNo = b.SourceOrderNo,
                     SourceOrderSequence = b.SourceOrderSequence,
-                    ExpectedWorkOrderNo = expected
+                    ExpectedWorkOrderNo = batchWo,
+                    IsSourceOrderMissing = true,
+                    ActualMaterialType = batchMaterialType
                 });
                 continue;
             }
 
-            // 场景三：批次与来源单一致，但来源单指向的工单已被删除（取消）→ 「已取消」
-            if (!existingWorkOrderSet.Contains(expected))
+            string? expected = null;
+            string? expectedMaterial = null;
+
+            // 委外来源（带序号）：以委外明细工单号/物料类别为准
+            if (b.SourceOrderSequence.HasValue
+                && subOrderIdByNo.TryGetValue(b.SourceOrderNo, out var subId)
+                && subItemMap.TryGetValue((subId, b.SourceOrderSequence.Value), out var subItem))
+            {
+                expected = subItem.WorkOrderNo;
+                expectedMaterial = subItem.MaterialCategory;
+            }
+
+            // 采购来源（或无序号委外）：以采购单工单号/物料类别为准
+            if (purchaseMap.TryGetValue(b.SourceOrderNo, out var po))
+            {
+                expected ??= po.WorkOrderNo;
+                if (string.IsNullOrEmpty(expectedMaterial)) expectedMaterial = po.MaterialCategory;
+            }
+
+            // 场景一：来源单当前无工单号（已清空）→ 批次残留工单号
+            //   该工单仍存在于工单管理 = 仅「来源单未关联工单」，不是取消；工单已不存在 = 「已取消」
+            if (string.IsNullOrEmpty(expected))
+            {
+                if (!string.IsNullOrEmpty(batchWo))
+                {
+                    var workOrderStillExists = existingWorkOrderSet.Contains(batchWo);
+                    result.Add(new SourceOrderChangedBatchDto
+                    {
+                        BatchId = b.Id,
+                        InventoryBatchNo = b.InventoryBatchNo,
+                        SourceOrderNo = b.SourceOrderNo,
+                        SourceOrderSequence = b.SourceOrderSequence,
+                        ExpectedWorkOrderNo = batchWo,
+                        IsCancelled = !workOrderStillExists,
+                        IsWorkOrderNotLinkedInSource = workOrderStillExists
+                    });
+                }
+            }
+            // 场景二：来源单当前工单号 ≠ 批次冗余工单号 → 「已变更」（含批次未填工单号需同步填写）
+            else if (!string.Equals(batchWo, expected, StringComparison.OrdinalIgnoreCase))
             {
                 result.Add(new SourceOrderChangedBatchDto
                 {
                     BatchId = b.Id,
-                    BatchNo = b.BatchNo,
+                    InventoryBatchNo = b.InventoryBatchNo,
+                    SourceOrderNo = b.SourceOrderNo,
+                    SourceOrderSequence = b.SourceOrderSequence,
+                    ExpectedWorkOrderNo = expected
+                });
+            }
+            // 场景三：批次与来源单一致，但来源单指向的工单已被删除（取消）→ 「已取消」
+            else if (!existingWorkOrderSet.Contains(expected))
+            {
+                result.Add(new SourceOrderChangedBatchDto
+                {
+                    BatchId = b.Id,
+                    InventoryBatchNo = b.InventoryBatchNo,
                     SourceOrderNo = b.SourceOrderNo,
                     SourceOrderSequence = b.SourceOrderSequence,
                     ExpectedWorkOrderNo = expected,
                     IsCancelled = true
+                });
+            }
+
+            // 场景四：物料类型与来源单不一致（衔接点物料类型校验）
+            var normalizedExpectedMaterial = MapMaterialTypeName(expectedMaterial);
+            if (!string.IsNullOrEmpty(normalizedExpectedMaterial)
+                && !string.IsNullOrEmpty(batchMaterialType)
+                && !string.Equals(batchMaterialType, normalizedExpectedMaterial, StringComparison.OrdinalIgnoreCase))
+            {
+                result.Add(new SourceOrderChangedBatchDto
+                {
+                    BatchId = b.Id,
+                    InventoryBatchNo = b.InventoryBatchNo,
+                    SourceOrderNo = b.SourceOrderNo,
+                    SourceOrderSequence = b.SourceOrderSequence,
+                    ExpectedWorkOrderNo = expected ?? batchWo,
+                    IsMaterialTypeMismatch = true,
+                    ExpectedMaterialType = normalizedExpectedMaterial,
+                    ActualMaterialType = batchMaterialType
                 });
             }
         }
@@ -476,6 +513,14 @@ public class InventorySyncService : IInventorySyncService
             .ToListAsync();
         if (purchaseOrders.Count > 0)
         {
+            // 状态口径与 PurchaseOrderService（编辑 / 强制完成切换 / 数据修复）统一：净到货重量
+            var purchaseCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+            var purchaseCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+            var purchaseOverRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseOverRatio", 1.05m);
+            var purchaseOverDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseOverDeviation", 100m);
+            var purchaseReturnSummary = await PurchaseOrderStatusHelper.GetReturnSummaryByOrderNoAsync(
+                _context, purchaseOrders.Select(o => o.OrderNo).ToList());
+
             var allBatchData = await _context.InventoryBatches
                 .AsNoTracking()
                 .Where(b => b.SourceOrderNo != null && sourceOrderNos.Contains(b.SourceOrderNo))
@@ -509,12 +554,9 @@ public class InventorySyncService : IInventorySyncService
 
                 if (!order.IsForceCompleted)
                 {
-                    if (receivedQty == 0)
-                        order.Status = PurchaseOrderStatus.Open;
-                    else if (order.Quantity.HasValue && receivedQty >= order.Quantity.Value)
-                        order.Status = PurchaseOrderStatus.Completed;
-                    else
-                        order.Status = PurchaseOrderStatus.Partial;
+                    var returnWeight = purchaseReturnSummary.GetValueOrDefault(order.OrderNo).Weight;
+                    PurchaseOrderStatusHelper.Recalc(order, purchaseCompleteRatio, purchaseCompleteDeviation,
+                        purchaseOverRatio, purchaseOverDeviation, returnWeight);
                 }
                 changed = true;
             }
@@ -526,28 +568,31 @@ public class InventorySyncService : IInventorySyncService
             .ToListAsync();
         if (subcontractOrders.Count > 0)
         {
-            var subcontractCompleteRatio = await GetConfigAsync("WarehouseThreshold", "SubcontractCompleteRatio", 0.95m);
-            var subcontractOverRatio = await GetConfigAsync("WarehouseThreshold", "SubcontractOverRatio", 1.05m);
-            var subcontractOverDeviation = await GetConfigAsync("WarehouseThreshold", "SubcontractOverDeviation", 100m);
+            // 订单级完成线与编辑/数据修复统一：PurchaseThreshold/PurchaseCompleteRatio(0.965) + PurchaseCompleteDeviation(200kg)
+            // （2026-11-10；原用 SubcontractThreshold/SubcontractCompleteRatio(0.95) 且无偏差项，与编辑路径结论不一致）
+            var subcontractCompleteRatio = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteRatio", 0.965m);
+            var subcontractCompleteDeviation = await GetConfigAsync("PurchaseThreshold", "PurchaseCompleteDeviation", 200m);
+            var subcontractOverRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
+            var subcontractOverDeviation = await GetConfigAsync("SubcontractThreshold", "SubcontractOverDeviation", 100m);
             var allBatches = await _context.InventoryBatches
                 .AsNoTracking()
                 .Where(b => b.SourceOrderNo != null && sourceOrderNos.Contains(b.SourceOrderNo))
                 .ToListAsync();
 
             // 退货量（序号级）：状态判定按「净回收 = 回收 - 退货」；聚合口径与 SubcontractOrderService 一致
-            var subcontractBatchNos = allBatches.Where(b => !string.IsNullOrEmpty(b.BatchNo)).Select(b => b.BatchNo!).ToList();
+            var subcontractBatchNos = allBatches.Where(b => !string.IsNullOrEmpty(b.InventoryBatchNo)).Select(b => b.InventoryBatchNo!).ToList();
             var returnOutbounds = new List<OutboundRecord>();
             foreach (var chunk in subcontractBatchNos.Chunk(1000))
             {
                 returnOutbounds.AddRange(await _context.OutboundRecords.AsNoTracking()
                     .Where(o => o.OutboundType == OutboundType.ReturnOut
-                             && o.ReturnSourceBatchNo != null
-                             && chunk.Contains(o.ReturnSourceBatchNo))
+                             && o.ReturnSourceInventoryBatchNo != null
+                             && chunk.Contains(o.ReturnSourceInventoryBatchNo))
                     .ToListAsync());
             }
             var bySeqMap = SubcontractHelper.AggregateReturnsBySequence(
                 returnOutbounds,
-                allBatches.Select(b => (b.BatchNo, b.SourceOrderNo, b.SourceOrderSequence)));
+                allBatches.Select(b => (b.InventoryBatchNo, b.SourceOrderNo, b.SourceOrderSequence)));
 
             foreach (var order in subcontractOrders)
             {
@@ -573,13 +618,7 @@ public class InventorySyncService : IInventorySyncService
                 }
                 else
                 {
-                    var netRecover = order.InWeight.HasValue ? Math.Max(0m, order.InWeight.Value - orderReturnWeight) : 0m;
-                    if (netRecover <= 0m)
-                        order.Status = SubcontractOrderStatus.Sent;
-                    else if (netRecover >= order.OutWeight * subcontractCompleteRatio)
-                        order.Status = SubcontractOrderStatus.Completed;
-                    else
-                        order.Status = SubcontractOrderStatus.PartialReturned;
+                    SubcontractHelper.RecalcOrderStatus(order, subcontractCompleteRatio, subcontractCompleteDeviation, orderReturnWeight);
                 }
                 changed = true;
             }

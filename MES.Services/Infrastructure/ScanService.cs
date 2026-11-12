@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -24,14 +23,12 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Constants;
 using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -70,16 +67,16 @@ public class ScanService : IScanService
     {
         var batch = await FindBatchAsync(batchNo);
 
-        // 加载批次全部工序组：产类预判（ProductStatusHelper）需比对成品规格工序组/荒管处理组等
+        // 加载批次全部生产模式：产类预判（ProductStatusHelper）需比对成品规格生产模式/荒管处理组等
         var groups = await _context.ProcessGroups
             .AsNoTracking()
             .Where(pg => pg.ProductionBatchId == batch.Id)
             .ToListAsync();
 
         var group = groups.FirstOrDefault(pg => pg.Id == processGroupId)
-            ?? throw new BusinessException($"未找到工序组（ID={processGroupId}）");
+            ?? throw new BusinessException($"未找到生产模式（ID={processGroupId}）");
 
-        // 产类预判（英文 Key）：扫码断切/切割参数按此分流显示（成品→成切参数、荒管→平头数）
+        // 产类预判（英文 Key）：扫码切割参数按此分流显示（成品→成切参数、荒管→平头数）
         var productStatus = ProductStatusHelper.Calculate(
             group.ProcessName, group.ManufacturingSpec, batch.ManufacturingItem, groups, batch.Specification);
 
@@ -103,7 +100,10 @@ public class ScanService : IScanService
             ProcessName = g.ProcessName,
             ManufacturingSpec = g.ManufacturingSpec,
             SectionNames = GetAvailableSectionNames(g),
-            IsInspectionGroup = g.Inspection.HasValue
+            // 检验项 8 项任一有值即为检验生产模式（「表检」= Inspection，其余 7 项见 SectionDefs）
+            IsInspectionGroup = g.Inspection.HasValue || g.PMIInspection.HasValue
+                || g.Endoscopy.HasValue || g.HydrostaticPressure.HasValue || g.UnderwaterPneumatic.HasValue
+                || g.EddyCurrent.HasValue || g.Ultrasonic.HasValue || g.PortColoring.HasValue
         }).ToList();
 
         // 计算单支重量（总重量/总支数，Round 4），用于扫码自动算重（同 BuildResult 口径）
@@ -116,7 +116,7 @@ public class ScanService : IScanService
 
         return new ScanBatchResolveResultDto
         {
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             Status = batch.Status,
             PlantGrade = batch.PlantGrade,
             Specification = batch.Specification,
@@ -127,7 +127,7 @@ public class ScanService : IScanService
     }
 
     /// <summary>
-    /// 获取工序组中非 null 工段的中文名称列表
+    /// 获取生产模式中非 null 工段的中文名称列表
     /// </summary>
     private static List<string> GetAvailableSectionNames(ProcessGroup group)
     {
@@ -167,7 +167,7 @@ public class ScanService : IScanService
     {
         return await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == batchNo)
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == batchNo)
             ?? throw new BusinessException($"未找到批次：{batchNo}");
     }
 
@@ -199,7 +199,7 @@ public class ScanService : IScanService
 
         return new ScanResolveResultDto
         {
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             PlantGrade = batch.PlantGrade,
             ProcessGroupId = group.Id,
             ProcessName = group.ProcessName,
@@ -214,7 +214,7 @@ public class ScanService : IScanService
     {
         return fieldName switch
         {
-            nameof(ProcessGroup.ColdRollDraw) => group.ColdRollDraw,
+            "ColdRolling" => group.ColdRolling,
             nameof(ProcessGroup.OilPipeCut) => group.OilPipeCut,
             nameof(ProcessGroup.Degrease) => group.Degrease,
             nameof(ProcessGroup.EmulsionWash) => group.EmulsionWash,
@@ -223,7 +223,7 @@ public class ScanService : IScanService
             nameof(ProcessGroup.BrightAnnealing) => group.BrightAnnealing,
             nameof(ProcessGroup.Solution) => group.Solution,
             nameof(ProcessGroup.Straighten) => group.Straighten,
-            nameof(ProcessGroup.Cut) => group.Cut,
+            "CutToLength" => group.CutToLength,
             nameof(ProcessGroup.ThicknessMeasure) => group.ThicknessMeasure,
             nameof(ProcessGroup.Pickle) => group.Pickle,
             nameof(ProcessGroup.OuterPolish) => group.OuterPolish,
@@ -240,6 +240,20 @@ public class ScanService : IScanService
             nameof(ProcessGroup.Warehouse) => group.Warehouse,
             nameof(ProcessGroup.Extra1) => group.Extra1,
             nameof(ProcessGroup.Extra2) => group.Extra2,
+            // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+            nameof(ProcessGroup.ColdDraw) => group.ColdDraw,
+            "EndCutting" => group.EndCutting,
+            "InspectionSpare1" => group.InspectionSpare1,
+            "InspectionSpare2" => group.InspectionSpare2,
+            nameof(ProcessGroup.Chamfering) => group.Chamfering,
+            nameof(ProcessGroup.OtherDeformation) => group.OtherDeformation,
+            nameof(ProcessGroup.PMIInspection) => group.PMIInspection,
+            nameof(ProcessGroup.Endoscopy) => group.Endoscopy,
+            nameof(ProcessGroup.HydrostaticPressure) => group.HydrostaticPressure,
+            nameof(ProcessGroup.UnderwaterPneumatic) => group.UnderwaterPneumatic,
+            nameof(ProcessGroup.EddyCurrent) => group.EddyCurrent,
+            nameof(ProcessGroup.Ultrasonic) => group.Ultrasonic,
+            nameof(ProcessGroup.PortColoring) => group.PortColoring,
             _ => null
         };
     }

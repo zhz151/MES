@@ -4,7 +4,7 @@ using MES.Core.Enums;
 namespace MES.Core.DTOs.Batch;
 
 /// <summary>
-/// 批量保存生产批次请求（头更新 + 状态 + 工序组全量替换，单事务）
+/// 批量保存生产批次请求（头更新 + 状态 + 生产模式全量替换，单事务）
 /// </summary>
 public class SaveBatchRequest
 {
@@ -13,10 +13,10 @@ public class SaveBatchRequest
     public string? TagNo { get; set; }
 
     [MaxLength(500)]
-    public string? QualityRemark { get; set; }
+    public string? Remark3 { get; set; }
 
     [MaxLength(500)]
-    public string? SolutionParams { get; set; }
+    public string? Remark2 { get; set; }
 
     public ProductionType? ProductionType { get; set; }
 
@@ -27,7 +27,7 @@ public class SaveBatchRequest
 
     // 仓库来源
     [MaxLength(50)]
-    public string? SourceBatchNo { get; set; }
+    public string? SourceInventoryBatchNo { get; set; }
 
     public MaterialType? SourceMaterialType { get; set; }
 
@@ -75,22 +75,13 @@ public class SaveBatchRequest
     [MaxLength(50)]
     public string? SalesOrderNo { get; set; }
 
-    [MaxLength(50)]
-    public string? ProductionMainNo { get; set; }
-
-    [MaxLength(50)]
-    public string? ProductionSubNo { get; set; }
-
-    [MaxLength(500)]
-    public string? OrderItemIds { get; set; }
-
     public DateTime? SignDate { get; set; }
 
     [MaxLength(50)]
     public string? Salesman { get; set; }
 
     [MaxLength(200)]
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
 
     public DateTime? DeliveryDate { get; set; }
 
@@ -105,7 +96,16 @@ public class SaveBatchRequest
 
     public DeliveryState? DeliveryState { get; set; }
 
+    [MaxLength(200)]
+    public string? DeliveryStateAppendix { get; set; }
+
     public DeliveryState? ManufacturingStatus { get; set; }
+
+    /// <summary>
+    /// 制态附录（制造状态的补充说明，字典 DeliveryStateAppendixKey，存中文原文）
+    /// </summary>
+    [MaxLength(200)]
+    public string? ManufacturingStatusAppendix { get; set; }
 
     [MaxLength(50)]
     public string? PlantGrade { get; set; }
@@ -131,6 +131,26 @@ public class SaveBatchRequest
 
     public RequirementType? TechnicalRequirements { get; set; }
 
+    // ========== 工单技术要求（前端可修改，不传则保留原值） ==========
+    // 注：4 个上下差（OuterDiameterNegative/.../WallThicknessPositive）已在上方声明，两份共用同一字段。
+    public string? SurfaceQuality { get; set; }
+    public string? LengthDeviation { get; set; }
+    public string? Straightness { get; set; }
+    public string? Ovality { get; set; }
+    public string? Roughness { get; set; }
+    public string? PipeCap { get; set; }
+    public InspectionRequirementStage? PmiInspection { get; set; }
+    public InspectionRequirementStage? SurfaceInspection { get; set; }
+    public InspectionRequirementStage? Endoscopy { get; set; }
+    public InspectionRequirementStage? HydrostaticTest { get; set; }
+    public InspectionRequirementStage? UnderwaterPressure { get; set; }
+    public InspectionRequirementStage? EddyCurrent { get; set; }
+    public InspectionRequirementStage? UltrasonicTest { get; set; }
+    public InspectionRequirementStage? PortColoring { get; set; }
+    public string? PrintingContent { get; set; }
+    public string? ColorMarkRequirement { get; set; }
+    public string? OtherRequirement { get; set; }
+
     // ========== 状态更新 ==========
 
     /// <summary>更新后的批次状态（null=不更新）</summary>
@@ -141,9 +161,9 @@ public class SaveBatchRequest
     [Required(ErrorMessage = "RowVersion不能为空")]
     public byte[] RowVersion { get; set; } = null!;
 
-    // ========== 工序组：全量替换 ==========
+    // ========== 生产模式：全量替换 ==========
 
-    /// <summary>替换后的工序组列表（删除全部旧工序组后创建）</summary>
+    /// <summary>替换后的生产模式列表（删除全部旧生产模式后创建）</summary>
     public List<CreateProcessGroupRequest> ProcessGroups { get; set; } = new();
 
     // ========== 合并投料 ==========

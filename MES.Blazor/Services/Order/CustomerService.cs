@@ -45,7 +45,7 @@ public class CustomerService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<CustomerProfileDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<CustomerProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -68,7 +68,7 @@ public class CustomerService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<CustomerProfileDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<CustomerProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -84,7 +84,7 @@ public class CustomerService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -113,7 +113,7 @@ public class CustomerService
         }
         catch (Exception ex)
         {
-            return ApiResponse<CustomerProfileDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<CustomerProfileDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -129,7 +129,7 @@ public class CustomerService
         }
         catch (Exception ex)
         {
-            return ApiResponse<CustomerProfileDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<CustomerProfileDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -145,7 +145,7 @@ public class CustomerService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

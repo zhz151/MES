@@ -1,7 +1,7 @@
 namespace MES.Data.Entities.Batch;
 
 /// <summary>
-/// 工序组 — 对应工艺卡中的一行生产工序
+/// 生产模式 — 对应工艺卡中的一行生产工序
 /// </summary>
 public class ProcessGroup : BaseEntity
 {
@@ -13,7 +13,7 @@ public class ProcessGroup : BaseEntity
     /// <summary>
     /// 批次号（从 ProductionBatch 冗余，用于数据导入覆盖匹配）
     /// </summary>
-    public string? BatchNo { get; set; }
+    public string? ProductionBatchNo { get; set; }
 
     /// <summary>
     /// 组内序号
@@ -23,7 +23,7 @@ public class ProcessGroup : BaseEntity
     // ========== 基础信息（文本） ==========
 
     /// <summary>
-    /// 工序名称（如"60冷轧"）
+    /// 生产模式名称（如"60冷轧"）
     /// </summary>
     public string ProcessName { get; set; } = null!;
 
@@ -48,21 +48,36 @@ public class ProcessGroup : BaseEntity
     public string? ManufacturingLength { get; set; }
 
     /// <summary>
-    /// 断切处理
+    /// 断切倍率（整数，空 = 1）。逐道累乘：本道产出 = 本道投入 × 本道断切倍率
     /// </summary>
-    public string? CuttingTreatment { get; set; }
+    public int? CuttingTreatment { get; set; }
+
+    /// <summary>
+    /// 内模规（可现场调整，不与外径/壁厚公差联动计算）
+    /// </summary>
+    public string? InnerDieSpec { get; set; }
+
+    /// <summary>
+    /// 热处理温度（按道次设置，如"1080"）
+    /// </summary>
+    public string? HeatTreatmentTemp { get; set; }
+
+    /// <summary>
+    /// 热处理保温（按道次设置，如"10"）
+    /// </summary>
+    public string? HeatTreatmentSoak { get; set; }
 
     /// <summary>
     /// 备注
     /// </summary>
     public string? Remark { get; set; }
 
-    // ========== 工段执行顺序（数值类型，表示执行顺序，空=本工序不涉及） ==========
+    // ========== 工段执行顺序（数值类型，表示执行顺序，空=本生产模式不涉及） ==========
 
     /// <summary>
-    /// 冷轧拔
+    /// 冷轧
     /// </summary>
-    public int? ColdRollDraw { get; set; }
+    public int? ColdRolling { get; set; }
 
     /// <summary>
     /// 油管断
@@ -105,9 +120,9 @@ public class ProcessGroup : BaseEntity
     public int? Straighten { get; set; }
 
     /// <summary>
-    /// 断切
+    /// 定尺
     /// </summary>
-    public int? Cut { get; set; }
+    public int? CutToLength { get; set; }
 
     /// <summary>
     /// 侧壁（测量壁厚）
@@ -188,6 +203,77 @@ public class ProcessGroup : BaseEntity
     /// 备用2（预留工段槽位）
     /// </summary>
     public int? Extra2 { get; set; }
+
+    // ========== 6 个库内自定义工段（2026-09-27 由配置表 StandardWorkDays 提升为一等工段；空=本生产模式不做该工段） ==========
+
+    /// <summary>
+    /// 冷拔
+    /// </summary>
+    public int? ColdDraw { get; set; }
+
+    /// <summary>
+    /// 切头尾
+    /// </summary>
+    public int? EndCutting { get; set; }
+
+    /// <summary>
+    /// 喷印（备用3）
+    /// </summary>
+    public int? InspectionSpare1 { get; set; }
+
+    /// <summary>
+    /// 色标（备用4）
+    /// </summary>
+    public int? InspectionSpare2 { get; set; }
+
+    /// <summary>
+    /// 倒角
+    /// </summary>
+    public int? Chamfering { get; set; }
+
+    /// <summary>
+    /// 其它变形（2026-10-14 新增；原「弯管/打波/打翅」已转为生产模式，不再占工段位）
+    /// </summary>
+    public int? OtherDeformation { get; set; }
+
+    // ========== 检验项执行顺序（与工段共用同一序号空间，空=本生产模式不做该项） ==========
+    // 说明：「表检」由上方 Inspection 字段承载（显示名即「表检」，成检模式填成品表检、
+    //       非成检模式填过程表检），此处只列其余 7 项。
+
+    /// <summary>
+    /// PMI检验
+    /// </summary>
+    public int? PMIInspection { get; set; }
+
+    /// <summary>
+    /// 内窥
+    /// </summary>
+    public int? Endoscopy { get; set; }
+
+    /// <summary>
+    /// 水压
+    /// </summary>
+    public int? HydrostaticPressure { get; set; }
+
+    /// <summary>
+    /// 水下气压
+    /// </summary>
+    public int? UnderwaterPneumatic { get; set; }
+
+    /// <summary>
+    /// 涡流
+    /// </summary>
+    public int? EddyCurrent { get; set; }
+
+    /// <summary>
+    /// 超声波
+    /// </summary>
+    public int? Ultrasonic { get; set; }
+
+    /// <summary>
+    /// 渗透
+    /// </summary>
+    public int? PortColoring { get; set; }
 
     // ========== 导航属性 ==========
 

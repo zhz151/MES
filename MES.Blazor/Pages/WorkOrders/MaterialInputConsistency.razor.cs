@@ -23,7 +23,7 @@ public partial class MaterialInputConsistency
     private MudTable<WorkOrderListDto>? table;
     private List<WorkOrderListDto> _pageItems = new();
     private Dictionary<string, string> _pageSums = new();
-    private static readonly HashSet<string> _summableColumnKeys = new() { "TotalWeight", "TotalItemCount", "TotalQuantity", "TotalMissingWeight", "PendingInputWeight", "InputWeight" };
+    private static readonly HashSet<string> _summableColumnKeys = new() { "TotalWeight", "TotalItemCount", "TotalQuantity", "UnpurchasedWeight", "InTransitWeight", "PendingInputWeight", "InputWeight" };
     private int _totalCount;
     private string errorMessage = string.Empty;
 
@@ -38,7 +38,7 @@ public partial class MaterialInputConsistency
     private static readonly int[] _errorDoubtDisplayOptions = { 5, 10, 15, 20 };
     private const string _errorDoubtNullFilter = "__EXCEL_FILTER_NULL__";   // ExcelFilter 空值占位符（与组件一致）
 
-    // ========== 错误-用料计划及其执行卡片（工单执行状况读模型：主号-关注=主号完成/生产执行/成品检验 三档 × 理论原料未至/工单到料未投 的工单数+累计重量） ==========
+    // ========== 错误-用料计划及其执行卡片（工单执行状况读模型：主号-关注=工单完成/生产执行/成品检验 三档 × 理论原料未至/工单到料未投 的工单数+累计重量） ==========
     private bool _showInProdInspectionCard;        // 卡片显隐（默认折叠）
     private bool _inProdInspectionLoading;         // 防止并发重复加载
     private List<InProductionInspectionDoubtItemDto>? _inProdInspectionItems;
@@ -72,7 +72,7 @@ public partial class MaterialInputConsistency
     // ========== 列定义 ==========
 
     // 列偏好持久化 key（带版本号：列定义变更后自动丢弃旧偏好，强制采用新默认显隐/顺序）
-    private const string ColumnPrefsKey = "materialInputConsistency_v4";
+    private const string ColumnPrefsKey = "materialInputConsistency_v8";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -83,11 +83,9 @@ public partial class MaterialInputConsistency
         // ========== 1 基础数据 ==========
         new() { Key = "WorkOrderNo",        Label = "工单号",     SortKey = "WorkOrderNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "SalesOrderNo",       Label = "订单号",     SortKey = "SalesOrderNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "ProductionMainNo",   Label = "主号",       SortKey = "ProductionMainNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "ProductionSubNo",    Label = "次号",       SortKey = "ProductionSubNo", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "Salesman",           Label = "业务员",     SortKey = "Salesman", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-        new() { Key = "EndCustomer",        Label = "最终用户",   SortKey = "EndCustomer", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
-        new() { Key = "MaterialName",       Label = "钢管制造",   SortKey = "MaterialName", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
+        new() { Key = "CustomerShortName",  Label = "客户简称",   SortKey = "CustomerShortName", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
+        new() { Key = "MaterialName",       Label = "物料名称",   SortKey = "MaterialName", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>() },
         new() { Key = "SettlementMethod",   Label = "结算方式",   SortKey = "SettlementMethod", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>() },
@@ -97,30 +95,37 @@ public partial class MaterialInputConsistency
         new() { Key = "DeliveryDate",       Label = "交货日期",   SortKey = "DeliveryDate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "DeliveryState",      Label = "交货状态",   SortKey = "DeliveryState", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
+        new() { Key = "StandardGrade",      Label = "标准牌号",   SortKey = "StandardGrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "PlantGrade",         Label = "工厂牌号",   SortKey = "PlantGrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "Specification",      Label = "规格",       SortKey = "Specification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "LengthStatus",       Label = "长度状态",   SortKey = "LengthStatus", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>() },
+        new() { Key = "WallThicknessType",  Label = "壁厚类型",   SortKey = "WallThicknessType", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false,
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>() },
         new() { Key = "TotalItemCount",     Label = "含项次数",   SortKey = "TotalItemCount", Width = "80", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "MinLength",          Label = "最小长度",   SortKey = "MinLength", Width = "80", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "MaxLength",          Label = "最大长度",   SortKey = "MaxLength", Width = "80", GroupKey = 1, GroupName = "基础数据", Visible = false },
         new() { Key = "TotalQuantity",      Label = "总支数",     SortKey = "TotalQuantity", Width = "80", GroupKey = 1, GroupName = "基础数据" },
         new() { Key = "TotalWeight",        Label = "总重量",     SortKey = "TotalWeight", Width = "80", GroupKey = 1, GroupName = "基础数据" },
 
-        // ========== 2 实时关注（主号级三字段） ==========
-        new() { Key = "ScheduleStage",          Label = "主号-关注",      SortKey = "ScheduleStage",          FilterType = "enum", Width = "110",
-            EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-        new() { Key = "RawMaterialLockRemark",  Label = "主号-原锁备注",  SortKey = "RawMaterialLockRemark",  FilterType = "string", Width = "120",
-            GroupKey = 2, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-        new() { Key = "UrgencyLevel",           Label = "主号-计划性",    SortKey = "UrgencyLevel",           FilterType = "string", Width = "110",
-            GroupKey = 2, GroupName = "实时关注", Level = ColumnLevel.MainNo },
+        // ========== 2 实时关注（原「主号-」前缀已取消，改按工单独立） ==========
+        new() { Key = "ScheduleStage",          Label = "关注",          SortKey = "ScheduleStage",          FilterType = "enum", Width = "110",
+            EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
+        new() { Key = "RawMaterialLockRemark",  Label = "原锁备注",      SortKey = "RawMaterialLockRemark",  FilterType = "string", Width = "120",
+            GroupKey = 2, GroupName = "实时关注" },
+        new() { Key = "UrgencyLevel",           Label = "计划性",        SortKey = "UrgencyLevel",           FilterType = "string", Width = "110",
+            GroupKey = 2, GroupName = "实时关注" },
 
         // ========== 3 用料及投料（2026-09-08 由实时关注拆出；除「投料状态」外均不支持排序/筛选） ==========
         new() { Key = "PlanProportion",       Label = "分类用料", Width = "150",
             GroupKey = 3, GroupName = "用料及投料" },
         new() { Key = "CategoryArrivalText",  Label = "分类到料", Width = "170",
             GroupKey = 3, GroupName = "用料及投料" },
-        new() { Key = "TotalMissingWeight",   Label = "原料未至", Width = "90",
+        // 2026-09-17 原「原料未至」拆两列：未购量(计划−采购/委外) + 在途量(残差)，两列之和恒等于原「原料未至」
+        new() { Key = "UnpurchasedWeight",    Label = "未购量", Width = "80",
+            GroupKey = 3, GroupName = "用料及投料" },
+        new() { Key = "InTransitWeight",      Label = "在途量", Width = "80",
             GroupKey = 3, GroupName = "用料及投料" },
         new() { Key = "PendingInputWeight",   Label = "到料未投", Width = "80",
             GroupKey = 3, GroupName = "用料及投料" },
@@ -245,7 +250,7 @@ public partial class MaterialInputConsistency
         }
         catch (Exception ex)
         {
-            errorMessage = $"加载异常: {ex.Message}";
+            errorMessage = $"加载异常: {ErrorMessageHelper.ToChinese(ex)}";
             Snackbar.Add(errorMessage, Severity.Error);
             _pageItems = new();
             _totalCount = 0;
@@ -329,7 +334,7 @@ public partial class MaterialInputConsistency
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -555,7 +560,7 @@ public partial class MaterialInputConsistency
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"获取错误疑问投料失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"获取错误疑问投料失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -565,7 +570,7 @@ public partial class MaterialInputConsistency
         }
     }
 
-    // ========== 错误-用料计划及其执行卡片（工单执行状况读模型：主号-关注=主号完成/生产执行/成品检验 三档 × 理论原料未至/工单到料未投） ==========
+    // ========== 错误-用料计划及其执行卡片（工单执行状况读模型：主号-关注=工单完成/生产执行/成品检验 三档 × 理论原料未至/工单到料未投） ==========
 
     private void ToggleInProdInspectionCard()
     {
@@ -587,7 +592,7 @@ public partial class MaterialInputConsistency
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"获取错误-用料计划及其执行失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"获取错误-用料计划及其执行失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -627,7 +632,7 @@ public partial class MaterialInputConsistency
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -678,7 +683,6 @@ public partial class MaterialInputConsistency
     {
         "WorkOrderNo" => x.WorkOrderNo,
         "SalesOrderNo" => x.SalesOrderNo,
-        "ProductionMainNo" => x.ProductionMainNo,
         "PlantGrade" => x.PlantGrade,
         "Specification" => x.Specification,
         "TotalWeight" => ((int)x.TotalWeight).ToString("G29"),
@@ -730,7 +734,6 @@ public partial class MaterialInputConsistency
     {
         "WorkOrderNo" => x.WorkOrderNo,
         "SalesOrderNo" => x.SalesOrderNo,
-        "ProductionMainNo" => x.ProductionMainNo,
         "PlantGrade" => x.PlantGrade,
         "Specification" => x.Specification,
         _ => x.WorkOrderNo
@@ -814,14 +817,13 @@ public partial class MaterialInputConsistency
     private string? GetCellRawValue(WorkOrderListDto item, string key) => key switch
     {
         // 各列显示口径与 RenderCell 一致（0 值防视觉污染显示 "-"、枚举/字典走中文、周期带「天」）
-        "TotalMissingWeight" => item.TotalMissingWeight.HasValue && item.TotalMissingWeight.Value > 0 ? ((int)item.TotalMissingWeight.Value).ToString() : "-",
+        "UnpurchasedWeight" => item.UnpurchasedWeight.HasValue && item.UnpurchasedWeight.Value > 0 ? ((int)item.UnpurchasedWeight.Value).ToString() : "-",
+        "InTransitWeight" => item.InTransitWeight.HasValue && item.InTransitWeight.Value > 0 ? ((int)item.InTransitWeight.Value).ToString() : "-",
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
-        "ProductionSubNo" => item.ProductionSubNo,
         "SignDate" => item.SignDate.ToString("yyyy-MM-dd"),
         "Salesman" => item.Salesman,
-        "EndCustomer" => item.EndCustomer,
+        "CustomerShortName" => item.CustomerShortName,
         "DeliveryDate" => item.DeliveryDate.ToString("yyyy-MM-dd"),
         "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
@@ -834,6 +836,9 @@ public partial class MaterialInputConsistency
         "TotalQuantity" => item.TotalQuantity.ToString("G29"),
         "TotalWeight" => ((int)item.TotalWeight).ToString(),
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "DeliveryStateAppendix" => item.DeliveryStateAppendix,
+        "StandardGrade" => item.StandardGrade,
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "TotalItemCount" => item.TotalItemCount.ToString("G29"),
         "ScheduleStage" => item.ScheduleStage.HasValue ? IntStatusDisplayHelper.GetScheduleStageText(item.ScheduleStage) : "-",
         "UrgencyLevel" => string.IsNullOrEmpty(item.UrgencyLevel) ? "-" : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "-"),
@@ -847,12 +852,8 @@ public partial class MaterialInputConsistency
         "MaterialPlanRate" => $"{item.MaterialPlanRate:F1}%",
         "PlanProportion" => string.IsNullOrEmpty(item.PlanProportionText) ? "-" : item.PlanProportionText,
         "CategoryArrivalText" => string.IsNullOrEmpty(item.CategoryArrivalText) ? "-" : item.CategoryArrivalText,
-        "MainNoMaterialPlanStatus" => GetStatusText(item.MainNoMaterialPlanStatus),
-        "OrderMaterialPlanStatus" => GetStatusText(item.OrderMaterialPlanStatus),
-        "MaterialPlanCoveredCount" => item.MaterialPlanCoveredCount > 0 ? $"{item.MaterialPlanCoveredCount}/7" : "-",
         "MaxStandardCycle" => item.MaxStandardCycle > 0 ? $"{item.MaxStandardCycle}天" : "-",
         "LatestRequiredDate" => item.LatestRequiredDate?.ToString("yyyy-MM-dd"),
-        "MainNoMaxStandardCycle" => item.MainNoMaxStandardCycle > 0 ? $"{item.MainNoMaxStandardCycle}天" : "-",
         "CapacityWorkDays" => item.CapacityWorkDays.HasValue ? $"{item.CapacityWorkDays}天" : "-",
         "TheoreticalCutoffDate" => item.TheoreticalCutoffDate?.ToString("yyyy-MM-dd"),
         _ => null
@@ -865,9 +866,8 @@ public partial class MaterialInputConsistency
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
         "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength),
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "MaterialPlanStatus" => DisplayHelper.GetMaterialPlanStatusText(item.MaterialPlanStatus),
-        "MainNoMaterialPlanStatus" => GetStatusText(item.MainNoMaterialPlanStatus),
-        "OrderMaterialPlanStatus" => GetStatusText(item.OrderMaterialPlanStatus),
         _ => GetCellRawValue(item, key) ?? ""
     };
 
@@ -982,20 +982,14 @@ public partial class MaterialInputConsistency
             case "SalesOrderNo":
                 builder.AddContent(0, wo.SalesOrderNo);
                 break;
-            case "ProductionMainNo":
-                builder.AddContent(0, wo.ProductionMainNo);
-                break;
-            case "ProductionSubNo":
-                builder.AddContent(0, wo.ProductionSubNo);
-                break;
             case "SignDate":
                 builder.AddContent(0, wo.SignDate.ToString("yyyy-MM-dd"));
                 break;
             case "Salesman":
                 builder.AddContent(0, wo.Salesman);
                 break;
-            case "EndCustomer":
-                builder.AddContent(0, wo.EndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, wo.CustomerShortName ?? "-");
                 break;
             case "DeliveryDate":
                 builder.AddContent(0, wo.DeliveryDate.ToString("yyyy-MM-dd"));
@@ -1033,6 +1027,15 @@ public partial class MaterialInputConsistency
             case "DeliveryState":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(wo.DeliveryState));
                 break;
+            case "DeliveryStateAppendix":
+                builder.AddContent(0, wo.DeliveryStateAppendix ?? "-");
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, wo.StandardGrade ?? "-");
+                break;
+            case "WallThicknessType":
+                builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(wo.WallThicknessType));
+                break;
             case "TotalItemCount":
                 builder.AddContent(0, wo.TotalItemCount);
                 break;
@@ -1067,14 +1070,29 @@ public partial class MaterialInputConsistency
             case "RawMaterialLockRemark":
                 builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, wo.RawMaterialLockRemark) ?? "-");
                 break;
-            case "TotalMissingWeight":
-                // 理论原料未至（理论缺失总料重）：0 默认不显示（防视觉污染），>0 黑色 Chip（计划缺口缺料）
-                if (wo.TotalMissingWeight.HasValue && wo.TotalMissingWeight.Value > 0)
+            case "UnpurchasedWeight":
+                // 未购量（计划−采购/委外）：0 默认不显示（防视觉污染），>0 黑色 Chip
+                if (wo.UnpurchasedWeight.HasValue && wo.UnpurchasedWeight.Value > 0)
                 {
                     builder.OpenComponent<MudChip>(0);
                     builder.AddAttribute(1, "Size", Size.Small);
                     builder.AddAttribute(2, "Color", Color.Default);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, ((int)wo.TotalMissingWeight.Value).ToString())));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, ((int)wo.UnpurchasedWeight.Value).ToString())));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
+                break;
+            case "InTransitWeight":
+                // 在途量（残差 = 原料未至 − 未购量）：0 默认不显示（防视觉污染），>0 黑色 Chip
+                if (wo.InTransitWeight.HasValue && wo.InTransitWeight.Value > 0)
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Default);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, ((int)wo.InTransitWeight.Value).ToString())));
                     builder.CloseComponent();
                 }
                 else
@@ -1177,27 +1195,8 @@ public partial class MaterialInputConsistency
                     builder.CloseComponent();
                 }
                 break;
-            case "MainNoMaterialPlanStatus":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", GetStatusColor(wo.MainNoMaterialPlanStatus));
-                builder.AddAttribute(3, "Class", GetStatusChipClass(wo.MainNoMaterialPlanStatus));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetStatusText(wo.MainNoMaterialPlanStatus))));
-                builder.CloseComponent();
-                break;
-            case "OrderMaterialPlanStatus":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", GetStatusColor(wo.OrderMaterialPlanStatus));
-                builder.AddAttribute(3, "Class", GetStatusChipClass(wo.OrderMaterialPlanStatus));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetStatusText(wo.OrderMaterialPlanStatus))));
-                builder.CloseComponent();
-                break;
             case "MaxStandardCycle":
                 builder.AddContent(0, wo.MaxStandardCycle > 0 ? $"{wo.MaxStandardCycle}天" : "-");
-                break;
-            case "MainNoMaxStandardCycle":
-                builder.AddContent(0, wo.MainNoMaxStandardCycle > 0 ? $"{wo.MainNoMaxStandardCycle}天" : "-");
                 break;
             case "CapacityWorkDays":
                 builder.AddContent(0, wo.CapacityWorkDays.HasValue ? $"{wo.CapacityWorkDays}天" : "-");
@@ -1215,9 +1214,6 @@ public partial class MaterialInputConsistency
                 {
                     builder.AddContent(0, "-");
                 }
-                break;
-            case "MaterialPlanCoveredCount":
-                builder.AddContent(0, wo.MaterialPlanCoveredCount > 0 ? $"{wo.MaterialPlanCoveredCount}/7" : "-");
                 break;
             case "LatestRequiredDate":
                 if (wo.LatestRequiredDate.HasValue)
@@ -1272,7 +1268,7 @@ public partial class MaterialInputConsistency
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

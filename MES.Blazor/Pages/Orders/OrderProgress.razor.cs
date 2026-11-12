@@ -8,7 +8,7 @@ namespace MES.Blazor.Pages.Orders;
 /// <summary>
 /// 订单进度页 /orders/progress：按 ?salesOrderNo= 取数 + 页头动作（打印 / 返回订单列表）。
 /// 树本体（含折叠与「投料产出」派生）已抽为 <c>Shared/OrderProgressTree.razor</c>，与首页「订单进度查询」卡共用；
-/// 本页传 <c>Compact=false</c>，保留原「非完结主号默认展开、完结主号默认折叠」的行为。
+/// 本页传 <c>Compact=false</c>，保留原「非完结工单默认展开、完结工单默认折叠」的行为。
 /// </summary>
 public partial class OrderProgress
 {
@@ -38,16 +38,26 @@ public partial class OrderProgress
     private void Back() => Nav.NavigateTo("/orders");
 
     /// <summary>
-    /// 打印当前所见（用户 2026-09-14 拍板）：就地 window.print + 页面内 @media print 规则，
-    /// 折叠/展开状态原样输出（折叠主号的展开区在 DOM 中不存在，打印自然不会出现）。
+    /// 打印当前所见（所见即所得：折叠工单的展开区本就不在 DOM 中，打印自然不会出现）。
     /// 打印前刷新页脚日期（.op-print-footer「打印日期：yyyy-MM-dd」，取打印当天）。
+    ///
+    /// ⚠️ 2026-10-16 由「就地 window.print + 页面内 @media print」改为「克隆 #op-print-area →
+    /// 另开纯 HTML 窗口（printRawHtmlWithStyles）」：就地打印在「Edge × Debug 构建的 Blazor WASM」
+    /// 组合下会触发 Edge 打印预览自身缺陷（<c>TypeError: Cannot read properties of undefined (reading 'media_size')</c>）。
+    /// 新范式不经过 Blazor 的 JS 互操作栈发起打印，故绕开该缺陷；样式由 print.js 把当前页
+    /// 外链样式表（app.css / MES.Blazor.styles.css）+ 内联 &lt;style&gt; 一并搬入新窗口来保证。
     /// </summary>
     private async Task OnPrintAsync()
     {
         _printDate = DateTime.Today;
         StateHasChanged();
-        await Task.Yield();   // 让页脚日期先落到 DOM，再触发浏览器打印
-        await JS.InvokeVoidAsync("window.print");
+        await Task.Yield();   // 让页脚日期先落到 DOM，再取 HTML
+
+        var html = await JS.InvokeAsync<string>("getElementHtml", "#op-print-area");
+        if (string.IsNullOrWhiteSpace(html))
+            return;
+
+        await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "订单进度树", "landscape");
     }
 
     private string? ReadQuery(string key)

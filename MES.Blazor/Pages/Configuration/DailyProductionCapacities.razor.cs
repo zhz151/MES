@@ -9,7 +9,6 @@ using MES.Core.Models;
 using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Scheduling;
 
 namespace MES.Blazor.Pages.Configuration;
 
@@ -41,7 +40,7 @@ public partial class DailyProductionCapacities
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ProcessName",  Label = "工序名称",     SortKey = "processname",  FilterType = null, IsRequired = true },
+        new() { Key = "ProcessName",  Label = "生产模式",     SortKey = "processname",  FilterType = null, IsRequired = true },
         new() { Key = "DailyCapacity",Label = "日产能力(吨/天)", SortKey = "dailycapacity", FilterType = null, IsRequired = true },
         new() { Key = "Remark",       Label = "说明",         SortKey = "remark",       FilterType = null },
     };
@@ -98,7 +97,7 @@ public partial class DailyProductionCapacities
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -216,7 +215,7 @@ public partial class DailyProductionCapacities
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载机台组失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载机台组失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -309,7 +308,7 @@ public partial class DailyProductionCapacities
         if (!_editCache.TryGetValue(item.Id, out var cache)) return;
 
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(cache.ProcessName)) errors.Add("工序名称不能为空");
+        if (string.IsNullOrWhiteSpace(cache.ProcessName)) errors.Add("生产模式不能为空");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSaving = true;
@@ -340,7 +339,7 @@ public partial class DailyProductionCapacities
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -362,7 +361,7 @@ public partial class DailyProductionCapacities
 
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除工序 \"{DisplayRowName(item.ProcessName)}\" 吗？",
+            ["ContentText"] = $"确定要删除生产模式 \"{DisplayRowName(item.ProcessName)}\" 吗？",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -384,7 +383,7 @@ public partial class DailyProductionCapacities
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }

@@ -20,6 +20,7 @@ using Moq;
 using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.Batch;
+using MES.Data.Entities.Materials;
 using MES.Data.Entities.Warehouse;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -33,7 +34,6 @@ public class InventoryServiceTests : TestBase
     private InventoryService CreateService(AppDbContext ctx, Mock<IFixedLengthWorkOrderService>? fixedLenMock = null, Mock<IProductionRecordService>? prMock = null, Mock<IWorkOrderExecutionService>? woExecMock = null)
     {
         woExecMock ??= new Mock<IWorkOrderExecutionService>();
-        var qualityMock = new Mock<IQualityProcessTrackingService>();
         var configMock = new Mock<IConfigParameterService>();
         var loggerMain = new Mock<ILogger<InventoryService>>();
         var loggerBatch = new Mock<ILogger<InventoryBatchWriteService>>();
@@ -45,7 +45,7 @@ public class InventoryServiceTests : TestBase
         fixedLenMock ??= new Mock<IFixedLengthWorkOrderService>();
         var pendingDeliveryMock = new Mock<IPendingDeliveryQueryService>();
 
-        var batchWrite = new InventoryBatchWriteService(ctx, woExecMock.Object, qualityMock.Object, prMock.Object, syncMock.Object, notifMock.Object, fixedLenMock.Object, loggerBatch.Object);
+        var batchWrite = new InventoryBatchWriteService(ctx, woExecMock.Object, prMock.Object, syncMock.Object, notifMock.Object, fixedLenMock.Object, loggerBatch.Object);
         var outboundWrite = new OutboundWriteService(ctx, woExecMock.Object, loggerOutbound.Object);
         var syncService = new InventorySyncService(ctx, configMock.Object, woExecMock.Object, loggerSync.Object, new MemoryCache(new MemoryCacheOptions()));
 
@@ -96,7 +96,7 @@ public class InventoryServiceTests : TestBase
         });
 
         result.Should().NotBeNull();
-        result.BatchNo.Should().StartWith("CK");
+        result.InventoryBatchNo.Should().StartWith("CK");
         result.RemainingQuantity.Should().Be(10);
         result.RemainingWeight.Should().Be(1000m);
     }
@@ -120,7 +120,7 @@ public class InventoryServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = "219*8",
@@ -129,8 +129,6 @@ public class InventoryServiceTests : TestBase
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = mainNo,
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -160,8 +158,6 @@ public class InventoryServiceTests : TestBase
         {
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = mainNo,
-            ProductionSubNo = "01",
             OrderItemIds = "1",
             Status = WorkOrderStatus.Confirmed,
             SignDate = DateTime.Today,
@@ -215,7 +211,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-001", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -239,14 +234,13 @@ public class InventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task InboundAsync_生产批号关联_定尺长度仅命中主号_主号匹配()
+    public async Task InboundAsync_生产批号关联_定尺长度不属本工单号_标识为空()
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
         await SeedProductionBatchAsync(ctx, "PB-002", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6500m)); // 本工单号定尺 6500，无 6000
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m, 6500m }; // 主号含 6000
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -266,7 +260,7 @@ public class InventoryServiceTests : TestBase
             InboundDate = DateTime.Today
         });
 
-        result.CutLengthMatchType.Should().Be(CutLengthMatchType.MainNoMatch);
+        result.CutLengthMatchType.Should().BeNull();
     }
 
     [Fact]
@@ -277,7 +271,6 @@ public class InventoryServiceTests : TestBase
         await SeedWorkOrderAsync(ctx, "SO-X01-02", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-02", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -307,7 +300,6 @@ public class InventoryServiceTests : TestBase
         var wh = await SeedFgWarehouseAsync(ctx);
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -336,7 +328,6 @@ public class InventoryServiceTests : TestBase
         var wh = await SeedFgWarehouseAsync(ctx);
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -367,7 +358,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-004", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -399,7 +389,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-005", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.InboundAsync(new CreateInboundRequest
@@ -425,7 +414,7 @@ public class InventoryServiceTests : TestBase
     // ========== 定尺切割长度匹配硬校验（新建自动填充第2种 + 内联编辑） ==========
 
     [Fact]
-    public async Task BatchInboundAsync_自动填充第2种_定尺长度不在主号集合_禁止保存()
+    public async Task BatchInboundAsync_自动填充第2种_定尺长度不在工单号集合_禁止保存()
     {
         // 用户决策#3：新建自动填充第2种（检验入库按生产批号）+ 定尺 → 硬校验禁止保存
         var ctx = CreateDbContext();
@@ -433,7 +422,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-006", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var act = () => svc.BatchInboundAsync(new BatchInboundRequest
@@ -450,20 +438,19 @@ public class InventoryServiceTests : TestBase
             }
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在主号*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在工单号（SO-X01-01）的定尺长度要求内*");
         // 硬校验在 SaveChanges 前抛出 → 未落库
         (await ctx.InventoryBatches.CountAsync()).Should().Be(0);
     }
 
     [Fact]
-    public async Task BatchInboundAsync_自动填充第2种_定尺长度命中主号_入库成功()
+    public async Task BatchInboundAsync_自动填充第2种_定尺长度命中工单号_入库成功()
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
         await SeedProductionBatchAsync(ctx, "PB-007", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.BatchInboundAsync(new BatchInboundRequest
@@ -494,7 +481,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-008", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.BatchInboundAsync(new BatchInboundRequest
@@ -513,7 +499,7 @@ public class InventoryServiceTests : TestBase
 
         result.SuccessCount.Should().Be(1); // 不阻止保存
         var saved = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
-        saved.CutLengthMatchType.Should().BeNull(); // 7000 不在主号定尺集，软计算为空
+        saved.CutLengthMatchType.Should().BeNull(); // 7000 不在工单号定尺集，软计算为空
     }
 
     [Fact]
@@ -525,7 +511,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-009", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var result = await svc.BatchInboundAsync(new BatchInboundRequest
@@ -546,15 +531,14 @@ public class InventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateInventoryBatchAsync_生产批次工单号都非空_定尺长度不在主号_禁止保存()
+    public async Task UpdateInventoryBatchAsync_生产批次工单号都非空_定尺长度不在工单号_禁止保存()
     {
-        // 用户决策#1：内联编辑核查条件=生产批次+工单号都非空；长度不在主号定尺集 → 报错无法保存
+        // 用户决策#1：内联编辑核查条件=生产批次+工单号都非空；长度不在工单号定尺集 → 报错无法保存
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
         await SeedProductionBatchAsync(ctx, "PB-010", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var batch = await svc.InboundAsync(new CreateInboundRequest
@@ -581,7 +565,7 @@ public class InventoryServiceTests : TestBase
             MaxLength = 7000m
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在主号*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在工单号（SO-X01-01）的定尺长度要求内*");
         // 硬校验在 SaveChanges 前抛出 → 长度未落库
         var after = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
         after.MinLength.Should().Be(6000m);
@@ -596,7 +580,6 @@ public class InventoryServiceTests : TestBase
         await SeedWorkOrderAsync(ctx, "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var batch = await svc.InboundAsync(new CreateInboundRequest
@@ -620,7 +603,7 @@ public class InventoryServiceTests : TestBase
         var updated = await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
         {
             MinLength = 7000m,
-            MaxLength = 7000m // 不匹配主号定尺集，但因生产批次空不核查、仅清空
+            MaxLength = 7000m // 不匹配工单号定尺集，但因生产批次空不核查、仅清空
         });
 
         updated.CutLengthMatchType.Should().BeNull(); // 内联编辑：生产批次空 → 清空
@@ -635,7 +618,6 @@ public class InventoryServiceTests : TestBase
         await SeedProductionBatchAsync(ctx, "PB-011", "SO-X01-01", "SO-X01", "X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
-        maps.ByMainKey["SO-X01|X01"] = new HashSet<decimal> { 6000m };
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
         var batch = await svc.InboundAsync(new CreateInboundRequest
@@ -659,133 +641,10 @@ public class InventoryServiceTests : TestBase
         var updated = await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
         {
             MinLength = 7000m,
-            MaxLength = 7000m // 不匹配主号定尺集，但因工单号空不核查、仅清空
+            MaxLength = 7000m // 不匹配工单号定尺集，但因工单号空不核查、仅清空
         });
 
         updated.CutLengthMatchType.Should().BeNull(); // 内联编辑：工单号空 → 清空
-    }
-
-    // ========== 主号（ProductionMainNo）落库/回填/清空 ==========
-
-    [Fact]
-    public async Task InboundAsync_生产批号关联_主号落库等于批次主号()
-    {
-        // 第1种自动填充：前端 LookupProductionBatch 已把批次主号填入请求 → 入库落库
-        var ctx = CreateDbContext();
-        var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-020", "SO-X01-01", "SO-X01", "X01");
-
-        var result = await CreateService(ctx).InboundAsync(new CreateInboundRequest
-        {
-            WarehouseId = wh.Id,
-            MaterialType = MaterialType.OrderFinished,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = InboundSource.InspectionInbound,
-            SourceName = "供应商A",
-            InitialQuantity = 10,
-            InitialWeight = 1000m,
-            ProductionBatchNo = "PB-020", // 仅生产批次，无工单号
-            SalesOrderNo = "SO-X01",
-            ProductionMainNo = "X01", // 前端自动填充携带
-            InboundDate = DateTime.Today
-        });
-
-        result.ProductionMainNo.Should().Be("X01");
-        var persisted = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
-        persisted.ProductionMainNo.Should().Be("X01");
-    }
-
-    [Fact]
-    public async Task InboundAsync_工单号关联_主号落库等于工单主号()
-    {
-        // 工单号非空时后端按 WorkOrder 权威覆盖（不依赖请求携带）
-        var ctx = CreateDbContext();
-        var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedWorkOrderAsync(ctx, "SO-X01-01", "SO-X01", "X01");
-
-        var result = await CreateService(ctx).InboundAsync(new CreateInboundRequest
-        {
-            WarehouseId = wh.Id,
-            MaterialType = MaterialType.OrderFinished,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = InboundSource.Purchase,
-            SourceName = "供应商A",
-            InitialQuantity = 10,
-            InitialWeight = 1000m,
-            WorkOrderNo = "SO-X01-01", // 请求不携带主号
-            InboundDate = DateTime.Today
-        });
-
-        result.ProductionMainNo.Should().Be("X01");
-        var persisted = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
-        persisted.ProductionMainNo.Should().Be("X01");
-    }
-
-    [Fact]
-    public async Task BatchInboundAsync_批量入库_主号按行或公共回退落库()
-    {
-        var ctx = CreateDbContext();
-        var wh = await SeedFgWarehouseAsync(ctx);
-
-        var result = await CreateService(ctx).BatchInboundAsync(new BatchInboundRequest
-        {
-            WarehouseId = wh.Id,
-            MaterialType = MaterialType.OrderFinished,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = InboundSource.Purchase,
-            SourceName = "供应商A",
-            ProductionMainNo = "X01", // 公共回退
-            Rows = new List<InboundRow>
-            {
-                new() { InitialQuantity = 10, InitialWeight = 1000m, SalesOrderNo = "SO-X01", ProductionMainNo = "X02" }, // 行级优先
-                new() { InitialQuantity = 10, InitialWeight = 1000m, SalesOrderNo = "SO-X01" } // 行级为空 → 公共回退
-            }
-        });
-
-        result.SuccessCount.Should().Be(2);
-        var persisted = await ctx.InventoryBatches.AsNoTracking()
-            .OrderBy(b => b.ProductionMainNo).ToListAsync();
-        persisted.Should().HaveCount(2);
-        persisted.Select(b => b.ProductionMainNo).Should().Equal("X01", "X02");
-    }
-
-    [Fact]
-    public async Task UpdateInventoryBatchAsync_解绑工单_清空主号()
-    {
-        var ctx = CreateDbContext();
-        var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedWorkOrderAsync(ctx, "SO-X01-01", "SO-X01", "X01");
-        var svc = CreateService(ctx);
-
-        var batch = await svc.InboundAsync(new CreateInboundRequest
-        {
-            WarehouseId = wh.Id,
-            MaterialType = MaterialType.OrderFinished,
-            PlantGrade = "Q345B",
-            Specification = "219*8",
-            InboundSource = InboundSource.Purchase,
-            SourceName = "供应商A",
-            InitialQuantity = 10,
-            InitialWeight = 1000m,
-            WorkOrderNo = "SO-X01-01",
-            InboundDate = DateTime.Today
-        });
-        batch.ProductionMainNo.Should().Be("X01");
-
-        var updated = await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
-        {
-            IsLinkedToWorkOrder = false, // 前端解绑工单：级联清空订单关联
-            WorkOrderNo = "",
-            SalesOrderNo = "",
-            ProductionMainNo = ""
-        });
-
-        updated.ProductionMainNo.Should().BeNull();
-        var persisted = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
-        persisted.ProductionMainNo.Should().BeNull();
     }
 
     [Fact]
@@ -817,8 +676,7 @@ public class InventoryServiceTests : TestBase
         {
             IsLinkedToWorkOrder = false, // 前端解绑工单：级联清空订单关联
             WorkOrderNo = "",
-            SalesOrderNo = "",
-            ProductionMainNo = ""
+            SalesOrderNo = ""
         });
 
         // 解绑后 WorkOrderNo 已清空，但旧工单的成品入库数据须一并重算（G17 移除已解绑入库）
@@ -826,7 +684,7 @@ public class InventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateInventoryBatchAsync_否到是_写入回填工单号订单号主号()
+    public async Task UpdateInventoryBatchAsync_否到是_写入回填工单号订单号()
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
@@ -848,24 +706,22 @@ public class InventoryServiceTests : TestBase
         });
         batch.IsLinkedToWorkOrder.Should().BeFalse();
 
-        // 点击「关联工单=是」：按来源匹配回填的工单号+订单号+主号随请求保存
+        // 点击「关联工单=是」：按来源匹配回填的工单号+订单号随请求保存
         await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
         {
             IsLinkedToWorkOrder = true,
             WorkOrderNo = "D26Z1104002-X01-01",
-            SalesOrderNo = "SO2604002",
-            ProductionMainNo = "X01"
+            SalesOrderNo = "SO2604002"
         });
 
         var persisted = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
         persisted.IsLinkedToWorkOrder.Should().BeTrue();
         persisted.WorkOrderNo.Should().Be("D26Z1104002-X01-01");
         persisted.SalesOrderNo.Should().Be("SO2604002");
-        persisted.ProductionMainNo.Should().Be("X01");
     }
 
     [Fact]
-    public async Task ValidateProductionBatchAsync_返回批次主号()
+    public async Task ValidateProductionBatchAsync_返回订单号()
     {
         var ctx = CreateDbContext();
         await SeedProductionBatchAsync(ctx, "PB-021", "SO-X01-01", "SO-X01", "X01");
@@ -874,7 +730,6 @@ public class InventoryServiceTests : TestBase
         var result = await svc.ValidateProductionBatchAsync("PB-021");
 
         result.IsValid.Should().BeTrue();
-        result.ProductionMainNo.Should().Be("X01");
         result.SalesOrderNo.Should().Be("SO-X01");
     }
 
@@ -1185,7 +1040,32 @@ public class InventoryServiceTests : TestBase
 
         result.Should().NotBeNull();
         result.SuccessCount.Should().Be(2);
-        result.BatchNos.Should().HaveCount(2);
+        result.InventoryBatchNos.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task BatchInboundAsync_采购来源单号不存在_按行号抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.BatchInboundAsync(new BatchInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialType = MaterialType.RoughTube,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InboundSource = InboundSource.Purchase,
+            SourceName = "供应商A",
+            SourceOrderNo = "CG_NOT_EXIST_BATCH",
+            Rows = new List<InboundRow>
+            {
+                new() { InitialQuantity = 1, InitialWeight = 100m }
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("第 1 行：*CG_NOT_EXIST_BATCH*不存在*");
     }
 
     // ========== 查询 ==========
@@ -1291,6 +1171,32 @@ public class InventoryServiceTests : TestBase
         var wh = await SeedWarehouseAsync(ctx);
         var svc = CreateService(ctx);
 
+        // 委外来源入库要求来源单与序号真实存在（硬校验），先建单与明细
+        var subOrder = new SubcontractOrder
+        {
+            OrderNo = "WW260822001",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = "RoundBar",
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        };
+        ctx.SubcontractOrders.Add(subOrder);
+        await ctx.SaveChangesAsync();
+        ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
+        {
+            SubcontractOrderId = subOrder.Id,
+            Sequence = 3,
+            MaterialCategory = "RoughTube",
+            ProcessSpecification = "219*8"
+        });
+        await ctx.SaveChangesAsync();
+
         await svc.InboundAsync(new CreateInboundRequest
         {
             WarehouseId = wh.Id,
@@ -1315,6 +1221,120 @@ public class InventoryServiceTests : TestBase
         result.Items[0].SourceOrderSequence.Should().Be(3);
     }
 
+    // ========== 来源单硬校验（乱填 / 缺序号 / 序号不存在） ==========
+
+    [Fact]
+    public async Task InboundAsync_采购来源单号不存在_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialType = MaterialType.RoughTube,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InboundSource = InboundSource.Purchase,
+            SourceName = "供应商A",
+            SourceOrderNo = "CG_NOT_EXIST_001",
+            InitialQuantity = 1,
+            InitialWeight = 100m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*CG_NOT_EXIST_001*不存在*");
+    }
+
+    [Fact]
+    public async Task InboundAsync_委外来源缺序号_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var subOrder = new SubcontractOrder
+        {
+            OrderNo = "WW260822099",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = "RoundBar",
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        };
+        ctx.SubcontractOrders.Add(subOrder);
+        await ctx.SaveChangesAsync();
+
+        var act = () => svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialType = MaterialType.RoughTube,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InboundSource = InboundSource.Subcontract,
+            SourceName = "委外供应商",
+            SourceOrderNo = "WW260822099",
+            InitialQuantity = 1,
+            InitialWeight = 100m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*必须填写委外序号*");
+    }
+
+    [Fact]
+    public async Task InboundAsync_委外序号不存在_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var subOrder = new SubcontractOrder
+        {
+            OrderNo = "WW260822100",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = "RoundBar",
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        };
+        ctx.SubcontractOrders.Add(subOrder);
+        await ctx.SaveChangesAsync();
+        ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
+        {
+            SubcontractOrderId = subOrder.Id,
+            Sequence = 1,
+            MaterialCategory = "RoughTube",
+            ProcessSpecification = "219*8"
+        });
+        await ctx.SaveChangesAsync();
+
+        var act = () => svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialType = MaterialType.RoughTube,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InboundSource = InboundSource.Subcontract,
+            SourceName = "委外供应商",
+            SourceOrderNo = "WW260822100",
+            SourceOrderSequence = 9,
+            InitialQuantity = 1,
+            InitialWeight = 100m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不存在序号 9*");
+    }
+
     // ========== 更新 ==========
 
     [Fact]
@@ -1325,7 +1345,7 @@ public class InventoryServiceTests : TestBase
 
         var act = () => svc.UpdateInventoryBatchAsync(999, new UpdateInventoryBatchRequest
         {
-            BatchNo = "NEW-BATCH"
+            InventoryBatchNo = "NEW-BATCH"
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("入库批次不存在");
@@ -1360,6 +1380,182 @@ public class InventoryServiceTests : TestBase
         updated.RemainingQuantity.Should().Be(20);
         updated.InitialWeight.Should().Be(2000m);
         updated.RemainingWeight.Should().Be(2000m);
+    }
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_原料库定尺_不强制最小最大长度()
+    {
+        // 2026-11-09：长度必填只针对成品库 FG（与入库编制页 / 入库历史更正页前端同口径），
+        // 原料库选定「定尺」但未填最小/最大长度时不得拦截保存
+        var ctx = CreateDbContext();
+        var wh = new Warehouse { Name = "原料库", Code = "RAW" };
+        ctx.Warehouses.Add(wh);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var batch = await svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialType = MaterialType.RoughTube,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            InboundSource = InboundSource.Purchase,
+            SourceName = "供应商A",
+            InitialQuantity = 10,
+            InitialWeight = 1000m
+        });
+
+        var updated = await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
+        {
+            LengthStatus = LengthStatus.Fixed,
+            MinLength = null,
+            MaxLength = null
+        });
+
+        updated.LengthStatus.Should().Be(LengthStatus.Fixed);
+        updated.MinLength.Should().BeNull();
+        updated.MaxLength.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_成品库多种定尺_未填长度_被拦截()
+    {
+        // 2026-11-09：后端定尺判定对齐前端 LengthStatus.IsFixedFamily()，「多种定尺」同属定尺族 → 成品库仍须填长度
+        var ctx = CreateDbContext();
+        var wh = await SeedFgWarehouseAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var batch = await svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialType = MaterialType.OrderFinished,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            InboundSource = InboundSource.ProductionInbound,
+            SourceName = "内部",
+            InitialQuantity = 10,
+            InitialWeight = 1000m
+        });
+
+        Func<Task> act = () => svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
+        {
+            LengthStatus = LengthStatus.MultiFixed,
+            MinLength = null,
+            MaxLength = null
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*最小长度和最大长度必填*");
+    }
+
+    // ========== 附加生产批号（成品库 FG 行内编辑 + 批次完成状态重判） ==========
+
+    private async Task<InventoryBatchDto> InboundFgForAdditionalTestAsync(AppDbContext ctx, InventoryService svc,
+        int quantity = 1000, string? productionBatchNo = null)
+        => await svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = (await SeedFgWarehouseAsync(ctx)).Id,
+            MaterialType = MaterialType.OrderFinished,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            InboundSource = InboundSource.ProductionInbound,
+            SourceName = "内部",
+            ProductionBatchNo = productionBatchNo,
+            InitialQuantity = quantity,
+            InitialWeight = 1000m
+        });
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_附加生产批号宽松文本_归一为持久化串()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var batch = await InboundFgForAdditionalTestAsync(ctx, svc);
+
+        var updated = await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = "2026-123，100；2026-154，300；"
+        });
+
+        updated.AdditionalBatchEntries.Should().Be(",2026-123:100,2026-154:300,");
+    }
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_附加生产批号空串_清空()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var batch = await InboundFgForAdditionalTestAsync(ctx, svc);
+
+        await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = "2026-123:100"
+        });
+
+        var cleared = await svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = string.Empty
+        });
+
+        cleared.AdditionalBatchEntries.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_附加生产批号纯数字无对应批号_抛出格式错误()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var batch = await InboundFgForAdditionalTestAsync(ctx, svc);
+
+        var act = () => svc.UpdateInventoryBatchAsync(batch.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = "500"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*纯数字*");
+    }
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_附加生产批号新增_新批次完成状态被重判()
+    {
+        var ctx = CreateDbContext();
+        var mainBatch = await SeedProductionBatchAsync(ctx, "PB-ADDMAIN", "WO-ADDMAIN", "SO-ADDMAIN", "MA");
+        var addedBatch = await SeedProductionBatchAsync(ctx, "PB-ADDSUB", "WO-ADDSUB", "SO-ADDSUB", "MB");
+        var prMock = new Mock<IProductionRecordService>();
+        var svc = CreateService(ctx, prMock: prMock);
+        var inbound = await InboundFgForAdditionalTestAsync(ctx, svc, productionBatchNo: mainBatch.ProductionBatchNo);
+        prMock.Invocations.Clear();
+
+        await svc.UpdateInventoryBatchAsync(inbound.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = $"{addedBatch.ProductionBatchNo}:100"
+        });
+
+        prMock.Verify(x => x.RefreshBatchTrackingFieldsAsync(mainBatch.Id), Times.Once);
+        prMock.Verify(x => x.RefreshBatchTrackingFieldsAsync(addedBatch.Id), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateInventoryBatchAsync_附加生产批号清空_旧批次完成状态被重判()
+    {
+        var ctx = CreateDbContext();
+        var mainBatch = await SeedProductionBatchAsync(ctx, "PB-CLRMAIN", "WO-CLRMAIN", "SO-CLRMAIN", "MC");
+        var oldSubBatch = await SeedProductionBatchAsync(ctx, "PB-CLRSUB", "WO-CLRSUB", "SO-CLRSUB", "MD");
+        var prMock = new Mock<IProductionRecordService>();
+        var svc = CreateService(ctx, prMock: prMock);
+        var inbound = await InboundFgForAdditionalTestAsync(ctx, svc, productionBatchNo: mainBatch.ProductionBatchNo);
+
+        await svc.UpdateInventoryBatchAsync(inbound.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = $"{oldSubBatch.ProductionBatchNo}:100"
+        });
+        prMock.Invocations.Clear();
+
+        await svc.UpdateInventoryBatchAsync(inbound.Id, new UpdateInventoryBatchRequest
+        {
+            AdditionalBatchEntries = string.Empty
+        });
+
+        prMock.Verify(x => x.RefreshBatchTrackingFieldsAsync(oldSubBatch.Id), Times.Once);
     }
 
     // ========== 物理删除 ==========
@@ -1465,7 +1661,7 @@ public class InventoryServiceTests : TestBase
 
         result.Items.Should().HaveCount(1);
         result.Items[0].OutboundType.Should().Be(OutboundType.SalesOut);
-        result.Items[0].BatchNo.Should().Be(batch.BatchNo);
+        result.Items[0].InventoryBatchNo.Should().Be(batch.InventoryBatchNo);
         result.TotalCount.Should().Be(1);
     }
 
@@ -1788,7 +1984,7 @@ public class InventoryServiceTests : TestBase
             OutboundWeight = 100m,
             OutboundType = OutboundType.ReturnOut,
             WorkOrderNo = "WO001",
-            ReturnSourceBatchNo = "TH-ORIG-001",
+            ReturnSourceInventoryBatchNo = "TH-ORIG-001",
             OutboundDate = DateTime.Today
         });
 
@@ -1796,11 +1992,11 @@ public class InventoryServiceTests : TestBase
         { PageIndex = 0, PageSize = 20, Keyword = "TH-ORIG-001" });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].ReturnSourceBatchNo.Should().Be("TH-ORIG-001");
+        result.Items[0].ReturnSourceInventoryBatchNo.Should().Be("TH-ORIG-001");
     }
 
     [Fact]
-    public async Task GetOutboundRecordsAsync_按退货原批次号排序_成功()
+    public async Task GetOutboundRecordsAsync_按退货来源入库号排序_成功()
     {
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx);
@@ -1824,7 +2020,7 @@ public class InventoryServiceTests : TestBase
             OutboundQuantity = 1,
             OutboundWeight = 100m,
             OutboundType = OutboundType.ReturnOut,
-            ReturnSourceBatchNo = "B-ORIG",
+            ReturnSourceInventoryBatchNo = "B-ORIG",
             OutboundDate = DateTime.Today
         });
         await svc.OutboundAsync(new CreateOutboundRequest
@@ -1833,15 +2029,15 @@ public class InventoryServiceTests : TestBase
             OutboundQuantity = 2,
             OutboundWeight = 200m,
             OutboundType = OutboundType.ReturnOut,
-            ReturnSourceBatchNo = "A-ORIG",
+            ReturnSourceInventoryBatchNo = "A-ORIG",
             OutboundDate = DateTime.Today
         });
 
         var result = await svc.GetOutboundRecordsAsync(new OutboundQueryParams
-        { PageIndex = 0, PageSize = 20, SortBy = "returnsourcebatchno", IsDescending = false });
+        { PageIndex = 0, PageSize = 20, SortBy = "returnsourceinventorybatchno", IsDescending = false });
 
-        result.Items[0].ReturnSourceBatchNo.Should().Be("A-ORIG");
-        result.Items[1].ReturnSourceBatchNo.Should().Be("B-ORIG");
+        result.Items[0].ReturnSourceInventoryBatchNo.Should().Be("A-ORIG");
+        result.Items[1].ReturnSourceInventoryBatchNo.Should().Be("B-ORIG");
     }
 
     // ========== 库存筛选上下文 ==========
@@ -1853,16 +2049,16 @@ public class InventoryServiceTests : TestBase
         var wh = await SeedWarehouseAsync(ctx);
         // 直接插入 InventoryBatch
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "CK001", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = DateTime.Today, InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, IsLinkedToWorkOrder = false },
-            new InventoryBatch { BatchNo = "CK002", WarehouseId = wh.Id, MaterialType = MaterialType.Finished.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商B", InboundDate = DateTime.Today, InitialQuantity = 20, InitialWeight = 2000m, RemainingQuantity = 20, RemainingWeight = 2000m, IsLinkedToWorkOrder = true, ManufacturingStatus = "酸洗", HeatNo = "H001", LocationArea = "A区", LocationRack = "R01" }
+            new InventoryBatch { InventoryBatchNo = "CK001", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = DateTime.Today, InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, IsLinkedToWorkOrder = false },
+            new InventoryBatch { InventoryBatchNo = "CK002", WarehouseId = wh.Id, MaterialType = MaterialType.Finished.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商B", InboundDate = DateTime.Today, InitialQuantity = 20, InitialWeight = 2000m, RemainingQuantity = 20, RemainingWeight = 2000m, IsLinkedToWorkOrder = true, ManufacturingStatus = "酸洗", HeatNo = "H001", LocationArea = "A区", LocationRack = "R01" }
         );
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var result = await svc.GetInventoryFilterContextsAsync();
 
-        result.Should().ContainKeys("BatchNo", "InboundDate", "MaterialType", "SourceName", "PlantGrade", "Specification", "IsLinkedToWorkOrder");
-        result["BatchNo"].Should().BeEquivalentTo(new[] { "CK001", "CK002" }, options => options.WithStrictOrdering());
+        result.Should().ContainKeys("InventoryBatchNo", "InboundDate", "MaterialType", "SourceName", "PlantGrade", "Specification", "IsLinkedToWorkOrder");
+        result["InventoryBatchNo"].Should().BeEquivalentTo(new[] { "CK001", "CK002" }, options => options.WithStrictOrdering());
         result["MaterialType"].Should().BeEquivalentTo(new[] { "OrderFinished", "Finished" });
         result["IsLinkedToWorkOrder"].Should().BeEquivalentTo(new[] { "False", "True" });
         result["ManufacturingStatus"].Should().Contain("酸洗");
@@ -1891,20 +2087,20 @@ public class InventoryServiceTests : TestBase
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx);
         // 需要 InventoryBatch 才能创建 OutboundRecord
-        var batch = new InventoryBatch { BatchNo = "CK001", WarehouseId = wh.Id, MaterialType = "无缝管", PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = DateTime.Today, InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m };
+        var batch = new InventoryBatch { InventoryBatchNo = "CK001", WarehouseId = wh.Id, MaterialType = "无缝管", PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = DateTime.Today, InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m };
         ctx.InventoryBatches.Add(batch);
         await ctx.SaveChangesAsync();
         ctx.OutboundRecords.AddRange(
-            new OutboundRecord { InventoryBatchId = batch.Id, BatchNo = batch.BatchNo, OutboundType = Core.Enums.OutboundType.SalesOut, SourceOrderNo = "SO001", TargetCompany = "客户A", OutboundQuantity = 2, OutboundWeight = 200m, OutboundDate = DateTime.Today, CreatedBy = "user1" },
-            new OutboundRecord { InventoryBatchId = batch.Id, BatchNo = batch.BatchNo, OutboundType = Core.Enums.OutboundType.OtherOut, SourceOrderNo = null, TargetCompany = null, OutboundQuantity = 3, OutboundWeight = 300m, OutboundDate = DateTime.Today, CreatedBy = "user2", Remark = "调拨" }
+            new OutboundRecord { InventoryBatchId = batch.Id, InventoryBatchNo = batch.InventoryBatchNo, OutboundType = Core.Enums.OutboundType.SalesOut, SourceOrderNo = "SO001", TargetCompany = "客户A", OutboundQuantity = 2, OutboundWeight = 200m, OutboundDate = DateTime.Today, CreatedBy = "user1" },
+            new OutboundRecord { InventoryBatchId = batch.Id, InventoryBatchNo = batch.InventoryBatchNo, OutboundType = Core.Enums.OutboundType.OtherOut, SourceOrderNo = null, TargetCompany = null, OutboundQuantity = 3, OutboundWeight = 300m, OutboundDate = DateTime.Today, CreatedBy = "user2", Remark = "调拨" }
         );
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var result = await svc.GetOutboundFilterContextsAsync();
 
-        result.Should().ContainKeys("BatchNo", "OutboundType", "SourceOrderNo", "TargetCompany", "Remark", "CreatedBy");
-        result["BatchNo"].Should().Contain("CK001");
+        result.Should().ContainKeys("InventoryBatchNo", "OutboundType", "SourceOrderNo", "TargetCompany", "Remark", "CreatedBy");
+        result["InventoryBatchNo"].Should().Contain("CK001");
         result["OutboundType"].Should().Contain("SalesOut").And.Contain("OtherOut");
         result["SourceOrderNo"].Should().HaveCount(1).And.Contain("SO001");
         result["TargetCompany"].Should().HaveCount(1).And.Contain("客户A");
@@ -1940,7 +2136,7 @@ public class InventoryServiceTests : TestBase
         var inbound = await svc.InboundAsync(new CreateInboundRequest
         {
             WarehouseId = wh.Id,
-            ProductionBatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             MaterialType = MaterialType.OrderFinished,
             PlantGrade = "304",
             Specification = "219*8",
@@ -1969,7 +2165,7 @@ public class InventoryServiceTests : TestBase
         var wh = await SeedWarehouseAsync(ctx);
         var batch = new InventoryBatch
         {
-            BatchNo = "CK001", WarehouseId = wh.Id, MaterialType = "OrderFinished", PlantGrade = "Q345B",
+            InventoryBatchNo = "CK001", WarehouseId = wh.Id, MaterialType = "OrderFinished", PlantGrade = "Q345B",
             Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A",
             InboundDate = DateTime.Today, InitialQuantity = 10, InitialWeight = 1000m,
             RemainingQuantity = 10, RemainingWeight = 1000m, WorkOrderNo = workOrderNo, RowVersion = new byte[8]
@@ -2119,12 +2315,12 @@ public class InventoryServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "CK-OP", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year - 1, 12, 15), InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "CK-JAN", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 10), InitialQuantity = 5, InitialWeight = 500m, RemainingQuantity = 5, RemainingWeight = 500m, CreatedBy = "u1" });
+            new InventoryBatch { InventoryBatchNo = "CK-OP", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year - 1, 12, 15), InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "CK-JAN", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 10), InitialQuantity = 5, InitialWeight = 500m, RemainingQuantity = 5, RemainingWeight = 500m, CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
-        var opBatch = ctx.InventoryBatches.Single(b => b.BatchNo == "CK-OP");
-        ctx.OutboundRecords.Add(new OutboundRecord { InventoryBatchId = opBatch.Id, BatchNo = opBatch.BatchNo, OutboundType = OutboundType.ProductionPick, OutboundQuantity = 2, OutboundWeight = 200m, OutboundDate = new DateTime(year, 2, 5), CreatedBy = "u1" });
+        var opBatch = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "CK-OP");
+        ctx.OutboundRecords.Add(new OutboundRecord { InventoryBatchId = opBatch.Id, InventoryBatchNo = opBatch.InventoryBatchNo, OutboundType = OutboundType.ProductionPick, OutboundQuantity = 2, OutboundWeight = 200m, OutboundDate = new DateTime(year, 2, 5), CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2157,9 +2353,9 @@ public class InventoryServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "CK-R1", WarehouseId = raw.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 1), InitialQuantity = 1, InitialWeight = 100m, RemainingQuantity = 1, RemainingWeight = 100m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "CK-R2", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 2), InitialQuantity = 1, InitialWeight = 50m, RemainingQuantity = 1, RemainingWeight = 50m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "CK-D1", WarehouseId = defect.Id, MaterialType = MaterialType.Scrap.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Other.ToString(), SourceName = "其他", InboundDate = new DateTime(year, 1, 3), InitialQuantity = 1, InitialWeight = 30m, RemainingQuantity = 1, RemainingWeight = 30m, CreatedBy = "u1" });
+            new InventoryBatch { InventoryBatchNo = "CK-R1", WarehouseId = raw.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 1), InitialQuantity = 1, InitialWeight = 100m, RemainingQuantity = 1, RemainingWeight = 100m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "CK-R2", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 2), InitialQuantity = 1, InitialWeight = 50m, RemainingQuantity = 1, RemainingWeight = 50m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "CK-D1", WarehouseId = defect.Id, MaterialType = MaterialType.Scrap.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Other.ToString(), SourceName = "其他", InboundDate = new DateTime(year, 1, 3), InitialQuantity = 1, InitialWeight = 30m, RemainingQuantity = 1, RemainingWeight = 30m, CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2182,8 +2378,8 @@ public class InventoryServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "CK-Z", WarehouseId = wh.Id, MaterialType = MaterialType.WorkInProgress.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Other.ToString(), SourceName = "其他", InboundDate = new DateTime(year, 5, 1), InitialQuantity = 0, InitialWeight = 0m, RemainingQuantity = 0, RemainingWeight = 0m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "CK-N", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 5, 2), InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, CreatedBy = "u1" });
+            new InventoryBatch { InventoryBatchNo = "CK-Z", WarehouseId = wh.Id, MaterialType = MaterialType.WorkInProgress.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Other.ToString(), SourceName = "其他", InboundDate = new DateTime(year, 5, 1), InitialQuantity = 0, InitialWeight = 0m, RemainingQuantity = 0, RemainingWeight = 0m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "CK-N", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 5, 2), InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2202,15 +2398,15 @@ public class InventoryServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "CK-P", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 3, 1), InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "CK-S", WarehouseId = wh.Id, MaterialType = MaterialType.Surplus.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Subcontract.ToString(), SourceName = "委外A", InboundDate = new DateTime(year, 3, 15), InitialQuantity = 5, InitialWeight = 300m, RemainingQuantity = 5, RemainingWeight = 300m, CreatedBy = "u1" });
+            new InventoryBatch { InventoryBatchNo = "CK-P", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 3, 1), InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 10, RemainingWeight = 1000m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "CK-S", WarehouseId = wh.Id, MaterialType = MaterialType.Surplus.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Subcontract.ToString(), SourceName = "委外A", InboundDate = new DateTime(year, 3, 15), InitialQuantity = 5, InitialWeight = 300m, RemainingQuantity = 5, RemainingWeight = 300m, CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
-        var pBatch = ctx.InventoryBatches.Single(b => b.BatchNo == "CK-P");
-        var sBatch = ctx.InventoryBatches.Single(b => b.BatchNo == "CK-S");
+        var pBatch = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "CK-P");
+        var sBatch = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "CK-S");
         ctx.OutboundRecords.AddRange(
-            new OutboundRecord { InventoryBatchId = pBatch.Id, BatchNo = pBatch.BatchNo, OutboundType = OutboundType.SalesOut, OutboundQuantity = 2, OutboundWeight = 200m, OutboundDate = new DateTime(year, 3, 20), CreatedBy = "u1" },
-            new OutboundRecord { InventoryBatchId = sBatch.Id, BatchNo = sBatch.BatchNo, OutboundType = OutboundType.ReturnOut, OutboundQuantity = 1, OutboundWeight = 100m, OutboundDate = new DateTime(year, 3, 25), CreatedBy = "u1" });
+            new OutboundRecord { InventoryBatchId = pBatch.Id, InventoryBatchNo = pBatch.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundQuantity = 2, OutboundWeight = 200m, OutboundDate = new DateTime(year, 3, 20), CreatedBy = "u1" },
+            new OutboundRecord { InventoryBatchId = sBatch.Id, InventoryBatchNo = sBatch.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, OutboundQuantity = 1, OutboundWeight = 100m, OutboundDate = new DateTime(year, 3, 25), CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2240,11 +2436,11 @@ public class InventoryServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "SR-1", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 5), InitialQuantity = 10, InitialWeight = 100m, RemainingQuantity = 10, RemainingWeight = 100m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "SR-2", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Subcontract.ToString(), SourceName = "委外A", InboundDate = new DateTime(year, 2, 5), InitialQuantity = 5, InitialWeight = 50m, RemainingQuantity = 5, RemainingWeight = 50m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "SR-3", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Other.ToString(), SourceName = "其他", InboundDate = new DateTime(year, 3, 5), InitialQuantity = 0, InitialWeight = 0m, RemainingQuantity = 0, RemainingWeight = 0m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "SR-4", WarehouseId = finishedWh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.InspectionInbound.ToString(), SourceName = "检验", InboundDate = new DateTime(year, 3, 6), InitialQuantity = 20, InitialWeight = 200m, RemainingQuantity = 20, RemainingWeight = 200m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "SR-5", WarehouseId = finishedWh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商B", InboundDate = new DateTime(year, 4, 6), InitialQuantity = 30, InitialWeight = 300m, RemainingQuantity = 30, RemainingWeight = 300m, CreatedBy = "u1" });
+            new InventoryBatch { InventoryBatchNo = "SR-1", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 5), InitialQuantity = 10, InitialWeight = 100m, RemainingQuantity = 10, RemainingWeight = 100m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "SR-2", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Subcontract.ToString(), SourceName = "委外A", InboundDate = new DateTime(year, 2, 5), InitialQuantity = 5, InitialWeight = 50m, RemainingQuantity = 5, RemainingWeight = 50m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "SR-3", WarehouseId = raw.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Other.ToString(), SourceName = "其他", InboundDate = new DateTime(year, 3, 5), InitialQuantity = 0, InitialWeight = 0m, RemainingQuantity = 0, RemainingWeight = 0m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "SR-4", WarehouseId = finishedWh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.InspectionInbound.ToString(), SourceName = "检验", InboundDate = new DateTime(year, 3, 6), InitialQuantity = 20, InitialWeight = 200m, RemainingQuantity = 20, RemainingWeight = 200m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "SR-5", WarehouseId = finishedWh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商B", InboundDate = new DateTime(year, 4, 6), InitialQuantity = 30, InitialWeight = 300m, RemainingQuantity = 30, RemainingWeight = 300m, CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2282,17 +2478,17 @@ public class InventoryServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { BatchNo = "OT-1", WarehouseId = wh.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 1), InitialQuantity = 100, InitialWeight = 1000m, RemainingQuantity = 100, RemainingWeight = 1000m, CreatedBy = "u1" },
-            new InventoryBatch { BatchNo = "OT-2", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商B", InboundDate = new DateTime(year, 1, 2), InitialQuantity = 50, InitialWeight = 500m, RemainingQuantity = 50, RemainingWeight = 500m, CreatedBy = "u1" });
+            new InventoryBatch { InventoryBatchNo = "OT-1", WarehouseId = wh.Id, MaterialType = MaterialType.RoundBar.ToString(), PlantGrade = "Q235B", Specification = "159*6", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商A", InboundDate = new DateTime(year, 1, 1), InitialQuantity = 100, InitialWeight = 1000m, RemainingQuantity = 100, RemainingWeight = 1000m, CreatedBy = "u1" },
+            new InventoryBatch { InventoryBatchNo = "OT-2", WarehouseId = wh.Id, MaterialType = MaterialType.OrderFinished.ToString(), PlantGrade = "Q345B", Specification = "219*8", InboundSource = InboundSource.Purchase.ToString(), SourceName = "供应商B", InboundDate = new DateTime(year, 1, 2), InitialQuantity = 50, InitialWeight = 500m, RemainingQuantity = 50, RemainingWeight = 500m, CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
-        var round = ctx.InventoryBatches.Single(b => b.BatchNo == "OT-1");
-        var finished = ctx.InventoryBatches.Single(b => b.BatchNo == "OT-2");
+        var round = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "OT-1");
+        var finished = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "OT-2");
         ctx.OutboundRecords.AddRange(
-            new OutboundRecord { InventoryBatchId = round.Id, BatchNo = round.BatchNo, OutboundType = OutboundType.ProductionPick, OutboundQuantity = 10, OutboundWeight = 100m, OutboundDate = new DateTime(year, 1, 10), CreatedBy = "u1" },
-            new OutboundRecord { InventoryBatchId = round.Id, BatchNo = round.BatchNo, OutboundType = OutboundType.SalesOut, OutboundQuantity = 20, OutboundWeight = 200m, OutboundDate = new DateTime(year, 2, 10), CreatedBy = "u1" },
-            new OutboundRecord { InventoryBatchId = finished.Id, BatchNo = finished.BatchNo, OutboundType = OutboundType.ReturnOut, OutboundQuantity = 5, OutboundWeight = 50m, OutboundDate = new DateTime(year, 3, 10), CreatedBy = "u1" },
-            new OutboundRecord { InventoryBatchId = finished.Id, BatchNo = finished.BatchNo, OutboundType = OutboundType.SubcontractOut, OutboundQuantity = 0, OutboundWeight = 0m, OutboundDate = new DateTime(year, 4, 10), CreatedBy = "u1" });
+            new OutboundRecord { InventoryBatchId = round.Id, InventoryBatchNo = round.InventoryBatchNo, OutboundType = OutboundType.ProductionPick, OutboundQuantity = 10, OutboundWeight = 100m, OutboundDate = new DateTime(year, 1, 10), CreatedBy = "u1" },
+            new OutboundRecord { InventoryBatchId = round.Id, InventoryBatchNo = round.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundQuantity = 20, OutboundWeight = 200m, OutboundDate = new DateTime(year, 2, 10), CreatedBy = "u1" },
+            new OutboundRecord { InventoryBatchId = finished.Id, InventoryBatchNo = finished.InventoryBatchNo, OutboundType = OutboundType.ReturnOut, OutboundQuantity = 5, OutboundWeight = 50m, OutboundDate = new DateTime(year, 3, 10), CreatedBy = "u1" },
+            new OutboundRecord { InventoryBatchId = finished.Id, InventoryBatchNo = finished.InventoryBatchNo, OutboundType = OutboundType.SubcontractOut, OutboundQuantity = 0, OutboundWeight = 0m, OutboundDate = new DateTime(year, 4, 10), CreatedBy = "u1" });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);

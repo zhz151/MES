@@ -24,8 +24,8 @@ public class TablePrintHelperTests
         // 模拟前端「打印选中列表」GetPrintValue 返回的可见列（WorkOrders 全列规模约 25 列）
         var keys = new[]
         {
-            "WorkOrderNo", "SalesOrderNo", "ProductionMainNo", "ProductionSubNo", "SignDate",
-            "Salesman", "EndCustomer", "DeliveryDate", "DelayPenalty", "SettlementMethod",
+            "WorkOrderNo", "SalesOrderNo", "SignDate",
+            "Salesman", "CustomerShortName", "DeliveryDate", "DelayPenalty", "SettlementMethod",
             "PlantGrade", "MaterialName", "Specification", "LengthStatus", "MinLength",
             "MaxLength", "TotalQuantity", "TotalWeight", "DeliveryState", "TotalItemCount",
             "Status", "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime"
@@ -36,9 +36,8 @@ public class TablePrintHelperTests
             new()
             {
                 ["WorkOrderNo"] = "WO20260801-001-01", ["SalesOrderNo"] = "SO2026-00315",
-                ["ProductionMainNo"] = "M26-08-001", ["ProductionSubNo"] = "-",
                 ["SignDate"] = "2026-08-01", ["Salesman"] = "张伟",
-                ["EndCustomer"] = "华润电力工程有限公司", ["DeliveryDate"] = "2026-09-30",
+                ["CustomerShortName"] = "华润电力工程有限公司", ["DeliveryDate"] = "2026-09-30",
                 ["DelayPenalty"] = "否", ["SettlementMethod"] = "承兑汇票",
                 ["PlantGrade"] = "304", ["MaterialName"] = "冷轧无缝管",
                 ["Specification"] = "60*6.2*8000-L80ST16-304", ["LengthStatus"] = "定尺6米",

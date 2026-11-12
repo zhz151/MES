@@ -1,7 +1,7 @@
 namespace MES.Data.Entities.WorkOrder;
 
 /// <summary>
-/// 荒管采购计划工序组 — 对应 PurchaseSemiPlan 的工艺路线
+/// 荒管采购计划生产模式 — 对应 PurchaseSemiPlan 的工艺路线
 /// </summary>
 public class SemiPlanProcessGroup : BaseEntity
 {
@@ -22,12 +22,19 @@ public class SemiPlanProcessGroup : BaseEntity
     public string? OuterDiameterTolerance { get; set; }
     public string? WallThicknessTolerance { get; set; }
     public string? ManufacturingLength { get; set; }
-    public string? CuttingTreatment { get; set; }
+    // 断切倍率（整数，空 = 1）
+    public int? CuttingTreatment { get; set; }
+    // 内模规（可现场调整，不与外径/壁厚公差联动计算）
+    public string? InnerDieSpec { get; set; }
+    // 热处理温度（按道次设置，如"1080"）
+    public string? HeatTreatmentTemp { get; set; }
+    // 热处理保温（按道次设置，如"10"）
+    public string? HeatTreatmentSoak { get; set; }
     public string? Remark { get; set; }
 
     // ========== 工段 ==========
 
-    public int? ColdRollDraw { get; set; }
+    public int? ColdRolling { get; set; }
     public int? OilPipeCut { get; set; }
     public int? Degrease { get; set; }
     public int? EmulsionWash { get; set; }
@@ -36,7 +43,7 @@ public class SemiPlanProcessGroup : BaseEntity
     public int? BrightAnnealing { get; set; }
     public int? Solution { get; set; }
     public int? Straighten { get; set; }
-    public int? Cut { get; set; }
+    public int? CutToLength { get; set; }
     public int? ThicknessMeasure { get; set; }
     public int? Pickle { get; set; }
     public int? OuterPolish { get; set; }
@@ -53,4 +60,23 @@ public class SemiPlanProcessGroup : BaseEntity
     public int? Warehouse { get; set; }
     public int? Extra1 { get; set; }
     public int? Extra2 { get; set; }
+
+    // ========== 6 个库内自定义工段（2026-09-27 提升为一等工段；空=本生产模式不做该工段） ==========
+
+    public int? ColdDraw { get; set; }
+    public int? EndCutting { get; set; }
+    public int? InspectionSpare1 { get; set; }
+    public int? InspectionSpare2 { get; set; }
+    public int? Chamfering { get; set; }
+    public int? OtherDeformation { get; set; }
+
+    // ========== 检验项执行顺序（与生产工段共用同一序号空间，空=本生产模式不做该项） ==========
+
+    public int? PMIInspection { get; set; }
+    public int? Endoscopy { get; set; }
+    public int? HydrostaticPressure { get; set; }
+    public int? UnderwaterPneumatic { get; set; }
+    public int? EddyCurrent { get; set; }
+    public int? Ultrasonic { get; set; }
+    public int? PortColoring { get; set; }
 }

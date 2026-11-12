@@ -25,15 +25,15 @@ public class ProductionRecordControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<ProductionRecordDto>
         {
-            Items = new List<ProductionRecordDto> { new() { Id = 1, BatchNo = "REC001" } },
+            Items = new List<ProductionRecordDto> { new() { Id = 1, ProductionBatchNo = "REC001" } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
         };
-        _serviceMock.Setup(x => x.GetProductionRecordsAsync(1, It.IsAny<QueryParams>())).ReturnsAsync(pagedResult);
+        _serviceMock.Setup(x => x.GetProductionRecordsAsync(1, 1, 20)).ReturnsAsync(pagedResult);
 
         // Act
-        var result = await _controller.GetProductionRecords(1);
+        var result = await _controller.GetProductionRecords(1, 1, 20);
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<PagedResult<ProductionRecordDto>>>(result);
@@ -45,8 +45,8 @@ public class ProductionRecordControllerTests : ControllerTestBase
     public async Task CreateProductionRecord_ReturnsOk()
     {
         // Arrange
-        var request = new CreateProductionRecordRequest { BatchNo = "REC001" };
-        var dto = new ProductionRecordDto { Id = 1, BatchNo = "REC001" };
+        var request = new CreateProductionRecordRequest { ProductionBatchNo = "REC001" };
+        var dto = new ProductionRecordDto { Id = 1, ProductionBatchNo = "REC001" };
         _serviceMock.Setup(x => x.CreateProductionRecordAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -54,7 +54,7 @@ public class ProductionRecordControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ProductionRecordDto>>(result);
-        Assert.Equal("REC001", response.Data?.BatchNo);
+        Assert.Equal("REC001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -75,8 +75,8 @@ public class ProductionRecordControllerTests : ControllerTestBase
     public async Task BatchCreateProductionRecords_ReturnsOk()
     {
         // Arrange
-        var requests = new List<CreateProductionRecordRequest> { new() { BatchNo = "REC001" } };
-        var dtos = new List<ProductionRecordDto> { new() { Id = 1, BatchNo = "REC001" } };
+        var requests = new List<CreateProductionRecordRequest> { new() { ProductionBatchNo = "REC001" } };
+        var dtos = new List<ProductionRecordDto> { new() { Id = 1, ProductionBatchNo = "REC001" } };
         _serviceMock.Setup(x => x.BatchCreateProductionRecordsAsync(requests)).ReturnsAsync(dtos);
 
         // Act
@@ -107,7 +107,7 @@ public class ProductionRecordControllerTests : ControllerTestBase
     {
         // Arrange
         var request = new UpdateProductionRecordRequest { ExecDate = DateTime.Now };
-        var dto = new ProductionRecordDto { Id = 1, BatchNo = "REC002" };
+        var dto = new ProductionRecordDto { Id = 1, ProductionBatchNo = "REC002" };
         _serviceMock.Setup(x => x.UpdateProductionRecordAsync(1, request)).ReturnsAsync(dto);
 
         // Act
@@ -115,7 +115,7 @@ public class ProductionRecordControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ProductionRecordDto>>(result);
-        Assert.Equal("REC002", response.Data?.BatchNo);
+        Assert.Equal("REC002", response.Data?.ProductionBatchNo);
     }
 
     [Fact]

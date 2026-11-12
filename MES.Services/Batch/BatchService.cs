@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -24,7 +23,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -34,7 +32,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -44,6 +41,7 @@ using MES.Data.Entities.Auth;
 using MES.Data.Entities.Batch;
 using WoEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 using MES.Services.Helpers;
+using MES.Services.Extensions;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Services.Printing;
 
@@ -60,12 +58,9 @@ public class BatchService : IBatchService
     private readonly AppDbContext _context;
     private readonly ILogger<BatchService> _logger;
     private readonly IProductionRecordService _productionRecordService;
-    private readonly IFinalInspectionService _finalInspectionService;
     private readonly IConfigParameterService _configService;
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
-    private readonly IMaterialPlanService _materialPlanService;
     private readonly IOperationLogService _operationLogService;
-    private readonly IQualityProcessTrackingService _qualityProcessTracking;
     private readonly INotificationService _notificationService;
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
@@ -74,17 +69,14 @@ public class BatchService : IBatchService
     private readonly IMemoryCache _cache;
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
 
-    public BatchService(AppDbContext context, ILogger<BatchService> logger, IProductionRecordService productionRecordService, IFinalInspectionService finalInspectionService, IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService, IMaterialPlanService materialPlanService, IOperationLogService operationLogService, IQualityProcessTrackingService qualityProcessTracking, INotificationService notificationService, ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService, IProcessCardColumnDefinitionService processCardColumnDefinitionService, IProcessCardStyleDefinitionService processCardStyleDefinitionService, IMemoryCache cache, IWorkOrderListSummaryRefreshService? listSummaryService = null)
+    public BatchService(AppDbContext context, ILogger<BatchService> logger, IProductionRecordService productionRecordService, IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService, IOperationLogService operationLogService, INotificationService notificationService, ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService, IProcessCardColumnDefinitionService processCardColumnDefinitionService, IProcessCardStyleDefinitionService processCardStyleDefinitionService, IMemoryCache cache, IWorkOrderListSummaryRefreshService? listSummaryService = null)
     {
         _context = context;
         _logger = logger;
         _productionRecordService = productionRecordService;
-        _finalInspectionService = finalInspectionService;
         _configService = configService;
         _workOrderExecutionService = workOrderExecutionService;
-        _materialPlanService = materialPlanService;
         _operationLogService = operationLogService;
-        _qualityProcessTracking = qualityProcessTracking;
         _notificationService = notificationService;
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
@@ -123,18 +115,6 @@ public class BatchService : IBatchService
         }
     }
 
-    private async Task TryRefreshQualityProcessTrackingAsync(int productionBatchId)
-    {
-        try
-        {
-            await _qualityProcessTracking.RefreshByProductionBatchIdAsync(productionBatchId);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "质量过程跟踪刷新失败（不影响主流程）: ProductionBatchId={ProductionBatchId}", productionBatchId);
-        }
-    }
-
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -161,11 +141,9 @@ public class BatchService : IBatchService
         {
             var kw = query.Keyword;
             queryable = queryable.Where(b =>
-                b.BatchNo.Contains(kw) ||
+                b.ProductionBatchNo.Contains(kw) ||
                 b.WorkOrderNo.Contains(kw) ||
                 b.SalesOrderNo.Contains(kw) ||
-                b.ProductionMainNo.Contains(kw) ||
-                (b.ProductionSubNo != null && b.ProductionSubNo.Contains(kw)) ||
                 (b.TagNo != null && b.TagNo.Contains(kw)) ||
                 b.CreatedBy.Contains(kw) ||
                 (b.CurrentGroupName != null && b.CurrentGroupName.Contains(kw)) ||
@@ -179,7 +157,7 @@ public class BatchService : IBatchService
                 b.ManufacturingItem.Contains(kw) ||
                 (b.ProductionType != null && b.ProductionType.Contains(kw)) ||
                 b.Salesman.Contains(kw) ||
-                (b.EndCustomer != null && b.EndCustomer.Contains(kw)) ||
+                (b.CustomerShortName != null && b.CustomerShortName.Contains(kw)) ||
                 b.MaterialName.Contains(kw) ||
                 b.SettlementMethod.Contains(kw) ||
                 b.StandardCode.Contains(kw) ||
@@ -190,20 +168,19 @@ public class BatchService : IBatchService
                 b.TechnicalRequirements.Contains(kw) ||
                 (b.ItemDetails != null && b.ItemDetails.Contains(kw)) ||
                 (b.Remark != null && b.Remark.Contains(kw)) ||
-                (b.QualityRemark != null && b.QualityRemark.Contains(kw)) ||
+                (b.Remark3 != null && b.Remark3.Contains(kw)) ||
                 (b.SourceHeatNo != null && b.SourceHeatNo.Contains(kw)) ||
                 (b.SourceName != null && b.SourceName.Contains(kw)) ||
-                (b.SourceBatchNo != null && b.SourceBatchNo.Contains(kw)) ||
+                (b.SourceInventoryBatchNo != null && b.SourceInventoryBatchNo.Contains(kw)) ||
                 (b.SourceSpecification != null && b.SourceSpecification.Contains(kw)) ||
                 (b.SourceMaterialType != null && b.SourceMaterialType.Contains(kw)) ||
                 (b.SourceLengthStatus != null && b.SourceLengthStatus.Contains(kw)) ||
-                (b.SolutionParams != null && b.SolutionParams.Contains(kw)) ||
+                (b.Remark2 != null && b.Remark2.Contains(kw)) ||
                 (b.UpdatedBy != null && b.UpdatedBy.Contains(kw)) ||
                 (b.SourcePlantGrade != null && b.SourcePlantGrade.Contains(kw)) ||
                 (b.SourceProductionNo != null && b.SourceProductionNo.Contains(kw)) ||
                 (b.ManufacturingStatus != null && b.ManufacturingStatus.Contains(kw)) ||
-                (b.SourceRemark != null && b.SourceRemark.Contains(kw)) ||
-                (b.OrderItemIds != null && b.OrderItemIds.Contains(kw)));
+                (b.SourceRemark != null && b.SourceRemark.Contains(kw)));
         }
 
         // 筛选条件
@@ -216,16 +193,12 @@ public class BatchService : IBatchService
         if (!string.IsNullOrEmpty(query.TagNo))
             queryable = queryable.Where(b => b.TagNo != null && b.TagNo.Contains(query.TagNo));
 
-        if (!string.IsNullOrEmpty(query.BatchNo))
-            queryable = queryable.Where(b => b.BatchNo.Contains(query.BatchNo));
+        if (!string.IsNullOrEmpty(query.ProductionBatchNo))
+            queryable = queryable.Where(b => b.ProductionBatchNo.Contains(query.ProductionBatchNo));
         if (!string.IsNullOrEmpty(query.SalesOrderNo))
             queryable = queryable.Where(b => b.SalesOrderNo.Contains(query.SalesOrderNo));
-        if (!string.IsNullOrEmpty(query.ProductionMainNo))
-            queryable = queryable.Where(b => b.ProductionMainNo.Contains(query.ProductionMainNo));
-        if (!string.IsNullOrEmpty(query.ProductionSubNo))
-            queryable = queryable.Where(b => b.ProductionSubNo != null && b.ProductionSubNo.Contains(query.ProductionSubNo));
 
-        // 处理 Salesman/EndCustomer 筛选（直接从 ProductionBatch 快照字段筛选，
+        // 处理 Salesman/CustomerShortName 筛选（直接从 ProductionBatch 快照字段筛选，
         // 无需通过 CustomerProfile，SalesOrder 已有独立快照字段）
         if (query.Filters != null)
         {
@@ -236,12 +209,12 @@ public class BatchService : IBatchService
                 query.Filters.Remove(salesmanFilter);
             }
 
-            var endCustomerFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("EndCustomer", StringComparison.OrdinalIgnoreCase));
-            if (endCustomerFilter != null && endCustomerFilter.Values?.Count > 0)
+            var customerShortNameFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("CustomerShortName", StringComparison.OrdinalIgnoreCase));
+            if (customerShortNameFilter != null && customerShortNameFilter.Values?.Count > 0)
             {
-                var endCustomerValues = endCustomerFilter.Values;
-                queryable = queryable.Where(b => b.EndCustomer != null && endCustomerValues.Contains(b.EndCustomer));
-                query.Filters.Remove(endCustomerFilter);
+                var customerShortNameValues = customerShortNameFilter.Values;
+                queryable = queryable.Where(b => b.CustomerShortName != null && customerShortNameValues.Contains(b.CustomerShortName));
+                query.Filters.Remove(customerShortNameFilter);
             }
         }
 
@@ -253,7 +226,7 @@ public class BatchService : IBatchService
 
         // ===== 关联工单状态派生字段筛选（工单关注 ScheduleStage / 执行匹配 ExecutionMatch） =====
         // 非实体属性，ApplyFilters 反射无法处理，需拦截后按关联子查询过滤
-        // 工单关注档位：null=略（工单号=非工单）、-1=无此工单（摘要表无该工单）、0~4=主号暂停/主号完成/原料锁定/生产执行/成品检验
+        // 工单关注档位：null=略（工单号=非工单）、-1=无此工单（摘要表无该工单）、0~4=工单暂停/工单完成/原料锁定/生产执行/成品检验
         var derivedStageFilter = query.Filters?.FirstOrDefault(f => f.Field.Equals("ScheduleStage", StringComparison.OrdinalIgnoreCase));
         if (derivedStageFilter != null && derivedStageFilter.Operator == "in" && derivedStageFilter.Values?.Count > 0)
         {
@@ -267,7 +240,7 @@ public class BatchService : IBatchService
                 || (hasNoWo && b.WorkOrderNo != NotWorkOrder && !exec.Where(e => e.WorkOrderNo == b.WorkOrderNo).Any()));
         }
 
-        // 执行匹配：错误=工单关注为"无此工单"，或工单关注为"主号完成"但批次现执行状态≠完成；其余正常
+        // 执行匹配：错误=工单关注为"无此工单"，或工单关注为"工单完成"但批次现执行状态≠完成；其余正常
         var derivedMatchFilter = query.Filters?.FirstOrDefault(f => f.Field.Equals("ExecutionMatch", StringComparison.OrdinalIgnoreCase));
         if (derivedMatchFilter != null && derivedMatchFilter.Operator == "in" && derivedMatchFilter.Values?.Count > 0)
         {
@@ -394,16 +367,14 @@ public class BatchService : IBatchService
         return items.Select(b => new ProductionBatchListDto
         {
             Id = b.Id,
-            BatchNo = b.BatchNo,
+            ProductionBatchNo = b.ProductionBatchNo,
             TagNo = b.TagNo,
             CreatedTime = b.CreatedTime,
             UpdatedTime = b.UpdatedTime,
             WorkOrderNo = b.WorkOrderNo,
             SalesOrderNo = b.SalesOrderNo,
-            ProductionMainNo = b.ProductionMainNo,
-            ProductionSubNo = b.ProductionSubNo,
             ProductionType = EnumHelper.TryParse<MES.Core.Enums.ProductionType>(b.ProductionType),
-            ManufacturingItem = !string.IsNullOrEmpty(b.ManufacturingItem) && Enum.TryParse<MaterialType>(b.ManufacturingItem, out var r221) ? r221 : default,
+            ManufacturingItem = EnumHelper.TryParse<MaterialType>(b.ManufacturingItem),
             Status = b.Status,
             IsForceCompleted = b.IsForceCompleted,
             ProductionRatio = b.ProductionRatio,
@@ -425,17 +396,19 @@ public class BatchService : IBatchService
             UpdatedBy = b.UpdatedBy,
             SignDate = b.SignDate,
             Salesman = b.Salesman,
-            EndCustomer = b.EndCustomer,
+            CustomerShortName = b.CustomerShortName,
             DeliveryDate = b.DeliveryDate,
             DelayPenalty = b.DelayPenalty,
             MaterialName = b.MaterialName,
-            SettlementMethod = string.IsNullOrEmpty(b.SettlementMethod) ? default : Enum.Parse<SettlementMethod>(b.SettlementMethod),
+            SettlementMethod = EnumHelper.TryParse<SettlementMethod>(b.SettlementMethod),
             StandardCode = b.StandardCode,
-            DeliveryState = string.IsNullOrEmpty(b.DeliveryState) ? default : Enum.Parse<DeliveryState>(b.DeliveryState),
+            DeliveryState = EnumHelper.TryParse<DeliveryState>(b.DeliveryState),
+            DeliveryStateAppendix = b.DeliveryStateAppendix,
             ManufacturingStatus = !string.IsNullOrEmpty(b.ManufacturingStatus) && Enum.TryParse<DeliveryState>(b.ManufacturingStatus, out var ms) ? ms : null,
+            ManufacturingStatusAppendix = b.ManufacturingStatusAppendix,
             PlantGrade = b.PlantGrade,
             Specification = b.Specification,
-            LengthStatus = string.IsNullOrEmpty(b.LengthStatus) ? default : Enum.Parse<LengthStatus>(b.LengthStatus),
+            LengthStatus = EnumHelper.TryParse<LengthStatus>(b.LengthStatus),
             TotalQuantity = b.TotalQuantity,
             TotalMeters = b.TotalMeters,
             TotalWeight = b.TotalWeight,
@@ -447,21 +420,15 @@ public class BatchService : IBatchService
             SourceSpecification = b.SourceSpecification,
             InputQuantity = b.InputQuantity,
             InputWeight = b.InputWeight,
-            SolutionParams = b.SolutionParams,
-            QualityRemark = b.QualityRemark,
+            Remark2 = b.Remark2,
+            Remark3 = b.Remark3,
             SourceMaterialType = !string.IsNullOrEmpty(b.SourceMaterialType) ? EnumHelper.TryParse<MaterialType>(b.SourceMaterialType) : null,
             SourceName = b.SourceName,
-            HasInputChange = b.HasInputChange,
-            ProcessInspectionQualifiedQty = b.ProcessInspectionQualifiedQty,
-            ProcessInspectionQualifiedWeight = b.ProcessInspectionQualifiedWeight,
-            ProcessInspectionTheoreticalQty = b.ProcessInspectionTheoreticalQty,
-            ProcessInspectionNeedAdjust = b.ProcessInspectionNeedAdjust,
-            ProcessInspectionReworkWeight = b.ProcessInspectionReworkWeight ?? 0,
-            ProcessInspectionScrapWeight = b.ProcessInspectionScrapWeight ?? 0,
-            InspectionStage = b.InspectionStage,
             CutRequirement = b.CutRequirement,
             CutExecution = b.CutExecution,
+            ProcessInspectionDefectQty = b.ProcessInspectionDefectQty,
             CutQuantity = b.CutQuantity,
+            UncutRemainderRemark = b.UncutRemainderRemark,
             CutDoubt = b.CutDoubt,
             OuterDiameterNegative = b.OuterDiameterNegative,
             OuterDiameterPositive = b.OuterDiameterPositive,
@@ -469,7 +436,7 @@ public class BatchService : IBatchService
             WallThicknessPositive = b.WallThicknessPositive,
             MinLength = b.MinLength,
             MaxLength = b.MaxLength,
-            SourceBatchNo = b.SourceBatchNo,
+            SourceInventoryBatchNo = b.SourceInventoryBatchNo,
             SourcePlantGrade = b.SourcePlantGrade,
             SourceUnitWeight = b.SourceUnitWeight,
             InputType = b.InputType,
@@ -478,68 +445,17 @@ public class BatchService : IBatchService
             TheoreticalOutputQty = b.TheoreticalOutputQty,
             TheoreticalOutputWeight = b.TheoreticalOutputWeight,
             TheoreticalUnitWeight = b.TheoreticalUnitWeight,
+            RealtimeTheoreticalOutputQty = b.RealtimeTheoreticalOutputQty,
+            RealtimeTheoreticalOutputWeight = b.RealtimeTheoreticalOutputWeight,
+            RealtimeTheoreticalDefectQty = b.RealtimeTheoreticalDefectQty,
+            RealtimeTheoreticalDefectWeight = b.RealtimeTheoreticalDefectWeight,
+            QuantityBalance = b.QuantityBalance,
             ScheduleStage = b.WorkOrderNo == NotWorkOrder ? null
                 : summaryMap.TryGetValue(b.WorkOrderNo, out var batchStage) ? batchStage : -1,
             ExecutionMatch = b.WorkOrderNo == NotWorkOrder ? ProductionFlowKeys.Normal
                 : (!summaryMap.TryGetValue(b.WorkOrderNo, out var matchStage) || (matchStage == 1 && b.Status != BatchStatus.Completed)) ? ExecutionMatchError : ProductionFlowKeys.Normal,
             FlowJudgment = flowJudgmentMap.GetValueOrDefault(b.Id, ProductionFlowKeys.Normal)
         }).ToList();
-    }
-
-    public async Task<List<ProductionBatchListDto>> GetAllBatchListAsync()
-    {
-        var queryable = _context.ProductionBatches
-            .AsNoTracking()
-            .AsQueryable();
-
-        var items = await queryable
-            .ToListAsync();
-
-        // 关联工单状态映射：一次加载全量 WorkOrderNo→ScheduleStage（避免逐条 N+1；同一工单号摘要仅一条）
-        var summaryMap = await LoadScheduleStageMapAsync();
-
-        // 流转判定映射：规则1（日期归因）+ 规则2（序列连续）+ 入库特判
-        var flowJudgmentMap = await BuildFlowJudgmentMapAsync(items.Select(b => b.Id).ToList());
-
-        return MapBatchList(items, summaryMap, flowJudgmentMap);
-
-
-    }
-
-    /// <summary>
-    /// 「批次-错疑执行」卡片统计：全量批次按 4 类错疑条件统计批次数 + 领料重量合计（InputWeight 之和）
-    /// </summary>
-    public async Task<List<BatchDoubtExecutionItemDto>> GetDoubtExecutionSummaryAsync()
-    {
-        var all = await GetAllBatchListAsync();
-        var types = new[]
-        {
-            BatchDoubtExecutionType.MatchOrder,
-            BatchDoubtExecutionType.FlowDoubt,
-            BatchDoubtExecutionType.NeedAdjust,
-            BatchDoubtExecutionType.CutDoubt
-        };
-        return types.Select(t => BuildDoubtExecutionItem(all, t)).ToList();
-    }
-
-    /// <summary>按错疑类别统计命中批次（计数 + InputWeight 合计），口径与批次列表对应派生字段筛选完全一致</summary>
-    private static BatchDoubtExecutionItemDto BuildDoubtExecutionItem(List<ProductionBatchListDto> all, BatchDoubtExecutionType type)
-    {
-        IEnumerable<ProductionBatchListDto> matched = type switch
-        {
-            BatchDoubtExecutionType.MatchOrder => all.Where(d => string.Equals(d.ExecutionMatch, ExecutionMatchError, StringComparison.Ordinal)),
-            BatchDoubtExecutionType.FlowDoubt => all.Where(d => string.Equals(d.FlowJudgment, ProductionFlowKeys.Doubt, StringComparison.Ordinal)),
-            BatchDoubtExecutionType.NeedAdjust => all.Where(d => d.ProcessInspectionNeedAdjust == true),
-            BatchDoubtExecutionType.CutDoubt => all.Where(d => d.CutDoubt is CutDoubtType.QuantityMismatch or CutDoubtType.MissingRecords),
-            _ => Enumerable.Empty<ProductionBatchListDto>()
-        };
-        var list = matched.ToList();
-        return new BatchDoubtExecutionItemDto
-        {
-            DoubtType = type,
-            BatchCount = list.Count,
-            InputWeight = list.Sum(d => d.InputWeight ?? 0)
-        };
     }
 
     public async Task<ProductionBatchDetailDto> GetByIdAsync(int id)
@@ -549,7 +465,7 @@ public class BatchService : IBatchService
             .Include(b => b.ProcessGroups.OrderBy(pg => pg.SequenceNumber))
             .Include(b => b.ProductionBatchInventories)
                 .ThenInclude(pbi => pbi.InventoryBatch)
-                .ThenInclude(ib => ib.Warehouse)
+                .ThenInclude(ib => ib!.Warehouse)
             .FirstOrDefaultAsync(b => b.Id == id);
 
         if (entity == null)
@@ -567,11 +483,11 @@ public class BatchService : IBatchService
             .Include(b => b.ProcessGroups.OrderBy(pg => pg.SequenceNumber))
             .Include(b => b.ProductionBatchInventories)
                 .ThenInclude(pbi => pbi.InventoryBatch)
-                .ThenInclude(ib => ib.Warehouse)
-            .FirstOrDefaultAsync(b => b.BatchNo == batchNo);
+                .ThenInclude(ib => ib!.Warehouse)
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == batchNo);
 
         if (entity == null)
-            throw new BusinessException($"生产批次不存在 (BatchNo={batchNo})");
+            throw new BusinessException($"生产批次不存在 (ProductionBatchNo={batchNo})");
 
         var dto = ToDetailDto(entity);
 
@@ -585,7 +501,7 @@ public class BatchService : IBatchService
             .AsNoTracking()
             .OrderBy(b => b.CreatedTime)
             .ThenBy(b => b.Id)
-            .Select(b => new { b.Id, b.BatchNo })
+            .Select(b => new { b.Id, b.ProductionBatchNo })
             .ToListAsync();
 
         var currentIndex = allIds.FindIndex(x => x.Id == currentId);
@@ -595,15 +511,15 @@ public class BatchService : IBatchService
         return new AdjacentBatchDto
         {
             PrevId = currentIndex > 0 ? allIds[currentIndex - 1].Id : null,
-            PrevBatchNo = currentIndex > 0 ? allIds[currentIndex - 1].BatchNo : null,
+            PrevBatchNo = currentIndex > 0 ? allIds[currentIndex - 1].ProductionBatchNo : null,
             NextId = currentIndex < allIds.Count - 1 ? allIds[currentIndex + 1].Id : null,
-            NextBatchNo = currentIndex < allIds.Count - 1 ? allIds[currentIndex + 1].BatchNo : null
+            NextBatchNo = currentIndex < allIds.Count - 1 ? allIds[currentIndex + 1].ProductionBatchNo : null
         };
     }
 
     public async Task<ProductionBatchListDto> CreateAsync(CreateProductionBatchRequest request)
     {
-        // 生成生产编号
+        // 生成生产批号
         var batchNo = await GenerateBatchNoAsync();
 
         // 工单号验证：非空；NotWorkOrder跳过；其他值必须在工单表中存在
@@ -639,29 +555,45 @@ public class BatchService : IBatchService
             throw new BusinessException("制造状态不能为空");
         if (request.MaterialName == null)
             throw new BusinessException("物料名称不能为空");
-        if (request.LengthStatus == null)
-            throw new BusinessException("长度状态不能为空");
+        // 长度状态：允许为空（2026-10-16 起不再必填）
         // 非工单不校验总重量/总支数
         if (request.WorkOrderNo != NotWorkOrder)
         {
             if (request.TotalWeight == null || request.TotalWeight <= 0)
                 throw new BusinessException("总重量必须大于0");
-            if (request.LengthStatus == LengthStatus.Fixed && (request.TotalQuantity == null || request.TotalQuantity <= 0))
+            if (request.LengthStatus.IsFixedFamily() && (request.TotalQuantity == null || request.TotalQuantity <= 0))
                 throw new BusinessException("总支数（定尺时必须大于0）");
         }
         // 制成倍数必须大于0
         if (request.ProductionRatio <= 0)
             throw new BusinessException("制成倍数必须大于0");
 
-        // ========== 合并投料来源处理 ==========
+        // ========== 投料来源明细处理 ==========
         // 如果有 SourceItems，用其汇总值覆盖单字段来源
         if (request.SourceItems != null && request.SourceItems.Count > 0)
         {
+            await ValidateSourceItemsAsync(request.SourceItems, null);
             request.InputQuantity = request.SourceItems.Sum(s => s.InputQuantity);
             request.InputWeight = request.SourceItems.Sum(s => s.InputWeight);
-            // SourceBatchNo 沿用第一个来源批次号（向后兼容）
-            if (request.SourceBatchNo == null && request.SourceItems.Count > 0)
-                request.SourceBatchNo = null; // 将在保存后从关联表回填
+            // 投料类型后端权威推导：含仓库投料行 → 仓库投料；纯拆分 → 编号拆分
+            // ⚠️ CreateProductionBatchRequest.InputType 默认值为 SplitFromNumber，调用方漏赋值会错落成「编号拆分」
+            request.InputType = DeriveInputType(request.SourceItems);
+        }
+
+        // ========== 批次头「投料信息」以仓库/出库为准（2026-11-08） ==========
+        // 原料类型 / 炉号 / 工厂牌号统一取「首条仓库投料行」对应库存批次的快照，
+        // 防止前端传值与仓库口径漂移（无仓库行=纯编号拆分，保持来源继承逻辑）。
+        if (request.SourceItems != null && request.SourceItems.Count > 0)
+        {
+            var headSource = await ResolveHeadSourceFromWarehouseAsync(request.SourceItems);
+            if (headSource.HasValue)
+            {
+                var parsedMaterialType = EnumHelper.TryParse<MaterialType>(headSource.Value.MaterialType);
+                if (parsedMaterialType.HasValue)
+                    request.SourceMaterialType = parsedMaterialType;
+                request.SourceHeatNo = headSource.Value.HeatNo;
+                request.SourcePlantGrade = headSource.Value.PlantGrade;
+            }
         }
 
         // 仓库来源必填
@@ -694,31 +626,47 @@ public class BatchService : IBatchService
         }
 
         // ========== 制造状态与制造物品业务规则 ==========
-        if (request.ManufacturingItem == MaterialType.SpecialDeliveryStatus)
+        // 订单成品：制造状态=交货状态 且 制态附录=交态附录
+        // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
+        // 备料成品/余库料：不校验
+        var effectiveDeliveryStateForRule = request.DeliveryState ?? workOrder?.DeliveryState;
+        var effectiveDeliveryAppendixForRule = NormalizeAppendix(request.DeliveryStateAppendix ?? workOrder?.DeliveryStateAppendix);
+        var effectiveMfgAppendixForRule = NormalizeAppendix(request.ManufacturingStatusAppendix);
+        var createStatusEqual = request.ManufacturingStatus == effectiveDeliveryStateForRule;
+        var createAppendixEqual = string.Equals(effectiveMfgAppendixForRule, effectiveDeliveryAppendixForRule, StringComparison.Ordinal);
+        if (request.ManufacturingItem == MaterialType.OrderFinished)
         {
-            if (request.ManufacturingStatus == request.DeliveryState)
-                throw new BusinessException("制造物品为「订成-非交付态」时，制造状态不能等于交货状态");
+            if (!createStatusEqual)
+                throw new BusinessException("制造物品为「订单成品」时，制造状态必须等于交货状态");
+            if (!createAppendixEqual)
+                throw new BusinessException("制造物品为「订单成品」时，制态附录必须等于交态附录");
         }
-        else if (request.ManufacturingStatus != request.DeliveryState)
+        else if (request.ManufacturingItem == MaterialType.CriticalFinished)
         {
-            throw new BusinessException("制造物品不为「订成-非交付态」时，制造状态必须等于交货状态");
+            if (createStatusEqual && createAppendixEqual)
+                throw new BusinessException("制造物品为「临界成品」时，制造状态与制态附录不能同时等于交货状态与交态附录");
         }
+
+        // 技术要求快照来源：按「源订单号 + 工单项次首个序号」反查订单技术要求（非工单/查不到 → null）
+        var productRequirement = workOrder == null
+            ? null
+            : await LoadProductRequirementAsync(workOrder.SalesOrderNo, workOrder.OrderItemIds);
 
         var entity = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             Status = BatchStatus.None,
             TagNo = request.TagNo,
             ProductionType = request.ProductionType?.ToString() ?? "",
             ManufacturingItem = request.ManufacturingItem?.ToString() ?? "",
             ProductionRatio = CalculateProductionRatio(request, workOrder),
             IsForceCompleted = false,
-            QualityRemark = request.QualityRemark,
-            SolutionParams = request.SolutionParams,
+            Remark3 = request.Remark3,
+            Remark2 = request.Remark2,
             Remark = request.Remark,
 
             // 仓库来源
-            SourceBatchNo = request.SourceBatchNo,
+            SourceInventoryBatchNo = request.SourceInventoryBatchNo,
             SourceMaterialType = request.SourceMaterialType?.ToString(),
             SourceName = request.SourceName,
             SourceHeatNo = request.SourceHeatNo,
@@ -731,18 +679,17 @@ public class BatchService : IBatchService
             InputType = request.InputType,
             SourceRemark = request.SourceRemark,
             SourceProductionNo = request.SourceProductionNo,
-            CurrentValidQty = request.CurrentValidQty,
-            CurrentValidWeight = request.CurrentValidWeight,
+            // 2026-11-11：有效投料锁死等于领料量（人工不可改；编号拆分余量由系统后续维护）
+            CurrentValidQty = request.InputQuantity,
+            CurrentValidWeight = (int?)request.InputWeight,
 
-            // 从工单复制冗余字段（29个，优先使用前端传入值）
+            // 从工单复制冗余字段（28个，优先使用前端传入值）
             WorkOrderNo = request.WorkOrderNo ?? workOrder?.WorkOrderNo ?? "",
             SalesOrderNo = request.SalesOrderNo ?? workOrder?.SalesOrderNo ?? "",
-            ProductionMainNo = request.ProductionMainNo ?? workOrder?.ProductionMainNo ?? "",
-            ProductionSubNo = request.ProductionSubNo ?? workOrder?.ProductionSubNo,
-            OrderItemIds = request.OrderItemIds ?? workOrder?.OrderItemIds ?? "",
+            DeliveryStateAppendix = request.DeliveryStateAppendix ?? workOrder?.DeliveryStateAppendix,
             SignDate = request.SignDate ?? workOrder?.SignDate ?? default,
             Salesman = request.Salesman ?? workOrder?.Salesman ?? "",
-            EndCustomer = request.EndCustomer ?? workOrder?.EndCustomer,
+            CustomerShortName = request.CustomerShortName ?? workOrder?.CustomerShortName,
             DeliveryDate = request.DeliveryDate ?? workOrder?.DeliveryDate ?? default,
             DelayPenalty = request.DelayPenalty ?? workOrder?.DelayPenalty ?? default,
             MaterialName = request.MaterialName?.ToString() ?? workOrder?.PipeManufacturingType.ToString() ?? "",
@@ -750,6 +697,7 @@ public class BatchService : IBatchService
             StandardCode = request.StandardCode ?? workOrder?.StandardCode ?? "",
             DeliveryState = request.DeliveryState?.ToString() ?? workOrder?.DeliveryState.ToString() ?? "",
             ManufacturingStatus = request.ManufacturingStatus?.ToString(),
+            ManufacturingStatusAppendix = request.ManufacturingStatusAppendix,
             PlantGrade = request.PlantGrade ?? workOrder?.PlantGrade ?? "",
             Specification = request.Specification ?? workOrder?.Specification ?? "",
             OuterDiameterNegative = request.OuterDiameterNegative ?? workOrder?.OuterDiameterNegative ?? default,
@@ -767,9 +715,23 @@ public class BatchService : IBatchService
             TechnicalRequirements = request.TechnicalRequirements?.ToString() ?? workOrder?.TechnicalRequirements.ToString() ?? ""
         };
 
-        // 工序组数值验证
+        // 技术要求快照（订单技术要求 18 列 → 批次实体，开卡时一次性复制；前端传入值优先）
+        ApplyTechRequirementSnapshot(entity, productRequirement, request);
+
+        // 生产模式数值验证
         if (request.ProcessGroups != null && request.ProcessGroups.Count > 0)
-            ValidateProcessGroupValues(request.ProcessGroups);
+        {
+            ValidateProcessGroupValues(request.ProcessGroups, await _processDefService.GetProcessNameMapAsync());
+            EnsureSingleFinalInspectionGroup(request.ProcessGroups);
+
+            // 断切倍率累乘（空 = 1）必须等于制成倍数
+            var cuttingProduct = CalculateCuttingRateProduct(request.ProcessGroups.Select(pg => pg.CuttingTreatment));
+            if (cuttingProduct != entity.ProductionRatio)
+                throw new BusinessException($"断切倍率累乘（{cuttingProduct}）与制成倍数（{entity.ProductionRatio}）不一致，请核对各生产模式的断切倍率");
+        }
+
+        // 受「原批次拆分」影响的源生产批次 Id（事务提交后需刷新其跟踪字段）
+        HashSet<int> splitSourceBatchIds = new();
 
         using var transaction = await _context.Database.BeginTransactionAsync();
         try
@@ -777,7 +739,7 @@ public class BatchService : IBatchService
             _context.ProductionBatches.Add(entity);
             await _context.SaveChangesAsync();
 
-            // 保存工序组
+            // 保存生产模式
             if (request.ProcessGroups != null && request.ProcessGroups.Count > 0)
             {
                 for (int i = 0; i < request.ProcessGroups!.Count; i++)
@@ -793,8 +755,11 @@ public class BatchService : IBatchService
                         WallThicknessTolerance = pg.WallThicknessTolerance,
                         ManufacturingLength = pg.ManufacturingLength,
                         CuttingTreatment = pg.CuttingTreatment,
+                        InnerDieSpec = pg.InnerDieSpec,
+                        HeatTreatmentTemp = pg.HeatTreatmentTemp,
+                        HeatTreatmentSoak = pg.HeatTreatmentSoak,
                         Remark = pg.Remark,
-                        ColdRollDraw = pg.ColdRollDraw,
+                        ColdRolling = pg.ColdRolling,
                         OilPipeCut = pg.OilPipeCut,
                         Degrease = pg.Degrease,
                         EmulsionWash = pg.EmulsionWash,
@@ -803,7 +768,7 @@ public class BatchService : IBatchService
                         BrightAnnealing = pg.BrightAnnealing,
                         Solution = pg.Solution,
                         Straighten = pg.Straighten,
-                        Cut = pg.Cut,
+                        CutToLength = pg.CutToLength,
                         ThicknessMeasure = pg.ThicknessMeasure,
                         Pickle = pg.Pickle,
                         OuterPolish = pg.OuterPolish,
@@ -819,65 +784,45 @@ public class BatchService : IBatchService
                         Packing = pg.Packing,
                         Warehouse = pg.Warehouse,
                         Extra1 = pg.Extra1,
-                        Extra2 = pg.Extra2
+                        Extra2 = pg.Extra2,
+                        // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                        ColdDraw = pg.ColdDraw,
+                        EndCutting = pg.EndCutting,
+                        InspectionSpare1 = pg.InspectionSpare1,
+                        InspectionSpare2 = pg.InspectionSpare2,
+                        Chamfering = pg.Chamfering,
+                        OtherDeformation = pg.OtherDeformation,
+                        PMIInspection = pg.PMIInspection,
+                        Endoscopy = pg.Endoscopy,
+                        HydrostaticPressure = pg.HydrostaticPressure,
+                        UnderwaterPneumatic = pg.UnderwaterPneumatic,
+                        EddyCurrent = pg.EddyCurrent,
+                        Ultrasonic = pg.Ultrasonic,
+                        PortColoring = pg.PortColoring
                     };
+                    ApplyFinalInspectionRowDefaults(pgEntity, entity.LengthStatus);
                     _context.ProcessGroups.Add(pgEntity);
                 }
                 await _context.SaveChangesAsync();
             }
 
-            // 保存合并投料来源
+            // 保存投料来源明细（含「原批次拆分」对源批次的逐行扣减）
             if (request.SourceItems != null && request.SourceItems.Count > 0)
             {
-                var sourceLinks = await BuildSourceInventoryItemsAsync(entity.Id, request.SourceItems);
-                _context.ProductionBatchInventories.AddRange(sourceLinks);
+                var (sourceLinks, affectedSourceIds) = await ReplaceSourceItemsAsync(entity.Id, request.SourceItems, entity.ProductionBatchNo);
+                splitSourceBatchIds = affectedSourceIds;
+
+                // 来源批号为空时，从明细首行快照回填（仓库投料=入库号 / 原批次拆分=源生产批号）
+                if (string.IsNullOrEmpty(entity.SourceInventoryBatchNo))
+                {
+                    var firstNo = sourceLinks.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.SnapshotInventoryBatchNo))?.SnapshotInventoryBatchNo;
+                    if (!string.IsNullOrEmpty(firstNo))
+                        entity.SourceInventoryBatchNo = firstNo;
+                }
                 await _context.SaveChangesAsync();
-
-                // 如果 SourceBatchNo 为空，从第一个来源批次回填
-                if (string.IsNullOrEmpty(entity.SourceBatchNo))
-                {
-                    var firstIb = await _context.InventoryBatches
-                        .Where(ib => ib.Id == request.SourceItems[0].InventoryBatchId)
-                        .Select(ib => ib.BatchNo)
-                        .FirstOrDefaultAsync();
-                    if (firstIb != null)
-                    {
-                        entity.SourceBatchNo = firstIb;
-                        await _context.SaveChangesAsync();
-                    }
-                }
             }
-
-            // 编号拆分模式：减少源批次有效量，消除关联用料计划通知
-            if (request.InputType == BatchInputType.SplitFromNumber && !string.IsNullOrEmpty(request.SourceProductionNo))
-            {
-                var sourceBatch = await _context.ProductionBatches
-                    .FirstOrDefaultAsync(b => b.BatchNo == request.SourceProductionNo);
-                if (sourceBatch != null)
-                {
-                    var oldValidQty = sourceBatch.CurrentValidQty;
-                    var oldValidWeight = sourceBatch.CurrentValidWeight;
-                    if (entity.InputQuantity.HasValue)
-                        sourceBatch.CurrentValidQty = (sourceBatch.CurrentValidQty ?? 0) - entity.InputQuantity.Value;
-                    if (entity.InputWeight.HasValue)
-                        sourceBatch.CurrentValidWeight = (int?)((sourceBatch.CurrentValidWeight ?? 0) - entity.InputWeight.Value);
-                    await _context.SaveChangesAsync();
-
-                    // 拆分扣减留痕：记录源批次有效量扣减明细（前值→后值）
-                    if (sourceBatch.CurrentValidQty != oldValidQty || sourceBatch.CurrentValidWeight != oldValidWeight)
-                    {
-                        var parts = new List<string>();
-                        if (sourceBatch.CurrentValidQty != oldValidQty)
-                            parts.Add($"有效支数: {oldValidQty} → {sourceBatch.CurrentValidQty}");
-                        if (sourceBatch.CurrentValidWeight != oldValidWeight)
-                            parts.Add($"有效重量: {oldValidWeight?.ToString("G29")} → {sourceBatch.CurrentValidWeight?.ToString("G29")}kg");
-                        await _operationLogService.AddLogAsync("Batch", sourceBatch.Id, "变更", $"拆分扣减(子批次 {entity.BatchNo}): {string.Join("; ", parts)}");
-                    }
-
-                    await _materialPlanService.DismissInMainWorkOrderPlanByBatchAndWorkOrderAsync(sourceBatch.Id, entity.WorkOrderNo);
-                    await _materialPlanService.DismissInProcessReworkPlanByBatchAndWorkOrderAsync(sourceBatch.Id, entity.WorkOrderNo);
-                }
-            }
+            // 旧的手工「源生产批号」拆分扣减路径已于 2026-10-17 删除：
+            // 编号拆分统一走投料来源明细（SourceItems → ProductionBatchInventory），不再从批次级 SourceProductionNo 扣减
 
             await transaction.CommitAsync();
         }
@@ -890,18 +835,13 @@ public class BatchService : IBatchService
         // 刷新批次跟踪字段（包括有效投料疑问、理论成品量等计算字段）
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.Id);
 
-        // 编号拆分模式：同时刷新源批次的理论成品量（源批次 CurrentValidQty/Weight 已扣减）
-        if (request.InputType == BatchInputType.SplitFromNumber && !string.IsNullOrEmpty(request.SourceProductionNo))
-        {
-            var sourceBatch2 = await _context.ProductionBatches
-                .FirstOrDefaultAsync(b => b.BatchNo == request.SourceProductionNo);
-            if (sourceBatch2 != null)
-                await _productionRecordService.RefreshBatchTrackingFieldsAsync(sourceBatch2.Id);
-        }
+        // 原批次拆分：刷新受影响源批次的跟踪字段（其领料支数/重量已被扣减，有效投料恒等同步）
+        foreach (var srcBatchId in splitSourceBatchIds)
+            await _productionRecordService.RefreshBatchTrackingFieldsAsync(srcBatchId);
 
-        _logger.LogInformation("创建生产批次 {BatchNo} (工单: {WorkOrderNo})", batchNo, entity.WorkOrderNo);
+        _logger.LogInformation("创建生产批次 {ProductionBatchNo} (工单: {WorkOrderNo})", batchNo, entity.WorkOrderNo);
 
-        await _operationLogService.AddLogAsync("Batch",entity.Id, "创建", $"工单号={entity.WorkOrderNo}, 生产类型={entity.ProductionType}, 制造物品={entity.ManufacturingItem}, 制成倍数={entity.ProductionRatio}, 有效支数={entity.CurrentValidQty}, 有效重量={entity.CurrentValidWeight?.ToString("G29")}kg");
+        await _operationLogService.AddLogAsync("Batch",entity.Id, "创建", $"工单号={entity.WorkOrderNo}, 生产类型={entity.ProductionType}, 制造物品={entity.ManufacturingItem}, 制成倍数={entity.ProductionRatio}, 领料支数={entity.InputQuantity}, 领料重量={entity.InputWeight?.ToString("G29")}kg");
 
         await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
         await TryRefreshListSummaryAsync(entity.SalesOrderNo);
@@ -909,7 +849,7 @@ public class BatchService : IBatchService
         return new ProductionBatchListDto
         {
             Id = entity.Id,
-            BatchNo = entity.BatchNo,
+            ProductionBatchNo = entity.ProductionBatchNo,
             Status = entity.Status,
             TagNo = entity.TagNo,
             WorkOrderNo = entity.WorkOrderNo,
@@ -938,9 +878,14 @@ public class BatchService : IBatchService
         if (request.ManufacturingItem == null)
             throw new BusinessException("制造物品不能为空");
 
+        // 批次头「投料信息」以仓库/出库为准（2026-11-08）：原料类型 / 炉号 / 工厂牌号取首条仓库投料行快照
+        var headSource = request.SourceItems != null && request.SourceItems.Count > 0
+            ? await ResolveHeadSourceFromWarehouseAsync(request.SourceItems)
+            : null;
+
         // 工厂牌号验证（高代低）- 仅当任一牌号被更新时校验
         var effectivePlantGrade = request.PlantGrade ?? entity.PlantGrade;
-        var effectiveSourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
+        var effectiveSourcePlantGrade = headSource?.PlantGrade ?? request.SourcePlantGrade ?? entity.SourcePlantGrade;
         if (!GradeSubstitutes.IsSubstitutable(effectivePlantGrade, effectiveSourcePlantGrade))
             throw new BusinessException("仓库工厂牌号与工单工厂牌号不一致，且不可替代（仅允许高代低）");
 
@@ -955,23 +900,24 @@ public class BatchService : IBatchService
         var oldProductionRatio = entity.ProductionRatio;
         var oldValidQty = entity.CurrentValidQty;
         var oldValidWeight = entity.CurrentValidWeight;
-        // 快照定尺匹配派生列的上游字段旧值（LengthStatus/工单/订单/主号，变更时级联重算生产记录+成检记录）
+        // 快照定尺匹配派生列的上游字段旧值（LengthStatus/工单/订单，变更时级联重算生产记录+成检记录）
         var oldLengthStatus = entity.LengthStatus;
         var oldSalesOrderNo = entity.SalesOrderNo;
-        var oldProductionMainNo = entity.ProductionMainNo;
 
         // 更新可修改字段（所有可空 DTO 字段用 ?? entity.Field 防止空值覆盖）
         entity.TagNo = request.TagNo ?? entity.TagNo;
         entity.ProductionType = request.ProductionType?.ToString() ?? entity.ProductionType;
         entity.ManufacturingItem = request.ManufacturingItem?.ToString() ?? entity.ManufacturingItem;
-        entity.QualityRemark = request.QualityRemark ?? entity.QualityRemark;
-        entity.SolutionParams = request.SolutionParams ?? entity.SolutionParams;
+        entity.Remark3 = request.Remark3 ?? entity.Remark3;
+        entity.Remark2 = request.Remark2 ?? entity.Remark2;
         entity.Remark = request.Remark ?? entity.Remark;
-        entity.SourceBatchNo = request.SourceBatchNo ?? entity.SourceBatchNo;
+        entity.SourceInventoryBatchNo = request.SourceInventoryBatchNo ?? entity.SourceInventoryBatchNo;
         entity.SourceMaterialType = request.SourceMaterialType?.ToString() ?? entity.SourceMaterialType;
         entity.SourceName = request.SourceName ?? entity.SourceName;
         entity.SourceHeatNo = request.SourceHeatNo ?? entity.SourceHeatNo;
         entity.SourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
+        // 仓库投料行的快照为权威值，覆盖上面按请求值写入的内容
+        ApplyHeadSourceFromWarehouse(entity, headSource);
         entity.SourceSpecification = request.SourceSpecification ?? entity.SourceSpecification;
         entity.SourceLengthStatus = request.SourceLengthStatus?.ToString() ?? entity.SourceLengthStatus;
         entity.SourceUnitWeight = request.SourceUnitWeight ?? entity.SourceUnitWeight;
@@ -980,28 +926,37 @@ public class BatchService : IBatchService
         entity.InputType = request.InputType ?? entity.InputType;
         entity.SourceRemark = request.SourceRemark ?? entity.SourceRemark;
         entity.SourceProductionNo = request.SourceProductionNo ?? entity.SourceProductionNo;
-        entity.CurrentValidQty = request.CurrentValidQty ?? entity.CurrentValidQty;
-        entity.CurrentValidWeight = request.CurrentValidWeight ?? entity.CurrentValidWeight;
+        // 2026-11-11：有效投料恒等于领料量 —— 不存在独立的数值变更逻辑；
+        // 「编号拆分」直接改的是源批次的领料支数/重量，此处随之同步。
+        entity.CurrentValidQty = entity.InputQuantity;
+        entity.CurrentValidWeight = (int?)entity.InputWeight;
         if (request.IsForceCompleted.HasValue) entity.IsForceCompleted = request.IsForceCompleted.Value;
         if (request.ProductionRatio.HasValue) entity.ProductionRatio = request.ProductionRatio.Value;
+
+        // 断切倍率累乘（空 = 1）必须等于制成倍数（有生产模式时校验，避免绕过编辑页改制成倍数造成不一致）
+        if (entity.ProcessGroups.Count > 0)
+        {
+            var cuttingProduct = CalculateCuttingRateProduct(entity.ProcessGroups.Select(pg => pg.CuttingTreatment));
+            if (cuttingProduct != entity.ProductionRatio)
+                throw new BusinessException($"断切倍率累乘（{cuttingProduct}）与制成倍数（{entity.ProductionRatio}）不一致，请核对各生产模式的断切倍率");
+        }
 
         // 工单冗余字段（「非工单」时允许清空；正常时保留守卫防覆盖）
         var isNonWorkOrder = request.WorkOrderNo == NotWorkOrder;
         entity.WorkOrderNo = request.WorkOrderNo ?? (isNonWorkOrder ? "" : entity.WorkOrderNo);
         entity.SalesOrderNo = request.SalesOrderNo ?? (isNonWorkOrder ? "" : entity.SalesOrderNo);
-        entity.ProductionMainNo = request.ProductionMainNo ?? (isNonWorkOrder ? "" : entity.ProductionMainNo);
-        entity.ProductionSubNo = isNonWorkOrder ? request.ProductionSubNo : (request.ProductionSubNo ?? entity.ProductionSubNo);
-        entity.OrderItemIds = request.OrderItemIds ?? (isNonWorkOrder ? "" : entity.OrderItemIds);
         entity.SignDate = request.SignDate ?? (isNonWorkOrder ? default : entity.SignDate);
         entity.Salesman = request.Salesman ?? (isNonWorkOrder ? "" : entity.Salesman);
-        entity.EndCustomer = isNonWorkOrder ? request.EndCustomer : (request.EndCustomer ?? entity.EndCustomer);
+        entity.CustomerShortName = isNonWorkOrder ? request.CustomerShortName : (request.CustomerShortName ?? entity.CustomerShortName);
         entity.DeliveryDate = request.DeliveryDate ?? (isNonWorkOrder ? default : entity.DeliveryDate);
         entity.DelayPenalty = request.DelayPenalty ?? (isNonWorkOrder ? default : entity.DelayPenalty);
         entity.MaterialName = request.MaterialName?.ToString() ?? (isNonWorkOrder ? "" : entity.MaterialName);
         entity.SettlementMethod = request.SettlementMethod?.ToString() ?? (isNonWorkOrder ? "" : entity.SettlementMethod);
         entity.StandardCode = request.StandardCode ?? (isNonWorkOrder ? "" : entity.StandardCode);
         entity.DeliveryState = request.DeliveryState?.ToString() ?? (isNonWorkOrder ? "" : entity.DeliveryState);
+        entity.DeliveryStateAppendix = isNonWorkOrder ? request.DeliveryStateAppendix : (request.DeliveryStateAppendix ?? entity.DeliveryStateAppendix);
         entity.ManufacturingStatus = request.ManufacturingStatus?.ToString() ?? (isNonWorkOrder ? "" : entity.ManufacturingStatus);
+        entity.ManufacturingStatusAppendix = isNonWorkOrder ? request.ManufacturingStatusAppendix : (request.ManufacturingStatusAppendix ?? entity.ManufacturingStatusAppendix);
         entity.PlantGrade = request.PlantGrade ?? (isNonWorkOrder ? "" : entity.PlantGrade);
         entity.Specification = request.Specification ?? (isNonWorkOrder ? "" : entity.Specification);
         entity.OuterDiameterNegative = request.OuterDiameterNegative ?? (isNonWorkOrder ? default : entity.OuterDiameterNegative);
@@ -1018,46 +973,83 @@ public class BatchService : IBatchService
         entity.ItemDetails = isNonWorkOrder ? request.ItemDetails : (request.ItemDetails ?? entity.ItemDetails);
         entity.TechnicalRequirements = request.TechnicalRequirements?.ToString() ?? (isNonWorkOrder ? "" : entity.TechnicalRequirements);
 
-        // ========== 合并投料来源全量替换 ==========
+        // 技术要求快照 18 列（「工单技术要求」卡，前端可编辑）
+        entity.SurfaceQuality = isNonWorkOrder ? request.SurfaceQuality : (request.SurfaceQuality ?? entity.SurfaceQuality);
+        entity.LengthDeviation = isNonWorkOrder ? request.LengthDeviation : (request.LengthDeviation ?? entity.LengthDeviation);
+        entity.Straightness = isNonWorkOrder ? request.Straightness : (request.Straightness ?? entity.Straightness);
+        entity.Ovality = isNonWorkOrder ? request.Ovality : (request.Ovality ?? entity.Ovality);
+        entity.Roughness = isNonWorkOrder ? request.Roughness : (request.Roughness ?? entity.Roughness);
+        entity.PipeCap = isNonWorkOrder ? request.PipeCap : (request.PipeCap ?? entity.PipeCap);
+        entity.PmiInspection = request.PmiInspection ?? entity.PmiInspection;
+        entity.SurfaceInspection = request.SurfaceInspection ?? entity.SurfaceInspection;
+        entity.Endoscopy = request.Endoscopy ?? entity.Endoscopy;
+        entity.HydrostaticTest = request.HydrostaticTest ?? entity.HydrostaticTest;
+        entity.UnderwaterPressure = request.UnderwaterPressure ?? entity.UnderwaterPressure;
+        entity.EddyCurrent = request.EddyCurrent ?? entity.EddyCurrent;
+        entity.UltrasonicTest = request.UltrasonicTest ?? entity.UltrasonicTest;
+        entity.PortColoring = request.PortColoring ?? entity.PortColoring;
+        entity.PrintingContent = isNonWorkOrder ? request.PrintingContent : (request.PrintingContent ?? entity.PrintingContent);
+        entity.ColorMarkRequirement = isNonWorkOrder ? request.ColorMarkRequirement : (request.ColorMarkRequirement ?? entity.ColorMarkRequirement);
+        entity.OtherRequirement = isNonWorkOrder ? request.OtherRequirement : (request.OtherRequirement ?? entity.OtherRequirement);
+
+        // ========== 投料来源明细全量替换（含原批次拆分的回滚与扣减） ==========
+        HashSet<int> updateSplitSourceIds = new();
         if (request.SourceItems != null)
         {
-            var existingLinks = await _context.ProductionBatchInventories
-                .Where(pbi => pbi.ProductionBatchId == entity.Id)
-                .ToListAsync();
-            _context.ProductionBatchInventories.RemoveRange(existingLinks);
-
-            var sourceLinks = await BuildSourceInventoryItemsAsync(entity.Id, request.SourceItems);
-            _context.ProductionBatchInventories.AddRange(sourceLinks);
+            await ValidateSourceItemsAsync(request.SourceItems, entity.Id);
+            var (sourceLinks, affectedSourceIds) = await ReplaceSourceItemsAsync(entity.Id, request.SourceItems, entity.ProductionBatchNo);
+            updateSplitSourceIds = affectedSourceIds;
 
             // 重新汇总 InputQuantity/InputWeight
             if (request.SourceItems.Count > 0)
             {
                 entity.InputQuantity = request.SourceItems.Sum(s => s.InputQuantity);
                 entity.InputWeight = request.SourceItems.Sum(s => s.InputWeight);
+                // 投料类型后端权威推导：含仓库投料行 → 仓库投料；纯拆分 → 编号拆分
+                entity.InputType = DeriveInputType(request.SourceItems);
+
+                if (string.IsNullOrEmpty(entity.SourceInventoryBatchNo))
+                {
+                    var firstNo = sourceLinks.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.SnapshotInventoryBatchNo))?.SnapshotInventoryBatchNo;
+                    if (!string.IsNullOrEmpty(firstNo))
+                        entity.SourceInventoryBatchNo = firstNo;
+                }
             }
         }
 
         // ========== 制造状态与制造物品业务规则 ==========
-        if (entity.ManufacturingItem == MaterialType.SpecialDeliveryStatus.ToString())
+        // 订单成品：制造状态=交货状态 且 制态附录=交态附录
+        // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
+        // 备料成品/余库料：不校验
+        var updateStatusEqual = entity.ManufacturingStatus == entity.DeliveryState;
+        var updateAppendixEqual = string.Equals(NormalizeAppendix(entity.ManufacturingStatusAppendix), NormalizeAppendix(entity.DeliveryStateAppendix), StringComparison.Ordinal);
+        if (entity.ManufacturingItem == MaterialType.OrderFinished.ToString())
         {
-            if (entity.ManufacturingStatus == entity.DeliveryState)
-                throw new BusinessException("制造物品为「订成-非交付态」时，制造状态不能等于交货状态");
+            if (!updateStatusEqual)
+                throw new BusinessException("制造物品为「订单成品」时，制造状态必须等于交货状态");
+            if (!updateAppendixEqual)
+                throw new BusinessException("制造物品为「订单成品」时，制态附录必须等于交态附录");
         }
-        else if (entity.ManufacturingStatus != entity.DeliveryState)
+        else if (entity.ManufacturingItem == MaterialType.CriticalFinished.ToString())
         {
-            throw new BusinessException("制造物品不为「订成-非交付态」时，制造状态必须等于交货状态");
+            if (updateStatusEqual && updateAppendixEqual)
+                throw new BusinessException("制造物品为「临界成品」时，制造状态与制态附录不能同时等于交货状态与交态附录");
         }
 
         await _context.SaveChangesAsync();
+
+        // 原批次拆分：刷新受影响源批次的跟踪字段（其领料支数/重量已回滚旧行、扣减新行；有效投料恒等同步）
+        foreach (var srcBatchId in updateSplitSourceIds)
+            await _productionRecordService.RefreshBatchTrackingFieldsAsync(srcBatchId);
 
         // 工单号变更时，同步更新相关记录的全部冗余字段
         if (entity.WorkOrderNo != oldWorkOrderNo)
         {
             if (_context.Database.IsRelational())
             {
-                // Note: MaterialReceiveCheck/FinalInspection 冗余字段已删除，数据通过 ProductionBatch JOIN 获取
+                // Note: FinalInspection 冗余字段已删除，数据通过 ProductionBatch JOIN 获取
                 await _context.Ncrs
-                    .Where(n => n.BatchNo == entity.BatchNo)
+                    .Where(n => n.ProductionBatchNo == entity.ProductionBatchNo)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(n => n.WorkOrderNo, entity.WorkOrderNo)
                         .SetProperty(n => n.PlantGrade, entity.PlantGrade)
@@ -1066,10 +1058,10 @@ public class BatchService : IBatchService
             else
             {
                 // InMemory 回退：加载实体后逐条更新（InMemory Provider 不支持 ExecuteUpdateAsync）
-                // MaterialReceiveCheck/FinalInspection 冗余字段已删除，跳过
+                // FinalInspection 冗余字段已删除，跳过
 
                 var ncrs = await _context.Ncrs
-                    .Where(n => n.BatchNo == entity.BatchNo)
+                    .Where(n => n.ProductionBatchNo == entity.ProductionBatchNo)
                     .ToListAsync();
                 foreach (var n in ncrs)
                 {
@@ -1082,19 +1074,8 @@ public class BatchService : IBatchService
             }
         }
 
-        // 定尺切割长度匹配标识级联：LengthStatus/工单号/订单号/主号任一变更时，重算该批次生产记录+成检记录的派生列
-        if (entity.WorkOrderNo != oldWorkOrderNo || entity.SalesOrderNo != oldSalesOrderNo
-            || entity.ProductionMainNo != oldProductionMainNo || entity.LengthStatus != oldLengthStatus)
-        {
-            await _productionRecordService.RecomputeCutLengthMatchByBatchAsync(entity.Id);
-            await _finalInspectionService.RecomputeCutLengthMatchByBatchAsync(entity.Id);
-        }
-
         // 刷新批次跟踪字段（包括有效投料疑问等计算字段）
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(entity.Id);
-
-        // 刷新质量过程跟踪（批次字段变更同步到物化读模型）
-        await TryRefreshQualityProcessTrackingAsync(entity.Id);
 
         // 记录 6 个监控字段的变更日志（仅记录实际变化的字段）
         var changes = new List<string>();
@@ -1102,28 +1083,13 @@ public class BatchService : IBatchService
         if (entity.ProductionType != oldProductionType) changes.Add($"生产类型: {oldProductionType} → {entity.ProductionType}");
         if (entity.ManufacturingItem != oldManufacturingItem) changes.Add($"制造物品: {oldManufacturingItem} → {entity.ManufacturingItem}");
         if (entity.ProductionRatio != oldProductionRatio) changes.Add($"制成倍数: {oldProductionRatio} → {entity.ProductionRatio}");
-        if (entity.CurrentValidQty != oldValidQty) changes.Add($"有效支数: {oldValidQty} → {entity.CurrentValidQty}");
-        if (entity.CurrentValidWeight != oldValidWeight) changes.Add($"有效重量: {oldValidWeight?.ToString("G29")} → {entity.CurrentValidWeight?.ToString("G29")}kg");
+        if (entity.CurrentValidQty != oldValidQty) changes.Add($"领料支数: {oldValidQty} → {entity.CurrentValidQty}");
+        if (entity.CurrentValidWeight != oldValidWeight) changes.Add($"领料重量: {oldValidWeight?.ToString("G29")} → {entity.CurrentValidWeight?.ToString("G29")}kg");
         if (changes.Count > 0)
             await _operationLogService.AddLogAsync("Batch",id, "变更", string.Join("; ", changes));
 
-        // 有效量变更时，消除关联的在产主工单计划通知
-        if (entity.CurrentValidQty != oldValidQty || entity.CurrentValidWeight != oldValidWeight)
-        {
-            await _materialPlanService.DismissInMainWorkOrderPlansByBatchAsync(entity.Id);
-        }
 
-        // 工单号从「非工单」变更为正常工单时，消除在产改制计划通知（在产改制B模式）
-        if (oldWorkOrderNo == NotWorkOrder && entity.WorkOrderNo != NotWorkOrder)
-        {
-            await _materialPlanService.DismissInProcessReworkPlansByBatchAsync(entity.Id);
-            await _notificationService.CreateAsync(
-                NotificationType.BatchPlanAutoCompleted.ToString(),
-                "在产改制计划自动完成",
-                $"批次 {entity.BatchNo} 的工单号从「非工单」变更为 {entity.WorkOrderNo}，关联的在产改制计划已自动完成");
-        }
-
-        _logger.LogInformation("更新生产批次 {BatchNo} (Id={Id})", entity.BatchNo, id);
+        _logger.LogInformation("更新生产批次 {ProductionBatchNo} (Id={Id})", entity.ProductionBatchNo, id);
 
         var dto = ToDetailDto(entity);
 
@@ -1134,7 +1100,7 @@ public class BatchService : IBatchService
             await TryRefreshExecutionSummaryAsync(oldWorkOrderNo);
 
         await TryRefreshListSummaryAsync(entity.SalesOrderNo);
-        // 订单号变更时旧订单的用料总览行须一并重算（产能工量/主号聚合）
+        // 订单号变更时旧订单的用料总览行须一并重算（产能工量/工单聚合）
         if (!string.IsNullOrEmpty(oldSalesOrderNo)
             && !string.Equals(oldSalesOrderNo, entity.SalesOrderNo, StringComparison.OrdinalIgnoreCase))
             await TryRefreshListSummaryAsync(oldSalesOrderNo);
@@ -1212,11 +1178,11 @@ public class BatchService : IBatchService
             {
                 _logger.LogWarning(ex, "取消手动操作后跟踪字段重算失败（不影响主流程）: BatchId={BatchId}", id);
             }
-            _logger.LogInformation("取消手动状态（强制完成/暂停）批次 {BatchNo}，跟踪字段已重算", entity.BatchNo);
+            _logger.LogInformation("取消手动状态（强制完成/暂停）批次 {ProductionBatchNo}，跟踪字段已重算", entity.ProductionBatchNo);
         }
         else
         {
-            _logger.LogInformation("更新批次状态 {BatchNo} → {Status}", entity.BatchNo, newStatus);
+            _logger.LogInformation("更新批次状态 {ProductionBatchNo} → {Status}", entity.ProductionBatchNo, newStatus);
             await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
         }
 
@@ -1244,12 +1210,12 @@ public class BatchService : IBatchService
             _context.ProductionBatchInventories.RemoveRange(entity.ProductionBatchInventories);
         }
 
-        // 收集所有工序组 ID，用于清理引用 ProcessGroup 的记录
+        // 收集所有生产模式 ID，用于清理引用 ProcessGroup 的记录
         var processGroupIds = entity.ProcessGroups.Select(g => g.Id).ToList();
 
         if (processGroupIds.Count != 0)
         {
-            // 以下四个表的 FK → ProcessGroup 为 NoAction，会阻塞 Cascade 删除，
+            // 以下各表的 FK → ProcessGroup 为 NoAction，会阻塞 Cascade 删除，
             // 必须在此手动删除它们
             var productionRecords = await _context.ProductionRecords
                 .Where(r => processGroupIds.Contains(r.ProcessGroupId))
@@ -1262,38 +1228,44 @@ public class BatchService : IBatchService
             // OutsourceRecovery 通过 SectionOutsource 级联删除
             _context.SectionOutsources.RemoveRange(sectionOutsources);
 
-            var processInspections = await _context.ProcessInspections
+            // 2026-10-18：去油/酸洗行已并入 ProductionRecords（上方 productionRecords 已覆盖）。
+
+            // 2026-10-18：检验记录（过程检 + 成检合并表）直挂生产模式行（FK NoAction），
+            // 不手动删除会阻塞 ProcessGroup 的级联删除。
+            var qualityInspections = await _context.QualityInspectionRecords
+                .Where(f => f.ProcessGroupId.HasValue && processGroupIds.Contains(f.ProcessGroupId.Value))
+                .ToListAsync();
+            _context.QualityInspectionRecords.RemoveRange(qualityInspections);
+
+            // 巡检/不合格反馈同样直挂生产模式行（FK NoAction），不手动删除会阻塞级联删除。
+
+            var inspectionPatrols = await _context.InspectionPatrols
                 .Where(p => processGroupIds.Contains(p.ProcessGroupId))
                 .ToListAsync();
-            _context.ProcessInspections.RemoveRange(processInspections);
+            _context.InspectionPatrols.RemoveRange(inspectionPatrols);
 
-            var picklingInRecords = await _context.PicklingInRecords
-                .Where(p => processGroupIds.Contains(p.ProcessGroupId))
+            var nonconformingFeedbacks = await _context.NonconformingFeedbacks
+                .Where(f => processGroupIds.Contains(f.ProcessGroupId))
                 .ToListAsync();
-            _context.PicklingInRecords.RemoveRange(picklingInRecords);
+            _context.NonconformingFeedbacks.RemoveRange(nonconformingFeedbacks);
 
-            // 清理成检到料（FK → ProcessGroup 为 NoAction，会阻塞批次级联删除，须先手动删）
-            var materialReceiveChecks = await _context.MaterialReceiveChecks
-                .Where(m => processGroupIds.Contains(m.ProcessGroupId))
+            // 2026-11-06：坯料称重记录同样直挂生产模式行（FK NoAction），
+            // 虽可经 ProductionBatch 级联删除，但级联顺序不可控（先删 ProcessGroup 时会被拒绝），
+            // 故与上面同口径手工删除；其照片附件随 BatchWeighing 级联，孤儿文件由附件保留期作业清理。
+            var batchWeighings = await _context.BatchWeighings
+                .Where(w => processGroupIds.Contains(w.ProcessGroupId))
                 .ToListAsync();
-            _context.MaterialReceiveChecks.RemoveRange(materialReceiveChecks);
+            _context.BatchWeighings.RemoveRange(batchWeighings);
         }
 
-        // 清理质量过程跟踪孤儿行（物化表无 FK 约束，批次删除后残留会带脏数据）
-        var qptRows = await _context.QualityProcessTrackings
-            .Where(q => q.ProductionBatchId == id)
-            .ToListAsync();
-        if (qptRows.Count > 0)
-            _context.QualityProcessTrackings.RemoveRange(qptRows);
-
         // 先记录删除日志
-        await _operationLogService.AddLogAsync("Batch", id, "删除", $"批次号={entity.BatchNo}, 工单号={entity.WorkOrderNo}");
+        await _operationLogService.AddLogAsync("Batch", id, "删除", $"生产批号={entity.ProductionBatchNo}, 工单号={entity.WorkOrderNo}");
 
         // 删除批次（ProcessGroup 通过 Cascade 自动删除）
         _context.ProductionBatches.Remove(entity);
         await _context.SaveChangesAsync();
 
-        _logger.LogInformation("删除生产批次 {BatchNo} (Id={Id})", entity.BatchNo, id);
+        _logger.LogInformation("删除生产批次 {ProductionBatchNo} (Id={Id})", entity.ProductionBatchNo, id);
 
         await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
         await TryRefreshListSummaryAsync(entity.SalesOrderNo);
@@ -1313,9 +1285,12 @@ public class BatchService : IBatchService
         if (!request.RowVersion.SequenceEqual(entity.RowVersion))
             throw new BusinessException("数据已被其他用户修改，请刷新后重试");
 
-        // 工序组数值验证（全量替换前校验，失败则阻止后续修改）
+        // 生产模式数值验证（全量替换前校验，失败则阻止后续修改）
         if (request.ProcessGroups != null && request.ProcessGroups.Count > 0)
-            ValidateProcessGroupValues(request.ProcessGroups);
+        {
+            ValidateProcessGroupValues(request.ProcessGroups, await _processDefService.GetProcessNameMapAsync());
+            EnsureSingleFinalInspectionGroup(request.ProcessGroups);
+        }
 
         // ========== 统一必填（两路径共用） ==========
 
@@ -1335,10 +1310,25 @@ public class BatchService : IBatchService
         var effectiveTotalWeight = request.TotalWeight ?? entity.TotalWeight;
         var effectiveProductionRatio = request.ProductionRatio ?? entity.ProductionRatio;
         var effectiveTotalQuantity = request.TotalQuantity ?? entity.TotalQuantity;
-        var effectiveSourceGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
+        // 批次头「投料信息」以仓库/出库为准（2026-11-08）：原料类型 / 炉号 / 工厂牌号取首条仓库投料行快照
+        var headSource = request.SourceItems != null && request.SourceItems.Count > 0
+            ? await ResolveHeadSourceFromWarehouseAsync(request.SourceItems)
+            : null;
+        var effectiveSourceGrade = headSource?.PlantGrade ?? request.SourcePlantGrade ?? entity.SourcePlantGrade;
         var effectiveSourceSpec = request.SourceSpecification ?? entity.SourceSpecification;
         var effectiveInputWeight = request.InputWeight ?? entity.InputWeight;
         var effectiveInputQuantity = request.InputQuantity ?? entity.InputQuantity;
+
+        // 断切倍率累乘（空 = 1）必须等于制成倍数（本次提交的生产模式优先，未提交则用现有）
+        var effectiveCuttingRates = request.ProcessGroups is { Count: > 0 }
+            ? request.ProcessGroups.Select(pg => pg.CuttingTreatment).ToList()
+            : entity.ProcessGroups.Select(pg => pg.CuttingTreatment).ToList();
+        if (effectiveCuttingRates.Count > 0)
+        {
+            var cuttingProduct = CalculateCuttingRateProduct(effectiveCuttingRates);
+            if (cuttingProduct != effectiveProductionRatio)
+                throw new BusinessException($"断切倍率累乘（{cuttingProduct}）与制成倍数（{effectiveProductionRatio}）不一致，请核对各生产模式的断切倍率");
+        }
 
         if (string.IsNullOrWhiteSpace(effectivePlantGrade))
             throw new BusinessException("工厂牌号不能为空");
@@ -1348,8 +1338,7 @@ public class BatchService : IBatchService
             throw new BusinessException("交货状态不能为空");
         if (string.IsNullOrWhiteSpace(effectiveMaterialName))
             throw new BusinessException("物料名称不能为空");
-        if (string.IsNullOrWhiteSpace(effectiveLengthStatus))
-            throw new BusinessException("长度状态不能为空");
+        // 长度状态：允许为空（2026-10-16 起不再必填）
         // 非工单不校验总重量/总支数
         var skipWeightQuantityCheck = request.WorkOrderNo == NotWorkOrder || entity.WorkOrderNo == NotWorkOrder;
         if (!skipWeightQuantityCheck)
@@ -1357,7 +1346,7 @@ public class BatchService : IBatchService
             if (effectiveTotalWeight <= 0)
                 throw new BusinessException("总重量必须大于0");
             // 定尺时总支数必须大于0
-            if (effectiveLengthStatus == LengthStatus.Fixed.ToString() && effectiveTotalQuantity <= 0)
+            if (effectiveLengthStatus.IsFixedFamily() && effectiveTotalQuantity <= 0)
                 throw new BusinessException("总支数（定尺时必须大于0）");
         }
         if (string.IsNullOrWhiteSpace(effectiveSourceGrade))
@@ -1386,15 +1375,25 @@ public class BatchService : IBatchService
         }
 
         // ========== 制造状态与制造物品业务规则 ==========
+        // 订单成品：制造状态=交货状态 且 制态附录=交态附录
+        // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
+        // 备料成品/余库料：不校验
         var effectiveItemStr = request.ManufacturingItem?.ToString() ?? entity.ManufacturingItem;
-        if (effectiveItemStr == MaterialType.SpecialDeliveryStatus.ToString())
+        var effectiveMfgAppendixStr = NormalizeAppendix(request.ManufacturingStatusAppendix ?? entity.ManufacturingStatusAppendix);
+        var effectiveDeliveryAppendixStr = NormalizeAppendix(request.DeliveryStateAppendix ?? entity.DeliveryStateAppendix);
+        var saveAllStatusEqual = effectiveManufacturingStatus == effectiveDelivery;
+        var saveAllAppendixEqual = string.Equals(effectiveMfgAppendixStr, effectiveDeliveryAppendixStr, StringComparison.Ordinal);
+        if (effectiveItemStr == MaterialType.OrderFinished.ToString())
         {
-            if (effectiveManufacturingStatus == effectiveDelivery)
-                throw new BusinessException("制造物品为「订成-非交付态」时，制造状态不能等于交货状态");
+            if (!saveAllStatusEqual)
+                throw new BusinessException("制造物品为「订单成品」时，制造状态必须等于交货状态");
+            if (!saveAllAppendixEqual)
+                throw new BusinessException("制造物品为「订单成品」时，制态附录必须等于交态附录");
         }
-        else if (effectiveManufacturingStatus != effectiveDelivery)
+        else if (effectiveItemStr == MaterialType.CriticalFinished.ToString())
         {
-            throw new BusinessException("制造物品不为「订成-非交付态」时，制造状态必须等于交货状态");
+            if (saveAllStatusEqual && saveAllAppendixEqual)
+                throw new BusinessException("制造物品为「临界成品」时，制造状态与制态附录不能同时等于交货状态与交态附录");
         }
 
         // 工单号验证：非空；NotWorkOrder跳过；其他值必须在工单表中存在
@@ -1419,22 +1418,23 @@ public class BatchService : IBatchService
         var oldProductionRatio = entity.ProductionRatio;
         var oldValidQty = entity.CurrentValidQty;
         var oldValidWeight = entity.CurrentValidWeight;
-        // 快照定尺匹配派生列的上游字段旧值（LengthStatus/工单/订单/主号，变更时级联重算生产记录+成检记录）
+        // 快照定尺匹配派生列的上游字段旧值（LengthStatus/工单/订单，变更时级联重算生产记录+成检记录）
         var oldLengthStatus = entity.LengthStatus;
         var oldSalesOrderNo = entity.SalesOrderNo;
-        var oldProductionMainNo = entity.ProductionMainNo;
 
         entity.TagNo = request.TagNo ?? entity.TagNo;
-        entity.QualityRemark = request.QualityRemark ?? entity.QualityRemark;
-        entity.SolutionParams = request.SolutionParams ?? entity.SolutionParams;
+        entity.Remark3 = request.Remark3 ?? entity.Remark3;
+        entity.Remark2 = request.Remark2 ?? entity.Remark2;
         entity.ProductionType = request.ProductionType?.ToString() ?? entity.ProductionType;
         entity.Remark = request.Remark ?? entity.Remark;
         entity.ManufacturingItem = request.ManufacturingItem?.ToString() ?? entity.ManufacturingItem;
-        entity.SourceBatchNo = request.SourceBatchNo ?? entity.SourceBatchNo;
+        entity.SourceInventoryBatchNo = request.SourceInventoryBatchNo ?? entity.SourceInventoryBatchNo;
         entity.SourceMaterialType = request.SourceMaterialType?.ToString() ?? entity.SourceMaterialType;
         entity.SourceName = request.SourceName ?? entity.SourceName;
         entity.SourceHeatNo = request.SourceHeatNo ?? entity.SourceHeatNo;
         entity.SourcePlantGrade = request.SourcePlantGrade ?? entity.SourcePlantGrade;
+        // 仓库投料行的快照为权威值，覆盖上面按请求值写入的内容
+        ApplyHeadSourceFromWarehouse(entity, headSource);
         entity.SourceSpecification = request.SourceSpecification ?? entity.SourceSpecification;
         entity.SourceLengthStatus = request.SourceLengthStatus?.ToString() ?? entity.SourceLengthStatus;
         entity.SourceUnitWeight = request.SourceUnitWeight ?? entity.SourceUnitWeight;
@@ -1443,8 +1443,10 @@ public class BatchService : IBatchService
         entity.InputType = request.InputType ?? entity.InputType;
         entity.SourceRemark = request.SourceRemark ?? entity.SourceRemark;
         entity.SourceProductionNo = request.SourceProductionNo ?? entity.SourceProductionNo;
-        entity.CurrentValidQty = request.CurrentValidQty ?? entity.CurrentValidQty;
-        entity.CurrentValidWeight = request.CurrentValidWeight ?? entity.CurrentValidWeight;
+        // 2026-11-11：有效投料恒等于领料量 —— 不存在独立的数值变更逻辑；
+        // 「编号拆分」直接改的是源批次的领料支数/重量，此处随之同步。
+        entity.CurrentValidQty = entity.InputQuantity;
+        entity.CurrentValidWeight = (int?)entity.InputWeight;
         if (request.IsForceCompleted.HasValue) entity.IsForceCompleted = request.IsForceCompleted.Value;
         if (request.ProductionRatio.HasValue) entity.ProductionRatio = request.ProductionRatio.Value;
 
@@ -1452,19 +1454,18 @@ public class BatchService : IBatchService
         var isNonWorkOrder = request.WorkOrderNo == NotWorkOrder;
         entity.WorkOrderNo = request.WorkOrderNo ?? (isNonWorkOrder ? "" : entity.WorkOrderNo);
         entity.SalesOrderNo = request.SalesOrderNo ?? (isNonWorkOrder ? "" : entity.SalesOrderNo);
-        entity.ProductionMainNo = request.ProductionMainNo ?? (isNonWorkOrder ? "" : entity.ProductionMainNo);
-        entity.ProductionSubNo = isNonWorkOrder ? request.ProductionSubNo : (request.ProductionSubNo ?? entity.ProductionSubNo);
-        entity.OrderItemIds = request.OrderItemIds ?? (isNonWorkOrder ? "" : entity.OrderItemIds);
         entity.SignDate = request.SignDate ?? (isNonWorkOrder ? default : entity.SignDate);
         entity.Salesman = request.Salesman ?? (isNonWorkOrder ? "" : entity.Salesman);
-        entity.EndCustomer = isNonWorkOrder ? request.EndCustomer : (request.EndCustomer ?? entity.EndCustomer);
+        entity.CustomerShortName = isNonWorkOrder ? request.CustomerShortName : (request.CustomerShortName ?? entity.CustomerShortName);
         entity.DeliveryDate = request.DeliveryDate ?? (isNonWorkOrder ? default : entity.DeliveryDate);
         entity.DelayPenalty = request.DelayPenalty ?? (isNonWorkOrder ? default : entity.DelayPenalty);
         entity.MaterialName = request.MaterialName?.ToString() ?? (isNonWorkOrder ? "" : entity.MaterialName);
         entity.SettlementMethod = request.SettlementMethod?.ToString() ?? (isNonWorkOrder ? "" : entity.SettlementMethod);
         entity.StandardCode = request.StandardCode ?? (isNonWorkOrder ? "" : entity.StandardCode);
         entity.DeliveryState = request.DeliveryState?.ToString() ?? (isNonWorkOrder ? "" : entity.DeliveryState);
+        entity.DeliveryStateAppendix = isNonWorkOrder ? request.DeliveryStateAppendix : (request.DeliveryStateAppendix ?? entity.DeliveryStateAppendix);
         entity.ManufacturingStatus = request.ManufacturingStatus?.ToString() ?? (isNonWorkOrder ? "" : entity.ManufacturingStatus);
+        entity.ManufacturingStatusAppendix = isNonWorkOrder ? request.ManufacturingStatusAppendix : (request.ManufacturingStatusAppendix ?? entity.ManufacturingStatusAppendix);
         entity.PlantGrade = request.PlantGrade ?? (isNonWorkOrder ? "" : entity.PlantGrade);
         entity.Specification = request.Specification ?? (isNonWorkOrder ? "" : entity.Specification);
         entity.OuterDiameterNegative = request.OuterDiameterNegative ?? (isNonWorkOrder ? default : entity.OuterDiameterNegative);
@@ -1481,21 +1482,46 @@ public class BatchService : IBatchService
         entity.ItemDetails = isNonWorkOrder ? request.ItemDetails : (request.ItemDetails ?? entity.ItemDetails);
         entity.TechnicalRequirements = request.TechnicalRequirements?.ToString() ?? (isNonWorkOrder ? "" : entity.TechnicalRequirements);
 
-        // ========== 合并投料来源全量替换 ==========
+        // 技术要求快照 18 列（「工单技术要求」卡，前端可编辑）
+        entity.SurfaceQuality = isNonWorkOrder ? request.SurfaceQuality : (request.SurfaceQuality ?? entity.SurfaceQuality);
+        entity.LengthDeviation = isNonWorkOrder ? request.LengthDeviation : (request.LengthDeviation ?? entity.LengthDeviation);
+        entity.Straightness = isNonWorkOrder ? request.Straightness : (request.Straightness ?? entity.Straightness);
+        entity.Ovality = isNonWorkOrder ? request.Ovality : (request.Ovality ?? entity.Ovality);
+        entity.Roughness = isNonWorkOrder ? request.Roughness : (request.Roughness ?? entity.Roughness);
+        entity.PipeCap = isNonWorkOrder ? request.PipeCap : (request.PipeCap ?? entity.PipeCap);
+        entity.PmiInspection = request.PmiInspection ?? entity.PmiInspection;
+        entity.SurfaceInspection = request.SurfaceInspection ?? entity.SurfaceInspection;
+        entity.Endoscopy = request.Endoscopy ?? entity.Endoscopy;
+        entity.HydrostaticTest = request.HydrostaticTest ?? entity.HydrostaticTest;
+        entity.UnderwaterPressure = request.UnderwaterPressure ?? entity.UnderwaterPressure;
+        entity.EddyCurrent = request.EddyCurrent ?? entity.EddyCurrent;
+        entity.UltrasonicTest = request.UltrasonicTest ?? entity.UltrasonicTest;
+        entity.PortColoring = request.PortColoring ?? entity.PortColoring;
+        entity.PrintingContent = isNonWorkOrder ? request.PrintingContent : (request.PrintingContent ?? entity.PrintingContent);
+        entity.ColorMarkRequirement = isNonWorkOrder ? request.ColorMarkRequirement : (request.ColorMarkRequirement ?? entity.ColorMarkRequirement);
+        entity.OtherRequirement = isNonWorkOrder ? request.OtherRequirement : (request.OtherRequirement ?? entity.OtherRequirement);
+
+        // ========== 投料来源明细全量替换（含原批次拆分的回滚与扣减） ==========
+        HashSet<int> saveAllSplitSourceIds = new();
         if (request.SourceItems != null)
         {
-            var existingLinks = await _context.ProductionBatchInventories
-                .Where(pbi => pbi.ProductionBatchId == entity.Id)
-                .ToListAsync();
-            _context.ProductionBatchInventories.RemoveRange(existingLinks);
-
-            var sourceLinks = await BuildSourceInventoryItemsAsync(entity.Id, request.SourceItems);
-            _context.ProductionBatchInventories.AddRange(sourceLinks);
+            await ValidateSourceItemsAsync(request.SourceItems, entity.Id);
+            var (sourceLinks, affectedSourceIds) = await ReplaceSourceItemsAsync(entity.Id, request.SourceItems, entity.ProductionBatchNo);
+            saveAllSplitSourceIds = affectedSourceIds;
 
             if (request.SourceItems.Count > 0)
             {
                 entity.InputQuantity = request.SourceItems.Sum(s => s.InputQuantity);
                 entity.InputWeight = request.SourceItems.Sum(s => s.InputWeight);
+                // 投料类型后端权威推导：含仓库投料行 → 仓库投料；纯拆分 → 编号拆分
+                entity.InputType = DeriveInputType(request.SourceItems);
+
+                if (string.IsNullOrEmpty(entity.SourceInventoryBatchNo))
+                {
+                    var firstNo = sourceLinks.FirstOrDefault(l => !string.IsNullOrWhiteSpace(l.SnapshotInventoryBatchNo))?.SnapshotInventoryBatchNo;
+                    if (!string.IsNullOrEmpty(firstNo))
+                        entity.SourceInventoryBatchNo = firstNo;
+                }
             }
         }
 
@@ -1512,8 +1538,8 @@ public class BatchService : IBatchService
             }
         }
 
-        // ===== 3. 全量替换工序组 =====
-        // 3a. 删除旧工序组（跳过有生产记录、委外记录或工序检验引用的）
+        // ===== 3. 全量替换生产模式 =====
+        // 3a. 删除旧生产模式（跳过有生产记录、委外记录、生产模式检验或坯料称重引用的）
         HashSet<int> referencedIds = new();
         if (entity.ProcessGroups.Any())
         {
@@ -1531,29 +1557,41 @@ public class BatchService : IBatchService
                 .Distinct()
                 .ToListAsync();
 
-            var referencedByPicklingRecord = await _context.PicklingInRecords
+            // 2026-10-18：检验记录（过程检 + 成检合并表）直挂生产模式行（FK NoAction），
+            // 巡检 / 不合格反馈同样直挂生产模式行，必须在删除前纳入引用判定。
+            var referencedByQualityInspection = await _context.QualityInspectionRecords
+                .Where(f => f.ProcessGroupId.HasValue && oldIds.Contains(f.ProcessGroupId.Value))
+                .Select(f => f.ProcessGroupId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            var referencedByInspectionPatrol = await _context.InspectionPatrols
                 .Where(p => oldIds.Contains(p.ProcessGroupId))
                 .Select(p => p.ProcessGroupId)
                 .Distinct()
                 .ToListAsync();
 
-            var referencedByProcessInspection = await _context.ProcessInspections
-                .Where(p => oldIds.Contains(p.ProcessGroupId))
-                .Select(p => p.ProcessGroupId)
+            var referencedByNonconformingFeedback = await _context.NonconformingFeedbacks
+                .Where(f => oldIds.Contains(f.ProcessGroupId))
+                .Select(f => f.ProcessGroupId)
                 .Distinct()
                 .ToListAsync();
 
-            var referencedByMaterialReceiveCheck = await _context.MaterialReceiveChecks
-                .Where(m => oldIds.Contains(m.ProcessGroupId))
-                .Select(m => m.ProcessGroupId)
+            // 2026-11-06：坯料称重记录直挂生产模式行（FK_BatchWeighing_ProcessGroup_ProcessGroupId 为 NoAction）。
+            // 称重记录挂靠在「下一个变形工段」所在的生产模式上，该模式往往尚未开工、
+            // 因而没有生产记录/委外/检验可以兜住它 → 不纳入引用判定就会被判无引用而删除，进而触发外键冲突。
+            var referencedByBatchWeighing = await _context.BatchWeighings
+                .Where(w => oldIds.Contains(w.ProcessGroupId))
+                .Select(w => w.ProcessGroupId)
                 .Distinct()
                 .ToListAsync();
 
             referencedIds = new HashSet<int>(referencedByRecord
                 .Concat(referencedByOutsource)
-                .Concat(referencedByPicklingRecord)
-                .Concat(referencedByProcessInspection)
-                .Concat(referencedByMaterialReceiveCheck));
+                .Concat(referencedByQualityInspection)
+                .Concat(referencedByInspectionPatrol)
+                .Concat(referencedByNonconformingFeedback)
+                .Concat(referencedByBatchWeighing));
             var toRemove = entity.ProcessGroups.Where(pg => !referencedIds.Contains(pg.Id)).ToList();
 
             if (toRemove.Count > 0)
@@ -1566,35 +1604,79 @@ public class BatchService : IBatchService
                 var refNames = entity.ProcessGroups
                     .Where(pg => referencedIds.Contains(pg.Id))
                     .Select(pg => $"{pg.ProcessName}(Id={pg.Id})");
-                _logger.LogWarning("批次 {BatchNo} 的 {Count} 个工序组因存在生产记录、委外记录或成检到料引用而跳过删除: {Names}",
-                    entity.BatchNo, referencedIds.Count, string.Join(", ", refNames));
+                _logger.LogWarning("批次 {ProductionBatchNo} 的 {Count} 个生产模式因存在生产记录/委外记录/检验记录/坯料称重引用而跳过删除: {Names}",
+                    entity.ProductionBatchNo, referencedIds.Count, string.Join(", ", refNames));
             }
         }
 
         // 3b. 先提交删除，避免后续 INSERT 与旧记录主键冲突
         await _context.SaveChangesAsync();
 
-        // 3c. 创建新工序组
-        //  - 若请求项与保留的被引用工序组序列号相同 → 原地更新（避免唯一键冲突）
-        //  - 否则 → 新增插入（旧记录已在 3b 删除，同序列号可安全插入）
-        for (int i = 0; i < request.ProcessGroups!.Count; i++)
+        // 3b-2. 成检行唯一性：最终行集 = 未被请求行复用的保留行 + 请求行
+        // ⚠️ 不能只用「SequenceNumber 相等」判定保留行会被原地更新：历史数据存在序号缺口
+        //    （如批次 2601-467 仅一条成检行但序号=2），按序号相等配对会把同一行重复计入 → 误报。
+        var requestGroups = request.ProcessGroups ?? new List<CreateProcessGroupRequest>();
+        var retainedGroups = entity.ProcessGroups
+            .Where(pg => referencedIds.Contains(pg.Id))
+            .OrderBy(pg => pg.SequenceNumber)
+            .ThenBy(pg => pg.Id)
+            .ToList();
+
+        // 配对规则：① 同序号精确匹配（未增删行时保持原有映射）
+        //           ② 剩余请求行按序号顺序补位（应对增删导致序号整体偏移/历史缺口）
+        var pairedGroups = new Dictionary<int, ProcessGroup>();
+        var pairedGroupIds = new HashSet<int>();
+        for (int i = 0; i < requestGroups.Count; i++)
         {
-            var pgReq = request.ProcessGroups[i];
+            var seq = i + 1;
+            var exact = retainedGroups.FirstOrDefault(pg => !pairedGroupIds.Contains(pg.Id) && pg.SequenceNumber == seq);
+            if (exact != null)
+            {
+                pairedGroups[i] = exact;
+                pairedGroupIds.Add(exact.Id);
+            }
+        }
+        for (int i = 0; i < requestGroups.Count; i++)
+        {
+            if (pairedGroups.ContainsKey(i)) continue;
+            var next = retainedGroups.FirstOrDefault(pg => !pairedGroupIds.Contains(pg.Id));
+            if (next == null) break;
+            pairedGroups[i] = next;
+            pairedGroupIds.Add(next.Id);
+        }
+
+        var finalInspectionCount = retainedGroups
+                .Count(pg => !pairedGroupIds.Contains(pg.Id) && IsFinalInspectionGroupName(pg.ProcessName))
+            + requestGroups.Count(g => IsFinalInspectionGroupName(g.ProcessName));
+        if (finalInspectionCount > 1)
+            throw new BusinessException("同一批次仅允许一条「成检」生产模式");
+
+        // 3c. 创建新生产模式
+        //  - 已配对到保留的被引用行 → 原地更新（并修正序号，消除历史缺口）
+        //  - 未配对 → 新增插入（旧记录已在 3b 删除，同序列号可安全插入）
+        // 新增行先收集，待原地更新落盘后再插入（见下方第 4 步）
+        var newGroups = new List<ProcessGroup>();
+        for (int i = 0; i < requestGroups.Count; i++)
+        {
+            var pgReq = requestGroups[i];
             var seq = i + 1;
 
-            // 若有被引用保留的同序列号工序组，原地更新
-            var existingReferenced = entity.ProcessGroups
-                .FirstOrDefault(pg => referencedIds.Contains(pg.Id) && pg.SequenceNumber == seq);
+            // 若该位置已配对到被引用的保留行，原地更新（并顺带修正序号，消除历史缺口）
+            pairedGroups.TryGetValue(i, out var existingReferenced);
             if (existingReferenced != null)
             {
+                existingReferenced.SequenceNumber = seq;
                 existingReferenced.ProcessName = pgReq.ProcessName;
                 existingReferenced.ManufacturingSpec = pgReq.ManufacturingSpec;
                 existingReferenced.OuterDiameterTolerance = pgReq.OuterDiameterTolerance;
                 existingReferenced.WallThicknessTolerance = pgReq.WallThicknessTolerance;
                 existingReferenced.ManufacturingLength = pgReq.ManufacturingLength;
                 existingReferenced.CuttingTreatment = pgReq.CuttingTreatment;
+                existingReferenced.InnerDieSpec = pgReq.InnerDieSpec;
+                existingReferenced.HeatTreatmentTemp = pgReq.HeatTreatmentTemp;
+                existingReferenced.HeatTreatmentSoak = pgReq.HeatTreatmentSoak;
                 existingReferenced.Remark = pgReq.Remark;
-                existingReferenced.ColdRollDraw = pgReq.ColdRollDraw;
+                existingReferenced.ColdRolling = pgReq.ColdRolling;
                 existingReferenced.OilPipeCut = pgReq.OilPipeCut;
                 existingReferenced.Degrease = pgReq.Degrease;
                 existingReferenced.EmulsionWash = pgReq.EmulsionWash;
@@ -1603,7 +1685,7 @@ public class BatchService : IBatchService
                 existingReferenced.BrightAnnealing = pgReq.BrightAnnealing;
                 existingReferenced.Solution = pgReq.Solution;
                 existingReferenced.Straighten = pgReq.Straighten;
-                existingReferenced.Cut = pgReq.Cut;
+                existingReferenced.CutToLength = pgReq.CutToLength;
                 existingReferenced.ThicknessMeasure = pgReq.ThicknessMeasure;
                 existingReferenced.Pickle = pgReq.Pickle;
                 existingReferenced.OuterPolish = pgReq.OuterPolish;
@@ -1620,6 +1702,20 @@ public class BatchService : IBatchService
                 existingReferenced.Warehouse = pgReq.Warehouse;
                 existingReferenced.Extra1 = pgReq.Extra1;
                 existingReferenced.Extra2 = pgReq.Extra2;
+                // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                existingReferenced.ColdDraw = pgReq.ColdDraw;
+                existingReferenced.EndCutting = pgReq.EndCutting;
+                existingReferenced.InspectionSpare1 = pgReq.InspectionSpare1;
+                existingReferenced.InspectionSpare2 = pgReq.InspectionSpare2;
+                existingReferenced.Chamfering = pgReq.Chamfering;
+                existingReferenced.OtherDeformation = pgReq.OtherDeformation;
+                existingReferenced.PMIInspection = pgReq.PMIInspection;
+                existingReferenced.Endoscopy = pgReq.Endoscopy;
+                existingReferenced.HydrostaticPressure = pgReq.HydrostaticPressure;
+                existingReferenced.UnderwaterPneumatic = pgReq.UnderwaterPneumatic;
+                existingReferenced.EddyCurrent = pgReq.EddyCurrent;
+                existingReferenced.Ultrasonic = pgReq.Ultrasonic;
+                existingReferenced.PortColoring = pgReq.PortColoring;
                 continue;
             }
 
@@ -1633,8 +1729,11 @@ public class BatchService : IBatchService
                 WallThicknessTolerance = pgReq.WallThicknessTolerance,
                 ManufacturingLength = pgReq.ManufacturingLength,
                 CuttingTreatment = pgReq.CuttingTreatment,
+                InnerDieSpec = pgReq.InnerDieSpec,
+                HeatTreatmentTemp = pgReq.HeatTreatmentTemp,
+                HeatTreatmentSoak = pgReq.HeatTreatmentSoak,
                 Remark = pgReq.Remark,
-                ColdRollDraw = pgReq.ColdRollDraw,
+                ColdRolling = pgReq.ColdRolling,
                 OilPipeCut = pgReq.OilPipeCut,
                 Degrease = pgReq.Degrease,
                 EmulsionWash = pgReq.EmulsionWash,
@@ -1643,7 +1742,7 @@ public class BatchService : IBatchService
                 BrightAnnealing = pgReq.BrightAnnealing,
                 Solution = pgReq.Solution,
                 Straighten = pgReq.Straighten,
-                Cut = pgReq.Cut,
+                CutToLength = pgReq.CutToLength,
                 ThicknessMeasure = pgReq.ThicknessMeasure,
                 Pickle = pgReq.Pickle,
                 OuterPolish = pgReq.OuterPolish,
@@ -1659,22 +1758,48 @@ public class BatchService : IBatchService
                 Packing = pgReq.Packing,
                 Warehouse = pgReq.Warehouse,
                 Extra1 = pgReq.Extra1,
-                Extra2 = pgReq.Extra2
+                Extra2 = pgReq.Extra2,
+                // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                ColdDraw = pgReq.ColdDraw,
+                EndCutting = pgReq.EndCutting,
+                InspectionSpare1 = pgReq.InspectionSpare1,
+                InspectionSpare2 = pgReq.InspectionSpare2,
+                Chamfering = pgReq.Chamfering,
+                OtherDeformation = pgReq.OtherDeformation,
+                PMIInspection = pgReq.PMIInspection,
+                Endoscopy = pgReq.Endoscopy,
+                HydrostaticPressure = pgReq.HydrostaticPressure,
+                UnderwaterPneumatic = pgReq.UnderwaterPneumatic,
+                EddyCurrent = pgReq.EddyCurrent,
+                Ultrasonic = pgReq.Ultrasonic,
+                PortColoring = pgReq.PortColoring
             };
-            _context.ProcessGroups.Add(pg);
+            ApplyFinalInspectionRowDefaults(pg, entity.LengthStatus);
+            newGroups.Add(pg);
         }
 
-        // ===== 4. 提交新增工序组（此时仅有 INSERT，无冲突） =====
+        // ===== 4. 提交生产模式变更 =====
+        // 先落盘原地更新（含序号修正），再插入新增行：
+        // 否则同一次 SaveChanges 中 INSERT 可能先于 UPDATE 执行，与 UK_ProcessGroup_Seq 产生瞬时唯一键冲突。
         await _context.SaveChangesAsync();
+        if (newGroups.Count > 0)
+        {
+            _context.ProcessGroups.AddRange(newGroups);
+            await _context.SaveChangesAsync();
+        }
+
+        // 原批次拆分：刷新受影响源批次的跟踪字段（其领料支数/重量已回滚旧行、扣减新行；有效投料恒等同步）
+        foreach (var srcBatchId in saveAllSplitSourceIds)
+            await _productionRecordService.RefreshBatchTrackingFieldsAsync(srcBatchId);
 
         // 工单号变更时，同步更新相关记录的全部冗余字段
         if (entity.WorkOrderNo != oldWorkOrderNo)
         {
             if (_context.Database.IsRelational())
             {
-                // Note: MaterialReceiveCheck/FinalInspection 冗余字段已删除，数据通过 ProductionBatch JOIN 获取
+                // Note: FinalInspection 冗余字段已删除，数据通过 ProductionBatch JOIN 获取
                 await _context.Ncrs
-                    .Where(n => n.BatchNo == entity.BatchNo)
+                    .Where(n => n.ProductionBatchNo == entity.ProductionBatchNo)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(n => n.WorkOrderNo, entity.WorkOrderNo)
                         .SetProperty(n => n.PlantGrade, entity.PlantGrade)
@@ -1683,10 +1808,10 @@ public class BatchService : IBatchService
             else
             {
                 // InMemory 回退：加载实体后逐条更新（InMemory Provider 不支持 ExecuteUpdateAsync）
-                // MaterialReceiveCheck/FinalInspection 冗余字段已删除，跳过
+                // FinalInspection 冗余字段已删除，跳过
 
                 var ncrs = await _context.Ncrs
-                    .Where(n => n.BatchNo == entity.BatchNo)
+                    .Where(n => n.ProductionBatchNo == entity.ProductionBatchNo)
                     .ToListAsync();
                 foreach (var n in ncrs)
                 {
@@ -1699,49 +1824,23 @@ public class BatchService : IBatchService
             }
         }
 
-        // 定尺切割长度匹配标识级联：LengthStatus/工单号/订单号/主号任一变更时，重算该批次生产记录+成检记录的派生列
-        if (entity.WorkOrderNo != oldWorkOrderNo || entity.SalesOrderNo != oldSalesOrderNo
-            || entity.ProductionMainNo != oldProductionMainNo || entity.LengthStatus != oldLengthStatus)
-        {
-            await _productionRecordService.RecomputeCutLengthMatchByBatchAsync(entity.Id);
-            await _finalInspectionService.RecomputeCutLengthMatchByBatchAsync(entity.Id);
-        }
-
         // 记录 6 个监控字段的变更日志（仅记录实际变化的字段）
         var changes = new List<string>();
         if (entity.WorkOrderNo != oldWorkOrderNo) changes.Add($"工单号: {oldWorkOrderNo} → {entity.WorkOrderNo}");
         if (entity.ProductionType != oldProductionType) changes.Add($"生产类型: {oldProductionType} → {entity.ProductionType}");
         if (entity.ManufacturingItem != oldManufacturingItem) changes.Add($"制造物品: {oldManufacturingItem} → {entity.ManufacturingItem}");
         if (entity.ProductionRatio != oldProductionRatio) changes.Add($"制成倍数: {oldProductionRatio} → {entity.ProductionRatio}");
-        if (entity.CurrentValidQty != oldValidQty) changes.Add($"有效支数: {oldValidQty} → {entity.CurrentValidQty}");
-        if (entity.CurrentValidWeight != oldValidWeight) changes.Add($"有效重量: {oldValidWeight?.ToString("G29")} → {entity.CurrentValidWeight?.ToString("G29")}kg");
+        if (entity.CurrentValidQty != oldValidQty) changes.Add($"领料支数: {oldValidQty} → {entity.CurrentValidQty}");
+        if (entity.CurrentValidWeight != oldValidWeight) changes.Add($"领料重量: {oldValidWeight?.ToString("G29")} → {entity.CurrentValidWeight?.ToString("G29")}kg");
         if (changes.Count > 0)
             await _operationLogService.AddLogAsync("Batch",id, "变更", string.Join("; ", changes));
 
-        // 有效量变更时，消除关联的在产主工单计划通知
-        if (entity.CurrentValidQty != oldValidQty || entity.CurrentValidWeight != oldValidWeight)
-        {
-            await _materialPlanService.DismissInMainWorkOrderPlansByBatchAsync(entity.Id);
-        }
 
-        // 工单号从「非工单」变更为正常工单时，消除在产改制计划通知（在产改制B模式）
-        if (oldWorkOrderNo == NotWorkOrder && entity.WorkOrderNo != NotWorkOrder)
-        {
-            await _materialPlanService.DismissInProcessReworkPlansByBatchAsync(entity.Id);
-            await _notificationService.CreateAsync(
-                NotificationType.BatchPlanAutoCompleted.ToString(),
-                "在产改制计划自动完成",
-                $"批次 {entity.BatchNo} 的工单号从「非工单」变更为 {entity.WorkOrderNo}，关联的在产改制计划已自动完成");
-        }
-
-        // ===== 5. 工序组已变更，刷新批次跟踪字段 =====
+        // ===== 5. 生产模式已变更，刷新批次跟踪字段 =====
         await _productionRecordService.BatchUpdateBatchTrackingAsync(new[] { id });
 
-        _logger.LogInformation("批量保存生产批次 {BatchNo} (Id={Id}), 工序组={GroupCount}",
-            entity.BatchNo, id, request.ProcessGroups.Count);
-
-        // 重新计算关联改制库存计划的工艺周期（工序组变更后）
-        await _materialPlanService.RecalculateStandardCycleForBatchAsync(entity.BatchNo);
+        _logger.LogInformation("批量保存生产批次 {ProductionBatchNo} (Id={Id}), 生产模式={GroupCount}",
+            entity.ProductionBatchNo, id, requestGroups.Count);
 
         await TryRefreshExecutionSummaryAsync(entity.WorkOrderNo);
         // 工单号变更时旧工单的投料量/可用余量须一并重算（同 OutboundWriteService 双刷模式）
@@ -1755,9 +1854,6 @@ public class BatchService : IBatchService
             && !string.Equals(oldSalesOrderNo, entity.SalesOrderNo, StringComparison.OrdinalIgnoreCase))
             await TryRefreshListSummaryAsync(oldSalesOrderNo);
 
-        // 刷新质量过程跟踪（批次字段变更同步到物化读模型）
-        await TryRefreshQualityProcessTrackingAsync(id);
-
         return new SaveBatchResponse
         {
             RowVersion = entity.RowVersion,
@@ -1765,7 +1861,7 @@ public class BatchService : IBatchService
         };
     }
 
-    // ========== 工序组 ==========
+    // ========== 生产模式 ==========
 
     public async Task<List<ProcessGroupDto>> GetProcessGroupsAsync(int batchId)
     {
@@ -1785,6 +1881,12 @@ public class BatchService : IBatchService
         if (batch == null)
             throw new BusinessException($"生产批次不存在 (Id={batchId})");
 
+        // 「成检」生产模式行同批次唯一（2026-10-18）
+        if (IsFinalInspectionGroupName(request.ProcessName)
+            && await _context.ProcessGroups.AnyAsync(pg => pg.ProductionBatchId == batchId
+                && pg.ProcessName == ProcessKeys.AdditionalFinalInspection))
+            throw new BusinessException("该批次已存在「成检」生产模式，不能重复添加");
+
         // 获取下一个序号
         var maxSeq = await _context.ProcessGroups
             .Where(pg => pg.ProductionBatchId == batchId)
@@ -1800,8 +1902,11 @@ public class BatchService : IBatchService
             WallThicknessTolerance = request.WallThicknessTolerance,
             ManufacturingLength = request.ManufacturingLength,
             CuttingTreatment = request.CuttingTreatment,
+            InnerDieSpec = request.InnerDieSpec,
+            HeatTreatmentTemp = request.HeatTreatmentTemp,
+            HeatTreatmentSoak = request.HeatTreatmentSoak,
             Remark = request.Remark,
-            ColdRollDraw = request.ColdRollDraw,
+            ColdRolling = request.ColdRolling,
             OilPipeCut = request.OilPipeCut,
             Degrease = request.Degrease,
             EmulsionWash = request.EmulsionWash,
@@ -1810,7 +1915,7 @@ public class BatchService : IBatchService
             BrightAnnealing = request.BrightAnnealing,
             Solution = request.Solution,
             Straighten = request.Straighten,
-            Cut = request.Cut,
+            CutToLength = request.CutToLength,
             ThicknessMeasure = request.ThicknessMeasure,
             Pickle = request.Pickle,
             OuterPolish = request.OuterPolish,
@@ -1826,21 +1931,77 @@ public class BatchService : IBatchService
             Packing = request.Packing,
             Warehouse = request.Warehouse,
             Extra1 = request.Extra1,
-            Extra2 = request.Extra2
+            Extra2 = request.Extra2,
+            // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+            ColdDraw = request.ColdDraw,
+            EndCutting = request.EndCutting,
+            InspectionSpare1 = request.InspectionSpare1,
+            InspectionSpare2 = request.InspectionSpare2,
+            Chamfering = request.Chamfering,
+            OtherDeformation = request.OtherDeformation,
+            PMIInspection = request.PMIInspection,
+            Endoscopy = request.Endoscopy,
+            HydrostaticPressure = request.HydrostaticPressure,
+            UnderwaterPneumatic = request.UnderwaterPneumatic,
+            EddyCurrent = request.EddyCurrent,
+            Ultrasonic = request.Ultrasonic,
+            PortColoring = request.PortColoring
         };
+
+        ApplyFinalInspectionRowDefaults(entity, batch.LengthStatus);
+
+        // 断切倍率单行校验（与 CreateAsync / SaveAllAsync 同口径）
+        ValidateCuttingTreatment(entity.CuttingTreatment, entity.OilPipeCut, entity.CutToLength, $"生产模式第{entity.SequenceNumber}行：");
+
+        // 断切倍率累乘（空 = 1）必须等于制成倍数（追加后按全组重算）
+        var existingRates = await _context.ProcessGroups
+            .Where(pg => pg.ProductionBatchId == batchId)
+            .Select(pg => pg.CuttingTreatment)
+            .ToListAsync();
+        var cuttingProduct = CalculateCuttingRateProduct(existingRates.Append(entity.CuttingTreatment));
+        if (cuttingProduct != batch.ProductionRatio)
+            throw new BusinessException($"断切倍率累乘（{cuttingProduct}）与制成倍数（{batch.ProductionRatio}）不一致，请核对各生产模式的断切倍率");
 
         _context.ProcessGroups.Add(entity);
         await _context.SaveChangesAsync();
 
-        // 工序组变更影响工段解析，刷新批次跟踪字段
+        // 生产模式变更影响工段解析，刷新批次跟踪字段
         await _productionRecordService.BatchUpdateBatchTrackingAsync(new[] { batchId });
 
-        // 有效工序组数影响已完成批次有效产出折扣（产能工量），补刷用料计划总览读模型
+        // 有效生产模式数影响已完成批次有效产出折扣（产能工量），补刷用料计划总览读模型
         await TryRefreshListSummaryAsync(batch.SalesOrderNo);
 
-        _logger.LogInformation("添加工序组 {ProcessName} → 批次 {BatchId}", request.ProcessName, batchId);
+        _logger.LogInformation("添加生产模式 {ProcessName} → 批次 {BatchId}", request.ProcessName, batchId);
 
         return ToGroupDto(entity);
+    }
+
+    /// <summary>是否为「成检」生产模式行（2026-10-18：成检判定的唯一依据，不再依赖 InspectionType 枚举）</summary>
+    private static bool IsFinalInspectionGroupName(string? processName)
+        => string.Equals(processName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>「成检」生产模式行同批次唯一性校验（2026-10-18）</summary>
+    private static void EnsureSingleFinalInspectionGroup(IReadOnlyCollection<CreateProcessGroupRequest> groups)
+    {
+        if (groups.Count(g => IsFinalInspectionGroupName(g.ProcessName)) > 1)
+            throw new BusinessException("同一批次仅允许一条「成检」生产模式");
+    }
+
+    /// <summary>
+    /// 「成检」生产模式行按批次长度状态自动填工段（2026-10-17）：
+    /// 定尺 = 表检1/内窥2/水压3/入库4；非定尺 = 表检1/内窥2/入库3。
+    /// 仅在检验相关工段全空时填充，用户手工配置过则不覆盖。
+    /// </summary>
+    private static void ApplyFinalInspectionRowDefaults(ProcessGroup pg, string? lengthStatus)
+    {
+        if (!IsFinalInspectionGroupName(pg.ProcessName))
+            return;
+        if (pg.Inspection.HasValue || pg.Endoscopy.HasValue || pg.HydrostaticPressure.HasValue || pg.Warehouse.HasValue)
+            return;
+
+        var keys = FinalInspectionSectionDefaults.GetSectionKeys(lengthStatus);
+        for (var i = 0; i < keys.Count; i++)
+            pg.SetSectionNumber(keys[i], i + 1);
     }
 
     // ========== 查询 ==========
@@ -1854,10 +2015,10 @@ public class BatchService : IBatchService
             .Distinct()
             .ToListAsync();
 
-        // 按 InventoryBatchId 粒度排除（旧数据，OutboundRecordId 为 null）
+        // 按 InventoryBatchId 粒度排除（旧数据，OutboundRecordId 为 null；拆分行无库存批次，天然不参与）
         var linkedInventoryBatchIds = await _context.ProductionBatchInventories
-            .Where(pbi => pbi.OutboundRecordId == null)
-            .Select(pbi => pbi.InventoryBatchId)
+            .Where(pbi => pbi.OutboundRecordId == null && pbi.InventoryBatchId != null)
+            .Select(pbi => pbi.InventoryBatchId!.Value)
             .Distinct()
             .ToListAsync();
 
@@ -1873,12 +2034,12 @@ public class BatchService : IBatchService
                 x => x.ib.WarehouseId,
                 w => w.Id,
                 (x, w) => new { x.o, x.ib, w })
-            .OrderBy(x => x.ib.BatchNo)
+            .OrderBy(x => x.ib.InventoryBatchNo)
             .Select(x => new
             {
                 x.ib.Id,
                 OutboundRecordId = x.o.Id,
-                x.ib.BatchNo,
+                x.ib.InventoryBatchNo,
                 x.ib.WarehouseId,
                 WarehouseName = x.w.Name,
                 x.ib.MaterialType,
@@ -1901,7 +2062,7 @@ public class BatchService : IBatchService
             {
                 Id = x.Id,
                 OutboundRecordId = x.OutboundRecordId,
-                BatchNo = x.BatchNo,
+                InventoryBatchNo = x.InventoryBatchNo,
                 WarehouseId = x.WarehouseId,
                 WarehouseName = x.WarehouseName,
                 MaterialType = string.IsNullOrEmpty(x.MaterialType) ? null : EnumHelper.TryParse<MaterialType>(x.MaterialType),
@@ -1924,6 +2085,68 @@ public class BatchService : IBatchService
         return available;
     }
 
+    /// <summary>
+    /// 可「编号拆分」的源生产批次候选。
+    /// <para>
+    /// 口径（2026-10-17 锁定）：工单号=「非工单」+ 状态=「完成」+ 生产模式中<b>无「入库」工段</b> + 有效支数/重量均 &gt; 0。
+    /// 展示值取源批次<b>成品侧</b>：最后生产模式的制造规格、成品长度状态、成品单支重。
+    /// </para>
+    /// </summary>
+    public async Task<List<AvailableSourceBatchDto>> GetAvailableSourceBatchesAsync(int? excludeBatchId = null)
+    {
+        var query = _context.ProductionBatches.AsNoTracking()
+            .Where(b => b.WorkOrderNo == NotWorkOrder
+                && b.Status == BatchStatus.Completed
+                && !b.ProcessGroups.Any(pg => pg.Warehouse != null)
+                && (b.CurrentValidQty ?? 0) > 0
+                && (b.CurrentValidWeight ?? 0) > 0);
+
+        if (excludeBatchId.HasValue)
+            query = query.Where(b => b.Id != excludeBatchId.Value);
+
+        var rows = await query
+            .OrderByDescending(b => b.Id)
+            .Take(2000)
+            .Select(b => new
+            {
+                b.Id,
+                b.ProductionBatchNo,
+                b.WorkOrderNo,
+                b.Status,
+                HeatNo = b.SourceHeatNo,
+                PlantGrade = b.SourcePlantGrade,
+                // 成品侧：最后生产模式的制造规格，无生产模式时回退批次成品规格
+                Specification = b.ProcessGroups
+                    .OrderByDescending(pg => pg.SequenceNumber)
+                    .Select(pg => pg.ManufacturingSpec)
+                    .FirstOrDefault() ?? b.Specification,
+                MaterialType = b.SourceMaterialType,
+                b.SourceName,
+                LengthStatus = b.LengthStatus,
+                UnitWeight = b.ProductUnitWeight,
+                b.CurrentValidQty,
+                b.CurrentValidWeight
+            })
+            .ToListAsync();
+
+        return rows.Select(b => new AvailableSourceBatchDto
+        {
+            Id = b.Id,
+            ProductionBatchNo = b.ProductionBatchNo,
+            WorkOrderNo = b.WorkOrderNo,
+            Status = b.Status,
+            HeatNo = b.HeatNo,
+            PlantGrade = b.PlantGrade,
+            Specification = b.Specification,
+            MaterialType = string.IsNullOrEmpty(b.MaterialType) ? null : EnumHelper.TryParse<MaterialType>(b.MaterialType),
+            SourceName = b.SourceName,
+            LengthStatus = string.IsNullOrEmpty(b.LengthStatus) ? null : EnumHelper.TryParse<MES.Core.Enums.LengthStatus>(b.LengthStatus),
+            UnitWeight = b.UnitWeight,
+            CurrentValidQty = b.CurrentValidQty,
+            CurrentValidWeight = b.CurrentValidWeight
+        }).ToList();
+    }
+
     // ========== 编号生成 ==========
 
     public async Task<string> GetNextBatchNoAsync()
@@ -1931,7 +2154,7 @@ public class BatchService : IBatchService
         return await GenerateBatchNoAsync();
     }
 
-    // ========== 获取上批次工序组 ==========
+    // ========== 获取上批次生产模式 ==========
 
     public async Task<List<CreateProcessGroupRequest>> GetLastBatchProcessGroupsAsync()
     {
@@ -1955,8 +2178,11 @@ public class BatchService : IBatchService
                 WallThicknessTolerance = pg.WallThicknessTolerance,
                 ManufacturingLength = pg.ManufacturingLength,
                 CuttingTreatment = pg.CuttingTreatment,
+                InnerDieSpec = pg.InnerDieSpec,
+                HeatTreatmentTemp = pg.HeatTreatmentTemp,
+                HeatTreatmentSoak = pg.HeatTreatmentSoak,
                 Remark = pg.Remark,
-                ColdRollDraw = pg.ColdRollDraw,
+                ColdRolling = pg.ColdRolling,
                 OilPipeCut = pg.OilPipeCut,
                 Degrease = pg.Degrease,
                 EmulsionWash = pg.EmulsionWash,
@@ -1965,7 +2191,7 @@ public class BatchService : IBatchService
                 BrightAnnealing = pg.BrightAnnealing,
                 Solution = pg.Solution,
                 Straighten = pg.Straighten,
-                Cut = pg.Cut,
+                CutToLength = pg.CutToLength,
                 ThicknessMeasure = pg.ThicknessMeasure,
                 Pickle = pg.Pickle,
                 OuterPolish = pg.OuterPolish,
@@ -1981,20 +2207,34 @@ public class BatchService : IBatchService
                 Packing = pg.Packing,
                 Warehouse = pg.Warehouse,
                 Extra1 = pg.Extra1,
-                Extra2 = pg.Extra2
+                Extra2 = pg.Extra2,
+                // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                ColdDraw = pg.ColdDraw,
+                EndCutting = pg.EndCutting,
+                InspectionSpare1 = pg.InspectionSpare1,
+                InspectionSpare2 = pg.InspectionSpare2,
+                Chamfering = pg.Chamfering,
+                OtherDeformation = pg.OtherDeformation,
+                PMIInspection = pg.PMIInspection,
+                Endoscopy = pg.Endoscopy,
+                HydrostaticPressure = pg.HydrostaticPressure,
+                UnderwaterPneumatic = pg.UnderwaterPneumatic,
+                EddyCurrent = pg.EddyCurrent,
+                Ultrasonic = pg.Ultrasonic,
+                PortColoring = pg.PortColoring
             })
             .ToListAsync();
 
         return groups;
     }
 
-    // ========== 按批次号获取工序组 ==========
+    // ========== 按批次号获取生产模式 ==========
 
     public async Task<List<CreateProcessGroupRequest>> GetProcessGroupsByBatchNoAsync(string batchNo)
     {
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == batchNo);
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == batchNo);
 
         if (batch == null)
             return new List<CreateProcessGroupRequest>();
@@ -2011,8 +2251,11 @@ public class BatchService : IBatchService
                 WallThicknessTolerance = pg.WallThicknessTolerance,
                 ManufacturingLength = pg.ManufacturingLength,
                 CuttingTreatment = pg.CuttingTreatment,
+                InnerDieSpec = pg.InnerDieSpec,
+                HeatTreatmentTemp = pg.HeatTreatmentTemp,
+                HeatTreatmentSoak = pg.HeatTreatmentSoak,
                 Remark = pg.Remark,
-                ColdRollDraw = pg.ColdRollDraw,
+                ColdRolling = pg.ColdRolling,
                 OilPipeCut = pg.OilPipeCut,
                 Degrease = pg.Degrease,
                 EmulsionWash = pg.EmulsionWash,
@@ -2021,7 +2264,7 @@ public class BatchService : IBatchService
                 BrightAnnealing = pg.BrightAnnealing,
                 Solution = pg.Solution,
                 Straighten = pg.Straighten,
-                Cut = pg.Cut,
+                CutToLength = pg.CutToLength,
                 ThicknessMeasure = pg.ThicknessMeasure,
                 Pickle = pg.Pickle,
                 OuterPolish = pg.OuterPolish,
@@ -2037,7 +2280,21 @@ public class BatchService : IBatchService
                 Packing = pg.Packing,
                 Warehouse = pg.Warehouse,
                 Extra1 = pg.Extra1,
-                Extra2 = pg.Extra2
+                Extra2 = pg.Extra2,
+                // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                ColdDraw = pg.ColdDraw,
+                EndCutting = pg.EndCutting,
+                InspectionSpare1 = pg.InspectionSpare1,
+                InspectionSpare2 = pg.InspectionSpare2,
+                Chamfering = pg.Chamfering,
+                OtherDeformation = pg.OtherDeformation,
+                PMIInspection = pg.PMIInspection,
+                Endoscopy = pg.Endoscopy,
+                HydrostaticPressure = pg.HydrostaticPressure,
+                UnderwaterPneumatic = pg.UnderwaterPneumatic,
+                EddyCurrent = pg.EddyCurrent,
+                Ultrasonic = pg.Ultrasonic,
+                PortColoring = pg.PortColoring
             })
             .ToListAsync();
 
@@ -2062,38 +2319,34 @@ public class BatchService : IBatchService
 
         var columns = new List<PrintColumnDef>
         {
-            new() { Key = "BatchNo", Label = "生产编号" },
+            new() { Key = "ProductionBatchNo", Label = "生产批号" },
             new() { Key = "TagNo", Label = "挂牌号" },
             new() { Key = "CreatedTime", Label = "创建时间" },
             new() { Key = "WorkOrderNo", Label = "工单号" },
             new() { Key = "SalesOrderNo", Label = "订单号" },
-            new() { Key = "ProductionMainNo", Label = "主号" },
-            new() { Key = "ProductionSubNo", Label = "次号" },
             new() { Key = "ProductionType", Label = "生产类型" },
             new() { Key = "Status", Label = "状态" },
             new() { Key = "CurrentExecDate", Label = "截止执行日" },
-            new() { Key = "CurrentGroupName", Label = "当前工序" },
+            new() { Key = "CurrentGroupName", Label = "当前生产模式" },
             new() { Key = "CurrentSectionName", Label = "当前工段" },
             new() { Key = "CurrentEquipmentName", Label = "当前设备" },
             new() { Key = "CurrentOutsource", Label = "当前委外" },
             new() { Key = "CurrentSpec", Label = "当前规格" },
             new() { Key = "NextSectionName", Label = "下一工段" },
             new() { Key = "CorrespondingSpec", Label = "对应规格" },
-            new() { Key = "NextProcess", Label = "下一工序" }
+            new() { Key = "NextProcess", Label = "下一生产模式" }
         };
 
         var items = new List<Dictionary<string, object>>
         {
             new()
             {
-                ["BatchNo"] = entity.BatchNo,
+                ["ProductionBatchNo"] = entity.ProductionBatchNo,
                 ["TagNo"] = entity.TagNo ?? "",
                 ["CreatedTime"] = entity.CreatedTime,
                 ["WorkOrderNo"] = entity.WorkOrderNo,
                 ["SalesOrderNo"] = entity.SalesOrderNo,
-                ["ProductionMainNo"] = entity.ProductionMainNo,
-                ["ProductionSubNo"] = entity.ProductionSubNo ?? "",
-                ["ProductionType"] = !string.IsNullOrEmpty(entity.ProductionType) && Enum.TryParse<ProductionType>(entity.ProductionType, out var pt) ? EnumHelper.GetDisplayName(pt) : (entity.ProductionType ?? ""),
+                ["ProductionType"] =!string.IsNullOrEmpty(entity.ProductionType) && Enum.TryParse<ProductionType>(entity.ProductionType, out var pt) ? EnumHelper.GetDisplayName(pt) : (entity.ProductionType ?? ""),
                 ["Status"] = EnumHelper.GetDisplayName(entity.Status),
                 ["CurrentExecDate"] = entity.CurrentExecDate?.ToString("yyyy-MM-dd") ?? "",
                 ["CurrentGroupName"] = ProcessDisplayText(entity.CurrentGroupName, processNameMap),
@@ -2107,10 +2360,16 @@ public class BatchService : IBatchService
             }
         };
 
-        return TablePrintHelper.GeneratePdf($"生产批次 - {entity.BatchNo}", items, columns);
+        return TablePrintHelper.GeneratePdf($"生产批次 - {entity.ProductionBatchNo}", items, columns);
     }
 
     /// <summary>工段 Key/中文 → 打印显示中文（配置表优先，SectionKeys 兜底）</summary>
+    /// <summary>
+    /// 附录值归一化用于比较：空串/空白一律视为 null，使「空 = 空」判为相等
+    /// </summary>
+    private static string? NormalizeAppendix(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static string SectionDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? sectionNameMap)
     {
         if (!string.IsNullOrEmpty(keyOrName) && sectionNameMap != null && sectionNameMap.TryGetValue(keyOrName, out var cn))
@@ -2118,7 +2377,7 @@ public class BatchService : IBatchService
         return SectionKeys.ToChinese(keyOrName) ?? "";
     }
 
-    /// <summary>工序 Key/中文 → 打印显示中文（配置表优先，ProcessKeys 兜底）</summary>
+    /// <summary>生产模式 Key/中文 → 打印显示中文（配置表优先，ProcessKeys 兜底）</summary>
     private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
     {
         if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))
@@ -2139,9 +2398,10 @@ public class BatchService : IBatchService
 
     /// <summary>
     /// 流转判定映射（批次Id → 正常/疑问）。判定规则：
-    /// 规则1（日期归因一致性）：现最大执行序对应的位置日期 ≠ 6表全量max日期 → 疑问；
+    /// 规则1（日期归因一致性）：现最大执行序对应的位置日期 ≠ 5表全量max日期 → 疑问；
     /// 规则2（序列连续性）：最大执行序N存在时，N-1/N-2/N-3 任一缺失 → 疑问；未产/补位≤0 → 正常。
-    /// 附加特判：仓库入库为终点覆盖，位置日期=InboundDate；委外/酸洗日期口径（A）：已完工取回收日/完工日，未完工取发出日/入缸日。
+    /// 附加特判：仓库入库为终点覆盖，位置日期=InboundDate；委外日期口径（A）：已回收取回收日，未回收取发出日；
+    /// 去油/酸洗行已并入生产记录：已出缸取完工日，未出缸取入缸（执行）日。
     /// </summary>
     private async Task<Dictionary<int, string>> BuildFlowJudgmentMapAsync(List<int> batchIds)
     {
@@ -2155,13 +2415,21 @@ public class BatchService : IBatchService
             // 批次元数据：批号 + 制造物品 + 有效重量（用于仓库入库动态匹配）
             var batchMeta = await _context.ProductionBatches.AsNoTracking()
                 .Where(b => ids.Contains(b.Id))
-                .Select(b => new { b.Id, b.BatchNo, b.ManufacturingItem, b.CurrentValidWeight })
+                .Select(b => new { b.Id, b.ProductionBatchNo, b.ManufacturingItem, b.CurrentValidWeight })
                 .ToListAsync();
 
-            // 1. 生产记录：序号 + 执行日
+            // 0. 生产模式（用于把组内序号换算为跨模式可比的「全局工位号」）
+            var processGroups = await _context.ProcessGroups.AsNoTracking()
+                .Where(pg => ids.Contains(pg.ProductionBatchId))
+                .ToListAsync();
+            var pgsByBatch = processGroups
+                .GroupBy(pg => pg.ProductionBatchId)
+                .ToDictionary(g => g.Key, g => g.ToList());
+
+            // 1. 生产记录（含去油/酸洗行）：序号 + 执行日 + 完工（出缸）日
             var prods = await _context.ProductionRecords.AsNoTracking()
                 .Where(r => ids.Contains(r.ProductionBatchId))
-                .Select(r => new { r.ProductionBatchId, r.SequenceNumber, r.ExecDate })
+                .Select(r => new { r.ProductionBatchId, r.ProcessGroupId, r.SectionName, r.SequenceNumber, r.ExecDate, r.CompletedDate })
                 .ToListAsync();
 
             // 2. 工段委外：序号 + 发出日 + 回收数 + 最大回收日
@@ -2170,6 +2438,8 @@ public class BatchService : IBatchService
                 .Select(o => new
                 {
                     o.ProductionBatchId,
+                    o.ProcessGroupId,
+                    o.SectionName,
                     o.SequenceNumber,
                     o.SendOutDate,
                     RecoveryCount = o.OutsourceRecoveries.Count,
@@ -2177,63 +2447,69 @@ public class BatchService : IBatchService
                 })
                 .ToListAsync();
 
-            // 3. 去油/酸洗：序号 + 入缸日 + 状态 + 最大完工日
-            var picklings = await _context.PicklingInRecords.AsNoTracking()
-                .Where(p => ids.Contains(p.ProductionBatchId))
-                .Select(p => new
-                {
-                    p.ProductionBatchId,
-                    p.SequenceNumber,
-                    p.InDate,
-                    p.Status,
-                    MaxCompleteDate = p.PicklingOutRecords.Select(o => (DateTime?)o.CompleteDate).Max()
-                })
-                .ToListAsync();
+            // 3. （去油/酸洗已并入生产记录，见上）
 
-            // 4. 过程检验：序号 + 检验日
-            var inspections = await _context.ProcessInspections.AsNoTracking()
+            // 4. 全部检验记录（过程 + 成品）：序号 + 检验日 —— 与批次进度三源合一同一口径
+            var inspections = await _context.QualityInspectionRecords.AsNoTracking()
                 .Where(pi => ids.Contains(pi.ProductionBatchId))
-                .Select(pi => new { pi.ProductionBatchId, pi.SequenceNumber, pi.InspectionDate })
+                .Select(pi => new { pi.ProductionBatchId, pi.ProcessGroupId, pi.SectionName, pi.SequenceNumber, pi.InspectionDate })
                 .ToListAsync();
 
-            // 5. 成检到料：序号 + 到料日
-            var materialChecks = await _context.MaterialReceiveChecks.AsNoTracking()
-                .Where(m => ids.Contains(m.ProductionBatchId))
-                .Select(m => new { m.ProductionBatchId, m.SequenceNumber, m.ReceiveDate })
-                .ToListAsync();
-
-            // 6. 仓库入库：按批次号匹配，物料类型内存动态判定（有效投料&gt;0 需物料类型一致，排除次品入库）
-            var batchNos = batchMeta.Select(b => b.BatchNo).Where(n => n != null).Distinct().ToList();
-            var inboundByNo = (await _context.InventoryBatches.AsNoTracking()
+            // 5. 仓库入库：按批次号匹配，物料类型内存动态判定（有效投料&gt;0 需物料类型一致，排除次品入库）
+            var batchNos = batchMeta.Select(b => b.ProductionBatchNo).Where(n => n != null).Distinct().ToList();
+            var inboundRows = await _context.InventoryBatches.AsNoTracking()
                 .Where(ib => ib.ProductionBatchNo != null && batchNos.Contains(ib.ProductionBatchNo))
                 .Select(ib => new { ib.ProductionBatchNo, ib.MaterialType, ib.InboundDate })
-                .ToListAsync())
+                .ToListAsync();
+
+            // 附加生产批号命中（多批号合并入库：主批号外的批号存在 AdditionalBatchEntries，仅成品库使用）
+            var batchNoSet = batchNos.Where(n => n != null).Select(n => n!)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (batchNoSet.Count > 0)
+            {
+                var additionalRows = await _context.InventoryBatches.AsNoTracking()
+                    .Where(ib => ib.AdditionalBatchEntries != null && ib.Warehouse.Code == "FG")
+                    .Select(ib => new { ib.AdditionalBatchEntries, ib.MaterialType, ib.InboundDate })
+                    .ToListAsync();
+
+                foreach (var row in additionalRows)
+                {
+                    foreach (var entry in BatchEntryHelper.Parse(row.AdditionalBatchEntries))
+                    {
+                        if (batchNoSet.Contains(entry.ProductionBatchNo))
+                            inboundRows.Add(new { ProductionBatchNo = (string?)entry.ProductionBatchNo, row.MaterialType, row.InboundDate });
+                    }
+                }
+            }
+
+            var inboundByNo = inboundRows
                 .GroupBy(ib => ib.ProductionBatchNo!, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
             var prodsByBatch = prods.GroupBy(r => r.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
             var outByBatch = outsources.GroupBy(o => o.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
-            var pickByBatch = picklings.GroupBy(p => p.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
             var inspByBatch = inspections.GroupBy(i => i.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
-            var mcByBatch = materialChecks.GroupBy(m => m.ProductionBatchId).ToDictionary(g => g.Key, g => g.ToList());
 
             foreach (var meta in batchMeta)
             {
+                // 生产模式内部工段序号各自从 1 开始 → 统一换算为全局工位号后再比较
+                var pgs = pgsByBatch.GetValueOrDefault(meta.Id) ?? new List<ProcessGroup>();
+                var globalSeqMap = pgs.BuildGlobalSectionSequenceMap();
+
                 var seqRecords = new List<(int Seq, DateTime Date)>();
+                // CompletedDate 仅去油/酸洗行有值（出缸日）；为空表示仍在浸泡中，回退入缸（执行）日
                 foreach (var r in prodsByBatch.GetValueOrDefault(meta.Id) ?? new())
-                    seqRecords.Add((r.SequenceNumber, r.ExecDate));
+                    seqRecords.Add((globalSeqMap.GetGlobalSectionSequence(r.ProcessGroupId, r.SectionName) ?? r.SequenceNumber,
+                        r.CompletedDate ?? r.ExecDate));
                 foreach (var o in outByBatch.GetValueOrDefault(meta.Id) ?? new())
-                    seqRecords.Add((o.SequenceNumber, o.RecoveryCount > 0 && o.MaxRecoveryDate is { } rd ? rd : o.SendOutDate));
-                foreach (var p in pickByBatch.GetValueOrDefault(meta.Id) ?? new())
-                    seqRecords.Add((p.SequenceNumber, p.Status == PicklingStatus.Completed && p.MaxCompleteDate is { } cd ? cd : p.InDate));
+                    seqRecords.Add((globalSeqMap.GetGlobalSectionSequence(o.ProcessGroupId, o.SectionName) ?? o.SequenceNumber,
+                        o.RecoveryCount > 0 && o.MaxRecoveryDate is { } rd ? rd : o.SendOutDate));
                 foreach (var i in inspByBatch.GetValueOrDefault(meta.Id) ?? new())
-                    seqRecords.Add((i.SequenceNumber, i.InspectionDate));
-                foreach (var m in mcByBatch.GetValueOrDefault(meta.Id) ?? new())
-                    seqRecords.Add((m.SequenceNumber, m.ReceiveDate));
+                    seqRecords.Add((globalSeqMap.GetGlobalSectionSequence(i.ProcessGroupId ?? 0, i.SectionName) ?? i.SequenceNumber, i.InspectionDate));
 
                 // 入库特判：有效投料&gt;0 时需物料类型一致
                 DateTime? inboundDate = null;
-                if (meta.BatchNo != null && inboundByNo.TryGetValue(meta.BatchNo, out var inbs))
+                if (meta.ProductionBatchNo != null && inboundByNo.TryGetValue(meta.ProductionBatchNo, out var inbs))
                 {
                     var matched = meta.CurrentValidWeight > 0
                         ? inbs.Where(i => string.Equals(i.MaterialType, meta.ManufacturingItem, StringComparison.OrdinalIgnoreCase)).ToList()
@@ -2309,52 +2585,55 @@ public class BatchService : IBatchService
         var cols = columns?.Count > 0 ? columns : GetDefaultBatchPrintColumns();
         var summaryMap = await LoadScheduleStageMapAsync();
         var flowJudgmentMap = await BuildFlowJudgmentMapAsync(entities.Select(b => b.Id).ToList());
-        var items = BuildBatchDictItems(entities, cols, summaryMap, flowJudgmentMap);
+        // ⚠️ 必须传显示映射：工段/生产模式显示名以配置表为权威，
+        // 仅靠 SectionKeys 兜底会让配置表自定义工段（冷拔/切头尾/喷印/色标/倒角/其它变形，不在 SectionKeys.All）
+        // 与改过名的工段在批量打印里显示英文 Key（与单条打印 PrintBatchAsync 口径一致）
+        var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+        var items = BuildBatchDictItems(entities, cols, summaryMap, flowJudgmentMap, sectionNameMap, processNameMap);
         return TablePrintHelper.GeneratePdf("生产批次列表", items, cols);
     }
 
     private static List<PrintColumnDef> GetDefaultBatchPrintColumns() => new()
     {
-        new() { Key = "BatchNo", Label = "生产编号" },
+        new() { Key = "ProductionBatchNo", Label = "生产批号" },
         new() { Key = "TagNo", Label = "挂牌号" },
         new() { Key = "CreatedTime", Label = "创建时间" },
         new() { Key = "WorkOrderNo", Label = "工单号" },
         new() { Key = "SalesOrderNo", Label = "订单号" },
-        new() { Key = "ProductionMainNo", Label = "主号" },
-        new() { Key = "ProductionSubNo", Label = "次号" },
         new() { Key = "ProductionType", Label = "生产类型" },
         new() { Key = "Status", Label = "状态" },
         new() { Key = "CurrentExecDate", Label = "截止执行日" },
-        new() { Key = "CurrentGroupName", Label = "当前工序" },
+        new() { Key = "CurrentGroupName", Label = "当前生产模式" },
         new() { Key = "CurrentSectionName", Label = "当前工段" },
         new() { Key = "CurrentEquipmentName", Label = "当前设备" },
         new() { Key = "CurrentOutsource", Label = "当前委外" },
         new() { Key = "CurrentSpec", Label = "当前规格" },
         new() { Key = "NextSectionName", Label = "下一工段" },
         new() { Key = "CorrespondingSpec", Label = "对应规格" },
-        new() { Key = "NextProcess", Label = "下一工序" }
+        new() { Key = "NextProcess", Label = "下一生产模式" }
     };
 
-    private static List<Dictionary<string, object>> BuildBatchDictItems(List<ProductionBatch> entities, List<PrintColumnDef> columns, Dictionary<string, int>? summaryMap = null, Dictionary<int, string>? flowJudgmentMap = null)
+    private static List<Dictionary<string, object>> BuildBatchDictItems(List<ProductionBatch> entities, List<PrintColumnDef> columns, Dictionary<string, int>? summaryMap = null, Dictionary<int, string>? flowJudgmentMap = null, IReadOnlyDictionary<string, string>? sectionNameMap = null, IReadOnlyDictionary<string, string>? processNameMap = null)
     {
         return entities.Select(b =>
         {
             var dict = new Dictionary<string, object>();
             foreach (var col in columns)
             {
-                dict[col.Key] = GetBatchFieldValue(b, col.Key, summaryMap, flowJudgmentMap);
+                dict[col.Key] = GetBatchFieldValue(b, col.Key, summaryMap, flowJudgmentMap, sectionNameMap, processNameMap);
             }
             return dict;
         }).ToList();
     }
 
-    private static object GetBatchFieldValue(ProductionBatch b, string key, Dictionary<string, int>? summaryMap = null, Dictionary<int, string>? flowJudgmentMap = null)
+    private static object GetBatchFieldValue(ProductionBatch b, string key, Dictionary<string, int>? summaryMap = null, Dictionary<int, string>? flowJudgmentMap = null, IReadOnlyDictionary<string, string>? sectionNameMap = null, IReadOnlyDictionary<string, string>? processNameMap = null)
     {
         // 使用 switch 表达式处理字段映射 + 枚举转换
         return (key switch
         {
             // 批次基本信息
-            "BatchNo" => b.BatchNo,
+            "ProductionBatchNo" => b.ProductionBatchNo,
             "TagNo" => (object?)b.TagNo ?? "",
             "Status" => EnumHelper.GetDisplayName(b.Status),
             "ProductionType" => TryGetEnumDisplay<ProductionType>(b.ProductionType),
@@ -2363,7 +2642,6 @@ public class BatchService : IBatchService
             "IsForceCompleted" => b.IsForceCompleted,
             "CurrentValidQty" => (object?)b.CurrentValidQty ?? DBNull.Value,
             "CurrentValidWeight" => (object?)b.CurrentValidWeight ?? DBNull.Value,
-            "HasInputChange" => b.HasInputChange,
             "Remark" => (object?)b.Remark ?? "",
             "CreatedBy" => b.CreatedBy,
             "CreatedTime" => b.CreatedTime,
@@ -2371,10 +2649,12 @@ public class BatchService : IBatchService
             "UpdatedBy" => b.UpdatedBy,
             "CurrentExecDate" => (object?)b.CurrentExecDate ?? DBNull.Value,
             "CurrentSectionCompleted" => (object?)b.CurrentSectionCompleted ?? DBNull.Value,
-            "InspectionStage" => EnumHelper.GetDisplayName<InspectionType>(b.InspectionStage),
             "CutRequirement" => b.CutRequirement,
             "CutExecution" => (object?)b.CutExecution ?? DBNull.Value,
+            "ProcessInspectionDefectQty" => (object?)b.ProcessInspectionDefectQty ?? DBNull.Value,
             "CutQuantity" => (object?)b.CutQuantity ?? DBNull.Value,
+            // 2026-11-12：余料未切量（纯标识文本，空值输出空串，不参与任何判定）
+            "UncutRemainderRemark" => (object?)b.UncutRemainderRemark ?? "",
             "CutDoubt" => b.CutDoubt.HasValue ? EnumHelper.GetDisplayName(b.CutDoubt.Value) : "",
             "RemainingWorkDays" => b.RemainingWorkDays,
             "TotalWorkDays" => b.TotalWorkDays,
@@ -2382,11 +2662,9 @@ public class BatchService : IBatchService
             // 工单信息
             "WorkOrderNo" => b.WorkOrderNo,
             "SalesOrderNo" => b.SalesOrderNo,
-            "ProductionMainNo" => b.ProductionMainNo,
-            "ProductionSubNo" => (object?)b.ProductionSubNo ?? "",
             "SignDate" => b.SignDate == default ? "" : b.SignDate.ToString("yyyy-MM-dd"),
             "Salesman" => b.Salesman,
-            "EndCustomer" => (object?)b.EndCustomer ?? "",
+            "CustomerShortName" => (object?)b.CustomerShortName ?? "",
             "DeliveryDate" => b.DeliveryDate == default ? "" : b.DeliveryDate.ToString("yyyy-MM-dd"),
             "DelayPenalty" => b.DelayPenalty,
             "MaterialName" => TryGetEnumDisplay<PipeManufacturingType>(b.MaterialName),
@@ -2410,18 +2688,18 @@ public class BatchService : IBatchService
             "ItemDetails" => (object?)b.ItemDetails ?? "",
             "TechnicalRequirements" => TryGetEnumDisplay<RequirementType>(b.TechnicalRequirements),
 
-            // 生产执行（工序/工段英文 Key → 中文，与单条打印 ProcessDisplayText/SectionDisplayText 兜底口径一致）
-            "CurrentGroupName" => ProcessKeys.ToChinese(b.CurrentGroupName) ?? "",
-            "CurrentSectionName" => SectionKeys.ToChinese(b.CurrentSectionName) ?? "",
+            // 生产执行（生产模式/工段英文 Key → 中文，与单条打印 ProcessDisplayText/SectionDisplayText 兜底口径一致）
+            "CurrentGroupName" => ProcessDisplayText(b.CurrentGroupName, processNameMap),
+            "CurrentSectionName" => SectionDisplayText(b.CurrentSectionName, sectionNameMap),
             "CurrentEquipmentName" => (object?)b.CurrentEquipmentName ?? "",
             "CurrentOutsource" => (object?)b.CurrentOutsource ?? "",
             "CurrentSpec" => (object?)b.CurrentSpec ?? "",
-            "NextSectionName" => SectionKeys.ToChinese(b.NextSectionName) ?? "",
+            "NextSectionName" => SectionDisplayText(b.NextSectionName, sectionNameMap),
             "CorrespondingSpec" => (object?)b.CorrespondingSpec ?? "",
-            "NextProcess" => ProcessKeys.ToChinese(b.NextProcess) ?? "",
+            "NextProcess" => ProcessDisplayText(b.NextProcess, processNameMap),
 
             // 仓库信息
-            "SourceBatchNo" => (object?)b.SourceBatchNo ?? "",
+            "SourceInventoryBatchNo" => (object?)b.SourceInventoryBatchNo ?? "",
             "SourceMaterialType" => (object?)b.SourceMaterialType ?? "",
             "SourceName" => (object?)b.SourceName ?? "",
             "SourceHeatNo" => (object?)b.SourceHeatNo ?? "",
@@ -2437,17 +2715,14 @@ public class BatchService : IBatchService
             "TheoreticalOutputQty" => (object?)b.TheoreticalOutputQty ?? DBNull.Value,
             "TheoreticalOutputWeight" => (object?)b.TheoreticalOutputWeight ?? DBNull.Value,
             "TheoreticalUnitWeight" => (object?)b.TheoreticalUnitWeight ?? DBNull.Value,
+            "RealtimeTheoreticalDefectQty" => (object?)b.RealtimeTheoreticalDefectQty ?? DBNull.Value,
+            "RealtimeTheoreticalDefectWeight" => (object?)b.RealtimeTheoreticalDefectWeight ?? DBNull.Value,
+            "QuantityBalance" => b.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(b.QuantityBalance.Value) : "",
 
             // 质量（与列表 DTO 显示口径一致）
-            "ProcessInspectionQualifiedQty" => (object?)b.ProcessInspectionQualifiedQty ?? DBNull.Value,
-            "ProcessInspectionQualifiedWeight" => (object?)b.ProcessInspectionQualifiedWeight ?? DBNull.Value,
-            "ProcessInspectionTheoreticalQty" => (object?)b.ProcessInspectionTheoreticalQty ?? DBNull.Value,
-            "ProcessInspectionNeedAdjust" => b.ProcessInspectionNeedAdjust switch { true => "是", false => "-", null => "-" },
-            "ProcessInspectionReworkWeight" => b.ProcessInspectionReworkWeight is { } rw && rw != 0 ? rw.ToString("G29") : "",
-            "ProcessInspectionScrapWeight" => b.ProcessInspectionScrapWeight is { } sw && sw != 0 ? sw.ToString("G29") : "",
             "ProductUnitWeight" => (object?)b.ProductUnitWeight ?? DBNull.Value,
-            "SolutionParams" => (object?)b.SolutionParams ?? "",
-            "QualityRemark" => (object?)b.QualityRemark ?? "",
+            "Remark2" => (object?)b.Remark2 ?? "",
+            "Remark3" => (object?)b.Remark3 ?? "",
 
             // 关联工单状态（派生自工单执行状况读模型，与列表 DTO 显示口径一致）
             "ScheduleStage" => BuildScheduleStagePrintDisplay(b, summaryMap),
@@ -2459,7 +2734,7 @@ public class BatchService : IBatchService
         })!;
     }
 
-    /// <summary>打印：工单关注显示（null=略、-1=无此工单、0~4=主号暂停/主号完成/原料锁定/生产执行/成品检验）</summary>
+    /// <summary>打印：工单关注显示（null=略、-1=无此工单、0~4=工单暂停/工单完成/原料锁定/生产执行/成品检验）</summary>
     private static string BuildScheduleStagePrintDisplay(ProductionBatch b, Dictionary<string, int>? summaryMap)
     {
         if (b.WorkOrderNo == NotWorkOrder) return "略";
@@ -2468,7 +2743,7 @@ public class BatchService : IBatchService
         return "无此工单";
     }
 
-    /// <summary>打印：执行匹配显示（错误=无此工单，或主号完成但批次现执行状态≠完成；其余正常）</summary>
+    /// <summary>打印：执行匹配显示（错误=无此工单，或工单完成但批次现执行状态≠完成；其余正常）</summary>
     private static string BuildExecutionMatchPrintDisplay(ProductionBatch b, Dictionary<string, int>? summaryMap)
     {
         if (b.WorkOrderNo == NotWorkOrder) return "正常";
@@ -2520,6 +2795,57 @@ public class BatchService : IBatchService
     }
 
     /// <summary>
+    /// 按「源订单号 + 工单项次首个序号」反查订单技术要求（ProductRequirement）。
+    /// 开卡时用于把技术要求复制为批次实体快照；无源订单号/无项次/查不到 → null。
+    /// </summary>
+    private async Task<ProductRequirement?> LoadProductRequirementAsync(string? salesOrderNo, string? orderItemIds)
+    {
+        if (string.IsNullOrWhiteSpace(salesOrderNo) || string.IsNullOrWhiteSpace(orderItemIds))
+            return null;
+
+        var firstSeqText = orderItemIds.Split(',', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        if (firstSeqText == null || !int.TryParse(firstSeqText.Trim(), out var seq))
+            return null;
+
+        var orderNo = salesOrderNo.Trim();
+        // ⚠️ 订单号走导航 SalesOrder.OrderNumber：OrderItem.OrderNumber 冗余快照列 UI 创建订单时从未赋值（真库实测有 NULL 行），
+        //    按列比对会让新建订单的技术要求查不到 → 开卡快照落空、工艺卡技术要求整块空白
+        return await (from oi in _context.OrderItems.AsNoTracking()
+                      join pr in _context.ProductRequirements.AsNoTracking() on oi.Id equals pr.OrderItemId
+                      where oi.SalesOrder.OrderNumber == orderNo && oi.Sequence == seq
+                      select pr).FirstOrDefaultAsync();
+    }
+
+    /// <summary>
+    /// 把订单技术要求（ProductRequirement）的 18 个快照字段复制到批次实体。
+    /// 不含 4 个公差（批次已有同名字段、由工单路径带入，避免覆盖前端传入值）。
+    /// ⚠️ 取值优先级：前端传入值（<paramref name="request"/>）&gt; 订单技术要求（<paramref name="pr"/>）&gt; 实体默认值。
+    /// 前端在「工单技术要求」卡上修改后必须能落库，故此处一律以请求值优先（否则会被订单源静默覆写）。
+    /// </summary>
+    private static void ApplyTechRequirementSnapshot(ProductionBatch entity, ProductRequirement? pr, CreateProductionBatchRequest request)
+    {
+        entity.SurfaceQuality = request.SurfaceQuality ?? pr?.SurfaceQuality;
+        entity.LengthDeviation = request.LengthDeviation ?? pr?.LengthDeviation;
+        entity.Straightness = request.Straightness ?? pr?.Straightness;
+        entity.Ovality = request.Ovality ?? pr?.Ovality;
+        entity.Roughness = request.Roughness ?? pr?.Roughness;
+        entity.PipeCap = request.PipeCap ?? pr?.PipeCap;
+
+        entity.PmiInspection = request.PmiInspection ?? pr?.PmiInspection ?? entity.PmiInspection;
+        entity.SurfaceInspection = request.SurfaceInspection ?? pr?.SurfaceInspection ?? entity.SurfaceInspection;
+        entity.Endoscopy = request.Endoscopy ?? pr?.Endoscopy ?? entity.Endoscopy;
+        entity.HydrostaticTest = request.HydrostaticTest ?? pr?.HydrostaticTest ?? entity.HydrostaticTest;
+        entity.UnderwaterPressure = request.UnderwaterPressure ?? pr?.UnderwaterPressure ?? entity.UnderwaterPressure;
+        entity.EddyCurrent = request.EddyCurrent ?? pr?.EddyCurrent ?? entity.EddyCurrent;
+        entity.UltrasonicTest = request.UltrasonicTest ?? pr?.UltrasonicTest ?? entity.UltrasonicTest;
+        entity.PortColoring = request.PortColoring ?? pr?.PortColoring ?? entity.PortColoring;
+
+        entity.PrintingContent = request.PrintingContent ?? pr?.PrintingContent;
+        entity.ColorMarkRequirement = request.ColorMarkRequirement ?? pr?.ColorMarkRequirement;
+        entity.OtherRequirement = request.OtherRequirement ?? pr?.OtherRequirement;
+    }
+
+    /// <summary>
     /// 工艺卡列定义与格式设置配置表合并：以数据库配置（ProcessCardColumnDefinition）为权威覆盖请求列定义，
     /// 使格式设置（是否启用/所属行/列顺序/列权重）保存即生效。未配置的列（如新启用工段）保留请求值并补默认权重。
     /// </summary>
@@ -2529,6 +2855,15 @@ public class BatchService : IBatchService
             return requestColumns ?? new List<ProcessCardColumnDef>();
 
         var configMap = await _processCardColumnDefinitionService.GetConfigMapAsync();
+
+        // 生产模式无配置行的列（如新增后尚未落配置表的工段）：请求值由前端按「序数」顺排，
+        // 必然与配置表的固定 ColumnIndex 撞号（渲染色带/列位错乱）→ 统一顺延到配置表最大列号之后。
+        var processGroupMaxIndex = configMap.Values
+            .Where(v => v.BlockKey == "ProcessGroup")
+            .Select(v => v.ColumnIndex)
+            .DefaultIfEmpty(0)
+            .Max();
+
         var result = new List<ProcessCardColumnDef>(requestColumns.Count);
         foreach (var col in requestColumns)
         {
@@ -2550,6 +2885,9 @@ public class BatchService : IBatchService
             {
                 // 无配置行（如新启用工段）：保留请求值，列宽权重补 ProcessCardLayoutDefaults 兜底
                 var weight = col.ColumnWeight > 0 ? col.ColumnWeight : ProcessCardLayoutDefaults.GetDefaultWeight(col.BlockKey, col.Key);
+                var columnIndex = col.ColumnIndex;
+                if (string.Equals(col.BlockKey, "ProcessGroup", StringComparison.Ordinal))
+                    columnIndex = ++processGroupMaxIndex;
                 result.Add(new ProcessCardColumnDef
                 {
                     BlockKey = col.BlockKey,
@@ -2557,7 +2895,7 @@ public class BatchService : IBatchService
                     Label = col.Label,
                     Visible = col.Visible,
                     RowIndex = col.RowIndex > 0 ? col.RowIndex : 1,
-                    ColumnIndex = col.ColumnIndex,
+                    ColumnIndex = columnIndex,
                     ColumnWeight = weight
                 });
             }
@@ -2577,12 +2915,10 @@ public class BatchService : IBatchService
                 .AsNoTracking()
                 .Select(b => new
                 {
-                    b.BatchNo,
+                    b.ProductionBatchNo,
                     b.TagNo,
                     b.WorkOrderNo,
                     b.SalesOrderNo,
-                    b.ProductionMainNo,
-                    b.ProductionSubNo,
                     b.CurrentExecDate,
                     b.CurrentGroupName,
                     b.CurrentSectionName,
@@ -2594,7 +2930,7 @@ public class BatchService : IBatchService
                     b.NextProcess,
                     b.SignDate,
                     b.Salesman,
-                    b.EndCustomer,
+                    b.CustomerShortName,
                     b.DeliveryDate,
                     b.StandardCode,
                     b.PlantGrade,
@@ -2602,26 +2938,27 @@ public class BatchService : IBatchService
                     b.CreatedBy,
                     b.Remark,
                     b.UpdatedBy,
-                    b.SourceBatchNo,
+                    b.SourceInventoryBatchNo,
                     b.SourceProductionNo,
                     b.SourcePlantGrade,
                     b.SourceName,
                     b.SourceHeatNo,
                     b.SourceSpecification,
                     b.SourceLengthStatus,
-                    b.SolutionParams,
-                    b.QualityRemark
+                    b.Remark2,
+                    b.Remark3,
+                    b.UncutRemainderRemark,
+                    b.DeliveryStateAppendix,
+                    b.ManufacturingStatusAppendix
                 })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
             {
-                ["BatchNo"] = results.Select(x => x.BatchNo).Distinct().OrderBy(x => x).ToList(),
+                ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Distinct().OrderBy(x => x).ToList(),
                 ["TagNo"] = results.Select(x => x.TagNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["SalesOrderNo"] = results.Select(x => x.SalesOrderNo).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionMainNo"] = results.Select(x => x.ProductionMainNo).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionSubNo"] = results.Select(x => x.ProductionSubNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["CurrentExecDate"] = results.Where(x => x.CurrentExecDate.HasValue)
                     .Select(x => x.CurrentExecDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["CurrentGroupName"] = results.Select(x => x.CurrentGroupName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -2634,7 +2971,7 @@ public class BatchService : IBatchService
                 ["NextProcess"] = results.Select(x => x.NextProcess).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SignDate"] = results.Select(x => x.SignDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["Salesman"] = results.Select(x => x.Salesman).Distinct().OrderBy(x => x).ToList(),
-                ["EndCustomer"] = results.Select(x => x.EndCustomer).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["CustomerShortName"] = results.Select(x => x.CustomerShortName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["DeliveryDate"] = results.Select(x => x.DeliveryDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["StandardCode"] = results.Select(x => x.StandardCode).Distinct().OrderBy(x => x).ToList(),
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
@@ -2642,15 +2979,18 @@ public class BatchService : IBatchService
                 ["CreatedBy"] = results.Select(x => x.CreatedBy).Distinct().OrderBy(x => x).ToList(),
                 ["Remark"] = results.Select(x => x.Remark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["UpdatedBy"] = results.Select(x => x.UpdatedBy).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["SourceBatchNo"] = results.Select(x => x.SourceBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["SourceInventoryBatchNo"] = results.Select(x => x.SourceInventoryBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SourceProductionNo"] = results.Select(x => x.SourceProductionNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SourcePlantGrade"] = results.Select(x => x.SourcePlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SourceName"] = results.Select(x => x.SourceName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SourceHeatNo"] = results.Select(x => x.SourceHeatNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SourceSpecification"] = results.Select(x => x.SourceSpecification).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SourceLengthStatus"] = results.Select(x => x.SourceLengthStatus).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["SolutionParams"] = results.Select(x => x.SolutionParams).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["QualityRemark"] = results.Select(x => x.QualityRemark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["Remark2"] = results.Select(x => x.Remark2).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["Remark3"] = results.Select(x => x.Remark3).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["UncutRemainderRemark"] = results.Select(x => x.UncutRemainderRemark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["DeliveryStateAppendix"] = results.Select(x => x.DeliveryStateAppendix).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["ManufacturingStatusAppendix"] = results.Select(x => x.ManufacturingStatusAppendix).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             };
         }) ?? new Dictionary<string, List<string>>();
     }
@@ -2659,9 +2999,9 @@ public class BatchService : IBatchService
 
     private static int CalculateProductionRatio(CreateProductionBatchRequest request, WoEntity? workOrder)
     {
-        // 仅在定尺(Fixed)状态下计算
+        // 仅在定尺族（定尺/多种定尺）状态下计算
         var lengthStatus = request.LengthStatus?.ToString() ?? workOrder?.LengthStatus.ToString() ?? "";
-        if (lengthStatus != LengthStatus.Fixed.ToString())
+        if (!lengthStatus.IsFixedFamily())
             return request.ProductionRatio;
 
         // 投料单重
@@ -2683,17 +3023,28 @@ public class BatchService : IBatchService
         return (int)Math.Floor(unitInputWeight / unitWorkWeight);
     }
 
+    /// <summary>
+    /// 断切倍率累乘（空 = 1）
+    /// </summary>
+    private static long CalculateCuttingRateProduct(IEnumerable<int?> rates)
+    {
+        long product = 1;
+        foreach (var rate in rates)
+            product *= rate ?? 1;
+        return product;
+    }
+
     private async Task<string> GenerateBatchNoAsync()
     {
         var now = DateTime.Now;
         var prefix = now.ToString("yyMM");
-        var batchMaxSequence = (int)await GetConfigAsync("DefaultValue", "BatchMaxSequence", 9999m);
+        var batchMaxSequence = (int)await GetConfigAsync("BatchSequence", "BatchMaxSequence", 9999m);
 
         // 查找当月最大序号
         var maxNo = await _context.ProductionBatches
-            .Where(b => b.BatchNo.StartsWith(prefix))
-            .OrderByDescending(b => b.BatchNo)
-            .Select(b => b.BatchNo)
+            .Where(b => b.ProductionBatchNo.StartsWith(prefix))
+            .OrderByDescending(b => b.ProductionBatchNo)
+            .Select(b => b.ProductionBatchNo)
             .FirstOrDefaultAsync();
 
         int nextSeq = 1;
@@ -2705,47 +3056,9 @@ public class BatchService : IBatchService
         }
 
         if (nextSeq > batchMaxSequence)
-            throw new BusinessException($"当月生产编号已用尽（最大序号 {batchMaxSequence}）");
+            throw new BusinessException($"当月生产批号已用尽（最大序号 {batchMaxSequence}）");
 
         return $"{prefix}-{nextSeq:D4}";
-    }
-
-    public async Task<List<ForcedCompletedInspectionBatchDto>> GetForcedCompletedInspectionBatchesAsync()
-    {
-        // 成检到料 IsForceCompleted=true，且批次仍处于「成检」（InFinalInspection）状态
-        // 已转「完成」的批次（状态脱离成检）自然不在结果中，通知自动消失
-        var rows = await _context.MaterialReceiveChecks
-            .AsNoTracking()
-            .Where(rc => rc.IsForceCompleted)
-            .Join(_context.ProductionBatches,
-                  rc => rc.ProductionBatchId,
-                  b => b.Id,
-                  (rc, b) => new { rc, b })
-            .Where(x => x.b.Status == BatchStatus.InFinalInspection)
-            .Select(x => new
-            {
-                x.b.Id,
-                x.b.BatchNo,
-                x.b.WorkOrderNo,
-                x.rc.InspectionType,
-                x.rc.ReceiveDate,
-                x.rc.ProcessName
-            })
-            .OrderBy(x => x.BatchNo)
-            .ToListAsync();
-
-        return rows.Select(x => new ForcedCompletedInspectionBatchDto
-        {
-            BatchId = x.Id,
-            BatchNo = x.BatchNo ?? "-",
-            WorkOrderNo = x.WorkOrderNo ?? "-",
-            InspectionType = x.InspectionType,
-            InspectionTypeDisplay = x.InspectionType != null && Enum.TryParse<InspectionType>(x.InspectionType, out var t)
-                ? EnumHelper.GetDisplayName(t)
-                : null,
-            ReceiveDate = x.ReceiveDate,
-            ProcessName = x.ProcessName
-        }).ToList();
     }
 
     public async Task<List<DefectRateBatchDto>> GetDefectRateAlertsAsync()
@@ -2754,17 +3067,16 @@ public class BatchService : IBatchService
         var defectRateAlarmRatio = await GetConfigAsync("ProductionThreshold", "DefectRateAlarmRatio", 0.03m);
 
         // 过程检验按批次分组，聚合次品支数和检验支数，取最新检验时间
-        var defectGroups = await _context.ProcessInspections
+        var defectGroups = await _context.QualityInspectionRecords
             .AsNoTracking()
+            .Where(InspectionRecordFilters.Process)
             .Where(p => p.Quantity.HasValue && p.Quantity.Value > 0)
             .GroupBy(p => p.ProductionBatchId)
             .Select(g => new
             {
                 ProductionBatchId = g.Key,
-                TotalDefectQty = (g.Sum(p => p.DefectReworkQuantity ?? 0)
-                                + g.Sum(p => p.DefectWarehouseQuantity ?? 0)
-                                + g.Sum(p => p.DefectScrapQuantity ?? 0)
-                                + g.Sum(p => p.DefectReturnQuantity ?? 0)),
+                // 2026-11-02：严重次品支 = 原「返整+入备库+入次品库」三档合计
+                TotalDefectQty = g.Sum(p => p.DefectTotalQuantity ?? 0),
                 TotalInspectionQty = g.Sum(p => p.Quantity ?? 0),
                 MaxInspectionTime = g.Max(p => (DateTimeOffset?)p.CreatedTime)
             })
@@ -2781,26 +3093,22 @@ public class BatchService : IBatchService
         var batches = await _context.ProductionBatches
             .AsNoTracking()
             .Where(b => batchIds.Contains(b.Id) && b.Status != BatchStatus.Completed)
-            .Select(b => new { b.Id, b.BatchNo, b.WorkOrderNo, b.HasInputChange, b.UpdatedTime })
+            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.UpdatedTime })
             .ToListAsync();
 
         var batchMap = batches.ToDictionary(b => b.Id, b => b);
 
-        // 消除逻辑：仅当 HasInputChange==true 且批次最后更新时间 >= 最新检验时间 → 已处理，不展示
+        // 消除逻辑：批次最后更新时间 >= 最新检验时间 → 已处理，不展示
         var result = defectGroups
             .Where(x => batchMap.ContainsKey(x.ProductionBatchId))
-            .Where(x =>
-            {
-                var b = batchMap[x.ProductionBatchId];
-                return b.HasInputChange != true || b.UpdatedTime < x.MaxInspectionTime;
-            })
+            .Where(x => batchMap[x.ProductionBatchId].UpdatedTime < x.MaxInspectionTime)
             .Select(x =>
             {
                 var b = batchMap[x.ProductionBatchId];
                 return new DefectRateBatchDto
                 {
                     BatchId = x.ProductionBatchId,
-                    BatchNo = b.BatchNo,
+                    ProductionBatchNo = b.ProductionBatchNo,
                     WorkOrderNo = b.WorkOrderNo ?? "-",
                     DefectRate = Math.Round((decimal)x.TotalDefectQty / (decimal)x.TotalInspectionQty * 100, 1)
                 };
@@ -2813,17 +3121,17 @@ public class BatchService : IBatchService
         return result;
     }
 
-    public async Task<List<BatchWorkOrderMismatchDto>> VerifyWorkOrderNosAsync()
+    public async Task<List<ProductionBatchWorkOrderMismatchDto>> VerifyWorkOrderNosAsync()
     {
         // 获取所有生产批次中非空的工单号（排除NotWorkOrder标记）
         var batchWorkOrderNos = await _context.ProductionBatches
             .AsNoTracking()
             .Where(b => !string.IsNullOrEmpty(b.WorkOrderNo) && b.WorkOrderNo != NotWorkOrder)
-            .Select(b => new { b.Id, b.BatchNo, b.WorkOrderNo })
+            .Select(b => new BatchWorkOrderRef { BatchId = b.Id, ProductionBatchNo = b.ProductionBatchNo, WorkOrderNo = b.WorkOrderNo })
             .ToListAsync();
 
         if (batchWorkOrderNos.Count == 0)
-            return new List<BatchWorkOrderMismatchDto>();
+            return new List<ProductionBatchWorkOrderMismatchDto>();
 
         // 获取所有存在的工单号
         var existingWorkOrderNos = await _context.WorkOrders
@@ -2837,10 +3145,10 @@ public class BatchService : IBatchService
         // 找出批次引用了但工单表中不存在的工单号
         var mismatches = batchWorkOrderNos
             .Where(b => !existingSet.Contains(b.WorkOrderNo))
-            .Select(b => new BatchWorkOrderMismatchDto
+            .Select(b => new ProductionBatchWorkOrderMismatchDto
             {
-                BatchId = b.Id,
-                BatchNo = b.BatchNo,
+                BatchId = b.BatchId,
+                ProductionBatchNo = b.ProductionBatchNo,
                 WorkOrderNo = b.WorkOrderNo
             })
             .ToList();
@@ -2852,7 +3160,305 @@ public class BatchService : IBatchService
     }
 
     /// <summary>
-    /// 构建合并投料来源关联实体：从请求 SourceItems 反查关联库存批次，复制来源快照字段（不再实时 JOIN 仓库）
+    /// 工单号校验用的内部载体（生产批次主表 + 关联工单子表 合并视角）
+    /// </summary>
+    private sealed class BatchWorkOrderRef
+    {
+        public int BatchId { get; set; }
+        public string ProductionBatchNo { get; set; } = null!;
+        public string WorkOrderNo { get; set; } = null!;
+    }
+
+    /// <summary>
+    /// 校验投料来源明细（按行类型分支）：仓库投料须有库存批次、编号拆分须有源生产批次；两类来源可并存。
+    /// <para>
+    /// 「编号拆分」的源批次口径（2026-10-17）：工单号=「非工单」、状态=「完成」、生产模式中无「入库」工段、
+    /// 未被标记为已拆尽、现有效支数/重量均 &gt; 0。
+    /// </para>
+    /// </summary>
+    /// <param name="selfBatchId">本批次 Id（编辑时用于排除「源批次=自身」）</param>
+    private async Task ValidateSourceItemsAsync(List<SourceBatchItemRequest>? items, int? selfBatchId)
+    {
+        if (items == null || items.Count == 0)
+            return;
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < items.Count; i++)
+        {
+            var src = items[i];
+            var no = i + 1;
+
+            if (src.SourceType == BatchInputType.SplitFromNumber)
+            {
+                if (!src.SourceProductionBatchId.HasValue || src.SourceProductionBatchId.Value <= 0)
+                    throw new BusinessException($"第 {no} 行：编号拆分必须指定源生产批次");
+                if (src.InventoryBatchId.HasValue)
+                    throw new BusinessException($"第 {no} 行：编号拆分不能同时关联库存批次");
+                if (selfBatchId.HasValue && src.SourceProductionBatchId.Value == selfBatchId.Value)
+                    throw new BusinessException($"第 {no} 行：源生产批次不能是本批次自身");
+                if (!seen.Add($"S:{src.SourceProductionBatchId.Value}"))
+                    throw new BusinessException($"第 {no} 行：源生产批次重复");
+            }
+            else
+            {
+                if (!src.InventoryBatchId.HasValue || src.InventoryBatchId.Value <= 0)
+                    throw new BusinessException($"第 {no} 行：仓库投料必须指定库存批次");
+                if (src.SourceProductionBatchId.HasValue)
+                    throw new BusinessException($"第 {no} 行：仓库投料不能同时指定源生产批次");
+                if (!seen.Add($"W:{src.InventoryBatchId.Value}:{src.OutboundRecordId?.ToString() ?? "-"}"))
+                    throw new BusinessException($"第 {no} 行：来源重复");
+            }
+        }
+
+        // 仓库投料行：出库即整单领用（口径 A）
+        // 仓库侧先按需「分批出库」，故每次出库记录的重量即为该批次的领料重量；
+        // 一次出库记录只能归属一张生产批次，且不允许部分领用。
+        var warehouseRows = items
+            .Where(s => s.SourceType == BatchInputType.Warehouse && s.InventoryBatchId.HasValue)
+            .ToList();
+        if (warehouseRows.Count > 0)
+        {
+            var outboundIds = warehouseRows
+                .Where(s => s.OutboundRecordId.HasValue && s.OutboundRecordId.Value > 0)
+                .Select(s => s.OutboundRecordId!.Value)
+                .Distinct()
+                .ToList();
+
+            var outbounds = await _context.OutboundRecords.AsNoTracking()
+                .Where(o => outboundIds.Contains(o.Id))
+                .Select(o => new
+                {
+                    o.Id,
+                    o.InventoryBatchId,
+                    o.OutboundQuantity,
+                    o.OutboundWeight
+                })
+                .ToListAsync();
+
+            var linkedElsewhere = await _context.ProductionBatchInventories.AsNoTracking()
+                .Where(p => p.OutboundRecordId != null
+                         && outboundIds.Contains(p.OutboundRecordId.Value)
+                         && (!selfBatchId.HasValue || p.ProductionBatchId != selfBatchId.Value))
+                .Select(p => p.OutboundRecordId!.Value)
+                .Distinct()
+                .ToListAsync();
+
+            for (var i = 0; i < items.Count; i++)
+            {
+                var src = items[i];
+                if (src.SourceType != BatchInputType.Warehouse)
+                    continue;
+
+                var no = i + 1;
+                if (!src.OutboundRecordId.HasValue || src.OutboundRecordId.Value <= 0)
+                    throw new BusinessException($"第 {no} 行：仓库投料必须指定出库记录（请从「待投料-仓库出库」列表中选择）");
+
+                var outbound = outbounds.FirstOrDefault(x => x.Id == src.OutboundRecordId.Value);
+                if (outbound == null)
+                    throw new BusinessException($"第 {no} 行：出库记录不存在");
+                if (outbound.InventoryBatchId != src.InventoryBatchId)
+                    throw new BusinessException($"第 {no} 行：出库记录与所选库存批次不匹配");
+                if (linkedElsewhere.Contains(outbound.Id))
+                    throw new BusinessException($"第 {no} 行：该出库记录已被其它生产批次领用");
+                if (src.InputQuantity != outbound.OutboundQuantity || src.InputWeight != outbound.OutboundWeight)
+                    throw new BusinessException(
+                        $"第 {no} 行：仓库投料须整单领用（出库支数 {outbound.OutboundQuantity}，出库重量 {outbound.OutboundWeight.ToString("G29")}kg）");
+            }
+        }
+
+        // 编号拆分的源批次业务条件校验（需查库）
+        var splitIds = items
+            .Where(s => s.SourceType == BatchInputType.SplitFromNumber && s.SourceProductionBatchId.HasValue)
+            .Select(s => s.SourceProductionBatchId!.Value)
+            .Distinct()
+            .ToList();
+        if (splitIds.Count == 0)
+            return;
+
+        // 编辑时本批次旧的拆分行占用会在 ReplaceSourceItemsAsync 里先回滚，
+        // 判断可用量时必须先把这部分加回来，否则「原样保存」也会被误拦。
+        var oldOwned = new Dictionary<int, (int Qty, decimal Weight)>();
+        if (selfBatchId.HasValue)
+        {
+            var oldSplitRows = await _context.ProductionBatchInventories.AsNoTracking()
+                .Where(p => p.ProductionBatchId == selfBatchId.Value
+                    && p.SourceType == BatchInputType.SplitFromNumber
+                    && p.SourceProductionBatchId != null)
+                .Select(p => new { SourceId = p.SourceProductionBatchId!.Value, p.InputQuantity, p.InputWeight })
+                .ToListAsync();
+            foreach (var row in oldSplitRows)
+            {
+                oldOwned.TryGetValue(row.SourceId, out var acc);
+                oldOwned[row.SourceId] = (acc.Qty + row.InputQuantity, acc.Weight + row.InputWeight);
+            }
+        }
+
+        var sources = await _context.ProductionBatches.AsNoTracking()
+            .Where(b => splitIds.Contains(b.Id))
+            .Select(b => new
+            {
+                b.Id,
+                b.ProductionBatchNo,
+                b.WorkOrderNo,
+                b.Status,
+                b.InputQuantity,
+                b.InputWeight,
+                HasWarehouse = b.ProcessGroups.Any(pg => pg.Warehouse != null)
+            })
+            .ToListAsync();
+
+        for (int i = 0; i < items.Count; i++)
+        {
+            var src = items[i];
+            if (src.SourceType != BatchInputType.SplitFromNumber || !src.SourceProductionBatchId.HasValue)
+                continue;
+
+            var no = i + 1;
+            var sb = sources.FirstOrDefault(x => x.Id == src.SourceProductionBatchId.Value);
+            if (sb == null)
+                throw new BusinessException($"第 {no} 行：源生产批次不存在");
+            if (!string.Equals(sb.WorkOrderNo, NotWorkOrder, StringComparison.Ordinal))
+                throw new BusinessException($"第 {no} 行：源生产批次「{sb.ProductionBatchNo}」的工单号不是「非工单」，不能用于编号拆分");
+            if (sb.Status != BatchStatus.Completed)
+                throw new BusinessException($"第 {no} 行：源生产批次「{sb.ProductionBatchNo}」状态不是「完成」，不能用于编号拆分");
+            if (sb.HasWarehouse)
+                throw new BusinessException($"第 {no} 行：源生产批次「{sb.ProductionBatchNo}」的生产模式含「入库」工段，不能用于编号拆分");
+            // 可用量 = 源批次当前领料支数/重量 + 本批次旧拆分行占用（编辑时旧行稍后会先回滚）
+            // 2026-11-11：编号拆分直接扣减的是「领料支数/领料重量」，有效投料恒等跟随。
+            var (oldQty, oldWeight) = oldOwned.TryGetValue(sb.Id, out var owned) ? owned : (0, 0m);
+            var availableQty = (sb.InputQuantity ?? 0) + oldQty;
+            var availableWeight = (sb.InputWeight ?? 0) + oldWeight;
+
+            if (availableQty <= 0 || availableWeight <= 0)
+                throw new BusinessException($"第 {no} 行：源生产批次「{sb.ProductionBatchNo}」已无有效量可拆");
+            if (src.InputQuantity > availableQty || src.InputWeight > availableWeight)
+                throw new BusinessException($"第 {no} 行：领料支数/重量超过源生产批次「{sb.ProductionBatchNo}」剩余可用量（可用支数 {availableQty}，可用重量 {availableWeight.ToString("G29")}kg）");
+        }
+    }
+
+    /// <summary>
+    /// 由来源明细推导批次级投料类型：含仓库投料行 → 仓库投料；纯原批次拆分 → 编号拆分。
+    /// </summary>
+    private static BatchInputType DeriveInputType(List<SourceBatchItemRequest> items)
+        => items.Any(s => s.SourceType == BatchInputType.Warehouse)
+            ? BatchInputType.Warehouse
+            : BatchInputType.SplitFromNumber;
+
+    /// <summary>
+    /// 全量替换生产批次的投料来源明细，并同步「原批次拆分」对源批次有效量的扣减：
+    /// 旧拆分行先回滚（加回）、新拆分行再扣减，保证编辑保存既不会重复扣减也不会漏扣。
+    /// </summary>
+    /// <param name="childBatchNo">子批次号（仅用于变更留痕文案）</param>
+    /// <returns>Links=新明细；SplitSourceBatchIds=受影响的源生产批次 Id（需刷新跟踪字段）</returns>
+    private async Task<(List<ProductionBatchInventory> Links, HashSet<int> SplitSourceBatchIds)> ReplaceSourceItemsAsync(
+        int productionBatchId, List<SourceBatchItemRequest>? items, string childBatchNo)
+    {
+        var affected = new HashSet<int>();
+
+        // 1. 回滚旧拆分行的扣减（旧明细可能是编辑前的另一批来源）
+        var oldLinks = await _context.ProductionBatchInventories
+            .Where(pbi => pbi.ProductionBatchId == productionBatchId)
+            .ToListAsync();
+        var splitLogs = new List<(int SourceBatchId, string Text)>();
+        foreach (var link in oldLinks.Where(l => l.SourceType == BatchInputType.SplitFromNumber && l.SourceProductionBatchId.HasValue))
+        {
+            var sb = await _context.ProductionBatches.FirstOrDefaultAsync(b => b.Id == link.SourceProductionBatchId!.Value);
+            if (sb == null) continue;
+            // 2026-11-11：编号拆分直接回加「领料支数/领料重量」，有效投料随之恒等同步
+            var oldQty = sb.InputQuantity;
+            var oldWeight = sb.InputWeight;
+            sb.InputQuantity = (sb.InputQuantity ?? 0) + link.InputQuantity;
+            sb.InputWeight = (sb.InputWeight ?? 0) + link.InputWeight;
+            sb.CurrentValidQty = sb.InputQuantity;
+            sb.CurrentValidWeight = (int?)sb.InputWeight;
+            affected.Add(sb.Id);
+            splitLogs.Add((sb.Id, BuildSplitChangeText("拆分回滚", childBatchNo, oldQty, oldWeight, sb.InputQuantity, sb.InputWeight)));
+        }
+        if (oldLinks.Count > 0)
+            _context.ProductionBatchInventories.RemoveRange(oldLinks);
+
+        // 2. 构建新明细
+        var links = await BuildSourceInventoryItemsAsync(productionBatchId, items);
+        _context.ProductionBatchInventories.AddRange(links);
+
+        // 3. 新拆分行的扣减
+        foreach (var link in links.Where(l => l.SourceType == BatchInputType.SplitFromNumber && l.SourceProductionBatchId.HasValue))
+        {
+            var sb = await _context.ProductionBatches.FirstOrDefaultAsync(b => b.Id == link.SourceProductionBatchId!.Value);
+            if (sb == null) continue;
+            // 2026-11-11：编号拆分直接扣减「领料支数/领料重量」，有效投料随之恒等同步
+            var oldQty = sb.InputQuantity;
+            var oldWeight = sb.InputWeight;
+            sb.InputQuantity = (sb.InputQuantity ?? 0) - link.InputQuantity;
+            sb.InputWeight = (sb.InputWeight ?? 0) - link.InputWeight;
+            sb.CurrentValidQty = sb.InputQuantity;
+            sb.CurrentValidWeight = (int?)sb.InputWeight;
+            affected.Add(sb.Id);
+            splitLogs.Add((sb.Id, BuildSplitChangeText("拆分扣减", childBatchNo, oldQty, oldWeight, sb.InputQuantity, sb.InputWeight)));
+        }
+
+        // 4. 留痕（无变化时不记录）
+        foreach (var (srcId, text) in splitLogs)
+        {
+            if (!string.IsNullOrEmpty(text))
+                await _operationLogService.AddLogAsync("Batch", srcId, "变更", text);
+        }
+
+        return (links, affected);
+    }
+
+    /// <summary>
+    /// 构造「原批次拆分」领料量变更文案（无变化返回空串，不落日志）。
+    /// </summary>
+    private static string BuildSplitChangeText(string action, string childBatchNo, int? oldQty, decimal? oldWeight, int? newQty, decimal? newWeight)
+    {
+        var parts = new List<string>();
+        if (newQty != oldQty)
+            parts.Add($"领料支数: {oldQty} → {newQty}");
+        if (newWeight != oldWeight)
+            parts.Add($"领料重量: {oldWeight?.ToString("G29")} → {newWeight?.ToString("G29")}kg");
+        return parts.Count == 0 ? "" : $"{action}(子批次 {childBatchNo}): {string.Join("; ", parts)}";
+    }
+
+    /// <summary>
+    /// 批次头「投料信息」以仓库/出库为准（2026-11-08）：取「首条仓库投料行」对应库存批次的
+    /// 原料类型 / 炉号 / 工厂牌号。无仓库投料行（纯编号拆分）返回 null，不覆盖既有来源继承逻辑。
+    /// </summary>
+    private async Task<(string? MaterialType, string? HeatNo, string? PlantGrade)?> ResolveHeadSourceFromWarehouseAsync(
+        List<SourceBatchItemRequest>? items)
+    {
+        var first = items?.FirstOrDefault(i => i.SourceType == BatchInputType.Warehouse && i.InventoryBatchId.HasValue);
+        if (first == null)
+            return null;
+
+        var inventoryBatch = await _context.InventoryBatches
+            .Where(x => x.Id == first.InventoryBatchId!.Value)
+            .Select(x => new { x.MaterialType, x.HeatNo, x.PlantGrade })
+            .FirstOrDefaultAsync();
+        if (inventoryBatch == null)
+            return null;
+
+        return (inventoryBatch.MaterialType, inventoryBatch.HeatNo, inventoryBatch.PlantGrade);
+    }
+
+    /// <summary>
+    /// 用仓库出库快照覆盖批次头的投料信息区（原料类型 / 炉号 / 工厂牌号）。
+    /// </summary>
+    private static void ApplyHeadSourceFromWarehouse(
+        ProductionBatch entity,
+        (string? MaterialType, string? HeatNo, string? PlantGrade)? head)
+    {
+        if (!head.HasValue)
+            return;
+        entity.SourceMaterialType = head.Value.MaterialType;
+        entity.SourceHeatNo = head.Value.HeatNo;
+        entity.SourcePlantGrade = head.Value.PlantGrade;
+    }
+
+    /// <summary>
+    /// 构建投料来源明细实体：按行类型反查来源对象并复制快照字段。
+    /// 仓库投料行快照取自库存批次；原批次拆分行快照取自源批次的「投料信息」区字段
+    /// （拆出来的料=源批次所领的那批料），批号取源生产批号。
     /// </summary>
     private async Task<List<ProductionBatchInventory>> BuildSourceInventoryItemsAsync(int productionBatchId, List<SourceBatchItemRequest>? items)
     {
@@ -2860,30 +3466,66 @@ public class BatchService : IBatchService
         if (items == null || items.Count == 0)
             return result;
 
-        var ibIds = items.Select(i => i.InventoryBatchId).Distinct().ToList();
+        // 仓库投料行：反查库存批次（含仓库名）
+        var ibIds = items.Where(i => i.SourceType == BatchInputType.Warehouse && i.InventoryBatchId.HasValue)
+            .Select(i => i.InventoryBatchId!.Value).Distinct().ToList();
         var ibs = await _context.InventoryBatches
             .Where(ib => ibIds.Contains(ib.Id))
             .Include(ib => ib.Warehouse)
             .ToDictionaryAsync(ib => ib.Id);
 
+        // 原批次拆分行：反查源生产批次
+        var srcBatchIds = items.Where(i => i.SourceType == BatchInputType.SplitFromNumber && i.SourceProductionBatchId.HasValue)
+            .Select(i => i.SourceProductionBatchId!.Value).Distinct().ToList();
+        var srcBatches = await _context.ProductionBatches
+            .Where(b => srcBatchIds.Contains(b.Id))
+            .ToDictionaryAsync(b => b.Id);
+
         foreach (var src in items)
         {
-            var ib = ibs.GetValueOrDefault(src.InventoryBatchId);
-            result.Add(new ProductionBatchInventory
+            if (src.SourceType == BatchInputType.SplitFromNumber)
             {
-                ProductionBatchId = productionBatchId,
-                InventoryBatchId = src.InventoryBatchId,
-                OutboundRecordId = src.OutboundRecordId,
-                InputQuantity = src.InputQuantity,
-                InputWeight = src.InputWeight,
-                SnapshotBatchNo = ib?.BatchNo,
-                SnapshotHeatNo = ib?.HeatNo,
-                SnapshotPlantGrade = ib?.PlantGrade,
-                SnapshotSpecification = ib?.Specification,
-                SnapshotMaterialType = ib?.MaterialType,
-                SnapshotSourceName = ib?.SourceName,
-                SnapshotWarehouseName = ib?.Warehouse?.Name
-            });
+                srcBatches.TryGetValue(src.SourceProductionBatchId ?? 0, out var sb);
+                result.Add(new ProductionBatchInventory
+                {
+                    ProductionBatchId = productionBatchId,
+                    SourceType = BatchInputType.SplitFromNumber,
+                    InventoryBatchId = null,
+                    SourceProductionBatchId = src.SourceProductionBatchId,
+                    OutboundRecordId = null,
+                    InputQuantity = src.InputQuantity,
+                    InputWeight = src.InputWeight,
+                    // 源批次的「投料信息」区字段
+                    SnapshotInventoryBatchNo = sb?.ProductionBatchNo,
+                    SnapshotHeatNo = sb?.SourceHeatNo,
+                    SnapshotPlantGrade = sb?.SourcePlantGrade,
+                    SnapshotSpecification = sb?.SourceSpecification,
+                    SnapshotMaterialType = sb?.SourceMaterialType,
+                    SnapshotSourceName = sb?.SourceName,
+                    SnapshotWarehouseName = null
+                });
+            }
+            else
+            {
+                ibs.TryGetValue(src.InventoryBatchId ?? 0, out var ib);
+                result.Add(new ProductionBatchInventory
+                {
+                    ProductionBatchId = productionBatchId,
+                    SourceType = BatchInputType.Warehouse,
+                    InventoryBatchId = src.InventoryBatchId,
+                    SourceProductionBatchId = null,
+                    OutboundRecordId = src.OutboundRecordId,
+                    InputQuantity = src.InputQuantity,
+                    InputWeight = src.InputWeight,
+                    SnapshotInventoryBatchNo = ib?.InventoryBatchNo,
+                    SnapshotHeatNo = ib?.HeatNo,
+                    SnapshotPlantGrade = ib?.PlantGrade,
+                    SnapshotSpecification = ib?.Specification,
+                    SnapshotMaterialType = ib?.MaterialType,
+                    SnapshotSourceName = ib?.SourceName,
+                    SnapshotWarehouseName = ib?.Warehouse?.Name
+                });
+            }
         }
         return result;
     }
@@ -2893,22 +3535,22 @@ public class BatchService : IBatchService
         return new ProductionBatchDetailDto
         {
             Id = entity.Id,
-            BatchNo = entity.BatchNo,
+            ProductionBatchNo = entity.ProductionBatchNo,
             Status = entity.Status,
             TagNo = entity.TagNo,
             ProductionType = EnumHelper.TryParse<MES.Core.Enums.ProductionType>(entity.ProductionType),
-            ManufacturingItem = !string.IsNullOrEmpty(entity.ManufacturingItem) ? EnumHelper.TryParse<MaterialType>(entity.ManufacturingItem) ?? default : default,
+            // ⚠️ 空串/非法值必须落 null，禁止 ?? default（会把枚举首成员伪装成实际值）
+            ManufacturingItem = EnumHelper.TryParse<MaterialType>(entity.ManufacturingItem),
             ProductionRatio = entity.ProductionRatio,
             IsForceCompleted = entity.IsForceCompleted,
-            QualityRemark = entity.QualityRemark,
-            SolutionParams = entity.SolutionParams,
+            Remark3 = entity.Remark3,
+            Remark2 = entity.Remark2,
             CurrentExecDate = entity.CurrentExecDate,
             CurrentGroupName = entity.CurrentGroupName,
             CurrentSectionName = entity.CurrentSectionName,
             CurrentEquipmentName = entity.CurrentEquipmentName,
             CurrentOutsource = entity.CurrentOutsource,
             CurrentSectionCompleted = entity.CurrentSectionCompleted,
-            HasInputChange = entity.HasInputChange,
             CurrentSpec = entity.CurrentSpec,
             NextSectionName = entity.NextSectionName,
             CorrespondingSpec = entity.CorrespondingSpec,
@@ -2920,26 +3562,27 @@ public class BatchService : IBatchService
             // 工单冗余
             WorkOrderNo = entity.WorkOrderNo,
             SalesOrderNo = entity.SalesOrderNo,
-            ProductionMainNo = entity.ProductionMainNo,
-            ProductionSubNo = entity.ProductionSubNo,
-            OrderItemIds = entity.OrderItemIds,
             SignDate = entity.SignDate,
             Salesman = entity.Salesman,
-            EndCustomer = entity.EndCustomer,
+            CustomerShortName = entity.CustomerShortName,
             DeliveryDate = entity.DeliveryDate,
             DelayPenalty = entity.DelayPenalty,
             MaterialName = entity.MaterialName,
-            SettlementMethod = !string.IsNullOrEmpty(entity.SettlementMethod) ? EnumHelper.TryParse<SettlementMethod>(entity.SettlementMethod) ?? default : default,
+            // ⚠️ 空串/非法值必须落 null，禁止 ?? default（非工单批次 SettlementMethod 本就为空，
+            //    用 default 会让详情页把它显示成枚举首成员「过磅」，而批次表里其实是空）
+            SettlementMethod = EnumHelper.TryParse<SettlementMethod>(entity.SettlementMethod),
             StandardCode = entity.StandardCode,
-            DeliveryState = !string.IsNullOrEmpty(entity.DeliveryState) ? EnumHelper.TryParse<DeliveryState>(entity.DeliveryState) ?? default : default,
-            ManufacturingStatus = !string.IsNullOrEmpty(entity.ManufacturingStatus) && EnumHelper.TryParse<DeliveryState>(entity.ManufacturingStatus) is { } ms ? ms : null,
+            DeliveryState = EnumHelper.TryParse<DeliveryState>(entity.DeliveryState),
+            DeliveryStateAppendix = entity.DeliveryStateAppendix,
+            ManufacturingStatus = EnumHelper.TryParse<DeliveryState>(entity.ManufacturingStatus),
+            ManufacturingStatusAppendix = entity.ManufacturingStatusAppendix,
             PlantGrade = entity.PlantGrade,
             Specification = entity.Specification,
             OuterDiameterNegative = entity.OuterDiameterNegative,
             OuterDiameterPositive = entity.OuterDiameterPositive,
             WallThicknessNegative = entity.WallThicknessNegative,
             WallThicknessPositive = entity.WallThicknessPositive,
-            LengthStatus = !string.IsNullOrEmpty(entity.LengthStatus) ? EnumHelper.TryParse<LengthStatus>(entity.LengthStatus) ?? default : default,
+            LengthStatus = EnumHelper.TryParse<LengthStatus>(entity.LengthStatus),
             MinLength = entity.MinLength,
             MaxLength = entity.MaxLength,
             TotalQuantity = entity.TotalQuantity,
@@ -2950,8 +3593,27 @@ public class BatchService : IBatchService
             ItemDetails = entity.ItemDetails,
             TechnicalRequirements = entity.TechnicalRequirements,
 
+            // 技术要求快照（工单技术要求卡）
+            SurfaceQuality = entity.SurfaceQuality,
+            LengthDeviation = entity.LengthDeviation,
+            Straightness = entity.Straightness,
+            Ovality = entity.Ovality,
+            Roughness = entity.Roughness,
+            PipeCap = entity.PipeCap,
+            PmiInspection = entity.PmiInspection,
+            SurfaceInspection = entity.SurfaceInspection,
+            Endoscopy = entity.Endoscopy,
+            HydrostaticTest = entity.HydrostaticTest,
+            UnderwaterPressure = entity.UnderwaterPressure,
+            EddyCurrent = entity.EddyCurrent,
+            UltrasonicTest = entity.UltrasonicTest,
+            PortColoring = entity.PortColoring,
+            PrintingContent = entity.PrintingContent,
+            ColorMarkRequirement = entity.ColorMarkRequirement,
+            OtherRequirement = entity.OtherRequirement,
+
             // 仓库冗余
-            SourceBatchNo = entity.SourceBatchNo,
+            SourceInventoryBatchNo = entity.SourceInventoryBatchNo,
             SourceMaterialType = !string.IsNullOrEmpty(entity.SourceMaterialType) ? EnumHelper.TryParse<MaterialType>(entity.SourceMaterialType) : null,
             SourceName = entity.SourceName,
             SourceHeatNo = entity.SourceHeatNo,
@@ -2969,14 +3631,18 @@ public class BatchService : IBatchService
             TheoreticalOutputQty = entity.TheoreticalOutputQty,
             TheoreticalOutputWeight = entity.TheoreticalOutputWeight,
             TheoreticalUnitWeight = entity.TheoreticalUnitWeight,
+            RealtimeTheoreticalOutputQty = entity.RealtimeTheoreticalOutputQty,
+            RealtimeTheoreticalOutputWeight = entity.RealtimeTheoreticalOutputWeight,
+            RealtimeTheoreticalDefectQty = entity.RealtimeTheoreticalDefectQty,
+            RealtimeTheoreticalDefectWeight = entity.RealtimeTheoreticalDefectWeight,
+            QuantityBalance = entity.QuantityBalance,
 
-            // 成检附加
-            InspectionStage = entity.InspectionStage,
-
-            // 成切跟踪
+            // 定尺跟踪
             CutRequirement = entity.CutRequirement,
             CutExecution = entity.CutExecution,
+            ProcessInspectionDefectQty = entity.ProcessInspectionDefectQty,
             CutQuantity = entity.CutQuantity,
+            UncutRemainderRemark = entity.UncutRemainderRemark,
             CutDoubt = entity.CutDoubt,
 
             // 审计
@@ -2989,12 +3655,14 @@ public class BatchService : IBatchService
 
             ProcessGroups = entity.ProcessGroups?.Select(ToGroupDto).ToList() ?? new(),
 
-            SourceItems = entity.ProductionBatchInventories?.Select(pbi => new SourceBatchItemDto
+            SourceItems = entity.ProductionBatchInventories?.OrderBy(pbi => pbi.Id).Select(pbi => new SourceBatchItemDto
             {
+                SourceType = pbi.SourceType,
                 InventoryBatchId = pbi.InventoryBatchId,
+                SourceProductionBatchId = pbi.SourceProductionBatchId,
                 OutboundRecordId = pbi.OutboundRecordId,
                 // 优先读创建/编辑时复制的快照字段；历史数据快照为空时兜底回退实时 JOIN
-                BatchNo = !string.IsNullOrEmpty(pbi.SnapshotBatchNo) ? pbi.SnapshotBatchNo : pbi.InventoryBatch?.BatchNo ?? "",
+                InventoryBatchNo = !string.IsNullOrEmpty(pbi.SnapshotInventoryBatchNo) ? pbi.SnapshotInventoryBatchNo : pbi.InventoryBatch?.InventoryBatchNo ?? "",
                 HeatNo = !string.IsNullOrEmpty(pbi.SnapshotHeatNo) ? pbi.SnapshotHeatNo : pbi.InventoryBatch?.HeatNo,
                 PlantGrade = !string.IsNullOrEmpty(pbi.SnapshotPlantGrade) ? pbi.SnapshotPlantGrade : pbi.InventoryBatch?.PlantGrade,
                 Specification = !string.IsNullOrEmpty(pbi.SnapshotSpecification) ? pbi.SnapshotSpecification : pbi.InventoryBatch?.Specification,
@@ -3022,8 +3690,11 @@ public class BatchService : IBatchService
             WallThicknessTolerance = entity.WallThicknessTolerance,
             ManufacturingLength = entity.ManufacturingLength,
             CuttingTreatment = entity.CuttingTreatment,
+            InnerDieSpec = entity.InnerDieSpec,
+            HeatTreatmentTemp = entity.HeatTreatmentTemp,
+            HeatTreatmentSoak = entity.HeatTreatmentSoak,
             Remark = entity.Remark,
-            ColdRollDraw = entity.ColdRollDraw,
+            ColdRolling = entity.ColdRolling,
             OilPipeCut = entity.OilPipeCut,
             Degrease = entity.Degrease,
             EmulsionWash = entity.EmulsionWash,
@@ -3032,7 +3703,7 @@ public class BatchService : IBatchService
             BrightAnnealing = entity.BrightAnnealing,
             Solution = entity.Solution,
             Straighten = entity.Straighten,
-            Cut = entity.Cut,
+            CutToLength = entity.CutToLength,
             ThicknessMeasure = entity.ThicknessMeasure,
             Pickle = entity.Pickle,
             OuterPolish = entity.OuterPolish,
@@ -3049,72 +3720,110 @@ public class BatchService : IBatchService
             Warehouse = entity.Warehouse,
             Extra1 = entity.Extra1,
             Extra2 = entity.Extra2,
+            // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+            ColdDraw = entity.ColdDraw,
+            EndCutting = entity.EndCutting,
+            InspectionSpare1 = entity.InspectionSpare1,
+            InspectionSpare2 = entity.InspectionSpare2,
+            Chamfering = entity.Chamfering,
+            OtherDeformation = entity.OtherDeformation,
+            PMIInspection = entity.PMIInspection,
+            Endoscopy = entity.Endoscopy,
+            HydrostaticPressure = entity.HydrostaticPressure,
+            UnderwaterPneumatic = entity.UnderwaterPneumatic,
+            EddyCurrent = entity.EddyCurrent,
+            Ultrasonic = entity.Ultrasonic,
+            PortColoring = entity.PortColoring,
             CreatedTime = entity.CreatedTime,
             CreatedBy = entity.CreatedBy
         };
     }
 
     /// <summary>
-    /// 工序组数值验证：至少1个工段有值、同组不重复、全局从1开始连续且不重复
+    /// 生产模式数值验证：至少1个工段有值、同组不重复、组内序号从 1 连续、断切倍率须为 ≥1 的整数
     /// </summary>
-    private static void ValidateProcessGroupValues(List<CreateProcessGroupRequest> processGroups)
+    /// <remarks>
+    /// 2026-10-16：取消「跨生产模式全局不重复 / 全局从1开始连续」，序号改为**纯组内顺序**
+    /// （各生产模式可各自从 1 开始，仅要求同一组内不撞号）。
+    /// 2026-11-01：补「组内序号 1..N 连续」——最大号必须等于组内非空工段数（跳号会让执行序号与显示错位）。
+    /// </remarks>
+    private static void ValidateProcessGroupValues(
+        List<CreateProcessGroupRequest> processGroups,
+        IReadOnlyDictionary<string, string>? processNameMap = null)
     {
-        var allValues = new List<int>();
         var nameSpecCombos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < processGroups.Count; i++)
         {
             var pg = processGroups[i];
             var values = new List<int?>
             {
-                pg.ColdRollDraw, pg.OilPipeCut, pg.Degrease, pg.EmulsionWash,
+                pg.ColdRolling, pg.OilPipeCut, pg.Degrease, pg.EmulsionWash,
                 pg.UltrasonicWash, pg.ClothPolish, pg.BrightAnnealing, pg.Solution,
-                pg.Straighten, pg.Cut, pg.ThicknessMeasure, pg.Pickle,
+                pg.Straighten, pg.CutToLength, pg.ThicknessMeasure, pg.Pickle,
                 pg.OuterPolish, pg.InnerPolish, pg.InnerGrinding, pg.OuterSpotGrinding,
                 pg.SandBlasting, pg.ShotBlasting, pg.Inspection, pg.WeldingHead,
                 pg.Welding, pg.Lubrication, pg.Packing, pg.Warehouse,
-                pg.Extra1, pg.Extra2
+                pg.Extra1, pg.Extra2,
+                pg.ColdDraw, pg.EndCutting, pg.InspectionSpare1,
+                pg.InspectionSpare2, pg.Chamfering, pg.OtherDeformation,
+                // 检验项与工段共用同一序号空间，同参与「组内不重复」校验
+                pg.PMIInspection, pg.Endoscopy, pg.HydrostaticPressure,
+                pg.UnderwaterPneumatic, pg.EddyCurrent, pg.Ultrasonic, pg.PortColoring
             };
             var nonNullValues = values.Where(v => v.HasValue).Select(v => v!.Value).ToList();
 
             if (nonNullValues.Count == 0)
-                throw new BusinessException($"工序组第{i + 1}行：至少需要1个工段有值");
+                throw new BusinessException($"生产模式第{i + 1}行：至少需要1个工段有值");
 
             if (nonNullValues.Distinct().Count() != nonNullValues.Count)
-                throw new BusinessException($"工序组第{i + 1}行：工段数值不能重复");
+                throw new BusinessException($"生产模式第{i + 1}行：工段数值不能重复");
 
-            // 工序名称不为空时制造规格必填
+            // 组内序号必须从 1 开始连续编号（最大号 == 非空计数），防止出现 1/3/4/5 这类跳号
+            if (nonNullValues.Max() != nonNullValues.Count)
+                throw new BusinessException($"生产模式第{i + 1}行：工段序号必须从 1 开始连续编号（当前填写 {nonNullValues.Count} 个工段，最大序号为 {nonNullValues.Max()}）");
+
+            // 「入库」工位必须是该生产模式的最后一个工段，且必须位于批次的最后一个生产模式
+            // （2026-11-03：批次完成以入库为信号，中间入库会让后续工位无法判定是否已生产完）
+            if (pg.Warehouse.HasValue)
+            {
+                if (pg.Warehouse.Value != nonNullValues.Max())
+                    throw new BusinessException($"生产模式第{i + 1}行：「{SectionDefs.Warehouse}」工位必须是该生产模式的最后一个工段");
+
+                if (i != processGroups.Count - 1)
+                    throw new BusinessException($"生产模式第{i + 1}行：「{SectionDefs.Warehouse}」工位只能出现在批次的最后一个生产模式中");
+            }
+
+            // 拉机（IsColdDraw=1）首工段必须是「冷拔」，不允许错填「冷轧」
+            if (pg.ProcessName == ProcessKeys.ColdDraw && pg.ColdRolling.HasValue)
+                throw new BusinessException($"生产模式第{i + 1}行：生产模式「{ProcessDisplayText(ProcessKeys.ColdDraw, processNameMap)}」不允许填写「{SectionDefs.ColdRolling}」工段，应改为「{SectionDefs.ColdDraw}」");
+
+            ValidateCuttingTreatment(pg.CuttingTreatment, pg.OilPipeCut, pg.CutToLength, $"生产模式第{i + 1}行：");
+
+            // 生产模式名称不为空时制造规格必填
             if (!string.IsNullOrWhiteSpace(pg.ProcessName) && string.IsNullOrWhiteSpace(pg.ManufacturingSpec))
-                throw new BusinessException($"工序组第{i + 1}行：工序名称「{ProcessKeys.ToChinese(pg.ProcessName)}」已填写，制造规格不能为空");
+                throw new BusinessException($"生产模式第{i + 1}行：生产模式名称「{ProcessDisplayText(pg.ProcessName, processNameMap)}」已填写，制造规格不能为空");
 
-            // 工序名称+制造规格在批次内唯一
+            // 生产模式名称+制造规格在批次内唯一
             if (!string.IsNullOrWhiteSpace(pg.ProcessName))
             {
                 var comboKey = $"{pg.ProcessName}|{pg.ManufacturingSpec ?? ""}";
                 if (!nameSpecCombos.Add(comboKey))
-                    throw new BusinessException($"工序组第{i + 1}行：工序名称「{ProcessKeys.ToChinese(pg.ProcessName)}」+制造规格「{pg.ManufacturingSpec ?? ""}」组合已在其他工序组中存在");
-            }
-
-            // 检查跨工序组重复
-            foreach (var v in nonNullValues)
-            {
-                if (allValues.Contains(v))
-                    throw new BusinessException($"工段数值{v}在多个工序组中重复，同一批次中每个工段值必须唯一");
-                allValues.Add(v);
+                    throw new BusinessException($"生产模式第{i + 1}行：生产模式名称「{ProcessDisplayText(pg.ProcessName, processNameMap)}」+制造规格「{pg.ManufacturingSpec ?? ""}」组合已在其他生产模式中存在");
             }
         }
+    }
 
-        // 全局连续性检查：从1开始连续
-        if (allValues.Count > 0)
-        {
-            allValues.Sort();
-            if (allValues[0] != 1)
-                throw new BusinessException($"工段数值必须从1开始（当前最小值为{allValues[0]}）");
-            for (int i = 1; i < allValues.Count; i++)
-            {
-                if (allValues[i] != allValues[i - 1] + 1)
-                    throw new BusinessException($"工段数值必须连续（1,2,3...），缺失值: {allValues[i - 1] + 1}");
-            }
-        }
+    /// <summary>
+    /// 断切倍率单行校验（2026-11-05）：只允许 ≥1 的整数（空 = 1）；
+    /// 只有「断切」或「定尺」工段才涉及断切倍率，有其中一个时必须填写。
+    /// </summary>
+    private static void ValidateCuttingTreatment(int? cuttingTreatment, int? oilPipeCut, int? cutToLength, string rowLabel)
+    {
+        if (cuttingTreatment is < 1)
+            throw new BusinessException($"{rowLabel}断切倍率必须为 ≥1 的整数");
+
+        if ((oilPipeCut.HasValue || cutToLength.HasValue) && !cuttingTreatment.HasValue)
+            throw new BusinessException($"{rowLabel}已填写「{SectionDefs.OilPipeCut}」或「{SectionDefs.CutToLength}」工段，断切倍率不能为空");
     }
 
     #region 状态校验

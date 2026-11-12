@@ -18,10 +18,10 @@ public static class ProcessCardStyleKeys
     /// <summary>主标题字号</summary>
     public const string HeaderFontSize = "HeaderFontSize";
 
-    /// <summary>生产编号字号（页眉副标题）</summary>
+    /// <summary>生产批号字号（页眉副标题）</summary>
     public const string BatchNoFontSize = "BatchNoFontSize";
 
-    /// <summary>区块标题字号（批次基本信息/质量要求/投料信息/工单信息/工序组标题）</summary>
+    /// <summary>区块标题字号（批次基本信息/质量要求/投料信息/工单信息/生产模式标题）</summary>
     public const string BlockTitleFontSize = "BlockTitleFontSize";
 
     /// <summary>表格表头字号</summary>

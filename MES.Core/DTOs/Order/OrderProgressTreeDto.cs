@@ -2,17 +2,18 @@ namespace MES.Core.DTOs.Order;
 
 /// <summary>
 /// 订单进度树 DTO（一级=订单号）。只读树：
-/// 二级=订单号+主号（含完结主号）；三级分支分两套：
-/// 非完结主号=原料锁定/生产执行/成品检验/成品入库；
-/// 完结主号=生产投料/在制品入库(余料)/次品入库/备料成品/订单成品入库。
+/// 二级=订单号+工单号（含完结工单）；
+/// 三级分支分两套：
+/// 非完结工单=原料锁定/生产执行/成品检验/成品入库；
+/// 完结工单=生产投料/在制品入库(余料)/次品入库/备料成品/订单成品入库。
 /// 四级=叶子重量(kg)。零值叶省略、空分支为 null（前端不显示该分支）。
-/// 完结主号口径分两侧：「投料」= 该主号生产批次工艺卡的领料重 Σ InputWeight，取数排除
+/// 完结工单口径分两侧：「投料」= 该工单生产批次工艺卡的领料重 Σ InputWeight，取数排除
 /// 「返整/委外生产/对外加工」三种生产类型、不限制造物品；「产出」全部按仓库实收 ——
 /// 在制品入库(在制品库余料)/次品入库(次品库)/备料成品(成品库备料成品)/订单成品入库(成品库订单成品，
-/// 排除订成-非交付态)，后三者经生产批号反查订单+主号；次品叶可附带同叶的退货出库量(次品库 ReturnOut 出库)。
-/// 非完结主号的原料锁定取自 WorkOrderExecutionSummary 快照，生产执行/成品检验/成品入库为实时口径
+/// 排除临界成品)，后三者经生产批号反查订单+工单；次品叶可附带同叶的退货出库量(次品库 ReturnOut 出库)。
+/// 非完结工单的原料锁定取自 WorkOrderExecutionSummary 快照，生产执行/成品检验/成品入库为实时口径
 /// （生产执行由 ProductionPendingNodeHelper 实时重算，不再取快照 PendingSection*；叶下另带批次名单，
-/// 重量与名单同源同批）；主号头的标准牌号/产品标准与整单含项次数为 OrderItem 实时口径，其余头部字段取快照。
+/// 重量与名单同源同批）；工单头的标准牌号/产品标准与整单含项次数为 OrderItem 实时口径，其余头部字段取快照。
 /// </summary>
 public class OrderProgressTreeDto
 {
@@ -20,7 +21,7 @@ public class OrderProgressTreeDto
     public string SalesOrderNo { get; set; } = null!;
 
     /// <summary>客户名称（快照）</summary>
-    public string? CustomerName { get; set; }
+    public string? CustomerShortName { get; set; }
 
     /// <summary>业务员（快照）</summary>
     public string? Salesman { get; set; }
@@ -40,34 +41,34 @@ public class OrderProgressTreeDto
     /// <summary>含项次数 = 该订单被工单引用的去重项次 Sequence 数（OrderItem 实时）</summary>
     public int ItemCount { get; set; }
 
-    /// <summary>主号进度（排序：一律按主号从小到大，混排含完结主号）</summary>
-    public List<OrderMainProgressDto> MainNos { get; set; } = new();
+    /// <summary>工单进度（排序：一律按工单号升序，混排含完结工单）</summary>
+    public List<OrderWorkOrderProgressDto> WorkOrders { get; set; } = new();
 }
 
 /// <summary>
-/// 二级：订单号+主号
+/// 二级：订单号+工单号
 /// </summary>
-public class OrderMainProgressDto
+public class OrderWorkOrderProgressDto
 {
-    /// <summary>主号号（不含订单前缀，如 X01；根节点已含订单号，前端直接显示主号号）</summary>
-    public string ProductionMainNo { get; set; } = null!;
+    /// <summary>工单号（`{订单号}:{合项次}`；根节点已含订单号，前端仍显示完整工单号以便与工单列表对照）</summary>
+    public string WorkOrderNo { get; set; } = null!;
 
-    /// <summary>主号关注档位（0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验）</summary>
+    /// <summary>工单关注档位（0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验）</summary>
     public int ScheduleStage { get; set; }
 
-    /// <summary>是否完结主号（ScheduleStage==1，前端灰显「主号完成/已完结」并仅显示成品入库分支）</summary>
+    /// <summary>是否完结工单（ScheduleStage==1，前端灰显「工单完成/已完结」并仅显示成品入库分支）</summary>
     public bool IsCompleted => ScheduleStage == 1;
 
     /// <summary>紧急程度（英文 Key）</summary>
     public string? UrgencyLevel { get; set; }
 
-    /// <summary>标准牌号（该主号下首个被引用项次的 StandardGrade，OrderItem 实时）</summary>
+    /// <summary>标准牌号（该工单下首个被引用项次的 StandardGrade，OrderItem 实时）</summary>
     public string? StandardGrade { get; set; }
 
-    /// <summary>产品标准（该主号下首个被引用项次的 StandardNo，OrderItem 实时）</summary>
+    /// <summary>产品标准（该工单下首个被引用项次的 StandardNo，OrderItem 实时）</summary>
     public string? ProductStandard { get; set; }
 
-    /// <summary>尺寸/规格（快照，主号级代表工单）</summary>
+    /// <summary>尺寸/规格（快照，工单级代表行）</summary>
     public string? Specification { get; set; }
 
     /// <summary>长度状态（快照，存枚举名，前端经 EnumHelper 转中文）</summary>
@@ -86,37 +87,37 @@ public class OrderMainProgressDto
     public decimal TotalWeightKg { get; set; }
 
     /// <summary>原料锁定分支（仅 ScheduleStage=2 有值，单叶 质量补料/生产返整补足/执行用料计划/完善用料计划）</summary>
-    public MainProgressBranchDto? RawMaterialLock { get; set; }
+    public ProgressBranchDto? RawMaterialLock { get; set; }
 
     /// <summary>
     /// 生产执行[待产]分支（8 节点待量叶，实时重算）。标签「待产」保持既有文案，
     /// 实际口径 = 「尚未完成此节点」= 在产 + 在途，故每叶可带批次名单两段（在产/在途）。
     /// </summary>
-    public MainProgressBranchDto? Production { get; set; }
+    public ProgressBranchDto? Production { get; set; }
 
-    /// <summary>成品检验分支（待到料/待检验/检验中 3 叶，成检计划实时；仅非完结主号）</summary>
-    public MainProgressBranchDto? FinalInspection { get; set; }
+    /// <summary>成品检验分支（待到料/待检验/检验中 3 叶，成检计划实时；仅非完结工单）</summary>
+    public ProgressBranchDto? FinalInspection { get; set; }
 
-    /// <summary>生产投料分支（单叶=投料，Σ 该主号生产批次 InputWeight；排除返整/委外生产/对外加工；仅完结主号）</summary>
-    public MainProgressBranchDto? ProductionInput { get; set; }
+    /// <summary>生产投料分支（单叶=投料，Σ 该工单生产批次 InputWeight；排除返整/委外生产/对外加工；仅完结工单）</summary>
+    public ProgressBranchDto? ProductionInput { get; set; }
 
-    /// <summary>在制品入库(余料)分支（在制品库 WIP 余库料 Surplus，按生产批号反查订单+主号聚合入库重，实时；仅完结主号）</summary>
-    public MainProgressBranchDto? SurplusInbound { get; set; }
+    /// <summary>在制品入库(余料)分支（在制品库 WIP 余库料 Surplus，按生产批号反查订单+工单聚合入库重，实时；仅完结工单）</summary>
+    public ProgressBranchDto? SurplusInbound { get; set; }
 
-    /// <summary>次品入库分支（次品库 6 类物料类型入库重，叶可附同叶退货出库量，均按生产批号反查订单+主号；实时；仅完结主号）</summary>
-    public MainProgressBranchDto? DefectInbound { get; set; }
+    /// <summary>次品入库分支（次品库 6 类物料类型入库重，叶可附同叶退货出库量，均按生产批号反查订单+工单；实时；仅完结工单）</summary>
+    public ProgressBranchDto? DefectInbound { get; set; }
 
-    /// <summary>备料成品分支（成品库 FG 备料成品 Finished 按生产批号反查订单+主号聚合入库重，实时；仅完结主号）</summary>
-    public MainProgressBranchDto? FinishedStockInbound { get; set; }
+    /// <summary>备料成品分支（成品库 FG 备料成品 Finished 按生产批号反查订单+工单聚合入库重，实时；仅完结工单）</summary>
+    public ProgressBranchDto? FinishedStockInbound { get; set; }
 
     /// <summary>订单成品入库分支（入库/出库/库存 3 叶，成品库订单成品 OrderFinished，实时）</summary>
-    public MainProgressBranchDto? Warehousing { get; set; }
+    public ProgressBranchDto? Warehousing { get; set; }
 }
 
 /// <summary>
 /// 三级：阶段分支（原料锁定/生产执行/成品检验/成品入库）
 /// </summary>
-public class MainProgressBranchDto
+public class ProgressBranchDto
 {
     /// <summary>分支英文 Key</summary>
     public string Key { get; set; } = null!;
@@ -125,13 +126,13 @@ public class MainProgressBranchDto
     public string Title { get; set; } = null!;
 
     /// <summary>四级叶子（重量 &gt; 0 才入列；原料锁定单叶恒携带）</summary>
-    public List<MainProgressLeafDto> Leaves { get; set; } = new();
+    public List<ProgressLeafDto> Leaves { get; set; } = new();
 }
 
 /// <summary>
 /// 四级：叶子（仅重量，kg，前端整数化显示）
 /// </summary>
-public class MainProgressLeafDto
+public class ProgressLeafDto
 {
     /// <summary>叶子英文/稳定 Key</summary>
     public string Key { get; set; } = null!;
@@ -170,7 +171,7 @@ public class LeafBatchSegmentDto
     /// <summary>分段批次数 = Batches.Count</summary>
     public int BatchCount { get; set; }
 
-    /// <summary>分段内批次（按生产编号 Ordinal 升序）</summary>
+    /// <summary>分段内批次（按生产批号 Ordinal 升序）</summary>
     public List<LeafBatchItemDto> Batches { get; set; } = new();
 }
 
@@ -180,8 +181,8 @@ public class LeafBatchItemDto
     /// <summary>生产批次 Id（= ProductionBatch.Id，与 BatchProgressDialog.BatchId / GET api/batch/{id}/tracking 同源）</summary>
     public int BatchId { get; set; }
 
-    /// <summary>生产编号（展示 + 弹窗标题）</summary>
-    public string BatchNo { get; set; } = null!;
+    /// <summary>生产批号（展示 + 弹窗标题）</summary>
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>重量(kg)，仅供 tooltip 对照，不在行内渲染</summary>
     public decimal WeightKg { get; set; }

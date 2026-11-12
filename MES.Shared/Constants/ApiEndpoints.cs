@@ -14,8 +14,14 @@ public static class ApiEndpoints
     public const string Batch = "api/batch";
     public const string ProductionRecord = "api/production-record";
     public const string SectionOutsource = "api/section-outsource";
+    // 坯料称重（变形工段前的人工点支数 + 整包称重）
+    public const string BatchWeighing = "api/batch-weighing";
     public const string OutsourceVendorProfile = "api/outsource-vendor";
     public const string Pickling = "api/pickling";
+    // 生产量汇总（近日/月度）：数据源仅核心表，批次页与报表总览消费，不再经由计划排程端点
+    public const string ProductionSummary = "api/production-summary";
+    // 成检看板只读查询（看板行 + 待检批支重汇总）：数据源仅核心表，报表总览消费，不再经由计划排程端点
+    public const string InspectionBoard = "api/inspection-board";
 
     // ===== Order 订单 =====
     public const string Order = "api/order";
@@ -35,11 +41,8 @@ public static class ApiEndpoints
 
     // ===== Quality 质量 =====
     public const string Certificate = "api/certificate";
-    public const string MaterialReceiveCheck = "api/material-receive-check";
-    public const string FinalInspection = "api/final-inspection";
+    public const string QualityInspectionRecord = "api/quality-inspection-record";
     public const string FurnaceRegistration = "api/furnace-registration";
-    public const string ProcessInspection = "api/process-inspection";
-    public const string QualityProcessTracking = "api/quality-process-tracking";
     public const string Ncr = "api/ncr";
     public const string NonconformingFeedback = "api/nonconforming-feedback";
     public const string InspectionPatrol = "api/inspection-patrol";
@@ -50,6 +53,8 @@ public static class ApiEndpoints
     public const string GrainSizeTest = "api/grain-size-test";
     public const string FlatteningTest = "api/flattening-test";
     public const string FlaringTest = "api/flaring-test";
+    // 2026-11-01：无损检验报告（涡流/超声波），与理化检测同范式
+    public const string NdtInspectionReport = "api/ndt-inspection-report";
     public const string IntergranularCorrosionTest = "api/intergranular-corrosion-test";
     public const string MetallographicTest = "api/metallographic-test";
     public const string PittingCorrosionTest = "api/pitting-corrosion-test";
@@ -97,7 +102,10 @@ public static class ApiEndpoints
     public const string EnumDisplayDefinition = "api/enum-display-definition";
     public const string DictValueDefinition = "api/dict-value-definition";
     public const string StandardWorkDay = "api/standard-work-day";
-    public const string StandardWorkDayDeliveryState = "api/standard-work-day-delivery-state";
+    // 生产参数（2026-11-04 自「系统参数」拆出的周期类配置）
+    public const string SectionStandardDay = "api/section-standard-day";
+    public const string ProcessCycleDefault = "api/process-cycle-default";
+    public const string AttachmentRetentionConfig = "api/attachment-retention-config";
     public const string ConfigParameter = "api/config-parameter";
     public const string ProcessCardColumnDefinition = "api/process-card-column-definition";
     public const string ProcessCardStyleDefinition = "api/process-card-style-definition";
@@ -108,17 +116,6 @@ public static class ApiEndpoints
     public const string SectionParagraphConfigSettings = "api/section-paragraph-config-settings";
     public const string Workstation = "api/workstation";
     public const string Employee = "api/employee";
-
-    // ===== Payroll 工资结算 =====
-    public const string Attendance = "api/attendance";
-    public const string PieceRateProductionCategory = "api/piece-rate-category";
-    public const string PieceRateFinalInspectionCategory = "api/piece-rate-final-inspection-category";
-    public const string PayrollDailyWage = "api/payroll-daily-wage";
-    public const string PayrollCollective = "api/payroll-collective";
-    public const string PayrollAttendance = "api/payroll-attendance";
-    public const string PayrollMiscWork = "api/payroll-misc-work";
-    public const string PayrollAllowance = "api/payroll-allowance";
-    public const string PayrollMonthlySummary = "api/payroll-monthly-summary";
 
     // ===== StandardRegister 标准号 =====
     public const string StandardRegister = "api/standard-register";

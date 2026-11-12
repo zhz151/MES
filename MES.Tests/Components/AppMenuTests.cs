@@ -7,7 +7,7 @@ namespace MES.Tests.Components;
 /// <summary>
 /// 菜单树（AppMenu）结构回归测试。
 /// 桌面 MainLayout 与手机 MobileLayout 共用此树，凡树结构被误改导致「两版漂移」
-/// （历史：手机订单组残留牌号对照、缺理化检测/质量证明书/工资结算/用户管理等）在此暴露。
+/// （历史：手机订单组残留牌号对照、缺理化检测/质量证明书/用户管理等）在此暴露。
 /// 改动菜单请同步更新这些断言。
 /// </summary>
 public class AppMenuTests
@@ -16,27 +16,52 @@ public class AppMenuTests
         AppMenu.Root.Single(n => n.Label == label);
 
     [Fact]
-    public void 订单组_仅三个子项_不含牌号对照()
+    public void 订单组_仅两个子项_不含订单在库成品与工厂牌号对照()
     {
+        // 2026-10-12：「订单在库成品」自本组迁出至根级「待定」临时区（仅菜单位置变更）。
         var order = Node("订单管理");
         order.IsLeaf.Should().BeFalse();
         order.Policy.Should().Be(Roles.Policies.OrderMenu);
-        order.Children.Select(c => c.Href).Should().Equal(
-            "/orders", "/customers", "/orders/pending-delivery");
-        order.Children.Should().NotContain(n => n.Label == "牌号对照" || n.Href == "/grade-mappings");
+        order.Children.Select(c => c.Href).Should().Equal("/orders", "/customers");
+        order.Children.Should().NotContain(n => n.Label == "订单在库成品"
+            || n.Href == "/orders/pending-delivery"
+            || n.Label == "工厂牌号对照" || n.Href == "/grade-mappings");
     }
 
     [Fact]
-    public void 牌号对照_仅存在于产品标准组()
+    public void 待定临时区_仅管理员可见_收纳订单在库成品()
+    {
+        // 2026-10-12：「订单在库成品」实质是仓库成品库存实时查询，放在订单菜单下易误导 →
+        // 迁入根级「待定」临时区（仅管理员可见），待后续决定删除或迁往其它一级菜单。
+        // ⚠️ 仅菜单位置变更：页面路由与页级授权 PendingDeliveryView 均不变，全树该链接仍唯一。
+        var pending = Node("待定");
+        pending.IsLeaf.Should().BeFalse();
+        pending.Policy.Should().Be(Roles.Admin);                          // 仅管理员，不新增角色档
+        pending.Children.Should().ContainSingle(
+            n => n.Label == "订单在库成品" && n.Href == "/orders/pending-delivery");
+
+        AppMenu.AllLeaves().Count(n => n.Href == "/orders/pending-delivery").Should().Be(1);
+    }
+
+    [Fact]
+    public void 工厂牌号对照_仅存在于产品标准组_且位于工厂检验项要求之前()
     {
         // 2026-09-15 用户决策：一级菜单「生产标准」更名「产品标准」（组内 9 项均为产品标准数据）；
         // 角色代码 StandardViewer/Editor/Full 未改。
+        // 2026-11-04 用户决策：菜单「牌号对照」更名「工厂牌号对照」并前移至「工厂检验项要求」之前
+        //（纯显示名 + 菜单位置；路由 /grade-mappings、角色代码 Standard*、表名 StandardGradeMapping 均不动）。
         var standard = Node("产品标准");
         standard.Policy.Should().Be(Roles.Policies.StandardView);
-        standard.Children.Should().ContainSingle(n => n.Label == "牌号对照" && n.Href == "/grade-mappings");
+        standard.Children.Should().ContainSingle(n => n.Label == "工厂牌号对照" && n.Href == "/grade-mappings");
 
-        // 全树「牌号对照」只能出现这一次
-        AppMenu.AllLeaves().Count(n => n.Label == "牌号对照").Should().Be(1);
+        // 位置：紧随「牌号物理性能」之后、「工厂检验项要求」之前
+        var labels = standard.Children.Select(c => c.Label).ToList();
+        labels.IndexOf("工厂牌号对照").Should().BeGreaterThan(labels.IndexOf("牌号物理性能"));
+        labels.IndexOf("工厂牌号对照").Should().Be(labels.IndexOf("工厂检验项要求") - 1);
+
+        // 全树「工厂牌号对照」只能出现这一次；旧名「牌号对照」不得残留
+        AppMenu.AllLeaves().Count(n => n.Label == "工厂牌号对照").Should().Be(1);
+        AppMenu.AllLeaves().Should().NotContain(n => n.Label == "牌号对照");
 
         // 旧一级菜单名「生产标准」全树（含非叶节点）不得残留；角色代码/Policy 仍 Standard*
         AppMenu.Find("生产标准").Should().BeNull();
@@ -67,17 +92,32 @@ public class AppMenuTests
             ("不合格报告", "/quality/ncr"));
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/nonconforming-feedback").Should().Be(1);
 
-        // 位置：排在「成检追踪」之后（检验动作在前，异常处置在后）
-        var trackingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "成检追踪").i;
-        var nonconformingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "不合格处置").i;
-        nonconformingIndex.Should().BeGreaterThan(trackingIndex);
+        // 2026-11-12：「成检追踪」菜单与页面列表整体删除（读模型一并下线）
+        quality.Children.Should().NotContain(n => n.Label == "成检追踪");
+        AppMenu.AllLeaves().Should().NotContain(n => n.Href == "/quality/process-tracking");
 
-        // 巡检（2026-09-11 新增）：质量管理首项，位于「过程检验」之前
+        // 位置：排在「检验记录」之后（检验动作在前，异常处置在后）
+        var nonconformingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "不合格处置").i;
+        var inspectionRecordIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "检验记录").i;
+        nonconformingIndex.Should().BeGreaterThan(inspectionRecordIndex);
+
+        // 巡检（2026-09-11 新增）：质量管理首项，位于「检验记录」之前
         quality.Children.Should().ContainSingle(n => n.Label == "巡检" && n.Href == "/quality/inspection-patrol");
         var patrolIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "巡检").i;
-        var processIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "过程检验").i;
-        patrolIndex.Should().BeLessThan(processIndex);
+        var recordIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "检验记录").i;
+        patrolIndex.Should().BeLessThan(recordIndex);
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/inspection-patrol").Should().Be(1);
+
+        // 无损检验报告（2026-11-01 新增）：紧随「理化检测」之后、位于「质量证明书」之前
+        var ndt = quality.Children.Single(n => n.Label == "无损检验");
+        ndt.IsLeaf.Should().BeFalse();
+        ndt.Children.Select(c => (c.Label, c.Href)).Should().Equal(("无损检验报告", "/quality/ndt-reports"));
+        AppMenu.AllLeaves().Count(n => n.Href == "/quality/ndt-reports").Should().Be(1);
+        var physicalIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "理化检测").i;
+        var ndtIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "无损检验").i;
+        var certIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "质量证明书").i;
+        ndtIndex.Should().BeGreaterThan(physicalIndex);
+        ndtIndex.Should().BeLessThan(certIndex);
     }
 
     [Fact]
@@ -103,26 +143,26 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 生产执行组_生产批次与生产执行核查并列()
+    public void 生产执行组_六项叶子()
     {
-        // 2026-09-15 用户决策：原「批次管理」更名「生产执行」（组内 7 项全属生产执行动作，
+        // 2026-09-15 用户决策：原「批次管理」更名「生产执行」（组内各叶子全属生产执行动作，
         // 且与「计划排程」构成 计划→执行 关系）；角色代码 BatchViewer/Editor/Full 未改。
+        // 2026-11-11：删除「生产执行核查」菜单项及其列表页面。
         var batch = Node("生产执行");
         batch.IsLeaf.Should().BeFalse();
         batch.Policy.Should().Be(Roles.Policies.BatchMenu);
         batch.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("生产批次", "/batches"),
-            ("生产执行核查", "/production-execution-check"),
             ("生产记录", "/production-records"),
-            ("去油酸洗", "/pickling-in-records"),
+            ("坯料称重", "/batch-weighings"),
             ("工段委外", "/section-outsources"),
             ("委外单位管理", "/outsource-vendors"),
             ("工艺卡打印", "/process-card-print"));
 
-        // 旧菜单名「批次首页」全树不得残留
+        // 旧菜单名「批次首页」全树不得残留；已删除的「生产执行核查」不得复活
         AppMenu.AllLeaves().Should().NotContain(n => n.Label == "批次首页");
         AppMenu.AllLeaves().Count(n => n.Label == "生产批次").Should().Be(1);
-        AppMenu.AllLeaves().Count(n => n.Label == "生产执行核查").Should().Be(1);
+        AppMenu.AllLeaves().Should().NotContain(n => n.Label == "生产执行核查");
         AppMenu.AllLeaves().Count(n => n.Label == "委外单位管理").Should().Be(1);
     }
 
@@ -156,12 +196,10 @@ public class AppMenuTests
         home.MatchAll.Should().BeTrue();
         home.Policy.Should().BeNull();
 
-        // 工资结算整组（2026-09-01 新增时曾只加电脑版，漏手机版）
-        var salary = Node("工资结算");
-        salary.Policy.Should().Be(Roles.Policies.SalaryView);
-        salary.Children.Should().Contain(n => n.Label == "考勤表" && n.Href == "/payroll/attendance");
-        // 2026-09-16：生产/成检计件标准迁至「基础资料」，11 → 9
-        salary.Children.Count.Should().Be(9);
+        // 基础资料整组（2026-11-02 工资结算上下文整体移除后保留的系统主数据菜单）
+        var basic = Node("基础资料");
+        basic.Policy.Should().Be(Roles.Policies.BasicDataView);
+        basic.Children.Should().Contain(n => n.Label == "员工管理" && n.Href == "/employees");
 
         // 用户管理单项
         var users = Node("用户管理");
@@ -199,44 +237,74 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 基础资料组_四项_工位员工与计件标准()
+    public void 基础资料组_两项_工位与员工()
     {
-        // 2026-09-16 用户决策：新建一级菜单「基础资料」——
-        // 工位/员工档案自「扫码管理」迁入、生产/成检计件标准自「工资结算」迁入；
-        // 定位为「可持续维护的主数据」（与倾向定型后不再改动的「系统参数」分工）；路由全部不变。
+        // 2026-09-16 用户决策：新建一级菜单「基础资料」，工位/员工档案自「扫码操作」迁入；
+        // 定位为「可持续维护的主数据」（与倾向定型后不再改动的「系统参数」分工）。
+        // 2026-11-02：工资结算上下文整体移除，组内仅保留工位/员工档案两项。
         var basic = Node("基础资料");
         basic.IsLeaf.Should().BeFalse();
         basic.Policy.Should().Be(Roles.Policies.BasicDataView);
         basic.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("工位管理", "/workstations"),
-            ("员工管理", "/employees"),
-            ("生产计件标准", "/payroll/piece-rate-categories"),
-            ("成检计件标准", "/payroll/final-inspection-categories"));
+            ("员工管理", "/employees"));
 
-        // 全树唯一性：4 项不得在其它组重复出现
-        foreach (var href in new[]
-                 {
-                     "/workstations", "/employees",
-                     "/payroll/piece-rate-categories", "/payroll/final-inspection-categories"
-                 })
+        // 全树唯一性：2 项不得在其它组重复出现
+        foreach (var href in new[] { "/workstations", "/employees" })
             AppMenu.AllLeaves().Count(n => n.Href == href).Should().Be(1);
 
         // 位置：紧邻「系统参数」之前（同为系统维护类，基础资料在前）
-        AppMenu.Root.Select(n => n.Label).Should().ContainInOrder("基础资料", "系统参数");
+        AppMenu.Root.Select(n => n.Label).Should().ContainInOrder("基础资料", "系统参数", "生产参数");
     }
 
     [Fact]
     public void 参数表更名系统参数_旧名不留残_组内叶子去重名()
     {
         // 2026-09-16：一级菜单「参数表」更名「系统参数」；角色代码 Configuration* / 路由 / 表名全部不改。
-        // 组名占用「系统参数」后，原同名叶子「系统参数(全局参数)」必须去重名（否则 AppMenu.Find 命中组节点）。
+        // 2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组。
         var config = Node("系统参数");
         config.Policy.Should().Be(Roles.Policies.ConfigurationView);
-        config.Children.Should().Contain(n => n.Label == "全局参数" && n.Href == "/config-parameters");
+        config.Children.Should().Contain(n => n.Label == "系统-全局参数" && n.Href == "/config-parameters");
 
         AppMenu.Find("参数表").Should().BeNull();                          // 旧一级菜单名不得残留
         AppMenu.Find("系统参数").Should().Be(config);                       // 精确查 Label 命中组节点，非叶子
         AppMenu.AllLeaves().Should().NotContain(n => n.Label == "系统参数(全局参数)");
+    }
+
+    [Fact]
+    public void 系统参数组_按授权归属重排_十一项三类前缀()
+    {
+        // 2026-11-04：按授权归属分组 —— 结构/身份类仅管理员维护（Configuration），
+        // 周期类拆往「生产参数」（现场可配），排程类冻结待排程重构。
+        // 同日晚：「系统-附件保留期」自全局参数 AttachmentRetention 类目拆为独立页（第 11 项）。
+        var config = Node("系统参数");
+        config.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("结构-生产模式", "/process-definitions"),
+            ("结构-工段", "/standard-work-days"),
+            ("结构-冷轧机台组", "/cold-roll-machine-group-configs"),
+            ("系统-字典", "/dict-value-definitions"),
+            ("系统-枚举", "/enum-display-definitions"),
+            ("系统-全局参数", "/config-parameters"),
+            ("系统-附件保留期", "/attachment-retention"),
+            ("排程-冷轧产能档案", "/cold-roll-capacities"),
+            ("排程-冷轧机台数", "/cold-roll-machine-configs"),
+            ("排程-重点工段日产", "/daily-production-capacities"),
+            ("排程-段落日产", "/section-paragraph-config-settings"));
+    }
+
+    [Fact]
+    public void 生产参数组_三项周期配置_现场可配()
+    {
+        // 2026-11-04 新增一级菜单「生产参数」：决定工单基本生产周期的周期系数类配置，
+        // 从「系统参数」拆出以独立授权（ProductionParam* 三档）。
+        var prod = Node("生产参数");
+        prod.IsLeaf.Should().BeFalse();
+        prod.Policy.Should().Be(Roles.Policies.ProductionParamView);
+        prod.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("周期-工段天数", "/section-standard-days"),
+            ("周期-默认天数", "/process-cycle-default"),
+            ("周期-规格日产预估", "/daily-output-estimates"));
+        prod.Children.Should().OnlyContain(n => n.Policy == null);         // 组级授权，叶子不再重复挂档
     }
 
     [Fact]
@@ -245,7 +313,7 @@ public class AppMenuTests
         AppMenu.Root.Select(n => n.Label).Should().Equal(
             "首页", "报表总览", "订单管理", "工单管理", "计划排程", "生产执行", "质量管理",
             "物料管理", "仓库管理", "设备管理", "产品标准",
-            "工资结算", "基础资料", "系统参数", "扫码操作", "数据工具", "用户管理");
+            "基础资料", "系统参数", "生产参数", "扫码操作", "数据工具", "用户管理", "待定");
     }
 
     [Fact]

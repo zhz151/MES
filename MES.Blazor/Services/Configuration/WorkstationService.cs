@@ -26,7 +26,7 @@ public class WorkstationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<WorkstationDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<WorkstationDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -38,7 +38,7 @@ public class WorkstationService
             return await _http.GetFromJsonAsync<ApiResponse<WorkstationDto>>(url)
                    ?? ApiResponse<WorkstationDto>.Fail("请求失败");
         }
-        catch (Exception ex) { return ApiResponse<WorkstationDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<WorkstationDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<bool>> SaveAsync(WorkstationDto dto)
@@ -50,7 +50,7 @@ public class WorkstationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -63,7 +63,7 @@ public class WorkstationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -77,7 +77,7 @@ public class WorkstationService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

@@ -2,7 +2,7 @@ namespace MES.Data.Entities.StandardRegister;
 
 /// <summary>
 /// 工厂检验项要求 — 按标准号列出工厂各检验项目的强制性等级（必检/按需等）
-/// 与"标准号检验项要求"的区别：增加了 PMI检验/表检/尺寸/内窥/水下气压/端口着色 6 项，且列顺序按工厂实际检验流程排列
+/// 与"标准号检验项要求"的区别：增加了 PMI检验/表检/内窥/水下气压/渗透 5 项，且列顺序按工厂实际检验流程排列
 /// </summary>
 public class FactoryInspectionRequirement : BaseEntity
 {
@@ -17,9 +17,6 @@ public class FactoryInspectionRequirement : BaseEntity
 
     /// <summary>表检</summary>
     public string? SurfaceInspection { get; set; }
-
-    /// <summary>尺寸</summary>
-    public string? Dimension { get; set; }
 
     /// <summary>内窥</summary>
     public string? Endoscopy { get; set; }
@@ -36,7 +33,7 @@ public class FactoryInspectionRequirement : BaseEntity
     /// <summary>超声波检验</summary>
     public string? UltrasonicTest { get; set; }
 
-    /// <summary>端口着色</summary>
+    /// <summary>渗透</summary>
     public string? PortColoring { get; set; }
 
     /// <summary>射线探伤</summary>

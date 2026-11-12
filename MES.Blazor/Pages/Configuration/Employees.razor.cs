@@ -11,13 +11,11 @@ using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Core.Constants;
-using MES.Core.Enums;
-using MES.Core.Helpers;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Configuration;
 
-public partial class Employees : IDisposable
+public partial class Employees
 {
     [Inject] private HttpClient Http { get; set; } = null!;
     private MudTable<EmployeeDto>? table;
@@ -40,37 +38,11 @@ public partial class Employees : IDisposable
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
-    // 工段下拉选项（从参数表加载启用工段，失败降级为预置 26 工段）
+    // 工段下拉选项（从参数表加载启用工段，失败降级为预置 40 键超集）
     private List<(string Key, string Text)> _sectionOptions = new();
 
-    // 工序组下拉选项（从工序定义加载启用工序，失败降级为预置 ProcessKeys）
+    // 生产模式下拉选项（从生产模式定义加载启用生产模式，失败降级为预置 ProcessKeys）
     private List<(string Key, string Text)> _processOptions = new();
-
-    // 岗位下拉选项（PositionKeys 兜底，显示中文经 DictValueDisplayHelper 配置表优先）
-    private List<(string Key, string Text)> _positionOptions = BuildPositionOptions();
-
-    // 岗位类别下拉选项（PositionCategoryKeys 兜底，显示中文经 DictValueDisplayHelper 配置表优先）
-    private List<(string Key, string Text)> _positionCategoryOptions = BuildPositionCategoryOptions();
-
-    // 工资结算模式下拉选项（枚举，显示中文经 DisplayHelper.GetEnumOptions 配置表排序优先）
-    private List<(SalaryMode Value, string Display)> _salaryModeOptions = BuildSalaryModeOptions();
-
-    // 靠工岗位下拉选项（「计件活岗」动态候选，从后端 piece-positions 拉取；显示中文经 DisplayHelper.GetPositionText）
-    private List<(string Key, string Text)> _attendancePositionOptions = new();
-
-    // 字段初始化器在组件构造时执行，此时 DictValueDisplayHelper.OverrideMap 尚未注入（MainLayout 晚于页面渲染）；
-    // MainLayout 注入后经 OverrideMapChanged 事件调用 ApplyDictOverrideMapAsync 重建，使选项按参数表中文显示
-    private static List<(string Key, string Text)> BuildPositionOptions() =>
-        PositionKeys.All.Select(k => (k, DictValueDisplayHelper.GetText(DictValueDefaults.PositionKey, k) ?? k)).ToList();
-
-    private static List<(string Key, string Text)> BuildPositionCategoryOptions() =>
-        PositionCategoryKeys.All.Select(k => (k, DictValueDisplayHelper.GetText(DictValueDefaults.PositionCategoryKey, k) ?? k)).ToList();
-
-    private static List<(SalaryMode Value, string Display)> BuildSalaryModeOptions() =>
-        DisplayHelper.GetEnumOptions<SalaryMode>()
-            .Where(o => Enum.TryParse<SalaryMode>(o.Value, out _))
-            .Select(o => (Enum.Parse<SalaryMode>(o.Value), o.Display))
-            .ToList();
 
     // ========== 工段多选辅助（SectionName 存逗号分隔英文 Key 串） ==========
 
@@ -87,7 +59,7 @@ public partial class Employees : IDisposable
             : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => SectionDisplayHelper.GetSectionNameText(s.Trim())));
 
-    // ========== 工序组多选辅助（GroupName 存逗号分隔工序英文 Key 串） ==========
+    // ========== 生产模式多选辅助（GroupName 存逗号分隔生产模式英文 Key 串） ==========
 
     // 逗号串 → 多选列表（编辑态初值）
     private static List<string> SplitProcesses(string? value) =>
@@ -101,43 +73,6 @@ public partial class Employees : IDisposable
             ? string.Empty
             : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => ProcessDisplayHelper.GetProcessNameText(s.Trim())));
-
-    // ========== 检验项目多选辅助（InspectionItems 存逗号分隔枚举名串） ==========
-
-    // 成检项目下拉（枚举配置表 EnumDisplayDefinition 优先 → EnumHelper 静态注册兜底）。
-    // 字段初始化器在构造时枚举覆盖未注入（MainLayout 晚注入），故改为可重建，随 OverrideMapChanged 事件重建
-    private List<(string Key, string Text)> _inspectionItemOptions = BuildInspectionItemOptions();
-
-    private static List<(string Key, string Text)> BuildInspectionItemOptions() =>
-        DisplayHelper.GetEnumOptions<InspectionItem>().Select(o => (o.Value, o.Display)).ToList();
-
-    // 逗号串 → 多选列表（编辑态初值）
-    private static List<string> SplitInspectionItems(string? value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? new List<string>()
-            : value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
-
-    // 逗号串 → 中文显示（"、 " 连接）
-    private static string FormatInspectionItems(string? value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? string.Empty
-            : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(x => Enum.TryParse<InspectionItem>(x.Trim(), out var item) ? DisplayHelper.GetInspectionItemText(item) : x.Trim()));
-
-    // ========== 靠工岗位多选辅助（AttendancePositions 存逗号分隔岗位英文 Key 串，仅靠工计件模式使用） ==========
-
-    // 逗号串 → 多选列表（编辑态初值）
-    private static List<string> SplitAttendancePositions(string? value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? new List<string>()
-            : value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
-
-    // 逗号串 → 中文显示（"、" 连接）
-    private static string FormatAttendancePositions(string? value) =>
-        string.IsNullOrWhiteSpace(value)
-            ? string.Empty
-            : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => DisplayHelper.GetPositionText(s.Trim())));
 
     // ========== 选择/打印 ==========
     private HashSet<int> selectedIds = new();
@@ -168,7 +103,7 @@ public partial class Employees : IDisposable
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, JsonSerializer.Serialize(request));
             Snackbar.Add("正在生成PDF...", Severity.Info);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 二维码打印 ==========
@@ -191,26 +126,17 @@ public partial class Employees : IDisposable
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // 默认列顺序=用户定稿（2026-09-01）：工号 姓名 生产工段 工序组 成检到料 成检项目 启用 岗位类别 岗位 岗位备注 工资结算模式 工资结算备注（默认全显）
+    // 默认列顺序=用户定稿（2026-09-01）：工号 姓名 生产工段 生产模式 启用 岗位类别 岗位 岗位备注（默认全显）
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "Code",          Label = "工号",         SortKey = "code",           FilterType = "string", IsRequired = true },
         new() { Key = "Name",          Label = "姓名",         SortKey = "name",           FilterType = "string", IsRequired = true },
         new() { Key = "SectionName",   Label = "生产工段",     SortKey = "sectionname",    FilterType = "string" },
-        new() { Key = "GroupName",     Label = "工序组",       SortKey = "groupname",      FilterType = "string" },
-        new() { Key = "MaterialReceiveCheckItems", Label = "成检到料", SortKey = "materialreceivecheckitems", FilterType = "boolean" },
-        new() { Key = "InspectionItems", Label = "成检项目",    SortKey = "inspectionitems", FilterType = "string" },
+        new() { Key = "GroupName",     Label = "生产模式",       SortKey = "groupname",      FilterType = "string" },
         new() { Key = "IsActive",      Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
         new() { Key = "Department",    Label = "岗位类别",     SortKey = "department",     FilterType = "string" },
         new() { Key = "Position",      Label = "岗位",         SortKey = "position",       FilterType = "string" },
         new() { Key = "PositionRemark", Label = "岗位备注",     SortKey = "positionremark", FilterType = "string" },
-        new() { Key = "SalaryMode",    Label = "工资结算模式", SortKey = "salarymode",     FilterType = "string" },
-        new() { Key = "AttendancePositions", Label = "靠工岗位", SortKey = "attendancepositions", FilterType = "string" },
-        new() { Key = "AttendanceCoefficient", Label = "靠工系数", SortKey = "attendancecoefficient" },
-        new() { Key = "HourlyWage",    Label = "小时工资",     SortKey = "hourlywage" },
-        new() { Key = "DailyWage",     Label = "日工资",       SortKey = "dailywage" },
-        new() { Key = "MonthlyWage",   Label = "月工资",       SortKey = "monthlywage" },
-        new() { Key = "SalaryRemark",  Label = "工资结算备注", SortKey = "salaryremark",   FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -274,7 +200,7 @@ public partial class Employees : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -341,7 +267,7 @@ public partial class Employees : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -357,13 +283,7 @@ public partial class Employees : IDisposable
                 {
                     "SectionName" => SectionDisplayHelper.GetSectionNameText(v),
                     "GroupName" => FormatProcesses(v),
-                    "InspectionItems" => Enum.TryParse<InspectionItem>(v, out var item) ? DisplayHelper.GetInspectionItemText(item) : v,
-                    "MaterialReceiveCheckItems" => v == "True" ? "是" : "否",
                     "IsActive" => v == "True" ? "启用" : "停用",
-                    "Department" => DisplayHelper.GetPositionCategoryText(v),
-                    "Position" => DisplayHelper.GetPositionText(v),
-                    "AttendancePositions" => DisplayHelper.GetPositionText(v),
-                    "SalaryMode" => DisplayHelper.GetSalaryModeText(v),
                     _ => v
                 },
                 Count = 0
@@ -389,7 +309,7 @@ public partial class Employees : IDisposable
     }
 
     // 版本化列偏好 key：列顺序/默认显隐调整后，已保存过 localStorage 的用户也能看到新默认
-    private const string ColumnPrefsVersion = "v5";
+    private const string ColumnPrefsVersion = "v6";
 
     private async Task SaveColumnPrefs()
     {
@@ -415,71 +335,39 @@ public partial class Employees : IDisposable
 
     // ========== 初始化 ==========
 
-    // 加载启用工段下拉（从参数表，失败降级为预置 26 工段）
+    // 加载启用工段下拉（从参数表，失败降级为预置 40 键超集）
     private async Task LoadSectionOptionsAsync()
     {
         var r = await StandardWorkDayService.GetEnabledSectionsAsync();
         if (r.Success && r.Data != null)
-            _sectionOptions = r.Data.Select(x => (x.SectionKey, SectionDisplayHelper.GetSectionNameText(x.SectionKey))).ToList();
+            // 按「工段定义」的显示顺序（DisplayOrder 升序）呈现，便于选择；后端已排序，此处显式再排一次作顺序契约防御
+            _sectionOptions = r.Data
+                .OrderBy(x => x.DisplayOrder)
+                .Select(x => (x.SectionKey, SectionDisplayHelper.GetSectionNameText(x.SectionKey)))
+                .ToList();
         else
             _sectionOptions = SectionKeys.All.Select(k => (k, SectionDisplayHelper.GetSectionNameText(k))).ToList();
     }
 
-    // 加载启用工序下拉（从工序定义，失败降级为预置 ProcessKeys）；显示文本统一走 GetProcessNameText 中文化，防配置表存英文 Key 时下拉直出英文
+    // 加载启用生产模式下拉（从生产模式定义，失败降级为预置 ProcessKeys）；
+    // 显示文本一律取配置表「生产模式名称」ProcessName，不得回退硬编码中文（如 ColdRoll50 应显示 LG50 而非 50冷轧）
     private async Task LoadProcessOptionsAsync()
     {
         var r = await ProcessDefinitionService.GetEnabledProcessesAsync();
-        if (r.Success && r.Data != null)
-            _processOptions = r.Data.Select(x => (x.ProcessKey, ProcessDisplayHelper.GetProcessNameText(x.ProcessName))).ToList();
+        if (r.Success && r.Data is { Count: > 0 })
+        {
+            _processOptions = r.Data
+                .Select(x => (x.ProcessKey, string.IsNullOrWhiteSpace(x.ProcessName) ? x.ProcessKey : x.ProcessName))
+                .ToList();
+            // 顺带把配置表名称并入全局映射，保证多选闭合框（ToStringFunc）与只读列不回退硬编码中文
+            ProcessOptionsHelper.MergeProcessNameMap(r.Data);
+        }
         else
             _processOptions = ProcessKeys.All.Select(k => (k, ProcessKeys.ToChinese(k) ?? k)).ToList();
     }
 
-    // 岗位/岗位类别下拉 = 参数表「启用值」全量（含配置新增 Key、过滤停用、按 DisplayOrder 排序），
-    // 与配置管理页「启用值」一致；失败降级 OverrideMap/常量类兜底。
-    // 注：字段初始化器用 BuildXxx（常量类兜底）保证构造期有值，此处异步加载成功后覆盖。
-    private async Task LoadDictOptionsAsync()
-    {
-        try
-        {
-            var pos = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.PositionKey);
-            if (pos.Success && pos.Data != null && pos.Data.Count > 0)
-                _positionOptions = pos.Data.Select(x => (x.Value, x.DisplayName)).ToList();
-            else
-                _positionOptions = BuildPositionOptions();
-        }
-        catch { _positionOptions = BuildPositionOptions(); }
-
-        try
-        {
-            var cat = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.PositionCategoryKey);
-            if (cat.Success && cat.Data != null && cat.Data.Count > 0)
-                _positionCategoryOptions = cat.Data.Select(x => (x.Value, x.DisplayName)).ToList();
-            else
-                _positionCategoryOptions = BuildPositionCategoryOptions();
-        }
-        catch { _positionCategoryOptions = BuildPositionCategoryOptions(); }
-
-        // 靠工岗位候选 = 「计件活岗」动态（服务端实时查询当前在册计件员工岗位）；失败保留现役选项
-        try
-        {
-            var r = await EmployeeService.GetPiecePositionOptionsAsync();
-            if (r.Success && r.Data != null)
-                _attendancePositionOptions = r.Data.Select(k => (k, DisplayHelper.GetPositionText(k))).ToList();
-        }
-        catch { }
-    }
-
     protected override async Task OnInitializedAsync()
     {
-        // 订阅字典显示映射注入事件：MainLayout 注入 OverrideMap 晚于页面首次渲染，
-        // 事件回调重建下拉/筛选选项并 StateHasChanged，使页面按参数表中文显示
-        DictValueDisplayHelper.OverrideMapChanged += OnDictOverrideMapChanged;
-        if (DictValueDisplayHelper.OverrideMap != null)
-            await ApplyDictOverrideMapAsync(); // 已就绪直接应用（防时序漏报，内部含 LoadDictOptionsAsync）
-        else
-            await LoadDictOptionsAsync();
-
         await LoadSectionOptionsAsync();
         await LoadProcessOptionsAsync();
         _allColumns = GetAllColumnDefs();
@@ -545,29 +433,6 @@ public partial class Employees : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        DictValueDisplayHelper.OverrideMapChanged -= OnDictOverrideMapChanged;
-    }
-
-    private void OnDictOverrideMapChanged()
-    {
-        _ = InvokeAsync(async () => await ApplyDictOverrideMapAsync());
-    }
-
-    /// <summary>
-    /// 字典显示映射就绪后应用：重建岗位/岗位类别/结算模式下拉选项、重建筛选上下文（中文按参数表重算）、强制重渲染。
-    /// 列表列走模板实时调用 DisplayHelper.GetXxxText，重渲染即用新映射。
-    /// </summary>
-    private async Task ApplyDictOverrideMapAsync()
-    {
-        await LoadDictOptionsAsync();
-        _salaryModeOptions = BuildSalaryModeOptions();
-        _inspectionItemOptions = BuildInspectionItemOptions();
-        await LoadFilterContextsAsync();
-        StateHasChanged();
-    }
-
     // ========== 新增 ==========
 
     private async Task AddNew()
@@ -611,17 +476,8 @@ public partial class Employees : IDisposable
         public string? Department { get; set; }
         public string? Position { get; set; }
         public string? PositionRemark { get; set; }
-        public SalaryMode? SalaryMode { get; set; }
-        public string? SalaryRemark { get; set; }
-        public string? AttendancePositions { get; set; }
-        public decimal? AttendanceCoefficient { get; set; } = 1.0m;
-        public decimal? HourlyWage { get; set; }
-        public decimal? DailyWage { get; set; }
-        public decimal? MonthlyWage { get; set; }
         public string? SectionName { get; set; }
         public string? GroupName { get; set; }
-        public bool? MaterialReceiveCheckItems { get; set; }
-        public string? InspectionItems { get; set; }
         public bool IsActive { get; set; } = true;
     }
 
@@ -637,17 +493,8 @@ public partial class Employees : IDisposable
             Department = item.Department,
             Position = item.Position,
             PositionRemark = item.PositionRemark,
-            SalaryMode = item.SalaryMode,
-            SalaryRemark = item.SalaryRemark,
-            AttendancePositions = item.AttendancePositions,
-            AttendanceCoefficient = item.AttendanceCoefficient,
-            HourlyWage = item.HourlyWage,
-            DailyWage = item.DailyWage,
-            MonthlyWage = item.MonthlyWage,
             SectionName = item.SectionName,
             GroupName = item.GroupName,
-            MaterialReceiveCheckItems = item.MaterialReceiveCheckItems,
-            InspectionItems = item.InspectionItems,
             IsActive = item.IsActive
         };
     }
@@ -686,17 +533,8 @@ public partial class Employees : IDisposable
                 Department = cache.Department,
                 Position = cache.Position,
                 PositionRemark = cache.PositionRemark,
-                SalaryMode = cache.SalaryMode,
-                SalaryRemark = cache.SalaryRemark,
-                AttendancePositions = cache.AttendancePositions,
-                AttendanceCoefficient = cache.AttendanceCoefficient,
-                HourlyWage = cache.HourlyWage,
-                DailyWage = cache.DailyWage,
-                MonthlyWage = cache.MonthlyWage,
                 SectionName = cache.SectionName,
                 GroupName = cache.GroupName,
-                MaterialReceiveCheckItems = cache.MaterialReceiveCheckItems,
-                InspectionItems = cache.InspectionItems,
                 IsActive = cache.IsActive
             };
 
@@ -715,7 +553,7 @@ public partial class Employees : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -759,7 +597,7 @@ public partial class Employees : IDisposable
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -791,7 +629,7 @@ public partial class Employees : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"补齐账号失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"补齐账号失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

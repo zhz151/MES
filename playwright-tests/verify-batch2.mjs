@@ -32,7 +32,6 @@ const RETEST_PAGES = [
   { url: '/standard-work-days', name: '标准工时', module: 'Config', hasPrint: false },
   { url: '/daily-production-capacities', name: '日产能', module: 'Config', hasPrint: false },
   { url: '/daily-output-estimates', name: '日产量预估', module: 'Config', hasPrint: false },
-  { url: '/standard-work-day-delivery-states', name: '标准交期状态', module: 'Config', hasPrint: false },
 
   // ---- 其他 ----
   { url: '/admin/users', name: '用户管理', module: 'Admin', hasPrint: false },

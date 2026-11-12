@@ -18,7 +18,5 @@ public enum ReportTemplateType
     /// <summary>过程检验</summary>
     ProcessInspection,
     /// <summary>成品检验</summary>
-    FinalInspection,
-    /// <summary>成检到料</summary>
-    MaterialReceiveCheck
+    FinalInspection
 }

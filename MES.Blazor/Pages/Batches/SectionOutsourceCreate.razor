@@ -9,6 +9,7 @@
 @using MES.Core.DTOs.Batch
 @inject SectionOutsourceService SectionOutsourceService
 @inject BatchService BatchService
+@inject BatchWeighingService BatchWeighingService
 @inject OutsourceVendorService OutsourceVendorService
 @inject StandardWorkDayService StandardWorkDayService
 @inject NavigationManager Navigation
@@ -192,7 +193,7 @@
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
 
-    // 工段下拉选项（Key 存储值 + 中文显示文本；从参数表加载启用工段，失败降级为预置 26 工段）
+    // 工段下拉选项（Key 存储值 + 中文显示文本；从参数表加载启用工段，失败降级为预置 40 键超集）
     private List<(string Key, string Text)> _sectionOptions = new();
 
     // 启用中的委外单位档案全量（active，小表）：委外单位/厂内判定由档案驱动，按行工段过滤
@@ -221,7 +222,7 @@
     private static int GetColWidth(string key) => key switch
     {
         "SendOutDate" => 140,
-        "BatchNo" => 150,
+        "ProductionBatchNo" => 150,
         "ProcessName" => 170,
         "SectionName" => 120,
         "IsInternal" => 70,
@@ -245,17 +246,17 @@
     {
         // G1：发出信息
         new() { Key = "SendOutDate",       Label = "发出日期", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
-        new() { Key = "BatchNo",           Label = "生产编号", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
-        new() { Key = "ProcessName",       Label = "工序名称", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
+        new() { Key = "ProductionBatchNo",           Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
+        new() { Key = "ProcessName",       Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
         new() { Key = "SectionName",       Label = "工段名称", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
         // G2：可填充
         new() { Key = "TagNo",             Label = "挂牌号",                   GroupKey = 2, GroupName = "可填充" },
         new() { Key = "PlantGrade",        Label = "工厂牌号",                 GroupKey = 2, GroupName = "可填充" },
-        new() { Key = "OutsourceSpec",     Label = "委外规格",                 GroupKey = 2, GroupName = "可填充" },
+        new() { Key = "OutsourceSpec",     Label = "委外规格", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
         new() { Key = "ManufacturingSpec", Label = "制造规格", IsRequired = true, GroupKey = 2, GroupName = "可填充" },
         // G3：发出计量
         new() { Key = "SendQuantity",      Label = "发出支数",                 GroupKey = 3, GroupName = "发出计量" },
-        new() { Key = "SendWeight",        Label = "发出重量",                 GroupKey = 3, GroupName = "发出计量" },
+        new() { Key = "SendWeight",        Label = "发出重量", IsRequired = true, GroupKey = 3, GroupName = "发出计量" },
         // G3.5：计价（随发出计量一起，厂内无价禁用）
         new() { Key = "PricingUnit",       Label = "计价单位",                 GroupKey = 3, GroupName = "发出计量" },
         new() { Key = "UnitPrice",         Label = "单价(元)",                 GroupKey = 3, GroupName = "发出计量" },
@@ -324,12 +325,12 @@
 
     private class EditRow
     {
-        public string BatchNo { get; set; } = string.Empty;
-        public int? ProcessGroupId { get; set; }                                                // 选中的批次工序组 Id（工序组粒度下拉绑定，消除同名工序组规格歧义）
+        public string ProductionBatchNo { get; set; } = string.Empty;
+        public int? ProcessGroupId { get; set; }                                                // 选中的批次生产模式 Id（生产模式粒度下拉绑定，消除同名生产模式规格歧义）
         public string ProcessName { get; set; } = string.Empty;
         public string? ManufacturingSpec { get; set; }
         public string SectionName { get; set; } = string.Empty;
-        // 厂内（虚拟发外）：仅限冷轧拔工段，无需回收，状态=略；由委外单位档案(本厂车间 IsWorkshop)派生，无手动开关
+        // 厂内（虚拟发外）：可挂任意工段，无需回收，状态=略；由委外单位档案(本厂车间 IsWorkshop)派生，无手动开关
         public bool IsInternal { get; set; }
         public string OutsourceVendor { get; set; } = string.Empty;
         public OutsourceVendorProfileDto? VendorProfile { get; set; }
@@ -352,7 +353,7 @@
         public string? Remark { get; set; }
     }
 
-    // 加载启用工段下拉（从参数表，失败降级为预置 26 工段）
+    // 加载启用工段下拉（从参数表，失败降级为预置 40 键超集）
     private async Task LoadSectionOptionsAsync()
     {
         var r = await StandardWorkDayService.GetEnabledSectionsAsync();
@@ -362,12 +363,15 @@
             _sectionOptions = SectionKeys.All.Select(k => (k, SectionDisplayHelper.GetSectionNameText(k))).ToList();
     }
 
-    // ========== 批次工序组（工序组粒度下拉，消除同名工序组规格歧义） ==========
-    // 批次详情缓存（BatchNo → 批次），工序组下拉选项与联动共用，避免重复请求
+    // ========== 批次生产模式（生产模式粒度下拉，消除同名生产模式规格歧义） ==========
+    // 批次详情缓存（ProductionBatchNo → 批次），生产模式下拉选项与联动共用，避免重复请求
     private readonly Dictionary<string, ProductionBatchDetailDto> _batchCache = new(StringComparer.OrdinalIgnoreCase);
 
+    // 批次称重记录缓存（ProductionBatchNo → 该批次全部称重），委外规格/支数/重量自动填充用
+    private readonly Dictionary<string, List<BatchWeighingDto>> _weighingCache = new(StringComparer.OrdinalIgnoreCase);
+
     private ProductionBatchDetailDto? GetRowBatch(EditRow r)
-        => !string.IsNullOrWhiteSpace(r.BatchNo) && _batchCache.TryGetValue(r.BatchNo, out var b) ? b : null;
+        => !string.IsNullOrWhiteSpace(r.ProductionBatchNo) && _batchCache.TryGetValue(r.ProductionBatchNo, out var b) ? b : null;
 
     private List<ProcessGroupDto> GetRowProcessGroups(EditRow r)
         => GetRowBatch(r)?.ProcessGroups ?? new List<ProcessGroupDto>();
@@ -375,7 +379,7 @@
     private ProcessGroupDto? FindRowProcessGroup(EditRow r, int? pgId)
         => pgId.HasValue ? GetRowProcessGroups(r).FirstOrDefault(p => p.Id == pgId.Value) : null;
 
-    // 工序组下拉显示：工序名（制造规格），同名工序组用规格区分
+    // 生产模式下拉显示：生产模式名（制造规格），同名生产模式用规格区分
     private string GetProcessGroupDisplayText(EditRow r, int? pgId)
     {
         var pg = FindRowProcessGroup(r, pgId);
@@ -383,7 +387,7 @@
         return $"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}（{pg.ManufacturingSpec ?? ""}）";
     }
 
-    /// <summary>批次变更后重解析工序组：已选工序组仍有效则保持；否则按工序名称唯一匹配自动绑定，同名多规格/无匹配则清空让用户下拉重选</summary>
+    /// <summary>批次变更后重解析生产模式：已选生产模式仍有效则保持；否则按生产模式名称唯一匹配自动绑定，同名多规格/无匹配则清空让用户下拉重选</summary>
     private void ResolveProcessGroupAfterBatchChange(EditRow row, List<ProcessGroupDto>? pgs)
     {
         var list = pgs ?? new List<ProcessGroupDto>();
@@ -402,8 +406,8 @@
         }
     }
 
-    /// <summary>选中批次工序组 → 填充工序名称/制造规格 + 委外规格</summary>
-    private void OnProcessGroupSelected(EditRow row, int? pgId)
+    /// <summary>选中批次生产模式 → 填充生产模式名称/制造规格 + 按坯料称重填充委外规格/支数/重量</summary>
+    private async Task OnProcessGroupSelected(EditRow row, int? pgId)
     {
         var pg = FindRowProcessGroup(row, pgId);
         if (pg == null)
@@ -418,7 +422,7 @@
         row.ProcessGroupId = pg.Id;
         row.ProcessName = pg.ProcessName;
         row.ManufacturingSpec = pg.ManufacturingSpec;
-        FillOutsourceSpec(row, GetRowProcessGroups(row), pg);
+        await FillFromWeighingAsync(row, GetRowProcessGroups(row), pg);
         StateHasChanged();
     }
 
@@ -488,7 +492,7 @@
         if (_rows.Any())
         {
             var source = _rows[^1];
-            newRow.BatchNo = source.BatchNo;
+            newRow.ProductionBatchNo = source.ProductionBatchNo;
             newRow.ProcessGroupId = source.ProcessGroupId;
             newRow.ProcessName = source.ProcessName;
             newRow.ManufacturingSpec = source.ManufacturingSpec;
@@ -522,7 +526,7 @@
     {
         if (index <= 0) return;
         var source = _rows[index - 1];
-        row.BatchNo = source.BatchNo;
+        row.ProductionBatchNo = source.ProductionBatchNo;
         row.ProcessGroupId = source.ProcessGroupId;
         row.ProcessName = source.ProcessName;
         row.ManufacturingSpec = source.ManufacturingSpec;
@@ -552,7 +556,7 @@
                             || string.Equals(p.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase)))
             .ToList();
 
-    /// <summary>选择委外单位档案：本厂车间(IsWorkshop)→厂内；厂内仅限冷轧拔，自动锁定工段为冷轧拔</summary>
+    /// <summary>选择委外单位档案：本厂车间(IsWorkshop)→厂内；工段随档案带出（厂内可挂任意工段）</summary>
     private async Task OnVendorSelectedAsync(EditRow r, OutsourceVendorProfileDto? p)
     {
         if (p != null)
@@ -561,7 +565,7 @@
             if (!string.Equals(p.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase))
             {
                 r.SectionName = p.SectionName;
-                await ApplyAutoFillAsync(r); // 工段变更后重填委外规格/制造规格（冷轧拔取上个工序组、其它取本工序组）
+                await ApplyAutoFillAsync(r); // 工段变更后重填委外规格/制造规格（冷轧拔取上个生产模式、其它取本生产模式）
             }
         }
         r.VendorProfile = p;
@@ -598,13 +602,11 @@
         r.TotalAmountTouched = false;
     }
 
-    /// <summary>厂外计价默认：计价单位空→元/Kg；单价空→按工段默认（冷轧拔1.4/其他0.8）；未手改总价则按取量自动算</summary>
+    /// <summary>厂外计价默认：计价单位空→元/Kg（单价不自动带出，须人工填写）；未手改总价则按取量自动算</summary>
     private void ApplyPricingDefaults(EditRow r)
     {
         if (r.IsInternal) { ClearPricing(r); return; }
         r.PricingUnit ??= MaterialPricingDefaults.DefaultPricingUnit;
-        if (r.UnitPrice == null && !string.IsNullOrWhiteSpace(r.SectionName))
-            r.UnitPrice = MaterialPricingDefaults.DefaultSectionOutsourceUnitPrice(r.SectionName);
         RecomputeTotal(r);
     }
 
@@ -628,25 +630,25 @@
     // ========== 自动填充 ==========
 
     /// <summary>
-    /// 统一自动填充：BatchNo/ProcessName/ManufacturingSpec/SectionName 任一变更时触发
+    /// 统一自动填充：ProductionBatchNo/ProcessName/ManufacturingSpec/SectionName 任一变更时触发
     /// </summary>
     private async Task ApplyAutoFillAsync(EditRow row)
     {
-        if (string.IsNullOrWhiteSpace(row.BatchNo))
+        if (string.IsNullOrWhiteSpace(row.ProductionBatchNo))
             return;
 
-        var result = await BatchService.GetByBatchNoAsync(row.BatchNo);
+        var result = await BatchService.GetByBatchNoAsync(row.ProductionBatchNo);
         if (!result.Success || result.Data == null)
             return;
 
         var batch = result.Data;
-        _batchCache[batch.BatchNo] = batch;
+        _batchCache[batch.ProductionBatchNo] = batch;
 
         // 填充批次级冗余字段
         row.TagNo = batch.TagNo;
         row.PlantGrade = batch.PlantGrade;
 
-        // 查找匹配的工序组（优先按已选工序组 Id，其次按工序名称，再次按制造规格反查）
+        // 查找匹配的生产模式（优先按已选生产模式 Id，其次按生产模式名称，再次按制造规格反查）
         ProcessGroupDto? currentPg = FindRowProcessGroup(row, row.ProcessGroupId);
         if (currentPg == null && !string.IsNullOrWhiteSpace(row.ProcessName))
             currentPg = batch.ProcessGroups?.FirstOrDefault(p => p.ProcessName == row.ProcessName);
@@ -659,38 +661,45 @@
             return;
         }
 
-        // 从工序组填充（同步选中工序组 Id，消除同名工序组规格歧义）
+        // 从生产模式填充（同步选中生产模式 Id，消除同名生产模式规格歧义）
         row.ProcessGroupId = currentPg.Id;
         row.ProcessName = currentPg.ProcessName;
         row.ManufacturingSpec = currentPg.ManufacturingSpec;
 
-        // 按工段名称决定委外规格
-        FillOutsourceSpec(row, batch.ProcessGroups, currentPg);
+        await FillFromWeighingAsync(row, batch.ProcessGroups, currentPg);
 
         StateHasChanged();
     }
 
-    /// <summary>
-    /// 按工段名称决定委外规格：
-    /// 冷轧拔 → 上个工序组的制造规格；其他 → 等于本工序制造规格
-    /// </summary>
-    private static void FillOutsourceSpec(EditRow row, List<ProcessGroupDto>? processGroups, ProcessGroupDto currentPg)
+    /// <summary>取该批次全部称重记录（带缓存）</summary>
+    private async Task<List<BatchWeighingDto>> GetBatchWeighingsAsync(string productionBatchNo)
     {
-        if (string.IsNullOrWhiteSpace(row.SectionName))
-            return;
+        if (string.IsNullOrWhiteSpace(productionBatchNo)) return new List<BatchWeighingDto>();
+        if (_weighingCache.TryGetValue(productionBatchNo, out var cached)) return cached;
 
-        if (row.SectionName == SectionKeys.ColdRollDraw)
-        {
-            var prevPg = processGroups?
-                .Where(p => p.SequenceNumber < currentPg.SequenceNumber)
-                .OrderByDescending(p => p.SequenceNumber)
-                .FirstOrDefault();
-            row.OutsourceSpec = prevPg?.ManufacturingSpec;
-        }
-        else
-        {
-            row.OutsourceSpec = currentPg.ManufacturingSpec;
-        }
+        var result = await BatchWeighingService.GetByBatchNoAsync(productionBatchNo);
+        var list = result.Success && result.Data != null ? result.Data : new List<BatchWeighingDto>();
+        _weighingCache[productionBatchNo] = list;
+        return list;
+    }
+
+    /// <summary>
+    /// 按坯料称重填充 委外规格 / 委外支数 / 委外重量：
+    /// 变形工段取「下生产模式序号」相等的称重记录，非变形工段取「所在生产模式序号」相等的称重记录；
+    /// 多条取最近一次；无匹配则三字段保持原值（留空手填）。
+    /// </summary>
+    private async Task FillFromWeighingAsync(EditRow row, List<ProcessGroupDto>? processGroups, ProcessGroupDto currentPg)
+    {
+        if (string.IsNullOrWhiteSpace(row.SectionName)) return;
+
+        var weighings = await GetBatchWeighingsAsync(row.ProductionBatchNo);
+        var match = OutsourceWeighingFillHelper.Resolve(weighings, processGroups, currentPg.SequenceNumber, row.SectionName);
+        if (match == null) return;
+
+        row.OutsourceSpec = match.OutsourceSpec;
+        row.SendQuantity = match.Quantity;
+        row.SendWeight = match.Weight;
+        RecomputeTotal(row);
     }
 
     // ========== 单元格渲染 ==========
@@ -699,17 +708,17 @@
     {
         switch (col.Key)
         {
-            case "BatchNo":
+            case "ProductionBatchNo":
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", r.BatchNo);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string>(this, async v => { r.BatchNo = v ?? ""; await ApplyAutoFillAsync(r); }));
+                builder.AddAttribute(4, "Value", r.ProductionBatchNo);
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string>(this, async v => { r.ProductionBatchNo = v ?? ""; await ApplyAutoFillAsync(r); }));
                 builder.CloseComponent();
                 break;
             case "ProcessName":
-                // 工序组粒度下拉：列出该批次已配置的工序组（工序名+制造规格），消除同名工序组规格歧义
+                // 生产模式粒度下拉：列出该批次已配置的生产模式（生产模式名+制造规格），消除同名生产模式规格歧义
                 builder.OpenComponent<MudSelect<int?>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
@@ -934,16 +943,18 @@
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
-            if (string.IsNullOrWhiteSpace(r.BatchNo))
-                errors.Add($"第{i + 1}行：批次号不能为空");
+            if (string.IsNullOrWhiteSpace(r.ProductionBatchNo))
+                errors.Add($"第{i + 1}行：生产批号不能为空");
             if (string.IsNullOrWhiteSpace(r.ProcessName))
-                errors.Add($"第{i + 1}行：工序名称不能为空");
+                errors.Add($"第{i + 1}行：生产模式不能为空");
             if (string.IsNullOrWhiteSpace(r.SectionName))
                 errors.Add($"第{i + 1}行：工段名称不能为空");
             if (string.IsNullOrWhiteSpace(r.OutsourceVendor))
                 errors.Add($"第{i + 1}行：委外单位不能为空");
             if (string.IsNullOrWhiteSpace(r.ManufacturingSpec))
                 errors.Add($"第{i + 1}行：制造规格不能为空");
+            if (r.SendWeight == null || r.SendWeight <= 0)
+                errors.Add($"第{i + 1}行：发出重量必填且必须大于 0");
         }
 
         if (errors.Any())
@@ -959,7 +970,7 @@
         {
             var requests = _rows.Select(r => new CreateSectionOutsourceRequest
             {
-                BatchNo = r.BatchNo.Trim(),
+                ProductionBatchNo = r.ProductionBatchNo.Trim(),
                 ProcessName = r.ProcessName.Trim(),
                 ManufacturingSpec = r.ManufacturingSpec?.Trim() ?? "",
                 SectionName = r.SectionName.Trim(),
@@ -994,7 +1005,7 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = $"网络错误: {ex.Message}";
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
         }
         finally
         {

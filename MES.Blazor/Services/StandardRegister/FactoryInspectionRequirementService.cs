@@ -30,7 +30,7 @@ public class FactoryInspectionRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<FactoryInspectionRequirementDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<FactoryInspectionRequirementDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -43,7 +43,7 @@ public class FactoryInspectionRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<FactoryInspectionRequirementDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<FactoryInspectionRequirementDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -58,7 +58,7 @@ public class FactoryInspectionRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
+            return ApiResponse.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -71,7 +71,7 @@ public class FactoryInspectionRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
+            return ApiResponse.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -84,7 +84,7 @@ public class FactoryInspectionRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

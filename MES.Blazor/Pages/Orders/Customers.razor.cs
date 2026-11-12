@@ -1,3 +1,4 @@
+using Blazored.LocalStorage;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
@@ -116,6 +117,23 @@ public partial class Customers
         if (table != null) await table.ReloadServerData();
     }
 
+    // ========== 金额显示开关（2026-09-17：与报表总览「往来数据」卡同款，默认隐藏，本机持久化） ==========
+
+    private const string ShowAmountStorageKey = "customers_show_amount";
+
+    /// <summary>是否显示 ② 往来信息 各列的金额（万）成分；false 时单元格与页内合计均收敛为「z单/x吨」</summary>
+    private bool _showTradeAmount;
+
+    /// <summary>翻转金额显示开关：重算页内合计（合计文本同样含金额成分）后重渲染</summary>
+    private async Task ToggleTradeAmountAsync()
+    {
+        _showTradeAmount = !_showTradeAmount;
+        try { await LocalStorage.SetItemAsync(ShowAmountStorageKey, _showTradeAmount); }
+        catch { }
+        ComputePageSums();
+        StateHasChanged();
+    }
+
     // ExcelFilter 状态
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
@@ -132,6 +150,7 @@ public partial class Customers
         public string Salesman { get; set; } = string.Empty;
         public string CustomerUnit { get; set; } = string.Empty;
         public string EndCustomer { get; set; } = string.Empty;
+        public string CustomerShortName { get; set; } = string.Empty;
         public CustomerStatus Status { get; set; }
         public string? ContactPerson { get; set; }
         public string? ContactPhone { get; set; }
@@ -141,8 +160,8 @@ public partial class Customers
 
     // ========== 列定义 ==========
 
-    // 列偏好版本键：改为「① 基本信息 / ② 往来信息」两分组后递增，强制老用户按新默认重新加载（col_prefs_customers_v2）
-    private const string ColumnPrefsVersion = "v2";
+    // 列偏好版本键：新增「客户简称」列后递增，强制老用户按新默认重新加载（col_prefs_customers_v3）
+    private const string ColumnPrefsVersion = "v3";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -255,6 +274,7 @@ public partial class Customers
         new() { Key = "Salesman",      Label = "业务员",   SortKey = "salesman",      FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "CustomerUnit",  Label = "客户单位", SortKey = "customerunit",  FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "EndCustomer",   Label = "最终用户", SortKey = "endcustomer",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "customershortname", FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "Status",        Label = "状态",     SortKey = "status",        FilterType = "enum",   EnumOptions = DisplayHelper.GetEnumFilterOptions<CustomerStatus>(), Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "ContactPhone",  Label = "联系电话",   SortKey = "contactphone",  FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
@@ -402,7 +422,7 @@ public partial class Customers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -448,7 +468,7 @@ public partial class Customers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -524,6 +544,10 @@ public partial class Customers
 
     protected override async Task OnInitializedAsync()
     {
+        // 金额显示开关（默认隐藏）
+        try { _showTradeAmount = await LocalStorage.GetItemAsync<bool?>(ShowAmountStorageKey) ?? false; }
+        catch { }
+
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync("customers", ColumnPrefsVersion);
         if (saved.Count > 0)
@@ -617,6 +641,7 @@ public partial class Customers
             Salesman = item.Salesman,
             CustomerUnit = item.CustomerUnit,
             EndCustomer = item.EndCustomer,
+            CustomerShortName = item.CustomerShortName,
             Status = item.Status,
             ContactPerson = item.ContactPerson,
             ContactPhone = item.ContactPhone,
@@ -639,6 +664,7 @@ public partial class Customers
         if (string.IsNullOrWhiteSpace(cache.CustomerCode)) errors.Add("客户编码不能为空");
         if (string.IsNullOrWhiteSpace(cache.Salesman)) errors.Add("业务员不能为空");
         if (string.IsNullOrWhiteSpace(cache.CustomerUnit)) errors.Add("客户单位不能为空");
+        if (string.IsNullOrWhiteSpace(cache.CustomerShortName)) errors.Add("客户简称不能为空");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSaving = true;
@@ -652,6 +678,7 @@ public partial class Customers
                 Salesman = cache.Salesman,
                 CustomerUnit = cache.CustomerUnit,
                 EndCustomer = cache.EndCustomer,
+                CustomerShortName = cache.CustomerShortName,
                 ContactPerson = cache.ContactPerson,
                 ContactPhone = cache.ContactPhone,
                 Address = cache.Address,
@@ -667,6 +694,7 @@ public partial class Customers
                 item.Salesman = cache.Salesman;
                 item.CustomerUnit = cache.CustomerUnit;
                 item.EndCustomer = cache.EndCustomer;
+                item.CustomerShortName = cache.CustomerShortName;
                 item.Status = cache.Status;
                 item.ContactPerson = cache.ContactPerson;
                 item.ContactPhone = cache.ContactPhone;
@@ -685,7 +713,7 @@ public partial class Customers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"更新失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -723,7 +751,7 @@ public partial class Customers
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -820,6 +848,22 @@ public partial class Customers
                 else
                 {
                     builder.AddContent(0, item.EndCustomer);
+                }
+                break;
+            case "CustomerShortName":
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Value", cache.CustomerShortName);
+                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.CustomerShortName = v));
+                    builder.AddAttribute(5, "Class", "compact-input");
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, item.CustomerShortName);
                 }
                 break;
             case "Status":
@@ -929,19 +973,19 @@ public partial class Customers
     // ========== 客户业务统计列渲染 ==========
 
     /// <summary>统计列三色富文本（z单/x吨/y万，取整；与报表业务总况色板一致）；非统计列返回 null</summary>
-    private static MarkupString? RenderStatMarkup(CustomerProfileDto item, string key)
+    private MarkupString? RenderStatMarkup(CustomerProfileDto item, string key)
     {
         if (!ResolveStat(item, key, out var withCount, out var count, out var weight, out var amount))
             return null;
-        return OrderOverviewFormatter.RenderTradeMarkup(count, weight, amount, withCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(count, weight, amount, withCount, _showTradeAmount);
     }
 
     /// <summary>统计列纯文本（同 RenderStatMarkup 数值口径，供 tooltip/打印）；非统计列返回 null</summary>
-    private static string? RenderStatText(CustomerProfileDto item, string key)
+    private string? RenderStatText(CustomerProfileDto item, string key)
     {
         if (!ResolveStat(item, key, out var withCount, out var count, out var weight, out var amount))
             return null;
-        return OrderOverviewFormatter.RenderTradeText(count, weight, amount, withCount);
+        return OrderOverviewFormatter.RenderTradeText(count, weight, amount, withCount, _showTradeAmount);
     }
 
     /// <summary>解析统计 8 列成分（单数/重量kg/金额元，均为带单数列）</summary>
@@ -965,8 +1009,8 @@ public partial class Customers
     }
 
     /// <summary>统计列页内合计文本（同 RenderStatText 数值口径，整单/吨/万 取整）</summary>
-    private static string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
-        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount);
+    private string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
+        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount, _showTradeAmount);
 
     // ========== 打印方法（Mode A 列表打印：按当前可见列——含 ② 往来信息 全部统计列——完整打印选中行） ==========
 
@@ -1004,7 +1048,7 @@ public partial class Customers
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1028,6 +1072,7 @@ public partial class Customers
             "Salesman" => item.Salesman,
             "CustomerUnit" => item.CustomerUnit,
             "EndCustomer" => item.EndCustomer,
+            "CustomerShortName" => item.CustomerShortName,
             "Status" => item.Status == CustomerStatus.Active ? "启用" : "停用",
             "ContactPerson" => item.ContactPerson,
             "ContactPhone" => item.ContactPhone,

@@ -8,12 +8,12 @@ namespace MES.Core.Interfaces.Infrastructure;
 public interface IScanService
 {
     /// <summary>
-    /// 解析扫码内容（批次号+工序组ID），返回批次信息和可用工段
+    /// 解析扫码内容（批次号+生产模式ID），返回批次信息和可用工段
     /// </summary>
     Task<ScanResolveResultDto> ResolveAsync(string batchNo, int processGroupId);
 
     /// <summary>
-    /// 按批次号解析，返回批次信息和该批次下所有工序组选项
+    /// 按批次号解析，返回批次信息和该批次下所有生产模式选项
     /// </summary>
     Task<ScanBatchResolveResultDto> GetBatchProcessGroupsAsync(string batchNo);
 

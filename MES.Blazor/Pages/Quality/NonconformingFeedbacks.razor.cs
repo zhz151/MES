@@ -46,10 +46,10 @@ public partial class NonconformingFeedbacks
     {
         new() { Key = "ReportDate",         Label = "反馈日期",     SortKey = "reportdate", FilterType = "date", Width = "110" },
         new() { Key = "Reporter",           Label = "反馈人",       SortKey = "reporter", FilterType = "string", Width = "90" },
-        new() { Key = "BatchNo",            Label = "生产编号",     SortKey = "batchno", FilterType = "string", Width = "110" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "110" },
         new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "110" },
         new() { Key = "SourceType",         Label = "来源类型",     SortKey = "sourcetype", FilterType = "string", Width = "100" },
-        new() { Key = "ProcessName",        Label = "工序名称",     SortKey = "processname", FilterType = "string", Width = "110" },
+        new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
         new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "100" },
         new() { Key = "InspectionItem",     Label = "检验项目",     SortKey = "inspectionitem", FilterType = "string", Width = "110" },
         new() { Key = "ProductStatus",      Label = "产类",         SortKey = "productstatus", FilterType = "string", Width = "80" },
@@ -122,17 +122,17 @@ public partial class NonconformingFeedbacks
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
-    /// <summary>筛选下拉显示值中文化（工序/工段/来源类型/检验项目/产类）</summary>
+    /// <summary>筛选下拉显示值中文化（生产模式/工段/来源类型/检验项目/产类）</summary>
     private static string DisplayFilterValue(string fieldKey, string value) => fieldKey switch
     {
         "ProcessName" => ProcessDisplayHelper.GetProcessNameText(value),
         "SectionName" => SectionDisplayHelper.GetSectionNameText(value),
         "SourceType" => DisplayHelper.GetNonconformingFeedbackSourceTypeText(value),
-        "InspectionItem" => MES.Core.Helpers.EnumHelper.GetDisplayName<InspectionItem>(value),
+        "InspectionItem" => DisplayHelper.GetInspectionItemText(value),
         "ProductStatus" => DisplayHelper.GetProductStatusText(value),
         "DataSource" => MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(value),
         _ => value
@@ -205,13 +205,13 @@ public partial class NonconformingFeedbacks
         {
             case "ReportDate": builder.AddContent(0, item.ReportDate.ToString("yyyy-MM-dd")); break;
             case "Reporter": builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Reporter)); break;
-            case "BatchNo": builder.AddContent(0, item.BatchNo); break;
+            case "ProductionBatchNo": builder.AddContent(0, item.ProductionBatchNo); break;
             case "WorkOrderNo": builder.AddContent(0, item.WorkOrderNo ?? ""); break;
             case "SourceType": builder.AddContent(0, DisplayHelper.GetNonconformingFeedbackSourceTypeText(item.SourceType)); break;
             case "ProcessName": builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName)); break;
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
             case "InspectionItem":
-                builder.AddContent(0, item.InspectionItem.HasValue ? DisplayHelper.GetInspectionItemText(item.InspectionItem.Value) : "");
+                builder.AddContent(0, string.IsNullOrEmpty(item.InspectionItem) ? "" : DisplayHelper.GetInspectionItemText(item.InspectionItem));
                 break;
             case "ProductStatus":
                 {
@@ -280,7 +280,7 @@ public partial class NonconformingFeedbacks
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除生产编号 \"{item.BatchNo}\" 的不合格反馈单吗？\n\n关联的问题照片将一并删除，且数据不可恢复！",
+            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的不合格反馈单吗？\n\n关联的问题照片将一并删除，且数据不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -293,6 +293,6 @@ public partial class NonconformingFeedbacks
             if (result.Success) { Snackbar.Add("删除成功", Severity.Success); if (table != null) await table.ReloadServerData(); await LoadFilterContextsAsync(); }
             else Snackbar.Add(result.Message ?? "删除失败", Severity.Error);
         }
-        catch (Exception ex) { Snackbar.Add($"删除失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 }

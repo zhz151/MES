@@ -24,7 +24,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.Science" Class="mr-2" Color="Color.Primary" />
-                    牌号对照管理
+                    工厂牌号对照管理
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -42,7 +42,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 标准牌号/工厂牌号/热处理工艺/特殊材料"
+                                  Label="模糊搜索 - 标准牌号/工厂牌号/热处理温度/特殊材料"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"

@@ -117,7 +117,7 @@ public class InspectionPatrolController : ControllerBase
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
-    /// <summary>按生产编号调取批次信息（工单号/工厂牌号/工序组）</summary>
+    /// <summary>按生产批号调取批次信息（工单号/工厂牌号/生产模式）</summary>
     [HttpGet("lookup-batch")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<ActionResult<ApiResponse<InspectionPatrolLookupResultDto?>>> LookupBatch(

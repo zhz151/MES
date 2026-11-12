@@ -1,35 +1,47 @@
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Shared;
-using MES.Core.Enums;
-using MES.Core.Helpers;
 
 namespace MES.Services.Printing;
 
 public static class EmployeePrintHelper
 {
-    public static byte[] GenerateBatchPdf(List<EmployeeDto> items, List<PrintColumnDef> columns)
+    /// <summary>
+    /// 员工信息列表打印。SectionName/GroupName 为逗号分隔英文 Key 串。
+    /// ⚠️ 必须传显示映射：工段/生产模式显示名以配置表为权威，仅靠 SectionKeys/ProcessKeys 兜底会让
+    /// 配置表自定义工段（冷拔/切头尾/喷印/色标/倒角/其它变形，不在 SectionKeys.All）与被改名的工段显示英文 Key。
+    /// </summary>
+    public static byte[] GenerateBatchPdf(List<EmployeeDto> items, List<PrintColumnDef> columns,
+        IReadOnlyDictionary<string, string>? sectionNameMap = null,
+        IReadOnlyDictionary<string, string>? processNameMap = null)
     {
-        // SectionName/GroupName 逗号分隔英文 Key 串 → 中文；成检项目为逗号分隔检验项目枚举名串 → 中文；
-        // 成检到料为布尔开关 → 是/否
+        // SectionName/GroupName 逗号分隔英文 Key 串 → 中文
         var resolvers = new Dictionary<string, Func<object?, string>>
         {
-            ["SectionName"] = v => v is string s && !string.IsNullOrWhiteSpace(s)
-                ? string.Join("、", s.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .Select(x => SectionKeys.ToChinese(x.Trim()) ?? x.Trim()))
-                : string.Empty,
-            ["GroupName"] = v => v is string s && !string.IsNullOrWhiteSpace(s)
-                ? string.Join("、", s.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .Select(x => ProcessKeys.ToChinese(x.Trim()) ?? x.Trim()))
-                : string.Empty,
-            ["InspectionItems"] = v => v is string s ? FormatInspectionItemList(s) : string.Empty,
-            ["MaterialReceiveCheckItems"] = v => v is bool b ? (b ? "是" : "否") : string.Empty
+            ["SectionName"] = v => FormatKeyList(v as string,
+                k => SectionDisplayText(k, sectionNameMap)),
+            ["GroupName"] = v => FormatKeyList(v as string,
+                k => ProcessDisplayText(k, processNameMap))
         };
         return TablePrintHelper.GeneratePdf("员工信息列表", items, columns, resolvers);
     }
 
-    /// <summary>InspectionItem 枚举名逗号串 → 中文（"、 " 连接），未识别项原样保留</summary>
-    private static string FormatInspectionItemList(string value)
-        => string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
-            .Select(x => Enum.TryParse<InspectionItem>(x.Trim(), out var item) ? EnumHelper.GetDisplayName(item) : x.Trim()));
+    /// <summary>逗号分隔 Key 串 → 逐项翻译后 "、" 连接；空串返回空</summary>
+    private static string FormatKeyList(string? value, Func<string, string> translate)
+        => string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(x => translate(x.Trim())));
+
+    /// <summary>工段 Key → 中文：配置表 map 优先，兜底 SectionKeys 规范中文（未识别项原样保留）</summary>
+    private static string SectionDisplayText(string keyOrName, IReadOnlyDictionary<string, string>? sectionNameMap)
+        => !string.IsNullOrEmpty(keyOrName) && sectionNameMap != null && sectionNameMap.TryGetValue(keyOrName, out var cn)
+            ? cn
+            : SectionKeys.ToChinese(keyOrName) ?? keyOrName;
+
+    /// <summary>生产模式 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未识别项原样保留）</summary>
+    private static string ProcessDisplayText(string keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
+        => !string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn)
+            ? cn
+            : ProcessKeys.ToChinese(keyOrName) ?? keyOrName;
 }

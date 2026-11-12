@@ -1,4 +1,5 @@
 using System.Text.Json;
+using MES.Blazor.Helpers;
 using MES.Shared.Constants;
 using MES.Core.Models;
 using MES.Core.DTOs.Configuration;
@@ -29,7 +30,7 @@ public class StandardWorkDayService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<StandardWorkDayDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<StandardWorkDayDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -42,7 +43,7 @@ public class StandardWorkDayService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<SectionInfoDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<SectionInfoDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -63,6 +64,18 @@ public class StandardWorkDayService
         }
     }
 
+    /// <summary>
+    /// 重新拉取「Key→显示中文」映射并刷新全局 <see cref="SectionDisplayHelper.OverrideMap"/>。
+    /// MainLayout 启动时调用一次；工段改名/新增/删除后须再调用，否则全站仍按登录时的旧映射显示工段名
+    /// （2026-09-26 事故：工段工量天数改「油管断」→「断切」后，生产模式定义「默认工段」仍显示旧名）。
+    /// </summary>
+    public async Task RefreshSectionNameMapAsync()
+    {
+        var map = await GetSectionNameMapAsync();
+        if (map != null)
+            SectionDisplayHelper.OverrideMap = map;
+    }
+
     public async Task<ApiResponse<bool>> SaveAsync(StandardWorkDayDto dto)
     {
         try
@@ -72,7 +85,7 @@ public class StandardWorkDayService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -85,7 +98,7 @@ public class StandardWorkDayService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

@@ -41,9 +41,9 @@
         <MudCardContent>
             <!-- 筛选栏 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工单号/订单号/业务员/客户/牌号/规格/主号"
+                                  Label="模糊搜索 - 工单号/订单号/业务员/客户/牌号/规格"
                                   Value="@_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -51,7 +51,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="签订日期从"
@@ -67,7 +67,7 @@
                                       Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="交货日期从"

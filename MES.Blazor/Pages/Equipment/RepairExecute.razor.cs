@@ -91,7 +91,7 @@ public partial class RepairExecute : IDisposable
         }
         catch (Exception ex)
         {
-            _resolveError = $"启动摄像头失败: {ex.Message}";
+            _resolveError = $"启动摄像头失败: {ErrorMessageHelper.ToChinese(ex)}";
             _isCameraStarted = false;
             StateHasChanged();
         }
@@ -208,7 +208,7 @@ public partial class RepairExecute : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"开始维修失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"开始维修失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -263,7 +263,7 @@ public partial class RepairExecute : IDisposable
         }
         catch (Exception ex)
         {
-            _submitError = $"完成维修失败: {ex.Message}";
+            _submitError = $"完成维修失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {

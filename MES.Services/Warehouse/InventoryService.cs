@@ -33,7 +33,7 @@ public class InventoryService : IInventoryService
     private static InventoryBatchDto ToDto(InventoryBatch b) => new()
     {
         Id = b.Id,
-        BatchNo = b.BatchNo,
+        InventoryBatchNo = b.InventoryBatchNo,
         WarehouseId = b.WarehouseId,
         MaterialType = EnumHelper.TryParse<MaterialType>(b.MaterialType) ?? default,
         PlantGrade = b.PlantGrade,
@@ -43,6 +43,7 @@ public class InventoryService : IInventoryService
         InboundDate = b.InboundDate,
         HeatNo = b.HeatNo,
         ProductionBatchNo = b.ProductionBatchNo,
+        AdditionalBatchEntries = b.AdditionalBatchEntries,
         LengthStatus = EnumHelper.TryParse<LengthStatus>(b.LengthStatus),
         MinLength = b.MinLength,
         MaxLength = b.MaxLength,
@@ -56,6 +57,7 @@ public class InventoryService : IInventoryService
         RemainingWeight = b.RemainingWeight,
         ActualSpecification = b.ActualSpecification,
         ManufacturingStatus = EnumHelper.TryParse<DeliveryState>(b.ManufacturingStatus),
+        ManufacturingStatusAppendix = b.ManufacturingStatusAppendix,
         LocationArea = b.LocationArea,
         LocationRack = b.LocationRack,
         Remark = b.Remark,
@@ -67,7 +69,6 @@ public class InventoryService : IInventoryService
         IsLinkedToWorkOrder = b.IsLinkedToWorkOrder,
         WorkOrderNo = b.WorkOrderNo,
         SalesOrderNo = b.SalesOrderNo,
-        ProductionMainNo = b.ProductionMainNo,
         OrderItemIds = b.OrderItemIds,
         SourceOrderNo = b.SourceOrderNo,
         SourceOrderSequence = b.SourceOrderSequence,
@@ -81,10 +82,10 @@ public class InventoryService : IInventoryService
     {
         Id = r.Id,
         InventoryBatchId = r.InventoryBatchId,
-        BatchNo = r.BatchNo,
+        InventoryBatchNo = r.InventoryBatchNo,
         OutboundType = r.OutboundType,
         WorkOrderNo = r.WorkOrderNo,
-        ReturnSourceBatchNo = r.ReturnSourceBatchNo,
+        ReturnSourceInventoryBatchNo = r.ReturnSourceInventoryBatchNo,
         SourceOrderNo = r.SourceOrderNo,
         TargetCompany = r.TargetCompany,
         OutboundQuantity = r.OutboundQuantity,
@@ -162,7 +163,7 @@ public class InventoryService : IInventoryService
                     .ToList();
 
                 queryable = queryable.Where(b =>
-                    b.BatchNo.Contains(keyword) ||
+                    b.InventoryBatchNo.Contains(keyword) ||
                     (b.SourceOrderNo != null && b.SourceOrderNo.Contains(keyword)) ||
                     (b.SourceName != null && b.SourceName.Contains(keyword)) ||
                     b.MaterialType.Contains(keyword) ||
@@ -171,6 +172,7 @@ public class InventoryService : IInventoryService
                     b.Specification.Contains(keyword) ||
                     (b.HeatNo != null && b.HeatNo.Contains(keyword)) ||
                     (b.ManufacturingStatus != null && b.ManufacturingStatus.Contains(keyword)) ||
+                    (b.ManufacturingStatusAppendix != null && b.ManufacturingStatusAppendix.Contains(keyword)) ||
                     (b.WorkOrderNo != null && b.WorkOrderNo.Contains(keyword)) ||
                     (b.ProductionBatchNo != null && b.ProductionBatchNo.Contains(keyword)) ||
                     b.InboundSource.Contains(keyword) ||
@@ -186,7 +188,6 @@ public class InventoryService : IInventoryService
                     (b.LiabilityType != null && b.LiabilityType.Contains(keyword)) ||
                     (b.DefectRemark != null && b.DefectRemark.Contains(keyword)) ||
                     (b.OrderItemIds != null && b.OrderItemIds.Contains(keyword)) ||
-                    (b.ProductionMainNo != null && b.ProductionMainNo.Contains(keyword)) ||
                     (b.LengthStatus != null && b.LengthStatus.Contains(keyword)));
             }
         }
@@ -206,8 +207,8 @@ public class InventoryService : IInventoryService
         if (!string.IsNullOrEmpty(query.WorkOrderNo))
             queryable = queryable.Where(b => b.WorkOrderNo == query.WorkOrderNo);
 
-        if (!string.IsNullOrEmpty(query.BatchNo))
-            queryable = queryable.Where(b => b.BatchNo.Contains(query.BatchNo));
+        if (!string.IsNullOrEmpty(query.InventoryBatchNo))
+            queryable = queryable.Where(b => b.InventoryBatchNo.Contains(query.InventoryBatchNo));
 
         if (query.InboundSource.HasValue)
             queryable = queryable.Where(b => b.InboundSource == query.InboundSource.Value.ToString());
@@ -252,9 +253,9 @@ public class InventoryService : IInventoryService
 
         queryable = query.SortBy?.ToLower() switch
         {
-            "batchno" => query.IsDescending
-                ? queryable.OrderByDescending(b => b.BatchNo)
-                : queryable.OrderBy(b => b.BatchNo),
+            "inventorybatchno" => query.IsDescending
+                ? queryable.OrderByDescending(b => b.InventoryBatchNo)
+                : queryable.OrderBy(b => b.InventoryBatchNo),
             "materialtype" => query.IsDescending
                 ? queryable.OrderByDescending(b => b.MaterialType)
                 : queryable.OrderBy(b => b.MaterialType),
@@ -297,14 +298,15 @@ public class InventoryService : IInventoryService
             "manufacturingstatus" => query.IsDescending
                 ? queryable.OrderByDescending(b => b.ManufacturingStatus ?? "")
                 : queryable.OrderBy(b => b.ManufacturingStatus ?? ""),
+            "manufacturingstatusappendix" => query.IsDescending
+                ? queryable.OrderByDescending(b => b.ManufacturingStatusAppendix ?? "")
+                : queryable.OrderBy(b => b.ManufacturingStatusAppendix ?? ""),
             "lengthstatus" => query.IsDescending
                 ? queryable.OrderByDescending(b => b.LengthStatus ?? "")
                 : queryable.OrderBy(b => b.LengthStatus ?? ""),
             "cutlengthmatchtype" => query.IsDescending
-                ? queryable.OrderByDescending(b => b.CutLengthMatchType == nameof(CutLengthMatchType.FullMatch) ? 0
-                    : b.CutLengthMatchType == nameof(CutLengthMatchType.MainNoMatch) ? 1 : 2)
-                : queryable.OrderBy(b => b.CutLengthMatchType == nameof(CutLengthMatchType.FullMatch) ? 0
-                    : b.CutLengthMatchType == nameof(CutLengthMatchType.MainNoMatch) ? 1 : 2),
+                ? queryable.OrderByDescending(b => b.CutLengthMatchType == nameof(CutLengthMatchType.FullMatch) ? 0 : 1)
+                : queryable.OrderBy(b => b.CutLengthMatchType == nameof(CutLengthMatchType.FullMatch) ? 0 : 1),
             "workorderno" => query.IsDescending
                 ? queryable.OrderByDescending(b => b.WorkOrderNo ?? "")
                 : queryable.OrderBy(b => b.WorkOrderNo ?? ""),
@@ -350,9 +352,6 @@ public class InventoryService : IInventoryService
             "orderitemids" => query.IsDescending
                 ? queryable.OrderByDescending(b => b.OrderItemIds ?? "")
                 : queryable.OrderBy(b => b.OrderItemIds ?? ""),
-            "productionmainno" => query.IsDescending
-                ? queryable.OrderByDescending(b => b.ProductionMainNo ?? "")
-                : queryable.OrderBy(b => b.ProductionMainNo ?? ""),
             "remark" => query.IsDescending
                 ? queryable.OrderByDescending(b => b.Remark ?? "")
                 : queryable.OrderBy(b => b.Remark ?? ""),
@@ -467,10 +466,10 @@ public class InventoryService : IInventoryService
                         (r.TargetCompany != null && r.TargetCompany.Contains(keyword)) ||
                         (r.CreatedBy != null && r.CreatedBy.Contains(keyword)) ||
                         (r.WorkOrderNo != null && r.WorkOrderNo.Contains(keyword)) ||
-                        (r.ReturnSourceBatchNo != null && r.ReturnSourceBatchNo.Contains(keyword)) ||
+                        (r.ReturnSourceInventoryBatchNo != null && r.ReturnSourceInventoryBatchNo.Contains(keyword)) ||
                         (r.SourceOrderNo != null && r.SourceOrderNo.Contains(keyword)) ||
                         (r.Remark != null && r.Remark.Contains(keyword)) ||
-                        (r.BatchNo != null && r.BatchNo.Contains(keyword)) ||
+                        (r.InventoryBatchNo != null && r.InventoryBatchNo.Contains(keyword)) ||
                         r.OutboundType == outboundType);
                 }
                 else
@@ -479,10 +478,10 @@ public class InventoryService : IInventoryService
                         (r.TargetCompany != null && r.TargetCompany.Contains(keyword)) ||
                         (r.CreatedBy != null && r.CreatedBy.Contains(keyword)) ||
                         (r.WorkOrderNo != null && r.WorkOrderNo.Contains(keyword)) ||
-                        (r.ReturnSourceBatchNo != null && r.ReturnSourceBatchNo.Contains(keyword)) ||
+                        (r.ReturnSourceInventoryBatchNo != null && r.ReturnSourceInventoryBatchNo.Contains(keyword)) ||
                         (r.SourceOrderNo != null && r.SourceOrderNo.Contains(keyword)) ||
                         (r.Remark != null && r.Remark.Contains(keyword)) ||
-                        (r.BatchNo != null && r.BatchNo.Contains(keyword)));
+                        (r.InventoryBatchNo != null && r.InventoryBatchNo.Contains(keyword)));
                 }
             }
         }
@@ -491,9 +490,9 @@ public class InventoryService : IInventoryService
 
         queryable = query.SortBy?.ToLower() switch
         {
-            "batchno" => query.IsDescending
-                ? queryable.OrderByDescending(r => r.BatchNo ?? "")
-                : queryable.OrderBy(r => r.BatchNo ?? ""),
+            "inventorybatchno" => query.IsDescending
+                ? queryable.OrderByDescending(r => r.InventoryBatchNo ?? "")
+                : queryable.OrderBy(r => r.InventoryBatchNo ?? ""),
             "outbounddate" => query.IsDescending
                 ? queryable.OrderByDescending(r => r.OutboundDate)
                 : queryable.OrderBy(r => r.OutboundDate),
@@ -518,9 +517,9 @@ public class InventoryService : IInventoryService
             "sourceorderno" => query.IsDescending
                 ? queryable.OrderByDescending(r => r.SourceOrderNo ?? "")
                 : queryable.OrderBy(r => r.SourceOrderNo ?? ""),
-            "returnsourcebatchno" => query.IsDescending
-                ? queryable.OrderByDescending(r => r.ReturnSourceBatchNo ?? "")
-                : queryable.OrderBy(r => r.ReturnSourceBatchNo ?? ""),
+            "returnsourceinventorybatchno" => query.IsDescending
+                ? queryable.OrderByDescending(r => r.ReturnSourceInventoryBatchNo ?? "")
+                : queryable.OrderBy(r => r.ReturnSourceInventoryBatchNo ?? ""),
             "remark" => query.IsDescending
                 ? queryable.OrderByDescending(r => r.Remark ?? "")
                 : queryable.OrderBy(r => r.Remark ?? ""),
@@ -574,7 +573,7 @@ public class InventoryService : IInventoryService
     public async Task<SourceOrderValidationResult> ResolveLinkedWorkOrderAsync(int inventoryBatchId)
         => await _syncService.ResolveLinkedWorkOrderAsync(inventoryBatchId);
 
-    public async Task<List<BatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null)
+    public async Task<List<InventoryBatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null)
         => await _syncService.GetMismatchedWorkOrderBatchesAsync(warehouseId);
 
     public async Task<List<SourceOrderChangedBatchDto>> GetSourceOrderChangedBatchesAsync(int? warehouseId = null)
@@ -654,10 +653,10 @@ public class InventoryService : IInventoryService
 
             return new Dictionary<string, List<string>>
             {
-                ["BatchNo"] = await records.Where(r => r.BatchNo != null).Select(r => r.BatchNo!).Distinct().OrderBy(x => x).ToListAsync(),
+                ["InventoryBatchNo"] = await records.Where(r => r.InventoryBatchNo != null).Select(r => r.InventoryBatchNo!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["OutboundType"] = (await records.Select(r => r.OutboundType).Distinct().ToListAsync()).Select(e => e.ToString()).OrderBy(x => x).ToList(),
                 ["WorkOrderNo"] = await records.Where(r => r.WorkOrderNo != null).Select(r => r.WorkOrderNo!).Distinct().OrderBy(x => x).ToListAsync(),
-                ["ReturnSourceBatchNo"] = await records.Where(r => r.ReturnSourceBatchNo != null).Select(r => r.ReturnSourceBatchNo!).Distinct().OrderBy(x => x).ToListAsync(),
+                ["ReturnSourceInventoryBatchNo"] = await records.Where(r => r.ReturnSourceInventoryBatchNo != null).Select(r => r.ReturnSourceInventoryBatchNo!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["SourceOrderNo"] = await records.Where(r => r.SourceOrderNo != null).Select(r => r.SourceOrderNo!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["TargetCompany"] = await records.Where(r => r.TargetCompany != null).Select(r => r.TargetCompany!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["Remark"] = await records.Where(r => r.Remark != null).Select(r => r.Remark!).Distinct().OrderBy(x => x).ToListAsync(),
@@ -675,12 +674,13 @@ public class InventoryService : IInventoryService
             var results = await _context.InventoryBatches.AsNoTracking()
                 .Select(b => new
                 {
-                    b.BatchNo,
+                    b.InventoryBatchNo,
                     b.InboundDate,
                     b.SourceOrderNo,
                     b.MaterialType,
                     b.SourceName,
                     b.ManufacturingStatus,
+                    b.ManufacturingStatusAppendix,
                     b.LocationArea,
                     b.LocationRack,
                     b.HeatNo,
@@ -699,19 +699,19 @@ public class InventoryService : IInventoryService
                     b.DefectRemark,
                     b.InboundSource,
                     b.LengthStatus,
-                    OrderItemIds = b.OrderItemIds,
-                    ProductionMainNo = b.ProductionMainNo
+                    OrderItemIds = b.OrderItemIds
                 })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
             {
-                ["BatchNo"] = results.Select(x => x.BatchNo).Distinct().OrderBy(x => x).ToList(),
+                ["InventoryBatchNo"] = results.Select(x => x.InventoryBatchNo).Distinct().OrderBy(x => x).ToList(),
                 ["InboundDate"] = results.Select(x => x.InboundDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["SourceOrderNo"] = results.Where(x => x.SourceOrderNo != null).Select(x => x.SourceOrderNo!).Distinct().OrderBy(x => x).ToList(),
                 ["MaterialType"] = results.Select(x => x.MaterialType).Distinct().OrderBy(x => x).ToList(),
                 ["SourceName"] = results.Select(x => x.SourceName).Distinct().OrderBy(x => x).ToList(),
                 ["ManufacturingStatus"] = results.Where(x => x.ManufacturingStatus != null).Select(x => x.ManufacturingStatus!).Distinct().OrderBy(x => x).ToList(),
+                ["ManufacturingStatusAppendix"] = results.Where(x => x.ManufacturingStatusAppendix != null).Select(x => x.ManufacturingStatusAppendix!).Distinct().OrderBy(x => x).ToList(),
                 ["LocationArea"] = results.Where(x => x.LocationArea != null).Select(x => x.LocationArea!).Distinct().OrderBy(x => x).ToList(),
                 ["LocationRack"] = results.Where(x => x.LocationRack != null).Select(x => x.LocationRack!).Distinct().OrderBy(x => x).ToList(),
                 ["HeatNo"] = results.Where(x => x.HeatNo != null).Select(x => x.HeatNo!).Distinct().OrderBy(x => x).ToList(),
@@ -731,7 +731,6 @@ public class InventoryService : IInventoryService
                 ["InboundSource"] = results.Select(x => x.InboundSource.ToString()).Distinct().OrderBy(x => x).ToList(),
                 ["LengthStatus"] = results.Where(x => x.LengthStatus != null).Select(x => x.LengthStatus!).Distinct().OrderBy(x => x).ToList(),
                 ["OrderItemIds"] = results.Where(x => x.OrderItemIds != null).Select(x => x.OrderItemIds!).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionMainNo"] = results.Where(x => x.ProductionMainNo != null).Select(x => x.ProductionMainNo!).Distinct().OrderBy(x => x).ToList(),
             };
         }) ?? new Dictionary<string, List<string>>();
     }
@@ -752,15 +751,14 @@ public class InventoryService : IInventoryService
         [MaterialType.RoughTube.ToString()] = 2,            // 荒管
         [MaterialType.CriticalFinished.ToString()] = 3,     // 临界成品
         [MaterialType.OrderFinished.ToString()] = 4,        // 订单成品
-        [MaterialType.SpecialDeliveryStatus.ToString()] = 5, // 订成-非交付态
-        [MaterialType.Finished.ToString()] = 6,             // 备料成品
-        [MaterialType.Surplus.ToString()] = 7,              // 余库料
-        [MaterialType.SemiFinished.ToString()] = 8,         // 半成品
-        [MaterialType.WorkInProgress.ToString()] = 9,       // 在制品
-        [MaterialType.DefectRoundBar.ToString()] = 10,      // 次品圆棒
-        [MaterialType.DefectRoughTube.ToString()] = 11,     // 次品荒管
-        [MaterialType.DefectFinished.ToString()] = 12,      // 次品成品
-        [MaterialType.DefectSemi.ToString()] = 13,          // 次品半成品
+        [MaterialType.Finished.ToString()] = 5,             // 备料成品
+        [MaterialType.Surplus.ToString()] = 6,              // 余库料
+        [MaterialType.SemiFinished.ToString()] = 7,         // 半成品
+        [MaterialType.WorkInProgress.ToString()] = 8,       // 在制品
+        [MaterialType.DefectRoundBar.ToString()] = 9,       // 次品圆棒
+        [MaterialType.DefectRoughTube.ToString()] = 10,     // 次品荒管
+        [MaterialType.DefectFinished.ToString()] = 11,      // 次品成品
+        [MaterialType.DefectSemi.ToString()] = 12,          // 次品半成品
         [MaterialType.DefectWIP.ToString()] = 14,           // 次品在制
         [MaterialType.Scrap.ToString()] = 15                // 报废品
     };

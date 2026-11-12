@@ -17,7 +17,7 @@
     <!-- ⚠️ 版本串纪律（2026-09-14）：/css/ 由 nginx 下发 max-age=31536000 immutable，
          内容一改必须同步抬串，否则浏览器一年内不重取（app.css 上次升串在 2026-09-04，之后改过 3 次未抬 → 新样式不下发）。
          MES.Blazor.styles.css（scoped CSS 打包产物，与组件同名不指纹化）同理，改动 .razor.css 后一并抬串。 -->
-    <link href="css/app.css?v=13" rel="stylesheet" />
+    <link href="css/app.css?v=22" rel="stylesheet" />
     <link href="MES.Blazor.styles.css?v=6" rel="stylesheet" />
 </head>
 
@@ -38,11 +38,11 @@
     
     <!-- 关键：先加载 MudBlazor JS，再加载 Blazor -->
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
-    <script src="js/print.js?v=14"></script>
-    <script src="js/table-nav.js?v=12"></script>
+    <script src="js/print.js?v=16"></script>
+    <script src="js/table-nav.js?v=16"></script>
     <script src="js/scanner.js?v=5"></script>
     <script src="js/filter-popup.js"></script>
-    <script src="js/attachment.js?v=1"></script>
+    <script src="js/attachment.js?v=2"></script>
     <script>
         // 抑制浏览器原生「安装应用」横幅：MES 不做 PWA 安装引导（原 js/pwa-install.js 已整文件删除，
         // 其 triggerPwaInstall / getPwaInstallPrompt 为 0 调用死代码），此处只保留这一行。

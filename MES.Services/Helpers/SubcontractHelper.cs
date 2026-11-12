@@ -17,7 +17,7 @@ public static class SubcontractHelper
     /// </summary>
     public static Dictionary<string, Dictionary<int, (int Quantity, decimal Weight)>> AggregateReturnsBySequence(
         IReadOnlyCollection<OutboundRecord> returnOutbounds,
-        IEnumerable<(string BatchNo, string? SourceOrderNo, int? SourceOrderSequence)> batches)
+        IEnumerable<(string ProductionBatchNo, string? SourceOrderNo, int? SourceOrderSequence)> batches)
     {
         var batchNoToKey = new Dictionary<string, (string OrderNo, int Sequence)>(StringComparer.OrdinalIgnoreCase);
         foreach (var (batchNo, orderNo, seq) in batches)
@@ -29,8 +29,8 @@ public static class SubcontractHelper
         var result = new Dictionary<string, Dictionary<int, (int Quantity, decimal Weight)>>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in returnOutbounds)
         {
-            if (string.IsNullOrEmpty(o.ReturnSourceBatchNo)) continue;
-            if (!batchNoToKey.TryGetValue(o.ReturnSourceBatchNo!, out var key)) continue;
+            if (string.IsNullOrEmpty(o.ReturnSourceInventoryBatchNo)) continue;
+            if (!batchNoToKey.TryGetValue(o.ReturnSourceInventoryBatchNo!, out var key)) continue;
             if (!result.TryGetValue(key.OrderNo, out var bySeq))
             {
                 bySeq = new Dictionary<int, (int, decimal)>();
@@ -74,7 +74,27 @@ public static class SubcontractHelper
     }
 
     /// <summary>
+    /// 委外订单（主表）状态：Sent / PartialReturned / Completed（订单级不设超量档）。
+    /// ⚠️ 完成线**只认净回收重量**，且入库同步与编辑/回收/数据修复共用同一实现（2026-11-10 统一）。
+    ///    阈值由调用方传入 —— 两条路径统一读 PurchaseThreshold/PurchaseCompleteRatio(0.965)
+    ///    + PurchaseCompleteDeviation(200kg)；原入库路径误用 SubcontractThreshold/SubcontractCompleteRatio(0.95) 已废弃。
+    /// </summary>
+    public static void RecalcOrderStatus(SubcontractOrder order, decimal completeRatio, decimal completeDeviation, decimal returnWeight)
+    {
+        var netRecover = order.InWeight.HasValue ? Math.Max(0m, order.InWeight.Value - returnWeight) : 0m;
+
+        if (netRecover <= 0m)
+            order.Status = SubcontractOrderStatus.Sent;
+        else if (PurchaseOrderStatusHelper.IsThresholdMet(netRecover, order.OutWeight, completeRatio, completeDeviation))
+            order.Status = SubcontractOrderStatus.Completed;
+        else
+            order.Status = SubcontractOrderStatus.PartialReturned;
+    }
+
+    /// <summary>
     /// 根据实际净回收量（回收 - 退货）计算子项状态：Sent / PartialReturned / Completed / OverReceived。
+    /// ⚠️ 状态判定**只认净回收重量**，回收支数不参与（2026-11-10 与采购订单统一口径；
+    ///    原「净支数≥需求支数」分支会让支数够而重量不足的子项误判完成）。
     /// 超量判定按重量口径：净回收重量&gt;需求重量×超额比率 且 超出量&gt;超额偏差 → OverReceived（优先于完成判定）。
     /// </summary>
     public static void RecalcReturnItemStatus(SubcontractReturnItem item, decimal overRatio, decimal overDeviation, int returnQuantity = 0, decimal returnWeight = 0m)
@@ -88,8 +108,6 @@ public static class SubcontractHelper
                  && netWeight > item.RequiredWeight.Value * overRatio
                  && netWeight - item.RequiredWeight.Value > overDeviation)
             item.ProcessStatus = SubcontractOrderStatus.OverReceived.ToString();
-        else if (item.RequiredQuantity.HasValue && netQuantity >= item.RequiredQuantity.Value)
-            item.ProcessStatus = SubcontractOrderStatus.Completed.ToString();
         else if (item.RequiredWeight.HasValue && netWeight >= item.RequiredWeight.Value)
             item.ProcessStatus = SubcontractOrderStatus.Completed.ToString();
         else

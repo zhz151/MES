@@ -2,6 +2,7 @@ using MES.Core.Models;
 
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Batch;
+using MES.Core.Interfaces.Quality;
 namespace MES.Core.Interfaces.Batch;
 
 /// <summary>
@@ -12,9 +13,9 @@ public interface IProductionRecordService
     // ========== 内部生产记录 ==========
 
     /// <summary>
-    /// 获取批次的生产记录列表
+    /// 获取批次的生产记录列表（固定 序号→执行日期 升序，仅分页）
     /// </summary>
-    Task<PagedResult<ProductionRecordDto>> GetProductionRecordsAsync(int batchId, QueryParams query);
+    Task<PagedResult<ProductionRecordDto>> GetProductionRecordsAsync(int batchId, int pageIndex, int pageSize);
 
     /// <summary>
     /// 创建内部生产记录（同步更新批次实时跟踪字段）
@@ -32,9 +33,31 @@ public interface IProductionRecordService
     Task<ProductionRecordDto> UpdateProductionRecordAsync(int id, UpdateProductionRecordRequest request);
 
     /// <summary>
+    /// 仅替换定尺切割明细（列表页子表弹窗专用；不触碰父记录其它字段）
+    /// </summary>
+    /// <param name="forceSubmit">强制提交（2026-11-06）：非预成切长度不符合工单定尺集合时不再阻断；硬校验不受豁免</param>
+    Task<ProductionRecordDto> UpdateCutLinesAsync(int id, List<SaveProductionRecordCutLineRequest> lines, bool forceSubmit = false);
+
+    /// <summary>
+    /// 取工单定尺长度集合（前端提交前做定尺切割长度 A 档判定用；集合为空 = 工单非定尺或定尺明细缺失）
+    /// </summary>
+    Task<List<decimal>> GetWorkOrderFixedLengthsAsync(string workOrderNo);
+
+    /// <summary>
+    /// 取订单定尺长度集合（前端提交前做 B 档提醒 / C 档红警判定用；集合为空 = 订单非定尺）
+    /// </summary>
+    Task<List<decimal>> GetOrderFixedLengthsAsync(string salesOrderNo);
+
+    /// <summary>
     /// 删除内部生产记录
     /// </summary>
     Task DeleteProductionRecordAsync(int id);
+
+    /// <summary>
+    /// 获取生产记录「加工重量」自动填充取数（上一生产模式表检单位重量/合格重量、
+    /// 本批次最小合格重量、批次现有效原料重量）
+    /// </summary>
+    Task<ProductionRecordInspectionDefaultsDto> GetInspectionDefaultsAsync(int productionBatchId, int processGroupId);
 
     // ========== 工段委外 ==========
 
@@ -44,12 +67,6 @@ public interface IProductionRecordService
     /// 批量刷新多个批次的实时跟踪字段（一次查询 + 一次SaveChanges）
     /// </summary>
     Task BatchUpdateBatchTrackingAsync(ICollection<int> batchIds);
-
-    /// <summary>
-    /// 重算某批次全部生产记录的定尺切割长度匹配标识（CutLengthMatchType），返回更新条数
-    /// 供批次编辑（LengthStatus/工单号等上游字段变更）后级联调用，保持派生列一致
-    /// </summary>
-    Task<int> RecomputeCutLengthMatchByBatchAsync(int batchId);
 
     /// <summary>
     /// 获取批次跟踪可视化数据（前端进度图展示用）
@@ -88,6 +105,12 @@ public interface IProductionRecordService
     /// </summary>
     Task<List<OutsourceRecoveryDto>> GetAllOutsourceRecoveryListAsync();
 
+    /// <summary>
+    /// 跨批次查询所有定尺切割明细（平铺：一行 = 一条定尺行 + 父记录执行上下文），
+    /// 供「定尺数据」独立只读页面使用
+    /// </summary>
+    Task<PagedResult<ProductionRecordCutLineListDto>> GetAllCutLinesAsync(QueryParams query);
+
     // ========== 筛选上下文 ==========
 
     /// <summary>
@@ -95,10 +118,35 @@ public interface IProductionRecordService
     /// </summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 
+    /// <summary>
+    /// 获取定尺明细筛选上下文（各列去重值），用于「定尺数据」页 ExcelFilter 下拉选项
+    /// </summary>
+    Task<Dictionary<string, List<string>>> GetCutLineFilterContextsAsync();
+
     // ========== 打印 ==========
 
     /// <summary>
     /// 批量打印生产记录
     /// </summary>
     Task<byte[]> PrintProductionRecordBatchAsync(int[] ids, List<PrintColumnDef> columns);
+
+    // ========== 照片附件 ==========
+
+    /// <summary>附件张数上限（前端预校验用）</summary>
+    int MaxAttachmentCount { get; }
+
+    /// <summary>单文件大小上限（字节，前端预校验用）</summary>
+    long MaxAttachmentSizeBytes { get; }
+
+    /// <summary>获取生产记录的照片附件列表</summary>
+    Task<List<ProductionRecordAttachmentDto>> GetAttachmentsAsync(int id);
+
+    /// <summary>上传照片附件</summary>
+    Task<ProductionRecordAttachmentDto> AddAttachmentAsync(int id, Stream content, string fileName, string contentType);
+
+    /// <summary>读取附件内容；附件或文件不存在返回 null</summary>
+    Task<AttachmentContent?> GetAttachmentContentAsync(int id, int attachmentId);
+
+    /// <summary>删除照片附件（同时删除磁盘文件）</summary>
+    Task DeleteAttachmentAsync(int id, int attachmentId);
 }

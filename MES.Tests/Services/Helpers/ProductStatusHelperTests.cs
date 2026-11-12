@@ -8,7 +8,7 @@ namespace MES.Tests.Services.Helpers;
 
 /// <summary>
 /// 产类计算共享单源 ProductStatusHelper 纯函数测试：
-/// Calculate 各分支（成品优先于荒管 / 荒管处理直判 / 在制修检→荒管回退及末道排除 / 默认在制）与 IsFinishedManufacturingItem 白名单。
+/// Calculate 各分支（成品优先于荒管 / 荒管处理直判 / 在制检→荒管回退及末道排除 / 默认在制）与 IsFinishedManufacturingItem 白名单。
 /// </summary>
 public class ProductStatusHelperTests
 {
@@ -64,7 +64,7 @@ public class ProductStatusHelperTests
     [Fact]
     public void Calculate_荒管处理中规格等于成品规格_成品判定优先于荒管()
     {
-        // 成品判定必须先于荒管判定：即使工序是荒管处理，规格达成品也返回 Finished
+        // 成品判定必须先于荒管判定：即使生产模式是荒管处理，规格达成品也返回 Finished
         var result = ProductStatusHelper.Calculate(
             ProcessKeys.RoughTubeProcessing, Spec, nameof(MaterialType.Finished), new List<ProcessGroup>(), Spec);
 
@@ -74,7 +74,7 @@ public class ProductStatusHelperTests
     // ========== 荒管 ==========
 
     [Fact]
-    public void Calculate_工序为荒管处理_返回RoughTube()
+    public void Calculate_生产模式为荒管处理_返回RoughTube()
     {
         var result = ProductStatusHelper.Calculate(
             ProcessKeys.RoughTubeProcessing, Spec, nameof(MaterialType.Surplus), new List<ProcessGroup>());
@@ -83,7 +83,7 @@ public class ProductStatusHelperTests
     }
 
     [Fact]
-    public void Calculate_在制修检非末道且存在荒管工序组规格匹配_返回RoughTube()
+    public void Calculate_在制检非末道且存在荒管生产模式规格匹配_返回RoughTube()
     {
         var groups = Groups(Pg(ProcessKeys.RoughTubeProcessing, 1, Spec), Pg(ProcessKeys.ColdDraw, 2, "Φ60×3"));
 
@@ -94,7 +94,7 @@ public class ProductStatusHelperTests
     }
 
     [Fact]
-    public void Calculate_在制修检为末道工序_不返回RoughTube()
+    public void Calculate_在制检为末道生产模式_不返回RoughTube()
     {
         var groups = Groups(Pg(ProcessKeys.RoughTubeProcessing, 1, Spec), Pg(ProcessKeys.InProcessRepair, 2, "Φ60×3"));
 
@@ -105,7 +105,7 @@ public class ProductStatusHelperTests
     }
 
     [Fact]
-    public void Calculate_在制修检非末道但荒管规格不匹配_不返回RoughTube()
+    public void Calculate_在制检非末道但荒管规格不匹配_不返回RoughTube()
     {
         var groups = Groups(Pg(ProcessKeys.RoughTubeProcessing, 1, Spec), Pg(ProcessKeys.ColdDraw, 2, "Φ60×3"));
 
@@ -116,7 +116,7 @@ public class ProductStatusHelperTests
     }
 
     [Fact]
-    public void Calculate_在制修检但无荒管处理工序组_不返回RoughTube()
+    public void Calculate_在制检但无荒管处理生产模式_不返回RoughTube()
     {
         var groups = Groups(Pg(ProcessKeys.ColdDraw, 1, Spec), Pg(ProcessKeys.ColdRoll60, 2, Spec));
 
@@ -129,7 +129,7 @@ public class ProductStatusHelperTests
     // ========== 默认在制 ==========
 
     [Fact]
-    public void Calculate_普通工序无成品规格_返回InProgress()
+    public void Calculate_普通生产模式无成品规格_返回InProgress()
     {
         var result = ProductStatusHelper.Calculate(
             ProcessKeys.ColdDraw, Spec, null, new List<ProcessGroup>());
@@ -145,7 +145,6 @@ public class ProductStatusHelperTests
         ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.OrderFinished)).Should().BeTrue();
         ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.Finished)).Should().BeTrue();
         ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.CriticalFinished)).Should().BeTrue();
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.SpecialDeliveryStatus)).Should().BeTrue();
     }
 
     [Fact]

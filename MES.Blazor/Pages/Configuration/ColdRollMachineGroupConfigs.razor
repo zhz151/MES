@@ -1,7 +1,6 @@
 @page "/cold-roll-machine-group-configs"
 @using MES.Blazor.Services
 @using MES.Core.Models
-@using MES.Core.DTOs.Scheduling
 @using MES.Core.DTOs.Configuration
 @using MES.Blazor.Helpers
 @using Microsoft.AspNetCore.Authorization
@@ -26,7 +25,7 @@
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
-                <MudText Typo="Typo.body2" Color="Color.Default" Class="mr-2">冷轧工序归组（排机估算/排程建议机台类型归并输入，工序全局唯一归属一组）</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Default" Class="mr-2">冷轧生产模式归组（排机估算/排程建议机台类型归并输入，生产模式全局唯一归属一组）</MudText>
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
                            StartIcon="@Icons.Material.Filled.Add"
@@ -139,11 +138,12 @@
                                            MultiSelection="true"
                                            SelectedValues="@rowCache.ProcessKeys"
                                            SelectedValuesChanged="@(v => rowCache.ProcessKeys = v?.ToList() ?? new List<string>())"
-                                           Label="选择组内工序"
+                                           ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))"
+                                           Label="选择组内生产模式"
                                            Class="compact-select">
                                     @foreach (var opt in _machineTypeOptions)
                                     {
-                                        <MudSelectItem Value="@opt.ProcessKey">@ProcessDisplayHelper.GetProcessNameText(opt.ProcessKey)</MudSelectItem>
+                                        <MudSelectItem Value="@opt.ProcessKey">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
                                     }
                                 </MudSelect>
                             }

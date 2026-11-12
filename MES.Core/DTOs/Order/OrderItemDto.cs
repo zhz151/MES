@@ -50,6 +50,11 @@ public class OrderItemDto
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交货状态附录（自由文本）
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
     /// 标准牌号
     /// </summary>
     public string StandardGrade { get; set; } = null!;
@@ -98,6 +103,11 @@ public class OrderItemDto
     /// 壁厚上偏差(mm)
     /// </summary>
     public decimal WallThicknessPositive { get; set; }
+
+    /// <summary>
+    /// 壁厚类型（由壁厚上/下偏差自动推导）
+    /// </summary>
+    public WallThicknessType WallThicknessType { get; set; }
 
     /// <summary>
     /// 长度状态

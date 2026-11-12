@@ -19,7 +19,7 @@ namespace MES.Services.Quality;
 
 /// <summary>
 /// 巡检单服务 — 质量检验的一种类型（过程巡检记录）。
-/// 记录模式对齐不合格反馈：从批次冗余工单号/牌号，从工序组对齐执行序号，产类自动计算；
+/// 记录模式对齐不合格反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算；
 /// 巡检明细为一对多子表，整改块以「涉及整改」为开关（未涉及则清空整改三字段）。
 /// </summary>
 public class InspectionPatrolService : IInspectionPatrolService
@@ -63,7 +63,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         {
             var kw = query.Keyword;
             queryable = queryable.Where(r =>
-                r.BatchNo.Contains(kw) ||
+                r.ProductionBatchNo.Contains(kw) ||
                 (r.WorkOrderNo != null && r.WorkOrderNo.Contains(kw)) ||
                 r.Inspector.Contains(kw) ||
                 r.ProcessName.Contains(kw) ||
@@ -143,8 +143,8 @@ public class InspectionPatrolService : IInspectionPatrolService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == request.BatchNo)
-            ?? throw new BusinessException($"生产编号不存在：{request.BatchNo}");
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == request.ProductionBatchNo)
+            ?? throw new BusinessException($"生产批号不存在：{request.ProductionBatchNo}");
 
         var processGroups = await _context.ProcessGroups
             .AsNoTracking()
@@ -160,7 +160,7 @@ public class InspectionPatrolService : IInspectionPatrolService
             Inspector = request.Inspector,
             DataSource = string.IsNullOrWhiteSpace(request.DataSource) ? "MANUAL" : request.DataSource,
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             WorkOrderNo = batch.WorkOrderNo,
             ProcessGroupId = pgId,
             ProcessName = request.ProcessName,
@@ -199,8 +199,8 @@ public class InspectionPatrolService : IInspectionPatrolService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .FirstOrDefaultAsync(b => b.BatchNo == request.BatchNo)
-            ?? throw new BusinessException($"生产编号不存在：{request.BatchNo}");
+            .FirstOrDefaultAsync(b => b.ProductionBatchNo == request.ProductionBatchNo)
+            ?? throw new BusinessException($"生产批号不存在：{request.ProductionBatchNo}");
 
         var processGroups = await _context.ProcessGroups
             .AsNoTracking()
@@ -217,7 +217,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         entity.PatrolDate = request.PatrolDate;
         entity.Inspector = string.IsNullOrWhiteSpace(request.Inspector) ? entity.Inspector : request.Inspector;
         entity.ProductionBatchId = batch.Id;
-        entity.BatchNo = batch.BatchNo;
+        entity.ProductionBatchNo = batch.ProductionBatchNo;
         entity.WorkOrderNo = batch.WorkOrderNo;
         entity.ProcessGroupId = pgId;
         entity.ProcessName = processName;
@@ -273,7 +273,7 @@ public class InspectionPatrolService : IInspectionPatrolService
     }
 
     /// <summary>
-    /// 按「批次 + 工序组 + 工段」查询（扫码第二次定位用）：未闭环保在前（等着补整改的就是它）。
+    /// 按「批次 + 生产模式 + 工段」查询（扫码第二次定位用）：未闭环保在前（等着补整改的就是它）。
     /// 同状态内按 巡检日期/Id 倒序取新。
     /// </summary>
     public async Task<List<InspectionPatrolDto>> GetByKeyAsync(string batchNo, int processGroupId, string sectionName)
@@ -282,7 +282,7 @@ public class InspectionPatrolService : IInspectionPatrolService
 
         return await _context.InspectionPatrols
             .AsNoTracking()
-            .Where(r => r.BatchNo == batchNo
+            .Where(r => r.ProductionBatchNo == batchNo
                         && r.ProcessGroupId == processGroupId
                         && r.SectionName == sectionName)
             // 待整改（涉及整改且未闭环）优先 —— 不涉及整改的单本就无需闭环，不占「待整改」位
@@ -329,7 +329,7 @@ public class InspectionPatrolService : IInspectionPatrolService
                 .Select(r => new
                 {
                     r.Inspector,
-                    r.BatchNo,
+                    r.ProductionBatchNo,
                     r.WorkOrderNo,
                     r.ProcessName,
                     r.SectionName,
@@ -347,7 +347,7 @@ public class InspectionPatrolService : IInspectionPatrolService
             return new Dictionary<string, List<string>>
             {
                 ["Inspector"] = Distinct(all.Select(x => x.Inspector)),
-                ["BatchNo"] = Distinct(all.Select(x => x.BatchNo)),
+                ["ProductionBatchNo"] = Distinct(all.Select(x => x.ProductionBatchNo)),
                 ["WorkOrderNo"] = Distinct(all.Select(x => x.WorkOrderNo)),
                 ["ProcessName"] = Distinct(all.Select(x => x.ProcessName)),
                 ["SectionName"] = Distinct(all.Select(x => x.SectionName)),
@@ -369,8 +369,8 @@ public class InspectionPatrolService : IInspectionPatrolService
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
-            .Where(b => b.BatchNo == batchNo)
-            .Select(b => new { b.Id, b.BatchNo, b.WorkOrderNo, b.PlantGrade, b.CurrentOutsource, b.CurrentEquipmentName })
+            .Where(b => b.ProductionBatchNo == batchNo)
+            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.PlantGrade, b.CurrentOutsource, b.CurrentEquipmentName })
             .FirstOrDefaultAsync();
         if (batch == null) return null;
 
@@ -383,7 +383,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         return new InspectionPatrolLookupResultDto
         {
             ProductionBatchId = batch.Id,
-            BatchNo = batch.BatchNo,
+            ProductionBatchNo = batch.ProductionBatchNo,
             WorkOrderNo = batch.WorkOrderNo,
             PlantGrade = batch.PlantGrade,
             CurrentOutsource = batch.CurrentOutsource,
@@ -545,7 +545,7 @@ public class InspectionPatrolService : IInspectionPatrolService
             });
         }
 
-        // 工序/工段存英文 Key，打印层须转中文（配置表优先，兜底常量规范中文）
+        // 生产模式/工段存英文 Key，打印层须转中文（配置表优先，兜底常量规范中文）
         var processNameMap = await _processDefinitionService.GetProcessNameMapAsync();
         var sectionNameMap = await _sectionNameDisplayService.GetSectionNameMapAsync();
 
@@ -577,7 +577,7 @@ public class InspectionPatrolService : IInspectionPatrolService
             .ToList();
     }
 
-    /// <summary>解析工序组ID：优先用前端传入，否则按 工序名+制造规格 匹配</summary>
+    /// <summary>解析生产模式ID：优先用前端传入，否则按 生产模式名+制造规格 匹配</summary>
     private static int ResolveProcessGroupId(
         int? requested, string processName, string? manufacturingSpec, List<ProcessGroup> processGroups)
     {
@@ -587,7 +587,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         return matched?.Id ?? 0;
     }
 
-    /// <summary>解析执行序号（工段步骤号）：定位工序组后对齐，解析不到保留前端值兜底</summary>
+    /// <summary>解析执行序号（工段步骤号）：定位生产模式后对齐，解析不到保留前端值兜底</summary>
     private static int ResolveSequenceNumber(
         int requested, string sectionName, int processGroupId, List<ProcessGroup> processGroups)
     {
@@ -605,7 +605,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         Inspector = e.Inspector,
         DataSource = e.DataSource,
         ProductionBatchId = e.ProductionBatchId,
-        BatchNo = e.BatchNo,
+        ProductionBatchNo = e.ProductionBatchNo,
         WorkOrderNo = e.WorkOrderNo,
         ProcessGroupId = e.ProcessGroupId,
         ProcessName = e.ProcessName,

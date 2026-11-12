@@ -30,7 +30,7 @@ public class ProductRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<ProductRequirementDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<ProductRequirementDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -47,7 +47,7 @@ public class ProductRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -70,7 +70,7 @@ public class ProductRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<ProductRequirementDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<ProductRequirementDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -94,7 +94,31 @@ public class ProductRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<string>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<string>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 按销售订单号 + 工单关联订单项次序号列表（取首个序号）取产品技术要求（生产批次新建页「工单技术要求」卡回填）
+    /// </summary>
+    public async Task<ApiResponse<ProductRequirementDto?>> GetByOrderItemIdsAsync(string? salesOrderNo, string? orderItemIds)
+    {
+        try
+        {
+            var url = $"{ApiEndpoints.Order}/requirements/by-order-item-ids";
+            var query = new List<string>();
+            if (!string.IsNullOrWhiteSpace(salesOrderNo))
+                query.Add($"salesOrderNo={Uri.EscapeDataString(salesOrderNo)}");
+            if (!string.IsNullOrWhiteSpace(orderItemIds))
+                query.Add($"orderItemIds={Uri.EscapeDataString(orderItemIds)}");
+            if (query.Count > 0)
+                url += "?" + string.Join("&", query);
+            var response = await _http.GetFromJsonAsync<ApiResponse<ProductRequirementDto?>>(url);
+            return response ?? ApiResponse<ProductRequirementDto?>.Fail("获取技术要求失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<ProductRequirementDto?>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -113,7 +137,7 @@ public class ProductRequirementService
         }
         catch (Exception ex)
         {
-            return ApiResponse<ProductRequirementDefaultsDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<ProductRequirementDefaultsDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

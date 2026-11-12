@@ -17,9 +17,9 @@ namespace MES.Blazor.Pages.Tools;
 /// 扫码链质量报工页 — 「巡检」「不合格反馈」共用（Kind=patrol / feedback）。
 ///
 /// 与扫码报工的差异（用户 2026-09-11 拍板）：<b>不扫工位码、不扫员工码</b>，
-/// 直接扫批次码 → 选「工序 + 工段」；操作人 = 当前登录账号（服务端按登录名反查员工姓名）。
+/// 直接扫批次码 → 选「生产模式 + 工段」；操作人 = 当前登录账号（服务端按登录名反查员工姓名）。
 ///
-/// 巡检闭环规则：同「批次 + 工序组 + 工段」若存在<b>待整改</b>（涉及整改且未闭环）的巡检单，
+/// 巡检闭环规则：同「批次 + 生产模式 + 工段」若存在<b>待整改</b>（涉及整改且未闭环）的巡检单，
 /// 第二次扫码直接呈现第一次的内容，只补整改验证与照片；否则视为新建。
 /// </summary>
 public partial class ScanQuality : IDisposable
@@ -92,26 +92,27 @@ public partial class ScanQuality : IDisposable
     private string? _problemDescription;
     private readonly List<ScanPhotoItem> _feedbackPhotos = new();
 
-    /// <summary>反馈来源类型（生产工段/过程检验/成品检验），决定位置信息取「工序+工段」还是「工序+检验项目」</summary>
+    /// <summary>反馈来源类型（生产工段/过程检验/成品检验），决定位置信息取「生产模式+工段」还是「生产模式+检验项目」</summary>
     private string _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
 
     /// <summary>检验项目（仅「成品检验」来源必填）</summary>
-    private InspectionItem? _inspectionItem;
+    private string? _inspectionItem;
 
     /// <summary>是否「成品检验」来源</summary>
     private bool IsFinalInspectionSource
         => _sourceType == nameof(NonconformingFeedbackSourceType.FinalInspection);
 
     /// <summary>
-    /// 成品检验档「成检类型」推导（只读展示）：附加成检工序=终检；
-    /// 批次存在附加成检时其余工序=预检；批次无附加成检则全部=终检。
+    /// 成品检验档「成检类型」推导（只读展示）：成检生产模式=成检；
+    /// 批次存在成检生产模式时其余生产模式无成检类型（显示 "-"）；批次无成检生产模式则全部=成检。
+    /// ⚠️ 2026-11-01：「预检」已删除。
     /// </summary>
     private string FeedbackStageText
         => _selectedGroup?.ProcessName == ProcessKeys.AdditionalFinalInspection
-            ? "终检"
-            : (HasAdditionalFinalInspection ? "预检" : "终检");
+            ? "成检"
+            : (HasAdditionalFinalInspection ? "-" : "成检");
 
-    /// <summary>该批次是否含「附加成检」工序组</summary>
+    /// <summary>该批次是否含「附加成检」生产模式</summary>
     private bool HasAdditionalFinalInspection
         => _batchGroupResult?.ProcessGroups.Any(g => g.ProcessName == ProcessKeys.AdditionalFinalInspection) == true;
 
@@ -160,7 +161,7 @@ public partial class ScanQuality : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"摄像头错误：{ex.Message}", Severity.Error);
+            Snackbar.Add($"摄像头错误：{ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _isCameraStarted = false;
             StateHasChanged();
         }
@@ -183,7 +184,7 @@ public partial class ScanQuality : IDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"解析失败：{ex.Message}", Severity.Error);
+            Snackbar.Add($"解析失败：{ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             StateHasChanged();
         }
     }
@@ -198,7 +199,7 @@ public partial class ScanQuality : IDisposable
 
     private async Task ResolveBatchAsync(string rawCode)
     {
-        // 兼容「批次号|工序组ID」形式（与扫码报工一致）
+        // 兼容「批次号|生产模式ID」形式（与扫码报工一致）
         var parts = rawCode.Split('|');
         var batchNo = parts[0].Trim();
         if (string.IsNullOrWhiteSpace(batchNo)) return;
@@ -206,12 +207,12 @@ public partial class ScanQuality : IDisposable
         var response = await ScanService.GetBatchProcessGroupsAsync(batchNo);
         if (!response.Success || response.Data == null)
         {
-            Snackbar.Add(response.Message ?? "未识别到该生产编号", Severity.Warning);
+            Snackbar.Add(response.Message ?? "未识别到该生产批号", Severity.Warning);
             return;
         }
 
         _batchGroupResult = response.Data;
-        _batchNo = response.Data.BatchNo;
+        _batchNo = response.Data.ProductionBatchNo;
         _selectedGroup = null;
         _selectedSection = null;
         _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
@@ -231,7 +232,7 @@ public partial class ScanQuality : IDisposable
         StateHasChanged();
     }
 
-    // ========== 步骤2：选工序 + 工段 ==========
+    // ========== 步骤2：选生产模式 + 工段 ==========
 
     private void OnGroupChanged(ProcessGroupOption? group)
     {
@@ -252,10 +253,10 @@ public partial class ScanQuality : IDisposable
     private async Task ConfirmPositionAsync()
     {
         var missing = _selectedGroup == null
-            || (IsFinalInspectionSource ? _inspectionItem == null : string.IsNullOrWhiteSpace(_selectedSection));
+            || (IsFinalInspectionSource ? string.IsNullOrWhiteSpace(_inspectionItem) : string.IsNullOrWhiteSpace(_selectedSection));
         if (missing)
         {
-            Snackbar.Add(IsFinalInspectionSource ? "请选择工序与检验项目" : "请选择工序与工段", Severity.Warning);
+            Snackbar.Add(IsFinalInspectionSource ? "请选择生产模式与检验项目" : "请选择生产模式与工段", Severity.Warning);
             return;
         }
 
@@ -421,14 +422,14 @@ public partial class ScanQuality : IDisposable
     private bool Validate()
     {
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产编号不能为空");
-        if (_selectedGroup == null) errors.Add("工序名称不能为空");
+        if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
+        if (_selectedGroup == null) errors.Add("生产模式不能为空");
         // 成品检验来源无工段，改要求检验项目
         if (IsPatrol || !IsFinalInspectionSource)
         {
             if (string.IsNullOrWhiteSpace(_selectedSection)) errors.Add("工段名称不能为空");
         }
-        else if (_inspectionItem == null)
+        else if (string.IsNullOrWhiteSpace(_inspectionItem))
         {
             errors.Add("检验项目不能为空");
         }
@@ -492,7 +493,7 @@ public partial class ScanQuality : IDisposable
             {
                 PatrolDate = date,
                 Inspector = _operatorName,
-                BatchNo = _batchNo!,
+                ProductionBatchNo = _batchNo!,
                 ProcessGroupId = _selectedGroup!.Id,
                 ProcessName = _selectedGroup.ProcessName,
                 ManufacturingSpec = _selectedGroup.ManufacturingSpec,
@@ -548,7 +549,7 @@ public partial class ScanQuality : IDisposable
         {
             ReportDate = date,
             Reporter = _operatorName,
-            BatchNo = _batchNo!,
+            ProductionBatchNo = _batchNo!,
             ProcessGroupId = _selectedGroup!.Id,
             ProcessName = _selectedGroup.ProcessName,
             ManufacturingSpec = _selectedGroup.ManufacturingSpec,

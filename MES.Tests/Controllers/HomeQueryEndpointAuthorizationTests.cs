@@ -50,6 +50,6 @@ public class HomeQueryEndpointAuthorizationTests
     public void 按Id取批次详情_仍保持BatchView档_不得被顺手放宽()
     {
         RequiresRole(Method(typeof(BatchController), nameof(BatchController.GetById))).Should().BeTrue(
-            "本次只放开「按生产编号取批次」与「执行进度」两个首页入口；按 Id 取详情仍是「生产执行」页职责");
+            "本次只放开「按生产批号取批次」与「执行进度」两个首页入口；按 Id 取详情仍是「生产执行」页职责");
     }
 }

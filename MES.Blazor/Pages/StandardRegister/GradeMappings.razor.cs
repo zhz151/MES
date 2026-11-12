@@ -69,7 +69,8 @@ public partial class GradeMappings
         new() { Key = "StandardGradeCategory", Label = "标准牌号类别", SortKey = "standardgradecategory", FilterType = "string" },
         new() { Key = "PlantGrade",     Label = "工厂牌号",   SortKey = "plantgrade",     FilterType = "string", IsRequired = true },
         new() { Key = "Density",        Label = "密度(g/cm³)",SortKey = "density",        FilterType = null, IsRequired = true },
-        new() { Key = "HeatTreatment",  Label = "热处理工艺", SortKey = "heattreatment",  FilterType = "string" },
+        new() { Key = "HeatTreatment",  Label = "热处理温度", SortKey = "heattreatment",  FilterType = "string" },
+        new() { Key = "SuggestedSolutionTemp", Label = "建议固溶温度(℃)", SortKey = "suggestedsolutiontemp", FilterType = null },
         new() { Key = "SpecialMaterial",Label = "特殊材料",   SortKey = "specialmaterial",FilterType = "boolean", BoolTrueLabel = "特殊材料", BoolFalseLabel = "常规" },
         new() { Key = "SpecialNote",    Label = "特殊注意事项", SortKey = "specialnote",          FilterType = "string" },
         new() { Key = "SteelProperty",  Label = "钢性",        SortKey = "steelproperty",        FilterType = "string" },
@@ -130,7 +131,7 @@ public partial class GradeMappings
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -352,6 +353,7 @@ public partial class GradeMappings
         public string PlantGrade { get; set; } = string.Empty;
         public decimal? Density { get; set; }
         public string? HeatTreatment { get; set; }
+        public decimal? SuggestedSolutionTemp { get; set; }
         public bool SpecialMaterial { get; set; }
         public string? SpecialNote { get; set; }
         public string? Remark { get; set; }
@@ -367,6 +369,7 @@ public partial class GradeMappings
             PlantGrade = item.PlantGrade,
             Density = item.Density,
             HeatTreatment = item.HeatTreatment,
+            SuggestedSolutionTemp = item.SuggestedSolutionTemp,
             SpecialMaterial = item.SpecialMaterial,
             SpecialNote = item.SpecialNote,
             Remark = item.Remark
@@ -401,6 +404,7 @@ public partial class GradeMappings
                 PlantGrade = cache.PlantGrade,
                 Density = cache.Density,
                 HeatTreatment = cache.HeatTreatment,
+                SuggestedSolutionTemp = cache.SuggestedSolutionTemp,
                 SpecialMaterial = cache.SpecialMaterial,
                 SpecialNote = cache.SpecialNote,
                 Remark = cache.Remark
@@ -414,6 +418,7 @@ public partial class GradeMappings
                 item.PlantGrade = cache.PlantGrade;
                 if (cache.Density.HasValue) item.Density = cache.Density.Value;
                 item.HeatTreatment = cache.HeatTreatment;
+                item.SuggestedSolutionTemp = cache.SuggestedSolutionTemp;
                 item.SpecialMaterial = cache.SpecialMaterial;
                 item.SpecialNote = cache.SpecialNote;
                 item.Remark = cache.Remark;
@@ -430,7 +435,7 @@ public partial class GradeMappings
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"更新失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -445,7 +450,7 @@ public partial class GradeMappings
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除牌号对照 \"{mapping.StandardGrade}\" 吗？\n\n如果该牌号已被订单使用，删除后可能导致数据问题！",
+            ["ContentText"] = $"确定要删除工厂牌号对照 \"{mapping.StandardGrade}\" 吗？\n\n如果该牌号已被订单使用，删除后可能导致数据问题！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -468,7 +473,7 @@ public partial class GradeMappings
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -564,6 +569,24 @@ public partial class GradeMappings
                     builder.AddContent(0, item.HeatTreatment);
                 }
                 break;
+            case "SuggestedSolutionTemp":
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudNumericField<decimal?>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "HideSpinButtons", true);
+                    builder.AddAttribute(4, "Format", "G29");
+                    builder.AddAttribute(5, "Value", cache.SuggestedSolutionTemp);
+                    builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => cache.SuggestedSolutionTemp = v));
+                    builder.AddAttribute(7, "Class", "compact-input");
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, item.SuggestedSolutionTemp?.ToString("G29") ?? "-");
+                }
+                break;
             case "SpecialMaterial":
                 if (isEditing && cache != null)
                 {
@@ -643,7 +666,7 @@ public partial class GradeMappings
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

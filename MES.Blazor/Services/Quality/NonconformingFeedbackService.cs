@@ -37,7 +37,7 @@ public class NonconformingFeedbackService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<NonconformingFeedbackDto>>>(url)
                    ?? ApiResponse<PagedResult<NonconformingFeedbackDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<NonconformingFeedbackDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<NonconformingFeedbackDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NonconformingFeedbackDto>> GetByIdAsync(int id)
@@ -47,7 +47,7 @@ public class NonconformingFeedbackService
             return await _http.GetFromJsonAsync<ApiResponse<NonconformingFeedbackDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<NonconformingFeedbackDto>.Fail("获取详情失败");
         }
-        catch (Exception ex) { return ApiResponse<NonconformingFeedbackDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NonconformingFeedbackDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NonconformingFeedbackDto>> CreateAsync(CreateNonconformingFeedbackRequest request)
@@ -57,7 +57,7 @@ public class NonconformingFeedbackService
             return await _http.PostAsJsonAsync<CreateNonconformingFeedbackRequest, ApiResponse<NonconformingFeedbackDto>>(BaseUrl, request)
                    ?? ApiResponse<NonconformingFeedbackDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<NonconformingFeedbackDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NonconformingFeedbackDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NonconformingFeedbackDto>> UpdateAsync(int id, UpdateNonconformingFeedbackRequest request)
@@ -67,7 +67,7 @@ public class NonconformingFeedbackService
             return await _http.PutAsJsonAsync<UpdateNonconformingFeedbackRequest, ApiResponse<NonconformingFeedbackDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<NonconformingFeedbackDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<NonconformingFeedbackDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NonconformingFeedbackDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -77,7 +77,7 @@ public class NonconformingFeedbackService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -87,7 +87,7 @@ public class NonconformingFeedbackService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<NonconformingFeedbackLookupResultDto?>> LookupBatchAsync(string batchNo)
@@ -98,7 +98,7 @@ public class NonconformingFeedbackService
             return await _http.GetFromJsonAsync<ApiResponse<NonconformingFeedbackLookupResultDto?>>(url)
                    ?? ApiResponse<NonconformingFeedbackLookupResultDto?>.Ok(null, "查询成功");
         }
-        catch (Exception ex) { return ApiResponse<NonconformingFeedbackLookupResultDto?>.Ok(null, $"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NonconformingFeedbackLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 附件 ==========
@@ -110,7 +110,7 @@ public class NonconformingFeedbackService
             return await _http.GetFromJsonAsync<ApiResponse<List<NonconformingFeedbackAttachmentDto>>>($"{BaseUrl}/{id}/attachments")
                    ?? ApiResponse<List<NonconformingFeedbackAttachmentDto>>.Fail("获取附件失败");
         }
-        catch (Exception ex) { return ApiResponse<List<NonconformingFeedbackAttachmentDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<NonconformingFeedbackAttachmentDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>上传附件（base64 图片，前端已压缩）</summary>
@@ -128,7 +128,7 @@ public class NonconformingFeedbackService
                        $"{BaseUrl}/{id}/attachments", multipart)
                    ?? ApiResponse<NonconformingFeedbackAttachmentDto>.Fail("上传失败");
         }
-        catch (Exception ex) { return ApiResponse<NonconformingFeedbackAttachmentDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<NonconformingFeedbackAttachmentDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>读取附件字节（用于缩略图/大图预览）</summary>
@@ -152,6 +152,6 @@ public class NonconformingFeedbackService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}/attachments/{attachmentId}")
                    ?? ApiResponse<object>.Fail("删除附件失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

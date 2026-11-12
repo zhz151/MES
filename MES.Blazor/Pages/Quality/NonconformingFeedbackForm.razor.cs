@@ -20,9 +20,10 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
 
     private static int MaxAttachments => NonconformingFeedbackService.MaxAttachmentCount;
 
-    /// <summary>客户端压缩最长边（px）与 JPEG 质量</summary>
+    /// <summary>客户端压缩最长边（px）、JPEG 起始质量与单张目标字节上限（400KB）</summary>
     private const int MaxImageSize = 1600;
     private const double ImageQuality = 0.8;
+    private const int MaxImageBytes = 400 * 1024;
 
     /// <summary>
     /// JS 互操作目标不存在时的统一提示。
@@ -49,10 +50,10 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
     /// <summary>来源类型（<see cref="NonconformingFeedbackSourceType"/> 枚举名，库存英文 Key）</summary>
     private string _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
 
-    /// <summary>检验项目（仅「成品检验」来源必填）</summary>
-    private InspectionItem? _inspectionItem;
+    /// <summary>检验工段 Key（仅「成品检验」来源必填）</summary>
+    private string? _inspectionItem;
 
-    /// <summary>该批次是否存在「附加成检」工序（带出批次后填）——成品检验档据此推导预检/终检</summary>
+    /// <summary>该批次是否存在「附加成检」生产模式（带出批次后填）——成品检验档据此推导成检类型显示</summary>
     private bool _hasAdditionalFinalInspection;
 
     private List<NonconformingFeedbackProcessGroupOption> _processGroupOptions = new();
@@ -106,7 +107,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         var dto = response.Data;
         _form = dto;
         _reportDate = dto.ReportDate.ToString("yyyy-MM-dd");
-        _batchNo = dto.BatchNo;
+        _batchNo = dto.ProductionBatchNo;
         _processName = dto.ProcessName;
         _manufacturingSpec = dto.ManufacturingSpec;
         _sectionName = dto.SectionName;
@@ -120,10 +121,10 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         // 存量存档为纯姓名，回填选中项供下拉显示（档案里已无此人则包临时实例，仍能看到原文本）
         _reporterEmp = ToEmployeeSelection(dto.Reporter);
 
-        // 带出批次工序组选项
-        if (!string.IsNullOrWhiteSpace(dto.BatchNo))
+        // 带出批次生产模式选项
+        if (!string.IsNullOrWhiteSpace(dto.ProductionBatchNo))
         {
-            var lookup = await FeedbackService.LookupBatchAsync(dto.BatchNo);
+            var lookup = await FeedbackService.LookupBatchAsync(dto.ProductionBatchNo);
             if (lookup.Success && lookup.Data != null)
             {
                 _form.WorkOrderNo = lookup.Data.WorkOrderNo;
@@ -229,7 +230,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         _form.Reporter = text ?? string.Empty;
     }
 
-    // ========== 生产编号带出 ==========
+    // ========== 生产批号带出 ==========
 
     private async Task OnBatchNoChanged(string value)
     {
@@ -242,7 +243,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(_batchNo))
         {
-            Snackbar.Add("请先输入生产编号", Severity.Warning);
+            Snackbar.Add("请先输入生产批号", Severity.Warning);
             return;
         }
 
@@ -254,7 +255,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         }
         if (response.Data == null)
         {
-            Snackbar.Add($"生产编号「{_batchNo}」不存在", Severity.Warning);
+            Snackbar.Add($"生产批号「{_batchNo}」不存在", Severity.Warning);
             _processGroupOptions = new();
             _specOptions = new();
             _sectionOptions = new();
@@ -262,13 +263,13 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
             return;
         }
 
-        _batchNo = response.Data.BatchNo;
+        _batchNo = response.Data.ProductionBatchNo;
         _form.WorkOrderNo = response.Data.WorkOrderNo;
         _form.PlantGrade = response.Data.PlantGrade;
         _processGroupOptions = response.Data.ProcessGroups;
         _hasAdditionalFinalInspection = response.Data.HasAdditionalFinalInspection;
 
-        // 保持已选工序（若仍存在），否则默认第一道工序
+        // 保持已选生产模式（若仍存在），否则默认第一道生产模式
         if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
         {
             _processName = _processGroupOptions.FirstOrDefault()?.ProcessName ?? string.Empty;
@@ -311,20 +312,21 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         }
     }
 
-    /// <summary>是否「成品检验」来源（位置信息取 工序+检验项目，无工段）</summary>
+    /// <summary>是否「成品检验」来源（位置信息取 生产模式+检验项目，无工段）</summary>
     private bool IsFinalInspectionSource
         => _sourceType == nameof(NonconformingFeedbackSourceType.FinalInspection);
 
     /// <summary>
-    /// 成品检验档「成检类型」推导（只读显示）：附加成检工序=终检；
-    /// 批次存在附加成检时其余工序=预检；批次无附加成检则全部=终检。
+    /// 成品检验档「成检类型」推导（只读显示）：成检生产模式=成检；
+    /// 批次存在成检生产模式时其余生产模式无成检类型（显示 "-"）；批次无成检生产模式则全部=成检。
+    /// ⚠️ 2026-11-01：「预检」已删除，非「成检」生产模式一律显示 "-"。
     /// </summary>
     private string FinalInspectionStageText
         => _processName == ProcessKeys.AdditionalFinalInspection
-            ? "终检"
-            : (_hasAdditionalFinalInspection ? "预检" : "终检");
+            ? "成检"
+            : (_hasAdditionalFinalInspection ? "-" : "成检");
 
-    /// <summary>按所选工序列出可用制造规格</summary>
+    /// <summary>按所选生产模式列出可用制造规格</summary>
     private void UpdateSpecOptions()
     {
         _specOptions = _processGroupOptions
@@ -340,7 +342,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
             _manufacturingSpec = _specOptions[0];
     }
 
-    /// <summary>按 工序名称+制造规格 定位工序组，列出其工段</summary>
+    /// <summary>按 生产模式名称+制造规格 定位生产模式，列出其工段</summary>
     private void UpdateSectionOptions()
     {
         var pg = _processGroupOptions.FirstOrDefault(p =>
@@ -410,7 +412,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         try
         {
             var results = await JS.InvokeAsync<List<CompressedImage>>(
-                "MES.readCompressedFiles", _fileInput, MaxImageSize, ImageQuality);
+                "MES.readCompressedFiles", _fileInput, MaxImageSize, ImageQuality, MaxImageBytes);
 
             foreach (var r in results)
             {
@@ -438,7 +440,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"读取照片失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"读取照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -476,7 +478,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         catch (Exception ex)
         {
             // 异常必须落成可见反馈：未捕获会冒泡到 MudIconButton.OnClickHandler，按钮表现为「点了没反应」
-            Snackbar.Add($"删除照片失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -491,8 +493,8 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         if (!DateTime.TryParse(_reportDate, out var reportDate))
             errors.Add("反馈日期格式无效（请用 yyyy-MM-dd）");
         if (string.IsNullOrWhiteSpace(_form.Reporter)) errors.Add("反馈人不能为空");
-        if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产编号不能为空");
-        if (string.IsNullOrWhiteSpace(_processName)) errors.Add("工序名称不能为空");
+        if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
+        if (string.IsNullOrWhiteSpace(_processName)) errors.Add("生产模式不能为空");
         if (IsFinalInspectionSource)
         {
             if (_inspectionItem == null) errors.Add("检验项目不能为空");
@@ -521,7 +523,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                 {
                     ReportDate = reportDate,
                     Reporter = _form.Reporter,
-                    BatchNo = _batchNo.Trim(),
+                    ProductionBatchNo = _batchNo.Trim(),
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
                     SourceType = _sourceType,
@@ -547,7 +549,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                 {
                     ReportDate = reportDate,
                     Reporter = _form.Reporter.Trim(),
-                    BatchNo = _batchNo.Trim(),
+                    ProductionBatchNo = _batchNo.Trim(),
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
                     SourceType = _sourceType,
@@ -603,7 +605,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _errorMessage = $"网络错误: {ex.Message}";
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
             Snackbar.Add(_errorMessage, Severity.Error);
         }
         finally

@@ -46,7 +46,7 @@ public class EnumDisplayOptionDto
 /// </summary>
 public class DictValueInfoDto
 {
-    /// <summary>稳定英文 Key（如 "ColdRollDraw"），存储/程序识别用</summary>
+    /// <summary>稳定英文 Key（如 "ColdRolling"），存储/程序识别用</summary>
     public string Value { get; set; } = string.Empty;
 
     /// <summary>显示名称（管理员可改名，界面显示此值）</summary>
@@ -69,7 +69,7 @@ public class DictValueDefinitionDto
     /// <summary>字典标识（SectionKey/ProcessKey/UrgencyLevelKey/ProductStatus/ProductionFlowKey/FlowTargetKey/ProductionOverviewRowKey/LiabilityTypeKey）</summary>
     public string DictKey { get; set; } = string.Empty;
 
-    /// <summary>英文稳定 Key（如 "ColdRollDraw"）</summary>
+    /// <summary>英文稳定 Key（如 "ColdRolling"）</summary>
     public string Value { get; set; } = string.Empty;
 
     /// <summary>可改名中文显示</summary>

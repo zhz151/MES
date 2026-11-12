@@ -37,7 +37,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         _storage.Setup(s => s.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        // 打印用：工序/工段显示名映射（测试不关心中文，返回空表走常量兜底）
+        // 打印用：生产模式/工段显示名映射（测试不关心中文，返回空表走常量兜底）
         _processDefinitionService.Setup(s => s.GetProcessNameMapAsync())
             .ReturnsAsync(new Dictionary<string, string>());
         _sectionNameDisplayService.Setup(s => s.GetSectionNameMapAsync())
@@ -53,7 +53,7 @@ public class NonconformingFeedbackServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = "219*8",
@@ -62,8 +62,6 @@ public class NonconformingFeedbackServiceTests : TestBase
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
-            ProductionMainNo = "M-001",
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -85,7 +83,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         var pg = new ProcessGroup
         {
             ProductionBatchId = batchId,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             SequenceNumber = seq,
             ProcessName = processName,
             ManufacturingSpec = spec,
@@ -102,7 +100,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             Reporter = "李四",
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
@@ -173,12 +171,12 @@ public class NonconformingFeedbackServiceTests : TestBase
     // ========== CreateAsync ==========
 
     [Fact]
-    public async Task CreateAsync_生产编号不存在_抛业务异常()
+    public async Task CreateAsync_生产批号不存在_抛业务异常()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
         var req = CreateRequest();
-        req.BatchNo = "NOPE";
+        req.ProductionBatchNo = "NOPE";
 
         var act = () => svc.CreateAsync(req);
 
@@ -214,7 +212,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         dto.PlantGrade.Should().Be("304");
         dto.ProductionBatchId.Should().Be(batch.Id);
         dto.ProcessGroupId.Should().Be(pg.Id);
-        dto.SequenceNumber.Should().Be(2);              // 对齐工序组 Straighten=2
+        dto.SequenceNumber.Should().Be(2);              // 对齐生产模式 Straighten=2
         dto.ProductStatus.Should().Be(ProductStatuses.InProgress);
         dto.DataSource.Should().Be("MANUAL");
     }
@@ -320,7 +318,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         var svc = CreateService(ctx);
         var req = CreateRequest();
         req.SourceType = nameof(NonconformingFeedbackSourceType.FinalInspection);
-        req.InspectionItem = InspectionItem.PMIInspection;
+        req.InspectionItem = SectionKeys.PMIInspection;
         // 前端即使带上工段也要被来源归一化清掉（成品检验无工段概念）
 
         var dto = await svc.CreateAsync(req);
@@ -328,7 +326,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         dto.SourceType.Should().Be(nameof(NonconformingFeedbackSourceType.FinalInspection));
         dto.SectionName.Should().BeNull();
         dto.SequenceNumber.Should().BeNull();
-        dto.InspectionItem.Should().Be(InspectionItem.PMIInspection);
+        dto.InspectionItem.Should().Be(SectionKeys.PMIInspection);
     }
 
     [Fact]
@@ -417,7 +415,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             Reporter = "王五",
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
@@ -440,7 +438,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var act = () => svc.UpdateAsync(999, new UpdateNonconformingFeedbackRequest { BatchNo = "BATCH001" });
+        var act = () => svc.UpdateAsync(999, new UpdateNonconformingFeedbackRequest { ProductionBatchNo = "BATCH001" });
 
         await act.Should().ThrowAsync<BusinessException>();
     }
@@ -458,19 +456,19 @@ public class NonconformingFeedbackServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             Reporter = "李四",
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
             SourceType = nameof(NonconformingFeedbackSourceType.FinalInspection),
             SectionName = SectionKeys.Straighten,   // 带工段也要被归一化清空
-            InspectionItem = InspectionItem.EddyCurrent,
+            InspectionItem = SectionKeys.EddyCurrent,
             DefectQuantity = 10
         });
 
         updated.SourceType.Should().Be(nameof(NonconformingFeedbackSourceType.FinalInspection));
         updated.SectionName.Should().BeNull();
         updated.SequenceNumber.Should().BeNull();
-        updated.InspectionItem.Should().Be(InspectionItem.EddyCurrent);
+        updated.InspectionItem.Should().Be(SectionKeys.EddyCurrent);
     }
 
     [Fact]
@@ -511,13 +509,13 @@ public class NonconformingFeedbackServiceTests : TestBase
         var ctxMap = await svc.GetFilterContextsAsync();
 
         ctxMap["Reporter"].Should().Contain("李四");
-        ctxMap["BatchNo"].Should().Contain("BATCH001");
+        ctxMap["ProductionBatchNo"].Should().Contain("BATCH001");
         ctxMap["ProcessName"].Should().Contain("60冷轧");
         ctxMap["ReportDate"].Should().Contain(DateTime.Today.ToString("yyyy-MM-dd"));
     }
 
     [Fact]
-    public async Task LookupBatchAsync_不存在返回null_存在带出工序组与工段()
+    public async Task LookupBatchAsync_不存在返回null_存在带出生产模式与工段()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -547,7 +545,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         var without = await svc.LookupBatchAsync("BATCH001");
         without!.HasAdditionalFinalInspection.Should().BeFalse();
 
-        // 补一道「附加成检」工序组 → 预检/终检推导依据翻转
+        // 补一道「附加成检」生产模式 → 成检类型推导依据翻转
         await SeedProcessGroupAsync(ctx, batch.Id,
             processName: ProcessKeys.AdditionalFinalInspection, spec: "168*6", seq: 3, straighten: null);
 

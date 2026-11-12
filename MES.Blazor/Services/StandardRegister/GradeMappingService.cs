@@ -35,7 +35,7 @@ public class GradeMappingService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<StandardGradeMappingDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<StandardGradeMappingDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -61,6 +61,23 @@ public class GradeMappingService
     }
 
     /// <summary>
+    /// 按工厂牌号取「建议固溶温度」（批次生产模式「热处理温度」自动填充用）
+    /// </summary>
+    public async Task<ApiResponse<decimal?>> GetSuggestedSolutionTempAsync(string plantGrade)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<decimal?>>(
+                       $"{BaseUrl}/suggested-solution-temp?plantGrade={Uri.EscapeDataString(plantGrade)}")
+                   ?? ApiResponse<decimal?>.Fail("获取建议固溶温度失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<decimal?>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
     /// 创建牌号对照
     /// </summary>
     public async Task<ApiResponse<StandardGradeMappingDto>> CreateAsync(CreateGradeMappingRequest request)
@@ -72,7 +89,7 @@ public class GradeMappingService
         }
         catch (Exception ex)
         {
-            return ApiResponse<StandardGradeMappingDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<StandardGradeMappingDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -88,7 +105,7 @@ public class GradeMappingService
         }
         catch (Exception ex)
         {
-            return ApiResponse<StandardGradeMappingDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<StandardGradeMappingDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -104,7 +121,7 @@ public class GradeMappingService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -120,7 +137,7 @@ public class GradeMappingService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

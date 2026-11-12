@@ -55,7 +55,7 @@ public partial class DictValueDefinitions
         new() { Key = "Remark",      Label = "说明",     SortKey = "remark",      FilterType = "string" },
     };
 
-    /// <summary>字典标识 → 中文说明（下拉/表格展示用）；工段/工序由专门配置表管理不在此列</summary>
+    /// <summary>字典标识 → 中文说明（下拉/表格展示用）；工段/生产模式由专门配置表管理不在此列</summary>
     private static readonly Dictionary<string, string> DictKeyTexts = new(StringComparer.Ordinal)
     {
         [DictValueDefaults.UrgencyLevelKey] = "紧急度",
@@ -145,7 +145,7 @@ public partial class DictValueDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -213,7 +213,7 @@ public partial class DictValueDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -344,7 +344,7 @@ public partial class DictValueDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"恢复默认失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"恢复默认失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -382,7 +382,7 @@ public partial class DictValueDefinitions
             _allColumns = reordered;
         }
 
-        // 字典标识下拉（9 个可配置字典，不含工段/工序专门配置表）
+        // 字典标识下拉（9 个可配置字典，不含工段/生产模式专门配置表）
         _dictKeyOptions = DictValueDefaults.DictKeys
             .Select(k => (k, GetDictKeyText(k)))
             .ToList();
@@ -514,7 +514,7 @@ public partial class DictValueDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -558,7 +558,7 @@ public partial class DictValueDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

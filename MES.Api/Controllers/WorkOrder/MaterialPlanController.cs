@@ -6,6 +6,7 @@ using MES.Core.Models;
 using MES.Shared.Constants;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Materials;
+using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.Interfaces.WorkOrder;
 
@@ -138,23 +139,7 @@ public class MaterialPlanController : ControllerBase
 
     #endregion
 
-    #region 库存使用计划
-
-    [HttpGet("inventory/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<InventoryPlanDto>>>> GetInventoryPlans(int workOrderId)
-    {
-        var result = await _materialPlanService.GetInventoryPlansAsync(workOrderId);
-        return Ok(ApiResponse<List<InventoryPlanDto>>.Ok(result, "查询成功"));
-    }
-
-    [HttpGet("rework/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<InventoryPlanDto>>>> GetReworkPlans(int workOrderId)
-    {
-        var result = await _materialPlanService.GetReworkPlansAsync(workOrderId);
-        return Ok(ApiResponse<List<InventoryPlanDto>>.Ok(result, "查询成功"));
-    }
+    #region 库存使用 / 库料改制（仅查询有无料，不再创建计划）
 
     [HttpGet("inventory/available/{workOrderId}")]
     [Authorize(Roles = Roles.Policies.WorkOrderView)]
@@ -172,185 +157,6 @@ public class MaterialPlanController : ControllerBase
     {
         var result = await _materialPlanService.GetAvailableReworkInventoryAsync(workOrderId, reworkType, excludePlanId);
         return Ok(ApiResponse<List<AvailableInventoryBatchDto>>.Ok(result, "查询成功"));
-    }
-
-    [HttpPost("inventory")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<InventoryPlanDto>>> CreateInventoryPlan(
-        [FromBody] CreateInventoryPlanRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<InventoryPlanDto>.Fail("请求参数无效"));
-
-        var result = await _materialPlanService.CreateInventoryPlanAsync(request);
-        return Ok(ApiResponse<InventoryPlanDto>.Ok(result, "创建成功"));
-    }
-
-    [HttpPost("inventory/batch")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<List<InventoryPlanDto>>>> CreateInventoryPlanBatch(
-        [FromBody] List<CreateInventoryPlanRequest> requests)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<List<InventoryPlanDto>>.Fail("请求参数无效"));
-        if (requests.Count == 0)
-            return BadRequest(ApiResponse<List<InventoryPlanDto>>.Fail("请求列表不能为空"));
-
-        var result = await _materialPlanService.CreateInventoryPlanBatchAsync(requests);
-        return Ok(ApiResponse<List<InventoryPlanDto>>.Ok(result, "批量创建成功"));
-    }
-
-    [HttpGet("inventory/plan/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<InventoryPlanDto>>> GetInventoryPlanById(int id)
-    {
-        var result = await _materialPlanService.GetInventoryPlanByIdAsync(id);
-        return Ok(ApiResponse<InventoryPlanDto>.Ok(result, "查询成功"));
-    }
-
-    [HttpPut("inventory/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<InventoryPlanDto>>> UpdateInventoryPlan(
-        int id, [FromBody] CreateInventoryPlanRequest request)
-    {
-        var result = await _materialPlanService.UpdateInventoryPlanAsync(id, request);
-        return Ok(ApiResponse<InventoryPlanDto>.Ok(result, "更新成功"));
-    }
-
-    [HttpDelete("inventory/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderDelete)]
-    public async Task<ActionResult<ApiResponse>> DeleteInventoryPlan(int id)
-    {
-        await _materialPlanService.DeleteInventoryPlanAsync(id);
-        return Ok(ApiResponse.Ok("删除成功"));
-    }
-
-    #endregion
-
-    #region 在产改制计划
-
-    [HttpGet("in-process-rework/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<InProcessReworkPlanDto>>>> GetInProcessReworkPlans(int workOrderId)
-    {
-        var result = await _materialPlanService.GetInProcessReworkPlansAsync(workOrderId);
-        return Ok(ApiResponse<List<InProcessReworkPlanDto>>.Ok(result, "查询成功"));
-    }
-
-    [HttpPost("in-process-rework")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<InProcessReworkPlanDto>>> CreateInProcessReworkPlan(
-        [FromBody] CreateInProcessReworkPlanRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<InProcessReworkPlanDto>.Fail("请求参数无效"));
-
-        var result = await _materialPlanService.CreateInProcessReworkPlanAsync(request);
-        return Ok(ApiResponse<InProcessReworkPlanDto>.Ok(result, "创建成功"));
-    }
-
-    [HttpPut("in-process-rework/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<InProcessReworkPlanDto>>> UpdateInProcessReworkPlan(
-        int id, [FromBody] CreateInProcessReworkPlanRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<InProcessReworkPlanDto>.Fail("请求参数无效"));
-
-        var result = await _materialPlanService.UpdateInProcessReworkPlanAsync(id, request);
-        return Ok(ApiResponse<InProcessReworkPlanDto>.Ok(result, "更新成功"));
-    }
-
-    [HttpDelete("in-process-rework/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderDelete)]
-    public async Task<ActionResult<ApiResponse>> DeleteInProcessReworkPlan(int id)
-    {
-        await _materialPlanService.DeleteInProcessReworkPlanAsync(id);
-        return Ok(ApiResponse.Ok("删除成功"));
-    }
-
-    [HttpGet("in-process-batches/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<AvailableInProcessBatchDto>>>> GetAvailableInProcessBatches(
-        int workOrderId, [FromQuery] int? excludePlanId = null)
-    {
-        var result = await _materialPlanService.GetAvailableInProcessBatchesAsync(workOrderId, excludePlanId);
-        return Ok(ApiResponse<List<AvailableInProcessBatchDto>>.Ok(result, "查询成功"));
-    }
-
-    /// <summary>
-    /// 获取所有待处理的在产改制计划（批次上下文通知使用）
-    /// </summary>
-    [HttpGet("pending-inprocess-rework")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<PendingPlanBatchDto>>>> GetPendingInProcessReworkPlans()
-    {
-        var result = await _materialPlanService.GetPendingInProcessReworkPlansAsync();
-        return Ok(ApiResponse<List<PendingPlanBatchDto>>.Ok(result, "查询成功"));
-    }
-
-    #endregion
-
-    #region 在产主工单计划
-
-    [HttpGet("in-main-work-order/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<InMainWorkOrderPlanDto>>>> GetInMainWorkOrderPlans(int workOrderId)
-    {
-        var result = await _materialPlanService.GetInMainWorkOrderPlansAsync(workOrderId);
-        return Ok(ApiResponse<List<InMainWorkOrderPlanDto>>.Ok(result, "查询成功"));
-    }
-
-    [HttpPost("in-main-work-order")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<InMainWorkOrderPlanDto>>> CreateInMainWorkOrderPlan(
-        [FromBody] CreateInMainWorkOrderPlanRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<InMainWorkOrderPlanDto>.Fail("请求参数无效"));
-
-        var result = await _materialPlanService.CreateInMainWorkOrderPlanAsync(request);
-        return Ok(ApiResponse<InMainWorkOrderPlanDto>.Ok(result, "创建成功"));
-    }
-
-    [HttpPut("in-main-work-order/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
-    public async Task<ActionResult<ApiResponse<InMainWorkOrderPlanDto>>> UpdateInMainWorkOrderPlan(
-        int id, [FromBody] CreateInMainWorkOrderPlanRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<InMainWorkOrderPlanDto>.Fail("请求参数无效"));
-
-        var result = await _materialPlanService.UpdateInMainWorkOrderPlanAsync(id, request);
-        return Ok(ApiResponse<InMainWorkOrderPlanDto>.Ok(result, "更新成功"));
-    }
-
-    [HttpDelete("in-main-work-order/{id}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderDelete)]
-    public async Task<ActionResult<ApiResponse>> DeleteInMainWorkOrderPlan(int id)
-    {
-        await _materialPlanService.DeleteInMainWorkOrderPlanAsync(id);
-        return Ok(ApiResponse.Ok("删除成功"));
-    }
-
-    [HttpGet("main-work-order-batches/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<AvailableMainWorkOrderBatchDto>>>> GetAvailableMainWorkOrderBatches(
-        int workOrderId, [FromQuery] int? excludePlanId = null)
-    {
-        var result = await _materialPlanService.GetAvailableMainWorkOrderBatchesAsync(workOrderId, excludePlanId);
-        return Ok(ApiResponse<List<AvailableMainWorkOrderBatchDto>>.Ok(result, "查询成功"));
-    }
-
-    /// <summary>
-    /// 获取所有待处理的在产主工单计划（批次上下文通知使用）
-    /// </summary>
-    [HttpGet("pending-in-main-work-order")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<List<PendingPlanBatchDto>>>> GetPendingInMainWorkOrderPlans()
-    {
-        var result = await _materialPlanService.GetPendingInMainWorkOrderPlansAsync();
-        return Ok(ApiResponse<List<PendingPlanBatchDto>>.Ok(result, "查询成功"));
     }
 
     #endregion
@@ -423,18 +229,6 @@ public class MaterialPlanController : ControllerBase
 
     #endregion
 
-    #region 计划状态
-
-    [HttpGet("summary/{workOrderId}")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<ActionResult<ApiResponse<WorkOrderMaterialPlanDto>>> GetSummary(int workOrderId)
-    {
-        var result = await _materialPlanService.GetWorkOrderMaterialPlanAsync(workOrderId);
-        return Ok(ApiResponse<WorkOrderMaterialPlanDto>.Ok(result, "查询成功"));
-    }
-
-    #endregion
-
     #region 打印
 
     [HttpPost("print/batch")]
@@ -445,7 +239,7 @@ public class MaterialPlanController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
         if (request.WorkOrderIds.Length == 0)
             return BadRequest(ApiResponse<string>.Fail("请选择工单"));
-        if (!request.IncludeSemi && !request.IncludeFinish && !request.IncludeInventory && !request.IncludeRework && !request.IncludeRoundBarPiercing && !request.IncludeInProcessRework && !request.IncludeInMainWorkOrder)
+        if (!request.IncludeSemi && !request.IncludeFinish && !request.IncludeRoundBarPiercing)
             return BadRequest(ApiResponse<string>.Fail("请至少选择一种计划类型"));
 
         try
@@ -476,22 +270,6 @@ public class MaterialPlanController : ControllerBase
         return File(bytes, "application/pdf", $"成品采购_{id}.pdf");
     }
 
-    [HttpPost("print/inventory/{id}/file")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<IActionResult> PrintInventoryPlanFile(int id)
-    {
-        var bytes = await _materialPlanService.PrintInventoryPlanAsync(id);
-        return File(bytes, "application/pdf", $"库存使用_{id}.pdf");
-    }
-
-    [HttpPost("print/rework/{id}/file")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<IActionResult> PrintReworkPlanFile(int id)
-    {
-        var bytes = await _materialPlanService.PrintReworkPlanAsync(id);
-        return File(bytes, "application/pdf", $"库料改制_{id}.pdf");
-    }
-
     [HttpPost("print/piercing/{id}/file")]
     [Authorize(Roles = Roles.Policies.WorkOrderView)]
     public async Task<IActionResult> PrintPiercingPlanFile(int id)
@@ -500,35 +278,23 @@ public class MaterialPlanController : ControllerBase
         return File(bytes, "application/pdf", $"圆棒穿孔_{id}.pdf");
     }
 
-    [HttpPost("print/in-process-rework/{id}/file")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<IActionResult> PrintInProcessReworkPlanFile(int id)
-    {
-        var bytes = await _materialPlanService.PrintInProcessReworkPlanAsync(id);
-        return File(bytes, "application/pdf", $"在产改制_{id}.pdf");
-    }
-
-    [HttpPost("print/in-main-work-order/{id}/file")]
-    [Authorize(Roles = Roles.Policies.WorkOrderView)]
-    public async Task<IActionResult> PrintInMainWorkOrderPlanFile(int id)
-    {
-        var bytes = await _materialPlanService.PrintInMainWorkOrderPlanAsync(id);
-        return File(bytes, "application/pdf", $"在产主工单_{id}.pdf");
-    }
-
     #endregion
 
-    #region 仓库通知
+    #region 仓库出库工单号回填
 
     /// <summary>
-    /// 获取指定仓库中存在未出库用料计划的批次列表
+    /// 按入库号批量查询用料计划所属工单号（仓库出库页自动填充「出库工单号」用）
+    /// 仅返回唯一命中一个有效计划工单的批次
     /// </summary>
-    [HttpGet("pending-batches/{warehouseId}")]
+    [HttpGet("plan-work-orders")]
     [Authorize(Roles = Roles.Policies.WarehouseView)]
-    public async Task<ActionResult<ApiResponse<List<PendingPlanBatchDto>>>> GetPendingPlanBatches(int warehouseId)
+    public async Task<ActionResult<ApiResponse<List<InventoryPlanWorkOrderDto>>>> GetInventoryPlanWorkOrders([FromQuery] string? batchNos)
     {
-        var result = await _materialPlanService.GetPendingPlanBatchesByWarehouseAsync(warehouseId);
-        return Ok(ApiResponse<List<PendingPlanBatchDto>>.Ok(result, "查询成功"));
+        var list = (batchNos ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+        var result = await _materialPlanService.GetInventoryPlanWorkOrdersAsync(list);
+        return Ok(ApiResponse<List<InventoryPlanWorkOrderDto>>.Ok(result, "查询成功"));
     }
 
     #endregion

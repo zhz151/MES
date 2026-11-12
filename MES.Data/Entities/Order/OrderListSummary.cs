@@ -17,14 +17,11 @@ public class OrderListSummary : BaseEntity
     /// <summary>签订日期</summary>
     public DateTime SignDate { get; set; }
 
-    /// <summary>客户名称</summary>
-    public string CustomerName { get; set; } = null!;
-
     /// <summary>业务员</summary>
     public string Salesman { get; set; } = null!;
 
-    /// <summary>最终客户</summary>
-    public string? EndCustomer { get; set; }
+    /// <summary>客户简称</summary>
+    public string CustomerShortName { get; set; } = null!;
 
     /// <summary>交期起始（项次最小交货日期）</summary>
     public DateTime? DeliveryStart { get; set; }
@@ -69,7 +66,7 @@ public class OrderListSummary : BaseEntity
 
     // ========== 业务完结 / 成品库存聚合字段（从 InventoryBatch + OutboundRecord 聚合） ==========
 
-    /// <summary>成品入库量（订单成品入库重量聚合，仅 MaterialType=OrderFinished，订成-非交付态不计入）</summary>
+    /// <summary>成品入库量（订单成品入库重量聚合，仅 MaterialType=OrderFinished，临界成品不计入）</summary>
     public decimal FinishedInboundWeight { get; set; }
 
     /// <summary>成品出库量（订单成品销售出库 SalesOut 出库重量聚合）</summary>
@@ -78,6 +75,6 @@ public class OrderListSummary : BaseEntity
     /// <summary>成品库存量（订单成品当前剩余重量聚合）</summary>
     public decimal FinishedStockWeight { get; set; }
 
-    /// <summary>业务完结（主号完成 且 有成品入库 且 库存清零）</summary>
+    /// <summary>业务完结（工单完成 且 有成品入库 且 库存清零）</summary>
     public bool BusinessCompleted { get; set; }
 }

@@ -1,0 +1,93 @@
+@* 「在途明细」下钻弹窗（2026-09-17）：工单用料列表点击「在途量」单元格 → 该工单在途的采购单 + 圆棒穿孔委外单明细。
+   ⚠️ 与 PendingMaterialOrdersDialog 同范式：数据由调用方（用料计划总览页）**预取后经 Items 传入**，本组件同步渲染、无加载态。
+   ⚠️ 打印取当前 DOM（getElementHtml 取本表本体，剔除 .print-hide）→ 不重新请求；故内容必须是**单张原生 HTML 表格**。
+   ⚠️ 字段集 = 用户 2026-09-17 指定 12 列；「采购/委外」来源标识并入「采购/委外单号」列（不单列一列）。
+   ⚠️ 枚举/字典类字段（物料分类、执行状态）一律经帮助方法转中文，禁止 .ToString() 直出。
+   ⚠️ 重量数值取整、不带小数位（与 PendingMaterialOrdersDialog 同口径）。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.WorkOrder
+@using MES.Core.Enums
+@using MES.Core.Helpers
+@using MES.Blazor.Helpers
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">在途明细</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@WorkOrderNo</MudText>
+            @if (Items.Count > 0)
+            {
+                <MudText Typo="Typo.caption" Class="text-hint">共 @Items.Count 单据 / 需求合计 @FormatWeight(TotalRequiredWeight)kg</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (Items.Count == 0)
+        {
+            <MudText Class="text-hint" Style="padding:8px 0;">该工单当前无在途单据</MudText>
+        }
+        else
+        {
+            <div style="overflow:auto; max-height:62vh;">
+                <table id="in-transit-detail-table" style="border-collapse:collapse; width:100%; font-size:0.8125rem; white-space:nowrap;">
+                    <thead>
+                        <tr>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">采购/委外单号</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">供应商</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:100px;">下单日期</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">物料分类</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">厂内钢种</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">规格</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:right; width:80px;">需求支数</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:right; width:104px;">需求重量(kg)</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:96px;">执行状态</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:104px;">到货截止日</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#fff8e1; text-align:right; width:104px;">已到货量(kg)</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:right; width:96px;">退货量(kg)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in Items)
+                        {
+                            <tr>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">
+                                    <span style="color:#1976d2; font-size:0.75rem;">[@GetSourceLabel(r.SourceType)]</span> @r.OrderNo
+                                </td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@Dash(r.SupplierName)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.OrderDate)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@GetMaterialCategoryText(r.MaterialCategory)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@Dash(r.PlantGrade)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@Dash(r.Specification)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:right;">@(r.RequiredQuantity?.ToString() ?? "-")</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:right;">@FormatWeight(r.RequiredWeight)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@GetStatusText(r)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatDate(r.DeadlineDate)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#fffdf5; text-align:right;">@FormatWeight(r.ReceivedWeight)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:right;">@FormatWeight(r.ReturnWeight)</td>
+                            </tr>
+                        }
+                        <tr>
+                            <td colspan="6" style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">合计</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">@TotalRequiredQuantity</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">@FormatWeight(TotalRequiredWeight)</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa;"></td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa;"></td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#fff8e1; font-weight:700; text-align:right;">@FormatWeight(TotalReceivedWeight)</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">@FormatWeight(TotalReturnWeight)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="PrintAsync"
+                   Disabled="@(Items.Count == 0)">
+            打印
+        </MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

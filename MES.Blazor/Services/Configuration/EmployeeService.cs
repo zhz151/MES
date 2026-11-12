@@ -26,7 +26,7 @@ public class EmployeeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<EmployeeDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<EmployeeDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -39,24 +39,6 @@ public class EmployeeService
             new() { Field = "SectionName", Operator = "equals", Value = sectionName }
         });
 
-    /// <summary>
-    /// 按成检项目获取启用员工（成品检验扫码操作人下拉），走 GetPagedAsync + InspectionItems 筛选
-    /// </summary>
-    public async Task<ApiResponse<List<EmployeeDto>>> GetByInspectionItemAsync(string? inspectionItem)
-        => await GetEnabledEmployeesAsync(new List<FilterDescriptor>
-        {
-            new() { Field = "InspectionItems", Operator = "equals", Value = inspectionItem }
-        });
-
-    /// <summary>
-    /// 获取「成检到料」=是 的启用员工（成检到料扫码确认人下拉，不按项目/工段过滤）
-    /// </summary>
-    public async Task<ApiResponse<List<EmployeeDto>>> GetByMaterialReceiveCheckAsync()
-        => await GetEnabledEmployeesAsync(new List<FilterDescriptor>
-        {
-            new() { Field = "MaterialReceiveCheckItems", Operator = "equals", Value = "True" }
-        });
-
     /// <summary>按筛选条件获取启用员工，扫码操作人下拉统一入口（空值筛选自动忽略）</summary>
     private async Task<ApiResponse<List<EmployeeDto>>> GetEnabledEmployeesAsync(List<FilterDescriptor> filters)
     {
@@ -66,8 +48,9 @@ public class EmployeeService
             var effective = filters
                 .Where(f => !string.IsNullOrWhiteSpace(f.Value?.ToString()))
                 .ToList();
-            if (effective.Count > 0)
-                query.Filters = effective;
+            // IsActive 必须在服务端下推：否则先在 200 条里截断再过滤，可能把启用员工挤掉
+            effective.Add(new FilterDescriptor { Field = "IsActive", Operator = "equals", Value = "true" });
+            query.Filters = effective;
             var result = await GetPagedAsync(query);
             if (result.Success && result.Data != null)
                 return ApiResponse<List<EmployeeDto>>.Ok(result.Data.Items.Where(e => e.IsActive).ToList());
@@ -75,7 +58,7 @@ public class EmployeeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<EmployeeDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<EmployeeDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -87,7 +70,7 @@ public class EmployeeService
             return await _http.GetFromJsonAsync<ApiResponse<EmployeeDto>>(url)
                    ?? ApiResponse<EmployeeDto>.Fail("请求失败");
         }
-        catch (Exception ex) { return ApiResponse<EmployeeDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<EmployeeDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<bool>> SaveAsync(EmployeeDto dto)
@@ -99,7 +82,7 @@ public class EmployeeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -112,7 +95,7 @@ public class EmployeeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -126,23 +109,7 @@ public class EmployeeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// 靠工岗位候选 = 计件活岗（当前在册存在 个人计件/集体计件 员工的岗位），返回英文 Position Key 列表（员工靠工岗位多选下拉用）
-    /// </summary>
-    public async Task<ApiResponse<List<string>>> GetPiecePositionOptionsAsync()
-    {
-        try
-        {
-            return await _http.GetFromJsonAsync<ApiResponse<List<string>>>($"{BaseUrl}/piece-positions")
-                   ?? ApiResponse<List<string>>.Fail("获取计件活岗失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<string>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -156,7 +123,7 @@ public class EmployeeService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

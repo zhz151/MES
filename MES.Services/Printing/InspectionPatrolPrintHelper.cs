@@ -9,7 +9,7 @@ namespace MES.Services.Printing;
 
 /// <summary>
 /// 巡检单 PDF 打印模板（QuestPDF — 单据/富布局），按巡检单逐条成页，含巡检照片与整改验证照片原图。
-/// 整改块仅当「涉及整改」为是时渲染；工序名称/工段名称以配置表映射转中文，缺配置兜底常量规范中文。
+/// 整改块仅当「涉及整改」为是时渲染；生产模式名称/工段名称以配置表映射转中文，缺配置兜底常量规范中文。
 /// </summary>
 public static class InspectionPatrolPrintHelper
 {
@@ -118,8 +118,8 @@ public static class InspectionPatrolPrintHelper
             // G2 位置信息
             ComposeSection(col, "G2 位置信息", "f57c00", "fff8e1", table =>
             {
-                AppendFieldRow(table, "生产编号", n.BatchNo, "工单号", n.WorkOrderNo ?? "");
-                AppendFieldRow(table, "工序名称", ProcessDisplayText(n.ProcessName, processNameMap),
+                AppendFieldRow(table, "生产批号", n.ProductionBatchNo, "工单号", n.WorkOrderNo ?? "");
+                AppendFieldRow(table, "生产模式名称", ProcessDisplayText(n.ProcessName, processNameMap),
                     "工段名称", SectionDisplayText(n.SectionName, sectionNameMap));
                 AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "制造规格", n.ManufacturingSpec ?? "");
                 AppendFieldSpan(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "");
@@ -320,7 +320,7 @@ public static class InspectionPatrolPrintHelper
         return SectionKeys.ToChinese(keyOrName) ?? "";
     }
 
-    /// <summary>工序 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）</summary>
+    /// <summary>生产模式 Key → 中文：配置表 map 优先，兜底 ProcessKeys 规范中文（未知值原样返回）</summary>
     private static string ProcessDisplayText(string? keyOrName, IReadOnlyDictionary<string, string>? processNameMap)
     {
         if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))

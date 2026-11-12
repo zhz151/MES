@@ -10,10 +10,10 @@ public class InventoryBatch : BaseEntity
     // ========== 基础标识 ==========
 
     /// <summary>
-    /// 批次号，唯一
+    /// 库存批号，唯一（仓库侧标识，与生产批号 ProductionBatch.ProductionBatchNo 分属两套编号体系）
     /// 格式：CK + yyMMdd + 3位流水号
     /// </summary>
-    public string BatchNo { get; set; } = null!;
+    public string InventoryBatchNo { get; set; } = null!;
 
     // ========== 仓库与物料标识 ==========
 
@@ -67,9 +67,16 @@ public class InventoryBatch : BaseEntity
     public string? HeatNo { get; set; }
 
     /// <summary>
-    /// 生产批号
+    /// 生产批号（关联生产批次 ProductionBatch.ProductionBatchNo，无FK）
     /// </summary>
     public string? ProductionBatchNo { get; set; }
+
+    /// <summary>
+    /// 附加生产批号明细（逗号分隔，格式 ,批号:支数,批号:支数, ）
+    /// 用于「多个生产批号合并入库」场景：本库存包的支数按各生产批号拆分记录，
+    /// 主生产批号仍存 ProductionBatchNo，其余批号存此处；仅成品库使用。
+    /// </summary>
+    public string? AdditionalBatchEntries { get; set; }
 
     /// <summary>
     /// 长度状态
@@ -87,7 +94,7 @@ public class InventoryBatch : BaseEntity
     public decimal? MaxLength { get; set; }
 
     /// <summary>
-    /// 定尺切割长度匹配标识（CutLengthMatchType 枚举名 "FullMatch"/"MainNoMatch"，null=不适用）
+    /// 定尺切割长度匹配标识（CutLengthMatchType 枚举名 "FullMatch"，null=不适用）
     /// </summary>
     public string? CutLengthMatchType { get; set; }
 
@@ -141,6 +148,11 @@ public class InventoryBatch : BaseEntity
     /// 制造状态（DeliveryState 枚举名，与 ProductionBatch.ManufacturingStatus 同枚举体系）
     /// </summary>
     public string? ManufacturingStatus { get; set; }
+
+    /// <summary>
+    /// 制态附录（制造状态的补充说明，自由文本，语义类比工单/批次的「交态附录」）
+    /// </summary>
+    public string? ManufacturingStatusAppendix { get; set; }
 
     /// <summary>
     /// 放置区域
@@ -200,11 +212,6 @@ public class InventoryBatch : BaseEntity
     /// 订单号
     /// </summary>
     public string? SalesOrderNo { get; set; }
-
-    /// <summary>
-    /// 主号（生产主号，实际查询键为「订单号+主号」）
-    /// </summary>
-    public string? ProductionMainNo { get; set; }
 
     /// <summary>
     /// 项次ID列表（逗号分隔，存订单项次序号 Sequence；仍被 InventoryService/InventoryBatchWriteService/DataExchange 消费）

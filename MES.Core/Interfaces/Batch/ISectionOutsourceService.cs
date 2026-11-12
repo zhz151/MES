@@ -22,7 +22,7 @@ public interface ISectionOutsourceService
     Task<List<SectionOutsourceDto>> GetByIdsAsync(string ids);
 
     /// <summary>
-    /// 创建委外发出（使用 BatchNo 模式）
+    /// 创建委外发出（使用 ProductionBatchNo 模式）
     /// </summary>
     Task<SectionOutsourceDto> CreateAsync(CreateSectionOutsourceRequest request);
 

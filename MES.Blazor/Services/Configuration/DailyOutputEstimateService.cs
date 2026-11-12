@@ -33,7 +33,7 @@ public class DailyOutputEstimateService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<DailyOutputEstimateDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<DailyOutputEstimateDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -46,7 +46,7 @@ public class DailyOutputEstimateService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -59,7 +59,7 @@ public class DailyOutputEstimateService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

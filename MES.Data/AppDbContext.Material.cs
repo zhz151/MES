@@ -14,7 +14,8 @@ public partial class AppDbContext
             entity.ToTable("SupplierProfile");
             entity.HasKey(e => e.Id);
             entity.Property(e => e.SupplierCode).IsRequired().HasMaxLength(6);
-            entity.Property(e => e.SupplierName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.SupplierFullName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.SupplierName).HasMaxLength(50);
             entity.HasIndex(e => e.SupplierCode).IsUnique().HasDatabaseName("UK_Supplier_Code");
             entity.Property(e => e.ContactPerson).HasMaxLength(50);
             entity.Property(e => e.ContactPhone).HasMaxLength(50);

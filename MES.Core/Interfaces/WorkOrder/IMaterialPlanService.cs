@@ -71,37 +71,7 @@ public interface IMaterialPlanService
     /// </summary>
     Task DeleteFinishedPlanAsync(int id);
 
-    // ========== 库存使用计划 ==========
-
-    /// <summary>
-    /// 获取工单的库存使用计划列表
-    /// </summary>
-    Task<List<InventoryPlanDto>> GetInventoryPlansAsync(int workOrderId);
-
-    /// <summary>
-    /// 获取库存使用计划详情
-    /// </summary>
-    Task<InventoryPlanDto> GetInventoryPlanByIdAsync(int id);
-
-    /// <summary>
-    /// 创建库存使用计划
-    /// </summary>
-    Task<InventoryPlanDto> CreateInventoryPlanAsync(CreateInventoryPlanRequest request);
-
-    /// <summary>
-    /// 批量创建库存使用计划（含改制计划）
-    /// </summary>
-    Task<List<InventoryPlanDto>> CreateInventoryPlanBatchAsync(List<CreateInventoryPlanRequest> requests);
-
-    /// <summary>
-    /// 更新库存使用计划
-    /// </summary>
-    Task<InventoryPlanDto> UpdateInventoryPlanAsync(int id, CreateInventoryPlanRequest request);
-
-    /// <summary>
-    /// 删除库存使用计划
-    /// </summary>
-    Task DeleteInventoryPlanAsync(int id);
+    // ========== 库存使用 / 库料改制（仅查询有无料，不再创建计划） ==========
 
     /// <summary>
     /// 获取工单可用库存批次列表
@@ -113,29 +83,12 @@ public interface IMaterialPlanService
     /// </summary>
     Task<List<AvailableInventoryBatchDto>> GetAvailableReworkInventoryAsync(int workOrderId, ReworkType reworkType, int? excludePlanId = null);
 
-    /// <summary>
-    /// 获取工单的改制计划列表
-    /// </summary>
-    Task<List<InventoryPlanDto>> GetReworkPlansAsync(int workOrderId);
-
     // ========== 用料测算 ==========
 
     /// <summary>
     /// 执行用料测算（前端传参，后端计算）
     /// </summary>
     Task<MaterialCalculateResult> CalculateAsync(MaterialCalculateRequest request);
-
-    // ========== 计划状态 ==========
-
-    /// <summary>
-    /// 获取工单的用料计划汇总
-    /// </summary>
-    Task<WorkOrderMaterialPlanDto> GetWorkOrderMaterialPlanAsync(int workOrderId);
-
-    /// <summary>
-    /// 刷新工单用料计划状态
-    /// </summary>
-    Task UpdateMaterialPlanStatusAsync(int workOrderId);
 
     // ========== 圆棒穿孔计划 ==========
 
@@ -177,127 +130,20 @@ public interface IMaterialPlanService
     Task<byte[]> PrintFinishedPlanAsync(int planId);
 
     /// <summary>
-    /// 生成库存使用单PDF（返回byte[]）
-    /// </summary>
-    Task<byte[]> PrintInventoryPlanAsync(int planId);
-
-    /// <summary>
-    /// 生成库料改制单PDF（返回byte[]）
-    /// </summary>
-    Task<byte[]> PrintReworkPlanAsync(int planId);
-
-    /// <summary>
     /// 生成圆棒穿孔计划PDF（返回byte[]）
     /// </summary>
     Task<byte[]> PrintPiercingPlanAsync(int planId);
 
     /// <summary>
-    /// 生成在产改制计划PDF（返回byte[]）    /// </summary>
-    Task<byte[]> PrintInProcessReworkPlanAsync(int planId);
-
-    /// <summary>
-    /// 生成在产主工单计划PDF（返回byte[]）    /// </summary>
-    Task<byte[]> PrintInMainWorkOrderPlanAsync(int planId);
-
-    /// <summary>
     /// 批量打印选中工单的指定类型用料计划    /// </summary>
     Task<byte[]> PrintSelectedPlansAsync(MaterialPlanBatchPrintRequest request);
 
-    /// <summary>
-    /// 重新计算库料改制计划的工艺周期（工序组变更后调用）
-    /// </summary>
-    Task RecalculateStandardCycleForBatchAsync(string batchNo);
-
-    // ========== 在产改制计划 ==========
+    // ========== 仓库出库工单号回填 ==========
 
     /// <summary>
-    /// 获取工单的在产改制计划列表
+    /// 按入库号批量查询用料计划所属工单号（仓库出库页自动填充「出库工单号」用）。
+    /// 只返回该批次唯一命中一个有效计划工单（Planned/Confirmed）的记录；
+    /// 多工单、无计划、已取消/已完成均不返回。
     /// </summary>
-    Task<List<InProcessReworkPlanDto>> GetInProcessReworkPlansAsync(int workOrderId);
-
-    /// <summary>
-    /// 创建在产改制计划
-    /// </summary>
-    Task<InProcessReworkPlanDto> CreateInProcessReworkPlanAsync(CreateInProcessReworkPlanRequest request);
-
-    /// <summary>
-    /// 更新在产改制计划
-    /// </summary>
-    Task<InProcessReworkPlanDto> UpdateInProcessReworkPlanAsync(int id, CreateInProcessReworkPlanRequest request);
-
-    /// <summary>
-    /// 删除在产改制计划
-    /// </summary>
-    Task DeleteInProcessReworkPlanAsync(int id);
-
-    /// <summary>
-    /// 获取工单可用的在产批次（非工单 + 未产/在产）
-    /// </summary>
-    Task<List<AvailableInProcessBatchDto>> GetAvailableInProcessBatchesAsync(int workOrderId, int? excludePlanId = null);
-
-    // ========== 在产主工单计划 ==========
-
-    /// <summary>
-    /// 获取工单的在产主工单计划列表
-    /// </summary>
-    Task<List<InMainWorkOrderPlanDto>> GetInMainWorkOrderPlansAsync(int workOrderId);
-
-    /// <summary>
-    /// 创建在产主工单计划
-    /// </summary>
-    Task<InMainWorkOrderPlanDto> CreateInMainWorkOrderPlanAsync(CreateInMainWorkOrderPlanRequest request);
-
-    /// <summary>
-    /// 更新在产主工单计划
-    /// </summary>
-    Task<InMainWorkOrderPlanDto> UpdateInMainWorkOrderPlanAsync(int id, CreateInMainWorkOrderPlanRequest request);
-
-    /// <summary>
-    /// 删除在产主工单计划
-    /// </summary>
-    Task DeleteInMainWorkOrderPlanAsync(int id);
-
-    /// <summary>
-    /// 获取工单可用的主工单批次（用于创建在产主工单计划）
-    /// </summary>
-    Task<List<AvailableMainWorkOrderBatchDto>> GetAvailableMainWorkOrderBatchesAsync(int workOrderId, int? excludePlanId = null);
-
-    /// <summary>
-    /// 获取所有待处理（Planned状态）的在产主工单计划列表
-    /// </summary>
-    Task<List<PendingPlanBatchDto>> GetPendingInMainWorkOrderPlansAsync();
-
-    /// <summary>
-    /// 根据批次ID和分工单号消除指定的在产主工单计划（新建批次投料时触发）
-    /// </summary>
-    Task DismissInMainWorkOrderPlanByBatchAndWorkOrderAsync(int productionBatchId, string subWorkOrderNo);
-
-    /// <summary>
-    /// 根据批次ID消除所有待处理的在产主工单计划通知（有效量变更时触发）
-    /// </summary>
-    Task DismissInMainWorkOrderPlansByBatchAsync(int productionBatchId);
-
-    // ========== 批次通知 ==========
-
-    /// <summary>
-    /// 获取所有待处理（Planned状态）的在产改制计划列表
-    /// </summary>
-    Task<List<PendingPlanBatchDto>> GetPendingInProcessReworkPlansAsync();
-
-    /// <summary>
-    /// 根据批次ID和分工单号消除指定的在产改制计划（新建批次投料时触发 Type A）
-    /// </summary>
-    Task DismissInProcessReworkPlanByBatchAndWorkOrderAsync(int productionBatchId, string subWorkOrderNo);
-
-    /// <summary>
-    /// 根据批次ID消除所有待处理的在产改制计划（有效量变更/工单号变更时触发）
-    /// </summary>
-    Task DismissInProcessReworkPlansByBatchAsync(int productionBatchId);
-
-    // ========== 仓库通知 ==========
-
-    /// <summary>
-    /// 获取指定仓库中存在未出库用料计划的批次列表
-    /// </summary>
-    Task<List<PendingPlanBatchDto>> GetPendingPlanBatchesByWarehouseAsync(int warehouseId);
+    Task<List<InventoryPlanWorkOrderDto>> GetInventoryPlanWorkOrdersAsync(IEnumerable<string> inventoryBatchNos);
 }

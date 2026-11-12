@@ -8,7 +8,10 @@ public class OutsourceVendorProfileDto
 {
     public int Id { get; set; }
     public string VendorCode { get; set; } = null!;
+    /// <summary>委外单位名（列表列名「简称」）</summary>
     public string VendorName { get; set; } = null!;
+    /// <summary>委外单位名称（全称，仅本列表 + 数据工具使用）</summary>
+    public string? VendorFullName { get; set; }
     public string SectionName { get; set; } = null!;
     public bool IsWorkshop { get; set; }
     public string? ContactPerson { get; set; }
@@ -59,6 +62,8 @@ public class OutsourceVendorProfileDto
 public class CreateOutsourceVendorRequest
 {
     public string VendorName { get; set; } = null!;
+    /// <summary>委外单位名称（全称，留空由服务端按规则生成）</summary>
+    public string? VendorFullName { get; set; }
     public string SectionName { get; set; } = null!;
     public bool IsWorkshop { get; set; }
     public string? ContactPerson { get; set; }
@@ -73,6 +78,8 @@ public class CreateOutsourceVendorRequest
 public class UpdateOutsourceVendorRequest
 {
     public string? VendorName { get; set; }
+    /// <summary>委外单位名称（全称，非 null 才覆盖）</summary>
+    public string? VendorFullName { get; set; }
     public string? SectionName { get; set; }
     public bool? IsWorkshop { get; set; }
     public string? ContactPerson { get; set; }

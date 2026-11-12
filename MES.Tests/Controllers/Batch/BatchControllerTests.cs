@@ -34,7 +34,7 @@ public class BatchControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<ProductionBatchListDto>
         {
-            Items = new List<ProductionBatchListDto> { new() { Id = 1, BatchNo = "BATCH001" } },
+            Items = new List<ProductionBatchListDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
@@ -54,7 +54,7 @@ public class BatchControllerTests : ControllerTestBase
     public async Task GetById_ReturnsOk()
     {
         // Arrange
-        var dto = new ProductionBatchDetailDto { Id = 1, BatchNo = "BATCH001" };
+        var dto = new ProductionBatchDetailDto { Id = 1, ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(dto);
 
         // Act
@@ -62,14 +62,14 @@ public class BatchControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ProductionBatchDetailDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
     public async Task GetByBatchNo_ReturnsOk()
     {
         // Arrange
-        var dto = new ProductionBatchDetailDto { Id = 1, BatchNo = "BATCH001" };
+        var dto = new ProductionBatchDetailDto { Id = 1, ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.GetByBatchNoAsync("BATCH001")).ReturnsAsync(dto);
 
         // Act
@@ -77,7 +77,7 @@ public class BatchControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ProductionBatchDetailDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -100,7 +100,7 @@ public class BatchControllerTests : ControllerTestBase
     {
         // Arrange
         var request = new CreateProductionBatchRequest { WorkOrderNo = "WO001" };
-        var dto = new ProductionBatchListDto { Id = 1, BatchNo = "BATCH001" };
+        var dto = new ProductionBatchListDto { Id = 1, ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -108,7 +108,7 @@ public class BatchControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ProductionBatchListDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public class BatchControllerTests : ControllerTestBase
     {
         // Arrange
         var request = new UpdateProductionBatchRequest { TagNo = "TAG002" };
-        var dto = new ProductionBatchDetailDto { Id = 1, BatchNo = "BATCH002" };
+        var dto = new ProductionBatchDetailDto { Id = 1, ProductionBatchNo = "BATCH002" };
         _serviceMock.Setup(x => x.UpdateAsync(1, request)).ReturnsAsync(dto);
 
         // Act
@@ -138,7 +138,7 @@ public class BatchControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<ProductionBatchDetailDto>>(result);
-        Assert.Equal("BATCH002", response.Data?.BatchNo);
+        Assert.Equal("BATCH002", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public class BatchControllerTests : ControllerTestBase
     public async Task GetAvailableBatches_ReturnsOk()
     {
         // Arrange
-        var list = new List<AvailableBatchDto> { new() { BatchNo = "BATCH001" } };
+        var list = new List<AvailableBatchDto> { new() { InventoryBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.GetAvailableBatchesAsync()).ReturnsAsync(list);
 
         // Act
@@ -281,14 +281,14 @@ public class BatchControllerTests : ControllerTestBase
     public async Task VerifyWorkOrderNos_ReturnsOk()
     {
         // Arrange
-        var list = new List<BatchWorkOrderMismatchDto> { new() { BatchNo = "BATCH001" } };
+        var list = new List<ProductionBatchWorkOrderMismatchDto> { new() { ProductionBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.VerifyWorkOrderNosAsync()).ReturnsAsync(list);
 
         // Act
         var result = await _controller.VerifyWorkOrderNos();
 
         // Assert
-        var (_, response) = AssertOk<ApiResponse<List<BatchWorkOrderMismatchDto>>>(result);
+        var (_, response) = AssertOk<ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>>(result);
         Assert.Single(response.Data!);
     }
 
@@ -296,7 +296,7 @@ public class BatchControllerTests : ControllerTestBase
     public async Task GetTrackingVisual_ReturnsOk()
     {
         // Arrange
-        var dto = new BatchTrackingVisualDto { BatchNo = "BATCH001" };
+        var dto = new BatchTrackingVisualDto { ProductionBatchNo = "BATCH001" };
         _productionRecordServiceMock.Setup(x => x.GetTrackingVisualAsync(1)).ReturnsAsync(dto);
 
         // Act
@@ -304,7 +304,7 @@ public class BatchControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<BatchTrackingVisualDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -420,8 +420,8 @@ public class BatchControllerTests : ControllerTestBase
     {
         _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<BatchQueryParams>()))
             .ReturnsAsync(new PagedResult<ProductionBatchListDto> { Items = new List<ProductionBatchListDto>() });
-        await _controller.GetPaged(sortBy: "BatchNo", isDescending: false);
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<BatchQueryParams>(q => q.SortBy == "BatchNo" && q.IsDescending == false)), Times.Once);
+        await _controller.GetPaged(sortBy: "ProductionBatchNo", isDescending: false);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<BatchQueryParams>(q => q.SortBy == "ProductionBatchNo" && q.IsDescending == false)), Times.Once);
     }
 
     [Fact]
@@ -438,10 +438,10 @@ public class BatchControllerTests : ControllerTestBase
     {
         _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<BatchQueryParams>()))
             .ReturnsAsync(new PagedResult<ProductionBatchListDto> { Items = new List<ProductionBatchListDto>() });
-        var filtersJson = "[{\"Field\":\"BatchNo\",\"Operator\":\"contains\",\"Value\":\"TEST\"}]";
+        var filtersJson = "[{\"Field\":\"ProductionBatchNo\",\"Operator\":\"contains\",\"Value\":\"TEST\"}]";
         await _controller.GetPaged(filters: filtersJson);
         _serviceMock.Verify(x => x.GetPagedAsync(It.Is<BatchQueryParams>(q =>
-            q.Filters != null && q.Filters.Count == 1 && q.Filters[0].Field == "BatchNo")), Times.Once);
+            q.Filters != null && q.Filters.Count == 1 && q.Filters[0].Field == "ProductionBatchNo")), Times.Once);
     }
 
     [Fact]
@@ -468,7 +468,7 @@ public class BatchControllerTests : ControllerTestBase
         _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<BatchQueryParams>()))
             .ReturnsAsync(new PagedResult<ProductionBatchListDto> { Items = new List<ProductionBatchListDto>() });
         await _controller.GetPaged(batchNo: "B001");
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<BatchQueryParams>(q => q.BatchNo == "B001")), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<BatchQueryParams>(q => q.ProductionBatchNo == "B001")), Times.Once);
     }
 
     [Fact]

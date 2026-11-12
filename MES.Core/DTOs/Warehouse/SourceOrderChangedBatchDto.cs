@@ -9,7 +9,7 @@ public class SourceOrderChangedBatchDto
     public int BatchId { get; set; }
 
     /// <summary>仓库批次号</summary>
-    public string BatchNo { get; set; } = null!;
+    public string InventoryBatchNo { get; set; } = null!;
 
     /// <summary>来源单号（采购单号/委外单号）</summary>
     public string SourceOrderNo { get; set; } = null!;
@@ -20,6 +20,21 @@ public class SourceOrderChangedBatchDto
     /// <summary>来源单当前关联的工单号（期望值：已变更时为来源单当前工单号；已取消时为批次上残留的旧工单号，供提示展示）</summary>
     public string ExpectedWorkOrderNo { get; set; } = null!;
 
-    /// <summary>是否为「工单已取消」（来源单已清空工单号、或来源单指向的工单已被删除）；false=「工单已变更」</summary>
+    /// <summary>是否为「工单已取消」（来源单已清空工单号且该工单已被删除）；false=「工单已变更」</summary>
     public bool IsCancelled { get; set; }
+
+    /// <summary>来源单当前未关联工单（工单号为空），但入库批仍填写了工单号（且该工单在工单管理中仍存在）</summary>
+    public bool IsWorkOrderNotLinkedInSource { get; set; }
+
+    /// <summary>来源单号（采购单/委外单）在物料管理中已不存在（孤儿入库批）</summary>
+    public bool IsSourceOrderMissing { get; set; }
+
+    /// <summary>是否为「物料类型与来源单不一致」</summary>
+    public bool IsMaterialTypeMismatch { get; set; }
+
+    /// <summary>来源单的物料类别（枚举名，物料类型不一致时用于提示）</summary>
+    public string? ExpectedMaterialType { get; set; }
+
+    /// <summary>入库批当前的物料类型（枚举名，物料类型不一致时用于提示）</summary>
+    public string? ActualMaterialType { get; set; }
 }

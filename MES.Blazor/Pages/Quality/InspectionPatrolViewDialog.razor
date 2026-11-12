@@ -18,7 +18,7 @@
             <MudText Typo="Typo.h6">巡检单</MudText>
             @if (_dto != null)
             {
-                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@_dto.BatchNo</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@_dto.ProductionBatchNo</MudText>
                 @if (_dto.NeedRectification)
                 {
                     <MudChip T="string" Size="Size.Small" Color="@(_dto.IsClosed ? Color.Success : Color.Warning)">
@@ -234,9 +234,9 @@
         _fields.Add(("巡检日期", d.PatrolDate.ToString("yyyy-MM-dd")));
         _fields.Add(("巡检人", MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(d.Inspector)));
         _fields.Add(("数据来源", MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(d.DataSource)));
-        _fields.Add(("生产编号", d.BatchNo));
+        _fields.Add(("生产批号", d.ProductionBatchNo));
         _fields.Add(("工单号", d.WorkOrderNo));
-        _fields.Add(("工序名称", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
+        _fields.Add(("生产模式", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
         _fields.Add(("工段名称", SectionDisplayHelper.GetSectionNameText(d.SectionName)));
         _fields.Add(("工厂牌号", d.PlantGrade));
         _fields.Add(("制造规格", d.ManufacturingSpec));
@@ -261,7 +261,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

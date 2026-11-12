@@ -161,6 +161,16 @@ public class PurchaseOrderController : ControllerBase
         return Ok(ApiResponse<PurchaseInProgressResultDto>.Ok(result, "查询成功"));
     }
 
+    /// <summary>在购二维表单元格下钻（供应商/厂内钢种任一为空的空串 = 不限该维度）。2026-09-17 新增</summary>
+    [HttpGet("summary/in-progress-orders")]
+    [Authorize(Roles = Roles.Policies.MaterialView)]
+    public async Task<ActionResult<ApiResponse<List<InProgressOrderDto>>>> GetInProgressOrders(
+        [FromQuery] bool isFinished = false, [FromQuery] string? supplierName = null, [FromQuery] string? plantGrade = null)
+    {
+        var result = await _service.GetInProgressOrdersAsync(isFinished, supplierName, plantGrade);
+        return Ok(ApiResponse<List<InProgressOrderDto>>.Ok(result, "查询成功"));
+    }
+
     [HttpGet("summary/monthly")]
     [Authorize(Roles = Roles.Policies.MaterialView)]
     public async Task<ActionResult<ApiResponse<PurchaseMonthlyResultDto>>> GetPurchaseMonthly([FromQuery] bool isFinished = false)

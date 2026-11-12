@@ -1,7 +1,7 @@
 @* 首页「订单进度查询」卡（2026-09-14 用户拍板）：
    卡内查询框（订单号）→ 结果**就地渲染进度树**，不是链接、不跳转 /orders/progress。
    数据源：GET api/order/progress?salesOrderNo=（2026-09-14 起仅需登录、不带 OrderView 档，首页人人可查）。
-   树本体复用 Shared/OrderProgressTree.razor，Compact=true → 全部主号默认折叠，点主号才展开分支。
+   树本体复用 Shared/OrderProgressTree.razor，Compact=true → 全部工单默认折叠，点工单才展开分支。
    桌面端外壳 = .home-stack-card（半屏宽居中，与首页其它卡一致）；手机端外壳 = .mh-card。 *@
 @namespace MES.Blazor.Shared
 

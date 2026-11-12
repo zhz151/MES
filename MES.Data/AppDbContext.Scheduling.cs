@@ -8,20 +8,6 @@ namespace MES.Data;
 
 public partial class AppDbContext
 {
-    private static void ConfigureRawMaterialLockPreExecution(ModelBuilder builder)
-    {
-        builder.Entity<RawMaterialLockPreExecution>(entity =>
-        {
-            entity.ToTable("RawMaterialLockPreExecution");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.WorkOrderId).IsRequired();
-            entity.Property(e => e.IsPreInput).IsRequired().HasDefaultValue(false);
-            entity.Property(e => e.BudgetInputDate).HasColumnType("date");
-
-            // 索引
-            entity.HasIndex(e => e.WorkOrderId).IsUnique().HasDatabaseName("UK_RMLPE_WorkOrderId");
-        });
-    }
     private static void ConfigureWorkOrderPlan(ModelBuilder builder)
     {
         builder.Entity<WorkOrderPlan>(entity =>

@@ -1,0 +1,349 @@
+@page "/quality/ndt-reports/create"
+@using MES.Blazor.Helpers
+@using MES.Blazor.Services
+@using Microsoft.AspNetCore.Authorization
+@using MES.Blazor.Shared
+@using MES.Core.DTOs.Quality
+@using MES.Core.Enums
+@inject NdtInspectionReportService NdtReportService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <style>
+        .edit-table td.mud-table-cell,
+        .edit-table th.mud-table-cell {
+            padding: 1px 4px !important;
+        }
+        .edit-table .mud-input-input-control {
+            margin-top: 0;
+        }
+        .edit-table .mud-input {
+            font-size: 13px;
+            width: 100%;
+            min-width: 0;
+        }
+        .edit-table th.mud-table-cell {
+            white-space: nowrap;
+        }
+        .table-scroll {
+            max-height: calc(100vh - 280px);
+            overflow-y: auto;
+            overflow-x: auto;
+        }
+    </style>
+
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" Class="mr-2" Color="Color.Primary" />
+                    新增无损检验报告
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <div id="ndt-inspection-report-create-table">
+                @if (_rows.Any())
+                {
+                    <div class="d-flex align-center mb-2">
+                        <MudSpacer />
+                        <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                                   OnClick="AddRow" Class="ml-2">
+                            添加行
+                        </MudButton>
+                    </div>
+                    <div class="table-scroll">
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
+                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                            <HeaderContent>
+                                <MudTh Style="width:100px;">检验日期 <span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:70px;">检验员 <span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:90px;">生产批号 <span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:100px;">检验类型 <span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:70px;">班次</MudTh>
+                                <MudTh Style="width:90px;">资格等级</MudTh>
+                                <MudTh Style="width:100px;">检验标准</MudTh>
+                                <MudTh Style="width:80px;">检验等级</MudTh>
+                                <MudTh Style="width:110px;">检验仪器型号</MudTh>
+                                <MudTh Style="width:90px;">检验方式</MudTh>
+                                <MudTh Style="width:90px;">标样尺寸</MudTh>
+                                <MudTh Style="width:100px;">标样人工缺陷</MudTh>
+                                <MudTh Style="width:90px;">探头类型</MudTh>
+                                <MudTh Style="width:80px;">耦合剂</MudTh>
+                                <MudTh Style="width:110px;">检测设备校准频率</MudTh>
+                                <MudTh Style="width:90px;">检测频率</MudTh>
+                                <MudTh Style="width:90px;">检测灵敏度</MudTh>
+                                <MudTh Style="width:90px;">检测相位</MudTh>
+                                <MudTh Style="width:90px;">检测速度</MudTh>
+                                <MudTh Style="width:70px;">判定</MudTh>
+                                <MudTh Style="width:120px;">备注</MudTh>
+                                <MudTh Style="width:50px;">操作</MudTh>
+                            </HeaderContent>
+                            <RowTemplate Context="r">
+                                <MudTd>@RenderDateField(r)</MudTd>
+                                <MudTd>@RenderInputField(r.Inspector, v => r.Inspector = v!)</MudTd>
+                                <MudTd>@RenderInputField(r.ProductionBatchNo, v => r.ProductionBatchNo = v!)</MudTd>
+                                <MudTd>
+                                    <MudSelect T="string" @bind-Value="r.InspectionType" Dense="true"
+                                               Variant="Variant.Outlined" Margin="Margin.Dense"
+                                               Style="font-size:13px;">
+                                        @foreach (var t in AllowedInspectionTypes)
+                                        {
+                                            <MudSelectItem T="string" Value="@t">@GetInspectionTypeText(t)</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudTd>
+                                <MudTd>
+                                    <MudSelect T="ShiftType?" Value="r.Shift"
+                                               ValueChanged="@((ShiftType? v) => r.Shift = v)"
+                                               Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                               Style="font-size:13px;">
+                                        <MudSelectItem T="ShiftType?" Value="@((ShiftType?)null)">（无）</MudSelectItem>
+                                        <MudSelectItem T="ShiftType?" Value="@((ShiftType?)ShiftType.DayShift)">@DisplayHelper.GetShiftTypeText(ShiftType.DayShift)</MudSelectItem>
+                                        <MudSelectItem T="ShiftType?" Value="@((ShiftType?)ShiftType.MiddleShift)">@DisplayHelper.GetShiftTypeText(ShiftType.MiddleShift)</MudSelectItem>
+                                        <MudSelectItem T="ShiftType?" Value="@((ShiftType?)ShiftType.NightShift)">@DisplayHelper.GetShiftTypeText(ShiftType.NightShift)</MudSelectItem>
+                                    </MudSelect>
+                                </MudTd>
+                                <MudTd>@RenderInputField(r.QualificationLevel, v => r.QualificationLevel = v)</MudTd>
+                                <MudTd>@RenderInputField(r.InspectionStandard, v => r.InspectionStandard = v)</MudTd>
+                                <MudTd>@RenderInputField(r.InspectionGrade, v => r.InspectionGrade = v)</MudTd>
+                                <MudTd>@RenderInputField(r.InstrumentModel, v => r.InstrumentModel = v)</MudTd>
+                                <MudTd>@RenderInputField(r.NdtMethod, v => r.NdtMethod = v)</MudTd>
+                                <MudTd>@RenderInputField(r.StandardSampleSize, v => r.StandardSampleSize = v)</MudTd>
+                                <MudTd>@RenderInputField(r.StandardSampleDefect, v => r.StandardSampleDefect = v)</MudTd>
+                                <MudTd>@RenderInputField(r.ProbeType, v => r.ProbeType = v)</MudTd>
+                                <MudTd>@RenderInputField(r.Couplant, v => r.Couplant = v)</MudTd>
+                                <MudTd>@RenderInputField(r.CalibrationFrequency, v => r.CalibrationFrequency = v)</MudTd>
+                                <MudTd>@RenderInputField(r.DetectionFrequency, v => r.DetectionFrequency = v)</MudTd>
+                                <MudTd>@RenderInputField(r.DetectionSensitivity, v => r.DetectionSensitivity = v)</MudTd>
+                                <MudTd>@RenderInputField(r.DetectionPhase, v => r.DetectionPhase = v)</MudTd>
+                                <MudTd>@RenderInputField(r.DetectionSpeed, v => r.DetectionSpeed = v)</MudTd>
+                                <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v)</MudTd>
+                                <MudTd>@RenderInputField(r.Remark, v => r.Remark = v)</MudTd>
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
+                                                   Color="Color.Error" Size="Size.Small"
+                                                   Title="删除"
+                                                   OnClick="() => RemoveRow(r)"
+                                                   Disabled="@(_rows.Count <= 1)" />
+                                </MudTd>
+                            </RowTemplate>
+                            <FooterContent>
+                                <MudTd colspan="22">
+                                    <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
+                                                   Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="AddRow" />
+                                </MudTd>
+                            </FooterContent>
+                        </MudTable>
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-4">@_errorMessage</MudText>
+            }
+
+            @if (_rows.Any())
+            {
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12" Class="d-flex justify-end">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.CloudUpload"
+                                   OnClick="Submit" Loading="@_isSubmitting"
+                                   Size="Size.Large">
+                            确认提交 (@_rows.Count 条)
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    private List<EditRow> _rows = new();
+    private bool _isSubmitting;
+    private bool _isArrowNavSetup;
+    private string _errorMessage = string.Empty;
+
+    /// <summary>无损检验仅允许涡流/超声波</summary>
+    private static readonly string[] AllowedInspectionTypes =
+        { nameof(SectionKeys.EddyCurrent), nameof(SectionKeys.Ultrasonic) };
+
+    private class EditRow
+    {
+        public string InspectionDate { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
+        public string Inspector { get; set; } = string.Empty;
+        public string ProductionBatchNo { get; set; } = string.Empty;
+        public string InspectionType { get; set; } = nameof(SectionKeys.EddyCurrent);
+        public ShiftType? Shift { get; set; }
+        public string? QualificationLevel { get; set; }
+        public string? InspectionStandard { get; set; }
+        public string? InspectionGrade { get; set; }
+        public string? InstrumentModel { get; set; }
+        public string? NdtMethod { get; set; }
+        public string? StandardSampleSize { get; set; }
+        public string? StandardSampleDefect { get; set; }
+        public string? ProbeType { get; set; }
+        public string? Couplant { get; set; }
+        public string? CalibrationFrequency { get; set; }
+        public string? DetectionFrequency { get; set; }
+        public string? DetectionSensitivity { get; set; }
+        public string? DetectionPhase { get; set; }
+        public string? DetectionSpeed { get; set; }
+        public string? Judgment { get; set; }
+        public string? Remark { get; set; }
+    }
+
+    private static string GetInspectionTypeText(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : DisplayHelper.GetInspectionItemText(value);
+
+    protected override void OnInitialized()
+    {
+        if (!_rows.Any())
+        {
+            _rows.Add(new EditRow());
+            _rows.Add(new EditRow());
+            _rows.Add(new EditRow());
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_isArrowNavSetup)
+        {
+            _isArrowNavSetup = true;
+            if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#ndt-inspection-report-create-table"))
+                _isArrowNavSetup = false;
+        }
+    }
+
+    private void AddRow() => _rows.Add(new EditRow());
+
+    private void RemoveRow(EditRow row)
+    {
+        if (_rows.Count <= 1) return;
+        _rows.Remove(row);
+    }
+
+    private async Task Submit()
+    {
+        _errorMessage = string.Empty;
+
+        var errors = new List<string>();
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            if (string.IsNullOrWhiteSpace(r.Inspector))
+                errors.Add($"第{i + 1}行：检验员不能为空");
+            if (string.IsNullOrWhiteSpace(r.ProductionBatchNo))
+                errors.Add($"第{i + 1}行：生产批号不能为空");
+            if (string.IsNullOrWhiteSpace(r.InspectionType))
+                errors.Add($"第{i + 1}行：检验类型不能为空");
+            if (string.IsNullOrWhiteSpace(r.InspectionDate))
+                errors.Add($"第{i + 1}行：检验日期不能为空");
+            else if (!DateTime.TryParse(r.InspectionDate, out _))
+                errors.Add($"第{i + 1}行：检验日期格式无效（请用 yyyy-MM-dd）");
+        }
+
+        if (errors.Any())
+        {
+            Snackbar.Add(string.Join("；", errors), Severity.Error);
+            return;
+        }
+
+        _isSubmitting = true;
+        StateHasChanged();
+
+        try
+        {
+            var requests = _rows.Select(r =>
+            {
+                DateTime.TryParse(r.InspectionDate, out var date);
+                return new CreateNdtInspectionReportRequest
+                {
+                    InspectionDate = date == default ? DateTime.Now : date,
+                    Inspector = r.Inspector.Trim(),
+                    ProductionBatchNo = r.ProductionBatchNo.Trim(),
+                    InspectionType = r.InspectionType,
+                    Shift = r.Shift,
+                    QualificationLevel = r.QualificationLevel,
+                    InspectionStandard = r.InspectionStandard,
+                    InspectionGrade = r.InspectionGrade,
+                    InstrumentModel = r.InstrumentModel,
+                    NdtMethod = r.NdtMethod,
+                    StandardSampleSize = r.StandardSampleSize,
+                    StandardSampleDefect = r.StandardSampleDefect,
+                    ProbeType = r.ProbeType,
+                    Couplant = r.Couplant,
+                    CalibrationFrequency = r.CalibrationFrequency,
+                    DetectionFrequency = r.DetectionFrequency,
+                    DetectionSensitivity = r.DetectionSensitivity,
+                    DetectionPhase = r.DetectionPhase,
+                    DetectionSpeed = r.DetectionSpeed,
+                    Judgment = r.Judgment,
+                    Remark = r.Remark
+                };
+            }).ToList();
+
+            var result = await NdtReportService.BatchCreateAsync(requests);
+
+            if (result.Success && result.Data != null)
+            {
+                Snackbar.Add($"批量创建无损检验报告成功，共{result.Data.Count}条", Severity.Success);
+                Navigation.NavigateTo("/quality/ndt-reports");
+            }
+            else
+            {
+                _errorMessage = result.Message ?? "批量创建失败";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private void GoBack() => Navigation.NavigateTo("/quality/ndt-reports");
+
+    private RenderFragment RenderDateField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Value", r.InspectionDate);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.InspectionDate = v ?? DateTime.Now.ToString("yyyy-MM-dd")));
+        builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd");
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderInputField(string? value, Action<string?> setter) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Value", value);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, setter));
+        builder.CloseComponent();
+    };
+
+}

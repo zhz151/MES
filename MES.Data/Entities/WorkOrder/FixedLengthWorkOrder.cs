@@ -17,14 +17,9 @@ public class FixedLengthWorkOrder : BaseEntity
     public string WorkOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 订单号（冗余，从 WorkOrder 填充，用于跨模块按「订单号+主号」校验定尺长度）
+    /// 订单号（冗余，从 WorkOrder 填充，用于跨模块按订单校验定尺长度）
     /// </summary>
     public string SalesOrderNo { get; set; } = null!;
-
-    /// <summary>
-    /// 主号（冗余，从 WorkOrder 填充）
-    /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
 
     /// <summary>
     /// 定尺长度(mm，来自 OrderItem.MaxLength)

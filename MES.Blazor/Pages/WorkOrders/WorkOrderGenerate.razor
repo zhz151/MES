@@ -2,6 +2,7 @@
 @using MES.Blazor.Helpers
 @using MES.Blazor.Services
 @using MES.Core.Enums
+@using MES.Core.Helpers
 @using MES.Core.DTOs.Order
 @using MES.Core.DTOs.WorkOrder
 @using Microsoft.AspNetCore.Authorization
@@ -93,7 +94,7 @@
                                        Size="Size.Small">
                                 更新修改
                             </MudButton>
-                            <MudTooltip Text="重新生成：删除所有原工单后全新创建（工单号重新分配）；更新修改：保留原工单号/主号/次号，仅增删项次">
+                            <MudTooltip Text="重新生成：删除所有原工单后全新创建（工单号重新分配）；更新修改：按「合项次」匹配原工单，仅增删其项次（工单号 = 订单号:合项次）">
                                 <MudIcon Icon="@Icons.Material.Filled.Info" Size="Size.Small" Color="Color.Secondary" Class="ml-2" />
                             </MudTooltip>
                         </MudPaper>
@@ -119,7 +120,7 @@
                                   SortLabel="点击表头排序">
                             <HeaderContent>
                                 <MudTh SortBy="item => item.Sequence">项次</MudTh>
-                                <MudTh SortBy="item => item.PipeManufacturingType">钢管制造</MudTh>
+                                <MudTh SortBy="item => item.PipeManufacturingType">物料名称</MudTh>
                                 <MudTh SortBy="item => item.DeliveryDate">交货日期</MudTh>
                                 <MudTh SortBy="item => item.DeliveryState">交货状态</MudTh>
                                 <MudTh SortBy="item => item.PlantGrade">工厂牌号</MudTh>
@@ -130,8 +131,7 @@
                                 <MudTh SortBy="item => item.Quantity">支数</MudTh>
                                 <MudTh SortBy="item => item.Meters">米数</MudTh>
                                 <MudTh SortBy="item => item.ContractWeight">合同重量</MudTh>
-                                <MudTh>主号</MudTh>
-                                <MudTh>次号</MudTh>
+                                <MudTh>合项次</MudTh>
                                 @if (generateMode == WorkOrderGenerateMode.Update)
                                 {
                                     <MudTh>状态</MudTh>
@@ -149,29 +149,20 @@
                                 <MudTd Class="text-center">@DisplayHelper.FormatNullableDecimal(item.MaxLength)</MudTd>
                                 <MudTd Class="text-center">@item.Quantity</MudTd>
                                 <MudTd Class="text-center">@DisplayHelper.FormatNullableDecimal(item.Meters)</MudTd>
-                                <MudTd Class="text-center">@DisplayHelper.FormatDecimal(item.ContractWeight)</MudTd>
+                                <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.ContractWeight)</MudTd>
                                 <MudTd>
                                     <MudTextField T="string"
-                                                  @bind-Value="item.SuggestedMainNo"
+                                                  Value="@GetCombinedItemNosDisplay(item)"
+                                                  ValueChanged="@(v => SetCombinedItemNosOverride(item, v))"
                                                   Dense="true"
                                                   Variant="Variant.Outlined"
                                                   Size="Size.Small"
-                                                  Style="width: 80px;"
-                                                  Class="@GetMainNoFieldClass(item)" />
-                                </MudTd>
-                                <MudTd>
-                                    <MudTextField T="string"
-                                                  @bind-Value="subNoMap[item.Id]"
-                                                  Dense="true"
-                                                  Variant="Variant.Outlined"
-                                                  Size="Size.Small"
-                                                  Style="width: 80px;"
-                                                  />
+                                                  Style="width: 130px;" />
                                 </MudTd>
                                 @if (generateMode == WorkOrderGenerateMode.Update)
                                 {
                                     <MudTd>
-                                        @if (string.IsNullOrEmpty(item.OriginalMainNo))
+                                        @if (string.IsNullOrEmpty(item.OriginalCombinedItemNos))
                                         {
                                             <MudChip Size="Size.Small" Color="Color.Warning">新增</MudChip>
                                         }
@@ -211,7 +202,6 @@
 
     private WorkOrderGenerateMode generateMode = WorkOrderGenerateMode.FirstTime;
     private List<OrderItemForWorkOrderDto>? orderItems;
-    private Dictionary<int, string> subNoMap = new();
     private bool isLoading = true;
     private bool isSubmitting;
     private bool hasError = false;
@@ -219,6 +209,10 @@
     private bool hasExistingWorkOrders = false;
     private int _existingItemCount;
     private int _newItemCount;
+
+    // 合项次：默认自动推导（按合并字段分组的项次序号压缩串），生成页允许人工覆盖。
+    // 合项次既是工单号组成部分（订单号:合项次），也是分组标识 —— 同值的行合并为一个工单。
+    private readonly Dictionary<int, string> _combinedItemNosOverrides = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -255,43 +249,33 @@
 
         foreach (var item in orderItems)
         {
-            if (generateMode == WorkOrderGenerateMode.Update)
-            {
-                // 更新修改模式：原项次保留原主号/次号，新增项次清空
-                if (!string.IsNullOrEmpty(item.OriginalMainNo))
-                {
-                    item.SuggestedMainNo = item.OriginalMainNo;
-                    if (!string.IsNullOrEmpty(item.OriginalSubNo))
-                        subNoMap[item.Id] = item.OriginalSubNo;
-                    else if (subNoMap.ContainsKey(item.Id) && !string.IsNullOrEmpty(subNoMap[item.Id]))
-                        subNoMap[item.Id] = string.Empty;
-                }
-                else
-                {
-                    item.SuggestedMainNo = string.Empty;
-                    subNoMap[item.Id] = string.Empty;
-                }
-            }
+            // 已有原工单的项次预填原合项次（保住原工单号）；新增项次回退按合并字段分组自动派生
+            if (!string.IsNullOrEmpty(item.OriginalCombinedItemNos))
+                _combinedItemNosOverrides[item.Id] = item.OriginalCombinedItemNos!;
             else
-            {
-                // 重新生成/首次生成模式：预填原主号/次号
-                if (!string.IsNullOrEmpty(item.OriginalMainNo))
-                {
-                    item.SuggestedMainNo = item.OriginalMainNo;
-                    if (!string.IsNullOrEmpty(item.OriginalSubNo))
-                        subNoMap[item.Id] = item.OriginalSubNo;
-                }
-            }
+                _combinedItemNosOverrides.Remove(item.Id);
         }
     }
 
-    private string GetMainNoFieldClass(OrderItemForWorkOrderDto item)
-    {
-        // 更新修改模式下，原有项次的主号只读显示
-        if (generateMode == WorkOrderGenerateMode.Update && !string.IsNullOrEmpty(item.OriginalMainNo))
-            return "readonly-field";
-        return string.Empty;
-    }
+    /// <summary>该行当前生效的合项次（人工覆盖 &gt; 按合并字段分组自动派生），同时作为工单分组标识</summary>
+    private string GetGroupKey(OrderItemForWorkOrderDto item)
+        => _combinedItemNosOverrides.TryGetValue(item.Id, out var overridden) && !string.IsNullOrWhiteSpace(overridden)
+            ? overridden.Trim()
+            : item.SuggestedCombinedItemNos;
+
+    /// <summary>当前合项次是否仍等于原工单合项次（分组未改动）</summary>
+    private bool IsInOriginalGroup(OrderItemForWorkOrderDto item)
+        => !string.IsNullOrEmpty(item.OriginalCombinedItemNos)
+           && string.Equals(GetGroupKey(item), item.OriginalCombinedItemNos, StringComparison.Ordinal);
+
+    /// <summary>合项次显示值：人工覆盖值优先，否则按合并字段分组自动派生</summary>
+    private string GetCombinedItemNosDisplay(OrderItemForWorkOrderDto item)
+        => _combinedItemNosOverrides.TryGetValue(item.Id, out var overridden)
+            ? overridden
+            : item.SuggestedCombinedItemNos;
+
+    private void SetCombinedItemNosOverride(OrderItemForWorkOrderDto item, string? value)
+        => _combinedItemNosOverrides[item.Id] = value ?? string.Empty;
 
     private async Task LoadData()
     {
@@ -313,25 +297,14 @@
             {
                 orderItems = result.Data;
 
-                // 检查是否有现有工单（基于是否有 OriginalMainNo）
-                _existingItemCount = orderItems.Count(i => !string.IsNullOrEmpty(i.OriginalMainNo));
+                // 检查是否有现有工单（基于是否有 OriginalCombinedItemNos）
+                _existingItemCount = orderItems.Count(i => !string.IsNullOrEmpty(i.OriginalCombinedItemNos));
                 _newItemCount = orderItems.Count - _existingItemCount;
                 hasExistingWorkOrders = _existingItemCount > 0;
 
                 // 如果没有原始工单，强制使用首次生成模式
                 if (!hasExistingWorkOrders)
                     generateMode = WorkOrderGenerateMode.FirstTime;
-
-                foreach (var item in orderItems)
-                {
-                    subNoMap[item.Id] = string.Empty;
-
-                    if (generateMode == WorkOrderGenerateMode.FirstTime && !string.IsNullOrEmpty(item.OriginalMainNo))
-                    {
-                        // 首次生成但已有数据（待修正全新生成）— 清空预填
-                        item.SuggestedMainNo = string.Empty;
-                    }
-                }
 
                 ApplyModeDefaults();
             }
@@ -344,7 +317,7 @@
         catch (Exception ex)
         {
             hasError = true;
-            errorMessage = $"加载失败: {ex.Message}";
+            errorMessage = $"加载失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {
@@ -361,16 +334,6 @@
                $"{item.WallThicknessPositive}|{item.LengthStatus}";
     }
 
-    private static string GetMainNoPrefix(PipeManufacturingType pipeManufacturingType)
-    {
-        // 主号前缀：焊管 H / 无缝管 X，后接两位序号（如 X01）
-        return pipeManufacturingType switch
-        {
-            PipeManufacturingType.WeldedPipe => "H",
-            _ => "X"
-        };
-    }
-
     private async Task SubmitWorkOrders()
     {
         if (orderItems == null || !orderItems.Any())
@@ -381,74 +344,22 @@
 
         var errors = new List<string>();
 
-        // 验证次号（先验证，后分组）——新规则：次号 2 位全模式非空，定尺=01~99，范围尺/非定尺=F0
+        // 按「合项次」分组：同值的行合并为一个工单（合项次默认为合并字段分组的项次序号压缩串，可人工覆盖）
+        var groups = new Dictionary<string, List<OrderItemForWorkOrderDto>>(StringComparer.Ordinal);
         foreach (var item in orderItems)
         {
-            var lengthStatus = item.LengthStatus;
-            var subNo = subNoMap.GetValueOrDefault(item.Id);
-            if (string.IsNullOrEmpty(subNo))
+            var key = GetGroupKey(item);
+            if (string.IsNullOrEmpty(key))
             {
-                errors.Add($"项次 {item.Sequence} 的次号不能为空（定尺填 01~99，{DisplayHelper.GetLengthStatusText(lengthStatus)}填 F0）");
-            }
-            else if (lengthStatus == LengthStatus.Fixed && !System.Text.RegularExpressions.Regex.IsMatch(subNo, @"^\d{2}$"))
-            {
-                errors.Add($"项次 {item.Sequence} 为定尺模式，次号格式应为两位数字（如 01）");
-            }
-            else if (lengthStatus != LengthStatus.Fixed && subNo != "F0")
-            {
-                errors.Add($"项次 {item.Sequence} 为{DisplayHelper.GetLengthStatusText(lengthStatus)}模式，次号必须为 F0");
-            }
-        }
-
-        if (errors.Any())
-        {
-            Snackbar.Add(string.Join("；", errors), Severity.Error);
-            return;
-        }
-
-        // 验证主号（可编辑项次）——新规则：3 位，前缀 H/X + 两位序号
-        foreach (var item in orderItems)
-        {
-            var mainNo = item.SuggestedMainNo;
-            if (string.IsNullOrEmpty(mainNo)) continue; // 主号为空由后续验证处理
-
-            // Update 模式下已有原始主号的项次为只读，不验证前缀（历史数据可能已不符合规则）
-            if (generateMode == WorkOrderGenerateMode.Update && !string.IsNullOrEmpty(item.OriginalMainNo))
-                continue;
-
-            var expectedPrefix = GetMainNoPrefix(item.PipeManufacturingType);
-            var prefixDesc = expectedPrefix == "H" ? "焊管" : "无缝管";
-            if (!System.Text.RegularExpressions.Regex.IsMatch(mainNo, @"^[HX]\d{2}$"))
-            {
-                errors.Add($"项次 {item.Sequence} 的主号 \"{mainNo}\" 格式错误，应为 3 位：前缀 {expectedPrefix}（{prefixDesc}）+ 两位序号（如 {expectedPrefix}01）");
-            }
-            else if (!mainNo.StartsWith(expectedPrefix))
-            {
-                errors.Add($"项次 {item.Sequence} 的主号 \"{mainNo}\" 前缀应为 \"{expectedPrefix}\"（{DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType)} → {prefixDesc}）");
-            }
-        }
-
-        if (errors.Any())
-        {
-            Snackbar.Add(string.Join("；", errors), Severity.Error);
-            return;
-        }
-
-        // 按主号+次号分组
-        var groups = new Dictionary<(string mainNo, string subNo), List<OrderItemForWorkOrderDto>>();
-        foreach (var item in orderItems)
-        {
-            var mainNo = item.SuggestedMainNo;
-            if (string.IsNullOrEmpty(mainNo))
-            {
-                errors.Add($"项次 {item.Sequence} 的主号不能为空");
+                errors.Add($"项次 {item.Sequence} 的合项次不能为空");
                 continue;
             }
-            var subNo = subNoMap.GetValueOrDefault(item.Id) ?? "";
-            var key = (mainNo, subNo);
-            if (!groups.ContainsKey(key))
-                groups[key] = new List<OrderItemForWorkOrderDto>();
-            groups[key].Add(item);
+            if (!groups.TryGetValue(key, out var list))
+            {
+                list = new List<OrderItemForWorkOrderDto>();
+                groups[key] = list;
+            }
+            list.Add(item);
         }
 
         if (errors.Any())
@@ -460,7 +371,6 @@
         // 验证每个分组内的合并字段一致性
         foreach (var group in groups)
         {
-            var (mainNo, subNo) = group.Key;
             var itemsInGroup = group.Value;
             if (itemsInGroup.Count <= 1) continue;
 
@@ -473,8 +383,7 @@
             }
             if (inconsistentItems.Any())
             {
-                var subDesc = string.IsNullOrEmpty(subNo) ? "" : $"/次号{subNo}";
-                errors.Add($"主号 {mainNo}{subDesc} 下的项次 {string.Join(",", inconsistentItems)} 与组内其他项次规格参数不一致，不能合并到同一工单");
+                errors.Add($"合项次 {group.Key} 下的项次 {string.Join(",", inconsistentItems)} 与组内其他项次规格参数不一致，不能合并到同一工单");
             }
         }
 
@@ -487,28 +396,49 @@
         var workOrderGroups = new List<WorkOrderItemGroup>();
         foreach (var group in groups)
         {
-            var (mainNo, subNo) = group.Key;
+            var itemsInGroup = group.Value;
+            var sequences = itemsInGroup.Select(x => x.Sequence).Distinct().ToList();
+
+            // 合项次：人工显式覆盖时按覆盖值；否则按该分组的项次序号自动压缩
+            // （与后端 ResolveCombinedItemNos 同源，保证工单号在前端预览与后端落库一致）
+            var combinedItemNos = itemsInGroup.Any(x => _combinedItemNosOverrides.ContainsKey(x.Id))
+                ? group.Key
+                : WorkOrderIdentityHelper.FormatCombinedItemNos(sequences);
+            if (string.IsNullOrWhiteSpace(combinedItemNos))
+                combinedItemNos = WorkOrderIdentityHelper.FormatCombinedItemNos(sequences);
+
+            // 合项次格式校验（非空时只允许 数字 + 段内 ~ + 段间 ,）
+            if (!string.IsNullOrWhiteSpace(combinedItemNos)
+                && !System.Text.RegularExpressions.Regex.IsMatch(combinedItemNos, @"^\d+(~\d+)?(,\d+(~\d+)?)*$"))
+            {
+                errors.Add($"合项次 \"{combinedItemNos}\" 格式错误，应为如 1~3、11,14~15 的压缩形式");
+            }
+
             workOrderGroups.Add(new WorkOrderItemGroup
             {
-                ProductionMainNo = mainNo,
-                ProductionSubNo = string.IsNullOrEmpty(subNo) ? null : subNo,
-                OrderItemIds = group.Value.Select(x => x.Sequence).Distinct().ToList()
+                OrderItemIds = sequences,
+                CombinedItemNos = combinedItemNos,
             });
         }
 
-        // 验证工单号是否重复（不同分组生成了相同工单号）
+        if (errors.Any())
+        {
+            Snackbar.Add(string.Join("；", errors), Severity.Error);
+            return;
+        }
+
+        // 验证工单号是否重复（工单号 = 订单号:合项次，故等价于合项次不得重复）
         var workOrderNoSet = new HashSet<string>();
         var duplicateNos = new List<string>();
         foreach (var g in workOrderGroups)
         {
-            var subPart = string.IsNullOrEmpty(g.ProductionSubNo) ? "" : $"-{g.ProductionSubNo}";
-            var woNo = $"{salesOrderNo}-{g.ProductionMainNo}{subPart}";
+            var woNo = $"{salesOrderNo}:{g.CombinedItemNos}";
             if (!workOrderNoSet.Add(woNo))
                 duplicateNos.Add(woNo);
         }
         if (duplicateNos.Any())
         {
-            errors.Add($"工单号重复，无法生成：{string.Join("，", duplicateNos)}");
+            errors.Add($"合项次重复，无法生成工单（工单号由「订单号:合项次」构成，同一订单内必须唯一）：{string.Join("，", duplicateNos)}");
             Snackbar.Add(string.Join("；", errors), Severity.Error);
             return;
         }
@@ -518,7 +448,7 @@
         {
             var confirm = await DialogService.ShowMessageBox(
                 "确认重新生成",
-                "重新生成将物理删除该订单所有现有工单及关联的用料计划（荒管采购/成品采购/库存使用/圆棒穿孔），确定继续？",
+                "重新生成将物理删除该订单所有现有工单及关联的用料计划（荒管采购/成品采购/圆棒穿孔），确定继续？",
                 yesText: "确定重新生成",
                 cancelText: "取消");
             if (confirm != true)
@@ -552,7 +482,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"生成失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"生成失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

@@ -11,37 +11,39 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services;
 
 /// <summary>
-/// 标准工量天数服务测试：CRUD、缺失抛业务异常、GetStandardDaysMapAsync 牌号前缀精确匹配/通用回退/按 SectionKey 归并、
-/// GetEnabledSectionsAsync 启用过滤/同名去重取通用行。
+/// 工段定义服务测试：CRUD、缺失抛业务异常、GetStandardDaysMapAsync 按 SectionKey 建映射（忽略空键行）、
+/// GetEnabledSectionsAsync 启用过滤 + DisplayOrder 升序。
+/// ⚠️ 2026-10-14 起删除牌号前缀维度（1 工段 1 行，UNIQUE(SectionKey)），原前缀精确匹配/同名取通用行用例已随之删除。
 /// </summary>
 public class StandardWorkDayServiceTests : TestBase
 {
-    private static StandardWorkDayService CreateService(AppDbContext ctx) => new(ctx);
+    private static StandardWorkDayService CreateService(AppDbContext ctx)
+        => new(ctx, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 
     private static async Task<StandardWorkDay> SeedAsync(AppDbContext ctx, string sectionName, string? sectionKey,
-        double days, string? prefix = null, bool enabled = true, int displayOrder = 1)
+        double days, bool enabled = true, int displayOrder = 1)
     {
         var e = new StandardWorkDay
         {
             SectionName = sectionName,
             SectionKey = sectionKey,
-            StandardDays = days,
-            PlantGradePrefix = prefix,
             IsEnabled = enabled,
             DisplayOrder = displayOrder
         };
         ctx.StandardWorkDays.Add(e);
+        // 2026-11-04 标准天数已拆到 SectionStandardDays（按 SectionKey 关联）
+        if (!string.IsNullOrEmpty(sectionKey))
+            ctx.SectionStandardDays.Add(new SectionStandardDay { SectionKey = sectionKey!, StandardDays = days });
         await ctx.SaveChangesAsync();
         return e;
     }
 
-    private static StandardWorkDayDto NewDto(string sectionKey = "Cut") => new()
+    private static StandardWorkDayDto NewDto(string sectionKey = "OilPipeCut") => new()
     {
         SectionName = "断切",
         SectionKey = sectionKey,
         DisplayOrder = 1,
         IsEnabled = true,
-        StandardDays = 3.5,
         Remark = "备注"
     };
 
@@ -56,8 +58,9 @@ public class StandardWorkDayServiceTests : TestBase
         (await svc.SaveAsync(NewDto())).Should().BeTrue();
 
         var row = await ctx.StandardWorkDays.SingleAsync();
-        row.SectionKey.Should().Be("Cut");
-        row.StandardDays.Should().Be(3.5);
+        row.SectionKey.Should().Be("OilPipeCut");
+        // 标准天数不再随工段定义落库（2026-11-04 拆表）
+        (await ctx.SectionStandardDays.CountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -68,7 +71,7 @@ public class StandardWorkDayServiceTests : TestBase
 
         var act = async () => await svc.SaveAsync(new StandardWorkDayDto { Id = 99999 });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*标准工量天数配置不存在*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*工段定义配置不存在*");
     }
 
     [Fact]
@@ -79,14 +82,14 @@ public class StandardWorkDayServiceTests : TestBase
 
         var act = async () => await svc.GetByIdAsync(99999);
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*标准工量天数配置不存在*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*工段定义配置不存在*");
     }
 
     [Fact]
     public async Task DeleteAsync_成功删除()
     {
         var ctx = CreateDbContext();
-        var e = await SeedAsync(ctx, "断切", "Cut", 3);
+        var e = await SeedAsync(ctx, "断切", "OilPipeCut", 3);
         var svc = CreateService(ctx);
 
         (await svc.DeleteAsync(e.Id)).Should().BeTrue();
@@ -102,7 +105,7 @@ public class StandardWorkDayServiceTests : TestBase
 
         var act = async () => await svc.DeleteAsync(99999);
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*标准工量天数配置不存在*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*工段定义配置不存在*");
     }
 
     // ========== GetPagedAsync ==========
@@ -111,12 +114,12 @@ public class StandardWorkDayServiceTests : TestBase
     public async Task GetPagedAsync_关键字命中工段名或备注()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, "冷拔", "ColdRollDraw", 15, displayOrder: 1);
-        await SeedAsync(ctx, "断切", "Cut", 3, displayOrder: 2);
+        await SeedAsync(ctx, "冷拔", "ColdDraw", 15, displayOrder: 1);
+        await SeedAsync(ctx, "断切", "OilPipeCut", 3, displayOrder: 2);
         var svc = CreateService(ctx);
 
         var hit = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "冷拔" });
-        hit.Items.Should().ContainSingle().Which.SectionKey.Should().Be("ColdRollDraw");
+        hit.Items.Should().ContainSingle().Which.SectionKey.Should().Be("ColdDraw");
     }
 
     [Fact]
@@ -133,58 +136,52 @@ public class StandardWorkDayServiceTests : TestBase
     // ========== GetStandardDaysMapAsync ==========
 
     [Fact]
-    public async Task GetStandardDaysMapAsync_前缀精确匹配_优于通用()
+    public async Task GetStandardDaysMapAsync_按SectionKey建映射_忽略空键行()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, "断切", "Cut", 8, prefix: "3", displayOrder: 1);
-        await SeedAsync(ctx, "断切", "Cut", 22, prefix: null, displayOrder: 2);
-        var svc = CreateService(ctx);
-
-        var map3 = await svc.GetStandardDaysMapAsync("316L");
-        map3["Cut"].Should().Be(8);     // 3 前缀命中
-
-        var map1 = await svc.GetStandardDaysMapAsync("1Cr18Ni9");
-        map1["Cut"].Should().Be(22);    // 无前缀命中 → 通用
-    }
-
-    [Fact]
-    public async Task GetStandardDaysMapAsync_按SectionKey归并_忽略空键行()
-    {
-        var ctx = CreateDbContext();
-        await SeedAsync(ctx, "断切", "Cut", 3, prefix: null);
-        await SeedAsync(ctx, "冷拔", "ColdRollDraw", 15, prefix: null);
+        await SeedAsync(ctx, "断切", "OilPipeCut", 3);
+        await SeedAsync(ctx, "冷拔", "ColdDraw", 15);
         await SeedAsync(ctx, "历史无键", null, 99); // SectionKey 为空 → 忽略
         var svc = CreateService(ctx);
 
-        var map = await svc.GetStandardDaysMapAsync(null);
+        var map = await svc.GetStandardDaysMapAsync();
 
         map.Should().BeEquivalentTo(new Dictionary<string, double>
         {
-            ["Cut"] = 3,
-            ["ColdRollDraw"] = 15
+            ["OilPipeCut"] = 3,
+            ["ColdDraw"] = 15
         });
         map.Should().NotContainKey("");
+    }
+
+    [Fact]
+    public async Task GetStandardDaysMapAsync_键大小写不敏感_视为同Key()
+    {
+        var ctx = CreateDbContext();
+        await SeedAsync(ctx, "断切", "OILPIPECUT", 3);
+        var svc = CreateService(ctx);
+
+        var map = await svc.GetStandardDaysMapAsync();
+
+        map["oilpipecut"].Should().Be(3, "SectionKey 大小写变体应视为同一 Key");
     }
 
     // ========== GetEnabledSectionsAsync ==========
 
     [Fact]
-    public async Task GetEnabledSectionsAsync_禁用过滤_同名取通用行()
+    public async Task GetEnabledSectionsAsync_禁用过滤_按DisplayOrder升序()
     {
         var ctx = CreateDbContext();
-        // 同 SectionKey 两行：通用(prefix=null, order 2) + 前缀覆盖行(order 1)，结果取通用行
-        await SeedAsync(ctx, "断切", "Cut", 22, prefix: null, enabled: true, displayOrder: 2);
-        await SeedAsync(ctx, "断切", "Cut", 8, prefix: "3", enabled: true, displayOrder: 1);
-        // 禁用行不进结果
-        await SeedAsync(ctx, "退火", "Annealing", 10, prefix: null, enabled: false, displayOrder: 3);
+        await SeedAsync(ctx, "断切", "OilPipeCut", 22, enabled: true, displayOrder: 2);
+        await SeedAsync(ctx, "退火", "Annealing", 10, enabled: false, displayOrder: 3);
+        await SeedAsync(ctx, "冷拔", "ColdDraw", 15, enabled: true, displayOrder: 1);
         var svc = CreateService(ctx);
 
         var rows = await svc.GetEnabledSectionsAsync();
 
-        rows.Should().ContainSingle();
-        var row = rows[0];
-        row.SectionKey.Should().Be("Cut");
-        row.DisplayOrder.Should().Be(2); // 取通用行（PlantGradePrefix=null）的显示顺序
+        rows.Should().HaveCount(2);
+        rows.Select(r => r.SectionKey).Should().ContainInOrder("ColdDraw", "OilPipeCut");
+        rows.Select(r => r.DisplayOrder).Should().ContainInOrder(1, 2);
     }
 
     [Fact]

@@ -1,5 +1,4 @@
 @page "/workorders/{WorkOrderId:int}/inventory-plan/create"
-@page "/workorders/{WorkOrderId:int}/inventory-plan/edit/{PlanId:int}"
 @using MES.Blazor.Services
 @using MES.Core.Enums
 @using MES.Blazor.Shared
@@ -19,7 +18,7 @@
             <CardHeaderContent>
                 <div class="d-flex align-center">
                     <MudIcon Icon="@Icons.Material.Filled.Warehouse" Class="mr-2" Color="Color.Primary" Size="Size.Medium" />
-                    <MudText Typo="Typo.h5" Class="font-weight-bold">@(IsEditMode ? "编辑" : "新增")库存使用计划</MudText>
+                    <MudText Typo="Typo.h5" Class="font-weight-bold">库存查询</MudText>
                 </div>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -37,13 +36,6 @@
             {
                 <!-- ===== 工单信息 ===== -->
                 <WorkOrderInfoCard WorkOrder="workOrder" />
-
-                @if (IsEditMode && existingPlan?.IsOutbound == true)
-                {
-                    <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-3">
-                        该计划批次（@existingPlan.BatchNo）已生产领用出库，不可编辑或取消。如需调整请先删除出库记录。
-                    </MudAlert>
-                }
 
                 <!-- ===== 展示可用库存按钮 ===== -->
                 <div class="d-flex align-center mb-3">
@@ -88,9 +80,8 @@
                                 <MudTh Style="width:60px;">放置框架</MudTh>
                                 <MudTh Style="width:75px;">实际规格</MudTh>
                                 <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">投料制成倍</MudTh>
-                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">使用模式</MudTh>
-                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">出库支数</MudTh>
-                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">出库重量</MudTh>
+                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">计划出库支数</MudTh>
+                                <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">计划出库重量</MudTh>
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd>
@@ -104,15 +95,9 @@
                                 <MudTd DataLabel="长度状态">@DisplayHelper.GetLengthStatusText(context.LengthStatus?.ToString())</MudTd>
                                 <MudTd DataLabel="最小长度" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.MinLength)</MudTd>
                                 <MudTd DataLabel="最大长度" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.MaxLength)</MudTd>
-                                <MudTd DataLabel="可用支数" Class="text-center">
-                                    @(context.RemainingQuantity - context.ReservedQuantity)
-                                    @if (context.ReservedQuantity > 0)
-                                    {
-                                        <MudText Typo="Typo.caption" Color="Color.Warning" Style="display:inline;">（已预留@(context.ReservedQuantity)）</MudText>
-                                    }
-                                </MudTd>
-                                <MudTd DataLabel="可用重量" Class="text-center">@((context.RemainingWeight - context.ReservedWeight).ToString("G29"))</MudTd>
-                                <MudTd DataLabel="理论单支重" Class="text-center">@DisplayHelper.FormatNullableDecimal(context.UnitWeight)</MudTd>
+                                <MudTd DataLabel="可用支数" Class="text-center">@context.RemainingQuantity</MudTd>
+                                <MudTd DataLabel="可用重量" Class="text-center">@DisplayHelper.FormatWeight1(context.RemainingWeight)</MudTd>
+                                <MudTd DataLabel="理论单支重" Class="text-center">@DisplayHelper.FormatWeight1(context.UnitWeight)</MudTd>
                                 <MudTd DataLabel="制造状态">@DisplayHelper.GetDeliveryStateText(context.ManufacturingStatus)</MudTd>
                                 <MudTd DataLabel="放置框架">@GetLocation(context)</MudTd>
                                 <MudTd DataLabel="实际规格">@(string.IsNullOrEmpty(context.ActualSpecification) ? "-" : context.ActualSpecification)</MudTd>
@@ -127,36 +112,19 @@
                                                          Class="my-n2" Style="width:60px;" Format="G29" />
                                     }
                                 </MudTd>
-                                <MudTd DataLabel="使用模式" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                <MudTd DataLabel="计划出库支数" Style="background-color: rgba(255, 152, 0, 0.08);">
                                     @if (GetSelection(context.Id))
-                                    {
-                                        <MudSelect Dense="true" Value="@GetUsageMode(context.Id)"
-                                                   ValueChanged="@((string v) => OnUsageModeChanged(context.Id, v))"
-                                                   Size="Size.Small"
-                                                   Variant="Variant.Outlined"
-                                                   Class="my-n2" Style="width:70px;">
-                                            <MudSelectItem Value="@("All")" Disabled="@(context.ReservedQuantity > 0)">全部</MudSelectItem>
-                                            <MudSelectItem Value="@("Partial")">部分</MudSelectItem>
-                                        </MudSelect>
-                                    }
-                                </MudTd>
-                                <MudTd DataLabel="出库支数" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id) && GetUsageMode(context.Id) == "Partial")
                                     {
                                         <MudNumericField Dense="true" HideSpinButtons="true" Value="@GetUsedQuantity(context.Id)"
                                                          ValueChanged="@((int? v) => OnUsedQuantityChanged(context.Id, v))"
                                                          Size="Size.Small"
                                                          Variant="Variant.Outlined"
-                                                         Min="1" Max="@(context.RemainingQuantity - context.ReservedQuantity)"
+                                                         Min="1" Max="@context.RemainingQuantity"
                                                          Class="my-n2" Style="width:60px;" Format="G29" />
                                     }
-                                    else if (GetSelection(context.Id))
-                                    {
-                                        <MudText Typo="Typo.body2">全部</MudText>
-                                    }
                                 </MudTd>
-                                <MudTd DataLabel="出库重量" Style="background-color: rgba(255, 152, 0, 0.08);">
-                                    @if (GetSelection(context.Id) && GetUsageMode(context.Id) == "Partial")
+                                <MudTd DataLabel="计划出库重量" Style="background-color: rgba(255, 152, 0, 0.08);">
+                                    @if (GetSelection(context.Id))
                                     {
                                         <MudNumericField Dense="true" HideSpinButtons="true" Value="@GetUsedWeight(context.Id)" Format="G29"
                                                          ValueChanged="@((decimal? v) => OnUsedWeightChanged(context.Id, v))"
@@ -165,23 +133,19 @@
                                                          Min="0"
                                                          Class="my-n2" Style="width:70px;" />
                                     }
-                                    else if (GetSelection(context.Id))
-                                    {
-                                        <MudText Typo="Typo.body2">@context.RemainingWeight.ToString("G29")</MudText>
-                                    }
                                 </MudTd>
                             </RowTemplate>
                         </MudTable>
                     </div>
 
-                    <!-- 保存按钮 -->
+                    <!-- 打印核料单（纯打印，不落库） -->
                     <div class="d-flex justify-end mt-4">
                         <MudButton Variant="Variant.Text" OnClick="GoBack" Class="mr-2">取消</MudButton>
-                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                                   OnClick="SavePlans"
-                                   Disabled="selectedBatchIds.Count == 0 || (IsEditMode && existingPlan?.IsOutbound == true)"
-                                   Loading="@isSaving">
-                            保存
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.Print"
+                                   OnClick="PrintCheckSheet"
+                                   Disabled="selectedBatchIds.Count == 0">
+                            打印核料单
                         </MudButton>
                     </div>
                 }
@@ -193,25 +157,18 @@
 
 @code {
     [Parameter] public int WorkOrderId { get; set; }
-    [Parameter] public int PlanId { get; set; }
-
-    private bool IsEditMode => PlanId > 0;
 
     private WorkOrderDetailDto? workOrder;
-    private InventoryPlanDto? existingPlan;
     private List<AvailableInventoryBatchDto> availableBatches = new();
     private bool isLoadingWorkOrder = true;
     private bool isLoadingInventory = false;
-    private bool isSaving = false;
     private string? errorMessage;
 
     // 选择数据：batchId -> selected
     private Dictionary<int, bool> selections = new();
     // 投料制成倍：batchId -> multiple
     private Dictionary<int, int> inputMultiples = new();
-    // 使用模式：batchId -> All/Partial
-    private Dictionary<int, string> usageModes = new();
-    // 出库支数：batchId -> quantity
+    // 计划出库支数：batchId -> quantity
     private Dictionary<int, int?> usedQuantities = new();
     // 出库重量：batchId -> weight
     private Dictionary<int, decimal?> usedWeights = new();
@@ -225,15 +182,10 @@
         {
             var result = await WorkOrderService.GetByIdAsync(WorkOrderId);
             workOrder = result.Success ? result.Data : null;
-
-            if (IsEditMode)
-            {
-                await LoadExistingPlan();
-            }
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载工单失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载工单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -241,43 +193,7 @@
         }
     }
 
-    private async Task LoadExistingPlan()
-    {
-        try
-        {
-            var planResult = await MaterialPlanService.GetInventoryPlanByIdAsync(PlanId);
-            if (!planResult.Success || planResult.Data == null)
-            {
-                Snackbar.Add("库存使用计划不存在", Severity.Error);
-                GoBack();
-                return;
-            }
-
-            existingPlan = planResult.Data;
-            var plan = planResult.Data;
-
-            // 加载可用库存并自动选中该批次（排除当前计划自身）
-            await LoadAvailableInventory(PlanId);
-
-            var matchBatch = availableBatches.FirstOrDefault(b => b.BatchNo == plan.InventoryBatchNo);
-            if (matchBatch != null)
-            {
-                var batchId = matchBatch.Id;
-                selections[batchId] = true;
-                inputMultiples[batchId] = plan.InputMultiple;
-                usageModes[batchId] = plan.UsageMode;
-                usedQuantities[batchId] = plan.UsedQuantity;
-                usedWeights[batchId] = plan.UsedWeight;
-                StateHasChanged();
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"加载计划数据失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    private async Task LoadAvailableInventory(int? excludePlanId = null)
+    private async Task LoadAvailableInventory()
     {
         isLoadingInventory = true;
         errorMessage = null;
@@ -285,16 +201,12 @@
 
         try
         {
-            var result = await MaterialPlanService.GetAvailableInventoryAsync(WorkOrderId, excludePlanId);
+            var result = await MaterialPlanService.GetAvailableInventoryAsync(WorkOrderId);
             if (result.Success)
             {
                 availableBatches = result.Data ?? new();
-                // 编辑模式锁定批次：仅保留原批次，不允许换批次或新增批次（换料源请删除重建）
-                if (IsEditMode && existingPlan != null)
-                    availableBatches = availableBatches.Where(b => b.BatchNo == existingPlan.InventoryBatchNo).ToList();
                 selections.Clear();
                 inputMultiples.Clear();
-                usageModes.Clear();
                 usedQuantities.Clear();
                 usedWeights.Clear();
 
@@ -302,9 +214,8 @@
                 {
                     selections[batch.Id] = false;
                     inputMultiples[batch.Id] = 1;
-                    usageModes[batch.Id] = "All";
-                    usedQuantities[batch.Id] = null;
-                    usedWeights[batch.Id] = null;
+                    usedQuantities[batch.Id] = batch.RemainingQuantity;
+                    usedWeights[batch.Id] = batch.RemainingWeight;
                 }
 
                 if (availableBatches.Count == 0)
@@ -319,7 +230,7 @@
         }
         catch (Exception ex)
         {
-            errorMessage = $"加载失败: {ex.Message}";
+            errorMessage = $"加载失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {
@@ -330,7 +241,6 @@
 
     private bool GetSelection(int batchId) => selections.GetValueOrDefault(batchId, false);
     private int GetInputMultiple(int batchId) => inputMultiples.GetValueOrDefault(batchId, 1);
-    private string GetUsageMode(int batchId) => usageModes.GetValueOrDefault(batchId, "All");
     private int? GetUsedQuantity(int batchId) => usedQuantities.GetValueOrDefault(batchId);
     private decimal? GetUsedWeight(int batchId) => usedWeights.GetValueOrDefault(batchId);
 
@@ -346,12 +256,6 @@
             inputMultiples[batchId] = value;
     }
 
-    private void OnUsageModeChanged(int batchId, string value)
-    {
-        if (usageModes.ContainsKey(batchId))
-            usageModes[batchId] = value;
-    }
-
     private void OnUsedQuantityChanged(int batchId, int? value)
     {
         if (usedQuantities.ContainsKey(batchId))
@@ -362,12 +266,6 @@
     {
         if (usedWeights.ContainsKey(batchId))
             usedWeights[batchId] = value;
-        // 选择部分模式时，给一个默认出库支数的提示（非强制）
-        var mode = usageModes.GetValueOrDefault(batchId, "All");
-        if (mode == "Partial" && !usedQuantities.ContainsKey(batchId))
-        {
-            usedQuantities[batchId] = 0;
-        }
     }
 
     private string GetLocation(AvailableInventoryBatchDto dto)
@@ -389,150 +287,65 @@
         }
     }
 
-    private async Task SavePlans()
+    /// <summary>
+    /// 打印核料单：仅把当前勾选的批次打印给仓库核料，不生成 InventoryPlan
+    /// （不进满足率、不进仓库待处理列表）。
+    /// </summary>
+    private async Task PrintCheckSheet()
     {
-        if (IsEditMode && existingPlan?.IsOutbound == true)
-        {
-            Snackbar.Add($"批次{existingPlan.InventoryBatchNo}已生产领用出库，不可编辑", Severity.Warning);
-            return;
-        }
-
         var selectedIds = selectedBatchIds.ToList();
         if (selectedIds.Count == 0)
         {
-            Snackbar.Add("请至少选择一个库存批次", Severity.Warning);
+            Snackbar.Add("请至少勾选一个库存批次", Severity.Warning);
             return;
         }
 
-        // 前端验证
-        var errors = new List<string>();
+        var rows = new List<string[]>();
         foreach (var batchId in selectedIds)
         {
             var batch = availableBatches.FirstOrDefault(b => b.Id == batchId);
             if (batch == null) continue;
 
-            var mode = usageModes.GetValueOrDefault(batchId, "All");
-            if (mode == "Partial")
+            rows.Add(new[]
             {
-                var qty = usedQuantities.GetValueOrDefault(batchId);
-                var wt = usedWeights.GetValueOrDefault(batchId);
-                if (qty == null || qty <= 0)
-                    errors.Add($"批次 {batch.BatchNo}：部分使用模式下出库支数必须大于0");
-                if (wt == null || wt <= 0)
-                    errors.Add($"批次 {batch.BatchNo}：部分使用模式下出库重量必须大于0");
-                var availQty = batch.RemainingQuantity - batch.ReservedQuantity;
-                var availWt = batch.RemainingWeight - batch.ReservedWeight;
-                if (qty > availQty)
-                    errors.Add($"批次 {batch.BatchNo}：出库支数({qty})超过可用支数({availQty})");
-                if (wt > availWt)
-                    errors.Add($"批次 {batch.BatchNo}：出库重量({wt})超过可用重量({availWt.ToString("G29")})");
-            }
+                batch.InventoryBatchNo,
+                DisplayHelper.GetMaterialTypeText(batch.MaterialType),
+                batch.PlantGrade ?? "-",
+                batch.Specification ?? "-",
+                DisplayHelper.GetLengthStatusText(batch.LengthStatus?.ToString()),
+                DisplayHelper.FormatNullableDecimal(batch.MinLength),
+                DisplayHelper.FormatNullableDecimal(batch.MaxLength),
+                DisplayHelper.GetDeliveryStateText(batch.ManufacturingStatus),
+                GetLocation(batch),
+                batch.RemainingQuantity.ToString(),
+                DisplayHelper.FormatWeight1(batch.RemainingWeight),
+                (usedQuantities.GetValueOrDefault(batchId) ?? 0).ToString(),
+                DisplayHelper.FormatWeight1(usedWeights.GetValueOrDefault(batchId) ?? 0),
+                string.Empty, // 可用支数 —— 仓库核料时手填
+                string.Empty, // 可用重量 —— 仓库核料时手填
+            });
         }
 
-        if (errors.Any())
+        var meta = new List<(string Label, string Value)>
         {
-            foreach (var err in errors)
-                Snackbar.Add(err, Severity.Warning);
-            return;
-        }
+            ("工单号", workOrder?.WorkOrderNo ?? "-"),
+            ("工厂牌号", workOrder?.PlantGrade ?? "-"),
+            ("成品规格", workOrder?.Specification ?? "-"),
+            ("外径公差", workOrder == null ? "-" : DisplayHelper.FormatTolerance(workOrder.OuterDiameterNegative, workOrder.OuterDiameterPositive)),
+            ("壁厚公差", workOrder == null ? "-" : DisplayHelper.FormatTolerance(workOrder.WallThicknessNegative, workOrder.WallThicknessPositive)),
+            ("长度状态", workOrder == null ? "-" : DisplayHelper.GetWorkOrderLengthStatusText(workOrder.LengthStatus, workOrder.MinLength, workOrder.MaxLength)),
+            ("最小长度", workOrder == null ? "-" : DisplayHelper.FormatNullableDecimal(workOrder.MinLength) + " mm"),
+            ("最大长度", workOrder == null ? "-" : DisplayHelper.FormatNullableDecimal(workOrder.MaxLength) + " mm"),
+            ("交货状态", workOrder == null ? "-" : DisplayHelper.GetDeliveryStateText(workOrder.DeliveryState)),
+            ("交态附录", workOrder?.DeliveryStateAppendix is { Length: > 0 } appendix ? appendix : "-"),
+            ("交货日期", workOrder?.DeliveryDate.ToString("yyyy-MM-dd") ?? "-"),
+            ("工单支数", workOrder?.TotalQuantity.ToString() ?? "-"),
+            ("工单重量(kg)", workOrder == null ? "-" : DisplayHelper.FormatWeight1(workOrder.TotalWeight)),
+        };
+        var headers = new[] { "入库号", "物料类型", "工厂牌号", "名义规格", "长度状态", "最小长度", "最大长度", "制造状态", "放置框架", "库存支", "库存重", "计划出库支", "计划出库重", "可用支数", "可用重量" };
 
-        isSaving = true;
-        StateHasChanged();
-
-        try
-        {
-            if (IsEditMode && existingPlan != null)
-            {
-                var batchId = selectedIds.FirstOrDefault();
-                if (batchId == 0)
-                {
-                    Snackbar.Add("未选择库存批次", Severity.Warning);
-                    return;
-                }
-
-                var batch = availableBatches.FirstOrDefault(b => b.Id == batchId);
-                var mode = usageModes.GetValueOrDefault(batchId, "All");
-
-                var request = new CreateInventoryPlanRequest
-                {
-                    WorkOrderId = WorkOrderId,
-                    PlanDate = DateTime.Today,
-                    InventoryBatchNo = batch?.BatchNo ?? existingPlan.InventoryBatchNo,
-                    MaterialType = batch?.MaterialType ?? existingPlan.MaterialType,
-                    LocationArea = batch?.LocationArea,
-                    LocationRack = batch?.LocationRack,
-                    InputMultiple = inputMultiples.GetValueOrDefault(batchId, 1),
-                    UsageMode = mode,
-                    RequiredDate = null,
-                    Remark = null,
-                    UsedQuantity = mode == "Partial" ? usedQuantities.GetValueOrDefault(batchId) : null,
-                    UsedWeight = mode == "Partial" ? usedWeights.GetValueOrDefault(batchId) ?? 0 : 0,
-                };
-
-                var result = await MaterialPlanService.UpdateInventoryPlanAsync(PlanId, request);
-                if (result.Success)
-                {
-                    Snackbar.Add("更新成功", Severity.Success);
-                    GoBack();
-                }
-                else
-                {
-                    Snackbar.Add(result.Message ?? "更新失败", Severity.Error);
-                }
-            }
-            else
-            {
-                var requests = new List<CreateInventoryPlanRequest>();
-                foreach (var batchId in selectedIds)
-                {
-                    var batch = availableBatches.FirstOrDefault(b => b.Id == batchId);
-                    if (batch == null) continue;
-
-                    var mode = usageModes.GetValueOrDefault(batchId, "All");
-                    requests.Add(new CreateInventoryPlanRequest
-                    {
-                        WorkOrderId = WorkOrderId,
-                        PlanDate = DateTime.Today,
-                        InventoryBatchNo = batch.BatchNo,
-                        MaterialType = batch.MaterialType,
-                        LocationArea = batch.LocationArea,
-                        LocationRack = batch.LocationRack,
-                        InputMultiple = inputMultiples.GetValueOrDefault(batchId, 1),
-                        UsageMode = mode,
-                        RequiredDate = null,
-                        Remark = null,
-                        UsedQuantity = mode == "Partial" ? usedQuantities.GetValueOrDefault(batchId) : null,
-                        UsedWeight = mode == "Partial" ? usedWeights.GetValueOrDefault(batchId) ?? 0 : 0,
-                    });
-                }
-
-                var batchResult = await MaterialPlanService.CreateInventoryPlanBatchAsync(requests);
-                if (batchResult.Success)
-                {
-                    var count = batchResult.Data?.Count ?? 0;
-                    Snackbar.Add($"成功创建 {count} 条库存使用计划", Severity.Success);
-                    GoBack();
-                }
-                else
-                {
-                    errors.Add(batchResult.Message ?? "批量创建失败");
-                }
-            }
-
-            if (errors.Any())
-            {
-                foreach (var err in errors)
-                    Snackbar.Add(err, Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
-        }
-        finally
-        {
-            isSaving = false;
-            StateHasChanged();
-        }
+        var html = InventoryCheckSheetPrintHelper.BuildHtml("库存使用核料单", meta, headers, rows, DateTime.Now);
+        await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "库存使用核料单", "landscape");
     }
+
 }

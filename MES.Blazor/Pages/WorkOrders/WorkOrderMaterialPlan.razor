@@ -62,14 +62,10 @@
                     <MudChip Size="Size.Small" Color="Color.Primary" Class="mr-1">穿:@GetPiercingPct()</MudChip>
                     <MudChip Size="Size.Small" Color="Color.Primary" Class="mr-1">荒:@GetSemiPct()</MudChip>
                     <MudChip Size="Size.Small" Color="Color.Primary" Class="mr-1">成:@GetFinishPct()</MudChip>
-                    <MudChip Size="Size.Small" Color="Color.Primary" Class="mr-1">库:@GetInvPct()</MudChip>
-                    <MudChip Size="Size.Small" Color="Color.Primary" Class="mr-1">改:@GetReworkPct()</MudChip>
-                    <MudChip Size="Size.Small" Color="Color.Primary" Class="mr-1">在:@GetInProcessReworkPct()</MudChip>
-                    <MudChip Size="Size.Small" Color="Color.Primary">主:@GetInMainWorkOrderPct()</MudChip>
                 </div>
 
                 <!-- Tab页 -->
-                <MudTabs Position="Position.Top" Class="mt-4">
+                <MudTabs Position="Position.Top" Class="mt-4" @bind-ActivePanelIndex="ActiveTabIndex">
                     <!-- Tab 1: 圆棒穿孔计划 -->
                     <MudTabPanel Text="圆棒穿孔计划" Icon="@Icons.Material.Filled.Handyman">
                         <MudPaper Class="pa-3 mb-4 d-flex justify-start" Elevation="0" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
@@ -204,6 +200,7 @@
                                 <MudTh>长度状态</MudTh>
                                 <MudTh>长度(mm)</MudTh>
                                 <MudTh>交货状态</MudTh>
+                                <MudTh>交态附录</MudTh>
                                 <MudTh>需用支数</MudTh>
                                 <MudTh>需用重量(kg)</MudTh>
                                 <MudTh>投料制成倍</MudTh>
@@ -221,6 +218,7 @@
                                 <MudTd>@DisplayHelper.GetLengthStatusText(plan.LengthStatus)</MudTd>
                                 <MudTd>@FormatLengthRange(plan.MinLength, plan.MaxLength)</MudTd>
                                 <MudTd>@DisplayHelper.GetDeliveryStateText(plan.DeliveryState)</MudTd>
+                                <MudTd>@(plan.DeliveryStateAppendix ?? "-")</MudTd>
                                 <MudTd Class="text-center">@(plan.RequiredPiece?.ToString() ?? "-")</MudTd>
                                 <MudTd Class="text-center">@(((int)plan.RequiredWeight).ToString())</MudTd>
                                 <MudTd Class="text-center">@(plan.InputMultiple?.ToString() ?? "-")</MudTd>
@@ -245,268 +243,26 @@
                         </MudTable>
                     </MudTabPanel>
 
-                    <!-- Tab 4: 库存使用计划 -->
-                    <MudTabPanel Text="库存使用计划" Icon="@Icons.Material.Filled.Warehouse">
-                        <MudPaper Class="pa-3 mb-4 d-flex justify-start" Elevation="0" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.Add"
-                                       OnClick="() => NavigateToCreate(3)">
-                                新增计划
-                            </MudButton>
-                        </MudPaper>
-
-                        <MudTable Breakpoint="Breakpoint.None" Items="@inventoryPlans" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table"
-                                  Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>批次号</MudTh>
-                                <MudTh>物料类型</MudTh>
-                                <MudTh>工厂牌号</MudTh>
-                                <MudTh>规格</MudTh>
-                                <MudTh>使用模式</MudTh>
-                                <MudTh>出库支数</MudTh>
-                                <MudTh>出库重量(kg)</MudTh>
-                                <MudTh>放置框架</MudTh>
-                                <MudTh>操作</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@plan.BatchNo</MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialTypeText(plan.MaterialType)</MudTd>
-                                <MudTd>@plan.PlantGrade</MudTd>
-                                <MudTd>@plan.Specification</MudTd>
-                                <MudTd>
-                                    @if (_editingInventoryPlanId == plan.Id)
-                                    {
-                                        <MudSelect Dense="true" Value="@_editInvUsageMode"
-                                                   ValueChanged="@((string v) => { _editInvUsageMode = v; })"
-                                                   Size="Size.Small" Variant="Variant.Outlined"
-                                                   Class="my-n2" Style="width:70px;">
-                                            <MudSelectItem Value="@("All")">全部</MudSelectItem>
-                                            <MudSelectItem Value="@("Partial")">部分</MudSelectItem>
-                                        </MudSelect>
-                                    }
-                                    else
-                                    {
-                                        @(plan.UsageMode == "All" ? "全部" : "部分")
-                                    }
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    @if (_editingInventoryPlanId == plan.Id)
-                                    {
-                                        <MudNumericField T="int?" HideSpinButtons="true" Value="@_editInvUsedQuantity"
-                                                         ValueChanged="@((int? v) => { _editInvUsedQuantity = v; })"
-                                                         Size="Size.Small" Variant="Variant.Outlined"
-                                                         Min="0" Class="my-n2" Style="width:80px;" />
-                                    }
-                                    else if (plan.UsageMode == "All")
-                                    {
-                                        <span>全部(@(plan.UsedQuantity?.ToString() ?? "0")支)</span>
-                                    }
-                                    else
-                                    {
-                                        <span>@(plan.UsedQuantity?.ToString() ?? "-")支</span>
-                                    }
-                                </MudTd>
-                                <MudTd Class="text-center">
-                                    @if (_editingInventoryPlanId == plan.Id)
-                                    {
-                                        <MudNumericField T="decimal" HideSpinButtons="true" Format="G29"
-                                                         Value="@_editInvUsedWeight"
-                                                         ValueChanged="@((decimal v) => { _editInvUsedWeight = v; })"
-                                                         Size="Size.Small" Variant="Variant.Outlined"
-                                                         Min="0" Class="my-n2" Style="width:90px;" />
-                                    }
-                                    else
-                                    {
-                                        @(((int)plan.UsedWeight).ToString())
-                                    }
-                                </MudTd>
-                                <MudTd>@FormatLocation(plan.LocationArea, plan.LocationRack)</MudTd>
-                                <MudTd>
-                                    @if (_editingInventoryPlanId == plan.Id)
-                                    {
-                                        <MudIconButton Icon="@Icons.Material.Filled.Save" Size="Size.Small"
-                                                       Color="Color.Success" OnClick="() => SaveInventoryPlanEdit(plan)"
-                                                       Disabled="@_isSavingEdit" Title="保存" />
-                                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
-                                                       Color="Color.Default" OnClick="CancelInventoryPlanEdit"
-                                                       Disabled="@_isSavingEdit" Title="取消编辑" />
-                                    }
-                                    else
-                                    {
-                                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
-                                                       Color="Color.Warning" OnClick="() => StartEditInventoryPlan(plan)"
-                                                       Disabled="@plan.IsOutbound"
-                                                       Title="@(plan.IsOutbound ? "已出库不可编辑" : "编辑")" />
-                                        <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
-                                                       Color="Color.Info" OnClick="() => PrintInventoryPlan(plan.Id)"
-                                                       Title="打印" />
-                        <AuthorizeView Roles="@Roles.Policies.WorkOrderDelete">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small"
-                                                       Color="Color.Error" OnClick="() => DeleteInventoryPlan(plan.Id)"
-                                                       Title="取消" />
-                        </AuthorizeView>
-                                    }
-                                </MudTd>
-                            </RowTemplate>
-                            <NoRecordsContent>
-                            </NoRecordsContent>
-                        </MudTable>
-                    </MudTabPanel>
-
-                    <!-- Tab 5: 库料改制计划 -->
-                    <MudTabPanel Text="库料改制计划" Icon="@Icons.Material.Filled.Construction">
-                        <MudPaper Class="pa-3 mb-4 d-flex justify-start" Elevation="0" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.Add"
-                                       OnClick="() => NavigateToCreate(4)">
-                                新增计划
-                            </MudButton>
-                        </MudPaper>
-
-                        <MudTable Breakpoint="Breakpoint.None" Items="@reworkPlans" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table"
-                                  Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>批次号</MudTh>
-                                <MudTh>物料类型</MudTh>
-                                <MudTh>工厂牌号</MudTh>
-                                <MudTh>规格</MudTh>
-                                <MudTh>使用模式</MudTh>
-                                <MudTh>出库支数</MudTh>
-                                <MudTh>出库重量(kg)</MudTh>
-                                <MudTh>放置框架</MudTh>
-                                <MudTh>改制类型</MudTh>
-                                <MudTh>操作</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@plan.BatchNo</MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialTypeText(plan.MaterialType)</MudTd>
-                                <MudTd>@plan.PlantGrade</MudTd>
-                                <MudTd>@plan.Specification</MudTd>
-                                <MudTd>@(plan.UsageMode == "All" ? "全部" : "部分")</MudTd>
-                                <MudTd Class="text-center">
-                                    @if (plan.UsageMode == "All")
-                                    {
-                                        <span>全部(@(plan.UsedQuantity?.ToString() ?? "0")支)</span>
-                                    }
-                                    else
-                                    {
-                                        <span>@(plan.UsedQuantity?.ToString() ?? "-")支</span>
-                                    }
-                                </MudTd>
-                                <MudTd Class="text-center">@(((int)plan.UsedWeight).ToString())</MudTd>
-                                <MudTd>@FormatLocation(plan.LocationArea, plan.LocationRack)</MudTd>
-                                <MudTd>@plan.ReworkTypeText</MudTd>
-                                <MudTd>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small"
-                                                   Color="Color.Warning" OnClick="() => EditReworkPlan(plan.Id)"
-                                                   Disabled="@plan.IsOutbound"
-                                                   Title="@(plan.IsOutbound ? "已出库不可编辑" : "编辑")" />
-                                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
-                                                   Color="Color.Info" OnClick="() => PrintReworkPlan(plan.Id)"
-                                                   Title="打印" />
-                        <AuthorizeView Roles="@Roles.Policies.WorkOrderDelete">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small"
-                                                   Color="Color.Error" OnClick="() => DeleteReworkPlan(plan.Id)"
-                                                   Title="取消" />
-                        </AuthorizeView>
-                                </MudTd>
-                            </RowTemplate>
-                            <NoRecordsContent>
-                            </NoRecordsContent>
-                        </MudTable>
-                    </MudTabPanel>
-
-                    <!-- Tab 6: 在产改制计划 -->
-                    <MudTabPanel Text="在产改制计划" Icon="@Icons.Material.Filled.Autorenew">
-                        <MudPaper Class="pa-3 mb-4 d-flex justify-start" Elevation="0" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.Add"
-                                       OnClick="() => NavigateToCreate(6)">
-                                新增计划
-                            </MudButton>
-                        </MudPaper>
-
-                        <MudTable Breakpoint="Breakpoint.None" Items="@inProcessReworkPlans" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table"
-                                  Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>生产编号</MudTh>
-                                <MudTh>挂牌号</MudTh>
-                                <MudTh>工厂牌号</MudTh>
-                                <MudTh>规格</MudTh>
-                                <MudTh>使用支数</MudTh>
-                                <MudTh>使用重量(kg)</MudTh>
-                                <MudTh>操作</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@plan.BatchNo</MudTd>
-                                <MudTd>@(plan.BatchTagNo ?? "-")</MudTd>
-                                <MudTd>@plan.PlantGrade</MudTd>
-                                <MudTd>@plan.Specification</MudTd>
-                                <MudTd Class="text-center">@(plan.UsedQuantity?.ToString() ?? "-")</MudTd>
-                                <MudTd Class="text-center">@(((int)plan.UsedWeight).ToString())</MudTd>
-                                <MudTd>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
-                                                   Color="Color.Info" OnClick="() => PrintInProcessReworkPlan(plan.Id)"
-                                                   Title="打印" />
-                        <AuthorizeView Roles="@Roles.Policies.WorkOrderDelete">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small"
-                                                   Color="Color.Error" OnClick="() => DeleteInProcessReworkPlan(plan.Id)"
-                                                   Title="取消" />
-                        </AuthorizeView>
-                                </MudTd>
-                            </RowTemplate>
-                            <NoRecordsContent>
-                            </NoRecordsContent>
-                        </MudTable>
-                    </MudTabPanel>
-                    <!-- Tab 7: 在产主工单计划 -->
-                    <MudTabPanel Text="在产主工单计划" Icon="@Icons.Material.Filled.GroupWork">
-                        <MudPaper Class="pa-3 mb-4 d-flex justify-start" Elevation="0" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
-                                       StartIcon="@Icons.Material.Filled.Add"
-                                       OnClick="() => NavigateToCreate(7)">
-                                新增计划
-                            </MudButton>
-                        </MudPaper>
-
-                        <MudTable Breakpoint="Breakpoint.None" Items="@inMainWorkOrderPlans" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table"
-                                  Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
-                            <HeaderContent>
-                                <MudTh>计划日期</MudTh>
-                                <MudTh>生产编号</MudTh>
-                                <MudTh>源主工单号</MudTh>
-                                <MudTh>分配支数</MudTh>
-                                <MudTh>分配重量(kg)</MudTh>
-                                <MudTh>操作</MudTh>
-                            </HeaderContent>
-                            <RowTemplate Context="plan">
-                                <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@plan.BatchNo</MudTd>
-                                <MudTd>@plan.MainWorkOrderNo</MudTd>
-                                <MudTd Class="text-center">@(plan.AllocatedQuantity?.ToString() ?? "-")</MudTd>
-                                <MudTd Class="text-center">@plan.AllocatedWeight.ToString("G29")</MudTd>
-                                <MudTd>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
-                                                   Color="Color.Info" OnClick="() => PrintInMainWorkOrderPlan(plan.Id)"
-                                                   Title="打印" />
-                        <AuthorizeView Roles="@Roles.Policies.WorkOrderDelete">
-                                    <MudIconButton Icon="@Icons.Material.Filled.Cancel" Size="Size.Small"
-                                                   Color="Color.Error" OnClick="() => DeleteInMainWorkOrderPlan(plan.Id)"
-                                                   Title="取消" />
-                        </AuthorizeView>
-                                </MudTd>
-                            </RowTemplate>
-                            <NoRecordsContent>
-                            </NoRecordsContent>
-                        </MudTable>
-                    </MudTabPanel>
                 </MudTabs>
+
+                <!-- 料况查询：仅查询有无料 + 打印核料单，不创建用料计划（与上方 3 类计划明确区分） -->
+                <MudPaper Class="mt-4 pa-3 d-flex align-center flex-wrap" Elevation="0"
+                          Style="border:1px dashed var(--mud-palette-lines-default); border-radius:8px;">
+                    <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" Color="Color.Secondary" Class="mr-2" />
+                    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mr-4">
+                        料况查询（仅查询有无料，不创建计划）：
+                    </MudText>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small" Class="mr-2"
+                               StartIcon="@Icons.Material.Filled.Inventory2"
+                               OnClick="@(() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/inventory-plan/create"))">
+                        可用库存查询
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Default" Size="Size.Small"
+                               StartIcon="@Icons.Material.Filled.Construction"
+                               OnClick="@(() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/rework-plan/create"))">
+                        库料改制查询
+                    </MudButton>
+                </MudPaper>
             }
         </MudCardContent>
     </MudCard>
@@ -525,38 +281,15 @@
 
     // 原料采购计划
     private List<PurchaseSemiPlanDto> semiPlans = new();
-    private WorkOrderMaterialPlanDto? semiSummary;
 
     // 成品采购计划
     private List<PurchaseFinishedPlanDto> finishPlans = new();
-    private WorkOrderMaterialPlanDto? finishSummary;
 
-    // 库存使用计划
-    private List<InventoryPlanDto> inventoryPlans = new();
-    private WorkOrderMaterialPlanDto? invSummary;
-
-    // 库料改制计划
-    private List<InventoryPlanDto> reworkPlans = new();
-    private WorkOrderMaterialPlanDto? reworkSummary;
+    // Tab 索引（仅 3 类用料计划，料况查询已移出 Tab 栏）
+    private int ActiveTabIndex { get; set; }
 
     // 圆棒穿孔计划
     private List<RoundBarPiercingPlanDto> piercingPlans = new();
-    private WorkOrderMaterialPlanDto? piercingSummary;
-
-    // 在产改制计划
-    private List<InProcessReworkPlanDto> inProcessReworkPlans = new();
-    private WorkOrderMaterialPlanDto? inProcessReworkSummary;
-
-    // 在产主工单计划
-    private List<InMainWorkOrderPlanDto> inMainWorkOrderPlans = new();
-    private WorkOrderMaterialPlanDto? inMainWorkOrderSummary;
-    // 成品采购计划内联编辑
-    // 库存使用计划内联编辑
-    private int? _editingInventoryPlanId;
-    private int? _editInvUsedQuantity;
-    private decimal _editInvUsedWeight;
-    private string _editInvUsageMode = "All";
-    private bool _isSavingEdit;
 
     protected override async Task OnInitializedAsync()
     {
@@ -584,22 +317,18 @@
                 await LoadSiblingWorkOrders();
             }
 
-            // 加载7种计划
+            // 加载3种计划
             var tasks = new Task[]
             {
                 LoadSemiPlansAsync(),
                 LoadFinishPlansAsync(),
-                LoadInventoryPlansAsync(),
-                LoadReworkPlansAsync(),
-                LoadPiercingPlansAsync(),
-                LoadInProcessReworkPlansAsync(),
-                LoadInMainWorkOrderPlansAsync()
+                LoadPiercingPlansAsync()
             };
             await Task.WhenAll(tasks);
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -616,8 +345,7 @@
             if (result.Success && result.Data != null)
             {
                 siblingWorkOrders = result.Data
-                    .OrderBy(wo => wo.ProductionMainNo)
-                    .ThenBy(wo => wo.ProductionSubNo)
+                    .OrderBy(wo => wo.WorkOrderNo)
                     .ToList();
                 currentWorkOrderIndex = siblingWorkOrders.FindIndex(wo => wo.Id == WorkOrderId);
             }
@@ -635,10 +363,6 @@
         var listResult = await MaterialPlanService.GetSemiPlansAsync(WorkOrderId);
         if (listResult.Success && listResult.Data != null)
             semiPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            semiSummary = summaryResult.Data;
     }
 
     private async Task DeleteSemiPlan(int id)
@@ -667,7 +391,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -681,7 +405,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -692,10 +416,6 @@
         var listResult = await MaterialPlanService.GetFinishedPlansAsync(WorkOrderId);
         if (listResult.Success && listResult.Data != null)
             finishPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            finishSummary = summaryResult.Data;
     }
 
     private async Task DeleteFinishedPlan(int id)
@@ -724,7 +444,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -743,173 +463,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    // ===== 库存使用计划 =====
-
-    private async Task LoadInventoryPlansAsync()
-    {
-        var listResult = await MaterialPlanService.GetInventoryPlansAsync(WorkOrderId);
-        if (listResult.Success && listResult.Data != null)
-            inventoryPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            invSummary = summaryResult.Data;
-    }
-
-    private async Task DeleteInventoryPlan(int planId)
-    {
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认删除", new DialogParameters
-        {
-            ["ContentText"] = "确定要删除此库存使用计划吗？\n\n删除后数据将不可恢复！",
-            ["ConfirmText"] = "确认删除",
-            ["Color"] = Color.Error
-        });
-        var result = await dialog.Result;
-        if (result.Canceled) return;
-
-        var apiResult = await MaterialPlanService.DeleteInventoryPlanAsync(planId);
-        if (apiResult.Success)
-        {
-            Snackbar.Add("删除成功", Severity.Success);
-            await LoadInventoryPlansAsync();
-        }
-        else
-        {
-            Snackbar.Add(apiResult.Message ?? "删除失败", Severity.Error);
-        }
-    }
-
-    private void StartEditInventoryPlan(InventoryPlanDto plan)
-    {
-        _editingInventoryPlanId = plan.Id;
-        _editInvUsedQuantity = plan.UsedQuantity;
-        _editInvUsedWeight = plan.UsedWeight;
-        _editInvUsageMode = plan.UsageMode;
-    }
-
-    private void CancelInventoryPlanEdit()
-    {
-        _editingInventoryPlanId = null;
-        _editInvUsedQuantity = null;
-        _editInvUsedWeight = 0;
-        _editInvUsageMode = "All";
-    }
-
-    private async Task SaveInventoryPlanEdit(InventoryPlanDto plan)
-    {
-        if (_editInvUsedWeight <= 0)
-        {
-            Snackbar.Add("出库重量必须大于0", Severity.Warning);
-            return;
-        }
-
-        _isSavingEdit = true;
-        try
-        {
-            var request = new CreateInventoryPlanRequest
-            {
-                WorkOrderId = plan.WorkOrderId,
-                PlanDate = plan.PlanDate,
-                InventoryBatchNo = plan.InventoryBatchNo,
-                MaterialType = plan.MaterialType,
-                LocationArea = plan.LocationArea,
-                LocationRack = plan.LocationRack,
-                InputMultiple = plan.InputMultiple,
-                UsageMode = _editInvUsageMode,
-                UsedQuantity = _editInvUsedQuantity,
-                UsedWeight = _editInvUsedWeight,
-                RequiredDate = plan.RequiredDate,
-                Remark = plan.Remark,
-                ReworkType = plan.ReworkType
-            };
-
-            var result = await MaterialPlanService.UpdateInventoryPlanAsync(plan.Id, request);
-            if (result.Success)
-            {
-                Snackbar.Add("保存成功", Severity.Success);
-                CancelInventoryPlanEdit();
-                await LoadInventoryPlansAsync();
-            }
-            else
-            {
-                Snackbar.Add(result.Message ?? "保存失败", Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
-        }
-        finally
-        {
-            _isSavingEdit = false;
-        }
-    }
-
-    private async Task PrintInventoryPlan(int planId)
-    {
-        try
-        {
-            Snackbar.Add("正在生成PDF...", Severity.Info);
-            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.MaterialPlan}/print/inventory/{planId}/file";
-            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, "{}");
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    // ===== 库料改制计划 =====
-
-    private async Task LoadReworkPlansAsync()
-    {
-        var listResult = await MaterialPlanService.GetReworkPlansAsync(WorkOrderId);
-        if (listResult.Success && listResult.Data != null)
-            reworkPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            reworkSummary = summaryResult.Data;
-    }
-
-    private async Task DeleteReworkPlan(int planId)
-    {
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认取消", new DialogParameters
-        {
-            ["ContentText"] = "确定要取消此改制计划吗？\n\n取消后数据将不可恢复！",
-            ["ConfirmText"] = "确认取消",
-            ["Color"] = Color.Error
-        });
-        var result = await dialog.Result;
-        if (result.Canceled) return;
-
-        var apiResult = await MaterialPlanService.DeleteInventoryPlanAsync(planId);
-        if (apiResult.Success)
-        {
-            Snackbar.Add("取消成功", Severity.Success);
-            await LoadReworkPlansAsync();
-        }
-        else
-        {
-            Snackbar.Add(apiResult.Message ?? "取消失败", Severity.Error);
-        }
-    }
-
-    private async Task PrintReworkPlan(int planId)
-    {
-        try
-        {
-            Snackbar.Add("正在生成PDF...", Severity.Info);
-            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.MaterialPlan}/print/rework/{planId}/file";
-            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, "{}");
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -920,10 +474,6 @@
         var listResult = await MaterialPlanService.GetPiercingPlansAsync(WorkOrderId);
         if (listResult.Success && listResult.Data != null)
             piercingPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            piercingSummary = summaryResult.Data;
     }
 
     private async Task DeletePiercingPlan(int id)
@@ -952,7 +502,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -966,7 +516,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -975,139 +525,16 @@
         Navigation.NavigateTo($"/workorders/{WorkOrderId}/piercing-plan/edit/{id}");
     }
 
-    // ===== 在产改制计划 =====
-
-    private async Task LoadInProcessReworkPlansAsync()
-    {
-        var listResult = await MaterialPlanService.GetInProcessReworkPlansAsync(WorkOrderId);
-        if (listResult.Success && listResult.Data != null)
-            inProcessReworkPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            inProcessReworkSummary = summaryResult.Data;
-    }
-
-    private async Task DeleteInProcessReworkPlan(int id)
-    {
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认取消", new DialogParameters
-        {
-            ["ContentText"] = "确定要取消此在产改制计划吗？\n\n取消后数据将不可恢复！",
-            ["ConfirmText"] = "确认取消",
-            ["Color"] = Color.Error
-        });
-        var dialogResult = await dialog.Result;
-        if (dialogResult.Canceled) return;
-
-        try
-        {
-            var result = await MaterialPlanService.DeleteInProcessReworkPlanAsync(id);
-            if (result.Success)
-            {
-                Snackbar.Add("取消成功", Severity.Success);
-                await LoadInProcessReworkPlansAsync();
-            }
-            else
-            {
-                Snackbar.Add(result.Message ?? "取消失败", Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"取消失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    private async Task PrintInProcessReworkPlan(int planId)
-    {
-        try
-        {
-            Snackbar.Add("正在生成PDF...", Severity.Info);
-            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.MaterialPlan}/print/in-process-rework/{planId}/file";
-            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, "{}");
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    // ===== 在产主工单计划 =====
-
-    private async Task LoadInMainWorkOrderPlansAsync()
-    {
-        var listResult = await MaterialPlanService.GetInMainWorkOrderPlansAsync(WorkOrderId);
-        if (listResult.Success && listResult.Data != null)
-            inMainWorkOrderPlans = listResult.Data;
-
-        var summaryResult = await MaterialPlanService.GetSummaryAsync(WorkOrderId);
-        if (summaryResult.Success && summaryResult.Data != null)
-            inMainWorkOrderSummary = summaryResult.Data;
-    }
-
-    private async Task DeleteInMainWorkOrderPlan(int id)
-    {
-        var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认取消", new DialogParameters
-        {
-            ["ContentText"] = "确定要取消此在产主工单计划吗？\n\n取消后数据将不可恢复！",
-            ["ConfirmText"] = "确认取消",
-            ["Color"] = Color.Error
-        });
-        var dialogResult = await dialog.Result;
-        if (dialogResult.Canceled) return;
-
-        try
-        {
-            var result = await MaterialPlanService.DeleteInMainWorkOrderPlanAsync(id);
-            if (result.Success)
-            {
-                Snackbar.Add("取消成功", Severity.Success);
-                await LoadInMainWorkOrderPlansAsync();
-            }
-            else
-            {
-                Snackbar.Add(result.Message ?? "取消失败", Severity.Error);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"取消失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    private async Task PrintInMainWorkOrderPlan(int planId)
-    {
-        try
-        {
-            Snackbar.Add("正在生成PDF...", Severity.Info);
-            var apiUrl = $"{Navigation.BaseUri}{ApiEndpoints.MaterialPlan}/print/in-main-work-order/{planId}/file";
-            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, "{}");
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
-        }
-    }
-
-    private void EditReworkPlan(int planId)
-    {
-        Navigation.NavigateTo($"/workorders/{WorkOrderId}/rework-plan/edit/{planId}");
-    }
-
     // ===== 占比率计算 =====
 
     private string GetSemiPct() => CalcPct(workOrder?.LengthStatus, semiPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple), semiPlans.Sum(p => p.RequiredWeight));
     private string GetFinishPct() => CalcPct(workOrder?.LengthStatus, finishPlans.Sum(p => p.RequiredPiece ?? 0), finishPlans.Sum(p => p.RequiredWeight));
-    private string GetInvPct() => CalcPct(workOrder?.LengthStatus, inventoryPlans.Sum(p => (p.UsedQuantity ?? 0) * p.InputMultiple), inventoryPlans.Sum(p => p.UsedWeight));
-    private string GetReworkPct() => CalcPct(workOrder?.LengthStatus, reworkPlans.Sum(p => (p.UsedQuantity ?? 0) * p.InputMultiple), reworkPlans.Sum(p => p.UsedWeight));
     private string GetPiercingPct() => CalcPct(workOrder?.LengthStatus, piercingPlans.Sum(p => (p.RequiredPieces ?? 0) * p.InputMultiple), piercingPlans.Sum(p => p.RequiredWeight));
-    private string GetInProcessReworkPct() => CalcPct(workOrder?.LengthStatus, inProcessReworkPlans.Sum(p => (p.UsedQuantity ?? 0) * p.InputMultiple), inProcessReworkPlans.Sum(p => p.UsedWeight));
-    private string GetInMainWorkOrderPct() => CalcPct(workOrder?.LengthStatus, inMainWorkOrderPlans.Sum(p => p.AllocatedQuantity ?? 0), inMainWorkOrderPlans.Sum(p => p.AllocatedWeight));
 
     private string CalcPct(LengthStatus? lengthStatus, decimal qtySum, decimal wtSum)
     {
         if (workOrder == null) return "0%";
-        var isFixed = lengthStatus == LengthStatus.Fixed;
+        var isFixed = lengthStatus?.IsFixedFamily() == true;
         if (isFixed)
         {
             var total = workOrder.TotalQuantity > 0 ? workOrder.TotalQuantity : 1;
@@ -1131,8 +558,6 @@
             3 => $"/workorders/{WorkOrderId}/inventory-plan/create",
             4 => $"/workorders/{WorkOrderId}/rework-plan/create",
             5 => $"/workorders/{WorkOrderId}/piercing-plan/create",
-            6 => $"/workorders/{WorkOrderId}/in-process-rework-plan/create",
-            7 => $"/workorders/{WorkOrderId}/in-main-work-order-plan/create",
             _ => $"/workorders/{WorkOrderId}/material-plan/create"
         };
         Navigation.NavigateTo(path);
@@ -1181,21 +606,6 @@
         if (string.IsNullOrEmpty(rack)) return area ?? "-";
         return $"{area}/{rack}";
     }
-
-    private static Color GetStatusColor(MaterialPlanStatus status)
-    {
-        return status switch
-        {
-            MaterialPlanStatus.NotPlanned => Color.Default,
-            MaterialPlanStatus.Partial => Color.Warning,
-            MaterialPlanStatus.Satisfied => Color.Success,
-            MaterialPlanStatus.Excess => Color.Default,
-            _ => Color.Default
-        };
-    }
-
-    private static string GetStatusText(MaterialPlanStatus status) =>
-        DisplayHelper.GetMaterialPlanStatusText(status);
 
     private void EditSemiPlan(int planId)
     {

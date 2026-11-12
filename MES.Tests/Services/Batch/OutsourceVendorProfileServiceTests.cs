@@ -29,7 +29,7 @@ public class OutsourceVendorProfileServiceTests : TestBase
         => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
     private static async Task<OutsourceVendorProfile> SeedAsync(AppDbContext ctx,
-        string name = "新志皓", string section = "ColdRollDraw", bool active = true, bool isWorkshop = false)
+        string name = "新志皓", string section = "ColdRolling", bool active = true, bool isWorkshop = false)
     {
         var e = new OutsourceVendorProfile
         {
@@ -57,14 +57,14 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
         {
             VendorName = "新志皓",
-            SectionName = "ColdRollDraw",
+            SectionName = "ColdRolling",
             IsWorkshop = false,
             IsActive = true
         });
 
         dto.VendorCode.Should().Be("WV0001");
         dto.VendorName.Should().Be("新志皓");
-        dto.SectionName.Should().Be("ColdRollDraw");
+        dto.SectionName.Should().Be("ColdRolling");
         dto.Id.Should().BeGreaterThan(0);
     }
 
@@ -74,11 +74,96 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var a = await svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "甲", SectionName = "ColdRollDraw", IsActive = true });
-        var b = await svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "乙", SectionName = "ColdRollDraw", IsActive = true });
+        var a = await svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "甲", SectionName = "ColdRolling", IsActive = true });
+        var b = await svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "乙", SectionName = "ColdRolling", IsActive = true });
 
         a.VendorCode.Should().Be("WV0001");
         b.VendorCode.Should().Be("WV0002");
+    }
+
+    // ========== 委外单位名称（全称）自动生成 ==========
+
+    [Fact]
+    public async Task CreateAsync_外协单位_全称自动加无锡前缀与有限公司后缀()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+            { VendorName = "海木", SectionName = "ColdRolling", IsWorkshop = false, IsActive = true });
+
+        dto.VendorFullName.Should().Be("无锡海木有限公司");
+    }
+
+    [Fact]
+    public async Task CreateAsync_简称已以无锡开头_不重复加前缀()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+            { VendorName = "无锡宸帆", SectionName = "ColdRolling", IsWorkshop = false, IsActive = true });
+
+        dto.VendorFullName.Should().Be("无锡宸帆有限公司");
+    }
+
+    [Fact]
+    public async Task CreateAsync_厂内车间_全称为本厂加简称()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+            { VendorName = "三厂", SectionName = "ColdRolling", IsWorkshop = true, IsActive = true });
+
+        dto.VendorFullName.Should().Be("本厂-三厂");
+    }
+
+    [Fact]
+    public async Task CreateAsync_显式填写全称_以填写值为准()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+        {
+            VendorName = "湖州银特", SectionName = "ColdRolling", IsWorkshop = false,
+            VendorFullName = "湖州银特有限公司", IsActive = true
+        });
+
+        dto.VendorFullName.Should().Be("湖州银特有限公司");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_全称留空_按规则重新生成()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+        {
+            VendorName = "海木", SectionName = "ColdRolling", IsWorkshop = false,
+            VendorFullName = "手工全称", IsActive = true
+        });
+
+        var updated = await svc.UpdateAsync(dto.Id, new UpdateOutsourceVendorRequest { VendorFullName = "" });
+
+        updated.VendorFullName.Should().Be("无锡海木有限公司");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_全称传null_不覆盖原值()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+        {
+            VendorName = "海木", SectionName = "ColdRolling", IsWorkshop = false,
+            VendorFullName = "手工全称", IsActive = true
+        });
+
+        var updated = await svc.UpdateAsync(dto.Id, new UpdateOutsourceVendorRequest { ContactPerson = "李四" });
+
+        updated.VendorFullName.Should().Be("手工全称");
     }
 
     // ========== 行键唯一：(单位名 × 工段) ==========
@@ -87,20 +172,20 @@ public class OutsourceVendorProfileServiceTests : TestBase
     public async Task CreateAsync_同单位同工段_抛业务异常()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, name: "新志皓", section: "ColdRollDraw");
+        await SeedAsync(ctx, name: "新志皓", section: "ColdRolling");
         var svc = CreateService(ctx);
 
-        var act = () => svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "新志皓", SectionName = "ColdRollDraw", IsActive = true });
+        var act = () => svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "新志皓", SectionName = "ColdRolling", IsActive = true });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("委外单位「新志皓」在工段「ColdRollDraw」已存在档案，请勿重复建档");
+            .WithMessage("委外单位「新志皓」在工段「ColdRolling」已存在档案，请勿重复建档");
     }
 
     [Fact]
     public async Task CreateAsync_同单位不同工段_允许建档()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, name: "新志皓", section: "ColdRollDraw");
+        await SeedAsync(ctx, name: "新志皓", section: "ColdRolling");
         var svc = CreateService(ctx);
 
         var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "新志皓", SectionName = "OuterPolish", IsActive = true });
@@ -114,7 +199,7 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var act = () => svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "  ", SectionName = "ColdRollDraw", IsActive = true });
+        var act = () => svc.CreateAsync(new CreateOutsourceVendorRequest { VendorName = "  ", SectionName = "ColdRolling", IsActive = true });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("委外单位名不能为空");
     }
@@ -129,8 +214,8 @@ public class OutsourceVendorProfileServiceTests : TestBase
 
         var dtos = await svc.CreateBatchAsync(new List<CreateOutsourceVendorRequest>
         {
-            new() { VendorName = "甲", SectionName = "ColdRollDraw", IsActive = true },
-            new() { VendorName = "乙", SectionName = "ColdRollDraw", IsActive = true },
+            new() { VendorName = "甲", SectionName = "ColdRolling", IsActive = true },
+            new() { VendorName = "乙", SectionName = "ColdRolling", IsActive = true },
             new() { VendorName = "丙", SectionName = "OuterPolish", IsWorkshop = true, IsActive = true },
         });
 
@@ -149,8 +234,8 @@ public class OutsourceVendorProfileServiceTests : TestBase
 
         var act = () => svc.CreateBatchAsync(new List<CreateOutsourceVendorRequest>
         {
-            new() { VendorName = "甲", SectionName = "ColdRollDraw", IsActive = true },
-            new() { VendorName = "甲", SectionName = "ColdRollDraw", IsActive = true },
+            new() { VendorName = "甲", SectionName = "ColdRolling", IsActive = true },
+            new() { VendorName = "甲", SectionName = "ColdRolling", IsActive = true },
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -161,17 +246,17 @@ public class OutsourceVendorProfileServiceTests : TestBase
     public async Task CreateBatchAsync_与库内既有重复_抛业务异常()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, name: "甲", section: "ColdRollDraw");
+        await SeedAsync(ctx, name: "甲", section: "ColdRolling");
         var svc = CreateService(ctx);
 
         var act = () => svc.CreateBatchAsync(new List<CreateOutsourceVendorRequest>
         {
-            new() { VendorName = "乙", SectionName = "ColdRollDraw", IsActive = true },
-            new() { VendorName = "甲", SectionName = "ColdRollDraw", IsActive = true },
+            new() { VendorName = "乙", SectionName = "ColdRolling", IsActive = true },
+            new() { VendorName = "甲", SectionName = "ColdRolling", IsActive = true },
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("委外单位「甲」在工段「ColdRollDraw」已存在档案，请勿重复建档");
+            .WithMessage("委外单位「甲」在工段「ColdRolling」已存在档案，请勿重复建档");
     }
 
     // ========== UpdateAsync / DeleteAsync ==========
@@ -180,21 +265,21 @@ public class OutsourceVendorProfileServiceTests : TestBase
     public async Task UpdateAsync_改名撞车_抛业务异常()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, name: "甲", section: "ColdRollDraw");
-        var existing = await SeedAsync(ctx, name: "乙", section: "ColdRollDraw");
+        await SeedAsync(ctx, name: "甲", section: "ColdRolling");
+        var existing = await SeedAsync(ctx, name: "乙", section: "ColdRolling");
         var svc = CreateService(ctx);
 
         var act = () => svc.UpdateAsync(existing.Id, new UpdateOutsourceVendorRequest { VendorName = "甲" });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("委外单位「甲」在工段「ColdRollDraw」已存在档案，请勿重复建档");
+            .WithMessage("委外单位「甲」在工段「ColdRolling」已存在档案，请勿重复建档");
     }
 
     [Fact]
     public async Task UpdateAsync_正常修改_生效()
     {
         var ctx = CreateDbContext();
-        var e = await SeedAsync(ctx, name: "甲", section: "ColdRollDraw");
+        var e = await SeedAsync(ctx, name: "甲", section: "ColdRolling");
         var svc = CreateService(ctx);
 
         var dto = await svc.UpdateAsync(e.Id, new UpdateOutsourceVendorRequest
@@ -228,7 +313,7 @@ public class OutsourceVendorProfileServiceTests : TestBase
     public async Task GetPagedAsync_关键字搜索_命中单位名与联系人()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, name: "新志皓", section: "ColdRollDraw");
+        await SeedAsync(ctx, name: "新志皓", section: "ColdRolling");
         var svc = CreateService(ctx);
 
         var byName = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "新志皓" });
@@ -236,10 +321,25 @@ public class OutsourceVendorProfileServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetPagedAsync_关键字搜索_命中委外单位名称()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        await svc.CreateAsync(new CreateOutsourceVendorRequest
+            { VendorName = "海木", SectionName = "ColdRolling", IsWorkshop = false, IsActive = true });
+
+        // 「无锡」只出现在全称（简称=海木）→ 能命中说明关键字条件已含 VendorFullName
+        var byFull = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "无锡" });
+
+        byFull.TotalCount.Should().Be(1);
+        byFull.Items.Single().VendorFullName.Should().Be("无锡海木有限公司");
+    }
+
+    [Fact]
     public async Task GetFilterContextsAsync_返回各列去重上下文()
     {
         var ctx = CreateDbContext();
-        await SeedAsync(ctx, name: "新志皓", section: "ColdRollDraw");
+        await SeedAsync(ctx, name: "新志皓", section: "ColdRolling");
         await SeedAsync(ctx, name: "新志皓", section: "OuterPolish");
         var svc = CreateService(ctx);
 
@@ -313,21 +413,21 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var lastYear = new DateTime(year - 1, 6, 1);
         var thisYear = new DateTime(year, 6, 1);
 
-        var profile = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRollDraw);
+        var profile = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRolling);
 
         // 去年发出、去年已回收齐 → 计累计不计本年（回收去年也不计本年）
-        var soLast = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw,
+        var soLast = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling,
             sendWeight: 1000m, totalAmount: 1000m, sendOutDate: lastYear, status: SectionOutsourceStatus.Recovered);
         await SeedRecoveryAsync(ctx, soLast.Id, lastYear, recoveryWeight: 1000m);
 
         // 今年发出未回收齐：回收 800 + 退回 200 → 在外净欠 1000
-        var soThis = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw,
+        var soThis = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling,
             sendWeight: 2000m, totalAmount: 2000m, sendOutDate: thisYear, status: SectionOutsourceStatus.PendingRecovery);
         await SeedRecoveryAsync(ctx, soThis.Id, thisYear, recoveryWeight: 800m);
         await SeedRecoveryAsync(ctx, soThis.Id, thisYear, unprocessedWeight: 200m);
 
         // 今年发出、回收+退回已超发出 → 在外净欠截 0
-        var soOver = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw,
+        var soOver = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling,
             sendWeight: 500m, totalAmount: 500m, sendOutDate: thisYear, status: SectionOutsourceStatus.PendingRecovery);
         await SeedRecoveryAsync(ctx, soOver.Id, thisYear, recoveryWeight: 600m, unprocessedWeight: 100m);
 
@@ -359,16 +459,16 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var profile = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRollDraw);
+        var profile = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRolling);
 
         // 一单发出后基本全退回（正常仅 300、退回 700）：回收金额只按正常 300 分摊、退回部分不计金额
-        var soA = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw,
+        var soA = await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling,
             sendWeight: 1000m, totalAmount: 1400m);
         await SeedRecoveryAsync(ctx, soA.Id, DateTime.Today, recoveryWeight: 300m);
         await SeedRecoveryAsync(ctx, soA.Id, DateTime.Today, unprocessedWeight: 700m);
 
         // 一单完全未回收：未回收金额 = 整单金额
-        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw,
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling,
             sendWeight: 2000m, totalAmount: 3000m);
 
         var row = await GetRowAsync(svc, profile.Id);
@@ -387,8 +487,8 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var svc = CreateService(ctx);
 
         // 本厂车间档案行（IsWorkshop）：对应发出单 IsInternal=true、无价、Status=Virtual → 不应产生任何统计
-        var workshop = await SeedAsync(ctx, name: "乙", section: SectionKeys.ColdRollDraw, isWorkshop: true);
-        await SeedOutsourceAsync(ctx, "乙", SectionKeys.ColdRollDraw,
+        var workshop = await SeedAsync(ctx, name: "乙", section: SectionKeys.ColdRolling, isWorkshop: true);
+        await SeedOutsourceAsync(ctx, "乙", SectionKeys.ColdRolling,
             sendWeight: null, totalAmount: null, isInternal: true, status: SectionOutsourceStatus.Virtual);
 
         var row = await GetRowAsync(svc, workshop.Id);
@@ -411,11 +511,11 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var cd = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRollDraw);
+        var cd = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRolling);
         var op = await SeedAsync(ctx, name: "甲", section: SectionKeys.OuterPolish);
 
-        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw, sendWeight: 1000m, totalAmount: 1000m);
-        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRollDraw, sendWeight: 2000m, totalAmount: 2000m);
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling, sendWeight: 1000m, totalAmount: 1000m);
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling, sendWeight: 2000m, totalAmount: 2000m);
         await SeedOutsourceAsync(ctx, "甲", SectionKeys.OuterPolish, sendWeight: 3000m, totalAmount: 3000m);
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 100 });
@@ -436,9 +536,9 @@ public class OutsourceVendorProfileServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var profile = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRollDraw);
+        var profile = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRolling);
         // 历史档外单位（本页无对应档案行）：新单已强制命中档案，存量漂移尾巴不属本页任何行不计
-        await SeedOutsourceAsync(ctx, "档外单位X", SectionKeys.ColdRollDraw, sendWeight: 9999m, totalAmount: 9999m);
+        await SeedOutsourceAsync(ctx, "档外单位X", SectionKeys.ColdRolling, sendWeight: 9999m, totalAmount: 9999m);
 
         var row = await GetRowAsync(svc, profile.Id);
 

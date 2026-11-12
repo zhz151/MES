@@ -149,7 +149,7 @@
                           ReadOnly="@(!_isEditMode)">
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
-                        <MudTh>库存批次号</MudTh>
+                        <MudTh>入库号</MudTh>
                         <MudTh>生产批号</MudTh>
                         <MudTh>炉号</MudTh>
                         <MudTh>牌号</MudTh>
@@ -296,7 +296,7 @@
                     <HeaderContent>
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>PMI</MudTh><MudTh>表检</MudTh><MudTh>尺寸</MudTh><MudTh>内窥</MudTh>
-                        <MudTh>水压</MudTh><MudTh>水下气压</MudTh><MudTh>涡流</MudTh><MudTh>超声波</MudTh><MudTh>端口着色</MudTh>
+                        <MudTh>水压</MudTh><MudTh>水下气压</MudTh><MudTh>涡流</MudTh><MudTh>超声波</MudTh><MudTh>渗透</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd>@item.SeqNo</MudTd>
@@ -387,7 +387,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -472,7 +472,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             GoBack();
         }
         finally
@@ -582,7 +582,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

@@ -102,12 +102,12 @@ public partial class OutboundHistory
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "BatchNo",          Label = "仓库批次", SortKey = "batchno", FilterType = "string", Width = "120" },
+        new() { Key = "InventoryBatchNo",          Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "120" },
         new() { Key = "OutboundDate",     Label = "出库日期", SortKey = "outbounddate",     IsRequired = true, Width = "120" },
         new() { Key = "OutboundType",     Label = "出库类型", SortKey = "outboundtype",     IsRequired = true, FilterType = "enum", Width = "120",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundType>() },
         new() { Key = "WorkOrderNo",      Label = "出库工单号", SortKey = "workorderno", FilterType = "string", Width = "120" },
-        new() { Key = "ReturnSourceBatchNo", Label = "退货-原仓库批", SortKey = "returnsourcebatchno", FilterType = "string", Width = "120" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原入库号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "120" },
         new() { Key = "SourceOrderNo",    Label = "委外-穿孔号", SortKey = "sourceorderno", FilterType = "string", Width = "120" },
         new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "120" },
         new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "80" },
@@ -226,7 +226,7 @@ public partial class OutboundHistory
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -273,7 +273,7 @@ public partial class OutboundHistory
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"获取筛选选项异常: {ex.Message}", Severity.Error);
+            Snackbar.Add($"获取筛选选项异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -388,7 +388,7 @@ public partial class OutboundHistory
 
     private static bool IsReadOnlyField(string key) => key switch
     {
-        "BatchNo" or "SourceOrderNo" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
+        "InventoryBatchNo" or "SourceOrderNo" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
         _ => false
     };
 
@@ -400,8 +400,8 @@ public partial class OutboundHistory
     {
         switch (col.Key)
         {
-            case "BatchNo":
-                builder.AddContent(0, item.BatchNo);
+            case "InventoryBatchNo":
+                builder.AddContent(0, item.InventoryBatchNo);
                 break;
             case "OutboundDate":
                 builder.AddContent(0, item.OutboundDate.ToString("yyyy-MM-dd"));
@@ -420,9 +420,9 @@ public partial class OutboundHistory
                 builder.AddContent(3, item.WorkOrderNo);
                 builder.CloseElement();
                 break;
-            case "ReturnSourceBatchNo":
-                if (!string.IsNullOrEmpty(item.ReturnSourceBatchNo))
-                    builder.AddContent(0, item.ReturnSourceBatchNo);
+            case "ReturnSourceInventoryBatchNo":
+                if (!string.IsNullOrEmpty(item.ReturnSourceInventoryBatchNo))
+                    builder.AddContent(0, item.ReturnSourceInventoryBatchNo);
                 break;
             case "SourceOrderNo":
                 if (!string.IsNullOrEmpty(item.SourceOrderNo))
@@ -552,7 +552,7 @@ public partial class OutboundHistory
                 {
                     "TargetCompany" => item.TargetCompany,
                     "WorkOrderNo" => item.WorkOrderNo,
-                    "ReturnSourceBatchNo" => item.ReturnSourceBatchNo,
+                    "ReturnSourceInventoryBatchNo" => item.ReturnSourceInventoryBatchNo,
                     "Remark" => item.Remark,
                     _ => ""
                 };
@@ -575,7 +575,7 @@ public partial class OutboundHistory
                     {
                         case "TargetCompany": item.TargetCompany = v; break;
                         case "WorkOrderNo": item.WorkOrderNo = v; break;
-                        case "ReturnSourceBatchNo": item.ReturnSourceBatchNo = v; break;
+                        case "ReturnSourceInventoryBatchNo": item.ReturnSourceInventoryBatchNo = v; break;
                         case "Remark": item.Remark = v; break;
                     }
                 }));
@@ -764,7 +764,7 @@ public partial class OutboundHistory
                 OutboundDate = parsedDate,
                 TargetCompany = string.IsNullOrEmpty(item.TargetCompany) ? null : item.TargetCompany,
                 WorkOrderNo = string.IsNullOrEmpty(item.WorkOrderNo) ? null : item.WorkOrderNo,
-                ReturnSourceBatchNo = string.IsNullOrEmpty(item.ReturnSourceBatchNo) ? null : item.ReturnSourceBatchNo,
+                ReturnSourceInventoryBatchNo = string.IsNullOrEmpty(item.ReturnSourceInventoryBatchNo) ? null : item.ReturnSourceInventoryBatchNo,
                 OutboundQuantity = item.OutboundQuantity,
                 OutboundWeight = item.OutboundWeight,
                 OutboundMeters = item.OutboundMeters,
@@ -789,7 +789,7 @@ public partial class OutboundHistory
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"网络错误: {ex.Message}", Severity.Error);
+            Snackbar.Add(ErrorMessageHelper.ToChinese(ex), Severity.Error);
         }
         finally
         {
@@ -805,7 +805,7 @@ public partial class OutboundHistory
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认",
             new DialogParameters
             {
-                { "ContentText", $"确认物理删除出库记录（批次：{item.BatchNo}，日期：{item.OutboundDate:yyyy-MM-dd}）？\n此操作不可恢复！" },
+                { "ContentText", $"确认物理删除出库记录（入库号：{item.InventoryBatchNo}，日期：{item.OutboundDate:yyyy-MM-dd}）？\n此操作不可恢复！" },
                 { "ConfirmText", "确认删除" },
                 { "Color", Color.Error }
             });
@@ -828,7 +828,7 @@ public partial class OutboundHistory
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"网络错误: {ex.Message}", Severity.Error);
+            Snackbar.Add(ErrorMessageHelper.ToChinese(ex), Severity.Error);
         }
     }
 
@@ -858,7 +858,7 @@ public partial class OutboundHistory
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 辅助方法 ==========

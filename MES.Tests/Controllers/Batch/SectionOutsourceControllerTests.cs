@@ -11,19 +11,21 @@ namespace MES.Tests.Controllers;
 public class SectionOutsourceControllerTests : ControllerTestBase
 {
     private readonly Mock<ISectionOutsourceService> _serviceMock;
+    private readonly Mock<ISectionOutsourcePendingQueryService> _pendingQueryMock;
     private readonly SectionOutsourceController _controller;
 
     public SectionOutsourceControllerTests()
     {
         _serviceMock = new Mock<ISectionOutsourceService>();
-        _controller = new SectionOutsourceController(_serviceMock.Object);
+        _pendingQueryMock = new Mock<ISectionOutsourcePendingQueryService>();
+        _controller = new SectionOutsourceController(_serviceMock.Object, _pendingQueryMock.Object);
     }
 
     [Fact]
     public async Task GetByIds_ReturnsOk()
     {
         // Arrange
-        var list = new List<SectionOutsourceDto> { new() { Id = 1, BatchNo = "BATCH001" } };
+        var list = new List<SectionOutsourceDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.GetByIdsAsync("1,2")).ReturnsAsync(list);
 
         // Act
@@ -51,7 +53,7 @@ public class SectionOutsourceControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<SectionOutsourceDto>
         {
-            Items = new List<SectionOutsourceDto> { new() { Id = 1, BatchNo = "BATCH001" } },
+            Items = new List<SectionOutsourceDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
@@ -86,8 +88,8 @@ public class SectionOutsourceControllerTests : ControllerTestBase
     public async Task Create_ReturnsOk()
     {
         // Arrange
-        var request = new CreateSectionOutsourceRequest { BatchNo = "BATCH001" };
-        var dto = new SectionOutsourceDto { Id = 1, BatchNo = "BATCH001" };
+        var request = new CreateSectionOutsourceRequest { ProductionBatchNo = "BATCH001" };
+        var dto = new SectionOutsourceDto { Id = 1, ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -95,7 +97,7 @@ public class SectionOutsourceControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<SectionOutsourceDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -116,8 +118,8 @@ public class SectionOutsourceControllerTests : ControllerTestBase
     public async Task BatchCreate_ReturnsOk()
     {
         // Arrange
-        var requests = new List<CreateSectionOutsourceRequest> { new() { BatchNo = "BATCH001" } };
-        var dtos = new List<SectionOutsourceDto> { new() { Id = 1, BatchNo = "BATCH001" } };
+        var requests = new List<CreateSectionOutsourceRequest> { new() { ProductionBatchNo = "BATCH001" } };
+        var dtos = new List<SectionOutsourceDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.BatchCreateAsync(requests)).ReturnsAsync(dtos);
 
         // Act
@@ -147,7 +149,7 @@ public class SectionOutsourceControllerTests : ControllerTestBase
     {
         // Arrange
         var request = new UpdateSectionOutsourceRequest { SendQuantity = 100 };
-        var dto = new SectionOutsourceDto { Id = 1, BatchNo = "BATCH002" };
+        var dto = new SectionOutsourceDto { Id = 1, ProductionBatchNo = "BATCH002" };
         _serviceMock.Setup(x => x.UpdateAsync(1, request)).ReturnsAsync(dto);
 
         // Act
@@ -155,7 +157,7 @@ public class SectionOutsourceControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<SectionOutsourceDto>>(result);
-        Assert.Equal("BATCH002", response.Data?.BatchNo);
+        Assert.Equal("BATCH002", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -275,7 +277,7 @@ public class SectionOutsourceControllerTests : ControllerTestBase
     public async Task GetFilterContexts_ReturnsOk()
     {
         // Arrange
-        var ctx = new Dictionary<string, List<string>> { ["BatchNo"] = new() { "BATCH001" } };
+        var ctx = new Dictionary<string, List<string>> { ["ProductionBatchNo"] = new() { "BATCH001" } };
         _serviceMock.Setup(x => x.GetFilterContextsAsync()).ReturnsAsync(ctx);
 
         // Act
@@ -349,8 +351,8 @@ public class SectionOutsourceControllerTests : ControllerTestBase
     {
         _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<QueryParams>()))
             .ReturnsAsync(new PagedResult<SectionOutsourceDto> { Items = new List<SectionOutsourceDto>() });
-        await _controller.GetPaged(sortBy: "BatchNo");
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<QueryParams>(q => q.SortBy == "BatchNo")), Times.Once);
+        await _controller.GetPaged(sortBy: "ProductionBatchNo");
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<QueryParams>(q => q.SortBy == "ProductionBatchNo")), Times.Once);
     }
 
     [Fact]
@@ -367,7 +369,7 @@ public class SectionOutsourceControllerTests : ControllerTestBase
     {
         _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<QueryParams>()))
             .ReturnsAsync(new PagedResult<SectionOutsourceDto> { Items = new List<SectionOutsourceDto>() });
-        var filtersJson = "[{\"Field\":\"BatchNo\",\"Operator\":\"equals\",\"Value\":\"BATCH001\"}]";
+        var filtersJson = "[{\"Field\":\"ProductionBatchNo\",\"Operator\":\"equals\",\"Value\":\"BATCH001\"}]";
         await _controller.GetPaged(filters: filtersJson);
         _serviceMock.Verify(x => x.GetPagedAsync(It.Is<QueryParams>(q => q.Filters != null && q.Filters.Count > 0)), Times.Once);
     }

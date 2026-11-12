@@ -36,6 +36,12 @@ public interface IWorkOrderService
     Task<PagedResult<WorkOrderListDto>> GetPagedWithPlansAsync(WorkOrderQueryParams query, MaterialPlanLinkFilterDto? linkFilter = null);
 
     /// <summary>
+    /// 获取指定工单的在途明细（仍有未到货/未回收余量的采购单 + 圆棒穿孔委外单），
+    /// 供「工单用料」列表点击「在途量」弹出的明细卡片使用。
+    /// </summary>
+    Task<List<InTransitDetailDto>> GetInTransitDetailsAsync(string workOrderNo);
+
+    /// <summary>
     /// 根据ID获取工单详情
     /// </summary>
     Task<WorkOrderDetailDto> GetByIdAsync(int id);

@@ -8,10 +8,11 @@ public class OutboundRecordDto
 {
     public long Id { get; set; }
     public int InventoryBatchId { get; set; }
-    public string? BatchNo { get; set; }
+    public string? InventoryBatchNo { get; set; }
     public OutboundType OutboundType { get; set; }
     public string? WorkOrderNo { get; set; }
-    public string? ReturnSourceBatchNo { get; set; }
+    public OutboundUsageDestination? UsageDestination { get; set; }
+    public string? ReturnSourceInventoryBatchNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
     public int OutboundQuantity { get; set; }

@@ -31,7 +31,7 @@ public partial class OrderProgressQueryCard
     /// <summary>「清除」按钮可用性：输入框有内容或已查询过即有事可清，避免空态下按钮常亮。</summary>
     private bool CanClear => _searched || !string.IsNullOrEmpty(_orderNo);
 
-    /// <summary>回车即查（与 Attendance/MonthlyWages 的 OnKeywordEnter 同款）</summary>
+    /// <summary>回车即查</summary>
     private async Task OnOrderNoEnter(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")

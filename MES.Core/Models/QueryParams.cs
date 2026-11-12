@@ -60,6 +60,16 @@ public class QueryParams
     public DateTime? ExecDateTo { get; set; }
 
     /// <summary>
+    /// 定尺切割长度范围筛选-开始（仅定尺数据列表使用，单位 mm）
+    /// </summary>
+    public decimal? CutLengthFrom { get; set; }
+
+    /// <summary>
+    /// 定尺切割长度范围筛选-结束（仅定尺数据列表使用，单位 mm；闭区间）
+    /// </summary>
+    public decimal? CutLengthTo { get; set; }
+
+    /// <summary>
     /// 检验日期范围筛选-开始（仅过程检验使用）
     /// </summary>
     public DateTime? InspectionDateFrom { get; set; }
@@ -78,6 +88,16 @@ public class QueryParams
     /// 发出日期范围筛选-结束（仅工段委外使用）
     /// </summary>
     public DateTime? SendOutDateTo { get; set; }
+
+    /// <summary>
+    /// 称重日期范围筛选-开始（仅坯料称重使用）
+    /// </summary>
+    public DateTime? WeighDateFrom { get; set; }
+
+    /// <summary>
+    /// 称重日期范围筛选-结束（仅坯料称重使用；闭区间含结束日）
+    /// </summary>
+    public DateTime? WeighDateTo { get; set; }
 
     /// <summary>
     /// 实际回收日期范围筛选-开始（仅工段委外使用）

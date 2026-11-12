@@ -53,7 +53,6 @@ public class RolesPoliciesTests
     [InlineData("Report")]
     [InlineData("DataTool")]
     [InlineData("Scan")]
-    [InlineData("Salary")]
     [InlineData("BasicData")]
     [InlineData("Configuration")]
     [InlineData("User")]
@@ -92,8 +91,8 @@ public class RolesPoliciesTests
         foreach (var prefix in new[]
                  {
                      "Order", "WorkOrder", "Scheduling", "Batch", "Quality", "Material", "Warehouse",
-                     "Equipment", "Standard", "Report", "DataTool", "Scan", "Salary", "BasicData",
-                     "Configuration", "User"
+                     "Equipment", "Standard", "Report", "DataTool", "Scan", "BasicData",
+                     "Configuration", "ProductionParam", "User"
                  })
         {
             all.Should().Contain($"{prefix}Viewer").And.Contain($"{prefix}Editor").And.Contain($"{prefix}Full");

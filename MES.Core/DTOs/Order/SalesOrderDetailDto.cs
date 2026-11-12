@@ -25,19 +25,14 @@ public class SalesOrderDetailDto
     public DateTime SignDate { get; set; }
 
     /// <summary>
-    /// 客户名称
+    /// 客户简称
     /// </summary>
-    public string CustomerName { get; set; } = null!;
+    public string CustomerShortName { get; set; } = null!;
 
     /// <summary>
     /// 业务员
     /// </summary>
     public string Salesman { get; set; } = null!;
-
-    /// <summary>
-    /// 最终客户
-    /// </summary>
-    public string? EndCustomer { get; set; }
 
     /// <summary>
     /// 订单状态（枚举值，用于逻辑判断）

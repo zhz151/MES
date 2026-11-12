@@ -14,7 +14,7 @@ public class BatchPlanDto
     public int BatchId { get; set; }
 
     // ===== G1：批次信息 =====
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
     public string? TagNo { get; set; }
     public string PlantGrade { get; set; } = string.Empty;
     public int? CurrentValidWeight { get; set; }
@@ -22,8 +22,7 @@ public class BatchPlanDto
     // ===== G2：关联工单信息 =====
     public string WorkOrderNo { get; set; } = string.Empty;
     public string? SalesOrderNo { get; set; }
-    public string? ProductionMainNo { get; set; }
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
     public string? Salesman { get; set; }
     public DateTime DeliveryDate { get; set; }
     public DeliveryState? DeliveryState { get; set; }
@@ -50,20 +49,20 @@ public class BatchPlanDto
     public string? NextProcess { get; set; }
     public string? CorrespondingSpec { get; set; }
 
-    /// <summary>执行序（实时：待产执行工序对应 ProcessGroup 的组内序号）</summary>
+    /// <summary>执行序（实时：待产执行生产模式对应 ProcessGroup 的组内序号）</summary>
     public int? ExecutionSequence { get; set; }
 
     // ===== G4：工单计划（COALESCE：工单计划薄表优先，无覆盖则回退系统值） =====
     public string? UrgencyLevel { get; set; }
     public int ScheduleStage { get; set; }
-    public string? MainNoAttentionProcess { get; set; }
-    /// <summary>相应工段序：根据主号关注工序从 ProcessGroups 推导的工段序号（Inspection 或 ColdRollDraw）</summary>
+    public string? AttentionProcess { get; set; }
+    /// <summary>相应工段序：根据关注生产模式从 ProcessGroups 推导的工段序号（Inspection 或 ColdRolling）</summary>
     public int? AttentionProcessSectionSequence { get; set; }
     public string? ProductionFlowProperty { get; set; }
 
     // ===== 计算字段（仅前端展示用，不参与 SQL 排序） =====
 
-    /// <summary>待在产执行工序：工段未完工→CurrentGroupName，已完工→NextProcess</summary>
+    /// <summary>待在产执行生产模式：工段未完工→CurrentGroupName，已完工→NextProcess</summary>
     [JsonIgnore]
     public string? PendingProcess =>
         CurrentSectionCompleted == false ? CurrentGroupName : NextProcess;
@@ -98,17 +97,17 @@ public class BatchPlanDto
 
     /// <summary>
     /// 重点生产批次（Service 计算字段，工单计划 G4 列显示 + 冷轧排程 Model B 判定共用）：
-    /// 前置条件：UrgencyLevel==A+急/A急 + ProductionFlowProperty==正常 + MainNoAttentionProcess非空
-    ///   生产收尾（变形工序已完成，与成品检验衔接）→ 直接重点（不要求序号比较）
+    /// 前置条件：UrgencyLevel==A+急/A急 + ProductionFlowProperty==正常 + AttentionProcess非空
+    ///   生产收尾（变形生产模式已完成，与成品检验衔接）→ 直接重点（不要求序号比较）
     ///   其余：ExecutionSequence 与 AttentionProcessSectionSequence 序号比较（未产批次执行序视为 0）：
     ///   冷轧类(含三辊冷轧/冷拔)：ExecutionSequence &lt; AttentionProcessSectionSequence + 1
-    ///   其他(荒管/在制修检/收尾成检)：ExecutionSequence &lt; AttentionProcessSectionSequence
+    ///   其他(荒管/在制检/收尾成检)：ExecutionSequence &lt; AttentionProcessSectionSequence
     /// </summary>
     public bool IsKeyBatch { get; set; }
 
     /// <summary>
-    /// 关注工序==当前冷轧排程行（Service 计算字段，Model B 特急档判定输入）：
-    /// 主号关注工序（MainNoAttentionProcess）与批次命中的冷轧排程行 ProcessType（ProcessKeys 归一）相等
+    /// 关注生产模式==当前冷轧排程行（Service 计算字段，Model B 特急档判定输入）：
+    /// 关注生产模式（AttentionProcess）与批次命中的冷轧排程行 ProcessType（ProcessKeys 归一）相等
     /// </summary>
     public bool AttentionMatchesCurrentCR { get; set; }
 
@@ -174,16 +173,16 @@ public class BatchPlanDto
     /// 待轧要求=All → true；待轧要求=CrOnly → true 仅当 特急(正常流转∧关注==当前冷轧)
     /// 待轧要求=Urgent → true 仅当 特急/特急-(正常流转)；待轧要求=Partial2 → true 仅当 A+急/A急
     /// 待轧要求=Partial3 → true 仅当 A+急/A急/B顺
-    /// 重点兜底（V5.35）：重点生产批次且冷轧排程未命中 → 按主号关注工序兜底流转（IsFlow=true）
+    /// 重点兜底（V5.35）：重点生产批次且冷轧排程未命中 → 按关注生产模式兜底流转（IsFlow=true）
     /// </summary>
     [JsonIgnore]
     public bool IsFlow => _trigger != FlowTrigger.None || KeyBatchFallback;
 
-    /// <summary>重点兜底判定（V5.35 用户决策：实时也加重点兜底，与薄表规则(2) 一致）：重点生产批次且冷轧排程未命中 → 按主号关注工序兜底流转</summary>
+    /// <summary>重点兜底判定（V5.35 用户决策：实时也加重点兜底，与薄表规则(2) 一致）：重点生产批次且冷轧排程未命中 → 按关注生产模式兜底流转</summary>
     [JsonIgnore]
     public bool KeyBatchFallback => IsKeyBatch && _trigger == FlowTrigger.None;
 
-    /// <summary>重点兜底执行规格（V5.35 Service 填充：收尾→待产规格、其余→主号关注工序对应工序组规格；仅 KeyBatchFallback 时消费）</summary>
+    /// <summary>重点兜底执行规格（V5.35 Service 填充：收尾→待产规格、其余→关注生产模式对应生产模式规格；仅 KeyBatchFallback 时消费）</summary>
     [JsonIgnore]
     public string? KeyBatchFallbackExecSpec { get; set; }
 
@@ -218,11 +217,11 @@ public class BatchPlanDto
     {
         FlowTrigger.CompletionType => FlowTargetKeys.CompletionColdRoll,
         FlowTrigger.RollType => FlowTargetKeys.ColdRoll,
-        _ => KeyBatchFallback ? MapFlowTargetByCRType(MainNoAttentionProcess) : null, // V5.35 重点兜底（与薄表规则(2) 一致）
+        _ => KeyBatchFallback ? MapFlowTargetByCRType(AttentionProcess) : null, // V5.35 重点兜底（与薄表规则(2) 一致）
     };
 
     /// <summary>
-    /// 待轧要求场景对应的层级冷轧工序类型（V5.33 用户决策：优先=「冷轧排程(实时)」物理下一冷轧拔层，
+    /// 待轧要求场景对应的层级冷轧生产模式类型（V5.33 用户决策：优先=「冷轧排程(实时)」物理下一冷轧拔层，
     /// 回退=本层→下层→下下层）。排程匹配层不再作为显示层，仅用于 IsFlow/机台判断（匹配层可通过 CR_RollType/CR_SchedMachineNo 识别）。
     /// V5.35 在轧对齐：本层冷轧拔已完工且本层检验/酸洗在轧时也走待轧匹配（_trigger=RollType）——不再以 PendingEquipment 判断，
     /// 因 FlowCRType 的 _trigger switch 已保证仅在 RollType 分支调用本属性（在轧匹配走 CompletionType 分支、不调用）。
@@ -283,7 +282,7 @@ public class BatchPlanDto
     {
         FlowTrigger.CompletionType => PendingProcess,
         FlowTrigger.RollType => _rollTypeProcessType,
-        _ => KeyBatchFallback ? MainNoAttentionProcess : null, // V5.35 重点兜底（与薄表规则(2) planFlowCRType 一致）
+        _ => KeyBatchFallback ? AttentionProcess : null, // V5.35 重点兜底（与薄表规则(2) planFlowCRType 一致）
     };
 
     /// <summary>外径跨度 — 坯料外径-轧制外径，如"110-89"（重点兜底无外径跨度，与薄表规则(2) planOuterDiameterSpan=null 一致）</summary>
@@ -307,21 +306,21 @@ public class BatchPlanDto
 
     // ===== G5：冷轧排程（后端从 ProcessGroups 推导 + 匹配冷轧小表） =====
     // G5-1：冷轧维度（由 ProcessGroups 推导）
-    public string? CurrentCR_ProcessType { get; set; }   // 本层冷轧工序类型
+    public string? CurrentCR_ProcessType { get; set; }   // 本层冷轧生产模式类型
     public string? CurrentCR_BilletSpec { get; set; }    // 本层冷轧坯料规格
     public string? CurrentCR_RollingSpec { get; set; }   // 本层冷轧轧制规格
     public bool CurrentCR_IsFinished { get; set; }       // 本层冷轧是否成品
     /// <summary>
     /// 变形序完成（本层冷轧拔工段是否已轧过，V5.32 用户决策）：
     /// true=完成（本层冷轧拔已轧过/本层无冷轧拔默认完成）、false=否（未轧过）、null=本层非冷轧（视为完成）。
-    /// 与 V5.31 IsColdRollPassDone / 排程侧 BuildAllocationsAsync 同口径（跨组：层在当前工序组之前=已过，之后=未到）。
+    /// 与 V5.31 IsColdRollPassDone / 排程侧 BuildAllocationsAsync 同口径（跨组：层在当前生产模式之前=已过，之后=未到）。
     /// </summary>
     public bool? CurrentCR_DeformedSeqCompleted { get; set; }
-    public string? NextCR_ProcessType { get; set; }      // 下层冷轧工序类型
+    public string? NextCR_ProcessType { get; set; }      // 下层冷轧生产模式类型
     public string? NextCR_BilletSpec { get; set; }       // 下层冷轧坯料规格
     public string? NextCR_RollingSpec { get; set; }      // 下层冷轧轧制规格
     public bool NextCR_IsFinished { get; set; }          // 下层冷轧是否成品
-    public string? NextNextCR_ProcessType { get; set; }  // 下下层冷轧工序类型
+    public string? NextNextCR_ProcessType { get; set; }  // 下下层冷轧生产模式类型
     public string? NextNextCR_BilletSpec { get; set; }   // 下下层冷轧坯料规格
     public string? NextNextCR_RollingSpec { get; set; }  // 下下层冷轧轧制规格
     public bool NextNextCR_IsFinished { get; set; }      // 下下层冷轧是否成品
@@ -329,7 +328,7 @@ public class BatchPlanDto
     // G5-4：冷轧排程(实时)（批次的「下一个冷轧拔层」规格信息，V5.32 用户决策）
     // 取值：本层变形序未完成（或本层非冷轧/无冷轧拔=默认完成）→ 本层；已完成 → 下层（有数据）→ 否则下下层。
     // 与 V5.31 待轧分支「找到第一个冷轧拔未完成的层」/ 排程侧 BuildAllocationsAsync 口径一致。
-    public string? RealTimeCR_ProcessType { get; set; }  // 实时冷轧工序
+    public string? RealTimeCR_ProcessType { get; set; }  // 实时冷轧生产模式
     public string? RealTimeCR_BilletSpec { get; set; }   // 实时来料规格
     public string? RealTimeCR_RollingSpec { get; set; }  // 实时在轧规格
     public bool RealTimeCR_IsFinished { get; set; }      // 实时末道
@@ -399,7 +398,7 @@ public class BatchPlanDto
     }
 
     /// <summary>重点兜底流转目标（V5.35，与薄表 BatchPlanScheduleService.MapFlowTargetByCRType 同源）：
-    /// 荒管处理→荒管检、在制修检→在制检、生产收尾→成品检验、空→null、剩余（冷轧类工序）→冷轧</summary>
+    /// 荒管处理→荒管检、在制检→在制检、生产收尾→成品检验、空→null、剩余（冷轧类生产模式）→冷轧</summary>
     private static string? MapFlowTargetByCRType(string? crType)
     {
         if (string.IsNullOrEmpty(crType)) return null;

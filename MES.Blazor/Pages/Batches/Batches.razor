@@ -28,7 +28,7 @@
             <div>
                 @foreach (var mismatch in _workOrderMismatches)
                 {
-                    <div>批次 "@mismatch.BatchNo" 的工单号 "@mismatch.WorkOrderNo" 已不存在，需修改！</div>
+                    <div>批次 "@mismatch.ProductionBatchNo" 的工单号 "@mismatch.WorkOrderNo" 已不存在，需修改！</div>
                 }
             </div>
         </MudAlert>
@@ -50,32 +50,6 @@
         </MudAlert>
     }
 
-    <!-- 在产改制计划通知 -->
-    @if (_pendingInProcessReworkPlans is { Count: > 0 })
-    {
-        <MudAlert Severity="Severity.Info" Variant="Variant.Filled" Class="mb-4">
-            <div>
-                @foreach (var plan in _pendingInProcessReworkPlans)
-                {
-                    <div>生产编号 "@plan.BatchNo"用料计划，（@plan.PlanType，@plan.WorkOrderNo，需改制 @(plan.RequiredQuantity?.ToString() ?? "-")支 + @plan.RequiredWeight.ToString("G29")kg），请执行！</div>
-                }
-            </div>
-        </MudAlert>
-    }
-
-    <!-- 投料分配异常通知（重量校验+工单存活性） -->
-    @if (_pendingInMainWorkOrderPlans is { Count: > 0 })
-    {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
-            <div>
-                @foreach (var plan in _pendingInMainWorkOrderPlans)
-                {
-                    <div>生产编号 "@plan.BatchNo"用料计划，（@plan.PlanType，@plan.WorkOrderNo，需分配 @(plan.RequiredQuantity?.ToString() ?? "-")支 + @plan.RequiredWeight.ToString("G29")kg），请执行！</div>
-                }
-            </div>
-        </MudAlert>
-    }
-
     <!-- 缺陷率预警通知 -->
     @if (_defectRateAlerts is { Count: > 0 })
     {
@@ -83,22 +57,7 @@
             <div>
                 @foreach (var alert in _defectRateAlerts)
                 {
-                    <div>批次 "@alert.BatchNo"（工单 @alert.WorkOrderNo）过程检验缺陷率达 @(alert.DefectRate)%（超阈值 3%），建议调整有效投料量！</div>
-                }
-            </div>
-        </MudAlert>
-    }
-
-    <!-- 成检到料强制完成通知 -->
-    @if (_forcedCompletedInspectionBatches is { Count: > 0 })
-    {
-        <MudAlert Severity="Severity.Warning" Variant="Variant.Filled" Class="mb-4">
-            <div>
-                @foreach (var fc in _forcedCompletedInspectionBatches)
-                {
-                    <div>
-                        批次 "<MudLink Href="@($"/batches/{fc.BatchId}")" Color="Color.Inherit" Underline="Underline.Always">@fc.BatchNo</MudLink>"（工单 @fc.WorkOrderNo）成检到料已「强制完成」，请到详情页将该批次强制完成为「完成」。
-                    </div>
+                    <div>批次 "@alert.ProductionBatchNo"（工单 @alert.WorkOrderNo）过程检验缺陷率达 @(alert.DefectRate)%（超阈值 3%），建议调整有效投料量！</div>
                 }
             </div>
         </MudAlert>
@@ -134,7 +93,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 批次号/工单号/销售单号/挂牌号/规格"
+                                  Label="模糊搜索 - 生产批号/工单号/销售单号/挂牌号/规格"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -230,7 +189,26 @@
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
                         <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
                             <div style="display:inline-flex; align-items:center; gap:4px;">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">
+                                    @if (col.HeaderLines is { Length: > 0 })
+                                    {
+                                        <span class="th-two-line">
+                                            @for (var i = 0; i < col.HeaderLines.Length; i++)
+                                            {
+                                                @col.HeaderLines[i]
+                                                @if (i < col.HeaderLines.Length - 1)
+                                                {
+                                                    <br />
+                                                }
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @col.Label
+                                    }
+                                    @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
+                                </span>
                                 @if (col.FilterType != null)
                                 {
                                     @* 使用原始全量数据供筛选器计算可选值 *@

@@ -173,7 +173,7 @@
                                            Dense="true"
                                            Variant="Variant.Outlined"
                                            Value="@rowCache.ReportType"
-                                           ValueChanged="@(EventCallback.Factory.Create<ReportTemplateType?>(this, v => { rowCache.ReportType = v; if (!IsInspectionWorkstation(v)) rowCache.InspectionItem = null; }))"
+                                           ValueChanged="@(EventCallback.Factory.Create<ReportTemplateType?>(this, v => OnReportTypeChanged(rowCache, v)))"
                                            Class="compact-input"
                                            Label="报工模板类型">
                                     <MudSelectItem Value="@((ReportTemplateType?)null)">请选择</MudSelectItem>
@@ -186,36 +186,6 @@
                             else
                             {
                                 @DisplayHelper.GetReportTypeText(item.ReportType)
-                            }
-                        }
-                        else if (col.Key == "InspectionItem")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                if (IsInspectionWorkstation(rowCache.ReportType))
-                                {
-                                    <MudSelect T="InspectionItem?"
-                                               Dense="true"
-                                               Variant="Variant.Outlined"
-                                               Value="@rowCache.InspectionItem"
-                                               ValueChanged="@(EventCallback.Factory.Create<InspectionItem?>(this, v => rowCache.InspectionItem = v))"
-                                               Class="compact-input"
-                                               Label="检验项目">
-                                        <MudSelectItem Value="@((InspectionItem?)null)">请选择</MudSelectItem>
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<InspectionItem>())
-                                        {
-                                            <MudSelectItem Value="@((InspectionItem?)Enum.Parse<InspectionItem>(opt.Value))">@opt.Display</MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                }
-                                else
-                                {
-                                    <MudText Typo="Typo.body2" Class="text-disabled">—</MudText>
-                                }
-                            }
-                            else
-                            {
-                                @item.InspectionItemDisplay
                             }
                         }
                         else if (col.Key == "EquipmentName")
@@ -239,19 +209,46 @@
                         {
                             if (rowEditing && rowCache != null)
                             {
-                                <MudSelect T="string?"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Value="@rowCache.SectionName"
-                                           ValueChanged="@(v => rowCache.SectionName = v)"
-                                           Class="compact-input"
-                                           Label="工段">
-                                    <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
-                                    @foreach (var opt in _sectionOptions)
-                                    {
-                                        <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                @* 2026-11-04：检验项并入本列——成品检验取 8 项检验项，过程检验固定「表检」，其余取生产工段 *@
+                                if (IsInspectionWorkstation(rowCache.ReportType))
+                                {
+                                    <MudSelect T="string"
+                                               Dense="true"
+                                               Variant="Variant.Outlined"
+                                               Value="@rowCache.SectionName"
+                                               ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => rowCache.SectionName = v))"
+                                               ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? string.Empty : DisplayHelper.GetInspectionItemText(v))"
+                                               Class="compact-input"
+                                               Label="检验项目">
+                                        <MudSelectItem T="string" Value="@((string?)null)">请选择</MudSelectItem>
+                                        @foreach (var opt in InspectionItemDefs.Ordered)
+                                        {
+                                            <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
+                                else if (rowCache.ReportType == ReportTemplateType.ProcessInspection)
+                                {
+                                    <MudText Typo="Typo.body2" Class="d-flex align-center" Style="height:40px;">
+                                        @SectionDisplayHelper.GetSectionNameText(SectionKeys.Inspection)
+                                    </MudText>
+                                }
+                                else
+                                {
+                                    <MudSelect T="string?"
+                                               Dense="true"
+                                               Variant="Variant.Outlined"
+                                               Value="@rowCache.SectionName"
+                                               ValueChanged="@(v => rowCache.SectionName = v)"
+                                               Class="compact-input"
+                                               Label="工段">
+                                        <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
+                                        @foreach (var opt in _sectionOptions)
+                                        {
+                                            <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                }
                             }
                             else
                             {

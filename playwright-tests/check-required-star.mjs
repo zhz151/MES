@@ -23,6 +23,7 @@ const HEADER_TO_PROPERTY = {
   '项次号': 'Sequence',
   '交货日期': 'DeliveryDate',
   '结算方式': 'SettlementMethod',
+  '物料名称': 'PipeManufacturingType',
   '钢管制造类别': 'PipeManufacturingType',
   '标准号': 'StandardNo',
   '交货状态': 'DeliveryState',
@@ -58,7 +59,7 @@ const HEADER_TO_PROPERTY = {
   '入库日期': 'InboundDate',
   '出库类型': 'OutboundType',
   '出库日期': 'OutboundDate',
-  '工序名称': 'ProcessName',
+  '生产模式名称': 'ProcessName',
 };
 
 function guessPropertyName(headerText) {

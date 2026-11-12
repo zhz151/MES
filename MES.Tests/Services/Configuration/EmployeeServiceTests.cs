@@ -32,30 +32,30 @@ public class EmployeeServiceTests : TestBase
         return mock;
     }
 
-    private EmployeeService CreateService(AppDbContext ctx) => new(ctx, CreateUserMock().Object);
+    private EmployeeService CreateService(AppDbContext ctx)
+        => new(ctx, CreateUserMock().Object, CreateSectionNameDisplay(ctx), CreateProcessDefinitionServiceMock());
 
-    private EmployeeService CreateService(AppDbContext ctx, Mock<IUserManagementService> userMock) => new(ctx, userMock.Object);
+    private EmployeeService CreateService(AppDbContext ctx, Mock<IUserManagementService> userMock)
+        => new(ctx, userMock.Object, CreateSectionNameDisplay(ctx), CreateProcessDefinitionServiceMock());
+
+    /// <summary>工段显示映射：用真实实现（空 StandardWorkDays 表 → 兜底 SectionDefs 40 键中文）</summary>
+    private static SectionNameDisplayService CreateSectionNameDisplay(AppDbContext ctx)
+        => new(ctx, new Microsoft.Extensions.Caching.Memory.MemoryCache(
+            new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));
 
     private async Task<Employee> SeedEmployeeAsync(AppDbContext ctx,
-        string code = "EMP001", string name = "张三", bool isActive = true, string? sectionName = null, string? inspectionItems = null,
-        bool? materialReceiveCheckItems = null, string? groupName = null, string? position = null, SalaryMode? salaryMode = null,
-        string? department = null, decimal? attendanceCoefficient = null, decimal? hourlyWage = null, decimal? dailyWage = null, decimal? monthlyWage = null)
+        string code = "EMP001", string name = "张三", bool isActive = true, string? sectionName = null,
+        string? groupName = null, string? position = null,
+        string? department = null)
     {
         var emp = new Employee
         {
             Code = code,
             Name = name,
-            Department = department ?? PositionCategoryKeys.Workshop,
-            Position = position ?? PositionKeys.Cutting,
+            Department = department ?? "车间生产",
+            Position = position ?? "切割",
             SectionName = sectionName,
-            InspectionItems = inspectionItems,
-            MaterialReceiveCheckItems = materialReceiveCheckItems,
             GroupName = groupName,
-            SalaryMode = salaryMode,
-            AttendanceCoefficient = attendanceCoefficient,
-            HourlyWage = hourlyWage,
-            DailyWage = dailyWage,
-            MonthlyWage = monthlyWage,
             IsActive = isActive
         };
         ctx.Employees.Add(emp);
@@ -117,6 +117,33 @@ public class EmployeeServiceTests : TestBase
 
         result.Items[0].Code.Should().Be("EMP002");
         result.Items[1].Code.Should().Be("EMP001");
+    }
+
+    /// <summary>
+    /// 扫码/批次页操作人下拉统一携带 IsActive 筛选（服务端下推），
+    /// 保证在 200 条分页截断之前就排除停用员工，不会挤掉启用员工。
+    /// </summary>
+    [Fact]
+    public async Task GetPagedAsync_IsActive等于True_只返回启用员工()
+    {
+        var ctx = CreateDbContext();
+        await SeedEmployeeAsync(ctx, "EMP001", "张三", isActive: true);
+        await SeedEmployeeAsync(ctx, "EMP002", "李四", isActive: false);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 200,
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "IsActive", Operator = "equals", Value = "true" }
+            }
+        });
+
+        result.Items.Should().HaveCount(1);
+        result.Items[0].Code.Should().Be("EMP001");
+        result.TotalCount.Should().Be(1);
     }
 
     // ========== GetByCodeAsync ==========
@@ -248,13 +275,13 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_返回工段字段()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: SectionKeys.ColdRollDraw);
+        await SeedEmployeeAsync(ctx, sectionName: SectionKeys.ColdRolling);
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].SectionName.Should().Be(SectionKeys.ColdRollDraw);
+        result.Items[0].SectionName.Should().Be(SectionKeys.ColdRolling);
     }
 
     [Fact]
@@ -294,7 +321,7 @@ public class EmployeeServiceTests : TestBase
     public async Task SaveAsync_更新_修改工段()
     {
         var ctx = CreateDbContext();
-        var emp = await SeedEmployeeAsync(ctx, sectionName: SectionKeys.ColdRollDraw);
+        var emp = await SeedEmployeeAsync(ctx, sectionName: SectionKeys.ColdRolling);
         var svc = CreateService(ctx);
 
         var result = await svc.SaveAsync(new EmployeeDto
@@ -318,7 +345,7 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_多工段_按末尾工段命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw,Straighten");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling,Straighten");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams
@@ -332,7 +359,7 @@ public class EmployeeServiceTests : TestBase
         });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].SectionName.Should().Be("ColdRollDraw,Straighten");
+        result.Items[0].SectionName.Should().Be("ColdRolling,Straighten");
     }
 
     [Fact]
@@ -396,146 +423,13 @@ public class EmployeeServiceTests : TestBase
         result.Items.Should().HaveCount(1);
     }
 
-    // ========== 检验项目资质（InspectionItems 逗号分隔，成品检验扫码过滤） ==========
-
-    [Fact]
-    public async Task GetPagedAsync_返回检验项目字段()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: null, inspectionItems: "Ultrasonic,EddyCurrent");
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].InspectionItems.Should().Be("Ultrasonic,EddyCurrent");
-    }
-
-    [Fact]
-    public async Task SaveAsync_保存检验项目()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var result = await svc.SaveAsync(new EmployeeDto
-        {
-            Code = "EMP001",
-            Name = "张三",
-            Department = "质检部",
-            SectionName = "Inspection",
-            InspectionItems = "Ultrasonic,EddyCurrent"
-        });
-
-        result.Should().BeTrue();
-
-        var saved = await ctx.Employees.FirstAsync();
-        saved.InspectionItems.Should().Be("Ultrasonic,EddyCurrent");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_按检验项目_末尾项目命中()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, inspectionItems: "Ultrasonic,EddyCurrent");
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "InspectionItems", Operator = "equals", Value = "EddyCurrent" }
-            }
-        });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].InspectionItems.Should().Be("Ultrasonic,EddyCurrent");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_按检验项目_未配置不命中()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, inspectionItems: "Ultrasonic");
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "InspectionItems", Operator = "equals", Value = "EddyCurrent" }
-            }
-        });
-
-        result.Items.Should().BeEmpty();
-    }
-
-    // ========== 过程检验/成检到料（布尔开关：勾选=true 属于该环节操作人） ==========
-
-    [Fact]
-    public async Task GetPagedAsync_返回成检到料开关()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, materialReceiveCheckItems: false);
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].MaterialReceiveCheckItems.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task SaveAsync_保存成检到料开关()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var result = await svc.SaveAsync(new EmployeeDto
-        {
-            Code = "EMP001",
-            Name = "张三",
-            Department = "质检部",
-            SectionName = "Inspection",
-            MaterialReceiveCheckItems = false
-        });
-
-        result.Should().BeTrue();
-
-        var saved = await ctx.Employees.FirstAsync();
-        saved.MaterialReceiveCheckItems.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_按成检到料为是_命中()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, materialReceiveCheckItems: true);
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "MaterialReceiveCheckItems", Operator = "equals", Value = "True" }
-            }
-        });
-
-        result.Items.Should().HaveCount(1);
-    }
-
     // ========== 组类（GroupName 逗号分隔可多组，扫码先选组再选人） ==========
 
     [Fact]
     public async Task GetPagedAsync_返回组类字段()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "甲班");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "甲班");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
@@ -567,7 +461,7 @@ public class EmployeeServiceTests : TestBase
             Code = "EMP001",
             Name = "张三",
             Department = "生产部",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             GroupName = "甲班,乙班"
         });
 
@@ -590,7 +484,7 @@ public class EmployeeServiceTests : TestBase
             Code = "EMP001",
             Name = "张三",
             Department = "生产部",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             GroupName = "乙班"
         });
 
@@ -604,7 +498,7 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_组类多组_按末尾组命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "甲班,乙班");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "甲班,乙班");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams
@@ -625,7 +519,7 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_组类多组_按中间组命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "甲班,乙班,丙班");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "甲班,乙班,丙班");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams
@@ -645,7 +539,7 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_组类_子串不误匹配()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "甲一班");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "甲一班");
         var svc = CreateService(ctx);
 
         // 甲班 ⊂ 甲一班，但作为独立组类不应命中
@@ -666,7 +560,7 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_组类_工位未配置组类时按工段候选()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw"); // 未设组类
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling"); // 未设组类
         var svc = CreateService(ctx);
 
         // 组类筛选传空 = 不过滤组类（「全部组」语义），仅按工段
@@ -676,7 +570,7 @@ public class EmployeeServiceTests : TestBase
             PageSize = 20,
             Filters = new List<FilterDescriptor>
             {
-                new() { Field = "SectionName", Operator = "equals", Value = "ColdRollDraw" },
+                new() { Field = "SectionName", Operator = "equals", Value = "ColdRolling" },
                 new() { Field = "GroupName", Operator = "equals", Value = (string?)null }
             }
         });
@@ -690,7 +584,7 @@ public class EmployeeServiceTests : TestBase
     public async Task GetPagedAsync_多工段_列头多选in_命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw,Straighten");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling,Straighten");
         await SeedEmployeeAsync(ctx, "EMP002", "李四", sectionName: "Pickle");
         var svc = CreateService(ctx);
 
@@ -706,7 +600,7 @@ public class EmployeeServiceTests : TestBase
         });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].SectionName.Should().Be("ColdRollDraw,Straighten");
+        result.Items[0].SectionName.Should().Be("ColdRolling,Straighten");
     }
 
     [Fact]
@@ -723,7 +617,7 @@ public class EmployeeServiceTests : TestBase
             PageSize = 20,
             Filters = new List<FilterDescriptor>
             {
-                new() { Field = "SectionName", Operator = "in", Values = new List<string> { "Straighten", "ColdRollDraw" } }
+                new() { Field = "SectionName", Operator = "in", Values = new List<string> { "Straighten", "ColdRolling" } }
             }
         });
 
@@ -752,31 +646,10 @@ public class EmployeeServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_检验项目_列头多选in_命中()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, inspectionItems: "Ultrasonic,EddyCurrent");
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "InspectionItems", Operator = "in", Values = new List<string> { "EddyCurrent" } }
-            }
-        });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].InspectionItems.Should().Be("Ultrasonic,EddyCurrent");
-    }
-
-    [Fact]
     public async Task GetPagedAsync_组类_列头多选in_命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "甲班,乙班");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "甲班,乙班");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams
@@ -797,7 +670,7 @@ public class EmployeeServiceTests : TestBase
     {
         // 组类筛选上下文为存量整串选项，整串选项通过 in 也应精确命中
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "甲班,乙班");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "甲班,乙班");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams
@@ -816,7 +689,7 @@ public class EmployeeServiceTests : TestBase
     // ========== GetFilterContextsAsync（列头筛选上下文） ==========
 
     [Fact]
-    public async Task GetFilterContextsAsync_枚举与布尔列_返回完整选项()
+    public async Task GetFilterContextsAsync_布尔列_返回完整选项()
     {
         var ctx = CreateDbContext();
         await SeedEmployeeAsync(ctx);
@@ -824,12 +697,10 @@ public class EmployeeServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        // 成检项目 = 枚举全部
-        result["InspectionItems"].Should().HaveCount(Enum.GetValues<InspectionItem>().Length);
-        result["InspectionItems"].Should().Contain(InspectionItem.Ultrasonic.ToString());
         // 布尔开关 = 是/否
-        result["MaterialReceiveCheckItems"].Should().Equal("True", "False");
         result["IsActive"].Should().Equal("True", "False");
+        // 成检项目列已删除：筛选上下文不再提供该键
+        result.Should().NotContainKey("InspectionItems");
     }
 
     [Fact]
@@ -842,7 +713,7 @@ public class EmployeeServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        result["Department"].Should().Contain(PositionCategoryKeys.Workshop); // SeedEmployeeAsync 固定岗位类别（英文 Key）
+        result["Department"].Should().Contain("车间生产"); // SeedEmployeeAsync 固定岗位类别（自由文本）
         result["Code"].Should().Contain("EMP001");
         result["Code"].Should().Contain("EMP002");
         result["Code"].Should().HaveCount(2);
@@ -853,96 +724,53 @@ public class EmployeeServiceTests : TestBase
     {
         // 员工工段为逗号串多工段，筛选上下文按片段提供选项（含存量非标准片段），供列头多选筛选
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw,Straighten");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling,Straighten");
         await SeedEmployeeAsync(ctx, "EMP002", "李四", sectionName: "自定段");
         var svc = CreateService(ctx);
 
         var result = await svc.GetFilterContextsAsync();
 
-        result["SectionName"].Should().Contain(SectionKeys.ColdRollDraw); // 标准工段补充
+        result["SectionName"].Should().Contain(SectionKeys.ColdRolling); // 标准工段补充
         result["SectionName"].Should().Contain("Straighten"); // 存量片段拆分
         result["SectionName"].Should().Contain("自定段"); // 存量非标准片段补充
         result["SectionName"].Should().HaveCountGreaterThan(SectionKeys.All.Length);
     }
 
     [Fact]
-    public async Task GetFilterContextsAsync_组类列_拆分逗号串取片段_补充标准工序()
+    public async Task GetFilterContextsAsync_组类列_拆分逗号串取片段_补充标准生产模式()
     {
-        // 员工工序组为逗号串多工序（工序英文 Key），筛选上下文按片段提供选项（含存量非标准片段），供列头多选筛选
+        // 员工生产模式为逗号串多生产模式（生产模式英文 Key），筛选上下文按片段提供选项（含存量非标准片段），供列头多选筛选
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, sectionName: "ColdRollDraw", groupName: "ColdRoll60,ColdRoll20");
+        await SeedEmployeeAsync(ctx, sectionName: "ColdRolling", groupName: "ColdRoll60,ColdRoll20");
         await SeedEmployeeAsync(ctx, "EMP002", "李四", sectionName: "Pickle", groupName: "ColdRoll60,ColdRoll20");
-        await SeedEmployeeAsync(ctx, "EMP003", "王五", sectionName: "Pickle", groupName: "自定工序");
+        await SeedEmployeeAsync(ctx, "EMP003", "王五", sectionName: "Pickle", groupName: "自定生产模式");
         var svc = CreateService(ctx);
 
         var result = await svc.GetFilterContextsAsync();
 
-        result["GroupName"].Should().Contain(ProcessKeys.ColdRoll60); // 标准工序补充
+        result["GroupName"].Should().Contain(ProcessKeys.ColdRoll60); // 标准生产模式补充
         result["GroupName"].Should().Contain(ProcessKeys.ColdRoll20); // 存量片段拆分
-        result["GroupName"].Should().Contain("自定工序"); // 存量非标准片段补充
+        result["GroupName"].Should().Contain("自定生产模式"); // 存量非标准片段补充
         result["GroupName"].Should().HaveCountGreaterThan(ProcessKeys.All.Length);
     }
 
-    // ========== 工资结算模式（SalaryMode 枚举化）/ 岗位（Position 字典化） ==========
+    // ========== 岗位 / 岗位类别（2026-11-02 工资结算上下文删除后改为自由文本直存直显） ==========
 
     [Fact]
-    public async Task GetPagedAsync_按工资模式in筛选_命中()
+    public async Task GetPagedAsync_返回岗位字段()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, salaryMode: SalaryMode.PieceCollective);
-        await SeedEmployeeAsync(ctx, "EMP002", "李四", salaryMode: SalaryMode.Hourly);
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "SalaryMode", Operator = "in", Values = new List<string> { "PieceCollective" } }
-            }
-        });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].SalaryMode.Should().Be(SalaryMode.PieceCollective);
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_按工资模式in筛选_未命中()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, salaryMode: SalaryMode.PieceIndividual);
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "SalaryMode", Operator = "in", Values = new List<string> { "Fixed" } }
-            }
-        });
-
-        result.Items.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_返回工资模式与岗位字段()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, position: PositionKeys.Cutting, salaryMode: SalaryMode.PieceCollective);
+        await SeedEmployeeAsync(ctx, position: "成检");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].SalaryMode.Should().Be(SalaryMode.PieceCollective);
-        result.Items[0].Position.Should().Be(PositionKeys.Cutting);
+        result.Items[0].Position.Should().Be("成检");
     }
 
     [Fact]
-    public async Task SaveAsync_新增_保存工资模式与岗位()
+    public async Task SaveAsync_新增_保存岗位()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
@@ -952,23 +780,22 @@ public class EmployeeServiceTests : TestBase
             Code = "EMP001",
             Name = "张三",
             Department = "生产部",
-            Position = PositionKeys.FinishedInspection,
-            SalaryMode = SalaryMode.PieceCollective
+            Position = "成检"
         });
 
         result.Should().BeTrue();
 
         var saved = await ctx.Employees.FirstAsync();
-        saved.Position.Should().Be(PositionKeys.FinishedInspection);
-        saved.SalaryMode.Should().Be(SalaryMode.PieceCollective);
+        saved.Position.Should().Be("成检");
+        saved.Department.Should().Be("生产部");
     }
 
     [Fact]
-    public async Task GetPagedAsync_按中文岗位搜索_命中对应Key员工()
+    public async Task GetPagedAsync_按岗位搜索_命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, position: PositionKeys.Cutting);
-        await SeedEmployeeAsync(ctx, "EMP002", "李四", position: PositionKeys.Grinding);
+        await SeedEmployeeAsync(ctx, position: "切割");
+        await SeedEmployeeAsync(ctx, "EMP002", "李四", position: "打磨");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "切割" });
@@ -978,7 +805,7 @@ public class EmployeeServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetFilterContextsAsync_工资模式列_返回6枚举名()
+    public async Task GetFilterContextsAsync_岗位列_取存量去重值()
     {
         var ctx = CreateDbContext();
         await SeedEmployeeAsync(ctx);
@@ -986,33 +813,18 @@ public class EmployeeServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        result["SalaryMode"].Should().HaveCount(Enum.GetNames<SalaryMode>().Length);
-        result["SalaryMode"].Should().Contain(SalaryMode.PieceCollective.ToString());
-        result["SalaryMode"].Should().Contain(SalaryMode.Fixed.ToString());
+        result["Position"].Should().Contain("切割");
+        result["Position"].Should().HaveCount(1);
     }
 
-    [Fact]
-    public async Task GetFilterContextsAsync_岗位列_返回标准14岗位()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx);
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetFilterContextsAsync();
-
-        result["Position"].Should().HaveCount(PositionKeys.All.Length);
-        result["Position"].Should().Contain(PositionKeys.Cutting);
-        result["Position"].Should().Contain(PositionKeys.FinishedInspection);
-    }
-
-    // ========== 岗位类别（Department 字典化，PositionCategoryKey）/ 工资字段（靠工系数/小时/日/月工资） ==========
+    // ========== 岗位类别（Department 自由文本） ==========
 
     [Fact]
     public async Task GetPagedAsync_按岗位类别in筛选_命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, department: PositionCategoryKeys.Workshop);
-        await SeedEmployeeAsync(ctx, "EMP002", "李四", department: PositionCategoryKeys.QualityInspection);
+        await SeedEmployeeAsync(ctx, department: "车间生产");
+        await SeedEmployeeAsync(ctx, "EMP002", "李四", department: "质量检验");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams
@@ -1021,7 +833,7 @@ public class EmployeeServiceTests : TestBase
             PageSize = 20,
             Filters = new List<FilterDescriptor>
             {
-                new() { Field = "Department", Operator = "in", Values = new List<string> { PositionCategoryKeys.Workshop } }
+                new() { Field = "Department", Operator = "in", Values = new List<string> { "车间生产" } }
             }
         });
 
@@ -1030,11 +842,11 @@ public class EmployeeServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_按中文岗位类别搜索_命中对应Key员工()
+    public async Task GetPagedAsync_按岗位类别搜索_命中()
     {
         var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, department: PositionCategoryKeys.Workshop);
-        await SeedEmployeeAsync(ctx, "EMP002", "李四", department: PositionCategoryKeys.QualityInspection);
+        await SeedEmployeeAsync(ctx, department: "车间生产");
+        await SeedEmployeeAsync(ctx, "EMP002", "李四", department: "质量检验");
         var svc = CreateService(ctx);
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "车间生产" });
@@ -1044,7 +856,7 @@ public class EmployeeServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetFilterContextsAsync_岗位类别列_返回标准4类()
+    public async Task GetFilterContextsAsync_岗位类别列_取存量去重值()
     {
         var ctx = CreateDbContext();
         await SeedEmployeeAsync(ctx);
@@ -1052,73 +864,8 @@ public class EmployeeServiceTests : TestBase
 
         var result = await svc.GetFilterContextsAsync();
 
-        result["Department"].Should().HaveCount(PositionCategoryKeys.All.Length);
-        result["Department"].Should().Contain(PositionCategoryKeys.Workshop);
-        result["Department"].Should().Contain(PositionCategoryKeys.QualityInspection);
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_返回工资字段()
-    {
-        var ctx = CreateDbContext();
-        await SeedEmployeeAsync(ctx, salaryMode: SalaryMode.PieceAttendance,
-            attendanceCoefficient: 1.2m, hourlyWage: 25m, dailyWage: 200m, monthlyWage: 5000m);
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        result.Items.Should().HaveCount(1);
-        result.Items[0].AttendanceCoefficient.Should().Be(1.2m);
-        result.Items[0].HourlyWage.Should().Be(25m);
-        result.Items[0].DailyWage.Should().Be(200m);
-        result.Items[0].MonthlyWage.Should().Be(5000m);
-    }
-
-    [Fact]
-    public async Task SaveAsync_新增_保存工资字段()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var result = await svc.SaveAsync(new EmployeeDto
-        {
-            Code = "EMP001",
-            Name = "张三",
-            Department = PositionCategoryKeys.Workshop,
-            SalaryMode = SalaryMode.PieceAttendance,
-            AttendanceCoefficient = 1.5m,
-            HourlyWage = 30m,
-            DailyWage = 240m,
-            MonthlyWage = 6000m
-        });
-
-        result.Should().BeTrue();
-
-        var saved = await ctx.Employees.FirstAsync();
-        saved.Department.Should().Be(PositionCategoryKeys.Workshop);
-        saved.AttendanceCoefficient.Should().Be(1.5m);
-        saved.HourlyWage.Should().Be(30m);
-        saved.DailyWage.Should().Be(240m);
-        saved.MonthlyWage.Should().Be(6000m);
-    }
-
-    [Fact]
-    public async Task SaveAsync_新增_靠工系数默认1点0()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var result = await svc.SaveAsync(new EmployeeDto
-        {
-            Code = "EMP001",
-            Name = "张三",
-            Department = PositionCategoryKeys.Workshop
-        });
-
-        result.Should().BeTrue();
-
-        var saved = await ctx.Employees.FirstAsync();
-        saved.AttendanceCoefficient.Should().Be(1.0m);
+        result["Department"].Should().Contain("车间生产");
+        result["Department"].Should().HaveCount(1);
     }
 
     // ========== 登录账号联动（建同步建 / 删同步删 / 一键补齐） ==========

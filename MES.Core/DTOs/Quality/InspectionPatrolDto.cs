@@ -26,15 +26,15 @@ public class InspectionPatrolDto
 
     public int ProductionBatchId { get; set; }
 
-    /// <summary>生产编号</summary>
-    public string BatchNo { get; set; } = null!;
+    /// <summary>生产批号</summary>
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>工单号（批次冗余）</summary>
     public string? WorkOrderNo { get; set; }
 
     public int ProcessGroupId { get; set; }
 
-    /// <summary>工序名称（英文 Key）</summary>
+    /// <summary>生产模式名称（英文 Key）</summary>
     public string ProcessName { get; set; } = null!;
 
     /// <summary>制造规格</summary>
@@ -175,17 +175,17 @@ public class CreateInspectionPatrolRequest
     [MaxLength(10)]
     public string? DataSource { get; set; }
 
-    [Required(ErrorMessage = "生产编号不能为空")]
+    [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
 
-    /// <summary>生产批次ID（可由 BatchNo 自动解析）</summary>
+    /// <summary>生产批次ID（可由 ProductionBatchNo 自动解析）</summary>
     public int ProductionBatchId { get; set; }
 
-    /// <summary>工序组ID（传0则由服务端按 批次号+工序名+制造规格 解析）</summary>
+    /// <summary>生产模式ID（传0则由服务端按 批次号+生产模式名+制造规格 解析）</summary>
     public int? ProcessGroupId { get; set; }
 
-    [Required(ErrorMessage = "工序名称不能为空")]
+    [Required(ErrorMessage = "生产模式名称不能为空")]
     [MaxLength(50)]
     public string ProcessName { get; set; } = string.Empty;
 
@@ -196,7 +196,7 @@ public class CreateInspectionPatrolRequest
     [MaxLength(50)]
     public string SectionName { get; set; } = string.Empty;
 
-    /// <summary>执行序号（传0则由服务端从工序组解析）</summary>
+    /// <summary>执行序号（传0则由服务端从生产模式解析）</summary>
     public int SequenceNumber { get; set; }
 
     [MaxLength(100)]
@@ -233,11 +233,11 @@ public class UpdateInspectionPatrolRequest
     [MaxLength(50)]
     public string? Inspector { get; set; }
 
-    [Required(ErrorMessage = "生产编号不能为空")]
+    [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
 
-    /// <summary>生产批次ID（可由 BatchNo 自动解析）</summary>
+    /// <summary>生产批次ID（可由 ProductionBatchNo 自动解析）</summary>
     public int ProductionBatchId { get; set; }
 
     public int? ProcessGroupId { get; set; }

@@ -40,7 +40,7 @@ public class ScanQualityController : ControllerBase
 
     // ========== 巡检 ==========
 
-    /// <summary>按「批次 + 工序组 + 工段」定位巡检单（未闭环优先，同状态内新→旧）</summary>
+    /// <summary>按「批次 + 生产模式 + 工段」定位巡检单（未闭环优先，同状态内新→旧）</summary>
     [HttpGet("inspection-patrol/by-key")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<List<InspectionPatrolDto>>>> GetPatrolsByKey(
@@ -49,7 +49,7 @@ public class ScanQualityController : ControllerBase
         [FromQuery] string sectionName)
     {
         if (string.IsNullOrWhiteSpace(batchNo))
-            return BadRequest(ApiResponse<List<InspectionPatrolDto>>.Fail("生产编号不能为空"));
+            return BadRequest(ApiResponse<List<InspectionPatrolDto>>.Fail("生产批号不能为空"));
 
         var result = await _service.GetPatrolsByKeyAsync(batchNo, processGroupId, sectionName);
         return Ok(ApiResponse<List<InspectionPatrolDto>>.Ok(result));
@@ -66,7 +66,7 @@ public class ScanQualityController : ControllerBase
         return Ok(ApiResponse<InspectionPatrolDto>.Ok(result));
     }
 
-    /// <summary>按生产编号调取批次信息（工单号/工厂牌号/工序组与工段）</summary>
+    /// <summary>按生产批号调取批次信息（工单号/工厂牌号/生产模式与工段）</summary>
     [HttpGet("inspection-patrol/lookup-batch")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<InspectionPatrolLookupResultDto?>>> LookupPatrolBatch(
@@ -145,7 +145,7 @@ public class ScanQualityController : ControllerBase
 
     // ========== 不合格反馈 ==========
 
-    /// <summary>按生产编号调取批次信息（工单号/工厂牌号/工序组与工段）</summary>
+    /// <summary>按生产批号调取批次信息（工单号/工厂牌号/生产模式与工段）</summary>
     [HttpGet("nonconforming-feedback/lookup-batch")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<NonconformingFeedbackLookupResultDto?>>> LookupFeedbackBatch(

@@ -79,9 +79,9 @@ public partial class OutsourceRecoveries
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== 委外信息（导航属性冗余字段）=====
-        new() { Key = "BatchNo",             Label = "生产编号",       SortKey = "batchno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ProductionBatchNo",             Label = "生产批号",       SortKey = "productionbatchno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "TagNo",               Label = "挂牌号",         SortKey = "tagno",               FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "ProcessName",         Label = "工序名称",       SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ProcessName",         Label = "生产模式",       SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SectionName",         Label = "工段名称",       SortKey = "sectionname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "PlantGrade",          Label = "工厂牌号",       SortKey = "plantgrade",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "ManufacturingSpec",   Label = "制造规格",       SortKey = "manufacturingspec",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
@@ -211,7 +211,7 @@ public partial class OutsourceRecoveries
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -254,7 +254,7 @@ public partial class OutsourceRecoveries
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -486,8 +486,8 @@ public partial class OutsourceRecoveries
             case "UpdatedTime":
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
-            case "BatchNo":
-                builder.AddContent(0, item.BatchNo ?? "");
+            case "ProductionBatchNo":
+                builder.AddContent(0, item.ProductionBatchNo ?? "");
                 break;
             case "OutsourceVendor":
                 builder.AddContent(0, item.OutsourceVendor ?? "");

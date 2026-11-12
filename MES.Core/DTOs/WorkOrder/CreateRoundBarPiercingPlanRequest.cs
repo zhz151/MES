@@ -25,7 +25,7 @@ public class CreateRoundBarPiercingPlanRequest
     public decimal RequiredWeight { get; set; }
     public DateTime RequiredDate { get; set; }
 
-    // 工序组
+    // 生产模式
     public List<SavePlanProcessGroupItem>? ProcessGroups { get; set; }
 
     // 其他

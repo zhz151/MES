@@ -26,7 +26,7 @@ public class InventoryControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<InventoryBatchDto>
         {
-            Items = new List<InventoryBatchDto> { new() { Id = 1, BatchNo = "BATCH001" } },
+            Items = new List<InventoryBatchDto> { new() { Id = 1, InventoryBatchNo = "BATCH001" } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
@@ -46,7 +46,7 @@ public class InventoryControllerTests : ControllerTestBase
     public async Task GetById_ReturnsOk()
     {
         // Arrange
-        var dto = new InventoryBatchDto { Id = 1, BatchNo = "BATCH001" };
+        var dto = new InventoryBatchDto { Id = 1, InventoryBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(dto);
 
         // Act
@@ -54,7 +54,7 @@ public class InventoryControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<InventoryBatchDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.InventoryBatchNo);
     }
 
     [Fact]
@@ -62,7 +62,7 @@ public class InventoryControllerTests : ControllerTestBase
     {
         // Arrange
         var request = new CreateInboundRequest { ProductionBatchNo = "BATCH001" };
-        var dto = new InventoryBatchDto { Id = 1, BatchNo = "BATCH001" };
+        var dto = new InventoryBatchDto { Id = 1, InventoryBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.InboundAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -70,7 +70,7 @@ public class InventoryControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<InventoryBatchDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.InventoryBatchNo);
     }
 
     [Fact]
@@ -142,8 +142,8 @@ public class InventoryControllerTests : ControllerTestBase
     public async Task UpdateInventoryBatch_ReturnsOk()
     {
         // Arrange
-        var request = new UpdateInventoryBatchRequest { BatchNo = "BATCH002" };
-        var dto = new InventoryBatchDto { Id = 1, BatchNo = "BATCH002" };
+        var request = new UpdateInventoryBatchRequest { InventoryBatchNo = "BATCH002" };
+        var dto = new InventoryBatchDto { Id = 1, InventoryBatchNo = "BATCH002" };
         _serviceMock.Setup(x => x.UpdateInventoryBatchAsync(1, request)).ReturnsAsync(dto);
 
         // Act
@@ -151,7 +151,7 @@ public class InventoryControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<InventoryBatchDto>>(result);
-        Assert.Equal("BATCH002", response.Data?.BatchNo);
+        Assert.Equal("BATCH002", response.Data?.InventoryBatchNo);
     }
 
     [Fact]
@@ -309,7 +309,7 @@ public class InventoryControllerTests : ControllerTestBase
     public async Task GetInventoryFilterContexts_ReturnsOk()
     {
         // Arrange
-        var ctx = new Dictionary<string, List<string>> { ["BatchNo"] = new() { "CK001" } };
+        var ctx = new Dictionary<string, List<string>> { ["InventoryBatchNo"] = new() { "CK001" } };
         _serviceMock.Setup(x => x.GetInventoryFilterContextsAsync()).ReturnsAsync(ctx);
 
         // Act

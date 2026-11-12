@@ -1,6 +1,6 @@
 @* 订单进度树（自 Pages/Orders/OrderProgress.razor 抽出，供两处复用，2026-09-14）
-   ① 订单进度页 /orders/progress：整页展示（Compact=false → 非完结主号默认展开、完结主号默认折叠）；
-   ② 首页「订单进度查询」卡：卡内展示（Compact=true → **全部主号默认折叠**，只出订单头 + 主号汇总行，点开看分支）。
+   ① 订单进度页 /orders/progress：整页展示（Compact=false → 非完结工单默认展开、完结工单默认折叠）；
+   ② 首页「订单进度查询」卡：卡内展示（Compact=true → **全部工单默认折叠**，只出订单头 + 工单汇总行，点开看分支）。
    ⚠️ Blazor scoped CSS 不能跨组件：本组件的 64 条 .op-* 规则在同名 OrderProgressTree.razor.css
       （自 Pages/Orders/OrderProgress.razor.css 整文件迁移），别再往页面的 .razor.css 里加。 *@
 @namespace MES.Blazor.Shared
@@ -21,9 +21,9 @@
                 {
                     <span class="op-kv"><span class="op-kv-l">业务员</span><span class="op-kv-v">@tree.Salesman</span></span>
                 }
-                @if (!string.IsNullOrEmpty(tree.CustomerName))
+                @if (!string.IsNullOrEmpty(tree.CustomerShortName))
                 {
-                    <span class="op-kv"><span class="op-kv-l">客户名称</span><span class="op-kv-v">@tree.CustomerName</span></span>
+                    <span class="op-kv"><span class="op-kv-l">客户简称</span><span class="op-kv-v">@tree.CustomerShortName</span></span>
                 }
                 @if (tree.DeliveryDate.HasValue)
                 {
@@ -34,7 +34,7 @@
                 <span class="op-kv"><span class="op-kv-l">含项次数</span><span class="op-kv-v">@tree.ItemCount</span></span>
             </MudText>
 
-            @* ===== 订单级「总投料产出」（仅该订单下主号全部已完结时渲染，各主号聚合） ===== *@
+            @* ===== 订单级「总投料产出」（仅该订单下工单全部已完结时渲染，各工单聚合） ===== *@
             @if (OrderCompletion() is { } orderSegments)
             {
                 <div class="op-root-line3">
@@ -54,51 +54,51 @@
     </div>
 
     <div class="op-tree">
-        @foreach (var main in tree.MainNos)
+        @foreach (var wo in tree.WorkOrders)
         {
-            @* ===== 二级：订单号+主号（可折叠节点，两行头：规格要素 / 执行关注·紧急·预计） ===== *@
-            <div class="op-main-node @(main.IsCompleted ? "op-main-completed" : "")">
-                <div class="op-main-head" @onclick="() => ToggleMain(main.ProductionMainNo)">
+            @* ===== 二级：订单号+工单号（可折叠节点，两行头：规格要素 / 执行关注·紧急·预计） ===== *@
+            <div class="op-main-node @(wo.IsCompleted ? "op-main-completed" : "")">
+                <div class="op-main-head" @onclick="() => ToggleWorkOrder(wo.WorkOrderNo)">
                     <div class="op-main-line1">
-                        <MudIcon Icon="@(IsCollapsed(main.ProductionMainNo) ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)"
+                        <MudIcon Icon="@(IsCollapsed(wo.WorkOrderNo) ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)"
                                  Size="Size.Small"
                                  Class="op-toggle-icon" />
-                        <MudIcon Icon="@(main.IsCompleted ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Layers)"
+                        <MudIcon Icon="@(wo.IsCompleted ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.Layers)"
                                  Size="Size.Small"
                                  Class="op-main-icon" />
-                        <span class="op-main-no">@main.ProductionMainNo</span>
-                        @if (!string.IsNullOrEmpty(main.StandardGrade))
+                        <span class="op-main-no">@wo.WorkOrderNo</span>
+                        @if (!string.IsNullOrEmpty(wo.StandardGrade))
                         {
-                            <span class="op-spec-token op-grade">@main.StandardGrade</span>
+                            <span class="op-spec-token op-grade">@wo.StandardGrade</span>
                         }
-                        @if (!string.IsNullOrEmpty(main.Specification))
+                        @if (!string.IsNullOrEmpty(wo.Specification))
                         {
-                            <span class="op-spec-token">@main.Specification</span>
+                            <span class="op-spec-token">@wo.Specification</span>
                         }
-                        @if (!string.IsNullOrEmpty(main.LengthStatus))
+                        @if (!string.IsNullOrEmpty(wo.LengthStatus))
                         {
-                            <span class="op-spec-token">@LengthText(main.LengthStatus)</span>
+                            <span class="op-spec-token">@LengthText(wo.LengthStatus)</span>
                         }
-                        @if (main.QuantitySum > 0)
+                        @if (wo.QuantitySum > 0)
                         {
-                            <span class="op-spec-token">@main.QuantitySum 支</span>
+                            <span class="op-spec-token">@wo.QuantitySum 支</span>
                         }
-                        @if (main.TotalWeightKg > 0m)
+                        @if (wo.TotalWeightKg > 0m)
                         {
-                            <span class="op-spec-token op-wt">@FmtKg(main.TotalWeightKg) kg</span>
+                            <span class="op-spec-token op-wt">@FmtKg(wo.TotalWeightKg) kg</span>
                         }
-                        @if (!string.IsNullOrEmpty(main.DeliveryState))
+                        @if (!string.IsNullOrEmpty(wo.DeliveryState))
                         {
-                            <span class="op-spec-token">@DeliveryStateText(main.DeliveryState)</span>
+                            <span class="op-spec-token">@DeliveryStateText(wo.DeliveryState)</span>
                         }
-                        @if (!string.IsNullOrEmpty(main.ProductStandard))
+                        @if (!string.IsNullOrEmpty(wo.ProductStandard))
                         {
-                            <span class="op-spec-token op-standard">@main.ProductStandard</span>
+                            <span class="op-spec-token op-standard">@wo.ProductStandard</span>
                         }
                     </div>
 
                     <div class="op-main-line2">
-                        @if (main.IsCompleted)
+                        @if (wo.IsCompleted)
                         {
                             <span class="op-l2-lbl">执行关注：</span>
                             <span class="op-l2-val">已完结</span>
@@ -106,29 +106,29 @@
                         else
                         {
                             <span class="op-l2-lbl">执行关注：</span>
-                            <span class="op-l2-val @StageTextClass(main.ScheduleStage)">@StageText(main.ScheduleStage)</span>
-                            @if (!string.IsNullOrEmpty(main.UrgencyLevel))
+                            <span class="op-l2-val @StageTextClass(wo.ScheduleStage)">@StageText(wo.ScheduleStage)</span>
+                            @if (!string.IsNullOrEmpty(wo.UrgencyLevel))
                             {
                                 <span class="op-l2-lbl">紧急性：</span>
-                                <span class="op-l2-val @UrgencyClass(main.UrgencyLevel)">@UrgencyText(main.UrgencyLevel)</span>
+                                <span class="op-l2-val @UrgencyClass(wo.UrgencyLevel)">@UrgencyText(wo.UrgencyLevel)</span>
                             }
-                            @if (main.EstimatedCompletionDate.HasValue)
+                            @if (wo.EstimatedCompletionDate.HasValue)
                             {
                                 <span class="op-l2-lbl">预计完成：</span>
-                                <span class="op-l2-date">@FmtDate(main.EstimatedCompletionDate)</span>
+                                <span class="op-l2-date">@FmtDate(wo.EstimatedCompletionDate)</span>
                             }
                         }
                     </div>
 
-                    @* ===== 已完结主号「投料产出」汇总行（投料/订单成品入库/余次备产出入库 + 两比率，比率高亮） ===== *@
-                    @if (main.IsCompleted && MainCompletion(main) is { } mainSegments)
+                    @* ===== 已完结工单「投料产出」汇总行（投料/订单成品入库/余次备产出入库 + 两比率，比率高亮） ===== *@
+                    @if (wo.IsCompleted && WorkOrderCompletion(wo) is { } woSegments)
                     {
                         <div class="op-main-line3">
                             <span>投料产出：</span>
-                            @for (var i = 0; i < mainSegments.Count; i++)
+                            @for (var i = 0; i < woSegments.Count; i++)
                             {
-                                <span class="@(mainSegments[i].Highlight ? "op-sum-hl" : null)">@mainSegments[i].Text</span>
-                                @if (i < mainSegments.Count - 1)
+                                <span class="@(woSegments[i].Highlight ? "op-sum-hl" : null)">@woSegments[i].Text</span>
+                                @if (i < woSegments.Count - 1)
                                 {
                                     <span>；</span>
                                 }
@@ -138,9 +138,9 @@
                     }
                 </div>
 
-                @if (!IsCollapsed(main.ProductionMainNo))
+                @if (!IsCollapsed(wo.WorkOrderNo))
                 {
-                    @foreach (var branch in BranchesOf(main))
+                    @foreach (var branch in BranchesOf(wo))
                     {
                         @* ===== 三级：阶段分支 ===== *@
                         <div class="op-stage">
@@ -150,7 +150,7 @@
                         <div class="op-stage-children">
                             @foreach (var leaf in branch.Leaves)
                             {
-                                var leafKey = LeafKey(main.ProductionMainNo, branch.Key, leaf.Key);
+                                var leafKey = LeafKey(wo.WorkOrderNo, branch.Key, leaf.Key);
                                 @* ===== 四级：叶子（左=入库重量，右=同叶退货出库重量，整数显示） ===== *@
                                 <div class="op-leaf-row">
                                     <span class="op-leaf-text">@leaf.Text</span>
@@ -183,9 +183,9 @@
                                                             @foreach (var b in seg.Batches)
                                                             {
                                                                 <span class="op-batch-no"
-                                                                      title="@($"{b.BatchNo} · {FmtKg(b.WeightKg)} kg")"
-                                                                      @onclick="() => OpenBatchProgressAsync(b.BatchId, b.BatchNo)"
-                                                                      @onclick:stopPropagation="true">@b.BatchNo</span>
+                                                                      title="@($"{b.ProductionBatchNo} · {FmtKg(b.WeightKg)} kg")"
+                                                                      @onclick="() => OpenBatchProgressAsync(b.BatchId, b.ProductionBatchNo)"
+                                                                      @onclick:stopPropagation="true">@b.ProductionBatchNo</span>
                                                             }
                                                         </div>
                                                     </div>

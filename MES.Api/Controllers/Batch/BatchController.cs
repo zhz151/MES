@@ -41,7 +41,6 @@ public class BatchController : ControllerBase
         [FromQuery] string? status = null,
         [FromQuery] string? tagNo = null,
         [FromQuery] string? batchNo = null,
-        [FromQuery] string? hasInputChange = null,
         [FromQuery] DateTime? startDateFrom = null,
         [FromQuery] DateTime? startDateTo = null,
         [FromQuery] string? filters = null)
@@ -57,8 +56,7 @@ public class BatchController : ControllerBase
             WorkOrderNo = workOrderNo,
             Status = status,
             TagNo = tagNo,
-            BatchNo = batchNo,
-            HasInputChange = hasInputChange,
+            ProductionBatchNo = batchNo,
             StartDateFrom = startDateFrom,
             StartDateTo = startDateTo
         };
@@ -73,14 +71,6 @@ public class BatchController : ControllerBase
         }
         var result = await _service.GetPagedAsync(query);
         return Ok(ApiResponse<PagedResult<ProductionBatchListDto>>.Ok(result, "查询成功"));
-    }
-
-    [HttpGet("doubt-execution-summary")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
-    public async Task<ActionResult<ApiResponse<List<BatchDoubtExecutionItemDto>>>> GetDoubtExecutionSummary()
-    {
-        var result = await _service.GetDoubtExecutionSummaryAsync();
-        return Ok(ApiResponse<List<BatchDoubtExecutionItemDto>>.Ok(result, "查询成功"));
     }
 
     [HttpGet("{id}")]
@@ -99,8 +89,8 @@ public class BatchController : ControllerBase
     }
 
     /// <summary>
-    /// 按生产编号取批次（⚠️ 仅需登录、不带批次角色档，2026-09-14）：首页「生产批次进度查询」卡
-    /// 需先由生产编号换出批次 Id，再调 {id}/tracking；首页只有 [Authorize]，挂 BatchView 会让无批次权限的用户 403。
+    /// 按生产批号取批次（⚠️ 仅需登录、不带批次角色档，2026-09-14）：首页「生产批次进度查询」卡
+    /// 需先由生产批号换出批次 Id，再调 {id}/tracking；首页只有 [Authorize]，挂 BatchView 会让无批次权限的用户 403。
     /// 注：按 Id 取详情 <see cref="GetById"/> 仍保持 BatchView 档，本端点仅因首页查号入口而放开。
     /// </summary>
     [HttpGet("by-batch-no/{batchNo}")]
@@ -166,7 +156,7 @@ public class BatchController : ControllerBase
         return Ok(ApiResponse<SaveBatchResponse>.Ok(result, "批量保存成功"));
     }
 
-    // ========== 工序组 ==========
+    // ========== 生产模式 ==========
 
     [HttpGet("{batchId}/records")]
     [Authorize(Roles = Roles.Policies.BatchView)]
@@ -183,7 +173,7 @@ public class BatchController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<ProcessGroupDto>.Fail("请求参数无效"));
         var result = await _service.AddProcessGroupAsync(batchId, request);
-        return Ok(ApiResponse<ProcessGroupDto>.Ok(result, "添加工序组成功"));
+        return Ok(ApiResponse<ProcessGroupDto>.Ok(result, "添加生产模式成功"));
     }
 
     // ========== 查询 ==========
@@ -196,7 +186,20 @@ public class BatchController : ControllerBase
         return Ok(ApiResponse<List<AvailableBatchDto>>.Ok(result, "查询成功"));
     }
 
-    // ========== 复制上个工序组 ==========
+    /// <summary>
+    /// 获取可「编号拆分」的源生产批次（非工单 + 完成 + 无入库工段 + 有效量 &gt; 0）
+    /// </summary>
+    /// <param name="excludeBatchId">需排除的生产批次 Id（编辑时排除本批次自身）</param>
+    [HttpGet("available-source-batches")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<ActionResult<ApiResponse<List<AvailableSourceBatchDto>>>> GetAvailableSourceBatches(
+        [FromQuery] int? excludeBatchId)
+    {
+        var result = await _service.GetAvailableSourceBatchesAsync(excludeBatchId);
+        return Ok(ApiResponse<List<AvailableSourceBatchDto>>.Ok(result, "查询成功"));
+    }
+
+    // ========== 复制上个生产模式 ==========
 
     [HttpGet("last-process-groups")]
     [Authorize(Roles = Roles.Policies.BatchView)]
@@ -226,24 +229,14 @@ public class BatchController : ControllerBase
         return Ok(ApiResponse<List<DefectRateBatchDto>>.Ok(result, "查询成功"));
     }
 
-    // ========== 成检到料强制完成通知 ==========
-
-    [HttpGet("forced-completed-inspection-batches")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
-    public async Task<ActionResult<ApiResponse<List<ForcedCompletedInspectionBatchDto>>>> GetForcedCompletedInspectionBatches()
-    {
-        var result = await _service.GetForcedCompletedInspectionBatchesAsync();
-        return Ok(ApiResponse<List<ForcedCompletedInspectionBatchDto>>.Ok(result, "查询成功"));
-    }
-
     // ========== 工单号验证 ==========
 
     [HttpGet("verify-workorders")]
     [Authorize(Roles = Roles.Policies.BatchView)]
-    public async Task<ActionResult<ApiResponse<List<BatchWorkOrderMismatchDto>>>> VerifyWorkOrderNos()
+    public async Task<ActionResult<ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>>> VerifyWorkOrderNos()
     {
         var result = await _service.VerifyWorkOrderNosAsync();
-        return Ok(ApiResponse<List<BatchWorkOrderMismatchDto>>.Ok(result, "验证完成"));
+        return Ok(ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>.Ok(result, "验证完成"));
     }
 
     // ========== 批次跟踪可视化 ==========
@@ -277,7 +270,7 @@ public class BatchController : ControllerBase
         return Ok(ApiResponse<AdjacentBatchDto>.Ok(result, "查询成功"));
     }
 
-    // ========== 按批次号调取工序组（用于前端快速复制） ==========
+    // ========== 按批次号调取生产模式（用于前端快速复制） ==========
 
     [HttpGet("{batchNo}/process-groups")]
     [Authorize(Roles = Roles.Policies.BatchView)]
@@ -287,7 +280,7 @@ public class BatchController : ControllerBase
         {
             var result = await _service.GetProcessGroupsByBatchNoAsync(batchNo);
             if (result.Count == 0)
-                return NotFound(ApiResponse<List<CreateProcessGroupRequest>>.Fail($"批次号 {batchNo} 不存在或没有工序组"));
+                return NotFound(ApiResponse<List<CreateProcessGroupRequest>>.Fail($"生产批号 {batchNo} 不存在或没有生产模式"));
             return Ok(ApiResponse<List<CreateProcessGroupRequest>>.Ok(result, "查询成功"));
         }
         catch (BusinessException ex)

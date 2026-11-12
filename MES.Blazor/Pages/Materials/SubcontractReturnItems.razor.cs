@@ -461,7 +461,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             var result = await SubcontractService.GetPiercingPendingAsync();
             _piercingPendingItems = result.Success && result.Data != null ? result.Data : new List<SubcontractPiercingPendingDto>();
         }
-        catch (Exception ex) { Snackbar.Add($"圆钢待穿孔数据加载失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"圆钢待穿孔数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isLoadingPiercingPending = false; StateHasChanged(); }
     }
 
@@ -474,7 +474,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             var result = await SubcontractService.GetPiercingInProgressAsync();
             _piercingInProgressData = result.Success && result.Data != null ? result.Data : null;
         }
-        catch (Exception ex) { Snackbar.Add($"圆钢在穿孔数据加载失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"圆钢在穿孔数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isLoadingPiercingInProgress = false; StateHasChanged(); }
     }
 
@@ -487,7 +487,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             var result = await SubcontractService.GetPiercingMonthlyAsync();
             _piercingMonthlyData = result.Success && result.Data != null ? result.Data : null;
         }
-        catch (Exception ex) { Snackbar.Add($"圆钢月度穿孔数据加载失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"圆钢月度穿孔数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isLoadingPiercingMonthly = false; StateHasChanged(); }
     }
 
@@ -523,7 +523,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -547,7 +547,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             var json = JsonSerializer.Serialize(request);
             await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
         }
-        catch (Exception ex) { Snackbar.Add($"打印失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     private void ToggleSort(string colKey)
@@ -717,6 +717,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
     // ========== 数值列居中（数据单元格） ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
+        "Sequence",
         "UnitWeight", "RequiredQuantity", "RequiredWeight",
         "ProcessUnitPrice", "ProcessTotalAmount",
         "ReturnedQuantity", "ReturnedWeight", "ReturnQuantity",
@@ -800,6 +801,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         {
             1 => "col-g1",
             2 => "col-g2",
+            3 => "col-g3",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -812,6 +814,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         {
             1 => "col-g1-cell",
             2 => "col-g2-cell",
+            3 => "col-g3-cell",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";

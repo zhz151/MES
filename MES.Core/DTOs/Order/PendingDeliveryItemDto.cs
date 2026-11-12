@@ -44,18 +44,14 @@ public class PendingDeliveryItemDto
     // ========== 订单关联信息（从 SalesOrder + OrderItem 关联） ==========
     /// <summary>订单号</summary>
     public string? SalesOrderNo { get; set; }
-    /// <summary>主号</summary>
-    public string? ProductionMainNo { get; set; }
     /// <summary>工单号</summary>
     public string? WorkOrderNo { get; set; }
-    /// <summary>工单关注：工单执行状况读模型「实时关注」组的「主号-关注」档位（0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验），按工单号关联，无读模型记录为 null</summary>
+    /// <summary>工单关注：工单执行状况读模型「实时关注」组的「主号-关注」档位（0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验），按工单号关联，无读模型记录为 null</summary>
     public int? WorkOrderAttention { get; set; }
-    /// <summary>客户名称</summary>
-    public string? CustomerName { get; set; }
+    /// <summary>客户简称</summary>
+    public string? CustomerShortName { get; set; }
     /// <summary>业务员</summary>
     public string? Salesman { get; set; }
-    /// <summary>最终客户</summary>
-    public string? EndCustomer { get; set; }
     /// <summary>产品标准</summary>
     public string? ProductStandard { get; set; }
     /// <summary>交货状态</summary>

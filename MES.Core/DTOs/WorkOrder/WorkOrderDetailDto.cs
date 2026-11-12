@@ -26,19 +26,14 @@ public class WorkOrderDetailDto
     public string SalesOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 主号
-    /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
-
-    /// <summary>
     /// 合并的项次ID列表（逗号分隔）
     /// </summary>
     public string OrderItemIds { get; set; } = null!;
+
+    /// <summary>
+    /// 合项次（项次表达式，如 1~3 / 11,14~15）
+    /// </summary>
+    public string CombinedItemNos { get; set; } = string.Empty;
 
     /// <summary>
     /// 工单状态
@@ -58,7 +53,7 @@ public class WorkOrderDetailDto
     /// <summary>
     /// 最终用户
     /// </summary>
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
 
     /// <summary>
     /// 交货日期
@@ -91,6 +86,16 @@ public class WorkOrderDetailDto
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交态附录
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
+    /// 标准牌号
+    /// </summary>
+    public string? StandardGrade { get; set; }
+
+    /// <summary>
     /// 工厂牌号
     /// </summary>
     public string PlantGrade { get; set; } = null!;
@@ -119,6 +124,11 @@ public class WorkOrderDetailDto
     /// 壁厚+壁厚正公差
     /// </summary>
     public decimal WallThicknessPositive { get; set; }
+
+    /// <summary>
+    /// 壁厚类型（由壁厚上/下偏差自动推导）
+    /// </summary>
+    public WallThicknessType WallThicknessType { get; set; }
 
     /// <summary>
     /// 长度状态
@@ -169,16 +179,6 @@ public class WorkOrderDetailDto
     /// 乐观并发控制版本号
     /// </summary>
     public byte[] RowVersion { get; set; } = null!;
-
-    /// <summary>
-    /// 用料计划状态
-    /// </summary>
-    public MaterialPlanStatus MaterialPlanStatus { get; set; }
-
-    /// <summary>
-    /// 用料计划满足率(%)
-    /// </summary>
-    public decimal MaterialPlanRate { get; set; }
 
     /// <summary>
     /// 理论单支重(kg/支)

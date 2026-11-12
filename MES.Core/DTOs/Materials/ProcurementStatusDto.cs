@@ -37,7 +37,7 @@ public class ProcurementStatusDto
 
     // ========== 工单实时关注（按工单号关联工单执行状况读模型，无记录 null） ==========
 
-    /// <summary>工单关注（ScheduleStage：0主号暂停/1主号完成/2原料锁定/3生产执行/4成品检验）</summary>
+    /// <summary>工单关注（ScheduleStage：0工单暂停/1工单完成/2原料锁定/3生产执行/4成品检验）</summary>
     public int? ExecutionScheduleStage { get; set; }
 
     /// <summary>原锁执行备注（RawMaterialLockRemark Key）</summary>

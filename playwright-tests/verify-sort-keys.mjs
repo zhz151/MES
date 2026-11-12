@@ -25,8 +25,8 @@ const HAND_ROLLED_SORT_SERVICES = {
     serviceFile: 'MES.Services/Order/OrderService.cs',
     caseSensitive: false,
     switchBranches: [
-      'ordernumber', 'signdate', 'status', 'salesman', 'customername',
-      'endcustomer', 'deliverystart', 'deliveryend', 'hasdelaypenalty',
+      'ordernumber', 'signdate', 'status', 'salesman', 'customershortname',
+      'deliverystart', 'deliveryend', 'hasdelaypenalty',
       'totalcontractweight', 'itemcount', 'lastchangedate', 'schedulestage',
       'urgencylevel', 'estimatedcompletiondate', 'hastechnicalrequirement'
     ]
@@ -47,7 +47,7 @@ const HAND_ROLLED_SORT_SERVICES = {
     serviceFile: 'MES.Services/WorkOrder/WorkOrderExecutionService.cs',
     caseSensitive: false,
     switchBranches: [
-      'workorderno', 'salesman', 'customername', 'signdate', 'deliverydate',
+      'workorderno', 'salesman', 'customershortname', 'signdate', 'deliverydate',
       'salesorderno', 'productionmainno', 'plantgrade', 'specification',
       'totalquantity', 'totalweight', 'inputquantity', 'inputweight',
       'inputoutputratio', 'inputstatus', 'delaypenalty',
@@ -109,17 +109,6 @@ const HAND_ROLLED_SORT_SERVICES = {
       'outboundweight', 'outboundmeters', 'targetcompany', 'createdby', 'sourceorderno', 'remark'
     ]
   },
-  'MaterialReceiveCheckService.cs': {
-    serviceFile: 'MES.Services/Quality/MaterialReceiveCheckService.cs',
-    caseSensitive: false,
-    switchBranches: [
-      'batchno', 'receivedate', 'checker', 'createdtime', 'updatedtime',
-      'shift', 'remark', 'manufacturingitem', 'plantgrade', 'specification',
-      'tagno', 'workorderno', 'salesorderno', 'furnaceno', 'sourceunit',
-      'productiontype', 'datasource', 'productioncutquantity', 'productionweight',
-      'lengthstatus', 'isforcecompleted', 'salesman', 'deliverystate'
-    ]
-  },
   'CertificateService.cs': {
     serviceFile: 'MES.Services/Quality/CertificateService.cs',
     caseSensitive: false,
@@ -136,7 +125,7 @@ const HAND_ROLLED_SORT_SERVICES = {
 const APPLYSORT_PAGES = new Set([
   'Batches', 'SectionOutsources', 'PicklingInRecords', 'PicklingOutRecords', 'OutsourceRecoveries',
   'ConfigParameters', 'Employees', 'Workstations', 'DailyOutputEstimates', 'DailyProductionCapacities',
-  'StandardWorkDays', 'StandardWorkDayDeliveryStates',
+  'StandardWorkDays',
   'Equipments', 'InspectionRecords', 'MaintenanceOrders', 'RepairOrders',
   'Materials', 'Suppliers', 'PurchaseOrders', 'SubcontractOrders',
   'Customers',
@@ -147,7 +136,8 @@ const APPLYSORT_PAGES = new Set([
   'ChemicalCompositions', 'ChemicalValidationRules', 'GradeChemicalCompositions', 'GradeMappings',
   'GradePhysicalProperties', 'StandardInspectionRequirements', 'SubStandardQuickViews',
   'StandardRegisters',
-  'BatchPlans', 'WorkOrderSchedules', 'RawMaterialLockPlanAndExecution',
+  // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
+  'BatchPlans', 'WorkOrderSchedules',
   'WarehouseInventory', 'PendingDelivery',
   'WorkOrders', 'OrderDemandAdjustment', 'MaterialPlanOverview',
 ]);
@@ -161,7 +151,6 @@ const HAND_ROLLED_SORT_PAGES = {
   'WorkOrderExecution': 'WorkOrderExecutionService.cs',
   'InboundHistory': 'InventoryService.cs',        // 入库/库存
   'OutboundHistory': 'InventoryOutboundService.cs', // 出库
-  'MaterialReceiveChecks': 'MaterialReceiveCheckService.cs',
   'Certificates': 'CertificateService.cs',
 };
 

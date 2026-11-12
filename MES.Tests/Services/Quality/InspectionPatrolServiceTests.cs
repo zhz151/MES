@@ -38,7 +38,7 @@ public class InspectionPatrolServiceTests : TestBase
         _storage.Setup(s => s.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        // 打印用：工序/工段显示名映射（测试不关心中文，返回空表走常量兜底）
+        // 打印用：生产模式/工段显示名映射（测试不关心中文，返回空表走常量兜底）
         _processDefinitionService.Setup(s => s.GetProcessNameMapAsync())
             .ReturnsAsync(new Dictionary<string, string>());
         _sectionNameDisplayService.Setup(s => s.GetSectionNameMapAsync())
@@ -54,7 +54,7 @@ public class InspectionPatrolServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = "219*8",
@@ -63,8 +63,6 @@ public class InspectionPatrolServiceTests : TestBase
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
-            ProductionMainNo = "M-001",
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -86,7 +84,7 @@ public class InspectionPatrolServiceTests : TestBase
         var pg = new ProcessGroup
         {
             ProductionBatchId = batchId,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             SequenceNumber = seq,
             ProcessName = processName,
             ManufacturingSpec = spec,
@@ -106,7 +104,7 @@ public class InspectionPatrolServiceTests : TestBase
             PatrolDate = DateTime.Today,
             Inspector = "李四",
             DataSource = "MANUAL",
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
             SectionName = SectionKeys.Straighten,
@@ -203,12 +201,12 @@ public class InspectionPatrolServiceTests : TestBase
     // ========== CreateAsync ==========
 
     [Fact]
-    public async Task CreateAsync_生产编号不存在_抛业务异常()
+    public async Task CreateAsync_生产批号不存在_抛业务异常()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
         var req = CreateRequest();
-        req.BatchNo = "NOPE";
+        req.ProductionBatchNo = "NOPE";
 
         var act = () => svc.CreateAsync(req);
 
@@ -244,7 +242,7 @@ public class InspectionPatrolServiceTests : TestBase
         dto.PlantGrade.Should().Be("304");
         dto.ProductionBatchId.Should().Be(batch.Id);
         dto.ProcessGroupId.Should().Be(pg.Id);
-        dto.SequenceNumber.Should().Be(2);              // 对齐工序组 Straighten=2
+        dto.SequenceNumber.Should().Be(2);              // 对齐生产模式 Straighten=2
         dto.ProductStatus.Should().Be(ProductStatuses.InProgress);
         dto.DataSource.Should().Be("MANUAL");
         dto.ItemCount.Should().Be(2);
@@ -356,7 +354,7 @@ public class InspectionPatrolServiceTests : TestBase
         {
             PatrolDate = DateTime.Today,
             Inspector = "王五",
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
             SectionName = SectionKeys.Straighten,
@@ -382,7 +380,7 @@ public class InspectionPatrolServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var act = () => svc.UpdateAsync(999, new UpdateInspectionPatrolRequest { BatchNo = "BATCH001" });
+        var act = () => svc.UpdateAsync(999, new UpdateInspectionPatrolRequest { ProductionBatchNo = "BATCH001" });
 
         await act.Should().ThrowAsync<BusinessException>();
     }
@@ -433,14 +431,14 @@ public class InspectionPatrolServiceTests : TestBase
         var ctxMap = await svc.GetFilterContextsAsync();
 
         ctxMap["Inspector"].Should().Contain("李四");
-        ctxMap["BatchNo"].Should().Contain("BATCH001");
+        ctxMap["ProductionBatchNo"].Should().Contain("BATCH001");
         ctxMap["ProcessName"].Should().Contain("60冷轧");
         ctxMap["ProductionUnit"].Should().Contain("一车间");
         ctxMap["PatrolDate"].Should().Contain(DateTime.Today.ToString("yyyy-MM-dd"));
     }
 
     [Fact]
-    public async Task LookupBatchAsync_不存在返回null_存在带出工序组与工段()
+    public async Task LookupBatchAsync_不存在返回null_存在带出生产模式与工段()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -704,7 +702,7 @@ public class InspectionPatrolServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>();
     }
 
-    // ========== 扫码整改回填（窄口径） / 按「批次+工序组+工段」定位 ==========
+    // ========== 扫码整改回填（窄口径） / 按「批次+生产模式+工段」定位 ==========
 
     [Fact]
     public async Task RectifyAsync_只写整改字段_不清空第一次巡检明细()
@@ -782,7 +780,7 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetByKeyAsync_按批次工序组工段过滤_待整改优先()
+    public async Task GetByKeyAsync_按批次生产模式工段过滤_待整改优先()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -795,7 +793,7 @@ public class InspectionPatrolServiceTests : TestBase
         var pending = await svc.CreateAsync(pendingRequest);
         var plain = await svc.CreateAsync(CreateRequest(needRectification: false));
 
-        // 干扰项：同批次同工序组，但工段不同 → 不得命中
+        // 干扰项：同批次同生产模式，但工段不同 → 不得命中
         var otherSection = CreateRequest(needRectification: true);
         otherSection.SectionName = SectionKeys.Solution;
         await svc.CreateAsync(otherSection);
@@ -803,7 +801,7 @@ public class InspectionPatrolServiceTests : TestBase
         var list = await svc.GetByKeyAsync("BATCH001", pg.Id, SectionKeys.Straighten);
 
         list.Should().HaveCount(2);
-        list.Should().OnlyContain(d => d.BatchNo == "BATCH001"
+        list.Should().OnlyContain(d => d.ProductionBatchNo == "BATCH001"
                                       && d.ProcessGroupId == pg.Id
                                       && d.SectionName == SectionKeys.Straighten);
         // 不涉及整改的单永远不占「待整改」位 → 涉及整改且未闭环者排前

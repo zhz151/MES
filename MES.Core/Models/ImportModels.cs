@@ -57,6 +57,12 @@ public class ImportResult
     public bool HasRolledBack { get; set; }
     public string? RollbackReason { get; set; }
     public List<ImportRowError> Errors { get; set; } = new();
+
+    /// <summary>
+    /// 行级警告：该行**导入成功**但存在需人工跟进的事项（如派生字段因基础资料缺失未能推算）。
+    /// 与 <see cref="Errors"/> 分开：警告不计入 FailedCount，导入不回滚。
+    /// </summary>
+    public List<ImportRowError> Warnings { get; set; } = new();
 }
 
 /// <summary>

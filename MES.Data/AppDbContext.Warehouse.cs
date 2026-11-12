@@ -28,7 +28,7 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
 
             // 基础标识
-            entity.Property(e => e.BatchNo).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.InventoryBatchNo).IsRequired().HasMaxLength(50);
 
             // 仓库与物料
             entity.Property(e => e.WarehouseId).IsRequired();
@@ -44,6 +44,7 @@ public partial class AppDbContext
             // 钢种与规格
             entity.Property(e => e.HeatNo).HasMaxLength(50);
             entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
+            entity.Property(e => e.AdditionalBatchEntries).HasMaxLength(500);
             entity.Property(e => e.LengthStatus).HasMaxLength(20);
             entity.Property(e => e.MinLength).HasColumnType("decimal(18,2)");
             entity.Property(e => e.MaxLength).HasColumnType("decimal(18,2)");
@@ -63,6 +64,7 @@ public partial class AppDbContext
 
             // 位置与状态
             entity.Property(e => e.ManufacturingStatus).HasMaxLength(50);
+            entity.Property(e => e.ManufacturingStatusAppendix).HasMaxLength(200);
             entity.Property(e => e.LocationArea).HasMaxLength(50);
             entity.Property(e => e.LocationRack).HasMaxLength(50);
             entity.Property(e => e.Remark).HasMaxLength(500);
@@ -78,20 +80,18 @@ public partial class AppDbContext
             entity.Property(e => e.IsLinkedToWorkOrder).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.WorkOrderNo).HasMaxLength(50);
             entity.Property(e => e.SalesOrderNo).HasMaxLength(50);
-            entity.Property(e => e.ProductionMainNo).HasMaxLength(50);
             entity.Property(e => e.OrderItemIds).HasMaxLength(500);
 
             // 乐观并发控制
             entity.Property(e => e.RowVersion).IsRowVersion();
 
             // 索引
-            entity.HasIndex(e => e.BatchNo).IsUnique().HasDatabaseName("UK_InventoryBatch_BatchNo");
+            entity.HasIndex(e => e.InventoryBatchNo).IsUnique().HasDatabaseName("UK_InventoryBatch_InventoryBatchNo");
             entity.HasIndex(e => e.WarehouseId).HasDatabaseName("IX_InventoryBatch_WarehouseId");
             entity.HasIndex(e => e.MaterialType).HasDatabaseName("IX_InventoryBatch_MaterialType");
             entity.HasIndex(e => e.PlantGrade).HasDatabaseName("IX_InventoryBatch_PlantGrade");
             entity.HasIndex(e => e.WorkOrderNo).HasDatabaseName("IX_InventoryBatch_WorkOrderNo");
             entity.HasIndex(e => e.SalesOrderNo).HasDatabaseName("IX_InventoryBatch_SalesOrderNo");
-            entity.HasIndex(e => e.ProductionMainNo).HasDatabaseName("IX_InventoryBatch_ProductionMainNo");
             entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_InventoryBatch_ProductionBatchNo");
             entity.HasIndex(e => e.RemainingWeight).HasDatabaseName("IX_InventoryBatch_RemainingWeight")
                 .HasFilter("[RemainingWeight] > 0");
@@ -112,7 +112,8 @@ public partial class AppDbContext
             entity.Property(e => e.InventoryBatchId).IsRequired();
             entity.Property(e => e.OutboundType).IsRequired().HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.WorkOrderNo).HasMaxLength(50);
-            entity.Property(e => e.ReturnSourceBatchNo).HasMaxLength(100);
+            entity.Property(e => e.UsageDestination).HasConversion<string>().HasMaxLength(30);
+            entity.Property(e => e.ReturnSourceInventoryBatchNo).HasMaxLength(100);
             entity.Property(e => e.SourceOrderNo).HasMaxLength(50);
             entity.Property(e => e.TargetCompany).HasMaxLength(200);
             entity.Property(e => e.OutboundQuantity).IsRequired().HasDefaultValue(0);

@@ -5,10 +5,10 @@
 # Why: the codebase's EF migration chain is an incremental chain that
 #   starts from an EMPTY "InitialCompressed" marker -- it can NEVER build
 #   a fresh empty database.  Fresh deploys must therefore restore a full
-#   .bak produced from the real DB (zhou\MESMN), exactly as we do here.
+#   .bak produced from the real DB (zhou\MESSN), exactly as we do here.
 #
 # Usage:
-#   powershell -ExecutionPolicy Bypass -File .\08-restore-db.ps1 -BackupFile C:\mes\MESMN_20260905.bak
+#   powershell -ExecutionPolicy Bypass -File .\08-restore-db.ps1 -BackupFile C:\mes\MESSN_YYYYMMDD.bak
 #
 # Steps:
 #   1) grant NT AUTHORITY\SYSTEM sysadmin (runtime identity of the MES.API

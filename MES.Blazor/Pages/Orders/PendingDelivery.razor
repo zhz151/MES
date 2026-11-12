@@ -32,7 +32,7 @@
         <MudCardContent>
             <!-- 筛选栏 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
                                   Label="关键字搜索"
                                   Value="@_searchKeyword" ValueExpression="@(() => _searchKeyword)"
@@ -42,7 +42,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="入库日期从"

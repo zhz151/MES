@@ -142,10 +142,70 @@ window.getTableHtml = function (containerSelector) {
     return table ? table.outerHTML : '';
 };
 
+// 获取任意 DOM 元素的 HTML（剔除 `.print-hide` 后代），供卡片块等富布局内容打印
+// （getTableHtml 只取容器内第一张表，多处卡片块 / 多张表场景不适用）
+window.getElementHtml = function (containerSelector) {
+    var el = document.querySelector(containerSelector);
+    if (!el) return '';
+    var clone = el.cloneNode(true);
+    var hidden = clone.querySelectorAll('.print-hide');
+    for (var i = 0; i < hidden.length; i++) {
+        hidden[i].parentNode.removeChild(hidden[i]);
+    }
+    return clone.outerHTML;
+};
+
 // 打印原始 HTML 表格内容（打印全部）
 window.printRawHtml = function (htmlContent, title, pageOrientation) {
     if (!htmlContent) return;
     openPrintWindow(htmlContent, title, pageOrientation);
+};
+
+// 打印原始 HTML 并**连带当前页面样式表**（富布局页专用：订单进度树等依赖 scoped CSS / app.css 的页面）。
+// ⚠️ 缘由（2026-10-16）：就地 `window.print()` 在「Edge × Debug 构建的 Blazor WASM」组合下会触发
+//   Edge 打印预览自身缺陷 —— `TypeError: Cannot read properties of undefined (reading 'media_size')`
+//   （Edge 的 edge://print/ WebUI 其 updateSettingsValues(e) 未保护参数 e 自身；见 docs/本机与线上发布差异待办.md
+//   「环境问题注记」2026-09-13 条目）。而项目内十余处 printRawHtml 调用在同期 Debug+Edge 下均正常
+//   —— 差别就在于 printRawHtml 是「另开纯 HTML 窗口、由该窗口自己的 onload 触发打印」，
+//   不经过 Blazor 的 JS 互操作栈。
+//   但纯 HTML 新窗口不带任何样式表，富布局会散架 → 必须把当前页的
+//     ① <link rel=stylesheet>（app.css / MES.Blazor.styles.css；Blazor scoped CSS 的 [b-xxx] 属性随 DOM
+//        克隆一并保留，故 styles.css 里的规则照样命中）—— 用 .href 取绝对地址（新窗口是 about:blank，相对路径无效）
+//     ② 内联 <style>（组件里手写的页面级规则，含 @media print 块：横向、底色保留、打印页脚显隐）
+//   一并搬进新窗口。⚠️ 请勿把本函数改成「通用 printRawHtml」—— 原有十余处调用只打印裸表格，
+//   带过去全站样式反而会改变它们现有的打印外观。
+window.printRawHtmlWithStyles = function (htmlContent, title, pageOrientation) {
+    if (!htmlContent) return;
+
+    var orientation = pageOrientation || 'landscape';
+    var printWindow = window.open('', '_blank');
+    if (!printWindow) {
+        showPrintNotice('浏览器阻止了弹窗，请允许后重试', 'error');
+        return;
+    }
+
+    // 兜底 @page（页面级 <style> 里的 @page 若有更具体设置会随后覆盖）
+    var head = '<style>@page{size:' + orientation + ';margin:8mm;}html,body{margin:0;padding:0;}</style>';
+
+    var links = document.querySelectorAll('link[rel="stylesheet"]');
+    for (var i = 0; i < links.length; i++) {
+        head += '<link rel="stylesheet" href="' + links[i].href + '">';
+    }
+
+    var styles = document.querySelectorAll('style');
+    for (var j = 0; j < styles.length; j++) {
+        head += '<style>' + styles[j].innerHTML + '</style>';
+    }
+
+    printWindow.document.write(
+        '<html><head>' +
+        '<title>' + (title || '打印') + '</title>' +
+        head +
+        '</head><body>' + htmlContent +
+        '<script>window.onload=function(){window.print();window.close();}<' + '/script>' +
+        '</body></html>'
+    );
+    printWindow.document.close();
 };
 
 // ===== PDF 打印（fetch + Blob URL + iframe 同页覆盖层——标准做法）=====

@@ -10,6 +10,7 @@ using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Blazor.Services;
 using MES.Core.Models;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
@@ -70,10 +71,10 @@ public partial class BatchPlans
     }
 
     // 排序状态
-    private string sortColumn = "BatchNo";
+    private string sortColumn = "ProductionBatchNo";
     private bool sortDescending = true;
 
-    // ========== 工段筛选（配置驱动 Tab：冷轧冷拔工序 + 普通工段 + 固定检验） ==========
+    // ========== 工段筛选（配置驱动 Tab：冷轧冷拔生产模式 + 普通工段 + 固定检验） ==========
     private string? _selectedSection;
     // Tab Key=筛选传值（冷轧=ProcessKey、普通=SectionKey、检验=固定中文）、Display=显示名
     private List<BatchPlanSectionTabDto> _sectionTabs = new()
@@ -82,7 +83,7 @@ public partial class BatchPlans
     };
 
     /// <summary>
-    /// 加载配置驱动工段 Tab 选项（后端按 ProcessDefinitions 冷轧冷拔启用工序 + StandardWorkDays 启用工段
+    /// 加载配置驱动工段 Tab 选项（后端按 ProcessDefinitions 冷轧冷拔启用生产模式 + StandardWorkDays 启用工段
     /// 扣除冷轧拔/检验/入库 + 固定荒管检/在制检 组装）；失败降级仅"全部"。
     /// 同时校验持久化恢复的 _selectedSection 是否悬空（选项被删/禁用 → 置 null 回"全部"）。
     /// </summary>
@@ -116,7 +117,7 @@ public partial class BatchPlans
     // ========== 实时委外在产折叠卡片（按在产单位×工段二维表，懒加载） ==========
     private bool _showOutsourcePendingCard;
     private bool _isLoadingOutsourcePending;
-    private BatchPlanOutsourcePendingDto _outsourcePendingData = new();
+    private SectionOutsourcePendingDto _outsourcePendingData = new();
 
     // ========== 段落流转分析折叠查询（纯表，无可持续天数字段，懒加载） ==========
     private bool _showParagraphCard;
@@ -133,8 +134,8 @@ public partial class BatchPlans
     private const string FilterNotNull = "__EXCEL_FILTER_NOT_NULL__";
 
     // ========== 列定义 ==========
-    /// <summary>列显隐/顺序偏好版本（2026-09-08 起 v3：制造状态默认显示换源、交货状态/长度状态默认隐藏、重量(kg)→重量；升版使已存旧偏好作废按新默认加载）</summary>
-    private const string ColumnPrefsVersion = "v3";
+    /// <summary>列显隐/顺序偏好版本（2026-10-13 起 v4：关注生产模式相关列 Key/字段名去 MainNo 前缀；升版使已存旧偏好作废按新默认加载）</summary>
+    private const string ColumnPrefsVersion = "v5";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -192,7 +193,7 @@ public partial class BatchPlans
         // G1: 批次基础信息（批次信息 + 关联工单合并，用户指定字段与顺序）
         var g1 = new List<ColumnDef>
         {
-            new() { Key = "BatchNo",              Label = "生产编号",     SortKey = "BatchNo",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基础信息" },
+            new() { Key = "ProductionBatchNo",              Label = "生产批号",     SortKey = "ProductionBatchNo",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基础信息" },
             new() { Key = "TagNo",                Label = "挂牌号",       SortKey = "TagNo",                FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基础信息", Visible = false },
             new() { Key = "PlantGrade",            Label = "原料钢号",     SortKey = "PlantGrade",            FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基础信息" },
             new() { Key = "CurrentValidWeight",    Label = "重量",         SortKey = "CurrentValidWeight",    FilterType = "number", Width = "80",  GroupKey = 1, GroupName = "批次基础信息" },
@@ -200,12 +201,11 @@ public partial class BatchPlans
             new() { Key = "ProductionType",        Label = "生产类型",     SortKey = "ProductionType",        FilterType = "enum", Width = "110", EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>(), GroupKey = 1, GroupName = "批次基础信息", DisplayConverter = v => DisplayHelper.GetProductionTypeText(v?.ToString()), Visible = false },
             new() { Key = "ManufacturingItem",     Label = "制造物品",     SortKey = "ManufacturingItem",     FilterType = "enum", Width = "110", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialType>(), GroupKey = 1, GroupName = "批次基础信息", DisplayConverter = v => DisplayHelper.GetMaterialTypeText(v?.ToString()), Visible = false },
             new() { Key = "ManufacturingStatus",   Label = "制造状态",     SortKey = "ManufacturingStatus",   FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>(), GroupKey = 1, GroupName = "批次基础信息", DisplayConverter = v => DisplayHelper.GetDeliveryStateText(v?.ToString()) },
-            // 关联工单号默认隐藏（2026-09-08）；订单号/主号/业务员/最终用户置于其位置后，其中订单号+主号默认显示（识别批次所属订单）
+            // 关联工单号默认隐藏（2026-09-08）；订单号/业务员/客户简称置于其位置后，其中订单号默认显示（识别批次所属订单）
             new() { Key = "WorkOrderNo",           Label = "关联工单号",   SortKey = "WorkOrderNo",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基础信息", Visible = false },
             new() { Key = "SalesOrderNo",          Label = "订单号",       SortKey = "SalesOrderNo",          FilterType = "string", Width = "130", GroupKey = 1, GroupName = "批次基础信息" },
-            new() { Key = "ProductionMainNo",      Label = "主号",         SortKey = "ProductionMainNo",      FilterType = "string", Width = "100", GroupKey = 1, GroupName = "批次基础信息" },
             new() { Key = "Salesman",              Label = "业务员",       SortKey = "Salesman",              FilterType = "string", Width = "100", GroupKey = 1, GroupName = "批次基础信息", Visible = false },
-            new() { Key = "EndCustomer",           Label = "最终用户",     SortKey = "EndCustomer",           FilterType = "string", Width = "130", GroupKey = 1, GroupName = "批次基础信息", Visible = false },
+            new() { Key = "CustomerShortName",     Label = "客户简称",     SortKey = "CustomerShortName",     FilterType = "string", Width = "130", GroupKey = 1, GroupName = "批次基础信息" },
             new() { Key = "DeliveryState",         Label = "交货状态",     SortKey = "DeliveryState",         FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>(), GroupKey = 1, GroupName = "批次基础信息", DisplayConverter = v => v is DeliveryState dv ? DisplayHelper.GetDeliveryStateText(dv) : DisplayHelper.GetDeliveryStateText(v as string), Visible = false },
             new() { Key = "DeliveryDate",          Label = "交货日期",     SortKey = "DeliveryDate",          FilterType = "date", Width = "110", GroupKey = 1, GroupName = "批次基础信息", Visible = false },
             new() { Key = "Specification",         Label = "成品规格",     SortKey = "Specification",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基础信息" },
@@ -223,7 +223,7 @@ public partial class BatchPlans
         var g3 = new List<ColumnDef>
         {
             new() { Key = "CurrentExecDate",        Label = "执行截止日",   SortKey = "CurrentExecDate",        FilterType = "date", Width = "110", GroupKey = 3, GroupName = "状态跟踪" },
-            new() { Key = "PendingProcess",         Label = "执行工序",     FilterType = "string", Width = "130", GroupKey = 3, GroupName = "状态跟踪" },
+            new() { Key = "PendingProcess",         Label = "执行生产模式",     FilterType = "string", Width = "130", GroupKey = 3, GroupName = "状态跟踪" },
             new() { Key = "PendingSectionName",     Label = "待在产工段", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "状态跟踪" },
             new() { Key = "PendingSpec",            Label = "执行规格",      FilterType = "string", Width = "120", GroupKey = 3, GroupName = "状态跟踪" },
             new() { Key = "PendingUnit",            Label = "在产单位",      FilterType = "string", Width = "120", GroupKey = 3, GroupName = "状态跟踪" },
@@ -234,20 +234,20 @@ public partial class BatchPlans
         // G5: 冷轧排程（本层/下层/下下层维度明细可列显隐切换；匹配结果 CR_* 永久隐藏）
         var g5 = new List<ColumnDef>
         {
-            new() { Key = "CurrentCR_ProcessType",  Label = "本层冷轧工序", FilterType = "string",  Width = "110", GroupKey = 5, GroupName = "冷轧排程(本层)" },
+            new() { Key = "CurrentCR_ProcessType",  Label = "本层冷轧生产模式", FilterType = "string",  Width = "110", GroupKey = 5, GroupName = "冷轧排程(本层)" },
             new() { Key = "CurrentCR_BilletSpec",   Label = "本层来料规格", FilterType = "string",  Width = "110", GroupKey = 5, GroupName = "冷轧排程(本层)" },
             new() { Key = "CurrentCR_RollingSpec",  Label = "本层在轧规格", FilterType = "string",  Width = "110", GroupKey = 5, GroupName = "冷轧排程(本层)" },
             new() { Key = "CurrentCR_IsFinished",   Label = "本层末道",    FilterType = "boolean", Width = "80",  GroupKey = 5, GroupName = "冷轧排程(本层)" },
             new() { Key = "CurrentCR_DeformedSeqCompleted", Label = "变形序完成", FilterType = "boolean", Width = "90", BoolTrueLabel = "完成", BoolFalseLabel = "否", GroupKey = 5, GroupName = "冷轧排程(本层)" },
-            new() { Key = "NextCR_ProcessType",     Label = "下层冷轧工序", FilterType = "string",  Width = "110", GroupKey = 6, GroupName = "冷轧排程(下层)" },
+            new() { Key = "NextCR_ProcessType",     Label = "下层冷轧生产模式", FilterType = "string",  Width = "110", GroupKey = 6, GroupName = "冷轧排程(下层)" },
             new() { Key = "NextCR_BilletSpec",      Label = "下层来料规格", FilterType = "string",  Width = "110", GroupKey = 6, GroupName = "冷轧排程(下层)" },
             new() { Key = "NextCR_RollingSpec",     Label = "下层在轧规格", FilterType = "string",  Width = "110", GroupKey = 6, GroupName = "冷轧排程(下层)" },
             new() { Key = "NextCR_IsFinished",      Label = "下层末道",    FilterType = "boolean", Width = "80",  GroupKey = 6, GroupName = "冷轧排程(下层)" },
-            new() { Key = "NextNextCR_ProcessType", Label = "下下层冷轧工序", FilterType = "string", Width = "110", GroupKey = 9, GroupName = "冷轧排程(下下层)" },
+            new() { Key = "NextNextCR_ProcessType", Label = "下下层冷轧生产模式", FilterType = "string", Width = "110", GroupKey = 9, GroupName = "冷轧排程(下下层)" },
             new() { Key = "NextNextCR_BilletSpec",  Label = "下下层来料规格", FilterType = "string", Width = "110", GroupKey = 9, GroupName = "冷轧排程(下下层)" },
             new() { Key = "NextNextCR_RollingSpec", Label = "下下层在轧规格", FilterType = "string", Width = "110", GroupKey = 9, GroupName = "冷轧排程(下下层)" },
             new() { Key = "NextNextCR_IsFinished",  Label = "下下层末道",    FilterType = "boolean", Width = "80",  GroupKey = 9, GroupName = "冷轧排程(下下层)" },
-            new() { Key = "RealTimeCR_ProcessType", Label = "冷轧工序",     FilterType = "string",  Width = "110", GroupKey = 12, GroupName = "冷轧排程(实时)" },
+            new() { Key = "RealTimeCR_ProcessType", Label = "冷轧生产模式",     FilterType = "string",  Width = "110", GroupKey = 12, GroupName = "冷轧排程(实时)" },
             new() { Key = "RealTimeCR_BilletSpec",  Label = "来料规格",     FilterType = "string",  Width = "110", GroupKey = 12, GroupName = "冷轧排程(实时)" },
             new() { Key = "RealTimeCR_RollingSpec", Label = "在轧规格",     FilterType = "string",  Width = "110", GroupKey = 12, GroupName = "冷轧排程(实时)" },
             new() { Key = "RealTimeCR_IsFinished",  Label = "末道",         FilterType = "boolean", Width = "80",  GroupKey = 12, GroupName = "冷轧排程(实时)" },
@@ -261,7 +261,7 @@ public partial class BatchPlans
         {
             new() { Key = "UrgencyLevel",               Label = "工单紧急性",    SortKey = "UrgencyLevel",               FilterType = "string", Width = "110", GroupKey = 4, GroupName = "工单计划" },
             new() { Key = "ScheduleStage",               Label = "计划状态",     SortKey = "ScheduleStage",               FilterType = "enum", Width = "110", EnumOptions = new List<EnumOption> { new("-1","无此工单"), new("4","非工单") }.Concat(DisplayHelper.GetPlanScheduleStageOptions()).ToList(), GroupKey = 4, GroupName = "工单计划", DisplayConverter = v => v is int s ? s switch { -1 => "无此工单", 4 => "非工单", _ => IntStatusDisplayHelper.GetPlanScheduleStageText(s) } : null },
-            new() { Key = "MainNoAttentionProcess",             Label = "主号关注工序",   SortKey = "MainNoAttentionProcess",          FilterType = "string", Width = "130", GroupKey = 4, GroupName = "工单计划" },
+            new() { Key = "AttentionProcess",             Label = "关注生产模式",   SortKey = "AttentionProcess",          FilterType = "string", Width = "130", GroupKey = 4, GroupName = "工单计划" },
             new() { Key = "AttentionProcessSectionSequence",    Label = "相应工段序",   SortKey = "AttentionProcessSectionSequence", FilterType = "number", Width = "100", GroupKey = 4, GroupName = "工单计划" },
             new() { Key = "ProductionFlowProperty",             Label = "生产流转性",    SortKey = "ProductionFlowProperty",           FilterType = "string", Width = "100", GroupKey = 4, GroupName = "工单计划" },
             new() { Key = "IsKeyBatch",                  Label = "重点生产批次",  FilterType = "boolean", Width = "120", GroupKey = 4, GroupName = "工单计划" },
@@ -302,7 +302,7 @@ public partial class BatchPlans
         {
             new() { Key = "PlanIsFlow",              Label = "流转",       FilterType = "boolean", Width = "60",  BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 13, GroupName = "生产计划" },
             new() { Key = "PlanFlowLevel",           Label = "等级",       FilterType = "enum",    Width = "60",  EnumOptions = DisplayHelper.GetPlanFlowLevelOptions(), GroupKey = 13, GroupName = "生产计划" },
-            new() { Key = "PlanFlowCRType",          Label = "目标工序",   FilterType = "string",  Width = "100", GroupKey = 13, GroupName = "生产计划" },
+            new() { Key = "PlanFlowCRType",          Label = "目标生产模式",   FilterType = "string",  Width = "100", GroupKey = 13, GroupName = "生产计划" },
             new() { Key = "PlanFlowTarget",          Label = "流转位",     FilterType = "string",  Width = "90",  GroupKey = 13, GroupName = "生产计划" },
             new() { Key = "PlanOuterDiameterSpan",   Label = "外径跨度",   FilterType = "string",  Width = "90",  GroupKey = 13, GroupName = "生产计划" },
             new() { Key = "PlanFlowExecSpec",        Label = "执行规格",   FilterType = "string",  Width = "120", GroupKey = 13, GroupName = "生产计划" },
@@ -434,7 +434,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _allItems = new();
             ClearTabSummaries();
         }
@@ -467,7 +467,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"汇总加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"汇总加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -491,11 +491,11 @@ public partial class BatchPlans
         {
             _isLoadingOutsourcePending = true;
             StateHasChanged();
-            _outsourcePendingData = await BatchPlanSvc.GetOutsourcePendingAsync() ?? new BatchPlanOutsourcePendingDto();
+            _outsourcePendingData = (await SectionOutsourceSvc.GetPendingSummaryAsync()).Data ?? new SectionOutsourcePendingDto();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"实时委外在产加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"实时委外在产加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -505,16 +505,13 @@ public partial class BatchPlans
     }
 
     /// <summary>
-    /// 委外在产单元格三值格式化（前端 /1000 显示 t，保留 1 位，0 值留空）：
-    /// 格式「总量/[流转]/[*特急]」= 总量、其中生产计划实时流转（IsFlow=是）重量、其中生产计划等级急+（特急批）重量（* 标红）。
+    /// 委外在产单元格格式化（前端 /1000 显示 t，保留 1 位，0 值留空）。
+    /// 2026-11-04 移除「流转 / 特急」两值：均属计划属性，核心批次汇总不再依赖计划上下文。
     /// </summary>
-    private static MarkupString FormatOutsourceCell(OutsourcePendingCellDto? cell)
+    private static MarkupString FormatOutsourceTotal(SectionOutsourcePendingCellDto? cell)
     {
         if (cell == null || cell.Total <= 0) return new MarkupString("");
-        var sb = new System.Text.StringBuilder((cell.Total / 1000m).ToString("F1"));
-        if (cell.Flow > 0) sb.Append($"/[{(cell.Flow / 1000m).ToString("F1")}]");
-        if (cell.Key > 0) sb.Append($"/[<span style=\"color:#d32f2f;font-weight:600;\">*{(cell.Key / 1000m).ToString("F1")}</span>]");
-        return new MarkupString(sb.ToString());
+        return new MarkupString((cell.Total / 1000m).ToString("F1"));
     }
 
     // ========== 段落/工段流转分析折叠查询（仿汇总卡片，懒加载） ==========
@@ -541,7 +538,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"段落流转分析加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"段落流转分析加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -629,7 +626,7 @@ public partial class BatchPlans
                         Display = (col.Key switch
                         {
                             "SectionName" or "CurrentSectionName" or "NextSectionName" or "PendingSectionName" => SectionDisplayHelper.GetSectionNameText(v!),
-                            "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "MainNoAttentionProcess" or "PlanProductionAttentionProcess"
+                            "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "AttentionProcess" or "PlanProductionAttentionProcess"
                                 or "CurrentCR_ProcessType" or "NextCR_ProcessType" or "NextNextCR_ProcessType" or "FlowCRType" or "PlanFlowCRType" => ProcessDisplayHelper.GetProcessNameText(v!),
                             "UrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,v!),
                             "ProductionFlowProperty" or "PlanProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey,v!),
@@ -658,7 +655,7 @@ public partial class BatchPlans
 
     private static string? GetFilterValue(BatchPlanDto item, string key) => key switch
     {
-        "BatchNo" => item.BatchNo,
+        "ProductionBatchNo" => item.ProductionBatchNo,
         "TagNo" => item.TagNo,
         "PlantGrade" => item.PlantGrade,
         "CurrentValidWeight" => item.CurrentValidWeight?.ToString(),
@@ -667,9 +664,8 @@ public partial class BatchPlans
         "ManufacturingStatus" => item.ManufacturingStatus,
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
         "Salesman" => item.Salesman,
-        "EndCustomer" => item.EndCustomer,
+        "CustomerShortName" => item.CustomerShortName,
         "DeliveryDate" => item.DeliveryDate == default ? null : item.DeliveryDate.ToString("yyyy-MM-dd"),
         "DeliveryState" => item.DeliveryState.HasValue ? item.DeliveryState.Value.ToString() : null,
         "Specification" => item.Specification,
@@ -687,7 +683,7 @@ public partial class BatchPlans
         "UrgencyLevel" => item.UrgencyLevel ?? FilterNull,
         "ScheduleStage" => item.ScheduleStage.ToString(),
         "ProductionFlowProperty" => item.ProductionFlowProperty,
-        "MainNoAttentionProcess" => item.MainNoAttentionProcess,
+        "AttentionProcess" => item.AttentionProcess,
         "AttentionProcessSectionSequence" => item.AttentionProcessSectionSequence?.ToString(),
         "AdjustmentRemark" => item.AdjustmentRemark,
         "FlowLevel" => item.ScheduleTierDisplay,
@@ -987,14 +983,14 @@ public partial class BatchPlans
         // 将新字段移动到正确的组内位置（追加在末尾会导致组显示错乱）
         RepositionNewColumn("OuterDiameterSpan", "FlowCRType");
         RepositionNewColumn("PlanOuterDiameterSpan", "PlanFlowTarget");
-        RepositionNewColumn("ProductionFlowProperty", "MainNoAttentionProcess");
-        RepositionNewColumn("AttentionProcessSectionSequence", "MainNoAttentionProcess");
+        RepositionNewColumn("ProductionFlowProperty", "AttentionProcess");
+        RepositionNewColumn("AttentionProcessSectionSequence", "AttentionProcess");
 
         // 从 PageState 恢复排序/筛选状态（列显隐/顺序由 ColumnPrefs 管理）
         var savedState = await PageState.LoadAsync("batchplans");
         if (savedState != null)
         {
-            sortColumn = savedState.SortBy ?? "BatchNo";
+            sortColumn = savedState.SortBy ?? "ProductionBatchNo";
             sortDescending = savedState.IsDescending;
             _searchKeyword = savedState.Keyword ?? string.Empty;
 
@@ -1020,7 +1016,7 @@ public partial class BatchPlans
         // 配置驱动工段 Tab 加载（置于 _selectedSection 恢复之后，内部含悬空校验）
         await LoadSectionTabOptionsAsync();
 
-        // 「生产编号」是否可点开「批次执行进度」弹窗：追踪端点策略为 BatchView，本页页级为 SchedulingView，
+        // 「生产批号」是否可点开「批次执行进度」弹窗：追踪端点策略为 BatchView，本页页级为 SchedulingView，
         // 两策略不对称 → 按角色降级：无批次查看权限的用户保持纯文本，不出现可点样式。
         // ⚠️ Policies.BatchView 是逗号分隔多角色串，ClaimsPrincipal.IsInRole 只认单个角色名 → 必须逐个展开判定。
         var authState = await AuthProvider.GetAuthenticationStateAsync();
@@ -1034,17 +1030,17 @@ public partial class BatchPlans
 
     // ========== 批次执行进度弹窗 ==========
 
-    /// <summary>当前用户是否有权查看批次执行进度（决定「生产编号」是否为可点链接）</summary>
+    /// <summary>当前用户是否有权查看批次执行进度（决定「生产批号」是否为可点链接）</summary>
     private bool _canViewBatchProgress;
 
-    /// <summary>点「生产编号」弹「批次执行进度」卡片（不跳转批次详情页）</summary>
+    /// <summary>点「生产批号」弹「批次执行进度」卡片（不跳转批次详情页）</summary>
     private async Task OpenBatchProgressAsync(int batchId, string? batchNo)
     {
         if (batchId <= 0) return;
         var parameters = new DialogParameters
         {
             { nameof(BatchProgressDialog.BatchId), batchId },
-            { nameof(BatchProgressDialog.BatchNo), batchNo }
+            { nameof(BatchProgressDialog.ProductionBatchNo), batchNo }
         };
         var options = new DialogOptions
         {
@@ -1112,7 +1108,7 @@ public partial class BatchPlans
         {
             var kw = _searchKeyword;
             filtered = filtered.Where(x =>
-                (x.BatchNo != null && x.BatchNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (x.ProductionBatchNo != null && x.ProductionBatchNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.TagNo != null && x.TagNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.PlantGrade != null && x.PlantGrade.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.WorkOrderNo != null && x.WorkOrderNo.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
@@ -1122,7 +1118,7 @@ public partial class BatchPlans
                 (x.PendingSectionName != null && (SectionDisplayHelper.GetSectionNameText(x.PendingSectionName).Contains(kw, StringComparison.OrdinalIgnoreCase) || x.PendingSectionName.Contains(kw, StringComparison.OrdinalIgnoreCase))) ||
                 (x.UrgencyLevel != null && x.UrgencyLevel.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.ProductionFlowProperty != null && x.ProductionFlowProperty.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
-                (x.MainNoAttentionProcess != null && x.MainNoAttentionProcess.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (x.AttentionProcess != null && x.AttentionProcess.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.AdjustmentRemark != null && x.AdjustmentRemark.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.FlowTarget != null && x.FlowTarget.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.FlowCRType != null && x.FlowCRType.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
@@ -1225,7 +1221,7 @@ public partial class BatchPlans
     {
         var query = sortBy.ToLower() switch
         {
-            "batchno" => items.OrderBy(x => x.BatchNo ?? ""),
+            "productionbatchno" => items.OrderBy(x => x.ProductionBatchNo ?? ""),
             "tagno" => items.OrderBy(x => x.TagNo ?? ""),
             "plantgrade" => items.OrderBy(x => x.PlantGrade ?? ""),
             "currentvalidweight" => items.OrderBy(x => x.CurrentValidWeight),
@@ -1266,7 +1262,7 @@ public partial class BatchPlans
             "urgencylevel" => items.OrderBy(x => x.UrgencyLevel ?? ""),
             "schedulestage" => items.OrderBy(x => x.ScheduleStage),
             "productionflowproperty" => items.OrderBy(x => x.ProductionFlowProperty ?? ""),
-            "mainnoattentionprocess" => items.OrderBy(x => x.MainNoAttentionProcess ?? ""),
+            "attentionprocess" => items.OrderBy(x => x.AttentionProcess ?? ""),
             "attentionprocesssectionsequence" => items.OrderBy(x => x.AttentionProcessSectionSequence),
             "iskeybatch" => items.OrderBy(x => x.IsKeyBatch),
             "isurging" => items.OrderBy(x => x.IsUrging),
@@ -1296,7 +1292,7 @@ public partial class BatchPlans
             "planflowexecspec" => items.OrderBy(x => x.PlanFlowExecSpec ?? ""),
             "planexecutionsequence" => items.OrderBy(x => x.PlanExecutionSequence),
             "plantargetsequence" => items.OrderBy(x => x.PlanTargetSequence),
-            _ => items.OrderBy(x => x.BatchNo ?? "")
+            _ => items.OrderBy(x => x.ProductionBatchNo ?? "")
         };
         return desc ? query.Reverse().ToList() : query.ToList();
     }
@@ -1308,7 +1304,7 @@ public partial class BatchPlans
         switch (col.Key)
         {
             // G1
-            case "BatchNo":
+            case "ProductionBatchNo":
                 if (_canViewBatchProgress && item.BatchId > 0)
                 {
                     // 可点：弹「批次执行进度」卡片（不跳转批次详情页）
@@ -1316,13 +1312,13 @@ public partial class BatchPlans
                     builder.AddAttribute(1, "class", "cell-link");
                     builder.AddAttribute(2, "title", "查看批次执行进度");
                     builder.AddAttribute(3, "onclick", EventCallback.Factory.Create(this,
-                        () => OpenBatchProgressAsync(item.BatchId, item.BatchNo)));
-                    builder.AddContent(4, item.BatchNo);
+                        () => OpenBatchProgressAsync(item.BatchId, item.ProductionBatchNo)));
+                    builder.AddContent(4, item.ProductionBatchNo);
                     builder.CloseElement();
                 }
                 else
                 {
-                    builder.AddContent(0, item.BatchNo);
+                    builder.AddContent(0, item.ProductionBatchNo);
                 }
                 break;
             case "TagNo":
@@ -1351,14 +1347,11 @@ public partial class BatchPlans
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo ?? "-");
                 break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo ?? "-");
-                break;
             case "Salesman":
                 builder.AddContent(0, item.Salesman ?? "-");
                 break;
-            case "EndCustomer":
-                builder.AddContent(0, item.EndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, item.CustomerShortName ?? "-");
                 break;
             case "DeliveryDate":
                 // 0001-01-01（default）按生产批次列表显示样式显示为空
@@ -1371,7 +1364,7 @@ public partial class BatchPlans
                 builder.AddContent(0, item.Specification);
                 break;
             case "LengthStatus":
-                // 定尺分"定尺/定尺（多）"两种显示（最小长度≠最大长度 → 定尺（多）），沿用工单维度口径
+                // 定尺族分"定尺/多种定尺"两种显示（由工单层枚举值 LengthStatus.MultiFixed 直接承载），沿用工单维度口径
                 builder.AddContent(0, item.LengthStatus.HasValue
                     ? DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus.Value, item.MinLength, item.MaxLength)
                     : "-");
@@ -1448,8 +1441,8 @@ public partial class BatchPlans
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, stageText)));
                 builder.CloseComponent();
                 break;
-            case "MainNoAttentionProcess":
-                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.MainNoAttentionProcess ?? "-"));
+            case "AttentionProcess":
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.AttentionProcess ?? "-"));
                 break;
             case "IsKeyBatch":
                 if (item.IsKeyBatch)
@@ -1780,7 +1773,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"计划安排失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"计划安排失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1817,7 +1810,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1864,7 +1857,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1881,7 +1874,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1921,7 +1914,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1964,7 +1957,7 @@ public partial class BatchPlans
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1990,7 +1983,7 @@ public partial class BatchPlans
     {
         return (key switch
         {
-            "BatchNo" => item.BatchNo ?? "",
+            "ProductionBatchNo" => item.ProductionBatchNo ?? "",
             "TagNo" => item.TagNo ?? "",
             "PlantGrade" => item.PlantGrade ?? "",
             "CurrentValidWeight" => item.CurrentValidWeight,
@@ -2001,9 +1994,8 @@ public partial class BatchPlans
             "LengthStatus" => (object?)item.LengthStatus,
             "WorkOrderNo" => item.WorkOrderNo ?? "",
             "SalesOrderNo" => item.SalesOrderNo ?? "",
-            "ProductionMainNo" => item.ProductionMainNo ?? "",
             "Salesman" => item.Salesman ?? "",
-            "EndCustomer" => item.EndCustomer ?? "",
+            "CustomerShortName" => item.CustomerShortName ?? "",
             "DeliveryDate" => item.DeliveryDate == default ? "" : item.DeliveryDate.ToString("yyyy-MM-dd"),
             "Specification" => item.Specification ?? "",
             "MinLength" => item.MinLength,
@@ -2018,7 +2010,7 @@ public partial class BatchPlans
             "ExecutionSequence" => item.ExecutionSequence ?? 0,
             "UrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,item.UrgencyLevel) ?? "",
             "ScheduleStage" => item.ScheduleStage,
-            "MainNoAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.MainNoAttentionProcess),
+            "AttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.AttentionProcess),
             "AttentionProcessSectionSequence" => item.AttentionProcessSectionSequence,
             "IsKeyBatch" => item.IsKeyBatch,
             "IsUrging" => item.IsUrging,

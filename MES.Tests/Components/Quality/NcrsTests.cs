@@ -77,7 +77,7 @@ public class NcrsTests : TestBase
             {
                 new()
                 {
-                    BatchNo = "PENDING-001",
+                    ProductionBatchNo = "PENDING-001",
                     WorkOrderNo = "WO-PENDING",
                     SourceType = "ProcessInspection",
                     DefectQuantity = 5,
@@ -119,7 +119,7 @@ public class NcrsTests : TestBase
                     ReportDepartment = "质检部",
                     Reporter = "张三",
                     PipeCategory = MaterialType.OrderFinished,
-                    BatchNo = "BATCH001",
+                    ProductionBatchNo = "BATCH001",
                     WorkOrderNo = "WO-001",
                     PlantGrade = "304",
                     Specification = "219*8",

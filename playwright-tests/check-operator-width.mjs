@@ -19,10 +19,8 @@ const BASE = 'http://localhost:5000';
 
 const PAGES = [
   { name: 'ProductionRecordCreate',   path: '/production-records/create', colLabel: '操作工' },
-  { name: 'PicklingInRecordCreate',   path: '/pickling-in-records/create', colLabel: '操作人' },
   { name: 'ProductionRecords',        path: '/production-records', colLabel: '操作人' },
   { name: 'ProcessInspectionCreate',  path: '/quality/process-inspection/create', colLabel: '检验员' },
-  { name: 'MaterialReceiveCheckCreate', path: '/quality/material-receive-checks/create', colLabel: '检验员' },
   { name: 'FinalInspectionCreate',    path: '/quality/final-inspection/create', colLabel: '操作员' },
 ];
 

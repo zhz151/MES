@@ -100,6 +100,11 @@ public class PurchaseFinishedPlan : BaseEntity
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交态附录
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
     /// 工艺周期（天）：成品采购默认为3天
     /// </summary>
     public int StandardCycle { get; set; }

@@ -39,7 +39,7 @@ const LIST_PAGES = [
   { url: '/batch-plans',        name: '批次计划',         module: 'Scheduling', hasPrint: false, hasSearch: true },
   { url: '/cold-roll-plans',    name: '冷轧计划',         module: 'Scheduling', hasPrint: false, hasSearch: true },
   { url: '/final-inspection-plan', name: '成品检计划',   module: 'Scheduling', hasPrint: false, hasSearch: true },
-  { url: '/raw-material-lock-plan', name: '原材料锁定计划', module: 'Scheduling', hasPrint: false, hasSearch: true },
+  // ※ 2026-10-15：/raw-material-lock-plan 页面已删除（从未挂菜单、无人使用）
   { url: '/scheduling-plans',   name: '排程总览',         module: 'Scheduling', hasPrint: false, hasSearch: true },
 
   // ---- 批次管理 ----
@@ -54,7 +54,6 @@ const LIST_PAGES = [
   // ---- 质量管理 ----
   { url: '/quality/ncr',        name: 'NCR 不合格品',    module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/final-inspection', name: '成品检验',  module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/material-receive-checks', name: '来料检验', module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/process-inspection', name: '过程检验',module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/furnace',    name: '炉批号登记',       module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/certificates', name: '质量证明书',     module: 'Quality', hasPrint: true, hasSearch: true },
@@ -104,7 +103,6 @@ const LIST_PAGES = [
   { url: '/standard-work-days', name: '标准工时',         module: 'Config', hasPrint: false, hasSearch: true },
   { url: '/daily-production-capacities', name: '日产能',  module: 'Config', hasPrint: false, hasSearch: true },
   { url: '/daily-output-estimates', name: '日产量预估',   module: 'Config', hasPrint: false, hasSearch: true },
-  { url: '/standard-work-day-delivery-states', name: '标准交期状态', module: 'Config', hasPrint: false, hasSearch: true },
 
   // ---- 其他 ----
   { url: '/admin/users',        name: '用户管理',         module: 'Admin', hasPrint: false, hasSearch: true },

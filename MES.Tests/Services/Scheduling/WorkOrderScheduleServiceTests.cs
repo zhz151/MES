@@ -23,7 +23,7 @@ public class WorkOrderScheduleServiceTests : TestBase
         int scheduleStage = 2,
         string? urgencyLevel = null,
         string? productionFlowProperty = ProductionFlowKeys.Normal,
-        string? mainNoAttentionProcess = null)
+        string? productionAttentionProcess = null)
     {
         ctx.Set<WorkOrderExecutionSummary>().Add(new WorkOrderExecutionSummary
         {
@@ -31,12 +31,11 @@ public class WorkOrderScheduleServiceTests : TestBase
             WorkOrderId = workOrderId,
             WorkOrderNo = workOrderNo,
             Salesman = "业务员",
-            CustomerName = "客户",
+            CustomerShortName = "客户",
             SettlementMethod = "Theoretical",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
             MaterialName = "无缝管",
             DeliveryState = "SolutionAnnealedAndPickled",
             PlantGrade = "304",
@@ -48,7 +47,7 @@ public class WorkOrderScheduleServiceTests : TestBase
             ScheduleStage = scheduleStage,
             UrgencyLevel = urgencyLevel,
             ProductionFlowProperty = productionFlowProperty,
-            MainNoAttentionProcess = mainNoAttentionProcess,
+            ProductionAttentionProcess = productionAttentionProcess,
             FlowOutputRatio = 85m,
             FlowStatus = 1,
         });
@@ -171,12 +170,11 @@ public class WorkOrderScheduleServiceTests : TestBase
             WorkOrderId = 1,
             WorkOrderNo = "WO001",
             Salesman = "业务员",
-            CustomerName = "客户",
+            CustomerShortName = "客户",
             SettlementMethod = "Theoretical",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
             MaterialName = "无缝管",
             DeliveryState = "SolutionAnnealedAndPickled",
             PlantGrade = "304",
@@ -214,12 +212,11 @@ public class WorkOrderScheduleServiceTests : TestBase
             WorkOrderId = 1,
             WorkOrderNo = "WO001",
             Salesman = "业务员",
-            CustomerName = "客户",
+            CustomerShortName = "客户",
             SettlementMethod = "Theoretical",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
             MaterialName = "无缝管",
             DeliveryState = "SolutionAnnealedAndPickled",
             PlantGrade = "304",
@@ -298,7 +295,7 @@ public class WorkOrderScheduleServiceTests : TestBase
         result.Should().BeTrue();
         var plans = ctx.Set<WorkOrderPlan>().OrderBy(p => p.WorkOrderId).ToList();
         plans.Should().HaveCount(4);
-        plans.Single(p => p.WorkOrderId == 1).ScheduleStage.Should().Be(0); // 主号完成→主号完成
+        plans.Single(p => p.WorkOrderId == 1).ScheduleStage.Should().Be(0); // 工单完成→工单完成
         plans.Single(p => p.WorkOrderId == 2).ScheduleStage.Should().Be(1); // 原料锁定→原料锁定
         plans.Single(p => p.WorkOrderId == 3).ScheduleStage.Should().Be(2); // 生产执行→生产执行
         plans.Single(p => p.WorkOrderId == 4).ScheduleStage.Should().Be(3); // 成品检验→成品检验
@@ -361,9 +358,9 @@ public class WorkOrderScheduleServiceTests : TestBase
     public async Task PlanScheduleKeepAdjustmentAsync_进度调整工单_保留生产关注不覆盖()
     {
         using var ctx = CreateDbContext();
-        // 系统主号关注=荒管处理，生产执行档
+        // 系统工单关注=荒管处理，生产执行档
         SeedSummary(ctx, "WO001", 1, scheduleStage: 2, productionFlowProperty: ProductionFlowKeys.Normal,
-            mainNoAttentionProcess: ProcessKeys.RoughTubeProcessing);
+            productionAttentionProcess: ProcessKeys.RoughTubeProcessing);
         // 已有计划：生产关注被人工调为 60冷轧（进度调整档），其余 3 对与系统一致（ScheduleStage=1→生产执行、紧急性空、流转正常）
         ctx.Set<WorkOrderPlan>().Add(new WorkOrderPlan
         {
@@ -393,7 +390,7 @@ public class WorkOrderScheduleServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         SeedSummary(ctx, "WO001", 1, scheduleStage: 2, productionFlowProperty: ProductionFlowKeys.Normal,
-            mainNoAttentionProcess: ProcessKeys.RoughTubeProcessing);
+            productionAttentionProcess: ProcessKeys.RoughTubeProcessing);
         // 已有计划：工单状态与系统不一致（ScheduleStage=3→成品检验，系统生产执行）→ 「错误」档而非进度调整
         ctx.Set<WorkOrderPlan>().Add(new WorkOrderPlan
         {
@@ -419,9 +416,9 @@ public class WorkOrderScheduleServiceTests : TestBase
         using var ctx = CreateDbContext();
         // 工单1：进度调整档（生产关注被人工调），工单2：一致档（生产关注=系统值）
         SeedSummary(ctx, "WO001", 1, scheduleStage: 2, productionFlowProperty: ProductionFlowKeys.Normal,
-            mainNoAttentionProcess: ProcessKeys.RoughTubeProcessing);
+            productionAttentionProcess: ProcessKeys.RoughTubeProcessing);
         SeedSummary(ctx, "WO002", 2, scheduleStage: 2, productionFlowProperty: ProductionFlowKeys.Normal,
-            mainNoAttentionProcess: ProcessKeys.ColdRoll60);
+            productionAttentionProcess: ProcessKeys.ColdRoll60);
         ctx.Set<WorkOrderPlan>().Add(new WorkOrderPlan
         {
             WorkOrderId = 1,

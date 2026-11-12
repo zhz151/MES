@@ -7,7 +7,7 @@
  *   3. API 获取工单生成数据 (GET /api/workorder/items-for-generation)
  *   4. API 生成工单 (POST /api/workorder/generate)
  *   5. API 创建批次 (POST /api/batch)
- *   6. API 获取工序组 (GET /api/batch/{id}/records)
+ *   6. API 获取生产模式 (GET /api/batch/{id}/records)
  *   7. API 创建过程检验 (POST /api/process-inspection/batch)
  *   8. Playwright 验证订单列表 (/orders)
  *   9. Playwright 验证工单列表 (/workorders)
@@ -102,7 +102,7 @@ async function main() {
   p('  ✓ 登录成功\n');
 
   const suffix = ts();
-  // 订单号必须恰好 11 位 ([StringLength(11)])
+  // 订单号无格式限制（原 11 位校验已删除），此处沿用 11 位形式仅为保持用例可读
   const orderNumber = `TC50-${suffix.padStart(6, '0')}`;
   const steps = [];
 
@@ -252,8 +252,8 @@ async function main() {
   p(`${batchOk ? '✓' : '✗'} id=${batchId}\n`);
   steps.push({ step: '创建批次', pass: batchOk });
 
-  // ---- 6. 获取工序组 ----
-  p('  6. 获取工序组... ');
+  // ---- 6. 获取生产模式 ----
+  p('  6. 获取生产模式... ');
   let pgOk = false;
   let processGroupId = null;
   if (batchId) {
@@ -262,8 +262,8 @@ async function main() {
     pgOk = pgRes.ok && pgs.length > 0;
     processGroupId = pgs.length > 0 ? pgs[0].id : null;
   }
-  p(`${pgOk ? '✓' : '✗'} (${pgOk ? '有工序组' : '无'})\n`);
-  steps.push({ step: '获取工序组', pass: pgOk });
+  p(`${pgOk ? '✓' : '✗'} (${pgOk ? '有生产模式' : '无'})\n`);
+  steps.push({ step: '获取生产模式', pass: pgOk });
 
   // ---- 7. 创建过程检验 ----
   p('  7. 创建过程检验... ');

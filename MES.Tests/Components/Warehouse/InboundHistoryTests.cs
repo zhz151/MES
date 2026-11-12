@@ -62,7 +62,7 @@ public class InboundHistoryTests : TestBase
                 new()
                 {
                     Id = 1,
-                    BatchNo = "BATCH-IB-001",
+                    InventoryBatchNo = "BATCH-IB-001",
                     PlantGrade = "304",
                     Specification = "219*8",
                     InboundDate = DateTime.Today,

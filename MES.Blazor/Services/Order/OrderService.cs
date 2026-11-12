@@ -24,8 +24,7 @@ public class OrderService
         DateTime? dateFrom = null,
         DateTime? dateTo = null,
         DateTime? deliveryDateFrom = null,
-        DateTime? deliveryDateTo = null,
-        OrderDeliveryEstimateFilterDto? estimateFilter = null)
+        DateTime? deliveryDateTo = null)
     {
         try
         {
@@ -49,9 +48,6 @@ public class OrderService
             if (deliveryDateFrom.HasValue) url += $"&deliveryDateFrom={deliveryDateFrom.Value:yyyy-MM-dd}";
             if (deliveryDateTo.HasValue) url += $"&deliveryDateTo={deliveryDateTo.Value:yyyy-MM-dd}";
 
-            if (estimateFilter != null)
-                url += $"&estimateFilter={Uri.EscapeDataString(JsonSerializer.Serialize(estimateFilter))}";
-
             if (query.Filters is { Count: > 0 }) url += $"&filters={Uri.EscapeDataString(JsonSerializer.Serialize(query.Filters))}";
 
             var response = await _http.GetFromJsonAsync<ApiResponse<PagedResult<SalesOrderListDto>>>(url);
@@ -59,7 +55,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<SalesOrderListDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<SalesOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -72,7 +68,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<SalesOrderDetailDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<SalesOrderDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -88,7 +84,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int?>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int?>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -101,7 +97,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<SalesOrderListDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<SalesOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -114,7 +110,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<SalesOrderListDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<SalesOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -127,7 +123,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -141,7 +137,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<SaveAllOrderResponse>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<SaveAllOrderResponse>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -157,7 +153,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -173,7 +169,34 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<OrderInOutSummaryDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<OrderInOutSummaryDto>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）
+    /// </summary>
+    /// <param name="metric">口径标识（sign/outbound/stock-completed/stock-uncompleted/load/estimate）</param>
+    /// <param name="year">年份（sign/outbound 用）</param>
+    /// <param name="month">月份 1-12；0 = 年度合计（sign/outbound 用）</param>
+    /// <param name="table">交期预估表标识 complete/delay（estimate 用）</param>
+    /// <param name="dateFrom">桶日期起始（含；estimate 用）</param>
+    /// <param name="dateTo">桶日期结束（含；estimate 用）</param>
+    public async Task<ApiResponse<List<OrderCellOrderDto>>> GetInOutCellOrdersAsync(
+        string metric, int year = 0, int month = 0, string? table = null, DateTime? dateFrom = null, DateTime? dateTo = null)
+    {
+        try
+        {
+            var query = $"in-out-summary/orders?metric={Uri.EscapeDataString(metric)}&year={year}&month={month}";
+            if (!string.IsNullOrEmpty(table)) query += $"&table={Uri.EscapeDataString(table)}";
+            if (dateFrom.HasValue) query += $"&dateFrom={dateFrom.Value:yyyy-MM-dd}";
+            if (dateTo.HasValue) query += $"&dateTo={dateTo.Value:yyyy-MM-dd}";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<OrderCellOrderDto>>>($"{BaseUrl}/{query}");
+            return response ?? ApiResponse<List<OrderCellOrderDto>>.Fail("获取单元格订单清单失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<OrderCellOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -187,7 +210,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<OrderDeliveryEstimateDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<OrderDeliveryEstimateDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -207,7 +230,32 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<OrderThroughputSummaryDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<OrderThroughputSummaryDto>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 「订单数」单元格下钻明细（与月度行同口径）。默认模式传 month（yyyy-MM）；日期区间模式传 dateFrom/dateTo
+    /// （任一端有值即生效、此时忽略 month）。
+    /// </summary>
+    public async Task<ApiResponse<List<OrderThroughputOrderDto>>> GetThroughputOrderDetailsAsync(
+        string scope, string? month = null, DateTime? dateFrom = null, DateTime? dateTo = null)
+    {
+        try
+        {
+            var url = $"{ApiEndpoints.OrderThroughputSummary}/orders?scope={Uri.EscapeDataString(scope)}";
+            if (!string.IsNullOrWhiteSpace(month))
+                url += $"&month={Uri.EscapeDataString(month)}";
+            if (dateFrom.HasValue)
+                url += $"&dateFrom={dateFrom.Value:yyyy-MM-dd}";
+            if (dateTo.HasValue)
+                url += $"&dateTo={dateTo.Value:yyyy-MM-dd}";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<OrderThroughputOrderDto>>>(url);
+            return response ?? ApiResponse<List<OrderThroughputOrderDto>>.Fail("获取投料产出订单明细失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<OrderThroughputOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -220,7 +268,7 @@ public class OrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<OperationLogDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<OperationLogDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

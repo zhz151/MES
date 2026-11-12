@@ -10,7 +10,7 @@ public static class CacheDefaults
 
     /// <summary>
     /// 定尺联通视图列表缓存兜底过期时长（60 秒，2026-09-08）：
-    /// 数据源写路径已即时失效（断切生产记录/正式尺寸成检/工单 FixedLength 行重建/订单类成品入库），
+    /// 数据源写路径已即时失效（定尺生产记录/正式尺寸成检/工单 FixedLength 行重建/订单类成品入库），
     /// 60 秒仅兜底「执行摘要快照(WorkOrderExecutionSummary)/批次计划(ProductionBatches 理论量·CutRequirement)」等未接失效源的漏网窗口，
     /// 缩短默认 5 分钟以免漏网点造成回页长期旧值；代价为离开页面超 60 秒后回看会触发一次全量聚合重查。
     /// </summary>

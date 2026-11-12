@@ -130,7 +130,7 @@
                             }
                             else
                             {
-                                @item.DailyOutputTons.ToString("G29")
+                                @DisplayHelper.FormatWeight1(item.DailyOutputTons)
                             }
                         }
                         else if (col.Key == "Remark")

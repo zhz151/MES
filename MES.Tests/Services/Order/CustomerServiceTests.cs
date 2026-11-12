@@ -8,7 +8,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -23,7 +22,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -58,6 +56,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = code,
             CustomerUnit = unit,
+            CustomerShortName = unit,
             Salesman = salesman,
             Status = status
         });
@@ -200,6 +199,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = "C100",
             CustomerUnit = "新客户",
+            CustomerShortName = "新客户简称",
             Salesman = "王五",
             Status = CustomerStatus.Active
         });
@@ -207,11 +207,57 @@ public class CustomerServiceTests : TestBase
         result.Should().NotBeNull();
         result.CustomerCode.Should().Be("C100");
         result.CustomerUnit.Should().Be("新客户");
+        result.CustomerShortName.Should().Be("新客户简称");
         result.Salesman.Should().Be("王五");
         result.Status.Should().Be(CustomerStatus.Active);
 
         var saved = await ctx.CustomerProfiles.FirstAsync();
         saved.CustomerCode.Should().Be("C100");
+        saved.CustomerShortName.Should().Be("新客户简称");
+    }
+
+    [Fact]
+    public async Task CreateAsync_简称为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateCustomerRequest
+        {
+            CustomerCode = "C101",
+            CustomerUnit = "新客户",
+            CustomerShortName = "   ",
+            Salesman = "王五"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*客户简称不能为空*");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_简称清空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx);
+        var id = await ctx.CustomerProfiles.Select(c => c.Id).FirstAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.UpdateAsync(id, new UpdateCustomerRequest { CustomerShortName = "" });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*客户简称不能为空*");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_简称传null_保持原值()
+    {
+        var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, unit: "原客户单位");
+        var id = await ctx.CustomerProfiles.Select(c => c.Id).FirstAsync();
+        var svc = CreateService(ctx);
+
+        await svc.UpdateAsync(id, new UpdateCustomerRequest { ContactPerson = "李经理" });
+
+        var saved = await ctx.CustomerProfiles.FirstAsync(c => c.Id == id);
+        saved.CustomerShortName.Should().Be("原客户单位");
     }
 
     [Fact]
@@ -225,6 +271,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = "C001",
             CustomerUnit = "重复客户",
+            CustomerShortName = "重复客户简称",
             Salesman = "张三"
         });
 
@@ -316,6 +363,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = "C-CONTACT",
             CustomerUnit = "联系人测试客户",
+            CustomerShortName = "联系人客户",
             ContactPerson = "李经理",
             Salesman = "测试业务员",
             Status = CustomerStatus.Active
@@ -337,6 +385,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = "C-ADDR",
             CustomerUnit = "地址测试客户",
+            CustomerShortName = "地址客户",
             Address = "北京市海淀区",
             Salesman = "测试业务员",
             Status = CustomerStatus.Active
@@ -358,8 +407,8 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         // 种子 2 个不同客户
         ctx.CustomerProfiles.AddRange(
-            new CustomerProfile { CustomerCode = "C001", CustomerUnit = "客户A", Salesman = "张三", EndCustomer = "最终A", ContactPerson = "李四", ContactPhone = "13800138001", Address = "北京", Remark = "备注A", Status = CustomerStatus.Active },
-            new CustomerProfile { CustomerCode = "C002", CustomerUnit = "客户B", Salesman = "王五", EndCustomer = string.Empty, ContactPerson = null, ContactPhone = null, Address = null, Remark = null, Status = CustomerStatus.Active }
+            new CustomerProfile { CustomerCode = "C001", CustomerUnit = "客户A", CustomerShortName = "客户简称A", Salesman = "张三", EndCustomer = "最终A", ContactPerson = "李四", ContactPhone = "13800138001", Address = "北京", Remark = "备注A", Status = CustomerStatus.Active },
+            new CustomerProfile { CustomerCode = "C002", CustomerUnit = "客户B", CustomerShortName = "客户简称B", Salesman = "王五", EndCustomer = string.Empty, ContactPerson = null, ContactPhone = null, Address = null, Remark = null, Status = CustomerStatus.Active }
         );
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
@@ -399,12 +448,12 @@ public class CustomerServiceTests : TestBase
             kvp.Value.Should().BeEmpty($"字段 {kvp.Key} 应返回空列表");
     }
 
-    // ========== 客户业务统计 9 列（服务层按「业务员+最终用户」聚合注入，金额结算分治） ==========
+    // ========== 客户业务统计 9 列（服务层按「业务员+客户简称」聚合注入，金额结算分治） ==========
 
     /// <summary>种子一个含项次+订单读模型的订单；可选本年销售出库记录（InventoryBatch(SalesOrderNo) + OutboundRecord(SalesOut,当前年)）。
     /// <paramref name="outDate"/> 可显式指定出库日期（供「发货区间」用例验证按 OutboundDate 落窗口），默认当年 6/20。</summary>
     private static async Task SeedOrderWithStatsAsync(AppDbContext ctx,
-        string salesman, string endCustomer, int signYear, int stage,
+        string salesman, string customerShortName, int signYear, int stage,
         SettlementMethod method, decimal contractWeight, decimal amount,
         decimal inbound, decimal stock, decimal outboundTotal, decimal outCurrentYear,
         DateTime? outDate = null)
@@ -416,9 +465,8 @@ public class CustomerServiceTests : TestBase
             OrderNumber = orderNo,
             SignDate = signDate,
             Status = SalesOrderStatus.Confirmed,
-            CustomerName = "统计测试客户",
             Salesman = salesman,
-            EndCustomer = endCustomer
+            CustomerShortName = customerShortName
         });
         await ctx.SaveChangesAsync();
 
@@ -445,9 +493,8 @@ public class CustomerServiceTests : TestBase
             OrderId = orderId,
             OrderNumber = orderNo,
             SignDate = signDate,
-            CustomerName = "统计测试客户",
             Salesman = salesman,
-            EndCustomer = endCustomer,
+            CustomerShortName = customerShortName,
             Status = SalesOrderStatus.Confirmed,
             TotalContractWeight = (int)contractWeight,
             ItemCount = 1,
@@ -462,7 +509,7 @@ public class CustomerServiceTests : TestBase
             var year = DateTime.Now.Year;
             var batch = new InventoryBatch
             {
-                BatchNo = "CK-" + orderNo,
+                InventoryBatchNo = "CK-" + orderNo,
                 WarehouseId = 1,
                 MaterialType = InventoryMaterialTypes.OrderFinished,
                 PlantGrade = "304",
@@ -479,11 +526,11 @@ public class CustomerServiceTests : TestBase
             };
             ctx.InventoryBatches.Add(batch);
             await ctx.SaveChangesAsync();
-            var batchId = await ctx.InventoryBatches.Where(ib => ib.BatchNo == "CK-" + orderNo).Select(ib => ib.Id).FirstAsync();
+            var batchId = await ctx.InventoryBatches.Where(ib => ib.InventoryBatchNo == "CK-" + orderNo).Select(ib => ib.Id).FirstAsync();
             ctx.OutboundRecords.Add(new OutboundRecord
             {
                 InventoryBatchId = batchId,
-                BatchNo = "CK-" + orderNo,
+                InventoryBatchNo = "CK-" + orderNo,
                 OutboundType = OutboundType.SalesOut,
                 OutboundQuantity = 1,
                 OutboundWeight = outCurrentYear,
@@ -518,7 +565,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 1000m);
@@ -550,7 +597,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         // 过磅：合同 1000kg/100000元(单价100)，实际入库1000 但出库1200(超产) → 金额按 1200×100 不封顶
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
@@ -571,7 +618,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         // 过磅-负：合同 1000kg/100000元(单价100)，出库1200>合同 → 只能按合同重量1000计价
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
@@ -592,9 +639,9 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
-        // 主号未完成(stage3)，过磅合同1000/100000；仅入库300(库存300未发货)，其余700在产
+        // 工单未完成(stage3)，过磅合同1000/100000；仅入库300(库存300未发货)，其余700在产
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 3,
             SettlementMethod.Weighing, 1000m, 100000m, inbound: 300m, stock: 300m, outboundTotal: 0m, outCurrentYear: 0m);
         var svc = CreateService(ctx);
@@ -624,12 +671,12 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
-        // 主号已完成(stage1)但欠产：合同1000仅入库300(库存300未发货)，欠产700不再计在产
+        // 工单已完成(stage1)但欠产：合同1000仅入库300(库存300未发货)，欠产700不再计在产
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
             SettlementMethod.Weighing, 1000m, 100000m, inbound: 300m, stock: 300m, outboundTotal: 0m, outCurrentYear: 0m);
-        // 主号已完成(stage1)但完全未入库：也不计在产-整单未入库
+        // 工单已完成(stage1)但完全未入库：也不计在产-整单未入库
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
             SettlementMethod.Weighing, 500m, 50000m, inbound: 0m, stock: 0m, outboundTotal: 0m, outCurrentYear: 0m);
         var svc = CreateService(ctx);
@@ -649,7 +696,7 @@ public class CustomerServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_同一业务员不同最终用户_按最终用户分桶聚合()
+    public async Task GetPagedAsync_同一业务员不同客户简称_按客户简称分桶聚合()
     {
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
@@ -657,6 +704,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = "C-A",
             CustomerUnit = "客户单位A",
+            CustomerShortName = "客户A",
             Salesman = "张三",
             EndCustomer = "客户A",
             Status = CustomerStatus.Active
@@ -665,6 +713,7 @@ public class CustomerServiceTests : TestBase
         {
             CustomerCode = "C-B",
             CustomerUnit = "客户单位B",
+            CustomerShortName = "客户B",
             Salesman = "张三",
             EndCustomer = "客户B",
             Status = CustomerStatus.Active
@@ -686,7 +735,7 @@ public class CustomerServiceTests : TestBase
         dtoA.TotalOrderAmount.Should().Be(150000m);
         dtoA.WipNoneWeight.Should().Be(1500m);
         dtoA.WipNoneAmount.Should().Be(150000m);
-        dtoA.WipNoneCount.Should().Be(2); // 两张主号未完成订单各计 1 单
+        dtoA.WipNoneCount.Should().Be(2); // 两张工单未完成订单各计 1 单
 
         var dtoB = result.Items.First(c => c.CustomerUnit == "客户单位B");
         dtoB.TotalOrderCount.Should().Be(1);
@@ -701,7 +750,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
 
         var orderNo = "SO-CANCELLED";
@@ -710,9 +759,8 @@ public class CustomerServiceTests : TestBase
             OrderNumber = orderNo,
             SignDate = new DateTime(year, 1, 15),
             Status = SalesOrderStatus.Cancelled,
-            CustomerName = "统计测试客户",
-            Salesman = "张三",
-            EndCustomer = "客户A"
+            CustomerShortName = "客户A",
+            Salesman = "张三"
         });
         await ctx.SaveChangesAsync();
         var orderId = await ctx.SalesOrders.Where(so => so.OrderNumber == orderNo).Select(so => so.Id).FirstAsync();
@@ -746,7 +794,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         // 签约日固定为 signYear-01-15（非当前年）
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 0m);
@@ -775,7 +823,7 @@ public class CustomerServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 0m);
@@ -798,7 +846,7 @@ public class CustomerServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 0m);
@@ -827,7 +875,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var nowYear = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         // 签约日 2024-01-15；出库日 = 当前年 6/20（见 SeedOrderWithStatsAsync 默认值）
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 1,
@@ -862,9 +910,9 @@ public class CustomerServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
-        // 签约日 2024-01-15；主号未完成(阶段3)：入库300(库存在库未发)、欠产700
+        // 签约日 2024-01-15；工单未完成(阶段3)：入库300(库存在库未发)、欠产700
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 3,
             SettlementMethod.Weighing, 1000m, 100000m, inbound: 300m, stock: 300m, outboundTotal: 0m, outCurrentYear: 0m);
         var svc = CreateService(ctx);
@@ -894,7 +942,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 1000m);
@@ -919,7 +967,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         // 签约日 = 当年 1/15；出库日显式 = 当年 8/10
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
@@ -949,7 +997,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 1000m,
@@ -974,7 +1022,7 @@ public class CustomerServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         // 签约 2024/1/15；出库 2025/3/10
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 1,
@@ -1016,7 +1064,7 @@ public class CustomerServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         // 未完成订单：入库 300 / 库存 200 / 出库 100（出库日 2025/3/10，发货区间命中该日 → 行保留）
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 3,
@@ -1048,7 +1096,7 @@ public class CustomerServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Now.Year;
         await SeedCustomerAsync(ctx, salesman: "张三");
-        ctx.CustomerProfiles.First().EndCustomer = "客户A";
+        ctx.CustomerProfiles.First().CustomerShortName = "客户A";
         await ctx.SaveChangesAsync();
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: year, stage: 1,
             SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m, outboundTotal: 1000m, outCurrentYear: 1000m);
@@ -1071,8 +1119,8 @@ public class CustomerServiceTests : TestBase
         await SeedCustomerAsync(ctx, code: "C002", unit: "客户单位B", salesman: "张三");
         await SeedCustomerAsync(ctx, code: "C003", unit: "无单客户", salesman: "李四");
 
-        ctx.CustomerProfiles.First(c => c.CustomerCode == "C001").EndCustomer = "客户A";
-        ctx.CustomerProfiles.First(c => c.CustomerCode == "C002").EndCustomer = "客户B";
+        ctx.CustomerProfiles.First(c => c.CustomerCode == "C001").CustomerShortName = "客户A";
+        ctx.CustomerProfiles.First(c => c.CustomerCode == "C002").CustomerShortName = "客户B";
         await ctx.SaveChangesAsync();
 
         await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2024, stage: 1,

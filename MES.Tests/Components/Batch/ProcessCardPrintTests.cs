@@ -15,7 +15,7 @@ public class ProcessCardPrintTests : TestBase
     {
         RegisterServices(typeof(BatchService), typeof(StandardWorkDayService), typeof(ProcessCardColumnDefinitionService), typeof(ProcessCardStyleDefinitionService));
         ConfigureEmptyResponse("/api/batch/list");
-        // 工段列从参数表加载；未配置时 fallback 为预置 26 工段，此处配置空响应触发降级路径
+        // 工段列从参数表加载；未配置时 fallback 为预置 40 键（32 生产工段 + 8 检验项），此处配置空响应触发降级路径
         ConfigureEmptyResponse("/api/standard-work-day/enabled-sections");
         // 格式设置面板从配置表加载；空响应触发 fallback 到默认列
         ConfigureEmptyResponse("/api/process-card-column-definition/all");
@@ -49,7 +49,7 @@ public class ProcessCardPrintTests : TestBase
     [Fact]
     public void Render_FormatSettingsPanel_加载数据库配置标签()
     {
-        // 数据库配置：BatchNo 显示名改「生产编号（DB配置）」
+        // 数据库配置：ProductionBatchNo 显示名改「生产批号（DB配置）」
         ConfigureResponse("/api/process-card-column-definition/all", new ApiResponse<List<ProcessCardColumnDefinitionDto>>
         {
             Success = true,
@@ -60,8 +60,8 @@ public class ProcessCardPrintTests : TestBase
                 {
                     Id = 1,
                     BlockKey = "BatchInfo",
-                    FieldKey = "BatchNo",
-                    Label = "生产编号（DB配置）",
+                    FieldKey = "ProductionBatchNo",
+                    Label = "生产批号（DB配置）",
                     Visible = true,
                     RowIndex = 1,
                     ColumnIndex = 1,
@@ -74,7 +74,7 @@ public class ProcessCardPrintTests : TestBase
         // 展开格式设置面板
         var expandBtn = cut.FindAll("button").First(b => b.TextContent.Contains("展开"));
         expandBtn.Click();
-        cut.WaitForAssertion(() => cut.Markup.Should().Contain("生产编号（DB配置）"));
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("生产批号（DB配置）"));
         cut.Markup.Should().Contain("格式设置");
         cut.Markup.Should().Contain("保存格式设置");
         cut.Markup.Should().Contain("恢复默认");
@@ -112,6 +112,24 @@ public class ProcessCardPrintTests : TestBase
         cut.Markup.Should().Contain("恢复默认");
     }
 
+    [Fact]
+    public void Render_FormatSettingsPanel_含技术要求区块()
+    {
+        // 技术要求区块（BlockKey=TechReq）默认列定义已并入格式设置面板（无 DB 配置时走前端默认列兜底）
+        var cut = RenderPage<ProcessCardPrint>();
+
+        var expandBtn = cut.FindAll("button").First(b => b.TextContent.Contains("展开"));
+        expandBtn.Click();
+
+        cut.WaitForAssertion(() => cut.Markup.Should().Contain("外径下差"));
+        cut.Markup.Should().Contain("外径上差");
+        cut.Markup.Should().Contain("PMI检验");
+        // 射线探伤属焊管范畴，生产批次层已删除该字段（订单/工单/产品标准层保留）
+        cut.Markup.Should().NotContain("射线探伤");
+        cut.Markup.Should().Contain("喷印内容");
+        cut.Markup.Should().Contain("色标要求");
+    }
+
     private void ConfigureListResponse()
     {
         ConfigureEmptyResponse("/api/batch/list");
@@ -122,7 +140,7 @@ public class ProcessCardPrintTests : TestBase
                 new()
                 {
                     Id = 1,
-                    BatchNo = "BATCH001",
+                    ProductionBatchNo = "BATCH001",
                     Status = BatchStatus.None,
                     WorkOrderNo = "WO001",
                     ManufacturingItem = MaterialType.OrderFinished,

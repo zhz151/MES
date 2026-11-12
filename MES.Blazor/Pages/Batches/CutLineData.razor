@@ -1,0 +1,193 @@
+@page "/cut-length-data"
+@using System.Text.Json
+@using MES.Blazor.Services
+@using MES.Core.Models
+@using MES.Blazor.Helpers
+@using MES.Blazor.Components
+@using MES.Blazor.Models
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Components.Rendering
+@using MES.Blazor.Shared
+@using MES.Core.DTOs.Batch
+@inject ProductionRecordService ProductionRecordService
+@inject PageStateService PageState
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
+@attribute [Authorize(Roles = Roles.Policies.BatchView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.Straighten" Class="mr-2" Color="Color.Primary" />
+                    定尺数据
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.ArrowBack"
+                           OnClick='() => Navigation.NavigateTo("/production-records")'>
+                    返回生产记录
+                </MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <!-- 搜索栏 -->
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Label="模糊搜索 - 生产批号/工单号/订单号"
+                                  Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
+                                  ValueChanged="@OnSearchChanged"
+                                  Immediate="true"
+                                  DebounceInterval="500"
+                                  Adornment="Adornment.End"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string"
+                                      Value="_dateFrom"
+                                      ValueChanged="OnDateFromChanged"
+                                      Placeholder="yyyy-MM-dd"
+                                      Label="执行日期从"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0" />
+                        <MudTextField T="string"
+                                      Value="_dateTo"
+                                      ValueChanged="OnDateToChanged"
+                                      Placeholder="yyyy-MM-dd"
+                                      Label="执行日期至"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0" />
+                    </div>
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <div style="display:flex; gap:8px;">
+                        <MudTextField T="string"
+                                      Value="_lengthFrom"
+                                      ValueChanged="OnLengthFromChanged"
+                                      Label="成品切割长度从(mm)"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0" />
+                        <MudTextField T="string"
+                                      Value="_lengthTo"
+                                      ValueChanged="OnLengthToChanged"
+                                      Label="成品切割长度至(mm)"
+                                      Immediate="true"
+                                      DebounceInterval="500"
+                                      Style="flex:1;min-width:0" />
+                    </div>
+                </MudItem>
+            </MudGrid>
+
+            <!-- 数据表格 -->
+            <div id="cut-length-data-list-table">
+            @{
+                var _groupHeaders = GetGroupHeaders();
+                var _totalTableWidth = _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 100);
+            }
+            @* 工具栏 *@
+            <div class="list-toolbar">
+                <div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns"
+                                         OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp"
+                                         OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">
+                        重置
+                    </MudButton>
+                </div>
+                <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudText Typo="Typo.body2">
+                        共 @_totalCount 条记录
+                    </MudText>
+                </div>
+            </div>
+            @* 分组标题栏 *@
+            <div class="col-group-header-scroll">
+                <div class="col-group-header-bar" style="width: @(_totalTableWidth)px">
+                    @foreach (var gh in _groupHeaders)
+                    {
+                        <div class="col-group-header-item @gh.CssClass" style="width: @(gh.TotalWidth)px">
+                            <span class="col-group-badge">@gh.GroupName</span>
+                        </div>
+                    }
+                </div>
+            </div>
+            <MudTable Breakpoint="Breakpoint.None" @ref="table"
+                      T="ProductionRecordCutLineListDto"
+                      ServerData="@LoadDataFromServer"
+                      Dense="true"
+                      Hover="true"
+                      Class="mt-0 auto-table compact-table"
+                      Elevation="0"
+                      RowsPerPage="@_pageSize"
+                      RowsPerPageLabel="每页行数:">
+                <HeaderContent>
+                    @{
+                        int? _prevGk = null;
+                    }
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                        _prevGk = col.GroupKey;
+                        var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart);
+                        <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
+                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                @if (col.FilterType != null)
+                                {
+                                    <ExcelFilter T="ProductionRecordCutLineListDto"
+                                                 Label="@col.Label"
+                                                 FieldKey="@col.Key"
+                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                }
+                            </div>
+                        </MudTh>
+                    }
+                </HeaderContent>
+                <RowTemplate Context="item">
+                    @{
+                        int? _prevGk2 = null;
+                    }
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                        _prevGk2 = col.GroupKey;
+                        var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
+                        <MudTd Class="@($"{_cellClass} {GetAlignClass(col)}")">@RenderCell(item, col)</MudTd>
+                    }
+                </RowTemplate>
+                <FooterContent>
+                    @{
+                        int? _prevGk3 = null;
+                    }
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
+                        _prevGk3 = col.GroupKey;
+                        var _footerClass = GetCellGroupCss(col.GroupKey, _isGroupStart3) + " col-footer-cell";
+                        <MudTd Class="@($"{_footerClass} {GetAlignClass(col)}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                    }
+                </FooterContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" />
+                </PagerContent>
+            </MudTable>
+            </div>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

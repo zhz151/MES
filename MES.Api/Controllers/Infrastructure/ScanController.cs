@@ -32,7 +32,7 @@ public class ScanController : ControllerBase
     /// 解析二维码，返回批次信息和可用工段列表
     /// </summary>
     /// <param name="batchNo">批次号</param>
-    /// <param name="processGroupId">工序组ID</param>
+    /// <param name="processGroupId">生产模式ID</param>
     [HttpGet("resolve")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<ScanResolveResultDto>>> Resolve(
@@ -40,14 +40,14 @@ public class ScanController : ControllerBase
         [FromQuery] int processGroupId)
     {
         if (string.IsNullOrWhiteSpace(batchNo))
-            return BadRequest(ApiResponse<ScanResolveResultDto>.Fail("批次号不能为空"));
+            return BadRequest(ApiResponse<ScanResolveResultDto>.Fail("生产批号不能为空"));
 
         var result = await _scanService.ResolveAsync(batchNo, processGroupId);
         return Ok(ApiResponse<ScanResolveResultDto>.Ok(result, "解析成功"));
     }
 
     /// <summary>
-    /// 按批次号解析，返回批次信息和该批次下所有工序组选项
+    /// 按批次号解析，返回批次信息和该批次下所有生产模式选项
     /// </summary>
     [HttpGet("batch-groups")]
     [Authorize]
@@ -55,7 +55,7 @@ public class ScanController : ControllerBase
         [FromQuery] string batchNo)
     {
         if (string.IsNullOrWhiteSpace(batchNo))
-            return BadRequest(ApiResponse<ScanBatchResolveResultDto>.Fail("批次号不能为空"));
+            return BadRequest(ApiResponse<ScanBatchResolveResultDto>.Fail("生产批号不能为空"));
 
         var result = await _scanService.GetBatchProcessGroupsAsync(batchNo);
         return Ok(ApiResponse<ScanBatchResolveResultDto>.Ok(result, "解析成功"));

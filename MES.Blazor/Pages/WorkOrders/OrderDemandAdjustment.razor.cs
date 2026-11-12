@@ -85,7 +85,7 @@ public partial class OrderDemandAdjustment
         _allColumns.Where(c => c.Visible).ToList();
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化 PageState 失效、新默认立即生效（2026-09-08）
-    private const string ColumnLayoutVersion = "v1";
+    private const string ColumnLayoutVersion = "v4";
     private string PageStateStorageKey => $"workorders-demand-adjustment-{ColumnLayoutVersion}";
 
     private static List<ColumnDef> GetAllColumnDefs()
@@ -95,20 +95,20 @@ public partial class OrderDemandAdjustment
         {
             new() { Key = "WorkOrderNo",             Label = "工单号",          SortKey = "WorkOrderNo",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "Salesman",                Label = "业务员",          SortKey = "Salesman",                FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "CustomerName",            Label = "往来单位",        SortKey = "CustomerName",            FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "EndCustomer",             Label = "最终客户",        SortKey = "EndCustomer",             FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "CustomerShortName",       Label = "客户简称",        SortKey = "CustomerShortName",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "SignDate",                Label = "订单日期",        SortKey = "SignDate",                FilterType = "date", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "DeliveryDate",            Label = "交货日期",        SortKey = "DeliveryDate",            FilterType = "date", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "DelayPenalty",            Label = "延期罚款",        SortKey = "DelayPenalty",            FilterType = "boolean", Width = "120", BoolTrueLabel = "是", BoolFalseLabel = "否", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "SettlementMethod",        Label = "结算方式",        SortKey = "SettlementMethod",        FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<SettlementMethod>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "SalesOrderNo",            Label = "订单号",          SortKey = "SalesOrderNo",            FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "ProductionMainNo",        Label = "主号",            SortKey = "ProductionMainNo",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "ProductionSubNo",         Label = "次号",            SortKey = "ProductionSubNo",         FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "MaterialName",            Label = "钢管制造",        SortKey = "MaterialName",            FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "MaterialName",            Label = "物料名称",        SortKey = "MaterialName",            FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "DeliveryState",           Label = "交货状态",        SortKey = "DeliveryState",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>(), GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "DeliveryStateAppendix",   Label = "交态附录",        SortKey = "DeliveryStateAppendix",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "StandardGrade",           Label = "标准牌号",        SortKey = "StandardGrade",           FilterType = "string", Width = "120", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "PlantGrade",              Label = "工厂牌号",        SortKey = "PlantGrade",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "Specification",           Label = "规格",            SortKey = "Specification",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "LengthStatus",            Label = "长度状态",        SortKey = "LengthStatus",            FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>(), GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "WallThicknessType",       Label = "壁厚类型",        SortKey = "WallThicknessType",       FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>(), Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "MinLength",               Label = "最小长度",        SortKey = "MinLength",               FilterType = "number", Width = "80", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "MaxLength",               Label = "最大长度",        SortKey = "MaxLength",               FilterType = "number", Width = "80", Visible = false, GroupKey = 1, GroupName = "基础数据" },
             new() { Key = "TotalItemCount",          Label = "含项次数",        SortKey = "TotalItemCount",          FilterType = "number", Width = "80", Visible = false, GroupKey = 1, GroupName = "基础数据" },
@@ -117,16 +117,16 @@ public partial class OrderDemandAdjustment
             new() { Key = "TotalWeight",             Label = "总重量",          SortKey = "TotalWeight",             FilterType = "number", Width = "80", GroupKey = 1, GroupName = "基础数据" },
         };
 
-        // G12: 实时关注（与工单执行状况读模型 G3 对齐：顺序/「主号-」前缀/主号级标色一致）
+        // G12: 实时关注（与工单执行状况读模型 G3 对齐：顺序一致；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "主号-关注",       SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "UrgencyLevel",            Label = "主号-计划性",     SortKey = "UrgencyLevel",            FilterType = "string", Width = "120",                              GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "EstimatedProcessCompletionDate",Label = "主号-预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "DaysDiffFromDelivery",    Label = "主号-交期相差天数", SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "TotalRemainingWorkDays",  Label = "主号-剩余总工量(天)",SortKey = "TotalRemainingWorkDays", FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "CapacityWorkDays",        Label = "主号-产能工量(天)", SortKey = "CapacityWorkDays",      FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
-            new() { Key = "RawMaterialLockRemark",   Label = "主号-原锁备注",   SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false,          GroupKey = 12, GroupName = "实时关注", Level = ColumnLevel.MainNo },
+            new() { Key = "ScheduleStage",           Label = "关注",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "UrgencyLevel",            Label = "计划性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120",                              GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  SortKey = "TotalRemainingWorkDays", FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "CapacityWorkDays",        Label = "产能工量(天)",    SortKey = "CapacityWorkDays",      FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "RawMaterialLockRemark",   Label = "原锁备注",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false,          GroupKey = 12, GroupName = "实时关注" },
         };
 
         // G13: 工单需求调整（手工编辑，与读模型 G2 Label/宽度对齐）
@@ -225,7 +225,7 @@ public partial class OrderDemandAdjustment
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -268,7 +268,7 @@ public partial class OrderDemandAdjustment
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -431,7 +431,7 @@ public partial class OrderDemandAdjustment
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -621,11 +621,8 @@ public partial class OrderDemandAdjustment
             case "Salesman":
                 builder.AddContent(0, item.Salesman);
                 break;
-            case "CustomerName":
-                builder.AddContent(0, item.CustomerName);
-                break;
-            case "EndCustomer":
-                builder.AddContent(0, item.EndCustomer ?? "-");
+            case "CustomerShortName":
+                builder.AddContent(0, item.CustomerShortName ?? "-");
                 break;
             case "SignDate":
                 builder.AddContent(0, item.SignDate.ToString("yyyy-MM-dd"));
@@ -642,17 +639,17 @@ public partial class OrderDemandAdjustment
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo);
                 break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo);
-                break;
-            case "ProductionSubNo":
-                builder.AddContent(0, item.ProductionSubNo ?? "-");
-                break;
             case "MaterialName":
                 builder.AddContent(0, DisplayHelper.GetPipeManufacturingTypeText(item.MaterialName));
                 break;
             case "DeliveryState":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryState));
+                break;
+            case "DeliveryStateAppendix":
+                builder.AddContent(0, item.DeliveryStateAppendix ?? "-");
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, item.StandardGrade ?? "-");
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);
@@ -662,6 +659,9 @@ public partial class OrderDemandAdjustment
                 break;
             case "LengthStatus":
                 builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength));
+                break;
+            case "WallThicknessType":
+                builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType));
                 break;
             case "MinLength":
                 builder.AddContent(0, item.MinLength?.ToString("G29") ?? "-");
@@ -770,7 +770,7 @@ public partial class OrderDemandAdjustment
                 builder.CloseElement();
                 break;
             case "IsForceCompleted":
-                // 内联编辑：Switch 切换强制完成状态（与暂停互斥，置是后主号-关注=主号完成）
+                // 内联编辑：Switch 切换强制完成状态（与暂停互斥，置是后主号-关注=工单完成）
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", "display:flex; align-items:center; gap:4px;");
                 builder.OpenComponent<MudSwitch<bool>>(2);
@@ -862,7 +862,7 @@ public partial class OrderDemandAdjustment
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -871,6 +871,9 @@ public partial class OrderDemandAdjustment
         // 枚举→中文
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.MaterialName) ?? "",
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState) ?? "",
+        "DeliveryStateAppendix" => item.DeliveryStateAppendix ?? "",
+        "StandardGrade" => item.StandardGrade ?? "",
+        "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType) ?? "",
         "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength) ?? "",
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod) ?? "",
         "DelayPenalty" => item.DelayPenaltyText,
@@ -891,13 +894,10 @@ public partial class OrderDemandAdjustment
     {
         "WorkOrderNo" => item.WorkOrderNo ?? "",
         "Salesman" => item.Salesman ?? "",
-        "CustomerName" => item.CustomerName ?? "",
-        "EndCustomer" => item.EndCustomer ?? "",
+        "CustomerShortName" => item.CustomerShortName ?? "",
         "SignDate" => item.SignDate,
         "DeliveryDate" => item.DeliveryDate,
         "SalesOrderNo" => item.SalesOrderNo ?? "",
-        "ProductionMainNo" => item.ProductionMainNo ?? "",
-        "ProductionSubNo" => item.ProductionSubNo ?? "",
         "PlantGrade" => item.PlantGrade ?? "",
         "Specification" => item.Specification ?? "",
         "MinLength" => item.MinLength?.ToString("G29") ?? "",

@@ -9,7 +9,7 @@ namespace MES.Core.Helpers;
 /// </summary>
 public static class IntStatusDisplayHelper
 {
-    // ========== 3 档：未投料/部分/满足（InputStatus/MainNoInputStatus/FlowStatus/ReworkMainNoStatus） ==========
+    // ========== 3 档：未投料/部分/满足（InputStatus/FlowStatus/ReworkStatus） ==========
 
     /// <summary>投料/流转状态 4 档文本（0=未投料 1=部分 2=满足 3=超量）</summary>
     public static string GetInputStatusText(int status) => status switch
@@ -21,33 +21,23 @@ public static class IntStatusDisplayHelper
         _ => "未知"
     };
 
-    /// <summary>主号流转状态 4 档文本（0=未计划 1=部分 2=满足 3=超量）</summary>
-    public static string GetMainNoFlowStatusText(int status) => status switch
-    {
-        0 => "未计划",
-        1 => "部分",
-        2 => "满足",
-        3 => "超量",
-        _ => "未知"
-    };
+    // ========== 工单关注 5 档 ==========
 
-    // ========== 主号关注 5 档 ==========
-
-    /// <summary>主号关注 5 档文本（0=主号暂停 1=主号完成 2=原料锁定 3=生产执行 4=成品检验）。null/未知 → fallback</summary>
+    /// <summary>工单关注 5 档文本（0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验）。null/未知 → fallback</summary>
     public static string GetScheduleStageText(int? stage, string? fallback = "未知") => stage switch
     {
-        0 => "主号暂停",
-        1 => "主号完成",
+        0 => "工单暂停",
+        1 => "工单完成",
         2 => "原料锁定",
         3 => "生产执行",
         4 => "成品检验",
         _ => fallback ?? ""
     };
 
-    /// <summary>计划覆盖档位 4 档文本（0=主号完成 1=原料锁定 2=生产执行 3=成品检验）</summary>
+    /// <summary>计划覆盖档位 4 档文本（0=工单完成 1=原料锁定 2=生产执行 3=成品检验）</summary>
     public static string GetPlanScheduleStageText(int? stage) => stage switch
     {
-        0 => "主号完成",
+        0 => "工单完成",
         1 => "原料锁定",
         2 => "生产执行",
         3 => "成品检验",
@@ -66,19 +56,9 @@ public static class IntStatusDisplayHelper
         _ => "未知"
     };
 
-    /// <summary>主号入库状态 4 档文本（0=无入库 1=入库部分 2=入库完结 3=入库超额）</summary>
-    public static string GetMainNoWarehousingStatusText(int status) => status switch
-    {
-        0 => "无入库",
-        1 => "入库部分",
-        2 => "入库完结",
-        3 => "入库超额",
-        _ => "未知"
-    };
-
     // ========== 用料计划执行 5 档 ==========
 
-    /// <summary>用料计划执行状态 5 档文本（0=无计划 1=未执行 2=部分 3=已完成 4=异常；G4~G10 共用）</summary>
+    /// <summary>用料计划执行状态 5 档文本（0=无计划 1=未执行 2=部分 3=已完成 4=异常；G4~G8 共用）</summary>
     public static string GetPlanExecutionStatusText(int status) => status switch
     {
         0 => "无计划",
@@ -92,7 +72,7 @@ public static class IntStatusDisplayHelper
     // ========== 主号计划执行状态 4 档（三数字判定：无计划/未执行/执行中/计划落实） ==========
 
     /// <summary>主号计划执行状态 4 档文本（0=无计划 1=未执行 2=执行中 3=计划落实）</summary>
-    public static string GetMainNoPlanExecutionStatusText(int status) => status switch
+    public static string GetMaterialPlanExecutionStatusText(int status) => status switch
     {
         0 => "无计划",
         1 => "未执行",
@@ -102,7 +82,7 @@ public static class IntStatusDisplayHelper
     };
 
     /// <summary>到料实投一致性 7 档文本（0=一致 1=待投 2=疑问-到料少投 3=疑问-到料超投 4=错误-无料已投 5=错误-无需投料 6=略）。
-    /// 档 5/6 为阶段门控：主号关注=生产执行/成品检验/主号完成（已过投料期）时，理论缺失总料重&gt;0 → 5 错误-无需投料（应已无需投料却缺料）；=0 → 6 略（不细看）</summary>
+    /// 档 5/6 为阶段门控：工单关注=生产执行/成品检验/工单完成（已过投料期）时，理论缺失总料重&gt;0 → 5 错误-无需投料（应已无需投料却缺料）；=0 → 6 略（不细看）</summary>
     public static string GetPlanInputConsistencyText(int status) => status switch
     {
         0 => "一致",
@@ -126,20 +106,11 @@ public static class IntStatusDisplayHelper
         new EnumDisplayOptionDto { Value = "3", DisplayName = "超量" }
     };
 
-    /// <summary>主号流转状态筛选选项（4 档含超量，0=未计划）</summary>
-    public static List<EnumDisplayOptionDto> GetMainNoFlowStatusOptions() => new()
-    {
-        new EnumDisplayOptionDto { Value = "0", DisplayName = "未计划" },
-        new EnumDisplayOptionDto { Value = "1", DisplayName = "部分" },
-        new EnumDisplayOptionDto { Value = "2", DisplayName = "满足" },
-        new EnumDisplayOptionDto { Value = "3", DisplayName = "超量" }
-    };
-
-    /// <summary>主号关注筛选选项（summary 5 档）</summary>
+    /// <summary>工单关注筛选选项（summary 5 档）</summary>
     public static List<EnumDisplayOptionDto> GetScheduleStageOptions() => new()
     {
-        new EnumDisplayOptionDto { Value = "0", DisplayName = "主号暂停" },
-        new EnumDisplayOptionDto { Value = "1", DisplayName = "主号完成" },
+        new EnumDisplayOptionDto { Value = "0", DisplayName = "工单暂停" },
+        new EnumDisplayOptionDto { Value = "1", DisplayName = "工单完成" },
         new EnumDisplayOptionDto { Value = "2", DisplayName = "原料锁定" },
         new EnumDisplayOptionDto { Value = "3", DisplayName = "生产执行" },
         new EnumDisplayOptionDto { Value = "4", DisplayName = "成品检验" }
@@ -148,7 +119,7 @@ public static class IntStatusDisplayHelper
     /// <summary>计划覆盖档位筛选选项（4 档）</summary>
     public static List<EnumDisplayOptionDto> GetPlanScheduleStageOptions() => new()
     {
-        new EnumDisplayOptionDto { Value = "0", DisplayName = "主号完成" },
+        new EnumDisplayOptionDto { Value = "0", DisplayName = "工单完成" },
         new EnumDisplayOptionDto { Value = "1", DisplayName = "原料锁定" },
         new EnumDisplayOptionDto { Value = "2", DisplayName = "生产执行" },
         new EnumDisplayOptionDto { Value = "3", DisplayName = "成品检验" }
@@ -156,15 +127,6 @@ public static class IntStatusDisplayHelper
 
     /// <summary>入库状态筛选选项（4 档；WoWarehousingStatus 用，OrderWarehousingStatus 值域仅 0~2）</summary>
     public static List<EnumDisplayOptionDto> GetWarehousingStatusOptions() => new()
-    {
-        new EnumDisplayOptionDto { Value = "0", DisplayName = "无入库" },
-        new EnumDisplayOptionDto { Value = "1", DisplayName = "入库部分" },
-        new EnumDisplayOptionDto { Value = "2", DisplayName = "入库完结" },
-        new EnumDisplayOptionDto { Value = "3", DisplayName = "入库超额" }
-    };
-
-    /// <summary>主号入库状态筛选选项（4 档）</summary>
-    public static List<EnumDisplayOptionDto> GetMainNoWarehousingStatusOptions() => new()
     {
         new EnumDisplayOptionDto { Value = "0", DisplayName = "无入库" },
         new EnumDisplayOptionDto { Value = "1", DisplayName = "入库部分" },
@@ -184,7 +146,7 @@ public static class IntStatusDisplayHelper
         new EnumDisplayOptionDto { Value = "3", DisplayName = "超量" }
     };
 
-    // ========== 用料计划执行 5 档筛选选项（G4~G10 共用） ==========
+    // ========== 用料计划执行 5 档筛选选项（G4~G8 共用） ==========
 
     /// <summary>用料计划执行状态筛选选项（5 档）</summary>
     public static List<EnumDisplayOptionDto> GetPlanExecutionStatusOptions() => new()
@@ -209,7 +171,7 @@ public static class IntStatusDisplayHelper
     };
 
     /// <summary>主号计划执行状态筛选选项（4 档：0=无计划 1=未执行 2=执行中 3=计划落实）</summary>
-    public static List<EnumDisplayOptionDto> GetMainNoPlanExecutionStatusOptions() => new()
+    public static List<EnumDisplayOptionDto> GetMaterialPlanExecutionStatusOptions() => new()
     {
         new EnumDisplayOptionDto { Value = "0", DisplayName = "无计划" },
         new EnumDisplayOptionDto { Value = "1", DisplayName = "未执行" },

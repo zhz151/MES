@@ -1,4 +1,5 @@
 using MES.Core.Enums;
+using MES.Core.Helpers;
 
 namespace MES.Services;
 
@@ -40,7 +41,8 @@ public static class PipeWeightCalculator
         if (odActual <= 0 || wtActual <= 0) return null;
 
         var weightPerMeter = (odActual - wtActual) * wtActual * 0.02466m;
-        var maxLengthMm = lengthStatus == LengthStatus.Fixed
+        // 定尺族（定尺 / 多种定尺）均按实际最大长度计算；范围尺/非定尺按 4500mm 兜底
+        var maxLengthMm = lengthStatus.IsFixedFamily()
             ? maxLength ?? 4500m
             : 4500m;
 

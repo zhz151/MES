@@ -6,7 +6,7 @@ namespace MES.Core.DTOs.Quality;
 public class PendingMaterialCheckDto
 {
     public int BatchId { get; set; }
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     public string? WorkOrderNo { get; set; }
     public string? Salesman { get; set; }
     public string? TagNo { get; set; }
@@ -16,11 +16,11 @@ public class PendingMaterialCheckDto
     public DateTime? CurrentExecDate { get; set; }
     public string? CurrentSectionName { get; set; }
 
-    // ========== 匹配的工序组信息 ==========
+    // ========== 匹配的生产模式信息 ==========
 
-    /// <summary>匹配的工序组ID（优先非"成检附加"）</summary>
+    /// <summary>匹配的生产模式ID（优先非"成检附加"）</summary>
     public int ProcessGroupId { get; set; }
 
-    /// <summary>匹配的工序组名称</summary>
+    /// <summary>匹配的生产模式名称</summary>
     public string? ProcessGroupName { get; set; }
 }

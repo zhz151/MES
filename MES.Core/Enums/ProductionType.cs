@@ -13,8 +13,6 @@ public enum ProductionType
     Inventory,
     /// <summary>外购</summary>
     OutsourcedPurchased,
-    /// <summary>返整</summary>
-    Rework,
     /// <summary>委外生产</summary>
     Subcontract,
     /// <summary>对外加工</summary>

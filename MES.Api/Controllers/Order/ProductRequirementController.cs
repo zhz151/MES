@@ -96,4 +96,17 @@ public class ProductRequirementController : ControllerBase
         var result = await _service.GetQualityRemarkByOrderItemIdsAsync(salesOrderNo, orderItemIds);
         return Ok(ApiResponse<string>.Ok(result, "查询成功"));
     }
+
+    /// <summary>
+    /// 按销售订单号 + 工单关联订单项次序号列表（取首个序号）取产品技术要求（生产批次新建页「工单技术要求」卡回填）
+    /// </summary>
+    /// <param name="salesOrderNo">销售订单号</param>
+    /// <param name="orderItemIds">逗号分隔的订单项次序号列表（OrderItemIds 存的是 Sequence，非 OrderItem.Id）</param>
+    [HttpGet("~/api/order/requirements/by-order-item-ids")]
+    [Authorize(Roles = Roles.Policies.OrderView)]
+    public async Task<ActionResult<ApiResponse<ProductRequirementDto?>>> GetByOrderItemIds(string? salesOrderNo, string? orderItemIds)
+    {
+        var result = await _service.GetByOrderNoAndItemIdsAsync(salesOrderNo, orderItemIds);
+        return Ok(ApiResponse<ProductRequirementDto?>.Ok(result, "查询成功"));
+    }
 }

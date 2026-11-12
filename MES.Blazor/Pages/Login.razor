@@ -114,7 +114,7 @@
         }
         catch (Exception ex)
         {
-            errorMessage = ex.Message;
+            errorMessage = ErrorMessageHelper.ToChinese(ex);
         }
         finally
         {

@@ -27,7 +27,7 @@ const KNOWN_FILTER_CONTEXT_ENDPOINTS = new Set([
   'Customer', 'Order',
   'Certificate', 'ChemicalAnalysis', 'FinalInspection', 'FlaringTest',
   'FlatteningTest', 'FurnaceRegistration', 'GrainSizeTest', 'HardnessTest',
-  'IntergranularCorrosionTest', 'MaterialReceiveCheck', 'MetallographicTest',
+  'IntergranularCorrosionTest', 'MetallographicTest',
   'Ncr', 'PittingCorrosionTest', 'ProcessInspection', 'TensileTest',
   'QualityProcessTracking',
   'BatchPlan', 'WorkOrderSchedule',
@@ -48,10 +48,10 @@ const KNOWN_FILTER_CONTEXT_ENDPOINTS = new Set([
 // 没有 filter-contexts 端点的 Controller（有列表但没有筛选上下文）
 const NO_FILTER_CONTEXT_CONTROLLERS = new Set([
   'ConfigParameter', 'Employee', 'Workstation', 'DailyOutputEstimate',
-  'DailyProductionCapacity', 'StandardWorkDay', 'StandardWorkDayDeliveryState',
+  'DailyProductionCapacity', 'StandardWorkDay',
   'ProductRequirement',
   'ColdRollPlan', 'FinalInspectionPlan',
-  'RawMaterialLockPlanAndExecution',
+  // ※ 2026-10-15：RawMaterialLockPlanAndExecution 列表页已删除（仅保留 pending-summary / pending-orders）
   'User',
 ]);
 
@@ -74,7 +74,6 @@ const PAGE_CONTROLLER_MAP = {
   'DailyOutputEstimates': { controller: 'DailyOutputEstimate', filterContextEndpoint: false },
   'DailyProductionCapacities': { controller: 'DailyProductionCapacity', filterContextEndpoint: false },
   'StandardWorkDays': { controller: 'StandardWorkDay', filterContextEndpoint: false },
-  'StandardWorkDayDeliveryStates': { controller: 'StandardWorkDayDeliveryState', filterContextEndpoint: false },
   // Equipment
   'Equipments': { controller: 'Equipment', filterContextEndpoint: true },
   'InspectionRecords': { controller: 'InspectionRecord', filterContextEndpoint: true },
@@ -98,7 +97,6 @@ const PAGE_CONTROLLER_MAP = {
   'GrainSizeTests': { controller: 'GrainSizeTest', filterContextEndpoint: true },
   'HardnessTests': { controller: 'HardnessTest', filterContextEndpoint: true },
   'IntergranularCorrosionTests': { controller: 'IntergranularCorrosionTest', filterContextEndpoint: true },
-  'MaterialReceiveChecks': { controller: 'MaterialReceiveCheck', filterContextEndpoint: true },
   'MetallographicTests': { controller: 'MetallographicTest', filterContextEndpoint: true },
   'Ncrs': { controller: 'Ncr', filterContextEndpoint: true },
   'PittingCorrosionTests': { controller: 'PittingCorrosionTest', filterContextEndpoint: true },
@@ -109,7 +107,7 @@ const PAGE_CONTROLLER_MAP = {
   'BatchPlans': { controller: 'BatchPlan', filterContextEndpoint: true },
   'ColdRollPlans': { controller: 'ColdRollPlan', filterContextEndpoint: false },
   'FinalInspectionPlan': { controller: 'FinalInspectionPlan', filterContextEndpoint: false },
-  'RawMaterialLockPlanAndExecution': { controller: 'RawMaterialLockPlanAndExecution', filterContextEndpoint: false },
+  // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'WorkOrderSchedules': { controller: 'WorkOrderSchedule', filterContextEndpoint: true },
   // StandardRegister
   'ChemicalCompositions': { controller: 'ChemicalComposition', filterContextEndpoint: true },

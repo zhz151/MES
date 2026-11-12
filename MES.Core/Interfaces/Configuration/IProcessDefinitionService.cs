@@ -5,7 +5,7 @@ using MES.Core.DTOs.Configuration;
 namespace MES.Core.Interfaces.Configuration;
 
 /// <summary>
-/// 工序组定义服务接口：配置表管理 + 显示映射 + 冷轧类判定。
+/// 生产模式定义服务接口：配置表管理 + 显示映射 + 冷轧类判定。
 /// </summary>
 public interface IProcessDefinitionService
 {
@@ -22,7 +22,7 @@ public interface IProcessDefinitionService
     Task<bool> DeleteAsync(int id);
 
     /// <summary>
-    /// 获取启用工序列表（IsEnabled=true 且按 DisplayOrder 升序），下拉/展示层动态化用。
+    /// 获取启用生产模式列表（IsEnabled=true 且按 DisplayOrder 升序），下拉/展示层动态化用。
     /// </summary>
     Task<List<ProcessInfoDto>> GetEnabledProcessesAsync();
 
@@ -36,8 +36,15 @@ public interface IProcessDefinitionService
     Task<HashSet<string>> GetColdRollOrDrawKeysAsync();
 
     /// <summary>
-    /// 获取冷轧或冷拔工序选项（IsColdRoll || IsColdDraw，**且 IsEnabled=true 仅启用工序**，按 DisplayOrder 升序），
-    /// 机型下拉/工段 Tab/机台组配置工序多选动态化用；禁用工序不参与归组/机台数配置/工段 Tab。
+    /// 获取各生产模式的前置工段映射（ProcessKey / ProcessName → 必须先记录的工段 Key）：
+    /// 冷轧类 → ColdRolling；冷拔（拉机）类 → ColdDraw；其它变形类（默认工段首项为 OtherDeformation，如弯管/打波/打翅）→ OtherDeformation。
+    /// 无前置要求的生产模式不在字典中。IMemoryCache 5 分钟。
+    /// </summary>
+    Task<Dictionary<string, string>> GetSectionPrerequisiteMapAsync();
+
+    /// <summary>
+    /// 获取冷轧或冷拔生产模式选项（IsColdRoll || IsColdDraw，**且 IsEnabled=true 仅启用生产模式**，按 DisplayOrder 升序），
+    /// 机型下拉/工段 Tab/机台组配置生产模式多选动态化用；禁用生产模式不参与归组/机台数配置/工段 Tab。
     /// </summary>
     Task<List<ProcessInfoDto>> GetColdRollOrDrawOptionsAsync();
 }

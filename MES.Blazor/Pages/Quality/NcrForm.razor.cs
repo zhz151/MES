@@ -60,7 +60,7 @@ public partial class NcrForm
     private bool _isSaving;
     private NcrStatus _currentStatus;
 
-    /// <summary>当前「生产编号」对应批次主键（0=未匹配到批次，此时不显示「批次执行进度」入口）</summary>
+    /// <summary>当前「生产批号」对应批次主键（0=未匹配到批次，此时不显示「批次执行进度」入口）</summary>
     private int _batchId;
 
     /// <summary>是否有权查看批次执行进度（Policies.BatchView 为逗号分隔多角色串，须逐个 IsInRole）</summary>
@@ -158,7 +158,7 @@ public partial class NcrForm
                 _formData.Specification = lookup.Data.Specification;
             }
 
-            _formData.BatchNo = batchNo;
+            _formData.ProductionBatchNo = batchNo;
             _formData.DefectiveQuantity = defectQty;
             _formData.DefectiveWeight = defectWeight;
 
@@ -230,7 +230,7 @@ public partial class NcrForm
         try
         {
             // 批次基本信息
-            var lookup = await NcrService.LookupBatchAsync(item.BatchNo);
+            var lookup = await NcrService.LookupBatchAsync(item.ProductionBatchNo);
             if (lookup.Success && lookup.Data != null)
             {
                 _batchId = lookup.Data.ProductionBatchId;
@@ -239,7 +239,7 @@ public partial class NcrForm
                 _formData.Specification = lookup.Data.Specification;
             }
 
-            _formData.BatchNo = item.BatchNo;
+            _formData.ProductionBatchNo = item.ProductionBatchNo;
             _formData.DefectiveQuantity = item.DefectQuantity;
             _formData.DefectiveWeight = item.DefectiveWeight;
 
@@ -301,10 +301,8 @@ public partial class NcrForm
 
     private static string GetInspectionItemDisplay(string? item, string? sourceType)
     {
-        if (string.IsNullOrEmpty(item)) return "";
-        if (sourceType == "FinalInspection" && Enum.TryParse<InspectionItem>(item, out var enumItem))
-            return DisplayHelper.GetInspectionItemText(enumItem);
-        return item; // ProcessInspection: 直接显示原始文本
+        _ = sourceType; // 2026-11-02：过程检/成品检统一存检验工段 Key，一律中文化
+        return string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
     }
 
     private static MaterialType MapMaterialNameToPipeCategory(string? materialName)
@@ -331,7 +329,7 @@ public partial class NcrForm
         _formData.ReportDepartment = dto.ReportDepartment;
         _formData.Reporter = DisplayHelper.FormatPersonName(dto.Reporter);
         _formData.PipeCategory = dto.PipeCategory;
-        _formData.BatchNo = dto.BatchNo;
+        _formData.ProductionBatchNo = dto.ProductionBatchNo;
         _batchId = dto.ProductionBatchId;
         _formData.WorkOrderNo = dto.WorkOrderNo;
         _formData.PlantGrade = dto.PlantGrade;
@@ -411,7 +409,7 @@ public partial class NcrForm
     }
 
     /// <summary>
-    /// 生产编号变更时自动调取批次信息
+    /// 生产批号变更时自动调取批次信息
     /// </summary>
     private async Task OnBatchNoChanged(string value)
     {
@@ -445,7 +443,7 @@ public partial class NcrForm
         var parameters = new DialogParameters
         {
             { nameof(BatchProgressDialog.BatchId), _batchId },
-            { nameof(BatchProgressDialog.BatchNo), _formData.BatchNo }
+            { nameof(BatchProgressDialog.ProductionBatchNo), _formData.ProductionBatchNo }
         };
         var options = new DialogOptions
         {
@@ -488,7 +486,7 @@ public partial class NcrForm
         {
             { nameof(NcrSourcePhotoDialog.GroupKey), _formData.SourceGroupKey },
             { nameof(NcrSourcePhotoDialog.FeedbackId), _formData.NonconformingFeedbackId },
-            { nameof(NcrSourcePhotoDialog.BatchNo), _formData.BatchNo }
+            { nameof(NcrSourcePhotoDialog.ProductionBatchNo), _formData.ProductionBatchNo }
         };
         var options = new DialogOptions
         {
@@ -762,7 +760,7 @@ public partial class NcrForm
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"操作失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"操作失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

@@ -7,10 +7,13 @@ public static class Roles
     // ======================================================================
     // 角色模型：16 主菜单 × 3 档（Viewer=查 / Editor=查增改 / Full=查增改删）+ Admin（隐式全权）
     // 纯一级模型：每个主菜单一个档位，角色 = {菜单前缀}{档位}，共 49 个。
+    // 2026-11-04 新增「生产参数」主菜单（ProductionParam 三档）：把「周期类」配置
+    //   （工段天数 / 规格日产预估 / 默认天数）从「系统参数」拆出，交现场可配；
+    //   「系统参数」保留结构/身份类（生产模式、工段、字典、枚举、全局参数等），仅管理员维护。
     // 2026-08-26 用户决策：取消全部二级菜单权限，回到纯一级。
-    // 2026-09-01 新增「工资结算」主菜单（Salary 三档，考勤表一期）。
-    // 2026-09-16 新增「基础资料」主菜单（BasicData 三档）：工位/员工档案自「扫码管理」迁入、
-    //   生产/成检计件标准自「工资结算」迁入；同批「参数表」更名「系统参数」（角色代码 Configuration 不改）。
+    // 2026-11-02 删除「工资结算」主菜单（Salary 三档，工资结算上下文整体移除）。
+    // 2026-09-16 新增「基础资料」主菜单（BasicData 三档）：工位/员工档案自「扫码管理」迁入；
+    //   同批「参数表」更名「系统参数」（角色代码 Configuration 不改）。
     // 2026-09-16 一级菜单「扫码管理」更名「扫码操作」并下沉至「系统参数」之后
     //   （仅显示名 + 菜单位置；角色代码 Scan* 不改，故存量用户无需重新登录）。
     // ======================================================================
@@ -68,11 +71,7 @@ public static class Roles
         public const string ScanViewer = "ScanViewer";
         public const string ScanEditor = "ScanEditor";
         public const string ScanFull = "ScanFull";
-        // 工资结算（独立三档，考勤表一期）
-        public const string SalaryViewer = "SalaryViewer";
-        public const string SalaryEditor = "SalaryEditor";
-        public const string SalaryFull = "SalaryFull";
-        // 基础资料（2026-09-16 新增：工位/员工档案 + 生产/成检计件标准）
+        // 基础资料（2026-09-16 新增：工位/员工档案）
         public const string BasicDataViewer = "BasicDataViewer";
         public const string BasicDataEditor = "BasicDataEditor";
         public const string BasicDataFull = "BasicDataFull";
@@ -80,6 +79,10 @@ public static class Roles
         public const string ConfigurationViewer = "ConfigurationViewer";
         public const string ConfigurationEditor = "ConfigurationEditor";
         public const string ConfigurationFull = "ConfigurationFull";
+        // 生产参数（2026-11-04 新增：周期类配置，现场可配）
+        public const string ProductionParamViewer = "ProductionParamViewer";
+        public const string ProductionParamEditor = "ProductionParamEditor";
+        public const string ProductionParamFull = "ProductionParamFull";
         // 用户管理
         public const string UserViewer = "UserViewer";
         public const string UserEditor = "UserEditor";
@@ -146,7 +149,12 @@ public static class Roles
         public const string ConfigurationEdit = "ConfigurationEditor,ConfigurationFull,Admin";
         public const string ConfigurationDelete = "ConfigurationFull,Admin";
 
-        /// <summary>基础资料（工位/员工档案 + 生产/成检计件标准；2026-09-16 新增独立主菜单，非报表域）</summary>
+        /// <summary>生产参数（周期类配置：工段天数 / 规格日产预估 / 默认天数；非报表域）</summary>
+        public const string ProductionParamView = "ProductionParamViewer,ProductionParamEditor,ProductionParamFull,Admin";
+        public const string ProductionParamEdit = "ProductionParamEditor,ProductionParamFull,Admin";
+        public const string ProductionParamDelete = "ProductionParamFull,Admin";
+
+        /// <summary>基础资料（工位/员工档案；2026-09-16 新增独立主菜单，非报表域）</summary>
         public const string BasicDataView = "BasicDataViewer,BasicDataEditor,BasicDataFull,Admin";
         public const string BasicDataEdit = "BasicDataEditor,BasicDataFull,Admin";
         public const string BasicDataDelete = "BasicDataFull,Admin";
@@ -164,10 +172,6 @@ public static class Roles
         public const string ScanEdit = "ScanEditor,ScanFull,Admin";
         public const string ScanDelete = "ScanFull,Admin";
 
-        public const string SalaryView = "SalaryViewer,SalaryEditor,SalaryFull,Admin";
-        public const string SalaryEdit = "SalaryEditor,SalaryFull,Admin";
-        public const string SalaryDelete = "SalaryFull,Admin";
-
         public const string UserView = "UserViewer,UserEditor,UserFull,Admin";
         public const string UserEdit = "UserEditor,UserFull,Admin";
         public const string UserDelete = "UserFull,Admin";
@@ -181,7 +185,7 @@ public static class Roles
         public const string ColdRollMachineConfigEdit = "ConfigurationEditor,ConfigurationFull,SchedulingEditor,SchedulingFull,Admin";
         /// <summary>冷轧机台数配置删除（ConfigurationFull + SchedulingFull）</summary>
         public const string ColdRollMachineConfigDelete = "ConfigurationFull,SchedulingFull,Admin";
-        /// <summary>冷轧机台组配置查看（参数表 Configuration 域 + 计划排程 Scheduling 域 + 报表 并集：冷轧排程引擎归组配置，排程人员可维护工序归组）</summary>
+        /// <summary>冷轧机台组配置查看（参数表 Configuration 域 + 计划排程 Scheduling 域 + 报表 并集：冷轧排程引擎归组配置，排程人员可维护生产模式归组）</summary>
         public const string ColdRollMachineGroupConfigView = "ConfigurationViewer,ConfigurationEditor,ConfigurationFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
         /// <summary>冷轧机台组配置新增/更新（ConfigurationEditor/Full + SchedulingEditor/Full）</summary>
         public const string ColdRollMachineGroupConfigEdit = "ConfigurationEditor,ConfigurationFull,SchedulingEditor,SchedulingFull,Admin";
@@ -220,12 +224,12 @@ public static class Roles
             Menus.DataToolViewer, Menus.DataToolEditor, Menus.DataToolFull,
             // 扫码操作
             Menus.ScanViewer, Menus.ScanEditor, Menus.ScanFull,
-            // 工资结算
-            Menus.SalaryViewer, Menus.SalaryEditor, Menus.SalaryFull,
             // 基础资料
             Menus.BasicDataViewer, Menus.BasicDataEditor, Menus.BasicDataFull,
             // 系统参数
             Menus.ConfigurationViewer, Menus.ConfigurationEditor, Menus.ConfigurationFull,
+            // 生产参数
+            Menus.ProductionParamViewer, Menus.ProductionParamEditor, Menus.ProductionParamFull,
             // 用户管理
             Menus.UserViewer, Menus.UserEditor, Menus.UserFull,
         };

@@ -77,9 +77,9 @@ public class DictValueDisplayHelperTests
     }
 
     [Fact]
-    public void DictKeys_不含工段工序_防配置页双入口()
+    public void DictKeys_不含工段生产模式_防配置页双入口()
     {
-        // 工段/工序由专门配置表管理，不得在配置页下拉暴露（否则恢复默认会注入死行）
+        // 工段/生产模式由专门配置表管理，不得在配置页下拉暴露（否则恢复默认会注入死行）
         DictValueDefaults.DictKeys.Should().NotContain(DictValueDefaults.SectionKey);
         DictValueDefaults.DictKeys.Should().NotContain(DictValueDefaults.ProcessKey);
         // 新增 2 字典必须可配置

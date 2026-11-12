@@ -89,6 +89,11 @@
                                          OnColumnToggle="@OnColumnToggle"
                                          OnMoveUp="@OnMoveUp"
                                          OnMoveDown="@OnMoveDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumns" Class="ml-1">
+                        重置
+                    </MudButton>
                 </div>
 
                 <div id="product-requirement-table">
@@ -172,6 +177,10 @@
         public bool HasExisting { get; set; }
         public string? StandardNo { get; set; }
         public DeliveryState DeliveryState { get; set; }
+        /// <summary>交态附录（展示专用，直接取订单项次同名字段）</summary>
+        public string? DeliveryStateAppendix { get; set; }
+        /// <summary>物料名称（无缝管/焊管/圆棒，直接取订单项次同名字段，用于射线探伤默认判定）</summary>
+        public PipeManufacturingType PipeManufacturingType { get; set; }
         public string StandardGrade { get; set; } = null!;
         public decimal OuterDiameter { get; set; }
         public decimal WallThickness { get; set; }
@@ -180,16 +189,29 @@
         public decimal ContractWeight { get; set; }
         public RequirementType RequirementType { get; set; } = RequirementType.Normal;
         public bool ChemicalComposition { get; set; }
-        public InspectionRequirementStage PmiInspection { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage SurfaceInspection { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage Dimension { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage Endoscopy { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage HydrostaticTest { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage UnderwaterPressure { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage EddyCurrent { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage UltrasonicTest { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage PortColoring { get; set; } = InspectionRequirementStage.FinalOnly;
-        public InspectionRequirementStage RadiographicTest { get; set; } = InspectionRequirementStage.FinalOnly;
+        // 未配置时一律「-」（None），不默认「是」——真实取值由 LoadData / EnterEditMode 显式赋值
+        public InspectionRequirementStage PmiInspection { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage SurfaceInspection { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage Endoscopy { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage HydrostaticTest { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage UnderwaterPressure { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage EddyCurrent { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage UltrasonicTest { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage PortColoring { get; set; } = InspectionRequirementStage.None;
+        public InspectionRequirementStage RadiographicTest { get; set; } = InspectionRequirementStage.None;
+
+        // ===== 表检（4 个上下差 + 7 个文本项） =====
+        public decimal OuterDiameterNegative { get; set; }
+        public decimal OuterDiameterPositive { get; set; }
+        public decimal WallThicknessNegative { get; set; }
+        public decimal WallThicknessPositive { get; set; }
+        public string? SurfaceQuality { get; set; }
+        public string? LengthDeviation { get; set; }
+        public string? Straightness { get; set; }
+        public string? Ovality { get; set; }
+        public string? Roughness { get; set; }
+        public string? PipeCap { get; set; }
+
         public bool HardnessRockwell { get; set; }
         public bool HardnessBrinell { get; set; }
         public bool HardnessVickers { get; set; }
@@ -208,6 +230,8 @@
         public bool PittingCorrosion { get; set; }
         public bool FerriteContent { get; set; }
         public bool Macrostructure { get; set; }
+        public string? PrintingContent { get; set; }
+        public string? ColorMarkRequirement { get; set; }
         public string? OtherRequirement { get; set; }
         public DateTimeOffset CreatedTime { get; set; }
         public DateTimeOffset UpdatedTime { get; set; }
@@ -220,10 +244,11 @@
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
     private const string ColumnPrefsKey = "requirement_detail";
 
-    // ========== 数值列（项次/外径/壁厚/支数/合同重量，数据格居中） ==========
+    // ========== 数值列（项次/外径/壁厚/支数/合同重量/4 个上下差，数据格居中） ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
-        "sequence", "outerdiameter", "wallthickness", "quantity", "contractweight"
+        "sequence", "outerdiameter", "wallthickness", "quantity", "contractweight",
+        "outerdiameternegative", "outerdiameterpositive", "wallthicknessnegative", "wallthicknesspositive"
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
@@ -249,45 +274,59 @@
             new() { Key = "contractweight", Label = "合同重量", Visible = true, Width = "100", GroupKey = 1, GroupName = "项次基础信息" },
             new() { Key = "standardno", Label = "产品标准", Visible = true, Width = "130", GroupKey = 1, GroupName = "项次基础信息" },
             new() { Key = "deliverystate", Label = "交货状态", Visible = true, Width = "130", GroupKey = 1, GroupName = "项次基础信息" },
+            new() { Key = "deliverystateappendix", Label = "交态附录", Visible = true, Width = "130", GroupKey = 1, GroupName = "项次基础信息" },
             // === 技术要求 ===
             new() { Key = "requirementtype", Label = "要求类型", Visible = true, Width = "110", GroupKey = 2, GroupName = "技术要求" },
             new() { Key = "otherrequirement", Label = "其他要求", Visible = true, Width = "200", GroupKey = 2, GroupName = "技术要求" },
             // === 成品检验 ===
             new() { Key = "pmiinspection", Label = "PMI检验", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "surfaceinspection", Label = "表检", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "dimension", Label = "尺寸", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "endoscopy", Label = "内窥", Visible = true, Width = "90", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "hydrostatictest", Label = "液压检验", Visible = true, Width = "100", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "underwaterpressure", Label = "水下气压", Visible = true, Width = "100", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "eddycurrent", Label = "涡流探伤", Visible = true, Width = "100", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "ultrasonictest", Label = "超声波检验", Visible = true, Width = "110", GroupKey = 3, GroupName = "成品检验" },
-            new() { Key = "portcoloring", Label = "端口着色", Visible = false, Width = "100", GroupKey = 3, GroupName = "成品检验" },
+            new() { Key = "portcoloring", Label = "渗透", Visible = false, Width = "100", GroupKey = 3, GroupName = "成品检验" },
             new() { Key = "radiographictest", Label = "射线探伤", Visible = false, Width = "100", GroupKey = 3, GroupName = "成品检验" },
+            // === 表检 ===
+            new() { Key = "outerdiameternegative", Label = "外径下差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "outerdiameterpositive", Label = "外径上差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "wallthicknessnegative", Label = "壁厚下差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "wallthicknesspositive", Label = "壁厚上差", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "lengthdeviation", Label = "长度偏差", Visible = true, Width = "110", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "straightness", Label = "直线度", Visible = true, Width = "110", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "ovality", Label = "椭圆度", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "surfacequality", Label = "表面质量", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            new() { Key = "roughness", Label = "粗糙度", Visible = true, Width = "100", GroupKey = 4, GroupName = "表检" },
+            // === 附加要求 ===
+            new() { Key = "pipecap", Label = "管帽", Visible = true, Width = "100", GroupKey = 5, GroupName = "附加要求" },
+            new() { Key = "colormarkrequirement", Label = "色标要求", Visible = true, Width = "140", GroupKey = 5, GroupName = "附加要求" },
+            new() { Key = "printingcontent", Label = "喷印内容", Visible = true, Width = "220", GroupKey = 5, GroupName = "附加要求" },
             // === 理化要求 ===
-            new() { Key = "chemicalcomposition", Label = "化学分析(成品)", Visible = true, Width = "110", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "hardnessrockwell", Label = "硬度(洛氏)", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "hardnessbrinell", Label = "硬度(布氏)", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "hardnessvickers", Label = "硬度(维氏)", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "tensileroomtemp", Label = "拉伸(室温)", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "tensilehightemp", Label = "拉伸(高温)", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "weldjointtensile", Label = "焊接接头拉伸", Visible = false, Width = "110", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "impacttest", Label = "冲击试验", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "weldjointimpact", Label = "焊接接头冲击", Visible = false, Width = "110", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "flatteningtest", Label = "压扁试验", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "flaringtest", Label = "卷边试验", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "expandingtest", Label = "扩口试验", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "bendtest", Label = "弯曲试验", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "weldjointbend", Label = "焊接接头弯曲", Visible = false, Width = "110", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "grainsize", Label = "晶粒度", Visible = true, Width = "90", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "intergranularcorrosion", Label = "晶间腐蚀", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "pittingcorrosion", Label = "点腐蚀", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "ferritecontent", Label = "金相检验", Visible = true, Width = "100", GroupKey = 4, GroupName = "理化要求" },
-            new() { Key = "macrostructure", Label = "低倍组织", Visible = false, Width = "100", GroupKey = 4, GroupName = "理化要求" },
+            new() { Key = "chemicalcomposition", Label = "化学分析(成品)", Visible = true, Width = "110", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "hardnessrockwell", Label = "硬度(洛氏)", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "hardnessbrinell", Label = "硬度(布氏)", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "hardnessvickers", Label = "硬度(维氏)", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "tensileroomtemp", Label = "拉伸(室温)", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "tensilehightemp", Label = "拉伸(高温)", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "weldjointtensile", Label = "焊接接头拉伸", Visible = false, Width = "110", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "impacttest", Label = "冲击试验", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "weldjointimpact", Label = "焊接接头冲击", Visible = false, Width = "110", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "flatteningtest", Label = "压扁试验", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "flaringtest", Label = "卷边试验", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "expandingtest", Label = "扩口试验", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "bendtest", Label = "弯曲试验", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "weldjointbend", Label = "焊接接头弯曲", Visible = false, Width = "110", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "grainsize", Label = "晶粒度", Visible = true, Width = "90", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "intergranularcorrosion", Label = "晶间腐蚀", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "pittingcorrosion", Label = "点腐蚀", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "ferritecontent", Label = "金相检验", Visible = true, Width = "100", GroupKey = 6, GroupName = "理化要求" },
+            new() { Key = "macrostructure", Label = "低倍组织", Visible = false, Width = "100", GroupKey = 6, GroupName = "理化要求" },
             // === 记录信息 ===
-            new() { Key = "createdby", Label = "创建人", Visible = false, Width = "100", GroupKey = 5, GroupName = "记录信息" },
-            new() { Key = "createdtime", Label = "创建时间", Visible = false, Width = "140", GroupKey = 5, GroupName = "记录信息" },
-            new() { Key = "updatedby", Label = "更新人", Visible = false, Width = "100", GroupKey = 5, GroupName = "记录信息" },
-            new() { Key = "updatedtime", Label = "更新时间", Visible = false, Width = "140", GroupKey = 5, GroupName = "记录信息" },
+            new() { Key = "createdby", Label = "创建人", Visible = false, Width = "100", GroupKey = 7, GroupName = "记录信息" },
+            new() { Key = "createdtime", Label = "创建时间", Visible = false, Width = "140", GroupKey = 7, GroupName = "记录信息" },
+            new() { Key = "updatedby", Label = "更新人", Visible = false, Width = "100", GroupKey = 7, GroupName = "记录信息" },
+            new() { Key = "updatedtime", Label = "更新时间", Visible = false, Width = "140", GroupKey = 7, GroupName = "记录信息" },
         };
     }
 
@@ -323,6 +362,14 @@
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
     private async Task OnMoveUp(ColumnDef col) => await SaveColumnPrefs();
     private async Task OnMoveDown(ColumnDef col) => await SaveColumnPrefs();
+
+    /// <summary>重置列显示（恢复默认列顺序与默认显隐，并覆盖已保存的列偏好）</summary>
+    private async Task ResetColumns()
+    {
+        InitColumns();
+        await SaveColumnPrefs();
+        Snackbar.Add("已重置列显示", Severity.Normal);
+    }
 
     // ========== 数据加载 ==========
     private async Task LoadData()
@@ -364,6 +411,9 @@
             var viewList = allItems.OrderBy(i => i.Sequence).Select(i =>
             {
                 existingReqs.TryGetValue(i.Id, out var req);
+                // 未保存过技术要求（无 ProductRequirement 记录）时，9 个成品检验项一律显示「-」，与理化 20 项（bool 默认 false → 「-」）口径一致；
+                // 真实取值在进入编辑模式时按「工厂检验项要求」带出，查看态不假装已经有要求（「圆棒」不适用技术要求，同样是「-」）
+                var stageDefault = InspectionRequirementStage.None;
                 return new OrderItemRequirement
                 {
                     OrderItemId = i.Id,
@@ -371,6 +421,8 @@
                     HasExisting = req != null,
                     StandardNo = i.StandardNo,
                     DeliveryState = i.DeliveryState,
+                    DeliveryStateAppendix = i.DeliveryStateAppendix,
+                    PipeManufacturingType = i.PipeManufacturingType,
                     StandardGrade = i.StandardGrade,
                     OuterDiameter = i.OuterDiameter,
                     WallThickness = i.WallThickness,
@@ -379,16 +431,26 @@
                     ContractWeight = i.ContractWeight,
                     RequirementType = req?.RequirementType ?? RequirementType.Normal,
                     ChemicalComposition = req?.ChemicalComposition ?? false,
-                    PmiInspection = req?.PmiInspection ?? InspectionRequirementStage.FinalOnly,
-                    SurfaceInspection = req?.SurfaceInspection ?? InspectionRequirementStage.FinalOnly,
-                    Dimension = req?.Dimension ?? InspectionRequirementStage.FinalOnly,
-                    Endoscopy = req?.Endoscopy ?? InspectionRequirementStage.FinalOnly,
-                    HydrostaticTest = req?.HydrostaticTest ?? InspectionRequirementStage.FinalOnly,
-                    UnderwaterPressure = req?.UnderwaterPressure ?? InspectionRequirementStage.FinalOnly,
-                    EddyCurrent = req?.EddyCurrent ?? InspectionRequirementStage.FinalOnly,
-                    UltrasonicTest = req?.UltrasonicTest ?? InspectionRequirementStage.FinalOnly,
-                    PortColoring = req?.PortColoring ?? InspectionRequirementStage.FinalOnly,
-                    RadiographicTest = req?.RadiographicTest ?? InspectionRequirementStage.FinalOnly,
+                    PmiInspection = req?.PmiInspection ?? stageDefault,
+                    SurfaceInspection = req?.SurfaceInspection ?? stageDefault,
+                    Endoscopy = req?.Endoscopy ?? stageDefault,
+                    HydrostaticTest = req?.HydrostaticTest ?? stageDefault,
+                    UnderwaterPressure = req?.UnderwaterPressure ?? stageDefault,
+                    EddyCurrent = req?.EddyCurrent ?? stageDefault,
+                    UltrasonicTest = req?.UltrasonicTest ?? stageDefault,
+                    PortColoring = req?.PortColoring ?? stageDefault,
+                    RadiographicTest = req?.RadiographicTest ?? stageDefault,
+                    // 表检：4 个上下差取订单项次同名字段（已保存的非零值优先，保护手工配置）
+                    OuterDiameterNegative = req != null && req.OuterDiameterNegative != 0 ? req.OuterDiameterNegative : i.OuterDiameterNegative,
+                    OuterDiameterPositive = req != null && req.OuterDiameterPositive != 0 ? req.OuterDiameterPositive : i.OuterDiameterPositive,
+                    WallThicknessNegative = req != null && req.WallThicknessNegative != 0 ? req.WallThicknessNegative : i.WallThicknessNegative,
+                    WallThicknessPositive = req != null && req.WallThicknessPositive != 0 ? req.WallThicknessPositive : i.WallThicknessPositive,
+                    SurfaceQuality = req?.SurfaceQuality,
+                    LengthDeviation = req?.LengthDeviation,
+                    Straightness = req?.Straightness,
+                    Ovality = req?.Ovality,
+                    Roughness = req?.Roughness,
+                    PipeCap = req?.PipeCap,
                     HardnessRockwell = req?.HardnessRockwell ?? false,
                     HardnessBrinell = req?.HardnessBrinell ?? false,
                     HardnessVickers = req?.HardnessVickers ?? false,
@@ -422,6 +484,8 @@
                 HasExisting = v.HasExisting,
                 StandardNo = v.StandardNo,
                 DeliveryState = v.DeliveryState,
+                DeliveryStateAppendix = v.DeliveryStateAppendix,
+                PipeManufacturingType = v.PipeManufacturingType,
                 StandardGrade = v.StandardGrade,
                 OuterDiameter = v.OuterDiameter,
                 WallThickness = v.WallThickness,
@@ -432,7 +496,6 @@
                 ChemicalComposition = v.ChemicalComposition,
                 PmiInspection = v.PmiInspection,
                 SurfaceInspection = v.SurfaceInspection,
-                Dimension = v.Dimension,
                 Endoscopy = v.Endoscopy,
                 HydrostaticTest = v.HydrostaticTest,
                 UnderwaterPressure = v.UnderwaterPressure,
@@ -440,6 +503,16 @@
                 UltrasonicTest = v.UltrasonicTest,
                 PortColoring = v.PortColoring,
                 RadiographicTest = v.RadiographicTest,
+                OuterDiameterNegative = v.OuterDiameterNegative,
+                OuterDiameterPositive = v.OuterDiameterPositive,
+                WallThicknessNegative = v.WallThicknessNegative,
+                WallThicknessPositive = v.WallThicknessPositive,
+                SurfaceQuality = v.SurfaceQuality,
+                LengthDeviation = v.LengthDeviation,
+                Straightness = v.Straightness,
+                Ovality = v.Ovality,
+                Roughness = v.Roughness,
+                PipeCap = v.PipeCap,
                 HardnessRockwell = v.HardnessRockwell,
                 HardnessBrinell = v.HardnessBrinell,
                 HardnessVickers = v.HardnessVickers,
@@ -458,6 +531,8 @@
                 PittingCorrosion = v.PittingCorrosion,
                 FerriteContent = v.FerriteContent,
                 Macrostructure = v.Macrostructure,
+                PrintingContent = v.PrintingContent,
+                ColorMarkRequirement = v.ColorMarkRequirement,
                 OtherRequirement = v.OtherRequirement,
                 CreatedTime = v.CreatedTime,
                 UpdatedTime = v.UpdatedTime,
@@ -472,6 +547,8 @@
                 HasExisting = v.HasExisting,
                 StandardNo = v.StandardNo,
                 DeliveryState = v.DeliveryState,
+                DeliveryStateAppendix = v.DeliveryStateAppendix,
+                PipeManufacturingType = v.PipeManufacturingType,
                 StandardGrade = v.StandardGrade,
                 OuterDiameter = v.OuterDiameter,
                 WallThickness = v.WallThickness,
@@ -482,7 +559,6 @@
                 ChemicalComposition = v.ChemicalComposition,
                 PmiInspection = v.PmiInspection,
                 SurfaceInspection = v.SurfaceInspection,
-                Dimension = v.Dimension,
                 Endoscopy = v.Endoscopy,
                 HydrostaticTest = v.HydrostaticTest,
                 UnderwaterPressure = v.UnderwaterPressure,
@@ -490,6 +566,16 @@
                 UltrasonicTest = v.UltrasonicTest,
                 PortColoring = v.PortColoring,
                 RadiographicTest = v.RadiographicTest,
+                OuterDiameterNegative = v.OuterDiameterNegative,
+                OuterDiameterPositive = v.OuterDiameterPositive,
+                WallThicknessNegative = v.WallThicknessNegative,
+                WallThicknessPositive = v.WallThicknessPositive,
+                SurfaceQuality = v.SurfaceQuality,
+                LengthDeviation = v.LengthDeviation,
+                Straightness = v.Straightness,
+                Ovality = v.Ovality,
+                Roughness = v.Roughness,
+                PipeCap = v.PipeCap,
                 HardnessRockwell = v.HardnessRockwell,
                 HardnessBrinell = v.HardnessBrinell,
                 HardnessVickers = v.HardnessVickers,
@@ -508,6 +594,8 @@
                 PittingCorrosion = v.PittingCorrosion,
                 FerriteContent = v.FerriteContent,
                 Macrostructure = v.Macrostructure,
+                PrintingContent = v.PrintingContent,
+                ColorMarkRequirement = v.ColorMarkRequirement,
                 OtherRequirement = v.OtherRequirement,
                 CreatedTime = v.CreatedTime,
                 UpdatedTime = v.UpdatedTime,
@@ -517,7 +605,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -535,9 +623,13 @@
             return;
         }
 
-        // 尚未保存过技术要求的项次（无 ProductRequirement 记录）：按标准号从工厂检验项要求带出默认值（必检→「终」/「-」，10 个成品检验项 4 值；理化 20 项 bool）
+        // 尚未保存过技术要求的项次（无 ProductRequirement 记录）：按标准号从工厂检验项要求带出默认值（必检→「是」/「-」，9 个成品检验项；理化 20 项 bool）
         // 已保存过真实值的项次不覆盖，保护手工配置
-        var pendingItems = _editItems.Where(x => !x.HasExisting && !string.IsNullOrWhiteSpace(x.StandardNo)).ToList();
+        var pendingItems = _editItems
+            .Where(x => !x.HasExisting
+                        && !string.IsNullOrWhiteSpace(x.StandardNo)
+                        && x.PipeManufacturingType != PipeManufacturingType.RoundBar)
+            .ToList();
         var handledStandardNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in pendingItems)
         {
@@ -545,12 +637,13 @@
             var defaultsResult = await RequirementService.GetDefaultsByStandardNoAsync(orderId, item.StandardNo);
             if (!defaultsResult.Success || defaultsResult.Data == null) continue;
             var d = defaultsResult.Data;
-            foreach (var target in _editItems.Where(x => !x.HasExisting && string.Equals(x.StandardNo, item.StandardNo, StringComparison.OrdinalIgnoreCase)))
+            foreach (var target in _editItems.Where(x => !x.HasExisting
+                                                          && x.PipeManufacturingType != PipeManufacturingType.RoundBar
+                                                          && string.Equals(x.StandardNo, item.StandardNo, StringComparison.OrdinalIgnoreCase)))
             {
                 target.ChemicalComposition = d.ChemicalComposition;
                 target.PmiInspection = d.PmiInspection;
                 target.SurfaceInspection = d.SurfaceInspection;
-                target.Dimension = d.Dimension;
                 target.Endoscopy = d.Endoscopy;
                 // 液压检验（水压）仅定尺钢管按标准号带出；非定尺默认"-"（不适用）
                 target.HydrostaticTest = target.LengthStatus == LengthStatus.Fixed ? d.HydrostaticTest : InspectionRequirementStage.None;
@@ -580,8 +673,28 @@
             }
         }
 
+        // 全部项次：表检/技术要求新字段的创建默认值（仅当前为空时填充，不覆盖已有真实值）
+        // 「圆棒」不适用技术要求：不填任何默认值
+        foreach (var target in _editItems)
+        {
+            if (target.PipeManufacturingType == PipeManufacturingType.RoundBar) continue;
+            if (string.IsNullOrWhiteSpace(target.SurfaceQuality)) target.SurfaceQuality = "是";
+            if (string.IsNullOrWhiteSpace(target.LengthDeviation)) target.LengthDeviation = "0/+10mm";
+            if (string.IsNullOrWhiteSpace(target.Straightness)) target.Straightness = "≤1.5mm/M";
+            if (string.IsNullOrWhiteSpace(target.Ovality)) target.Ovality = "是";
+            if (string.IsNullOrWhiteSpace(target.PrintingContent)) target.PrintingContent = DefaultPrintingContent;
+            // 射线探伤仅「焊管」需要：项次「物料名称」非「焊管」（无缝管 / 圆棒）时一律「-」（不适用），覆盖按标准号带出的结果
+            if (target.PipeManufacturingType != PipeManufacturingType.WeldedPipe)
+            {
+                target.RadiographicTest = InspectionRequirementStage.None;
+            }
+        }
+
         _isEditMode = true;
     }
+
+    /// <summary>喷印内容创建默认值</summary>
+    private const string DefaultPrintingContent = "LOGO+公司名称+\"TS编号\"+产品标准+牌号+产品规格+炉号+批号";
 
     private Task CancelEdit()
     {
@@ -594,11 +707,12 @@
             HasExisting = v.HasExisting,
             StandardNo = v.StandardNo,
             DeliveryState = v.DeliveryState,
+            DeliveryStateAppendix = v.DeliveryStateAppendix,
+            PipeManufacturingType = v.PipeManufacturingType,
             RequirementType = v.RequirementType,
             ChemicalComposition = v.ChemicalComposition,
             PmiInspection = v.PmiInspection,
             SurfaceInspection = v.SurfaceInspection,
-            Dimension = v.Dimension,
             Endoscopy = v.Endoscopy,
             HydrostaticTest = v.HydrostaticTest,
             UnderwaterPressure = v.UnderwaterPressure,
@@ -606,6 +720,16 @@
             UltrasonicTest = v.UltrasonicTest,
             PortColoring = v.PortColoring,
             RadiographicTest = v.RadiographicTest,
+            OuterDiameterNegative = v.OuterDiameterNegative,
+            OuterDiameterPositive = v.OuterDiameterPositive,
+            WallThicknessNegative = v.WallThicknessNegative,
+            WallThicknessPositive = v.WallThicknessPositive,
+            SurfaceQuality = v.SurfaceQuality,
+            LengthDeviation = v.LengthDeviation,
+            Straightness = v.Straightness,
+            Ovality = v.Ovality,
+            Roughness = v.Roughness,
+            PipeCap = v.PipeCap,
             HardnessRockwell = v.HardnessRockwell,
             HardnessBrinell = v.HardnessBrinell,
             HardnessVickers = v.HardnessVickers,
@@ -624,6 +748,8 @@
             PittingCorrosion = v.PittingCorrosion,
             FerriteContent = v.FerriteContent,
             Macrostructure = v.Macrostructure,
+            PrintingContent = v.PrintingContent,
+            ColorMarkRequirement = v.ColorMarkRequirement,
             OtherRequirement = v.OtherRequirement,
             CreatedTime = v.CreatedTime,
             UpdatedTime = v.UpdatedTime
@@ -650,6 +776,9 @@
 
             foreach (var item in _editItems)
             {
+                // 「圆棒」为外购转售物料，不适用技术要求：不保存、不落库
+                if (item.PipeManufacturingType == PipeManufacturingType.RoundBar) continue;
+
                 var request = new CreateProductRequirementRequest
                 {
                     RequirementType = item.RequirementType,
@@ -657,7 +786,6 @@
                     ChemicalComposition = item.ChemicalComposition,
                     PmiInspection = item.PmiInspection,
                     SurfaceInspection = item.SurfaceInspection,
-                    Dimension = item.Dimension,
                     Endoscopy = item.Endoscopy,
                     HydrostaticTest = item.HydrostaticTest,
                     UnderwaterPressure = item.UnderwaterPressure,
@@ -665,6 +793,16 @@
                     UltrasonicTest = item.UltrasonicTest,
                     PortColoring = item.PortColoring,
                     RadiographicTest = item.RadiographicTest,
+                    OuterDiameterNegative = item.OuterDiameterNegative,
+                    OuterDiameterPositive = item.OuterDiameterPositive,
+                    WallThicknessNegative = item.WallThicknessNegative,
+                    WallThicknessPositive = item.WallThicknessPositive,
+                    SurfaceQuality = item.SurfaceQuality,
+                    LengthDeviation = item.LengthDeviation,
+                    Straightness = item.Straightness,
+                    Ovality = item.Ovality,
+                    Roughness = item.Roughness,
+                    PipeCap = item.PipeCap,
                     HardnessRockwell = item.HardnessRockwell,
                     HardnessBrinell = item.HardnessBrinell,
                     HardnessVickers = item.HardnessVickers,
@@ -683,6 +821,8 @@
                     PittingCorrosion = item.PittingCorrosion,
                     FerriteContent = item.FerriteContent,
                     Macrostructure = item.Macrostructure,
+                    PrintingContent = item.PrintingContent,
+                    ColorMarkRequirement = item.ColorMarkRequirement,
                     OtherRequirement = item.OtherRequirement
                 };
 
@@ -704,7 +844,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -738,7 +878,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -753,14 +893,28 @@
 
     private static string BoolText(bool value) => value ? "是" : "-";
 
+    private static string StrText(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string? GetStr(OrderItemRequirement item, string key)
+        => (string?)typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.GetValue(item);
+
+    private static void SetStr(OrderItemRequirement item, string key, string? value)
+        => typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.SetValue(item, value);
+
+    private static decimal GetDec(OrderItemRequirement item, string key)
+        => (decimal)(typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.GetValue(item) ?? 0m);
+
+    private static void SetDec(OrderItemRequirement item, string key, decimal value)
+        => typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.SetValue(item, value);
+
     private static InspectionRequirementStage GetStage(OrderItemRequirement item, string key)
-        => (InspectionRequirementStage)(typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.GetValue(item) ?? InspectionRequirementStage.FinalOnly);
+        => (InspectionRequirementStage)(typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.GetValue(item) ?? InspectionRequirementStage.None);
 
     private static void SetStage(OrderItemRequirement item, string key, InspectionRequirementStage value)
         => typeof(OrderItemRequirement).GetProperty(key, System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.IgnoreCase)?.SetValue(item, value);
 
     /// <summary>
-    /// 检验阶段中文文本（终/预/预+终/-），统一走 EnumHelper 注册（防散落 switch 漂移）
+    /// 检验阶段中文文本（是 / -），统一走 EnumHelper 注册（防散落 switch 漂移）
     /// </summary>
     private static string StageText(InspectionRequirementStage value) => MES.Core.Helpers.EnumHelper.GetDisplayName(value);
 
@@ -801,6 +955,8 @@
             3 => "col-g3",
             4 => "col-g4",
             5 => "col-g5",
+            6 => "col-g6",
+            7 => "col-g7",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -816,6 +972,8 @@
             3 => "col-g3-cell",
             4 => "col-g4-cell",
             5 => "col-g5-cell",
+            6 => "col-g6-cell",
+            7 => "col-g7-cell",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
@@ -851,7 +1009,7 @@
                 builder.AddContent(0, item.Quantity?.ToString() ?? "-");
                 break;
             case "contractweight":
-                builder.AddContent(0, item.ContractWeight.ToString("G29"));
+                builder.AddContent(0, DisplayHelper.FormatWeight1(item.ContractWeight));
                 break;
             case "standardno":
                 builder.AddContent(0, item.StandardNo);
@@ -880,6 +1038,10 @@
                 }
                 else { builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryState)); }
                 break;
+            case "deliverystateappendix":
+                // 展示专用：直接取订单项次「交态附录」，不可编辑
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.DeliveryStateAppendix) ? "-" : item.DeliveryStateAppendix);
+                break;
             case "requirementtype":
                 if (_isEditMode && _orderStatus != SalesOrderStatus.Cancelled)
                 {
@@ -906,7 +1068,6 @@
                 break;
             case "pmiinspection":
             case "surfaceinspection":
-            case "dimension":
             case "endoscopy":
             case "hydrostatictest":
             case "underwaterpressure":
@@ -914,7 +1075,7 @@
             case "ultrasonictest":
             case "portcoloring":
             case "radiographictest":
-                // 10 个成品检验项（含射线探伤）：检验阶段 4 值（终/预/预+终/-）
+                // 9 个成品检验项（含射线探伤）：检验阶段 —— 枚举仅 2 值（是 / -），无需过滤（2026-10-12 收敛）
                 if (_isEditMode && _orderStatus != SalesOrderStatus.Cancelled)
                 {
                     builder.OpenComponent<MudSelect<InspectionRequirementStage>>(0);
@@ -969,6 +1130,48 @@
                     builder.CloseComponent();
                 }
                 else { builder.AddContent(0, BoolText(GetBool(item, col.Key))); }
+                break;
+            case "outerdiameternegative":
+            case "outerdiameterpositive":
+            case "wallthicknessnegative":
+            case "wallthicknesspositive":
+                // 表检 4 个上下差（数值，创建时默认取订单项次同名字段）
+                if (_isEditMode && _orderStatus != SalesOrderStatus.Cancelled)
+                {
+                    builder.OpenComponent<MudNumericField<decimal>>(0);
+                    builder.AddAttribute(1, "Value", GetDec(item, col.Key));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal>(this, v => SetDec(item, col.Key, v)));
+                    builder.AddAttribute(3, "Dense", true);
+                    builder.AddAttribute(4, "Variant", Variant.Outlined);
+                    builder.AddAttribute(5, "Size", Size.Small);
+                    builder.AddAttribute(6, "HideSpinButtons", true);
+                    builder.AddAttribute(7, "Format", "G29");
+                    builder.AddAttribute(8, "FullWidth", true);
+                    builder.CloseComponent();
+                }
+                else { builder.AddContent(0, GetDec(item, col.Key).ToString("G29")); }
+                break;
+            case "surfacequality":
+            case "lengthdeviation":
+            case "straightness":
+            case "ovality":
+            case "roughness":
+            case "pipecap":
+            case "printingcontent":
+            case "colormarkrequirement":
+                // 表检 6 项 + 技术要求 2 项：文本
+                if (_isEditMode && _orderStatus != SalesOrderStatus.Cancelled)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Value", GetStr(item, col.Key));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => SetStr(item, col.Key, v)));
+                    builder.AddAttribute(3, "Dense", true);
+                    builder.AddAttribute(4, "Variant", Variant.Outlined);
+                    builder.AddAttribute(5, "Size", Size.Small);
+                    builder.AddAttribute(6, "FullWidth", true);
+                    builder.CloseComponent();
+                }
+                else { builder.AddContent(0, StrText(GetStr(item, col.Key))); }
                 break;
             case "otherrequirement":
                 if (_isEditMode && _orderStatus != SalesOrderStatus.Cancelled)

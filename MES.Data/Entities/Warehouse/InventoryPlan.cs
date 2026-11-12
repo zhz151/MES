@@ -18,14 +18,9 @@ public class InventoryPlan : BaseEntity
     public DateTime PlanDate { get; set; }
 
     /// <summary>
-    /// 关联库存批次号（字符串，无FK）
+    /// 关联库存批号（字符串，无FK）
     /// </summary>
     public string InventoryBatchNo { get; set; } = null!;
-
-    /// <summary>
-    /// 批次号（冗余展示）
-    /// </summary>
-    public string BatchNo { get; set; } = null!;
 
     /// <summary>
     /// 物料名称（从库存批次冗余）
@@ -58,17 +53,12 @@ public class InventoryPlan : BaseEntity
     public int InputMultiple { get; set; } = 1;
 
     /// <summary>
-    /// 使用模式：All=全部使用 Partial=部分使用
-    /// </summary>
-    public string UsageMode { get; set; } = "All";
-
-    /// <summary>
-    /// 出库支数（部分使用时填写，全用时取批次剩余量）
+    /// 计划出库支数（计划员填写；实际出库支数由出库记录查询时聚合）
     /// </summary>
     public int? UsedQuantity { get; set; }
 
     /// <summary>
-    /// 出库重量(kg)
+    /// 计划出库重量(kg)（计划员填写；实际出库重量由出库记录查询时聚合）
     /// </summary>
     public decimal UsedWeight { get; set; }
 
@@ -93,7 +83,7 @@ public class InventoryPlan : BaseEntity
     public ReworkType? ReworkType { get; set; }
 
     /// <summary>
-    /// 工艺周期（天）：库存使用默认为3天，库料改制根据标准工艺生产周期计算
+    /// 工艺周期（天）：库存使用默认 3 天，库料改制默认 22 天（均取自系统参数）
     /// </summary>
     public int StandardCycle { get; set; }
 }

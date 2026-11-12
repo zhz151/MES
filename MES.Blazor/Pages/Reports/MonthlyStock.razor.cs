@@ -87,7 +87,7 @@ public partial class MonthlyStock
         {
             _result = null;
             ResetRows();
-            Snackbar.Add($"加载异常: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -253,7 +253,7 @@ public partial class MonthlyStock
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 }

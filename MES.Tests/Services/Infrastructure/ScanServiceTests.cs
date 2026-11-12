@@ -11,14 +11,14 @@ using MES.Data.Entities.Batch;
 namespace MES.Tests.Services;
 
 /// <summary>
-/// 扫码执行服务测试：批次/工序组解析、工段列表
+/// 扫码执行服务测试：批次/生产模式解析、工段列表
 /// </summary>
 public class ScanServiceTests : TestBase
 {
     private ScanService CreateService(AppDbContext ctx) => new(ctx);
 
     /// <summary>
-    /// 种子一个测试批次和工序组
+    /// 种子一个测试批次和生产模式
     /// </summary>
     private async Task<(ProductionBatch batch, ProcessGroup group)> SeedBatchWithGroupAsync(
         AppDbContext ctx,
@@ -27,7 +27,7 @@ public class ScanServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = $"SCAN-TEST-{Guid.NewGuid():N}"[..15],
+            ProductionBatchNo = $"SCAN-TEST-{Guid.NewGuid():N}"[..15],
             Status = status,
             PlantGrade = "304",
             Specification = "219*8",
@@ -36,8 +36,6 @@ public class ScanServiceTests : TestBase
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = "GD250101001",
             SalesOrderNo = "SO001",
-            ProductionMainNo = "D01",
-            OrderItemIds = "1",
             SignDate = DateTime.Today,
             Salesman = "测试",
             DeliveryDate = DateTime.Today.AddMonths(1),
@@ -63,7 +61,7 @@ public class ScanServiceTests : TestBase
             SequenceNumber = 1,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            ColdRollDraw = 1,
+            ColdRolling = 1,
             Solution = 2,
             Straighten = 3,
             Inspection = 10
@@ -82,10 +80,10 @@ public class ScanServiceTests : TestBase
         var (batch, group) = await SeedBatchWithGroupAsync(ctx);
         var svc = CreateService(ctx);
 
-        var result = await svc.ResolveAsync(batch.BatchNo, group.Id);
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
 
         result.Should().NotBeNull();
-        result.BatchNo.Should().Be(batch.BatchNo);
+        result.ProductionBatchNo.Should().Be(batch.ProductionBatchNo);
         result.PlantGrade.Should().Be("304");
         result.ProcessGroupId.Should().Be(group.Id);
         result.ProcessName.Should().Be("60冷轧");
@@ -105,20 +103,18 @@ public class ScanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task ResolveAsync_工序组不存在_抛出BusinessException()
+    public async Task ResolveAsync_生产模式不存在_抛出BusinessException()
     {
         using var ctx = CreateDbContext();
         var batch = new ProductionBatch
         {
-            BatchNo = $"SCAN-NOGROUP-{Guid.NewGuid():N}"[..15],
+            ProductionBatchNo = $"SCAN-NOGROUP-{Guid.NewGuid():N}"[..15],
             Status = BatchStatus.None,
             PlantGrade = "304",
             Specification = "219*8",
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = "GD250101002",
             SalesOrderNo = "SO002",
-            ProductionMainNo = "D01",
-            OrderItemIds = "1",
             SignDate = DateTime.Today,
             Salesman = "测试",
             DeliveryDate = DateTime.Today.AddMonths(1),
@@ -138,19 +134,19 @@ public class ScanServiceTests : TestBase
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var act = () => svc.ResolveAsync(batch.BatchNo, 99999);
+        var act = () => svc.ResolveAsync(batch.ProductionBatchNo, 99999);
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*未找到工序组*");
+            .WithMessage("*未找到生产模式*");
     }
 
     [Fact]
-    public async Task ResolveAsync_多工序段_按序号排序()
+    public async Task ResolveAsync_多生产模式段_按序号排序()
     {
         using var ctx = CreateDbContext();
         var (batch, group) = await SeedBatchWithGroupAsync(ctx);
         // Modify group sections to have multiple entries with different orders
-        group.ColdRollDraw = 3;
+        group.ColdRolling = 3;
         group.Solution = 1;
         group.Straighten = 2;
         group.Pickle = null; // no pickle
@@ -158,7 +154,7 @@ public class ScanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.ResolveAsync(batch.BatchNo, group.Id);
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
 
         result.AvailableSections.Should().HaveCount(3);
         result.AvailableSections[0].SequenceNumber.Should().Be(1);
@@ -166,22 +162,22 @@ public class ScanServiceTests : TestBase
         result.AvailableSections[1].SequenceNumber.Should().Be(2);
         result.AvailableSections[1].SectionName.Should().Be("矫直");
         result.AvailableSections[2].SequenceNumber.Should().Be(3);
-        result.AvailableSections[2].SectionName.Should().Be("冷轧拔");
+        result.AvailableSections[2].SectionName.Should().Be("冷轧");
     }
 
     [Fact]
-    public async Task ResolveAsync_工段包含检验()
+    public async Task ResolveAsync_工段包含表检()
     {
         using var ctx = CreateDbContext();
         var (batch, group) = await SeedBatchWithGroupAsync(ctx);
-        // Default group: ColdRollDraw=1, Solution=2, Straighten=3, Inspection=10
+        // Default group: ColdRolling=1, Solution=2, Straighten=3, Inspection=10
         var svc = CreateService(ctx);
-        var result = await svc.ResolveAsync(batch.BatchNo, group.Id);
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
 
-        // Inspection should be included along with ColdRollDraw/Solution/Straighten
+        // Inspection（表检）should be included along with ColdRolling/Solution/Straighten
         result.AvailableSections.Should().HaveCount(4);
-        result.AvailableSections.Should().Contain(s => s.SectionName == "检验");
-        result.AvailableSections.Should().Contain(s => s.SectionName == "冷轧拔");
+        result.AvailableSections.Should().Contain(s => s.SectionName == "表检");
+        result.AvailableSections.Should().Contain(s => s.SectionName == "冷轧");
         result.AvailableSections.Should().Contain(s => s.SectionName == "固溶");
         result.AvailableSections.Should().Contain(s => s.SectionName == "矫直");
     }
@@ -192,29 +188,29 @@ public class ScanServiceTests : TestBase
         using var ctx = CreateDbContext();
         var (batch, group) = await SeedBatchWithGroupAsync(ctx);
         // Clear all sections in the group
-        group.ColdRollDraw = null;
+        group.ColdRolling = null;
         group.Solution = null;
         group.Straighten = null;
         group.Inspection = null;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.ResolveAsync(batch.BatchNo, group.Id);
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
 
         result.AvailableSections.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task GetBatchProcessGroupsAsync_成功返回工序组列表()
+    public async Task GetBatchProcessGroupsAsync_成功返回生产模式列表()
     {
         using var ctx = CreateDbContext();
         var (batch, group) = await SeedBatchWithGroupAsync(ctx);
         var svc = CreateService(ctx);
 
-        var result = await svc.GetBatchProcessGroupsAsync(batch.BatchNo);
+        var result = await svc.GetBatchProcessGroupsAsync(batch.ProductionBatchNo);
 
         result.Should().NotBeNull();
-        result.BatchNo.Should().Be(batch.BatchNo);
+        result.ProductionBatchNo.Should().Be(batch.ProductionBatchNo);
         result.ProcessGroups.Should().HaveCount(1);
         result.ProcessGroups[0].Id.Should().Be(group.Id);
         result.ProcessGroups[0].ProcessName.Should().Be("60冷轧");
@@ -232,7 +228,7 @@ public class ScanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetBatchProcessGroupsAsync_多工序组_按序号排序()
+    public async Task GetBatchProcessGroupsAsync_多生产模式_按序号排序()
     {
         using var ctx = CreateDbContext();
         var (batch, _) = await SeedBatchWithGroupAsync(ctx);
@@ -242,13 +238,13 @@ public class ScanServiceTests : TestBase
             SequenceNumber = 2,
             ProcessName = "LG60冷轧",
             ManufacturingSpec = "219*8",
-            ColdRollDraw = 1
+            ColdRolling = 1
         };
         ctx.ProcessGroups.Add(group2);
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var result = await svc.GetBatchProcessGroupsAsync(batch.BatchNo);
+        var result = await svc.GetBatchProcessGroupsAsync(batch.ProductionBatchNo);
 
         result.ProcessGroups.Should().HaveCount(2);
         result.ProcessGroups[0].SequenceNumber.Should().Be(1);
@@ -262,7 +258,7 @@ public class ScanServiceTests : TestBase
         var (batch, _) = await SeedBatchWithGroupAsync(ctx); // TotalWeight=2500 / TotalQuantity=100 → 25
         var svc = CreateService(ctx);
 
-        var result = await svc.GetBatchProcessGroupsAsync(batch.BatchNo);
+        var result = await svc.GetBatchProcessGroupsAsync(batch.ProductionBatchNo);
 
         result.UnitWeight.Should().Be(25m);
     }
@@ -276,7 +272,7 @@ public class ScanServiceTests : TestBase
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var result = await svc.GetBatchProcessGroupsAsync(batch.BatchNo);
+        var result = await svc.GetBatchProcessGroupsAsync(batch.ProductionBatchNo);
 
         result.UnitWeight.Should().Be(20m); // 2000/100
     }
@@ -287,7 +283,7 @@ public class ScanServiceTests : TestBase
         using var ctx = CreateDbContext();
         var (batch, group) = await SeedBatchWithGroupAsync(ctx, configureGroup: g =>
         {
-            g.ColdRollDraw = null;
+            g.ColdRolling = null;
             g.Solution = null;
             g.Straighten = null;
             g.Inspection = null;
@@ -295,7 +291,7 @@ public class ScanServiceTests : TestBase
         });
         var svc = CreateService(ctx);
 
-        var result = await svc.ResolveAsync(batch.BatchNo, group.Id);
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
 
         result.AvailableSections.Should().HaveCount(1);
         result.AvailableSections[0].SectionName.Should().Be("包装");
@@ -308,7 +304,7 @@ public class ScanServiceTests : TestBase
         using var ctx = CreateDbContext();
         var (batch, group) = await SeedBatchWithGroupAsync(ctx, configureGroup: g =>
         {
-            g.ColdRollDraw = null;
+            g.ColdRolling = null;
             g.Solution = null;
             g.Straighten = null;
             g.Inspection = null;
@@ -316,7 +312,7 @@ public class ScanServiceTests : TestBase
         });
         var svc = CreateService(ctx);
 
-        var result = await svc.GetBatchProcessGroupsAsync(batch.BatchNo);
+        var result = await svc.GetBatchProcessGroupsAsync(batch.ProductionBatchNo);
 
         result.ProcessGroups[0].SectionNames.Should().Contain("包装");
     }

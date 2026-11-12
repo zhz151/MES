@@ -10,7 +10,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -24,7 +23,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -32,7 +30,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Materials;
@@ -79,7 +76,7 @@ public class HardnessTestService : IHardnessTestService
             var kw = query.Keyword;
             queryable = queryable.Where(r =>
                 r.Inspector.Contains(kw) ||
-                r.BatchNo.Contains(kw) ||
+                r.ProductionBatchNo.Contains(kw) ||
                 r.Grade.Contains(kw) ||
                 r.Specification.Contains(kw) ||
                 (r.InspectionStandard != null && r.InspectionStandard.Contains(kw)) ||
@@ -124,7 +121,7 @@ public class HardnessTestService : IHardnessTestService
 
         entity.InspectionDate = request.InspectionDate;
         entity.Inspector = request.Inspector ?? entity.Inspector;
-        entity.BatchNo = request.BatchNo ?? entity.BatchNo;
+        entity.ProductionBatchNo = request.ProductionBatchNo ?? entity.ProductionBatchNo;
         entity.Grade = request.Grade ?? entity.Grade;
         entity.Specification = request.Specification ?? entity.Specification;
         entity.SampleNo = request.SampleNo ?? entity.SampleNo;
@@ -163,13 +160,13 @@ public class HardnessTestService : IHardnessTestService
 
             var all = await _context.HardnessTests
                 .AsNoTracking()
-                .Select(r => new { r.Inspector, r.BatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.InspectionDate })
+                .Select(r => new { r.Inspector, r.ProductionBatchNo, r.Grade, r.Specification, r.InspectionStandard, r.Judgment, r.InspectionDate })
                 .ToListAsync();
 
             return new Dictionary<string, List<string>>
             {
                 ["Inspector"] = all.Select(x => x.Inspector ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
-                ["BatchNo"] = all.Select(x => x.BatchNo ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["ProductionBatchNo"] = all.Select(x => x.ProductionBatchNo ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Grade"] = all.Select(x => x.Grade ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Specification"] = all.Select(x => x.Specification ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["InspectionStandard"] = all.Select(x => x.InspectionStandard ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
@@ -195,7 +192,7 @@ public class HardnessTestService : IHardnessTestService
         Id = e.Id,
         InspectionDate = e.InspectionDate,
         Inspector = e.Inspector,
-        BatchNo = e.BatchNo,
+        ProductionBatchNo = e.ProductionBatchNo,
         Grade = e.Grade,
         Specification = e.Specification,
         SampleNo = e.SampleNo,
@@ -213,7 +210,7 @@ public class HardnessTestService : IHardnessTestService
         Id = e.Id,
         InspectionDate = e.InspectionDate,
         Inspector = e.Inspector,
-        BatchNo = e.BatchNo,
+        ProductionBatchNo = e.ProductionBatchNo,
         Grade = e.Grade,
         Specification = e.Specification,
         SampleNo = e.SampleNo,
@@ -230,7 +227,7 @@ public class HardnessTestService : IHardnessTestService
     {
         InspectionDate = r.InspectionDate,
         Inspector = r.Inspector,
-        BatchNo = r.BatchNo,
+        ProductionBatchNo = r.ProductionBatchNo,
         Grade = r.Grade,
         Specification = r.Specification,
         SampleNo = r.SampleNo,

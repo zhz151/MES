@@ -26,7 +26,7 @@ public class SectionParagraphConfigService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<SectionParagraphConfigDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<SectionParagraphConfigDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -39,7 +39,7 @@ public class SectionParagraphConfigService
         }
         catch (Exception ex)
         {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
+            return ApiResponse.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

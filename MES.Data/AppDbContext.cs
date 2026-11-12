@@ -1,5 +1,8 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Helpers;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Data.Entities;
 using MES.Data.Entities.Auth;
@@ -14,7 +17,6 @@ using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Warehouse;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Infrastructure;
-using MES.Data.Entities.Payroll;
 using MES.Core.Enums;
 
 namespace MES.Data;
@@ -60,11 +62,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<RoundBarPiercingPlan> RoundBarPiercingPlans { get; set; } = null!;
     public DbSet<InventoryPlan> InventoryPlans { get; set; } = null!;
     public DbSet<SemiPlanProcessGroup> SemiPlanProcessGroups { get; set; } = null!;
-    public DbSet<InventoryPlanProcessGroup> InventoryPlanProcessGroups { get; set; } = null!;
     public DbSet<PiercingPlanProcessGroup> PiercingPlanProcessGroups { get; set; } = null!;
-    public DbSet<InProcessReworkPlan> InProcessReworkPlans { get; set; } = null!;
-    public DbSet<InProcessReworkPlanProcessGroup> InProcessReworkPlanProcessGroups { get; set; } = null!;
-    public DbSet<InMainWorkOrderPlan> InMainWorkOrderPlans { get; set; } = null!;
     public DbSet<FixedLengthWorkOrder> FixedLengthWorkOrders { get; set; } = null!;
 
     // ========== 仓库上下文 ==========
@@ -86,19 +84,22 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ProcessGroup> ProcessGroups { get; set; } = null!;
     public DbSet<ProductionBatchInventory> ProductionBatchInventories { get; set; } = null!;
     public DbSet<ProductionRecord> ProductionRecords { get; set; } = null!;
+    public DbSet<ProductionRecordCutLine> ProductionRecordCutLines { get; set; } = null!;
+    public DbSet<ProductionRecordAttachment> ProductionRecordAttachments { get; set; } = null!;
     public DbSet<SectionOutsource> SectionOutsources { get; set; } = null!;
+    /// <summary>坯料称重（变形工段前的人工称重记录）</summary>
+    public DbSet<BatchWeighing> BatchWeighings { get; set; } = null!;
+    /// <summary>坯料称重照片附件</summary>
+    public DbSet<BatchWeighingAttachment> BatchWeighingAttachments { get; set; } = null!;
     public DbSet<OutsourceRecovery> OutsourceRecoveries { get; set; } = null!;
     public DbSet<OutsourceVendorProfile> OutsourceVendorProfiles { get; set; } = null!;
     public DbSet<OperationLog> OperationLogs { get; set; } = null!;
-    public DbSet<PicklingInRecord> PicklingInRecords { get; set; } = null!;
-    public DbSet<PicklingOutRecord> PicklingOutRecords { get; set; } = null!;
 
     // ========== 质量上下文 ==========
 
-    public DbSet<ProcessInspection> ProcessInspections { get; set; } = null!;
-    public DbSet<MaterialReceiveCheck> MaterialReceiveChecks { get; set; } = null!;
+    /// <summary>检验记录（2026-10-18 由过程检验 + 成品检验合并）</summary>
+    public DbSet<QualityInspectionRecord> QualityInspectionRecords { get; set; } = null!;
     public DbSet<FurnaceRegistration> FurnaceRegistrations { get; set; } = null!;
-    public DbSet<FinalInspection> FinalInspections { get; set; } = null!;
     public DbSet<ChemicalAnalysis> ChemicalAnalyses { get; set; } = null!;
     public DbSet<HardnessTest> HardnessTests { get; set; } = null!;
     public DbSet<GrainSizeTest> GrainSizeTests { get; set; } = null!;
@@ -108,15 +109,15 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<MetallographicTest> MetallographicTests { get; set; } = null!;
     public DbSet<FlatteningTest> FlatteningTests { get; set; } = null!;
     public DbSet<FlaringTest> FlaringTests { get; set; } = null!;
+    /// <summary>无损检验报告（涡流 / 超声波，2026-11-01）</summary>
+    public DbSet<NdtInspectionReport> NdtInspectionReports { get; set; } = null!;
     public DbSet<Ncr> Ncrs { get; set; } = null!;
     public DbSet<NonconformingFeedback> NonconformingFeedbacks { get; set; } = null!;
     public DbSet<NonconformingFeedbackAttachment> NonconformingFeedbackAttachments { get; set; } = null!;
-    public DbSet<ProcessInspectionAttachment> ProcessInspectionAttachments { get; set; } = null!;
-    public DbSet<FinalInspectionAttachment> FinalInspectionAttachments { get; set; } = null!;
+    public DbSet<QualityInspectionRecordAttachment> QualityInspectionRecordAttachments { get; set; } = null!;
     public DbSet<InspectionPatrol> InspectionPatrols { get; set; } = null!;
     public DbSet<InspectionPatrolItem> InspectionPatrolItems { get; set; } = null!;
     public DbSet<InspectionPatrolAttachment> InspectionPatrolAttachments { get; set; } = null!;
-    public DbSet<QualityProcessTracking> QualityProcessTrackings { get; set; } = null!;
     public DbSet<Certificate> Certificates { get; set; } = null!;
     public DbSet<CertificateItem> CertificateItems { get; set; } = null!;
 
@@ -128,7 +129,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<InspectionRecord> InspectionRecords { get; set; } = null!;
 
     // ========== Scheduling 上下文 ==========
-    public DbSet<RawMaterialLockPreExecution> RawMaterialLockPreExecutions { get; set; } = null!;
     public DbSet<WorkOrderPlan> WorkOrderPlans { get; set; } = null!;
     public DbSet<ColdRollSpecSchedule> ColdRollSpecSchedules { get; set; } = null!;
     public DbSet<ColdRollCapacity> ColdRollCapacities { get; set; } = null!;
@@ -138,7 +138,9 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
 
     // ========== Configuration 上下文 ==========
     public DbSet<StandardWorkDay> StandardWorkDays { get; set; } = null!;
-    public DbSet<StandardWorkDayDeliveryState> StandardWorkDayDeliveryStates { get; set; } = null!;
+    public DbSet<SectionStandardDay> SectionStandardDays { get; set; } = null!;
+    public DbSet<ProcessCycleDefault> ProcessCycleDefaults { get; set; } = null!;
+    public DbSet<AttachmentRetentionConfig> AttachmentRetentionConfigs { get; set; } = null!;
     public DbSet<ProcessDefinition> ProcessDefinitions { get; set; } = null!;
     public DbSet<EnumDisplayDefinition> EnumDisplayDefinitions { get; set; } = null!;
     public DbSet<DictValueDefinition> DictValueDefinitions { get; set; } = null!;
@@ -152,21 +154,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<Workstation> Workstations { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
     public DbSet<SectionParagraphConfig> SectionParagraphConfigs { get; set; } = null!;
-
-    // ========== Payroll 上下文（工资结算） ==========
-    public DbSet<AttendanceRecord> AttendanceRecords { get; set; } = null!;
-    public DbSet<PieceRateProductionCategory> PieceRateProductionCategories { get; set; } = null!;
-    public DbSet<PieceRateProductionCategoryTier> PieceRateProductionCategoryTiers { get; set; } = null!;
-    public DbSet<PieceRateProductionCategoryKey> PieceRateProductionCategoryKeys { get; set; } = null!;
-    public DbSet<PieceRateFinalInspectionCategory> PieceRateFinalInspectionCategories { get; set; } = null!;
-    public DbSet<PieceRateFinalInspectionCategoryTier> PieceRateFinalInspectionCategoryTiers { get; set; } = null!;
-    public DbSet<PayrollDailyWageRecord> PayrollDailyWageRecords { get; set; } = null!;
-    public DbSet<PayrollCollectiveScore> PayrollCollectiveScores { get; set; } = null!;
-    public DbSet<PayrollCollectiveWageRecord> PayrollCollectiveWageRecords { get; set; } = null!;
-    public DbSet<PayrollAttendanceWageRecord> PayrollAttendanceWageRecords { get; set; } = null!;
-    public DbSet<PayrollMiscWorkRecord> PayrollMiscWorkRecords { get; set; } = null!;
-    public DbSet<PayrollAllowanceRecord> PayrollAllowanceRecords { get; set; } = null!;
-    public DbSet<PayrollMonthlySummaryRecord> PayrollMonthlySummaryRecords { get; set; } = null!;
 
     // ========== StandardRegister 上下文 ==========
     public DbSet<StandardGradeMapping> StandardGradeMappings { get; set; } = null!;
@@ -211,11 +198,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureRoundBarPiercingPlan(builder);
         ConfigureInventoryPlan(builder);
         ConfigureSemiPlanProcessGroup(builder);
-        ConfigureInventoryPlanProcessGroup(builder);
         ConfigurePiercingPlanProcessGroup(builder);
-        ConfigureInProcessReworkPlan(builder);
-        ConfigureInProcessReworkPlanProcessGroup(builder);
-        ConfigureInMainWorkOrderPlan(builder);
         ConfigureFixedLengthWorkOrder(builder);
 
         // ========== 物料上下文 ==========
@@ -233,18 +216,18 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureProcessGroup(builder);
         ConfigureProductionBatchInventory(builder);
         ConfigureProductionRecord(builder);
+        ConfigureProductionRecordCutLine(builder);
+        ConfigureProductionRecordAttachment(builder);
         ConfigureSectionOutsource(builder);
+        ConfigureBatchWeighing(builder);
+        ConfigureBatchWeighingAttachment(builder);
         ConfigureOutsourceRecovery(builder);
         ConfigureOutsourceVendorProfile(builder);
         ConfigureOperationLog(builder);
-        ConfigurePicklingInRecord(builder);
-        ConfigurePicklingOutRecord(builder);
 
         // ========== 质量上下文 ==========
-        ConfigureProcessInspection(builder);
-        ConfigureMaterialReceiveCheck(builder);
+        ConfigureQualityInspectionRecord(builder);
         ConfigureFurnaceRegistration(builder);
-        ConfigureFinalInspection(builder);
         ConfigureChemicalAnalysis(builder);
         ConfigureHardnessTest(builder);
         ConfigureGrainSizeTest(builder);
@@ -254,15 +237,14 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureMetallographicTest(builder);
         ConfigureFlatteningTest(builder);
         ConfigureFlaringTest(builder);
+        ConfigureNdtInspectionReport(builder);
         ConfigureNcr(builder);
         ConfigureNonconformingFeedback(builder);
         ConfigureNonconformingFeedbackAttachment(builder);
-        ConfigureProcessInspectionAttachment(builder);
-        ConfigureFinalInspectionAttachment(builder);
+        ConfigureQualityInspectionRecordAttachment(builder);
         ConfigureInspectionPatrol(builder);
         ConfigureInspectionPatrolItem(builder);
         ConfigureInspectionPatrolAttachment(builder);
-        ConfigureQualityProcessTracking(builder);
         ConfigureCertificate(builder);
         ConfigureCertificateItem(builder);
 
@@ -273,7 +255,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureInspectionRecord(builder);
 
         // ========== Scheduling 上下文 ==========
-        ConfigureRawMaterialLockPreExecution(builder);
         ConfigureWorkOrderPlan(builder);
         ConfigureColdRollSpecSchedule(builder);
         ConfigureColdRollCapacity(builder);
@@ -284,7 +265,9 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         // ========== Configuration 上下文 ==========
         ConfigureSectionParagraphConfig(builder);
         ConfigureStandardWorkDay(builder);
-        ConfigureStandardWorkDayDeliveryState(builder);
+        ConfigureSectionStandardDay(builder);
+        ConfigureProcessCycleDefault(builder);
+        ConfigureAttachmentRetentionConfig(builder);
         ConfigureProcessDefinition(builder);
         ConfigureEnumDisplayDefinition(builder);
         ConfigureDictValueDefinition(builder);
@@ -309,21 +292,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureFactoryInspectionRequirement(builder);
         ConfigureChemicalComposition(builder);
         ConfigureChemicalValidationRule(builder);
-
-        // ========== Payroll 上下文（工资结算） ==========
-        ConfigureAttendanceRecord(builder);
-        ConfigurePieceRateProductionCategory(builder);
-        ConfigurePieceRateProductionCategoryTier(builder);
-        ConfigurePieceRateProductionCategoryKey(builder);
-        ConfigurePieceRateFinalInspectionCategory(builder);
-        ConfigurePieceRateFinalInspectionCategoryTier(builder);
-        ConfigurePayrollDailyWageRecord(builder);
-        ConfigurePayrollCollectiveScore(builder);
-        ConfigurePayrollCollectiveWageRecord(builder);
-        ConfigurePayrollAttendanceWageRecord(builder);
-        ConfigurePayrollMiscWorkRecord(builder);
-        ConfigurePayrollAllowanceRecord(builder);
-        ConfigurePayrollMonthlySummaryRecord(builder);
 
         // 为所有继承 BaseEntity 的实体统一配置审计字段长度
         foreach (var entityType in builder.Model.GetEntityTypes())
@@ -364,7 +332,45 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
             }
         }
 
+        ApplyWeightRounding();
+
         return await base.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>重量属性清单按实体类型缓存，避免每次保存逐行反射扫描。</summary>
+    private static readonly ConcurrentDictionary<Type, PropertyInfo[]> WeightPropertiesCache = new();
+
+    /// <summary>
+    /// 写入侧重量收口：所有 Added/Modified 实体的重量属性统一四舍五入到 1 位小数。
+    /// 单一实现点，覆盖 Service、数据工具导入、读模型重算等全部写入路径，杜绝逐路径漂移。
+    /// </summary>
+    private void ApplyWeightRounding()
+    {
+        foreach (var entry in ChangeTracker.Entries())
+        {
+            if (entry.State != EntityState.Added && entry.State != EntityState.Modified)
+                continue;
+
+            var weightProperties = WeightPropertiesCache.GetOrAdd(entry.Entity.GetType(), static type =>
+                type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                    .Where(p => p.CanRead && p.CanWrite && WeightRoundingHelper.IsWeightProperty(p.Name))
+                    .Where(p => p.PropertyType == typeof(decimal) || p.PropertyType == typeof(decimal?))
+                    .ToArray());
+
+            foreach (var property in weightProperties)
+            {
+                if (entry.Metadata.FindProperty(property.Name) == null)
+                    continue;
+
+                var efProperty = entry.Property(property.Name);
+                if (efProperty.CurrentValue is not decimal current)
+                    continue;
+
+                var rounded = WeightRoundingHelper.Round(current);
+                if (rounded != current)
+                    efProperty.CurrentValue = rounded;
+            }
+        }
     }
 
     private string GetCurrentUser()

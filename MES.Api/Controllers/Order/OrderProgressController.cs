@@ -7,7 +7,7 @@ using MES.Core.Models;
 namespace MES.Api.Controllers.Order;
 
 /// <summary>
-/// 订单进度树（订单号 → 主号 → 四阶段分支 → 重量叶）
+/// 订单进度树（订单号 → 工单 → 四阶段分支 → 重量叶）
 /// </summary>
 [ApiController]
 [Route("api/order/progress")]

@@ -190,7 +190,7 @@
                 if (result.Success) successCount++;
                 else { failCount++; failMessages.Add($"行{i + 1}: {result.Message}"); }
             }
-            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ex.Message}"); }
+            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ErrorMessageHelper.ToChinese(ex)}"); }
         }
 
         isSubmitting = false; StateHasChanged();

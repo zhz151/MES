@@ -16,7 +16,7 @@ namespace MES.Tests.Services;
 
 /// <summary>
 /// 用料计划总览读模型刷新服务测试：按订单重建行快照（工单/主号/订单三级字段）、
-/// 各计划聚合重量支数与料态种数、空工单清行、全量刷新清理孤儿行。
+/// 各计划聚合重量支数、空工单清行、全量刷新清理孤儿行。
 /// </summary>
 public class WorkOrderListSummaryRefreshServiceTests : TestBase
 {
@@ -29,8 +29,12 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         var dailyMock = new Mock<IDailyOutputEstimateService>();
         dailyMock.Setup(x => x.GetAllAsync())
             .ReturnsAsync(new List<DailyOutputEstimateDto>());
+        var cycleMock = new Mock<IProcessCycleDefaultService>();
+        cycleMock.Setup(x => x.GetAsync())
+            .ReturnsAsync(new ProcessCycleDefaultDto { StandardCycle = 3, DefaultProcessCycle = 22 });
         return new WorkOrderListSummaryRefreshService(
-            ctx, NullLogger<WorkOrderListSummaryRefreshService>.Instance, configMock.Object, dailyMock.Object);
+            ctx, NullLogger<WorkOrderListSummaryRefreshService>.Instance,
+            configMock.Object, cycleMock.Object, dailyMock.Object);
     }
 
     private async Task<WoEntity> SeedWorkOrderAsync(AppDbContext ctx, string salesOrderNo = "SO-1",
@@ -41,12 +45,10 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         {
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = mainNo,
-            ProductionSubNo = "01",
             OrderItemIds = "1",
             SignDate = new DateTime(2026, 1, 1),
             Salesman = "测试业务员",
-            EndCustomer = null,
+            CustomerShortName = null,
             DeliveryDate = deliveryDate ?? new DateTime(2026, 3, 1),
             DelayPenalty = false,
             PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
@@ -76,7 +78,6 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         {
             WorkOrderNo = "X",
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = "X01",
             DeliveryState = "None",
             LengthStatus = "None",
             MaterialName = "None",
@@ -103,7 +104,7 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         ctx.Set<WorkOrderListSummary>().Should().BeEmpty();
     }
 
-    // ========== 有工单无计划 → 重建单行快照 + 主号级字段默认口径 ==========
+    // ========== 有工单无计划 → 重建单行快照 + 工单级字段默认口径 ==========
 
     [Fact]
     public async Task RefreshBySalesOrder_有工单无计划_重建行快照()
@@ -118,16 +119,14 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         row.WorkOrderId.Should().Be(wo.Id);
         row.WorkOrderNo.Should().Be("WO-1");
         row.SalesOrderNo.Should().Be("SO-1");
-        row.ProductionMainNo.Should().Be("X01");
         row.PlantGrade.Should().Be("Q345B");
         row.Specification.Should().Be("219*8");
         row.TotalQuantity.Should().Be(10);
         row.TotalWeight.Should().Be(2500m);
-        // 无任何计划：满足率 0、NotPlanned、无聚合、料态 0 种
+        // 无任何计划：满足率 0、NotPlanned、无聚合
         row.MaterialPlanRate.Should().Be(0);
         row.MaterialPlanStatus.Should().Be((int)MaterialPlanStatus.NotPlanned);
         row.SemiPlanTotalWeight.Should().BeNull();
-        row.MaterialPlanCoveredCount.Should().Be(0);
         row.MaxStandardCycle.Should().Be(0);
         row.LatestPlanDate.Should().BeNull();
     }
@@ -142,15 +141,15 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         await svc.RefreshBySalesOrderAsync("SO-1");
 
         var row = await ctx.Set<WorkOrderListSummary>().SingleAsync();
-        row.MainNoMaxStandardCycle.Should().Be(22); // NotPlanned → 默认工艺周期
+        row.WorkOrderMaxStandardCycle.Should().Be(22); // NotPlanned → 默认工艺周期
         row.CapacityWorkDays.Should().BeNull();      // 无日产估算 → 无法折算
         row.TheoreticalCutoffDate.Should().Be(new DateTime(2026, 3, 1).AddDays(-22));
     }
 
-    // ========== 有半成品计划 → 聚合重量/支数 + 料态种数 + 满足率 ==========
+    // ========== 有半成品计划 → 聚合重量/支数 + 满足率 ==========
 
     [Fact]
-    public async Task RefreshBySalesOrder_半成品计划_聚合重量支数与料态种数()
+    public async Task RefreshBySalesOrder_半成品计划_聚合重量支数与满足率()
     {
         var ctx = CreateDbContext();
         var wo = await SeedWorkOrderAsync(ctx);
@@ -174,12 +173,41 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         var row = await ctx.Set<WorkOrderListSummary>().SingleAsync();
         row.SemiPlanTotalWeight.Should().Be(1000m);
         row.SemiPlanTotalPieces.Should().Be(20);
-        row.MaterialPlanCoveredCount.Should().Be(1);
         row.MaterialPlanRate.Should().Be(200); // 20 支 / 需求 10 支
         row.LatestPlanDate.Should().Be(new DateTime(2026, 2, 1));
         row.LatestRequiredDate.Should().Be(new DateTime(2026, 2, 10));
         row.MaxStandardCycle.Should().Be(5);
         row.MaterialPlanProportion.Should().Be("荒200%");
+    }
+
+    // ========== 工单用料计划（求和式；原主号级折算式聚合与关联用料态冗余列已于 2026-10-13 删除） ==========
+
+    [Fact]
+    public async Task RefreshBySalesOrder_成品采购计划_工单满足率按求和式()
+    {
+        var ctx = CreateDbContext();
+        var wo = await SeedWorkOrderAsync(ctx); // 定尺，需求 10 支
+        ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id,
+            PlanDate = new DateTime(2026, 2, 1),
+            ProductType = FinishedProductType.Order,
+            RequiredPiece = 10,   // 旧折算式会乘 1.02 得 102；现口径（求和式）为 100
+            RequiredWeight = 900m,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed,
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            StandardCycle = 3
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        await svc.RefreshBySalesOrderAsync("SO-1");
+
+        var row = await ctx.Set<WorkOrderListSummary>().SingleAsync();
+        row.MaterialPlanRate.Should().Be(100);                          // 10 支 / 需求 10 支（不再乘成品系数）
+        row.MaterialPlanStatus.Should().Be((int)MaterialPlanStatus.Satisfied);
     }
 
     // ========== 全量刷新 → 清理孤儿残留行，工单行保留重建 ==========

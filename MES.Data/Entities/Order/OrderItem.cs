@@ -55,6 +55,11 @@ public class OrderItem : BaseEntity
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交货状态附录（自由文本，默认空）
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
     /// 标准牌号
     /// </summary>
     public string StandardGrade { get; set; } = null!;
@@ -103,6 +108,11 @@ public class OrderItem : BaseEntity
     /// 壁厚上偏差
     /// </summary>
     public decimal WallThicknessPositive { get; set; }
+
+    /// <summary>
+    /// 壁厚类型（由壁厚上/下偏差自动推导，不手工录入）
+    /// </summary>
+    public WallThicknessType WallThicknessType { get; set; }
 
     /// <summary>
     /// 长度状态

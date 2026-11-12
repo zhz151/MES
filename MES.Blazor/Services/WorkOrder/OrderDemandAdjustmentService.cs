@@ -38,7 +38,7 @@ public class OrderDemandAdjustmentService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<OrderDemandAdjustmentDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<OrderDemandAdjustmentDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -52,7 +52,7 @@ public class OrderDemandAdjustmentService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -68,7 +68,7 @@ public class OrderDemandAdjustmentService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

@@ -12,6 +12,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject DictValueDefinitionService DictValueDefinitionService
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderEdit)]
 
 <style>
@@ -79,6 +80,7 @@
                                 <MudTh Style="width:120px;">长度状态<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:170px;">长度(mm)</MudTh>
                                 <MudTh Style="width:120px;">交货状态<span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:120px;">交态附录</MudTh>
                                 <MudTh Style="width:80px;">需用支数</MudTh>
                                 <MudTh Style="width:80px;">需用重量<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:80px;">投料制成倍</MudTh>
@@ -176,6 +178,20 @@
                                     </MudSelect>
                                 </MudTd>
                                 <MudTd>
+                                    <MudSelect Dense="true" T="string"
+                                               Value="@item.DeliveryStateAppendix"
+                                               ValueChanged="@((string? v) => { item.DeliveryStateAppendix = v; })"
+                                               Size="Size.Small"
+                                               Variant="Variant.Outlined"
+                                               Class="my-n2" Style="width:115px;">
+                                        <MudSelectItem Value="@((string?)null)">（无）</MudSelectItem>
+                                        @foreach (var opt in appendixOptions)
+                                        {
+                                            <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                        }
+                                    </MudSelect>
+                                </MudTd>
+                                <MudTd>
                                     <MudNumericField Dense="true" HideSpinButtons="true" T="int?"
                                                      Value="@item.RequiredPiece"
                                                      ValueChanged="@((int? v) => { item.RequiredPiece = v; })"
@@ -265,7 +281,7 @@
 
     private class FinishPlanRow
     {
-        public FinishedProductType ProductType { get; set; } = FinishedProductType.Critical;
+        public FinishedProductType ProductType { get; set; } = FinishedProductType.Order;
         public string PlantGrade { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
         public string OdToleranceStr { get; set; } = string.Empty;
@@ -274,6 +290,7 @@
         public decimal? MinLength { get; set; }
         public decimal? MaxLength { get; set; }
         public DeliveryState DeliveryState { get; set; } = DeliveryState.SolutionAnnealedAndPickled;
+        public string? DeliveryStateAppendix { get; set; }
         public int? RequiredPiece { get; set; }
         public decimal RequiredWeight { get; set; }
         public int? InputMultiple { get; set; }
@@ -281,13 +298,32 @@
         public string? Remark { get; set; }
     }
 
+    /// <summary>交态附录字典下拉选项（DictKey=DeliveryStateAppendixKey，配置表动态）</summary>
+    private List<DictValueInfoDto> appendixOptions = new();
+
     protected override async Task OnInitializedAsync()
     {
-        await LoadWorkOrder();
+        await Task.WhenAll(LoadWorkOrder(), LoadAppendixOptionsAsync());
 
         if (IsEditMode)
         {
             await LoadExistingPlan();
+        }
+    }
+
+    /// <summary>加载交态附录字典下拉（配置表动态，失败/空兜底内置 9 值）</summary>
+    private async Task LoadAppendixOptionsAsync()
+    {
+        var result = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.DeliveryStateAppendixKey);
+        if (result.Success && result.Data is { Count: > 0 })
+        {
+            appendixOptions = result.Data;
+        }
+        else
+        {
+            appendixOptions = DeliveryStateAppendixKeys.All
+                .Select(k => new DictValueInfoDto { Value = k, DisplayName = k, DisplayOrder = 0, IsEnabled = true })
+                .ToList();
         }
     }
 
@@ -309,7 +345,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载工单失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载工单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -330,6 +366,7 @@
             MinLength = workOrder.MinLength,
             MaxLength = workOrder.MaxLength,
             DeliveryState = workOrder.DeliveryState,
+            DeliveryStateAppendix = workOrder.DeliveryStateAppendix,
         };
         rows.Add(row);
     }
@@ -359,6 +396,7 @@
                     MinLength = existingPlan.MinLength,
                     MaxLength = existingPlan.MaxLength,
                     DeliveryState = existingPlan.DeliveryState,
+                    DeliveryStateAppendix = existingPlan.DeliveryStateAppendix,
                     RequiredPiece = existingPlan.RequiredPiece,
                     RequiredWeight = existingPlan.RequiredWeight,
                     InputMultiple = existingPlan.InputMultiple,
@@ -373,7 +411,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载成品采购计划失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载成品采购计划失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -454,6 +492,7 @@
                     MinLength = row.MinLength,
                     MaxLength = row.MaxLength,
                     DeliveryState = row.DeliveryState,
+                    DeliveryStateAppendix = row.DeliveryStateAppendix,
                 };
 
                 var updateResult = await MaterialPlanService.UpdateFinishedPlanAsync(PlanId, request);
@@ -501,6 +540,7 @@
                         MinLength = row.MinLength,
                         MaxLength = row.MaxLength,
                         DeliveryState = row.DeliveryState,
+                        DeliveryStateAppendix = row.DeliveryStateAppendix,
                     });
                 }
 
@@ -524,7 +564,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

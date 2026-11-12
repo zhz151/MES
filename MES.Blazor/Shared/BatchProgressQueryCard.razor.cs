@@ -6,8 +6,8 @@ using MES.Blazor.Services;
 namespace MES.Blazor.Shared;
 
 /// <summary>
-/// 首页「生产批次进度查询」卡：卡内输入生产编号 → 就地渲染「批次执行进度」（非链接跳转）。
-/// 先按生产编号换出批次 Id（<c>GET api/batch/by-batch-no/{batchNo}</c>），再交给
+/// 首页「生产批次进度查询」卡：卡内输入生产批号 → 就地渲染「批次执行进度」（非链接跳转）。
+/// 先按生产批号换出批次 Id（<c>GET api/batch/by-batch-no/{batchNo}</c>），再交给
 /// <see cref="BatchProgressCard"/> 取 <c>GET api/batch/{id}/tracking</c>；两个端点自 2026-09-14 起均仅需登录
 /// （不带 BatchView 档），以满足「首页人人可查」。
 /// </summary>
@@ -32,7 +32,7 @@ public partial class BatchProgressQueryCard
     /// <summary>「清除」按钮可用性：输入框有内容或已查询过即有事可清，避免空态下按钮常亮。</summary>
     private bool CanClear => _searched || !string.IsNullOrEmpty(_batchNo);
 
-    /// <summary>回车即查（与 Attendance/MonthlyWages 的 OnKeywordEnter 同款）</summary>
+    /// <summary>回车即查</summary>
     private async Task OnBatchNoEnter(KeyboardEventArgs e)
     {
         if (e.Key == "Enter")
@@ -66,7 +66,7 @@ public partial class BatchProgressQueryCard
             if (resp.Success && resp.Data != null)
             {
                 _batchId = resp.Data.Id;
-                _resolvedBatchNo = resp.Data.BatchNo;
+                _resolvedBatchNo = resp.Data.ProductionBatchNo;
             }
         }
         finally

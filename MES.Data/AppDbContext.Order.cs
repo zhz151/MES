@@ -19,6 +19,7 @@ public partial class AppDbContext
             entity.Property(e => e.SignDate).IsRequired().HasColumnType("datetime2");
             entity.Property(e => e.Status).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(SalesOrderStatus.Pending);
             entity.Property(e => e.RowVersion).IsRequired().IsRowVersion();
+            entity.Property(e => e.CustomerShortName).IsRequired().HasMaxLength(50);
             entity.HasIndex(e => e.OrderNumber).IsUnique().HasDatabaseName("UK_SalesOrder_OrderNumber");
             entity.HasIndex(e => e.SignDate).HasDatabaseName("IX_SalesOrder_SignDate");
             entity.HasIndex(e => e.Status).HasDatabaseName("IX_SalesOrder_Status");
@@ -38,6 +39,7 @@ public partial class AppDbContext
             entity.Property(e => e.SettlementMethod).IsRequired().HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.PipeManufacturingType).HasColumnName("MaterialName").IsRequired().HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.DeliveryState).IsRequired().HasConversion<string>().HasMaxLength(50);
+            entity.Property(e => e.DeliveryStateAppendix).HasMaxLength(200);
             entity.Property(e => e.StandardGrade).HasMaxLength(50);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
             entity.Property(e => e.Density).IsRequired().HasColumnType("decimal(18,4)");
@@ -49,6 +51,7 @@ public partial class AppDbContext
             entity.Property(e => e.OuterDiameterPositive).HasColumnName("OuterDiameterPlus").IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.WallThicknessNegative).HasColumnName("WallThicknessMinus").IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.WallThicknessPositive).HasColumnName("WallThicknessPlus").IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.WallThicknessType).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(WallThicknessType.Bilateral);
             entity.Property(e => e.LengthStatus).IsRequired().HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.MinLength).HasColumnType("decimal(18,2)");
             entity.Property(e => e.MaxLength).HasColumnType("decimal(18,2)");
@@ -77,6 +80,7 @@ public partial class AppDbContext
             entity.Property(e => e.Salesman).IsRequired().HasMaxLength(50);
             entity.Property(e => e.CustomerUnit).IsRequired().HasMaxLength(200);
             entity.Property(e => e.EndCustomer).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.CustomerShortName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ContactPerson).HasMaxLength(50);
             entity.Property(e => e.ContactPhone).HasMaxLength(50);
             entity.Property(e => e.Address).HasMaxLength(500);
@@ -98,17 +102,34 @@ public partial class AppDbContext
             entity.Property(e => e.RequirementType).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(RequirementType.Normal);
             // 化学分析(成品)：bit，默认 false
             entity.Property(e => e.ChemicalComposition).IsRequired().HasDefaultValue(false);
-            // 10 个成品检验项（含射线探伤）：枚举字符串存储（终/预/预+终/-），默认「终」=仅正式成检
-            entity.Property(e => e.PmiInspection).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.SurfaceInspection).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.Dimension).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.Endoscopy).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.HydrostaticTest).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.UnderwaterPressure).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.EddyCurrent).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.UltrasonicTest).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.PortColoring).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
-            entity.Property(e => e.RadiographicTest).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly);
+            // 4 个上下差（表检组）：数值，创建时默认取订单项次同名字段
+            entity.Property(e => e.OuterDiameterNegative).HasPrecision(18, 3);
+            entity.Property(e => e.OuterDiameterPositive).HasPrecision(18, 3);
+            entity.Property(e => e.WallThicknessNegative).HasPrecision(18, 3);
+            entity.Property(e => e.WallThicknessPositive).HasPrecision(18, 3);
+            // 表检组 6 个文本项（不含 4 个上下差）
+            entity.Property(e => e.SurfaceQuality).HasMaxLength(200);
+            entity.Property(e => e.LengthDeviation).HasMaxLength(200);
+            entity.Property(e => e.Straightness).HasMaxLength(200);
+            entity.Property(e => e.Ovality).HasMaxLength(200);
+            entity.Property(e => e.Roughness).HasMaxLength(200);
+            entity.Property(e => e.PipeCap).HasMaxLength(200);
+            // 技术要求组 2 个文本项
+            entity.Property(e => e.PrintingContent).HasMaxLength(500);
+            entity.Property(e => e.ColorMarkRequirement).HasMaxLength(500);
+            // 9 个成品检验项（含射线探伤）：枚举字符串存储（是/-），默认「是」（FinalOnly）=要求正式成检
+            // ⚠️ 必须带 HasSentinel(-1)：HasDefaultValue 会把该列标记为库生成，并取属性 CLR 默认值 0（=None「-」）当哨兵值
+            //    → INSERT 时凡值为 None（「-」）的列会被 EF 从语句中省略，落库取 DEFAULT 变成「是」（2026-11-04 实测）
+            //    哨兵改为不存在的 -1 后，None 才会正常写入；UPDATE 路径本就不受影响
+            entity.Property(e => e.PmiInspection).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.SurfaceInspection).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.Endoscopy).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.HydrostaticTest).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.UnderwaterPressure).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.EddyCurrent).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.UltrasonicTest).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.PortColoring).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
+            entity.Property(e => e.RadiographicTest).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InspectionRequirementStage.FinalOnly).HasSentinel((InspectionRequirementStage)(-1));
             entity.Property(e => e.HardnessRockwell).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.HardnessBrinell).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.HardnessVickers).IsRequired().HasDefaultValue(false);
@@ -158,9 +179,8 @@ public partial class AppDbContext
             entity.Property(e => e.OrderId).IsRequired();
             entity.Property(e => e.OrderNumber).IsRequired().HasMaxLength(50);
             entity.Property(e => e.SignDate).IsRequired().HasColumnType("datetime2");
-            entity.Property(e => e.CustomerName).IsRequired().HasMaxLength(200);
+            entity.Property(e => e.CustomerShortName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Salesman).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.EndCustomer).HasMaxLength(200);
             entity.Property(e => e.DeliveryStart).HasColumnType("date");
             entity.Property(e => e.DeliveryEnd).HasColumnType("date");
             entity.Property(e => e.HasDelayPenalty).IsRequired().HasDefaultValue(false);
@@ -178,7 +198,7 @@ public partial class AppDbContext
             // 索引
             entity.HasIndex(e => e.OrderId).IsUnique().HasDatabaseName("UK_OLS_OrderId");
             entity.HasIndex(e => e.OrderNumber).HasDatabaseName("IX_OLS_OrderNumber");
-            entity.HasIndex(e => e.CustomerName).HasDatabaseName("IX_OLS_CustomerName");
+            entity.HasIndex(e => e.CustomerShortName).HasDatabaseName("IX_OLS_CustomerShortName");
             entity.HasIndex(e => e.Status).HasDatabaseName("IX_OLS_Status");
             entity.HasIndex(e => e.SignDate).HasDatabaseName("IX_OLS_SignDate");
             entity.HasIndex(e => e.DeliveryEnd).HasDatabaseName("IX_OLS_DeliveryEnd");

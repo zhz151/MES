@@ -10,10 +10,9 @@ public static class ProductionTypeKeys
     public const string InProcess = "InProcess";
     public const string Inventory = "Inventory";
     public const string OutsourcedPurchased = "OutsourcedPurchased";
-    public const string Rework = "Rework";
     public const string Subcontract = "Subcontract";
     public const string ExternalProcessing = "ExternalProcessing";
 
     /// <summary>全部生产类型（DB 字符串比较）</summary>
-    public static readonly string[] All = { RoughTube, InProcess, Inventory, OutsourcedPurchased, Rework, Subcontract, ExternalProcessing };
+    public static readonly string[] All = { RoughTube, InProcess, Inventory, OutsourcedPurchased, Subcontract, ExternalProcessing };
 }

@@ -1,6 +1,7 @@
 @page "/warehouse/outbound"
 @page "/warehouse/outbound/{Code}"
 @using MES.Core.Enums
+@using MES.Core.Constants
 @using MES.Blazor.Helpers
 @using MES.Blazor.Models
 @using MES.Blazor.Services
@@ -12,6 +13,7 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
+@inject MaterialPlanService MaterialPlanService
 @attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
 
 
@@ -33,7 +35,7 @@
         </MudCardHeader>
 
         <MudCardContent>
-            <!-- ============ 出库批次明细 ============ -->
+            <!-- ============ 出库明细 ============ -->
             @if (_items.Count == 0)
             {
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GoToWarehouse">
@@ -134,7 +136,7 @@
     private class OutboundItem
     {
         public int Id { get; set; }
-        public string BatchNo { get; set; } = string.Empty;
+        public string InventoryBatchNo { get; set; } = string.Empty;
         public int WarehouseId { get; set; }
         public string? WarehouseName { get; set; }
         public string? MaterialType { get; set; }
@@ -147,8 +149,12 @@
         public decimal OutboundWeight { get; set; }
         public decimal? OutboundMeters { get; set; }
         public OutboundType OutboundType { get; set; } = OutboundType.ProductionPick;
+        /// <summary>入库批自身的工单号（只读基准，用于推导「领用去向」及「本工单」回填）</summary>
+        public string? BatchWorkOrderNo { get; set; }
+        /// <summary>领用去向（仅生产领料有意义）：本工单 / 其它工单 / 非工单</summary>
+        public OutboundUsageDestination? UsageDestination { get; set; }
         public string? WorkOrderNo { get; set; }
-        public string? ReturnSourceBatchNo { get; set; }
+        public string? ReturnSourceInventoryBatchNo { get; set; }
         public string? SourceOrderNo { get; set; }
         public string? TargetCompany { get; set; }
         public string? Remark { get; set; }
@@ -169,7 +175,7 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "BatchNo",             Label = "批次号", Width = "120" },
+        new() { Key = "InventoryBatchNo",             Label = "入库号", Width = "120" },
         new() { Key = "PlantGrade",          Label = "工厂牌号", Width = "120" },
         new() { Key = "Specification",       Label = "规格", Width = "120" },
         new() { Key = "RemainingQuantity",   Label = "剩余支数", Width = "80" },
@@ -180,8 +186,9 @@
         new() { Key = "OutboundWeight",      Label = "出库重量(kg)", IsRequired = true, Width = "80" },
         new() { Key = "OutboundMeters",      Label = "出库米数", Width = "80" },
         new() { Key = "OutboundType",        Label = "出库类型", IsRequired = true, Width = "120" },
+        new() { Key = "UsageDestination",    Label = "领用去向", Width = "120" },
         new() { Key = "WorkOrderNo",         Label = "出库工单号", Width = "120" },
-        new() { Key = "ReturnSourceBatchNo", Label = "退货-原仓库批", Width = "120" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原入库号", Width = "120" },
         new() { Key = "SourceOrderNo",       Label = "委外-穿孔号", Width = "120" },
         new() { Key = "TargetCompany",       Label = "目标单位", Width = "120" },
         new() { Key = "Remark",              Label = "备注", Width = "120" },
@@ -253,9 +260,9 @@
     {
         switch (col.Key)
         {
-            case "BatchNo":
+            case "InventoryBatchNo":
                 builder.OpenElement(0, "small");
-                builder.AddContent(1, item.BatchNo);
+                builder.AddContent(1, item.InventoryBatchNo);
                 builder.CloseElement();
                 break;
             case "PlantGrade":
@@ -342,7 +349,7 @@
                 builder.AddAttribute(1, "Variant", Variant.Outlined);
                 builder.AddAttribute(2, "Dense", true);
                 builder.AddAttribute(3, "Value", item.OutboundType);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<OutboundType>(this, v => item.OutboundType = v));
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<OutboundType>(this, v => OnOutboundTypeChanged(item, v)));
                 builder.AddAttribute(5, "ChildContent", (RenderFragment)(b2 =>
                 {
                     foreach (var opt in _outboundTypeOptions)
@@ -356,20 +363,63 @@
                 }));
                 builder.CloseComponent();
                 break;
-            case "WorkOrderNo":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Variant", Variant.Outlined);
-                builder.AddAttribute(2, "Dense", true);
-                builder.AddAttribute(3, "Value", item.WorkOrderNo);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.WorkOrderNo = v));
-                builder.CloseComponent();
+            case "UsageDestination":
+                // 仅生产领料有「领用去向」；其它出库类型不涉及工单归属
+                if (item.OutboundType != OutboundType.ProductionPick)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddContent(1, "-");
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.OpenComponent<MudSelect<OutboundUsageDestination>>(0);
+                    builder.AddAttribute(1, "Variant", Variant.Outlined);
+                    builder.AddAttribute(2, "Dense", true);
+                    builder.AddAttribute(3, "Value", item.UsageDestination ?? OutboundUsageDestination.SelfWorkOrder);
+                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<OutboundUsageDestination>(
+                        this, v => OnUsageDestinationChanged(item, v)));
+                    builder.AddAttribute(5, "ChildContent", (RenderFragment)(b2 =>
+                    {
+                        foreach (var opt in _usageDestinationOptions)
+                        {
+                            b2.OpenComponent<MudSelectItem<OutboundUsageDestination>>(0);
+                            b2.AddAttribute(1, "Value", Enum.Parse<OutboundUsageDestination>(opt.Value));
+                            b2.AddAttribute(2, "Text", opt.Display);
+                            b2.AddAttribute(3, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Display)));
+                            b2.CloseComponent();
+                        }
+                    }));
+                    builder.CloseComponent();
+                }
                 break;
-            case "ReturnSourceBatchNo":
+            case "WorkOrderNo":
+                // 生产领料的「本工单」= 入库批工单号（只读）、「非工单」= 空；
+                // 仅「其它工单」需手填，其它出库类型保持可编辑。
+                if (item.OutboundType == OutboundType.ProductionPick
+                    && item.UsageDestination != OutboundUsageDestination.OtherWorkOrder)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddContent(1, string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo);
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Variant", Variant.Outlined);
+                    builder.AddAttribute(2, "Dense", true);
+                    builder.AddAttribute(3, "Placeholder", item.OutboundType == OutboundType.ProductionPick ? "请填写其它工单号" : null);
+                    builder.AddAttribute(4, "Value", item.WorkOrderNo);
+                    builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.WorkOrderNo = v));
+                    builder.CloseComponent();
+                }
+                break;
+            case "ReturnSourceInventoryBatchNo":
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Variant", Variant.Outlined);
                 builder.AddAttribute(2, "Dense", true);
-                builder.AddAttribute(3, "Value", item.ReturnSourceBatchNo);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.ReturnSourceBatchNo = v));
+                builder.AddAttribute(3, "Value", item.ReturnSourceInventoryBatchNo);
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.ReturnSourceInventoryBatchNo = v));
                 builder.CloseComponent();
                 break;
             case "SourceOrderNo":
@@ -400,6 +450,49 @@
     };
 
     private static readonly List<EnumOption> _outboundTypeOptions = DisplayHelper.GetEnumOptions<OutboundType>();
+    private static readonly List<EnumOption> _usageDestinationOptions = DisplayHelper.GetEnumOptions<OutboundUsageDestination>();
+
+    /// <summary>
+    /// 按「出库工单号 ?= 入库批工单号」推导领用去向（与后端 ResolveUsageDestination 同口径）。
+    /// </summary>
+    private static OutboundUsageDestination DeriveUsageDestination(string? workOrderNo, string? batchWorkOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(workOrderNo)) return OutboundUsageDestination.NotWorkOrder;
+        return string.Equals(workOrderNo, batchWorkOrderNo, StringComparison.OrdinalIgnoreCase)
+            ? OutboundUsageDestination.SelfWorkOrder
+            : OutboundUsageDestination.OtherWorkOrder;
+    }
+
+    private void OnUsageDestinationChanged(OutboundItem item, OutboundUsageDestination value)
+    {
+        item.UsageDestination = value;
+        item.WorkOrderNo = value == OutboundUsageDestination.SelfWorkOrder
+            ? item.BatchWorkOrderNo
+            : null; // 其它工单 = 手填；非工单 = 空
+    }
+
+    private void OnOutboundTypeChanged(OutboundItem item, OutboundType value)
+    {
+        item.OutboundType = value;
+        if (value != OutboundType.ProductionPick)
+        {
+            item.UsageDestination = null;
+            return;
+        }
+        // 切回生产领料时，按当前工单号补一个默认去向
+        item.UsageDestination ??= DeriveUsageDestination(item.WorkOrderNo, item.BatchWorkOrderNo);
+    }
+
+    /// <summary>
+    /// 提交用的出库工单号：「非工单」写哨兵值，避免被服务端的批次工单号兜底掩盖。
+    /// </summary>
+    private static string? ResolveSubmitWorkOrderNo(OutboundItem item)
+    {
+        if (item.OutboundType == OutboundType.ProductionPick
+            && item.UsageDestination == OutboundUsageDestination.NotWorkOrder)
+            return WorkOrderNoSentinel.NotWorkOrder;
+        return string.IsNullOrEmpty(item.WorkOrderNo) ? null : item.WorkOrderNo;
+    }
 
     // ========== 状态 ==========
 
@@ -435,13 +528,13 @@
         // 加载用户偏好
         await LoadColumnPrefsAsync();
 
-        // 从共享状态读取选中的批次
+        // 从共享状态读取选中的入库号
         if (OutboundState.SelectedItems.Count > 0)
         {
             _items = OutboundState.SelectedItems.Select(s => new OutboundItem
             {
                 Id = s.Id,
-                BatchNo = s.BatchNo,
+                InventoryBatchNo = s.InventoryBatchNo,
                 WarehouseId = s.WarehouseId,
                 WarehouseName = OutboundState.WarehouseName,
                 MaterialType = s.MaterialType.ToString(),
@@ -450,12 +543,51 @@
                 RemainingQuantity = s.RemainingQuantity,
                 RemainingWeight = s.RemainingWeight,
                 RemainingMeters = s.RemainingMeters,
-                // 初始默认值：出库数 = 剩余数；出库工单号 = 仓库批的工单号（可手改）
+                // 初始默认值：出库数 = 剩余数；出库工单号 = 入库号的工单号；领用去向默认「本工单」
                 OutboundQuantity = s.RemainingQuantity,
                 OutboundWeight = s.RemainingWeight,
                 OutboundMeters = s.RemainingMeters,
+                BatchWorkOrderNo = s.WorkOrderNo,
                 WorkOrderNo = s.WorkOrderNo,
+                UsageDestination = DeriveUsageDestination(s.WorkOrderNo, s.WorkOrderNo),
             }).ToList();
+
+            // 出库工单号为空时，按用料计划回填（仅生产领料、仅唯一工单命中）
+            await FillWorkOrderNoFromPlanAsync();
+        }
+    }
+
+    /// <summary>
+    /// 出库工单号自动填充：仅「生产领料 + 当前为空」的行，按入库号取用料计划所属工单号；
+    /// 该批次命中多个工单或无有效计划时保持为空，由人工填写。其它出库类型沿用入库批次工单号。
+    /// </summary>
+    private async Task FillWorkOrderNoFromPlanAsync()
+    {
+        var targets = _items
+            .Where(i => i.OutboundType == OutboundType.ProductionPick
+                     && string.IsNullOrWhiteSpace(i.WorkOrderNo))
+            .ToList();
+        if (targets.Count == 0) return;
+
+        var result = await MaterialPlanService.GetInventoryPlanWorkOrdersAsync(
+            targets.Select(i => i.InventoryBatchNo));
+        if (!result.Success || result.Data == null) return;
+
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var dto in result.Data)
+        {
+            if (!string.IsNullOrWhiteSpace(dto.WorkOrderNo))
+                map[dto.InventoryBatchNo] = dto.WorkOrderNo;
+        }
+
+        foreach (var item in targets)
+        {
+            if (string.IsNullOrWhiteSpace(item.WorkOrderNo)
+                && map.TryGetValue(item.InventoryBatchNo, out var workOrderNo))
+                item.WorkOrderNo = workOrderNo;
+
+            // 回填后重新推导领用去向：命中计划工单若与入库批工单不同 = 挪用其它工单
+            item.UsageDestination = DeriveUsageDestination(item.WorkOrderNo, item.BatchWorkOrderNo);
         }
     }
 
@@ -521,17 +653,29 @@
         {
             var item = _items[i];
             if (item.OutboundQuantity < 1)
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：出库支数必须大于0");
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库支数必须大于0");
             if (item.OutboundQuantity > item.RemainingQuantity)
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：出库支数超过剩余量({item.RemainingQuantity})");
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库支数超过剩余量({item.RemainingQuantity})");
             if (item.OutboundWeight <= 0)
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：出库重量必须大于0");
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库重量必须大于0");
             if (item.OutboundWeight > item.RemainingWeight)
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：出库重量超过剩余量({item.RemainingWeight:G29}kg)");
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库重量超过剩余量({item.RemainingWeight:G29}kg)");
             if (item.OutboundType == OutboundType.SubcontractOut
                 && item.MaterialType == nameof(MaterialType.RoundBar)
                 && string.IsNullOrWhiteSpace(item.SourceOrderNo))
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：出库类型为委外出库且物料为圆棒时，「委外-穿孔号」必填");
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库类型为委外出库且物料为圆棒时，「委外-穿孔号」必填");
+
+            if (item.OutboundType == OutboundType.ProductionPick)
+            {
+                if (item.UsageDestination == null)
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：请选择「领用去向」");
+                else if (item.UsageDestination == OutboundUsageDestination.OtherWorkOrder
+                         && string.IsNullOrWhiteSpace(item.WorkOrderNo))
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：领用去向为「其它工单」时，出库工单号必填");
+                else if (item.UsageDestination == OutboundUsageDestination.SelfWorkOrder
+                         && string.IsNullOrWhiteSpace(item.BatchWorkOrderNo))
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：入库号无关联工单，不能选择「本工单」");
+            }
         }
 
         if (errors.Any())
@@ -550,8 +694,9 @@
             var request = new BatchOutboundRequest
             {
                 OutboundType = first.OutboundType,
-                WorkOrderNo = string.IsNullOrEmpty(first.WorkOrderNo) ? null : first.WorkOrderNo,
-                ReturnSourceBatchNo = string.IsNullOrEmpty(first.ReturnSourceBatchNo) ? null : first.ReturnSourceBatchNo,
+                WorkOrderNo = ResolveSubmitWorkOrderNo(first),
+                UsageDestination = first.UsageDestination,
+                ReturnSourceInventoryBatchNo = string.IsNullOrEmpty(first.ReturnSourceInventoryBatchNo) ? null : first.ReturnSourceInventoryBatchNo,
                 SourceOrderNo = string.IsNullOrEmpty(first.SourceOrderNo) ? null : first.SourceOrderNo,
                 TargetCompany = string.IsNullOrEmpty(first.TargetCompany) ? null : first.TargetCompany,
                 OutboundDate = parsedDate,
@@ -563,8 +708,9 @@
                     OutboundWeight = i.OutboundWeight,
                     OutboundMeters = i.OutboundMeters,
                     OutboundType = i.OutboundType,
-                    WorkOrderNo = string.IsNullOrEmpty(i.WorkOrderNo) ? null : i.WorkOrderNo,
-                    ReturnSourceBatchNo = string.IsNullOrEmpty(i.ReturnSourceBatchNo) ? null : i.ReturnSourceBatchNo,
+                    WorkOrderNo = ResolveSubmitWorkOrderNo(i),
+                    UsageDestination = i.UsageDestination,
+                    ReturnSourceInventoryBatchNo = string.IsNullOrEmpty(i.ReturnSourceInventoryBatchNo) ? null : i.ReturnSourceInventoryBatchNo,
                     SourceOrderNo = string.IsNullOrEmpty(i.SourceOrderNo) ? null : i.SourceOrderNo,
                     TargetCompany = string.IsNullOrEmpty(i.TargetCompany) ? null : i.TargetCompany,
                     Remark = string.IsNullOrEmpty(i.Remark) ? null : i.Remark,
@@ -587,7 +733,7 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = $"网络错误: {ex.Message}";
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
         }
         finally
         {
@@ -604,8 +750,9 @@
         var prev = _items[idx - 1];
         var curr = _items[idx];
         curr.OutboundType = prev.OutboundType;
+        curr.UsageDestination = prev.UsageDestination;
         curr.WorkOrderNo = prev.WorkOrderNo;
-        curr.ReturnSourceBatchNo = prev.ReturnSourceBatchNo;
+        curr.ReturnSourceInventoryBatchNo = prev.ReturnSourceInventoryBatchNo;
         curr.SourceOrderNo = prev.SourceOrderNo;
         curr.TargetCompany = prev.TargetCompany;
         curr.Remark = prev.Remark;

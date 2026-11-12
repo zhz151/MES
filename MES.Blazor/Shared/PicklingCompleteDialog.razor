@@ -4,15 +4,26 @@
 @using MES.Core.DTOs.Batch
 @using MES.Core.DTOs.Configuration
 @using MES.Core.Enums
+@using MES.Core.Helpers
+@using MES.Shared.Constants
 @inject PicklingService PicklingService
 @inject ISnackbar Snackbar
 @inject EmployeeService EmployeeService
+@inject IDialogService DialogService
 
 <MudDialog>
     <TitleContent>
         <MudText Typo="Typo.h6" Class="font-weight-bold">
-            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Class="mr-2" Color="Color.Success" />
-            完工登记
+            @if (IsEdit)
+            {
+                <MudIcon Icon="@Icons.Material.Filled.Edit" Class="mr-2" Color="Color.Primary" />
+                @:完工信息
+            }
+            else
+            {
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Class="mr-2" Color="Color.Success" />
+                @:完工登记
+            }
         </MudText>
     </TitleContent>
     <DialogContent>
@@ -21,8 +32,8 @@
                 <MudPaper Class="pa-4" Elevation="1">
                     <MudGrid>
                         <MudItem xs="6" sm="4">
-                            <MudText Typo="Typo.caption" Color="Color.Secondary">批次号</MudText>
-                            <MudText Typo="Typo.body2">@BatchNo</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Secondary">生产批号</MudText>
+                            <MudText Typo="Typo.body2">@ProductionBatchNo</MudText>
                         </MudItem>
                         <MudItem xs="6" sm="4">
                             <MudText Typo="Typo.caption" Color="Color.Secondary">工段</MudText>
@@ -57,13 +68,20 @@
             </MudItem>
 
             <MudItem xs="12" sm="3">
-                <MudAutocomplete T="EmployeeDto"
-                                 Label="操作人"
-                                 @bind-Value="_operatorEmp"
-                                 SearchFunc="FilterOperators"
-                                 ToStringFunc="@(e => e == null ? "" : $"{e.Name}({e.Code})")"
-                                 Dense="true" Variant="Variant.Outlined"
-                                 />
+                <MudSelect T="EmployeeDto"
+                           Label="操作人 *"
+                           SelectedValues="_selectedOperators"
+                           SelectedValuesChanged="OnOperatorsChanged"
+                           MultiSelection="true"
+                           MultiSelectionDelimiter="、"
+                           ToStringFunc="@(e => e?.Name ?? "")"
+                           PopoverClass="operator-select-popover"
+                           Dense="true" Variant="Variant.Outlined">
+                    @foreach (var emp in _allEmployees)
+                    {
+                        <MudSelectItem Value="@emp">@($"{emp.Name}({emp.Code})")</MudSelectItem>
+                    }
+                </MudSelect>
             </MudItem>
 
             <MudItem xs="12">
@@ -76,15 +94,39 @@
         </MudGrid>
     </DialogContent>
     <DialogActions>
+        @if (IsEdit)
+        {
+            <AuthorizeView Roles="@Roles.Policies.BatchDelete">
+                <MudButton Variant="Variant.Text" Color="Color.Error"
+                           OnClick="UndoComplete" Disabled="@_submitting"
+                           StartIcon="@Icons.Material.Filled.Undo">
+                    撤销完工
+                </MudButton>
+            </AuthorizeView>
+        }
+        <MudSpacer />
         <MudButton Variant="Variant.Text" Color="Color.Default"
                    OnClick="Cancel" Disabled="@_submitting">
             取消
         </MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Success"
-                   OnClick="Submit" Disabled="@_submitting"
-                   StartIcon="@Icons.Material.Filled.Save">
-            确认完工
-        </MudButton>
+        @if (IsEdit)
+        {
+            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           OnClick="Submit" Disabled="@_submitting"
+                           StartIcon="@Icons.Material.Filled.Save">
+                    保存
+                </MudButton>
+            </AuthorizeView>
+        }
+        else
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Success"
+                       OnClick="Submit" Disabled="@_submitting"
+                       StartIcon="@Icons.Material.Filled.Save">
+                确认完工
+            </MudButton>
+        }
     </DialogActions>
 </MudDialog>
 
@@ -92,17 +134,25 @@
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
     [Parameter] public int PicklingInRecordId { get; set; }
-    [Parameter] public string BatchNo { get; set; } = string.Empty;
+    [Parameter] public string ProductionBatchNo { get; set; } = string.Empty;
     [Parameter] public string SectionName { get; set; } = string.Empty;
     [Parameter] public DateTime InDate { get; set; }
+
+    /// <summary>true = 查看/更正已完工信息（可撤销完工）；false = 首次完工登记</summary>
+    [Parameter] public bool IsEdit { get; set; }
+    [Parameter] public DateTime? CompletedDate { get; set; }
+    /// <summary>完工班次（与 ProductionRecordDto 同类型，避免 DialogParameters 绑定枚举到 string 时抛 InvalidCast）</summary>
+    [Parameter] public ShiftType? CompletedShift { get; set; }
+    [Parameter] public string? CompletedOperator { get; set; }
+    [Parameter] public string? CompletedRemark { get; set; }
 
     private string _completeDateStr = DateTime.Today.ToString("yyyy-MM-dd");
     private string? _remark;
     private string? _shift;
     private bool _submitting;
 
-    // 操作人：员工下拉单选（实名制）
-    private EmployeeDto? _operatorEmp;
+    // 操作人：多选（实名制，与扫码报工一致，存「姓名(工号)、姓名(工号)」）
+    private List<EmployeeDto> _selectedOperators = new();
     private List<EmployeeDto> _allEmployees = new();
 
     private static readonly List<(string Value, string Text)> _shiftOptions =
@@ -110,26 +160,66 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var resp = await EmployeeService.GetBySectionAsync(null);
+        // 操作人限定本行工段（Pickle/Degrease），避免选到其它岗位人员
+        var resp = await EmployeeService.GetBySectionAsync(SectionName);
         _allEmployees = resp.Success && resp.Data != null ? resp.Data : new();
+
+        if (IsEdit)
+        {
+            _completeDateStr = (CompletedDate ?? DateTime.Today).ToString("yyyy-MM-dd");
+            _shift = CompletedShift?.ToString();
+            _remark = CompletedRemark;
+            _selectedOperators = ParseOperators(CompletedOperator);
+        }
     }
 
-    /// <summary>操作人下拉搜索：按姓名/工号内存过滤</summary>
-    private Task<IEnumerable<EmployeeDto>> FilterOperators(string? keyword)
+    private void OnOperatorsChanged(IEnumerable<EmployeeDto> values)
+        => _selectedOperators = values?.Where(e => e != null).Distinct().ToList() ?? new();
+
+    /// <summary>把库中存储的多人操作人串还原为员工列表（按「、」拆分，兼容仅姓名/仅工号的历史值）</summary>
+    private List<EmployeeDto> ParseOperators(string? stored)
     {
-        IEnumerable<EmployeeDto> result;
-        if (string.IsNullOrWhiteSpace(keyword))
+        var list = new List<EmployeeDto>();
+        foreach (var seg in OperatorNameHelper.Split(stored))
         {
-            result = _allEmployees;
+            var emp = ResolveEmployee(seg);
+            if (emp != null && !list.Contains(emp)) list.Add(emp);
         }
-        else
+        return list;
+    }
+
+    /// <summary>解析单个「姓名(工号)」/纯姓名段为员工对象</summary>
+    private EmployeeDto? ResolveEmployee(string? segment)
+    {
+        if (string.IsNullOrWhiteSpace(segment)) return null;
+        var text = segment.Trim();
+
+        var exact = _allEmployees.FirstOrDefault(e =>
+            string.Equals($"{e.Name}({e.Code})", text, StringComparison.OrdinalIgnoreCase));
+        if (exact != null) return exact;
+
+        if (!OperatorNameHelper.TryParseSegment(text, out var name, out var code)) return null;
+
+        if (!string.IsNullOrWhiteSpace(code))
         {
-            var kw = keyword.Trim();
-            result = _allEmployees.Where(e =>
-                (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
-                || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
+            var byCode = _allEmployees.FirstOrDefault(e =>
+                string.Equals(e.Code, code, StringComparison.OrdinalIgnoreCase));
+            if (byCode != null) return byCode;
         }
-        return Task.FromResult(result.Take(50));
+
+        return string.IsNullOrWhiteSpace(name)
+            ? null
+            : _allEmployees.FirstOrDefault(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>员工多选 → 「姓名(工号)、姓名(工号)」存储串</summary>
+    private static string? FormatOperators(IEnumerable<EmployeeDto> list)
+    {
+        var arr = list.Where(e => e != null)
+            .Select(e => $"{e.Name}({e.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return arr.Count == 0 ? null : string.Join("、", arr);
     }
 
     private void Cancel() => MudDialog.Cancel();
@@ -142,16 +232,45 @@
             return;
         }
 
+        if (_selectedOperators.Count == 0)
+        {
+            Snackbar.Add("请选择完工操作人", Severity.Warning);
+            return;
+        }
+
         _submitting = true;
         try
         {
+            if (IsEdit)
+            {
+                var updateRequest = new UpdatePicklingOutRecordRequest
+                {
+                    CompleteDate = completeDate,
+                    Remark = _remark?.Trim() ?? string.Empty,
+                    Shift = string.IsNullOrEmpty(_shift) ? null : Enum.Parse<ShiftType>(_shift),
+                    Operator = FormatOperators(_selectedOperators)
+                };
+
+                var updateResult = await PicklingService.UpdateOutRecordAsync(PicklingInRecordId, updateRequest);
+                if (updateResult.Success)
+                {
+                    Snackbar.Add("完工信息已更新", Severity.Success);
+                    MudDialog.Close(DialogResult.Ok(true));
+                }
+                else
+                {
+                    Snackbar.Add($"更新失败: {updateResult.Message}", Severity.Error);
+                }
+                return;
+            }
+
             var request = new CreatePicklingOutRecordRequest
             {
                 PicklingInRecordId = PicklingInRecordId,
                 CompleteDate = completeDate,
                 Remark = _remark?.Trim(),
                 Shift = string.IsNullOrEmpty(_shift) ? null : Enum.Parse<ShiftType>(_shift),
-                Operator = _operatorEmp == null ? null : $"{_operatorEmp.Name}({_operatorEmp.Code})"
+                Operator = FormatOperators(_selectedOperators)
             };
 
             var result = await PicklingService.CreateOutRecordAsync(request);
@@ -163,6 +282,38 @@
             else
             {
                 Snackbar.Add($"完工登记失败: {result.Message}", Severity.Error);
+            }
+        }
+        finally
+        {
+            _submitting = false;
+        }
+    }
+
+    /// <summary>撤销完工：清除完工列，记录回到「浸泡中」</summary>
+    private async Task UndoComplete()
+    {
+        var confirm = DialogService.Show<ConfirmDialog>("撤销完工", new DialogParameters
+        {
+            ["ContentText"] = $"确定撤销「{ProductionBatchNo} / {SectionDisplayHelper.GetSectionNameText(SectionName)}」的完工记录吗？\n\n撤销后该记录将回到「浸泡中」，完工日期/班次/操作人/备注将被清空。",
+            ["ConfirmText"] = "确认撤销",
+            ["Color"] = Color.Error
+        });
+        var confirmResult = await confirm.Result;
+        if (confirmResult.Canceled) return;
+
+        _submitting = true;
+        try
+        {
+            var result = await PicklingService.DeleteOutRecordAsync(PicklingInRecordId);
+            if (result.Success)
+            {
+                Snackbar.Add("已撤销完工", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add($"撤销失败: {result.Message}", Severity.Error);
             }
         }
         finally

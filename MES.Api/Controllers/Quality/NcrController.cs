@@ -101,7 +101,7 @@ public class NcrController : ControllerBase
         return Ok(ApiResponse<NcrDto>.Ok(result, "状态更新成功"));
     }
 
-    /// <summary>根据生产编号调取批次信息</summary>
+    /// <summary>根据生产批号调取批次信息</summary>
     [HttpGet("lookup-batch")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<ActionResult<ApiResponse<NcrLookupResultDto?>>> LookupBatch([FromQuery] string batchNo)

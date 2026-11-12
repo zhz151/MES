@@ -10,7 +10,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -25,7 +24,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -39,7 +37,6 @@ using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Auth;
 using MES.Data.Entities.Order;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Extensions;
 using MES.Services.Helpers;
@@ -58,23 +55,26 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     private readonly AppDbContext _context;
     private readonly ILogger<WorkOrderExecutionService> _logger;
     private readonly IConfigParameterService _configService;
+    private readonly IProcessCycleDefaultService _processCycleDefaultService;
     private readonly IDailyOutputEstimateService _dailyOutputService;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly IMemoryCache _cache;
     private readonly IServiceScopeFactory _serviceScopeFactory;
-    private readonly IFinalInspectionPlanService _finalInspectionService;
+    private readonly IInspectionBoardQueryService _finalInspectionService;
 
     public WorkOrderExecutionService(AppDbContext context, ILogger<WorkOrderExecutionService> logger,
         IConfigParameterService configService,
+        IProcessCycleDefaultService processCycleDefaultService,
         IDailyOutputEstimateService dailyOutputService,
         IMemoryCache cache,
         IServiceScopeFactory serviceScopeFactory,
-        IFinalInspectionPlanService finalInspectionService)
+        IInspectionBoardQueryService finalInspectionService)
     {
         _context = context;
         _finalInspectionService = finalInspectionService;
         _logger = logger;
         _configService = configService;
+        _processCycleDefaultService = processCycleDefaultService;
         _dailyOutputService = dailyOutputService;
         _cache = cache;
         _serviceScopeFactory = serviceScopeFactory;
@@ -93,6 +93,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     public async Task<PagedResult<WorkOrderExecutionSummaryDto>> GetPagedAsync(QueryParams query, DateTime? signDateFrom = null, DateTime? signDateTo = null, DateTime? deliveryDateStart = null, DateTime? deliveryDateEnd = null)
     {
         var q = _context.Set<WorkOrderExecutionSummary>().AsQueryable();
+        // 批七十一 三字段（标准牌号/交态附录/壁厚类型）读模型无列，统一回查源 WorkOrder（Option B：零迁移、恒实时）
+        var workOrders = _context.Set<WoEntity>().AsNoTracking();
 
         // 签订日期范围筛选
         if (signDateFrom.HasValue)
@@ -114,32 +116,35 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 x.WorkOrderNo.Contains(kw) ||
                 x.SalesOrderNo.Contains(kw) ||
                 x.Salesman.Contains(kw) ||
-                x.CustomerName.Contains(kw) ||
-                (x.EndCustomer != null && x.EndCustomer.Contains(kw)) ||
+                x.CustomerShortName.Contains(kw) ||
                 x.SettlementMethod.Contains(kw) ||
                 x.MaterialName.Contains(kw) ||
                 x.DeliveryState.Contains(kw) ||
                 x.LengthStatus.Contains(kw) ||
                 x.PlantGrade.Contains(kw) ||
                 x.Specification.Contains(kw) ||
-                x.ProductionMainNo.Contains(kw) ||
-                (x.ProductionSubNo != null && x.ProductionSubNo.Contains(kw)) ||
                 (x.UrgencyLevel != null && x.UrgencyLevel.Contains(kw)) ||
                 (x.RawMaterialLockRemark != null && x.RawMaterialLockRemark.Contains(kw)) ||
                 (x.ProductionAttentionProcess != null && x.ProductionAttentionProcess.Contains(kw)) ||
                 (x.AdjustmentRemark != null && x.AdjustmentRemark.Contains(kw)) ||
                 (x.ProductionFlowProperty != null && x.ProductionFlowProperty.Contains(kw)) ||
-                (x.MainNoAttentionProcess != null && x.MainNoAttentionProcess.Contains(kw)) ||
-                (x.MaterialPlanProportion != null && x.MaterialPlanProportion.Contains(kw)));
+                (x.MaterialPlanProportion != null && x.MaterialPlanProportion.Contains(kw)) ||
+                // 批七十一 三字段中的两个字符串字段：读模型无列，回查源 WorkOrder
+                workOrders.Where(w => w.Id == x.WorkOrderId && (
+                    (w.StandardGrade != null && w.StandardGrade.Contains(kw)) ||
+                    (w.DeliveryStateAppendix != null && w.DeliveryStateAppendix.Contains(kw)))).Any());
         }
 
         // 排序
         q = q.ApplyFilters(query.Filters);
 
+        // 批七十一 三字段（读模型无列，通用反射筛选覆盖不到）→ 关联子查询筛选
+        q = ApplyWorkOrderFieldFilters(q, workOrders, query.Filters);
+
         // G3 计算列（计划/可投/缺失总重、到料实投一致性）为 DTO 计算属性，通用反射筛选覆盖不到，单独表达式筛选
         q = ApplyComputedFilters(q, query.Filters);
 
-        q = ApplySorting(q, query.SortBy, query.IsDescending);
+        q = ApplySorting(q, workOrders, query.SortBy, query.IsDescending);
 
         var totalCount = await q.CountAsync();
         var items = await q
@@ -154,20 +159,21 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
                 // Group 1
                 Salesman = e.Salesman,
-                CustomerName = e.CustomerName,
-                EndCustomer = e.EndCustomer,
+                CustomerShortName = e.CustomerShortName,
                 SignDate = e.SignDate,
                 DeliveryDate = e.DeliveryDate,
                 DelayPenalty = e.DelayPenalty,
                 SettlementMethod = string.IsNullOrEmpty(e.SettlementMethod) ? default : Enum.Parse<SettlementMethod>(e.SettlementMethod),
                 SalesOrderNo = e.SalesOrderNo,
-                ProductionMainNo = e.ProductionMainNo,
-                ProductionSubNo = e.ProductionSubNo,
                 MaterialName = e.MaterialName,
                 DeliveryState = string.IsNullOrEmpty(e.DeliveryState) ? default : Enum.Parse<DeliveryState>(e.DeliveryState),
+                // 批七十一 三字段：读模型无列，回查源 WorkOrder（Option B：关联子查询，零迁移、恒实时）
+                DeliveryStateAppendix = workOrders.Where(w => w.Id == e.WorkOrderId).Select(w => w.DeliveryStateAppendix).FirstOrDefault(),
+                StandardGrade = workOrders.Where(w => w.Id == e.WorkOrderId).Select(w => w.StandardGrade).FirstOrDefault(),
                 PlantGrade = e.PlantGrade,
                 Specification = e.Specification,
                 LengthStatus = string.IsNullOrEmpty(e.LengthStatus) ? default : Enum.Parse<LengthStatus>(e.LengthStatus),
+                WallThicknessType = workOrders.Where(w => w.Id == e.WorkOrderId).Select(w => w.WallThicknessType).FirstOrDefault(),
                 MinLength = e.MinLength,
                 MaxLength = e.MaxLength,
                 TotalItemCount = e.TotalItemCount,
@@ -177,80 +183,81 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
                 // Group 3
                 MaterialPlanStatus = (MaterialPlanStatus)e.MaterialPlanStatus,
-                MainNoMaterialPlanRate = e.MainNoMaterialPlanRate,
-                MainNoMaterialPlanStatus = (MaterialPlanStatus)e.MainNoMaterialPlanStatus,
-                MainNoPlanExecutionStatus = e.MainNoPlanExecutionStatus,
-                MaterialPlanCoveredCount = e.MaterialPlanCoveredCount,
+                MaterialPlanRate = e.MaterialPlanRate,
+                ProductionPlanRate = e.ProductionPlanRate,
+                PurchasePlanRate = e.PurchasePlanRate,
+                EstimatedInputStatus = (MaterialPlanStatus)e.EstimatedInputStatus,
+                MaterialPlanExecutionStatus = e.MaterialPlanExecutionStatus,
                 MaterialPlanProportion = e.MaterialPlanProportion,
                 TheoreticalCutoffDate = e.TheoreticalCutoffDate,
                 CutoffArrivalDate = e.CutoffArrivalDate,
-                MainNoCutoffArrivalDate = e.MainNoCutoffArrivalDate,
 
-                // G4~G10: 7 种用料计划执行状况
+                // G4~G8: 5 种用料计划执行状况
                 PiercingPlanWeight = e.PiercingPlanWeight,
                 PiercingSubOutWeight = e.PiercingSubOutWeight,
                 PiercingSubStatus = e.PiercingSubStatus,
                 PiercingSubInWeight = e.PiercingSubInWeight,
                 PiercingSubPendingWeight = e.PiercingSubPendingWeight,
                 PiercingReturnStatus = e.PiercingReturnStatus,
+                PiercingOutWeight = e.PiercingOutWeight,
+                PiercingPendingOutWeight = e.PiercingPendingOutWeight,
+                PiercingOutStatus = e.PiercingOutStatus,
+                PiercingOutSelfUnopenedWeight = e.PiercingOutSelfUnopenedWeight,
+                PiercingOutOtherUnopenedWeight = e.PiercingOutOtherUnopenedWeight,
+                PiercingOutSelfUsedWeight = e.PiercingOutSelfUsedWeight,
+                PiercingOutOtherUsedWeight = e.PiercingOutOtherUsedWeight,
                 SemiPlanWeight = e.SemiPlanWeight,
                 SemiOrderWeight = e.SemiOrderWeight,
                 SemiOrderStatus = e.SemiOrderStatus,
                 SemiInWeight = e.SemiInWeight,
                 SemiPendingWeight = e.SemiPendingWeight,
                 SemiInStatus = e.SemiInStatus,
+                SemiOutWeight = e.SemiOutWeight,
+                SemiPendingOutWeight = e.SemiPendingOutWeight,
+                SemiOutStatus = e.SemiOutStatus,
+                SemiOutSelfUnopenedWeight = e.SemiOutSelfUnopenedWeight,
+                SemiOutOtherUnopenedWeight = e.SemiOutOtherUnopenedWeight,
+                SemiOutSelfUsedWeight = e.SemiOutSelfUsedWeight,
+                SemiOutOtherUsedWeight = e.SemiOutOtherUsedWeight,
                 FinishPlanWeight = e.FinishPlanWeight,
                 FinishOrderWeight = e.FinishOrderWeight,
                 FinishOrderStatus = e.FinishOrderStatus,
                 FinishInWeight = e.FinishInWeight,
                 FinishPendingWeight = e.FinishPendingWeight,
                 FinishInStatus = e.FinishInStatus,
-                InventoryPlanWeight = e.InventoryPlanWeight,
-                InventoryOutWeight = e.InventoryOutWeight,
-                InventoryOutStatus = e.InventoryOutStatus,
-                ReworkPlanWeight = e.ReworkPlanWeight,
-                ReworkPlanInputWeight = e.ReworkPlanInputWeight,
-                ReworkPlanInputStatus = e.ReworkPlanInputStatus,
-                InProcessReworkPlanWeight = e.InProcessReworkPlanWeight,
-                InProcessReworkInputWeight = e.InProcessReworkInputWeight,
-                InProcessReworkInputStatus = e.InProcessReworkInputStatus,
-                InMainPlanWeight = e.InMainPlanWeight,
-                InMainInputWeight = e.InMainInputWeight,
-                InMainInputStatus = e.InMainInputStatus,
-
+                FinishOutWeight = e.FinishOutWeight,
+                FinishPendingOutWeight = e.FinishPendingOutWeight,
+                FinishOutStatus = e.FinishOutStatus,
+                FinishOutSelfUnopenedWeight = e.FinishOutSelfUnopenedWeight,
+                FinishOutOtherUnopenedWeight = e.FinishOutOtherUnopenedWeight,
+                FinishOutSelfUsedWeight = e.FinishOutSelfUsedWeight,
+                FinishOutOtherUsedWeight = e.FinishOutOtherUsedWeight,
+                InventoryOutUnopenedWeight = e.InventoryOutUnopenedWeight,
+                InventoryOutSelfUsedWeight = e.InventoryOutSelfUsedWeight,
+                InventoryOutUnopenedQuantity = e.InventoryOutUnopenedQuantity,
+                InventoryOutSelfUsedQuantity = e.InventoryOutSelfUsedQuantity,
+                SplitInputWeight = e.SplitInputWeight,
+                SplitInputQuantity = e.SplitInputQuantity,
+                InputMultiple = e.InputMultiple,
                 // Group 14
                 ReworkTheoreticalProduceQty = e.ReworkTheoreticalProduceQty,
                 ReworkTheoreticalProduceWeight = e.ReworkTheoreticalProduceWeight,
                 PendingReworkOutputQty = e.PendingReworkOutputQty,
                 PendingReworkOutputWeight = e.PendingReworkOutputWeight,
-                ReworkMainNoStatus = e.ReworkMainNoStatus,
+                ReworkStatus = e.ReworkStatus,
                 ReworkInputConsistency = e.ReworkInputConsistency,
-                ReworkInputEndDate = e.ReworkInputEndDate,
-                ReworkBatchCount = e.ReworkBatchCount,
-                ReworkInputQuantity = e.ReworkInputQuantity,
-                ReworkInputWeight = e.ReworkInputWeight,
                 ReworkTheoreticalOutputQty = e.ReworkTheoreticalOutputQty,
                 ReworkTheoreticalOutputWeight = e.ReworkTheoreticalOutputWeight,
 
                 // Group 15 次品总量
-                ProcessInspectionDefectWeight = e.ProcessInspectionDefectWeight,
-                ProcessInspectionReworkWeight = e.ProcessInspectionReworkWeight,
-                ProcessInspectionWarehouseWeight = e.ProcessInspectionWarehouseWeight,
-                ProcessInspectionScrapWeight = e.ProcessInspectionScrapWeight,
-                ProcessInspectionReturnWeight = e.ProcessInspectionReturnWeight,
+                ProcessInspectionDefectQty = e.ProcessInspectionDefectQty,
                 FinalInspectionDefectQty = e.FinalInspectionDefectQty,
-                FinalInspectionDefectWeight = e.FinalInspectionDefectWeight,
-                FinalInspectionReworkWeight = e.FinalInspectionReworkWeight,
-                FinalInspectionInProcessWarehouseWeight = e.FinalInspectionInProcessWarehouseWeight,
-                FinalInspectionWarehouseWeight = e.FinalInspectionWarehouseWeight,
-                FinalInspectionScrapWeight = e.FinalInspectionScrapWeight,
-                FinalInspectionReturnWeight = e.FinalInspectionReturnWeight,
+                ConvertedFinishedDefectQty = e.ConvertedFinishedDefectQty,
+                ConvertedFinishedDefectWeight = e.ConvertedFinishedDefectWeight,
 
                 // Group 12
                 FlowOutputRatio = e.FlowOutputRatio,
                 FlowStatus = e.FlowStatus,
-                MainNoFlowOutputRatio = e.MainNoFlowOutputRatio,
-                MainNoFlowStatus = e.MainNoFlowStatus,
                 FlowTotalBatchCount = e.FlowTotalBatchCount,
                 FlowIncompleteBatchCount = e.FlowIncompleteBatchCount,
                 FlowMaxRemainingWorkDays = e.FlowMaxRemainingWorkDays,
@@ -261,7 +268,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 WarehousingTotalQty = e.WarehousingTotalQty,
                 WarehousingTotalWeight = e.WarehousingTotalWeight,
                 WoWarehousingStatus = e.WoWarehousingStatus,
-                MainNoWarehousingStatus = e.MainNoWarehousingStatus,
                 OrderWarehousingStatus = e.OrderWarehousingStatus,
                 ScheduleStage = e.ScheduleStage,
                 TotalRemainingWorkDays = e.TotalRemainingWorkDays,
@@ -281,8 +287,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 TheoreticalOutputWeight = e.TheoreticalOutputWeight,
                 InputOutputRatio = e.InputOutputRatio,
                 InputStatus = e.InputStatus,
-                MainNoInputOutputRatio = e.MainNoInputOutputRatio,
-                MainNoInputStatus = e.MainNoInputStatus,
 
                 // Group 13
                 ValidBatchCount = e.ValidBatchCount,
@@ -303,7 +307,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 DeformedProcessCompleted = e.DeformedProcessCompleted,
                 ProductionAttentionProcess = e.ProductionAttentionProcess,
                 MaxBatchRemainingWorkDays = e.MaxBatchRemainingWorkDays,
-                MainNoAttentionProcess = e.MainNoAttentionProcess,
 
                 // Group 2
                 IsUrging = e.IsUrging,
@@ -329,38 +332,40 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         _logger.LogInformation("开始全量刷新工单执行状况汇总");
 
         // ===== 加载配置参数（替换硬编码常量） =====
-        var warehouseConfig = await _configService.GetConfigMapAsync("WarehouseThreshold");
-        var workOrderDaysConfig = await _configService.GetConfigMapAsync("WorkOrderDays");
+        var warehouseConfig = await _configService.GetConfigMapAsync("WorkOrderWarehouseThreshold");
         var urgencyConfig = await _configService.GetConfigMapAsync("UrgencyThreshold");
         var processingDiscountConfig = await _configService.GetConfigMapAsync("ProcessingDiscount");
         var materialPlanStatusConfig = await _configService.GetConfigMapAsync("MaterialPlanStatus");
 
+        // 交期排程天数与工艺周期兜底值同源于「周期-默认天数」单行配置（2026-11-04 自全局参数 WorkOrderDays 并入）
+        var processCycleDefault = await _processCycleDefaultService.GetAsync();
+
         var completeRatio = warehouseConfig.GetValueOrDefault("CompleteRatio", 0.95m);
         var completeDeviation = warehouseConfig.GetValueOrDefault("CompleteDeviation", 100m);
         var completeOverRatio = warehouseConfig.GetValueOrDefault("CompleteOverRatio", 1.05m);
-        var bufferDays = workOrderDaysConfig.GetValueOrDefault("BufferDays", 3m);
-        var inspectionFixedDays = workOrderDaysConfig.GetValueOrDefault("InspectionFixedDays", 3m);
-        var urgencyAPlus = urgencyConfig.GetValueOrDefault("APlus", 7m);
-        var urgencyA = urgencyConfig.GetValueOrDefault("A", -3m);
+        var bufferDays = processCycleDefault.BufferDays;
+        var inspectionFixedDays = processCycleDefault.InspectionFixedDays;
+        var urgencyAPlus = urgencyConfig.GetValueOrDefault("APlus", 0m);
+        var urgencyA = urgencyConfig.GetValueOrDefault("A", -5m);
         var urgencyB = urgencyConfig.GetValueOrDefault("B", -10m);
         var urgencyC = urgencyConfig.GetValueOrDefault("C", -17m);
         var groupDiscountRate = processingDiscountConfig.GetValueOrDefault("GroupDiscountRate", 0.025m);
         var supplySatisfiedRate = materialPlanStatusConfig.GetValueOrDefault("SupplySatisfiedRate", 100m);
         var fixedSatisfied = materialPlanStatusConfig.GetValueOrDefault("FixedSatisfied", 110m);
         var nonFixedSatisfied = materialPlanStatusConfig.GetValueOrDefault("NonFixedSatisfied", 120m);
+        var fixedPartial = materialPlanStatusConfig.GetValueOrDefault("FixedPartial", 102m);
+        var nonFixedPartial = materialPlanStatusConfig.GetValueOrDefault("NonFixedPartial", 105m);
+        var finishedPurchasePartial = materialPlanStatusConfig.GetValueOrDefault("FinishedPurchasePartial", 100m);
+        var smallBatchMaxQty = materialPlanStatusConfig.GetValueOrDefault("SmallBatchMaxQty", 20m);
+        var smallBatchSatisfiedRate = materialPlanStatusConfig.GetValueOrDefault("SmallBatchSatisfiedRate", 100m);
         var qualifiedRate = materialPlanStatusConfig.GetValueOrDefault("QualifiedRate", 98m) / 100m;
-        var reworkProcInspectionCoeff = await GetConfigAsync("ReworkRatio", "ProcessInspectionCoeff", 0.92m);
-        var reworkFinalInspectionCoeff = await GetConfigAsync("ReworkRatio", "FinalInspectionCoeff", 0.96m);
-        var defaultValueConfig = await _configService.GetConfigMapAsync("DefaultValue");
-        var defaultProcessCycle = (int)defaultValueConfig.GetValueOrDefault("DefaultProcessCycle", 22m);
+        var defaultProcessCycle = processCycleDefault.DefaultProcessCycle;
 
         var planToleranceConfig = await _configService.GetConfigMapAsync("MaterialPlanTolerance");
         var externalLower = planToleranceConfig.GetValueOrDefault("ExternalLower", 0.97m);
         var externalUpper = planToleranceConfig.GetValueOrDefault("ExternalUpper", 1.03m);
         var warehouseLower = planToleranceConfig.GetValueOrDefault("WarehouseLower", 0.95m);
         var warehouseUpper = planToleranceConfig.GetValueOrDefault("WarehouseUpper", 1.50m);
-        var productionLower = planToleranceConfig.GetValueOrDefault("ProductionLower", 0.90m);
-        var productionUpper = planToleranceConfig.GetValueOrDefault("ProductionUpper", 1.50m);
 
         var workOrders = await _context.WorkOrders
             .AsNoTracking()
@@ -394,15 +399,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .Where(so => workOrders.Select(w => w.SalesOrderNo).Contains(so.OrderNumber))
             .ToListAsync();
 
-        var customerNameByWo = new Dictionary<int, string>();
+        var customerShortNameByWo = new Dictionary<int, string>();
         var customerSalesmanByWo = new Dictionary<int, string>();
-        var endCustomerByWo = new Dictionary<int, string>();
         foreach (var wo in workOrders)
         {
             var so = salesOrders.FirstOrDefault(s => s.OrderNumber.Equals(wo.SalesOrderNo, StringComparison.OrdinalIgnoreCase));
-            customerNameByWo[wo.Id] = so?.CustomerName ?? "";
+            customerShortNameByWo[wo.Id] = so?.CustomerShortName ?? "";
             customerSalesmanByWo[wo.Id] = so?.Salesman ?? "";
-            endCustomerByWo[wo.Id] = so?.EndCustomer ?? "";
         }
 
         // 批量加载采购订单（用于 Group 10 物料执行实时信息）
@@ -441,7 +444,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .ToListAsync();
         var execSummaryByWoId = workOrderListSummaries.ToDictionary(s => s.WorkOrderId);
 
-        // ===== 批量加载 7 种用料计划（用于 G4~G10 用料计划执行状况） =====
+        // ===== 批量加载 5 种用料计划（用于 G4~G8 用料计划执行状况） =====
         var piercingPlans = await _context.RoundBarPiercingPlans
             .AsNoTracking().Where(p => workOrderIds.Contains(p.WorkOrderId)).ToListAsync();
         var piercingByWoId = piercingPlans.GroupBy(p => p.WorkOrderId)
@@ -457,58 +460,23 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var finishByWoId = finishPlans.GroupBy(p => p.WorkOrderId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var allInventoryPlans = await _context.InventoryPlans
-            .AsNoTracking().Where(p => workOrderIds.Contains(p.WorkOrderId)).ToListAsync();
-        var invByWoId = allInventoryPlans.GroupBy(p => p.WorkOrderId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var inProcessReworkPlans = await _context.InProcessReworkPlans
-            .AsNoTracking().Where(p => workOrderIds.Contains(p.WorkOrderId)).ToListAsync();
-        var iprByWoId = inProcessReworkPlans.GroupBy(p => p.WorkOrderId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var inMainPlans = await _context.InMainWorkOrderPlans
-            .AsNoTracking().Where(p => workOrderIds.Contains(p.WorkOrderId)).ToListAsync();
-        var inMainByWoId = inMainPlans.GroupBy(p => p.WorkOrderId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        // 批量加载生产领用出库记录（用于 G7/G8 库存使用/库料改制的执行量与截止到料日，按 出库工单号+仓库批 两级匹配，同第4/5类完成口径）
-        var invPlanBatchNos = allInventoryPlans.Select(p => p.InventoryBatchNo).Distinct().ToList();
-        var productionPickRecords = invPlanBatchNos.Count > 0
-            ? await _context.OutboundRecords
-                .AsNoTracking()
-                .Where(or => or.OutboundType == OutboundType.ProductionPick
-                          && or.BatchNo != null
-                          && or.WorkOrderNo != null
-                          && workOrderNos.Contains(or.WorkOrderNo)
-                          && invPlanBatchNos.Contains(or.BatchNo))
-                .ToListAsync()
-            : new List<OutboundRecord>();
-        // 出库量 = 各工单号下 各仓库批 的生产领用出库重量（外层工单号/内层批次号均忽略大小写，空工单号不计入）
-        var outboundWeightByWoNoAndBatchNo = productionPickRecords
-            .GroupBy(or => or.WorkOrderNo!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g
-                .GroupBy(or => or.BatchNo!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(bg => bg.Key, bg => bg.Sum(or => or.OutboundWeight)));
-
-        // G7/G8 截止到料日出库日期：各工单号下 各仓库批 的生产领用出库记录最大出库日期
-        var outboundDateByWoNoAndBatchNo = productionPickRecords
-            .GroupBy(or => or.WorkOrderNo!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g
-                .GroupBy(or => or.BatchNo!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(bg => bg.Key, bg => bg.Max(or => or.OutboundDate)));
-
         // 批量加载仓库进库批次（G4~G6 截止到料日：SourceOrderNo 非空，经采购/委外来源单号映射回工单号）
         var arrivalDateByWoNo = await BuildArrivalDateByWorkOrderNoAsync(allPurchaseOrders, returnItems);
 
-        // 批量加载批次字典（用于 G8 通过 FK 匹配投料量）
+        // 批量加载 G4~G6 新增口径辅助聚合（仓库到料批出库量 / 出库三档）
+        var g4g8Aux = await LoadG4G8AuxDataAsync(workOrderNos);
+
+        // 批量加载 G7 库料使用（入方视角）与 G8 批号拆分投料
+        var invUsage = await LoadInventoryUsageDataAsync(workOrderNos);
+        var splitInputByWoNo = await LoadSplitInputDataAsync(workOrderNos);
 
         // 批量加载成品检验数据（用于 Group 20 成检不合格，仅 "订单成品" 物料）
         // 通过 ProductionBatch 关联获取工单信息（避免实体冗余字段）
-        var finalInspections = await _context.FinalInspections
+        var finalInspections = await _context.QualityInspectionRecords
             .AsNoTracking()
             .Include(fi => fi.ProductionBatch)
-            .Where(fi => (fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus)
+            .Where(InspectionRecordFilters.Final)
+            .Where(fi => (fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.CriticalFinished)
                       && fi.ProductionBatch.WorkOrderNo != null
                       && workOrderNos.Contains(fi.ProductionBatch.WorkOrderNo))
             .ToListAsync();
@@ -517,10 +485,11 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
         // 批量加载过程检验数据（用于 G15 次品总量「过程检侧」，仅订单成品物料批次，经批次关联工单）
-        var processInspections = await _context.ProcessInspections
+        var processInspections = await _context.QualityInspectionRecords
             .AsNoTracking()
             .Include(pi => pi.ProductionBatch)
-            .Where(pi => (pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus)
+            .Where(InspectionRecordFilters.Process)
+            .Where(pi => (pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.CriticalFinished)
                       && pi.ProductionBatch.WorkOrderNo != null
                       && workOrderNos.Contains(pi.ProductionBatch.WorkOrderNo))
             .ToListAsync();
@@ -551,35 +520,29 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
             // G15 次品总量：过程检/成检次品聚合（仅订单成品批次）
             piByWoNo.TryGetValue(wo.WorkOrderNo, out var woPiList);
-            var processInspectionReworkWeight = woPiList?.Sum(pi => pi.TheoreticalReworkWeight ?? 0) ?? 0;
-            var processInspectionWarehouseWeight = woPiList?.Sum(pi => pi.TheoreticalWarehouseWeight ?? 0) ?? 0;
-            var processInspectionScrapWeight = woPiList?.Sum(pi => pi.TheoreticalScrapWeight ?? 0) ?? 0;
-            var processInspectionReturnWeight = woPiList?.Sum(pi => pi.TheoreticalReturnWeight ?? 0) ?? 0;
-            var processInspectionDefectWeight = processInspectionReworkWeight + processInspectionWarehouseWeight + processInspectionScrapWeight + processInspectionReturnWeight;
-            var finalInspectionReworkWeight = woFiList?.Sum(fi => fi.DefectReworkWeight ?? 0) ?? 0;
-            var finalInspectionInProcessWarehouseWeight = woFiList?.Sum(fi => fi.DefectInProcessWarehouseWeight ?? 0) ?? 0;
-            var finalInspectionWarehouseWeight = woFiList?.Sum(fi => fi.DefectWarehouseWeight ?? 0) ?? 0;
-            var finalInspectionScrapWeight = woFiList?.Sum(fi => fi.DefectScrapWeight ?? 0) ?? 0;
-            var finalInspectionReturnWeight = woFiList?.Sum(fi => fi.DefectReturnWeight ?? 0) ?? 0;
-            var finalInspectionDefectQty = woFiList?.Sum(fi => (fi.DefectReworkQuantity ?? 0) + (fi.DefectInProcessWarehouseQuantity ?? 0) + (fi.DefectWarehouseQuantity ?? 0) + (fi.DefectScrapQuantity ?? 0) + (fi.DefectReturnQuantity ?? 0)) ?? 0;
-            var finalInspectionDefectWeight = finalInspectionReworkWeight + finalInspectionInProcessWarehouseWeight + finalInspectionWarehouseWeight + finalInspectionScrapWeight + finalInspectionReturnWeight;
             var reworkSourceEntries = BuildReworkSourceEntries(woPiList, woFiList);
 
-            var summary = ComputeSummary(wo, customerNameByWo.TryGetValue(wo.Id, out var cn) ? cn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", endCustomerByWo.TryGetValue(wo.Id, out var ec) ? ec : null, woBatches, completeRatio, completeDeviation, completeOverRatio, groupDiscountRate, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, qualifiedRate, processInspectionReworkWeight, processInspectionWarehouseWeight, processInspectionScrapWeight, processInspectionReturnWeight, processInspectionDefectWeight, finalInspectionReworkWeight, finalInspectionInProcessWarehouseWeight, finalInspectionWarehouseWeight, finalInspectionScrapWeight, finalInspectionReturnWeight, finalInspectionDefectQty, finalInspectionDefectWeight, reworkSourceEntries, reworkProcInspectionCoeff, reworkFinalInspectionCoeff);
+            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, completeRatio, completeDeviation, completeOverRatio, groupDiscountRate, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, qualifiedRate, woPiList, woFiList, reworkSourceEntries);
 
             // G3: 从用料计划总览读预计算值（避免重算 4 张原始计划表）
             if (execSummaryByWoId.TryGetValue(wo.Id, out var listSummary))
             {
                 summary.MaterialPlanStatus = listSummary.MaterialPlanStatus;
-                summary.MainNoMaterialPlanRate = listSummary.MainNoMaterialPlanRate;
-                summary.MainNoMaterialPlanStatus = listSummary.MainNoMaterialPlanStatus;
+                summary.MaterialPlanRate = listSummary.MaterialPlanRate;
                 summary.ProcessCycle = listSummary.MaxStandardCycle;
-                summary.MaterialPlanCoveredCount = listSummary.MaterialPlanCoveredCount;
                 summary.MaterialPlanProportion = listSummary.MaterialPlanProportion;
                 summary.TheoreticalCutoffDate = listSummary.TheoreticalCutoffDate;
             }
 
-            // ========== G4~G10: 7 种用料计划执行状况 ==========
+            // G4 估算口径：满足率按生产侧/外购侧拆分（与 ComputeWorkOrderRate 同一实现），供估算总比与被挪用折算使用
+            summary.ProductionPlanRate = PlanRateCalculator.ComputeProductionPlanRate(
+                wo,
+                semiByWoId.TryGetValue(wo.Id, out var semiForRate) ? semiForRate : new List<PurchaseSemiPlan>(),
+                piercingByWoId.TryGetValue(wo.Id, out var pierceForRate) ? pierceForRate : new List<RoundBarPiercingPlan>());
+            summary.PurchasePlanRate = PlanRateCalculator.ComputePurchasePlanRate(
+                wo, finishByWoId.TryGetValue(wo.Id, out var finishForRate) ? finishForRate : new List<PurchaseFinishedPlan>());
+
+            // ========== G4~G8: 5 种用料计划执行状况 ==========
 
             var allPoList = allPoByWoNo.TryGetValue(wo.WorkOrderNo, out var apo) ? apo : new List<PurchaseOrder>();
             var allRiList = riByWoNo.TryGetValue(wo.WorkOrderNo, out var ari) ? ari : new List<SubcontractReturnItem>();
@@ -589,17 +552,36 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             {
                 summary.PiercingPlanWeight = piercingList.Sum(p => p.RequiredWeight);
 
-                var piercingOrderWeight = allRiList.Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube).Sum(ri => ri.RequiredWeight ?? 0m);
+                // 强制完成的委外子项：委外量按实回收计（2026-11-10，与 G5/G6 采购量按实收计同口径），
+                // 否则「委外量 − 回收量」会残留永不到货的缺口
+                var piercingOrderWeight = allRiList.Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube)
+                    .Sum(ri => ri.IsForceCompleted ? ri.ReturnedWeight : (ri.RequiredWeight ?? 0m));
                 var piercingReturnWeight = allRiList.Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube).Sum(ri => ri.ReturnedWeight);
 
                 summary.PiercingSubOutWeight = piercingOrderWeight;
                 summary.PiercingSubStatus = ComputePlanStatus(piercingOrderWeight, summary.PiercingPlanWeight, externalLower, externalUpper);
 
                 summary.PiercingSubInWeight = piercingReturnWeight;
-                summary.PiercingSubPendingWeight = Math.Max(0m, piercingOrderWeight - piercingReturnWeight);
+                // 待回收：只对「未回收/部分回收」且未强制完成的子项逐项计缺口（与物料管理「圆钢在穿孔」IsUnfinished 同口径）；
+                // 已完成/超量回收/强制完成的子项不再挂账（2026-11-09）
+                summary.PiercingSubPendingWeight = allRiList
+                    .Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube && IsPendingSubcontractItem(ri))
+                    .Sum(ri => Math.Max(0m, (ri.RequiredWeight ?? 0m) - ri.ReturnedWeight));
                 summary.PiercingReturnStatus = piercingOrderWeight > 0
                     ? ComputePlanStatus(piercingReturnWeight, piercingOrderWeight, externalLower, externalUpper, treatZeroActualAsPartial: true)
                     : 0;
+
+                // 出库量/出库三档：委外回收入库批（圆棒+委外）按入库批工单号归属
+                var piercingOutWeight = g4g8Aux.GetOutWeight(wo.WorkOrderNo, 4);
+                summary.PiercingOutWeight = piercingOutWeight;
+                summary.PiercingPendingOutWeight = Math.Max(0m, piercingReturnWeight - piercingOutWeight);
+                summary.PiercingOutStatus = piercingReturnWeight > 0
+                    ? ComputePlanStatus(piercingOutWeight, piercingReturnWeight, warehouseLower, warehouseUpper, treatZeroActualAsPartial: true)
+                    : 0;
+                summary.PiercingOutSelfUnopenedWeight = g4g8Aux.GetSelfUnopened(wo.WorkOrderNo, 4);
+                summary.PiercingOutOtherUnopenedWeight = g4g8Aux.GetOtherUnopened(wo.WorkOrderNo, 4);
+                summary.PiercingOutSelfUsedWeight = g4g8Aux.GetSelfUsed(wo.WorkOrderNo, 4);
+                summary.PiercingOutOtherUsedWeight = g4g8Aux.GetOtherUsed(wo.WorkOrderNo, 4);
             }
 
             // G5: 荒管采购（对外 ±3%）
@@ -607,17 +589,36 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             {
                 summary.SemiPlanWeight = semiList.Sum(p => p.RequiredWeight);
 
-                var semiOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished).Sum(po => po.Weight);
+                // 强制完成的采购单：采购量按实收计（视为「这单就这样」），否则「采购量 − 到货量」会残留永不到货的缺口
+                var semiOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished)
+                    .Sum(po => po.IsForceCompleted ? po.ReceivedWeight : po.Weight);
                 var semiInWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished).Sum(po => po.ReceivedWeight);
 
                 summary.SemiOrderWeight = semiOrderWeight;
                 summary.SemiOrderStatus = ComputePlanStatus(semiOrderWeight, summary.SemiPlanWeight, externalLower, externalUpper);
 
                 summary.SemiInWeight = semiInWeight;
-                summary.SemiPendingWeight = Math.Max(0m, semiOrderWeight - semiInWeight);
+                // 待货：只对「未到料/部分到货」且未强制完成的采购单逐单计缺口（与物料管理上下文在购口径同口径）；
+                // 已完成/超量到货/强制完成的单不再挂账（2026-11-09）
+                summary.SemiPendingWeight = allPoList
+                    .Where(po => (po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished)
+                              && IsPendingPurchaseOrder(po))
+                    .Sum(po => Math.Max(0m, po.Weight - po.ReceivedWeight));
                 summary.SemiInStatus = semiOrderWeight > 0
                     ? ComputePlanStatus(semiInWeight, semiOrderWeight, externalLower, externalUpper, treatZeroActualAsPartial: true)
                     : 0;
+
+                // 出库量/出库三档：荒管采购入库批（圆棒/荒管+采购）按入库批工单号归属
+                var semiOutWeight = g4g8Aux.GetOutWeight(wo.WorkOrderNo, 5);
+                summary.SemiOutWeight = semiOutWeight;
+                summary.SemiPendingOutWeight = Math.Max(0m, semiInWeight - semiOutWeight);
+                summary.SemiOutStatus = semiInWeight > 0
+                    ? ComputePlanStatus(semiOutWeight, semiInWeight, warehouseLower, warehouseUpper, treatZeroActualAsPartial: true)
+                    : 0;
+                summary.SemiOutSelfUnopenedWeight = g4g8Aux.GetSelfUnopened(wo.WorkOrderNo, 5);
+                summary.SemiOutOtherUnopenedWeight = g4g8Aux.GetOtherUnopened(wo.WorkOrderNo, 5);
+                summary.SemiOutSelfUsedWeight = g4g8Aux.GetSelfUsed(wo.WorkOrderNo, 5);
+                summary.SemiOutOtherUsedWeight = g4g8Aux.GetOtherUsed(wo.WorkOrderNo, 5);
             }
 
             // G6: 成品采购（对外 ±3%）
@@ -625,91 +626,56 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             {
                 summary.FinishPlanWeight = finishList.Sum(p => p.RequiredWeight);
 
-                var finishOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished or InventoryMaterialTypes.SpecialDeliveryStatus).Sum(po => po.Weight);
-                var finishInWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished or InventoryMaterialTypes.SpecialDeliveryStatus).Sum(po => po.ReceivedWeight);
+                // 强制完成的采购单：采购量按实收计（同 G5 口径）
+                var finishOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished)
+                    .Sum(po => po.IsForceCompleted ? po.ReceivedWeight : po.Weight);
+                var finishInWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished).Sum(po => po.ReceivedWeight);
 
                 summary.FinishOrderWeight = finishOrderWeight;
                 summary.FinishOrderStatus = ComputePlanStatus(finishOrderWeight, summary.FinishPlanWeight, externalLower, externalUpper);
 
                 summary.FinishInWeight = finishInWeight;
-                summary.FinishPendingWeight = Math.Max(0m, finishOrderWeight - finishInWeight);
+                // 待货：只对「未到料/部分到货」且未强制完成的采购单逐单计缺口（与物料管理上下文在购口径同口径）；
+                // 已完成/超量到货/强制完成的单不再挂账（2026-11-09）
+                summary.FinishPendingWeight = allPoList
+                    .Where(po => (po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished)
+                              && IsPendingPurchaseOrder(po))
+                    .Sum(po => Math.Max(0m, po.Weight - po.ReceivedWeight));
                 summary.FinishInStatus = finishOrderWeight > 0
                     ? ComputePlanStatus(finishInWeight, finishOrderWeight, externalLower, externalUpper, treatZeroActualAsPartial: true)
                     : 0;
+
+                // 出库量/出库三档：成品采购入库批（成品+采购）按入库批工单号归属
+                var finishOutWeight = g4g8Aux.GetOutWeight(wo.WorkOrderNo, 6);
+                summary.FinishOutWeight = finishOutWeight;
+                summary.FinishPendingOutWeight = Math.Max(0m, finishInWeight - finishOutWeight);
+                summary.FinishOutStatus = finishInWeight > 0
+                    ? ComputePlanStatus(finishOutWeight, finishInWeight, warehouseLower, warehouseUpper, treatZeroActualAsPartial: true)
+                    : 0;
+                summary.FinishOutSelfUnopenedWeight = g4g8Aux.GetSelfUnopened(wo.WorkOrderNo, 6);
+                summary.FinishOutOtherUnopenedWeight = g4g8Aux.GetOtherUnopened(wo.WorkOrderNo, 6);
+                summary.FinishOutSelfUsedWeight = g4g8Aux.GetSelfUsed(wo.WorkOrderNo, 6);
+                summary.FinishOutOtherUsedWeight = g4g8Aux.GetOtherUsed(wo.WorkOrderNo, 6);
             }
 
-            // G7: 库存使用（对内-仓库 95%~150%）
-            if (invByWoId.TryGetValue(wo.Id, out var invList))
-            {
-                var plainInvPlans = invList.Where(p => p.ReworkType == null).ToList();
-                summary.InventoryPlanWeight = plainInvPlans.Sum(p => p.UsedWeight);
-                // 出库量 = 本工单号下 关联仓库批 的生产领用出库重量（与完成匹配同口径：出库工单号==本工单号）
-                var uniqueBatchNos = plainInvPlans.Select(p => p.InventoryBatchNo).Distinct().ToList();
-                var outWeight = uniqueBatchNos
-                    .Select(bn => outboundWeightByWoNoAndBatchNo.TryGetValue(wo.WorkOrderNo, out var byBatch)
-                        && byBatch.TryGetValue(bn, out var w) ? w : 0m)
-                    .Sum();
-                summary.InventoryOutWeight = outWeight;
-                summary.InventoryOutStatus = ComputePlanStatus(outWeight, summary.InventoryPlanWeight, warehouseLower, warehouseUpper);
-            }
+            // G7: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分）
+            summary.InventoryOutUnopenedWeight = invUsage.GetUnopened(wo.WorkOrderNo);
+            summary.InventoryOutUnopenedQuantity = invUsage.GetUnopenedQuantity(wo.WorkOrderNo);
+            summary.InventoryOutSelfUsedWeight = invUsage.GetSelfUsed(wo.WorkOrderNo);
+            summary.InventoryOutSelfUsedQuantity = invUsage.GetSelfUsedQuantity(wo.WorkOrderNo);
 
-            // G8: 库料改制（对内-仓库 95%~150%）
-            if (invByWoId.TryGetValue(wo.Id, out var invList2))
-            {
-                var reworkInvPlans = invList2.Where(p => p.ReworkType != null).ToList();
-                summary.ReworkPlanWeight = reworkInvPlans.Sum(p => p.UsedWeight);
-                // 投料量 = 本工单号下 关联仓库批 的生产领用出库重量（与完成匹配同口径：出库工单号==本工单号）
-                var uniqueBatchNos = reworkInvPlans.Select(p => p.InventoryBatchNo).Distinct().ToList();
-                var inputWeight = uniqueBatchNos
-                    .Select(bn => outboundWeightByWoNoAndBatchNo.TryGetValue(wo.WorkOrderNo, out var byBatch)
-                        && byBatch.TryGetValue(bn, out var w) ? w : 0m)
-                    .Sum();
-                summary.ReworkPlanInputWeight = inputWeight;
-                summary.ReworkPlanInputStatus = ComputePlanStatus(inputWeight, summary.ReworkPlanWeight, warehouseLower, warehouseUpper);
-            }
+            // G8: 批号拆分投料（源批次恒为「非工单」，只按使用方工单号归集）
+            var splitAgg = splitInputByWoNo.TryGetValue(wo.WorkOrderNo, out var splitVal)
+                ? splitVal : (Weight: 0m, Quantity: 0);
+            summary.SplitInputWeight = splitAgg.Weight;
+            summary.SplitInputQuantity = splitAgg.Quantity;
 
-            // G9: 在产改制（对内-生产 90%~150%）
-            if (iprByWoId.TryGetValue(wo.Id, out var iprList))
-            {
-                summary.InProcessReworkPlanWeight = iprList.Sum(p => p.UsedWeight);
-                // 投料量：Type B 按 ProductionBatchId 匹配源批次（工单号已变更），Type A 按 SourceProductionNo 匹配新建批次
-                var relatedBatchIds = iprList.Select(p => p.ProductionBatchId).ToHashSet();
-                var sourceBatchNos = iprList.Select(p => p.BatchNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var iprInputWeight = woBatches
-                    .Where(b => relatedBatchIds.Contains(b.Id)
-                             || (b.SourceProductionNo != null && sourceBatchNos.Contains(b.SourceProductionNo)))
-                    .Sum(b => b.InputWeight ?? 0m);
-                summary.InProcessReworkInputWeight = iprInputWeight;
-                summary.InProcessReworkInputStatus = ComputePlanStatus(iprInputWeight, summary.InProcessReworkPlanWeight, productionLower, productionUpper);
-            }
+            // G4 估算列辅助：本工单投料倍率（穿孔/荒管/成品计划任一取 >0，否则记 1）
+            summary.InputMultiple = ResolveInputMultiple(wo.Id, piercingByWoId, semiByWoId, finishByWoId);
 
-            // G10: 在产主工单（对内-生产 90%~150%）
-            if (inMainByWoId.TryGetValue(wo.Id, out var inMainList))
-            {
-                summary.InMainPlanWeight = inMainList.Sum(p => p.AllocatedWeight);
-                // 投料量 = 分工单新建批次（SourceProductionNo 匹配主批次号）
-                var mainBatchNos = inMainList.Select(p => p.BatchNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var g9InputWeight = woBatches
-                    .Where(b => b.SourceProductionNo != null && mainBatchNos.Contains(b.SourceProductionNo))
-                    .Sum(b => b.InputWeight ?? 0m);
-                summary.InMainInputWeight = g9InputWeight;
-                summary.InMainInputStatus = ComputePlanStatus(g9InputWeight, summary.InMainPlanWeight, productionLower, productionUpper);
-            }
-
-            // ========== 截止到料日：G4~G6 仓库到料（SourceOrderNo 关联进库批次最大入库日期）∪ G7/G8 出库日期 的最大值 ==========
+            // ========== 截止到料日：G4~G6 仓库到料（SourceOrderNo 关联进库批次最大入库日期）∪ 本工单生产领用出库日期 的最大值 ==========
             var arrivalDate = arrivalDateByWoNo.TryGetValue(wo.WorkOrderNo, out var arrD) ? (DateTime?)arrD : null;
-            DateTime? outboundDate = null;
-            if (invByWoId.TryGetValue(wo.Id, out var invAllList))
-            {
-                var allInvBatchNos = invAllList.Select(p => p.InventoryBatchNo).Distinct().ToList();
-                var outDates = allInvBatchNos
-                    .Select(bn => outboundDateByWoNoAndBatchNo.TryGetValue(wo.WorkOrderNo, out var byBatch)
-                        && byBatch.TryGetValue(bn, out var od) ? (DateTime?)od : null)
-                    .Where(d => d.HasValue)
-                    .Select(d => d!.Value)
-                    .ToList();
-                if (outDates.Count > 0) outboundDate = outDates.Max();
-            }
+            var outboundDate = invUsage.GetMaxOutboundDate(wo.WorkOrderNo);
             summary.CutoffArrivalDate = new DateTime?[] { arrivalDate, outboundDate }.Max();
 
             // ========== Group 18: 成品入库（从 InventoryBatch 聚合） ==========
@@ -722,8 +688,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 summary.WarehousingTotalWeight = woIbList.Sum(ib => ib.InitialWeight);
 
                 // 工单入库状态（4 档：0=无入库 1=入库部分 2=入库完结 3=入库超额）
-                // 定尺按支数：超额=入库支数>需求支数（与主号一致）；重量口径：超额=入库重>需求重×105%
-                var isFixed = summary.LengthStatus == LengthStatus.Fixed.ToString();
+                // 定尺按支数：超额=入库支数>需求支数（与工单级口径一致）；重量口径：超额=入库重>需求重×105%
+                var isFixed = summary.LengthStatus.IsFixedFamily();
                 bool isOver;
                 bool isComplete;
                 if (isFixed)
@@ -757,26 +723,22 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summaries.Add(summary);
         }
 
-        // 主号级 ProcessCycle 兜底：同主号所有工单均无计划时默认 25 天
-        var mainNoProcessCycleGroups = summaries
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToList();
-        foreach (var group in mainNoProcessCycleGroups)
+        // ProcessCycle 兜底：本工单无计划时默认 25 天（原主号级聚合已取消，改按工单号独立计算）
+        foreach (var summary in summaries)
         {
-            if (group.All(s => s.ProcessCycle == 0))
-            {
-                foreach (var s in group)
-                    s.ProcessCycle = defaultProcessCycle;
-            }
+            if (summary.ProcessCycle == 0)
+                summary.ProcessCycle = defaultProcessCycle;
         }
 
-        // 计算主号级投料聚合
-        ComputeMainNoInputAggregation(summaries, workOrders, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, externalLower);
+        // 计算工单级投料量
+        ComputeWorkOrderInputAggregation(
+            summaries, workOrders, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, externalLower,
+            fixedPartial, nonFixedPartial, finishedPurchasePartial, smallBatchMaxQty, smallBatchSatisfiedRate);
 
-        // 计算主号/订单级入库状态聚合
-        ComputeWarehousingAggregation(summaries, workOrders, completeRatio, completeDeviation, completeOverRatio);
+        // 计算工单级/订单级入库状态
+        ComputeWarehousingAggregation(summaries, workOrders);
 
-        // ========== G16/G2: 先加载暂停与需求调整数据（须在主号关注之前，供「主号暂停」档判定） ==========
+        // ========== G16/G2: 先加载暂停与需求调整数据（须在工单关注之前，供「工单暂停」档判定） ==========
         var pausedIdList = await _context.Set<OrderDemandAdjustment>()
             .AsNoTracking()
             .Where(u => workOrderIds.Contains(u.WorkOrderId) && u.IsPaused)
@@ -799,57 +761,30 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             }
         }
 
-        // ========== G16: 计算主号关注（0=主号暂停/1=主号完成/2=原料锁定/3=生产执行/4=成品检验，全部主号级） ==========
-        // 档3/4 主号级判定：主号下任一工单有活动批次（未产/在产/暂停）→ 3 生产执行；主号下全部工单仅成检/已完成批次 → 4 成品检验
+        // ========== G16: 计算执行关注（0=暂停/1=完成/2=原料锁定/3=生产执行/4=成品检验，均工单级） ==========
+        // 档3/4 工单级判定：本工单有活动批次（未产/在产/暂停）→ 3 生产执行；仅成检/已完成批次 → 4 成品检验
         var producingByWo = batchesByWo.ToDictionary(
             kv => kv.Key,
             kv => kv.Value.Any(b =>
                 b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended),
             StringComparer.OrdinalIgnoreCase);
-        var producingByMainNo = summaries
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(g => g.Key,
-                g => g.Any(s => producingByWo.GetValueOrDefault(s.WorkOrderNo)));
         foreach (var summary in summaries)
         {
-            var hasProducingBatch = producingByMainNo.TryGetValue(new { summary.SalesOrderNo, summary.ProductionMainNo }, out var pb) && pb;
+            var hasProducingBatch = producingByWo.GetValueOrDefault(summary.WorkOrderNo);
             summary.ScheduleStage = summary.IsPaused ? 0
                 : summary.IsForceCompleted ? 1
-                : summary.MainNoWarehousingStatus >= 2 ? 1
-                : summary.MainNoFlowStatus is 0 or 1 ? 2
+                : summary.WoWarehousingStatus >= 2 ? 1
+                : summary.FlowStatus is 0 or 1 ? 2
                 : hasProducingBatch ? 3
                 : 4;
         }
 
-        // MainNoAttentionProcess: 同(订单号+主号)下，取剩余工量最大值所在工单的生产关注工序
-        var mainNoAttentionMap = summaries
-            .Where(s => s.MaxBatchRemainingWorkDays.HasValue && s.ProductionAttentionProcess != null)
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(
-                g => (g.Key.SalesOrderNo, g.Key.ProductionMainNo),
-                g => g.OrderByDescending(s => s.MaxBatchRemainingWorkDays)
-                      .First().ProductionAttentionProcess);
+        // ========== 计算生产流转性（原主号级「任一工单催单/分批交货即整主号标记」已取消，改按工单自身标记） ==========
         foreach (var summary in summaries)
         {
-            var key = (summary.SalesOrderNo, summary.ProductionMainNo);
-            summary.MainNoAttentionProcess = mainNoAttentionMap.GetValueOrDefault(key);
-        }
-
-        // 主号级聚合：主号下任一工单催单/分批交货/暂停，整主号标记（用于生产流转性判定）
-        var mainNoUrgencyFlags = summaries
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(
-                g => g.Key,
-                g => new { MainNoUrging = g.Any(s => s.IsUrging), MainNoBatchDelivery = g.Any(s => s.IsBatchDelivery), MainNoPaused = g.Any(s => s.IsPaused) });
-
-        // ========== 计算生产流转性 ==========
-        foreach (var summary in summaries)
-        {
-            var flags = mainNoUrgencyFlags[new { summary.SalesOrderNo, summary.ProductionMainNo }];
-
             if (summary.IsPaused)
                 summary.ProductionFlowProperty = ProductionFlowKeys.Paused;
-            else if (summary.ScheduleStage == 3 || (summary.ScheduleStage == 2 && (flags.MainNoUrging || flags.MainNoBatchDelivery)))
+            else if (summary.ScheduleStage == 3 || (summary.ScheduleStage == 2 && (summary.IsUrging || summary.IsBatchDelivery)))
                 summary.ProductionFlowProperty = ProductionFlowKeys.Normal;
             else if (summary.ScheduleStage == 2)
                 summary.ProductionFlowProperty = ProductionFlowKeys.Waiting;
@@ -857,38 +792,24 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 // 档4 成品检验：有成检中批次为正常流程（非疑问），全完成则无关注
                 summary.ProductionFlowProperty = summary.FlowIncompleteBatchCount == 0 ? ProductionFlowKeys.Skip : ProductionFlowKeys.Normal;
             else if (summary.ScheduleStage == 1)
-                // 档1 主号完成：仍有未完成批次才是疑问
+                // 档1 工单完成：仍有未完成批次才是疑问
                 summary.ProductionFlowProperty = summary.FlowIncompleteBatchCount == 0 ? ProductionFlowKeys.Skip : ProductionFlowKeys.Doubt;
             else
                 summary.ProductionFlowProperty = null;
         }
 
-        // ========== G16: 计算剩余总工量 & 主号计划性 ==========
-        var mainNoAgg = summaries
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(
-                g => g.Key,
-                g => new
-                {
-                    MaxProcessCycle = g.Max(s => s.ProcessCycle),
-                    MaxRemainingDays = g.Max(s => s.FlowMaxRemainingWorkDays),
-                    MainNoTotalWeight = g.Sum(s => s.TotalWeight),
-                    MainNoFinishWeight = g.Sum(s => s.FinishPlanWeight),
-                    MainNoInventoryWeight = g.Sum(s => s.InventoryPlanWeight)
-                });
-
+        // ========== G16: 计算剩余总工量 & 计划性（原主号级聚合已取消，改按工单号独立计算） ==========
         // 加载日产估算配置
         var dailyEstimates = await _dailyOutputService.GetAllAsync();
 
         // 计算已完成批次（Status=Completed）的有效成品重量，用于产能工量扣减
-        // 公式：Σ(现有效原料重量 × (1 - 有效工序组数 × 2.5%))
-        var completedBatchOutputByMainNo = batchesByWo.Values
+        // 公式：Σ(现有效原料重量 × (1 - 有效生产模式数 × 2.5%))，按工单号归集
+        var completedBatchOutputByWoNo = batchesByWo.Values
             .SelectMany(b => b)
             .Where(b => b.Status == BatchStatus.Completed
-                     && b.ProductionType != ProductionTypeKeys.Rework
                      && !IsExternalOrStockBatch(b)
-                     && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus))
-            .GroupBy(b => new { b.SalesOrderNo, b.ProductionMainNo })
+                     && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.CriticalFinished))
+            .GroupBy(b => b.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 g => g.Key,
                 g =>
@@ -904,7 +825,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                         total += Math.Round(inputWeight * discount, 3);
                     }
                     return Math.Round(total, 3);
-                });
+                },
+                StringComparer.OrdinalIgnoreCase);
 
         foreach (var summary in summaries)
         {
@@ -916,26 +838,23 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 continue;
             }
 
-            // 查找主号级聚合值
-            var key = new { summary.SalesOrderNo, summary.ProductionMainNo };
-            mainNoAgg.TryGetValue(key, out var agg);
-
-            // 工艺剩余总工量
+            // 工艺剩余总工量（本工单值）
             summary.TotalRemainingWorkDays = summary.ScheduleStage switch
             {
-                0 => agg?.MaxRemainingDays ?? 0,   // 主号暂停：剩余工量停滞展示（恢复后继续）
-                2 => (agg?.MaxProcessCycle ?? 0) + (int)bufferDays,   // 原料锁定
-                3 => agg?.MaxRemainingDays ?? 0,   // 生产执行
-                4 => (int)inspectionFixedDays,     // 成品检验
+                0 => summary.FlowMaxRemainingWorkDays,   // 暂停：剩余工量停滞展示（恢复后继续）
+                2 => summary.ProcessCycle + (int)bufferDays,  // 原料锁定
+                3 => summary.FlowMaxRemainingWorkDays,   // 生产执行
+                4 => (int)inspectionFixedDays,                // 成品检验
                 _ => null
             };
 
             // 产能工量 = 剩余成品重量(kg) / 1000 / 日产估算(吨/天)
-            // 剩余成品重量 = 主号计划成品总量 - 成品采购重量 - 库存使用重量 - 已完成批次的有效成品重量
-            if (summary.TotalRemainingWorkDays.HasValue && agg!.MainNoTotalWeight > 0)
+            // 剩余成品重量 = 工单计划成品总量 - 成品采购重量 - 已完成批次的有效成品重量
+            // （2026-11-10 起用料计划不再含「库存使用 / 库料改制」，故不再扣减库存出库重量）
+            if (summary.TotalRemainingWorkDays.HasValue && summary.TotalWeight > 0)
             {
-                var completedOutput = completedBatchOutputByMainNo.TryGetValue(key, out var co) ? co : 0m;
-                var remainingWeight = agg.MainNoTotalWeight - agg.MainNoFinishWeight - agg.MainNoInventoryWeight - completedOutput;
+                var completedOutput = completedBatchOutputByWoNo.TryGetValue(summary.WorkOrderNo, out var co) ? co : 0m;
+                var remainingWeight = summary.TotalWeight - summary.FinishPlanWeight - completedOutput;
                 if (remainingWeight <= 0)
                 {
                     summary.CapacityWorkDays = 0;
@@ -961,7 +880,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             // 总工量 = 工艺剩余总工量 + 产能工量
             var totalDays = (summary.TotalRemainingWorkDays ?? 0) + (summary.CapacityWorkDays ?? 0);
 
-            // 主号计划性
+            // 计划性
             var todayDays = DateOnly.FromDateTime(DateTime.Today).DayNumber;
             var deliveryDays = DateOnly.FromDateTime(summary.DeliveryDate).DayNumber;
             var diff = totalDays + todayDays - deliveryDays;
@@ -981,9 +900,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summary.DaysDiffFromDelivery = (summary.EstimatedProcessCompletionDate.Value.Date - summary.DeliveryDate.Date).Days;
         }
 
-        // ========== G16: 原锁备注（仅 ScheduleStage=2 原料锁定时计算，主号级判定） ==========
-        // 说明：原料锁定阶段（档2）的判定前提即 MainNoFlowStatus!=2，故 A/B 不再重复判断"有效流转≠满足"，
-        //       仅按「投料状态 + 附返整主号状态 / 主号计划状态」区分四类锁定原因。
+        // ========== G16: 原锁备注（仅 ScheduleStage=2 原料锁定时计算，工单级判定） ==========
+        // 说明：原料锁定阶段（档2）的判定前提即 FlowStatus!=2，故 A/B 不再重复判断"有效流转≠满足"，
+        //       仅按「投料状态 + 附返整状态 / 计划状态」区分四类锁定原因。
         foreach (var summary in summaries)
         {
             if (summary.ScheduleStage != 2)
@@ -992,17 +911,17 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 continue;
             }
 
-            // 投料满足 → 按附返整主号状态分 ExecuteRework 生产返整补足 / QualityReplenish 质量补料
-            if (summary.MainNoInputStatus >= 2)
+            // 投料满足 → 按附返整状态分 ExecuteRework 生产返整补足 / QualityReplenish 质量补料
+            if (summary.InputStatus >= 2)
             {
                 // 生产返整补足（ExecuteRework）：附返整满足（缺口可由返整量补齐，处于返整执行）
                 // 质量补料（QualityReplenish）：附返整不满足（连返整量算上仍不足，真缺料需补料）
-                summary.RawMaterialLockRemark = summary.ReworkMainNoStatus >= 2 ? RawMaterialLockRemarkKeys.ExecuteRework : RawMaterialLockRemarkKeys.QualityReplenish;
+                summary.RawMaterialLockRemark = summary.ReworkStatus >= 2 ? RawMaterialLockRemarkKeys.ExecuteRework : RawMaterialLockRemarkKeys.QualityReplenish;
                 continue;
             }
 
-            // 投料不满足 → 按主号计划状态分 ExecutePlan 执行用料计划 / ImprovePlan 完善用料计划
-            var planStatus = (MaterialPlanStatus)summary.MainNoMaterialPlanStatus;
+            // 投料不满足 → 按计划状态分 ExecutePlan 执行用料计划 / ImprovePlan 完善用料计划
+            var planStatus = (MaterialPlanStatus)summary.MaterialPlanStatus;
             summary.RawMaterialLockRemark = planStatus is MaterialPlanStatus.Satisfied or MaterialPlanStatus.Excess
                 ? RawMaterialLockRemarkKeys.ExecutePlan
                 : RawMaterialLockRemarkKeys.ImprovePlan;
@@ -1065,40 +984,41 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         _logger.LogInformation("开始增量刷新工单执行状况: {Count} 个工单", workOrderNos.Count);
 
         // ===== 加载配置参数 =====
-        var warehouseConfig = await _configService.GetConfigMapAsync("WarehouseThreshold");
-        var workOrderDaysConfig = await _configService.GetConfigMapAsync("WorkOrderDays");
+        var warehouseConfig = await _configService.GetConfigMapAsync("WorkOrderWarehouseThreshold");
         var urgencyConfig = await _configService.GetConfigMapAsync("UrgencyThreshold");
         var processingDiscountConfig = await _configService.GetConfigMapAsync("ProcessingDiscount");
         var materialPlanStatusConfig = await _configService.GetConfigMapAsync("MaterialPlanStatus");
+        // 交期排程天数与工艺周期兜底值同源于「周期-默认天数」单行配置（2026-11-04 自全局参数 WorkOrderDays 并入）
+        var processCycleDefault = await _processCycleDefaultService.GetAsync();
         var completeRatio = warehouseConfig.GetValueOrDefault("CompleteRatio", 0.95m);
         var completeDeviation = warehouseConfig.GetValueOrDefault("CompleteDeviation", 100m);
         var completeOverRatio = warehouseConfig.GetValueOrDefault("CompleteOverRatio", 1.05m);
-        var bufferDays = workOrderDaysConfig.GetValueOrDefault("BufferDays", 3m);
-        var inspectionFixedDays = workOrderDaysConfig.GetValueOrDefault("InspectionFixedDays", 3m);
-        var urgencyAPlus = urgencyConfig.GetValueOrDefault("APlus", 7m);
-        var urgencyA = urgencyConfig.GetValueOrDefault("A", -3m);
+        var bufferDays = processCycleDefault.BufferDays;
+        var inspectionFixedDays = processCycleDefault.InspectionFixedDays;
+        var urgencyAPlus = urgencyConfig.GetValueOrDefault("APlus", 0m);
+        var urgencyA = urgencyConfig.GetValueOrDefault("A", -5m);
         var urgencyB = urgencyConfig.GetValueOrDefault("B", -10m);
         var urgencyC = urgencyConfig.GetValueOrDefault("C", -17m);
         var groupDiscountRate = processingDiscountConfig.GetValueOrDefault("GroupDiscountRate", 0.025m);
         var supplySatisfiedRate = materialPlanStatusConfig.GetValueOrDefault("SupplySatisfiedRate", 100m);
         var fixedSatisfied = materialPlanStatusConfig.GetValueOrDefault("FixedSatisfied", 110m);
         var nonFixedSatisfied = materialPlanStatusConfig.GetValueOrDefault("NonFixedSatisfied", 120m);
+        var fixedPartial = materialPlanStatusConfig.GetValueOrDefault("FixedPartial", 102m);
+        var nonFixedPartial = materialPlanStatusConfig.GetValueOrDefault("NonFixedPartial", 105m);
+        var finishedPurchasePartial = materialPlanStatusConfig.GetValueOrDefault("FinishedPurchasePartial", 100m);
+        var smallBatchMaxQty = materialPlanStatusConfig.GetValueOrDefault("SmallBatchMaxQty", 20m);
+        var smallBatchSatisfiedRate = materialPlanStatusConfig.GetValueOrDefault("SmallBatchSatisfiedRate", 100m);
         var qualifiedRate = materialPlanStatusConfig.GetValueOrDefault("QualifiedRate", 98m) / 100m;
-        var reworkProcInspectionCoeff = await GetConfigAsync("ReworkRatio", "ProcessInspectionCoeff", 0.92m);
-        var reworkFinalInspectionCoeff = await GetConfigAsync("ReworkRatio", "FinalInspectionCoeff", 0.96m);
-        var defaultValueConfig = await _configService.GetConfigMapAsync("DefaultValue");
-        var defaultProcessCycle = (int)defaultValueConfig.GetValueOrDefault("DefaultProcessCycle", 22m);
+        var defaultProcessCycle = processCycleDefault.DefaultProcessCycle;
 
-        // 用料计划容差配置（用于 G4~G10 状态计算）
+        // 用料计划容差配置（用于 G4~G8 状态计算）
         var planToleranceConfig = await _configService.GetConfigMapAsync("MaterialPlanTolerance");
         var externalLower = planToleranceConfig.GetValueOrDefault("ExternalLower", 0.97m);
         var externalUpper = planToleranceConfig.GetValueOrDefault("ExternalUpper", 1.03m);
         var warehouseLower = planToleranceConfig.GetValueOrDefault("WarehouseLower", 0.95m);
         var warehouseUpper = planToleranceConfig.GetValueOrDefault("WarehouseUpper", 1.50m);
-        var productionLower = planToleranceConfig.GetValueOrDefault("ProductionLower", 0.90m);
-        var productionUpper = planToleranceConfig.GetValueOrDefault("ProductionUpper", 1.50m);
 
-        // 1. 查找目标工单及同订单的家族工单（用于主号级聚合）
+        // 1. 查找目标工单及同订单的家族工单（用于工单级计算）
         var targetWoList = await _context.WorkOrders
             .AsNoTracking()
             .Where(wo => workOrderNos.Contains(wo.WorkOrderNo) && wo.Status != WorkOrderStatus.NotGenerated)
@@ -1136,15 +1056,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .AsNoTracking()
             .Where(so => salesOrderNos.Contains(so.OrderNumber))
             .ToListAsync();
-        var customerNameByWo = new Dictionary<int, string>();
+        var customerShortNameByWo = new Dictionary<int, string>();
         var customerSalesmanByWo = new Dictionary<int, string>();
-        var endCustomerByWo = new Dictionary<int, string>();
         foreach (var wo in workOrders)
         {
             var so = salesOrders.FirstOrDefault(s => s.OrderNumber.Equals(wo.SalesOrderNo, StringComparison.OrdinalIgnoreCase));
-            customerNameByWo[wo.Id] = so?.CustomerName ?? "";
+            customerShortNameByWo[wo.Id] = so?.CustomerShortName ?? "";
             customerSalesmanByWo[wo.Id] = so?.Salesman ?? "";
-            endCustomerByWo[wo.Id] = so?.EndCustomer ?? "";
         }
 
         var purchaseOrders = await _context.PurchaseOrders
@@ -1175,20 +1093,22 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .ToListAsync();
         var execSummaryByWoId = workOrderListSummaries.ToDictionary(s => s.WorkOrderId);
 
-        var finalInspections = await _context.FinalInspections
+        var finalInspections = await _context.QualityInspectionRecords
             .AsNoTracking()
             .Include(fi => fi.ProductionBatch)
-            .Where(fi => (fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus) && fi.ProductionBatch.WorkOrderNo != null && allWoNos.Contains(fi.ProductionBatch.WorkOrderNo))
+            .Where(InspectionRecordFilters.Final)
+            .Where(fi => (fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || fi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.CriticalFinished) && fi.ProductionBatch.WorkOrderNo != null && allWoNos.Contains(fi.ProductionBatch.WorkOrderNo))
             .ToListAsync();
         var fiByWoNo = finalInspections
             .GroupBy(fi => fi.ProductionBatch.WorkOrderNo!)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
         // 批量加载过程检验数据（用于 G15 次品总量「过程检侧」，仅订单成品物料批次，经批次关联工单）
-        var processInspections = await _context.ProcessInspections
+        var processInspections = await _context.QualityInspectionRecords
             .AsNoTracking()
             .Include(pi => pi.ProductionBatch)
-            .Where(pi => (pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus)
+            .Where(InspectionRecordFilters.Process)
+            .Where(pi => (pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.OrderFinished || pi.ProductionBatch.ManufacturingItem == InventoryMaterialTypes.CriticalFinished)
                       && pi.ProductionBatch.WorkOrderNo != null
                       && allWoNos.Contains(pi.ProductionBatch.WorkOrderNo))
             .ToListAsync();
@@ -1204,7 +1124,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .GroupBy(ib => ib.WorkOrderNo!)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-        // 批量加载 7 种用料计划（用于 G4~G10）
+        // 批量加载 5 种用料计划（用于 G4~G8）
         var piercingPlans = await _context.RoundBarPiercingPlans
             .AsNoTracking().Where(p => allWoIds.Contains(p.WorkOrderId)).ToListAsync();
         var piercingByWoId = piercingPlans.GroupBy(p => p.WorkOrderId)
@@ -1220,49 +1140,15 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var finishByWoId = finishPlans.GroupBy(p => p.WorkOrderId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        var allInventoryPlans = await _context.InventoryPlans
-            .AsNoTracking().Where(p => allWoIds.Contains(p.WorkOrderId)).ToListAsync();
-        var invByWoId = allInventoryPlans.GroupBy(p => p.WorkOrderId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var inProcessReworkPlans = await _context.InProcessReworkPlans
-            .AsNoTracking().Where(p => allWoIds.Contains(p.WorkOrderId)).ToListAsync();
-        var iprByWoId = inProcessReworkPlans.GroupBy(p => p.WorkOrderId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var inMainPlans = await _context.InMainWorkOrderPlans
-            .AsNoTracking().Where(p => allWoIds.Contains(p.WorkOrderId)).ToListAsync();
-        var inMainByWoId = inMainPlans.GroupBy(p => p.WorkOrderId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        // 批量加载生产领用出库记录（用于 G7/G8 库存使用/库料改制的执行量与截止到料日，按 出库工单号+仓库批 两级匹配，同第4/5类完成口径）
-        var invPlanBatchNos = allInventoryPlans.Select(p => p.InventoryBatchNo).Distinct().ToList();
-        var productionPickRecords = invPlanBatchNos.Count > 0
-            ? await _context.OutboundRecords
-                .AsNoTracking()
-                .Where(or => or.OutboundType == OutboundType.ProductionPick
-                          && or.BatchNo != null
-                          && or.WorkOrderNo != null
-                          && workOrderNos.Contains(or.WorkOrderNo)
-                          && invPlanBatchNos.Contains(or.BatchNo))
-                .ToListAsync()
-            : new List<OutboundRecord>();
-        // 出库量 = 各工单号下 各仓库批 的生产领用出库重量（外层工单号/内层批次号均忽略大小写，空工单号不计入）
-        var outboundWeightByWoNoAndBatchNo = productionPickRecords
-            .GroupBy(or => or.WorkOrderNo!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g
-                .GroupBy(or => or.BatchNo!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(bg => bg.Key, bg => bg.Sum(or => or.OutboundWeight)));
-
-        // G7/G8 截止到料日出库日期：各工单号下 各仓库批 的生产领用出库记录最大出库日期
-        var outboundDateByWoNoAndBatchNo = productionPickRecords
-            .GroupBy(or => or.WorkOrderNo!, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g
-                .GroupBy(or => or.BatchNo!, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(bg => bg.Key, bg => bg.Max(or => or.OutboundDate)));
-
         // 批量加载仓库进库批次（G4~G6 截止到料日：SourceOrderNo 非空，经采购/委外来源单号映射回工单号）
         var arrivalDateByWoNo = await BuildArrivalDateByWorkOrderNoAsync(allPurchaseOrders, returnItems);
+
+        // 批量加载 G4~G6 新增口径辅助聚合（仓库到料批出库量 / 出库三档）
+        var g4g8Aux = await LoadG4G8AuxDataAsync(allWoNos);
+
+        // 批量加载 G7 库料使用（入方视角）与 G8 批号拆分投料
+        var invUsage = await LoadInventoryUsageDataAsync(allWoNos);
+        var splitInputByWoNo = await LoadSplitInputDataAsync(allWoNos);
 
         // 4. 逐工单计算
         var now = DateTime.Now;
@@ -1274,44 +1160,35 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
             // G15 次品总量：过程检/成检次品聚合（仅订单成品批次）
             piByWoNo.TryGetValue(wo.WorkOrderNo, out var woPiList);
-            var processInspectionReworkWeight = woPiList?.Sum(pi => pi.TheoreticalReworkWeight ?? 0) ?? 0;
-            var processInspectionWarehouseWeight = woPiList?.Sum(pi => pi.TheoreticalWarehouseWeight ?? 0) ?? 0;
-            var processInspectionScrapWeight = woPiList?.Sum(pi => pi.TheoreticalScrapWeight ?? 0) ?? 0;
-            var processInspectionReturnWeight = woPiList?.Sum(pi => pi.TheoreticalReturnWeight ?? 0) ?? 0;
-            var processInspectionDefectWeight = processInspectionReworkWeight + processInspectionWarehouseWeight + processInspectionScrapWeight + processInspectionReturnWeight;
-            var finalInspectionReworkWeight = woFiList?.Sum(fi => fi.DefectReworkWeight ?? 0) ?? 0;
-            var finalInspectionInProcessWarehouseWeight = woFiList?.Sum(fi => fi.DefectInProcessWarehouseWeight ?? 0) ?? 0;
-            var finalInspectionWarehouseWeight = woFiList?.Sum(fi => fi.DefectWarehouseWeight ?? 0) ?? 0;
-            var finalInspectionScrapWeight = woFiList?.Sum(fi => fi.DefectScrapWeight ?? 0) ?? 0;
-            var finalInspectionReturnWeight = woFiList?.Sum(fi => fi.DefectReturnWeight ?? 0) ?? 0;
-            var finalInspectionDefectQty = woFiList?.Sum(fi => (fi.DefectReworkQuantity ?? 0) + (fi.DefectInProcessWarehouseQuantity ?? 0) + (fi.DefectWarehouseQuantity ?? 0) + (fi.DefectScrapQuantity ?? 0) + (fi.DefectReturnQuantity ?? 0)) ?? 0;
-            var finalInspectionDefectWeight = finalInspectionReworkWeight + finalInspectionInProcessWarehouseWeight + finalInspectionWarehouseWeight + finalInspectionScrapWeight + finalInspectionReturnWeight;
             var reworkSourceEntries = BuildReworkSourceEntries(woPiList, woFiList);
 
             var summary = ComputeSummary(wo,
-                customerNameByWo.TryGetValue(wo.Id, out var cn) ? cn : "",
+                customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "",
                 customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "",
-                endCustomerByWo.TryGetValue(wo.Id, out var ec) ? ec : null,
                 woBatches,
                 completeRatio, completeDeviation, completeOverRatio, groupDiscountRate, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, qualifiedRate,
-                processInspectionReworkWeight, processInspectionWarehouseWeight, processInspectionScrapWeight, processInspectionReturnWeight, processInspectionDefectWeight,
-                finalInspectionReworkWeight, finalInspectionInProcessWarehouseWeight, finalInspectionWarehouseWeight, finalInspectionScrapWeight, finalInspectionReturnWeight, finalInspectionDefectQty, finalInspectionDefectWeight,
-                reworkSourceEntries,
-                reworkProcInspectionCoeff, reworkFinalInspectionCoeff);
+                woPiList, woFiList,
+                reworkSourceEntries);
 
             // G3: 从用料计划读模型取值
             if (execSummaryByWoId.TryGetValue(wo.Id, out var ls))
             {
                 summary.MaterialPlanStatus = ls.MaterialPlanStatus;
-                summary.MainNoMaterialPlanRate = ls.MainNoMaterialPlanRate;
-                summary.MainNoMaterialPlanStatus = ls.MainNoMaterialPlanStatus;
+                summary.MaterialPlanRate = ls.MaterialPlanRate;
                 summary.ProcessCycle = ls.MaxStandardCycle;
-                summary.MaterialPlanCoveredCount = ls.MaterialPlanCoveredCount;
                 summary.MaterialPlanProportion = ls.MaterialPlanProportion;
                 summary.TheoreticalCutoffDate = ls.TheoreticalCutoffDate;
             }
 
-            // ========== G4~G10: 7 种用料计划执行状况 ==========
+            // G4 估算口径：满足率按生产侧/外购侧拆分（与 ComputeWorkOrderRate 同一实现），供估算总比与被挪用折算使用
+            summary.ProductionPlanRate = PlanRateCalculator.ComputeProductionPlanRate(
+                wo,
+                semiByWoId.TryGetValue(wo.Id, out var semiForRate) ? semiForRate : new List<PurchaseSemiPlan>(),
+                piercingByWoId.TryGetValue(wo.Id, out var pierceForRate) ? pierceForRate : new List<RoundBarPiercingPlan>());
+            summary.PurchasePlanRate = PlanRateCalculator.ComputePurchasePlanRate(
+                wo, finishByWoId.TryGetValue(wo.Id, out var finishForRate) ? finishForRate : new List<PurchaseFinishedPlan>());
+
+            // ========== G4~G8: 5 种用料计划执行状况 ==========
 
             var allPoList = allPoByWoNo.TryGetValue(wo.WorkOrderNo, out var apo) ? apo : new List<PurchaseOrder>();
             var allRiList = riByWoNo.TryGetValue(wo.WorkOrderNo, out var ari) ? ari : new List<SubcontractReturnItem>();
@@ -1320,116 +1197,112 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             if (piercingByWoId.TryGetValue(wo.Id, out var piercingList))
             {
                 summary.PiercingPlanWeight = piercingList.Sum(p => p.RequiredWeight);
-                var piercingOrderWeight = allRiList.Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube).Sum(ri => ri.RequiredWeight ?? 0m);
+                // 强制完成的委外子项：委外量按实回收计（2026-11-10，与 G5/G6 采购量按实收计同口径）
+                var piercingOrderWeight = allRiList.Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube)
+                    .Sum(ri => ri.IsForceCompleted ? ri.ReturnedWeight : (ri.RequiredWeight ?? 0m));
                 var piercingReturnWeight = allRiList.Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube).Sum(ri => ri.ReturnedWeight);
                 summary.PiercingSubOutWeight = piercingOrderWeight;
                 summary.PiercingSubStatus = ComputePlanStatus(piercingOrderWeight, summary.PiercingPlanWeight, externalLower, externalUpper);
                 summary.PiercingSubInWeight = piercingReturnWeight;
-                summary.PiercingSubPendingWeight = Math.Max(0m, piercingOrderWeight - piercingReturnWeight);
+                // 待回收：只对「未回收/部分回收」且未强制完成的子项逐项计缺口（与物料管理「圆钢在穿孔」IsUnfinished 同口径，2026-11-09）
+                summary.PiercingSubPendingWeight = allRiList
+                    .Where(ri => ri.MaterialCategory == InventoryMaterialTypes.RoughTube && IsPendingSubcontractItem(ri))
+                    .Sum(ri => Math.Max(0m, (ri.RequiredWeight ?? 0m) - ri.ReturnedWeight));
                 summary.PiercingReturnStatus = piercingOrderWeight > 0
                     ? ComputePlanStatus(piercingReturnWeight, piercingOrderWeight, externalLower, externalUpper, treatZeroActualAsPartial: true) : 0;
+
+                // 出库量/出库三档：委外回收入库批（圆棒+委外）按入库批工单号归属
+                var piercingOutWeight = g4g8Aux.GetOutWeight(wo.WorkOrderNo, 4);
+                summary.PiercingOutWeight = piercingOutWeight;
+                summary.PiercingPendingOutWeight = Math.Max(0m, piercingReturnWeight - piercingOutWeight);
+                summary.PiercingOutStatus = piercingReturnWeight > 0
+                    ? ComputePlanStatus(piercingOutWeight, piercingReturnWeight, warehouseLower, warehouseUpper, treatZeroActualAsPartial: true) : 0;
+                summary.PiercingOutSelfUnopenedWeight = g4g8Aux.GetSelfUnopened(wo.WorkOrderNo, 4);
+                summary.PiercingOutOtherUnopenedWeight = g4g8Aux.GetOtherUnopened(wo.WorkOrderNo, 4);
+                summary.PiercingOutSelfUsedWeight = g4g8Aux.GetSelfUsed(wo.WorkOrderNo, 4);
+                summary.PiercingOutOtherUsedWeight = g4g8Aux.GetOtherUsed(wo.WorkOrderNo, 4);
             }
 
             // G5: 荒管采购（对外 ±3%）
             if (semiByWoId.TryGetValue(wo.Id, out var semiList))
             {
                 summary.SemiPlanWeight = semiList.Sum(p => p.RequiredWeight);
-                var semiOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished).Sum(po => po.Weight);
+                // 强制完成的采购单：采购量按实收计（视为「这单就这样」），否则「采购量 − 到货量」会残留永不到货的缺口
+                var semiOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished)
+                    .Sum(po => po.IsForceCompleted ? po.ReceivedWeight : po.Weight);
                 var semiInWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished).Sum(po => po.ReceivedWeight);
                 summary.SemiOrderWeight = semiOrderWeight;
                 summary.SemiOrderStatus = ComputePlanStatus(semiOrderWeight, summary.SemiPlanWeight, externalLower, externalUpper);
                 summary.SemiInWeight = semiInWeight;
-                summary.SemiPendingWeight = Math.Max(0m, semiOrderWeight - semiInWeight);
+                // 待货：只对「未到料/部分到货」且未强制完成的采购单逐单计缺口（与物料管理上下文在购口径同口径，2026-11-09）
+                summary.SemiPendingWeight = allPoList
+                    .Where(po => (po.MaterialCategory is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished)
+                              && IsPendingPurchaseOrder(po))
+                    .Sum(po => Math.Max(0m, po.Weight - po.ReceivedWeight));
                 summary.SemiInStatus = semiOrderWeight > 0
-                    ? ComputePlanStatus(semiInWeight, semiOrderWeight, externalLower, externalUpper) : 0;
+                    ? ComputePlanStatus(semiInWeight, semiOrderWeight, externalLower, externalUpper, treatZeroActualAsPartial: true) : 0;
+
+                // 出库量/出库三档：荒管采购入库批（圆棒/荒管+采购）按入库批工单号归属
+                var semiOutWeight = g4g8Aux.GetOutWeight(wo.WorkOrderNo, 5);
+                summary.SemiOutWeight = semiOutWeight;
+                summary.SemiPendingOutWeight = Math.Max(0m, semiInWeight - semiOutWeight);
+                summary.SemiOutStatus = semiInWeight > 0
+                    ? ComputePlanStatus(semiOutWeight, semiInWeight, warehouseLower, warehouseUpper, treatZeroActualAsPartial: true) : 0;
+                summary.SemiOutSelfUnopenedWeight = g4g8Aux.GetSelfUnopened(wo.WorkOrderNo, 5);
+                summary.SemiOutOtherUnopenedWeight = g4g8Aux.GetOtherUnopened(wo.WorkOrderNo, 5);
+                summary.SemiOutSelfUsedWeight = g4g8Aux.GetSelfUsed(wo.WorkOrderNo, 5);
+                summary.SemiOutOtherUsedWeight = g4g8Aux.GetOtherUsed(wo.WorkOrderNo, 5);
             }
 
             // G6: 成品采购（对外 ±3%）
             if (finishByWoId.TryGetValue(wo.Id, out var finishList))
             {
                 summary.FinishPlanWeight = finishList.Sum(p => p.RequiredWeight);
-                var finishOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished or InventoryMaterialTypes.SpecialDeliveryStatus).Sum(po => po.Weight);
-                var finishInWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished or InventoryMaterialTypes.SpecialDeliveryStatus).Sum(po => po.ReceivedWeight);
+                // 强制完成的采购单：采购量按实收计（同 G5 口径）
+                var finishOrderWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished)
+                    .Sum(po => po.IsForceCompleted ? po.ReceivedWeight : po.Weight);
+                var finishInWeight = allPoList.Where(po => po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished).Sum(po => po.ReceivedWeight);
                 summary.FinishOrderWeight = finishOrderWeight;
                 summary.FinishOrderStatus = ComputePlanStatus(finishOrderWeight, summary.FinishPlanWeight, externalLower, externalUpper);
                 summary.FinishInWeight = finishInWeight;
-                summary.FinishPendingWeight = Math.Max(0m, finishOrderWeight - finishInWeight);
+                // 待货：只对「未到料/部分到货」且未强制完成的采购单逐单计缺口（与物料管理上下文在购口径同口径，2026-11-09）
+                summary.FinishPendingWeight = allPoList
+                    .Where(po => (po.MaterialCategory is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished)
+                              && IsPendingPurchaseOrder(po))
+                    .Sum(po => Math.Max(0m, po.Weight - po.ReceivedWeight));
                 summary.FinishInStatus = finishOrderWeight > 0
-                    ? ComputePlanStatus(finishInWeight, finishOrderWeight, externalLower, externalUpper) : 0;
+                    ? ComputePlanStatus(finishInWeight, finishOrderWeight, externalLower, externalUpper, treatZeroActualAsPartial: true) : 0;
+
+                // 出库量/出库三档：成品采购入库批（成品+采购）按入库批工单号归属
+                var finishOutWeight = g4g8Aux.GetOutWeight(wo.WorkOrderNo, 6);
+                summary.FinishOutWeight = finishOutWeight;
+                summary.FinishPendingOutWeight = Math.Max(0m, finishInWeight - finishOutWeight);
+                summary.FinishOutStatus = finishInWeight > 0
+                    ? ComputePlanStatus(finishOutWeight, finishInWeight, warehouseLower, warehouseUpper, treatZeroActualAsPartial: true) : 0;
+                summary.FinishOutSelfUnopenedWeight = g4g8Aux.GetSelfUnopened(wo.WorkOrderNo, 6);
+                summary.FinishOutOtherUnopenedWeight = g4g8Aux.GetOtherUnopened(wo.WorkOrderNo, 6);
+                summary.FinishOutSelfUsedWeight = g4g8Aux.GetSelfUsed(wo.WorkOrderNo, 6);
+                summary.FinishOutOtherUsedWeight = g4g8Aux.GetOtherUsed(wo.WorkOrderNo, 6);
             }
 
-            // G7: 库存使用（对内-仓库 95%~150%）
-            if (invByWoId.TryGetValue(wo.Id, out var invList))
-            {
-                var plainInvPlans = invList.Where(p => p.ReworkType == null).ToList();
-                summary.InventoryPlanWeight = plainInvPlans.Sum(p => p.UsedWeight);
-                // 出库量 = 本工单号下 关联仓库批 的生产领用出库重量（与完成匹配同口径：出库工单号==本工单号）
-                var uniqueBatchNos = plainInvPlans.Select(p => p.InventoryBatchNo).Distinct().ToList();
-                var outWeight = uniqueBatchNos
-                    .Select(bn => outboundWeightByWoNoAndBatchNo.TryGetValue(wo.WorkOrderNo, out var byBatch)
-                        && byBatch.TryGetValue(bn, out var w) ? w : 0m)
-                    .Sum();
-                summary.InventoryOutWeight = outWeight;
-                summary.InventoryOutStatus = ComputePlanStatus(outWeight, summary.InventoryPlanWeight, warehouseLower, warehouseUpper);
-            }
+            // G7: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分）
+            summary.InventoryOutUnopenedWeight = invUsage.GetUnopened(wo.WorkOrderNo);
+            summary.InventoryOutUnopenedQuantity = invUsage.GetUnopenedQuantity(wo.WorkOrderNo);
+            summary.InventoryOutSelfUsedWeight = invUsage.GetSelfUsed(wo.WorkOrderNo);
+            summary.InventoryOutSelfUsedQuantity = invUsage.GetSelfUsedQuantity(wo.WorkOrderNo);
 
-            // G8: 库料改制（对内-仓库 95%~150%）
-            if (invByWoId.TryGetValue(wo.Id, out var invList2))
-            {
-                var reworkInvPlans = invList2.Where(p => p.ReworkType != null).ToList();
-                summary.ReworkPlanWeight = reworkInvPlans.Sum(p => p.UsedWeight);
-                // 投料量 = 本工单号下 关联仓库批 的生产领用出库重量（与完成匹配同口径：出库工单号==本工单号）
-                var uniqueBatchNos = reworkInvPlans.Select(p => p.InventoryBatchNo).Distinct().ToList();
-                var inputWeight = uniqueBatchNos
-                    .Select(bn => outboundWeightByWoNoAndBatchNo.TryGetValue(wo.WorkOrderNo, out var byBatch)
-                        && byBatch.TryGetValue(bn, out var w) ? w : 0m)
-                    .Sum();
-                summary.ReworkPlanInputWeight = inputWeight;
-                summary.ReworkPlanInputStatus = ComputePlanStatus(inputWeight, summary.ReworkPlanWeight, warehouseLower, warehouseUpper);
-            }
+            // G8: 批号拆分投料（源批次恒为「非工单」，只按使用方工单号归集）
+            var splitAgg = splitInputByWoNo.TryGetValue(wo.WorkOrderNo, out var splitVal)
+                ? splitVal : (Weight: 0m, Quantity: 0);
+            summary.SplitInputWeight = splitAgg.Weight;
+            summary.SplitInputQuantity = splitAgg.Quantity;
 
-            // G9: 在产改制（对内-生产 90%~150%）
-            if (iprByWoId.TryGetValue(wo.Id, out var iprList))
-            {
-                summary.InProcessReworkPlanWeight = iprList.Sum(p => p.UsedWeight);
-                // 投料量：Type B 按 ProductionBatchId 匹配源批次（工单号已变更），Type A 按 SourceProductionNo 匹配新建批次
-                var relatedBatchIds = iprList.Select(p => p.ProductionBatchId).ToHashSet();
-                var sourceBatchNos = iprList.Select(p => p.BatchNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var iprInputWeight = woBatches
-                    .Where(b => relatedBatchIds.Contains(b.Id)
-                             || (b.SourceProductionNo != null && sourceBatchNos.Contains(b.SourceProductionNo)))
-                    .Sum(b => b.InputWeight ?? 0m);
-                summary.InProcessReworkInputWeight = iprInputWeight;
-                summary.InProcessReworkInputStatus = ComputePlanStatus(iprInputWeight, summary.InProcessReworkPlanWeight, productionLower, productionUpper);
-            }
+            // G4 估算列辅助：本工单投料倍率（穿孔/荒管/成品计划任一取 >0，否则记 1）
+            summary.InputMultiple = ResolveInputMultiple(wo.Id, piercingByWoId, semiByWoId, finishByWoId);
 
-            // G10: 在产主工单（对内-生产 90%~150%）
-            if (inMainByWoId.TryGetValue(wo.Id, out var inMainList))
-            {
-                summary.InMainPlanWeight = inMainList.Sum(p => p.AllocatedWeight);
-                // 投料量 = 分工单新建批次（SourceProductionNo 匹配主批次号）
-                var mainBatchNos = inMainList.Select(p => p.BatchNo).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                var g9InputWeight = woBatches
-                    .Where(b => b.SourceProductionNo != null && mainBatchNos.Contains(b.SourceProductionNo))
-                    .Sum(b => b.InputWeight ?? 0m);
-                summary.InMainInputWeight = g9InputWeight;
-                summary.InMainInputStatus = ComputePlanStatus(g9InputWeight, summary.InMainPlanWeight, productionLower, productionUpper);
-            }
-
-            // ========== 截止到料日：G4~G6 仓库到料（SourceOrderNo 关联进库批次最大入库日期）∪ G7/G8 出库日期 的最大值 ==========
+            // ========== 截止到料日：G4~G6 仓库到料（SourceOrderNo 关联进库批次最大入库日期）∪ 本工单生产领用出库日期 的最大值 ==========
             var arrivalDate = arrivalDateByWoNo.TryGetValue(wo.WorkOrderNo, out var arrD) ? (DateTime?)arrD : null;
-            DateTime? outboundDate = null;
-            if (invByWoId.TryGetValue(wo.Id, out var invAllList))
-            {
-                var allInvBatchNos = invAllList.Select(p => p.InventoryBatchNo).Distinct().ToList();
-                var outDates = allInvBatchNos
-                    .Select(bn => outboundDateByWoNoAndBatchNo.TryGetValue(wo.WorkOrderNo, out var byBatch)
-                        && byBatch.TryGetValue(bn, out var od) ? (DateTime?)od : null)
-                    .Where(d => d.HasValue)
-                    .Select(d => d!.Value)
-                    .ToList();
-                if (outDates.Count > 0) outboundDate = outDates.Max();
-            }
+            var outboundDate = invUsage.GetMaxOutboundDate(wo.WorkOrderNo);
             summary.CutoffArrivalDate = new DateTime?[] { arrivalDate, outboundDate }.Max();
 
             // Group 15: 成品入库
@@ -1440,8 +1313,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 summary.WarehousingEndDate = woIbList.Max(ib => ib.InboundDate);
                 summary.WarehousingTotalQty = woIbList.Sum(ib => ib.InitialQuantity);
                 summary.WarehousingTotalWeight = woIbList.Sum(ib => ib.InitialWeight);
-                // 工单入库状态（4 档：0=无入库 1=入库部分 2=入库完结 3=入库超额；定尺按支数/重量口径超 105% 为超额，与主号一致）
-                var isFixed = summary.LengthStatus == LengthStatus.Fixed.ToString();
+                // 工单入库状态（4 档：0=无入库 1=入库部分 2=入库完结 3=入库超额；定尺按支数/重量口径超 105% 为超额，与工单级口径一致）
+                var isFixed = summary.LengthStatus.IsFixedFamily();
                 var isOver = isFixed
                     ? summary.WarehousingTotalQty > wo.TotalQuantity
                     : summary.WarehousingTotalWeight > wo.TotalWeight * completeOverRatio;
@@ -1463,11 +1336,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summaries.Add(summary);
         }
 
-        // 5. 主号级聚合计算（使用全家族数据，确保聚合正确）
-        ComputeMainNoInputAggregation(summaries, workOrders, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, externalLower);
-        ComputeWarehousingAggregation(summaries, workOrders, completeRatio, completeDeviation, completeOverRatio);
+        // 5. 工单级计算（使用全家族数据保证口径正确）
+        ComputeWorkOrderInputAggregation(
+            summaries, workOrders, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, externalLower,
+            fixedPartial, nonFixedPartial, finishedPurchasePartial, smallBatchMaxQty, smallBatchSatisfiedRate);
+        ComputeWarehousingAggregation(summaries, workOrders);
 
-        // G16/G2: 先加载暂停与需求调整数据（须在主号关注之前，供「主号暂停」档判定）
+        // G16/G2: 先加载暂停与需求调整数据（须在工单关注之前，供「工单暂停」档判定）
         var pausedIdList = await _context.Set<OrderDemandAdjustment>()
             .AsNoTracking()
             .Where(u => allWoIds.Contains(u.WorkOrderId) && u.IsPaused)
@@ -1490,72 +1365,45 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             }
         }
 
-        // G16: 主号关注（0=主号暂停/1=主号完成/2=原料锁定/3=生产执行/4=成品检验，全部主号级）
-        // 主号暂停：该工单 IsPaused（工单需求调整，联动连带保证同主号未入库完结工单一致）
-        // 主号完成：主号入库=完结/超额（真正闭环），或该工单 IsForceCompleted（强制完成，与暂停互斥）
-        // 档3/4 主号级判定：主号下任一工单有活动批次（未产/在产/临时暂停 Suspended）→ 3 生产执行；主号下全部工单仅成检/已完成批次 → 4 成品检验
+        // G16: 关注（0=暂停/1=完成/2=原料锁定/3=生产执行/4=成品检验；原主号级聚合已取消，改按工单号独立判定）
+        // 暂停：该工单 IsPaused（工单需求调整，原「同主号联动」已取消）
+        // 完成：该工单入库=完结/超额（真正闭环），或该工单 IsForceCompleted（强制完成，与暂停互斥）
+        // 档3/4：本工单有活动批次（未产/在产/临时暂停 Suspended）→ 3 生产执行；仅成检/已完成批次 → 4 成品检验
         var producingByWo = batchesByWo.ToDictionary(
             kv => kv.Key,
             kv => kv.Value.Any(b =>
                 b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended),
             StringComparer.OrdinalIgnoreCase);
-        var producingByMainNo = summaries
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(g => g.Key,
-                g => g.Any(s => producingByWo.GetValueOrDefault(s.WorkOrderNo)));
         foreach (var summary in summaries)
         {
-            var hasProducingBatch = producingByMainNo.TryGetValue(new { summary.SalesOrderNo, summary.ProductionMainNo }, out var pb) && pb;
+            var hasProducingBatch = producingByWo.GetValueOrDefault(summary.WorkOrderNo);
             summary.ScheduleStage = summary.IsPaused ? 0
                 : summary.IsForceCompleted ? 1
-                : summary.MainNoWarehousingStatus >= 2 ? 1
-                : summary.MainNoFlowStatus is 0 or 1 ? 2
+                : summary.WoWarehousingStatus >= 2 ? 1
+                : summary.FlowStatus is 0 or 1 ? 2
                 : hasProducingBatch ? 3
                 : 4;
         }
-        // MainNoAttentionProcess: 同(订单号+主号)下，取剩余工量最大值所在工单的生产关注工序
-        var mainNoAttentionMap = summaries
-            .Where(s => s.MaxBatchRemainingWorkDays.HasValue && s.ProductionAttentionProcess != null)
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(
-                g => (g.Key.SalesOrderNo, g.Key.ProductionMainNo),
-                g => g.OrderByDescending(s => s.MaxBatchRemainingWorkDays)
-                      .First().ProductionAttentionProcess);
-        foreach (var summary in summaries)
-        {
-            var key = (summary.SalesOrderNo, summary.ProductionMainNo);
-            summary.MainNoAttentionProcess = mainNoAttentionMap.GetValueOrDefault(key);
-        }
 
-        // 生产流转性
-        var mainNoUrgencyFlags = summaries
-            .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-            .ToDictionary(g => g.Key,
-                g => new
-                {
-                    MainNoUrging = g.Any(s => s.IsUrging),
-                    MainNoBatchDelivery = g.Any(s => s.IsBatchDelivery),
-                    MainNoPaused = g.Any(s => s.IsPaused)
-                });
+        // 生产流转性（原主号级「任一工单催单/分批交货即整主号标记」已取消，改按工单自身标记）
         foreach (var summary in summaries)
         {
-            var flags = mainNoUrgencyFlags[new { summary.SalesOrderNo, summary.ProductionMainNo }];
             summary.ProductionFlowProperty = summary.IsPaused ? ProductionFlowKeys.Paused
-                : (summary.ScheduleStage == 3 || (summary.ScheduleStage == 2 && (flags.MainNoUrging || flags.MainNoBatchDelivery))) ? ProductionFlowKeys.Normal
+                : (summary.ScheduleStage == 3 || (summary.ScheduleStage == 2 && (summary.IsUrging || summary.IsBatchDelivery))) ? ProductionFlowKeys.Normal
                 : summary.ScheduleStage == 2 ? ProductionFlowKeys.Waiting
                 // 档4 成品检验：有成检中批次为正常流程（非疑问），全完成则无关注
                 : summary.ScheduleStage == 4 ? (summary.FlowIncompleteBatchCount == 0 ? ProductionFlowKeys.Skip : ProductionFlowKeys.Normal)
-                // 档1 主号完成：仍有未完成批次才是疑问
+                // 档1 工单完成：仍有未完成批次才是疑问
                 : summary.ScheduleStage == 1 ? (summary.FlowIncompleteBatchCount == 0 ? ProductionFlowKeys.Skip : ProductionFlowKeys.Doubt)
                 : null;
         }
 
-        // G16: 计算剩余工量 & 主号计划性
+        // G16: 计算剩余工量 & 计划性（原主号级聚合已取消，改按工单号独立计算）
         var dailyEstimates = await _dailyOutputService.GetAllAsync();
-        var completedBatchOutputByMainNo = batchesByWo.Values
+        var completedBatchOutputByWoNo = batchesByWo.Values
             .SelectMany(b => b)
-            .Where(b => b.Status == BatchStatus.Completed && b.ProductionType != ProductionTypeKeys.Rework && !IsExternalOrStockBatch(b) && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus))
-            .GroupBy(b => new { b.SalesOrderNo, b.ProductionMainNo })
+            .Where(b => b.Status == BatchStatus.Completed && !IsExternalOrStockBatch(b) && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.CriticalFinished))
+            .GroupBy(b => b.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g =>
             {
                 decimal total = 0;
@@ -1568,32 +1416,26 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     total += Math.Round(inputWeight * discount, 3);
                 }
                 return Math.Round(total, 3);
-            });
+            }, StringComparer.OrdinalIgnoreCase);
 
         foreach (var summary in summaries)
         {
             if (summary.ScheduleStage == 1) continue;
-            var key = new { summary.SalesOrderNo, summary.ProductionMainNo };
-            // ...剩余工量计算
-            var agg = summaries
-                .GroupBy(s => new { s.SalesOrderNo, s.ProductionMainNo })
-                .Where(g => g.Key.Equals(key))
-                .Select(g => new { MaxProcessCycle = g.Max(s => s.ProcessCycle), MaxRemainingDays = g.Max(s => s.FlowMaxRemainingWorkDays), MainNoTotalWeight = g.Sum(s => s.TotalWeight), MainNoFinishWeight = g.Sum(s => s.FinishPlanWeight), MainNoInventoryWeight = g.Sum(s => s.InventoryPlanWeight) })
-                .FirstOrDefault();
 
             summary.TotalRemainingWorkDays = summary.ScheduleStage switch
             {
-                0 => agg?.MaxRemainingDays ?? 0,   // 主号暂停：剩余工量停滞展示（恢复后继续）
-                2 => (agg?.MaxProcessCycle ?? 0) + (int)bufferDays,   // 原料锁定
-                3 => agg?.MaxRemainingDays ?? 0,   // 生产执行
-                4 => (int)inspectionFixedDays,     // 成品检验
+                0 => summary.FlowMaxRemainingWorkDays,   // 暂停：剩余工量停滞展示（恢复后继续）
+                2 => summary.ProcessCycle + (int)bufferDays,  // 原料锁定
+                3 => summary.FlowMaxRemainingWorkDays,   // 生产执行
+                4 => (int)inspectionFixedDays,                // 成品检验
                 _ => null
             };
 
-            if (summary.TotalRemainingWorkDays.HasValue && agg?.MainNoTotalWeight > 0)
+            if (summary.TotalRemainingWorkDays.HasValue && summary.TotalWeight > 0)
             {
-                var completedOutput = completedBatchOutputByMainNo.TryGetValue(key, out var co) ? co : 0m;
-                var remainingWeight = agg.MainNoTotalWeight - agg.MainNoFinishWeight - agg.MainNoInventoryWeight - completedOutput;
+                var completedOutput = completedBatchOutputByWoNo.TryGetValue(summary.WorkOrderNo, out var co) ? co : 0m;
+                // 库料能顶多少由出库决定：扣减实际出库重量（非计划出库重量）
+                var remainingWeight = summary.TotalWeight - summary.FinishPlanWeight - completedOutput;
                 if (remainingWeight > 0)
                 {
                     var od = ParseOuterDiameter(summary.Specification);
@@ -1625,22 +1467,22 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summary.DaysDiffFromDelivery = (summary.EstimatedProcessCompletionDate.Value.Date - summary.DeliveryDate.Date).Days;
         }
 
-        // G16: 原锁备注（仅 ScheduleStage=2 原料锁定时计算，主号级判定）
-        // 说明：原料锁定阶段（档2）的判定前提即 MainNoFlowStatus!=2，故 A/B 不再重复判断"有效流转≠满足"，
-        //       仅按「投料状态 + 附返整主号状态 / 主号计划状态」区分四类锁定原因。
+        // G16: 原锁备注（仅 ScheduleStage=2 原料锁定时计算，工单级判定）
+        // 说明：原料锁定阶段（档2）的判定前提即 FlowStatus!=2，故 A/B 不再重复判断"有效流转≠满足"，
+        //       仅按「投料状态 + 附返整状态 / 用料计划状态」区分四类锁定原因。
         foreach (var summary in summaries.Where(s => s.ScheduleStage == 2))
         {
-            // 投料满足 → 按附返整主号状态分 ExecuteRework 生产返整补足 / QualityReplenish 质量补料
-            if (summary.MainNoInputStatus >= 2)
+            // 投料满足 → 按附返整状态分 ExecuteRework 生产返整补足 / QualityReplenish 质量补料
+            if (summary.InputStatus >= 2)
             {
                 // 生产返整补足（ExecuteRework）：附返整满足（缺口可由返整量补齐，处于返整执行）
                 // 质量补料（QualityReplenish）：附返整不满足（连返整量算上仍不足，真缺料需补料）
-                summary.RawMaterialLockRemark = summary.ReworkMainNoStatus >= 2 ? RawMaterialLockRemarkKeys.ExecuteRework : RawMaterialLockRemarkKeys.QualityReplenish;
+                summary.RawMaterialLockRemark = summary.ReworkStatus >= 2 ? RawMaterialLockRemarkKeys.ExecuteRework : RawMaterialLockRemarkKeys.QualityReplenish;
                 continue;
             }
 
-            // 投料不满足 → 按主号计划状态分 ExecutePlan 执行用料计划 / ImprovePlan 完善用料计划
-            var planStatus = (MaterialPlanStatus)summary.MainNoMaterialPlanStatus;
+            // 投料不满足 → 按计划状态分 ExecutePlan 执行用料计划 / ImprovePlan 完善用料计划
+            var planStatus = (MaterialPlanStatus)summary.MaterialPlanStatus;
             summary.RawMaterialLockRemark = planStatus is MaterialPlanStatus.Satisfied or MaterialPlanStatus.Excess
                 ? RawMaterialLockRemarkKeys.ExecutePlan
                 : RawMaterialLockRemarkKeys.ImprovePlan;
@@ -1687,9 +1529,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
     private static WorkOrderExecutionSummary ComputeSummary(
         WoEntity wo,
-        string customerName,
+        string customerShortName,
         string salesman,
-        string? endCustomer,
         List<ProductionBatch> batches,
         decimal completeRatio = 0m,
         decimal completeDeviation = 0m,
@@ -1699,21 +1540,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         decimal fixedSatisfied = 110m,
         decimal nonFixedSatisfied = 120m,
         decimal qualifiedRate = 1m,
-        int processInspectionReworkWeight = 0,
-        int processInspectionWarehouseWeight = 0,
-        int processInspectionScrapWeight = 0,
-        int processInspectionReturnWeight = 0,
-        int processInspectionDefectWeight = 0,
-        int finalInspectionReworkWeight = 0,
-        int finalInspectionInProcessWarehouseWeight = 0,
-        int finalInspectionWarehouseWeight = 0,
-        int finalInspectionScrapWeight = 0,
-        int finalInspectionReturnWeight = 0,
-        int finalInspectionDefectQty = 0,
-        int finalInspectionDefectWeight = 0,
-        List<(decimal Weight, decimal UnitWeight)>? reworkSourceEntries = null,
-        decimal reworkProcInspectionCoeff = 0.92m,
-        decimal reworkFinalInspectionCoeff = 0.96m)
+        List<QualityInspectionRecord>? processInspections = null,
+        List<QualityInspectionRecord>? finalInspections = null,
+        List<(decimal Weight, decimal UnitWeight)>? reworkSourceEntries = null)
     {
         // Group 1: 直接从工单复制（Salesman 从 SalesOrder 快照字段读取，已由调用方传入）
         var summary = new WorkOrderExecutionSummary
@@ -1721,15 +1550,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             WorkOrderId = wo.Id,
             WorkOrderNo = wo.WorkOrderNo,
             Salesman = salesman,
-            CustomerName = customerName,
-            EndCustomer = endCustomer,
+            CustomerShortName = customerShortName,
             SignDate = wo.SignDate,
             DeliveryDate = wo.DeliveryDate,
             DelayPenalty = wo.DelayPenalty,
             SettlementMethod = wo.SettlementMethod.ToString(),
             SalesOrderNo = wo.SalesOrderNo,
-            ProductionMainNo = wo.ProductionMainNo,
-            ProductionSubNo = wo.ProductionSubNo,
             MaterialName = wo.PipeManufacturingType.ToString(),
             DeliveryState = wo.DeliveryState.ToString(),
             PlantGrade = wo.PlantGrade,
@@ -1743,14 +1569,14 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             TotalWeight = wo.TotalWeight,
         };
 
-        // G3 字段（MaterialPlanStatus/MainNoMaterialPlanRate/MainNoMaterialPlanStatus/
-        //   MaterialPlanCoveredCount/MaterialPlanProportion/TheoreticalCutoffDate）
+        // G3 字段（MaterialPlanStatus/MaterialPlanRate/
+        //   MaterialPlanProportion/TheoreticalCutoffDate）
         // 已从 WorkOrderListSummary 预计算读取，由调用方在外层设置
 
-        // Group 11: 目标批次（生产类型≠返整 且 制造物品=订单成品）
-        // 注意：DB 存储的是英文枚举值（如 "Rework"、"OrderFinished"），非中文
+        // Group 11: 目标批次（制造物品=订单成品）
+        // 注意：DB 存储的是英文枚举值（如 "OrderFinished"），非中文
         var targetBatches = batches
-            .Where(b => b.ProductionType != ProductionTypeKeys.Rework && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus))
+            .Where(b => b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.CriticalFinished)
             .ToList();
 
         // 投料起止日取批次的创建时间（非仓库入库日期）
@@ -1767,14 +1593,14 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // 逐批计算理论成品并累加
         decimal theorQty = 0;
         decimal theorWeight = 0;
-        var isFixed = summary.LengthStatus == LengthStatus.Fixed.ToString();
+        var isFixed = summary.LengthStatus.IsFixedFamily();
         foreach (var batch in targetBatches)
         {
             var batchInputQty = batch.InputQuantity ?? 0;
             var batchInputWeight = batch.InputWeight ?? 0m;
 
             // 合格率：定尺按批次生产类型（库存/外购按 100%，其它投料类型按配置 QualifiedRate）；
-            // 非定尺已有工序组扣损（×2.5%/组），按产出的 100% 合格率计算
+            // 非定尺已有生产模式扣损（×2.5%/组），按产出的 100% 合格率计算
             var batchQualifiedRate = isFixed
                 ? (batch.ProductionType == ProductionTypeKeys.Inventory || batch.ProductionType == ProductionTypeKeys.OutsourcedPurchased
                     ? 1.0m : qualifiedRate)
@@ -1784,7 +1610,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             if (batch.ProductionRatio > 0)
                 theorQty += batchInputQty * batch.ProductionRatio * batchQualifiedRate;
 
-            // 理论成品重量 = 投料重量 × (1 - 有效工序组数 × 2.5%)
+            // 理论成品重量 = 投料重量 × (1 - 有效生产模式数 × 2.5%)
             var effectiveGroupCount = batch.ProcessGroups?
                 .Count(pg => HasAnySection(pg)) ?? 0;
             var discount = 1.0m - effectiveGroupCount * groupDiscountRate;
@@ -1796,74 +1622,107 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         summary.TheoreticalOutputWeight = Math.Round(theorWeight, 3);
 
         // 投料成品比 + 状态（4 档：0=未投料 1=部分 2=满足 3=超量）
-        var inputExceedRate = summary.LengthStatus == LengthStatus.Fixed.ToString() ? fixedSatisfied : nonFixedSatisfied;
+        var inputExceedRate = summary.LengthStatus.IsFixedFamily() ? fixedSatisfied : nonFixedSatisfied;
         var (ratio, status) = ComputeInputRatioAndStatus(summary, wo, supplySatisfiedRate, inputExceedRate);
         summary.InputOutputRatio = ratio;
         summary.InputStatus = status;
 
-        // Group 13: 有效批次（批次范围与 G11 目标批次一致：非返整 + 全部，含成检/完成）
+        // 返整批次：生产类型「返整」已移除（生产批次投料只允许仓库出库/编号拆分），不再存在返整类型批次
+        var reworkBatches = new List<ProductionBatch>();
+
+        // Group 13: 有效批次（批次范围与 G11 目标批次一致：全部，含成检/完成）
         var validBatches = targetBatches.ToList();
 
         summary.ValidBatchCount = validBatches.Count;
         summary.ValidInputQuantity = validBatches.Sum(b => b.CurrentValidQty ?? 0);
         summary.ValidInputWeight = validBatches.Sum(b => b.CurrentValidWeight ?? 0);
 
-        // 有效理论成品（逐批计算）—— 与 G11 原始理论成品支同逻辑，仅基准换为有效投料（CurrentValidQty/Weight）
-        decimal validTheorQty = 0;
-        decimal validTheorWeight = 0;
-        foreach (var batch in validBatches)
-        {
-            var batchInputQty = batch.CurrentValidQty ?? 0;
-            var batchInputWeight = batch.CurrentValidWeight ?? 0m;
-
-            // 合格率：定尺按批次生产类型（库存/外购按 100%，其它投料类型按配置 QualifiedRate）；
-            // 非定尺已有工序组扣损（×2.5%/组），按产出的 100% 合格率计算
-            var batchQualifiedRate = isFixed
-                ? (batch.ProductionType == ProductionTypeKeys.Inventory || batch.ProductionType == ProductionTypeKeys.OutsourcedPurchased
-                    ? 1.0m : qualifiedRate)
-                : 1.0m;
-
-            // 流转成品支数 = 有效投料支数 × 制成倍数 × 合格率
-            if (batch.ProductionRatio > 0)
-                validTheorQty += batchInputQty * batch.ProductionRatio * batchQualifiedRate;
-
-            var effectiveGroupCount = batch.ProcessGroups?
-                .Count(pg => HasAnySection(pg)) ?? 0;
-            var discount = 1.0m - effectiveGroupCount * groupDiscountRate;
-            if (discount < 0) discount = 0;
-            validTheorWeight += Math.Round(batchInputWeight * discount, 3);
-        }
-        // 流转成品支数为整数值，四舍五入
-        summary.ValidOutputQty = Math.Round(validTheorQty, 0, MidpointRounding.AwayFromZero);
-        summary.ValidOutputWeight = Math.Round(validTheorWeight, 3);
-
-        // Group 14: 返整执行数据（ProductionType=Rework 且 ManufacturingItem=OrderFinished）
-        var reworkBatches = batches
-            .Where(b => b.ProductionType == ProductionTypeKeys.Rework && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.SpecialDeliveryStatus))
-            .ToList();
-
-        var reworkDates = reworkBatches
-            .Select(b => b.CreatedTime.DateTime)
-            .ToList();
-        summary.ReworkInputEndDate = reworkDates.Count > 0 ? reworkDates.Max() : null;
-        summary.ReworkBatchCount = reworkBatches.Count;
-        summary.ReworkInputQuantity = reworkBatches.Sum(b => b.CurrentValidQty ?? 0);
-        summary.ReworkInputWeight = reworkBatches.Sum(b => b.CurrentValidWeight ?? 0);
+        // 流转成品（G13）= 原始投料理论产出 − 理算成品次品（2026-11-11 口径变更）
+        // 「有效投料」锁死等于领料量后，本组不再按 CurrentValidQty 重复演算一遍；
+        // 赋值推迟到下方「G15 理算成品次品」计算完成之后（原逐批 validTheorQty 演算已删除）。
 
         // G15 次品总量：过程检/成检次品聚合（仅订单成品批次，0 时不显示）
-        summary.ProcessInspectionDefectWeight = processInspectionDefectWeight > 0 ? processInspectionDefectWeight : null;
-        summary.ProcessInspectionReworkWeight = processInspectionReworkWeight > 0 ? processInspectionReworkWeight : null;
-        summary.ProcessInspectionWarehouseWeight = processInspectionWarehouseWeight > 0 ? processInspectionWarehouseWeight : null;
-        summary.ProcessInspectionScrapWeight = processInspectionScrapWeight > 0 ? processInspectionScrapWeight : null;
-        summary.ProcessInspectionReturnWeight = processInspectionReturnWeight > 0 ? processInspectionReturnWeight : null;
+        // 2026-11-11：检验记录口径收敛为「次品支」单值 → 4 列 = 过程检次品总支 / 成检次品总支 / 理算成品总次支 / 理算成品总次重
+        var processInspectionDefectQty = processInspections?.Sum(pi => pi.DefectTotalQuantity ?? 0) ?? 0;
+        var finalInspectionDefectQty = finalInspections?.Sum(fi => fi.DefectTotalQuantity ?? 0) ?? 0;
+        summary.ProcessInspectionDefectQty = processInspectionDefectQty > 0 ? processInspectionDefectQty : null;
         summary.FinalInspectionDefectQty = finalInspectionDefectQty > 0 ? finalInspectionDefectQty : null;
-        summary.FinalInspectionDefectWeight = finalInspectionDefectWeight > 0 ? finalInspectionDefectWeight : null;
-        summary.FinalInspectionReworkWeight = finalInspectionReworkWeight > 0 ? finalInspectionReworkWeight : null;
-        summary.FinalInspectionInProcessWarehouseWeight = finalInspectionInProcessWarehouseWeight > 0 ? finalInspectionInProcessWarehouseWeight : null;
-        summary.FinalInspectionWarehouseWeight = finalInspectionWarehouseWeight > 0 ? finalInspectionWarehouseWeight : null;
-        summary.FinalInspectionScrapWeight = finalInspectionScrapWeight > 0 ? finalInspectionScrapWeight : null;
-        summary.FinalInspectionReturnWeight = finalInspectionReturnWeight > 0 ? finalInspectionReturnWeight : null;
-        var reworkDefectQty = (decimal)(processInspectionReworkWeight + finalInspectionReworkWeight);
+
+        // 理算成品次支（B 检验比折算）：过程检按「生产模式（ProcessGroupId）+ 检验项目（SectionName）」逐个组合
+        // 计算次品率后累加，即 Σ(该组合次品支 ÷ 该组合检验支) × 该批理论成品支；
+        // 同一组合内分次检验（如分人分次）先合并检验支与次品支，组合检验支缺失时不折算；
+        // 成检 = 1:1；理算成品次重 = 理算次支 × 该批理论单支重（单支重缺失回退 理论成品重÷理论成品支 → 工单总重÷总支）
+        var batchById = targetBatches.ToDictionary(b => b.Id);
+        decimal ResolveBatchTheoreticalQty(ProductionBatch b)
+            => b.TheoreticalOutputQty
+               ?? (int)Math.Round((b.CurrentValidQty ?? 0) * (decimal)b.ProductionRatio, 0, MidpointRounding.AwayFromZero);
+
+        decimal ResolveUnitWeight(ProductionBatch? b, decimal theoreticalQty)
+        {
+            if (b?.TheoreticalUnitWeight is > 0) return b.TheoreticalUnitWeight.Value;
+            if (theoreticalQty > 0 && b?.TheoreticalOutputWeight is > 0)
+                return WeightRoundingHelper.Round(b.TheoreticalOutputWeight.Value / theoreticalQty);
+            return wo.TotalQuantity > 0 ? WeightRoundingHelper.Round(wo.TotalWeight / wo.TotalQuantity) : 0m;
+        }
+
+        decimal convertedFinishedDefectQty = 0m;
+        decimal convertedFinishedDefectWeight = 0m;
+
+        if (processInspections is { Count: > 0 })
+        {
+            foreach (var batchGroup in processInspections.Where(p => p.ProductionBatchId > 0)
+                         .GroupBy(p => p.ProductionBatchId))
+            {
+                batchById.TryGetValue(batchGroup.Key, out var batch);
+                var theoreticalQty = batch != null ? ResolveBatchTheoreticalQty(batch) : 0m;
+                var unitWeight = ResolveUnitWeight(batch, theoreticalQty);
+
+                // 每个「生产模式 + 检验项目」组合独立计算次品率，再跨组合累加（切忌整批检验支混加：
+                // 同阶段并列检验会被重复计入、跨阶段基数不同会稀释比例）
+                foreach (var combo in batchGroup.GroupBy(p => new { p.ProcessGroupId, p.SectionName }))
+                {
+                    var defectQty = combo.Sum(p => (decimal)(p.DefectTotalQuantity ?? 0));
+                    if (defectQty <= 0) continue;
+
+                    var inspectedQty = combo.Sum(p => (decimal)(p.Quantity ?? 0));
+                    var convertedQty = inspectedQty > 0 && theoreticalQty > 0
+                        ? defectQty / inspectedQty * theoreticalQty
+                        : defectQty;
+
+                    convertedFinishedDefectQty += convertedQty;
+                    convertedFinishedDefectWeight += convertedQty * unitWeight;
+                }
+            }
+        }
+
+        if (finalInspections is { Count: > 0 })
+        {
+            foreach (var group in finalInspections.Where(f => f.ProductionBatchId > 0).GroupBy(f => f.ProductionBatchId))
+            {
+                var defectQty = group.Sum(f => (decimal)(f.DefectTotalQuantity ?? 0));
+                if (defectQty <= 0) continue;
+
+                batchById.TryGetValue(group.Key, out var batch);
+                var theoreticalQty = batch != null ? ResolveBatchTheoreticalQty(batch) : 0m;
+
+                convertedFinishedDefectQty += defectQty;
+                convertedFinishedDefectWeight += defectQty * ResolveUnitWeight(batch, theoreticalQty);
+            }
+        }
+
+        summary.ConvertedFinishedDefectQty = convertedFinishedDefectQty > 0
+            ? Math.Round(convertedFinishedDefectQty, 0, MidpointRounding.AwayFromZero)
+            : null;
+        summary.ConvertedFinishedDefectWeight = convertedFinishedDefectWeight > 0
+            ? WeightRoundingHelper.Round(convertedFinishedDefectWeight)
+            : null;
+
+        // Group 13: 流转成品支数/重量 = 原始投料理论产出 − 理算成品次品（负值归零）
+        // 次品取页面同口径的「理算成品总次支/总次重」（已四舍五入），保证两列相减严格成立
+        var flowDefectQty = (decimal)(summary.ConvertedFinishedDefectQty ?? 0);
+        var flowDefectWeight = summary.ConvertedFinishedDefectWeight ?? 0m;
+        summary.ValidOutputQty = Math.Max(0m, summary.TheoreticalOutputQty - flowDefectQty);
+        summary.ValidOutputWeight = Math.Max(0m, summary.TheoreticalOutputWeight - flowDefectWeight);
 
         // 理论返整可产成支 = Σ(每条返整记录重量 ÷ 该记录原批次单支重)
         // 原批次单支重：统一按批次「理论单支重」（无论定尺）；理论单支重缺失时兜底按「领料重量 ÷ (领料支数 × 制成倍数)」估算；
@@ -1880,7 +1739,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summary.ReworkTheoreticalProduceQty = null;
         }
 
-        // 是否必返整（ReworkInputConsistency）由主号级聚合在 ComputeMainNoInputAggregation 统一判定，此处不设置
+        // 是否必返整（ReworkInputConsistency）由工单级计算在 ComputeWorkOrderInputAggregation 统一判定，此处不设置
 
         decimal reworkTheorQty = 0;
         decimal reworkTheorWeight = 0;
@@ -1907,10 +1766,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         summary.ReworkTheoreticalOutputQty = Math.Round(reworkTheorQty, 3);
         summary.ReworkTheoreticalOutputWeight = Math.Round(reworkTheorWeight, 3);
 
-        // 理论返整可产成重 = 过程检返整量×过程检折算系数 + 成品检返整量×成检折算系数（配置 ReworkRatio 默认 0.92/0.96；无返整量为空）
-        summary.ReworkTheoreticalProduceWeight = reworkDefectQty > 0
-            ? Math.Round(processInspectionReworkWeight * reworkProcInspectionCoeff + finalInspectionReworkWeight * reworkFinalInspectionCoeff, 3)
-            : null;
+        // 理论返整可产成重：返整量字段随检验记录口径收敛于 2026-11-02 删除，恒为空
+        summary.ReworkTheoreticalProduceWeight = null;
 
         // 待返整成支 = 理论返整可产成支 − 返整理论成品支（无可产成支为空，负值归0）
         summary.PendingReworkOutputQty = summary.ReworkTheoreticalProduceQty.HasValue
@@ -1922,11 +1779,11 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ? Math.Max(0m, summary.ReworkTheoreticalProduceWeight.Value - summary.ReworkTheoreticalOutputWeight)
             : null;
 
-        // Group 12: 有效流转（合格流转 + 返整执行 − 成检次品）
-        // 合格流转×98%过程合格率与返整产出均为「成检前」理论值，需扣除实际成检次品（返整+入库+报废 支/重）；负值归零
-        var combinedFlowQty = Math.Max(0, summary.ValidOutputQty + summary.ReworkTheoreticalOutputQty - finalInspectionDefectQty);
-        var combinedFlowWeight = Math.Max(0, summary.ValidOutputWeight + summary.ReworkTheoreticalOutputWeight - finalInspectionDefectWeight);
-        var flowExceedRate = summary.LengthStatus == LengthStatus.Fixed.ToString() ? fixedSatisfied : nonFixedSatisfied;
+        // Group 12: 有效流转 = 流转成品（已扣理算次品）+ 返整理论产出；负值归零
+        // 2026-11-11：次品已在 ValidOutputQty/ValidOutputWeight 中扣除，此处不得再减一次
+        var combinedFlowQty = Math.Max(0, summary.ValidOutputQty + summary.ReworkTheoreticalOutputQty);
+        var combinedFlowWeight = Math.Max(0, summary.ValidOutputWeight + summary.ReworkTheoreticalOutputWeight);
+        var flowExceedRate = summary.LengthStatus.IsFixedFamily() ? fixedSatisfied : nonFixedSatisfied;
         var (flowRatio, flowStatus) = ComputeInputRatioAndStatus(
             summary.LengthStatus, combinedFlowQty, combinedFlowWeight, wo.TotalQuantity, wo.TotalWeight, supplySatisfiedRate, flowExceedRate);
         summary.FlowOutputRatio = flowRatio;
@@ -1941,7 +1798,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             : 0;
 
         // ========== Group 17: 在产节点待量 ==========
-        // 8 个固定节点定义改由 ProductionPendingNodeHelper.NodeDefs 单源提供（工序组名称, 工段名称）
+        // 8 个固定节点定义改由 ProductionPendingNodeHelper.NodeDefs 单源提供（生产模式名称, 工段名称）
         var nodeDefs = ProductionPendingNodeHelper.NodeDefs;
 
         // 使用所有非完成/成检批次（含正常 + 返整）
@@ -1954,29 +1811,29 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // 将待量赋值到 summary 的 8 个 PendingSection* 字段
         ProductionPendingNodeHelper.ApplyTo(summary, pendingNodes);
 
-        // ========== 变形工序完成三档 + 生产关注工序（先判变形工序完成，再生成关注工序） ==========
-        // 「无在产批次」= 没投料（无批次）或 生产编号既不在产也未产（批次全成检/完成）→ group14Batches 为空
+        // ========== 变形生产模式完成三档 + 生产关注生产模式（先判变形生产模式完成，再生成关注生产模式） ==========
+        // 「无在产批次」= 没投料（无批次）或 生产批号既不在产也未产（批次全成检/完成）→ group14Batches 为空
         if (group14Batches.Count == 0)
         {
-            // 略：无在产批次，与生产情况不相干 → 关注工序显示 "-"
+            // 略：无在产批次，与生产情况不相干 → 关注生产模式显示 "-"
             summary.DeformedProcessCompleted = null;
             summary.ProductionAttentionProcess = null;
         }
         else
         {
-            // 变形工序完成 = 后6项（全部冷轧/冷拔）之和=0 → 是（收尾）；否则 → 否
+            // 变形生产模式完成 = 后6项（全部冷轧/冷拔）之和=0 → 是（收尾）；否则 → 否
             var rollingSum = pendingValues[ProcessKeys.ColdRoll60] + pendingValues[ProcessKeys.ColdRoll50] + pendingValues[ProcessKeys.ColdRoll30]
                 + pendingValues[ProcessKeys.ColdRoll20] + pendingValues[ProcessKeys.ThreeRollColdRoll] + pendingValues[ProcessKeys.ColdDraw];
             summary.DeformedProcessCompleted = rollingSum == 0m;
 
             if (rollingSum == 0m)
             {
-                // 是：变形工序全部完成，处于与成品检验衔接的收尾状态 → 关注工序「生产收尾」
+                // 是：变形生产模式全部完成，处于与成品检验衔接的收尾状态 → 关注生产模式「生产收尾」
                 summary.ProductionAttentionProcess = ProductionAttentionKeys.Finish;
             }
             else
             {
-                // 否：仍有变形待量 → 原逻辑，取待量>0 且 SequenceNumber 最小的工序名称
+                // 否：仍有变形待量 → 原逻辑，取待量>0 且 SequenceNumber 最小的生产模式名称
                 // 取第一个有 ProcessGroup 的批次作为 SequenceNumber 参照
                 var refPgMap = group14Batches
                     .Where(b => b.ProcessGroups != null && b.ProcessGroups.Count > 0)
@@ -2010,7 +1867,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     private static (decimal ratio, int status) ComputeInputRatioAndStatus(
         string lengthStatus, decimal outputQty, decimal outputWeight, int totalQty, decimal totalWeight, decimal satisfiedRate, decimal exceedRate)
     {
-        var isFixed = lengthStatus == LengthStatus.Fixed.ToString();
+        var isFixed = lengthStatus.IsFixedFamily();
         decimal ratio;
 
         if (isFixed)
@@ -2040,68 +1897,33 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     }
 
     /// <summary>
-    /// 获取批次单支重(kg/支)：无论是否定尺，统一按批次「理论单支重」（TheoreticalUnitWeight）；
-    /// 理论单支重缺失时，兜底按「领料重量 ÷ (领料支数 × 制成倍数)」估算。
-    /// </summary>
-    private static decimal? GetBatchUnitWeight(ProductionBatch? batch)
-    {
-        if (batch?.TheoreticalUnitWeight.HasValue == true)
-            return batch.TheoreticalUnitWeight.Value;
-
-        // 兜底：领料重量 / (领料支数 × 制成倍数)
-        if (batch != null
-            && batch.InputQuantity is > 0 && batch.ProductionRatio > 0 && batch.InputWeight.HasValue)
-            return batch.InputWeight.Value / ((decimal)batch.InputQuantity.Value * batch.ProductionRatio);
-
-        return null;
-    }
-
-    /// <summary>
-    /// 构建返整可产成支明细：遍历过程检/成品检返整记录，按「该记录原批次单支重」折算。
-    /// 仅收录返整重量 &gt; 0 且原批次单支重可得的记录（单支重 = 理论单支重，缺失兜底领料计算）。
+    /// 构建返整可产成支明细。
+    /// <para>
+    /// ⚠️ 2026-11-02：检验记录「返整重量」列已删除（不合格口径收敛为单值、次品重量不再计算），
+    /// 返整可产成支明细已无数据来源 → 恒返回空集（参数保留以兼容 ComputeSummary 入参口径）。
+    /// </para>
     /// </summary>
     private static List<(decimal Weight, decimal UnitWeight)> BuildReworkSourceEntries(
-        List<ProcessInspection>? processInspections,
-        List<FinalInspection>? finalInspections)
-    {
-        var entries = new List<(decimal Weight, decimal UnitWeight)>();
-        if (processInspections != null)
-        {
-            foreach (var pi in processInspections)
-            {
-                var w = pi.TheoreticalReworkWeight ?? 0;
-                if (w <= 0) continue;
-                var uw = GetBatchUnitWeight(pi.ProductionBatch);
-                if (uw.HasValue) entries.Add((w, uw.Value));
-            }
-        }
-        if (finalInspections != null)
-        {
-            foreach (var fi in finalInspections)
-            {
-                var w = fi.DefectReworkWeight ?? 0;
-                if (w <= 0) continue;
-                var uw = GetBatchUnitWeight(fi.ProductionBatch);
-                if (uw.HasValue) entries.Add((w, uw.Value));
-            }
-        }
-        return entries;
-    }
+        List<QualityInspectionRecord>? processInspections,
+        List<QualityInspectionRecord>? finalInspections)
+        => new();
 
     /// <summary>
-    /// 是否为外购/库存投料批次：其重量已由成品采购/库存使用计划扣减（产能工量主公式），
-    /// 批次投料完成后不再经 completedOutput 重复扣减，否则外购/库存重量被扣除两次造成负值低估。
+    /// 是否为外购/库存投料批次：其重量已由成品采购计划扣减（产能工量主公式），
+    /// 批次投料完成后不再经 completedOutput 重复扣减，否则外购重量被扣除两次造成负值低估。
+    /// ⚠️ 判定条件中含 ProductionTypeKeys.Inventory（库存投料批次）——用料计划的「库存使用」已删除，
+    /// 该分支的扣减依据仅剩成品采购；是否继续排除库存投料批次待确认（当前行为保持不变）。
     /// </summary>
     private static bool IsExternalOrStockBatch(ProductionBatch b)
         => b.ProductionType == ProductionTypeKeys.OutsourcedPurchased || b.ProductionType == ProductionTypeKeys.Inventory;
 
     private static bool HasAnySection(ProcessGroup pg)
     {
-        // "在制修检"和"附加成检"不计入有效工序组，不参与理论重量扣除
+        // "在制检"和"附加成检"不计入有效生产模式，不参与理论重量扣除
         if (pg.ProcessName == ProcessKeys.InProcessRepair || pg.ProcessName == ProcessKeys.AdditionalFinalInspection)
             return false;
 
-        return pg.ColdRollDraw.HasValue
+        return pg.ColdRolling.HasValue
             || pg.OilPipeCut.HasValue
             || pg.Degrease.HasValue
             || pg.EmulsionWash.HasValue
@@ -2110,7 +1932,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             || pg.BrightAnnealing.HasValue
             || pg.Solution.HasValue
             || pg.Straighten.HasValue
-            || pg.Cut.HasValue
+            || pg.CutToLength.HasValue
             || pg.ThicknessMeasure.HasValue
             || pg.Pickle.HasValue
             || pg.OuterPolish.HasValue
@@ -2126,127 +1948,72 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             || pg.Packing.HasValue
             || pg.Warehouse.HasValue
             || pg.Extra1.HasValue
-            || pg.Extra2.HasValue;
+            || pg.Extra2.HasValue
+            // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+            || pg.ColdDraw.HasValue
+            || pg.EndCutting.HasValue
+            || pg.InspectionSpare1.HasValue
+            || pg.InspectionSpare2.HasValue
+            || pg.Chamfering.HasValue
+            || pg.OtherDeformation.HasValue
+            // 检验项（7 项；第 8 项「表检」= Inspection，见上）
+            || pg.PMIInspection.HasValue
+            || pg.Endoscopy.HasValue
+            || pg.HydrostaticPressure.HasValue
+            || pg.UnderwaterPneumatic.HasValue
+            || pg.EddyCurrent.HasValue
+            || pg.Ultrasonic.HasValue
+            || pg.PortColoring.HasValue;
     }
 
-    private static void ComputeMainNoInputAggregation(
+    private static void ComputeWorkOrderInputAggregation(
         List<WorkOrderExecutionSummary> summaries, List<WoEntity> workOrders,
-        decimal supplySatisfiedRate, decimal fixedSatisfied, decimal nonFixedSatisfied, decimal planExecLowerBound)
+        decimal supplySatisfiedRate, decimal fixedSatisfied, decimal nonFixedSatisfied, decimal planExecLowerBound,
+        decimal fixedPartial, decimal nonFixedPartial, decimal finishedPurchasePartial,
+        decimal smallBatchMaxQty, decimal smallBatchSatisfiedRate)
     {
         var woDict = workOrders.ToDictionary(wo => wo.Id);
 
-        // 按 (SalesOrderNo, ProductionMainNo) 分组
-        var mainNoGroups = summaries
+        // 按工单号逐行计算（原主号级分组聚合已取消，每工单自成一组）
+        var workOrderGroups = summaries
             .Where(s => woDict.ContainsKey(s.WorkOrderId))
             .Select(s => new { Summary = s, WorkOrder = woDict[s.WorkOrderId] })
-            .GroupBy(x => new { x.WorkOrder.SalesOrderNo, MainNo = x.Summary.ProductionMainNo })
+            .GroupBy(x => x.Summary.WorkOrderId)
             .ToList();
 
-        foreach (var group in mainNoGroups)
+        foreach (var group in workOrderGroups)
         {
             var groupWorkOrders = group.Select(g => g.WorkOrder).ToList();
             var groupSummaries = group.Select(g => g.Summary).ToList();
 
-            // Group 3 的 MainNo 级用料计划（满足率/状态）已从 WorkOrderListSummary 预读，不再重算
+            // Group 3 的工单级用料计划（满足率/状态）已从 WorkOrderListSummary 预读，不再重算
 
-            // Group 3: MainNo 级计划执行状态（4 档：0=无计划 1=未执行 2=执行中 3=计划落实）
-            // 同主号所有工单的 G4~G10 计划量/现可量（到货量口径）求和后按比例判定
-            var mainNoTotalPlan = groupSummaries.Sum(s => s.PiercingPlanWeight + s.SemiPlanWeight + s.FinishPlanWeight
-                + s.InventoryPlanWeight + s.ReworkPlanWeight + s.InProcessReworkPlanWeight + s.InMainPlanWeight);
-            var mainNoTotalAvail = groupSummaries.Sum(s => s.PiercingSubInWeight + s.SemiInWeight + s.FinishInWeight
-                + s.InventoryOutWeight + s.ReworkPlanInputWeight + s.InProcessReworkInputWeight + s.InMainInputWeight);
-            var mainNoTotalMissing = Math.Max(0m, mainNoTotalPlan - mainNoTotalAvail);
+            // Group 3: 工单级计划执行状态（4 档：0=无计划 1=未执行 2=执行中 3=计划落实）
+            // 本工单的 G4~G8 计划量/现可量（到货量口径）按比例判定
+            var totalPlan = groupSummaries.Sum(s => s.PiercingPlanWeight + s.SemiPlanWeight + s.FinishPlanWeight
+               );
+            var totalAvail = groupSummaries.Sum(s => s.PiercingSubInWeight + s.SemiInWeight + s.FinishInWeight
+               );
+            var totalMissing = Math.Max(0m, totalPlan - totalAvail);
 
-            int mainNoPlanExec;
-            if (mainNoTotalPlan <= 0) mainNoPlanExec = 0;                                      // 无计划
-            else if (mainNoTotalAvail <= 0) mainNoPlanExec = 1;                                // 未执行
-            else if (mainNoTotalMissing / mainNoTotalPlan <= 1 - planExecLowerBound) mainNoPlanExec = 3;  // 计划落实（缺口≤3%）
-            else mainNoPlanExec = 2;                                                           // 执行中
-            foreach (var s in groupSummaries) s.MainNoPlanExecutionStatus = mainNoPlanExec;
+            int planExec;
+            if (totalPlan <= 0) planExec = 0;                                      // 无计划
+            else if (totalAvail <= 0) planExec = 1;                                // 未执行
+            else if (totalMissing / totalPlan <= 1 - planExecLowerBound) planExec = 3;  // 计划落实（缺口≤3%）
+            else planExec = 2;                                                           // 执行中
+            foreach (var s in groupSummaries) s.MaterialPlanExecutionStatus = planExec;
 
-            // Group 11: MainNo 级投料聚合（使用已修正的理论成品值）
             var totalQty = groupWorkOrders.Sum(wo => wo.TotalQuantity);
             var totalWeight = groupWorkOrders.Sum(wo => wo.TotalWeight);
 
             if (totalQty > 0 || totalWeight > 0)
             {
-                var totalTheorQty = groupSummaries.Sum(s => s.TheoreticalOutputQty);
-                var totalTheorWeight = groupSummaries.Sum(s => s.TheoreticalOutputWeight);
+                var isFixed = groupSummaries.First().LengthStatus.IsFixedFamily();
 
-                var isFixed = groupSummaries.First().LengthStatus == LengthStatus.Fixed.ToString();
-                decimal mainRatio;
-                if (isFixed)
-                {
-                    mainRatio = totalQty > 0
-                        ? Math.Round(totalTheorQty / totalQty * 100, 2)
-                        : 0;
-                }
-                else
-                {
-                    mainRatio = totalWeight > 0
-                        ? Math.Round(totalTheorWeight / totalWeight * 100, 2)
-                        : 0;
-                }
-
-                var mainExceedRate = isFixed ? fixedSatisfied : nonFixedSatisfied;
-                int mainStatus;
-                if (mainRatio <= 0)
-                    mainStatus = 0;
-                else if (mainRatio > mainExceedRate)
-                    mainStatus = 3;      // 超量
-                else if (mainRatio >= supplySatisfiedRate)
-                    mainStatus = 2;
-                else
-                    mainStatus = 1;
-
-                foreach (var s in groupSummaries)
-                {
-                    s.MainNoInputOutputRatio = mainRatio;
-                    s.MainNoInputStatus = mainStatus;
-                }
-            }
-
-            // Group 12: 有效流转主号级聚合（合格流转 + 返整执行 − 成检次品，负值归零）
-            var totalFlowQty = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputQty + s.ReworkTheoreticalOutputQty - (s.FinalInspectionDefectQty ?? 0)));
-            var totalFlowWeight = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputWeight + s.ReworkTheoreticalOutputWeight - (s.FinalInspectionDefectWeight ?? 0)));
-
-            if (totalQty > 0 || totalWeight > 0)
-            {
-                var isFixed = groupSummaries.First().LengthStatus == LengthStatus.Fixed.ToString();
-                decimal mainFlowRatio;
-                if (isFixed)
-                {
-                    mainFlowRatio = totalQty > 0
-                        ? Math.Round(totalFlowQty / totalQty * 100, 2)
-                        : 0;
-                }
-                else
-                {
-                    mainFlowRatio = totalWeight > 0
-                        ? Math.Round(totalFlowWeight / totalWeight * 100, 2)
-                        : 0;
-                }
-
-                var mainFlowExceedRate = isFixed ? fixedSatisfied : nonFixedSatisfied;
-                int mainFlowStatus;
-                if (mainFlowRatio <= 0)
-                    mainFlowStatus = 0;
-                else if (mainFlowRatio > mainFlowExceedRate)
-                    mainFlowStatus = 3;      // 超量
-                else if (mainFlowRatio >= supplySatisfiedRate)
-                    mainFlowStatus = 2;
-                else
-                    mainFlowStatus = 1;
-
-                foreach (var s in groupSummaries)
-                {
-                    s.MainNoFlowOutputRatio = mainFlowRatio;
-                    s.MainNoFlowStatus = mainFlowStatus;
-                }
-
-                // Group 14: 附返整主号状态 —— 有效流转基础上加「待返整」（= 合格流转 + 理论返整可产成 − 成检次品），负值归零
-                var totalWithReworkQty = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputQty + (s.ReworkTheoreticalProduceQty ?? 0) - (s.FinalInspectionDefectQty ?? 0)));
-                var totalWithReworkWeight = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputWeight + (s.ReworkTheoreticalProduceWeight ?? 0) - (s.FinalInspectionDefectWeight ?? 0)));
+                // Group 14: 附返整工单状态 —— 流转成品（已扣理算次品）+ 理论返整可产成，负值归零
+                // 2026-11-11：次品已在 ValidOutputQty 中扣除，此处不再重复减 FinalInspectionDefectQty
+                var totalWithReworkQty = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputQty + (s.ReworkTheoreticalProduceQty ?? 0)));
+                var totalWithReworkWeight = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputWeight + (s.ReworkTheoreticalProduceWeight ?? 0)));
 
                 decimal reworkMainRatio;
                 if (isFixed)
@@ -2273,19 +2040,51 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 else
                     reworkMainStatus = 1;
 
-                // 是否必返整：附返整主号状态=满足/超量 且 有效主号状态未满足（未投料/部分；超量视为满足）
-                var mustRework = reworkMainStatus >= 2 && mainFlowStatus is 0 or 1;
+                // 是否必返整：附返整状态=满足/超量 且 有效流转状态未满足（未投料/部分；超量视为满足）
+                var mustRework = reworkMainStatus >= 2 && groupSummaries[0].FlowStatus is 0 or 1;
                 foreach (var s in groupSummaries)
                 {
-                    s.ReworkMainNoStatus = reworkMainStatus;
+                    s.ReworkStatus = reworkMainStatus;
                     s.ReworkInputConsistency = mustRework ? "是" : "否";
                 }
             }
 
-            // 主号截止到料日 = 组内各工单截止到料日的最大值
-            var mainNoCutoffDates = groupSummaries.Where(s => s.CutoffArrivalDate.HasValue).Select(s => s.CutoffArrivalDate!.Value).ToList();
-            var mainNoCutoffArrivalDate = mainNoCutoffDates.Count > 0 ? (DateTime?)mainNoCutoffDates.Max() : null;
-            foreach (var s in groupSummaries) s.MainNoCutoffArrivalDate = mainNoCutoffArrivalDate;
+            // G4 估算用料状态：按「估算投料总比」判定，与「用料计划状态」共用 PlanRateCalculator.EvaluateStatus
+            // （损耗折算 + 小批量规则，阈值全部来自配置表 MaterialPlanStatus 分类）
+            foreach (var s in groupSummaries)
+            {
+                var unplannedRate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+                    s.LengthStatus.IsFixedFamily(),
+                    s.TotalQuantity, s.InputMultiple,
+                    s.InventoryOutSelfUsedQuantity, s.SplitInputQuantity, s.InventoryOutUnopenedQuantity,
+                    s.TotalWeight, s.InventoryOutSelfUsedWeight, s.SplitInputWeight, s.InventoryOutUnopenedWeight);
+
+                var productionPlanWeight = s.PiercingPlanWeight + s.SemiPlanWeight;
+                var productionDiverted = s.PiercingOutOtherUnopenedWeight + s.PiercingOutOtherUsedWeight
+                                       + s.SemiOutOtherUnopenedWeight + s.SemiOutOtherUsedWeight;
+                var purchaseDiverted = s.FinishOutOtherUnopenedWeight + s.FinishOutOtherUsedWeight;
+
+                var divertedRate = MaterialPlanEstimateHelper.ComputeDivertedInputRate(
+                    s.ProductionPlanRate, s.PurchasePlanRate,
+                    productionPlanWeight, s.FinishPlanWeight,
+                    productionDiverted, purchaseDiverted);
+
+                var estimatedRatio = MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(
+                    s.MaterialPlanRate, unplannedRate, divertedRate);
+
+                var (estProduction, estPurchase) = MaterialPlanEstimateHelper.ComputeEstimatedSplit(
+                    s.ProductionPlanRate, s.PurchasePlanRate,
+                    productionPlanWeight, s.FinishPlanWeight,
+                    productionDiverted, purchaseDiverted,
+                    unplannedRate);
+
+                s.EstimatedInputStatus = (int)PlanRateCalculator.EvaluateStatus(
+                    estimatedRatio, Math.Max(0m, estProduction), Math.Max(0m, estPurchase),
+                    s.LengthStatus.IsFixedFamily(), s.TotalQuantity,
+                    fixedSatisfied, nonFixedSatisfied,
+                    fixedPartial, nonFixedPartial, finishedPurchasePartial,
+                    smallBatchMaxQty, smallBatchSatisfiedRate);
+            }
         }
     }
 
@@ -2334,68 +2133,517 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         return result;
     }
 
+    /// <summary>G4~G6 新增口径（出库量/出库三档）的辅助聚合结果，两条刷新路径共用</summary>
+    private sealed class G4G8AuxData
+    {
+        /// <summary>工单号 → 分层(4=穿孔 5=荒管 6=成品采购) → 出库量(kg)</summary>
+        public Dictionary<string, Dictionary<int, decimal>> OutWeightByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>工单号 → 分层 → 出库本工单未开卡(kg)：未开卡，且出库单工单号 = 入库批工单号</summary>
+        public Dictionary<string, Dictionary<int, decimal>> SelfUnopenedByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>工单号 → 分层 → 出库挪用其它未开卡(kg)：未开卡，且出库单工单号 ≠ 入库批工单号（含空/「非工单」）</summary>
+        public Dictionary<string, Dictionary<int, decimal>> OtherUnopenedByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>工单号 → 分层 → 出库本工单使用(kg)</summary>
+        public Dictionary<string, Dictionary<int, decimal>> SelfUsedByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>工单号 → 分层 → 出库挪用其它(kg)</summary>
+        public Dictionary<string, Dictionary<int, decimal>> OtherUsedByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public decimal GetOutWeight(string woNo, int stream) =>
+            OutWeightByWoNo.TryGetValue(woNo, out var m) && m.TryGetValue(stream, out var w) ? w : 0m;
+
+        public decimal GetSelfUnopened(string woNo, int stream) =>
+            SelfUnopenedByWoNo.TryGetValue(woNo, out var m) && m.TryGetValue(stream, out var w) ? w : 0m;
+
+        public decimal GetOtherUnopened(string woNo, int stream) =>
+            OtherUnopenedByWoNo.TryGetValue(woNo, out var m) && m.TryGetValue(stream, out var w) ? w : 0m;
+
+        public decimal GetSelfUsed(string woNo, int stream) =>
+            SelfUsedByWoNo.TryGetValue(woNo, out var m) && m.TryGetValue(stream, out var w) ? w : 0m;
+
+        public decimal GetOtherUsed(string woNo, int stream) =>
+            OtherUsedByWoNo.TryGetValue(woNo, out var m) && m.TryGetValue(stream, out var w) ? w : 0m;
+
+        public void AddOutWeight(string woNo, int stream, decimal weight) =>
+            Add(OutWeightByWoNo, woNo, stream, weight);
+
+        public void AddSelfUnopened(string woNo, int stream, decimal weight) =>
+            Add(SelfUnopenedByWoNo, woNo, stream, weight);
+
+        public void AddOtherUnopened(string woNo, int stream, decimal weight) =>
+            Add(OtherUnopenedByWoNo, woNo, stream, weight);
+
+        public void AddSelfUsed(string woNo, int stream, decimal weight) =>
+            Add(SelfUsedByWoNo, woNo, stream, weight);
+
+        public void AddOtherUsed(string woNo, int stream, decimal weight) =>
+            Add(OtherUsedByWoNo, woNo, stream, weight);
+
+        private static void Add(Dictionary<string, Dictionary<int, decimal>> target, string woNo, int stream, decimal weight)
+        {
+            if (!target.TryGetValue(woNo, out var m))
+                target[woNo] = m = new Dictionary<int, decimal>();
+            m[stream] = m.GetValueOrDefault(stream) + weight;
+        }
+    }
+
     /// <summary>
-    /// 计算主号级和订单级入库状态
-    /// 主号级：按「主号聚合入库量 vs 主号总需求」判定（定尺按支数/非定尺按重量，非定尺沿用 completeRatio/completeDeviation 容差）
-    ///         四档 0=无入库（聚合量=0）/1=入库部分（0&lt;聚合量&lt;需求）/2=入库完结（聚合量=需求或达容差）/3=入库超额（定尺聚合量&gt;需求，或重量口径聚合量&gt;需求×completeOverRatio）
-    /// 订单级：按主号入库状态上卷（全部无入库→0；全部达成（完结/超额）→2；否则→1），不再直接上卷工单状态
+    /// 构建 G4~G6 新增口径的辅助聚合：仓库到料批（圆棒委外回收 / 采购入库）按入库批工单号归属 → 生产领用出库量 + 出库三档。
+    /// 说明：历史出库记录普遍缺出库工单号，故 G4~G6 出库量按「入库批工单号」归属，而非出库单工单号。
+    /// </summary>
+    private async Task<G4G8AuxData> LoadG4G8AuxDataAsync(IEnumerable<string> workOrderNos)
+    {
+        var data = new G4G8AuxData();
+        var woNos = workOrderNos.ToList();
+        var purchaseSource = InboundSource.Purchase.ToString();
+        var subcontractSource = InboundSource.Subcontract.ToString();
+
+        // ===== G4~G6 仓库到料批 =====
+        var arrivalBatchRows = woNos.Count == 0
+            ? new List<ArrivalBatchRow>()
+            : (await _context.InventoryBatches
+                .AsNoTracking()
+                .Where(ib => ib.WorkOrderNo != null
+                          && woNos.Contains(ib.WorkOrderNo)
+                          && ((ib.MaterialType == InventoryMaterialTypes.RoughTube
+                               && (ib.InboundSource == subcontractSource || ib.InboundSource == purchaseSource))
+                           || (ib.InboundSource == purchaseSource
+                               && (ib.MaterialType == InventoryMaterialTypes.SemiFinished
+                                   || ib.MaterialType == InventoryMaterialTypes.CriticalFinished
+                                   || ib.MaterialType == InventoryMaterialTypes.OrderFinished))))
+                .Select(ib => new ArrivalBatchRow
+                {
+                    Id = ib.Id,
+                    InventoryBatchNo = ib.InventoryBatchNo,
+                    MaterialType = ib.MaterialType,
+                    InboundSource = ib.InboundSource,
+                    WorkOrderNo = ib.WorkOrderNo,
+                })
+                .ToListAsync());
+
+        if (arrivalBatchRows.Count > 0)
+        {
+            var arrivalBatchIds = arrivalBatchRows.Select(b => b.Id).Distinct().ToList();
+
+            // 出库单：到料批的生产领用出库（按 InventoryBatchId 归属，统一关联键）
+            var outboundByBatchId = new Dictionary<int, List<ArrivalOutboundRow>>();
+            foreach (var chunk in arrivalBatchIds.Chunk(1000))
+            {
+                var rows = await _context.OutboundRecords
+                    .AsNoTracking()
+                    .Where(or => or.OutboundType == OutboundType.ProductionPick
+                              && chunk.Contains(or.InventoryBatchId))
+                    .Select(or => new ArrivalOutboundRow
+                    {
+                        Id = or.Id,
+                        InventoryBatchId = or.InventoryBatchId,
+                        OutboundWeight = or.OutboundWeight,
+                        WorkOrderNo = or.WorkOrderNo,
+                    })
+                    .ToListAsync();
+                foreach (var r in rows)
+                {
+                    if (!outboundByBatchId.TryGetValue(r.InventoryBatchId, out var list))
+                        outboundByBatchId[r.InventoryBatchId] = list = new List<ArrivalOutboundRow>();
+                    list.Add(r);
+                }
+            }
+
+            // 新数据开卡：出库单 → 领用它的工艺卡工单号（OutboundRecordId 关联）
+            var linkedPickWorkOrder = new Dictionary<long, string?>();
+            // 旧数据开卡：入库批 → 历史仓库投料行（OutboundRecordId 为空）的工单 + 投料重量
+            var legacyByBatchId = new Dictionary<int, List<ArrivalLegacyRow>>();
+            foreach (var chunk in arrivalBatchIds.Chunk(1000))
+            {
+                var linkedRows = await (
+                    from pbi in _context.ProductionBatchInventories.AsNoTracking()
+                    join pb in _context.ProductionBatches.AsNoTracking() on pbi.ProductionBatchId equals pb.Id
+                    where pbi.SourceType == BatchInputType.Warehouse
+                          && pb.InputType != BatchInputType.SplitFromNumber
+                          && pbi.OutboundRecordId != null
+                          && pbi.InventoryBatchId != null
+                          && chunk.Contains(pbi.InventoryBatchId.Value)
+                    select new { pbi.OutboundRecordId, pb.WorkOrderNo })
+                    .ToListAsync();
+                foreach (var r in linkedRows)
+                {
+                    if (r.OutboundRecordId is not long pickId) continue;
+                    linkedPickWorkOrder[pickId] = r.WorkOrderNo;
+                }
+
+                var legacyRows = await (
+                    from pbi in _context.ProductionBatchInventories.AsNoTracking()
+                    join pb in _context.ProductionBatches.AsNoTracking() on pbi.ProductionBatchId equals pb.Id
+                    where pbi.SourceType == BatchInputType.Warehouse
+                          && pb.InputType != BatchInputType.SplitFromNumber
+                          && pbi.OutboundRecordId == null
+                          && pbi.InventoryBatchId != null
+                          && chunk.Contains(pbi.InventoryBatchId.Value)
+                    select new ArrivalLegacyRow { InventoryBatchId = pbi.InventoryBatchId!.Value, WorkOrderNo = pb.WorkOrderNo, InputWeight = pbi.InputWeight })
+                    .ToListAsync();
+                foreach (var r in legacyRows)
+                {
+                    if (!legacyByBatchId.TryGetValue(r.InventoryBatchId, out var list))
+                        legacyByBatchId[r.InventoryBatchId] = list = new List<ArrivalLegacyRow>();
+                    list.Add(r);
+                }
+            }
+
+            foreach (var b in arrivalBatchRows)
+            {
+                if (string.IsNullOrEmpty(b.WorkOrderNo)) continue;
+                var stream = b.InboundSource == subcontractSource
+                    ? 4
+                    : (b.MaterialType == InventoryMaterialTypes.RoughTube || b.MaterialType == InventoryMaterialTypes.SemiFinished) ? 5 : 6;
+
+                var outs = outboundByBatchId.GetValueOrDefault(b.Id);
+                decimal total = 0m, selfUsed = 0m, otherUsed = 0m;
+                decimal selfUnopened = 0m, otherUnopened = 0m;
+                if (outs != null)
+                {
+                    foreach (var o in outs)
+                    {
+                        total += o.OutboundWeight;
+                        if (!linkedPickWorkOrder.TryGetValue(o.Id, out var linkedWo))
+                        {
+                            // 未开卡：按出库单工单号归属（①本工单未开卡 / ②挪用其它未开卡，含空与「非工单」）
+                            if (!string.IsNullOrEmpty(o.WorkOrderNo)
+                                && string.Equals(o.WorkOrderNo, b.WorkOrderNo, StringComparison.OrdinalIgnoreCase))
+                                selfUnopened += o.OutboundWeight;
+                            else
+                                otherUnopened += o.OutboundWeight;
+                            continue;
+                        }
+
+                        if (!string.IsNullOrEmpty(linkedWo) && string.Equals(linkedWo, b.WorkOrderNo, StringComparison.OrdinalIgnoreCase))
+                            selfUsed += o.OutboundWeight;
+                        else
+                            otherUsed += o.OutboundWeight;
+                    }
+
+                    // 旧数据兜底：存在 OutboundRecordId 为空的仓库投料行 → 该批整体视为已开卡（①②=0），
+                    // 未开卡部分按历史投料行的工单占比分摊到③/④，比例无依据（投料重合计=0）时归④
+                    if (legacyByBatchId.TryGetValue(b.Id, out var legacy) && legacy.Count > 0)
+                    {
+                        var remaining = selfUnopened + otherUnopened;
+                        if (remaining > 0m)
+                        {
+                            var totalInput = legacy.Sum(x => x.InputWeight);
+                            if (totalInput > 0m)
+                            {
+                                foreach (var g in legacy.GroupBy(x => x.WorkOrderNo ?? string.Empty, StringComparer.OrdinalIgnoreCase))
+                                {
+                                    var share = g.Sum(x => x.InputWeight) / totalInput * remaining;
+                                    if (!string.IsNullOrEmpty(g.Key) && string.Equals(g.Key, b.WorkOrderNo, StringComparison.OrdinalIgnoreCase))
+                                        selfUsed += share;
+                                    else
+                                        otherUsed += share;
+                                }
+                            }
+                            else
+                            {
+                                otherUsed += remaining;
+                            }
+                            selfUnopened = 0m;
+                            otherUnopened = 0m;
+                        }
+                    }
+                }
+
+                data.AddOutWeight(b.WorkOrderNo, stream, total);
+                data.AddSelfUsed(b.WorkOrderNo, stream, selfUsed);
+                data.AddOtherUsed(b.WorkOrderNo, stream, otherUsed);
+                // 四档：①本工单未开卡 + ②挪用其它未开卡 + ③本工单使用 + ④挪用其它 ≡ 出库总量
+                data.AddSelfUnopened(b.WorkOrderNo, stream, selfUnopened);
+                data.AddOtherUnopened(b.WorkOrderNo, stream, otherUnopened);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 构建 G7「库料使用」聚合（入方视角：本工单从仓库领用的料）。
+    /// 只统计「来源入库批不属于本工单」的部分，即入库批工单号 ≠ 领用方工单号（含入库批无工单号）。
+    /// - 未开卡：出库单记本工单（OutboundRecord.WorkOrderNo = 本工单号），尚未被任何工艺卡引用
+    /// - 本工单使用：已开工艺卡（ProductionBatchInventory），且工艺卡工单号 = 本工单号
+    /// 同一笔出库若已被任何工艺卡引用，一律不再计入任一工单的「未开卡」。
+    /// </summary>
+    private async Task<InventoryUsageData> LoadInventoryUsageDataAsync(IEnumerable<string> workOrderNos)
+    {
+        var data = new InventoryUsageData();
+        var woNos = workOrderNos.Where(w => !string.IsNullOrEmpty(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (woNos.Count == 0) return data;
+
+        // ===== 本工单使用：已开卡且工艺卡工单号 ∈ 本批工单，且来源入库批工单号 ≠ 工艺卡工单号 =====
+        var openedRows = new List<OpenedWarehouseInputRow>();
+        foreach (var chunk in woNos.Chunk(500))
+        {
+            var rows = await (
+                from pbi in _context.ProductionBatchInventories.AsNoTracking()
+                join pb in _context.ProductionBatches.AsNoTracking() on pbi.ProductionBatchId equals pb.Id
+                where pbi.SourceType == BatchInputType.Warehouse
+                      && pbi.InventoryBatchId != null
+                      && pb.InputType != BatchInputType.SplitFromNumber
+                      && chunk.Contains(pb.WorkOrderNo)
+                select new OpenedWarehouseInputRow
+                {
+                    WorkOrderNo = pb.WorkOrderNo,
+                    InventoryBatchId = pbi.InventoryBatchId!.Value,
+                    InputWeight = pbi.InputWeight,
+                    InputQuantity = pbi.InputQuantity,
+                })
+                .ToListAsync();
+            openedRows.AddRange(rows);
+        }
+
+        if (openedRows.Count > 0)
+        {
+            var batchIds = openedRows.Select(r => r.InventoryBatchId).Distinct().ToList();
+            var sourceWoByBatchId = new Dictionary<int, string?>();
+            foreach (var chunk in batchIds.Chunk(1000))
+            {
+                var rows = await _context.InventoryBatches.AsNoTracking()
+                    .Where(ib => chunk.Contains(ib.Id))
+                    .Select(ib => new { ib.Id, ib.WorkOrderNo })
+                    .ToListAsync();
+                foreach (var r in rows) sourceWoByBatchId[r.Id] = r.WorkOrderNo;
+            }
+
+            foreach (var r in openedRows)
+            {
+                if (!sourceWoByBatchId.TryGetValue(r.InventoryBatchId, out var sourceWo)) continue;
+                // 来源入库批属于本工单 → 不属于「库料使用」
+                if (!string.IsNullOrEmpty(sourceWo) && string.Equals(sourceWo, r.WorkOrderNo, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                data.AddSelfUsed(r.WorkOrderNo, r.InputWeight, r.InputQuantity);
+            }
+        }
+
+        // ===== 未开卡：出库单记本工单，且未被任何工艺卡引用 =====
+        var openedOutboundIds = (await _context.ProductionBatchInventories.AsNoTracking()
+            .Where(pbi => pbi.SourceType == BatchInputType.Warehouse && pbi.OutboundRecordId != null)
+            .Select(pbi => pbi.OutboundRecordId!.Value)
+            .ToListAsync()).ToHashSet();
+
+        var pickRows = new List<InventoryUsagePickRow>();
+        foreach (var chunk in woNos.Chunk(500))
+        {
+            var rows = await _context.OutboundRecords.AsNoTracking()
+                .Where(o => o.OutboundType == OutboundType.ProductionPick
+                         && o.WorkOrderNo != null
+                         && chunk.Contains(o.WorkOrderNo))
+                .Select(o => new InventoryUsagePickRow
+                {
+                    Id = o.Id,
+                    InventoryBatchId = o.InventoryBatchId,
+                    WorkOrderNo = o.WorkOrderNo,
+                    OutboundWeight = o.OutboundWeight,
+                    OutboundQuantity = o.OutboundQuantity,
+                    OutboundDate = o.OutboundDate,
+                })
+                .ToListAsync();
+            pickRows.AddRange(rows);
+        }
+
+        if (pickRows.Count > 0)
+        {
+            var pickBatchIds = pickRows.Select(r => r.InventoryBatchId).Distinct().ToList();
+            var pickSourceWoByBatchId = new Dictionary<int, string?>();
+            foreach (var chunk in pickBatchIds.Chunk(1000))
+            {
+                var rows = await _context.InventoryBatches.AsNoTracking()
+                    .Where(ib => chunk.Contains(ib.Id))
+                    .Select(ib => new { ib.Id, ib.WorkOrderNo })
+                    .ToListAsync();
+                foreach (var r in rows) pickSourceWoByBatchId[r.Id] = r.WorkOrderNo;
+            }
+
+            foreach (var r in pickRows)
+            {
+                if (r.WorkOrderNo is null) continue;
+                data.SetMaxOutboundDate(r.WorkOrderNo, r.OutboundDate);
+                if (openedOutboundIds.Contains(r.Id)) continue;
+                if (!pickSourceWoByBatchId.TryGetValue(r.InventoryBatchId, out var sourceWo)) continue;
+                // 来源入库批属于本工单（出库单工单号 = 入库批工单号）→ 不属于「库料使用」
+                if (!string.IsNullOrEmpty(sourceWo) && string.Equals(sourceWo, r.WorkOrderNo, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                data.AddUnopened(r.WorkOrderNo, r.OutboundWeight, r.OutboundQuantity);
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary>
+    /// 构建 G8「批号拆分投料」聚合：工时卡（ProductionBatch）工单号 → SourceType=SplitFromNumber 的投料重量合计。
+    /// 源批次恒为「非工单」，故只按使用方工单号归集，无未开卡/挪用维度。
+    /// </summary>
+    private async Task<Dictionary<string, (decimal Weight, int Quantity)>> LoadSplitInputDataAsync(IEnumerable<string> workOrderNos)
+    {
+        var result = new Dictionary<string, (decimal Weight, int Quantity)>(StringComparer.OrdinalIgnoreCase);
+        var woNos = workOrderNos.Where(w => !string.IsNullOrEmpty(w))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (woNos.Count == 0) return result;
+
+        var rows = new List<(string WoNo, decimal Weight, int Quantity)>();
+        foreach (var chunk in woNos.Chunk(500))
+        {
+            var chunkRows = await (
+                from pbi in _context.ProductionBatchInventories.AsNoTracking()
+                join pb in _context.ProductionBatches.AsNoTracking() on pbi.ProductionBatchId equals pb.Id
+                where pbi.SourceType == BatchInputType.SplitFromNumber
+                      && chunk.Contains(pb.WorkOrderNo)
+                select new { pb.WorkOrderNo, pbi.InputWeight, pbi.InputQuantity })
+                .ToListAsync();
+            rows.AddRange(chunkRows.Select(r => (r.WorkOrderNo, r.InputWeight, r.InputQuantity)));
+        }
+
+        foreach (var r in rows)
+        {
+            if (string.IsNullOrEmpty(r.WoNo)) continue;
+            var cur = result.GetValueOrDefault(r.WoNo);
+            result[r.WoNo] = (cur.Weight + r.Weight, cur.Quantity + r.Quantity);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 解析工单投料倍率：依次取 穿孔/荒管/成品 计划中第一个 &gt;0 的 InputMultiple，全无记 1。
+    /// （真库同工单倍率唯一，Semi 与 Piercing 值一致，故取任一即可）
+    /// </summary>
+    private static int ResolveInputMultiple(
+        int workOrderId,
+        Dictionary<int, List<RoundBarPiercingPlan>> piercingByWoId,
+        Dictionary<int, List<PurchaseSemiPlan>> semiByWoId,
+        Dictionary<int, List<PurchaseFinishedPlan>> finishByWoId)
+    {
+        if (piercingByWoId.TryGetValue(workOrderId, out var piercings))
+        {
+            var v = piercings.Select(p => p.InputMultiple).FirstOrDefault(x => x > 0);
+            if (v > 0) return v;
+        }
+
+        if (semiByWoId.TryGetValue(workOrderId, out var semis))
+        {
+            var v = semis.Select(p => p.InputMultiple).FirstOrDefault(x => x > 0);
+            if (v > 0) return v;
+        }
+
+        if (finishByWoId.TryGetValue(workOrderId, out var finishes))
+        {
+            var v = finishes.Select(p => p.InputMultiple ?? 0).FirstOrDefault(x => x > 0);
+            if (v > 0) return v;
+        }
+
+        return 1;
+    }
+
+    /// <summary>G7 库料使用聚合结果（入方视角）</summary>
+    private sealed class InventoryUsageData
+    {
+        /// <summary>工单号 → 库料使用·未开卡(kg)</summary>
+        private Dictionary<string, decimal> UnopenedByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>工单号 → 库料使用·本工单使用(kg)</summary>
+        private Dictionary<string, decimal> SelfUsedByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>工单号 → 库料使用·未开卡(支)</summary>
+        private Dictionary<string, int> UnopenedQtyByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>工单号 → 库料使用·本工单使用(支)</summary>
+        private Dictionary<string, int> SelfUsedQtyByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>工单号 → 本工单生产领用出库的最大出库日期</summary>
+        private Dictionary<string, DateTime> MaxOutboundDateByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public decimal GetUnopened(string woNo) => UnopenedByWoNo.TryGetValue(woNo, out var w) ? w : 0m;
+
+        public decimal GetSelfUsed(string woNo) => SelfUsedByWoNo.TryGetValue(woNo, out var w) ? w : 0m;
+
+        public int GetUnopenedQuantity(string woNo) => UnopenedQtyByWoNo.TryGetValue(woNo, out var q) ? q : 0;
+
+        public int GetSelfUsedQuantity(string woNo) => SelfUsedQtyByWoNo.TryGetValue(woNo, out var q) ? q : 0;
+
+        public DateTime? GetMaxOutboundDate(string woNo) =>
+            MaxOutboundDateByWoNo.TryGetValue(woNo, out var d) ? d : null;
+
+        public void AddUnopened(string woNo, decimal weight, int quantity)
+        {
+            UnopenedByWoNo[woNo] = UnopenedByWoNo.GetValueOrDefault(woNo) + weight;
+            UnopenedQtyByWoNo[woNo] = UnopenedQtyByWoNo.GetValueOrDefault(woNo) + quantity;
+        }
+
+        public void AddSelfUsed(string woNo, decimal weight, int quantity)
+        {
+            SelfUsedByWoNo[woNo] = SelfUsedByWoNo.GetValueOrDefault(woNo) + weight;
+            SelfUsedQtyByWoNo[woNo] = SelfUsedQtyByWoNo.GetValueOrDefault(woNo) + quantity;
+        }
+
+        public void SetMaxOutboundDate(string woNo, DateTime date)
+        {
+            if (!MaxOutboundDateByWoNo.TryGetValue(woNo, out var cur) || date > cur)
+                MaxOutboundDateByWoNo[woNo] = date;
+        }
+    }
+
+    /// <summary>G7 已开卡仓库投料行投影</summary>
+    private sealed class OpenedWarehouseInputRow
+    {
+        public string WorkOrderNo { get; set; } = null!;
+        public int InventoryBatchId { get; set; }
+        public decimal InputWeight { get; set; }
+        public int InputQuantity { get; set; }
+    }
+
+    /// <summary>G7 出库单投影行</summary>
+    private sealed class InventoryUsagePickRow
+    {
+        public long Id { get; set; }
+        public int InventoryBatchId { get; set; }
+        public string? WorkOrderNo { get; set; }
+        public decimal OutboundWeight { get; set; }
+        public int OutboundQuantity { get; set; }
+        public DateTime OutboundDate { get; set; }
+    }
+
+    /// <summary>G4~G6 仓库到料批投影行</summary>
+    private sealed class ArrivalBatchRow
+    {
+        public int Id { get; set; }
+        public string InventoryBatchNo { get; set; } = null!;
+        public string MaterialType { get; set; } = null!;
+        public string InboundSource { get; set; } = null!;
+        public string? WorkOrderNo { get; set; }
+    }
+
+    /// <summary>G4~G6 到料批对应的生产领用出库单投影行</summary>
+    private sealed class ArrivalOutboundRow
+    {
+        public long Id { get; set; }
+        public int InventoryBatchId { get; set; }
+        public decimal OutboundWeight { get; set; }
+        /// <summary>出库单工单号（用于未开卡行区分「本工单未开卡 / 挪用其它未开卡」）</summary>
+        public string? WorkOrderNo { get; set; }
+    }
+
+    /// <summary>G4~G6 到料批对应的历史仓库投料行投影（OutboundRecordId 为空，仅用于旧数据兜底分摊）</summary>
+    private sealed class ArrivalLegacyRow
+    {
+        public int InventoryBatchId { get; set; }
+        public string? WorkOrderNo { get; set; }
+        public decimal InputWeight { get; set; }
+    }
+
+    /// <summary>
+    /// 计算订单级入库状态
+    /// 订单级：按工单入库状态（WoWarehousingStatus）上卷（全部无入库→0；全部达成（完结/超额）→2；否则→1）
     /// </summary>
     private static void ComputeWarehousingAggregation(
-        List<WorkOrderExecutionSummary> summaries, List<WoEntity> workOrders,
-        decimal completeRatio, decimal completeDeviation, decimal completeOverRatio)
+        List<WorkOrderExecutionSummary> summaries, List<WoEntity> workOrders)
     {
         var woDict = workOrders.ToDictionary(wo => wo.Id);
 
-        // 按 (SalesOrderNo, ProductionMainNo) 分组 → 主号级：聚合入库量 vs 主号总需求
-        var mainNoGroups = summaries
-            .Where(s => woDict.ContainsKey(s.WorkOrderId))
-            .Select(s => new { Summary = s, WorkOrder = woDict[s.WorkOrderId] })
-            .GroupBy(x => new { x.WorkOrder.SalesOrderNo, MainNo = x.Summary.ProductionMainNo })
-            .ToList();
-
-        foreach (var group in mainNoGroups)
-        {
-            var groupSummaries = group.Select(g => g.Summary).ToList();
-            // 主号下工单长度状态应一致，全为定尺按支数口径，否则按重量口径（保守）
-            var isFixed = groupSummaries.All(s => s.LengthStatus == LengthStatus.Fixed.ToString());
-
-            // 主号聚合入库量（各工单 WarehousingTotal* 之和）
-            var inboundQty = groupSummaries.Sum(s => s.WarehousingTotalQty);
-            var inboundWeight = groupSummaries.Sum(s => s.WarehousingTotalWeight);
-            // 主号总需求（各工单 TotalQuantity/TotalWeight 之和）
-            var requireQty = group.Sum(g => g.WorkOrder.TotalQuantity);
-            var requireWeight = group.Sum(g => g.WorkOrder.TotalWeight);
-
-            int mainNoStatus;
-            if (isFixed)
-            {
-                if (inboundQty == 0)
-                    mainNoStatus = 0; // 无入库
-                else if (inboundQty > requireQty)
-                    mainNoStatus = 3; // 超额
-                else if (inboundQty == requireQty)
-                    mainNoStatus = 2; // 完结
-                else
-                    mainNoStatus = 1; // 部分
-            }
-            else
-            {
-                if (inboundWeight == 0)
-                    mainNoStatus = 0; // 无入库
-                else if (inboundWeight > requireWeight * completeOverRatio)
-                    mainNoStatus = 3; // 超额（重量口径：超过需求×105%，与工单级一致）
-                else if (inboundWeight >= requireWeight * completeRatio
-                      && inboundWeight >= requireWeight - completeDeviation)
-                    mainNoStatus = 2; // 完结（含容差）
-                else
-                    mainNoStatus = 1; // 部分
-            }
-
-            foreach (var s in groupSummaries)
-                s.MainNoWarehousingStatus = mainNoStatus;
-        }
-
-        // 按 SalesOrderNo 分组 → 订单级：从主号入库状态上卷（全0→0；全达成(2/3)→2；否则→1）
+        // 按 SalesOrderNo 分组 → 订单级：从工单入库状态上卷（全0→0；全达成(2/3)→2；否则→1）
         var orderGroups = summaries
             .Where(s => woDict.ContainsKey(s.WorkOrderId))
             .Select(s => new { Summary = s, WorkOrder = woDict[s.WorkOrderId] })
@@ -2405,12 +2653,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         foreach (var group in orderGroups)
         {
             var groupSummaries = group.Select(g => g.Summary).ToList();
-            var mainNoStatuses = groupSummaries.Select(s => s.MainNoWarehousingStatus).Distinct().ToList();
+            var woStatuses = groupSummaries.Select(s => s.WoWarehousingStatus).Distinct().ToList();
 
             int orderStatus;
-            if (mainNoStatuses.All(st => st == 0))
+            if (woStatuses.All(st => st == 0))
                 orderStatus = 0; // 全部无入库
-            else if (mainNoStatuses.All(st => st == 2 || st == 3))
+            else if (woStatuses.All(st => st == 2 || st == 3))
                 orderStatus = 2; // 全部达成（完结/超额）
             else
                 orderStatus = 1; // 入库部分
@@ -2419,6 +2667,24 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 s.OrderWarehousingStatus = orderStatus;
         }
     }
+
+    /// <summary>
+    /// 采购单是否仍欠交（「未到料/部分到货」且未强制完成）。
+    /// 与物料管理上下文在购口径一致（<see cref="MES.Services.Materials.PurchaseOrderService"/> 取 <c>Status ∈ {Open, Partial}</c>）；
+    /// 强制完成会把 Status 置为 Completed，此处显式判 <c>IsForceCompleted</c> 与供应商待收货口径对齐。
+    /// </summary>
+    private static bool IsPendingPurchaseOrder(PurchaseOrder po)
+        => !po.IsForceCompleted
+           && po.Status is PurchaseOrderStatus.Open or PurchaseOrderStatus.Partial;
+
+    /// <summary>
+    /// 委外子项是否仍欠交（「未回收/部分回收」且未强制完成）。
+    /// 与物料管理上下文 <c>SubcontractOrderService.IsUnfinished</c> 同口径（ProcessStatus 空视为未完成）。
+    /// </summary>
+    private static bool IsPendingSubcontractItem(SubcontractReturnItem ri)
+        => !ri.IsForceCompleted
+           && !string.Equals(ri.ProcessStatus, nameof(SubcontractOrderStatus.Completed), StringComparison.OrdinalIgnoreCase)
+           && !string.Equals(ri.ProcessStatus, nameof(SubcontractOrderStatus.OverReceived), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 计算计划执行状态（5档）
@@ -2449,15 +2715,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // Group 1
         target.WorkOrderNo = source.WorkOrderNo;
         target.Salesman = source.Salesman;
-        target.CustomerName = source.CustomerName;
-        target.EndCustomer = source.EndCustomer;
+        target.CustomerShortName = source.CustomerShortName;
         target.SignDate = source.SignDate;
         target.DeliveryDate = source.DeliveryDate;
         target.DelayPenalty = source.DelayPenalty;
         target.SettlementMethod = source.SettlementMethod;
         target.SalesOrderNo = source.SalesOrderNo;
-        target.ProductionMainNo = source.ProductionMainNo;
-        target.ProductionSubNo = source.ProductionSubNo;
         target.MaterialName = source.MaterialName;
         target.DeliveryState = source.DeliveryState;
         target.PlantGrade = source.PlantGrade;
@@ -2472,47 +2735,64 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // Group 3
         target.MaterialPlanStatus = source.MaterialPlanStatus;
-        target.MainNoMaterialPlanRate = source.MainNoMaterialPlanRate;
-        target.MainNoMaterialPlanStatus = source.MainNoMaterialPlanStatus;
-        target.MainNoPlanExecutionStatus = source.MainNoPlanExecutionStatus;
+        target.MaterialPlanRate = source.MaterialPlanRate;
+        target.ProductionPlanRate = source.ProductionPlanRate;
+        target.PurchasePlanRate = source.PurchasePlanRate;
+        target.MaterialPlanExecutionStatus = source.MaterialPlanExecutionStatus;
         target.ProcessCycle = source.ProcessCycle;
-        target.MaterialPlanCoveredCount = source.MaterialPlanCoveredCount;
         target.MaterialPlanProportion = source.MaterialPlanProportion;
         target.TheoreticalCutoffDate = source.TheoreticalCutoffDate;
         target.CutoffArrivalDate = source.CutoffArrivalDate;
-        target.MainNoCutoffArrivalDate = source.MainNoCutoffArrivalDate;
 
-        // G4~G10: 7 种用料计划执行状况
+        // G4~G8: 5 种用料计划执行状况
         target.PiercingPlanWeight = source.PiercingPlanWeight;
         target.PiercingSubOutWeight = source.PiercingSubOutWeight;
         target.PiercingSubStatus = source.PiercingSubStatus;
         target.PiercingSubInWeight = source.PiercingSubInWeight;
         target.PiercingSubPendingWeight = source.PiercingSubPendingWeight;
         target.PiercingReturnStatus = source.PiercingReturnStatus;
+        target.PiercingOutWeight = source.PiercingOutWeight;
+        target.PiercingPendingOutWeight = source.PiercingPendingOutWeight;
+        target.PiercingOutStatus = source.PiercingOutStatus;
+        target.PiercingOutSelfUnopenedWeight = source.PiercingOutSelfUnopenedWeight;
+        target.PiercingOutOtherUnopenedWeight = source.PiercingOutOtherUnopenedWeight;
+        target.PiercingOutSelfUsedWeight = source.PiercingOutSelfUsedWeight;
+        target.PiercingOutOtherUsedWeight = source.PiercingOutOtherUsedWeight;
         target.SemiPlanWeight = source.SemiPlanWeight;
         target.SemiOrderWeight = source.SemiOrderWeight;
         target.SemiOrderStatus = source.SemiOrderStatus;
         target.SemiInWeight = source.SemiInWeight;
         target.SemiPendingWeight = source.SemiPendingWeight;
         target.SemiInStatus = source.SemiInStatus;
+        target.SemiOutWeight = source.SemiOutWeight;
+        target.SemiPendingOutWeight = source.SemiPendingOutWeight;
+        target.SemiOutStatus = source.SemiOutStatus;
+        target.SemiOutSelfUnopenedWeight = source.SemiOutSelfUnopenedWeight;
+        target.SemiOutOtherUnopenedWeight = source.SemiOutOtherUnopenedWeight;
+        target.SemiOutSelfUsedWeight = source.SemiOutSelfUsedWeight;
+        target.SemiOutOtherUsedWeight = source.SemiOutOtherUsedWeight;
         target.FinishPlanWeight = source.FinishPlanWeight;
         target.FinishOrderWeight = source.FinishOrderWeight;
         target.FinishOrderStatus = source.FinishOrderStatus;
         target.FinishInWeight = source.FinishInWeight;
         target.FinishPendingWeight = source.FinishPendingWeight;
         target.FinishInStatus = source.FinishInStatus;
-        target.InventoryPlanWeight = source.InventoryPlanWeight;
-        target.InventoryOutWeight = source.InventoryOutWeight;
-        target.InventoryOutStatus = source.InventoryOutStatus;
-        target.ReworkPlanWeight = source.ReworkPlanWeight;
-        target.ReworkPlanInputWeight = source.ReworkPlanInputWeight;
-        target.ReworkPlanInputStatus = source.ReworkPlanInputStatus;
-        target.InProcessReworkPlanWeight = source.InProcessReworkPlanWeight;
-        target.InProcessReworkInputWeight = source.InProcessReworkInputWeight;
-        target.InProcessReworkInputStatus = source.InProcessReworkInputStatus;
-        target.InMainPlanWeight = source.InMainPlanWeight;
-        target.InMainInputWeight = source.InMainInputWeight;
-        target.InMainInputStatus = source.InMainInputStatus;
+        target.FinishOutWeight = source.FinishOutWeight;
+        target.FinishPendingOutWeight = source.FinishPendingOutWeight;
+        target.FinishOutStatus = source.FinishOutStatus;
+        target.FinishOutSelfUnopenedWeight = source.FinishOutSelfUnopenedWeight;
+        target.FinishOutOtherUnopenedWeight = source.FinishOutOtherUnopenedWeight;
+        target.FinishOutSelfUsedWeight = source.FinishOutSelfUsedWeight;
+        target.FinishOutOtherUsedWeight = source.FinishOutOtherUsedWeight;
+        // G7 库料使用 + G8 批号拆分投料（含量/支数两口径 + 投料倍率 + 估算用料状态）
+        target.InventoryOutUnopenedWeight = source.InventoryOutUnopenedWeight;
+        target.InventoryOutUnopenedQuantity = source.InventoryOutUnopenedQuantity;
+        target.InventoryOutSelfUsedWeight = source.InventoryOutSelfUsedWeight;
+        target.InventoryOutSelfUsedQuantity = source.InventoryOutSelfUsedQuantity;
+        target.SplitInputWeight = source.SplitInputWeight;
+        target.SplitInputQuantity = source.SplitInputQuantity;
+        target.InputMultiple = source.InputMultiple;
+        target.EstimatedInputStatus = source.EstimatedInputStatus;
 
         // Group 11
         target.InputStartDate = source.InputStartDate;
@@ -2524,8 +2804,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         target.TheoreticalOutputWeight = source.TheoreticalOutputWeight;
         target.InputOutputRatio = source.InputOutputRatio;
         target.InputStatus = source.InputStatus;
-        target.MainNoInputOutputRatio = source.MainNoInputOutputRatio;
-        target.MainNoInputStatus = source.MainNoInputStatus;
 
         // Group 13
         target.ValidBatchCount = source.ValidBatchCount;
@@ -2538,34 +2816,20 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         target.ReworkTheoreticalProduceWeight = source.ReworkTheoreticalProduceWeight;
         target.PendingReworkOutputQty = source.PendingReworkOutputQty;
         target.PendingReworkOutputWeight = source.PendingReworkOutputWeight;
-        target.ReworkMainNoStatus = source.ReworkMainNoStatus;
+        target.ReworkStatus = source.ReworkStatus;
         target.ReworkInputConsistency = source.ReworkInputConsistency;
-        target.ReworkInputEndDate = source.ReworkInputEndDate;
-        target.ReworkBatchCount = source.ReworkBatchCount;
-        target.ReworkInputQuantity = source.ReworkInputQuantity;
-        target.ReworkInputWeight = source.ReworkInputWeight;
         target.ReworkTheoreticalOutputQty = source.ReworkTheoreticalOutputQty;
         target.ReworkTheoreticalOutputWeight = source.ReworkTheoreticalOutputWeight;
 
         // Group 15 次品总量
-        target.ProcessInspectionDefectWeight = source.ProcessInspectionDefectWeight;
-        target.ProcessInspectionReworkWeight = source.ProcessInspectionReworkWeight;
-        target.ProcessInspectionWarehouseWeight = source.ProcessInspectionWarehouseWeight;
-        target.ProcessInspectionScrapWeight = source.ProcessInspectionScrapWeight;
-        target.ProcessInspectionReturnWeight = source.ProcessInspectionReturnWeight;
+        target.ProcessInspectionDefectQty = source.ProcessInspectionDefectQty;
         target.FinalInspectionDefectQty = source.FinalInspectionDefectQty;
-        target.FinalInspectionDefectWeight = source.FinalInspectionDefectWeight;
-        target.FinalInspectionReworkWeight = source.FinalInspectionReworkWeight;
-        target.FinalInspectionInProcessWarehouseWeight = source.FinalInspectionInProcessWarehouseWeight;
-        target.FinalInspectionWarehouseWeight = source.FinalInspectionWarehouseWeight;
-        target.FinalInspectionScrapWeight = source.FinalInspectionScrapWeight;
-        target.FinalInspectionReturnWeight = source.FinalInspectionReturnWeight;
+        target.ConvertedFinishedDefectQty = source.ConvertedFinishedDefectQty;
+        target.ConvertedFinishedDefectWeight = source.ConvertedFinishedDefectWeight;
 
         // Group 12
         target.FlowOutputRatio = source.FlowOutputRatio;
         target.FlowStatus = source.FlowStatus;
-        target.MainNoFlowOutputRatio = source.MainNoFlowOutputRatio;
-        target.MainNoFlowStatus = source.MainNoFlowStatus;
         target.FlowTotalBatchCount = source.FlowTotalBatchCount;
         target.FlowIncompleteBatchCount = source.FlowIncompleteBatchCount;
         target.FlowMaxRemainingWorkDays = source.FlowMaxRemainingWorkDays;
@@ -2576,7 +2840,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         target.WarehousingTotalQty = source.WarehousingTotalQty;
         target.WarehousingTotalWeight = source.WarehousingTotalWeight;
         target.WoWarehousingStatus = source.WoWarehousingStatus;
-        target.MainNoWarehousingStatus = source.MainNoWarehousingStatus;
         target.OrderWarehousingStatus = source.OrderWarehousingStatus;
 
         // G16
@@ -2600,7 +2863,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         target.DeformedProcessCompleted = source.DeformedProcessCompleted;
         target.ProductionAttentionProcess = source.ProductionAttentionProcess;
         target.MaxBatchRemainingWorkDays = source.MaxBatchRemainingWorkDays;
-        target.MainNoAttentionProcess = source.MainNoAttentionProcess;
 
         // Group 2
         target.IsUrging = source.IsUrging;
@@ -2640,36 +2902,30 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // ========== Stage 2: 生产在产 ==========
         // 批次级重量 CurrentValidWeight 按订单聚合
-        // COALESCE: WorkOrderPlan.UrgencyLevel 优先，回退 WorkOrderExecutionSummary.UrgencyLevel
+        // 紧急度取工单执行读模型（2026-11-04 移除对计划薄表 WorkOrderPlan 的反查：核心读模型不依赖计划上下文）
         var stage2Data = await (from b in _context.ProductionBatches.AsNoTracking()
                                 where b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress
                                 join s in _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
                                     on b.WorkOrderNo equals s.WorkOrderNo into sj
                                 from s in sj.DefaultIfEmpty()
-                                join plan in _context.Set<WorkOrderPlan>().AsNoTracking()
-                                    on s.WorkOrderId equals plan.WorkOrderId into planj
-                                from plan in planj.DefaultIfEmpty()
                                 select new
                                 {
                                     b.SalesOrderNo,
                                     Weight = b.CurrentValidWeight ?? 0m,
-                                    PlanUrgency = plan != null ? plan.UrgencyLevel : null,
-                                    SummaryUrgency = s != null ? s.UrgencyLevel : null
+                                    UrgencyLevel = s != null ? s.UrgencyLevel : null
                                 }).ToListAsync();
 
         result.Add(AggregateByOrder(2, stage2Data
-            .Select(x => new { x.SalesOrderNo, x.Weight, UrgencyLevel = x.PlanUrgency ?? x.SummaryUrgency })
             .Where(x => x.UrgencyLevel != null)
             .Select(x => new StageOrderRow(x.SalesOrderNo, UrgencyLevelKeys.IsUrgent(x.UrgencyLevel), x.Weight))));
 
         // ========== Stage 3: 成品检验 ==========
-        // 对齐成检计划看板前 3 档（待到料/待检验/检验中）：复用 GetKanbanAsync 判定（候选=InFinalInspection 批次，
-        // 行=批次+成检类型，强制完成跳过、已入库脱离、筛除「完成检验待入库」），按批次去重聚合。
+        // 对齐成检计划看板活动档（待检验/检验中）：复用 GetKanbanAsync 判定（候选=InFinalInspection 批次，
+        // 行=批次+成检类型，已入库脱离、筛除「完成检验待入库」），按批次去重聚合。
         // 重量口径=ProductionWeight（生产重量），与成检计划看板完全同源。
         var kanbanItems = await _finalInspectionService.GetKanbanAsync();
         result.Add(AggregateByOrder(3, kanbanItems
-            .Where(x => x.KanbanStage == KanbanStageKeys.WaitingMaterial
-                || x.KanbanStage == KanbanStageKeys.WaitingInspection
+            .Where(x => x.KanbanStage == KanbanStageKeys.WaitingInspection
                 || x.KanbanStage == KanbanStageKeys.Inspecting)
             .GroupBy(x => x.ProductionBatchId)
             .Select(g => new { OrderNo = g.First().SalesOrderNo ?? "", UrgencyLevel = g.First().UrgencyLevel, Weight = g.First().ProductionWeight ?? 0m })
@@ -2715,28 +2971,19 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 WorkOrderId = e.WorkOrderId,
                 WorkOrderNo = e.WorkOrderNo,
                 SalesOrderNo = e.SalesOrderNo,
-                ProductionMainNo = e.ProductionMainNo,
                 PlantGrade = e.PlantGrade,
                 Specification = e.Specification,
                 TotalWeight = e.TotalWeight,
                 ScheduleStage = e.ScheduleStage,
                 InputWeight = e.InputWeight,
                 CutoffArrivalDate = e.CutoffArrivalDate,
-                // 用料计划及执行实况（G4~G10 计划/到货/出库/投料量，供 G3 计算属性）
+                // 用料计划及执行实况（G4~G8 计划/到货/出库/投料量，供 G3 计算属性）
                 PiercingPlanWeight = e.PiercingPlanWeight,
                 SemiPlanWeight = e.SemiPlanWeight,
                 FinishPlanWeight = e.FinishPlanWeight,
-                InventoryPlanWeight = e.InventoryPlanWeight,
-                ReworkPlanWeight = e.ReworkPlanWeight,
-                InProcessReworkPlanWeight = e.InProcessReworkPlanWeight,
-                InMainPlanWeight = e.InMainPlanWeight,
                 PiercingSubInWeight = e.PiercingSubInWeight,
                 SemiInWeight = e.SemiInWeight,
                 FinishInWeight = e.FinishInWeight,
-                InventoryOutWeight = e.InventoryOutWeight,
-                ReworkPlanInputWeight = e.ReworkPlanInputWeight,
-                InProcessReworkInputWeight = e.InProcessReworkInputWeight,
-                InMainInputWeight = e.InMainInputWeight,
             })
             .ToListAsync();
 
@@ -2748,7 +2995,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 WorkOrderId = x.WorkOrderId,
                 WorkOrderNo = x.WorkOrderNo,
                 SalesOrderNo = x.SalesOrderNo,
-                ProductionMainNo = x.ProductionMainNo,
                 PlantGrade = x.PlantGrade,
                 Specification = x.Specification,
                 TotalWeight = x.TotalWeight,
@@ -2764,51 +3010,49 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     }
 
     /// <summary>
-    /// 「错误-用料计划及其执行」聚合：主号-关注（ScheduleStage）=1 主号完成 / 3 生产执行 / 4 成品检验 三档，
+    /// 「错误-用料计划及其执行」聚合：主号-关注（ScheduleStage）=1 工单完成 / 3 生产执行 / 4 成品检验 三档，
     /// 分别统计「理论原料未至」（TotalMissingWeight &gt; 0，3% 门槛口径）与「工单到料未投」（PendingInputWeight &gt; 0）的工单数 + 累计重量。
     /// G3 计算列为内存列，先投影原始字段 ToList 后内存分组。
     /// </summary>
     public async Task<List<InProductionInspectionDoubtItemDto>> GetInProductionInspectionDoubtItemsAsync()
     {
         var tol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var minW = MaterialPlanToleranceProvider.GapMinWeight;
 
         var rows = await _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
             .Where(e => e.ScheduleStage == 1 || e.ScheduleStage == 3 || e.ScheduleStage == 4)
             .Select(e => new
             {
                 e.ScheduleStage,
-                // 理论原料未至（与 WorkOrderExecutionSummaryDto.TotalMissingWeight 同口径：缺口 > 计划×3% 才取值，否则 0）
-                Missing = (e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                            + e.InventoryPlanWeight + e.ReworkPlanWeight
-                            + e.InProcessReworkPlanWeight + e.InMainPlanWeight
+                // 理论原料未至（与 WorkOrderExecutionSummaryDto.TotalMissingWeight 同口径：缺口 > 计划×3% 或 > 200kg 才取值，否则 0）
+                Missing = ((e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
+                           
                             - (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                                + e.InventoryOutWeight + e.ReworkPlanInputWeight
-                                + e.InProcessReworkInputWeight + e.InMainInputWeight))
+                               ))
                         > (e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                            + e.InventoryPlanWeight + e.ReworkPlanWeight
-                            + e.InProcessReworkPlanWeight + e.InMainPlanWeight) * tol
-                        ? e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                            + e.InventoryPlanWeight + e.ReworkPlanWeight
-                            + e.InProcessReworkPlanWeight + e.InMainPlanWeight
+                           ) * tol)
+                        || ((e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
+                               
                             - (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                                + e.InventoryOutWeight + e.ReworkPlanInputWeight
-                                + e.InProcessReworkInputWeight + e.InMainInputWeight)
+                               )) > minW)
+                        ? e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
+                           
+                            - (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
+                               )
                         : 0m,
                 // 工单到料未投（与 WorkOrderService.PendingInputWeight 同口径：Max(0, 现可投料总重 − 工单投料量)）
                 PendingInput = (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                                + e.InventoryOutWeight + e.ReworkPlanInputWeight
-                                + e.InProcessReworkInputWeight + e.InMainInputWeight - e.InputWeight)
+                                - e.InputWeight)
                             > 0m
                         ? e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                            + e.InventoryOutWeight + e.ReworkPlanInputWeight
-                            + e.InProcessReworkInputWeight + e.InMainInputWeight - e.InputWeight
+                            - e.InputWeight
                         : 0m,
             })
             .ToListAsync();
 
         return rows
             .GroupBy(r => r.ScheduleStage)
-            .OrderBy(g => g.Key == 3 ? 0 : g.Key == 4 ? 1 : 2) // 生产执行 → 成品检验 → 主号完成 展示顺序
+            .OrderBy(g => g.Key == 3 ? 0 : g.Key == 4 ? 1 : 2) // 生产执行 → 成品检验 → 工单完成 展示顺序
             .Select(g => new InProductionInspectionDoubtItemDto
             {
                 ScheduleStage = g.Key,
@@ -2832,39 +3076,34 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 .Select(s => new
                 {
                     // 字符串
+                    s.WorkOrderId,
                     s.WorkOrderNo,
                     s.Salesman,
-                    s.CustomerName,
-                    s.EndCustomer,
+                    s.CustomerShortName,
                     s.SalesOrderNo,
-                    s.ProductionMainNo,
-                    s.ProductionSubNo,
                     s.PlantGrade,
                     s.Specification,
                     s.UrgencyLevel,
                     s.RawMaterialLockRemark,
                     s.ProductionFlowProperty,
                     s.ProductionAttentionProcess,
-                    s.MainNoAttentionProcess,
                     s.AdjustmentRemark,
                     s.ReworkInputConsistency,
+                    s.LengthStatus,
                     // 日期
                     s.SignDate,
                     s.DeliveryDate,
                     s.TheoreticalCutoffDate,
                     s.CutoffArrivalDate,
-                    s.MainNoCutoffArrivalDate,
                     s.InputStartDate,
                     s.InputEndDate,
-                    s.ReworkInputEndDate,
                     s.WarehousingStartDate,
                     s.WarehousingEndDate,
                     s.EstimatedProcessCompletionDate,
                     // 整数（含可空）
                     s.TotalItemCount,
                     s.TotalQuantity,
-                    s.MaterialPlanCoveredCount,
-                    s.MainNoPlanExecutionStatus,
+                    s.MaterialPlanExecutionStatus,
                     s.TotalBatchCount,
                     s.InputQuantity,
                     s.ValidBatchCount,
@@ -2872,49 +3111,38 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.FlowTotalBatchCount,
                     s.FlowIncompleteBatchCount,
                     s.FlowMaxRemainingWorkDays,
-                    s.ReworkBatchCount,
-                    s.ReworkInputQuantity,
                     s.WarehousingTotalQty,
                     s.TotalRemainingWorkDays,
                     s.CapacityWorkDays,
                     s.DaysDiffFromDelivery,
                     s.MaxBatchRemainingWorkDays,
                     s.ReworkTheoreticalProduceQty,
-                    s.ProcessInspectionDefectWeight,
-                    s.ProcessInspectionReworkWeight,
-                    s.ProcessInspectionWarehouseWeight,
-                    s.ProcessInspectionScrapWeight,
-                    s.ProcessInspectionReturnWeight,
+                    s.ProcessInspectionDefectQty,
                     s.FinalInspectionDefectQty,
-                    s.FinalInspectionDefectWeight,
-                    s.FinalInspectionReworkWeight,
-                    s.FinalInspectionInProcessWarehouseWeight,
-                    s.FinalInspectionWarehouseWeight,
-                    s.FinalInspectionScrapWeight,
-                    s.FinalInspectionReturnWeight,
                     // 小数（含可空）
                     s.MinLength,
                     s.MaxLength,
                     s.TotalMeters,
                     s.TotalWeight,
-                    s.MainNoMaterialPlanRate,
+                    s.MaterialPlanRate,
+                    s.ProductionPlanRate,
+                    s.PurchasePlanRate,
                     s.InputWeight,
                     s.TheoreticalOutputQty,
                     s.TheoreticalOutputWeight,
                     s.InputOutputRatio,
-                    s.MainNoInputOutputRatio,
                     s.ValidInputWeight,
                     s.ValidOutputQty,
                     s.ValidOutputWeight,
                     s.FlowOutputRatio,
-                    s.MainNoFlowOutputRatio,
                     s.WarehousingTotalWeight,
                     s.ReworkTheoreticalProduceWeight,
                     s.PendingReworkOutputQty,
                     s.PendingReworkOutputWeight,
-                    s.ReworkInputWeight,
                     s.ReworkTheoreticalOutputQty,
                     s.ReworkTheoreticalOutputWeight,
+                    s.ConvertedFinishedDefectQty,
+                    s.ConvertedFinishedDefectWeight,
                     s.PiercingPlanWeight,
                     s.PiercingSubOutWeight,
                     s.PiercingSubInWeight,
@@ -2927,14 +3155,30 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.FinishOrderWeight,
                     s.FinishInWeight,
                     s.FinishPendingWeight,
-                    s.InventoryPlanWeight,
-                    s.InventoryOutWeight,
-                    s.ReworkPlanWeight,
-                    s.ReworkPlanInputWeight,
-                    s.InProcessReworkPlanWeight,
-                    s.InProcessReworkInputWeight,
-                    s.InMainPlanWeight,
-                    s.InMainInputWeight,
+                    // G4 用料计划及执行实况聚合列（2026-11-09 重构）所需字段
+                    s.PiercingPendingOutWeight,
+                    s.SemiPendingOutWeight,
+                    s.FinishPendingOutWeight,
+                    s.PiercingOutSelfUnopenedWeight,
+                    s.SemiOutSelfUnopenedWeight,
+                    s.FinishOutSelfUnopenedWeight,
+                    s.PiercingOutOtherUnopenedWeight,
+                    s.SemiOutOtherUnopenedWeight,
+                    s.FinishOutOtherUnopenedWeight,
+                    s.PiercingOutSelfUsedWeight,
+                    s.SemiOutSelfUsedWeight,
+                    s.FinishOutSelfUsedWeight,
+                    s.PiercingOutOtherUsedWeight,
+                    s.SemiOutOtherUsedWeight,
+                    s.FinishOutOtherUsedWeight,
+                    s.InventoryOutUnopenedWeight,
+                    s.InventoryOutSelfUsedWeight,
+                    s.SplitInputWeight,
+                    // G4 估算列（2026-11-10）：支数口径 + 投料倍率
+                    s.InventoryOutUnopenedQuantity,
+                    s.InventoryOutSelfUsedQuantity,
+                    s.SplitInputQuantity,
+                    s.InputMultiple,
                     s.PendingSectionRoughTube,
                     s.PendingSectionWarehouseFix,
                     s.PendingSection60Roll,
@@ -2945,6 +3189,18 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.PendingSectionDrawBench,
                 })
                 .ToListAsync();
+
+            // 批七十一 三字段：读模型无列，回查源 WorkOrder 供筛选下拉取值
+            var threeFieldWoIds = all.Select(x => x.WorkOrderId).Distinct().ToList();
+            var threeFieldRows = new List<(string? StandardGrade, string? DeliveryStateAppendix)>();
+            if (threeFieldWoIds.Count > 0)
+            {
+                var rawThreeField = await _context.Set<WoEntity>().AsNoTracking()
+                    .Where(w => threeFieldWoIds.Contains(w.Id))
+                    .Select(w => new { w.StandardGrade, w.DeliveryStateAppendix })
+                    .ToListAsync();
+                threeFieldRows.AddRange(rawThreeField.Select(r => (r.StandardGrade, r.DeliveryStateAppendix)));
+            }
 
             // 数值/日期列 DISTINCT 格式化辅助（与列表页单元格显示口径一致：小数 G29、日期 yyyy-MM-dd）
             List<string> DistinctInts(IEnumerable<int> vals) =>
@@ -2965,11 +3221,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 // ===== 字符串 =====
                 ["WorkOrderNo"] = all.Select(x => x.WorkOrderNo).Distinct().OrderBy(x => x).ToList(),
                 ["Salesman"] = all.Select(x => x.Salesman).Distinct().OrderBy(x => x).ToList(),
-                ["CustomerName"] = all.Select(x => x.CustomerName).Distinct().OrderBy(x => x).ToList(),
-                ["EndCustomer"] = all.Where(x => x.EndCustomer != null).Select(x => x.EndCustomer!).Distinct().OrderBy(x => x).ToList(),
+                ["CustomerShortName"] = all.Select(x => x.CustomerShortName).Distinct().OrderBy(x => x).ToList(),
                 ["SalesOrderNo"] = all.Select(x => x.SalesOrderNo).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionMainNo"] = all.Select(x => x.ProductionMainNo).Distinct().OrderBy(x => x).ToList(),
-                ["ProductionSubNo"] = all.Where(x => x.ProductionSubNo != null).Select(x => x.ProductionSubNo!).Distinct().OrderBy(x => x).ToList(),
                 ["PlantGrade"] = all.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
                 ["Specification"] = all.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
                 ["UrgencyLevel"] = all.Where(x => x.UrgencyLevel != null).Select(x => x.UrgencyLevel!).Distinct().OrderBy(x => x).ToList(),
@@ -2981,24 +3234,18 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     .Distinct()
                     .OrderBy(x => x)
                     .ToList(),
-                ["MainNoAttentionProcess"] = all
-                    .Where(x => x.MainNoAttentionProcess != null)
-                    .Select(x => x.MainNoAttentionProcess!)
-                    .Distinct()
-                    .OrderBy(x => x)
-                    .ToList(),
                 ["AdjustmentRemark"] = all.Where(x => x.AdjustmentRemark != null).Select(x => x.AdjustmentRemark!).Distinct().OrderBy(x => x).ToList(),
                 ["ReworkInputConsistency"] = all.Where(x => x.ReworkInputConsistency != null).Select(x => x.ReworkInputConsistency!).Distinct().OrderBy(x => x).ToList(),
+                ["StandardGrade"] = threeFieldRows.Where(r => r.StandardGrade != null).Select(r => r.StandardGrade!).Distinct().OrderBy(x => x).ToList(),
+                ["DeliveryStateAppendix"] = threeFieldRows.Where(r => r.DeliveryStateAppendix != null).Select(r => r.DeliveryStateAppendix!).Distinct().OrderBy(x => x).ToList(),
 
                 // ===== 日期 =====
                 ["SignDate"] = DistinctDates(all.Select(x => x.SignDate)),
                 ["DeliveryDate"] = DistinctDates(all.Select(x => x.DeliveryDate)),
                 ["TheoreticalCutoffDate"] = DistinctNullableDates(all.Select(x => x.TheoreticalCutoffDate)),
                 ["CutoffArrivalDate"] = DistinctNullableDates(all.Select(x => x.CutoffArrivalDate)),
-                ["MainNoCutoffArrivalDate"] = DistinctNullableDates(all.Select(x => x.MainNoCutoffArrivalDate)),
                 ["InputStartDate"] = DistinctNullableDates(all.Select(x => x.InputStartDate)),
                 ["InputEndDate"] = DistinctNullableDates(all.Select(x => x.InputEndDate)),
-                ["ReworkInputEndDate"] = DistinctNullableDates(all.Select(x => x.ReworkInputEndDate)),
                 ["WarehousingStartDate"] = DistinctNullableDates(all.Select(x => x.WarehousingStartDate)),
                 ["WarehousingEndDate"] = DistinctNullableDates(all.Select(x => x.WarehousingEndDate)),
                 ["EstimatedProcessCompletionDate"] = DistinctNullableDates(all.Select(x => x.EstimatedProcessCompletionDate)),
@@ -3006,8 +3253,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 // ===== 整数 =====
                 ["TotalItemCount"] = DistinctInts(all.Select(x => x.TotalItemCount)),
                 ["TotalQuantity"] = DistinctInts(all.Select(x => x.TotalQuantity)),
-                ["MaterialPlanCoveredCount"] = DistinctInts(all.Select(x => x.MaterialPlanCoveredCount)),
-                // 主号计划执行状态：不返回 DISTINCT，前端回退 IntStatusDisplayHelper.GetMainNoPlanExecutionStatusOptions() 中文下拉（4 档）
+                // 主号计划执行状态：不返回 DISTINCT，前端回退 IntStatusDisplayHelper.GetMaterialPlanExecutionStatusOptions() 中文下拉（4 档）
                 ["TotalBatchCount"] = DistinctInts(all.Select(x => x.TotalBatchCount)),
                 ["InputQuantity"] = DistinctInts(all.Select(x => x.InputQuantity)),
                 ["ValidBatchCount"] = DistinctInts(all.Select(x => x.ValidBatchCount)),
@@ -3015,47 +3261,35 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["FlowTotalBatchCount"] = DistinctInts(all.Select(x => x.FlowTotalBatchCount)),
                 ["FlowIncompleteBatchCount"] = DistinctInts(all.Select(x => x.FlowIncompleteBatchCount)),
                 ["FlowMaxRemainingWorkDays"] = DistinctInts(all.Select(x => x.FlowMaxRemainingWorkDays)),
-                ["ReworkBatchCount"] = DistinctInts(all.Select(x => x.ReworkBatchCount)),
-                ["ReworkInputQuantity"] = DistinctInts(all.Select(x => x.ReworkInputQuantity)),
                 ["WarehousingTotalQty"] = DistinctInts(all.Select(x => x.WarehousingTotalQty)),
                 ["TotalRemainingWorkDays"] = DistinctNullableInts(all.Select(x => x.TotalRemainingWorkDays)),
                 ["CapacityWorkDays"] = DistinctNullableInts(all.Select(x => x.CapacityWorkDays)),
                 ["DaysDiffFromDelivery"] = DistinctNullableInts(all.Select(x => x.DaysDiffFromDelivery)),
                 ["MaxBatchRemainingWorkDays"] = DistinctNullableInts(all.Select(x => x.MaxBatchRemainingWorkDays)),
                 ["ReworkTheoreticalProduceQty"] = DistinctNullableInts(all.Select(x => x.ReworkTheoreticalProduceQty)),
-                ["ProcessInspectionDefectWeight"] = DistinctNullableInts(all.Select(x => x.ProcessInspectionDefectWeight)),
-                ["ProcessInspectionReworkWeight"] = DistinctNullableInts(all.Select(x => x.ProcessInspectionReworkWeight)),
-                ["ProcessInspectionWarehouseWeight"] = DistinctNullableInts(all.Select(x => x.ProcessInspectionWarehouseWeight)),
-                ["ProcessInspectionScrapWeight"] = DistinctNullableInts(all.Select(x => x.ProcessInspectionScrapWeight)),
+                ["ProcessInspectionDefectQty"] = DistinctNullableInts(all.Select(x => x.ProcessInspectionDefectQty)),
                 ["FinalInspectionDefectQty"] = DistinctNullableInts(all.Select(x => x.FinalInspectionDefectQty)),
-                ["FinalInspectionDefectWeight"] = DistinctNullableInts(all.Select(x => x.FinalInspectionDefectWeight)),
-                ["FinalInspectionReworkWeight"] = DistinctNullableInts(all.Select(x => x.FinalInspectionReworkWeight)),
-                ["FinalInspectionInProcessWarehouseWeight"] = DistinctNullableInts(all.Select(x => x.FinalInspectionInProcessWarehouseWeight)),
-                ["FinalInspectionWarehouseWeight"] = DistinctNullableInts(all.Select(x => x.FinalInspectionWarehouseWeight)),
-                ["FinalInspectionScrapWeight"] = DistinctNullableInts(all.Select(x => x.FinalInspectionScrapWeight)),
-                ["FinalInspectionReturnWeight"] = DistinctNullableInts(all.Select(x => x.FinalInspectionReturnWeight)),
 
                 // ===== 小数 =====
+                ["ConvertedFinishedDefectQty"] = DistinctNullableDecimals(all.Select(x => x.ConvertedFinishedDefectQty)),
+                ["ConvertedFinishedDefectWeight"] = DistinctNullableDecimals(all.Select(x => x.ConvertedFinishedDefectWeight)),
                 ["MinLength"] = DistinctNullableDecimals(all.Select(x => x.MinLength)),
                 ["MaxLength"] = DistinctNullableDecimals(all.Select(x => x.MaxLength)),
                 ["TotalMeters"] = DistinctDecimals(all.Select(x => x.TotalMeters)),
                 ["TotalWeight"] = DistinctDecimals(all.Select(x => x.TotalWeight)),
-                ["MainNoMaterialPlanRate"] = DistinctDecimals(all.Select(x => x.MainNoMaterialPlanRate)),
+                ["MaterialPlanRate"] = DistinctDecimals(all.Select(x => x.MaterialPlanRate)),
                 ["InputWeight"] = DistinctDecimals(all.Select(x => x.InputWeight)),
                 ["TheoreticalOutputQty"] = DistinctDecimals(all.Select(x => x.TheoreticalOutputQty)),
                 ["TheoreticalOutputWeight"] = DistinctDecimals(all.Select(x => x.TheoreticalOutputWeight)),
                 ["InputOutputRatio"] = DistinctDecimals(all.Select(x => x.InputOutputRatio)),
-                ["MainNoInputOutputRatio"] = DistinctDecimals(all.Select(x => x.MainNoInputOutputRatio)),
                 ["ValidInputWeight"] = DistinctDecimals(all.Select(x => x.ValidInputWeight)),
                 ["ValidOutputQty"] = DistinctDecimals(all.Select(x => x.ValidOutputQty)),
                 ["ValidOutputWeight"] = DistinctDecimals(all.Select(x => x.ValidOutputWeight)),
                 ["FlowOutputRatio"] = DistinctDecimals(all.Select(x => x.FlowOutputRatio)),
-                ["MainNoFlowOutputRatio"] = DistinctDecimals(all.Select(x => x.MainNoFlowOutputRatio)),
                 ["WarehousingTotalWeight"] = DistinctDecimals(all.Select(x => x.WarehousingTotalWeight)),
                 ["ReworkTheoreticalProduceWeight"] = DistinctNullableDecimals(all.Select(x => x.ReworkTheoreticalProduceWeight)),
                 ["PendingReworkOutputQty"] = DistinctNullableDecimals(all.Select(x => x.PendingReworkOutputQty)),
                 ["PendingReworkOutputWeight"] = DistinctNullableDecimals(all.Select(x => x.PendingReworkOutputWeight)),
-                ["ReworkInputWeight"] = DistinctDecimals(all.Select(x => x.ReworkInputWeight)),
                 ["ReworkTheoreticalOutputQty"] = DistinctDecimals(all.Select(x => x.ReworkTheoreticalOutputQty)),
                 ["ReworkTheoreticalOutputWeight"] = DistinctDecimals(all.Select(x => x.ReworkTheoreticalOutputWeight)),
                 ["PiercingPlanWeight"] = DistinctDecimals(all.Select(x => x.PiercingPlanWeight)),
@@ -3070,14 +3304,16 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["FinishOrderWeight"] = DistinctDecimals(all.Select(x => x.FinishOrderWeight)),
                 ["FinishInWeight"] = DistinctDecimals(all.Select(x => x.FinishInWeight)),
                 ["FinishPendingWeight"] = DistinctDecimals(all.Select(x => x.FinishPendingWeight)),
-                ["InventoryPlanWeight"] = DistinctDecimals(all.Select(x => x.InventoryPlanWeight)),
-                ["InventoryOutWeight"] = DistinctDecimals(all.Select(x => x.InventoryOutWeight)),
-                ["ReworkPlanWeight"] = DistinctDecimals(all.Select(x => x.ReworkPlanWeight)),
-                ["ReworkPlanInputWeight"] = DistinctDecimals(all.Select(x => x.ReworkPlanInputWeight)),
-                ["InProcessReworkPlanWeight"] = DistinctDecimals(all.Select(x => x.InProcessReworkPlanWeight)),
-                ["InProcessReworkInputWeight"] = DistinctDecimals(all.Select(x => x.InProcessReworkInputWeight)),
-                ["InMainPlanWeight"] = DistinctDecimals(all.Select(x => x.InMainPlanWeight)),
-                ["InMainInputWeight"] = DistinctDecimals(all.Select(x => x.InMainInputWeight)),
+                // 待委外 / 待购量（计算列，与物料上下文缺少量同口径：Max(0, 计划 − 已下单)，不门控）
+                ["PiercingPendingOutsourceWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
+                        ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m)),
+                ["SemiPendingPurchaseWeight"] = DistinctDecimals(all.Select(x =>
+                    x.SemiPlanWeight - x.SemiOrderWeight > 0m
+                        ? x.SemiPlanWeight - x.SemiOrderWeight : 0m)),
+                ["FinishPendingPurchaseWeight"] = DistinctDecimals(all.Select(x =>
+                    x.FinishPlanWeight - x.FinishOrderWeight > 0m
+                        ? x.FinishPlanWeight - x.FinishOrderWeight : 0m)),
                 ["PendingSectionRoughTube"] = DistinctNullableDecimals(all.Select(x => x.PendingSectionRoughTube)),
                 ["PendingSectionWarehouseFix"] = DistinctNullableDecimals(all.Select(x => x.PendingSectionWarehouseFix)),
                 ["PendingSection60Roll"] = DistinctNullableDecimals(all.Select(x => x.PendingSection60Roll)),
@@ -3090,38 +3326,117 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 // ===== G3 计算列（DTO 计算属性，实体无列，前端按表达式值筛选） =====
                 ["TotalPlanWeight"] = DistinctDecimals(all.Select(x =>
                     x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight)),
+                   )),
                 ["TotalAvailableWeight"] = DistinctDecimals(all.Select(x =>
                     x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight)),
+                   )),
                 ["TotalMissingWeight"] = DistinctDecimals(all.Select(x =>
                 {
-                    // 与 DTO 计算属性同口径：缺口 > 计划投料总重×3% 才取值，否则为 0（小缺口降噪）
+                    // 与 DTO 计算属性同口径：缺口 > 计划投料总重×3% 或 > 200kg 才取值，否则为 0（小缺口降噪）
                     var plan = x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                        + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight;
+                       ;
                     var missing = plan - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                        + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight);
-                    return missing > plan * MaterialPlanToleranceProvider.InputConsistencyTolerance ? missing : 0m;
+                       );
+                    return MaterialPlanToleranceProvider.IsSignificantGap(missing, plan) ? missing : 0m;
                 })),
+                ["UnpurchasedWeight"] = DistinctDecimals(all.Select(x =>
+                {
+                    // 与 DTO 计算属性同口径：逐档 Max(0, 计划 − 已委外/已采购)，不门控、不降噪（2026-11-09 与待委外/待购量统一）
+                    var piercing = x.PiercingPlanWeight - x.PiercingSubOutWeight;
+                    var semi = x.SemiPlanWeight - x.SemiOrderWeight;
+                    var finish = x.FinishPlanWeight - x.FinishOrderWeight;
+                    return (piercing > 0m ? piercing : 0m)
+                         + (semi > 0m ? semi : 0m)
+                         + (finish > 0m ? finish : 0m);
+                })),
+
+                // ===== G4「用料计划及执行实况」聚合列（2026-11-09 重构） =====
+                ["PlanTotalWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight)),
+                ["PlanOrderedWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight)),
+                ["ArrivedTotalWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight)),
+                ["OrderedPendingWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingSubPendingWeight + x.SemiPendingWeight + x.FinishPendingWeight)),
+                ["ArrivedPendingOutWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingPendingOutWeight + x.SemiPendingOutWeight + x.FinishPendingOutWeight)),
+                ["OutSelfUnopenedTotalWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingOutSelfUnopenedWeight + x.SemiOutSelfUnopenedWeight + x.FinishOutSelfUnopenedWeight)),
+                ["OutOtherUnopenedTotalWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingOutOtherUnopenedWeight + x.SemiOutOtherUnopenedWeight + x.FinishOutOtherUnopenedWeight)),
+                ["OutSelfUsedTotalWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingOutSelfUsedWeight + x.SemiOutSelfUsedWeight + x.FinishOutSelfUsedWeight)),
+                ["OutOtherUsedTotalWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingOutOtherUsedWeight + x.SemiOutOtherUsedWeight + x.FinishOutOtherUsedWeight)),
+                ["OtherInventoryUnopenedWeight"] = DistinctDecimals(all.Select(x => x.InventoryOutUnopenedWeight)),
+                ["OtherInventoryUsedWeight"] = DistinctDecimals(all.Select(x => x.InventoryOutSelfUsedWeight)),
+                ["OtherSplitInputWeight"] = DistinctDecimals(all.Select(x => x.SplitInputWeight)),
+                ["PendingInputTotalWeight"] = DistinctDecimals(all.Select(x =>
+                {
+                    // 未购量（逐档 Max(0, 计划−已下单)，不门控）+ 已购未到 + 到料未出库 + 到料出库未开卡 + 其它投料库料未开卡
+                    var piercing = x.PiercingPlanWeight - x.PiercingSubOutWeight;
+                    var semi = x.SemiPlanWeight - x.SemiOrderWeight;
+                    var finish = x.FinishPlanWeight - x.FinishOrderWeight;
+                    var unpurchased = (piercing > 0m ? piercing : 0m)
+                        + (semi > 0m ? semi : 0m)
+                        + (finish > 0m ? finish : 0m);
+                    return unpurchased
+                        + x.PiercingSubPendingWeight + x.SemiPendingWeight + x.FinishPendingWeight
+                        + x.PiercingPendingOutWeight + x.SemiPendingOutWeight + x.FinishPendingOutWeight
+                        + x.PiercingOutSelfUnopenedWeight + x.SemiOutSelfUnopenedWeight + x.FinishOutSelfUnopenedWeight
+                        + x.InventoryOutUnopenedWeight;
+                })),
+                ["TotalBatchInputWeight"] = DistinctDecimals(all.Select(x =>
+                    x.PiercingOutSelfUsedWeight + x.SemiOutSelfUsedWeight + x.FinishOutSelfUsedWeight
+                    + x.InventoryOutSelfUsedWeight + x.SplitInputWeight)),
+                // G4 估算列（2026-11-10）：口径与 DTO 计算属性一致，统一走 MaterialPlanEstimateHelper；
+                // 候选值按显示精度收敛（RoundRate），否则 C# 全精度值与 SQL 除法精度不一致 → 选了筛不出行
+                ["UnplannedInputRate"] = DistinctDecimals(all.Select(x =>
+                    MaterialPlanEstimateHelper.RoundRate(MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+                        x.LengthStatus.IsFixedFamily(),
+                        x.TotalQuantity, x.InputMultiple,
+                        x.InventoryOutSelfUsedQuantity, x.SplitInputQuantity, x.InventoryOutUnopenedQuantity,
+                        x.TotalWeight, x.InventoryOutSelfUsedWeight, x.SplitInputWeight, x.InventoryOutUnopenedWeight)))),
+                ["DivertedInputRate"] = DistinctDecimals(all.Select(x =>
+                    MaterialPlanEstimateHelper.RoundRate(MaterialPlanEstimateHelper.ComputeDivertedInputRate(
+                        x.ProductionPlanRate, x.PurchasePlanRate,
+                        x.PiercingPlanWeight + x.SemiPlanWeight, x.FinishPlanWeight,
+                        x.PiercingOutOtherUnopenedWeight + x.PiercingOutOtherUsedWeight
+                            + x.SemiOutOtherUnopenedWeight + x.SemiOutOtherUsedWeight,
+                        x.FinishOutOtherUnopenedWeight + x.FinishOutOtherUsedWeight)))),
+                ["EstimatedInputRatio"] = DistinctDecimals(all.Select(x =>
+                    MaterialPlanEstimateHelper.RoundRate(MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(
+                        x.MaterialPlanRate,
+                        MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
+                            x.LengthStatus.IsFixedFamily(),
+                            x.TotalQuantity, x.InputMultiple,
+                            x.InventoryOutSelfUsedQuantity, x.SplitInputQuantity, x.InventoryOutUnopenedQuantity,
+                            x.TotalWeight, x.InventoryOutSelfUsedWeight, x.SplitInputWeight, x.InventoryOutUnopenedWeight),
+                        MaterialPlanEstimateHelper.ComputeDivertedInputRate(
+                            x.ProductionPlanRate, x.PurchasePlanRate,
+                            x.PiercingPlanWeight + x.SemiPlanWeight, x.FinishPlanWeight,
+                            x.PiercingOutOtherUnopenedWeight + x.PiercingOutOtherUsedWeight
+                                + x.SemiOutOtherUnopenedWeight + x.SemiOutOtherUsedWeight,
+                            x.FinishOutOtherUnopenedWeight + x.FinishOutOtherUsedWeight))))),
+                // 估算用料状态走枚举下拉（同 MaterialPlanStatus），不返回 DISTINCT
             };
         }) ?? new Dictionary<string, List<string>>();
     }
 
     // ====== G3 计算列排序表达式（SQL 可翻译，供 ApplySorting 复用） ======
 
-    /// <summary>计划投料总重量 = G4~G10 七个计划量之和</summary>
+    /// <summary>计划投料总重量 = G4~G8 五个计划量之和</summary>
     private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G3TotalPlanWeightExpr =
         x => x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-            + x.InventoryPlanWeight + x.ReworkPlanWeight
-            + x.InProcessReworkPlanWeight + x.InMainPlanWeight;
+           ;
 
-    /// <summary>现可投料总重量 = G4委外到货 + G5采购到货 + G6采购到货 + G7出库量 + G8投料量 + G9投料量 + G10投料量（到货量口径：下单≠到货，未收货的量不视为"现可投料"）</summary>
+    /// <summary>现可投料总重量 = G4委外到货 + G5采购到货 + G6采购到货 + G7出库量 + G8投料量（到货量口径：下单≠到货，未收货的量不视为"现可投料"）</summary>
     private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G3TotalAvailableWeightExpr =
         x => x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-            + x.InventoryOutWeight + x.ReworkPlanInputWeight
-            + x.InProcessReworkInputWeight + x.InMainInputWeight;
+           ;
 
-    /// <summary>理论缺失总料重量 = 计划投料总重 − 现可投料总重；仅当缺口 &gt; 计划投料总重×3%（InputConsistencyTolerance）才取值，否则为 0（与 DTO 计算属性同口径）。
+    /// <summary>理论缺失总料重量 = 计划投料总重 − 现可投料总重；仅当缺口 &gt; 计划投料总重×3%（InputConsistencyTolerance）**或** &gt; 200kg（GapMinWeight）才取值，否则为 0（与 DTO 计算属性同口径）。
     /// ⚠️ 不能用 Math.Max —— EF Core 无法翻译 System.Math.Max（SQL 排序/筛选会 500），必须写成 SQL 可翻译的内联三元。
     /// ⚠️ 容差不能直接引用静态属性（EF 无法翻译），在 Build 方法内捕获为局部变量（EF 参数化，仿 BuildPlanInputConsistencyExpr）。</summary>
     private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G3TotalMissingWeightExpr =
@@ -3129,24 +3444,142 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
     private static System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> BuildTotalMissingWeightExpr()
     {
-        // 捕获 MaterialPlanToleranceProvider 当前容差快照：类初始化时取一次（与档5缺口率阈值同源 InputConsistencyTolerance）
+        // 捕获 MaterialPlanToleranceProvider 当前快照：类初始化时取一次（与档5缺口率阈值同源 InputConsistencyTolerance + GapMinWeight）
         var tol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
-        return x => (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight)
+        var minW = MaterialPlanToleranceProvider.GapMinWeight;
+        return x => ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                   )
                     - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight)
+                   )
                 > (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight) * tol
-                ? (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight)
+                   ) * tol)
+                || ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                   )
                     - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight)
+                   ) > minW)
+                ? (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                   )
+                    - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
+                   )
                 : 0m;
     }
 
+    /// <summary>未购量 = 三档「计划−已委外/已采购」缺口之和（圆棒穿孔 + 荒管采购 + 成品采购）；
+    /// 逐档取 <c>Max(0, 缺口)</c>，**不门控、不降噪**（2026-11-09 与待委外/待购量三明细列统一口径，与 DTO 计算属性同口径）。
+    /// ⚠️ 不能用 Math.Max —— EF Core 无法翻译 System.Math.Max（SQL 排序/筛选会 500），必须写成 SQL 可翻译的内联三元。</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G3UnpurchasedWeightExpr =
+        x => (x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
+                ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m)
+            + (x.SemiPlanWeight - x.SemiOrderWeight > 0m
+                ? x.SemiPlanWeight - x.SemiOrderWeight : 0m)
+            + (x.FinishPlanWeight - x.FinishOrderWeight > 0m
+                ? x.FinishPlanWeight - x.FinishOrderWeight : 0m);
+
+    // ====== G4「用料计划及执行实况」聚合列排序表达式（2026-11-09 重构，与 DTO 计算属性同口径） ======
+    // ⚠️ 2026-11-10 公式实体已抽到共享类 MaterialPlanExecutionExpressions（工单用料页 9 列共用同一口径）。
+    //    此处仅保留字段别名，内部引用零改动；改公式请改共享类，勿在此重定义。
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4PlanTotalWeightExpr =
+        MaterialPlanExecutionExpressions.PlanTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4PlanOrderedWeightExpr =
+        MaterialPlanExecutionExpressions.PlanOrderedWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4ArrivedTotalWeightExpr =
+        MaterialPlanExecutionExpressions.ArrivedTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OrderedPendingWeightExpr =
+        MaterialPlanExecutionExpressions.OrderedPendingWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4ArrivedPendingOutWeightExpr =
+        MaterialPlanExecutionExpressions.ArrivedPendingOutWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OutSelfUnopenedTotalWeightExpr =
+        MaterialPlanExecutionExpressions.OutSelfUnopenedTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OutOtherUnopenedTotalWeightExpr =
+        MaterialPlanExecutionExpressions.OutOtherUnopenedTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OutSelfUsedTotalWeightExpr =
+        MaterialPlanExecutionExpressions.OutSelfUsedTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OutOtherUsedTotalWeightExpr =
+        MaterialPlanExecutionExpressions.OutOtherUsedTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OtherInventoryUnopenedWeightExpr =
+        MaterialPlanExecutionExpressions.InventoryUnopenedWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OtherInventoryUsedWeightExpr =
+        MaterialPlanExecutionExpressions.InventoryUsedWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4OtherSplitInputWeightExpr =
+        MaterialPlanExecutionExpressions.SplitInputWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4PendingInputTotalWeightExpr =
+        MaterialPlanExecutionExpressions.PendingInputTotalWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4TotalBatchInputWeightExpr =
+        MaterialPlanExecutionExpressions.TotalBatchInputWeight;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4UnplannedInputRateExpr =
+        MaterialPlanExecutionExpressions.UnplannedInputRate;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4DivertedInputRateExpr =
+        MaterialPlanExecutionExpressions.DivertedInputRate;
+
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G4EstimatedInputRatioExpr =
+        MaterialPlanExecutionExpressions.EstimatedInputRatio;
+
+    /// <summary>
+    /// 三率（计划外投料率 / 被挪用投料率 / 估算投料总比）的「in」筛选：复用排序列表达式（与 DTO 计算属性同口径），
+    /// 两侧均按显示精度（<see cref="MaterialPlanEstimateHelper.RateFilterDecimals"/>）收敛后比较。
+    /// ⚠️ 必须收敛：候选值来自 filter-contexts（同样已收敛），而表达式在 SQL 内按 decimal 除法全精度计算，
+    /// 不收敛则「选 13.6 → 筛出 0 行」。表达式侧用 Math.Round(expr, n)，EF 翻译为 SQL ROUND（后端与前端 F1 同向）。
+    /// </summary>
+    private static IQueryable<WorkOrderExecutionSummary> ApplyRateInFilter(
+        IQueryable<WorkOrderExecutionSummary> query,
+        System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> rateExpr,
+        List<decimal> vals)
+    {
+        var normalized = vals.Select(MaterialPlanEstimateHelper.RoundRate).ToList();
+        var roundedBody = System.Linq.Expressions.Expression.Call(
+            typeof(Math),
+            nameof(Math.Round),
+            Type.EmptyTypes,
+            rateExpr.Body,
+            System.Linq.Expressions.Expression.Constant(MaterialPlanEstimateHelper.RateFilterDecimals));
+        var containsBody = System.Linq.Expressions.Expression.Call(
+            typeof(Enumerable),
+            nameof(Enumerable.Contains),
+            new[] { typeof(decimal) },
+            System.Linq.Expressions.Expression.Constant(normalized),
+            roundedBody);
+        var predicate = System.Linq.Expressions.Expression.Lambda<Func<WorkOrderExecutionSummary, bool>>(
+            containsBody, rateExpr.Parameters[0]);
+        return query.Where(predicate);
+    }
+
+    // ====== 待委外 / 待购量（子组明细列，与物料上下文缺少量同口径：Max(0, 计划 − 已下单)，不门控） ======
+    // ⚠️ 不能用 Math.Max —— EF Core 无法翻译 System.Math.Max（SQL 排序/筛选会 500），必须写成内联三元。
+
+    /// <summary>待委外 = Max(0, 穿孔计划量 − 穿孔委外量)</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G5PiercingPendingOutsourceWeightExpr =
+        x => x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
+            ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m;
+
+    /// <summary>荒管待购量 = Max(0, 荒管计划量 − 荒管采购量)</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G6SemiPendingPurchaseWeightExpr =
+        x => x.SemiPlanWeight - x.SemiOrderWeight > 0m
+            ? x.SemiPlanWeight - x.SemiOrderWeight : 0m;
+
+    /// <summary>成品待购量 = Max(0, 成品计划量 − 成品采购量)</summary>
+    private static readonly System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, decimal>> G7FinishPendingPurchaseWeightExpr =
+        x => x.FinishPlanWeight - x.FinishOrderWeight > 0m
+            ? x.FinishPlanWeight - x.FinishOrderWeight : 0m;
+
     /// <summary>
     /// 到料实投一致性：0=一致 1=待投 2=疑问-到料少投 3=疑问-到料超投 4=错误-无料已投 5=错误-无需投料 6=略（与 DTO 计算属性一致）
-    /// 阶段门控（最外层）：主号关注=生产执行(3)/成品检验(4)/主号完成(1) 已过投料期 → 理论缺失总料重(计划-现可) &gt; 计划投料总重×3% → 5 错误-无需投料（缺口率&gt;3% 计划严重未落实需修正）；其余（含缺口≤3% 容差内）→ 6 略
+    /// 阶段门控（最外层）：工单关注=生产执行(3)/成品检验(4)/工单完成(1) 已过投料期 → 理论缺失总料重(计划-现可) &gt; 计划投料总重×3% **或** &gt; 200kg（GapMinWeight）→ 5 错误-无需投料（缺口显著=计划严重未落实需修正）；其余（两个忽略条件均在容差内）→ 6 略
     /// 否则走原有五态（实际已投料量 vs 现可投料总重，现可=到货量口径）：
     /// 错误(4)：已投&gt;0 且 现可=0（无到料却投料）；疑问-到料超投(3)：已投&gt;现可×1.03；
     /// 投料滞后（已投&lt;现可×0.97）按下料到位时点细分：截止到料日=今天→1（操作时间差）；早于今天→2（需投未投）；
@@ -3156,27 +3589,33 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     {
         // 局部变量捕获 MaterialPlanToleranceProvider 当前快照值：EF 参数化翻译，改配置表保存即生效（表达式每次构建取当前容差）
         var tol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+        var minW = MaterialPlanToleranceProvider.GapMinWeight;
         var upper = MaterialPlanToleranceProvider.InputConsistencyUpper;
         var lower = MaterialPlanToleranceProvider.InputConsistencyLower;
         return x => (x.ScheduleStage == 1 || x.ScheduleStage == 3 || x.ScheduleStage == 4)
-            ? ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight)
+            ? (((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                   )
                 - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight)
+                   )
                 > (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight) * tol
+                   ) * tol)
+                || ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                       )
+                    - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
+                       )
+                    > minW)
                 ? 5 : 6)
             : x.InputWeight > 0 && (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) <= 0
+                   ) <= 0
                 ? 4
                 : (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) <= 0
+                   ) <= 0
                     ? 0
                     : x.InputWeight > (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                        + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) * upper
+                       ) * upper
                         ? 3
                         : x.InputWeight < (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                            + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) * lower
+                           ) * lower
                             ? (x.CutoffArrivalDate == null
                                 ? 0
                                 : x.CutoffArrivalDate.Value.Date < DateTime.Today
@@ -3192,6 +3631,45 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     /// 这些是 DTO 计算属性，实体无对应列，通用反射筛选（ApplyFilters）覆盖不到，故内联表达式 WHERE（EF 可翻译为 CASE/IN）。
     /// 仅支持 "in" 操作符（与前端 ExcelFilter 一致）。
     /// </summary>
+    /// <summary>
+    /// 批七十一 三字段（标准牌号/交态附录/壁厚类型）筛选：读模型无对应列，
+    /// 通用反射筛选（<see cref="QueryableExtensions.ApplyFilters"/>）按属性名匹配不到会静默跳过 → 此处按源 WorkOrder 关联子查询筛选。
+    /// </summary>
+    private static IQueryable<WorkOrderExecutionSummary> ApplyWorkOrderFieldFilters(
+        IQueryable<WorkOrderExecutionSummary> query,
+        IQueryable<WoEntity> workOrders,
+        List<FilterDescriptor>? filters)
+    {
+        if (filters == null || filters.Count == 0) return query;
+
+        foreach (var f in filters)
+        {
+            if (f.Values == null || f.Values.Count == 0) continue;
+
+            switch (f.Field)
+            {
+                case "StandardGrade":
+                    query = query.Where(x =>
+                        workOrders.Where(w => w.Id == x.WorkOrderId && f.Values.Contains(w.StandardGrade ?? "")).Any());
+                    break;
+                case "DeliveryStateAppendix":
+                    query = query.Where(x =>
+                        workOrders.Where(w => w.Id == x.WorkOrderId && f.Values.Contains(w.DeliveryStateAppendix ?? "")).Any());
+                    break;
+                case "WallThicknessType":
+                    var wallThicknessVals = f.Values
+                        .Select(v => Enum.TryParse<WallThicknessType>(v, out var t) ? (WallThicknessType?)t : null)
+                        .Where(v => v.HasValue).Select(v => v!.Value).ToList();
+                    if (wallThicknessVals.Count > 0)
+                        query = query.Where(x =>
+                            workOrders.Where(w => w.Id == x.WorkOrderId && wallThicknessVals.Contains(w.WallThicknessType)).Any());
+                    break;
+            }
+        }
+
+        return query;
+    }
+
     internal static IQueryable<WorkOrderExecutionSummary> ApplyComputedFilters(
         IQueryable<WorkOrderExecutionSummary> query, List<FilterDescriptor>? filters)
     {
@@ -3210,8 +3688,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     if (vals.Count == 0) break;
                     query = query.Where(x => vals.Contains(
                         x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                        + x.InventoryPlanWeight + x.ReworkPlanWeight
-                        + x.InProcessReworkPlanWeight + x.InMainPlanWeight));
+                       ));
                     break;
                 }
                 case "totalavailableweight":
@@ -3220,34 +3697,229 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     if (vals.Count == 0) break;
                     query = query.Where(x => vals.Contains(
                         x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                        + x.InventoryOutWeight + x.ReworkPlanInputWeight
-                        + x.InProcessReworkInputWeight + x.InMainInputWeight));
+                       ));
                     break;
                 }
                 case "totalmissingweight":
                 {
                     var vals = ParseDecimalValues(f.Values);
                     if (vals.Count == 0) break;
-                    // 捕获当前容差（与 DTO 计算属性同口径：缺口 > 计划×3% 才取值，否则 0）
+                    // 捕获当前容差（与 DTO 计算属性同口径：缺口 > 计划×3% 或 > 200kg 才取值，否则 0）
                     var tol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+                    var minW = MaterialPlanToleranceProvider.GapMinWeight;
                     // ⚠️ 不能用 Math.Max —— EF Core 无法翻译，SQL 筛选会 500，必须写成内联三元
                     query = query.Where(x => vals.Contains(
-                        (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                            + x.InventoryPlanWeight + x.ReworkPlanWeight
-                            + x.InProcessReworkPlanWeight + x.InMainPlanWeight)
+                        ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                           )
                             - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                + x.InventoryOutWeight + x.ReworkPlanInputWeight
-                                + x.InProcessReworkInputWeight + x.InMainInputWeight)
+                               )
                             > (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                                + x.InventoryPlanWeight + x.ReworkPlanWeight
-                                + x.InProcessReworkPlanWeight + x.InMainPlanWeight) * tol
+                               ) * tol)
+                        || ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                               )
+                            - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
+                               )
+                            > minW)
                             ? (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                                + x.InventoryPlanWeight + x.ReworkPlanWeight
-                                + x.InProcessReworkPlanWeight + x.InMainPlanWeight)
+                               )
                                 - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                    + x.InventoryOutWeight + x.ReworkPlanInputWeight
-                                    + x.InProcessReworkInputWeight + x.InMainInputWeight)
+                                   )
                             : 0m));
+                    break;
+                }
+                case "unpurchasedweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    // 与 DTO 计算属性同口径：逐档 Max(0, 计划 − 已委外/已采购)，不门控、不降噪（2026-11-09 与待委外/待购量统一）
+                    // ⚠️ 不能用 Math.Max —— EF Core 无法翻译，SQL 筛选会 500，必须写成内联三元
+                    query = query.Where(x => vals.Contains(
+                        (x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
+                            ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m)
+                        + (x.SemiPlanWeight - x.SemiOrderWeight > 0m
+                            ? x.SemiPlanWeight - x.SemiOrderWeight : 0m)
+                        + (x.FinishPlanWeight - x.FinishOrderWeight > 0m
+                            ? x.FinishPlanWeight - x.FinishOrderWeight : 0m)));
+                    break;
+                }
+                // ===== G4「用料计划及执行实况」聚合列（2026-11-09 重构） =====
+                case "plantotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight));
+                    break;
+                }
+                case "planorderedweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingSubOutWeight + x.SemiOrderWeight + x.FinishOrderWeight));
+                    break;
+                }
+                case "piercingpendingoutsourceweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    // 与 DTO 同口径：Max(0, 穿孔计划量 − 穿孔委外量)，不门控
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
+                            ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m));
+                    break;
+                }
+                case "semipendingpurchaseweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.SemiPlanWeight - x.SemiOrderWeight > 0m
+                            ? x.SemiPlanWeight - x.SemiOrderWeight : 0m));
+                    break;
+                }
+                case "finishpendingpurchaseweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.FinishPlanWeight - x.FinishOrderWeight > 0m
+                            ? x.FinishPlanWeight - x.FinishOrderWeight : 0m));
+                    break;
+                }
+                case "arrivedtotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight));
+                    break;
+                }
+                case "orderedpendingweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingSubPendingWeight + x.SemiPendingWeight + x.FinishPendingWeight));
+                    break;
+                }
+                case "arrivedpendingoutweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingPendingOutWeight + x.SemiPendingOutWeight + x.FinishPendingOutWeight));
+                    break;
+                }
+                case "outselfunopenedtotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingOutSelfUnopenedWeight + x.SemiOutSelfUnopenedWeight + x.FinishOutSelfUnopenedWeight));
+                    break;
+                }
+                case "outotherunopenedtotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingOutOtherUnopenedWeight + x.SemiOutOtherUnopenedWeight + x.FinishOutOtherUnopenedWeight));
+                    break;
+                }
+                case "outselfusedtotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingOutSelfUsedWeight + x.SemiOutSelfUsedWeight + x.FinishOutSelfUsedWeight));
+                    break;
+                }
+                case "outotherusedtotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingOutOtherUsedWeight + x.SemiOutOtherUsedWeight + x.FinishOutOtherUsedWeight));
+                    break;
+                }
+                case "otherinventoryunopenedweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(x.InventoryOutUnopenedWeight));
+                    break;
+                }
+                case "otherinventoryusedweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(x.InventoryOutSelfUsedWeight));
+                    break;
+                }
+                case "othersplitinputweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(x.SplitInputWeight));
+                    break;
+                }
+                case "pendinginputtotalweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    // 与 DTO 计算属性同口径：未购量逐档 Max(0, 计划 − 已下单)（不门控）后再加其余四项
+                    query = query.Where(x => vals.Contains(
+                        (x.PiercingPlanWeight - x.PiercingSubOutWeight > 0m
+                            ? x.PiercingPlanWeight - x.PiercingSubOutWeight : 0m)
+                        + (x.SemiPlanWeight - x.SemiOrderWeight > 0m
+                            ? x.SemiPlanWeight - x.SemiOrderWeight : 0m)
+                        + (x.FinishPlanWeight - x.FinishOrderWeight > 0m
+                            ? x.FinishPlanWeight - x.FinishOrderWeight : 0m)
+                        + x.PiercingSubPendingWeight + x.SemiPendingWeight + x.FinishPendingWeight
+                        + x.PiercingPendingOutWeight + x.SemiPendingOutWeight + x.FinishPendingOutWeight
+                        + x.PiercingOutSelfUnopenedWeight + x.SemiOutSelfUnopenedWeight + x.FinishOutSelfUnopenedWeight
+                        + x.InventoryOutUnopenedWeight));
+                    break;
+                }
+                case "totalbatchinputweight":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(
+                        x.PiercingOutSelfUsedWeight + x.SemiOutSelfUsedWeight + x.FinishOutSelfUsedWeight
+                        + x.InventoryOutSelfUsedWeight + x.SplitInputWeight));
+                    break;
+                }
+                case "unplannedinputrate":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    // 复用排序表达式（与 DTO 同口径），按显示精度收敛后比较
+                    query = ApplyRateInFilter(query, G4UnplannedInputRateExpr, vals);
+                    break;
+                }
+                case "divertedinputrate":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    // 复用排序表达式：生产侧/外购侧分别折算（与 DTO 同口径）
+                    query = ApplyRateInFilter(query, G4DivertedInputRateExpr, vals);
+                    break;
+                }
+                case "estimatedinputratio":
+                {
+                    var vals = ParseDecimalValues(f.Values);
+                    if (vals.Count == 0) break;
+                    // 复用排序表达式（含 [0,999] 钳制），与 DTO 同口径
+                    query = ApplyRateInFilter(query, G4EstimatedInputRatioExpr, vals);
+                    break;
+                }
+                case "estimatedinputstatus":
+                {
+                    var vals = ParseIntValues(f.Values);
+                    if (vals.Count == 0) break;
+                    query = query.Where(x => vals.Contains(x.EstimatedInputStatus));
                     break;
                 }
                 case "planinputconsistency":
@@ -3256,28 +3928,34 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     if (vals.Count == 0) break;
                     // 捕获 Provider 当前容差：与排序表达式/DTO 计算属性同值，改配置表保存即生效（每次查询取当前快照）
                     var tol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
+                    var minW = MaterialPlanToleranceProvider.GapMinWeight;
                     var upper = MaterialPlanToleranceProvider.InputConsistencyUpper;
                     var lower = MaterialPlanToleranceProvider.InputConsistencyLower;
                     query = query.Where(x => vals.Contains(
                         (x.ScheduleStage == 1 || x.ScheduleStage == 3 || x.ScheduleStage == 4)
-                            ? ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight)
+                            ? (((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                                   )
                                 - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight)
+                                   )
                                 > (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
-                                    + x.InventoryPlanWeight + x.ReworkPlanWeight + x.InProcessReworkPlanWeight + x.InMainPlanWeight) * tol
+                                   ) * tol)
+                                || ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight
+                                       )
+                                    - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
+                                       )
+                                    > minW)
                                 ? 5 : 6)
                             : x.InputWeight > 0 && (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) <= 0
+                                   ) <= 0
                                 ? 4
                                 : (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                    + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) <= 0
+                                   ) <= 0
                                     ? 0
                                     : x.InputWeight > (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                        + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) * upper
+                                       ) * upper
                                         ? 3
                                         : x.InputWeight < (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight
-                                            + x.InventoryOutWeight + x.ReworkPlanInputWeight + x.InProcessReworkInputWeight + x.InMainInputWeight) * lower
+                                           ) * lower
                                             ? (x.CutoffArrivalDate == null
                                                 ? 0
                                                 : x.CutoffArrivalDate.Value.Date < DateTime.Today
@@ -3311,7 +3989,10 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     }
 
     private static IQueryable<WorkOrderExecutionSummary> ApplySorting(
-        IQueryable<WorkOrderExecutionSummary> query, string sortBy, bool isDescending)
+        IQueryable<WorkOrderExecutionSummary> query,
+        IQueryable<WoEntity> workOrders,
+        string sortBy,
+        bool isDescending)
     {
         var key = sortBy?.ToLower() ?? "workorderno";
         return (key, isDescending) switch
@@ -3320,18 +4001,14 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("workorderno", true) => query.OrderByDescending(x => x.WorkOrderNo),
             ("salesman", false) => query.OrderBy(x => x.Salesman),
             ("salesman", true) => query.OrderByDescending(x => x.Salesman),
-            ("customername", false) => query.OrderBy(x => x.CustomerName),
-            ("customername", true) => query.OrderByDescending(x => x.CustomerName),
-            ("endcustomer", false) => query.OrderBy(x => x.EndCustomer),
-            ("endcustomer", true) => query.OrderByDescending(x => x.EndCustomer),
+            ("customershortname", false) => query.OrderBy(x => x.CustomerShortName),
+            ("customershortname", true) => query.OrderByDescending(x => x.CustomerShortName),
             ("signdate", false) => query.OrderBy(x => x.SignDate),
             ("signdate", true) => query.OrderByDescending(x => x.SignDate),
             ("deliverydate", false) => query.OrderBy(x => x.DeliveryDate),
             ("deliverydate", true) => query.OrderByDescending(x => x.DeliveryDate),
             ("salesorderno", false) => query.OrderBy(x => x.SalesOrderNo),
             ("salesorderno", true) => query.OrderByDescending(x => x.SalesOrderNo),
-            ("productionmainno", false) => query.OrderBy(x => x.ProductionMainNo),
-            ("productionmainno", true) => query.OrderByDescending(x => x.ProductionMainNo),
             ("plantgrade", false) => query.OrderBy(x => x.PlantGrade),
             ("plantgrade", true) => query.OrderByDescending(x => x.PlantGrade),
             ("specification", false) => query.OrderBy(x => x.Specification),
@@ -3354,8 +4031,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("delaypenalty", true) => query.OrderByDescending(x => x.DelayPenalty),
             ("settlementmethod", false) => query.OrderBy(x => x.SettlementMethod),
             ("settlementmethod", true) => query.OrderByDescending(x => x.SettlementMethod),
-            ("productionsubno", false) => query.OrderBy(x => x.ProductionSubNo ?? ""),
-            ("productionsubno", true) => query.OrderByDescending(x => x.ProductionSubNo ?? ""),
             ("materialname", false) => query.OrderBy(x => x.MaterialName),
             ("materialname", true) => query.OrderByDescending(x => x.MaterialName),
             ("deliverystate", false) => query.OrderBy(x => x.DeliveryState),
@@ -3370,26 +4045,20 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("totalitemcount", true) => query.OrderByDescending(x => x.TotalItemCount),
             ("totalmeters", false) => query.OrderBy(x => x.TotalMeters),
             ("totalmeters", true) => query.OrderByDescending(x => x.TotalMeters),
-            ("mainnomaterialplanrate", false) => query.OrderBy(x => x.MainNoMaterialPlanRate),
-            ("mainnomaterialplanrate", true) => query.OrderByDescending(x => x.MainNoMaterialPlanRate),
+            ("materialplanrate", false) => query.OrderBy(x => x.MaterialPlanRate),
+            ("materialplanrate", true) => query.OrderByDescending(x => x.MaterialPlanRate),
             ("materialplanstatus", false) => query.OrderBy(x => x.MaterialPlanStatus),
             ("materialplanstatus", true) => query.OrderByDescending(x => x.MaterialPlanStatus),
-            ("mainnomaterialplanstatus", false) => query.OrderBy(x => x.MainNoMaterialPlanStatus),
-            ("mainnomaterialplanstatus", true) => query.OrderByDescending(x => x.MainNoMaterialPlanStatus),
-            ("mainnoplanexecutionstatus", false) => query.OrderBy(x => x.MainNoPlanExecutionStatus),
-            ("mainnoplanexecutionstatus", true) => query.OrderByDescending(x => x.MainNoPlanExecutionStatus),
+            ("materialplanexecutionstatus", false) => query.OrderBy(x => x.MaterialPlanExecutionStatus),
+            ("materialplanexecutionstatus", true) => query.OrderByDescending(x => x.MaterialPlanExecutionStatus),
             ("processcycle", false) => query.OrderBy(x => x.ProcessCycle),
             ("processcycle", true) => query.OrderByDescending(x => x.ProcessCycle),
-            ("materialplancoveredcount", false) => query.OrderBy(x => x.MaterialPlanCoveredCount),
-            ("materialplancoveredcount", true) => query.OrderByDescending(x => x.MaterialPlanCoveredCount),
             ("materialplanproportion", false) => query.OrderBy(x => x.MaterialPlanProportion ?? ""),
             ("materialplanproportion", true) => query.OrderByDescending(x => x.MaterialPlanProportion ?? ""),
             ("theoreticalcutoffdate", false) => query.OrderBy(x => x.TheoreticalCutoffDate),
             ("theoreticalcutoffdate", true) => query.OrderByDescending(x => x.TheoreticalCutoffDate),
             ("cutoffarrivaldate", false) => query.OrderBy(x => x.CutoffArrivalDate),
             ("cutoffarrivaldate", true) => query.OrderByDescending(x => x.CutoffArrivalDate),
-            ("mainnocutoffarrivaldate", false) => query.OrderBy(x => x.MainNoCutoffArrivalDate),
-            ("mainnocutoffarrivaldate", true) => query.OrderByDescending(x => x.MainNoCutoffArrivalDate),
 
             // G14
             ("reworktheoreticalproduceqty", false) => query.OrderBy(x => x.ReworkTheoreticalProduceQty),
@@ -3400,44 +4069,24 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("pendingreworkoutputqty", true) => query.OrderByDescending(x => x.PendingReworkOutputQty),
             ("pendingreworkoutputweight", false) => query.OrderBy(x => x.PendingReworkOutputWeight),
             ("pendingreworkoutputweight", true) => query.OrderByDescending(x => x.PendingReworkOutputWeight),
-            ("reworkmainnostatus", false) => query.OrderBy(x => x.ReworkMainNoStatus),
-            ("reworkmainnostatus", true) => query.OrderByDescending(x => x.ReworkMainNoStatus),
+            ("reworkstatus", false) => query.OrderBy(x => x.ReworkStatus),
+            ("reworkstatus", true) => query.OrderByDescending(x => x.ReworkStatus),
             ("reworkinputconsistency", false) => query.OrderBy(x => x.ReworkInputConsistency),
             ("reworkinputconsistency", true) => query.OrderByDescending(x => x.ReworkInputConsistency),
-            ("reworkinputenddate", false) => query.OrderBy(x => x.ReworkInputEndDate),
-            ("reworkinputenddate", true) => query.OrderByDescending(x => x.ReworkInputEndDate),
-            ("reworkbatchcount", false) => query.OrderBy(x => x.ReworkBatchCount),
-            ("reworkbatchcount", true) => query.OrderByDescending(x => x.ReworkBatchCount),
-            ("reworkinputquantity", false) => query.OrderBy(x => x.ReworkInputQuantity),
-            ("reworkinputquantity", true) => query.OrderByDescending(x => x.ReworkInputQuantity),
-            ("reworkinputweight", false) => query.OrderBy(x => x.ReworkInputWeight),
-            ("reworkinputweight", true) => query.OrderByDescending(x => x.ReworkInputWeight),
             ("reworktheoreticaloutputqty", false) => query.OrderBy(x => x.ReworkTheoreticalOutputQty),
             ("reworktheoreticaloutputqty", true) => query.OrderByDescending(x => x.ReworkTheoreticalOutputQty),
             ("reworktheoreticaloutputweight", false) => query.OrderBy(x => x.ReworkTheoreticalOutputWeight),
             ("reworktheoreticaloutputweight", true) => query.OrderByDescending(x => x.ReworkTheoreticalOutputWeight),
 
             // G15 次品总量
-            ("processinspectiondefectweight", false) => query.OrderBy(x => x.ProcessInspectionDefectWeight),
-            ("processinspectiondefectweight", true) => query.OrderByDescending(x => x.ProcessInspectionDefectWeight),
-            ("processinspectionreworkweight", false) => query.OrderBy(x => x.ProcessInspectionReworkWeight),
-            ("processinspectionreworkweight", true) => query.OrderByDescending(x => x.ProcessInspectionReworkWeight),
-            ("processinspectionwarehouseweight", false) => query.OrderBy(x => x.ProcessInspectionWarehouseWeight),
-            ("processinspectionwarehouseweight", true) => query.OrderByDescending(x => x.ProcessInspectionWarehouseWeight),
-            ("processinspectionscrapweight", false) => query.OrderBy(x => x.ProcessInspectionScrapWeight),
-            ("processinspectionscrapweight", true) => query.OrderByDescending(x => x.ProcessInspectionScrapWeight),
+            ("processinspectiondefectqty", false) => query.OrderBy(x => x.ProcessInspectionDefectQty),
+            ("processinspectiondefectqty", true) => query.OrderByDescending(x => x.ProcessInspectionDefectQty),
             ("finalinspectiondefectqty", false) => query.OrderBy(x => x.FinalInspectionDefectQty),
             ("finalinspectiondefectqty", true) => query.OrderByDescending(x => x.FinalInspectionDefectQty),
-            ("finalinspectiondefectweight", false) => query.OrderBy(x => x.FinalInspectionDefectWeight),
-            ("finalinspectiondefectweight", true) => query.OrderByDescending(x => x.FinalInspectionDefectWeight),
-            ("finalinspectionreworkweight", false) => query.OrderBy(x => x.FinalInspectionReworkWeight),
-            ("finalinspectionreworkweight", true) => query.OrderByDescending(x => x.FinalInspectionReworkWeight),
-            ("finalinspectioninprocesswarehouseweight", false) => query.OrderBy(x => x.FinalInspectionInProcessWarehouseWeight),
-            ("finalinspectioninprocesswarehouseweight", true) => query.OrderByDescending(x => x.FinalInspectionInProcessWarehouseWeight),
-            ("finalinspectionwarehouseweight", false) => query.OrderBy(x => x.FinalInspectionWarehouseWeight),
-            ("finalinspectionwarehouseweight", true) => query.OrderByDescending(x => x.FinalInspectionWarehouseWeight),
-            ("finalinspectionscrapweight", false) => query.OrderBy(x => x.FinalInspectionScrapWeight),
-            ("finalinspectionscrapweight", true) => query.OrderByDescending(x => x.FinalInspectionScrapWeight),
+            ("convertedfinisheddefectqty", false) => query.OrderBy(x => x.ConvertedFinishedDefectQty),
+            ("convertedfinisheddefectqty", true) => query.OrderByDescending(x => x.ConvertedFinishedDefectQty),
+            ("convertedfinisheddefectweight", false) => query.OrderBy(x => x.ConvertedFinishedDefectWeight),
+            ("convertedfinisheddefectweight", true) => query.OrderByDescending(x => x.ConvertedFinishedDefectWeight),
 
             ("inputstartdate", false) => query.OrderBy(x => x.InputStartDate),
             ("inputstartdate", true) => query.OrderByDescending(x => x.InputStartDate),
@@ -3449,10 +4098,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("theoreticaloutputqty", true) => query.OrderByDescending(x => x.TheoreticalOutputQty),
             ("theoreticaloutputweight", false) => query.OrderBy(x => x.TheoreticalOutputWeight),
             ("theoreticaloutputweight", true) => query.OrderByDescending(x => x.TheoreticalOutputWeight),
-            ("mainnoinputratio", false) => query.OrderBy(x => x.MainNoInputOutputRatio),
-            ("mainnoinputratio", true) => query.OrderByDescending(x => x.MainNoInputOutputRatio),
-            ("mainnoinputstatus", false) => query.OrderBy(x => x.MainNoInputStatus),
-            ("mainnoinputstatus", true) => query.OrderByDescending(x => x.MainNoInputStatus),
             ("validbatchcount", false) => query.OrderBy(x => x.ValidBatchCount),
             ("validbatchcount", true) => query.OrderByDescending(x => x.ValidBatchCount),
             ("validinputquantity", false) => query.OrderBy(x => x.ValidInputQuantity),
@@ -3466,8 +4111,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             // G12
             ("flowoutputratio", false) => query.OrderBy(x => x.FlowOutputRatio),
             ("flowoutputratio", true) => query.OrderByDescending(x => x.FlowOutputRatio),
-            ("mainnoflowoutputratio", false) => query.OrderBy(x => x.MainNoFlowOutputRatio),
-            ("mainnoflowoutputratio", true) => query.OrderByDescending(x => x.MainNoFlowOutputRatio),
             ("flowtotalbatchcount", false) => query.OrderBy(x => x.FlowTotalBatchCount),
             ("flowtotalbatchcount", true) => query.OrderByDescending(x => x.FlowTotalBatchCount),
             ("flowincompletebatchcount", false) => query.OrderBy(x => x.FlowIncompleteBatchCount),
@@ -3476,8 +4119,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("flowmaxremainingworkdays", true) => query.OrderByDescending(x => x.FlowMaxRemainingWorkDays),
             ("flowstatus", false) => query.OrderBy(x => x.FlowStatus),
             ("flowstatus", true) => query.OrderByDescending(x => x.FlowStatus),
-            ("mainnoflowstatus", false) => query.OrderBy(x => x.MainNoFlowStatus),
-            ("mainnoflowstatus", true) => query.OrderByDescending(x => x.MainNoFlowStatus),
 
             // G15
             ("warehousingstartdate", false) => query.OrderBy(x => x.WarehousingStartDate),
@@ -3490,8 +4131,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("warehousingtotalweight", true) => query.OrderByDescending(x => x.WarehousingTotalWeight),
             ("wowarehousingstatus", false) => query.OrderBy(x => x.WoWarehousingStatus),
             ("wowarehousingstatus", true) => query.OrderByDescending(x => x.WoWarehousingStatus),
-            ("mainnowarehousingstatus", false) => query.OrderBy(x => x.MainNoWarehousingStatus),
-            ("mainnowarehousingstatus", true) => query.OrderByDescending(x => x.MainNoWarehousingStatus),
             ("orderwarehousingstatus", false) => query.OrderBy(x => x.OrderWarehousingStatus),
             ("orderwarehousingstatus", true) => query.OrderByDescending(x => x.OrderWarehousingStatus),
 
@@ -3550,8 +4189,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             // G18 在产节点待量
             ("maxbatchremainingworkdays", false) => query.OrderBy(x => x.MaxBatchRemainingWorkDays),
             ("maxbatchremainingworkdays", true) => query.OrderByDescending(x => x.MaxBatchRemainingWorkDays),
-            ("mainnoattentionprocess", false) => query.OrderBy(x => x.MainNoAttentionProcess ?? ""),
-            ("mainnoattentionprocess", true) => query.OrderByDescending(x => x.MainNoAttentionProcess ?? ""),
 
             // G3 计算列（DTO 计算属性，实体无对应列 → SQL 可翻译表达式排序）
             ("totalplanweight", false) => query.OrderBy(G3TotalPlanWeightExpr),
@@ -3560,10 +4197,47 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("totalavailableweight", true) => query.OrderByDescending(G3TotalAvailableWeightExpr),
             ("totalmissingweight", false) => query.OrderBy(G3TotalMissingWeightExpr),
             ("totalmissingweight", true) => query.OrderByDescending(G3TotalMissingWeightExpr),
+            ("unpurchasedweight", false) => query.OrderBy(G3UnpurchasedWeightExpr),
+            ("unpurchasedweight", true) => query.OrderByDescending(G3UnpurchasedWeightExpr),
             ("actualinputweight", false) => query.OrderBy(x => x.InputWeight),
             ("actualinputweight", true) => query.OrderByDescending(x => x.InputWeight),
-            ("actualmainnoinputstatus", false) => query.OrderBy(x => x.MainNoInputStatus),
-            ("actualmainnoinputstatus", true) => query.OrderByDescending(x => x.MainNoInputStatus),
+            // G4 用料计划及执行实况聚合列（2026-11-09 重构）
+            ("plantotalweight", false) => query.OrderBy(G4PlanTotalWeightExpr),
+            ("plantotalweight", true) => query.OrderByDescending(G4PlanTotalWeightExpr),
+            ("planorderedweight", false) => query.OrderBy(G4PlanOrderedWeightExpr),
+            ("planorderedweight", true) => query.OrderByDescending(G4PlanOrderedWeightExpr),
+            ("arrivedtotalweight", false) => query.OrderBy(G4ArrivedTotalWeightExpr),
+            ("arrivedtotalweight", true) => query.OrderByDescending(G4ArrivedTotalWeightExpr),
+            ("orderedpendingweight", false) => query.OrderBy(G4OrderedPendingWeightExpr),
+            ("orderedpendingweight", true) => query.OrderByDescending(G4OrderedPendingWeightExpr),
+            ("arrivedpendingoutweight", false) => query.OrderBy(G4ArrivedPendingOutWeightExpr),
+            ("arrivedpendingoutweight", true) => query.OrderByDescending(G4ArrivedPendingOutWeightExpr),
+            ("outselfunopenedtotalweight", false) => query.OrderBy(G4OutSelfUnopenedTotalWeightExpr),
+            ("outselfunopenedtotalweight", true) => query.OrderByDescending(G4OutSelfUnopenedTotalWeightExpr),
+            ("outotherunopenedtotalweight", false) => query.OrderBy(G4OutOtherUnopenedTotalWeightExpr),
+            ("outotherunopenedtotalweight", true) => query.OrderByDescending(G4OutOtherUnopenedTotalWeightExpr),
+            ("outselfusedtotalweight", false) => query.OrderBy(G4OutSelfUsedTotalWeightExpr),
+            ("outselfusedtotalweight", true) => query.OrderByDescending(G4OutSelfUsedTotalWeightExpr),
+            ("outotherusedtotalweight", false) => query.OrderBy(G4OutOtherUsedTotalWeightExpr),
+            ("outotherusedtotalweight", true) => query.OrderByDescending(G4OutOtherUsedTotalWeightExpr),
+            ("otherinventoryunopenedweight", false) => query.OrderBy(G4OtherInventoryUnopenedWeightExpr),
+            ("otherinventoryunopenedweight", true) => query.OrderByDescending(G4OtherInventoryUnopenedWeightExpr),
+            ("otherinventoryusedweight", false) => query.OrderBy(G4OtherInventoryUsedWeightExpr),
+            ("otherinventoryusedweight", true) => query.OrderByDescending(G4OtherInventoryUsedWeightExpr),
+            ("othersplitinputweight", false) => query.OrderBy(G4OtherSplitInputWeightExpr),
+            ("othersplitinputweight", true) => query.OrderByDescending(G4OtherSplitInputWeightExpr),
+            ("pendinginputtotalweight", false) => query.OrderBy(G4PendingInputTotalWeightExpr),
+            ("pendinginputtotalweight", true) => query.OrderByDescending(G4PendingInputTotalWeightExpr),
+            ("totalbatchinputweight", false) => query.OrderBy(G4TotalBatchInputWeightExpr),
+            ("totalbatchinputweight", true) => query.OrderByDescending(G4TotalBatchInputWeightExpr),
+            ("unplannedinputrate", false) => query.OrderBy(G4UnplannedInputRateExpr),
+            ("unplannedinputrate", true) => query.OrderByDescending(G4UnplannedInputRateExpr),
+            ("divertedinputrate", false) => query.OrderBy(G4DivertedInputRateExpr),
+            ("divertedinputrate", true) => query.OrderByDescending(G4DivertedInputRateExpr),
+            ("estimatedinputratio", false) => query.OrderBy(G4EstimatedInputRatioExpr),
+            ("estimatedinputratio", true) => query.OrderByDescending(G4EstimatedInputRatioExpr),
+            ("estimatedinputstatus", false) => query.OrderBy(x => x.EstimatedInputStatus),
+            ("estimatedinputstatus", true) => query.OrderByDescending(x => x.EstimatedInputStatus),
             ("planinputconsistency", false) => query.OrderBy(BuildPlanInputConsistencyExpr()),
             ("planinputconsistency", true) => query.OrderByDescending(BuildPlanInputConsistencyExpr()),
 
@@ -3572,6 +4246,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("piercingplanweight", true) => query.OrderByDescending(x => x.PiercingPlanWeight),
             ("piercingsuboutweight", false) => query.OrderBy(x => x.PiercingSubOutWeight),
             ("piercingsuboutweight", true) => query.OrderByDescending(x => x.PiercingSubOutWeight),
+            ("piercingpendingoutsourceweight", false) => query.OrderBy(G5PiercingPendingOutsourceWeightExpr),
+            ("piercingpendingoutsourceweight", true) => query.OrderByDescending(G5PiercingPendingOutsourceWeightExpr),
             ("piercingsubstatus", false) => query.OrderBy(x => x.PiercingSubStatus),
             ("piercingsubstatus", true) => query.OrderByDescending(x => x.PiercingSubStatus),
             ("piercingsubinweight", false) => query.OrderBy(x => x.PiercingSubInWeight),
@@ -3580,12 +4256,28 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("piercingsubpendingweight", true) => query.OrderByDescending(x => x.PiercingSubPendingWeight),
             ("piercingreturnstatus", false) => query.OrderBy(x => x.PiercingReturnStatus),
             ("piercingreturnstatus", true) => query.OrderByDescending(x => x.PiercingReturnStatus),
+            ("piercingoutweight", false) => query.OrderBy(x => x.PiercingOutWeight),
+            ("piercingoutweight", true) => query.OrderByDescending(x => x.PiercingOutWeight),
+            ("piercingpendingoutweight", false) => query.OrderBy(x => x.PiercingPendingOutWeight),
+            ("piercingpendingoutweight", true) => query.OrderByDescending(x => x.PiercingPendingOutWeight),
+            ("piercingoutstatus", false) => query.OrderBy(x => x.PiercingOutStatus),
+            ("piercingoutstatus", true) => query.OrderByDescending(x => x.PiercingOutStatus),
+            ("piercingoutselfunopenedweight", false) => query.OrderBy(x => x.PiercingOutSelfUnopenedWeight),
+            ("piercingoutselfunopenedweight", true) => query.OrderByDescending(x => x.PiercingOutSelfUnopenedWeight),
+            ("piercingoutotherunopenedweight", false) => query.OrderBy(x => x.PiercingOutOtherUnopenedWeight),
+            ("piercingoutotherunopenedweight", true) => query.OrderByDescending(x => x.PiercingOutOtherUnopenedWeight),
+            ("piercingoutselfusedweight", false) => query.OrderBy(x => x.PiercingOutSelfUsedWeight),
+            ("piercingoutselfusedweight", true) => query.OrderByDescending(x => x.PiercingOutSelfUsedWeight),
+            ("piercingoutotherusedweight", false) => query.OrderBy(x => x.PiercingOutOtherUsedWeight),
+            ("piercingoutotherusedweight", true) => query.OrderByDescending(x => x.PiercingOutOtherUsedWeight),
 
             // G6 荒管采购
             ("semiplanweight", false) => query.OrderBy(x => x.SemiPlanWeight),
             ("semiplanweight", true) => query.OrderByDescending(x => x.SemiPlanWeight),
             ("semiorderweight", false) => query.OrderBy(x => x.SemiOrderWeight),
             ("semiorderweight", true) => query.OrderByDescending(x => x.SemiOrderWeight),
+            ("semipendingpurchaseweight", false) => query.OrderBy(G6SemiPendingPurchaseWeightExpr),
+            ("semipendingpurchaseweight", true) => query.OrderByDescending(G6SemiPendingPurchaseWeightExpr),
             ("semiorderstatus", false) => query.OrderBy(x => x.SemiOrderStatus),
             ("semiorderstatus", true) => query.OrderByDescending(x => x.SemiOrderStatus),
             ("semiinweight", false) => query.OrderBy(x => x.SemiInWeight),
@@ -3594,12 +4286,28 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("semipendingweight", true) => query.OrderByDescending(x => x.SemiPendingWeight),
             ("semiinstatus", false) => query.OrderBy(x => x.SemiInStatus),
             ("semiinstatus", true) => query.OrderByDescending(x => x.SemiInStatus),
+            ("semioutweight", false) => query.OrderBy(x => x.SemiOutWeight),
+            ("semioutweight", true) => query.OrderByDescending(x => x.SemiOutWeight),
+            ("semipendingoutweight", false) => query.OrderBy(x => x.SemiPendingOutWeight),
+            ("semipendingoutweight", true) => query.OrderByDescending(x => x.SemiPendingOutWeight),
+            ("semioutstatus", false) => query.OrderBy(x => x.SemiOutStatus),
+            ("semioutstatus", true) => query.OrderByDescending(x => x.SemiOutStatus),
+            ("semioutselfunopenedweight", false) => query.OrderBy(x => x.SemiOutSelfUnopenedWeight),
+            ("semioutselfunopenedweight", true) => query.OrderByDescending(x => x.SemiOutSelfUnopenedWeight),
+            ("semioutotherunopenedweight", false) => query.OrderBy(x => x.SemiOutOtherUnopenedWeight),
+            ("semioutotherunopenedweight", true) => query.OrderByDescending(x => x.SemiOutOtherUnopenedWeight),
+            ("semioutselfusedweight", false) => query.OrderBy(x => x.SemiOutSelfUsedWeight),
+            ("semioutselfusedweight", true) => query.OrderByDescending(x => x.SemiOutSelfUsedWeight),
+            ("semioutotherusedweight", false) => query.OrderBy(x => x.SemiOutOtherUsedWeight),
+            ("semioutotherusedweight", true) => query.OrderByDescending(x => x.SemiOutOtherUsedWeight),
 
             // G7 成品采购
             ("finishplanweight", false) => query.OrderBy(x => x.FinishPlanWeight),
             ("finishplanweight", true) => query.OrderByDescending(x => x.FinishPlanWeight),
             ("finishorderweight", false) => query.OrderBy(x => x.FinishOrderWeight),
             ("finishorderweight", true) => query.OrderByDescending(x => x.FinishOrderWeight),
+            ("finishpendingpurchaseweight", false) => query.OrderBy(G7FinishPendingPurchaseWeightExpr),
+            ("finishpendingpurchaseweight", true) => query.OrderByDescending(G7FinishPendingPurchaseWeightExpr),
             ("finishorderstatus", false) => query.OrderBy(x => x.FinishOrderStatus),
             ("finishorderstatus", true) => query.OrderByDescending(x => x.FinishOrderStatus),
             ("finishinweight", false) => query.OrderBy(x => x.FinishInWeight),
@@ -3608,38 +4316,38 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("finishpendingweight", true) => query.OrderByDescending(x => x.FinishPendingWeight),
             ("finishinstatus", false) => query.OrderBy(x => x.FinishInStatus),
             ("finishinstatus", true) => query.OrderByDescending(x => x.FinishInStatus),
+            ("finishoutweight", false) => query.OrderBy(x => x.FinishOutWeight),
+            ("finishoutweight", true) => query.OrderByDescending(x => x.FinishOutWeight),
+            ("finishpendingoutweight", false) => query.OrderBy(x => x.FinishPendingOutWeight),
+            ("finishpendingoutweight", true) => query.OrderByDescending(x => x.FinishPendingOutWeight),
+            ("finishoutstatus", false) => query.OrderBy(x => x.FinishOutStatus),
+            ("finishoutstatus", true) => query.OrderByDescending(x => x.FinishOutStatus),
+            ("finishoutselfunopenedweight", false) => query.OrderBy(x => x.FinishOutSelfUnopenedWeight),
+            ("finishoutselfunopenedweight", true) => query.OrderByDescending(x => x.FinishOutSelfUnopenedWeight),
+            ("finishoutotherunopenedweight", false) => query.OrderBy(x => x.FinishOutOtherUnopenedWeight),
+            ("finishoutotherunopenedweight", true) => query.OrderByDescending(x => x.FinishOutOtherUnopenedWeight),
+            ("finishoutselfusedweight", false) => query.OrderBy(x => x.FinishOutSelfUsedWeight),
+            ("finishoutselfusedweight", true) => query.OrderByDescending(x => x.FinishOutSelfUsedWeight),
+            ("finishoutotherusedweight", false) => query.OrderBy(x => x.FinishOutOtherUsedWeight),
+            ("finishoutotherusedweight", true) => query.OrderByDescending(x => x.FinishOutOtherUsedWeight),
 
-            // G8 库存使用
-            ("inventoryplanweight", false) => query.OrderBy(x => x.InventoryPlanWeight),
-            ("inventoryplanweight", true) => query.OrderByDescending(x => x.InventoryPlanWeight),
-            ("inventoryoutweight", false) => query.OrderBy(x => x.InventoryOutWeight),
-            ("inventoryoutweight", true) => query.OrderByDescending(x => x.InventoryOutWeight),
-            ("inventoryoutstatus", false) => query.OrderBy(x => x.InventoryOutStatus),
-            ("inventoryoutstatus", true) => query.OrderByDescending(x => x.InventoryOutStatus),
+            // G8 库料使用（入方视角）
+            ("inventoryoutunopenedweight", false) => query.OrderBy(x => x.InventoryOutUnopenedWeight),
+            ("inventoryoutunopenedweight", true) => query.OrderByDescending(x => x.InventoryOutUnopenedWeight),
+            ("inventoryoutselfusedweight", false) => query.OrderBy(x => x.InventoryOutSelfUsedWeight),
+            ("inventoryoutselfusedweight", true) => query.OrderByDescending(x => x.InventoryOutSelfUsedWeight),
 
-            // G9 库料改制
-            ("reworkplanweight", false) => query.OrderBy(x => x.ReworkPlanWeight),
-            ("reworkplanweight", true) => query.OrderByDescending(x => x.ReworkPlanWeight),
-            ("reworkplaninputweight", false) => query.OrderBy(x => x.ReworkPlanInputWeight),
-            ("reworkplaninputweight", true) => query.OrderByDescending(x => x.ReworkPlanInputWeight),
-            ("reworkplaninputstatus", false) => query.OrderBy(x => x.ReworkPlanInputStatus),
-            ("reworkplaninputstatus", true) => query.OrderByDescending(x => x.ReworkPlanInputStatus),
+            // G9 批号拆分投料
+            ("splitinputweight", false) => query.OrderBy(x => x.SplitInputWeight),
+            ("splitinputweight", true) => query.OrderByDescending(x => x.SplitInputWeight),
 
-            // G10 在产改制
-            ("inprocessreworkplanweight", false) => query.OrderBy(x => x.InProcessReworkPlanWeight),
-            ("inprocessreworkplanweight", true) => query.OrderByDescending(x => x.InProcessReworkPlanWeight),
-            ("inprocessreworkinputweight", false) => query.OrderBy(x => x.InProcessReworkInputWeight),
-            ("inprocessreworkinputweight", true) => query.OrderByDescending(x => x.InProcessReworkInputWeight),
-            ("inprocessreworkinputstatus", false) => query.OrderBy(x => x.InProcessReworkInputStatus),
-            ("inprocessreworkinputstatus", true) => query.OrderByDescending(x => x.InProcessReworkInputStatus),
-
-            // G11 在产主工单
-            ("inmainplanweight", false) => query.OrderBy(x => x.InMainPlanWeight),
-            ("inmainplanweight", true) => query.OrderByDescending(x => x.InMainPlanWeight),
-            ("inmaininputweight", false) => query.OrderBy(x => x.InMainInputWeight),
-            ("inmaininputweight", true) => query.OrderByDescending(x => x.InMainInputWeight),
-            ("inmaininputstatus", false) => query.OrderBy(x => x.InMainInputStatus),
-            ("inmaininputstatus", true) => query.OrderByDescending(x => x.InMainInputStatus),
+            // 批七十一 三字段（读模型无列，回查源 WorkOrder 关联子查询）
+            ("standardgrade", false) => query.OrderBy(x => workOrders.Where(w => w.Id == x.WorkOrderId).Select(w => w.StandardGrade).FirstOrDefault()),
+            ("standardgrade", true) => query.OrderByDescending(x => workOrders.Where(w => w.Id == x.WorkOrderId).Select(w => w.StandardGrade).FirstOrDefault()),
+            ("deliverystateappendix", false) => query.OrderBy(x => workOrders.Where(w => w.Id == x.WorkOrderId).Select(w => w.DeliveryStateAppendix).FirstOrDefault()),
+            ("deliverystateappendix", true) => query.OrderByDescending(x => workOrders.Where(w => w.Id == x.WorkOrderId).Select(w => w.DeliveryStateAppendix).FirstOrDefault()),
+            ("wallthicknesstype", false) => query.OrderBy(x => workOrders.Where(w => w.Id == x.WorkOrderId).Select(w => (WallThicknessType?)w.WallThicknessType).FirstOrDefault()),
+            ("wallthicknesstype", true) => query.OrderByDescending(x => workOrders.Where(w => w.Id == x.WorkOrderId).Select(w => (WallThicknessType?)w.WallThicknessType).FirstOrDefault()),
 
             _ => query.OrderByDescending(x => x.LastRefreshTime),
         };

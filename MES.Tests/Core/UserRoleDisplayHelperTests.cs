@@ -7,7 +7,7 @@ namespace MES.Tests;
 /// <summary>
 /// 用户管理界面角色展示 helper 测试（纯一级模型，2026-08-26 用户决策取消二级）：
 ///  角色 = {菜单前缀}{档位}（Viewer/Editor/Full），Admin 隐式全权。
-///  新建默认：9 业务域菜单 = 查；系统菜单（报表/数据工具/扫码/工资结算/基础资料/系统参数/用户）= 无。
+///  新建默认：9 业务域菜单 = 查；系统菜单（报表/数据工具/扫码/基础资料/系统参数/用户）= 无。
 /// </summary>
 public class UserRoleDisplayHelperTests
 {
@@ -20,7 +20,7 @@ public class UserRoleDisplayHelperTests
         // 9 业务域菜单（含仓库）= Viewer（查）
         foreach (var prefix in UserRoleDisplayHelper.DefaultViewerMenus)
             tiers[prefix].Should().Be(UserRoleDisplayHelper.TierViewer, $"{prefix} 默认应为「查」");
-        // 系统菜单（Report/DataTool/Scan/Salary/BasicData/Configuration/User）= None（无，工资结算与基础资料默认不授权）
+        // 系统菜单（Report/DataTool/Scan/BasicData/Configuration/User）= None（无，基础资料默认不授权）
         foreach (var menu in UserRoleDisplayHelper.MenuTiers)
         {
             if (!UserRoleDisplayHelper.DefaultViewerMenus.Contains(menu.Prefix))
@@ -36,19 +36,17 @@ public class UserRoleDisplayHelperTests
     }
 
     [Fact]
-    public void MenuTiers_共16个主菜单_含工资结算与基础资料()
+    public void MenuTiers_共16个主菜单_含基础资料与生产参数()
     {
         UserRoleDisplayHelper.MenuTiers.Should().HaveCount(16);
         UserRoleDisplayHelper.MenuTiers.Select(m => m.Prefix).Should().Contain(new[]
         {
             "Order", "WorkOrder", "Scheduling", "Batch", "Quality", "Material", "Warehouse",
-            "Equipment", "Standard", "Report", "DataTool", "Scan", "Salary", "BasicData",
-            "Configuration", "User"
+            "Equipment", "Standard", "Report", "DataTool", "Scan", "BasicData",
+            "Configuration", "ProductionParam", "User"
         });
-        // 工资结算 / 基础资料均归系统菜单：新建默认「无」（显式授权），顺序与 Roles.Menus 一致
-        UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Salary").DisplayName.Should().Be("工资结算");
+        // 基础资料归系统菜单：新建默认「无」（显式授权），顺序与 Roles.Menus 一致
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "BasicData").DisplayName.Should().Be("基础资料");
-        UserRoleDisplayHelper.DefaultViewerMenus.Should().NotContain("Salary");
         // 基础资料是系统菜单（非业务域）→ 新建用户默认不授权
         UserRoleDisplayHelper.DefaultViewerMenus.Should().NotContain("BasicData");
     }
@@ -57,11 +55,12 @@ public class UserRoleDisplayHelperTests
     public void MenuTiers_显示名与一级菜单同步_无旧名残留()
     {
         // 防漂移护栏：MenuTiers.DisplayName 是「用户管理 → 角色分配弹窗」与角色列的唯一出口，
-        // 一级菜单改名若漏改此处 → 菜单叫新名、用户管理仍显示旧名（Salary 曾因漏加档位致弹窗授不了权）。
+        // 一级菜单改名若漏改此处 → 菜单叫新名、用户管理仍显示旧名（曾因漏加档位致弹窗授不了权）。
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Standard").DisplayName.Should().Be("产品标准"); // 2026-09-15 原「生产标准」
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Batch").DisplayName.Should().Be("生产执行");    // 2026-09-15 原「批次管理」
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Configuration").DisplayName.Should().Be("系统参数"); // 2026-09-16 原「参数表」
         UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "Scan").DisplayName.Should().Be("扫码操作");      // 2026-09-16 原「扫码管理」
+        UserRoleDisplayHelper.MenuTiers.Single(m => m.Prefix == "ProductionParam").DisplayName.Should().Be("生产参数"); // 2026-11-04 新增
 
         UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "生产标准");
         UserRoleDisplayHelper.MenuTiers.Should().NotContain(m => m.DisplayName == "批次管理");
@@ -70,14 +69,14 @@ public class UserRoleDisplayHelperTests
     }
 
     [Fact]
-    public void MenuTiers_顺序与Roles一致_工资结算在Scan与Configuration之间()
+    public void MenuTiers_顺序与Roles一致_基础资料在Scan与Configuration之间()
     {
         var prefixes = UserRoleDisplayHelper.MenuTiers.Select(m => m.Prefix).ToList();
-        prefixes.IndexOf("Salary").Should().BeGreaterThan(prefixes.IndexOf("Scan"));
-        prefixes.IndexOf("Salary").Should().BeLessThan(prefixes.IndexOf("Configuration"));
-        // 2026-09-16 新增：基础资料插在 工资结算 与 系统参数 之间（与 AppMenu.Root 顺序一致）
-        prefixes.IndexOf("BasicData").Should().BeGreaterThan(prefixes.IndexOf("Salary"));
+        // 2026-09-16 新增：基础资料插在 扫码操作 与 系统参数 之间（与 AppMenu.Root 顺序一致）
+        prefixes.IndexOf("BasicData").Should().BeGreaterThan(prefixes.IndexOf("Scan"));
         prefixes.IndexOf("BasicData").Should().BeLessThan(prefixes.IndexOf("Configuration"));
+        // 2026-11-04：生产参数紧接系统参数之后（与 Roles.Menus / GetAllRoles 顺序一致）
+        prefixes.IndexOf("ProductionParam").Should().Be(prefixes.IndexOf("Configuration") + 1);
     }
 
     [Fact]
@@ -141,7 +140,6 @@ public class UserRoleDisplayHelperTests
         UserRoleDisplayHelper.GetRoleDisplayName("WarehouseEditor").Should().Be("仓库管理-查增改");
         UserRoleDisplayHelper.GetRoleDisplayName("WarehouseFull").Should().Be("仓库管理-查增改删");
         UserRoleDisplayHelper.GetRoleDisplayName("OrderViewer").Should().Be("订单管理-查");
-        UserRoleDisplayHelper.GetRoleDisplayName("SalaryViewer").Should().Be("工资结算-查");
         UserRoleDisplayHelper.GetRoleDisplayName("StandardViewer").Should().Be("产品标准-查"); // 2026-09-15 原「生产标准-查」
         UserRoleDisplayHelper.GetRoleDisplayName("Admin").Should().Be("超级管理员");
         UserRoleDisplayHelper.GetRoleDisplayName("UnknownRole").Should().Be("UnknownRole");

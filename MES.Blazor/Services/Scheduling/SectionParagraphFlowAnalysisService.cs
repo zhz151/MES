@@ -27,7 +27,7 @@ public class SectionParagraphFlowAnalysisService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<SectionParagraphFlowAnalysisDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<SectionParagraphFlowAnalysisDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

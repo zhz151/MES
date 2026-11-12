@@ -1,17 +1,27 @@
 using System.ComponentModel.DataAnnotations;
+using MES.Core.Enums;
 
 namespace MES.Core.DTOs.Batch;
 
 /// <summary>
-/// 合并投料来源批次请求项
+/// 投料来源明细请求项（仓库投料 / 原批次拆分）
 /// </summary>
 public class SourceBatchItemRequest
 {
     /// <summary>
-    /// 关联库存批次ID
+    /// 行来源类型：Warehouse=仓库投料（库存批次）/ SplitFromNumber=原批次拆分（源生产批次）
     /// </summary>
-    [Required(ErrorMessage = "InventoryBatchId不能为空")]
-    public int InventoryBatchId { get; set; }
+    public BatchInputType SourceType { get; set; } = BatchInputType.Warehouse;
+
+    /// <summary>
+    /// 关联库存批次ID（仓库投料行必填；拆分行须留空）
+    /// </summary>
+    public int? InventoryBatchId { get; set; }
+
+    /// <summary>
+    /// 源生产批次ID（原批次拆分行必填；仓库投料行须留空）
+    /// </summary>
+    public int? SourceProductionBatchId { get; set; }
 
     /// <summary>
     /// 关联出库记录ID（按出库记录粒度跟踪消耗；可空=向后兼容）

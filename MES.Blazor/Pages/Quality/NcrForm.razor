@@ -62,7 +62,7 @@
                                               Elevation="0"
                                               Class="auto-table">
                                         <HeaderContent>
-                                            <MudTh Style="width: 120px;">生产编号</MudTh>
+                                            <MudTh Style="width: 120px;">生产批号</MudTh>
                                             <MudTh Style="width: 110px;">工单号</MudTh>
                                             <MudTh Style="width: 80px;">来源</MudTh>
                                             <MudTh Style="width: 100px;">检验项目</MudTh>
@@ -75,7 +75,7 @@
                                         <RowTemplate Context="item">
                                             <MudTd>
                                                 <MudLink @onclick='() => FillFromCard(item)' Style="cursor: pointer;">
-                                                    @item.BatchNo
+                                                    @item.ProductionBatchNo
                                                 </MudLink>
                                             </MudTd>
                                             <MudTd>@item.WorkOrderNo</MudTd>
@@ -143,14 +143,14 @@
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
                         <div Class="d-flex align-center" Style="gap:2px;">
-                            <MudTextField T="string" Label="生产编号 *"
+                            <MudTextField T="string" Label="生产批号 *"
                                           Class="flex-grow-1"
-                                          Value="_formData.BatchNo"
+                                          Value="_formData.ProductionBatchNo"
                                           ValueChanged="@OnBatchNoChanged"
                                           Immediate="true"
-                                          Required="true" RequiredError="生产编号不能为空"
+                                          Required="true" RequiredError="生产批号不能为空"
                                           Disabled="@_isEditMode" />
-                            @* 生产编号已匹配到批次且有权查看时，提供「批次执行进度」卡片入口（复用计划排程同一弹窗） *@
+                            @* 生产批号已匹配到批次且有权查看时，提供「批次执行进度」卡片入口（复用计划排程同一弹窗） *@
                             @if (_canViewBatchProgress && _batchId > 0)
                             {
                                 <MudIconButton Icon="@Icons.Material.Filled.Timeline"

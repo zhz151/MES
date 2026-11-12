@@ -8,7 +8,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.Constants;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
@@ -22,7 +21,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -205,7 +203,8 @@ public class ConfigParameterService : IConfigParameterService
         if (!string.Equals(category, MaterialPlanToleranceCategory, StringComparison.OrdinalIgnoreCase))
             return;
         var map = await GetConfigMapAsync(MaterialPlanToleranceCategory);
-        MaterialPlanToleranceProvider.Apply(map.GetValueOrDefault("InputConsistencyTolerance"));
+        MaterialPlanToleranceProvider.Apply(map.GetValueOrDefault("InputConsistencyTolerance"),
+            map.GetValueOrDefault("GapMinWeight"));
     }
 
     /// <summary>
@@ -214,8 +213,11 @@ public class ConfigParameterService : IConfigParameterService
     /// </summary>
     private static readonly HashSet<string> ReadModelAffectingCategories = new(StringComparer.OrdinalIgnoreCase)
     {
-        "WarehouseThreshold", "WorkOrderDays", "UrgencyThreshold", "ProcessingDiscount",
-        "MaterialPlanStatus", "MaterialPlanRatio", "DefaultValue", "MaterialPlanTolerance"
+        // 2026-11-04：WorkOrderDays 已并入「周期-默认天数」表（非本服务管辖）；
+        // WarehouseThreshold 按消费域拆为三类，仅工单侧的入库完结阈值被读模型使用；
+        // DefaultValue 改名 BatchSequence（批次流水号，不影响物化读模型）。
+        "WorkOrderWarehouseThreshold", "UrgencyThreshold", "ProcessingDiscount",
+        "MaterialPlanStatus", "MaterialPlanRatio", "MaterialPlanTolerance"
     };
 
     /// <summary>
@@ -253,9 +255,10 @@ public class ConfigParameterService : IConfigParameterService
         try
         {
             using var scope = _scopeFactory.CreateScope();
-            var workOrderExecutionService = scope.ServiceProvider.GetRequiredService<IWorkOrderExecutionService>();
-            await workOrderExecutionService.RefreshAllAsync();
 
+            // ⚠️ 顺序不可颠倒：工单执行状况（WES）从用料计划总览（WLS）读取满足率/状态，
+            // 故必须先刷 WLS、再刷 WES（2026-11-10 修正：原顺序会让 WES 存上一代阈值结果）。
+            // WLS 仅从 WES 读取 ScheduleStage，不受本次配置类别影响，先刷无副作用。
             var listSummaryService = scope.ServiceProvider.GetRequiredService<IWorkOrderListSummaryRefreshService>();
             var salesOrderNos = await _context.WorkOrders
                 .AsNoTracking()
@@ -267,6 +270,9 @@ public class ConfigParameterService : IConfigParameterService
                 if (!string.IsNullOrWhiteSpace(soNo))
                     await listSummaryService.RefreshBySalesOrderAsync(soNo);
             }
+
+            var workOrderExecutionService = scope.ServiceProvider.GetRequiredService<IWorkOrderExecutionService>();
+            await workOrderExecutionService.RefreshAllAsync();
         }
         catch (Exception ex)
         {

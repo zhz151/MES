@@ -13,7 +13,7 @@ public class AvailableBatchDto
     /// 出库记录ID（用于精确排除已被引用的出库记录）
     /// </summary>
     public long OutboundRecordId { get; set; }
-    public string BatchNo { get; set; } = null!;
+    public string InventoryBatchNo { get; set; } = null!;
     public int WarehouseId { get; set; }
     public string? WarehouseName { get; set; }
     public MaterialType? MaterialType { get; set; }

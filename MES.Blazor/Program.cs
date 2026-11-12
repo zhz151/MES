@@ -79,13 +79,17 @@ builder.Services.AddScoped<BatchService>();
 builder.Services.AddScoped<ProductionRecordService>();
 builder.Services.AddScoped<SectionOutsourceService>();
 builder.Services.AddScoped<OutsourceVendorService>();
+// 坯料称重（变形工段前的人工点支数 + 整包称重）
+builder.Services.AddScoped<BatchWeighingService>();
 builder.Services.AddScoped<PicklingService>();
+// 生产量汇总（近日/月度）：数据源仅核心表，批次页与报表总览消费
+builder.Services.AddScoped<ProductionSummaryService>();
+// 成检看板只读查询（看板行 + 待检批支重汇总）：数据源仅核心表，报表总览消费
+builder.Services.AddScoped<InspectionBoardService>();
 
 // ========== 质量上下文 ==========
-builder.Services.AddScoped<QualityProcessTrackingService>();
-builder.Services.AddScoped<ProcessInspectionService>();
 builder.Services.AddScoped<FurnaceRegistrationService>();
-builder.Services.AddScoped<FinalInspectionService>();
+builder.Services.AddScoped<QualityInspectionRecordService>();
 builder.Services.AddScoped<ChemicalAnalysisService>();
 builder.Services.AddScoped<HardnessTestService>();
 builder.Services.AddScoped<GrainSizeTestService>();
@@ -95,10 +99,10 @@ builder.Services.AddScoped<TensileTestService>();
 builder.Services.AddScoped<MetallographicTestService>();
 builder.Services.AddScoped<FlatteningTestService>();
 builder.Services.AddScoped<FlaringTestService>();
+builder.Services.AddScoped<NdtInspectionReportService>();
 builder.Services.AddScoped<NcrService>();
 builder.Services.AddScoped<NonconformingFeedbackService>();
 builder.Services.AddScoped<InspectionPatrolService>();
-builder.Services.AddScoped<MaterialReceiveCheckService>();
 builder.Services.AddScoped<CertificateService>();
 
 // ========== 物料上下文 ==========
@@ -132,9 +136,6 @@ builder.Services.AddScoped<WorkOrderScheduleService>();
 builder.Services.AddScoped<BatchPlanService>();
 builder.Services.AddScoped<ColdRollPlanService>();
 builder.Services.AddScoped<ColdRollSpecScheduleService>();
-builder.Services.AddScoped<ColdRollCapacityService>();
-builder.Services.AddScoped<ColdRollMachineConfigService>();
-builder.Services.AddScoped<ColdRollMachineGroupConfigService>();
 builder.Services.AddScoped<BatchPlanScheduleService>();
 builder.Services.AddScoped<FinalInspectionPlanService>();
 
@@ -142,24 +143,20 @@ builder.Services.AddScoped<FinalInspectionPlanService>();
 builder.Services.AddScoped<UserService>();
 
 // ========== Configuration 上下文 ==========
+// 冷轧产能/机台/机台组配置（基础资料上下文：2026-11-04 由计划排程迁入）
+builder.Services.AddScoped<ColdRollCapacityService>();
+builder.Services.AddScoped<ColdRollMachineConfigService>();
+builder.Services.AddScoped<ColdRollMachineGroupConfigService>();
 builder.Services.AddScoped<StandardWorkDayService>();
-builder.Services.AddScoped<StandardWorkDayDeliveryStateService>();
+// 生产参数（2026-11-04 自「系统参数」拆出的周期类配置）
+builder.Services.AddScoped<SectionStandardDayService>();
+builder.Services.AddScoped<ProcessCycleDefaultService>();
+builder.Services.AddScoped<AttachmentRetentionConfigService>();
 builder.Services.AddScoped<ConfigParameterService>();
 builder.Services.AddScoped<DailyOutputEstimateService>();
 builder.Services.AddScoped<DailyProductionCapacityService>();
 builder.Services.AddScoped<WorkstationService>();
 builder.Services.AddScoped<EmployeeService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.AttendanceService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PayrollDailyWageService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PayrollCollectiveService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PayrollAttendanceService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PayrollMiscWorkService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PayrollAllowanceService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PayrollMonthlySummaryService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PieceRateProductionCategoryService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PieceRateCategoryImportService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PieceRateFinalInspectionCategoryService>();
-builder.Services.AddScoped<MES.Blazor.Services.Payroll.PieceRateFinalInspectionCategoryImportService>();
 builder.Services.AddScoped<ProcessDefinitionService>();
 builder.Services.AddScoped<EnumDisplayDefinitionService>();
 builder.Services.AddScoped<DictValueDefinitionService>();

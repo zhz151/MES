@@ -41,7 +41,7 @@ public class CertificatePrintColumnDefinitionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

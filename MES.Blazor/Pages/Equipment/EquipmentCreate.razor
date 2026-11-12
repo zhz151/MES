@@ -340,7 +340,7 @@
             }
             catch (Exception ex)
             {
-                failMessages.Add($"第{i + 1}行: {ex.Message}");
+                failMessages.Add($"第{i + 1}行: {ErrorMessageHelper.ToChinese(ex)}");
             }
         }
 

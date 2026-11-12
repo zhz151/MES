@@ -22,7 +22,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.Factory" Class="mr-2" Color="Color.Primary" />
-                    工序组定义
+                    生产模式定义
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -37,15 +37,15 @@
 
         <MudCardContent>
             <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
-                工序组是生产记录/排程/流转分析的识别维度。新增普通工序只需在此加一行（稳定 Key 随名称自动映射）；
-                冷轧/冷拔类判定请勾选对应标记。已启用工序会自动出现在各工序下拉中。
+                生产模式是生产记录/排程/流转分析的识别维度。新增普通生产模式只需在此加一行（稳定 Key 随名称自动映射）；
+                冷轧/冷拔类判定请勾选对应标记。已启用生产模式会自动出现在各生产模式下拉中。
             </MudAlert>
 
             <!-- 搜索栏 -->
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工序名称/Key/英文名/备注"
+                                  Label="模糊搜索 - 生产模式/Key/英文名/备注"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -112,7 +112,7 @@
                                               ValueChanged="@(v => rowCache.ProcessName = v)"
                                               Class="compact-input"
                                               Required="true"
-                                              Label="工序名称（可改名，Key 随名称自动映射）" />
+                                              Label="生产模式（可改名，Key 随名称自动映射）" />
                             }
                             else
                             {
@@ -130,8 +130,8 @@
                                               ValueChanged="@(v => rowCache.ProcessKey = v)"
                                               Class="compact-input"
                                               Disabled="@(!IsNewItem(item.Id))"
-                                              Title="@(IsNewItem(item.Id) ? "新增工序可自定义（字母开头，仅字母/数字/下划线）；预置工序名留空自动映射" : "程序识别工序用，随名称自动映射，不可改")"
-                                              Label="@(IsNewItem(item.Id) ? "稳定 Key（新工序自定义）" : "稳定 Key（自动映射）")" />
+                                              Title="@(IsNewItem(item.Id) ? "新增生产模式可自定义（字母开头，仅字母/数字/下划线）；预置生产模式名留空自动映射" : "程序识别生产模式用，随名称自动映射，不可改")"
+                                              Label="@(IsNewItem(item.Id) ? "稳定 Key（新生产模式自定义）" : "稳定 Key（自动映射）")" />
                             }
                             else
                             {
@@ -209,6 +209,7 @@
                                            MultiSelection="true"
                                            SelectedValues="@rowCache.DefaultSections"
                                            SelectedValuesChanged="@(v => rowCache.DefaultSections = v?.ToList() ?? new List<string>())"
+                                           ToStringFunc="@((string v) => SectionDisplayHelper.GetSectionNameText(v))"
                                            Class="compact-input"
                                            Label="默认工段（多选）">
                                     @foreach (var sec in _sectionOptions)

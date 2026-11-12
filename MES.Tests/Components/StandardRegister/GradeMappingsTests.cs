@@ -19,7 +19,7 @@ public class GradeMappingsTests : TestBase
     public void Render_HasTitle()
     {
         var cut = RenderPage<GradeMappings>();
-        cut.Markup.Should().Contain("牌号对照管理");
+        cut.Markup.Should().Contain("工厂牌号对照管理");
     }
 
     [Fact]

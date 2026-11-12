@@ -49,7 +49,7 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
         var ctx = CreateDbContext();
         ctx.ProcessCardColumnDefinitions.AddRange(
             Row("WorkOrder", "WorkOrderNo", "工单号", 1),
-            Row("BatchInfo", "BatchNo", "生产编号", 2),
+            Row("BatchInfo", "ProductionBatchNo", "生产批号", 2),
             Row("BatchInfo", "TagNo", "挂牌号", 1),
             Row("Warehouse", "SourceBatchNo", "来源批次", 1));
         await ctx.SaveChangesAsync();
@@ -58,10 +58,10 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
         var rows = await svc.GetAllAsync();
 
         // 按 BlockKey 字母升序：BatchInfo → Warehouse → WorkOrder；区块内再按 ColumnIndex 升序
-        rows.Select(r => r.FieldKey).Should().Equal("TagNo", "BatchNo", "SourceBatchNo", "WorkOrderNo");
+        rows.Select(r => r.FieldKey).Should().Equal("TagNo", "ProductionBatchNo", "SourceBatchNo", "WorkOrderNo");
         rows[0].FieldKey.Should().Be("TagNo");
         rows[0].ColumnIndex.Should().Be(1);
-        rows[1].FieldKey.Should().Be("BatchNo");
+        rows[1].FieldKey.Should().Be("ProductionBatchNo");
         rows[1].ColumnIndex.Should().Be(2);
         rows[3].BlockKey.Should().Be("WorkOrder");
     }
@@ -72,15 +72,15 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
     public async Task GetConfigMapAsync_键为区块加字段_忽略大小写()
     {
         var ctx = CreateDbContext();
-        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "BatchNo", "生产编号", 1, weight: 9));
+        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "ProductionBatchNo", "生产批号", 1, weight: 9));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var map = await svc.GetConfigMapAsync();
 
-        map.Should().ContainKey("BatchInfo|BatchNo");
-        map["batchinfo|batchno"].Label.Should().Be("生产编号");   // 大小写不敏感
-        map["BatchInfo|BatchNo"].ColumnWeight.Should().Be(9);
+        map.Should().ContainKey("BatchInfo|ProductionBatchNo");
+        map["batchinfo|productionbatchno"].Label.Should().Be("生产批号");   // 大小写不敏感
+        map["BatchInfo|ProductionBatchNo"].ColumnWeight.Should().Be(9);
         map.Should().NotContainKey("BatchInfo|TagNo");
     }
 
@@ -88,19 +88,19 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
     public async Task GetConfigMapAsync_首次查询后写库_缓存内不变()
     {
         var ctx = CreateDbContext();
-        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "BatchNo", "生产编号", 1));
+        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "ProductionBatchNo", "生产批号", 1));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var map1 = await svc.GetConfigMapAsync();
-        map1.Should().ContainKey("BatchInfo|BatchNo");
+        map1.Should().ContainKey("BatchInfo|ProductionBatchNo");
 
         // 缓存期内直插数据库：再次查询仍返回缓存旧值
         ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "TagNo", "挂牌号", 2));
         await ctx.SaveChangesAsync();
 
         var map2 = await svc.GetConfigMapAsync();
-        map2.Should().ContainKey("BatchInfo|BatchNo");
+        map2.Should().ContainKey("BatchInfo|ProductionBatchNo");
         map2.Should().NotContainKey("BatchInfo|TagNo");
     }
 
@@ -114,40 +114,40 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
 
         var written = await svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
         {
-            Dto("BatchInfo", "BatchNo", "生产编号", 1, weight: 9),
+            Dto("BatchInfo", "ProductionBatchNo", "生产批号", 1, weight: 9),
             Dto("BatchInfo", "TagNo", "挂牌号", 2, weight: 6)
         });
 
         written.Should().Be(2);
         var rows = ctx.ProcessCardColumnDefinitions.ToList();
         rows.Should().HaveCount(2);
-        rows.Single(x => x.FieldKey == "BatchNo").ColumnWeight.Should().Be(9);
-        rows.Single(x => x.FieldKey == "BatchNo").BlockKey.Should().Be("BatchInfo");
+        rows.Single(x => x.FieldKey == "ProductionBatchNo").ColumnWeight.Should().Be(9);
+        rows.Single(x => x.FieldKey == "ProductionBatchNo").BlockKey.Should().Be("BatchInfo");
     }
 
     [Fact]
     public async Task SaveAllAsync_更新已存在锚点_不重复插入()
     {
         var ctx = CreateDbContext();
-        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "BatchNo", "生产编号", 1, weight: 9));
+        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "ProductionBatchNo", "生产批号", 1, weight: 9));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var written = await svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
         {
-            Dto("BatchInfo", "BatchNo", "生产编号（改）", 3, weight: 12, row: 2, visible: false)
+            Dto("BatchInfo", "ProductionBatchNo", "生产批号（改）", 3, weight: 12, row: 2, visible: false)
         });
 
         written.Should().Be(1); // 仅 1 条更新
         var rows = ctx.ProcessCardColumnDefinitions.ToList();
         rows.Should().HaveCount(1);
-        rows[0].Label.Should().Be("生产编号（改）");
+        rows[0].Label.Should().Be("生产批号（改）");
         rows[0].ColumnIndex.Should().Be(3);
         rows[0].ColumnWeight.Should().Be(12);
         rows[0].RowIndex.Should().Be(2);
         rows[0].Visible.Should().BeFalse();
         rows[0].BlockKey.Should().Be("BatchInfo"); // 锚点不变
-        rows[0].FieldKey.Should().Be("BatchNo");
+        rows[0].FieldKey.Should().Be("ProductionBatchNo");
     }
 
     [Fact]
@@ -168,7 +168,7 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
 
         await FluentActions.Invoking(() => svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
             {
-                Dto("BatchInfo", "1Bad-Key", "生产编号", 1)
+                Dto("BatchInfo", "1Bad-Key", "生产批号", 1)
             }))
             .Should().ThrowAsync<MES.Core.Exceptions.BusinessException>()
             .WithMessage("*标识格式不正确*");
@@ -183,7 +183,7 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
         // 权重/行/列任一项非正整数即拦截
         await FluentActions.Invoking(() => svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
             {
-                Dto("BatchInfo", "BatchNo", "生产编号", 0)
+                Dto("BatchInfo", "ProductionBatchNo", "生产批号", 0)
             }))
             .Should().ThrowAsync<MES.Core.Exceptions.BusinessException>()
             .WithMessage("*正整数*");
@@ -197,8 +197,8 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
 
         await FluentActions.Invoking(() => svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
             {
-                Dto("BatchInfo", "BatchNo", "生产编号", 1),
-                Dto("BatchInfo", "BatchNo", "生产编号（重复）", 2)
+                Dto("BatchInfo", "ProductionBatchNo", "生产批号", 1),
+                Dto("BatchInfo", "ProductionBatchNo", "生产批号（重复）", 2)
             }))
             .Should().ThrowAsync<MES.Core.Exceptions.BusinessException>()
             .WithMessage("*重复锚点*");
@@ -208,22 +208,22 @@ public class ProcessCardColumnDefinitionServiceTests : TestBase
     public async Task SaveAllAsync_写入后清缓存_再次查询反映最新()
     {
         var ctx = CreateDbContext();
-        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "BatchNo", "生产编号", 1));
+        ctx.ProcessCardColumnDefinitions.Add(Row("BatchInfo", "ProductionBatchNo", "生产批号", 1));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var before = await svc.GetConfigMapAsync();
-        before.Should().ContainKey("BatchInfo|BatchNo");
+        before.Should().ContainKey("BatchInfo|ProductionBatchNo");
 
         await svc.SaveAllAsync(new List<ProcessCardColumnDefinitionDto>
         {
-            Dto("BatchInfo", "BatchNo", "生产编号（新）", 1, weight: 9),
+            Dto("BatchInfo", "ProductionBatchNo", "生产批号（新）", 1, weight: 9),
             Dto("BatchInfo", "TagNo", "挂牌号", 2)
         });
 
         var after = await svc.GetConfigMapAsync();
-        after.Should().ContainKey("BatchInfo|BatchNo");
+        after.Should().ContainKey("BatchInfo|ProductionBatchNo");
         after.Should().ContainKey("BatchInfo|TagNo");
-        after["BatchInfo|BatchNo"].Label.Should().Be("生产编号（新）");
+        after["BatchInfo|ProductionBatchNo"].Label.Should().Be("生产批号（新）");
     }
 }

@@ -102,7 +102,7 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
         return true;
     }
 
-    /// <summary>调度工段 Tab 归一：中文 Tab 名 → 稳定 Key（工序优先，工段次之）；检验类特殊 Tab 名（过程检验/成品检验/荒管检/在制检）保持中文。</summary>
+    /// <summary>调度工段 Tab 归一：中文 Tab 名 → 稳定 Key（生产模式优先，工段次之）；检验类特殊 Tab 名（过程检验/成品检验/荒管检/在制检）保持中文。</summary>
     private static string? NormalizeSectionTab(string? sectionTab)
     {
         if (string.IsNullOrEmpty(sectionTab)) return sectionTab;
@@ -125,7 +125,7 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
 
     public async Task<bool> PlanAllAsync(string? sectionTab)
     {
-        // 中文 Tab 名归一为 Key（工序/工段），检验类特殊 Tab 名保持中文
+        // 中文 Tab 名归一为 Key（生产模式/工段），检验类特殊 Tab 名保持中文
         sectionTab = NormalizeSectionTab(sectionTab);
 
         var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
@@ -156,17 +156,25 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                 joined = joined.Where(x =>
                     (x.b.CurrentSectionCompleted == false &&
                      x.b.CurrentGroupName != null && x.b.CurrentGroupName.Contains(sectionTab) &&
-                     x.b.CurrentSectionName == SectionKeys.ColdRollDraw) ||
+                     x.b.CurrentSectionName == SectionKeys.ColdRolling) ||
                     (x.b.CurrentSectionCompleted != false &&
                      x.b.NextProcess != null && x.b.NextProcess.Contains(sectionTab) &&
-                     x.b.NextSectionName == SectionKeys.ColdRollDraw));
+                     x.b.NextSectionName == SectionKeys.ColdRolling));
             }
             else if (sectionTab == "过程检验" || sectionTab == "成品检验" || sectionTab == BatchPlanSectionTabs.RoughTubeInspection || sectionTab == BatchPlanSectionTabs.InProcessInspection)
             {
                 if (sectionTab == "成品检验")
                 {
                     joined = joined.Where(x =>
-                        (x.b.CurrentSectionCompleted == false && x.b.CurrentSectionName == SectionKeys.Inspection &&
+                        (x.b.CurrentSectionCompleted == false && (
+                            x.b.CurrentSectionName == SectionKeys.Inspection
+                            || x.b.CurrentSectionName == SectionKeys.PMIInspection
+                            || x.b.CurrentSectionName == SectionKeys.Endoscopy
+                            || x.b.CurrentSectionName == SectionKeys.HydrostaticPressure
+                            || x.b.CurrentSectionName == SectionKeys.UnderwaterPneumatic
+                            || x.b.CurrentSectionName == SectionKeys.EddyCurrent
+                            || x.b.CurrentSectionName == SectionKeys.Ultrasonic
+                            || x.b.CurrentSectionName == SectionKeys.PortColoring) &&
                          _context.Set<ProcessGroup>()
                              .Where(pg => pg.ProductionBatchId == x.b.Id)
                              .Max(pg => (int?)pg.SequenceNumber) ==
@@ -174,7 +182,15 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                              .Where(pg => pg.ProductionBatchId == x.b.Id && pg.ProcessName == x.b.CurrentGroupName)
                              .Select(pg => (int?)pg.SequenceNumber)
                              .FirstOrDefault()) ||
-                        (x.b.CurrentSectionCompleted != false && x.b.NextSectionName == SectionKeys.Inspection && x.b.NextProcess != null &&
+                        (x.b.CurrentSectionCompleted != false && (
+                            x.b.NextSectionName == SectionKeys.Inspection
+                            || x.b.NextSectionName == SectionKeys.PMIInspection
+                            || x.b.NextSectionName == SectionKeys.Endoscopy
+                            || x.b.NextSectionName == SectionKeys.HydrostaticPressure
+                            || x.b.NextSectionName == SectionKeys.UnderwaterPneumatic
+                            || x.b.NextSectionName == SectionKeys.EddyCurrent
+                            || x.b.NextSectionName == SectionKeys.Ultrasonic
+                            || x.b.NextSectionName == SectionKeys.PortColoring) && x.b.NextProcess != null &&
                          _context.Set<ProcessGroup>()
                              .Where(pg => pg.ProductionBatchId == x.b.Id)
                              .Max(pg => (int?)pg.SequenceNumber) ==
@@ -185,9 +201,17 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                 }
                 else
                 {
-                    // 过程检验/荒管检/在制检：工段=检验，且非最大工序值
+                    // 过程检验/荒管检/在制检：工段 ∈ 8 个检验项，且非最大生产模式值
                     joined = joined.Where(x =>
-                        (x.b.CurrentSectionCompleted == false && x.b.CurrentSectionName == SectionKeys.Inspection &&
+                        (x.b.CurrentSectionCompleted == false && (
+                            x.b.CurrentSectionName == SectionKeys.Inspection
+                            || x.b.CurrentSectionName == SectionKeys.PMIInspection
+                            || x.b.CurrentSectionName == SectionKeys.Endoscopy
+                            || x.b.CurrentSectionName == SectionKeys.HydrostaticPressure
+                            || x.b.CurrentSectionName == SectionKeys.UnderwaterPneumatic
+                            || x.b.CurrentSectionName == SectionKeys.EddyCurrent
+                            || x.b.CurrentSectionName == SectionKeys.Ultrasonic
+                            || x.b.CurrentSectionName == SectionKeys.PortColoring) &&
                          _context.Set<ProcessGroup>()
                              .Where(pg => pg.ProductionBatchId == x.b.Id)
                              .Max(pg => (int?)pg.SequenceNumber) >
@@ -195,7 +219,15 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                              .Where(pg => pg.ProductionBatchId == x.b.Id && pg.ProcessName == x.b.CurrentGroupName)
                              .Select(pg => (int?)pg.SequenceNumber)
                              .FirstOrDefault()) ||
-                        (x.b.CurrentSectionCompleted != false && x.b.NextSectionName == SectionKeys.Inspection && x.b.NextProcess != null &&
+                        (x.b.CurrentSectionCompleted != false && (
+                            x.b.NextSectionName == SectionKeys.Inspection
+                            || x.b.NextSectionName == SectionKeys.PMIInspection
+                            || x.b.NextSectionName == SectionKeys.Endoscopy
+                            || x.b.NextSectionName == SectionKeys.HydrostaticPressure
+                            || x.b.NextSectionName == SectionKeys.UnderwaterPneumatic
+                            || x.b.NextSectionName == SectionKeys.EddyCurrent
+                            || x.b.NextSectionName == SectionKeys.Ultrasonic
+                            || x.b.NextSectionName == SectionKeys.PortColoring) && x.b.NextProcess != null &&
                          _context.Set<ProcessGroup>()
                              .Where(pg => pg.ProductionBatchId == x.b.Id)
                              .Max(pg => (int?)pg.SequenceNumber) >
@@ -204,7 +236,7 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                              .Select(pg => (int?)pg.SequenceNumber)
                              .FirstOrDefault()));
 
-                    // 荒管检/在制检：额外按工序名过滤
+                    // 荒管检/在制检：额外按生产模式名过滤
                     if (sectionTab == BatchPlanSectionTabs.RoughTubeInspection)
                     {
                         joined = joined.Where(x =>
@@ -252,7 +284,7 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                         : x.s.ScheduleStage == 4 ? 3
                         : x.s.ScheduleStage)
                     : 0),
-            MainNoAttentionProcess = x.plan != null && x.plan.ProductionAttentionProcess != null ? x.plan.ProductionAttentionProcess : (x.s != null ? x.s.MainNoAttentionProcess : null),
+            AttentionProcess = x.plan != null && x.plan.ProductionAttentionProcess != null ? x.plan.ProductionAttentionProcess : (x.s != null ? x.s.ProductionAttentionProcess : null),
             ProductionFlowProperty = x.plan != null && x.plan.ProductionFlowProperty != null ? x.plan.ProductionFlowProperty : (x.s != null ? x.s.ProductionFlowProperty : null),
             IsUrging = x.s != null && x.s.IsUrging,
             IsBatchDelivery = x.s != null && x.s.IsBatchDelivery,
@@ -308,17 +340,21 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
                 NextSectionName = b.NextSectionName,
                 UrgencyLevel = b.UrgencyLevel,
                 ProductionFlowProperty = b.ProductionFlowProperty,
-                MainNoAttentionProcess = b.MainNoAttentionProcess,
+                AttentionProcess = b.AttentionProcess,
             };
 
-            // 判定字段（未产/无工序组批次也纳入，执行序由当前工序组推导）
+            // 判定字段（未产/无生产模式批次也纳入，执行序由当前生产模式推导）
             List<ProcessGroup>? pgs = null;
             if (pgLookup.TryGetValue(b.Id, out var pgList) && pgList.Count > 0)
             {
                 pgs = pgList;
                 var currentPg = pgs.FirstOrDefault(pg => pg.ProcessName == b.CurrentGroupName);
-                dto.ExecutionSequence = currentPg?.GetSectionSequence(b.CurrentSectionName);
-                dto.AttentionProcessSectionSequence = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, b.MainNoAttentionProcess, crKeys);
+                // 执行序 = 全局工位号（跨生产模式可比较；与 TargetSequence/AttentionProcessSectionSequence 同尺度）
+                dto.ExecutionSequence = currentPg == null
+                    ? null
+                    : pgs.BuildGlobalSectionSequenceMap()
+                        .GetGlobalSectionSequence(currentPg.Id, b.CurrentSectionName);
+                dto.AttentionProcessSectionSequence = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, b.AttentionProcess, crKeys);
                 BatchPlanService.ComputeColdRollDimensions(dto, pgs, scheduleLookup, crKeys);
             }
             dto.IsKeyBatch = BatchPlanService.ComputeIsKeyBatch(dto, crKeys);
@@ -344,14 +380,14 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
             {
                 planIsFlow = true;
                 planFlowLevel = 2; // 急
-                // 流转目标按冷轧类型补充档位：荒管处理→荒管检 / 在制修检→在制检 / 生产收尾→成品检验 / 空→null / 剩余→冷轧
-                planFlowTarget = MapFlowTargetByCRType(dto.MainNoAttentionProcess);
-                planFlowCRType = dto.MainNoAttentionProcess;
+                // 流转目标按冷轧类型补充档位：荒管处理→荒管检 / 在制检→在制检 / 生产收尾→成品检验 / 空→null / 剩余→冷轧
+                planFlowTarget = MapFlowTargetByCRType(dto.AttentionProcess);
+                planFlowCRType = dto.AttentionProcess;
                 planOuterDiameterSpan = null;
-                // 执行规格：生产收尾 → 状态跟踪组执行规格（PendingSpec）；其余 → 主号关注工序对应工序组的规格
-                planFlowExecSpec = dto.MainNoAttentionProcess == ProductionAttentionKeys.Finish
+                // 执行规格：生产收尾 → 状态跟踪组执行规格（PendingSpec）；其余 → 关注生产模式对应生产模式的规格
+                planFlowExecSpec = dto.AttentionProcess == ProductionAttentionKeys.Finish
                     ? dto.PendingSpec
-                    : pgs?.FirstOrDefault(pg => pg.ProcessName == dto.MainNoAttentionProcess)?.ManufacturingSpec;
+                    : pgs?.FirstOrDefault(pg => pg.ProcessName == dto.AttentionProcess)?.ManufacturingSpec;
                 planTargetSequence = dto.AttentionProcessSectionSequence;
                 planExecutionSequence = dto.ExecutionSequence;
             }
@@ -408,9 +444,9 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
     }
 
     /// <summary>
-    /// 规则2 流转目标按主号关注工序（冷轧类型）补充档位：
-    /// 荒管处理→荒管检、在制修检→在制检、生产收尾→成品检验、空→null、剩余（冷轧类工序）→冷轧。
-    /// 先归一 ProcessKeys.ToKey（已是英文 Key 幂等、中文反查），生产收尾为特殊值不属工序先判。
+    /// 规则2 流转目标按关注生产模式（冷轧类型）补充档位：
+    /// 荒管处理→荒管检、在制检→在制检、生产收尾→成品检验、空→null、剩余（冷轧类生产模式）→冷轧。
+    /// 先归一 ProcessKeys.ToKey（已是英文 Key 幂等、中文反查），生产收尾为特殊值不属生产模式先判。
     /// </summary>
     private static string? MapFlowTargetByCRType(string? crType)
     {
@@ -418,8 +454,8 @@ public class BatchPlanScheduleService : IBatchPlanScheduleService
         if (crType == ProductionAttentionKeys.Finish) return FlowTargetKeys.FinalCheck;   // 生产收尾 → 成品检验
         var key = ProcessKeys.ToKey(crType) ?? crType;
         if (key == ProcessKeys.RoughTubeProcessing) return FlowTargetKeys.RoughTubeCheck; // 荒管处理 → 荒管检
-        if (key == ProcessKeys.InProcessRepair) return FlowTargetKeys.InProcessCheck;     // 在制修检 → 在制检
-        return FlowTargetKeys.ColdRoll;                                                   // 剩余（冷轧类工序）→ 冷轧
+        if (key == ProcessKeys.InProcessRepair) return FlowTargetKeys.InProcessCheck;     // 在制检 → 在制检
+        return FlowTargetKeys.ColdRoll;                                                   // 剩余（冷轧类生产模式）→ 冷轧
     }
 
     private static BatchPlanScheduleDto ToDto(BatchPlanSchedule entity)

@@ -22,7 +22,7 @@ public class EmployeeController : ControllerBase
 
     /// <summary>
     /// 分页查询。⚠️ 有意保持「仅需登录」不入基础资料档：扫码报工 / 生产记录 / 去油酸洗等
-    /// 生产侧页面按工段、检验项、成检到料筛选操作工时全走本端点（EmployeeService.GetBySectionAsync 等），
+    /// 生产侧页面按工段、检验项筛选操作工时全走本端点（EmployeeService.GetBySectionAsync 等），
     /// 收紧到 BasicDataView 会打断这些流程。可见性由「基础资料」菜单门控，本端点为跨域共享读端点。
     /// </summary>
     [HttpGet("list")]
@@ -53,17 +53,6 @@ public class EmployeeController : ControllerBase
     {
         var result = await _employeeService.GetFilterContextsAsync();
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result, "查询成功"));
-    }
-
-    /// <summary>
-    /// 靠工岗位候选 = 计件活岗（当前在册存在 个人计件/集体计件 员工的岗位），返回英文 Position Key
-    /// </summary>
-    [HttpGet("piece-positions")]
-    [Authorize(Roles = Roles.Policies.BasicDataView)]
-    public async Task<ActionResult<ApiResponse<List<string>>>> GetPiecePositionOptions()
-    {
-        var result = await _employeeService.GetPiecePositionOptionsAsync();
-        return Ok(ApiResponse<List<string>>.Ok(result, "查询成功"));
     }
 
     /// <summary>

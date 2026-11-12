@@ -8,16 +8,18 @@ using MudBlazor;
 namespace MES.Blazor.Shared;
 
 /// <summary>
-/// 订单进度树：一级=订单号，二级=订单号+主号，三级=阶段分支，四级=叶子重量(kg)，
+/// 订单进度树：一级=订单号，二级=订单号+工单号，三级=阶段分支，四级=叶子重量(kg)，
 /// 五级=叶子下的批次名单（默认折叠，点摘要行展开；生产执行叶按「在产 / 在途」两段、成品检验叶单段；
 /// 批次号可点击弹「批次执行进度」，见 <see cref="OpenBatchProgressAsync"/>）。
 /// 三级分支分两套：非完结=原料锁定/生产执行/成品检验/订单成品入库；
 /// 完结=生产投料/在制品入库/次品入库/备料成品/订单成品入库（用户拍板「投料+产出」两维度口径）。
 /// 头部信息两行化：订单头=订单号/签订/业务员/客户/交期截止/延期罚款/总重/项次数；
-/// 主号头行1=主号号(X01)+规格要素，行2=执行关注/紧急性/预计完成；二级按主号从小到大混排（含完结）。
+/// 工单头行1=工单号+规格要素，行2=执行关注/紧急性/预计完成；二级按工单号升序混排（含完结）。
 /// 本组件只渲染传进来的 <see cref="Tree"/>，取数与页头（打印/返回）留在使用方。
-/// ⚠️ 前提：本组件渲染于 <c>MudPaper</c>/<c>MudCard</c> 内（首页卡、/orders/progress 页），**不在任何 MudDialog 内**，
-/// 故批次号弹窗可直接弹根级对话框；若将来把本组件塞进弹窗，需重新评估嵌套弹窗行为。
+/// ⚠️ 宿主三种（均无需各自适配）：① 首页「订单进度查询」卡、② 订单进度页 /orders/progress（均渲染于 MudPaper/MudCard 内）；
+/// ③ 2026-09-16 起亦渲染于 <c>Shared/OrderProgressTreeDialog</c> 弹窗内（报表页下钻卡片「查看进度树」）——
+/// 该场景下点批次号会**弹窗内再弹一层** BatchProgressDialog，MudBlazor 6.19 支持对话框按注册序叠放（后弹者在上），
+/// 故无需改造；打印一律走订单进度页（弹窗宿主无打印入口，scoped CSS 不在打印窗口加载）。
 /// </summary>
 public partial class OrderProgressTree
 {
@@ -28,16 +30,16 @@ public partial class OrderProgressTree
     [Parameter] public OrderProgressTreeDto? Tree { get; set; }
 
     /// <summary>
-    /// 紧凑态（首页「订单进度查询」卡）：**全部主号默认折叠**，只出订单头 + 主号汇总行，点主号才展开分支与重量叶。
-    /// false（订单进度页 /orders/progress）＝原行为：非完结主号默认展开、完结主号默认折叠。
+    /// 紧凑态（首页「订单进度查询」卡）：**全部工单默认折叠**，只出订单头 + 工单汇总行，点工单才展开分支与重量叶。
+    /// false（订单进度页 /orders/progress）＝原行为：非完结工单默认展开、完结工单默认折叠。
     /// </summary>
     [Parameter] public bool Compact { get; set; }
 
-    /// <summary>已折叠主号集合（点击主号标题行切换）</summary>
-    private readonly HashSet<string> _collapsedMains = new(StringComparer.Ordinal);
+    /// <summary>已折叠工单集合（点击工单标题行切换）</summary>
+    private readonly HashSet<string> _collapsedWorkOrders = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// 已按哪一份树初始化过默认折叠态。用引用比较挡住父组件重渲染：否则用户手动展开的主号
+    /// 已按哪一份树初始化过默认折叠态。用引用比较挡住父组件重渲染：否则用户手动展开的工单
     /// 会在下一次 OnParametersSet 被重置回默认折叠（同一份树实例期间不重算）。
     /// </summary>
     private OrderProgressTreeDto? _collapsedInitializedFor;
@@ -45,7 +47,7 @@ public partial class OrderProgressTree
     /// <summary>
     /// 已展开的名单叶子集合（空集 = 全部折叠）。用「已展开」而非「已折叠」：
     /// 默认空集即全折叠，换单/重查时清空自动回落折叠态，无需为新叶子预置 key。
-    /// key = LeafKey(mainNo, branchKey, leafKey)。
+    /// key = LeafKey(workOrderNo, branchKey, leafKey)。
     /// </summary>
     private readonly HashSet<string> _expandedLeaves = new(StringComparer.Ordinal);
 
@@ -55,26 +57,26 @@ public partial class OrderProgressTree
             return;
 
         _collapsedInitializedFor = Tree;
-        _collapsedMains.Clear();
+        _collapsedWorkOrders.Clear();
         _expandedLeaves.Clear();
-        foreach (var main in Tree.MainNos)
+        foreach (var wo in Tree.WorkOrders)
         {
-            if (Compact || main.IsCompleted)
-                _collapsedMains.Add(main.ProductionMainNo);
+            if (Compact || wo.IsCompleted)
+                _collapsedWorkOrders.Add(wo.WorkOrderNo);
         }
     }
 
-    private bool IsCollapsed(string mainNo) => _collapsedMains.Contains(mainNo);
+    private bool IsCollapsed(string workOrderNo) => _collapsedWorkOrders.Contains(workOrderNo);
 
-    private void ToggleMain(string mainNo)
+    private void ToggleWorkOrder(string workOrderNo)
     {
-        if (!_collapsedMains.Add(mainNo))
-            _collapsedMains.Remove(mainNo);
+        if (!_collapsedWorkOrders.Add(workOrderNo))
+            _collapsedWorkOrders.Remove(workOrderNo);
     }
 
-    /// <summary>名单叶子唯一键（主号 | 分支 Key | 叶子 Key；分支/叶子 Key 在其父级内唯一）</summary>
-    private static string LeafKey(string mainNo, string branchKey, string leafKey)
-        => $"{mainNo}|{branchKey}|{leafKey}";
+    /// <summary>名单叶子唯一键（工单号 | 分支 Key | 叶子 Key；分支/叶子 Key 在其父级内唯一）</summary>
+    private static string LeafKey(string workOrderNo, string branchKey, string leafKey)
+        => $"{workOrderNo}|{branchKey}|{leafKey}";
 
     private bool IsLeafExpanded(string leafKey) => _expandedLeaves.Contains(leafKey);
 
@@ -85,7 +87,7 @@ public partial class OrderProgressTree
     }
 
     /// <summary>折叠态摘要：各段「标签 N 批」以「 · 」相连（如「在产 14 批 · 在途 41 批」）</summary>
-    private static string LeafSummary(MainProgressLeafDto leaf)
+    private static string LeafSummary(ProgressLeafDto leaf)
         => string.Join(" · ", leaf.BatchSegments.Select(s => $"{s.Label} {s.BatchCount} 批"));
 
     /// <summary>
@@ -100,33 +102,33 @@ public partial class OrderProgressTree
         var parameters = new DialogParameters
         {
             { nameof(BatchProgressDialog.BatchId), batchId },
-            { nameof(BatchProgressDialog.BatchNo), batchNo }
+            { nameof(BatchProgressDialog.ProductionBatchNo), batchNo }
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Large, CloseOnEscapeKey = true };
         await DialogService.ShowAsync<BatchProgressDialog>("批次执行进度", parameters, options);
     }
 
     /// <summary>
-    /// 主号分支按固定语义序：
+    /// 工单分支按固定语义序：
     /// 非完结=原料锁定 → 生产执行 → 成品检验 → 订单成品入库；
     /// 完结=生产投料 → 在制品入库 → 次品入库 → 备料成品 → 订单成品入库（用户拍板序，固定不因空分支跳过占位）。
     /// </summary>
-    private static IEnumerable<MainProgressBranchDto> BranchesOf(OrderMainProgressDto main)
+    private static IEnumerable<ProgressBranchDto> BranchesOf(OrderWorkOrderProgressDto workOrder)
     {
-        if (main.IsCompleted)
+        if (workOrder.IsCompleted)
         {
-            if (main.ProductionInput != null) yield return main.ProductionInput;
-            if (main.SurplusInbound != null) yield return main.SurplusInbound;
-            if (main.DefectInbound != null) yield return main.DefectInbound;
-            if (main.FinishedStockInbound != null) yield return main.FinishedStockInbound;
-            if (main.Warehousing != null) yield return main.Warehousing;
+            if (workOrder.ProductionInput != null) yield return workOrder.ProductionInput;
+            if (workOrder.SurplusInbound != null) yield return workOrder.SurplusInbound;
+            if (workOrder.DefectInbound != null) yield return workOrder.DefectInbound;
+            if (workOrder.FinishedStockInbound != null) yield return workOrder.FinishedStockInbound;
+            if (workOrder.Warehousing != null) yield return workOrder.Warehousing;
             yield break;
         }
 
-        if (main.RawMaterialLock != null) yield return main.RawMaterialLock;
-        if (main.Production != null) yield return main.Production;
-        if (main.FinalInspection != null) yield return main.FinalInspection;
-        if (main.Warehousing != null) yield return main.Warehousing;
+        if (workOrder.RawMaterialLock != null) yield return workOrder.RawMaterialLock;
+        if (workOrder.Production != null) yield return workOrder.Production;
+        if (workOrder.FinalInspection != null) yield return workOrder.FinalInspection;
+        if (workOrder.Warehousing != null) yield return workOrder.Warehousing;
     }
 
     private static string StageText(int stage) => IntStatusDisplayHelper.GetScheduleStageText(stage);
@@ -162,26 +164,26 @@ public partial class OrderProgressTree
         return segments;
     }
 
-    /// <summary>主号级「投料产出」汇总（投料项带生产类型后缀，如「生产投料[在制生产]」）</summary>
-    private static List<OpSummarySegment>? MainCompletion(OrderMainProgressDto main)
+    /// <summary>工单级「投料产出」汇总（投料项带生产类型后缀，如「生产投料[在制生产]」）</summary>
+    private static List<OpSummarySegment>? WorkOrderCompletion(OrderWorkOrderProgressDto workOrder)
     {
-        var (inputNet, orderFinishedIn, otherInbound) = Nets(main);
-        return BuildCompletionSummary(main.ProductionInput?.Title ?? "生产投料", inputNet, orderFinishedIn, otherInbound);
+        var (inputNet, orderFinishedIn, otherInbound) = Nets(workOrder);
+        return BuildCompletionSummary(workOrder.ProductionInput?.Title ?? "生产投料", inputNet, orderFinishedIn, otherInbound);
     }
 
     /// <summary>
-    /// 订单级「投料产出」汇总（用户 2026-09-14 拍板）：仅当该订单下主号非空且**全部已完结**时渲染；
-    /// 各主号三项净量直接求和（跨主号聚合，故投料项不加生产类型后缀）。
+    /// 订单级「投料产出」汇总（用户 2026-09-14 拍板）：仅当该订单下工单非空且**全部已完结**时渲染；
+    /// 各工单三项净量直接求和（跨工单聚合，故投料项不加生产类型后缀）。
     /// </summary>
     private List<OpSummarySegment>? OrderCompletion()
     {
-        if (Tree?.MainNos is not { Count: > 0 } mains || !mains.All(m => m.IsCompleted))
+        if (Tree?.WorkOrders is not { Count: > 0 } workOrders || !workOrders.All(w => w.IsCompleted))
             return null;
 
         decimal inputNet = 0m, orderFinishedIn = 0m, otherInbound = 0m;
-        foreach (var main in mains)
+        foreach (var workOrder in workOrders)
         {
-            var (input, finished, other) = Nets(main);
+            var (input, finished, other) = Nets(workOrder);
             inputNet += input;
             orderFinishedIn += finished;
             otherInbound += other;
@@ -190,16 +192,16 @@ public partial class OrderProgressTree
         return BuildCompletionSummary("生产投料", inputNet, orderFinishedIn, otherInbound);
     }
 
-    /// <summary>单主号三项净量：投料（投料叶−退货）/ 订单成品入库 / 余次备产出入库（三支入库叶合计−退货）</summary>
-    private static (decimal InputNet, decimal OrderFinishedIn, decimal OtherInbound) Nets(OrderMainProgressDto main)
+    /// <summary>单工单三项净量：投料（投料叶−退货）/ 订单成品入库 / 余次备产出入库（三支入库叶合计−退货）</summary>
+    private static (decimal InputNet, decimal OrderFinishedIn, decimal OtherInbound) Nets(OrderWorkOrderProgressDto workOrder)
     {
-        var defectInbound = main.DefectInbound?.Leaves.Sum(l => l.WeightKg) ?? 0m;
-        var returnWeight = main.DefectInbound?.Leaves.Sum(l => l.ReturnWeightKg) ?? 0m;
+        var defectInbound = workOrder.DefectInbound?.Leaves.Sum(l => l.WeightKg) ?? 0m;
+        var returnWeight = workOrder.DefectInbound?.Leaves.Sum(l => l.ReturnWeightKg) ?? 0m;
 
-        var inputNet = LeafWeight(main.ProductionInput, "Input") - returnWeight;
-        var orderFinishedIn = LeafWeight(main.Warehousing, "Inbound");
-        var otherInbound = LeafWeight(main.SurplusInbound, "Inbound")
-            + defectInbound + LeafWeight(main.FinishedStockInbound, "Inbound") - returnWeight;
+        var inputNet = LeafWeight(workOrder.ProductionInput, "Input") - returnWeight;
+        var orderFinishedIn = LeafWeight(workOrder.Warehousing, "Inbound");
+        var otherInbound = LeafWeight(workOrder.SurplusInbound, "Inbound")
+            + defectInbound + LeafWeight(workOrder.FinishedStockInbound, "Inbound") - returnWeight;
         return (inputNet, orderFinishedIn, otherInbound);
     }
 
@@ -207,7 +209,7 @@ public partial class OrderProgressTree
     private sealed record OpSummarySegment(string Text, bool Highlight = false);
 
     /// <summary>取分支指定 Key 叶的重量（分支或叶不存在按 0）</summary>
-    private static decimal LeafWeight(MainProgressBranchDto? branch, string key)
+    private static decimal LeafWeight(ProgressBranchDto? branch, string key)
         => branch?.Leaves.FirstOrDefault(l => l.Key == key)?.WeightKg ?? 0m;
 
     /// <summary>比率 → 百分比一位小数（如 0.9 → "90.0%"），四舍五入 AwayFromZero</summary>

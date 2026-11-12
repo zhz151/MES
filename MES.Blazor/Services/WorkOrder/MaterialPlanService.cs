@@ -3,6 +3,7 @@ using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Materials;
+using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
 
 namespace MES.Blazor.Services;
@@ -31,7 +32,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<PurchaseSemiPlanDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<PurchaseSemiPlanDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -44,7 +45,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PurchaseSemiPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PurchaseSemiPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -57,7 +58,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PurchaseSemiPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PurchaseSemiPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -70,7 +71,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PurchaseSemiPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PurchaseSemiPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -83,7 +84,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
+            return ApiResponse.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -100,7 +101,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<PurchaseFinishedPlanDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<PurchaseFinishedPlanDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -113,7 +114,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PurchaseFinishedPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PurchaseFinishedPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -126,7 +127,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PurchaseFinishedPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PurchaseFinishedPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -139,7 +140,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<PurchaseFinishedPlanDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<PurchaseFinishedPlanDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -152,37 +153,34 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
+            return ApiResponse.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
     #endregion
 
-    #region 库存使用计划
+    #region 库存使用 / 库料改制（仅查询有无料，不再创建计划）
 
-    public async Task<ApiResponse<List<InventoryPlanDto>>> GetInventoryPlansAsync(int workOrderId)
+    /// <summary>
+    /// 按入库号批量查询用料计划所属工单号（仓库出库页自动填充「出库工单号」用）
+    /// 只返回唯一命中一个有效计划工单的批次
+    /// </summary>
+    public async Task<ApiResponse<List<InventoryPlanWorkOrderDto>>> GetInventoryPlanWorkOrdersAsync(IEnumerable<string> inventoryBatchNos)
     {
         try
         {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<InventoryPlanDto>>>($"{BaseUrl}/inventory/{workOrderId}");
-            return response ?? ApiResponse<List<InventoryPlanDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<InventoryPlanDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
+            var nos = string.Join(",", inventoryBatchNos
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => Uri.EscapeDataString(n.Trim())));
+            if (string.IsNullOrEmpty(nos))
+                return ApiResponse<List<InventoryPlanWorkOrderDto>>.Ok(new List<InventoryPlanWorkOrderDto>(), "查询成功");
 
-    public async Task<ApiResponse<List<InventoryPlanDto>>> GetReworkPlansAsync(int workOrderId)
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<InventoryPlanDto>>>($"{BaseUrl}/rework/{workOrderId}");
-            return response ?? ApiResponse<List<InventoryPlanDto>>.Fail("获取数据失败");
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<InventoryPlanWorkOrderDto>>>($"{BaseUrl}/plan-work-orders?batchNos={nos}");
+            return response ?? ApiResponse<List<InventoryPlanWorkOrderDto>>.Fail("获取数据失败");
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<InventoryPlanDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<InventoryPlanWorkOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -198,7 +196,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<AvailableInventoryBatchDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<AvailableInventoryBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -214,59 +212,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<AvailableInventoryBatchDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<List<InventoryPlanDto>>> CreateInventoryPlanBatchAsync(List<CreateInventoryPlanRequest> requests)
-    {
-        try
-        {
-            var response = await _http.PostAsJsonAsync<List<CreateInventoryPlanRequest>, ApiResponse<List<InventoryPlanDto>>>($"{BaseUrl}/inventory/batch", requests);
-            return response ?? ApiResponse<List<InventoryPlanDto>>.Fail("批量创建失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<InventoryPlanDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<InventoryPlanDto>> GetInventoryPlanByIdAsync(int id)
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<InventoryPlanDto>>($"{BaseUrl}/inventory/plan/{id}");
-            return response ?? ApiResponse<InventoryPlanDto>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<InventoryPlanDto>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<InventoryPlanDto>> UpdateInventoryPlanAsync(int id, CreateInventoryPlanRequest request)
-    {
-        try
-        {
-            var response = await _http.PutAsJsonAsync<CreateInventoryPlanRequest, ApiResponse<InventoryPlanDto>>($"{BaseUrl}/inventory/{id}", request);
-            return response ?? ApiResponse<InventoryPlanDto>.Fail("更新失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<InventoryPlanDto>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse> DeleteInventoryPlanAsync(int id)
-    {
-        try
-        {
-            var response = await _http.DeleteFromJsonAsync<ApiResponse>($"{BaseUrl}/inventory/{id}");
-            return response ?? ApiResponse.Fail("删除失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<AvailableInventoryBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -283,7 +229,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<RoundBarPiercingPlanDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<RoundBarPiercingPlanDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -296,7 +242,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<RoundBarPiercingPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<RoundBarPiercingPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -309,7 +255,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<RoundBarPiercingPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<RoundBarPiercingPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -322,7 +268,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<RoundBarPiercingPlanDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<RoundBarPiercingPlanDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -335,69 +281,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    #endregion
-
-    #region 在产改制计划
-
-    public async Task<ApiResponse<List<InProcessReworkPlanDto>>> GetInProcessReworkPlansAsync(int workOrderId)
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<InProcessReworkPlanDto>>>($"{BaseUrl}/in-process-rework/{workOrderId}");
-            return response ?? ApiResponse<List<InProcessReworkPlanDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<InProcessReworkPlanDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<InProcessReworkPlanDto>> CreateInProcessReworkPlanAsync(CreateInProcessReworkPlanRequest request)
-    {
-        try
-        {
-            var response = await _http.PostAsJsonAsync<CreateInProcessReworkPlanRequest, ApiResponse<InProcessReworkPlanDto>>($"{BaseUrl}/in-process-rework", request);
-            return response ?? ApiResponse<InProcessReworkPlanDto>.Fail("创建失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<InProcessReworkPlanDto>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse> DeleteInProcessReworkPlanAsync(int id)
-    {
-        try
-        {
-            var response = await _http.DeleteFromJsonAsync<ApiResponse>($"{BaseUrl}/in-process-rework/{id}");
-            return response ?? ApiResponse.Fail("删除失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<List<AvailableInProcessBatchDto>>> GetAvailableInProcessBatchesAsync(int workOrderId, int? excludePlanId = null)
-    {
-        try
-        {
-            var url = $"{BaseUrl}/in-process-batches/{workOrderId}";
-            var queryParams = new List<string>();
-            if (excludePlanId.HasValue)
-                queryParams.Add($"excludePlanId={excludePlanId.Value}");
-            if (queryParams.Any())
-                url += "?" + string.Join("&", queryParams);
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<AvailableInProcessBatchDto>>>(url);
-            return response ?? ApiResponse<List<AvailableInProcessBatchDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<AvailableInProcessBatchDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -414,136 +298,7 @@ public class MaterialPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<MaterialCalculateResult>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    #endregion
-
-    #region 状态
-
-    public async Task<ApiResponse<WorkOrderMaterialPlanDto>> GetSummaryAsync(int workOrderId)
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<WorkOrderMaterialPlanDto>>($"{BaseUrl}/summary/{workOrderId}");
-            return response ?? ApiResponse<WorkOrderMaterialPlanDto>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<WorkOrderMaterialPlanDto>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    #endregion
-
-#region 仓库通知
-
-    /// <summary>
-    /// 获取指定仓库中存在未出库用料计划的批次列表
-    /// </summary>
-    public async Task<ApiResponse<List<PendingPlanBatchDto>>> GetPendingPlanBatchesAsync(int warehouseId)
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<PendingPlanBatchDto>>>($"{BaseUrl}/pending-batches/{warehouseId}");
-            return response ?? ApiResponse<List<PendingPlanBatchDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<PendingPlanBatchDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    #endregion
-
-    #region 批次通知
-
-    /// <summary>
-    /// 获取所有待处理的在产改制计划列表
-    /// </summary>
-    public async Task<ApiResponse<List<PendingPlanBatchDto>>> GetPendingInProcessReworkPlansAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<PendingPlanBatchDto>>>($"{BaseUrl}/pending-inprocess-rework");
-            return response ?? ApiResponse<List<PendingPlanBatchDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<PendingPlanBatchDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    #endregion
-
-    #region 在产主工单计划
-
-    public async Task<ApiResponse<List<InMainWorkOrderPlanDto>>> GetInMainWorkOrderPlansAsync(int workOrderId)
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<InMainWorkOrderPlanDto>>>($"{BaseUrl}/in-main-work-order/{workOrderId}");
-            return response ?? ApiResponse<List<InMainWorkOrderPlanDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<InMainWorkOrderPlanDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<InMainWorkOrderPlanDto>> CreateInMainWorkOrderPlanAsync(CreateInMainWorkOrderPlanRequest request)
-    {
-        try
-        {
-            var response = await _http.PostAsJsonAsync<CreateInMainWorkOrderPlanRequest, ApiResponse<InMainWorkOrderPlanDto>>($"{BaseUrl}/in-main-work-order", request);
-            return response ?? ApiResponse<InMainWorkOrderPlanDto>.Fail("创建失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<InMainWorkOrderPlanDto>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse> DeleteInMainWorkOrderPlanAsync(int id)
-    {
-        try
-        {
-            var response = await _http.DeleteFromJsonAsync<ApiResponse>($"{BaseUrl}/in-main-work-order/{id}");
-            return response ?? ApiResponse.Fail("删除失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<List<AvailableMainWorkOrderBatchDto>>> GetAvailableMainWorkOrderBatchesAsync(int workOrderId, int? excludePlanBatchId = null)
-    {
-        try
-        {
-            var url = $"{BaseUrl}/main-work-order-batches/{workOrderId}";
-            if (excludePlanBatchId.HasValue)
-                url += $"?excludePlanBatchId={excludePlanBatchId.Value}";
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<AvailableMainWorkOrderBatchDto>>>(url);
-            return response ?? ApiResponse<List<AvailableMainWorkOrderBatchDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<AvailableMainWorkOrderBatchDto>>.Fail($"网络错误: {ex.Message}");
-        }
-    }
-
-    public async Task<ApiResponse<List<PendingPlanBatchDto>>> GetPendingInMainWorkOrderPlansAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<PendingPlanBatchDto>>>($"{BaseUrl}/pending-in-main-work-order");
-            return response ?? ApiResponse<List<PendingPlanBatchDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<PendingPlanBatchDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<MaterialCalculateResult>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

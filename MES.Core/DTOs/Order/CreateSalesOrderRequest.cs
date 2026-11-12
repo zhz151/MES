@@ -8,10 +8,9 @@ namespace MES.Core.DTOs.Order;
 public class CreateSalesOrderRequest
 {
     /// <summary>
-    /// 订单号（11位字符）
+    /// 订单号（无格式限制，长度上限由数据库约束为 50 字符）
     /// </summary>
     [Required(ErrorMessage = "订单号不能为空")]
-    [StringLength(11, MinimumLength = 11, ErrorMessage = "订单号必须为11位字符")]
     public string OrderNumber { get; set; } = null!;
 
     /// <summary>

@@ -4,7 +4,6 @@ using MES.Core.Models;
 using MES.Blazor.Pages.Batches;
 using MES.Blazor.Services;
 using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.Enums;
 
 namespace MES.Tests.Components;
@@ -13,7 +12,7 @@ public class SectionOutsourcesTests : TestBase
 {
     public SectionOutsourcesTests()
     {
-        RegisterServices(typeof(SectionOutsourceService), typeof(OutsourceVendorService), typeof(ProductionRecordService), typeof(BatchPlanService));
+        RegisterServices(typeof(SectionOutsourceService), typeof(OutsourceVendorService), typeof(ProductionRecordService));
         ConfigureEmptyResponse("/api/section-outsource/list");
         ConfigureEmptyResponse("/api/section-outsource/recoveries/filter-contexts");
         // 列表行内编辑「委外单位」改从档案 active 下拉（GetActiveAsync）
@@ -56,43 +55,43 @@ public class SectionOutsourcesTests : TestBase
             Code = 200,
             Data = new List<string> { "一车间" }
         });
-        // 批次计划页「实时委外在产」：含非厂内「委外厂A」+ 厂内「一车间」+ 原合计 1500
-        ConfigureResponse("/api/batch-plan/outsource-pending", new ApiResponse<BatchPlanOutsourcePendingDto>
+        // 批次上下文「实时委外在产」：含非厂内「委外厂A」+ 厂内「一车间」+ 原合计 1500
+        ConfigureResponse("/api/section-outsource/pending-summary", new ApiResponse<SectionOutsourcePendingDto>
         {
             Success = true,
             Code = 200,
-            Data = new BatchPlanOutsourcePendingDto
+            Data = new SectionOutsourcePendingDto
             {
                 Sections = new List<string> { "冷轧拔-60冷轧", "酸洗" },
-                Rows = new List<OutsourcePendingRowDto>
+                Rows = new List<SectionOutsourcePendingRowDto>
                 {
                     new()
                     {
                         OutsourceUnit = "委外厂A",
-                        Cells = new Dictionary<string, OutsourcePendingCellDto>
+                        Cells = new Dictionary<string, SectionOutsourcePendingCellDto>
                         {
                             ["冷轧拔-60冷轧"] = new() { Total = 1000 }
                         },
-                        TotalCell = new OutsourcePendingCellDto { Total = 1000 }
+                        TotalCell = new SectionOutsourcePendingCellDto { Total = 1000 }
                     },
                     new()
                     {
                         OutsourceUnit = "一车间",
-                        Cells = new Dictionary<string, OutsourcePendingCellDto>
+                        Cells = new Dictionary<string, SectionOutsourcePendingCellDto>
                         {
                             ["酸洗"] = new() { Total = 500 }
                         },
-                        TotalCell = new OutsourcePendingCellDto { Total = 500 }
+                        TotalCell = new SectionOutsourcePendingCellDto { Total = 500 }
                     },
                     new()
                     {
                         OutsourceUnit = "合计",
-                        Cells = new Dictionary<string, OutsourcePendingCellDto>
+                        Cells = new Dictionary<string, SectionOutsourcePendingCellDto>
                         {
                             ["冷轧拔-60冷轧"] = new() { Total = 1000 },
                             ["酸洗"] = new() { Total = 500 }
                         },
-                        TotalCell = new OutsourcePendingCellDto { Total = 1500 }
+                        TotalCell = new SectionOutsourcePendingCellDto { Total = 1500 }
                     }
                 }
             }
@@ -168,7 +167,7 @@ public class SectionOutsourcesTests : TestBase
                     Id = 1,
                     ProductionBatchId = 1,
                     ProcessGroupId = 1,
-                    BatchNo = "BATCH001",
+                    ProductionBatchNo = "BATCH001",
                     ProcessName = "60冷轧",
                     SectionName = "冷轧拔",
                     SequenceNumber = 1,

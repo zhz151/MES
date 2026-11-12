@@ -1,5 +1,5 @@
 @* 首页「生产批次进度查询」卡（2026-09-14 用户拍板）：
-   卡内查询框（生产编号）→ 结果**就地渲染「批次执行进度」卡片**，不是链接、不跳转批次详情页。
+   卡内查询框（生产批号）→ 结果**就地渲染「批次执行进度」卡片**，不是链接、不跳转批次详情页。
    两步取数（两步端点自 2026-09-14 起均仅需登录、不带 BatchView 档，首页人人可查）：
      ① GET api/batch/by-batch-no/{batchNo} 换出批次 Id；
      ② 内嵌 Shared/BatchProgressCard（GET api/batch/{id}/tracking，与批次详情/两计划页弹窗同一组件）。
@@ -15,7 +15,7 @@
     <div class="home-query-bar">
         <MudTextField @bind-Value="_batchNo"
                       T="string"
-                      Label="生产编号"
+                      Label="生产批号"
                       Variant="Variant.Outlined"
                       Dense="true"
                       Class="home-query-input"
@@ -49,7 +49,7 @@
     else if (_searched && _batchId <= 0)
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Text" Dense="true">
-            未找到该生产编号的批次，请核对生产编号。
+            未找到该生产批号的批次，请核对生产批号。
         </MudAlert>
     }
     else if (_batchId > 0)

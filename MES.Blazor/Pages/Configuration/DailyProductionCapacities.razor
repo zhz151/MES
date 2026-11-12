@@ -41,7 +41,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工序名称/说明"
+                                  Label="模糊搜索 - 生产模式/说明"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -134,7 +134,7 @@
                             }
                             else
                             {
-                                @item.DailyCapacity.ToString("G29")
+                                @DisplayHelper.FormatWeight1(item.DailyCapacity)
                             }
                         }
                         else if (col.Key == "Remark")

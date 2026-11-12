@@ -37,8 +37,6 @@ public class DailyOutputEstimateServiceTests : TestBase
         {
             WorkOrderNo = workOrderNo,
             SalesOrderNo = "SO-DOE",
-            ProductionMainNo = "X01",
-            ProductionSubNo = "01",
             OrderItemIds = "1",
             SignDate = DateTime.Today,
             Salesman = "测试业务员",
@@ -56,8 +54,7 @@ public class DailyOutputEstimateServiceTests : TestBase
             TotalMeters = 0m,
             TotalWeight = 2500m,
             TotalItemCount = 1,
-            Status = WorkOrderStatus.Pending,
-            MaterialPlanStatus = MaterialPlanStatus.NotPlanned
+            Status = WorkOrderStatus.Pending
         };
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();

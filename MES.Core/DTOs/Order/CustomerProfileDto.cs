@@ -36,6 +36,11 @@ public class CustomerProfileDto
     public string EndCustomer { get; set; } = string.Empty;
 
     /// <summary>
+    /// 客户简称
+    /// </summary>
+    public string CustomerShortName { get; set; } = string.Empty;
+
+    /// <summary>
     /// 联系人
     /// </summary>
     public string? ContactPerson { get; set; }
@@ -81,13 +86,13 @@ public class CustomerProfileDto
     /// <summary>本年接单 合同金额(元)</summary>
     public decimal YearOrderAmount { get; set; }
 
-    /// <summary>本年已发货(整单/主号完成) 单数（落入该桶的订单数，可与其他桶重叠）</summary>
+    /// <summary>本年已发货(整单/工单完成) 单数（落入该桶的订单数，可与其他桶重叠）</summary>
     public int ShippedCompletedCount { get; set; }
 
-    /// <summary>本年已发货(整单/主号完成) 重量(kg)</summary>
+    /// <summary>本年已发货(整单/工单完成) 重量(kg)</summary>
     public decimal ShippedCompletedWeight { get; set; }
 
-    /// <summary>本年已发货(整单/主号完成) 金额(元，结算分治：过磅按实际出库公斤、理算/过磅-负封顶合同)</summary>
+    /// <summary>本年已发货(整单/工单完成) 金额(元，结算分治：过磅按实际出库公斤、理算/过磅-负封顶合同)</summary>
     public decimal ShippedCompletedAmount { get; set; }
 
     /// <summary>本年已发货(非整单) 单数</summary>
@@ -99,13 +104,13 @@ public class CustomerProfileDto
     /// <summary>本年已发货(非整单) 金额(元)</summary>
     public decimal ShippedOtherAmount { get; set; }
 
-    /// <summary>待发货(整单/主号完成，成品库存) 单数</summary>
+    /// <summary>待发货(整单/工单完成，成品库存) 单数</summary>
     public int StockCompletedCount { get; set; }
 
-    /// <summary>待发货(整单/主号完成，成品库存) 重量(kg)</summary>
+    /// <summary>待发货(整单/工单完成，成品库存) 重量(kg)</summary>
     public decimal StockCompletedWeight { get; set; }
 
-    /// <summary>待发货(整单/主号完成) 金额(元)</summary>
+    /// <summary>待发货(整单/工单完成) 金额(元)</summary>
     public decimal StockCompletedAmount { get; set; }
 
     /// <summary>待发货(非整单) 单数</summary>

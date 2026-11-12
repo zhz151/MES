@@ -11,7 +11,7 @@ public enum MaterialPlanStatus
     NotPlanned = 0,
 
     /// <summary>
-    /// 部分 - 有部分计划，但总量不够（工单级低于100%；主号级低于102%/105%）
+    /// 部分 - 有部分计划，但总量不够（工单级低于100%）
     /// </summary>
     Partial = 1,
 

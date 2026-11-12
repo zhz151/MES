@@ -302,7 +302,7 @@ public class WarehouseServiceTests : TestBase
         // 创建关联的库存批次
         ctx.InventoryBatches.Add(new InventoryBatch
         {
-            BatchNo = "BATCH001",
+            InventoryBatchNo = "BATCH001",
             WarehouseId = whId,
             MaterialType = "钢管",
             PlantGrade = "20#",

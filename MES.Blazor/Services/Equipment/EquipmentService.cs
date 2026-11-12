@@ -32,7 +32,7 @@ public class EquipmentService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<EquipmentListDto>>>(url)
                    ?? ApiResponse<PagedResult<EquipmentListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<EquipmentListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<EquipmentListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -42,7 +42,7 @@ public class EquipmentService
             var response = await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts");
             return response ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<EquipmentListDto>>> GetAllAsync()
@@ -52,7 +52,7 @@ public class EquipmentService
             return await _http.GetFromJsonAsync<ApiResponse<List<EquipmentListDto>>>($"{BaseUrl}/all")
                    ?? ApiResponse<List<EquipmentListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<EquipmentListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<EquipmentListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>设备下拉选项（精简字段，仅需登录；供维修工单建单等页面使用，勿改用 AllAsync）</summary>
@@ -63,7 +63,7 @@ public class EquipmentService
             return await _http.GetFromJsonAsync<ApiResponse<List<EquipmentOptionDto>>>($"{BaseUrl}/options")
                    ?? ApiResponse<List<EquipmentOptionDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<EquipmentOptionDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<EquipmentOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<EquipmentDetailDto>> CreateAsync(CreateEquipmentRequest request)
@@ -73,7 +73,7 @@ public class EquipmentService
             return await _http.PostAsJsonAsync<CreateEquipmentRequest, ApiResponse<EquipmentDetailDto>>(BaseUrl, request)
                    ?? ApiResponse<EquipmentDetailDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<EquipmentDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<EquipmentDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<EquipmentDetailDto>> UpdateAsync(int id, UpdateEquipmentRequest request)
@@ -83,7 +83,7 @@ public class EquipmentService
             return await _http.PutAsJsonAsync<UpdateEquipmentRequest, ApiResponse<EquipmentDetailDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<EquipmentDetailDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<EquipmentDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<EquipmentDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -93,7 +93,7 @@ public class EquipmentService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

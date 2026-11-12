@@ -2,7 +2,6 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Order;
@@ -185,7 +184,7 @@ public static class WorkOrderPrintHelper
     {
         container.Column(col =>
         {
-            // 工单头部（工单号+主号/次号）
+            // 工单头部（工单号）
             col.Item().PaddingBottom(3).Row(row =>
             {
                 row.RelativeItem().Text(t =>
@@ -195,12 +194,6 @@ public static class WorkOrderPrintHelper
                     t.Span("  [").FontSize(8);
                     t.Span(EnumHelper.GetDisplayName(entity.Status)).FontSize(8).FontColor(GetStatusColor(entity.Status));
                     t.Span("]").FontSize(8);
-                });
-                row.RelativeItem().AlignRight().Text(t =>
-                {
-                    t.Span($"主号：{entity.ProductionMainNo}").FontSize(9);
-                    if (!string.IsNullOrEmpty(entity.ProductionSubNo))
-                        t.Span($"  次号：{entity.ProductionSubNo}").FontSize(9);
                 });
             });
 
@@ -293,11 +286,9 @@ public static class WorkOrderPrintHelper
         {
             ("工单号", entity.WorkOrderNo),
             ("源订单号", entity.SalesOrderNo),
-            ("主号", entity.ProductionMainNo),
-            ("次号", entity.ProductionSubNo ?? "-"),
             ("签订日期", entity.SignDate.ToString("yyyy-MM-dd")),
             ("业务员", entity.Salesman),
-            ("最终用户", entity.EndCustomer ?? "-"),
+            ("最终用户", entity.CustomerShortName ?? "-"),
             ("交货日期", entity.DeliveryDate.ToString("yyyy-MM-dd")),
             ("延期罚款", entity.DelayPenalty ? "是" : "否"),
             ("物料名称", EnumHelper.GetDisplayName(entity.PipeManufacturingType)),

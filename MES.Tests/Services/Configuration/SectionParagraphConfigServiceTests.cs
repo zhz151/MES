@@ -3,7 +3,6 @@ using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Data;
 using MES.Data.Entities.Configuration;
-using MES.Data.Entities.Scheduling;
 using MES.Services.Configuration;
 using MES.Tests.Tests;
 
@@ -44,7 +43,7 @@ public class SectionParagraphConfigServiceTests : TestBase
         var svc = CreateService(ctx,
             new SectionInfoDto { SectionKey = SectionKeys.Pickle, SectionName = "酸洗", DisplayOrder = 1, IsEnabled = true },
             new SectionInfoDto { SectionKey = SectionKeys.Solution, SectionName = "固溶", DisplayOrder = 2, IsEnabled = true },
-            new SectionInfoDto { SectionKey = SectionKeys.ColdRollDraw, SectionName = "冷轧拔", DisplayOrder = 3, IsEnabled = true },
+            new SectionInfoDto { SectionKey = SectionKeys.ColdRolling, SectionName = "冷轧拔", DisplayOrder = 3, IsEnabled = true },
             new SectionInfoDto { SectionKey = SectionKeys.Inspection, SectionName = "检验", DisplayOrder = 4, IsEnabled = true },
             new SectionInfoDto { SectionKey = SectionKeys.Warehouse, SectionName = "入库", DisplayOrder = 5, IsEnabled = true });
 

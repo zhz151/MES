@@ -72,11 +72,9 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
                     (d.Specification ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.LengthStatus?.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.SalesOrderNo ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                    (d.ProductionMainNo ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.WorkOrderNo ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                    (d.CustomerName ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    (d.CustomerShortName ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.Salesman ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                    (d.EndCustomer ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.ProductStandard ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.DeliveryStatus?.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.StandardGrade ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
@@ -140,11 +138,11 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
         var dtos = await GetCachedDtosAsync();
 
         return dtos
-            .GroupBy(d => new { d.SalesOrderNo, d.CustomerName, d.ProductStandard, d.DeliveryStatus })
+            .GroupBy(d => new { d.SalesOrderNo, d.CustomerShortName, d.ProductStandard, d.DeliveryStatus })
             .Select(g => new CertificateHeaderOptionDto
             {
                 OrderNo = g.Key.SalesOrderNo ?? "",
-                CustomerName = g.Key.CustomerName,
+                CustomerName = g.Key.CustomerShortName,
                 ProductStandard = g.Key.ProductStandard,
                 DeliveryStatus = g.Key.DeliveryStatus
             })
@@ -179,18 +177,16 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
         AddDistinct("RemainingQuantity", dtos.Select(d => d.RemainingQuantity.ToString()));
         AddDistinct("RemainingMeters", dtos.Select(d => d.RemainingMeters?.ToString("G29")));
         AddDistinct("SalesOrderNo", dtos.Select(d => d.SalesOrderNo));
-        AddDistinct("CustomerName", dtos.Select(d => d.CustomerName));
+        AddDistinct("CustomerShortName", dtos.Select(d => d.CustomerShortName));
         AddDistinct("ProductStandard", dtos.Select(d => d.ProductStandard));
         AddDistinct("DeliveryStatus", dtos.Select(d => d.DeliveryStatus?.ToString()));
         AddDistinct("MaterialType", dtos.Select(d => d.MaterialType.ToString()));
         AddDistinct("InboundSource", dtos.Select(d => d.InboundSource.ToString()));
         AddDistinct("SourceName", dtos.Select(d => d.SourceName));
-        AddDistinct("ProductionMainNo", dtos.Select(d => d.ProductionMainNo));
         AddDistinct("WorkOrderNo", dtos.Select(d => d.WorkOrderNo));
         AddDistinct("WorkOrderAttention", dtos.Select(d => d.WorkOrderAttention?.ToString()));
         AddDistinct("LengthStatus", dtos.Select(d => d.LengthStatus?.ToString()));
         AddDistinct("Salesman", dtos.Select(d => d.Salesman));
-        AddDistinct("EndCustomer", dtos.Select(d => d.EndCustomer));
         AddDistinct("StandardGrade", dtos.Select(d => d.StandardGrade));
 
         return result;
@@ -323,12 +319,12 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
             var workOrders = await _context.Set<MES.Data.Entities.WorkOrder.WorkOrder>()
                 .AsNoTracking()
                 .Where(w => woNos.Contains(w.WorkOrderNo))
-                .Select(w => new { w.WorkOrderNo, w.SalesOrderNo, w.OrderItemIds, w.ProductionMainNo })
+                .Select(w => new { w.WorkOrderNo, w.SalesOrderNo, w.OrderItemIds })
                 .ToListAsync();
 
             result.WorkOrderDict = workOrders.ToDictionary(
                 w => w.WorkOrderNo,
-                w => (w.SalesOrderNo, w.OrderItemIds, w.ProductionMainNo),
+                w => (w.SalesOrderNo, w.OrderItemIds),
                 StringComparer.OrdinalIgnoreCase);
 
             // 合并 WorkOrder 中的订单号到查询列表
@@ -348,9 +344,8 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
                 .Select(o => new SalesOrderInfo
                 {
                     OrderNumber = o.OrderNumber,
-                    CustomerName = o.CustomerName,
-                    Salesman = o.Salesman,
-                    EndCustomer = o.EndCustomer
+                    CustomerShortName = o.CustomerShortName,
+                    Salesman = o.Salesman
                 })
                 .ToListAsync();
 
@@ -367,12 +362,14 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
             if (allSequences.Count > 0)
             {
                 var seqList = allSequences.ToList();
+                // ⚠️ 订单号一律取正本导航 SalesOrder.OrderNumber，不读项次上的冗余副本：
+                //    冗余列 OrderNumber 历史上存在未写入的存量行，读副本会让那些项次在「订单成品(实时库存)」中静默消失。
                 var items = await _context.Set<MES.Data.Entities.Order.OrderItem>()
                     .AsNoTracking()
-                    .Where(oi => orderNos.Contains(oi.OrderNumber ?? "") && seqList.Contains(oi.Sequence))
+                    .Where(oi => orderNos.Contains(oi.SalesOrder.OrderNumber) && seqList.Contains(oi.Sequence))
                     .Select(oi => new OrderItemInfo
                     {
-                        OrderNumber = oi.OrderNumber ?? "",
+                        OrderNumber = oi.SalesOrder.OrderNumber,
                         Sequence = oi.Sequence,
                         StandardNo = oi.StandardNo,
                         StandardGrade = oi.StandardGrade,
@@ -389,8 +386,8 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
         {
             result.ProductionBatchHeatMap = await _context.Set<MES.Data.Entities.Batch.ProductionBatch>()
                 .AsNoTracking()
-                .Where(pb => batchNosForHeat.Contains(pb.BatchNo))
-                .ToDictionaryAsync(pb => pb.BatchNo, pb => pb.SourceHeatNo, StringComparer.OrdinalIgnoreCase);
+                .Where(pb => batchNosForHeat.Contains(pb.ProductionBatchNo))
+                .ToDictionaryAsync(pb => pb.ProductionBatchNo, pb => pb.SourceHeatNo, StringComparer.OrdinalIgnoreCase);
         }
 
         // 5. WorkOrderExecutionSummary — 补充「工单关注」（主号-关注档位），按工单号关联
@@ -422,11 +419,10 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
 
         foreach (var batch in batches)
         {
-            // 优先从 WorkOrder 反推 SalesOrderNo、OrderItemIds 和 ProductionMainNo
-            // （OrderItemIds 仅作内部解析「产品标准/标准等级/交货状态」的关联键，查询/显示已改用主号）
+            // 优先从 WorkOrder 反推 SalesOrderNo、OrderItemIds
+            // （OrderItemIds 仅作内部解析「产品标准/标准等级/交货状态」的关联键）
             var resolvedSalesOrderNo = batch.SalesOrderNo;
             var resolvedOrderItemIds = batch.OrderItemIds;
-            var resolvedProductionMainNo = batch.ProductionMainNo;
 
             if (!string.IsNullOrEmpty(batch.WorkOrderNo)
                 && refData.WorkOrderDict.TryGetValue(batch.WorkOrderNo, out var woInfo))
@@ -435,8 +431,6 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
                     resolvedSalesOrderNo = woInfo.SalesOrderNo;
                 if (!string.IsNullOrEmpty(woInfo.OrderItemIds))
                     resolvedOrderItemIds = woInfo.OrderItemIds;
-                if (!string.IsNullOrEmpty(woInfo.ProductionMainNo))
-                    resolvedProductionMainNo = woInfo.ProductionMainNo;
             }
 
             // 解析该项次的 OrderItem
@@ -466,16 +460,14 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
             }
 
             // 订单信息（使用权威的 SalesOrderNo）
-            string? customerName = null;
+            string? customerShortName = null;
             string? salesman = null;
-            string? endCustomer = null;
 
             if (!string.IsNullOrEmpty(resolvedSalesOrderNo)
                 && refData.OrderDict.TryGetValue(resolvedSalesOrderNo, out var orderInfo))
             {
-                customerName = orderInfo.CustomerName;
+                customerShortName = orderInfo.CustomerShortName;
                 salesman = orderInfo.Salesman;
-                endCustomer = orderInfo.EndCustomer;
             }
 
             // 炉号回退
@@ -485,7 +477,7 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
 
             result.Add(new PendingDeliveryItemDto
             {
-                InventoryBatchNo = batch.BatchNo,
+                InventoryBatchNo = batch.InventoryBatchNo,
                 MaterialType = EnumHelper.TryParse<MaterialType>(batch.MaterialType) ?? default,
                 InboundSource = string.IsNullOrEmpty(batch.InboundSource) ? default
                     : EnumHelper.TryParse<InboundSource>(batch.InboundSource) ?? default,
@@ -503,15 +495,13 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
                 RemainingMeters = batch.RemainingMeters,
                 InboundDate = batch.InboundDate,
                 SalesOrderNo = resolvedSalesOrderNo,
-                ProductionMainNo = resolvedProductionMainNo,
                 WorkOrderNo = batch.WorkOrderNo,
                 WorkOrderAttention = !string.IsNullOrEmpty(batch.WorkOrderNo)
                     && refData.WorkOrderAttentionDict.TryGetValue(batch.WorkOrderNo, out var attentionStage)
                     ? attentionStage
                     : (int?)null,
-                CustomerName = customerName,
+                CustomerShortName = customerShortName,
                 Salesman = salesman,
-                EndCustomer = endCustomer,
                 ProductStandard = itemStandardNo,
                 DeliveryStatus = EnumHelper.TryParse<DeliveryState>(itemDeliveryStatus),
                 StandardGrade = itemStandardGrade,
@@ -526,9 +516,8 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
     private class SalesOrderInfo
     {
         public string OrderNumber { get; set; } = null!;
-        public string? CustomerName { get; set; }
+        public string? CustomerShortName { get; set; }
         public string? Salesman { get; set; }
-        public string? EndCustomer { get; set; }
     }
 
     private class OrderItemInfo
@@ -542,7 +531,7 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
 
     private class ReferenceDataCache
     {
-        public Dictionary<string, (string SalesOrderNo, string OrderItemIds, string ProductionMainNo)> WorkOrderDict
+        public Dictionary<string, (string SalesOrderNo, string OrderItemIds)> WorkOrderDict
             = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, SalesOrderInfo> OrderDict
             = new(StringComparer.OrdinalIgnoreCase);

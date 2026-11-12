@@ -46,7 +46,7 @@ public class ProcessDefinitionController : ControllerBase
         return Ok(ApiResponse<List<ProcessInfoDto>>.Ok(result));
     }
 
-    /// <summary>冷轧/冷拔工序选项（仅启用的 IsEnabled=true），机型下拉/工段 Tab/机台组配置工序多选动态化用</summary>
+    /// <summary>冷轧/冷拔生产模式选项（仅启用的 IsEnabled=true），机型下拉/工段 Tab/机台组配置生产模式多选动态化用</summary>
     [HttpGet("cold-roll-options")]
     public async Task<ActionResult<ApiResponse<List<ProcessInfoDto>>>> GetColdRollOptions()
     {
@@ -69,7 +69,7 @@ public class ProcessDefinitionController : ControllerBase
     {
         var result = await _service.GetByIdAsync(id);
         if (result == null)
-            return NotFound(ApiResponse<ProcessDefinitionDto>.Fail("工序组定义不存在"));
+            return NotFound(ApiResponse<ProcessDefinitionDto>.Fail("生产模式定义不存在"));
         return Ok(ApiResponse<ProcessDefinitionDto>.Ok(result));
     }
 

@@ -44,9 +44,9 @@ using MES.Services.Helpers;
 namespace MES.Services.Scheduling;
 
 /// <summary>
-/// 生产工段待产量现况服务 — 按(工序组, 工段, 产类)三维汇总批次现有效原料重量。
-/// 维度由配置表驱动：启用工序组（工序组定义 ProcessDefinitions）× 启用工段（工段工量天数 StandardWorkDays，排除"入库"）全笛卡尔 × 产类三态；
-/// 每个(工序组,工段)输出产类三态行（RoughTube/InProgress/Finished，口径=ProductStatusHelper.Calculate）。
+/// 生产工段待产量现况服务 — 按(生产模式, 工段, 产类)三维汇总批次现有效原料重量。
+/// 维度由配置表驱动：启用生产模式（生产模式定义 ProcessDefinitions）× 启用工段（工段工量天数 StandardWorkDays，排除"入库"）全笛卡尔 × 产类三态；
+/// 每个(生产模式,工段)输出产类三态行（RoughTube/InProgress/Finished，口径=ProductStatusHelper.Calculate）。
 /// 产类按批次粒度复用 <see cref="ProductStatusHelper.Calculate"/> 判定（各批次 Specification 不同，产类不可降级到维度级硬编码）。
 /// </summary>
 public class SectionProductionStatusService : ISectionProductionStatusService
@@ -70,7 +70,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
 
     public async Task<List<SectionProductionStatusDto>> GetStatusAsync()
     {
-        // 1. 加载生产中的批次（含工序组），用于聚合计算
+        // 1. 加载生产中的批次（含生产模式），用于聚合计算
         // 仅统计生产：排除"完成"（Completed）与"成检"（InFinalInspection）——成检属质量检验阶段，不属生产
         var allBatches = await _context.Set<ProductionBatch>()
             .AsNoTracking()
@@ -88,7 +88,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             planFlowByBatch[pi.BatchId] = (pi.IsFlow, pi.IsFlow && pi.ScheduleTier == 1);
         }
 
-        // 2. 配置表驱动维度：启用工序组 × 启用工段（全笛卡尔，排除"入库"工段）
+        // 2. 配置表驱动维度：启用生产模式 × 启用工段（全笛卡尔，排除"入库"工段）
         // 维度键用英文稳定 Key（ProcessKey/SectionKey），与批次派生字段（CurrentGroupName/NextProcess/CurrentSectionName/NextSectionName 迁移后存 Key）一致匹配；
         // 前端 ProcessDisplayHelper/SectionDisplayHelper 幂等（Key→中文/中文原样），显示不受影响
         var processes = await _processDefService.GetEnabledProcessesAsync();
@@ -96,7 +96,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             .Where(s => !string.Equals(s.SectionKey, SectionKeys.Warehouse, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        // GetEnabledProcessesAsync / GetEnabledSectionsAsync 均已按 DisplayOrder 升序，逐层嵌套即工序序×工段序
+        // GetEnabledProcessesAsync / GetEnabledSectionsAsync 均已按 DisplayOrder 升序，逐层嵌套即生产模式序×工段序
         var dimensions = new List<(string ProcessGroupName, string SectionName)>(processes.Count * sections.Count);
         foreach (var p in processes)
         {
@@ -110,9 +110,9 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             return new List<SectionProductionStatusDto>();
 
         // 3. 按批次粒度算产类并预聚合（O(1) 查找替代 O(dimensions × batches) 嵌套扫描）
-        // 生产中：(当前工序组, 当前工段, 产类) → 重量合计；待产量：(下一工序, 下一工段, 产类) → 重量合计
-        // 产类输入：当前工序组/下一工序的工序组 ManufacturingSpec 为制造规格，批次 Specification 为成品规格
-        // 待产判定：CurrentSectionCompleted==false 归生产中；true 或 null 归待产量——null 的未产批次（无当前工序组，
+        // 生产中：(当前生产模式, 当前工段, 产类) → 重量合计；待产量：(下一生产模式, 下一工段, 产类) → 重量合计
+        // 产类输入：当前生产模式/下一生产模式的生产模式 ManufacturingSpec 为制造规格，批次 Specification 为成品规格
+        // 待产判定：CurrentSectionCompleted==false 归生产中；true 或 null 归待产量——null 的未产批次（无当前生产模式，
         // CurrentGroupName 为空）仍持有 NextProcess/NextSectionName 下一步待产动作，须计入待产维度，避免汇总低估未产重量。
         var inProdLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
         var pendingLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
@@ -132,7 +132,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             var planFlowWeight = hasFlow ? weight : 0m;
             var planKeyWeight = hasFlow && flowInfo.IsKeyPlus ? weight : 0m;
 
-            // 批次内工序组按归一 Key 索引（取制造规格、供 ProductStatusHelper 判定）
+            // 批次内生产模式按归一 Key 索引（取制造规格、供 ProductStatusHelper 判定）
             var pgByProcessKey = b.ProcessGroups
                 .GroupBy(pg => ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
@@ -156,7 +156,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
                 }
             }
 
-            // 待产量（CurrentSectionCompleted != false：true=当前工段已完工；null=未产批次无当前工序组，二者均按下一工序/下一工段归待产维度）
+            // 待产量（CurrentSectionCompleted != false：true=当前工段已完工；null=未产批次无当前生产模式，二者均按下一生产模式/下一工段归待产维度）
             if (b.CurrentSectionCompleted != false
                 && !string.IsNullOrEmpty(b.NextProcess)
                 && !string.IsNullOrEmpty(b.NextSectionName))
@@ -176,7 +176,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             }
         }
 
-        // 4. 按维度填充：每个(工序组,工段)输出产类三态行（荒管/在制/成品）
+        // 4. 按维度填充：每个(生产模式,工段)输出产类三态行（荒管/在制/成品）
         var result = new List<SectionProductionStatusDto>(dimensions.Count * 3);
         foreach (var (processGroupName, sectionName) in dimensions)
         {

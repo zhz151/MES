@@ -28,7 +28,7 @@ public class WorkOrderExecutionTests : TestBase
     public void Render_HasFilter()
     {
         var cut = RenderPage<WorkOrderExecution>();
-        cut.Markup.Should().Contain("工单号/订单号/业务员/客户/牌号/规格/主号");
+        cut.Markup.Should().Contain("工单号/订单号/业务员/客户/牌号/规格");
     }
 
     [Fact]
@@ -53,9 +53,8 @@ public class WorkOrderExecutionTests : TestBase
                     WorkOrderId = 1,
                     WorkOrderNo = "WO001",
                     Salesman = "业务员A",
-                    CustomerName = "测试客户",
+                    CustomerShortName = "测试客户",
                     SalesOrderNo = "SO001",
-                    ProductionMainNo = "D01",
                     PlantGrade = "304",
                     Specification = "219*8",
                     MaterialName = "无缝管",

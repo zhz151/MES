@@ -236,11 +236,9 @@
 
         // Wo* 字段（只读展示，每个 Sequence 各自关联）
         public string? WoSalesOrderNo { get; set; }
-        public string? WoProductionMainNo { get; set; }
-        public string? WoProductionSubNo { get; set; }
         public string? WoSignDate { get; set; }
         public string? WoSalesman { get; set; }
-        public string? WoEndCustomer { get; set; }
+        public string? CustomerShortName { get; set; }
         public string? WoDeliveryDate { get; set; }
         public bool WoDelayPenalty { get; set; }
         public string? WoSettlementMethod { get; set; }
@@ -251,6 +249,7 @@
         public string? WoTotalQuantity { get; set; }
         public string? WoTotalWeight { get; set; }
         public string? WoDeliveryState { get; set; }
+        public string? WoDeliveryStateAppendix { get; set; }
         public string? WoTotalItemCount { get; set; }
 
         public decimal? UnitWeight => decimal.TryParse(UnitWeightStr, out var v) ? v : null;
@@ -330,26 +329,25 @@
             new() { Key = "processtotalamount", Label = "金额(元)", Visible = true, GroupKey = 1, GroupName = "加工要求" },
         };
 
-        // G2: 来源工单字段
+        // G2: 工单信息
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "wosalesorderno", Label = "订单号", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "woproductionmainno", Label = "主号", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "woproductionsubno", Label = "次号", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wosigndate", Label = "签订日期", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wosalesman", Label = "业务员", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "woendcustomer", Label = "最终用户", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wodeliverydate", Label = "交货日期", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wodelaypenalty", Label = "延期罚款", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wosettlementmethod", Label = "结算方式", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "woplantgrade", Label = "厂内牌号", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wospecification", Label = "规格", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wolengthstatus", Label = "长度状态", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "womaxlength", Label = "最长长度", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wototalquantity", Label = "总支数", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wototalweight", Label = "总重量", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wodeliverystate", Label = "交货状态", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
-            new() { Key = "wototalitemcount", Label = "总项次数", Visible = false, GroupKey = 2, GroupName = "来源工单字段" },
+            new() { Key = "wosalesorderno", Label = "订单号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosigndate", Label = "签订日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosalesman", Label = "业务员", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "customershortname", Label = "客户简称", Visible = true, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodeliverydate", Label = "交货日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodelaypenalty", Label = "延期罚款", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wosettlementmethod", Label = "结算方式", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "woplantgrade", Label = "厂内牌号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wospecification", Label = "规格", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wolengthstatus", Label = "长度状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "womaxlength", Label = "最长长度", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wototalquantity", Label = "总支数", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wototalweight", Label = "总重量", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodeliverystate", Label = "交货状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wodeliverystateappendix", Label = "交态附录", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "wototalitemcount", Label = "总项次数", Visible = false, GroupKey = 2, GroupName = "工单信息" },
         };
 
         _detailColumns = new List<ColumnDef>();
@@ -365,8 +363,8 @@
     {
         var savedHeader = await ColumnPrefs.LoadAsync(HeaderPrefsKey, null);
         if (savedHeader.Count > 0) ApplyColumnPrefs(_headerColumns, savedHeader);
-        // 子表明细列默认变更（计价单位/单价/金额默认显示），bump 至 v1 使旧偏好失效
-        var savedDetail = await ColumnPrefs.LoadAsync(DetailPrefsKey, "v1");
+        // 子表明细列默认变更（客户简称默认显示），bump 至 v2 使旧偏好失效
+        var savedDetail = await ColumnPrefs.LoadAsync(DetailPrefsKey, "v2");
         if (savedDetail.Count > 0) ApplyColumnPrefs(_detailColumns, savedDetail);
     }
 
@@ -396,7 +394,7 @@
     private async Task SaveColumnPrefs()
     {
         await ColumnPrefs.SaveAsync(HeaderPrefsKey, null, _headerColumns);
-        await ColumnPrefs.SaveAsync(DetailPrefsKey, "v1", _detailColumns);
+        await ColumnPrefs.SaveAsync(DetailPrefsKey, "v2", _detailColumns);
     }
 
     private async Task OnHeaderColumnToggle(ColumnDef col) => await SaveColumnPrefs();
@@ -421,7 +419,7 @@
             }
             else { Snackbar.Add(result.Message ?? "加载失败", Severity.Error); }
         }
-        catch (Exception ex) { Snackbar.Add($"加载失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isLoading = false; StateHasChanged(); }
     }
 
@@ -473,11 +471,9 @@
             IsForceCompleted = i.IsForceCompleted,
             // Wo* 字段（每个 Sequence 各自关联）
             WoSalesOrderNo = i.WoSalesOrderNo,
-            WoProductionMainNo = i.WoProductionMainNo,
-            WoProductionSubNo = i.WoProductionSubNo,
             WoSignDate = i.WoSignDate?.ToString("yyyy-MM-dd"),
             WoSalesman = i.WoSalesman,
-            WoEndCustomer = i.WoEndCustomer,
+            CustomerShortName = i.CustomerShortName,
             WoDeliveryDate = i.WoDeliveryDate?.ToString("yyyy-MM-dd"),
             WoDelayPenalty = i.WoDelayPenalty,
             WoSettlementMethod = i.WoSettlementMethod != null ? DisplayHelper.GetSettlementMethodText(i.WoSettlementMethod.Value) : null,
@@ -488,6 +484,7 @@
             WoTotalQuantity = i.WoTotalQuantity?.ToString("G29"),
             WoTotalWeight = i.WoTotalWeight?.ToString("G29"),
             WoDeliveryState = i.WoDeliveryState != null ? DisplayHelper.GetDeliveryStateText(i.WoDeliveryState.Value) : null,
+            WoDeliveryStateAppendix = i.WoDeliveryStateAppendix,
             WoTotalItemCount = i.WoTotalItemCount?.ToString("G29")
         }).ToList();
     }
@@ -578,7 +575,7 @@
                 Snackbar.Add(result.Message ?? "保存失败", Severity.Error);
             }
         }
-        catch (Exception ex) { Snackbar.Add($"保存失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isSubmitting = false; StateHasChanged(); }
     }
 
@@ -592,16 +589,13 @@
             if (result.Success) { Snackbar.Add("状态已更新", Severity.Success); await LoadData(); }
             else { Snackbar.Add(result.Message ?? "状态更新失败", Severity.Error); }
         }
-        catch (Exception ex) { Snackbar.Add($"状态更新失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"状态更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     // ========== 加工要求明细操作 ==========
     private void AddReturnItem()
     {
         var row = new EditReturnItemModel { Sequence = _editReturnItems.Count + 1 };
-        // 穿孔委外行自动带出默认单价 1.2 元/kg
-        if (string.Equals(_editOrder.ProcessType, "Piercing", StringComparison.OrdinalIgnoreCase))
-            row.UnitPriceStr = MaterialPricingDefaults.PiercingUnitPrice.ToString("G29");
         _editReturnItems.Add(row);
     }
 
@@ -662,8 +656,8 @@
                         {
                             cb.OpenComponent<MudSelectItem<int>>(0);
                             cb.AddAttribute(1, "Value", s.Id);
-                            cb.AddAttribute(2, "Text", s.SupplierName);
-                            cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, s.SupplierName)));
+                            cb.AddAttribute(2, "Text", s.MatchName);
+                            cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, s.MatchName)));
                             cb.CloseComponent();
                         }
                     }));
@@ -1037,20 +1031,14 @@
             case "wosalesorderno":
                 builder.AddContent(0, item.WoSalesOrderNo);
                 break;
-            case "woproductionmainno":
-                builder.AddContent(0, item.WoProductionMainNo);
-                break;
-            case "woproductionsubno":
-                builder.AddContent(0, item.WoProductionSubNo);
-                break;
             case "wosigndate":
                 builder.AddContent(0, item.WoSignDate);
                 break;
             case "wosalesman":
                 builder.AddContent(0, item.WoSalesman);
                 break;
-            case "woendcustomer":
-                builder.AddContent(0, item.WoEndCustomer);
+            case "customershortname":
+                builder.AddContent(0, item.CustomerShortName);
                 break;
             case "wodeliverydate":
                 builder.AddContent(0, item.WoDeliveryDate);
@@ -1081,6 +1069,9 @@
                 break;
             case "wodeliverystate":
                 builder.AddContent(0, item.WoDeliveryState);
+                break;
+            case "wodeliverystateappendix":
+                builder.AddContent(0, item.WoDeliveryStateAppendix);
                 break;
             case "wototalitemcount":
                 builder.AddContent(0, item.WoTotalItemCount);

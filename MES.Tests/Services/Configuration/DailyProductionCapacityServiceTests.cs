@@ -3,9 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Moq;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Scheduling;
+using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Configuration;
 using MES.Services.Configuration;
@@ -14,7 +13,7 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services;
 
 /// <summary>
-/// 每日产能档案服务测试：工序名合法性校验（仅荒管抛光 Polish 或冷轧机台组 GroupKey，忽略大小写）+ CRUD + 分页排序。
+/// 每日产能档案服务测试：生产模式名合法性校验（仅荒管抛光 Polish 或冷轧机台组 GroupKey，忽略大小写）+ CRUD + 分页排序。
 /// </summary>
 public class DailyProductionCapacityServiceTests : TestBase
 {
@@ -66,14 +65,14 @@ public class DailyProductionCapacityServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_工序名非机台组_抛业务异常()
+    public async Task SaveAsync_生产模式名非机台组_抛业务异常()
     {
         var ctx = CreateDbContext();
         var svc = new DailyProductionCapacityService(ctx, CreateGroupMock("GRP-CR60").Object);
 
         var act = async () => await svc.SaveAsync(new DailyProductionCapacityDto
         {
-            ProcessName = "未知工序",
+            ProcessName = "未知生产模式",
             DailyCapacity = 100m
         });
 
@@ -82,7 +81,7 @@ public class DailyProductionCapacityServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_工序名为空_抛业务异常()
+    public async Task SaveAsync_生产模式名为空_抛业务异常()
     {
         var ctx = CreateDbContext();
         var svc = new DailyProductionCapacityService(ctx, CreateGroupMock().Object);
@@ -94,7 +93,7 @@ public class DailyProductionCapacityServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*工序名称不能为空*");
+            .WithMessage("*生产模式名称不能为空*");
         ctx.DailyProductionCapacities.Should().BeEmpty();
     }
 
@@ -161,7 +160,7 @@ public class DailyProductionCapacityServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_关键字过滤_命中工序名与备注()
+    public async Task GetPagedAsync_关键字过滤_命中生产模式名与备注()
     {
         var ctx = CreateDbContext();
         ctx.DailyProductionCapacities.AddRange(
@@ -179,7 +178,7 @@ public class DailyProductionCapacityServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_默认按工序名排序_不分页时全取()
+    public async Task GetPagedAsync_默认按生产模式名排序_不分页时全取()
     {
         var ctx = CreateDbContext();
         ctx.DailyProductionCapacities.AddRange(

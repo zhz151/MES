@@ -6,6 +6,7 @@ using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Scheduling;
 using MES.Data;
 using MES.Data.Entities.Scheduling;
+using MES.Data.Entities.Configuration;
 using MES.Services.Scheduling;
 using MES.Tests.Tests;
 using Moq;
@@ -14,7 +15,7 @@ namespace MES.Tests.Services.Scheduling;
 
 /// <summary>
 /// 段落流转分析服务测试：段落由 3 类配置驱动自动生成，聚合按段落类别直接匹配待在产三维行
-/// （冷轧拔=机台组内工序集且工段=冷轧拔 / 普通工段=工段命中 / 检验=检验工段按荒管在制产类划分）。
+/// （冷轧拔=机台组内生产模式集且工段=冷轧拔 / 普通工段=工段命中 / 检验=检验工段按荒管在制产类划分）。
 /// </summary>
 public class SectionParagraphFlowAnalysisServiceTests : TestBase
 {
@@ -57,11 +58,11 @@ public class SectionParagraphFlowAnalysisServiceTests : TestBase
 
         var statusRows = new List<SectionProductionStatusDto>
         {
-            // 工序在 5060 组内 且 工段=冷轧拔 → 命中冷轧拔「5060」段落（与批次计划冷轧 Tab 同口径）
-            new() { ProcessGroupName = ProcessKeys.ColdRoll60, SectionName = SectionKeys.ColdRollDraw, ProductStatus = ProductStatuses.InProgress, Total = 2500m },
-            // 工序在 5060 组内但工段=酸洗：冷轧拔段落按工段限定不吸收 → 归普通工段「酸洗」，不丢失
+            // 生产模式在 5060 组内 且 工段=冷轧拔 → 命中冷轧拔「5060」段落（与批次计划冷轧 Tab 同口径）
+            new() { ProcessGroupName = ProcessKeys.ColdRoll60, SectionName = SectionKeys.ColdRolling, ProductStatus = ProductStatuses.InProgress, Total = 2500m },
+            // 生产模式在 5060 组内但工段=酸洗：冷轧拔段落按工段限定不吸收 → 归普通工段「酸洗」，不丢失
             new() { ProcessGroupName = ProcessKeys.ColdRoll60, SectionName = SectionKeys.Pickle, ProductStatus = ProductStatuses.InProgress, Total = 3000m },
-            // 工序不属于任何冷轧拔机台组 → 命中普通工段「酸洗」
+            // 生产模式不属于任何冷轧拔机台组 → 命中普通工段「酸洗」
             new() { ProcessGroupName = ProcessKeys.RoughTubeProcessing, SectionName = SectionKeys.Pickle, ProductStatus = ProductStatuses.InProgress, Total = 4000m },
         };
 

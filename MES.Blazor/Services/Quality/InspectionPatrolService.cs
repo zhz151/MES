@@ -36,7 +36,7 @@ public class InspectionPatrolService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<InspectionPatrolDto>>>(url)
                    ?? ApiResponse<PagedResult<InspectionPatrolDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<InspectionPatrolDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<InspectionPatrolDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<InspectionPatrolDto>> GetByIdAsync(int id)
@@ -46,7 +46,7 @@ public class InspectionPatrolService
             return await _http.GetFromJsonAsync<ApiResponse<InspectionPatrolDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<InspectionPatrolDto>.Fail("获取详情失败");
         }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<InspectionPatrolDto>> CreateAsync(CreateInspectionPatrolRequest request)
@@ -56,7 +56,7 @@ public class InspectionPatrolService
             return await _http.PostAsJsonAsync<CreateInspectionPatrolRequest, ApiResponse<InspectionPatrolDto>>(BaseUrl, request)
                    ?? ApiResponse<InspectionPatrolDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<InspectionPatrolDto>> UpdateAsync(int id, UpdateInspectionPatrolRequest request)
@@ -66,7 +66,7 @@ public class InspectionPatrolService
             return await _http.PutAsJsonAsync<UpdateInspectionPatrolRequest, ApiResponse<InspectionPatrolDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<InspectionPatrolDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -76,7 +76,7 @@ public class InspectionPatrolService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> SetClosedAsync(int id, bool isClosed)
@@ -87,7 +87,7 @@ public class InspectionPatrolService
                        $"{BaseUrl}/{id}/closed?isClosed={isClosed.ToString().ToLower()}", new { })
                    ?? ApiResponse<object>.Fail("操作失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -97,7 +97,7 @@ public class InspectionPatrolService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<InspectionPatrolLookupResultDto?>> LookupBatchAsync(string batchNo)
@@ -108,7 +108,7 @@ public class InspectionPatrolService
             return await _http.GetFromJsonAsync<ApiResponse<InspectionPatrolLookupResultDto?>>(url)
                    ?? ApiResponse<InspectionPatrolLookupResultDto?>.Ok(null, "查询成功");
         }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolLookupResultDto?>.Ok(null, $"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<InspectionPatrolLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>在产单位/在产设备号/在产操作人 候选（档案驱动）</summary>
@@ -119,7 +119,7 @@ public class InspectionPatrolService
             return await _http.GetFromJsonAsync<ApiResponse<InspectionPatrolPositionOptionsDto>>($"{BaseUrl}/position-options")
                    ?? ApiResponse<InspectionPatrolPositionOptionsDto>.Fail("获取候选失败");
         }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolPositionOptionsDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<InspectionPatrolPositionOptionsDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 附件 ==========
@@ -131,7 +131,7 @@ public class InspectionPatrolService
             return await _http.GetFromJsonAsync<ApiResponse<List<InspectionPatrolAttachmentDto>>>($"{BaseUrl}/{id}/attachments")
                    ?? ApiResponse<List<InspectionPatrolAttachmentDto>>.Fail("获取附件失败");
         }
-        catch (Exception ex) { return ApiResponse<List<InspectionPatrolAttachmentDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<InspectionPatrolAttachmentDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>上传附件（base64 图片，前端已压缩；photoType 见 InspectionPatrolPhotoTypes）</summary>
@@ -150,7 +150,7 @@ public class InspectionPatrolService
                        $"{BaseUrl}/{id}/attachments", multipart)
                    ?? ApiResponse<InspectionPatrolAttachmentDto>.Fail("上传失败");
         }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolAttachmentDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<InspectionPatrolAttachmentDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>读取附件字节（用于缩略图/大图预览）</summary>
@@ -174,6 +174,6 @@ public class InspectionPatrolService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}/attachments/{attachmentId}")
                    ?? ApiResponse<object>.Fail("删除附件失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

@@ -19,9 +19,10 @@ public partial class InspectionPatrolForm : IAsyncDisposable
 
     private static int MaxAttachments => InspectionPatrolService.MaxAttachmentPerType;
 
-    /// <summary>客户端压缩最长边（px）与 JPEG 质量</summary>
+    /// <summary>客户端压缩最长边（px）、JPEG 起始质量与单张目标字节上限（400KB）</summary>
     private const int MaxImageSize = 1600;
     private const double ImageQuality = 0.8;
+    private const int MaxImageBytes = 400 * 1024;
 
     /// <summary>页面脚本版本过旧（attachment.js 未加载）时的统一提示</summary>
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
@@ -115,7 +116,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         var dto = response.Data;
         _form = dto;
         _patrolDate = dto.PatrolDate.ToString("yyyy-MM-dd");
-        _batchNo = dto.BatchNo;
+        _batchNo = dto.ProductionBatchNo;
         _processName = dto.ProcessName;
         _manufacturingSpec = dto.ManufacturingSpec;
         _sectionName = dto.SectionName;
@@ -131,10 +132,10 @@ public partial class InspectionPatrolForm : IAsyncDisposable
             _items.Add(new ItemRow { ItemName = it.ItemName, Result = it.Result, Remark = it.Remark });
         if (_items.Count == 0) AddItemRow();
 
-        // 带出批次工序组选项
-        if (!string.IsNullOrWhiteSpace(dto.BatchNo))
+        // 带出批次生产模式选项
+        if (!string.IsNullOrWhiteSpace(dto.ProductionBatchNo))
         {
-            var lookup = await PatrolService.LookupBatchAsync(dto.BatchNo);
+            var lookup = await PatrolService.LookupBatchAsync(dto.ProductionBatchNo);
             if (lookup.Success && lookup.Data != null)
             {
                 _form.WorkOrderNo = lookup.Data.WorkOrderNo;
@@ -304,7 +305,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         }
     }
 
-    // ========== 生产编号带出 ==========
+    // ========== 生产批号带出 ==========
 
     private async Task OnBatchNoChanged(string value)
     {
@@ -317,7 +318,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(_batchNo))
         {
-            Snackbar.Add("请先输入生产编号", Severity.Warning);
+            Snackbar.Add("请先输入生产批号", Severity.Warning);
             return;
         }
 
@@ -329,14 +330,14 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         }
         if (response.Data == null)
         {
-            Snackbar.Add($"生产编号「{_batchNo}」不存在", Severity.Warning);
+            Snackbar.Add($"生产批号「{_batchNo}」不存在", Severity.Warning);
             _processGroupOptions = new();
             _specOptions = new();
             _sectionOptions = new();
             return;
         }
 
-        _batchNo = response.Data.BatchNo;
+        _batchNo = response.Data.ProductionBatchNo;
         _form.ProductionBatchId = response.Data.ProductionBatchId;
         _form.WorkOrderNo = response.Data.WorkOrderNo;
         _form.PlantGrade = response.Data.PlantGrade;
@@ -350,7 +351,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
 
         _processGroupOptions = response.Data.ProcessGroups;
 
-        // 保持已选工序（若仍存在），否则默认第一道工序
+        // 保持已选生产模式（若仍存在），否则默认第一道生产模式
         if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
         {
             _processName = _processGroupOptions.FirstOrDefault()?.ProcessName ?? string.Empty;
@@ -378,7 +379,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         UpdateSectionOptions();
     }
 
-    /// <summary>按所选工序列出可用制造规格</summary>
+    /// <summary>按所选生产模式列出可用制造规格</summary>
     private void UpdateSpecOptions()
     {
         _specOptions = _processGroupOptions
@@ -394,7 +395,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
             _manufacturingSpec = _specOptions[0];
     }
 
-    /// <summary>按 工序名称+制造规格 定位工序组，列出其工段</summary>
+    /// <summary>按 生产模式名称+制造规格 定位生产模式，列出其工段</summary>
     private void UpdateSectionOptions()
     {
         var pg = _processGroupOptions.FirstOrDefault(p =>
@@ -456,7 +457,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         try
         {
             var results = await JS.InvokeAsync<List<CompressedImage>>(
-                "MES.readCompressedFiles", input, MaxImageSize, ImageQuality);
+                "MES.readCompressedFiles", input, MaxImageSize, ImageQuality, MaxImageBytes);
 
             foreach (var r in results)
             {
@@ -484,7 +485,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"读取照片失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"读取照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -522,7 +523,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         {
             // 异常必须落成可见反馈：本方法被 ScanPhotoPicker.OnDeleteExisting 直接 await，
             // 未捕获会冒泡到 MudIconButton.OnClickHandler，按钮表现为「点了没反应」
-            Snackbar.Add($"删除照片失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -537,8 +538,8 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         if (!DateTime.TryParse(_patrolDate, out var patrolDate))
             errors.Add("巡检日期格式无效（请用 yyyy-MM-dd）");
         if (string.IsNullOrWhiteSpace(_form.Inspector)) errors.Add("巡检人不能为空");
-        if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产编号不能为空");
-        if (string.IsNullOrWhiteSpace(_processName)) errors.Add("工序名称不能为空");
+        if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
+        if (string.IsNullOrWhiteSpace(_processName)) errors.Add("生产模式不能为空");
         if (string.IsNullOrWhiteSpace(_sectionName)) errors.Add("工段名称不能为空");
 
         var validItems = _items.Where(i => !string.IsNullOrWhiteSpace(i.ItemName)).ToList();
@@ -570,7 +571,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                 {
                     PatrolDate = patrolDate,
                     Inspector = _form.Inspector,
-                    BatchNo = _batchNo.Trim(),
+                    ProductionBatchNo = _batchNo.Trim(),
                     ProductionBatchId = _form.ProductionBatchId,
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
@@ -599,7 +600,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     PatrolDate = patrolDate,
                     Inspector = _form.Inspector.Trim(),
                     DataSource = "MANUAL",
-                    BatchNo = _batchNo.Trim(),
+                    ProductionBatchNo = _batchNo.Trim(),
                     ProductionBatchId = _form.ProductionBatchId,
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
@@ -664,7 +665,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            _errorMessage = $"网络错误: {ex.Message}";
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
             Snackbar.Add(_errorMessage, Severity.Error);
         }
         finally

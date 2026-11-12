@@ -1,5 +1,4 @@
 using MES.Core.Enums;
-using MES.Core.Helpers;
 
 namespace MES.Core.DTOs.Configuration;
 
@@ -12,14 +11,11 @@ public class WorkstationDto
     public string Code { get; set; } = null!;
     public string? Name { get; set; }
     public string? EquipmentName { get; set; }
-    /// <summary>工段英文 Key（成检到料/成品检验工位选填可空）</summary>
+    /// <summary>
+    /// 工段英文 Key。2026-11-04 起检验项并入本字段：
+    /// 成品检验工位存检验项 Key（如 Ultrasonic），过程检验工位固定「表检」Inspection。
+    /// </summary>
     public string? SectionName { get; set; }
     public ReportTemplateType ReportType { get; set; }
-
-    /// <summary>成品检验项目（仅 ReportType=FinalInspection 时非空）</summary>
-    public InspectionItem? InspectionItem { get; set; }
-
-    /// <summary>检验项目中文显示</summary>
-    public string? InspectionItemDisplay => InspectionItem.HasValue ? EnumHelper.GetDisplayName(InspectionItem.Value) : null;
     public bool IsActive { get; set; } = true;
 }

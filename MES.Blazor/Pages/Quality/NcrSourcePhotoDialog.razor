@@ -1,4 +1,4 @@
-@* NCR 建单/编辑页「生产编号」旁的来源照片弹窗（只读）：
+@* NCR 建单/编辑页「生产批号」旁的来源照片弹窗（只读）：
    按来源定位（过程检验/成品检验传 GroupKey；不合格反馈传 FeedbackId）取该来源记录已上传的照片。
    无照片时不显示入口（由 NcrForm 先查询判定），本弹窗只查看、点击缩略图放大。 *@
 @using MES.Blazor.Services
@@ -6,8 +6,7 @@
 @using MES.Core.Enums
 @using MES.Core.Helpers
 @inject NcrService NcrService
-@inject ProcessInspectionService ProcessService
-@inject FinalInspectionService FinalService
+@inject QualityInspectionRecordService InspectionRecordService
 @inject NonconformingFeedbackService FeedbackService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -18,9 +17,9 @@
         <div class="d-flex align-center flex-wrap" Style="gap:6px;">
             <MudIcon Icon="@Icons.Material.Filled.PhotoLibrary" Size="Size.Small" Color="Color.Primary" />
             <MudText Typo="Typo.h6">来源照片</MudText>
-            @if (!string.IsNullOrWhiteSpace(BatchNo))
+            @if (!string.IsNullOrWhiteSpace(ProductionBatchNo))
             {
-                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@BatchNo</MudText>
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ProductionBatchNo</MudText>
             }
         </div>
     </TitleContent>
@@ -78,8 +77,8 @@
     /// <summary>来源不合格反馈单 Id（不合格反馈来源传，优先于 GroupKey）</summary>
     [Parameter] public int? FeedbackId { get; set; }
 
-    /// <summary>生产编号（仅标题展示用）</summary>
-    [Parameter] public string? BatchNo { get; set; }
+    /// <summary>生产批号（仅标题展示用）</summary>
+    [Parameter] public string? ProductionBatchNo { get; set; }
 
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
 
@@ -150,11 +149,11 @@
         return string.Join(" · ", parts);
     }
 
-    /// <summary>按来源类型分派到对应模块的附件下载接口</summary>
+    /// <summary>按来源类型分派到对应模块的附件下载接口（过程检验/成品检验已合并为同一张检验记录表）</summary>
     private async Task<byte[]?> GetPhotoBytesAsync(string kind, int recordId, int attachmentId) => kind switch
     {
-        nameof(NcrPendingSourceType.ProcessInspection) => await ProcessService.GetAttachmentBytesAsync(recordId, attachmentId),
-        nameof(NcrPendingSourceType.FinalInspection) => await FinalService.GetAttachmentBytesAsync(recordId, attachmentId),
+        nameof(NcrPendingSourceType.ProcessInspection) or nameof(NcrPendingSourceType.FinalInspection)
+            => await InspectionRecordService.GetAttachmentBytesAsync(recordId, attachmentId),
         nameof(NcrPendingSourceType.NonconformingFeedback) => await FeedbackService.GetAttachmentBytesAsync(recordId, attachmentId),
         _ => null
     };

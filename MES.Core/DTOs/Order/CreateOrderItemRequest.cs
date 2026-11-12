@@ -12,7 +12,6 @@ public class CreateOrderItemRequest
     /// <summary>
     /// 交货日期
     /// </summary>
-    [Required(ErrorMessage = "交货日期不能为空")]
     public DateTime DeliveryDate { get; set; }
 
     /// <summary>
@@ -23,13 +22,11 @@ public class CreateOrderItemRequest
     /// <summary>
     /// 结算方式
     /// </summary>
-    [Required(ErrorMessage = "结算方式不能为空")]
     public SettlementMethod SettlementMethod { get; set; }
 
     /// <summary>
     /// 钢管制造类别
     /// </summary>
-    [Required(ErrorMessage = "钢管制造类别不能为空")]
     public PipeManufacturingType PipeManufacturingType { get; set; }
 
     /// <summary>
@@ -41,8 +38,12 @@ public class CreateOrderItemRequest
     /// <summary>
     /// 交货状态
     /// </summary>
-    [Required(ErrorMessage = "交货状态不能为空")]
     public DeliveryState DeliveryState { get; set; }
+
+    /// <summary>
+    /// 交货状态附录（自由文本，可空）
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
 
     /// <summary>
     /// 标准牌号
@@ -53,15 +54,14 @@ public class CreateOrderItemRequest
     /// <summary>
     /// 外径
     /// </summary>
-    [Required(ErrorMessage = "外径不能为空")]
     [Range(0.01, double.MaxValue, ErrorMessage = "外径必须大于0")]
     public decimal OuterDiameter { get; set; }
 
     /// <summary>
     /// 壁厚
+    /// <para>⚠️ 不在此挂模型校验：物料名称为「圆棒」（<see cref="PipeManufacturingType.RoundBar"/>）时为实心料、无壁厚，
+    /// 允许为 0；「壁厚必须大于0」由服务层按物料名称判定（<c>OrderService</c>），避免模型校验先于服务层拦截。</para>
     /// </summary>
-    [Required(ErrorMessage = "壁厚不能为空")]
-    [Range(0.01, double.MaxValue, ErrorMessage = "壁厚必须大于0")]
     public decimal WallThickness { get; set; }
 
     /// <summary>
@@ -87,7 +87,6 @@ public class CreateOrderItemRequest
     /// <summary>
     /// 长度状态
     /// </summary>
-    [Required(ErrorMessage = "长度状态不能为空")]
     public LengthStatus LengthStatus { get; set; }
 
     /// <summary>
@@ -113,7 +112,6 @@ public class CreateOrderItemRequest
     /// <summary>
     /// 合同重量
     /// </summary>
-    [Required(ErrorMessage = "合同重量不能为空")]
     [Range(0.01, double.MaxValue, ErrorMessage = "合同重量必须大于0")]
     public decimal ContractWeight { get; set; }
 

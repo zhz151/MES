@@ -103,13 +103,17 @@ public class ProductionOverviewService : IProductionOverviewService
                 s.RawMaterialLockRemark,
                 s.ScheduleStage,
                 s.WorkOrderNo,
+                // 「完善档未完整 / 已计划」子档分流用（口径 = 报表待投原料矩阵，2026-09-17）
+                s.MaterialPlanStatus,
                 // 「单一成品采购」判定所需（与原锁计划待投料口径同步，2026-09-10）
                 s.PiercingPlanWeight,
                 s.SemiPlanWeight,
-                s.InventoryPlanWeight,
-                s.ReworkPlanWeight,
-                s.InProcessReworkPlanWeight,
-                s.InMainPlanWeight
+                // 「原料未至」四分解量所需（下单量与到位量，2026-09-17 原料锁定三行对齐报表矩阵）
+                s.PiercingSubOutWeight,
+                s.SemiOrderWeight,
+                s.FinishOrderWeight,
+                s.PiercingSubInWeight,
+                s.SemiInWeight,
             })
             .ToListAsync();
 
@@ -161,38 +165,66 @@ public class ProductionOverviewService : IProductionOverviewService
                 pg.SequenceNumber,
                 pg.ProcessName,
                 pg.ManufacturingSpec,
-                pg.ColdRollDraw, pg.OilPipeCut, pg.Degrease, pg.EmulsionWash, pg.UltrasonicWash, pg.ClothPolish,
-                pg.BrightAnnealing, pg.Solution, pg.Straighten, pg.Cut, pg.ThicknessMeasure, pg.Pickle,
+                pg.ColdRolling, pg.OilPipeCut, pg.Degrease, pg.EmulsionWash, pg.UltrasonicWash, pg.ClothPolish,
+                pg.BrightAnnealing, pg.Solution, pg.Straighten, pg.CutToLength, pg.ThicknessMeasure, pg.Pickle,
                 pg.OuterPolish, pg.InnerPolish, pg.InnerGrinding, pg.OuterSpotGrinding, pg.SandBlasting,
                 pg.ShotBlasting, pg.Inspection, pg.WeldingHead, pg.Welding, pg.Lubrication, pg.Packing,
-                pg.Warehouse, pg.Extra1, pg.Extra2))
+                pg.Warehouse, pg.Extra1, pg.Extra2,
+                pg.ColdDraw, pg.EndCutting, pg.InspectionSpare1, pg.InspectionSpare2, pg.Chamfering, pg.OtherDeformation,
+                pg.PMIInspection, pg.Endoscopy, pg.HydrostaticPressure, pg.UnderwaterPneumatic,
+                pg.EddyCurrent, pg.Ultrasonic, pg.PortColoring))
             .ToListAsync();
 
         var groupsByBatch = processGroups.GroupBy(pg => pg.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // ========== 行 1: 完善用料-原料类（原「待计划」，2026-08-19 用户决策与待投料量汇总三档严格对齐） ==========
-        // 待投料口径与原锁计划「待投料」一致：
-        // 成品重量 → 原料重量按配置倍率换算（TotalWeight 为成品重）
-        // 成购扣减 = 成品计划量 − 已到货量（缺口口径，外购由供应商生产、本厂不投料）
-        // 质量补料：(总重−成购)×1.1×(1−流转比/100)——投料已满足但产出不足，按流转比缺口折算，不减已投料
-        // 其他：(总重−成购)×1.1 − 已投料；逐工单 Max(0) 后再汇总（与原锁计划待投料矩阵同口径）
-        // 完善用料计划 = 原锁计划「待投料量汇总」中 完善用料计划（ImprovePlan）工单的合计待投料重量
+        // ========== 原料锁定三行（2026-09-17 用户决策：逐行对齐「原料需求」报表「待投原料」矩阵） ==========
+        // 行 1 完善用料-原料类 ≡ 矩阵「完善用料计划·未完整」格（未计划 + 部分子档）
+        // 行 2 执行用料-原料类 ≡ 矩阵「完善用料计划·已计划」+「执行用料计划·未购」+「执行用料计划·在途」三格之和
+        // 行 3 执行用料-成购类 ≡ 成购矩阵四行总量（成品未购量 + 成品在途量）
+        // ⚠️ 口径实现一律走 RawMaterialPendingHelper（与报表矩阵**同一份实现**，杜绝两路径漂移）；
+        //    「质量补料」「生产返整补足」两档**有意不计入**（2026-09-17 用户拍板）。
+        // 行 1 为**理论待投料量**口径（含投料倍率、扣已投料），行 2/3 为**到货口径缺口分解**（用户已知情接受混基准）。
         var rawRatio = await GetConfigAsync("ProcessingDiscount", "RawMaterialRatio", 1.1m);
-        // 待投料口径（方案 B）：排除「单一成品采购」工单（= 纯成购单），与原锁计划「待投原料」标量/矩阵完全对齐（2026-09-10）
+        // 待投料口径（方案 B）：排除「单一成品采购」工单（= 纯成购单），与报表待投原料矩阵完全对齐（2026-09-10）
         var pendingEligibleSummaries = stage2Summaries
-            .Where(s => !IsSingleFinishPurchase(s.FinishPlanWeight, s.PiercingPlanWeight, s.SemiPlanWeight,
-                s.InventoryPlanWeight, s.ReworkPlanWeight, s.InProcessReworkPlanWeight, s.InMainPlanWeight))
+            .Where(s => !RawMaterialPendingHelper.IsSingleFinishPurchase(s.FinishPlanWeight, s.PiercingPlanWeight, s.SemiPlanWeight))
             .ToList();
-        var row1Remaining = pendingEligibleSummaries.Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
-        var improvePlanSummaries = pendingEligibleSummaries
-            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan)
+        // 全部待投料口径工单的合计待投料量（「整体完工预计」行的原料待产量基数，与三行展示值无关）
+        var allPendingEligibleKg = pendingEligibleSummaries.Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
+
+        // 按工单预计算「原料未至」四分解量（与报表矩阵同源同口径）：
+        // 原料侧未购量 = 未购量 − 成品未购量；在途量 = Max(0, 原料未至 − 未购量 − 成品在途量)；
+        // 不变式：原料侧未购量 + 在途量 + 成品未购量 + 成品在途量 ≡ 原料未至（行 2 与行 3 互补不重复）
+        var rawDecompByWoNo = stage2Summaries.ToDictionary(
+            s => s.WorkOrderNo,
+            s =>
+            {
+                var unpurchased = RawMaterialPendingHelper.CalcUnpurchasedWeight(
+                    s.PiercingPlanWeight, s.PiercingSubOutWeight, s.SemiPlanWeight, s.SemiOrderWeight,
+                    s.FinishPlanWeight, s.FinishOrderWeight);
+                var finishUnpurchased = RawMaterialPendingHelper.CalcFinishUnpurchasedWeight(s.FinishPlanWeight, s.FinishOrderWeight);
+                var finishInTransit = RawMaterialPendingHelper.CalcFinishInTransitWeight(s.FinishOrderWeight, s.FinishInWeight);
+                var inTransit = RawMaterialPendingHelper.CalcInTransitWeight(
+                    RawMaterialPendingHelper.CalcPlanWeight(s.PiercingPlanWeight, s.SemiPlanWeight, s.FinishPlanWeight),
+                    RawMaterialPendingHelper.CalcAvailableWeight(s.PiercingSubInWeight, s.SemiInWeight, s.FinishInWeight),
+                    unpurchased, finishInTransit);
+                return (RawUnpurchased: unpurchased - finishUnpurchased,
+                        InTransit: inTransit,
+                        FinishGap: finishUnpurchased + finishInTransit);
+            });
+
+        // —— 行 1: 完善用料-原料类 = 完善档「未完整」（未计划 + 部分）——
+        var improveIncompleteSummaries = pendingEligibleSummaries
+            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan
+                        && (s.MaterialPlanStatus == (int)MaterialPlanStatus.NotPlanned
+                            || s.MaterialPlanStatus == (int)MaterialPlanStatus.Partial))
             .ToList();
-        var pendingPlanRemaining = improvePlanSummaries.Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
+        var pendingPlanRemaining = improveIncompleteSummaries.Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
         var row1BucketTons = new List<decimal>();
         foreach (var bucket in buckets)
         {
-            var tons = improvePlanSummaries
+            var tons = improveIncompleteSummaries
                 .Where(s => IsInBucket(s.DeliveryDate, bucket))
                 .Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
             row1BucketTons.Add(ConvertToTons(tons));
@@ -214,23 +246,22 @@ public class ProductionOverviewService : IProductionOverviewService
             DateBucketTons = row1BucketTons
         });
 
-        // ========== 行 2: 执行用料-原料类（原「在购荒管」，2026-08-19 用户决策改为执行用料计划待投料） ==========
-        // 执行用料计划 = 原锁计划「待投料量汇总」中 执行用料计划（ExecutePlan）工单的合计待投料重量
-        // 执行用料-原料类：待投料口径（方案 B，排除单一成品采购），与原锁计划「待投原料」矩阵完全对齐（2026-09-10 用户决策）
-        var executePlanSummaries = pendingEligibleSummaries
-            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
+        // ========== 行 2: 执行用料-原料类 = 矩阵「完善·已计划」+「执行·未购」+「执行·在途」三格之和 ==========
+        // 三格同取「到货口径」分解（原料侧未购量 + 在途量），工单集排除「单一成品采购」（待投料口径）
+        var row2Summaries = pendingEligibleSummaries
+            .Where(s => (RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan
+                         && (s.MaterialPlanStatus == (int)MaterialPlanStatus.Satisfied
+                             || s.MaterialPlanStatus == (int)MaterialPlanStatus.Excess))
+                        || RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
             .ToList();
-        // 成购口径：不排除单一成品采购（纯成购单正是成购本体）
-        var executePlanAllSummaries = stage2Summaries
-            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
-            .ToList();
-        var executePlanRemaining = executePlanSummaries.Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
+        var executePlanRemaining = row2Summaries.Sum(s =>
+            rawDecompByWoNo[s.WorkOrderNo].RawUnpurchased + rawDecompByWoNo[s.WorkOrderNo].InTransit);
         var row2BucketTons = new List<decimal>();
         foreach (var bucket in buckets)
         {
-            var tons = executePlanSummaries
+            var tons = row2Summaries
                 .Where(s => IsInBucket(s.DeliveryDate, bucket))
-                .Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
+                .Sum(s => rawDecompByWoNo[s.WorkOrderNo].RawUnpurchased + rawDecompByWoNo[s.WorkOrderNo].InTransit);
             row2BucketTons.Add(ConvertToTons(tons));
         }
 
@@ -241,7 +272,7 @@ public class ProductionOverviewService : IProductionOverviewService
             Section = "执行用料-原料类",
             CategoryNo = 1,
             RowNo = 2,
-            // 2026-09-10 用户决策：本行数值改由「待落实量」列承载（计划已定、待执行投料，非「未编制计划」）
+            // 2026-09-10 用户决策：本行数值由「待落实量」列承载（计划已定、待执行投料，非「未编制计划」）
             PendingPlanTons = null,
             InProcurementTons = ConvertToTons(executePlanRemaining),
             TotalRemainingTons = null,
@@ -250,17 +281,23 @@ public class ProductionOverviewService : IProductionOverviewService
             DateBucketTons = row2BucketTons
         });
 
-        // ========== 行 3: 执行用料-成购类（原「外购成品/成品在购」）==========
-        // 成购 = 成品计划量 − 已到货量（缺口口径，外购由供应商生产、本厂不投料）
-        // 2026-09-10 用户决策：成购属「执行用料计划」的子类，仅统计备注=执行用料计划(ExecutePlan)的工单，
-        // 排除质量补料/生产返整补足/完善用料计划（真库此三类成购缺口恒为 0，收紧口径不改数值）；
-        // 注意：本行**不排除**「单一成品采购」工单——纯成购单正是成购本体（与行 1-2 的待投料口径互补）
+        // ========== 行 3: 执行用料-成购类 = 成购矩阵四行总量（成品未购量 + 成品在途量）==========
+        // 工单集 = 执行档（全部） + 完善档「部分采购 / 已计划」两行（与成购矩阵四行严格同集）；
+        // ⚠️ 本行**不排除**「单一成品采购」工单——纯成购单正是成购本体（与行 1/2 的待投料口径互补，两行不重复计量）
+        var row3Summaries = stage2Summaries
+            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan
+                        || (RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan
+                            && (s.MaterialPlanStatus == (int)MaterialPlanStatus.Partial
+                                || s.MaterialPlanStatus == (int)MaterialPlanStatus.Satisfied
+                                || s.MaterialPlanStatus == (int)MaterialPlanStatus.Excess)))
+            .ToList();
+        var purchaseRemaining = row3Summaries.Sum(s => rawDecompByWoNo[s.WorkOrderNo].FinishGap);
         var row0BucketTons = new List<decimal>();
         foreach (var bucket in buckets)
         {
-            var tons = executePlanAllSummaries
+            var tons = row3Summaries
                 .Where(s => IsInBucket(s.DeliveryDate, bucket))
-                .Sum(s => Math.Max(0m, s.FinishPlanWeight - s.FinishInWeight));
+                .Sum(s => rawDecompByWoNo[s.WorkOrderNo].FinishGap);
             row0BucketTons.Add(ConvertToTons(tons));
         }
 
@@ -271,7 +308,7 @@ public class ProductionOverviewService : IProductionOverviewService
             Section = "执行用料-成购类",
             CategoryNo = 1,
             RowNo = 3,
-            InProcurementTons = ConvertToTons(executePlanAllSummaries.Sum(s => Math.Max(0m, s.FinishPlanWeight - s.FinishInWeight))),
+            InProcurementTons = ConvertToTons(purchaseRemaining),
             TotalRemainingTons = null,
             EstDays = null,
             EstDeadline = null,
@@ -351,7 +388,7 @@ public class ProductionOverviewService : IProductionOverviewService
                 if (batch.CurrentValidWeight == null || batch.CurrentValidWeight <= 0) continue;
                 if (!groupsByBatch.TryGetValue(batch.Id, out var pgs)) continue;
 
-                // 检查此批次的某个工序组是否属于当前工段且尚未到达
+                // 检查此批次的某个生产模式是否属于当前工段且尚未到达
                 for (int i = 0; i < pgs.Count; i++)
                 {
                     var pg = pgs[i];
@@ -374,7 +411,7 @@ public class ProductionOverviewService : IProductionOverviewService
                         totalPending += weight;
                         if (splitByProductStatus)
                         {
-                            // 参考生产记录「产类」逻辑：待执行工序组的制造规格 == 批次成品规格 且 成品类物品 → 成品，否则在制
+                            // 参考生产记录「产类」逻辑：待执行生产模式的制造规格 == 批次成品规格 且 成品类物品 → 成品，否则在制
                             var productStatus = ClassifyPendingProductStatus(
                                 pg, batch.ManufacturingItem, batch.Specification);
                             if (productStatus == ProductStatuses.Finished)
@@ -383,8 +420,8 @@ public class ProductionOverviewService : IProductionOverviewService
                                 inProgressPending += weight;
                         }
                         matchedBatchData.Add((batch.DeliveryDate, weight));
-                        // ⚠️ 不 break：同一批次可含多个匹配本工段行的工序组（如冷轧50+冷轧60 两道次），
-                        // 每道未到达的工序组各计一次构成「合重量」（5060 行 = 50 机待产 + 60 机待产）
+                        // ⚠️ 不 break：同一批次可含多个匹配本工段行的生产模式（如冷轧50+冷轧60 两道次），
+                        // 每道未到达的生产模式各计一次构成「合重量」（5060 行 = 50 机待产 + 60 机待产）
                     }
                 }
             }
@@ -448,7 +485,7 @@ public class ProductionOverviewService : IProductionOverviewService
         });
 
         // ========== 行 11: 成品检验（与成检计划看板口径对齐） ==========
-        // 复用成检计划看板：候选=批次状态 InFinalInspection；档位=待到料/待检验/检验中/完成检验待入库。
+        // 复用成检计划看板：候选=批次状态 InFinalInspection；档位=待检验/检验中/完成检验待入库。
         // 本行汇总「待检验+检验中」两档的生产重量（非定尺=批次理论成品重量；定尺=单支重×生产支数），
         // 预/正式合并、按批次去重——与成检计划 GetSummaryAsync.SummarizePending 完全同口径。
         var kanban = await _finalInspectionPlanService.GetKanbanAsync();
@@ -489,8 +526,8 @@ public class ProductionOverviewService : IProductionOverviewService
 
         // ========== 行 13: 整体完工预计 ==========
         // 预计天数 = Max(生产工段天数) + 原料待产量(吨) / 20,30轧机日产(吨/天) + 成品检验 2 天（2026-08-19 由「总估算」改名，明确表达全部负荷消化完的总体预估；成检环节硬编码 2 天补齐）
-        var rawPendingTons = row1Remaining > 0
-            ? row1Remaining / 1000m
+        var rawPendingTons = allPendingEligibleKg > 0
+            ? allPendingEligibleKg / 1000m
             : 0m;
         // 原料待产量 ÷ 2030 机台组日产能（2026-08-30 起产能档案键=机台组 GroupKey；无运行时兜底，未配置→0）
         var daily2030 = capacityMap.GetValueOrDefault("2030", 0m);
@@ -514,7 +551,7 @@ public class ProductionOverviewService : IProductionOverviewService
         });
 
         // ========== 行 15: 订单延期-原料 ==========
-        // 主值：延期量条件 + 主号关注=原料锁定(2) 的工单成品重量（TotalWeight）；
+        // 主值：延期量条件 + 工单关注=原料锁定(2) 的工单成品重量（TotalWeight）；
         // 副值（料）：同批工单的投料缺少量（复用 CalcPending 待投料口径，原料重转吨）。
         var stage2Delays = summaries.Where(s => s.ScheduleStage == 2).ToList();
         var rawMainBucketTons = buckets
@@ -551,7 +588,7 @@ public class ProductionOverviewService : IProductionOverviewService
         });
 
         // ========== 行 16: 订单延期-在产 ==========
-        // 主值：延期量条件 + 主号关注=生产执行(3) 的工单成品重量；
+        // 主值：延期量条件 + 工单关注=生产执行(3) 的工单成品重量；
         // 副值（在产）：同批工单（按工单号匹配）关联批次中状态=在产/未产 的理论成品重量和。
         var stage3Delays = summaries.Where(s => s.ScheduleStage == 3).ToList();
         var prodMainBucketTons = buckets
@@ -596,7 +633,7 @@ public class ProductionOverviewService : IProductionOverviewService
         });
 
         // ========== 行 17: 订单延期-成检 ==========
-        // 主值：延期量条件 + 主号关注=成品检验(4) 的工单成品重量；
+        // 主值：延期量条件 + 工单关注=成品检验(4) 的工单成品重量；
         // 副值（在检）：同批工单（按工单号匹配）关联批次中状态=成检 的理论成品重量和。
         var stage4Delays = summaries.Where(s => s.ScheduleStage == 4).ToList();
         var fiMainBucketTons = buckets
@@ -662,20 +699,23 @@ public class ProductionOverviewService : IProductionOverviewService
         int SequenceNumber,
         string ProcessName,
         string? ManufacturingSpec,
-        int? ColdRollDraw, int? OilPipeCut, int? Degrease, int? EmulsionWash, int? UltrasonicWash, int? ClothPolish,
-        int? BrightAnnealing, int? Solution, int? Straighten, int? Cut, int? ThicknessMeasure, int? Pickle,
+        int? ColdRolling, int? OilPipeCut, int? Degrease, int? EmulsionWash, int? UltrasonicWash, int? ClothPolish,
+        int? BrightAnnealing, int? Solution, int? Straighten, int? CutToLength, int? ThicknessMeasure, int? Pickle,
         int? OuterPolish, int? InnerPolish, int? InnerGrinding, int? OuterSpotGrinding, int? SandBlasting,
         int? ShotBlasting, int? Inspection, int? WeldingHead, int? Welding, int? Lubrication, int? Packing,
-        int? Warehouse, int? Extra1, int? Extra2)
+        int? Warehouse, int? Extra1, int? Extra2,
+        int? ColdDraw, int? EndCutting, int? InspectionSpare1, int? InspectionSpare2, int? Chamfering, int? OtherDeformation,
+        int? PMIInspection, int? Endoscopy, int? HydrostaticPressure, int? UnderwaterPneumatic,
+        int? EddyCurrent, int? Ultrasonic, int? PortColoring)
     {
-        /// <summary>获取指定工段名称在此工序组中的执行序号，null 表示此工序组不含该工段</summary>
+        /// <summary>获取指定工段名称在此生产模式中的执行序号，null 表示此生产模式不含该工段</summary>
         public int? GetSectionSequence(string? sectionName)
         {
             var key = SectionKeys.ToKey(sectionName);
             if (key == null) return null;
             return key switch
             {
-                SectionKeys.ColdRollDraw => ColdRollDraw,
+                SectionKeys.ColdRolling => ColdRolling,
                 SectionKeys.OilPipeCut => OilPipeCut,
                 SectionKeys.Degrease => Degrease,
                 SectionKeys.EmulsionWash => EmulsionWash,
@@ -684,7 +724,7 @@ public class ProductionOverviewService : IProductionOverviewService
                 SectionKeys.BrightAnnealing => BrightAnnealing,
                 SectionKeys.Solution => Solution,
                 SectionKeys.Straighten => Straighten,
-                SectionKeys.Cut => Cut,
+                SectionKeys.CutToLength => CutToLength,
                 SectionKeys.ThicknessMeasure => ThicknessMeasure,
                 SectionKeys.Pickle => Pickle,
                 SectionKeys.OuterPolish => OuterPolish,
@@ -701,6 +741,20 @@ public class ProductionOverviewService : IProductionOverviewService
                 SectionKeys.Warehouse => Warehouse,
                 SectionKeys.Extra1 => Extra1,
                 SectionKeys.Extra2 => Extra2,
+                // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+                SectionKeys.ColdDraw => ColdDraw,
+                SectionKeys.EndCutting => EndCutting,
+                SectionKeys.InspectionSpare1 => InspectionSpare1,
+                SectionKeys.InspectionSpare2 => InspectionSpare2,
+                SectionKeys.Chamfering => Chamfering,
+                SectionKeys.OtherDeformation => OtherDeformation,
+                SectionKeys.PMIInspection => PMIInspection,
+                SectionKeys.Endoscopy => Endoscopy,
+                SectionKeys.HydrostaticPressure => HydrostaticPressure,
+                SectionKeys.UnderwaterPneumatic => UnderwaterPneumatic,
+                SectionKeys.EddyCurrent => EddyCurrent,
+                SectionKeys.Ultrasonic => Ultrasonic,
+                SectionKeys.PortColoring => PortColoring,
                 _ => null
             };
         }
@@ -712,22 +766,6 @@ public class ProductionOverviewService : IProductionOverviewService
     }
 
     /// <summary>
-    /// 是否「单一成品采购」工单：成品采购计划量 &gt; 0，且其余 6 类计划量（穿孔/荒管/库存/库改/在产改/主工单）全部 ≤ 0。
-    /// 待投料口径（方案 B）扣除这类工单（纯成购单，其待投料残留不计入「原料类」），
-    /// 与 <c>RawMaterialLockPlanAndExecutionService.IsSingleFinishPurchase</c> 同口径（2026-09-10 两表对齐）。
-    /// </summary>
-    private static bool IsSingleFinishPurchase(
-        decimal finishPlanWeight, decimal piercingPlanWeight, decimal semiPlanWeight, decimal inventoryPlanWeight,
-        decimal reworkPlanWeight, decimal inProcessReworkPlanWeight, decimal inMainPlanWeight)
-        => finishPlanWeight > 0
-            && piercingPlanWeight <= 0
-            && semiPlanWeight <= 0
-            && inventoryPlanWeight <= 0
-            && reworkPlanWeight <= 0
-            && inProcessReworkPlanWeight <= 0
-            && inMainPlanWeight <= 0;
-
-    /// <summary>
     /// 解析机台组 ProcessKeys 逗号串为 Key 数组（Trim + 去空）。
     /// </summary>
     private static string[] SplitProcessKeys(string? processKeys)
@@ -737,10 +775,10 @@ public class ProductionOverviewService : IProductionOverviewService
     }
 
     /// <summary>
-    /// 判定工序组是否属于指定生产总览行。
-    /// 荒管抛光：工序名称为"荒管处理"且带有抛光工段（OuterPolish 有值）；
-    /// 冷轧/冷拔机台组：组内工序 ProcessKeys 包含该工序（配置表驱动，2026-08-30 起无硬编码工序 Key，
-    /// 工序全局唯一归属一组，服务层已校验跨组不重叠）。
+    /// 判定生产模式是否属于指定生产总览行。
+    /// 荒管抛光：生产模式名称为"荒管处理"且带有抛光工段（OuterPolish 有值）；
+    /// 冷轧/冷拔机台组：组内生产模式 ProcessKeys 包含该生产模式（配置表驱动，2026-08-30 起无硬编码生产模式 Key，
+    /// 生产模式全局唯一归属一组，服务层已校验跨组不重叠）。
     /// </summary>
     private static bool ClassifySection(ProcessGroupInfo pg, string sectionKey, string[] groupProcessKeys)
     {
@@ -748,15 +786,15 @@ public class ProductionOverviewService : IProductionOverviewService
         if (sectionKey == ProductionOverviewRowKeys.Polish)
             return pg.ProcessName == ProcessKeys.RoughTubeProcessing && pg.OuterPolish.HasValue;
 
-        // 机台组：按组内工序集合匹配（含冷轧与冷拔）
+        // 机台组：按组内生产模式集合匹配（含冷轧与冷拔）
         var key = ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName;
         return groupProcessKeys.Length > 0 && groupProcessKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
-    /// 判定待执行工序组将产出的产类（在制/成品），参考生产记录「产类」逻辑。
-    /// 对冷轧/冷拔工序：成品判定 = 该工序组制造规格 == 批次成品规格 且 批次制造物品属成品类（OrderFinished/Finished/CriticalFinished/SpecialDeliveryStatus），
-    /// 与 <see cref="ProductStatusHelper.Calculate"/> 对冷轧/冷拔工序完全等价（荒管分支在冷轧/冷拔工序不触发）。
+    /// 判定待执行生产模式将产出的产类（在制/成品），参考生产记录「产类」逻辑。
+    /// 对冷轧/冷拔生产模式：成品判定 = 该生产模式制造规格 == 批次成品规格 且 批次制造物品属成品类（OrderFinished/Finished/CriticalFinished），
+    /// 与 <see cref="ProductStatusHelper.Calculate"/> 对冷轧/冷拔生产模式完全等价（荒管分支在冷轧/冷拔生产模式不触发）。
     /// </summary>
     private static string ClassifyPendingProductStatus(ProcessGroupInfo pg, string? manufacturingItem, string? finishedSpec)
     {
@@ -768,7 +806,7 @@ public class ProductionOverviewService : IProductionOverviewService
     }
 
     /// <summary>
-    /// 判断批次是否尚未到达指定工序组位置
+    /// 判断批次是否尚未到达指定生产模式位置
     /// </summary>
     private static bool IsNotReached(
         string? currentGroupName,
@@ -778,26 +816,26 @@ public class ProductionOverviewService : IProductionOverviewService
         ProcessGroupInfo targetPg)
     {
         if (string.IsNullOrEmpty(currentGroupName))
-            return true; // 批次未开始任何工序
+            return true; // 批次未开始任何生产模式
 
-        // 找到批次当前的工序组
+        // 找到批次当前的生产模式
         var currentPg = pgs.FirstOrDefault(x => x.ProcessName == currentGroupName);
         if (currentPg == null || currentPg.SequenceNumber < targetPg.SequenceNumber)
             return true;
 
         if (currentPg.SequenceNumber == targetPg.SequenceNumber)
         {
-            // 冷轧/冷拔类工序组以「冷轧拔」为机台加工点（冷轧拔是本组第一道工段）。
+            // 冷轧/冷拔类生产模式以「冷轧拔」为机台加工点（冷轧拔是本组第一道工段）。
             // 当前工段已越过冷轧拔（如脱脂/酸洗/检验等后工段）→ 该机台已轧完、不再占用机台产能，不应计入待产。
             // 2026-08-20 修复：实证 12 批次 ColdRoll50 组内冷轧拔(序号6)已完成、正处脱脂(序号8)未完工，原逻辑误计 5060 行待产。
-            if (targetPg.ColdRollDraw.HasValue && currentSectionName != null)
+            if (targetPg.ColdRolling.HasValue && currentSectionName != null)
             {
                 var currentSeq = targetPg.GetSectionSequence(currentSectionName);
-                if (currentSeq.HasValue && currentSeq.Value > targetPg.ColdRollDraw.Value)
+                if (currentSeq.HasValue && currentSeq.Value > targetPg.ColdRolling.Value)
                     return false;
             }
 
-            // 同工序，但工段尚未完成
+            // 同生产模式，但工段尚未完成
             if (currentSectionName != null
                 && (currentSectionCompleted == null || currentSectionCompleted == false))
             {

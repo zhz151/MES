@@ -25,4 +25,10 @@ public interface IProductRequirementService
     /// 各项次技术要求的「其他要求」按项次号拼接（多行时带项次前缀）
     /// </summary>
     Task<string> GetQualityRemarkByOrderItemIdsAsync(string? salesOrderNo, string? orderItemIds);
+
+    /// <summary>
+    /// 按销售订单号 + 工单关联订单项次序号列表（取首个序号）取产品技术要求。
+    /// 供生产批次新建页「工单技术要求」卡按工单号回填；与开卡快照同口径（只认首个项次序号）。
+    /// </summary>
+    Task<ProductRequirementDto?> GetByOrderNoAndItemIdsAsync(string? salesOrderNo, string? orderItemIds);
 }

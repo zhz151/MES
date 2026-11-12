@@ -10,7 +10,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -25,7 +24,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -61,7 +59,7 @@ public class NcrServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = "219*8",
@@ -70,8 +68,6 @@ public class NcrServiceTests : TestBase
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
-            ProductionMainNo = "M-001",
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -86,38 +82,40 @@ public class NcrServiceTests : TestBase
         return batch;
     }
 
-    /// <summary>过程检验记录（记录级：定位键含该记录 Id）</summary>
-    private static ProcessInspection NewProcessInspection(int batchId, int quantity, int rework,
-        string processName = "冷拔", int concession = 0, string? concessionRemark = null)
+    /// <summary>过程检验记录（记录级：定位键含该记录 Id）；defectTotal = 严重次品支（2026-11-02 前为返整支数）</summary>
+    private static QualityInspectionRecord NewProcessInspectionRecord(int batchId, int quantity, int defectTotal,
+        string processName = "冷拔")
         => new()
         {
             ProductionBatchId = batchId,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = processName,
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
-            InspectionItem = InspectionItem.Dimension.ToString(),
+            SectionName = SectionKeys.Inspection,
             InspectionDate = DateTime.Today,
             Quantity = quantity,
-            DefectReworkQuantity = rework,
-            QualifiedConcessionQuantity = concession,
-            ConcessionRemark = concessionRemark,
+            QualifiedQuantity = quantity - defectTotal,
+            DefectTotalQuantity = defectTotal,
             Inspector = "张三"
         };
 
     /// <summary>成品检验记录（组定位 = 批次 + 成检类型 + 检验项目）</summary>
-    private static FinalInspection NewFinalInspection(int batchId, InspectionType inspectionType)
+    private static QualityInspectionRecord NewFinalInspectionRecord(int batchId, InspectionStage? inspectionStage = InspectionStage.FormalInspection,
+        string sectionKey = nameof(SectionKeys.Inspection))
         => new()
         {
             ProductionBatchId = batchId,
-            BatchNo = "BATCH001",
-            InspectionItem = InspectionItem.Dimension,
-            InspectionType = inspectionType.ToString(),
+            ProductionBatchNo = "BATCH001",
+            SectionName = sectionKey,
+            // 成检类型由生产模式名称推导（2026-10-18）：仅「成检」名称 → 成检，其余（含 null）→ 无成检类型
+            ProcessName = inspectionStage == InspectionStage.FormalInspection
+                ? ProcessKeys.AdditionalFinalInspection
+                : ProcessKeys.RoughTubeProcessing,
             InspectionDate = DateTime.Today,
             Quantity = 100,
             QualifiedQuantity = 80,
-            DefectReworkQuantity = 20,
-            Operator = "张三"
+            DefectTotalQuantity = 20,
+            Inspector = "张三"
         };
 
     private async Task<Ncr> SeedNcrAsync(AppDbContext ctx, NcrStatus status = NcrStatus.Processing)
@@ -125,7 +123,7 @@ public class NcrServiceTests : TestBase
         var ncr = new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             DefectiveQuantity = 10,
             Status = status
@@ -155,14 +153,14 @@ public class NcrServiceTests : TestBase
         var ctx = CreateDbContext();
         await SeedNcrAsync(ctx);
         await SeedBatchAsync(ctx, "BATCH002");
-        ctx.Ncrs.Add(new Ncr { ReportDate = DateTime.Today, BatchNo = "BATCH002", PipeCategory = MaterialType.OrderFinished, Status = NcrStatus.Processing });
+        ctx.Ncrs.Add(new Ncr { ReportDate = DateTime.Today, ProductionBatchNo = "BATCH002", PipeCategory = MaterialType.OrderFinished, Status = NcrStatus.Processing });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var result = await svc.GetAllAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "BATCH001" });
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].BatchNo.Should().Be("BATCH001");
+        result.Items[0].ProductionBatchNo.Should().Be("BATCH001");
     }
 
     [Fact]
@@ -189,7 +187,7 @@ public class NcrServiceTests : TestBase
         var result = await svc.GetByIdAsync(ncr.Id);
 
         result.Should().NotBeNull();
-        result!.BatchNo.Should().Be("BATCH001");
+        result!.ProductionBatchNo.Should().Be("BATCH001");
     }
 
     [Fact]
@@ -215,7 +213,7 @@ public class NcrServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             DefectiveQuantity = 5,
             DefectiveWeight = 30,
@@ -223,13 +221,13 @@ public class NcrServiceTests : TestBase
         });
 
         result.Should().NotBeNull();
-        result.BatchNo.Should().Be("BATCH001");
+        result.ProductionBatchNo.Should().Be("BATCH001");
         result.DefectiveQuantity.Should().Be(5);
         result.DefectiveWeight.Should().Be(30);
         result.Status.Should().Be(NcrStatus.Processing);
 
         var saved = await ctx.Ncrs.FirstAsync();
-        saved.BatchNo.Should().Be("BATCH001");
+        saved.ProductionBatchNo.Should().Be("BATCH001");
     }
 
     [Fact]
@@ -242,7 +240,7 @@ public class NcrServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished
         });
 
@@ -261,7 +259,7 @@ public class NcrServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             DisposalIsCompleted = true,
             PersonIsCompleted = true,
@@ -281,7 +279,7 @@ public class NcrServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             FlowDirection = FlowDirection.Rework,
             DisposalMethod = "入次品库(报废)"
@@ -448,25 +446,21 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task LookupBatchAsync_批次含检验记录_返回次品支数重量合计()
+    public async Task LookupBatchAsync_批次含检验记录_返回次品支数合计()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        // 过程检验：返整 10 支理论重 20kg + 报废 3 支理论重 6kg
-        ctx.ProcessInspections.Add(new ProcessInspection
+        // 过程检验：严重次品 13 支（2026-11-02 起三档合并为单值，次品重量不再计算）
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
-            InspectionItem = InspectionItem.Dimension.ToString(),
+            SectionName = SectionKeys.Inspection,
             InspectionDate = DateTime.Today,
             Quantity = 100,
-            DefectReworkQuantity = 10,
-            TheoreticalReworkWeight = 20,
-            DefectScrapQuantity = 3,
-            TheoreticalScrapWeight = 6,
+            DefectTotalQuantity = 13,
             Inspector = "张三"
         });
         await ctx.SaveChangesAsync();
@@ -476,7 +470,8 @@ public class NcrServiceTests : TestBase
 
         result.Should().NotBeNull();
         result!.DefectiveQuantity.Should().Be(13);
-        result.DefectiveWeight.Should().Be(26);
+        // 2026-11-02 起缺陷重量全链路不再计算，恒为 0
+        result.DefectiveWeight.Should().Be(0);
     }
 
     // ========== GetSourcePhotosAsync（来源照片：记录级一对一）==========
@@ -486,18 +481,18 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var target = NewProcessInspection(batch.Id, quantity: 100, rework: 20);
-        var other = NewProcessInspection(batch.Id, quantity: 100, rework: 20);
-        ctx.ProcessInspections.AddRange(target, other);
+        var target = NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20);
+        var other = NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20);
+        ctx.QualityInspectionRecords.AddRange(target, other);
         await ctx.SaveChangesAsync();
 
-        ctx.ProcessInspectionAttachments.AddRange(
-            new ProcessInspectionAttachment { ProcessInspectionId = target.Id, FileName = "a.jpg", StoredName = "s-a.jpg", ContentType = "image/jpeg", SizeBytes = 10, SortOrder = 1 },
-            new ProcessInspectionAttachment { ProcessInspectionId = other.Id, FileName = "b.jpg", StoredName = "s-b.jpg", ContentType = "image/jpeg", SizeBytes = 10, SortOrder = 1 });
+        ctx.QualityInspectionRecordAttachments.AddRange(
+            new QualityInspectionRecordAttachment { QualityInspectionRecordId =target.Id, FileName = "a.jpg", StoredName = "s-a.jpg", ContentType = "image/jpeg", SizeBytes = 10, SortOrder = 1 },
+            new QualityInspectionRecordAttachment { QualityInspectionRecordId =other.Id, FileName = "b.jpg", StoredName = "s-b.jpg", ContentType = "image/jpeg", SizeBytes = 10, SortOrder = 1 });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var groupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}|{target.Id}";
+        var groupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{target.Id}";
         var result = await svc.GetSourcePhotosAsync(groupKey, null);
 
         var group = result.Should().ContainSingle().Which;
@@ -510,12 +505,12 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var inspection = NewProcessInspection(batch.Id, quantity: 100, rework: 20);
-        ctx.ProcessInspections.Add(inspection);
+        var inspection = NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20);
+        ctx.QualityInspectionRecords.Add(inspection);
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var groupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}|{inspection.Id}";
+        var groupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{inspection.Id}";
         var result = await svc.GetSourcePhotosAsync(groupKey, null);
 
         result.Should().BeEmpty();
@@ -526,19 +521,19 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var inspection = NewFinalInspection(batch.Id, InspectionType.FormalInspection);
-        ctx.FinalInspections.Add(inspection);
+        var inspection = NewFinalInspectionRecord(batch.Id, InspectionStage.FormalInspection);
+        ctx.QualityInspectionRecords.Add(inspection);
         await ctx.SaveChangesAsync();
 
-        ctx.FinalInspectionAttachments.Add(new FinalInspectionAttachment
+        ctx.QualityInspectionRecordAttachments.Add(new QualityInspectionRecordAttachment
         {
-            FinalInspectionId = inspection.Id, FileName = "f.jpg", StoredName = "s-f.jpg",
+            QualityInspectionRecordId =inspection.Id, FileName = "f.jpg", StoredName = "s-f.jpg",
             ContentType = "image/jpeg", SizeBytes = 10, SortOrder = 1
         });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var groupKey = $"{nameof(NcrPendingSourceType.FinalInspection)}|{batch.Id}||{InspectionType.FormalInspection}|{InspectionItem.Dimension}|{inspection.Id}";
+        var groupKey = $"{nameof(NcrPendingSourceType.FinalInspection)}|{batch.Id}|{ProcessKeys.AdditionalFinalInspection}|{nameof(InspectionStage.FormalInspection)}|{SectionKeys.Inspection}|{inspection.Id}";
         var result = await svc.GetSourcePhotosAsync(groupKey, null);
 
         var group = result.Should().ContainSingle().Which;
@@ -557,10 +552,10 @@ public class NcrServiceTests : TestBase
             Reporter = "李四",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "冷拔",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             DefectQuantity = 3
         };
         ctx.NonconformingFeedbacks.Add(feedback);
@@ -586,20 +581,20 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var inspection = NewProcessInspection(batch.Id, quantity: 100, rework: 20);
-        ctx.ProcessInspections.Add(inspection);
+        var inspection = NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20);
+        ctx.QualityInspectionRecords.Add(inspection);
         await ctx.SaveChangesAsync();
 
-        ctx.ProcessInspectionAttachments.Add(new ProcessInspectionAttachment
+        ctx.QualityInspectionRecordAttachments.Add(new QualityInspectionRecordAttachment
         {
-            ProcessInspectionId = inspection.Id, FileName = "a.jpg", StoredName = "s-a.jpg",
+            QualityInspectionRecordId =inspection.Id, FileName = "a.jpg", StoredName = "s-a.jpg",
             ContentType = "image/jpeg", SizeBytes = 10, SortOrder = 1
         });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         // 存量 5 段旧键无检验记录 Id，无法记录级定位 → 不展示入口
-        var legacyKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}";
+        var legacyKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||";
         var result = await svc.GetSourcePhotosAsync(legacyKey, null);
 
         result.Should().BeEmpty();
@@ -625,7 +620,7 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             Status = NcrStatus.Processing,
             ReportDepartment = "质检部",
@@ -634,7 +629,7 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH002",
+            ProductionBatchNo = "BATCH002",
             PipeCategory = MaterialType.WorkInProgress,
             Status = NcrStatus.Closed,
             ReportDepartment = "生产部",
@@ -663,22 +658,20 @@ public class NcrServiceTests : TestBase
     // ========== GetPendingChecksAsync ==========
 
     [Fact]
-    public async Task GetPendingChecksAsync_过程检验触发_卡片含次品重量()
+    public async Task GetPendingChecksAsync_过程检验触发_卡片含次品支数()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(new ProcessInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
-            InspectionItem = InspectionItem.Dimension.ToString(),
+            SectionName = SectionKeys.Inspection,
             InspectionDate = DateTime.Today,
             Quantity = 90,
-            DefectReworkQuantity = 10,
-            TheoreticalReworkWeight = 25,
+            DefectTotalQuantity = 10,
             Inspector = "张三"
         });
         await ctx.SaveChangesAsync();
@@ -686,8 +679,9 @@ public class NcrServiceTests : TestBase
 
         var result = await svc.GetPendingChecksAsync();
 
-        result.Should().Contain(r => r.FlowDirection == FlowDirection.Rework
-            && r.DefectQuantity == 10 && r.DefectiveWeight == 25);
+        // 2026-11-02 起三档合并为「严重次品支」，流向恒判报废、次品重量恒 0
+        result.Should().Contain(r => r.FlowDirection == FlowDirection.Scrap
+            && r.DefectQuantity == 10 && r.DefectiveWeight == 0);
     }
 
     [Fact]
@@ -706,17 +700,16 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(new ProcessInspection
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
         {
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
-            InspectionItem = InspectionItem.Dimension.ToString(),
+            SectionName = SectionKeys.Inspection,
             InspectionDate = DateTime.Today,
             Quantity = 90,
-            DefectReworkQuantity = 10,
+            DefectTotalQuantity = 10,
             Inspector = "张三"
         });
         await ctx.SaveChangesAsync();
@@ -725,8 +718,8 @@ public class NcrServiceTests : TestBase
         var result = await svc.GetPendingChecksAsync();
 
         result.Should().NotBeEmpty();
-        result.Should().Contain(r => r.FlowDirection == FlowDirection.Rework);
-        result[0].BatchNo.Should().Be("BATCH001");
+        result.Should().Contain(r => r.FlowDirection == FlowDirection.Scrap);
+        result[0].ProductionBatchNo.Should().Be("BATCH001");
     }
 
     [Fact]
@@ -734,19 +727,18 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var inspection = NewProcessInspection(batch.Id, quantity: 90, rework: 10);
-        ctx.ProcessInspections.Add(inspection);
+        var inspection = NewProcessInspectionRecord(batch.Id, quantity: 90, defectTotal:10);
+        ctx.QualityInspectionRecords.Add(inspection);
         await ctx.SaveChangesAsync();
 
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             FlowDirection = FlowDirection.Rework,
-            SourceInspectionItem = InspectionItem.Dimension.ToString(),
-            // 记录级定位键：{来源类型}|{批次Id}|{工序}|{成检类型}|{检验项目}|{检验记录Id}
-            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}|{inspection.Id}",
+            // 记录级定位键：{来源类型}|{批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}
+            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{inspection.Id}",
             Status = NcrStatus.Processing
         });
         await ctx.SaveChangesAsync();
@@ -762,26 +754,26 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var handled = NewProcessInspection(batch.Id, quantity: 90, rework: 10);
-        ctx.ProcessInspections.Add(handled);
+        var handled = NewProcessInspectionRecord(batch.Id, quantity: 90, defectTotal:10);
+        ctx.QualityInspectionRecords.Add(handled);
         await ctx.SaveChangesAsync();
 
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
-            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}|{handled.Id}",
+            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{handled.Id}",
             Status = NcrStatus.Processing
         });
-        var other = NewProcessInspection(batch.Id, quantity: 90, rework: 10);
-        ctx.ProcessInspections.Add(other);
+        var other = NewProcessInspectionRecord(batch.Id, quantity: 90, defectTotal:10);
+        ctx.QualityInspectionRecords.Add(other);
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var result = await svc.GetPendingChecksAsync();
 
-        // 记录级去重：同一批次同一工序的另一条检验记录不受影响
+        // 记录级去重：同一批次同一生产模式的另一条检验记录不受影响
         var row = result.Should().ContainSingle().Which;
         row.InspectionRecordId.Should().Be(other.Id);
     }
@@ -791,14 +783,14 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 90, rework: 10));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 90, defectTotal:10));
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             // 记录级改造前的 5 段旧键：视为该维度全部检验记录已处理
-            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}",
+            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||",
             Status = NcrStatus.Processing
         });
         await ctx.SaveChangesAsync();
@@ -821,7 +813,7 @@ public class NcrServiceTests : TestBase
             DataSource = "MANUAL",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             WorkOrderNo = "WO-001",
             ProcessGroupId = 1,
             ProcessName = "60冷轧",
@@ -843,7 +835,7 @@ public class NcrServiceTests : TestBase
         // 人工上报不受阈值约束：即便不合格支数远低于阈值也必须列出
         var item = result.Should().ContainSingle(r =>
             r.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback)).Which;
-        item.BatchNo.Should().Be("BATCH001");
+        item.ProductionBatchNo.Should().Be("BATCH001");
         item.FlowDirection.Should().BeNull();           // 流向留空（人工上报无检验记录带出）
         item.DefectQuantity.Should().Be(10);
         item.TotalQuantity.Should().Be(100);            // 分母 = 来料支数
@@ -862,7 +854,7 @@ public class NcrServiceTests : TestBase
             Reporter = "李四",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "60冷轧",
             SectionName = SectionKeys.Straighten,
@@ -890,7 +882,7 @@ public class NcrServiceTests : TestBase
             Reporter = "李四",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "60冷轧",
             SectionName = SectionKeys.Straighten,
@@ -902,7 +894,7 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             NonconformingFeedbackId = feedback.Id,
             Status = NcrStatus.Processing
@@ -923,7 +915,7 @@ public class NcrServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         // 5 支 / 6 支 = 83%(远超占比阈值)，隔离出「绝对支数须严格大于」这一条
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 6, rework: 5));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 6, defectTotal:5));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -937,7 +929,7 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 6, rework: 6));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 6, defectTotal:6));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -952,7 +944,7 @@ public class NcrServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         // 10 > 5 但 10/100 = 10% 并非严格大于，隔离出占比阈值边界
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 10));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:10));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -962,13 +954,13 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingChecksAsync_同批次同工序_单条不超则均不列出()
+    public async Task GetPendingChecksAsync_同批次同生产模式_单条不超则均不列出()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         // 记录级口径：单条 10/100=10%（不过占比）、5 支（不过支数）→ 均不列出（不再按组合计 15/110=13.6% 触发）
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 10));
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 10, rework: 5));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:10));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 10, defectTotal:5));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -978,18 +970,18 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingChecksAsync_同批次同工序_多条各自成行()
+    public async Task GetPendingChecksAsync_同批次同生产模式_多条各自成行()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 20));
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 80, rework: 16));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 80, defectTotal:16));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var result = await svc.GetPendingChecksAsync();
 
-        // 同一批次同一工序的 2 条检验记录各自成行（记录级），定位键互不相同
+        // 同一批次同一生产模式的 2 条检验记录各自成行（记录级），定位键互不相同
         result.Should().HaveCount(2);
         result.Should().OnlyContain(r => r.DefectQuantity == 20 || r.DefectQuantity == 16);
         result.Select(r => r.TotalQuantity).Should().BeEquivalentTo(new[] { 100, 80 });
@@ -998,12 +990,12 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingChecksAsync_同批次不同工序_各自成行()
+    public async Task GetPendingChecksAsync_同批次不同生产模式_各自成行()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 20, processName: "冷拔"));
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 20, processName: "矫直"));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20, processName: "冷拔"));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20, processName: "矫直"));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -1014,57 +1006,25 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingChecksAsync_让步放行计入分子_可单独触发()
+    public async Task GetPendingChecksAsync_检验项按生产模式分属过程检验与成品检验_各自成行()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        // 无任何流向支，仅让步放行 20 支：仍计入不合格合计并触发，但次品支数与流向保持 0/null
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 0, concession: 20));
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPendingChecksAsync();
-
-        var row = result.Should().ContainSingle().Which;
-        row.ConcessionQuantity.Should().Be(20);
-        row.DefectQuantity.Should().Be(0);
-        row.FlowDirection.Should().BeNull();
-        row.Percentage.Should().Be(20m);
-    }
-
-    [Fact]
-    public async Task GetPendingChecksAsync_让步说明_取该条记录()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 50, rework: 10, concessionRemark: "壁厚超差"));
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 50, rework: 10, concessionRemark: "外径超差"));
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPendingChecksAsync();
-
-        // 记录级：每条记录只带自己的让步说明，不再跨记录拼接
-        result.Should().HaveCount(2);
-        result.Select(r => r.ConcessionRemark).Should().BeEquivalentTo(new[] { "壁厚超差", "外径超差" });
-    }
-
-    [Fact]
-    public async Task GetPendingChecksAsync_成品检验_成检类型不同_各自成行()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        ctx.FinalInspections.Add(NewFinalInspection(batch.Id, InspectionType.PreInspection));
-        ctx.FinalInspections.Add(NewFinalInspection(batch.Id, InspectionType.FormalInspection));
+        // 记录类型只看生产模式（2026-11-03）：水压挂非成检行 → 过程检验；表检挂「成检」行 → 成品检验
+        ctx.QualityInspectionRecords.Add(NewFinalInspectionRecord(batch.Id, null, SectionKeys.HydrostaticPressure));
+        ctx.QualityInspectionRecords.Add(NewFinalInspectionRecord(batch.Id, InspectionStage.FormalInspection));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var result = await svc.GetPendingChecksAsync();
 
         result.Should().HaveCount(2);
-        result.Should().OnlyContain(r => r.SourceType == nameof(NcrPendingSourceType.FinalInspection));
-        result.Select(r => r.InspectionType)
-            .Should().BeEquivalentTo(new[] { nameof(InspectionType.PreInspection), nameof(InspectionType.FormalInspection) });
+        result.Select(r => r.SourceType)
+            .Should().BeEquivalentTo(new[]
+            {
+                nameof(NcrPendingSourceType.ProcessInspection),
+                nameof(NcrPendingSourceType.FinalInspection)
+            });
     }
 
     [Fact]
@@ -1072,17 +1032,17 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        ctx.ProcessInspections.Add(NewProcessInspection(batch.Id, quantity: 100, rework: 20));
+        ctx.QualityInspectionRecords.Add(NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20));
         ctx.NonconformingFeedbacks.Add(new NonconformingFeedback
         {
             ReportDate = DateTime.Today,
             Reporter = "李四",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "冷拔",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             DefectQuantity = 3
         });
         await ctx.SaveChangesAsync();
@@ -1106,10 +1066,10 @@ public class NcrServiceTests : TestBase
             Reporter = "李四",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             ProductionBatchId = batch.Id,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "冷拔",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             DefectQuantity = 3
         };
         ctx.NonconformingFeedbacks.Add(feedback);
@@ -1117,7 +1077,7 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             NonconformingFeedbackId = feedback.Id,
             Status = NcrStatus.Processing
@@ -1142,7 +1102,7 @@ public class NcrServiceTests : TestBase
         var result = await svc.CreateAsync(new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             Status = NcrStatus.Ignored
         });
@@ -1161,7 +1121,7 @@ public class NcrServiceTests : TestBase
         var act = () => svc.CreateAsync(new CreateNcrRequest
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
             Status = NcrStatus.Pending
         });
@@ -1174,16 +1134,16 @@ public class NcrServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        var inspection = NewProcessInspection(batch.Id, quantity: 100, rework: 20);
-        ctx.ProcessInspections.Add(inspection);
+        var inspection = NewProcessInspectionRecord(batch.Id, quantity: 100, defectTotal:20);
+        ctx.QualityInspectionRecords.Add(inspection);
         await ctx.SaveChangesAsync();
 
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
-            BatchNo = "BATCH001",
+            ProductionBatchNo = "BATCH001",
             PipeCategory = MaterialType.OrderFinished,
-            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||{InspectionItem.Dimension}|{inspection.Id}",
+            SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{inspection.Id}",
             Status = NcrStatus.Ignored
         });
         await ctx.SaveChangesAsync();
@@ -1204,19 +1164,19 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.AddRange(
             new Ncr
             {
-                ReportDate = new DateTime(year, 1, 10), BatchNo = "B1", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 1, 10), ProductionBatchNo = "B1", PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal, ResponsibleDept = "生产一部",
                 DisposalMethod = NcrDisposalKeys.Rework, DefectiveQuantity = 10, DefectiveWeight = 50, Status = NcrStatus.Processing
             },
             new Ncr
             {
-                ReportDate = new DateTime(year, 1, 20), BatchNo = "B2", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 1, 20), ProductionBatchNo = "B2", PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal, ResponsibleDept = "生产一部",
                 DisposalMethod = NcrDisposalKeys.InProcessWarehouse, DefectiveQuantity = 5, DefectiveWeight = 30, Status = NcrStatus.Processing
             },
             new Ncr
             {
-                ReportDate = new DateTime(year, 2, 5), BatchNo = "B3", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 2, 5), ProductionBatchNo = "B3", PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal, ResponsibleDept = "生产一部",
                 DisposalMethod = NcrDisposalKeys.Rework, DefectiveQuantity = 3, DefectiveWeight = 20, Status = NcrStatus.Processing
             });
@@ -1256,13 +1216,13 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.AddRange(
             new Ncr
             {
-                ReportDate = new DateTime(year, 3, 1), BatchNo = "B1", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 3, 1), ProductionBatchNo = "B1", PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = null, ResponsibleDept = null, DisposalMethod = null,
                 DefectiveQuantity = 7, DefectiveWeight = 25, Status = NcrStatus.Processing
             },
             new Ncr
             {
-                ReportDate = new DateTime(year, 3, 2), BatchNo = "B2", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 3, 2), ProductionBatchNo = "B2", PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = NcrResponsibilityKeys.MaterialTubeBlank, ResponsibleDept = "原料库",
                 DisposalMethod = NcrDisposalKeys.Scrap, DefectiveQuantity = 2, DefectiveWeight = 8, Status = NcrStatus.Processing
             });
@@ -1290,7 +1250,7 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today.AddYears(-1),
-            BatchNo = "OLD",
+            ProductionBatchNo = "OLD",
             PipeCategory = MaterialType.OrderFinished,
             ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal,
             DisposalMethod = NcrDisposalKeys.Rework,
@@ -1315,7 +1275,7 @@ public class NcrServiceTests : TestBase
             new Ncr
             {
                 ReportDate = today,
-                BatchNo = "B1",
+                ProductionBatchNo = "B1",
                 PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal,
                 ResponsibleDept = "生产部",
@@ -1327,7 +1287,7 @@ public class NcrServiceTests : TestBase
             new Ncr
             {
                 ReportDate = today,
-                BatchNo = "B2",
+                ProductionBatchNo = "B2",
                 PipeCategory = MaterialType.OrderFinished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal,
                 ResponsibleDept = "生产部",
@@ -1371,9 +1331,9 @@ public class NcrServiceTests : TestBase
             ReportDate = DateTime.Today,
             Reporter = "张三",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
-            BatchNo = ncr.BatchNo,
+            ProductionBatchNo = ncr.ProductionBatchNo,
             ProcessName = "60冷轧",
-            SectionName = "ColdRollDraw"
+            SectionName = "ColdRolling"
         };
         ctx.NonconformingFeedbacks.Add(feedback);
         await ctx.SaveChangesAsync();

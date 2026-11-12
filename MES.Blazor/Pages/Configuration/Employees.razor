@@ -52,7 +52,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工号/姓名/岗位类别/岗位/结算模式"
+                                  Label="模糊搜索 - 工号/姓名/岗位类别/岗位"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -141,7 +141,7 @@
                     </MudTd>
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="@(col.Key is "AttendanceCoefficient" or "HourlyWage" or "DailyWage" or "MonthlyWage" ? "text-center" : null)">
+                        <MudTd>
                         @if (col.Key == "Code")
                         {
                             if (rowEditing && rowCache != null)
@@ -182,48 +182,34 @@
                         {
                             if (rowEditing && rowCache != null)
                             {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Value="@rowCache.Department"
-                                           ValueChanged="@(v => rowCache.Department = v)"
-                                           ToStringFunc="@(x => DisplayHelper.GetPositionCategoryText(x))"
-                                           Class="compact-input"
-                                           Label="岗位类别">
-                                    <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
-                                    @foreach (var opt in _positionCategoryOptions)
-                                    {
-                                        <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                <MudTextField T="string"
+                                              Dense="true"
+                                              Variant="Variant.Outlined"
+                                              Value="@rowCache.Department"
+                                              ValueChanged="@(v => rowCache.Department = v)"
+                                              Class="compact-input"
+                                              Label="岗位类别" />
                             }
                             else
                             {
-                                @DisplayHelper.GetPositionCategoryText(item.Department)
+                                @item.Department
                             }
                         }
                         else if (col.Key == "Position")
                         {
                             if (rowEditing && rowCache != null)
                             {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Value="@rowCache.Position"
-                                           ValueChanged="@(v => rowCache.Position = v)"
-                                           ToStringFunc="@(x => DisplayHelper.GetPositionText(x))"
-                                           Class="compact-input"
-                                           Label="岗位">
-                                    <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
-                                    @foreach (var opt in _positionOptions)
-                                    {
-                                        <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
-                                    }
-                                </MudSelect>
+                                <MudTextField T="string"
+                                              Dense="true"
+                                              Variant="Variant.Outlined"
+                                              Value="@rowCache.Position"
+                                              ValueChanged="@(v => rowCache.Position = v)"
+                                              Class="compact-input"
+                                              Label="岗位" />
                             }
                             else
                             {
-                                @DisplayHelper.GetPositionText(item.Position)
+                                @item.Position
                             }
                         }
                         else if (col.Key == "PositionRemark")
@@ -243,147 +229,6 @@
                                 @item.PositionRemark
                             }
                         }
-                        else if (col.Key == "SalaryMode")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudSelect T="SalaryMode?"
-                                           Dense="true"
-                                           Variant="Variant.Outlined"
-                                           Value="@rowCache.SalaryMode"
-                                           ValueChanged="@(v => rowCache.SalaryMode = v)"
-                                           ToStringFunc="@(x => DisplayHelper.GetSalaryModeText(x))"
-                                           Class="compact-input"
-                                           Label="工资结算模式">
-                                    <MudSelectItem Value="@((SalaryMode?)null)">请选择</MudSelectItem>
-                                    @foreach (var opt in _salaryModeOptions)
-                                    {
-                                        <MudSelectItem Value="@((SalaryMode?)opt.Value)">@opt.Display</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @DisplayHelper.GetSalaryModeText(item.SalaryMode)
-                            }
-                        }
-                        else if (col.Key == "SalaryRemark")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudTextField T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Value="@rowCache.SalaryRemark"
-                                              ValueChanged="@(v => rowCache.SalaryRemark = v)"
-                                              Class="compact-input"
-                                              Label="工资结算备注" />
-                            }
-                            else
-                            {
-                                @item.SalaryRemark
-                            }
-                        }
-                        else if (col.Key == "AttendancePositions")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           MultiSelection="true"
-                                           Variant="Variant.Outlined"
-                                           SelectedValues="@SplitAttendancePositions(rowCache.AttendancePositions)"
-                                           SelectedValuesChanged="@(v => rowCache.AttendancePositions = string.Join(",", v))"
-                                           Class="compact-input"
-                                           PopoverClass="cell-multi-select-popover"
-                                           Label="靠工岗位（可多选，计件活岗）">
-                                    @foreach (var opt in _attendancePositionOptions)
-                                    {
-                                        <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @FormatAttendancePositions(item.AttendancePositions)
-                            }
-                        }
-                        else if (col.Key == "AttendanceCoefficient")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudNumericField T="decimal?"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 Value="@rowCache.AttendanceCoefficient"
-                                                 ValueChanged="@(v => rowCache.AttendanceCoefficient = v)"
-                                                 Format="G29"
-                                                 HideSpinButtons="true"
-                                                 Class="compact-input"
-                                                 Label="靠工系数" />
-                            }
-                            else
-                            {
-                                @DisplayHelper.FormatNullableDecimal(item.AttendanceCoefficient)
-                            }
-                        }
-                        else if (col.Key == "HourlyWage")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudNumericField T="decimal?"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 Value="@rowCache.HourlyWage"
-                                                 ValueChanged="@(v => rowCache.HourlyWage = v)"
-                                                 Format="G29"
-                                                 HideSpinButtons="true"
-                                                 Class="compact-input"
-                                                 Label="小时工资" />
-                            }
-                            else
-                            {
-                                @DisplayHelper.FormatNullableDecimal(item.HourlyWage)
-                            }
-                        }
-                        else if (col.Key == "DailyWage")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudNumericField T="decimal?"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 Value="@rowCache.DailyWage"
-                                                 ValueChanged="@(v => rowCache.DailyWage = v)"
-                                                 Format="G29"
-                                                 HideSpinButtons="true"
-                                                 Class="compact-input"
-                                                 Label="日工资" />
-                            }
-                            else
-                            {
-                                @DisplayHelper.FormatNullableDecimal(item.DailyWage)
-                            }
-                        }
-                        else if (col.Key == "MonthlyWage")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudNumericField T="decimal?"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 Value="@rowCache.MonthlyWage"
-                                                 ValueChanged="@(v => rowCache.MonthlyWage = v)"
-                                                 Format="G29"
-                                                 HideSpinButtons="true"
-                                                 Class="compact-input"
-                                                 Label="月工资" />
-                            }
-                            else
-                            {
-                                @DisplayHelper.FormatNullableDecimal(item.MonthlyWage)
-                            }
-                        }
                         else if (col.Key == "SectionName")
                         {
                             if (rowEditing && rowCache != null)
@@ -394,6 +239,7 @@
                                            Variant="Variant.Outlined"
                                            SelectedValues="@SplitSections(rowCache.SectionName)"
                                            SelectedValuesChanged="@(v => rowCache.SectionName = string.Join(",", v))"
+                                           ToStringFunc="@((string v) => SectionDisplayHelper.GetSectionNameText(v))"
                                            Class="compact-input"
                                            PopoverClass="cell-multi-select-popover"
                                            Label="生产工段（可多选）">
@@ -418,9 +264,10 @@
                                            Variant="Variant.Outlined"
                                            SelectedValues="@SplitProcesses(rowCache.GroupName)"
                                            SelectedValuesChanged="@(v => rowCache.GroupName = string.Join(",", v))"
+                                           ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))"
                                            Class="compact-input"
                                            PopoverClass="cell-multi-select-popover"
-                                           Label="工序组（可多选，空=全工序组通配）">
+                                           Label="生产模式（可多选，空=全生产模式通配）">
                                     @foreach (var opt in _processOptions)
                                     {
                                         <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
@@ -430,51 +277,6 @@
                             else
                             {
                                 @FormatProcesses(item.GroupName)
-                            }
-                        }
-                        else if (col.Key == "MaterialReceiveCheckItems")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudSwitch T="bool?"
-                                           Dense="true"
-                                           Value="@rowCache.MaterialReceiveCheckItems"
-                                           ValueChanged="@(v => rowCache.MaterialReceiveCheckItems = v)"
-                                           Color="Color.Primary" />
-                            }
-                            else
-                            {
-                                if (item.MaterialReceiveCheckItems == true)
-                                {
-                                    <MudChip Size="Size.Small" Color="Color.Success">是</MudChip>
-                                }
-                                else
-                                {
-                                    <MudChip Size="Size.Small" Color="Color.Default">否</MudChip>
-                                }
-                            }
-                        }
-                        else if (col.Key == "InspectionItems")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudSelect T="string"
-                                           Dense="true"
-                                           MultiSelection="true"
-                                           Variant="Variant.Outlined"
-                                           SelectedValues="@SplitInspectionItems(rowCache.InspectionItems)"
-                                           SelectedValuesChanged="@(v => rowCache.InspectionItems = string.Join(",", v))"
-                                           Class="compact-input"
-                                           Label="成检项目（可多选）">
-                                    @foreach (var opt in _inspectionItemOptions)
-                                    {
-                                        <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
-                                    }
-                                </MudSelect>
-                            }
-                            else
-                            {
-                                @FormatInspectionItems(item.InspectionItems)
                             }
                         }
                         else if (col.Key == "IsActive")

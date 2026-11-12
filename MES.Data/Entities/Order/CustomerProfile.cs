@@ -28,6 +28,11 @@ public class CustomerProfile : BaseEntity
     public string EndCustomer { get; set; } = string.Empty;
 
     /// <summary>
+    /// 客户简称（档案维护用短名，新增必填）
+    /// </summary>
+    public string CustomerShortName { get; set; } = null!;
+
+    /// <summary>
     /// 联系人
     /// </summary>
     public string? ContactPerson { get; set; }

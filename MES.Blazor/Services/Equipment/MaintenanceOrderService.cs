@@ -25,7 +25,7 @@ public class MaintenanceOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<MaintenanceOrderListDto>>>(url)
                    ?? ApiResponse<PagedResult<MaintenanceOrderListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<MaintenanceOrderListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<MaintenanceOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<MaintenanceOrderListDto>>> CreateBatchAsync(List<CreateMaintenanceOrderRequest> requests)
@@ -35,7 +35,7 @@ public class MaintenanceOrderService
             return await _http.PostAsJsonAsync<List<CreateMaintenanceOrderRequest>, ApiResponse<List<MaintenanceOrderListDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<MaintenanceOrderListDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<MaintenanceOrderListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<MaintenanceOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<MaintenanceOrderListDto>> UpdateAsync(int id, UpdateMaintenanceRequest request)
@@ -45,7 +45,7 @@ public class MaintenanceOrderService
             return await _http.PutAsJsonAsync<UpdateMaintenanceRequest, ApiResponse<MaintenanceOrderListDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<MaintenanceOrderListDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<MaintenanceOrderListDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<MaintenanceOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -55,7 +55,7 @@ public class MaintenanceOrderService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 public async Task<ApiResponse<PagedResult<MaintenanceOrderListDto>>> GetPagedAsync(int pageIndex, int pageSize, string? keyword, string? sortBy, bool isDescending, string? filters)
@@ -68,7 +68,7 @@ public async Task<ApiResponse<PagedResult<MaintenanceOrderListDto>>> GetPagedAsy
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<MaintenanceOrderListDto>>>(url)
                    ?? ApiResponse<PagedResult<MaintenanceOrderListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<MaintenanceOrderListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<MaintenanceOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -78,6 +78,6 @@ public async Task<ApiResponse<PagedResult<MaintenanceOrderListDto>>> GetPagedAsy
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

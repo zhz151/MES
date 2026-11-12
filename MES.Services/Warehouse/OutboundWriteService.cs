@@ -24,10 +24,11 @@ public class OutboundWriteService : IOutboundWriteService
     {
         Id = r.Id,
         InventoryBatchId = r.InventoryBatchId,
-        BatchNo = r.BatchNo,
+        InventoryBatchNo = r.InventoryBatchNo,
         OutboundType = r.OutboundType,
         WorkOrderNo = r.WorkOrderNo,
-        ReturnSourceBatchNo = r.ReturnSourceBatchNo,
+        UsageDestination = r.UsageDestination,
+        ReturnSourceInventoryBatchNo = r.ReturnSourceInventoryBatchNo,
         SourceOrderNo = r.SourceOrderNo,
         TargetCompany = r.TargetCompany,
         OutboundQuantity = r.OutboundQuantity,
@@ -41,6 +42,19 @@ public class OutboundWriteService : IOutboundWriteService
         UpdatedTime = r.UpdatedTime
     };
     private static readonly Func<OutboundRecord, OutboundRecordDto> OutboundToDto = OutboundToDtoExpr.Compile();
+
+    /// <summary>
+    /// 解析领用去向：仅生产领料出库有意义；未显式指定时按「出库工单号 ?= 入库批工单号」推导。
+    /// </summary>
+    private static OutboundUsageDestination? ResolveUsageDestination(
+        OutboundType outboundType, string? workOrderNo, string? batchWorkOrderNo)
+    {
+        if (outboundType != OutboundType.ProductionPick) return null;
+        if (string.IsNullOrWhiteSpace(workOrderNo)) return OutboundUsageDestination.NotWorkOrder;
+        return string.Equals(workOrderNo, batchWorkOrderNo, StringComparison.OrdinalIgnoreCase)
+            ? OutboundUsageDestination.SelfWorkOrder
+            : OutboundUsageDestination.OtherWorkOrder;
+    }
 
     public OutboundWriteService(
         AppDbContext context,
@@ -64,6 +78,56 @@ public class OutboundWriteService : IOutboundWriteService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "工单执行状况刷新失败（不影响主流程）: WorkOrderNo={WorkOrderNo}", workOrderNo);
+        }
+    }
+
+    /// <summary>
+    /// 退货出库（ReturnOut）新增/删除后重算来源单（采购净到货、委外净回收 → 状态）。
+    /// ⚠️ 退货出库以「退货-原入库号」（ReturnSourceInventoryBatchNo）反查原入库批的 SourceOrderNo，
+    ///    出库记录自身的 SourceOrderNo 通常为空，不作为主依据，仅作兜底（2026-11-09）。
+    /// </summary>
+    private async Task TrySyncReturnSourceOrdersAsync(IReadOnlyCollection<OutboundRecord> records)
+    {
+        if (_syncService == null || records.Count == 0) return;
+
+        var returnRecords = records.Where(r => r.OutboundType == OutboundType.ReturnOut).ToList();
+        if (returnRecords.Count == 0) return;
+
+        var orderNos = new List<string>();
+
+        var returnBatchNos = returnRecords
+            .Select(r => r.ReturnSourceInventoryBatchNo)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (returnBatchNos.Count > 0)
+        {
+            var sourceOrders = await _context.InventoryBatches.AsNoTracking()
+                .Where(b => returnBatchNos.Contains(b.InventoryBatchNo) && b.SourceOrderNo != null)
+                .Select(b => b.SourceOrderNo)
+                .ToListAsync();
+            orderNos.AddRange(sourceOrders
+                .Where(n => !string.IsNullOrWhiteSpace(n))
+                .Select(n => n!));
+        }
+
+        // 兜底：出库记录自身填了来源单号（部分历史/导入数据）
+        orderNos.AddRange(returnRecords
+            .Select(r => r.SourceOrderNo)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!));
+
+        foreach (var orderNo in orderNos.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await _syncService.SyncSourceOrdersAsync(new List<string> { orderNo });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "来源单同步失败（不影响主流程）: SourceOrderNo={SourceOrderNo}", orderNo);
+            }
         }
     }
 
@@ -97,10 +161,12 @@ public class OutboundWriteService : IOutboundWriteService
             var record = new OutboundRecord
             {
                 InventoryBatchId = request.InventoryBatchId,
-                BatchNo = batch.BatchNo,
+                InventoryBatchNo = batch.InventoryBatchNo,
                 OutboundType = request.OutboundType,
                 WorkOrderNo = request.WorkOrderNo ?? batch.WorkOrderNo,
-                ReturnSourceBatchNo = request.ReturnSourceBatchNo,
+                UsageDestination = request.UsageDestination
+                    ?? ResolveUsageDestination(request.OutboundType, request.WorkOrderNo ?? batch.WorkOrderNo, batch.WorkOrderNo),
+                ReturnSourceInventoryBatchNo = request.ReturnSourceInventoryBatchNo,
                 SourceOrderNo = request.SourceOrderNo,
                 TargetCompany = request.TargetCompany,
                 OutboundQuantity = request.OutboundQuantity,
@@ -116,6 +182,9 @@ public class OutboundWriteService : IOutboundWriteService
 
             // 刷新出库记录实际写入的出库工单号（而非批次原工单号），保证计划所属工单读模型同步
             await TryRefreshExecutionSummaryAsync(record.WorkOrderNo);
+
+            // 退货出库新增 → 退货量增加 → 采购净到货/委外净回收变化 → 重算来源单数量与状态（2026-11-09）
+            await TrySyncReturnSourceOrdersAsync(new[] { record });
 
             var dto = OutboundToDto(record);
             return dto;
@@ -138,6 +207,7 @@ public class OutboundWriteService : IOutboundWriteService
                 .ToDictionaryAsync(b => b.Id);
 
             var results = new List<OutboundRecordDto>();
+            var createdRecords = new List<OutboundRecord>();
 
             foreach (var item in request.Items)
             {
@@ -150,7 +220,7 @@ public class OutboundWriteService : IOutboundWriteService
                 if (resolvedOutboundType == OutboundType.SubcontractOut
                     && string.Equals(batch.MaterialType, nameof(MaterialType.RoundBar), StringComparison.OrdinalIgnoreCase)
                     && string.IsNullOrWhiteSpace(resolvedSourceOrderNo))
-                    throw new BusinessException($"批次{batch.BatchNo}：出库类型为委外出库且物料为圆棒时，委外-穿孔号必填");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}：出库类型为委外出库且物料为圆棒时，委外-穿孔号必填");
 
                 if (!string.IsNullOrWhiteSpace(resolvedSourceOrderNo))
                 {
@@ -160,14 +230,14 @@ public class OutboundWriteService : IOutboundWriteService
                 }
 
                 if (batch.RemainingQuantity < item.OutboundQuantity)
-                    throw new BusinessException($"批次{batch.BatchNo}剩余支数不足（剩余{batch.RemainingQuantity}，出库{item.OutboundQuantity}）");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}剩余支数不足（剩余{batch.RemainingQuantity}，出库{item.OutboundQuantity}）");
 
                 if (batch.RemainingWeight < item.OutboundWeight)
-                    throw new BusinessException($"批次{batch.BatchNo}剩余重量不足（剩余{batch.RemainingWeight:G29}kg，出库{item.OutboundWeight:G29}kg）");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}剩余重量不足（剩余{batch.RemainingWeight:G29}kg，出库{item.OutboundWeight:G29}kg）");
 
                 if (item.OutboundMeters.HasValue && batch.RemainingMeters.HasValue
                     && batch.RemainingMeters.Value < item.OutboundMeters.Value)
-                    throw new BusinessException($"批次{batch.BatchNo}剩余米数不足（剩余{batch.RemainingMeters:G29}m，出库{item.OutboundMeters:G29}m）");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}剩余米数不足（剩余{batch.RemainingMeters:G29}m，出库{item.OutboundMeters:G29}m）");
 
                 batch.RemainingQuantity -= item.OutboundQuantity;
                 batch.RemainingWeight -= item.OutboundWeight;
@@ -177,10 +247,13 @@ public class OutboundWriteService : IOutboundWriteService
                 var record = new OutboundRecord
                 {
                     InventoryBatchId = item.InventoryBatchId,
-                    BatchNo = batch.BatchNo,
+                    InventoryBatchNo = batch.InventoryBatchNo,
                     OutboundType = item.OutboundType ?? request.OutboundType,
                     WorkOrderNo = item.WorkOrderNo ?? request.WorkOrderNo ?? batch.WorkOrderNo,
-                    ReturnSourceBatchNo = item.ReturnSourceBatchNo ?? request.ReturnSourceBatchNo,
+                    UsageDestination = item.UsageDestination ?? request.UsageDestination
+                        ?? ResolveUsageDestination(item.OutboundType ?? request.OutboundType,
+                            item.WorkOrderNo ?? request.WorkOrderNo ?? batch.WorkOrderNo, batch.WorkOrderNo),
+                    ReturnSourceInventoryBatchNo = item.ReturnSourceInventoryBatchNo ?? request.ReturnSourceInventoryBatchNo,
                     SourceOrderNo = item.SourceOrderNo ?? request.SourceOrderNo,
                     TargetCompany = item.TargetCompany ?? request.TargetCompany,
                     OutboundQuantity = item.OutboundQuantity,
@@ -191,6 +264,7 @@ public class OutboundWriteService : IOutboundWriteService
                 };
 
                 _context.OutboundRecords.Add(record);
+                createdRecords.Add(record);
 
                 var dto = OutboundToDto(record);
                 results.Add(dto);
@@ -207,6 +281,9 @@ public class OutboundWriteService : IOutboundWriteService
                 .ToList();
             foreach (var woNo in woNos)
                 await TryRefreshExecutionSummaryAsync(woNo);
+
+            // 退货出库新增 → 退货量增加 → 重算来源单数量与状态（2026-11-09）
+            await TrySyncReturnSourceOrdersAsync(createdRecords);
 
             return new BatchOutboundResult
             {
@@ -240,7 +317,7 @@ public class OutboundWriteService : IOutboundWriteService
 
             entity.OutboundType = request.OutboundType ?? entity.OutboundType;
             entity.WorkOrderNo = request.WorkOrderNo ?? entity.WorkOrderNo;
-            entity.ReturnSourceBatchNo = request.ReturnSourceBatchNo ?? entity.ReturnSourceBatchNo;
+            entity.ReturnSourceInventoryBatchNo = request.ReturnSourceInventoryBatchNo ?? entity.ReturnSourceInventoryBatchNo;
             entity.TargetCompany = request.TargetCompany ?? entity.TargetCompany;
             if (request.OutboundQuantity.HasValue) entity.OutboundQuantity = request.OutboundQuantity.Value;
             if (request.OutboundWeight.HasValue) entity.OutboundWeight = request.OutboundWeight.Value;
@@ -248,21 +325,28 @@ public class OutboundWriteService : IOutboundWriteService
             if (request.OutboundDate.HasValue) entity.OutboundDate = request.OutboundDate.Value;
             entity.Remark = request.Remark ?? entity.Remark;
 
+            var batch = await _context.InventoryBatches
+                .FirstOrDefaultAsync(b => b.Id == entity.InventoryBatchId);
+
+            // 领用去向：显式传入优先；否则按「出库类型 + 出库工单号 ?= 入库批工单号」重推导
+            if (request.UsageDestination.HasValue)
+                entity.UsageDestination = request.UsageDestination.Value;
+            else if (batch != null)
+                entity.UsageDestination = ResolveUsageDestination(entity.OutboundType, entity.WorkOrderNo, batch.WorkOrderNo);
+
             var deltaQty = entity.OutboundQuantity - oldQty;
             var deltaWt = entity.OutboundWeight - oldWt;
             var deltaMeters = (entity.OutboundMeters ?? 0m) - (oldOutboundMeters ?? 0m);
             if (deltaQty != 0 || deltaWt != 0 || deltaMeters != 0)
             {
-                var batch = await _context.InventoryBatches
-                    .FirstOrDefaultAsync(b => b.Id == entity.InventoryBatchId);
                 if (batch == null)
                     throw new BusinessException("关联的库存批次不存在");
                 if (batch.RemainingQuantity < deltaQty)
-                    throw new BusinessException($"批次{batch.BatchNo}剩余支数不足（剩余{batch.RemainingQuantity}，调整差额{deltaQty}）");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}剩余支数不足（剩余{batch.RemainingQuantity}，调整差额{deltaQty}）");
                 if (batch.RemainingWeight < deltaWt)
-                    throw new BusinessException($"批次{batch.BatchNo}剩余重量不足（剩余{batch.RemainingWeight:G29}kg，调整差额{deltaWt:G29}kg）");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}剩余重量不足（剩余{batch.RemainingWeight:G29}kg，调整差额{deltaWt:G29}kg）");
                 if (deltaMeters > 0 && batch.RemainingMeters.HasValue && batch.RemainingMeters.Value < deltaMeters)
-                    throw new BusinessException($"批次{batch.BatchNo}剩余米数不足（剩余{batch.RemainingMeters:G29}m，调整差额{deltaMeters:G29}m）");
+                    throw new BusinessException($"批次{batch.InventoryBatchNo}剩余米数不足（剩余{batch.RemainingMeters:G29}m，调整差额{deltaMeters:G29}m）");
 
                 batch.RemainingQuantity -= deltaQty;
                 batch.RemainingWeight -= deltaWt;
@@ -326,19 +410,8 @@ public class OutboundWriteService : IOutboundWriteService
             await TryRefreshExecutionSummaryAsync(workOrderNo);
 
             // 退货出库删除后退货量减少 → 净到货/净回收变化，需重算来源单（采购/委外）到货字段与状态
-            if (entity.OutboundType == OutboundType.ReturnOut
-                && _syncService != null
-                && !string.IsNullOrWhiteSpace(entity.SourceOrderNo))
-            {
-                try
-                {
-                    await _syncService.SyncSourceOrdersAsync(new List<string> { entity.SourceOrderNo });
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "来源单同步失败（不影响主流程）: SourceOrderNo={SourceOrderNo}", entity.SourceOrderNo);
-                }
-            }
+            // ⚠️ 按「退货-原入库号」反查来源单（出库记录自身 SourceOrderNo 通常为空，原写法对退货单恒为空操作，2026-11-09 修正）
+            await TrySyncReturnSourceOrdersAsync(new[] { entity });
         }
         catch
         {

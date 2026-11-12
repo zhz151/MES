@@ -25,7 +25,7 @@ public class RepairOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<RepairOrderListDto>>>(url)
                    ?? ApiResponse<PagedResult<RepairOrderListDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<RepairOrderListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<RepairOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -35,7 +35,7 @@ public class RepairOrderService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<RepairOrderListDto>> CreateAsync(CreateRepairOrderRequest request)
@@ -45,7 +45,7 @@ public class RepairOrderService
             return await _http.PostAsJsonAsync<CreateRepairOrderRequest, ApiResponse<RepairOrderListDto>>(BaseUrl, request)
                    ?? ApiResponse<RepairOrderListDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<RepairOrderListDto>> UpdateAsync(int id, UpdateRepairOrderRequest request)
@@ -55,7 +55,7 @@ public class RepairOrderService
             return await _http.PutAsJsonAsync<UpdateRepairOrderRequest, ApiResponse<RepairOrderListDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<RepairOrderListDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -65,7 +65,7 @@ public class RepairOrderService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<RepairOrderListDto>>> GetPendingByEquipmentAsync(int equipmentId)
@@ -75,7 +75,7 @@ public class RepairOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<RepairOrderListDto>>>($"{BaseUrl}/by-equipment/{equipmentId}")
                    ?? ApiResponse<List<RepairOrderListDto>>.Fail("获取待维修工单失败");
         }
-        catch (Exception ex) { return ApiResponse<List<RepairOrderListDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<RepairOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<RepairOrderListDto>> StartRepairAsync(int id, StartRepairRequest request)
@@ -85,7 +85,7 @@ public class RepairOrderService
             return await _http.PutAsJsonAsync<StartRepairRequest, ApiResponse<RepairOrderListDto>>($"{BaseUrl}/{id}/start", request)
                    ?? ApiResponse<RepairOrderListDto>.Fail("开始维修失败");
         }
-        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<RepairOrderListDto>> CompleteRepairAsync(int id, CompleteRepairRequest request)
@@ -95,7 +95,7 @@ public class RepairOrderService
             return await _http.PutAsJsonAsync<CompleteRepairRequest, ApiResponse<RepairOrderListDto>>($"{BaseUrl}/{id}/complete", request)
                    ?? ApiResponse<RepairOrderListDto>.Fail("完成维修失败");
         }
-        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

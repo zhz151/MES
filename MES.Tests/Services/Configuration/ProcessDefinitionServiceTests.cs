@@ -5,14 +5,13 @@ using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Data;
 using MES.Data.Entities.Configuration;
-using MES.Data.Entities.Scheduling;
 using MES.Services.Configuration;
 using MES.Tests.Tests;
 
 namespace MES.Tests.Services.Configuration;
 
 /// <summary>
-/// 工序组定义服务测试：CRUD + 禁用工序自动删除机台数配置/机台组工序清理（2026-08-29 Q2）。
+/// 生产模式定义服务测试：CRUD + 禁用生产模式自动删除机台数配置/机台组生产模式清理（2026-08-29 Q2）。
 /// </summary>
 public class ProcessDefinitionServiceTests : TestBase
 {
@@ -32,7 +31,7 @@ public class ProcessDefinitionServiceTests : TestBase
         };
 
     [Fact]
-    public async Task SaveAsync_禁用冷轧工序_自动删除机台数配置()
+    public async Task SaveAsync_禁用冷轧生产模式_自动删除机台数配置()
     {
         using var ctx = CreateDbContext();
         var pd = new ProcessDefinition { ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "60冷轧", DisplayOrder = 1, IsEnabled = true, IsColdRoll = true };
@@ -49,7 +48,7 @@ public class ProcessDefinitionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_禁用冷轧工序_从机台组配置移除该工序()
+    public async Task SaveAsync_禁用冷轧生产模式_从机台组配置移除该生产模式()
     {
         using var ctx = CreateDbContext();
         var pd = new ProcessDefinition { ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "60冷轧", DisplayOrder = 1, IsEnabled = true, IsColdRoll = true };
@@ -71,7 +70,7 @@ public class ProcessDefinitionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_禁用工序_组内仅该工序时置空()
+    public async Task SaveAsync_禁用生产模式_组内仅该生产模式时置空()
     {
         using var ctx = CreateDbContext();
         var pd = new ProcessDefinition { ProcessKey = ProcessKeys.ColdDraw, ProcessName = "冷拔", DisplayOrder = 1, IsEnabled = true, IsColdDraw = true };

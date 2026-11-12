@@ -91,7 +91,7 @@
                                     </MudText>
                                     <MudText Typo="Typo.body2">签订日期：@item.SignDate.ToString("yyyy-MM-dd")</MudText>
                                     <MudText Typo="Typo.body2">业务员：@item.Salesman</MudText>
-                                    <MudText Typo="Typo.body2">最终客户：@item.EndCustomer</MudText>
+                                    <MudText Typo="Typo.body2">客户简称：@item.CustomerShortName</MudText>
                                 </div>
                                 <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info"
                                            StartIcon="@Icons.Material.Filled.Add"
@@ -110,7 +110,7 @@
         <MudCardContent>
             <!-- 筛选栏 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
                                   Label="模糊搜索 - 工单号/订单号/业务员/牌号/规格"
                                   Value="@_searchKeyword" ValueExpression="@(() => _searchKeyword)"
@@ -120,7 +120,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="签订日期从"
@@ -136,7 +136,7 @@
                                       Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="交货日期从"

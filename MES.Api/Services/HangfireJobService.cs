@@ -1,11 +1,11 @@
 // 文件路径: MES.Api/Services/HangfireJobService.cs
 
 using MES.Data;
+using MES.Core.Constants;
+using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.WorkOrder;
-using MES.Services.Scheduling;
 using Microsoft.EntityFrameworkCore;
 
 namespace MES.Api.Services;
@@ -58,48 +58,39 @@ public class HangfireJobService
     }
 
     /// <summary>
-    /// 质量过程跟踪物化表定时刷新（每小时）
-    /// 兜底策略：刷新最近1小时有变更的 MRCheck 以及从未刷过的记录
+    /// 附件过期清理定时任务（每天凌晨 3:10）
+    /// 按「系统参数 → AttachmentRetention」配置的保留年限，分批删除过期附件（数据库记录 + 磁盘文件）：
+    /// 生产记录照片 / 检验记录照片 / 巡检（含整改验证）照片默认 1 年，不合格反馈照片默认 5 年。
     /// </summary>
-    public async Task RefreshQualityProcessTrackingJob()
+    public async Task CleanupExpiredAttachmentsJob()
     {
-        _logger.LogInformation("开始执行质量过程跟踪定时刷新");
+        _logger.LogInformation("开始执行附件过期清理定时任务");
 
         try
         {
             using var scope = _serviceProvider.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var qptService = scope.ServiceProvider.GetRequiredService<IQualityProcessTrackingService>();
+            var service = scope.ServiceProvider.GetRequiredService<IAttachmentRetentionService>();
+            var result = await service.CleanupExpiredAsync();
 
-            var since = DateTimeOffset.UtcNow.AddHours(-1);
-
-            // 查找需要刷新的 MRCheck：1) 最近1小时有更新 或 2) 从未刷新（物化表无对应行）
-            var mrCheckIds = await context.MaterialReceiveChecks
-                .Where(rc => rc.UpdatedTime >= since
-                    || !context.QualityProcessTrackings.Any(q => q.MaterialReceiveCheckId == rc.Id))
-                .Select(rc => rc.Id)
-                .ToListAsync();
-
-            var successCount = 0;
-            foreach (var id in mrCheckIds)
+            if (!result.Enabled)
             {
-                try
-                {
-                    await qptService.RefreshByMrCheckIdAsync(id);
-                    successCount++;
-                }
-                catch (Exception ex)
-                {
-                    _logger.LogWarning(ex, "质量过程跟踪单条刷新失败: MRCheckId={MrCheckId}", id);
-                }
+                _logger.LogInformation("附件过期清理已停用，本次未删除任何附件");
+                return;
             }
 
-            _logger.LogInformation("质量过程跟踪定时刷新完成，共处理 {Total} 条，成功 {Success} 条",
-                mrCheckIds.Count, successCount);
+            _logger.LogInformation(
+                "附件过期清理完成：生产记录 {Production} 条/{ProductionBytes} 字节，检验记录 {Quality} 条/{QualityBytes} 字节，" +
+                "巡检 {Patrol} 条/{PatrolBytes} 字节，不合格反馈 {Feedback} 条/{FeedbackBytes} 字节；" +
+                "合计 {Total} 条/{TotalBytes} 字节，文件删除失败 {Failures} 次",
+                result.ProductionRecordDeleted, result.ProductionRecordBytes,
+                result.QualityInspectionDeleted, result.QualityInspectionBytes,
+                result.InspectionPatrolDeleted, result.InspectionPatrolBytes,
+                result.NonconformingFeedbackDeleted, result.NonconformingFeedbackBytes,
+                result.TotalDeleted, result.TotalBytes, result.FileDeleteFailures);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "质量过程跟踪定时刷新失败");
+            _logger.LogError(ex, "附件过期清理定时任务执行失败");
             throw;
         }
     }
@@ -107,7 +98,7 @@ public class HangfireJobService
     /// <summary>
     /// 全项目数据更新定时任务（中午 11:55 / 晚上 23:55 各一次）
     /// 兜底重建所有物化读模型 + 失效派生缓存，修复增量刷新漏网/异常数据导致的不同步。
-    /// 执行顺序关键：WorkOrderExecutionSummary 先刷（数据源最广）→ OrderListSummary/WorkOrderListSummary（依赖执行读模型聚合）→ QualityProcessTracking（独立）。
+    /// 执行顺序关键：WorkOrderExecutionSummary 先刷（数据源最广）→ OrderListSummary/WorkOrderListSummary（依赖执行读模型聚合）。
     /// </summary>
     public async Task FullProjectDataRefreshJob()
     {
@@ -128,19 +119,15 @@ public class HangfireJobService
             await RunStepAsync("用料计划总览全量刷新",
                 sp => sp.GetRequiredService<IWorkOrderListSummaryRefreshService>().RefreshAllAsync());
 
-            // 4. 质量过程跟踪物化表全量重建（QualityProcessTracking）
-            await RunStepAsync("质量过程跟踪全量刷新",
-                sp => sp.GetRequiredService<IQualityProcessTrackingService>().RefreshAllAsync());
-
-            // 5. 失效派生缓存：待发货 C0/C1/C2 + 冷轧排程三缓存键（MachineEstimate/ScheduleSuggestion/MachineGroup）
+            // 4. 失效派生缓存：待发货 C0/C1/C2 + 冷轧排程三缓存键（MachineEstimate/ScheduleSuggestion/MachineGroup）
             await RunStepAsync("派生缓存失效", async sp =>
             {
                 await sp.GetRequiredService<IPendingDeliveryQueryService>().InvalidateCachesAsync();
 
                 var cache = sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
-                cache.Remove(ColdRollPlanService.MachineEstimateCacheKey);
-                cache.Remove(ColdRollPlanService.ScheduleSuggestionCacheKey);
-                cache.Remove(ColdRollPlanService.MachineGroupCacheKey);
+                cache.Remove(CacheKeys.ColdRollPlanMachineEstimate);
+                cache.Remove(CacheKeys.ColdRollPlanScheduleSuggestion);
+                cache.Remove(CacheKeys.ColdRollPlanMachineGroups);
             });
 
             _logger.LogInformation("========== 全项目数据更新定时任务完成 ==========");

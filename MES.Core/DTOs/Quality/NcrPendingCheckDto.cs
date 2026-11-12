@@ -12,11 +12,11 @@ namespace MES.Core.DTOs.Quality;
 /// </summary>
 public class NcrPendingCheckDto
 {
-    /// <summary>生产编号</summary>
-    public string BatchNo { get; set; } = null!;
+    /// <summary>生产批号</summary>
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>
-    /// 生产批次 Id（服务端按 BatchNo 反查 ProductionBatch 回填；0=未匹配到批次，前端降级为纯文本不渲染链接）
+    /// 生产批次 Id（服务端按 ProductionBatchNo 反查 ProductionBatch 回填；0=未匹配到批次，前端降级为纯文本不渲染链接）
     /// </summary>
     public int ProductionBatchId { get; set; }
 
@@ -59,14 +59,14 @@ public class NcrPendingCheckDto
     /// <summary>检验项目（成品检验来源必填；其余来源可空）</summary>
     public string? InspectionItem { get; set; }
 
-    /// <summary>成检类型（<see cref="InspectionType"/> 枚举名，仅成品检验来源有值：预检/终检）</summary>
+    /// <summary>成检类型（<see cref="InspectionStage"/> 枚举名，仅成品检验来源且挂在「成检」生产模式行时有值：成检；其余 null。⚠️ 2026-11-01「预检」已删除）</summary>
     public string? InspectionType { get; set; }
 
-    /// <summary>工序名称（过程检验来源必填，存英文 Key；其余来源可空）</summary>
+    /// <summary>生产模式名称（过程检验来源必填，存英文 Key；其余来源可空）</summary>
     public string? ProcessName { get; set; }
 
     /// <summary>
-    /// 记录定位键（仅「超阈值遗漏」行有值，格式 <c>{来源类型}|{批次Id}|{工序}|{成检类型}|{检验项目}|{检验记录Id}</c>）：
+    /// 记录定位键（仅「超阈值遗漏」行有值，格式 <c>{来源类型}|{批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}</c>）：
     /// 建单时原样回传，服务端写入 <c>Ncr.SourceGroupKey</c>，保证该条检验记录建单后不再重复列出；
     /// 照片入口亦按此键定位该条记录的照片。
     /// </summary>

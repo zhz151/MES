@@ -6,7 +6,7 @@
 @inject IJSRuntime JS
 
 @* 树本体已抽为 Shared/OrderProgressTree.razor（与首页「订单进度查询」卡共用）：
-   本页只负责取数、页头（打印/返回）与打印样式；Compact=false → 保留原「非完结主号默认展开、完结主号默认折叠」行为。 *@
+   本页只负责取数、页头（打印/返回）与打印样式；Compact=false → 保留原「非完结工单默认展开、完结工单默认折叠」行为。 *@
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
         <MudCardHeader>
@@ -48,16 +48,24 @@
             }
             else
             {
-                <OrderProgressTree Tree="_tree" />
-            }
+                @* 打印区：点「打印」时整块克隆到新窗口（getElementHtml + printRawHtmlWithStyles）。
+                    页脚必须留在块内 —— 新窗口只带走本块 HTML，块外内容不会被打印。 *@
+                <div id="op-print-area">
+                    <OrderProgressTree Tree="_tree" />
 
-            @* 打印页脚（屏幕隐藏、仅打印可见；与项目其它打印同款「打印日期：yyyy-MM-dd」） *@
-            <div class="op-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+                    @* 打印页脚（屏幕隐藏、仅打印可见；与项目其它打印同款「打印日期：yyyy-MM-dd」） *@
+                    <div class="op-print-footer">打印日期：@_printDate.ToString("yyyy-MM-dd")</div>
+                </div>
+            }
         </MudCardContent>
     </MudCard>
 </MudContainer>
 
-@* ===== 打印样式（就地打印 window.print，所见即所得：折叠状态的展开区本就不在 DOM 中） =====
+@* ===== 打印样式 =====
+   两条打印路径共用本块：
+     ① 页内「打印」按钮 → 克隆 #op-print-area → 另开纯 HTML 窗口（printRawHtmlWithStyles），
+        本块的 @media print 规则会被一并搬进新窗口；
+     ② 用户直接 Ctrl+P → 就地打印本页。
    全局选择器（.mud-appbar/.mud-drawer/.mud-main-content）必须写在此处而非 scoped css —— 那些元素不属于本组件，
    Blazor scoped CSS 加 [b-xxx] 属性后匹配不到。
    ⚠️ .op-main-node / .op-print-footer 是普通类选择器（不带 scoped 属性），树本体虽已移入 OrderProgressTree 组件，
@@ -78,7 +86,7 @@
             color: #333;
         }
 
-        /* 保留屏幕上的底色/字色（主号灰底、比率红字） */
+        /* 保留屏幕上的底色/字色（工单灰底、比率红字） */
         body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 
         /* 隐藏全局布局（顶栏 / 左侧菜单）与操作按钮 */
@@ -103,7 +111,7 @@
         .mud-container { padding: 0 !important; }
         .mud-card { box-shadow: none !important; border: none !important; }
 
-        /* 一个主号尽量不跨页撕开（内容超一页时浏览器自动忽略此约束） */
+        /* 一个工单尽量不跨页撕开（内容超一页时浏览器自动忽略此约束） */
         .op-main-node { break-inside: avoid; }
     }
 </style>

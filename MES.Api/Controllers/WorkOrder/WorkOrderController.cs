@@ -79,12 +79,10 @@ public class WorkOrderController : ControllerBase
         [FromQuery] string? sortBy = null,
         [FromQuery] bool isDescending = true,
         [FromQuery] string? salesOrderNo = null,
-        [FromQuery] string? productionMainNo = null,
-        [FromQuery] string? productionSubNo = null,
         [FromQuery] int? status = null,
         [FromQuery] string? specification = null,
         [FromQuery] string? salesman = null,
-        [FromQuery] string? endCustomer = null,
+        [FromQuery] string? customerShortName = null,
         [FromQuery] string? plantGrade = null,
         [FromQuery] DateTime? deliveryDateStart = null,
         [FromQuery] DateTime? deliveryDateEnd = null,
@@ -101,14 +99,12 @@ public class WorkOrderController : ControllerBase
             SortBy = string.IsNullOrEmpty(sortBy) ? "CreatedTime" : sortBy,
             IsDescending = isDescending,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = productionMainNo,
-            ProductionSubNo = productionSubNo,
             Status = status,
             Specification = specification,
             DeliveryDateStart = deliveryDateStart,
             DeliveryDateEnd = deliveryDateEnd,
             Salesman = salesman,
-            EndCustomer = endCustomer,
+            CustomerShortName = customerShortName,
             PlantGrade = plantGrade,
             SignDateFrom = signDateFrom,
             SignDateTo = signDateTo
@@ -131,12 +127,10 @@ public class WorkOrderController : ControllerBase
         [FromQuery] string? sortBy = null,
         [FromQuery] bool isDescending = true,
         [FromQuery] string? salesOrderNo = null,
-        [FromQuery] string? productionMainNo = null,
-        [FromQuery] string? productionSubNo = null,
         [FromQuery] int? status = null,
         [FromQuery] string? specification = null,
         [FromQuery] string? salesman = null,
-        [FromQuery] string? endCustomer = null,
+        [FromQuery] string? customerShortName = null,
         [FromQuery] string? plantGrade = null,
         [FromQuery] DateTime? deliveryDateStart = null,
         [FromQuery] DateTime? deliveryDateEnd = null,
@@ -155,14 +149,12 @@ public class WorkOrderController : ControllerBase
             SortBy = string.IsNullOrEmpty(sortBy) ? "CreatedTime" : sortBy,
             IsDescending = isDescending,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = productionMainNo,
-            ProductionSubNo = productionSubNo,
             Status = status,
             Specification = specification,
             DeliveryDateStart = deliveryDateStart,
             DeliveryDateEnd = deliveryDateEnd,
             Salesman = salesman,
-            EndCustomer = endCustomer,
+            CustomerShortName = customerShortName,
             PlantGrade = plantGrade,
             PlanTypeFilter = planTypeFilter,
             SignDateFrom = signDateFrom,
@@ -181,6 +173,21 @@ public class WorkOrderController : ControllerBase
         }
         var result = await _workOrderService.GetPagedWithPlansAsync(query, linkFilterDto);
         return Ok(ApiResponse<PagedResult<WorkOrderListDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 工单用料列表「在途量」下钻：该工单仍有未到货/未回收余量的采购单 + 圆棒穿孔委外单明细
+    /// </summary>
+    [HttpGet("in-transit-details")]
+    [Authorize(Roles = Roles.Policies.WorkOrderView)]
+    public async Task<ActionResult<ApiResponse<List<InTransitDetailDto>>>> GetInTransitDetails(
+        [FromQuery] string workOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(workOrderNo))
+            return BadRequest(ApiResponse<List<InTransitDetailDto>>.Fail("工单号不能为空"));
+
+        var result = await _workOrderService.GetInTransitDetailsAsync(workOrderNo);
+        return Ok(ApiResponse<List<InTransitDetailDto>>.Ok(result, "查询成功"));
     }
 
     [HttpGet("{id}")]

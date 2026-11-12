@@ -19,7 +19,7 @@ public enum WorkOrderGenerateMode
     Regenerate = 1,
 
     /// <summary>
-    /// 更新修改（保留原工单号/主号/次号，仅增删项次并重算汇总）
+    /// 更新修改（保留原工单号，仅增删项次并重算汇总）
     /// </summary>
     Update = 2
 }
@@ -30,22 +30,17 @@ public enum WorkOrderGenerateMode
 public class WorkOrderItemGroup
 {
     /// <summary>
-    /// 主号
-    /// </summary>
-    [Required(ErrorMessage = "主号不能为空")]
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号（定尺时必填）
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
-
-    /// <summary>
     /// 合并的订单项次序号列表（OrderItem.Sequence）
     /// </summary>
     [Required(ErrorMessage = "项次序号列表不能为空")]
     [MinLength(1, ErrorMessage = "至少选择一个项次")]
     public List<int> OrderItemIds { get; set; } = new();
+
+    /// <summary>
+    /// 合项次（项次表达式，压缩格式：段内 `~`、段间 `,`，如 1~3 / 11,14~15）。
+    /// 可选：为空时服务端按 <see cref="OrderItemIds"/> 自动推导。
+    /// </summary>
+    public string? CombinedItemNos { get; set; }
 }
 
 /// <summary>
@@ -96,14 +91,9 @@ public class GeneratedWorkOrderDto
     public string SalesOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 主号
+    /// 合项次（项次表达式，如 1~3 / 11,14~15）
     /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
+    public string CombinedItemNos { get; set; } = string.Empty;
 
     /// <summary>
     /// 工单状态

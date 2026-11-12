@@ -20,9 +20,14 @@ public class BatchOutboundRequest
     public string? WorkOrderNo { get; set; }
 
     /// <summary>
+    /// 领用去向（仅生产领料出库使用，行级可覆盖，未填时回退到请求级）
+    /// </summary>
+    public OutboundUsageDestination? UsageDestination { get; set; }
+
+    /// <summary>
     /// 退货-原仓库批（退货出库时记录原仓库批号，行级可覆盖，未填时回退到请求级）
     /// </summary>
-    public string? ReturnSourceBatchNo { get; set; }
+    public string? ReturnSourceInventoryBatchNo { get; set; }
 
     /// <summary>
     /// 委外-穿孔号（委外出库+圆棒时关联委外单号）
@@ -84,7 +89,8 @@ public class OutboundItemRequest
     // 行级可覆盖字段（row ?? request 回退）
     public OutboundType? OutboundType { get; set; }
     public string? WorkOrderNo { get; set; }
-    public string? ReturnSourceBatchNo { get; set; }
+    public OutboundUsageDestination? UsageDestination { get; set; }
+    public string? ReturnSourceInventoryBatchNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
     public string? Remark { get; set; }

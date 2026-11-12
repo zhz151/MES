@@ -19,14 +19,11 @@ public class WorkOrderListSummary : BaseEntity
     /// <summary>源订单号</summary>
     public string SalesOrderNo { get; set; } = null!;
 
-    /// <summary>主号</summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>次号</summary>
-    public string? ProductionSubNo { get; set; }
-
     /// <summary>项次序列号集合（逗号分隔）</summary>
     public string? OrderItemIds { get; set; }
+
+    /// <summary>合项次（项次表达式，如 1~3 / 11,14~15）</summary>
+    public string? CombinedItemNos { get; set; }
 
     /// <summary>签订日期</summary>
     public DateTime SignDate { get; set; }
@@ -34,8 +31,8 @@ public class WorkOrderListSummary : BaseEntity
     /// <summary>业务员</summary>
     public string Salesman { get; set; } = null!;
 
-    /// <summary>最终用户</summary>
-    public string? EndCustomer { get; set; }
+    /// <summary>客户简称</summary>
+    public string? CustomerShortName { get; set; }
 
     /// <summary>交货日期</summary>
     public DateTime DeliveryDate { get; set; }
@@ -129,30 +126,6 @@ public class WorkOrderListSummary : BaseEntity
     /// <summary>成品采购计划总支数</summary>
     public int? FinishedPlanTotalPieces { get; set; }
 
-    /// <summary>库存使用计划总重量(kg)</summary>
-    public decimal? InventoryPlanTotalWeight { get; set; }
-
-    /// <summary>库存使用计划总支数</summary>
-    public int? InventoryPlanTotalPieces { get; set; }
-
-    /// <summary>库料改制计划总重量(kg)</summary>
-    public decimal? ReworkPlanTotalWeight { get; set; }
-
-    /// <summary>库料改制计划总支数</summary>
-    public int? ReworkPlanTotalPieces { get; set; }
-
-    /// <summary>在产改制计划总重量(kg)</summary>
-    public decimal? InProcessReworkPlanTotalWeight { get; set; }
-
-    /// <summary>在产改制计划总支数</summary>
-    public int? InProcessReworkPlanTotalPieces { get; set; }
-
-    /// <summary>在产主工单计划总重量(kg)</summary>
-    public decimal? InMainWorkOrderPlanTotalWeight { get; set; }
-
-    /// <summary>在产主工单计划总支数</summary>
-    public int? InMainWorkOrderPlanTotalPieces { get; set; }
-
     /// <summary>圆棒穿孔计划总重量(kg)</summary>
     public decimal? PiercingPlanTotalWeight { get; set; }
 
@@ -162,35 +135,21 @@ public class WorkOrderListSummary : BaseEntity
     /// <summary>最大工艺周期（天）：4种用料计划中 StandardCycle 的最大值</summary>
     public int MaxStandardCycle { get; set; }
 
-    /// <summary>主号最大工艺周期（天）：同主号下所有工单 MaxStandardCycle 的最大值</summary>
-    public int MainNoMaxStandardCycle { get; set; }
+    /// <summary>本工单最大工艺周期（天）：取本工单 MaxStandardCycle</summary>
+    public int WorkOrderMaxStandardCycle { get; set; }
 
-    /// <summary>产能工量（天）：(主号总重量 - 成品采购 - 库存使用 - 已完成批次有效产出) / 1000 / 日产估算(吨/天)，向上取整。
-    /// 主号完成（执行读模型 ScheduleStage=1）时置 null（显示「-」），其余无剩余产能（剩余重量≤0）时为 0（显示「0天」），与执行表口径一致</summary>
+    /// <summary>产能工量（天）：(工单总重量 - 成品采购 - 已完成批次有效产出) / 1000 / 日产估算(吨/天)，向上取整。
+    /// 工单完成（执行读模型 ScheduleStage=1）时置 null（显示「-」），其余无剩余产能（剩余重量≤0）时为 0（显示「0天」），与执行表口径一致</summary>
     public int? CapacityWorkDays { get; set; }
 
-    /// <summary>理论截止投料日：交货日期 - 主号最大工艺周期 - 产能工量。仅含需要产能的用料计划时计算</summary>
+    /// <summary>理论截止投料日：交货日期 - 本工单最大工艺周期 - 产能工量。仅含需要产能的用料计划时计算</summary>
     public DateTime? TheoreticalCutoffDate { get; set; }
-
-    /// <summary>用料占比：有做计划的料态种数(0-4)</summary>
-    public int MaterialPlanCoveredCount { get; set; }
 
     /// <summary>用料占比文本：如"穿105% 荒160% 成20% 库40% 改30%"</summary>
     public string? MaterialPlanProportion { get; set; }
 
     /// <summary>最新要求到货日：各计划中 RequiredDate/PlanDate 的最晚值</summary>
     public DateTime? LatestRequiredDate { get; set; }
-
-    // ========== Group C: 预计算主号/订单聚合 ==========
-
-    /// <summary>关联主号满足率(%)</summary>
-    public decimal MainNoMaterialPlanRate { get; set; }
-
-    /// <summary>关联主号用料状态</summary>
-    public int MainNoMaterialPlanStatus { get; set; }
-
-    /// <summary>关联订单用料状态</summary>
-    public int OrderMaterialPlanStatus { get; set; }
 
     // ========== Group D: 行元数据 ==========
 

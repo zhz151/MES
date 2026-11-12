@@ -7,7 +7,16 @@ public class SupplierProfileDto
 {
     public int Id { get; set; }
     public string SupplierCode { get; set; } = null!;
-    public string SupplierName { get; set; } = null!;
+
+    /// <summary>供应商全称（工商注册名）</summary>
+    public string SupplierFullName { get; set; } = null!;
+
+    /// <summary>供应商（简称，为空时按全称展示）</summary>
+    public string? SupplierName { get; set; }
+
+    /// <summary>统一展示/匹配名：简称优先，无简称回退全称</summary>
+    public string MatchName => string.IsNullOrWhiteSpace(SupplierName) ? SupplierFullName : SupplierName;
+
     public MaterialType? MaterialCategory { get; set; }
     public string? MaterialCategoryDisplay => MaterialCategory.HasValue ? EnumHelper.GetDisplayName(MaterialCategory.Value) : null;
     public string? ContactPerson { get; set; }
@@ -48,7 +57,8 @@ public class SupplierProfileDto
 
 public class CreateSupplierRequest
 {
-    public string SupplierName { get; set; } = null!;
+    public string SupplierFullName { get; set; } = null!;
+    public string? SupplierName { get; set; }
     public MaterialType? MaterialCategory { get; set; }
     public string? ContactPerson { get; set; }
     public string? ContactPhone { get; set; }
@@ -59,6 +69,7 @@ public class CreateSupplierRequest
 
 public class UpdateSupplierRequest
 {
+    public string? SupplierFullName { get; set; }
     public string? SupplierName { get; set; }
     public MaterialType? MaterialCategory { get; set; }
     public string? ContactPerson { get; set; }

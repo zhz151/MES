@@ -15,7 +15,13 @@ public class CreateOutboundRequest
     public OutboundType OutboundType { get; set; }
 
     public string? WorkOrderNo { get; set; }
-    public string? ReturnSourceBatchNo { get; set; }
+
+    /// <summary>
+    /// 领用去向（仅生产领料出库使用）
+    /// </summary>
+    public OutboundUsageDestination? UsageDestination { get; set; }
+
+    public string? ReturnSourceInventoryBatchNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
 

@@ -190,40 +190,10 @@ public class MaterialPlanControllerTests : ControllerTestBase
     }
 
     [Fact]
-    public async Task GetInventoryPlans_ReturnsOk()
-    {
-        // Arrange
-        var list = new List<InventoryPlanDto> { new() { Id = 1, PlantGrade = "库存" } };
-        _serviceMock.Setup(x => x.GetInventoryPlansAsync(1)).ReturnsAsync(list);
-
-        // Act
-        var result = await _controller.GetInventoryPlans(1);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<List<InventoryPlanDto>>>(result);
-        Assert.Single(response.Data!);
-    }
-
-    [Fact]
-    public async Task GetReworkPlans_ReturnsOk()
-    {
-        // Arrange
-        var list = new List<InventoryPlanDto> { new() { Id = 1, PlantGrade = "返工" } };
-        _serviceMock.Setup(x => x.GetReworkPlansAsync(1)).ReturnsAsync(list);
-
-        // Act
-        var result = await _controller.GetReworkPlans(1);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<List<InventoryPlanDto>>>(result);
-        Assert.Single(response.Data!);
-    }
-
-    [Fact]
     public async Task GetAvailableInventory_ReturnsOk()
     {
         // Arrange
-        var list = new List<AvailableInventoryBatchDto> { new() { Id = 1, BatchNo = "BATCH001" } };
+        var list = new List<AvailableInventoryBatchDto> { new() { Id = 1, InventoryBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.GetAvailableInventoryAsync(1, It.IsAny<int?>())).ReturnsAsync(list);
 
         // Act
@@ -238,7 +208,7 @@ public class MaterialPlanControllerTests : ControllerTestBase
     public async Task GetAvailableReworkInventory_ReturnsOk()
     {
         // Arrange
-        var list = new List<AvailableInventoryBatchDto> { new() { Id = 1, BatchNo = "BATCH001" } };
+        var list = new List<AvailableInventoryBatchDto> { new() { Id = 1, InventoryBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.GetAvailableReworkInventoryAsync(1, It.IsAny<ReworkType>(), It.IsAny<int?>())).ReturnsAsync(list);
 
         // Act
@@ -247,53 +217,6 @@ public class MaterialPlanControllerTests : ControllerTestBase
         // Assert
         var (_, response) = AssertOk<ApiResponse<List<AvailableInventoryBatchDto>>>(result);
         Assert.Single(response.Data!);
-    }
-
-    [Fact]
-    public async Task CreateInventoryPlan_ReturnsOk()
-    {
-        // Arrange
-        var request = new CreateInventoryPlanRequest { MaterialType = MaterialType.Surplus };
-        var dto = new InventoryPlanDto { Id = 1, PlantGrade = "库存" };
-        _serviceMock.Setup(x => x.CreateInventoryPlanAsync(request)).ReturnsAsync(dto);
-
-        // Act
-        var result = await _controller.CreateInventoryPlan(request);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<InventoryPlanDto>>(result);
-        Assert.Equal("库存", response.Data?.PlantGrade);
-    }
-
-    [Fact]
-    public async Task CreateInventoryPlanBatch_ReturnsOk()
-    {
-        // Arrange
-        var requests = new List<CreateInventoryPlanRequest> { new() { MaterialType = MaterialType.Surplus } };
-        var dtos = new List<InventoryPlanDto> { new() { Id = 1, PlantGrade = "库存" } };
-        _serviceMock.Setup(x => x.CreateInventoryPlanBatchAsync(requests)).ReturnsAsync(dtos);
-
-        // Act
-        var result = await _controller.CreateInventoryPlanBatch(requests);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<List<InventoryPlanDto>>>(result);
-        Assert.Single(response.Data!);
-    }
-
-    [Fact]
-    public async Task DeleteInventoryPlan_ReturnsOk()
-    {
-        // Arrange
-        _serviceMock.Setup(x => x.DeleteInventoryPlanAsync(1)).Returns(Task.CompletedTask);
-
-        // Act
-        var result = await _controller.DeleteInventoryPlan(1);
-
-        // Assert
-        var okResult = Assert.IsType<OkObjectResult>(result.Result);
-        var response = Assert.IsType<ApiResponse>(okResult.Value);
-        Assert.True(response.Success);
     }
 
     [Fact]
@@ -385,21 +308,6 @@ public class MaterialPlanControllerTests : ControllerTestBase
         // Assert
         var (_, response) = AssertBadRequest<ApiResponse<MaterialCalculateResult>>(result);
         Assert.False(response.Success);
-    }
-
-    [Fact]
-    public async Task GetSummary_ReturnsOk()
-    {
-        // Arrange
-        var dto = new WorkOrderMaterialPlanDto { WorkOrderId = 1 };
-        _serviceMock.Setup(x => x.GetWorkOrderMaterialPlanAsync(1)).ReturnsAsync(dto);
-
-        // Act
-        var result = await _controller.GetSummary(1);
-
-        // Assert
-        var (_, response) = AssertOk<ApiResponse<WorkOrderMaterialPlanDto>>(result);
-        Assert.Equal(1, response.Data?.WorkOrderId);
     }
 
     [Fact]

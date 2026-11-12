@@ -1,0 +1,83 @@
+@* 「在购 / 在穿孔」二维汇总表单元格下钻弹窗（2026-09-17）：点击供应商×厂内钢种（在购）/ 委外单位×加工规格（在穿孔）
+   单元格数值 → 该格对应「工单 × 物料分类」清单。
+   ⚠️ 与 PendingMaterialOrdersDialog / OrderCellOrdersDialog 同范式：数据由调用方（报表总览 Tab4）**预取后经 Items 传入**，本组件同步渲染、无加载态。
+   ⚠️ 打印取当前 DOM（getElementHtml 取本表 outerHTML）→ 不重新请求；故内容必须是**单张原生 HTML 表格**。
+   ⚠️ 列序（用户 2026-09-17 指定）：工单号 / 业务员 / 客户简称 / 工单关注 / 原锁执行 / 工单计划性 / 物料分类 / 厂内钢种 / 规格 / 在途量(kg)。
+   ⚠️ 不分组（平铺，按工单号升序）；「在途量(kg)」恒与所点单元格同源同口径 → 弹窗合计 ≡ 格值。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Materials
+@using MES.Blazor.Helpers
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.ListAlt" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+            @if (!string.IsNullOrWhiteSpace(ScopeText))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ScopeText</MudText>
+            }
+            @if (Items.Count > 0)
+            {
+                <MudText Typo="Typo.caption" Class="text-hint">共 @Items.Count 行 / @FormatTons(TotalInTransitWeight)</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (Items.Count == 0)
+        {
+            <MudText Class="text-hint" Style="padding:8px 0;">该单元格当前无在途数据</MudText>
+        }
+        else
+        {
+            <div style="overflow:auto; max-height:62vh;">
+                <table id="in-progress-orders-table" style="border-collapse:collapse; width:100%; font-size:0.8125rem; white-space:nowrap;">
+                    <thead>
+                        <tr>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">工单号</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:90px;">业务员</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:130px;">客户简称</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:96px;">工单关注</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:130px;">原锁执行</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:90px;">工单计划性</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:90px;">物料分类</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">厂内钢种</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">规格</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#fff8e1; text-align:right; width:110px;">在途量(kg)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in _rows)
+                        {
+                            <tr>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@r.WorkOrderNo</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.Salesman) ? "-" : r.Salesman)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.CustomerShortName) ? "-" : r.CustomerShortName)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@IntStatusDisplayHelper.GetScheduleStageText(r.ExecutionScheduleStage, "-")</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatLockRemark(r.ExecutionRawMaterialLockRemark)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@FormatUrgency(r.ExecutionUrgencyLevel)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@DisplayHelper.GetMaterialTypeText(r.MaterialCategory)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.PlantGrade) ? "-" : r.PlantGrade)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0;">@(string.IsNullOrWhiteSpace(r.Specification) ? "-" : r.Specification)</td>
+                                <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#fffdf5; text-align:right; font-weight:700;">@FormatWeight(r.InTransitWeight)</td>
+                            </tr>
+                        }
+                        <tr>
+                            <td colspan="9" style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; font-weight:600; text-align:right;">合计</td>
+                            <td style="padding:4px 8px; border:1px solid #e0e0e0; background:#fff8e1; font-weight:700; text-align:right;">@FormatWeight(TotalInTransitWeight)</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.Print"
+                   OnClick="PrintAsync"
+                   Disabled="@(Items.Count == 0)">
+            打印
+        </MudButton>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

@@ -31,9 +31,14 @@ public class StandardGradeMappingDto
     public decimal Density { get; set; }
 
     /// <summary>
-    /// 热处理工艺
+    /// 热处理温度
     /// </summary>
     public string? HeatTreatment { get; set; }
+
+    /// <summary>
+    /// 建议固溶温度(℃)
+    /// </summary>
+    public decimal? SuggestedSolutionTemp { get; set; }
 
     /// <summary>
     /// 是否特殊材料

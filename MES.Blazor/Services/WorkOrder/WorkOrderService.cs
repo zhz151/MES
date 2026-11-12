@@ -34,7 +34,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<WorkOrderListItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<WorkOrderListItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -55,7 +55,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<OrderItemForWorkOrderDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<OrderItemForWorkOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -71,7 +71,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<GeneratedWorkOrderDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<GeneratedWorkOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -91,10 +91,6 @@ public class WorkOrderService
                 url += $"&keyword={Uri.EscapeDataString(query.Keyword)}";
             if (!string.IsNullOrEmpty(query.SalesOrderNo))
                 url += $"&salesOrderNo={Uri.EscapeDataString(query.SalesOrderNo)}";
-            if (!string.IsNullOrEmpty(query.ProductionMainNo))
-                url += $"&productionMainNo={Uri.EscapeDataString(query.ProductionMainNo)}";
-            if (!string.IsNullOrEmpty(query.ProductionSubNo))
-                url += $"&productionSubNo={Uri.EscapeDataString(query.ProductionSubNo)}";
             if (query.Status.HasValue)
                 url += $"&status={query.Status.Value}";
             if (!string.IsNullOrEmpty(query.Specification))
@@ -110,7 +106,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<WorkOrderListItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<WorkOrderListItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -126,7 +122,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<WorkOrderDetailDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<WorkOrderDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -142,7 +138,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<WorkOrderDetailDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<WorkOrderDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -158,7 +154,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<WorkOrderListItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<WorkOrderListItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -174,7 +170,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<object>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -191,7 +187,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<OrderWorkOrderRelationDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<OrderWorkOrderRelationDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -219,7 +215,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<WorkOrderListItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<WorkOrderListItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -251,7 +247,25 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<WorkOrderListDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<WorkOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 获取指定工单的在途明细（仍有未到货/未回收余量的采购单 + 圆棒穿孔委外单），
+    /// 供用料计划总览页「在途量」单元格下钻弹窗使用。
+    /// </summary>
+    public async Task<ApiResponse<List<InTransitDetailDto>>> GetInTransitDetailsAsync(string workOrderNo)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/in-transit-details?workOrderNo={Uri.EscapeDataString(workOrderNo)}";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<InTransitDetailDto>>>(url);
+            return response ?? ApiResponse<List<InTransitDetailDto>>.Fail("获取在途明细失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<InTransitDetailDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -267,7 +281,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -283,12 +297,12 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<ErrorDoubtInputItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<ErrorDoubtInputItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
     /// <summary>
-    /// 获取「错误-用料计划及其执行」聚合（主号-关注 = 主号完成/生产执行/成品检验 三档（已过投料期）× 理论原料未至/工单到料未投 的工单数+累计重量，走工单执行状况读模型端点）
+    /// 获取「错误-用料计划及其执行」聚合（主号-关注 = 工单完成/生产执行/成品检验 三档（已过投料期）× 理论原料未至/工单到料未投 的工单数+累计重量，走工单执行状况读模型端点）
     /// </summary>
     public async Task<ApiResponse<List<InProductionInspectionDoubtItemDto>>> GetInProductionInspectionDoubtItemsAsync()
     {
@@ -299,7 +313,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<InProductionInspectionDoubtItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<InProductionInspectionDoubtItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -312,7 +326,7 @@ public class WorkOrderService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<OperationLogDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<OperationLogDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

@@ -54,6 +54,16 @@ public class OrderItemForWorkOrderDto
     public DeliveryState DeliveryState { get; set; }
 
     /// <summary>
+    /// 交态附录
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
+    /// 标准牌号
+    /// </summary>
+    public string? StandardGrade { get; set; }
+
+    /// <summary>
     /// 工厂牌号
     /// </summary>
     public string PlantGrade { get; set; } = null!;
@@ -82,6 +92,11 @@ public class OrderItemForWorkOrderDto
     /// 壁厚+壁厚正公差
     /// </summary>
     public decimal WallThicknessPositive { get; set; }
+
+    /// <summary>
+    /// 壁厚类型（由壁厚上/下偏差自动推导）
+    /// </summary>
+    public WallThicknessType WallThicknessType { get; set; }
 
     /// <summary>
     /// 长度状态
@@ -124,17 +139,12 @@ public class OrderItemForWorkOrderDto
     public RequirementType RequirementType { get; set; }
 
     /// <summary>
-    /// 系统生成的主号（可修改）
+    /// 建议合项次（按合并字段分组自动压缩派生，生成页默认值）
     /// </summary>
-    public string SuggestedMainNo { get; set; } = null!;
+    public string SuggestedCombinedItemNos { get; set; } = string.Empty;
 
     /// <summary>
-    /// 原主号（待修正状态时显示，只读）
+    /// 原合项次（已生成工单时回填，供生成页预填；当前分组的合并字段仍与原工单一致时才有效）
     /// </summary>
-    public string? OriginalMainNo { get; set; }
-
-    /// <summary>
-    /// 原次号（待修正状态时显示，只读）
-    /// </summary>
-    public string? OriginalSubNo { get; set; }
+    public string? OriginalCombinedItemNos { get; set; }
 }

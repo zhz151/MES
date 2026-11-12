@@ -61,15 +61,9 @@ public class EnumHelperTests
     public void GetDisplayName_DeliveryState()
     {
         EnumHelper.GetDisplayName(DeliveryState.SolutionAnnealedAndPickled).Should().Be("固溶酸洗");
-        EnumHelper.GetDisplayName(DeliveryState.SolutionAnnealedAndPickledUTube).Should().Be("固溶酸洗-U型管");
-        EnumHelper.GetDisplayName(DeliveryState.SolutionAnnealedAndPickledExternalPolished).Should().Be("固溶酸洗-外抛光");
-        EnumHelper.GetDisplayName(DeliveryState.SolutionAnnealedAndPickledInternalPolished).Should().Be("固溶酸洗-内抛光");
-        EnumHelper.GetDisplayName(DeliveryState.SolutionAnnealedAndPickledBothPolished).Should().Be("固溶酸洗-内外抛光");
-        EnumHelper.GetDisplayName(DeliveryState.SolutionAnnealedAndPickledCoiled).Should().Be("固溶酸洗-盘管");
         EnumHelper.GetDisplayName(DeliveryState.Bright).Should().Be("光亮");
-        EnumHelper.GetDisplayName(DeliveryState.BrightUTube).Should().Be("光亮-U型管");
-        EnumHelper.GetDisplayName(DeliveryState.BrightCoiled).Should().Be("光亮-盘管");
         EnumHelper.GetDisplayName(DeliveryState.Hard).Should().Be("硬态");
+        EnumHelper.GetDisplayName(DeliveryState.SolidSolutionStraightening).Should().Be("固溶矫直");
     }
 
     [Fact]
@@ -85,6 +79,7 @@ public class EnumHelperTests
     {
         EnumHelper.GetDisplayName(PipeManufacturingType.SeamlessPipe).Should().Be("无缝管");
         EnumHelper.GetDisplayName(PipeManufacturingType.WeldedPipe).Should().Be("焊管");
+        EnumHelper.GetDisplayName(PipeManufacturingType.RoundBar).Should().Be("圆棒");
     }
 
     [Fact]
@@ -109,7 +104,6 @@ public class EnumHelperTests
         EnumHelper.GetDisplayName(ProductionType.InProcess).Should().Be("在制生产");
         EnumHelper.GetDisplayName(ProductionType.Inventory).Should().Be("库存");
         EnumHelper.GetDisplayName(ProductionType.OutsourcedPurchased).Should().Be("外购");
-        EnumHelper.GetDisplayName(ProductionType.Rework).Should().Be("返整");
         EnumHelper.GetDisplayName(ProductionType.Subcontract).Should().Be("委外生产");
         EnumHelper.GetDisplayName(ProductionType.ExternalProcessing).Should().Be("对外加工");
     }
@@ -120,7 +114,7 @@ public class EnumHelperTests
         EnumHelper.GetDisplayName(MaterialType.OrderFinished).Should().Be("订单成品");
         EnumHelper.GetDisplayName(MaterialType.Finished).Should().Be("备料成品");
         EnumHelper.GetDisplayName(MaterialType.Surplus).Should().Be("余库料");
-        EnumHelper.GetDisplayName(MaterialType.SpecialDeliveryStatus).Should().Be("订成-非交付态");
+        EnumHelper.GetDisplayName(MaterialType.CriticalFinished).Should().Be("临界成品");
     }
 
     [Fact]
@@ -138,7 +132,6 @@ public class EnumHelperTests
         EnumHelper.GetDisplayName(MaterialType.DefectFinished).Should().Be("次品成品");
         EnumHelper.GetDisplayName(MaterialType.Scrap).Should().Be("报废品");
         EnumHelper.GetDisplayName(MaterialType.Surplus).Should().Be("余库料");
-        EnumHelper.GetDisplayName(MaterialType.SpecialDeliveryStatus).Should().Be("订成-非交付态");
         EnumHelper.GetDisplayName(MaterialType.WorkInProgress).Should().Be("在制品");
         EnumHelper.GetDisplayName(MaterialType.DefectWIP).Should().Be("次品在制");
     }
@@ -238,9 +231,9 @@ public class EnumHelperTests
     public void GetDisplayName_InspectionRequirementStage()
     {
         EnumHelper.GetDisplayName(InspectionRequirementStage.None).Should().Be("-");
-        EnumHelper.GetDisplayName(InspectionRequirementStage.FinalOnly).Should().Be("终");
-        EnumHelper.GetDisplayName(InspectionRequirementStage.PreOnly).Should().Be("预");
-        EnumHelper.GetDisplayName(InspectionRequirementStage.PreAndFinal).Should().Be("预+终");
+        EnumHelper.GetDisplayName(InspectionRequirementStage.FinalOnly).Should().Be("是");
+        // ⚠️ 2026-10-12 收敛为 2 值（原「预」PreOnly /「预+终」PreAndFinal 已删除）
+        Enum.GetValues<InspectionRequirementStage>().Should().HaveCount(2);
     }
 
     #endregion
@@ -301,9 +294,7 @@ public class EnumHelperTests
     public void Parse_InspectionRequirementStage_ByChineseName()
     {
         // DataExchange 导入反向解析（中文 → 枚举值名）
-        EnumHelper.Parse<InspectionRequirementStage>("终").Should().Be(InspectionRequirementStage.FinalOnly);
-        EnumHelper.Parse<InspectionRequirementStage>("预").Should().Be(InspectionRequirementStage.PreOnly);
-        EnumHelper.Parse<InspectionRequirementStage>("预+终").Should().Be(InspectionRequirementStage.PreAndFinal);
+        EnumHelper.Parse<InspectionRequirementStage>("是").Should().Be(InspectionRequirementStage.FinalOnly);
         EnumHelper.Parse<InspectionRequirementStage>("-").Should().Be(InspectionRequirementStage.None);
     }
 
@@ -382,7 +373,7 @@ public class EnumHelperTests
             typeof(SubcontractOrderStatus), typeof(SectionOutsourceStatus), typeof(RepairPriority),
             typeof(LifecycleStatus), typeof(UsageType), typeof(RunningStatus),
             typeof(RepairOrderStatus), typeof(EquipmentTaskStatus),
-            typeof(InspectionItem), typeof(FlowDirection),
+            typeof(FlowDirection),
             typeof(NcrStatus), typeof(PicklingStatus),
             typeof(SeverityLevel), typeof(VerifyResult), typeof(SectionStatus),
             typeof(InspectionRequirementStage), typeof(NonconformingFeedbackSourceType)
@@ -425,7 +416,6 @@ public class EnumHelperTests
         ("BatchStatus", typeof(BatchStatus)),
         ("SectionOutsourceStatus", typeof(SectionOutsourceStatus)),
         ("ProductionType", typeof(ProductionType)),
-        ("InspectionItem", typeof(InspectionItem)),
         ("LifecycleStatus", typeof(LifecycleStatus)),
         ("UsageType", typeof(UsageType)),
         ("RunningStatus", typeof(RunningStatus)),
@@ -520,7 +510,7 @@ public class EnumHelperTests
                 .FirstOrDefault(m => m.Name == methodName &&
                     m.GetParameters().Any(p => p.ParameterType == typeof(string)));
 
-            // 部分类型只有枚举版本（如 InspectionItem），跳过
+            // 部分类型只有枚举版本、无字符串重载，跳过
             if (stringMethod == null)
                 continue;
 

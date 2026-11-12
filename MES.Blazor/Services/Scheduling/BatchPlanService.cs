@@ -1,6 +1,7 @@
 using System.Text.Json;
 using MES.Core.Models;
 using MES.Shared.Constants;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 
 namespace MES.Blazor.Services;
@@ -27,7 +28,7 @@ public class BatchPlanService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -54,19 +55,6 @@ public class BatchPlanService
         catch
         {
             return new List<BatchPlanMonthlySummaryRowDto>();
-        }
-    }
-
-    public async Task<BatchPlanOutsourcePendingDto?> GetOutsourcePendingAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<BatchPlanOutsourcePendingDto>>($"{BaseUrl}/outsource-pending");
-            return response?.Data;
-        }
-        catch
-        {
-            return null;
         }
     }
 

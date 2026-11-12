@@ -9,7 +9,7 @@
 @attribute [Authorize(Roles = Roles.Policies.SchedulingView)]
 @inject FinalInspectionPlanService KanbanSvc
 @inject DictValueDefinitionService DictValueDefinitionService
-@inject FinalInspectionService FinalInspectionService
+@inject QualityInspectionRecordService QualityInspectionRecordService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject PageStateService PageState
@@ -110,7 +110,6 @@
                         <thead>
                             <tr>
                                 <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">检验项</th>
-                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">待到料</th>
                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">待检验+检验中</th>
                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">汇总数据</th>
                             </tr>
@@ -120,7 +119,6 @@
                             {
                                 <tr>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap;">@r.InspectionItemName</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@RenderSummaryCell(r.WaitingMaterialCount, r.WaitingMaterialQuantity, r.WaitingMaterialWeight)</td>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@RenderSummaryCell(r.WaitingInspectionCount + r.InspectingCount, r.WaitingInspectionQuantity + r.InspectingQuantity, r.WaitingInspectionWeight + r.InspectingWeight)</td>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap; font-weight:600; background:#eef3fa;">@RenderSummaryCell(r.TotalCount, r.TotalQuantity, r.TotalWeight)</td>
                                 </tr>
@@ -129,7 +127,7 @@
                     </table>
                 </div>
                 <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                    注：某检验项统计「要求该检验项且尚未完成该检验」的看板批次，按待到料/待检验+检验中分列；
+                    注：某检验项统计「要求该检验项且尚未完成该检验」的看板批次，按待检验+检验中分列；
                     已检完该检验项的批次（含「完成检验待入库」档）不计入；每格=批次数/生产支数/生产重量(kg)；
                     0 值显示 "-"；预+正式合并、按批次去重；汇总数据=两档之和。
                 </MudText>
@@ -183,7 +181,7 @@
                         </table>
                     </div>
                     <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                        注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按检验项目统计检验重量（成品检验记录 Weight，预检/终检合并，与成品检验页「近日成检量数据」口径一致）；合计行=各检验项目之和；0 值留空。
+                        注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按检验项目统计检验重量（成品检验记录 Weight，与成品检验页「近日成检量数据」口径一致）；合计行=各检验项目之和；0 值留空。
                     </MudText>
                 }
             </MudCardContent>

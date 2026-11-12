@@ -1,7 +1,7 @@
 namespace MES.Core.Enums;
 
 /// <summary>
-/// 库料生产改制类型
+/// 库料改制类型
 /// </summary>
 public enum ReworkType
 {

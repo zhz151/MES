@@ -16,24 +16,22 @@ public class SectionOutsourceDto
     public int Id { get; set; }
     /// <summary>关联生产批次ID</summary>
     public int ProductionBatchId { get; set; }
-    /// <summary>关联工序组ID</summary>
+    /// <summary>关联生产模式ID</summary>
     public int ProcessGroupId { get; set; }
 
     /// <summary>批次号（冗余）</summary>
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
     /// <summary>工单号（从批次导航属性投影）</summary>
     public string? WorkOrderNo { get; set; }
     /// <summary>订单号（从批次导航属性投影）</summary>
     public string? SalesOrderNo { get; set; }
-    /// <summary>主号（从批次导航属性投影）</summary>
-    public string? ProductionMainNo { get; set; }
-    /// <summary>工序名称（从ProcessGroup冗余）</summary>
+    /// <summary>生产模式名称（从ProcessGroup冗余）</summary>
     public string ProcessName { get; set; } = null!;
     /// <summary>制造规格（从ProcessGroup冗余）</summary>
     public string? ManufacturingSpec { get; set; }
     /// <summary>委外工段名称</summary>
     public string SectionName { get; set; } = null!;
-    /// <summary>执行序号（来自工序组中该工段的顺序值）</summary>
+    /// <summary>执行序号（来自生产模式中该工段的顺序值）</summary>
     public int SequenceNumber { get; set; }
     /// <summary>委外单位</summary>
     public string OutsourceVendor { get; set; } = null!;
@@ -49,7 +47,7 @@ public class SectionOutsourceDto
     public decimal? UnitPrice { get; set; }
     /// <summary>总价（元，可手改；缺省自动=单价×取量）</summary>
     public decimal? TotalAmount { get; set; }
-    /// <summary>是否厂内（虚拟发外，仅限冷轧拔，无需回收，状态=略）</summary>
+    /// <summary>是否厂内（虚拟发外，可挂任意工段，无需回收，状态=略）</summary>
     public bool IsInternal { get; set; }
     /// <summary>状态（PendingRecovery=待回收, Recovered=已回收, Virtual=略）</summary>
     public SectionOutsourceStatus Status { get; set; }
@@ -94,17 +92,17 @@ public class SectionOutsourceDto
 }
 
 /// <summary>
-/// 创建工段委外请求（使用 BatchNo 替代 ProductionBatchId）
+/// 创建工段委外请求（使用 ProductionBatchNo 替代 ProductionBatchId）
 /// </summary>
 public class CreateSectionOutsourceRequest
 {
-    [Required(ErrorMessage = "批次号不能为空")]
+    [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
-    public string BatchNo { get; set; } = string.Empty;
+    public string ProductionBatchNo { get; set; } = string.Empty;
 
     public int? ProcessGroupId { get; set; }
 
-    [Required(ErrorMessage = "工序名称不能为空")]
+    [Required(ErrorMessage = "生产模式名称不能为空")]
     [MaxLength(50)]
     public string ProcessName { get; set; } = null!;
 
@@ -116,11 +114,11 @@ public class CreateSectionOutsourceRequest
     [MaxLength(50)]
     public string SectionName { get; set; } = null!;
 
-    /// <summary>执行序号（0=由系统自动从工序组解析）</summary>
+    /// <summary>执行序号（0=由系统自动从生产模式解析）</summary>
     public int SequenceNumber { get; set; }
 
     /// <summary>
-    /// 是否厂内（虚拟发外）。true=仅限冷轧拔工段，默认略状态无需回收，OutsourceVendor 填车间名称；false=真正委外
+    /// 是否厂内（虚拟发外）。true=可挂任意工段，默认略状态无需回收，OutsourceVendor 填车间名称；false=真正委外
     /// </summary>
     public bool IsInternal { get; set; }
 
@@ -137,7 +135,7 @@ public class CreateSectionOutsourceRequest
     /// <summary>计价单位（空→PerKg）</summary>
     public PricingUnit? PricingUnit { get; set; }
 
-    /// <summary>单价（空→按工段默认：冷轧拔1.4/其他0.8；厂内无价）</summary>
+    /// <summary>单价（人工填写，无工段默认值；厂内无价）</summary>
     public decimal? UnitPrice { get; set; }
 
     /// <summary>总价（手填优先；空→服务端自动=单价×取量）</summary>
@@ -191,10 +189,8 @@ public class UpdateSectionOutsourceRequest
     public DateTime? ExpectedReturnDate { get; set; }
     public bool? IsUrgent { get; set; }
 
-    /// <summary>
-    /// 是否厂内（虚拟发外）。true=仅限冷轧拔工段，状态置「略」无需回收；false=真正委外，状态回到「待回收」
-    /// </summary>
-    public bool? IsInternal { get; set; }
+    // ⚠️ 不提供 IsInternal：厂内一律由「委外单位档案 IsWorkshop（按单位名 + 工段匹配）」派生，
+    // 客户端传值会被服务端忽略（2026-11-06 删除无用字段 IsInternal）
 
     [MaxLength(500)]
     public string? Remark { get; set; }
@@ -225,10 +221,10 @@ public class OutsourceRecoveryDto
 
     // ========== 冗余字段 ==========
     /// <summary>批次号</summary>
-    public string? BatchNo { get; set; }
+    public string? ProductionBatchNo { get; set; }
     /// <summary>委外单位</summary>
     public string? OutsourceVendor { get; set; }
-    /// <summary>工序名称</summary>
+    /// <summary>生产模式名称</summary>
     public string? ProcessName { get; set; }
     /// <summary>工段名称</summary>
     public string? SectionName { get; set; }

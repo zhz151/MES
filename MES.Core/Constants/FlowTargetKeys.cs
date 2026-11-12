@@ -9,7 +9,7 @@ namespace MES.Core.Constants;
 public static class FlowTargetKeys
 {
     // ========== 3 个流转目标英文 Key 常量 ==========
-    /// <summary>成检（关注工序触发）</summary>
+    /// <summary>成检（关注生产模式触发）</summary>
     public const string Inspection = "Inspection";
 
     /// <summary>完工冷轧（完工类型触发）</summary>
@@ -21,7 +21,7 @@ public static class FlowTargetKeys
     /// <summary>荒管检（规则2 按冷轧类型=荒管处理补充的档位）</summary>
     public const string RoughTubeCheck = "RoughTubeCheck";
 
-    /// <summary>在制检（规则2 按冷轧类型=在制修检补充的档位）</summary>
+    /// <summary>在制检（规则2 按冷轧类型=在制检补充的档位）</summary>
     public const string InProcessCheck = "InProcessCheck";
 
     /// <summary>成品检验（规则2 按冷轧类型=生产收尾补充的档位）</summary>

@@ -24,7 +24,7 @@ public class MetallographicTestService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<MetallographicTestDto>>>(url)
                    ?? ApiResponse<PagedResult<MetallographicTestDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<MetallographicTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<MetallographicTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<MetallographicTestDto>> UpdateAsync(int id, UpdateMetallographicTestRequest request)
@@ -34,7 +34,7 @@ public class MetallographicTestService
             return await _http.PutAsJsonAsync<UpdateMetallographicTestRequest, ApiResponse<MetallographicTestDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<MetallographicTestDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<MetallographicTestDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<MetallographicTestDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -44,7 +44,7 @@ public class MetallographicTestService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<MetallographicTestDto>>> BatchCreateAsync(List<CreateMetallographicTestRequest> requests)
@@ -54,7 +54,7 @@ public class MetallographicTestService
             return await _http.PostAsJsonAsync<List<CreateMetallographicTestRequest>, ApiResponse<List<MetallographicTestDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<MetallographicTestDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<MetallographicTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<MetallographicTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -64,6 +64,6 @@ public class MetallographicTestService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

@@ -3,14 +3,24 @@ using MES.Core.Enums;
 namespace MES.Core.DTOs.Batch;
 
 /// <summary>
-/// 合并投料来源批次显示DTO
+/// 投料来源明细显示 DTO（仓库投料 / 原批次拆分）
 /// </summary>
 public class SourceBatchItemDto
 {
     /// <summary>
-    /// 关联库存批次ID
+    /// 行来源类型：Warehouse=仓库投料 / SplitFromNumber=原批次拆分
     /// </summary>
-    public int InventoryBatchId { get; set; }
+    public BatchInputType SourceType { get; set; } = BatchInputType.Warehouse;
+
+    /// <summary>
+    /// 关联库存批次ID（仓库投料行有值；拆分行 = null）
+    /// </summary>
+    public int? InventoryBatchId { get; set; }
+
+    /// <summary>
+    /// 源生产批次ID（原批次拆分行有值；仓库投料行 = null）
+    /// </summary>
+    public int? SourceProductionBatchId { get; set; }
 
     /// <summary>
     /// 关联出库记录ID
@@ -18,9 +28,9 @@ public class SourceBatchItemDto
     public long? OutboundRecordId { get; set; }
 
     /// <summary>
-    /// 库存批次号
+    /// 来源批号（仓库投料 = 入库号；原批次拆分 = 源生产批号）
     /// </summary>
-    public string BatchNo { get; set; } = null!;
+    public string InventoryBatchNo { get; set; } = null!;
 
     /// <summary>
     /// 炉号
@@ -48,7 +58,7 @@ public class SourceBatchItemDto
     public string? SourceName { get; set; }
 
     /// <summary>
-    /// 仓库名称
+    /// 仓库名称（拆分行 = null）
     /// </summary>
     public string? WarehouseName { get; set; }
 

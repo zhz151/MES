@@ -43,7 +43,7 @@ public class ProcessCardStyleDefinitionServiceTests : TestBase
         var ctx = CreateDbContext();
         ctx.ProcessCardStyleDefinitions.AddRange(
             Row("HeaderFontSize", "20", "主标题字号"),
-            Row("BatchNoFontSize", "12", "生产编号字号"),
+            Row("BatchNoFontSize", "12", "生产批号字号"),
             Row("CellFontSize", "9", "数据字号"));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);

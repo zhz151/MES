@@ -15,7 +15,7 @@ public interface IOrderService
     /// <summary>
     /// 分页查询订单列表（支持技术要求状态和订单状态筛选）
     /// </summary>
-    Task<PagedResult<SalesOrderListDto>> GetPagedAsync(QueryParams query, string? technicalStatus = null, string? orderStatus = null, DateTime? signDateFrom = null, DateTime? signDateTo = null, DateTime? deliveryDateFrom = null, DateTime? deliveryDateTo = null, OrderDeliveryEstimateFilterDto? estimateFilter = null);
+    Task<PagedResult<SalesOrderListDto>> GetPagedAsync(QueryParams query, string? technicalStatus = null, string? orderStatus = null, DateTime? signDateFrom = null, DateTime? signDateTo = null, DateTime? deliveryDateFrom = null, DateTime? deliveryDateTo = null);
 
     /// <summary>
     /// 根据ID获取订单详情
@@ -108,6 +108,17 @@ public interface IOrderService
     /// 获取订单交期预估（业务总况两小表：订单完成预估 / 延期交货订单预估，单数按订单号、重量按订单总重，7 桶归集）
     /// </summary>
     Task<OrderDeliveryEstimateDto> GetDeliveryEstimateAsync();
+
+    /// <summary>
+    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）。
+    /// </summary>
+    /// <param name="metric">口径标识，见 <see cref="MES.Core.Constants.OrderCellMetrics"/></param>
+    /// <param name="year">年份（sign/outbound 用）</param>
+    /// <param name="month">月份 1-12；0 = 年度合计（sign/outbound 用）</param>
+    /// <param name="table">交期预估表标识 complete/delay（estimate 用）</param>
+    /// <param name="dateFrom">桶日期起始（含；estimate 用）</param>
+    /// <param name="dateTo">桶日期结束（含；estimate 用）</param>
+    Task<List<OrderCellOrderDto>> GetInOutCellOrdersAsync(string metric, int year, int month = 0, string? table = null, DateTime? dateFrom = null, DateTime? dateTo = null);
 
     /// <summary>
     /// 刷新全部订单读模型（从源表重新聚合 OrderListSummary）

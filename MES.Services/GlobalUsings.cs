@@ -9,7 +9,6 @@ global using MES.Core.DTOs.Materials;
 global using MES.Core.DTOs.Order;
 global using MES.Core.DTOs.StandardRegister;
 global using MES.Core.DTOs.Quality;
-global using MES.Core.DTOs.Scheduling;
 global using MES.Core.DTOs.Shared;
 global using MES.Core.DTOs.Warehouse;
 global using MES.Core.DTOs.WorkOrder;
@@ -24,7 +23,6 @@ global using MES.Core.Interfaces.Materials;
 global using MES.Core.Interfaces.Order;
 global using MES.Core.Interfaces.StandardRegister;
 global using MES.Core.Interfaces.Quality;
-global using MES.Core.Interfaces.Scheduling;
 global using MES.Core.Interfaces.Warehouse;
 global using MES.Core.Interfaces.WorkOrder;
 

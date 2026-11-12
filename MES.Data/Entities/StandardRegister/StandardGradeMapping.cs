@@ -17,8 +17,11 @@ public class StandardGradeMapping : BaseEntity
     /// <summary>密度(g/cm³)</summary>
     public decimal Density { get; set; }
 
-    /// <summary>热处理工艺</summary>
+    /// <summary>热处理温度</summary>
     public string? HeatTreatment { get; set; }
+
+    /// <summary>建议固溶温度(℃)：取热处理温度区间的中间值，可人工/导入覆盖</summary>
+    public decimal? SuggestedSolutionTemp { get; set; }
 
     /// <summary>是否特殊材料</summary>
     public bool SpecialMaterial { get; set; }

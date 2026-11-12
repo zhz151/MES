@@ -16,8 +16,11 @@ public partial class ScanPhotoPicker
     /// <summary>图片压缩最长边</summary>
     private const int MaxImageSize = 1600;
 
-    /// <summary>JPEG 压缩质量</summary>
+    /// <summary>JPEG 压缩质量（起始档；超目标字节数时由脚本自动降档）</summary>
     private const double ImageQuality = 0.8;
+
+    /// <summary>单张照片目标字节上限（400KB）</summary>
+    private const int MaxImageBytes = 400 * 1024;
 
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
 
@@ -80,7 +83,7 @@ public partial class ScanPhotoPicker
         try
         {
             var results = await JS.InvokeAsync<List<CompressedImage>>(
-                "MES.readCompressedFiles", _fileInput, MaxImageSize, ImageQuality);
+                "MES.readCompressedFiles", _fileInput, MaxImageSize, ImageQuality, MaxImageBytes);
 
             foreach (var r in results)
             {
@@ -110,7 +113,7 @@ public partial class ScanPhotoPicker
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"读取照片失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"读取照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

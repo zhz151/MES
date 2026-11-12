@@ -15,7 +15,7 @@ public partial class SectionParagraphConfigSettings
     private List<(string Key, string Display)> _categoryTabs = new()
     {
         ("", "全部"),
-        (ParagraphCategoryTypes.Cold, "冷轧拔"),
+        (ParagraphCategoryTypes.Cold, "冷轧"),
         (ParagraphCategoryTypes.Section, "普通工段"),
         (ParagraphCategoryTypes.Fixed, "检验"),
     };
@@ -50,7 +50,7 @@ public partial class SectionParagraphConfigSettings
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -116,7 +116,7 @@ public partial class SectionParagraphConfigSettings
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {

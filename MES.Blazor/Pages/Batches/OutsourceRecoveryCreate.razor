@@ -41,9 +41,9 @@
                 <div class="inbound-table-scroll" style="max-height: calc(100vh - 320px); overflow-y: auto; overflow-x: auto;">
                     <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table mb-4" SortMode="SortMode.None">
                         <HeaderContent>
-                            <MudTh>批次号</MudTh>
+                            <MudTh>生产批号</MudTh>
                             <MudTh>委外单位</MudTh>
-                            <MudTh>工序名称</MudTh>
+                            <MudTh>生产模式</MudTh>
                             <MudTh>工段名称</MudTh>
                             <MudTh>制造规格</MudTh>
                             <MudTh>发出支数</MudTh>
@@ -60,13 +60,13 @@
                             @{
                                 var idx = _items.IndexOf(item);
                             }
-                            <MudTd><small>@item.BatchNo</small></MudTd>
+                            <MudTd><small>@item.ProductionBatchNo</small></MudTd>
                             <MudTd><small>@item.OutsourceVendor</small></MudTd>
                             <MudTd><small>@ProcessDisplayHelper.GetProcessNameText(item.ProcessName)</small></MudTd>
                             <MudTd><small>@SectionDisplayHelper.GetSectionNameText(item.SectionName)</small></MudTd>
                             <MudTd><small>@DisplayHelper.FormatSpecification(item.ManufacturingSpec)</small></MudTd>
                             <MudTd Class="text-center"><small>@DisplayHelper.FormatNullableInt(item.SendQuantity)</small></MudTd>
-                            <MudTd Class="text-center"><small>@DisplayHelper.FormatNullableDecimal(item.SendWeight)</small></MudTd>
+                            <MudTd Class="text-center"><small>@DisplayHelper.FormatWeight1(item.SendWeight)</small></MudTd>
                             <MudTd>
                                 <MudTextField @bind-Value="item.RecoveryDateText"
                                                Dense="true" Variant="Variant.Outlined" Size="Size.Small"
@@ -120,9 +120,9 @@
                     <!-- 合计 -->
                     <MudText Typo="Typo.body2" Class="font-weight-bold mb-4">
                         合计回收：@_items.Sum(i => i.RecoveryQuantity ?? 0) 支 /
-                        @_items.Sum(i => i.RecoveryWeight ?? 0).ToString("G29") kg（正常）
+                        @DisplayHelper.FormatWeight1(_items.Sum(i => i.RecoveryWeight ?? 0)) kg（正常）
                         ｜ @_items.Sum(i => i.UnprocessedQuantity ?? 0) 支 /
-                        @_items.Sum(i => i.UnprocessedWeight ?? 0).ToString("G29") kg（非正常）
+                        @DisplayHelper.FormatWeight1(_items.Sum(i => i.UnprocessedWeight ?? 0)) kg（非正常）
                     </MudText>
 
                     @if (!string.IsNullOrEmpty(_errorMessage))
@@ -154,7 +154,7 @@
     {
         // 只读（来自委外记录）
         public int SectionOutsourceId { get; set; }
-        public string BatchNo { get; set; } = string.Empty;
+        public string ProductionBatchNo { get; set; } = string.Empty;
         public string OutsourceVendor { get; set; } = string.Empty;
         public string ProcessName { get; set; } = string.Empty;
         public string SectionName { get; set; } = string.Empty;
@@ -212,7 +212,7 @@
                 _items = result.Data.Select(s => new RecoveryItem
                 {
                     SectionOutsourceId = s.Id,
-                    BatchNo = s.BatchNo,
+                    ProductionBatchNo = s.ProductionBatchNo,
                     OutsourceVendor = s.OutsourceVendor,
                     ProcessName = s.ProcessName,
                     SectionName = s.SectionName,
@@ -250,10 +250,9 @@
         {
             var item = _items[i];
             if (item.RecoveryDate == null)
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：回收日期不能为空");
-            else if (item.RecoveryQuantity == null && item.RecoveryWeight == null
-                && item.UnprocessedQuantity == null && item.UnprocessedWeight == null)
-                errors.Add($"第{i + 1}行（{item.BatchNo}）：请至少输入一项回收数据");
+                errors.Add($"第{i + 1}行（{item.ProductionBatchNo}）：回收日期不能为空");
+            else if (item.RecoveryWeight == null || item.RecoveryWeight <= 0)
+                errors.Add($"第{i + 1}行（{item.ProductionBatchNo}）：回收重量必填且必须大于 0");
         }
 
         if (errors.Any())
@@ -293,7 +292,7 @@
         }
         catch (Exception ex)
         {
-            _errorMessage = $"网络错误: {ex.Message}";
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
         }
         finally
         {

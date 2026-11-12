@@ -9,7 +9,6 @@
 @using System.Text.Json
 @inject StandardWorkDayService StandardWorkDayService
 @inject ISnackbar Snackbar
-@inject IDialogService DialogService
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
@@ -21,17 +20,12 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.CalendarMonth" Class="mr-2" Color="Color.Primary" />
-                    工段工量天数
+                    工段定义
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    工段为预置集合（40 个槽位），不支持新增；如需启用新工段，请编辑「备用1~备用4」槽位改名。禁用即隐藏，可随时恢复。生产天数请到「生产参数 → 周期-工段天数」维护。
                 </MudText>
             </CardHeaderContent>
-            <CardHeaderActions>
-                <MudButton Variant="Variant.Filled"
-                           Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add"
-                           OnClick="AddNew">
-                    新建
-                </MudButton>
-            </CardHeaderActions>
         </MudCardHeader>
 
         <MudCardContent>
@@ -39,7 +33,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工段名称/牌号前缀/备注"
+                                  Label="模糊搜索 - 工段名称/稳定Key/备注"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -94,7 +88,7 @@
                     }
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd Class="@(col.Key == "StandardDays" ? "text-center" : null)">
+                        <MudTd>
                         @if (col.Key == "SectionName")
                         {
                             if (rowEditing && rowCache != null)
@@ -164,42 +158,6 @@
                                 @(item.IsEnabled ? "启用" : "隐藏")
                             }
                         }
-                        else if (col.Key == "PlantGradePrefix")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudTextField T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Value="@rowCache.PlantGradePrefix"
-                                              ValueChanged="@(v => rowCache.PlantGradePrefix = v)"
-                                              Class="compact-input" />
-                            }
-                            else
-                            {
-                                @item.PlantGradePrefix
-                            }
-                        }
-                        else if (col.Key == "StandardDays")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudNumericField T="double"
-                                                 Dense="true"
-                                                 Variant="Variant.Outlined"
-                                                 HideSpinButtons="true"
-                                                 Value="@rowCache.StandardDays"
-                                                 ValueChanged="@(v => rowCache.StandardDays = v)"
-                                                 Class="compact-input"
-                                                 Min="0.1"
-                                                 Max="365"
-                                                 Format="G29" />
-                            }
-                            else
-                            {
-                                @item.StandardDays.ToString("G29")
-                            }
-                        }
                         else if (col.Key == "Remark")
                         {
                             if (rowEditing && rowCache != null)
@@ -231,9 +189,6 @@
                         else
                         {
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEdit(item)" />
-                        <AuthorizeView Roles="@Roles.Policies.ConfigurationDelete">
-                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
-                        </AuthorizeView>
                         }
                     </MudTd>
                 </RowTemplate>

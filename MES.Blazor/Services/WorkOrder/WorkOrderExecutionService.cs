@@ -41,7 +41,7 @@ public class WorkOrderExecutionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<WorkOrderExecutionSummaryDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<WorkOrderExecutionSummaryDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -57,7 +57,7 @@ public class WorkOrderExecutionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -73,7 +73,7 @@ public class WorkOrderExecutionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<WorkOrderExecutionDashboardItem>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<WorkOrderExecutionDashboardItem>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -89,7 +89,7 @@ public class WorkOrderExecutionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<ErrorDoubtInputItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<ErrorDoubtInputItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -105,7 +105,7 @@ public class WorkOrderExecutionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<WorkOrderExecutionRefreshResultDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<WorkOrderExecutionRefreshResultDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -122,7 +122,7 @@ public class WorkOrderExecutionService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<FixedLengthWorkOrderListDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<FixedLengthWorkOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

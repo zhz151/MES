@@ -4,17 +4,23 @@ using MES.Core.Enums;
 namespace MES.Data.Entities.Batch;
 
 /// <summary>
-/// 生产批次（生产编号）
+/// 生产批次（生产批号）
+/// <para>
+/// 字段分为三层语义，开卡（创建）时由工单/订单联通填充一次，之后不与仓库、工单建立强耦合：
+/// ① 批次自身字段（标识、备注、执行跟踪、定尺、过程检）—— 由批次业务自己产生；
+/// ② 工单/订单快照 —— 开卡时从 WorkOrder 复制，只读；
+/// ③ 技术要求快照 —— 开卡时从订单技术要求（ProductRequirement）复制，只读。
+/// </para>
 /// </summary>
 public class ProductionBatch : BaseEntity
 {
-    // ========== 批次自身字段 ==========
+    #region 1. 批次标识
 
     /// <summary>
-    /// 生产编号（业务唯一标识）
+    /// 生产批号（业务唯一标识）
     /// 格式：YYMM-0001（年的后两位+月+4位序号）
     /// </summary>
-    public string BatchNo { get; set; } = null!;
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>
     /// 批次状态（None=未产 InProgress=在产 Completed=完成）
@@ -32,7 +38,7 @@ public class ProductionBatch : BaseEntity
     public string? ProductionType { get; set; }
 
     /// <summary>
-    /// 制造物品（MaterialType 枚举名：OrderFinished/Finished/Surplus/SpecialDeliveryStatus）
+    /// 制造物品（MaterialType 枚举名：OrderFinished/Finished/Surplus/CriticalFinished）
     /// </summary>
     public string ManufacturingItem { get; set; } = null!;
 
@@ -47,94 +53,23 @@ public class ProductionBatch : BaseEntity
     public bool IsForceCompleted { get; set; }
 
     /// <summary>
-    /// 质量备注
-    /// </summary>
-    public string? QualityRemark { get; set; }
-
-    /// <summary>
-    /// 固溶参数（如"1080℃ ±15℃"）
-    /// </summary>
-    public string? SolutionParams { get; set; }
-
-    /// <summary>
-    /// 截止执行日
-    /// </summary>
-    public DateTime? CurrentExecDate { get; set; }
-
-    /// <summary>
-    /// 当前执行的工序名称
-    /// </summary>
-    public string? CurrentGroupName { get; set; }
-
-    /// <summary>
-    /// 当前执行的工段名称
-    /// </summary>
-    public string? CurrentSectionName { get; set; }
-
-    /// <summary>
-    /// 在产设备名称
-    /// </summary>
-    public string? CurrentEquipmentName { get; set; }
-
-    /// <summary>
-    /// 当前委外单位
-    /// </summary>
-    public string? CurrentOutsource { get; set; }
-
-    /// <summary>
-    /// 当前规格（当前工段所在工序块的制造规格）
-    /// </summary>
-    public string? CurrentSpec { get; set; }
-
-    /// <summary>
-    /// 下个执行工段
-    /// </summary>
-    public string? NextSectionName { get; set; }
-
-    /// <summary>
-    /// 对应规格（下个工段所在工序块的制造规格）
-    /// </summary>
-    public string? CorrespondingSpec { get; set; }
-
-    /// <summary>
-    /// 下一工序（下个工段所在工序组的工序名称）
-    /// </summary>
-    public string? NextProcess { get; set; }
-
-    /// <summary>
-    /// 投料变更（无/有），由 UpdateBatchTrackingFromRecords 刷新，比较有效投料支数与领料支数是否一致
-    /// </summary>
-    public bool? HasInputChange { get; set; }
-
-    /// <summary>
-    /// 当前工段是否完工：冷轧拔总重≥有效原料×95%→完工；工段委外有回收→完工；其它有记录即完工
-    /// null=无记录、true=完工、false=生产中
-    /// </summary>
-    public bool? CurrentSectionCompleted { get; set; }
-
-    /// <summary>
-    /// 剩余工量（天）：从当前工段到最终完成日的预计天数，根据各工段类型累加计算
-    /// 完成/作废状态为0；四舍五入取整
-    /// </summary>
-    public int RemainingWorkDays { get; set; }
-
-    /// <summary>
-    /// 全工量（天）：从组内序号1开始，所有工段的标准天数累加
-    /// 用于反映批次总工时，不受当前进度影响；四舍五入取整
-    /// </summary>
-    public int TotalWorkDays { get; set; }
-
-    /// <summary>
-    /// 备注
+    /// 备注1
     /// </summary>
     public string? Remark { get; set; }
 
     /// <summary>
-    /// 乐观并发控制版本号
+    /// 备注2（原「固溶参数」，如"1080℃ ±15℃"；由牌号对照 HeatTreatment 自动填充）
     /// </summary>
-    public byte[] RowVersion { get; set; } = null!;
+    public string? Remark2 { get; set; }
 
-    // ========== 工单冗余字段（从WorkOrder复制，只读） ==========
+    /// <summary>
+    /// 备注3（原「质量备注」，与工艺流转卡「备注要求」对齐）
+    /// </summary>
+    public string? Remark3 { get; set; }
+
+    #endregion
+
+    #region 2. 工单/订单快照（开卡时从工单复制，只读）
 
     /// <summary>
     /// 关联工单号
@@ -147,21 +82,6 @@ public class ProductionBatch : BaseEntity
     public string SalesOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 主号
-    /// </summary>
-    public string ProductionMainNo { get; set; } = null!;
-
-    /// <summary>
-    /// 次号
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
-
-    /// <summary>
-    /// 合并的项次ID列表（逗号分隔）
-    /// </summary>
-    public string OrderItemIds { get; set; } = null!;
-
-    /// <summary>
     /// 签订日期
     /// </summary>
     public DateTime SignDate { get; set; }
@@ -172,9 +92,9 @@ public class ProductionBatch : BaseEntity
     public string Salesman { get; set; } = null!;
 
     /// <summary>
-    /// 最终用户
+    /// 客户简称
     /// </summary>
-    public string? EndCustomer { get; set; }
+    public string? CustomerShortName { get; set; }
 
     /// <summary>
     /// 交货日期
@@ -207,9 +127,19 @@ public class ProductionBatch : BaseEntity
     public string DeliveryState { get; set; } = null!;
 
     /// <summary>
+    /// 交态附录（开卡时从工单 WorkOrder.DeliveryStateAppendix 快照，只读）
+    /// </summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
     /// 制造状态（批次执行的实际制造状态，与交货状态同枚举）
     /// </summary>
     public string? ManufacturingStatus { get; set; }
+
+    /// <summary>
+    /// 制态附录（制造状态的补充说明，字典 DeliveryStateAppendixKey，存中文原文）
+    /// </summary>
+    public string? ManufacturingStatusAppendix { get; set; }
 
     /// <summary>
     /// 工厂牌号（钢种）
@@ -221,25 +151,9 @@ public class ProductionBatch : BaseEntity
     /// </summary>
     public string Specification { get; set; } = null!;
 
-    /// <summary>
-    /// 外径负公差
-    /// </summary>
-    public decimal OuterDiameterNegative { get; set; }
+    #endregion
 
-    /// <summary>
-    /// 外径正公差
-    /// </summary>
-    public decimal OuterDiameterPositive { get; set; }
-
-    /// <summary>
-    /// 壁厚负公差
-    /// </summary>
-    public decimal WallThicknessNegative { get; set; }
-
-    /// <summary>
-    /// 壁厚正公差
-    /// </summary>
-    public decimal WallThicknessPositive { get; set; }
+    #region 3. 定尺几何 / 数量汇总
 
     /// <summary>
     /// 长度状态
@@ -286,17 +200,102 @@ public class ProductionBatch : BaseEntity
     /// </summary>
     public string? ItemDetails { get; set; }
 
+    #endregion
+
+    #region 4. 技术要求快照（开卡时从订单技术要求 ProductRequirement 复制，只读）
+
     /// <summary>
-    /// 技术要求
+    /// 技术要求类型（RequirementType）
     /// </summary>
     public string TechnicalRequirements { get; set; } = null!;
 
-    // ========== 投料信息字段 ==========
+    // ---- 表检：4 个上下差 ----
 
     /// <summary>
-    /// 来源库存批次号
+    /// 外径下差
     /// </summary>
-    public string? SourceBatchNo { get; set; }
+    public decimal OuterDiameterNegative { get; set; }
+
+    /// <summary>
+    /// 外径上差
+    /// </summary>
+    public decimal OuterDiameterPositive { get; set; }
+
+    /// <summary>
+    /// 壁厚下差
+    /// </summary>
+    public decimal WallThicknessNegative { get; set; }
+
+    /// <summary>
+    /// 壁厚上差
+    /// </summary>
+    public decimal WallThicknessPositive { get; set; }
+
+    // ---- 表检：6 个文本项 ----
+
+    /// <summary>表面质量</summary>
+    public string? SurfaceQuality { get; set; }
+
+    /// <summary>长度偏差</summary>
+    public string? LengthDeviation { get; set; }
+
+    /// <summary>直线度</summary>
+    public string? Straightness { get; set; }
+
+    /// <summary>椭圆度</summary>
+    public string? Ovality { get; set; }
+
+    /// <summary>粗糙度</summary>
+    public string? Roughness { get; set; }
+
+    /// <summary>管帽</summary>
+    public string? PipeCap { get; set; }
+
+    // ---- 成品检验：9 个检验项（检验阶段：是 / -）----
+
+    /// <summary>PMI检验（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage PmiInspection { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>表检（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage SurfaceInspection { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>内窥（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage Endoscopy { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>液压检验（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage HydrostaticTest { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>水下气压（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage UnderwaterPressure { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>涡流探伤（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage EddyCurrent { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>超声波检验（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage UltrasonicTest { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    /// <summary>渗透（检验阶段：是 或 -）</summary>
+    public InspectionRequirementStage PortColoring { get; set; } = InspectionRequirementStage.FinalOnly;
+
+    // ---- 技术要求：3 个文本项 ----
+
+    /// <summary>喷印内容</summary>
+    public string? PrintingContent { get; set; }
+
+    /// <summary>色标要求</summary>
+    public string? ColorMarkRequirement { get; set; }
+
+    /// <summary>其他要求</summary>
+    public string? OtherRequirement { get; set; }
+
+    #endregion
+
+    #region 5. 投料信息
+
+    /// <summary>
+    /// 来源库存批号
+    /// </summary>
+    public string? SourceInventoryBatchNo { get; set; }
 
     /// <summary>
     /// 原料类型（荒管/圆钢等）
@@ -355,7 +354,7 @@ public class ProductionBatch : BaseEntity
     public string? SourceRemark { get; set; }
 
     /// <summary>
-    /// 源生产编号
+    /// 源生产批号
     /// </summary>
     [MaxLength(50)]
     public string? SourceProductionNo { get; set; }
@@ -376,7 +375,7 @@ public class ProductionBatch : BaseEntity
     public int? TheoreticalOutputQty { get; set; }
 
     /// <summary>
-    /// 理论成品重 = CurrentValidWeight × (1 - 有效工序组数 × 折扣率)（整数值）
+    /// 理论成品重 = CurrentValidWeight × (1 - 有效生产模式数 × 折扣率)（整数值）
     /// </summary>
     public int? TheoreticalOutputWeight { get; set; }
 
@@ -385,72 +384,154 @@ public class ProductionBatch : BaseEntity
     /// </summary>
     public decimal? TheoreticalUnitWeight { get; set; }
 
-    // ========== 成切跟踪字段 ==========
+    /// <summary>
+    /// 实时理论成品支：定尺记录 / 检验记录 / 坯料称重 三类来源按全局工序序取最新者换算所得；
+    /// 三类均不可用时回落 <see cref="TheoreticalOutputQty"/>
+    /// </summary>
+    public int? RealtimeTheoreticalOutputQty { get; set; }
 
     /// <summary>
-    /// 成切需求：成品关联的工序（ManufacturingSpec == 成品规格 batch.Specification 的工序组，可能多个，含"附加成检"）是否有「断切」工段
+    /// 实时理论成品重(kg) = 实时理论成品支 ÷ 投料理论成品支 × 投料理论成品重（整数值）；
+    /// 三类均不可用时回落 <see cref="TheoreticalOutputWeight"/>
+    /// </summary>
+    public int? RealtimeTheoreticalOutputWeight { get; set; }
+
+    /// <summary>
+    /// 实时理论次成支（累计）：检验记录「严重次品支」按倍数法（同实时理论成品支）推算，
+    /// 按「生产模式 + 检验项」组内汇总后跨组累加所得
+    /// </summary>
+    public int? RealtimeTheoreticalDefectQty { get; set; }
+
+    /// <summary>
+    /// 实时理论次成重(kg) = 实时理论次成支 ÷ 投料理论成品支 × 投料理论成品重（整数值）
+    /// </summary>
+    public int? RealtimeTheoreticalDefectWeight { get; set; }
+
+    /// <summary>
+    /// 数量均衡 =（实时理论次成支 + 实时理论成品支）÷ 投料理论成品支 的范围判定；
+    /// null = 无法判定（投料理论成品支为空或 ≤0）
+    /// </summary>
+    public BatchQuantityBalanceStatus? QuantityBalance { get; set; }
+
+    #endregion
+
+    #region 6. 执行跟踪（读模型，刷新时计算落库）
+
+    /// <summary>
+    /// 截止执行日
+    /// </summary>
+    public DateTime? CurrentExecDate { get; set; }
+
+    /// <summary>
+    /// 当前执行的生产模式名称
+    /// </summary>
+    public string? CurrentGroupName { get; set; }
+
+    /// <summary>
+    /// 当前执行的工段名称
+    /// </summary>
+    public string? CurrentSectionName { get; set; }
+
+    /// <summary>
+    /// 在产设备名称
+    /// </summary>
+    public string? CurrentEquipmentName { get; set; }
+
+    /// <summary>
+    /// 当前委外单位
+    /// </summary>
+    public string? CurrentOutsource { get; set; }
+
+    /// <summary>
+    /// 当前规格（当前工段所在生产模式块的制造规格）
+    /// </summary>
+    public string? CurrentSpec { get; set; }
+
+    /// <summary>
+    /// 下个执行工段
+    /// </summary>
+    public string? NextSectionName { get; set; }
+
+    /// <summary>
+    /// 对应规格（下个工段所在生产模式块的制造规格）
+    /// </summary>
+    public string? CorrespondingSpec { get; set; }
+
+    /// <summary>
+    /// 下一生产模式（下个工段所在生产模式的生产模式名称）
+    /// </summary>
+    public string? NextProcess { get; set; }
+
+    /// <summary>
+    /// 当前工段是否完工：冷轧拔总重≥有效原料×95%→完工；工段委外有回收→完工；其它有记录即完工
+    /// null=无记录、true=完工、false=生产中
+    /// </summary>
+    public bool? CurrentSectionCompleted { get; set; }
+
+    /// <summary>
+    /// 剩余工量（天）：从当前工段到最终完成日的预计天数，根据各工段类型累加计算
+    /// 完成/作废状态为0；四舍五入取整
+    /// </summary>
+    public int RemainingWorkDays { get; set; }
+
+    /// <summary>
+    /// 全工量（天）：从组内序号1开始，所有工段的标准天数累加
+    /// 用于反映批次总工时，不受当前进度影响；四舍五入取整
+    /// </summary>
+    public int TotalWorkDays { get; set; }
+
+    #endregion
+
+    #region 7. 定尺跟踪（读模型，刷新时计算落库）
+
+    /// <summary>
+    /// 定尺需求：批次中任一生产模式是否含「定尺」工段
     /// </summary>
     public bool CutRequirement { get; set; }
 
     /// <summary>
-    /// 成切执行：需求=否 → null（略）；成品工序组内已有「断切」生产记录 → true（是）；否则 → false（否）
+    /// 定尺执行：需求=否 → null（略）；「最后一个含定尺工段的生产模式」内已有定尺生产记录 → true（是）；否则 → false（否）
     /// </summary>
     public bool? CutExecution { get; set; }
 
     /// <summary>
-    /// 成切支数：成品工序组内「断切」生产记录的 PostCutQuantity（切后支数）汇总；无记录 → null
+    /// 过程检次成支（2026-11-12 新增）：定尺工位（含）之前的过程检验记录（非「成检」生产模式行，含全部检验项）
+    /// 按「生产模式 + 检验项」分组后，用与实时理论成品支同一倍数法 × Σ严重次品支数，跨组累加；
+    /// 只要有定尺工段即可算出（不依赖定尺是否已执行）；无定尺工段 → null（显示「略」）；
+    /// 有定尺工段但无过程检记录 / 投料理论单支重不可用 → 0
+    /// </summary>
+    public int? ProcessInspectionDefectQty { get; set; }
+
+    /// <summary>
+    /// 定尺支数：「最后一个含定尺工段的生产模式」的定尺生产记录，按明细行 <c>PostCutQuantity</c> 汇总（排除 <c>IsPreCut=true</c> 预成切行）；无记录 → null
     /// </summary>
     public int? CutQuantity { get; set; }
 
     /// <summary>
-    /// 成切存疑：无需求 或 执行=否未到成检/完成 或 理论成品支不可得 → null（略）；
-    /// 有断切记录且 |成切支数−理论成品支|/理论成品支 &gt; 5% → QuantityMismatch（疑问-数量），≤ 5% → Normal（正常）；
-    /// 需求=是 且 执行=否 但批次已到成检/完成 且 非强制完成 → MissingRecords（疑问-缺少，即缺少成品切割记录）
+    /// 余料未切量（2026-11-12 新增，纯展示）：最后一个含定尺工段的生产模式的定尺生产记录中，
+    /// 各记录「余料未切量」非空文本去重后以「；」拼接；无 → null。
+    /// ⚠️ 纯标识 / 备注性质，不用于任何判定 —— 定尺存疑、数量均衡等口径均不受影响。
+    /// </summary>
+    public string? UncutRemainderRemark { get; set; }
+
+    /// <summary>
+    /// 定尺存疑：无需求 或 执行=否未到成检/完成 或 理论成品支不可得 → null（略）；
+    /// 有定尺记录且 |(定尺支数 + 过程检次成支) − 投料理论成品支| / 投料理论成品支 &gt; 阈值（默认 6%） → QuantityMismatch（疑问-数量），≤ 阈值 → Normal（正常）；
+    /// 需求=是 且 执行=否 但批次已到成检/完成 且 非强制完成 → MissingRecords（疑问-缺少，即缺少定尺切割记录）
     /// </summary>
     public CutDoubtType? CutDoubt { get; set; }
 
+    #endregion
+
+    #region 8. 并发控制 / 导航属性
+
     /// <summary>
-    /// 成检附加（InspectionType 枚举字符串）：PreInspection=预检，FormalInspection=终检
-    /// 由刷新时依据成检到料记录计算 —— 含正式检验（或 InspectionType 为空按终检保守）→ 终检；仅预成检 → 预检；无到料 → null
+    /// 乐观并发控制版本号
     /// </summary>
-    public string? InspectionStage { get; set; }
-
-    // ========== 过程检字段（刷新时按过程检验聚合） ==========
+    public byte[] RowVersion { get; set; } = null!;
 
     /// <summary>
-    /// 过程检合格支：当前执行工序组全部过程检验的合格支数聚合；无检验/不在产 → null
-    /// </summary>
-    public int? ProcessInspectionQualifiedQty { get; set; }
-
-    /// <summary>
-    /// 过程检合格量(kg)：当前执行工序组全部过程检验的合格重量聚合；无检验/不在产 → null
-    /// </summary>
-    public decimal? ProcessInspectionQualifiedWeight { get; set; }
-
-    /// <summary>
-    /// 过程检理论成品支：Round(合格量 ÷ 合格支 ÷ 成品的理论单支重, AwayFromZero) × 合格支（重量口径折算）
-    /// </summary>
-    public int? ProcessInspectionTheoreticalQty { get; set; }
-
-    /// <summary>
-    /// 需调整：批次状态为 成检/完成 时固定 null（-）不判定；其余状态 过程检理论成品支 与 当前理论成品支 偏差 &gt; 3% → true（是）；否则/无数据 → null（-）
-    /// </summary>
-    public bool? ProcessInspectionNeedAdjust { get; set; }
-
-    /// <summary>
-    /// 缺陷-返整量（重量 kg）：过程检验 理论返整重 全量聚合（返整会另开批次，不延续本批）
-    /// </summary>
-    public int? ProcessInspectionReworkWeight { get; set; }
-
-    /// <summary>
-    /// 缺陷-纯次品量（重量 kg）：过程检验 理论报废重+理论入库重 全量聚合（彻底退出正常流）
-    /// </summary>
-    public int? ProcessInspectionScrapWeight { get; set; }
-
-    // ========== 导航属性 ==========
-
-    /// <summary>
-    /// 工序组列表
+    /// 生产模式列表
     /// </summary>
     public List<ProcessGroup> ProcessGroups { get; set; } = new();
 
@@ -458,4 +539,6 @@ public class ProductionBatch : BaseEntity
     /// 来源库存批次关联（合并投料）
     /// </summary>
     public List<ProductionBatchInventory> ProductionBatchInventories { get; set; } = new();
+
+    #endregion
 }

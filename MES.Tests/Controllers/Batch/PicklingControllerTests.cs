@@ -28,7 +28,7 @@ public class PicklingControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<PicklingInRecordDto>
         {
-            Items = new List<PicklingInRecordDto> { new() { Id = 1, BatchNo = "BATCH001" } },
+            Items = new List<PicklingInRecordDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
@@ -63,8 +63,8 @@ public class PicklingControllerTests : ControllerTestBase
     public async Task Create_ReturnsOk()
     {
         // Arrange
-        var request = new CreatePicklingInRecordRequest { BatchNo = "BATCH001", ProcessName = "冷拔", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, InDate = DateTime.Today };
-        var dto = new PicklingInRecordDto { Id = 1, BatchNo = "BATCH001" };
+        var request = new CreatePicklingInRecordRequest { ProductionBatchNo = "BATCH001", ProcessName = "冷拔", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, InDate = DateTime.Today };
+        var dto = new PicklingInRecordDto { Id = 1, ProductionBatchNo = "BATCH001" };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -72,7 +72,7 @@ public class PicklingControllerTests : ControllerTestBase
 
         // Assert
         var (_, response) = AssertOk<ApiResponse<PicklingInRecordDto>>(result);
-        Assert.Equal("BATCH001", response.Data?.BatchNo);
+        Assert.Equal("BATCH001", response.Data?.ProductionBatchNo);
     }
 
     [Fact]
@@ -95,9 +95,9 @@ public class PicklingControllerTests : ControllerTestBase
         // Arrange
         var requests = new List<CreatePicklingInRecordRequest>
         {
-            new() { BatchNo = "BATCH001", ProcessName = "冷拔", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, InDate = DateTime.Today }
+            new() { ProductionBatchNo = "BATCH001", ProcessName = "冷拔", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, InDate = DateTime.Today }
         };
-        var dtos = new List<PicklingInRecordDto> { new() { Id = 1, BatchNo = "BATCH001" } };
+        var dtos = new List<PicklingInRecordDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.BatchCreateAsync(requests)).ReturnsAsync(dtos);
 
         // Act
@@ -143,7 +143,7 @@ public class PicklingControllerTests : ControllerTestBase
     public async Task GetByBatch_ReturnsOk()
     {
         // Arrange
-        var list = new List<PicklingInRecordDto> { new() { Id = 1, BatchNo = "BATCH001" } };
+        var list = new List<PicklingInRecordDto> { new() { Id = 1, ProductionBatchNo = "BATCH001" } };
         _serviceMock.Setup(x => x.GetByBatchAsync("BATCH001")).ReturnsAsync(list);
 
         // Act

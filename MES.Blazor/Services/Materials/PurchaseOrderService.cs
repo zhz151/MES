@@ -30,7 +30,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<PurchaseOrderDto>>>(url)
                    ?? ApiResponse<PagedResult<PurchaseOrderDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<PurchaseOrderDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<PurchaseOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PurchaseOrderDto>> GetByIdAsync(int id)
@@ -40,7 +40,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PurchaseOrderDto>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<PurchaseOrderDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PurchaseOrderDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PurchaseOrderDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<PurchaseOrderDto>>> CreateBatchAsync(List<CreatePurchaseOrderRequest> requests)
@@ -50,7 +50,7 @@ public class PurchaseOrderService
             return await _http.PostAsJsonAsync<List<CreatePurchaseOrderRequest>, ApiResponse<List<PurchaseOrderDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<PurchaseOrderDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<PurchaseOrderDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<PurchaseOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PurchaseOrderDto>> UpdateAsync(int id, UpdatePurchaseOrderRequest request)
@@ -60,7 +60,7 @@ public class PurchaseOrderService
             return await _http.PutAsJsonAsync<UpdatePurchaseOrderRequest, ApiResponse<PurchaseOrderDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<PurchaseOrderDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<PurchaseOrderDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PurchaseOrderDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -70,7 +70,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
@@ -80,7 +80,7 @@ public class PurchaseOrderService
             return await _http.PutAsJsonAsync<UpdateOrderStatusRequest, ApiResponse<object>>($"{BaseUrl}/{id}/status", request)
                    ?? ApiResponse<object>.Fail("状态更新失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -90,7 +90,7 @@ public class PurchaseOrderService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<ProcurementStatusDto>>> GetProcurementStatusAsync()
@@ -100,7 +100,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<ProcurementStatusDto>>>($"{BaseUrl}/procurement-status")
                    ?? ApiResponse<List<ProcurementStatusDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<ProcurementStatusDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<ProcurementStatusDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<OrderMismatchInfo>>> GetMismatchedOrdersAsync()
@@ -110,7 +110,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<OrderMismatchInfo>>>($"{BaseUrl}/mismatched-orders")
                    ?? ApiResponse<List<OrderMismatchInfo>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<OrderMismatchInfo>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<OrderMismatchInfo>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PlanDetailDto>> GetPlanDetailAsync(string workOrderNo, string materialCategory)
@@ -121,7 +121,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PlanDetailDto>>(url)
                    ?? ApiResponse<PlanDetailDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PlanDetailDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PlanDetailDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 采购首页汇总（荒管/成品，isFinished=true 成品） ==========
@@ -133,7 +133,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<List<PurchasePendingDto>>>($"{BaseUrl}/summary/pending?isFinished={isFinished}")
                    ?? ApiResponse<List<PurchasePendingDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<List<PurchasePendingDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<PurchasePendingDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PurchaseInProgressResultDto>> GetPurchaseInProgressAsync(bool isFinished)
@@ -143,7 +143,7 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PurchaseInProgressResultDto>>($"{BaseUrl}/summary/in-progress?isFinished={isFinished}")
                    ?? ApiResponse<PurchaseInProgressResultDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PurchaseInProgressResultDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PurchaseInProgressResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PurchaseMonthlyResultDto>> GetPurchaseMonthlyAsync(bool isFinished)
@@ -153,7 +153,21 @@ public class PurchaseOrderService
             return await _http.GetFromJsonAsync<ApiResponse<PurchaseMonthlyResultDto>>($"{BaseUrl}/summary/monthly?isFinished={isFinished}")
                    ?? ApiResponse<PurchaseMonthlyResultDto>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PurchaseMonthlyResultDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PurchaseMonthlyResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>在购二维表单元格下钻（供应商/厂内钢种传 null 或空串 = 不限该维度）。2026-09-17 新增</summary>
+    public async Task<ApiResponse<List<InProgressOrderDto>>> GetInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/summary/in-progress-orders?isFinished={isFinished}"
+                    + $"&supplierName={Uri.EscapeDataString(supplierName ?? "")}"
+                    + $"&plantGrade={Uri.EscapeDataString(plantGrade ?? "")}";
+            return await _http.GetFromJsonAsync<ApiResponse<List<InProgressOrderDto>>>(url)
+                   ?? ApiResponse<List<InProgressOrderDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<InProgressOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
 }

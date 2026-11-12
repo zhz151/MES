@@ -18,9 +18,6 @@ public class FactoryInspectionRequirementDto
     /// <summary>表检</summary>
     public string? SurfaceInspection { get; set; }
 
-    /// <summary>尺寸</summary>
-    public string? Dimension { get; set; }
-
     /// <summary>内窥</summary>
     public string? Endoscopy { get; set; }
 
@@ -36,7 +33,7 @@ public class FactoryInspectionRequirementDto
     /// <summary>超声波检验</summary>
     public string? UltrasonicTest { get; set; }
 
-    /// <summary>端口着色</summary>
+    /// <summary>渗透</summary>
     public string? PortColoring { get; set; }
 
     /// <summary>射线探伤</summary>
@@ -106,7 +103,6 @@ public class CreateFactoryInspectionRequirementRequest
     [StringLength(200)] public string? ChemicalComposition { get; set; }
     [StringLength(200)] public string? PmiInspection { get; set; }
     [StringLength(200)] public string? SurfaceInspection { get; set; }
-    [StringLength(200)] public string? Dimension { get; set; }
     [StringLength(200)] public string? Endoscopy { get; set; }
     [StringLength(200)] public string? HydrostaticTest { get; set; }
     [StringLength(200)] public string? UnderwaterPressure { get; set; }
@@ -143,7 +139,6 @@ public class UpdateFactoryInspectionRequirementRequest
     [StringLength(200)] public string? ChemicalComposition { get; set; }
     [StringLength(200)] public string? PmiInspection { get; set; }
     [StringLength(200)] public string? SurfaceInspection { get; set; }
-    [StringLength(200)] public string? Dimension { get; set; }
     [StringLength(200)] public string? Endoscopy { get; set; }
     [StringLength(200)] public string? HydrostaticTest { get; set; }
     [StringLength(200)] public string? UnderwaterPressure { get; set; }

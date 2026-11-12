@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using MES.Core.Constants;
 using MES.Core.Enums;
 
 namespace MES.Core.Helpers;
@@ -18,12 +19,14 @@ public static class DataExchangeValueHelper
         if (string.IsNullOrWhiteSpace(value)) return null;
         return propertyName switch
         {
-            "DataSource" => value is "SCAN" or "MANUAL" ? StringEnumDisplayHelper.GetDataSourceText(value) : null,
-            "UsageMode" => value switch { "All" => "全部", "Partial" => "部分", _ => null },
+            // 2026-11-03：记录来源与完工来源共用同一取值域（SCAN/MANUAL）
+            "DataSource" or "CompletedDataSource" => value is "SCAN" or "MANUAL" ? StringEnumDisplayHelper.GetDataSourceText(value) : null,
             "ProcessType" => value switch { "Piercing" => "穿孔", _ => null },
             "Module" => value switch { "Order" => "订单", "Batch" => "批次", "WorkOrder" => "工单", _ => null },
-            "InspectionItems" => ConvertInspectionItems(value, toKey: false),
             "SourceInspectionItem" => ConvertInspectionItems(value, toKey: false),
+            // 2026-11-02：检验项与生产工段并级，工位/无损检验/不合格反馈的检验项列存工段英文 Key
+            "InspectionItem" => ConvertInspectionItems(value, toKey: false),
+            "InspectionType" => ConvertInspectionItems(value, toKey: false),
             "CompletionType" => ConvertColdRollScheduleType(value, toKey: false),
             "RollType" => ConvertColdRollScheduleType(value, toKey: false),
             _ => null
@@ -36,12 +39,12 @@ public static class DataExchangeValueHelper
         if (string.IsNullOrWhiteSpace(value)) return null;
         return propertyName switch
         {
-            "DataSource" => value switch { "扫码" => "SCAN", "手动" => "MANUAL", _ => null },
-            "UsageMode" => value switch { "全部" => "All", "部分" => "Partial", _ => null },
+            "DataSource" or "CompletedDataSource" => value switch { "扫码" => "SCAN", "手动" => "MANUAL", _ => null },
             "ProcessType" => value switch { "穿孔" => "Piercing", _ => null },
             "Module" => value switch { "订单" => "Order", "批次" => "Batch", "工单" => "WorkOrder", _ => null },
-            "InspectionItems" => ConvertInspectionItems(value, toKey: true),
             "SourceInspectionItem" => ConvertInspectionItems(value, toKey: true),
+            "InspectionItem" => ConvertInspectionItems(value, toKey: true),
+            "InspectionType" => ConvertInspectionItems(value, toKey: true),
             "CompletionType" => ConvertColdRollScheduleType(value, toKey: true),
             "RollType" => ConvertColdRollScheduleType(value, toKey: true),
             _ => null
@@ -64,16 +67,16 @@ public static class DataExchangeValueHelper
         return null;
     }
 
-    /// <summary>逗号分隔的 InspectionItem 枚举名串 ↔ 中文串；无法识别的单项原样保留</summary>
+    /// <summary>逗号分隔的检验工段 Key 串 ↔ 中文串；无法识别的单项原样保留</summary>
     private static string? ConvertInspectionItems(string value, bool toKey)
     {
         var parts = value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0) return null;
 
         var converted = parts
-            .Select(p => EnumHelper.TryParse<InspectionItem>(p) is { } e
-                ? (toKey ? e.ToString() : EnumHelper.GetDisplayName(e))
-                : p)
+            // 存量枚举名（VisualInspection / PmiInspection）先归一到工段 Key 再翻译
+            .Select(p => InspectionItemDefs.ToSectionKey(p) ?? p)
+            .Select(p => (toKey ? SectionKeys.ToKey(p) : SectionKeys.ToChinese(p)) ?? p)
             .ToList();
         return string.Join(",", converted);
     }

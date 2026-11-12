@@ -24,7 +24,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<PagedResult<StandardRegisterDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<PagedResult<StandardRegisterDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -37,7 +37,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<StandardRegisterDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<StandardRegisterDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -50,7 +50,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -63,7 +63,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<StandardRegisterDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<StandardRegisterDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -94,7 +94,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -107,7 +107,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -120,7 +120,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<List<StandardRegisterItemDto>>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<List<StandardRegisterItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -133,7 +133,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<int>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 
@@ -146,7 +146,7 @@ public class StandardRegisterService
         }
         catch (Exception ex)
         {
-            return ApiResponse<bool>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<bool>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

@@ -24,7 +24,7 @@ public class PittingCorrosionTestService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<PittingCorrosionTestDto>>>(url)
                    ?? ApiResponse<PagedResult<PittingCorrosionTestDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<PittingCorrosionTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<PittingCorrosionTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<PittingCorrosionTestDto>> UpdateAsync(int id, UpdatePittingCorrosionTestRequest request)
@@ -34,7 +34,7 @@ public class PittingCorrosionTestService
             return await _http.PutAsJsonAsync<UpdatePittingCorrosionTestRequest, ApiResponse<PittingCorrosionTestDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<PittingCorrosionTestDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<PittingCorrosionTestDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PittingCorrosionTestDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -44,7 +44,7 @@ public class PittingCorrosionTestService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<PittingCorrosionTestDto>>> BatchCreateAsync(List<CreatePittingCorrosionTestRequest> requests)
@@ -54,7 +54,7 @@ public class PittingCorrosionTestService
             return await _http.PostAsJsonAsync<List<CreatePittingCorrosionTestRequest>, ApiResponse<List<PittingCorrosionTestDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<PittingCorrosionTestDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<PittingCorrosionTestDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<PittingCorrosionTestDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
@@ -64,6 +64,6 @@ public class PittingCorrosionTestService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

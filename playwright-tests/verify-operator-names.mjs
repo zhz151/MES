@@ -13,9 +13,7 @@ const PAGES = [
   { name: '酸洗出',    path: '/pickling-out-records',          label: '操作人' },
   { name: '过程检验',  path: '/quality/process-inspection',    label: '检验员' },
   { name: '成检',      path: '/quality/final-inspection',      label: '操作员' },
-  { name: '成检到料',  path: '/quality/material-receive-checks', label: '确认人' },
   { name: '设备检验',  path: '/inspection-records',            label: '点检人' },
-  { name: '质量追踪',  path: '/quality/process-tracking',      label: '确认人' },
 ];
 
 async function getToken() {

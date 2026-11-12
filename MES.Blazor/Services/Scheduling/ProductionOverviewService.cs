@@ -26,7 +26,7 @@ public class ProductionOverviewService
         }
         catch (Exception ex)
         {
-            return ApiResponse<ProductionOverviewDto>.Fail($"网络错误: {ex.Message}");
+            return ApiResponse<ProductionOverviewDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

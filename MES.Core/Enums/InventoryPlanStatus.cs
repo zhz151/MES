@@ -1,7 +1,7 @@
 namespace MES.Core.Enums;
 
 /// <summary>
-/// 库存使用计划状态
+/// 库存计划状态
 /// </summary>
 public enum InventoryPlanStatus
 {

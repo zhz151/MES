@@ -36,7 +36,6 @@ public class FixedLengthWorkOrderServiceTests : TestBase
             WorkOrderId = workOrderId,
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = mainNo,
             Length = length,
             PlannedQuantity = plannedQuantity
         });
@@ -49,7 +48,7 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             MaterialName = "不锈钢管",
             PlantGrade = "304",
             Specification = "219*8",
@@ -58,8 +57,6 @@ public class FixedLengthWorkOrderServiceTests : TestBase
             ManufacturingItem = "OrderFinished",
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
-            ProductionMainNo = mainNo,
-            OrderItemIds = "1",
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -87,48 +84,30 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     private static async Task SeedCutRecordAsync(AppDbContext ctx, int batchId, decimal finishedCutLength,
         int postCutQuantity, DateTime? execDate = null)
     {
-        ctx.ProductionRecords.Add(new ProductionRecord
+        var rec = new ProductionRecord
         {
             ProductionBatchId = batchId,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.Cut,
+            SectionName = SectionKeys.CutToLength,
             SequenceNumber = 5,
             ExecDate = execDate ?? DateTime.Today,
-            ProductStatus = ProductStatuses.Finished,
-            LengthStatus = nameof(LengthStatus.Fixed),
+            ProductStatus = ProductStatuses.Finished
+        };
+        rec.CutLines.Add(new ProductionRecordCutLine
+        {
             FinishedCutLength = finishedCutLength,
-            PostCutQuantity = postCutQuantity
+            PostCutQuantity = postCutQuantity,
+            SortOrder = 1,
+            ProcessGroupId = rec.ProcessGroupId,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8"
         });
+        ctx.ProductionRecords.Add(rec);
         await ctx.SaveChangesAsync();
     }
 
     // ========== 长度查询 ==========
-
-    [Fact]
-    public async Task GetLengthsByMainNoAsync_空白入参_返回空()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        (await svc.GetLengthsByMainNoAsync("", "")).Should().BeEmpty();
-        (await svc.GetLengthsByMainNoAsync("   ", null!)).Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GetLengthsByMainNoAsync_命中返回长度集合()
-    {
-        var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m);
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 4000m);
-        await SeedFixedAsync(ctx, "WO-2", "SO-1", "M-2", 3000m); // 不同主号 → 排除
-        var svc = CreateService(ctx);
-
-        var lengths = await svc.GetLengthsByMainNoAsync("SO-1", "M-1");
-
-        lengths.Should().BeEquivalentTo(new[] { 6000m, 4000m });
-        lengths.Should().NotContain(3000m);
-    }
 
     [Fact]
     public async Task GetLengthsByWorkOrderNoAsync_空白入参_返回空()
@@ -156,7 +135,7 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     // ========== GetLengthMapsAsync ==========
 
     [Fact]
-    public async Task GetLengthMapsAsync_构建工单号与主号双映射()
+    public async Task GetLengthMapsAsync_构建工单号映射()
     {
         var ctx = CreateDbContext();
         await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m);
@@ -168,10 +147,8 @@ public class FixedLengthWorkOrderServiceTests : TestBase
 
         maps.ByWorkOrderNo["WO-1"].Should().BeEquivalentTo(new[] { 6000m, 4000m });
         maps.ByWorkOrderNo["WO-2"].Should().Equal(8000m);
-        maps.ByMainKey["SO-1|M-1"].Should().BeEquivalentTo(new[] { 6000m, 4000m });
-        maps.ByMainKey["SO-2|M-2"].Should().Equal(8000m);
-        // 主号键大小写归一（NormalizeMainKey 转大写）
-        maps.ByMainKey.Should().ContainKey("so-1|m-1");
+        // 工单号键大小写不敏感
+        maps.ByWorkOrderNo.Should().ContainKey("wo-1");
     }
 
     // ========== GetListAsync ==========
@@ -208,12 +185,12 @@ public class FixedLengthWorkOrderServiceTests : TestBase
         row.CutQuantity.Should().Be(5);
         row.CutDeadline.Should().Be(new DateTime(2026, 9, 1));
         // G6 主号级总现况三档恒等式
-        row.MainNoTotalRequirement.Should().Be(10);
-        row.MainNoTotalInput.Should().Be(150);
-        row.MainNoNoCutQty.Should().Be(50);
-        row.MainNoNeedCutUncutQty.Should().Be(0);
-        row.MainNoCutTheoretical.Should().Be(100);
-        row.MainNoCutActual.Should().Be(5);
+        row.TotalRequirement.Should().Be(10);
+        row.TotalInput.Should().Be(150);
+        row.NoCutQty.Should().Be(50);
+        row.NeedCutUncutQty.Should().Be(0);
+        row.CutTheoretical.Should().Be(100);
+        row.CutActual.Should().Be(5);
     }
 
     [Fact]
@@ -232,7 +209,7 @@ public class FixedLengthWorkOrderServiceTests : TestBase
         list.Single(r => r.Length == 6000m).CutQuantity.Should().Be(5);
         list.Single(r => r.Length == 4000m).CutQuantity.Should().Be(0);
         // 主号级实际切割为共享聚合（两行一致）
-        list.All(r => r.MainNoCutActual == 5).Should().BeTrue();
+        list.All(r => r.CutActual == 5).Should().BeTrue();
     }
 
     // ========== 打印 ==========

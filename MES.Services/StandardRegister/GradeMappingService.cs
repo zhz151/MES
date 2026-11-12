@@ -9,7 +9,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -22,16 +21,15 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Materials;
@@ -113,6 +111,7 @@ public class GradeMappingService : IGradeMappingService
                 PlantGrade = g.PlantGrade,
                 Density = g.Density,
                 HeatTreatment = g.HeatTreatment,
+                SuggestedSolutionTemp = g.SuggestedSolutionTemp,
                 SpecialMaterial = g.SpecialMaterial,
                 SpecialNote = g.SpecialNote,
                 SteelProperty = g.SteelProperty,
@@ -127,6 +126,25 @@ public class GradeMappingService : IGradeMappingService
             PageIndex = query.PageIndex,
             PageSize = query.PageSize
         };
+    }
+
+    /// <summary>
+    /// 按工厂牌号取「建议固溶温度」（供批次生产模式「热处理温度」自动填充）
+    /// </summary>
+    /// <remarks>
+    /// 工厂牌号非唯一索引，可能命中多行 —— 取 Id 最小一行；无匹配或建议固溶温度为 NULL 时返回 null。
+    /// </remarks>
+    public async Task<decimal?> GetSuggestedSolutionTempAsync(string plantGrade)
+    {
+        if (string.IsNullOrWhiteSpace(plantGrade)) return null;
+
+        var grade = plantGrade.Trim();
+        return await _context.StandardGradeMappings
+            .AsNoTracking()
+            .Where(g => g.PlantGrade == grade)
+            .OrderBy(g => g.Id)
+            .Select(g => g.SuggestedSolutionTemp)
+            .FirstOrDefaultAsync();
     }
 
     /// <summary>
@@ -145,6 +163,7 @@ public class GradeMappingService : IGradeMappingService
                 PlantGrade = g.PlantGrade,
                 Density = g.Density,
                 HeatTreatment = g.HeatTreatment,
+                SuggestedSolutionTemp = g.SuggestedSolutionTemp,
                 SpecialMaterial = g.SpecialMaterial,
                 SpecialNote = g.SpecialNote,
                 SteelProperty = g.SteelProperty,
@@ -193,6 +212,8 @@ public class GradeMappingService : IGradeMappingService
             PlantGrade = request.PlantGrade,
             Density = request.Density,
             HeatTreatment = request.HeatTreatment,
+            // 派生值：按热处理温度区间自动取中值（新增入口不接收入参，服务端为唯一出口）
+            SuggestedSolutionTemp = SolutionTemperatureHelper.GetMidpoint(request.HeatTreatment),
             SpecialMaterial = request.SpecialMaterial,
             SpecialNote = request.SpecialNote,
             SteelProperty = ComputeSteelProperty(request.PlantGrade),
@@ -248,7 +269,23 @@ public class GradeMappingService : IGradeMappingService
 
         if (request.HeatTreatment != null)
         {
+            // 热处理温度变化 → 建议固溶温度一律按新区间重算（覆盖传入值）；
+            // 未变化 → 传入值生效，允许人工改写
+            var heatTreatmentChanged = !string.Equals(request.HeatTreatment, entity.HeatTreatment, StringComparison.Ordinal);
             entity.HeatTreatment = request.HeatTreatment;
+
+            if (heatTreatmentChanged)
+            {
+                entity.SuggestedSolutionTemp = SolutionTemperatureHelper.GetMidpoint(request.HeatTreatment);
+            }
+            else if (request.SuggestedSolutionTemp.HasValue)
+            {
+                entity.SuggestedSolutionTemp = request.SuggestedSolutionTemp.Value;
+            }
+        }
+        else if (request.SuggestedSolutionTemp.HasValue)
+        {
+            entity.SuggestedSolutionTemp = request.SuggestedSolutionTemp.Value;
         }
 
         if (request.SpecialMaterial.HasValue)
@@ -303,7 +340,7 @@ public class GradeMappingService : IGradeMappingService
         }
         // TablePrintHelper 对强类型 DTO 反射取值（FormatValue 自动处理枚举中文/日期/数值 G29），
         // 仅对口径异于通用格式的列配 resolver，避免手写逐 key 白名单（加列漏同步即静默空白）。
-        return TablePrintHelper.GeneratePdf("牌号对照列表", result, columns ?? [],
+        return TablePrintHelper.GeneratePdf("工厂牌号对照列表", result, columns ?? [],
             new Dictionary<string, Func<object?, string>>
             {
                 ["Density"] = v => v is decimal d ? d.ToString("F4") : "",
@@ -354,6 +391,7 @@ public class GradeMappingService : IGradeMappingService
         PlantGrade = entity.PlantGrade,
         Density = entity.Density,
         HeatTreatment = entity.HeatTreatment,
+        SuggestedSolutionTemp = entity.SuggestedSolutionTemp,
         SpecialMaterial = entity.SpecialMaterial,
         SpecialNote = entity.SpecialNote,
         SteelProperty = entity.SteelProperty,

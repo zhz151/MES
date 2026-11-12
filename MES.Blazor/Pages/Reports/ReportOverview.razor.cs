@@ -9,29 +9,34 @@ using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
+using MES.Core.DTOs.WorkOrder;
 using MES.Core.Helpers;
 using MES.Blazor.Helpers;
 using MES.Blazor.Services;
+using MES.Blazor.Shared;
 using MudBlazor;
 
 namespace MES.Blazor.Pages.Reports;
 
 /// <summary>
-/// 报表系统总览页（6 Tab 聚合各上下文已有汇总数据，懒加载，Tab2/Tab6 嵌入现有组件）
+/// 报表系统总览页（6 Tab 聚合各上下文已有汇总数据，懒加载，Tab6 仓库报表嵌入现有组件）
 /// </summary>
 public partial class ReportOverview
 {
     [Inject] private OrderService OrderService { get; set; } = null!;
+    /// <summary>「投料产出总况-订单数」下钻卡片内「查看进度树」用（api/order/progress 已为仅需登录）</summary>
+    [Inject] private OrderProgressService OrderProgressSvc { get; set; } = null!;
     [Inject] private PurchaseOrderService PurchaseService { get; set; } = null!;
     [Inject] private SubcontractOrderService SubcontractService { get; set; } = null!;
     [Inject] private RawMaterialLockPlanAndExecutionService RawMaterialLockPlanService { get; set; } = null!;
-    [Inject] private BatchPlanService BatchPlanSvc { get; set; } = null!;
-    [Inject] private SectionParagraphFlowAnalysisService SectionParagraphFlowAnalysisSvc { get; set; } = null!;
+    /// <summary>Tab3 原料需求下钻弹窗内点「在途量」→ 在途明细卡片（与工单用料页同端点）</summary>
+    [Inject] private WorkOrderService WorkOrderService { get; set; } = null!;
+    /// <summary>生产量汇总（近日/月度）：核心域，不走计划排程端点</summary>
+    [Inject] private ProductionSummaryService ProductionSummarySvc { get; set; } = null!;
+    /// <summary>成检看板只读查询（待检批支重汇总）：核心域，不走计划排程端点</summary>
+    [Inject] private InspectionBoardService InspectionBoardSvc { get; set; } = null!;
     [Inject] private SectionOutsourceService SectionOutsourceSvc { get; set; } = null!;
-    [Inject] private ColdRollPlanService ColdRollSvc { get; set; } = null!;
-    [Inject] private FinalInspectionPlanService FinalInspectionPlanSvc { get; set; } = null!;
-    [Inject] private FinalInspectionService FinalInspectionSvc { get; set; } = null!;
+    [Inject] private QualityInspectionRecordService FinalInspectionSvc { get; set; } = null!;
     [Inject] private NcrService NcrSvc { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
@@ -45,26 +50,28 @@ public partial class ReportOverview
     // ========== 懒加载状态 ==========
 
     private int _activeIndex;
-    private readonly bool[] _loaded = new bool[7];
-    private readonly bool[] _loading = new bool[7];
-    private readonly bool[] _failed = new bool[7];
-    private readonly string[] _errorMessages = new string[7];
+    private readonly bool[] _loaded = new bool[6];
+    private readonly bool[] _loading = new bool[6];
+    private readonly bool[] _failed = new bool[6];
+    private readonly string[] _errorMessages = new string[6];
 
-    /// <summary>嵌入组件（Tab2/Tab6）重建键，页面级刷新时 +1 强制重新实例化自动加载</summary>
+    /// <summary>嵌入组件（Tab6 仓库报表）重建键，页面级刷新时 +1 强制重新实例化自动加载</summary>
     private int _refreshKey;
 
     protected override async Task OnInitializedAsync()
     {
         await LoadCollapsedCardsAsync();
+        await LoadAmountTogglesAsync();
         _activeIndex = 0;
         await ActivateTabAsync(0);
     }
 
     // ========== 汇总卡折叠状态（localStorage 持久化） ==========
     // 方案B（业务总况/物料执行/生产执行/质量管理）：默认折叠「月度/历史」类低频卡，核心实时卡展开
-    // 业务总况（2026-09-14）：全卡可折叠（客户往来/投料产出总况属历史类默认折叠，订单接单出库·现负荷汇总默认展开）
+    // 业务总况（2026-09-14）：全卡可折叠（客户往来/投料产出总况属历史类默认折叠，订单接单出库及现库存 / 当前负荷 为实时卡默认展开）
+    // 业务总况（2026-09-16 拆分）：原「订单接单·出库及现负荷汇总」拆为「订单接单·出库及现库存」(report:inout-summary) + 「当前负荷」(report:current-load)，两卡各一个打印按钮
     // 原料需求 为单区域大表 Tab（非多卡），不参与折叠
-    // 现订单负荷总量/仓库报表 为嵌入组件 Tab，无可打印汇总卡，不参与折叠
+    // 仓库报表 为嵌入组件 Tab，无可打印汇总卡，不参与折叠
     // 三张「往来数据」卡（2026-09-10 批二十二）：低频查看、默认折叠，展开默认显 10 行 + 行数切换
 
     /// <summary>卡折叠状态字典：key=卡片标识 → true=折叠；未记录时取默认折叠集</summary>
@@ -114,6 +121,145 @@ public partial class ReportOverview
         StateHasChanged();
     }
 
+    // ========== 金额显示开关（2026-09-16：业务总况两卡 + 三张往来数据卡各自独立） ==========
+    // 默认隐藏金额：单元格由 z单/x吨/y万 收敛为 z单/x吨；金额需与打印同口径 → 打印取当前 DOM，先点「显示金额」再打印
+    private const string AmountInOutStorageKey = "reportoverview_show_amount_inout";
+    private const string AmountLoadStorageKey = "reportoverview_show_amount_load";
+    private const string AmountCustomerTradeStorageKey = "reportoverview_show_amount_customer_trade";
+    private const string AmountSupplierTradeStorageKey = "reportoverview_show_amount_supplier_trade";
+    private const string AmountOutsourceTradeStorageKey = "reportoverview_show_amount_outsource_trade";
+
+    /// <summary>金额开关所属卡片（各卡独立持久化；往来三卡仅报表页有开关，源列表页恒显金额）</summary>
+    private enum AmountCard { InOut, Load, CustomerTrade, SupplierTrade, OutsourceTrade }
+
+    /// <summary>卡A「订单接单·出库及现库存」是否显示金额成分（含汇总列），默认隐藏</summary>
+    private bool _showAmountInOut;
+
+    /// <summary>卡B「当前负荷」是否显示金额成分（含两张交期预估小表），默认隐藏</summary>
+    private bool _showAmountLoad;
+
+    /// <summary>「客户往来数据」是否显示金额成分（含合计行），默认隐藏</summary>
+    private bool _showAmountCustomerTrade;
+
+    /// <summary>「供应商往来数据」是否显示金额成分（含合计行），默认隐藏</summary>
+    private bool _showAmountSupplierTrade;
+
+    /// <summary>「委外单位往来数据」是否显示金额成分（含合计行），默认隐藏</summary>
+    private bool _showAmountOutsourceTrade;
+
+    private static string AmountStorageKey(AmountCard card) => card switch
+    {
+        AmountCard.InOut => AmountInOutStorageKey,
+        AmountCard.Load => AmountLoadStorageKey,
+        AmountCard.CustomerTrade => AmountCustomerTradeStorageKey,
+        AmountCard.SupplierTrade => AmountSupplierTradeStorageKey,
+        _ => AmountOutsourceTradeStorageKey,
+    };
+
+    /// <summary>该卡当前是否显示金额成分</summary>
+    private bool ShowAmount(AmountCard card) => card switch
+    {
+        AmountCard.InOut => _showAmountInOut,
+        AmountCard.Load => _showAmountLoad,
+        AmountCard.CustomerTrade => _showAmountCustomerTrade,
+        AmountCard.SupplierTrade => _showAmountSupplierTrade,
+        _ => _showAmountOutsourceTrade,
+    };
+
+    private void SetShowAmount(AmountCard card, bool value)
+    {
+        switch (card)
+        {
+            case AmountCard.InOut: _showAmountInOut = value; break;
+            case AmountCard.Load: _showAmountLoad = value; break;
+            case AmountCard.CustomerTrade: _showAmountCustomerTrade = value; break;
+            case AmountCard.SupplierTrade: _showAmountSupplierTrade = value; break;
+            default: _showAmountOutsourceTrade = value; break;
+        }
+    }
+
+    private async Task LoadAmountTogglesAsync()
+    {
+        foreach (var card in Enum.GetValues<AmountCard>())
+        {
+            try { SetShowAmount(card, await LocalStorage.GetItemAsync<bool?>(AmountStorageKey(card)) ?? false); }
+            catch { /* 无持久化记录时默认隐藏金额 */ }
+        }
+    }
+
+    private async Task ToggleAmountAsync(AmountCard card)
+    {
+        var next = !ShowAmount(card);
+        SetShowAmount(card, next);
+        try { await LocalStorage.SetItemAsync(AmountStorageKey(card), next); }
+        catch { /* 持久化失败不影响本次交互 */ }
+        StateHasChanged();
+    }
+
+    // ========== 业务总况单元格下钻（2026-09-16：点击数值格 → 该格对应订单清单弹窗） ==========
+    // 口径由服务端按 OrderCellMetrics 同源反查；**数据在此处取好再开弹窗**（弹窗只渲染，无加载态）
+
+    /// <summary>接单量 / 出库量单元格（month 1-12 为月份格，0 为「汇总」年度格）</summary>
+    private Task ShowInOutCellAsync(string metric, int month)
+    {
+        if (_inOutSummary == null) return Task.CompletedTask;
+        var label = metric == OrderCellMetrics.Outbound ? "出库量" : "接单量";
+        var scope = month is >= 1 and <= 12 ? _inOutSummary.MonthLabels[month - 1] : $"{_inOutSummary.Year}年全年";
+        return ShowCellOrdersAsync(metric, label, scope, _inOutSummary.Year, month);
+    }
+
+    /// <summary>成品库存(完工)单元格（当前时点存量）</summary>
+    private Task ShowStockCompletedAsync()
+        => ShowCellOrdersAsync(OrderCellMetrics.StockCompleted, "成品库存(完工)", "当前时点库存");
+
+    /// <summary>成品库存(未完工)单元格（当前时点存量）</summary>
+    private Task ShowStockUncompletedAsync()
+        => ShowCellOrdersAsync(OrderCellMetrics.StockUncompleted, "成品库存(未完工)", "当前时点库存");
+
+    /// <summary>订单负荷量(实时)单元格（当前时点存量；集合 = 全部未完工订单，含尚无成品入库者）</summary>
+    private Task ShowLoadCellAsync()
+        => ShowCellOrdersAsync(OrderCellMetrics.Load, "订单负荷量(实时)", "当前时点存量");
+
+    /// <summary>两张交期预估小表的桶格（tableId = complete/delay，回传桶日期边界与服务端筛选取数）</summary>
+    private Task ShowEstimateBucketAsync(string tableId, int bucketIndex)
+    {
+        var table = _deliveryEstimate?.Tables.FirstOrDefault(t => t.Id == tableId);
+        if (table == null || bucketIndex < 0 || bucketIndex >= table.Buckets.Count) return Task.CompletedTask;
+        var bucket = table.Buckets[bucketIndex];
+        var label = bucketIndex < table.BucketLabels.Count ? table.BucketLabels[bucketIndex] : "";
+        return ShowCellOrdersAsync(OrderCellMetrics.Estimate, table.Name, label, 0, 0, tableId, bucket.DateFrom, bucket.DateTo);
+    }
+
+    /// <summary>
+    /// 取数 → 开弹窗。⚠️ **先取数再 ShowAsync**：弹窗组件只负责渲染（无 async / 无加载圈）。
+    /// 失败（无权限 / 网络 / 参数）走 Snackbar，不弹空窗。
+    /// </summary>
+    private async Task ShowCellOrdersAsync(string metric, string title, string scopeText, int year = 0, int month = 0,
+        string? table = null, DateTime? dateFrom = null, DateTime? dateTo = null)
+    {
+        var resp = await OrderService.GetInOutCellOrdersAsync(metric, year, month, table, dateFrom, dateTo);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取订单清单失败" : resp.Message, Severity.Error);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            { nameof(OrderCellOrdersDialog.Title), title },
+            { nameof(OrderCellOrdersDialog.ScopeText), scopeText },
+            { nameof(OrderCellOrdersDialog.Items), resp.Data ?? new List<OrderCellOrderDto>() },
+            // 排序维度随卡片（用户 2026-09-16 指定，均升序）：卡 A 按签订日期、卡 B 按交期截止
+            { nameof(OrderCellOrdersDialog.SortByDeliveryEnd),
+                metric is OrderCellMetrics.Load or OrderCellMetrics.Estimate },
+            // 「订单号」旁进度树入口（2026-09-17）：与本页投料产出下钻共用同一回调 → 就地再弹一层、不跳页
+            { nameof(OrderCellOrdersDialog.OnViewProgressTree),
+                EventCallback.Factory.Create<string>(this, ShowOrderProgressTreeAsync) }
+        };
+        await DialogService.ShowAsync<OrderCellOrdersDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
     private void OnActivePanelIndexChanged(int index)
     {
         _activeIndex = index;
@@ -122,7 +268,7 @@ public partial class ReportOverview
 
     private async Task ActivateTabAsync(int index)
     {
-        if (index < 0 || index >= 7 || _loaded[index] || _loading[index]) return;
+        if (index < 0 || index >= 6 || _loaded[index] || _loading[index]) return;
         _loading[index] = true;
         StateHasChanged();
         try
@@ -130,18 +276,18 @@ public partial class ReportOverview
             switch (index)
             {
                 case 0: await LoadTab1Async(); break;
-                case 2: await LoadTab3Async(); break;
-                case 3: await LoadTab4Async(); break;
-                case 4: await LoadTab5Async(); break;
-                case 5: await LoadTab6Async(); break;
-                // 1 现负荷 / 6 仓库：嵌入组件激活时自加载，无需拉取
+                case 1: await LoadTab3Async(); break;
+                case 2: await LoadTab4Async(); break;
+                case 3: await LoadTab5Async(); break;
+                case 4: await LoadTab6Async(); break;
+                // 5 仓库报表：嵌入组件激活时自加载，无需拉取
             }
             _loaded[index] = true;
         }
         catch (Exception ex)
         {
             _failed[index] = true;
-            _errorMessages[index] = ex.Message;
+            _errorMessages[index] = ErrorMessageHelper.ToChinese(ex);
         }
         finally
         {
@@ -154,9 +300,9 @@ public partial class ReportOverview
     private async Task RefreshAllAsync()
     {
         _refreshKey++;
-        for (var i = 0; i < 7; i++)
+        for (var i = 0; i < 6; i++)
         {
-            if (_loaded[i] && i is not (1 or 6))
+            if (_loaded[i] && i is not 5)
             {
                 _loaded[i] = false;
                 _failed[i] = false;
@@ -165,11 +311,11 @@ public partial class ReportOverview
         }
     }
 
-    // ========== Tab1 业务总况：订单接单·出库及现负荷汇总 ==========
+    // ========== Tab1 业务总况：订单接单·出库及现库存 / 当前负荷（同一次取数供两卡） ==========
 
     private OrderInOutSummaryDto? _inOutSummary;
 
-    /// <summary>订单交期预估（两小表：订单完成预估 / 延期交货订单预估，x单/y吨，订单级口径）</summary>
+    /// <summary>订单交期预估（两小表：订单(整单)完成预估 / 风险-已延期订单(整单)，z单/x吨/y万，订单级口径）；归属「当前负荷」卡</summary>
     private OrderDeliveryEstimateDto? _deliveryEstimate;
 
     private async Task LoadTab1Async()
@@ -364,13 +510,13 @@ public partial class ReportOverview
     private string CustomerTradeSortedClass(string col)
         => _customerTradeSortBy == col ? " report-th-sorted" : "";
 
-    /// <summary>客户往来统计格（z单/x吨/y万 三色取整；与客户管理列表口径一致）。区间模式下未激活列置「—」。</summary>
+    /// <summary>客户往来统计格（z单/x吨[/y万] 三色取整；与客户管理列表口径一致，金额受本卡开关控制）。区间模式下未激活列置「—」。</summary>
     private MarkupString CustomerTradeCell(CustomerProfileDto r, string col)
     {
         if (!CustomerTradeColumnActive(col))
             return CustomerTradeDash;
         var v = CustomerTradeValues(r, col);
-        return OrderOverviewFormatter.RenderTradeMarkup(v.Count, v.Weight, v.Amount, v.WithCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(v.Count, v.Weight, v.Amount, v.WithCount, _showAmountCustomerTrade);
     }
 
     /// <summary>单行 8 统计列取值（客户 8 列均含单数成分；与源列表页「客户管理」往来信息列表同源同口径）</summary>
@@ -398,7 +544,7 @@ public partial class ReportOverview
             var v = CustomerTradeValues(r, col);
             c += v.Count; w += v.Weight; a += v.Amount;
         }
-        return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, true);
+        return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, true, _showAmountCustomerTrade);
     }
 
     // ========== Tab1 业务总况·投料产出总况（行=订单完成月；同源订单列表页卡片） ==========
@@ -477,11 +623,11 @@ public partial class ReportOverview
               + "各列为命中订单的全生命周期合计、与完成日不相关——生产投料 = 各批次工艺卡领料重之和，入库列为各批次入库量之和，"
               + "故区间之外发生的投料/入库量也会计入本行。重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
               + "生产投料、次品入库已扣退货，退货单列供核对。订单数 = 本口径内有生产批次的订单数（非区间内完成订单总数）。"
-              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含非交付态。"
-            : "注：行 = 订单完成月（该订单全部主号最终入库完成日所在月；固定近 12 个月，无完成订单的月不显示）；"
+              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含临界成品。"
+            : "注：行 = 订单完成月（该订单全部工单最终入库完成日所在月；固定近 12 个月，无完成订单的月不显示）；"
               + "重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。生产投料、次品入库已扣退货，退货单列供核对。"
               + "订单数 = 该完成月中在本口径内有生产批次的订单数（非该月完成订单总数）。"
-              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含非交付态。";
+              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含临界成品。";
 
     /// <summary>当前口径下由服务端返回的月度行（日期过滤已在服务端完成）</summary>
     private List<OrderThroughputMonthDto> _throughputRows => _throughput?.Months ?? new List<OrderThroughputMonthDto>();
@@ -505,17 +651,251 @@ public partial class ReportOverview
         return key;
     }
 
+    // ========== Tab1 投料产出总况·「订单数」单元格下钻（2026-09-16） ==========
+
+    /// <summary>
+    /// 点「订单数」格 → 弹该行口径内的订单明细（一单一块卡片 + 可展开工单明细 + 「查看进度树」）。
+    /// ⚠️ 先取后弹（弹窗只渲染）：默认模式传月度行键 month；区间模式整区间聚合为 1 行、由 dateFrom/dateTo 界定
+    ///    （month 传的是范围文本，服务端会忽略，故此处传 null）。
+    /// </summary>
+    private async Task ShowThroughputOrdersAsync(OrderThroughputMonthDto row)
+    {
+        var resp = await OrderService.GetThroughputOrderDetailsAsync(
+            _throughputScope,
+            _throughputRangeMode ? null : row.Month,
+            ParseThroughputDate(_throughputDateFrom),
+            ParseThroughputDate(_throughputDateTo));
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取订单明细失败" : resp.Message, Severity.Error);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            { nameof(ThroughputOrdersDialog.Title), "投料产出订单明细" },
+            { nameof(ThroughputOrdersDialog.ScopeText), $"{row.Month} · {ThroughputScopeLabel(_throughputScope)}" },
+            { nameof(ThroughputOrdersDialog.Items), resp.Data ?? new List<OrderThroughputOrderDto>() },
+            { nameof(ThroughputOrdersDialog.OnViewProgressTree),
+                EventCallback.Factory.Create<string>(this, ShowOrderProgressTreeAsync) }
+        };
+        await DialogService.ShowAsync<ThroughputOrdersDialog>("投料产出订单明细", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
+    /// <summary>下钻卡片内「查看进度树」：取该订单进度树后**在报表页内就地弹窗**（不跳转订单进度页）</summary>
+    private async Task ShowOrderProgressTreeAsync(string salesOrderNo)
+    {
+        var resp = await OrderProgressSvc.GetAsync(salesOrderNo);
+        if (!resp.Success || resp.Data == null)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取订单进度树失败" : resp.Message, Severity.Error);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            { nameof(OrderProgressTreeDialog.Tree), resp.Data }
+        };
+        await DialogService.ShowAsync<OrderProgressTreeDialog>("订单进度树", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
     // ========== Tab3 原料需求：原锁待投料量汇总 ==========
 
     private RawMaterialLockPendingSummaryDto? _pendingSummary;
 
+    /// <summary>
+    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab3 用**拆行版 7 行**
+    /// （完善用料计划档拆「未完整 = 未计划+部分」/「已计划 = 满足+超量」/「部分采购 = 部分」；
+    ///   执行用料计划档按量拆「未购 = 未购量 &gt; 0」/「在途 = 在途量 &gt; 0」，2026-09-17 用户决策）；
+    /// ⚠️ 原锁计划页仍为基础 4 行（工单用料计划总览页亦传 splitRows: true）。
+    /// ⚠️ 行号 = 本数组下标，两个矩阵各自按行键**子集**渲染（见 <see cref="PendingMatrixRowIndices"/> /
+    /// <see cref="PurchaseMatrixRowIndices"/>），**禁止硬编码下标**。
+    /// </summary>
+    private static readonly string[] _matrixRemarkKeys = RawMaterialLockMatrixRows.SplitRows;
+
+    /// <summary>
+    /// 待投料矩阵渲染的行号（6 行 = <see cref="RawMaterialLockMatrixRows.PendingRows"/> 的行号）。
+    /// ⚠️ 不含「完善·部分采购」（第 3 行）：该行只表达**外购成品**，待投料格恒 0、点击无意义（2026-09-17 用户决策）。
+    /// </summary>
+    private static int[] PendingMatrixRowIndices
+        => RawMaterialLockMatrixRows.PendingRows
+            .Select(k => Array.IndexOf(_matrixRemarkKeys, k))
+            .ToArray();
+
+    /// <summary>矩阵列 Key（与 MatrixColumnLabels 同序；列排除 EPaused 暂停档）</summary>
+    private static readonly string[] _matrixUrgencyKeys =
+        UrgencyLevelKeys.All.Where(k => k != UrgencyLevelKeys.EPaused).ToArray();
+
     private async Task LoadTab3Async()
     {
-        var result = await RawMaterialLockPlanService.GetPendingSummaryAsync();
+        var result = await RawMaterialLockPlanService.GetPendingSummaryAsync(splitRows: true);
         if (result.Success && result.Data != null)
             _pendingSummary = result.Data;
         else
             throw new InvalidOperationException(result.Message ?? "待投料量汇总获取失败");
+    }
+
+    // ========== Tab3 原料需求单元格下钻（2026-09-17：点击格 → 该格工单清单弹窗） ==========
+    // 可点五行 = 完善档两行（未完整 / 已计划）+ 执行档两行（未购 / 在途）+ **质量补料行**；
+    // 成购矩阵挂执行档两行 → 同两键一并可点。
+    // ⚠️ 「质量补料」行 2026-09-17 接通：其格内数值即 <c>CalcPending</c>（质量补料分支 = 按流转比缺口折算、不减已投料），
+    //    弹窗以「质量补料」形态的**末列「理论补料量」**逐单同源复现 → 列合计 ≡ 格重量（Tab3 单行卡片已删「待投料量」列，
+    //    此处不冲突：「理论补料量」就是该格口径本身）。
+    // ⚠️ 「生产返整补足」行**仍不可点**（2026-09-17 用户未要求；其格口径 = CalcPending 减已投料分支，无对应形态列）。
+    // ⚠️ 与服务端矩阵格同源（GetPendingOrderDetailsAsync）：执行档两行按未购量/在途量 > 0 过滤、
+    //    成购两行按成品未购量/成品在途量 > 0 过滤，均**不排除**「单一成品采购」；质量补料行按格计数同口径。
+
+    /// <summary>原料需求矩阵格是否可点（= 该行属完善档两行 / 执行档两行 / 质量补料行，且格内有工单）。
+    /// ⚠️「生产返整补足」行不可点（无对应弹窗形态）；
+    ///    「完善·部分采购」行不在待投料矩阵渲染（<see cref="PendingMatrixRowIndices"/> 已排除）。</summary>
+    private static bool IsPendingCellClickable(int rowIndex, int count)
+        => count > 0 && TryGetMatrixRowKey(rowIndex, out var rowKey)
+           && rowKey is RawMaterialLockMatrixRows.ImprovePlanIncomplete
+               or RawMaterialLockMatrixRows.ImprovePlanPlanned
+               or RawMaterialLockMatrixRows.ExecutePlanUnpurchased
+               or RawMaterialLockMatrixRows.ExecutePlanInTransit
+               or RawMaterialLockRemarkKeys.QualityReplenish;
+
+    /// <summary>待投料矩阵格点击（不可点格直接早退，避免满表挂空回调）</summary>
+    private Task OnPendingCellClickAsync(int rowIndex, int columnIndex, int count)
+        => IsPendingCellClickable(rowIndex, count) && TryGetMatrixRowKey(rowIndex, out var rowKey)
+            ? ShowPendingOrdersAsync(rowKey, columnIndex, purchaseOnly: false)
+            : Task.CompletedTask;
+
+    /// <summary>成购矩阵（外购成品）格点击：未购行 / 在途行两行，口径走 purchaseOnly</summary>
+    private Task OnPurchaseCellClickAsync(int rowIndex, int columnIndex, int purchaseCount)
+        => purchaseCount > 0 && TryGetMatrixRowKey(rowIndex, out var rowKey)
+            ? ShowPendingOrdersAsync(rowKey, columnIndex, purchaseOnly: true)
+            : Task.CompletedTask;
+
+    /// <summary>矩阵行号 → 行键（越界返回 false，防 <c>@for</c> 局部变量与数组错位）</summary>
+    private static bool TryGetMatrixRowKey(int rowIndex, out string rowKey)
+    {
+        if (rowIndex >= 0 && rowIndex < _matrixRemarkKeys.Length)
+        {
+            rowKey = _matrixRemarkKeys[rowIndex];
+            return true;
+        }
+        rowKey = "";
+        return false;
+    }
+
+    private async Task ShowPendingOrdersAsync(string rowKey, int columnIndex, bool purchaseOnly)
+    {
+        if (columnIndex < 0 || columnIndex >= _matrixUrgencyKeys.Length) return;
+        var urgencyKey = _matrixUrgencyKeys[columnIndex];
+        // ⚠️ 走 RawMaterialLockMatrixRows.ToLabel 而非直接查字典：拆行伪键（ImprovePlan_Incomplete / ImprovePlan_Planned）
+        //    在字典中无条目，直接用字典会落到 `?? remarkKey` 显示英文键
+        var rowLabel = RawMaterialLockMatrixRows.ToLabel(rowKey);
+        var urgencyLabel = DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, urgencyKey) ?? urgencyKey;
+        var title = purchaseOnly ? $"成购（外购成品） · {rowLabel}" : $"原料需求 · {rowLabel}";
+
+        var resp = await RawMaterialLockPlanService.GetPendingOrdersAsync(rowKey, urgencyKey, purchaseOnly);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取工单清单失败" : resp.Message, Severity.Error);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            { nameof(PendingMaterialOrdersDialog.Title), title },
+            { nameof(PendingMaterialOrdersDialog.ScopeText), urgencyLabel },
+            { nameof(PendingMaterialOrdersDialog.Items), resp.Data ?? new List<PendingMaterialOrderDto>() },
+            // 列形态（关键量列 + 吨位口径）由行键 × 成购 解析，页面不再自行判断
+            { nameof(PendingMaterialOrdersDialog.Kind), PendingMaterialDialogKindExtensions.Resolve(rowKey, purchaseOnly) },
+            // 「在途量」数值点击 → 弹在途明细（宿主承接，本弹窗不注入对话框服务）
+            { nameof(PendingMaterialOrdersDialog.OnViewInTransit),
+                EventCallback.Factory.Create<string>(this, ShowInTransitDetailsAsync) },
+        };
+        await DialogService.ShowAsync<PendingMaterialOrdersDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
+    // ========== Tab4「物料执行」：在购 / 在穿孔 二维表单元格下钻（2026-09-17 用户指定） ==========
+
+    /// <summary>二维表合计行名（服务端固定写入，与三张在购/在穿孔表一致）</summary>
+    private const string TotalRowName = "合计";
+
+    /// <summary>
+    /// 荒管/成品「在购」二维表单元格点击（含合计行/合计列）——
+    /// supplierName = 「合计」表示不限供应商维度；plantGrade = null 表示不限厂内钢种（该行合计列）。
+    /// 数值为 0 的格无数据 → 不响应（无弹窗）。
+    /// </summary>
+    private Task OnPurchaseInProgressCellClickAsync(bool isFinished, string supplierName, string? plantGrade, decimal weightKg)
+        => weightKg > 0
+            ? ShowPurchaseInProgressOrdersAsync(isFinished, supplierName == TotalRowName ? null : supplierName, plantGrade)
+            : Task.CompletedTask;
+
+    /// <summary>圆钢「在穿孔」二维表单元格点击（含合计行/合计列）；processSpec = null 表示不限加工规格</summary>
+    private Task OnPiercingInProgressCellClickAsync(string supplierName, string? processSpec, decimal weightKg)
+        => weightKg > 0
+            ? ShowPiercingInProgressOrdersAsync(supplierName == TotalRowName ? null : supplierName, processSpec)
+            : Task.CompletedTask;
+
+    private async Task ShowPurchaseInProgressOrdersAsync(bool isFinished, string? supplierName, string? plantGrade)
+    {
+        var resp = await PurchaseService.GetInProgressOrdersAsync(isFinished, supplierName, plantGrade);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取在途清单失败" : resp.Message, Severity.Error);
+            return;
+        }
+        var tableName = isFinished ? "成品在购实时数据" : "荒管在购实时数据";
+        await ShowInProgressOrdersDialogAsync(tableName,
+            $"供应商：{supplierName ?? "全部"} · 厂内钢种：{plantGrade ?? "全部"}",
+            resp.Data ?? new List<InProgressOrderDto>());
+    }
+
+    private async Task ShowPiercingInProgressOrdersAsync(string? supplierName, string? processSpec)
+    {
+        var resp = await SubcontractService.GetPiercingInProgressOrdersAsync(supplierName, processSpec);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取在途清单失败" : resp.Message, Severity.Error);
+            return;
+        }
+        await ShowInProgressOrdersDialogAsync("圆钢在穿孔实时数据",
+            $"委外单位：{supplierName ?? "全部"} · 加工规格：{processSpec ?? "全部"}",
+            resp.Data ?? new List<InProgressOrderDto>());
+    }
+
+    /// <summary>取数后开弹窗（与「原料需求」下钻同范式：先取数再 ShowAsync，弹窗组件零加载态）</summary>
+    private async Task ShowInProgressOrdersDialogAsync(string title, string scopeText, List<InProgressOrderDto> items)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(InProgressOrdersDialog.Title), title },
+            { nameof(InProgressOrdersDialog.ScopeText), scopeText },
+            { nameof(InProgressOrdersDialog.Items), items },
+        };
+        await DialogService.ShowAsync<InProgressOrdersDialog>(title, parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
+    }
+
+    /// <summary>
+    /// 在途明细弹窗（2026-09-17 用户指定：下钻弹窗内点「在途量」数值 → 同「工单用料」页的在途明细列表）。
+    /// 只列仍有未到货 / 未回收余量的单据（采购单 + 圆棒穿孔委外单），口径见 <c>GetInTransitDetailsAsync</c>。
+    /// </summary>
+    private async Task ShowInTransitDetailsAsync(string workOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(workOrderNo)) return;
+        var resp = await WorkOrderService.GetInTransitDetailsAsync(workOrderNo);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrWhiteSpace(resp.Message) ? "获取在途明细失败" : resp.Message, Severity.Error);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            { nameof(InTransitDetailDialog.WorkOrderNo), workOrderNo },
+            { nameof(InTransitDetailDialog.Items), resp.Data ?? new List<InTransitDetailDto>() },
+        };
+        await DialogService.ShowAsync<InTransitDetailDialog>($"在途明细 - {workOrderNo}", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true });
     }
 
     // ========== Tab4 物料执行：采购 6 卡 + 穿孔 3 卡 ==========
@@ -679,7 +1059,8 @@ public partial class ReportOverview
         if (!string.IsNullOrWhiteSpace(_supplierTradeKeyword))
         {
             var kw = _supplierTradeKeyword.Trim();
-            q = q.Where(r => r.SupplierName.Contains(kw, StringComparison.OrdinalIgnoreCase)
+            q = q.Where(r => r.MatchName.Contains(kw, StringComparison.OrdinalIgnoreCase)
+                          || (r.SupplierName?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
                           || SupplierMaterialText(r).Contains(kw, StringComparison.OrdinalIgnoreCase)
                           || (r.Remark?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
         }
@@ -687,7 +1068,7 @@ public partial class ReportOverview
         {
             var sel = _supplierTradeSortBy == "category"
                 ? (Func<SupplierProfileDto, string>)(SupplierMaterialText)
-                : (Func<SupplierProfileDto, string>)(r => r.SupplierName);
+                : (Func<SupplierProfileDto, string>)(r => r.MatchName);
             q = _supplierTradeDesc
                 ? q.OrderByDescending(sel, StringComparer.OrdinalIgnoreCase)
                 : q.OrderBy(sel, StringComparer.OrdinalIgnoreCase);
@@ -714,13 +1095,13 @@ public partial class ReportOverview
     private string SupplierTradeSortedClass(string col)
         => _supplierTradeSortBy == col ? " report-th-sorted" : "";
 
-    /// <summary>供应商往来统计格（出单列 z单/x吨/y万；到货/待收 x吨/y万；退货 仅吨；与供应商管理列表口径一致）。区间模式下未激活列置「—」。</summary>
+    /// <summary>供应商往来统计格（出单列 z单/x吨[/y万]；到货/待收 x吨[/y万]；退货 仅吨；与供应商管理列表口径一致，金额受本卡开关控制）。区间模式下未激活列置「—」。</summary>
     private MarkupString SupplierTradeCell(SupplierProfileDto r, string col)
     {
         if (!SupplierTradeColumnActive(col))
             return SupplierTradeDash;
         var v = SupplierTradeValues(r, col);
-        return OrderOverviewFormatter.RenderTradeMarkup(v.Count, v.Weight, v.Amount, v.WithCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(v.Count, v.Weight, v.Amount, v.WithCount, _showAmountSupplierTrade);
     }
 
     /// <summary>单行 5 统计列取值（出单列含单数；到货/待收 吨+万；退货 仅吨）</summary>
@@ -746,33 +1127,27 @@ public partial class ReportOverview
             c += v.Count; w += v.Weight; a += v.Amount;
         }
         var withCount = col is "TotalOrder" or "YearOrder";
-        return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, withCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, withCount, _showAmountSupplierTrade);
     }
 
-    // ========== Tab5 生产执行：冷轧拔近日排程 + 段落流转 + 近日/月度生产量 + 实时委外在产 + 月度委外 ==========
+    // ========== Tab5 生产执行：近日/月度生产量 + 实时委外在产 + 月度委外 ==========
 
-    private List<ColdRollScheduleSuggestionDto> _coldRollSuggestionRows = new();
-    private List<SectionParagraphFlowAnalysisDto> _paragraphRows = new();
     private List<BatchPlanSummaryRowDto> _summaryRows = new();
     private List<BatchPlanMonthlySummaryRowDto> _monthlyProductionRows = new();
-    private BatchPlanOutsourcePendingDto _outsourcePendingData = new();
+    private SectionOutsourcePendingDto _outsourcePendingData = new();
     private List<SectionOutsourceMonthlyRowDto> _monthlyOutsourceRows = new();
     private List<string> _monthlyLabels = new();
     private Dictionary<string, int> _vendorRowspans = new();
 
     private async Task LoadTab5Async()
     {
-        var suggestionTask = ColdRollSvc.GetScheduleSuggestionAsync();
-        var paragraphTask = SectionParagraphFlowAnalysisSvc.GetAnalysisAsync();
-        var summaryTask = BatchPlanSvc.GetSummaryAsync();
-        var monthlyTask = BatchPlanSvc.GetMonthlySummaryAsync();
-        var outsourcePendingTask = BatchPlanSvc.GetOutsourcePendingAsync();
+        var summaryTask = ProductionSummarySvc.GetRecentSummaryAsync();
+        var monthlyTask = ProductionSummarySvc.GetMonthlySummaryAsync();
+        var outsourcePendingTask = SectionOutsourceSvc.GetPendingSummaryAsync();
         var monthlyOutsourceTask = SectionOutsourceSvc.GetMonthlyOutsourceAsync();
         var internalVendorsTask = SectionOutsourceSvc.GetInternalVendorsAsync();
-        await Task.WhenAll(suggestionTask, paragraphTask, summaryTask, monthlyTask, outsourcePendingTask, monthlyOutsourceTask, internalVendorsTask);
+        await Task.WhenAll(summaryTask, monthlyTask, outsourcePendingTask, monthlyOutsourceTask, internalVendorsTask);
 
-        _coldRollSuggestionRows = await suggestionTask ?? new();
-        _paragraphRows = OkData(await paragraphTask) ?? new();
         _summaryRows = await summaryTask ?? new();
         _monthlyProductionRows = await monthlyTask ?? new();
 
@@ -781,20 +1156,20 @@ public partial class ReportOverview
         var iv = await internalVendorsTask;
         if (iv.Success && iv.Data != null)
             internalVendors = new HashSet<string>(iv.Data, StringComparer.OrdinalIgnoreCase);
-        var data = await outsourcePendingTask ?? new BatchPlanOutsourcePendingDto();
+        var data = (await outsourcePendingTask).Data ?? new SectionOutsourcePendingDto();
         var rows = data.Rows.Where(r => r.OutsourceUnit != "合计" && !internalVendors.Contains(r.OutsourceUnit)).ToList();
         if (rows.Count == 0)
         {
-            _outsourcePendingData = new BatchPlanOutsourcePendingDto();
+            _outsourcePendingData = new SectionOutsourcePendingDto();
         }
         else
         {
             _outsourcePendingData.Sections = data.Sections.Where(s => rows.Any(r => r.Cells.ContainsKey(s))).ToList();
-            rows.Add(new OutsourcePendingRowDto
+            rows.Add(new SectionOutsourcePendingRowDto
             {
                 OutsourceUnit = "合计",
                 Cells = new(),
-                TotalCell = new OutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
+                TotalCell = new SectionOutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
             });
             _outsourcePendingData.Rows = rows;
         }
@@ -913,7 +1288,7 @@ public partial class ReportOverview
     /// <summary>区间/累计模式下的空值占位（灰色破折号，避免与真实 0 混淆）</summary>
     private static readonly MarkupString OutsourceTradeDash = new("<span style=\"color:#9e9e9e\">—</span>");
 
-    private static string OutsourceSectionText(OutsourceVendorProfileDto r) => SectionKeys.ToChinese(r.SectionName) ?? r.SectionName;
+    private static string OutsourceSectionText(OutsourceVendorProfileDto r) => SectionDisplayHelper.GetSectionNameText(r.SectionName);
 
     /// <summary>委外单位往来可见行：区间生效时先剔除「激活列全为 0」的行，再关键字过滤 + 单位名/工段 点击排序</summary>
     private List<OutsourceVendorProfileDto> OutsourceTradeVisible()
@@ -967,13 +1342,13 @@ public partial class ReportOverview
     private string OutsourceTradeSortedClass(string col)
         => _outsourceTradeSortBy == col ? " report-th-sorted" : "";
 
-    /// <summary>委外单位往来统计格（累计/本年 z单/x吨/y万；回收/未回收 x吨/y万；退回 仅吨；与委外单位档案列表口径一致）。区间模式下未激活列置「—」。</summary>
+    /// <summary>委外单位往来统计格（累计/本年 z单/x吨[/y万]；回收/未回收 x吨[/y万]；退回 仅吨；与委外单位档案列表口径一致，金额受本卡开关控制）。区间模式下未激活列置「—」。</summary>
     private MarkupString OutsourceTradeCell(OutsourceVendorProfileDto r, string col)
     {
         if (!OutsourceTradeColumnActive(col))
             return OutsourceTradeDash;
         var v = OutsourceTradeValues(r, col);
-        return OrderOverviewFormatter.RenderTradeMarkup(v.Count, v.Weight, v.Amount, v.WithCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(v.Count, v.Weight, v.Amount, v.WithCount, _showAmountOutsourceTrade);
     }
 
     /// <summary>单行 5 统计列取值（累计/本年含单数；回收/未回收 吨+万；退回 仅吨）</summary>
@@ -999,7 +1374,7 @@ public partial class ReportOverview
             c += v.Count; w += v.Weight; a += v.Amount;
         }
         var withCount = col is "TotalOrder" or "YearOrder";
-        return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, withCount);
+        return OrderOverviewFormatter.RenderTradeMarkup(c, w, a, withCount, _showAmountOutsourceTrade);
     }
 
     /// <summary>预计算同委外单位连续行数（后端已保证同单位相邻），供「委外单位」列合并单元格 rowspan</summary>
@@ -1021,14 +1396,14 @@ public partial class ReportOverview
     // ========== Tab6 质量管理：待检批支重汇总 + 近日成检量 + 月度成检量 ==========
 
     private List<FinalInspectionPlanSummaryRowDto> _inspectionPlanSummaryRows = new();
-    private List<FinalInspectionSummaryRowDto> _recentInspectionRows = new();
-    private List<FinalInspectionMonthlySummaryRowDto> _monthlyInspectionRows = new();
+    private List<QualityInspectionRecentSummaryRowDto> _recentInspectionRows = new();
+    private List<QualityInspectionMonthlySummaryRowDto> _monthlyInspectionRows = new();
     private List<string> _monthlyInspectionLabels = new();
 
     // ========== NCR：不合格品实时待处理 + 不合格品月度汇总 ==========
     private List<NcrPendingCheckDto> _ncrPendingItems = new();
 
-    /// <summary>点「生产编号」跳生产批次详情页（本页策略 ReportView ⊆ BatchView，跳转不会被拦）</summary>
+    /// <summary>点「生产批号」跳生产批次详情页（本页策略 ReportView ⊆ BatchView，跳转不会被拦）</summary>
     private void OpenBatchDetail(int productionBatchId)
     {
         if (productionBatchId <= 0) return;
@@ -1041,7 +1416,7 @@ public partial class ReportOverview
 
     private async Task LoadTab6Async()
     {
-        var t1 = FinalInspectionPlanSvc.GetSummaryAsync();
+        var t1 = InspectionBoardSvc.GetSummaryAsync();
         var t2 = FinalInspectionSvc.GetRecentSummaryAsync();
         var t3 = FinalInspectionSvc.GetMonthlySummaryAsync();
         var t4 = NcrSvc.GetPendingChecksAsync();
@@ -1111,14 +1486,9 @@ public partial class ReportOverview
 
     /// <summary>检验项目中文化（识别枚举转 Display，否则原样）</summary>
     private static string GetNcrInspectionItemDisplay(string? item)
-    {
-        if (string.IsNullOrEmpty(item)) return "";
-        return Enum.TryParse<InspectionItem>(item, true, out var enumItem)
-            ? DisplayHelper.GetInspectionItemText(enumItem)
-            : item;
-    }
+        => string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
 
-    /// <summary>物料类型（过程检验按工序名判荒管/在制；成品检验按物料名解析，与 NcrForm 口径一致）</summary>
+    /// <summary>物料类型（过程检验按生产模式名判荒管/在制；成品检验按物料名解析，与 NcrForm 口径一致）</summary>
     private static string GetNcrPendingPipeCategoryText(NcrPendingCheckDto item)
     {
         if (item.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
@@ -1155,7 +1525,19 @@ public partial class ReportOverview
 
     // ========== 打印 ==========
 
-    private async Task PrintTableAsync(string tableId, string title, string? cardKey = null)
+    private Task PrintTableAsync(string tableId, string title, string? cardKey = null)
+        => PrintMultiTablesAsync(title, cardKey, tableId);
+
+    /// <summary>
+    /// 「当前负荷」卡单按钮打印：负荷量小表 + 两张交期预估小表合成一份打印稿。
+    /// ⚠️ JS getTableHtml 只取容器内第一张表，故三表须分别取 HTML 再拼接。
+    /// </summary>
+    private Task PrintCurrentLoadAsync()
+        => PrintMultiTablesAsync("业务总况-当前负荷", "report:current-load",
+            "#report-current-load-table", "#report-delivery-estimate-0", "#report-delivery-estimate-1");
+
+    /// <summary>多表打印：逐选择器取首张表 outerHTML 拼接（表间留白），一次输出到打印窗口。</summary>
+    private async Task PrintMultiTablesAsync(string title, string? cardKey, params string[] selectors)
     {
         // 卡片折叠时表格未渲染：先展开再打印（getTableHtml 依赖 DOM 中的表格）
         if (cardKey != null && IsCardCollapsed(cardKey))
@@ -1168,15 +1550,23 @@ public partial class ReportOverview
         }
         try
         {
-            var html = await JS.InvokeAsync<string>("getTableHtml", tableId);
-            if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, title);
-            else
+            var parts = new List<string>();
+            foreach (var selector in selectors)
+            {
+                var html = await JS.InvokeAsync<string>("getTableHtml", selector);
+                if (!string.IsNullOrEmpty(html)) parts.Add(html);
+            }
+
+            if (parts.Count == 0)
+            {
                 Snackbar.Add("未找到可打印的汇总表格", Severity.Warning);
+                return;
+            }
+            await JS.InvokeVoidAsync("printRawHtml", string.Join("<div style=\"height:14px;\"></div>", parts), title);
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1215,15 +1605,18 @@ public partial class ReportOverview
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
     // ========== 格式化 ==========
 
-    /// <summary>Tab1 流量行「汇总」列：本年 12 个月重量(kg)/金额(元)分别求和后按 x吨/y万 渲染。</summary>
-    private static MarkupString RenderYearTotalCell(decimal[] weightKgByMonth, decimal[] amountYuanByMonth)
-        => OrderOverviewFormatter.RenderInOutCell(weightKgByMonth.Sum(), amountYuanByMonth.Sum());
+    /// <summary>
+    /// Tab1 流量行「汇总/当前」列：重量(kg)/金额(元)按 12 个月求和，单数由调用方给定后按 z单/x吨/y万 渲染。
+    /// ⚠️ 单数不在此求和：接单量年度值=各月之和，出库量年度值=本年去重订单数（同单跨月出库相加会重复计）。
+    /// </summary>
+    private MarkupString RenderYearTotalCell(int count, decimal[] weightKgByMonth, decimal[] amountYuanByMonth)
+        => OrderOverviewFormatter.RenderInOutCell(count, weightKgByMonth.Sum(), amountYuanByMonth.Sum(), _showAmountInOut);
 
     // Tab4 采购待购（kg 取整，0 空）
     private static string FormatPendingWeight(decimal kg) => kg > 0 ? ((int)kg).ToString() : string.Empty;
@@ -1271,41 +1664,13 @@ public partial class ReportOverview
     private static string RenderSummaryCell(int count, int quantity, decimal weight)
         => count == 0 && quantity == 0 && weight == 0
             ? "-"
-            : $"{count}批/{quantity}支/{weight.ToString("G29")}kg";
+            : $"{count}批/{quantity}支/{DisplayHelper.FormatWeight1(weight)}kg";
 
-    // Tab5 冷轧拔近日排程（复用冷轧计划页建议卡口径）
-    /// <summary>档位显示：None 无计划显"-"，其余走标准中文</summary>
-    private static string SuggestionTierText(string v)
-        => v == "None" ? "-" : DisplayHelper.GetCompletionTypeText(v);
-
-    /// <summary>组建议流转档显示：5060 拆档显示 [在制 X；成品 Y]，其余显示建议档名</summary>
-    private static string SuggestionTierDisplay(ColdRollScheduleSuggestionDto group)
-        => group.InProdTier != null && group.FinishedTier != null
-            ? $"[在制 {SuggestionTierText(group.InProdTier)}；成品 {SuggestionTierText(group.FinishedTier)}]"
-            : group.SuggestedTier;
-
-    /// <summary>重量(kg) → 吨显示（保留 1 位小数，0 显 "0"）</summary>
-    private static string TonsText(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : "0";
-
-    /// <summary>
-    /// 冷轧拔近日排程「后流转」格：「{目标组}量 X t / N 台」；
-    /// 无目标组、或量与台数均为 0（避免出现「0t / 0台」误导）时显「-」（2026-09-10 用户决策）。
-    /// </summary>
-    private static string FlowStateText(FlowStateDto? state)
-        => state is not null
-           && !string.IsNullOrEmpty(state.TargetGroupDisplay)
-           && (state.SupplyToTargetWeight != 0m || state.SupplyToTargetMachines != 0)
-            ? $"{state.TargetGroupDisplay}量 {TonsText(state.SupplyToTargetWeight)}t / {state.SupplyToTargetMachines}台"
-            : "-";
-
-    // Tab5 实时委外在产单元格「总量/[流转]/[*特急]」（t）
-    private static MarkupString FormatOutsourceCell(OutsourcePendingCellDto? cell)
+    // Tab5 实时委外在产单元格（t）：2026-11-04 移除「流转 / 特急」两值（计划属性），仅保留总量
+    private static MarkupString FormatOutsourceTotal(SectionOutsourcePendingCellDto? cell)
     {
         if (cell == null || cell.Total <= 0) return new MarkupString("");
-        var sb = new System.Text.StringBuilder((cell.Total / 1000m).ToString("F1"));
-        if (cell.Flow > 0) sb.Append($"/[{(cell.Flow / 1000m).ToString("F1")}]");
-        if (cell.Key > 0) sb.Append($"/[<span style=\"color:#d32f2f;font-weight:600;\">*{(cell.Key / 1000m).ToString("F1")}</span>]");
-        return new MarkupString(sb.ToString());
+        return new MarkupString((cell.Total / 1000m).ToString("F1"));
     }
 
     // Tab5 月度委外「发X/回Y[退Z]」（t）
@@ -1329,20 +1694,22 @@ public partial class ReportOverview
         SustainStatusKeys.Normal => Color.Success,
         _ => Color.Default
     };
-    private static Color GetPlanFlowJudgmentColor(string? judgment) => judgment == PlanFlowJudgmentKeys.Accelerate ? Color.Error : Color.Default;
 
-    // Tab3 待投料矩阵（单数 + 待投料吨）
+    // Tab3 待投料矩阵（工单数 + 待投料吨）——⚠️ 计数口径是「工单数」，故文案显式写「工单」
     private static string FormatMatrixPending(int count, decimal weight)
-        => count > 0 ? $"{count} 单 / {weight / 1000m:F1}吨" : "-";
+        => count > 0 ? $"{count} 工单 / {weight / 1000m:F1}吨" : "-";
     private static string FormatMatrixPurchase(int count, decimal weight)
-        => count > 0 ? $"{count} 单 / {weight / 1000m:F1}吨" : "-";
+        => count > 0 ? $"{count} 工单 / {weight / 1000m:F1}吨" : "-";
 
     /// <summary>
-    /// 成购矩阵唯一有值的行号（=「执行用料计划」档）。成购只是该档的一个分支，
-    /// 其余 3 档恒为 0 不渲染（2026-09-10 用户决策，防止误读为「成购横跨 4 档」）。
+    /// 成购矩阵渲染的行号（= <see cref="RawMaterialLockMatrixRows.PurchaseRows"/> 的**四行**：
+    /// 完善·部分采购 → 完善·已计划 → 执行·未购 → 执行·在途），其余各行恒为 0 不渲染
+    /// （2026-09-10 用户决策，防止误读为「成购横跨多档」；行序由 <c>PurchaseRows</c> 决定，不由全行集行序决定）。
+    /// ⚠️ 2026-09-17 用户决策：成购由 1 行 → **四行** —— 「部分采购」行 = 完善档「部分」子档已发生的外购、
+    ///    已计划行 = 两量之和、执行两行 = 成品未购量 / 成品在途量；服务端累加处同此（<c>GetPendingSummaryAsync</c> 按量分流分支）。
     /// </summary>
-    private static int PurchaseMatrixRowIndex => Array.IndexOf(RawMaterialLockRemarkKeys.All, RawMaterialLockRemarkKeys.ExecutePlan);
-
-    // Tab3 截日（吨）
-    private static string FormatCutoffCell(decimal kg) => kg > 0 ? $"{(kg / 1000m).ToString("F1")}吨" : "-";
+    private static int[] PurchaseMatrixRowIndices
+        => RawMaterialLockMatrixRows.PurchaseRows
+            .Select(k => Array.IndexOf(_matrixRemarkKeys, k))
+            .ToArray();
 }

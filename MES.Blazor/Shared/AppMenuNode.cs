@@ -3,7 +3,7 @@ namespace MES.Blazor.Shared;
 /// <summary>
 /// 菜单树节点。桌面 MainLayout（MudNavGroup）与手机 MobileLayout（MudExpansionPanel）
 /// 共用同一棵树渲染，从根本上避免两份手写菜单漂移（历史：订单组残留「牌号对照」、
-/// 手机缺理化检测/工资结算/用户管理等）。
+/// 手机缺理化检测/用户管理等）。
 /// </summary>
 public class AppMenuNode
 {

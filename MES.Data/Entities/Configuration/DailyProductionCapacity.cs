@@ -3,11 +3,11 @@ using System.ComponentModel.DataAnnotations;
 namespace MES.Data.Entities.Configuration;
 
 /// <summary>
-/// 重点工序日产能力
+/// 重点生产模式日产能力
 /// </summary>
 public class DailyProductionCapacity : BaseEntity
 {
-    /// <summary>工序名称（如 Polish、Mill50_60）</summary>
+    /// <summary>生产模式名称（如 Polish、Mill50_60）</summary>
     [MaxLength(50)]
     public string ProcessName { get; set; } = null!;
 

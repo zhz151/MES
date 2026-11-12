@@ -25,7 +25,6 @@ public class EnumWrapperGuardTests
     [InlineData(ProductionType.InProcess)]
     [InlineData(ProductionType.Inventory)]
     [InlineData(ProductionType.OutsourcedPurchased)]
-    [InlineData(ProductionType.Rework)]
     [InlineData(ProductionType.Subcontract)]
     [InlineData(ProductionType.ExternalProcessing)]
     public void ProductionType_包装器Get_英文名解析正确(ProductionType expected)
@@ -48,7 +47,6 @@ public class EnumWrapperGuardTests
     [InlineData(ProductionType.InProcess, "InProcess")]
     [InlineData(ProductionType.Inventory, "Inventory")]
     [InlineData(ProductionType.OutsourcedPurchased, "OutsourcedPurchased")]
-    [InlineData(ProductionType.Rework, "Rework")]
     [InlineData(ProductionType.Subcontract, "Subcontract")]
     [InlineData(ProductionType.ExternalProcessing, "ExternalProcessing")]
     public void ProductionType_包装器Set_存入英文(ProductionType enumVal, string expectedDbString)
@@ -61,7 +59,7 @@ public class EnumWrapperGuardTests
     [InlineData(MaterialType.OrderFinished)]
     [InlineData(MaterialType.Finished)]
     [InlineData(MaterialType.Surplus)]
-    [InlineData(MaterialType.SpecialDeliveryStatus)]
+    [InlineData(MaterialType.CriticalFinished)]
     public void ManufacturingItem_包装器Get_英文名解析正确(MaterialType expected)
     {
         var dbString = expected.ToString();
@@ -76,7 +74,7 @@ public class EnumWrapperGuardTests
     [InlineData(MaterialType.OrderFinished, "OrderFinished")]
     [InlineData(MaterialType.Finished, "Finished")]
     [InlineData(MaterialType.Surplus, "Surplus")]
-    [InlineData(MaterialType.SpecialDeliveryStatus, "SpecialDeliveryStatus")]
+    [InlineData(MaterialType.CriticalFinished, "CriticalFinished")]
     public void ManufacturingItem_包装器Set_存入英文(MaterialType enumVal, string expectedDbString)
     {
         enumVal.ToString().Should().Be(expectedDbString);
@@ -132,7 +130,7 @@ public class EnumWrapperGuardTests
     [InlineData(DeliveryState.SolutionAnnealedAndPickled, "SolutionAnnealedAndPickled")]
     [InlineData(DeliveryState.Bright, "Bright")]
     [InlineData(DeliveryState.Hard, "Hard")]
-    [InlineData(DeliveryState.BrightCoiled, "BrightCoiled")]
+    [InlineData(DeliveryState.SolidSolutionStraightening, "SolidSolutionStraightening")]
     public void DeliveryState_包装器Set_存入英文(DeliveryState enumVal, string expectedDbString)
     {
         enumVal.ToString().Should().Be(expectedDbString);

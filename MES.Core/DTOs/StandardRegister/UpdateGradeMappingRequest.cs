@@ -35,10 +35,16 @@ public class UpdateGradeMappingRequest
     public decimal? Density { get; set; }
 
     /// <summary>
-    /// 热处理工艺
+    /// 热处理温度
     /// </summary>
-    [StringLength(100, ErrorMessage = "热处理工艺长度不能超过100")]
+    [StringLength(100, ErrorMessage = "热处理温度长度不能超过100")]
     public string? HeatTreatment { get; set; }
+
+    /// <summary>
+    /// 建议固溶温度(℃)：热处理温度发生变化时按新区间重算并覆盖；未变化时本值生效（可人工改）
+    /// </summary>
+    [Range(-9999, 9999, ErrorMessage = "建议固溶温度超出允许范围")]
+    public decimal? SuggestedSolutionTemp { get; set; }
 
     /// <summary>
     /// 是否特殊材料

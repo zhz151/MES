@@ -8,6 +8,7 @@ using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Batch;
 using MES.Services.Helpers;
+using MES.Services.Extensions;
 using MES.Services.Printing;
 using MES.Core.Enums;
 
@@ -40,10 +41,10 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
     public async Task<List<SectionParagraphFlowAnalysisDto>> GetAnalysisAsync()
     {
         var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
-        // 1. 获取生产工段待在产量数据（(工序组,工段,产类)三维，含每维度 All 汇总行）
+        // 1. 获取生产工段待在产量数据（(生产模式,工段,产类)三维，含每维度 All 汇总行）
         var statusData = await _statusService.GetStatusAsync();
 
-        // 2. 从段落配置服务加载段落（内部自动同步 3 类配置展开的期望段落集）+ 冷轧机台组工序集合
+        // 2. 从段落配置服务加载段落（内部自动同步 3 类配置展开的期望段落集）+ 冷轧机台组生产模式集合
         var paragraphs = (await _paragraphService.GetSettingsAsync())
             .OrderBy(p => p.DisplayOrder)
             .ThenBy(p => p.Id)
@@ -120,7 +121,7 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
         }).ToList();
 
         // 4. 重点批次统计（按段落汇总批次计划中的重点批次计数和重量，单位：吨）
-        // 与待在产量聚合同源：批次按(待产工序组,待产工段,批次产类)按 3 类规则匹配 → 上卷到所属段落
+        // 与待在产量聚合同源：批次按(待产生产模式,待产工段,批次产类)按 3 类规则匹配 → 上卷到所属段落
         var batchQuery = _context.ProductionBatches.AsNoTracking()
             .Where(b => b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress);
         var summaryQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
@@ -141,14 +142,14 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
                             b.Specification,
                             ScheduleStage = s != null ? (int?)s.ScheduleStage : null,
                             UrgencyLevel = s != null ? s.UrgencyLevel : null,
-                            MainNoAttentionProcess = s != null ? s.MainNoAttentionProcess : null,
+                            AttentionProcess = s != null ? s.ProductionAttentionProcess : null,
                             IsUrging = s != null && s.IsUrging,
                             IsBatchDelivery = s != null && s.IsBatchDelivery,
                         };
 
         var batches = await batchJoin.ToListAsync();
 
-        // 加载批次全部工序组（供 ProductStatusHelper 按批次粒度算产类）
+        // 加载批次全部生产模式（供 ProductStatusHelper 按批次粒度算产类）
         var batchIds = batches.Select(b => b.Id).Distinct().ToList();
         var processGroups = await _context.Set<ProcessGroup>()
             .AsNoTracking()
@@ -171,7 +172,7 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
 
             var pendingProcessKey = ProcessKeys.ToKey(pendingProcess) ?? pendingProcess;
             var pendingSectionKey = SectionKeys.ToKey(pendingSection) ?? pendingSection;
-            var attentionProcessKey = ProcessKeys.ToKey(b.MainNoAttentionProcess) ?? b.MainNoAttentionProcess;
+            var attentionProcessKey = ProcessKeys.ToKey(b.AttentionProcess) ?? b.AttentionProcess;
 
             var uLevel = b.UrgencyLevel ?? "";
             var isKeyBatch =
@@ -179,18 +180,18 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
                  UrgencyLevelKeys.IsUrgent(uLevel) &&
                  (pendingProcessKey == ProcessKeys.RoughTubeProcessing ||
                   (attentionProcessKey != null && pendingProcessKey == attentionProcessKey
-                      && (!crKeys.Contains(pendingProcessKey) || pendingSectionKey == SectionKeys.ColdRollDraw))))
+                      && (!crKeys.Contains(pendingProcessKey) || pendingSectionKey == SectionKeys.ColdRolling))))
                 ||
                 (b.ScheduleStage == 2 &&
                  (b.IsUrging || b.IsBatchDelivery) &&
                  UrgencyLevelKeys.IsUrgent(uLevel) &&
                  (pendingProcessKey == ProcessKeys.RoughTubeProcessing ||
                   (attentionProcessKey != null && pendingProcessKey == attentionProcessKey
-                      && (!crKeys.Contains(pendingProcessKey) || pendingSectionKey == SectionKeys.ColdRollDraw))));
+                      && (!crKeys.Contains(pendingProcessKey) || pendingSectionKey == SectionKeys.ColdRolling))));
 
             if (!isKeyBatch) continue;
 
-            // 批次产类：复用 ProductStatusHelper（制造规格=待产工序组的制造规格，成品规格=批次 Specification）
+            // 批次产类：复用 ProductStatusHelper（制造规格=待产生产模式的制造规格，成品规格=批次 Specification）
             var batchPgList = pgByBatch.TryGetValue(b.Id, out var pgList) ? pgList : new List<ProcessGroup>();
             var pendingPg = batchPgList
                 .FirstOrDefault(pg => string.Equals(ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName, pendingProcessKey, StringComparison.OrdinalIgnoreCase));
@@ -223,8 +224,8 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
 
     /// <summary>
     /// 段落三维匹配（配置驱动 3 类规则，口径与批次计划汇总 Tab 对齐）：
-    /// 冷轧拔=工序组命中机台组内任一工序 且 工段=冷轧拔（机台组内非冷轧拔工序批次归普通工段，无双计不丢失）；
-    /// 普通工段=工段命中（不再排除冷轧工序——冷轧拔段落已按工段限定，天然互斥）；
+    /// 冷轧拔=生产模式命中机台组内任一生产模式 且 工段=冷轧拔（机台组内非冷轧拔生产模式批次归普通工段，无双计不丢失）；
+    /// 普通工段=工段命中（不再排除冷轧生产模式——冷轧拔段落已按工段限定，天然互斥）；
     /// 检验=检验工段按荒管/在制产类划分（荒管检=RoughTube、在制检=InProgress）。
     /// </summary>
     private static bool MatchesParagraph(SectionParagraphConfigDto paragraph, string processKey, string sectionKey, string productStatus,
@@ -236,11 +237,11 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
                 return paragraph.ParagraphKey != null
                     && machineGroups.TryGetValue(paragraph.ParagraphKey, out var keys)
                     && keys.Contains(processKey, StringComparer.OrdinalIgnoreCase)
-                    && string.Equals(sectionKey, SectionKeys.ColdRollDraw, StringComparison.OrdinalIgnoreCase);
+                    && string.Equals(sectionKey, SectionKeys.ColdRolling, StringComparison.OrdinalIgnoreCase);
             case ParagraphCategoryTypes.Section:
                 return string.Equals(paragraph.ParagraphKey, sectionKey, StringComparison.OrdinalIgnoreCase);
             case ParagraphCategoryTypes.Fixed:
-                if (!string.Equals(sectionKey, SectionKeys.Inspection, StringComparison.OrdinalIgnoreCase))
+                if (!ProcessGroupExtensions.IsInspectionItem(sectionKey))
                     return false;
                 if (paragraph.ParagraphKey == BatchPlanSectionTabs.RoughTubeInspection)
                     return string.Equals(productStatus, ProductStatuses.RoughTube, StringComparison.OrdinalIgnoreCase);
@@ -252,7 +253,7 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
         }
     }
 
-    /// <summary>逗号分隔工序串切分（Trim + 去空），与 ColdRollPlanService.SplitProcessKeys 同构</summary>
+    /// <summary>逗号分隔生产模式串切分（Trim + 去空），与 ColdRollPlanService.SplitProcessKeys 同构</summary>
     private static string[] SplitProcessKeys(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();

@@ -31,7 +31,7 @@ public class OutsourceVendorService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<OutsourceVendorProfileDto>>>(url)
                    ?? ApiResponse<PagedResult<OutsourceVendorProfileDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<OutsourceVendorProfileDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<OutsourceVendorProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<OutsourceVendorProfileDto>> CreateAsync(CreateOutsourceVendorRequest request)
@@ -41,7 +41,7 @@ public class OutsourceVendorService
             return await _http.PostAsJsonAsync<CreateOutsourceVendorRequest, ApiResponse<OutsourceVendorProfileDto>>(BaseUrl, request)
                    ?? ApiResponse<OutsourceVendorProfileDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<OutsourceVendorProfileDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<OutsourceVendorProfileDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<List<OutsourceVendorProfileDto>>> CreateBatchAsync(List<CreateOutsourceVendorRequest> requests)
@@ -51,7 +51,7 @@ public class OutsourceVendorService
             return await _http.PostAsJsonAsync<List<CreateOutsourceVendorRequest>, ApiResponse<List<OutsourceVendorProfileDto>>>($"{BaseUrl}/batch", requests)
                    ?? ApiResponse<List<OutsourceVendorProfileDto>>.Fail("批量创建失败");
         }
-        catch (Exception ex) { return ApiResponse<List<OutsourceVendorProfileDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<OutsourceVendorProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<OutsourceVendorProfileDto>> UpdateAsync(int id, UpdateOutsourceVendorRequest request)
@@ -61,7 +61,7 @@ public class OutsourceVendorService
             return await _http.PutAsJsonAsync<UpdateOutsourceVendorRequest, ApiResponse<OutsourceVendorProfileDto>>($"{BaseUrl}/{id}", request)
                    ?? ApiResponse<OutsourceVendorProfileDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<OutsourceVendorProfileDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<OutsourceVendorProfileDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(int id)
@@ -71,7 +71,7 @@ public class OutsourceVendorService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
@@ -84,7 +84,7 @@ public class OutsourceVendorService
             return await _http.GetFromJsonAsync<ApiResponse<List<OutsourceVendorProfileDto>>>($"{BaseUrl}/active")
                    ?? ApiResponse<List<OutsourceVendorProfileDto>>.Fail("获取启用档案失败");
         }
-        catch (Exception ex) { return ApiResponse<List<OutsourceVendorProfileDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<List<OutsourceVendorProfileDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     /// <summary>
@@ -97,6 +97,6 @@ public class OutsourceVendorService
             return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts")
                    ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
         }
-        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

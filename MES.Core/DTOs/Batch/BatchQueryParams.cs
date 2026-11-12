@@ -23,29 +23,14 @@ public class BatchQueryParams : QueryParams
     public string? TagNo { get; set; }
 
     /// <summary>
-    /// 生产编号（批次号）筛选
+    /// 生产批号（批次号）筛选
     /// </summary>
-    public string? BatchNo { get; set; }
+    public string? ProductionBatchNo { get; set; }
 
     /// <summary>
     /// 订单号筛选
     /// </summary>
     public string? SalesOrderNo { get; set; }
-
-    /// <summary>
-    /// 主号筛选
-    /// </summary>
-    public string? ProductionMainNo { get; set; }
-
-    /// <summary>
-    /// 次号筛选
-    /// </summary>
-    public string? ProductionSubNo { get; set; }
-
-    /// <summary>
-    /// 投料变更筛选（无/有）
-    /// </summary>
-    public string? HasInputChange { get; set; }
 
     /// <summary>
     /// 开始日期范围起始

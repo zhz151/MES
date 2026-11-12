@@ -49,7 +49,7 @@ public class OutsourceRecoveriesTests : TestBase
                 {
                     Id = 1,
                     SectionOutsourceId = 1,
-                    BatchNo = "BATCH-OR-001",
+                    ProductionBatchNo = "BATCH-OR-001",
                     RecoveryDate = DateTime.Today,
                     RecoveryQuantity = 80,
                     RecoveryWeight = 3000m,

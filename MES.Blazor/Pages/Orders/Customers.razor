@@ -14,6 +14,7 @@
 @inject HttpClient Http
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
+@inject Blazored.LocalStorage.ILocalStorageService LocalStorage
 @attribute [Authorize(Roles = Roles.Policies.OrderView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -112,12 +113,19 @@
                     </MudButton>
                 </div>
                 <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@(_showTradeAmount ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                               OnClick="ToggleTradeAmountAsync">
+                        @(_showTradeAmount ? "隐藏金额" : "显示金额")
+                    </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                Size="Size.Small"
                                Color="Color.Info"
                                StartIcon="@Icons.Material.Filled.Print"
                                Disabled="@(!selectedIds.Any())"
-                               OnClick="PrintSelected">
+                               OnClick="PrintSelected"
+                               Class="ml-2">
                         打印选中 (@selectedIds.Count)
                     </MudButton>
                     <MudText Typo="Typo.body2" Class="ml-4">

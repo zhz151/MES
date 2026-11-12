@@ -5,9 +5,6 @@ namespace MES.Core.DTOs.WorkOrder;
 /// </summary>
 public class FixedLengthLengthMaps
 {
-    /// <summary>按工单号（Order+主号+次号）→ 定尺长度集合</summary>
+    /// <summary>按工单号 → 定尺长度集合</summary>
     public Dictionary<string, HashSet<decimal>> ByWorkOrderNo { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>按「订单号|主号」（NormalizeMainKey 归一）→ 定尺长度集合</summary>
-    public Dictionary<string, HashSet<decimal>> ByMainKey { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

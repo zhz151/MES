@@ -1,7 +1,9 @@
 @* 移动端布局 — 抽屉导航 + 紧凑 AppBar *@
+@using MES.Blazor.Helpers
 @inject NavigationManager Navigation
 @inject AuthenticationStateProvider AuthProvider
 @inject Blazored.LocalStorage.ILocalStorageService LocalStorage
+@inject IServiceProvider Services
 @implements IDisposable
 
 <MudThemeProvider />
@@ -101,6 +103,11 @@
     {
         AuthProvider.AuthenticationStateChanged += OnAuthenticationStateChanged;
         await AuthProvider.GetAuthenticationStateAsync();
+
+        // 显示映射预加载：与桌面 MainLayout 共用 DisplayMapPreloader（内部自带「未登录不预加载」守卫）。
+        // 2026-09-27 前手机壳一个映射都没加载 → 配置表自定义工段（冷拔/切头尾/喷印/色标/倒角/其它变形）
+        // 与所有被改过名的工段/生产模式/枚举/字典在手机端全部显示英文或旧名。
+        await DisplayMapPreloader.InitializeAsync(Services);
     }
 
     private void OnAuthenticationStateChanged(Task<AuthenticationState> task)
@@ -108,6 +115,8 @@
         _ = InvokeAsync(async () =>
         {
             await task;
+            // 与 MainLayout 同款：登录态就绪后补跑一次显示映射预加载（幂等）
+            await DisplayMapPreloader.InitializeAsync(Services);
             StateHasChanged();
         });
     }

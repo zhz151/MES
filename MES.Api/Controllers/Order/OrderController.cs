@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using MES.Core.Constants;
 using MES.Core.Models;
 using MES.Services.Order;
 using MES.Shared.Constants;
@@ -41,8 +42,7 @@ public class OrderController : ControllerBase
         [FromQuery] DateTime? signDateTo = null,
         [FromQuery] DateTime? deliveryDateFrom = null,
         [FromQuery] DateTime? deliveryDateTo = null,
-        [FromQuery] string? filters = null,
-        [FromQuery] string? estimateFilter = null)
+        [FromQuery] string? filters = null)
     {
         if (pageSize > 5000) pageSize = 5000;
         QueryParams query = new() { PageIndex = pageIndex, PageSize = pageSize, Keyword = keyword, SortBy = string.IsNullOrEmpty(sortBy) ? "CreatedTime" : sortBy, IsDescending = isDescending };
@@ -51,14 +51,7 @@ public class OrderController : ControllerBase
             try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
             catch { }
         }
-        // 订单交期预估小表点击联动筛选（前端从小表 DTO 回传桶边界 JSON）
-        OrderDeliveryEstimateFilterDto? estFilter = null;
-        if (!string.IsNullOrEmpty(estimateFilter))
-        {
-            try { estFilter = JsonSerializer.Deserialize<OrderDeliveryEstimateFilterDto>(estimateFilter, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
-            catch { }
-        }
-        var result = await _orderService.GetPagedAsync(query, technicalStatus, orderStatus, signDateFrom, signDateTo, deliveryDateFrom, deliveryDateTo, estFilter);
+        var result = await _orderService.GetPagedAsync(query, technicalStatus, orderStatus, signDateFrom, signDateTo, deliveryDateFrom, deliveryDateTo);
         return Ok(ApiResponse<PagedResult<SalesOrderListDto>>.Ok(result, "查询成功"));
     }
 
@@ -81,6 +74,30 @@ public class OrderController : ControllerBase
             return BadRequest(ApiResponse<OrderInOutSummaryDto>.Fail("年份参数无效"));
         var result = await _orderService.GetOrderInOutSummaryAsync(year);
         return Ok(ApiResponse<OrderInOutSummaryDto>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 业务总况单元格下钻：按单元格口径反查该格对应的订单清单（与汇总统计同源同口径）
+    /// </summary>
+    [HttpGet("in-out-summary/orders")]
+    [Authorize(Roles = Roles.Policies.OrderView)]
+    public async Task<ActionResult<ApiResponse<List<OrderCellOrderDto>>>> GetInOutCellOrders(
+        [FromQuery] string metric,
+        [FromQuery] int year = 0,
+        [FromQuery] int month = 0,
+        [FromQuery] string? table = null,
+        [FromQuery] DateTime? dateFrom = null,
+        [FromQuery] DateTime? dateTo = null)
+    {
+        if (string.IsNullOrWhiteSpace(metric))
+            return BadRequest(ApiResponse<List<OrderCellOrderDto>>.Fail("缺少单元格口径参数"));
+        var metricKey = metric.Trim().ToLowerInvariant();
+        // ⚠️ 只有「接单量 / 出库量」依赖年份（按月或全年取数）；库存 / 负荷 / 交期桶三档与年份无关，
+        //    前端这三档传 year=0 —— 原「非 estimate 一律校验年份」会把它们打成 400（2026-09-16 修复：三个格子弹窗无数据的根因）
+        if (metricKey is OrderCellMetrics.Sign or OrderCellMetrics.Outbound && (year < 2000 || year > 2100))
+            return BadRequest(ApiResponse<List<OrderCellOrderDto>>.Fail("年份参数无效"));
+        var result = await _orderService.GetInOutCellOrdersAsync(metricKey, year, month, table, dateFrom, dateTo);
+        return Ok(ApiResponse<List<OrderCellOrderDto>>.Ok(result, "查询成功"));
     }
 
     /// <summary>

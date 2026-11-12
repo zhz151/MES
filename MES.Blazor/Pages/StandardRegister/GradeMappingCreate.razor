@@ -1,6 +1,7 @@
 @page "/grade-mappings/create"
 @using MES.Blazor.Services
 @using MES.Core.DTOs.StandardRegister
+@using MES.Core.Helpers
 @using Microsoft.AspNetCore.Authorization
 @inject GradeMappingService GradeMappingService
 @inject NavigationManager Navigation
@@ -14,7 +15,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.Add" Class="mr-2" Color="Color.Primary" />
-                    新建牌号对照
+                    新建工厂牌号对照
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -27,7 +28,7 @@
 
         <MudCardContent>
             <div class="d-flex justify-space-between align-center mb-3">
-                <MudText Typo="Typo.subtitle1">牌号对照列表</MudText>
+                <MudText Typo="Typo.subtitle1">工厂牌号对照列表</MudText>
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加牌号</MudButton>
             </div>
 
@@ -47,7 +48,8 @@
                             <MudTh Style="width: 130px;">密度 (g/cm³)<span class="required-star">*</span></MudTh>
                             <MudTh Style="width: 80px;">特殊材料</MudTh>
                             <MudTh Style="width: 80px;">钢性</MudTh>
-                            <MudTh Style="width:180px;">热处理工艺</MudTh>
+                            <MudTh Style="width:180px;">热处理温度</MudTh>
+                            <MudTh Style="width:140px;">建议固溶温度 (℃)</MudTh>
                             <MudTh Style="width:180px;">特殊注意事项</MudTh>
                             <MudTh Style="width:150px;">备注</MudTh>
                             <MudTh Style="width: 60px;">操作</MudTh>
@@ -106,6 +108,9 @@
                                               />
                             </MudTd>
                             <MudTd>
+                                <MudText Typo="Typo.body2">@(row.SuggestedSolutionTemp?.ToString("G29") ?? "-")</MudText>
+                            </MudTd>
+                            <MudTd>
                                 <MudTextField T="string"
                                               @bind-Value="row.SpecialNote"
                                               Dense="true"
@@ -154,6 +159,8 @@
         public bool SpecialMaterial { get; set; }
         public string SteelProperty => ComputeSteelProperty(PlantGrade);
         public string? HeatTreatment { get; set; }
+        /// <summary>建议固溶温度 — 由热处理温度区间实时取中值（只读展示，落库由服务端同口径计算）</summary>
+        public decimal? SuggestedSolutionTemp => SolutionTemperatureHelper.GetMidpoint(HeatTreatment);
         public string? SpecialNote { get; set; }
         public string? Remark { get; set; }
     }
@@ -236,7 +243,7 @@
                 if (result.Success) successCount++;
                 else { failCount++; failMessages.Add($"行{i + 1}: {result.Message}"); }
             }
-            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ex.Message}"); }
+            catch (Exception ex) { failCount++; failMessages.Add($"行{i + 1}: {ErrorMessageHelper.ToChinese(ex)}"); }
         }
 
         isSubmitting = false; StateHasChanged();

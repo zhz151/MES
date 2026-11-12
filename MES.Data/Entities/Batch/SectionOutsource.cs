@@ -13,14 +13,14 @@ public class SectionOutsource : BaseEntity
     public int ProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联工序组ID
+    /// 关联生产模式ID
     /// </summary>
     public int ProcessGroupId { get; set; }
 
-    // ========== 工序冗余字段 ==========
+    // ========== 生产模式冗余字段 ==========
 
     /// <summary>
-    /// 工序名称（从ProcessGroup冗余）
+    /// 生产模式名称（从ProcessGroup冗余）
     /// </summary>
     public string ProcessName { get; set; } = null!;
 
@@ -37,12 +37,12 @@ public class SectionOutsource : BaseEntity
     public string SectionName { get; set; } = null!;
 
     /// <summary>
-    /// 执行序号（来自工序组中该工段的顺序值）
+    /// 执行序号（来自生产模式中该工段的顺序值）
     /// </summary>
     public int SequenceNumber { get; set; }
 
     /// <summary>
-    /// 是否厂内（虚拟发外）。true=厂内（仅限冷轧拔工段，车间名称存 OutsourceVendor，无需回收记录，状态=略），false=真正委外
+    /// 是否厂内（虚拟发外）。true=厂内（可挂任意工段，车间名称存 OutsourceVendor，无需回收记录，状态=略），false=真正委外
     /// </summary>
     public bool IsInternal { get; set; }
 
@@ -138,7 +138,7 @@ public class SectionOutsource : BaseEntity
     public ProductionBatch ProductionBatch { get; set; } = null!;
 
     /// <summary>
-    /// 所属工序组
+    /// 所属生产模式
     /// </summary>
     public ProcessGroup ProcessGroup { get; set; } = null!;
 

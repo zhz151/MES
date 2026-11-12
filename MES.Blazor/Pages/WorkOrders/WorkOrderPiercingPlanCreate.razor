@@ -228,14 +228,14 @@
                     </MudTable>
                 </div>
 
-                <!-- ===== 三、工序组 ===== -->
+                <!-- ===== 三、生产模式 ===== -->
                 <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="mb-2 mt-2">
-                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Class="mr-1" />工序组
+                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Class="mr-1" />生产模式
                 </MudText>
 
                 <div class="d-flex flex-wrap align-center" style="gap:8px; margin-bottom:12px; justify-content:flex-end;">
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                               StartIcon="@Icons.Material.Filled.Add" OnClick="AddProcessGroupRow">新增工序</MudButton>
+                               StartIcon="@Icons.Material.Filled.Add" OnClick="AddProcessGroupRow">新增生产模式</MudButton>
                     <ColumnDisplaySelect Columns="pgCols" ShowCommonFields="false"
                                        OnColumnToggle="OnPgColumnToggle"
                                        OnMoveUp="OnPgColumnMove"
@@ -248,15 +248,18 @@
 
                 <div class="table-container" style="overflow-x:auto; margin-bottom:12px;">
                     <MudTable Breakpoint="Breakpoint.None" Items="@pgItems" Dense="true" Hover="true" Elevation="0" Striped="true"
-                              Class="auto-table compact-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
+                              Class="auto-table compact-table pg-center-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
                         <HeaderContent>
                             <MudTh Style="width:45px;">#</MudTh>
-                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="width:120px;">工序名称<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="width:100px;">制造规格<span class="required-star">*</span></MudTh> }
+                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="width:120px;">生产模式<span class="required-star">*</span></MudTh> }
+                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="width:100px;">制造规格</MudTh> }
                             @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="width:80px;">外径公差</MudTh> }
                             @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="width:80px;">壁厚公差</MudTh> }
                             @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="width:80px;">制造长度</MudTh> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="width:80px;">断切处理</MudTh> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="width:80px;">断切倍率</MudTh> }
+                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="width:80px;">内模规</MudTh> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="width:90px;">热处理温度</MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="width:90px;">热处理保温</MudTh> }
                             @if (GetPgCol("Remark").Visible) { <MudTh Style="width:120px;">备注</MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
@@ -278,7 +281,7 @@
                                                ToStringFunc="@((string v) => ProcessDisplayHelper.GetProcessNameText(v))">
                                         @foreach (var opt in _processOptions)
                                         {
-                                            <MudSelectItem Value="@opt.ProcessKey">@ProcessDisplayHelper.GetProcessNameText(opt.ProcessName)</MudSelectItem>
+                                            <MudSelectItem Value="@opt.ProcessKey">@(string.IsNullOrWhiteSpace(opt.ProcessName) ? opt.ProcessKey : opt.ProcessName)</MudSelectItem>
                                         }
                                     </MudSelect>
                                 </MudTd>
@@ -287,7 +290,10 @@
                             @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("ManufacturingLength").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="int?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" Min="1" /></MudTd> }
+                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.InnerDieSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("Remark").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @foreach (var sc in _sectionCols)
                             {
@@ -304,7 +310,7 @@
                             <MudTd><MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="@(() => DeleteProcessGroupRow(pg))" /></MudTd>
                         </RowTemplate>
                         <NoRecordsContent>
-                            <MudText Class="pa-4 text-center" Color="Color.Secondary">暂无工序组，可点击"新增工序"添加</MudText>
+                            <MudText Class="pa-4 text-center" Color="Color.Secondary">暂无生产模式，可点击"新增生产模式"添加</MudText>
                         </NoRecordsContent>
                     </MudTable>
                 </div>
@@ -338,7 +344,7 @@
     private MaterialCalculateResult? calcResult;
     private bool isNonFixedLength = false;
 
-    // 工序组
+    // 生产模式
     private List<SavePlanProcessGroupItem> pgItems = new();
     private const string PgColPrefsKey = "wo_piercing_plan_create_pg";
     private List<ColumnDef> pgCols = new();
@@ -350,16 +356,19 @@
 
         pgCols = new List<ColumnDef>
         {
-            new() { Key = "ProcessName", Label = "工序名称", Visible = true },
+            new() { Key = "ProcessName", Label = "生产模式", Visible = true },
             new() { Key = "ManufacturingSpec", Label = "制造规格", Visible = true },
             new() { Key = "OuterDiameterTolerance", Label = "外径公差", Visible = true },
             new() { Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true },
             new() { Key = "ManufacturingLength", Label = "制造长度", Visible = true },
-            new() { Key = "CuttingTreatment", Label = "断切处理", Visible = true },
+            new() { Key = "CuttingTreatment", Label = "断切倍率", Visible = true },
+            new() { Key = "InnerDieSpec", Label = "内模规", Visible = true },
+            new() { Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true },
+            new() { Key = "HeatTreatmentSoak", Label = "热处理保温", Visible = true },
             new() { Key = "Remark", Label = "备注", Visible = true },
         };
 
-        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 26 工段）
+        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）
         foreach (var sc in _sectionCols)
         {
             pgCols.Add(new ColumnDef { Key = sc.SectionKey, Label = SectionDisplayHelper.GetSectionNameText(sc.SectionKey), Visible = true });
@@ -390,7 +399,7 @@
     private ColumnDef GetPgCol(string key) =>
         pgCols.FirstOrDefault(c => c.Key == key) ?? new ColumnDef { Key = key, Label = key, Visible = true };
 
-    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 26 工段）
+    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）
     private List<SectionInfoDto> _sectionCols = new();
     private List<ProcessInfoDto> _processOptions = new();
 
@@ -418,7 +427,7 @@
     // 工段列值读写（SectionKey → SavePlanProcessGroupItem 属性）
     private static int? GetSectionValue(SavePlanProcessGroupItem pg, string key) => key switch
     {
-        "ColdRollDraw" => pg.ColdRollDraw,
+        "ColdRolling" => pg.ColdRolling,
         "OilPipeCut" => pg.OilPipeCut,
         "Degrease" => pg.Degrease,
         "EmulsionWash" => pg.EmulsionWash,
@@ -427,7 +436,7 @@
         "BrightAnnealing" => pg.BrightAnnealing,
         "Solution" => pg.Solution,
         "Straighten" => pg.Straighten,
-        "Cut" => pg.Cut,
+        "CutToLength" => pg.CutToLength,
         "ThicknessMeasure" => pg.ThicknessMeasure,
         "Pickle" => pg.Pickle,
         "OuterPolish" => pg.OuterPolish,
@@ -444,6 +453,20 @@
         "Warehouse" => pg.Warehouse,
         "Extra1" => pg.Extra1,
         "Extra2" => pg.Extra2,
+        // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+        "ColdDraw" => pg.ColdDraw,
+        "EndCutting" => pg.EndCutting,
+        "InspectionSpare1" => pg.InspectionSpare1,
+        "InspectionSpare2" => pg.InspectionSpare2,
+        "Chamfering" => pg.Chamfering,
+        "OtherDeformation" => pg.OtherDeformation,
+        "PMIInspection" => pg.PMIInspection,
+        "Endoscopy" => pg.Endoscopy,
+        "HydrostaticPressure" => pg.HydrostaticPressure,
+        "UnderwaterPneumatic" => pg.UnderwaterPneumatic,
+        "EddyCurrent" => pg.EddyCurrent,
+        "Ultrasonic" => pg.Ultrasonic,
+        "PortColoring" => pg.PortColoring,
         _ => null
     };
 
@@ -451,7 +474,7 @@
     {
         switch (key)
         {
-            case "ColdRollDraw": pg.ColdRollDraw = v; break;
+            case "ColdRolling": pg.ColdRolling = v; break;
             case "OilPipeCut": pg.OilPipeCut = v; break;
             case "Degrease": pg.Degrease = v; break;
             case "EmulsionWash": pg.EmulsionWash = v; break;
@@ -460,7 +483,7 @@
             case "BrightAnnealing": pg.BrightAnnealing = v; break;
             case "Solution": pg.Solution = v; break;
             case "Straighten": pg.Straighten = v; break;
-            case "Cut": pg.Cut = v; break;
+            case "CutToLength": pg.CutToLength = v; break;
             case "ThicknessMeasure": pg.ThicknessMeasure = v; break;
             case "Pickle": pg.Pickle = v; break;
             case "OuterPolish": pg.OuterPolish = v; break;
@@ -477,6 +500,20 @@
             case "Warehouse": pg.Warehouse = v; break;
             case "Extra1": pg.Extra1 = v; break;
             case "Extra2": pg.Extra2 = v; break;
+            // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+            case "ColdDraw": pg.ColdDraw = v; break;
+            case "EndCutting": pg.EndCutting = v; break;
+            case "InspectionSpare1": pg.InspectionSpare1 = v; break;
+            case "InspectionSpare2": pg.InspectionSpare2 = v; break;
+            case "Chamfering": pg.Chamfering = v; break;
+            case "OtherDeformation": pg.OtherDeformation = v; break;
+            case "PMIInspection": pg.PMIInspection = v; break;
+            case "Endoscopy": pg.Endoscopy = v; break;
+            case "HydrostaticPressure": pg.HydrostaticPressure = v; break;
+            case "UnderwaterPneumatic": pg.UnderwaterPneumatic = v; break;
+            case "EddyCurrent": pg.EddyCurrent = v; break;
+            case "Ultrasonic": pg.Ultrasonic = v; break;
+            case "PortColoring": pg.PortColoring = v; break;
         }
     }
 
@@ -522,7 +559,7 @@
             if (woResult.Success && woResult.Data != null)
             {
                 workOrder = woResult.Data;
-                isNonFixedLength = workOrder.LengthStatus != LengthStatus.Fixed;
+                isNonFixedLength = !workOrder.LengthStatus.IsFixedFamily();
 
                 calcRows.Add(new CalcParamRow());
                 materialRows.Add(new MaterialRow
@@ -537,7 +574,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载工单失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载工单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -604,7 +641,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"测算失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"测算失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -652,9 +689,9 @@
                 errors.Add("定尺工单需求支数为必填");
         }
 
-        // 验证工序组：无工序组不可提交（工艺工量需工序组内算）
+        // 验证生产模式：无生产模式不可提交（工艺工量需生产模式内算）
         if (pgItems.Count == 0)
-            errors.Add("请先添加工序组");
+            errors.Add("请先添加生产模式");
 
         if (pgItems.Count > 0)
         {
@@ -664,21 +701,19 @@
                 var rowNum = i + 1;
 
                 if (string.IsNullOrWhiteSpace(pg.ProcessName))
-                    errors.Add($"工序组第{rowNum}行：工序名称不能为空");
+                    errors.Add($"生产模式第{rowNum}行：生产模式不能为空");
 
-                if (string.IsNullOrWhiteSpace(pg.ManufacturingSpec))
-                    errors.Add($"工序组第{rowNum}行：制造规格不能为空");
-
-                if (ProcessKeys.IsColdRollOrColdDraw(pg.ProcessName))
+                // 仅冷轧类生产模式要求填「冷轧」工段序号；冷拔的变形工段是冷拔，不应要求冷轧
+                if (ProcessKeys.IsColdRoll(pg.ProcessName))
                 {
-                    if (pg.ColdRollDraw == null)
-                        errors.Add($"工序组第{rowNum}行：工序\"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}\"的冷轧拔不能为空");
+                    if (pg.ColdRolling == null)
+                        errors.Add($"生产模式第{rowNum}行：生产模式\"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}\"的冷轧不能为空");
                 }
 
                 if (pg.ProcessName == ProcessKeys.RoughTubeProcessing || pg.ProcessName == ProcessKeys.InProcessRepair)
                 {
-                    if (pg.ColdRollDraw != null)
-                        errors.Add($"工序组第{rowNum}行：工序\"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}\"的冷轧拔必须为空");
+                    if (pg.ColdRolling != null)
+                        errors.Add($"生产模式第{rowNum}行：生产模式\"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}\"的冷轧必须为空");
                 }
             }
         }
@@ -729,7 +764,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -742,7 +777,7 @@
         Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan");
     }
 
-    // ===== 工序组操作 =====
+    // ===== 生产模式操作 =====
 
     private void AddProcessGroupRow()
     {
@@ -759,7 +794,7 @@
         foreach (var key in SectionDefs.PropertyNames)
             SetSectionValue(pg, key, null);
 
-        // 配置驱动：从工序配置表（ProcessDefinitions.DefaultSections）读取默认工段，新增工序/改默认工段无需改代码
+        // 配置驱动：从生产模式配置表（ProcessDefinitions.DefaultSections）读取默认工段，新增生产模式/改默认工段无需改代码
         var opt = _processOptions.FirstOrDefault(o => string.Equals(o.ProcessKey, pg.ProcessName, StringComparison.OrdinalIgnoreCase));
         if (opt?.DefaultSections is { Count: > 0 })
         {
@@ -783,7 +818,7 @@
     {
         foreach (var col in pgCols) col.Visible = true;
         await ColumnPrefs.SaveAsync(PgColPrefsKey, null, pgCols);
-        Snackbar.Add("已重置工序组列显示", Severity.Normal);
+        Snackbar.Add("已重置生产模式列显示", Severity.Normal);
     }
 
     private bool _isArrowNavSetup;

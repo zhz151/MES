@@ -49,7 +49,7 @@ public partial class WorkOrderLoadOverview : ComponentBase
         }
         catch (Exception ex)
         {
-            _errorMessage = $"加载失败: {ex.Message}";
+            _errorMessage = $"加载失败: {ErrorMessageHelper.ToChinese(ex)}";
         }
         finally
         {

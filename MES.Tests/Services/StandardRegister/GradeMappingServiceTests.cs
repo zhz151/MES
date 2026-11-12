@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities;
@@ -478,12 +479,107 @@ public class GradeMappingServiceTests : TestBase
         var columns = new[]
         {
             "StandardGrade", "StandardGradeCategory", "PlantGrade", "Density",
-            "HeatTreatment", "SpecialMaterial", "SpecialNote", "SteelProperty", "Remark"
+            "HeatTreatment", "SuggestedSolutionTemp", "SpecialMaterial", "SpecialNote", "SteelProperty", "Remark"
         }.Select(k => new PrintColumnDef { Key = k }).ToList();
 
         var pdf = await svc.PrintGradeMappingBatchAsync(new[] { id }, columns);
 
         pdf.Should().NotBeNull();
         pdf.Length.Should().BeGreaterThan(0);
+    }
+
+    // ========== 建议固溶温度（取热处理温度区间中间值） ==========
+
+    [Theory]
+    [InlineData("1020~1100", 1060)]      // 常规区间
+    [InlineData("1025~1125", 1075)]      // 常规区间
+    [InlineData("1025~1126", 1075.5)]    // 两数和为奇数 → 保留 .5，不做舍入
+    [InlineData("1050", 1050)]           // 单点工艺 → 取该值
+    [InlineData("固溶 1050~1100", 1075)] // 带前缀文字 → 仍抽出两个数字
+    public void SolutionTemperatureHelper_区间文本_返回中间值(string heatTreatment, decimal expected)
+    {
+        SolutionTemperatureHelper.GetMidpoint(heatTreatment).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("固溶")]
+    [InlineData("固溶1050~1100，时效800~850")] // 多区间语义不明 → 不猜，返回 null
+    public void SolutionTemperatureHelper_无法确定唯一区间_返回null(string? heatTreatment)
+    {
+        SolutionTemperatureHelper.GetMidpoint(heatTreatment).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CreateAsync_热处理温度为区间_建议固溶温度自动取中值()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateGradeMappingRequest
+        {
+            StandardGrade = "S30408",
+            PlantGrade = "30400",
+            Density = 7.93m,
+            HeatTreatment = "1010~1150"
+        });
+
+        result.SuggestedSolutionTemp.Should().Be(1080m);
+        var saved = await ctx.StandardGradeMappings.FirstAsync(g => g.StandardGrade == "S30408");
+        saved.SuggestedSolutionTemp.Should().Be(1080m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_热处理温度为空_建议固溶温度为null()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateGradeMappingRequest
+        {
+            StandardGrade = "N4400",
+            PlantGrade = "N4400",
+            Density = 8.2m
+        });
+
+        result.SuggestedSolutionTemp.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_热处理温度变更_建议固溶温度按新区间重算()
+    {
+        var ctx = CreateDbContext();
+        await SeedMappingAsync(ctx);
+        var id = await ctx.StandardGradeMappings.Select(g => g.Id).FirstAsync();
+        var svc = CreateService(ctx);
+
+        await svc.UpdateAsync(id, new UpdateGradeMappingRequest
+        {
+            StandardGrade = "Q345B",
+            PlantGrade = "Q345B",
+            HeatTreatment = "1020~1100"
+        });
+
+        // 热处理温度未变时人工覆盖生效
+        await svc.UpdateAsync(id, new UpdateGradeMappingRequest
+        {
+            StandardGrade = "Q345B",
+            PlantGrade = "Q345B",
+            HeatTreatment = "1020~1100",
+            SuggestedSolutionTemp = 1099m
+        });
+        (await ctx.StandardGradeMappings.FirstAsync(g => g.Id == id)).SuggestedSolutionTemp.Should().Be(1099m);
+
+        // 热处理温度变化时覆盖任何传入值，一律按新区间重算
+        await svc.UpdateAsync(id, new UpdateGradeMappingRequest
+        {
+            StandardGrade = "Q345B",
+            PlantGrade = "Q345B",
+            HeatTreatment = "1025~1125",
+            SuggestedSolutionTemp = 1099m
+        });
+        (await ctx.StandardGradeMappings.FirstAsync(g => g.Id == id)).SuggestedSolutionTemp.Should().Be(1075m);
     }
 }

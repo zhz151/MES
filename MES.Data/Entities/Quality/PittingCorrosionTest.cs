@@ -11,8 +11,8 @@ public class PittingCorrosionTest : BaseEntity
     /// <summary>检验员</summary>
     public string Inspector { get; set; } = null!;
 
-    /// <summary>生产编号</summary>
-    public string BatchNo { get; set; } = null!;
+    /// <summary>生产批号</summary>
+    public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>牌号</summary>
     public string Grade { get; set; } = null!;

@@ -7,7 +7,6 @@ using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.Models;
 using MES.Blazor.Shared;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Configuration;
 
 namespace MES.Blazor.Pages.Configuration;
@@ -33,14 +32,18 @@ public partial class ColdRollMachineConfigs
     private string sortColumn = "ProcessType";
     private bool sortDescending = false;
 
-    /// <summary>机型选项（配置驱动：ProcessDefinitions 冷轧/冷拔工序，OnInitializedAsync 加载）</summary>
+    /// <summary>机型选项（配置驱动：ProcessDefinitions 冷轧/冷拔生产模式，OnInitializedAsync 加载）</summary>
     private List<ProcessInfoDto> _machineTypeOptions = new();
 
     private async Task LoadMachineTypeOptionsAsync()
     {
         var result = await ProcessDefSvc.GetColdRollOptionsAsync();
         if (result.Success && result.Data != null)
+        {
             _machineTypeOptions = result.Data;
+            // 顺带把配置表名称并入全局映射，保证只读单元格/下拉闭合框不回退硬编码中文（如 ColdRoll50 → 50冷轧）
+            ProcessOptionsHelper.MergeProcessNameMap(result.Data);
+        }
     }
 
     // ========== 列选择管理 ==========
@@ -111,7 +114,7 @@ public partial class ColdRollMachineConfigs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -346,7 +349,7 @@ public partial class ColdRollMachineConfigs
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -390,7 +393,7 @@ public partial class ColdRollMachineConfigs
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }

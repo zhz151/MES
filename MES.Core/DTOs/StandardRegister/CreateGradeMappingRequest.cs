@@ -37,9 +37,9 @@ public class CreateGradeMappingRequest
     public decimal Density { get; set; }
 
     /// <summary>
-    /// 热处理工艺
+    /// 热处理温度
     /// </summary>
-    [StringLength(100, ErrorMessage = "热处理工艺长度不能超过100")]
+    [StringLength(100, ErrorMessage = "热处理温度长度不能超过100")]
     public string? HeatTreatment { get; set; }
 
     /// <summary>

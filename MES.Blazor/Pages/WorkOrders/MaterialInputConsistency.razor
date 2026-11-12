@@ -100,16 +100,6 @@
                                     </MudTh>
                                     <MudTh Style="text-align:center">
                                         <div class="col-header-cell">
-                                            <span @onclick='() => ToggleErrorDoubtSort("ProductionMainNo")' style="cursor:pointer">主号</span>
-                                            <ExcelFilter T="ErrorDoubtInputItemDto" Label="主号" FieldKey="ProductionMainNo"
-                                                         AllItems="@(_errorDoubtItems ?? new List<ErrorDoubtInputItemDto>())"
-                                                         DisplaySelector="@(x => x.ProductionMainNo)" RawValueSelector="@(x => x.ProductionMainNo)"
-                                                         ActiveFilterValues="@(_errorDoubtColumnFilters.GetValueOrDefault("ProductionMainNo"))"
-                                                         FilterChanged="@(args => OnErrorDoubtFilterChanged(args.fieldKey, args.selectedValues))" />
-                                        </div>
-                                    </MudTh>
-                                    <MudTh Style="text-align:center">
-                                        <div class="col-header-cell">
                                             <span @onclick='() => ToggleErrorDoubtSort("PlantGrade")' style="cursor:pointer">工厂牌号</span>
                                             <ExcelFilter T="ErrorDoubtInputItemDto" Label="工厂牌号" FieldKey="PlantGrade"
                                                          AllItems="@(_errorDoubtItems ?? new List<ErrorDoubtInputItemDto>())"
@@ -202,7 +192,6 @@
                                 <RowTemplate>
                                     <MudTd Style="text-align:center">@context.WorkOrderNo</MudTd>
                                     <MudTd Style="text-align:center">@context.SalesOrderNo</MudTd>
-                                    <MudTd Style="text-align:center">@context.ProductionMainNo</MudTd>
                                     <MudTd Style="text-align:center">@context.PlantGrade</MudTd>
                                     <MudTd Style="text-align:center">@context.Specification</MudTd>
                                     <MudTd Style="text-align:center">@FormatErrorDoubtWeight(context.TotalWeight)</MudTd>
@@ -238,7 +227,7 @@
                                 <table>
                                     <thead>
                                         <tr>
-                                            <th>工单号</th><th>订单号</th><th>主号</th><th>工厂牌号</th><th>规格</th>
+                                            <th>工单号</th><th>订单号</th><th>工厂牌号</th><th>规格</th>
                                             <th>工单重量</th><th>计划投料重量</th><th>截止到料日</th><th>到料重量</th><th>实际已投料量</th>
                                             <th>到料实投一致性</th><th>理论原料未至</th>
                                         </tr>
@@ -249,7 +238,6 @@
                                             <tr>
                                                 <td>@item.WorkOrderNo</td>
                                                 <td>@item.SalesOrderNo</td>
-                                                <td>@item.ProductionMainNo</td>
                                                 <td>@item.PlantGrade</td>
                                                 <td>@item.Specification</td>
                                                 <td>@FormatErrorDoubtWeight(item.TotalWeight)</td>
@@ -270,7 +258,7 @@
             }
 
             <!-- 错误-用料计划及其执行卡片（默认折叠，标题栏按钮切换显隐；数据来自工单执行状况读模型，
-                 主号-关注 = 1 主号完成/3 生产执行/4 成品检验 三档（已过投料期，无需再投料），统计「理论原料未至（用料计划缺口）」「工单到料未投（投料执行缺口）」的工单数/累计重量；点击数据值联动筛选下方工单列表） -->
+                 主号-关注 = 1 工单完成/3 生产执行/4 成品检验 三档（已过投料期，无需再投料），统计「理论原料未至（用料计划缺口）」「工单到料未投（投料执行缺口）」的工单数/累计重量；点击数据值联动筛选下方工单列表） -->
             @if (_showInProdInspectionCard)
             {
                 <MudCard Class="summary-card" Elevation="0" Style="width:460px; flex-shrink:0; margin-left:auto;">
@@ -341,9 +329,9 @@
 
             <!-- 筛选栏 -->
             <MudGrid>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工单号/订单号/主号/次号/业务员/最终用户/牌号/规格"
+                                  Label="模糊搜索 - 工单号/订单号/业务员/客户简称/牌号/规格"
                                   Value="@_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -351,7 +339,7 @@
                                   Adornment="Adornment.End"
                                   AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="签订日期从"
@@ -367,7 +355,7 @@
                                       Style="flex:1;min-width:0" />
                     </div>
                 </MudItem>
-                <MudItem xs="12" md="4">
+                <MudItem xs="12" md="3">
                     <div style="display:flex; gap:8px;">
                         <MudTextField T="string"
                                       Label="交货日期从"

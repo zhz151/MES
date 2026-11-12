@@ -12,6 +12,7 @@ using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
 using MES.Core.Constants;
+using MES.Core.Helpers;
 using MES.Core.DTOs.WorkOrder;
 using System.Text.Json;
 using MES.Shared.Constants;
@@ -24,12 +25,9 @@ public partial class Batches
     private List<ProductionBatchListDto> _pageItems = new();
     private int _totalCount;
     private HashSet<int> selectedIds = new();
-    private List<BatchWorkOrderMismatchDto> _workOrderMismatches = new();
-    private List<PendingPlanBatchDto> _pendingInProcessReworkPlans = new();
-    private List<PendingPlanBatchDto> _pendingInMainWorkOrderPlans = new();
+    private List<ProductionBatchWorkOrderMismatchDto> _workOrderMismatches = new();
     private List<NotificationDto>? _workOrderChangedNotices;
     private List<DefectRateBatchDto> _defectRateAlerts = new();
-    private List<ForcedCompletedInspectionBatchDto> _forcedCompletedInspectionBatches = new();
     private CancellationTokenSource? _pollingCts;
     private bool allSelected
     {
@@ -59,7 +57,7 @@ public partial class Batches
     private string _dateTo = string.Empty;
 
     // 排序
-    private string sortColumn = "batchno";
+    private string sortColumn = "productionbatchno";
     private bool sortDescending = true;
 
     // ========== 分页汇总 ==========
@@ -67,9 +65,11 @@ public partial class Batches
 
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
-        "CurrentValidQty", "CurrentValidWeight", "ProcessInspectionReworkWeight", "ProcessInspectionScrapWeight",
-        "ProcessInspectionQualifiedQty", "ProcessInspectionQualifiedWeight", "ProcessInspectionTheoreticalQty",
+        "CurrentValidQty", "CurrentValidWeight",
         "TheoreticalOutputQty", "TheoreticalOutputWeight",
+        "RealtimeTheoreticalOutputQty", "RealtimeTheoreticalOutputWeight",
+        "RealtimeTheoreticalDefectQty", "RealtimeTheoreticalDefectWeight",
+        "ProcessInspectionDefectQty",
         "CutQuantity",
         "TotalWorkDays", "RemainingWorkDays",
         "InputQuantity", "InputWeight",
@@ -82,7 +82,17 @@ public partial class Batches
 
     // ========== 列定义 ==========
 
-    private const string ColumnPrefsVersion = "v3";
+    // v6（2026-11-01）：删除「成检附加」列（批次字段 InspectionStage 已删，改由生产模式实时派生）
+    // v7（2026-11-05）：工单信息新增「交态附录」列（置于「交货状态」之后）
+    // v10（2026-11-12）：G6 新增「实时理论成品支/重」两列；理论三列改「投料…」前缀；G7 更名「定尺跟踪」
+    // v11（2026-11-12）：G6 新增「实时理论次成支/重」「数量均衡」三列
+    // v12（2026-11-12）：G7 定尺支数之前新增「过程检次成支」列
+    // v13（2026-11-12）：默认显隐与组名调整（投料类型/工单号默认显示；G4「工单执行态」、G5「批次执行序」默认全显；
+    //                    G6 更名「批次流转量」+ 去掉字段名「理论」二字 + 3 列默认显示；G7 更名「成品定尺」+「是否存疑」移到定尺支数之后并默认显示）
+    //                    同时引入表头两行显示（HeaderLines）+ 压缩数值列表头宽度
+    // v14（2026-11-12）：备注2/备注3 由「工单信息」移入「批次基本信息」（备注之后，仍默认隐藏）
+    // v15（2026-11-12）：G7「是否存疑」之前新增「余料未切量」列（默认隐藏）
+    private const string ColumnPrefsVersion = "v15";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -90,47 +100,48 @@ public partial class Batches
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== G1: 批次基本信息（含原始投料字段，自挂牌号起插入）=====
-        new() { Key = "BatchNo",            Label = "生产编号", SortKey = "batchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "ProductionBatchNo",            Label = "生产批号", SortKey = "productionbatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "TagNo",              Label = "挂牌号",   SortKey = "tagno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "InputType",         Label = "投料类型", SortKey = "inputtype", FilterType = "enum", Width = "100", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
+        new() { Key = "InputType",         Label = "投料类型", SortKey = "inputtype", FilterType = "enum", Width = "100", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchInputType>() },
-        new() { Key = "SourceBatchNo",     Label = "来源批次号", SortKey = "sourcebatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "SourceProductionNo", Label = "源生产编号", SortKey = "sourceproductionno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceInventoryBatchNo", Label = "来源入库号", SortKey = "sourceinventorybatchno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "SourceProductionNo", Label = "源生产批号", SortKey = "sourceproductionno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceMaterialType",  Label = "原料类型", SortKey = "sourcematerialtype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
-            EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"), new("Surplus", "余库料"), new("SpecialDeliveryStatus", "订成-非交付态") } },
+            EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"), new("Surplus", "余库料"), new("CriticalFinished", "临界成品") } },
         new() { Key = "SourcePlantGrade",  Label = "来源牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceHeatNo",      Label = "炉号",     SortKey = "sourceheatno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceSpecification", Label = "来源规格", SortKey = "sourcespecification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "SourceLengthStatus", Label = "来源长度状态", SortKey = "sourcelengthstatus", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceUnitWeight",  Label = "单支重",   SortKey = "sourceunitweight", Width = "90", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
-        new() { Key = "InputQuantity",     Label = "领料支数", SortKey = "inputquantity", Width = "80", GroupKey = 1, GroupName = "批次基本信息" },
-        new() { Key = "InputWeight",       Label = "领料重量", SortKey = "inputweight", Width = "80", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "InputQuantity",     Label = "领料支数", SortKey = "inputquantity", Width = "60", GroupKey = 1, GroupName = "批次基本信息", HeaderLines = new[] { "领料", "支数" } },
+        new() { Key = "InputWeight",       Label = "领料重量", SortKey = "inputweight", Width = "60", GroupKey = 1, GroupName = "批次基本信息", HeaderLines = new[] { "领料", "重量" } },
         new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>() },
         new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"),
-                new("Surplus", "余库料"), new("SpecialDeliveryStatus", "订成-非交付态") } },
+                new("Surplus", "余库料"), new("CriticalFinished", "临界成品") } },
         new() { Key = "ManufacturingStatus", Label = "制造状态", SortKey = "manufacturingstatus", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+        new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "manufacturingstatusappendix", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "ProductionRatio",    Label = "制成倍数", SortKey = "productionratio", Width = "80", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "Remark",            Label = "备注",     SortKey = "remark", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "Remark2",           Label = "备注2",   SortKey = "remark2", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
+        new() { Key = "Remark3",           Label = "备注3",   SortKey = "remark3", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "CreatedBy",          Label = "创建人",   SortKey = "createdby", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "UpdatedTime",        Label = "最后更新时间", SortKey = "updatedtime", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "UpdatedBy",          Label = "更新人",   SortKey = "updatedby", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
 
         // ===== G2: 工单信息（含原产品要求与质量要求列）=====
-        new() { Key = "MaterialName",       Label = "钢管制造", SortKey = "materialname", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
+        new() { Key = "MaterialName",       Label = "物料名称", SortKey = "materialname", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>() },
-        new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "ProductionMainNo",   Label = "主号",     SortKey = "productionmainno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "ProductionSubNo",    Label = "次号",     SortKey = "productionsubno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "SignDate",           Label = "签订日期", SortKey = "signdate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "DeliveryDate",       Label = "交货日期", SortKey = "deliverydate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "Salesman",           Label = "业务员",   SortKey = "salesman", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
-        new() { Key = "EndCustomer",        Label = "最终用户", SortKey = "endcustomer", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
+        new() { Key = "CustomerShortName",  Label = "客户简称", SortKey = "customershortname", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = true },
         new() { Key = "DelayPenalty",       Label = "延期罚款", SortKey = "delaypenalty", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetBoolOptions() },
         new() { Key = "SettlementMethod",   Label = "结算方式", SortKey = "settlementmethod", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
@@ -138,6 +149,7 @@ public partial class Batches
         new() { Key = "StandardCode",       Label = "产品标准", SortKey = "standardcode", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "DeliveryState",      Label = "交货状态", SortKey = "deliverystate", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
+        new() { Key = "DeliveryStateAppendix", Label = "交态附录", SortKey = "deliverystateappendix", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "PlantGrade",         Label = "工厂牌号", SortKey = "plantgrade", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "Specification",      Label = "规格",     SortKey = "specification", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "LengthStatus",       Label = "长度状态", SortKey = "lengthstatus", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
@@ -155,18 +167,13 @@ public partial class Batches
         new() { Key = "TotalItemCount",     Label = "总项次数", SortKey = "totalitemcount", Width = "80", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "TechnicalRequirements", Label = "技术要求", SortKey = "technicalrequirements", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RequirementType>() },
-        new() { Key = "SolutionParams",    Label = "固溶参数", SortKey = "solutionparams", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
-        new() { Key = "QualityRemark",     Label = "质量备注", SortKey = "qualityremark", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
-
         // ===== G3: 现执行状态（含生产执行字段）=====
         new() { Key = "Status",             Label = "状态",     SortKey = "status", FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "现执行状态",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchStatus>() },
         new() { Key = "IsForceCompleted",   Label = "强制完成", SortKey = "isforcecompleted", FilterType = "enum", Width = "90", GroupKey = 3, GroupName = "现执行状态", Visible = false,
             EnumOptions = DisplayHelper.GetBoolOptions() },
-        new() { Key = "InspectionStage",    Label = "成检附加", SortKey = null, FilterType = "enum", Width = "90", GroupKey = 3, GroupName = "现执行状态", Visible = false,
-            EnumOptions = new() { new("PreInspection", "预检"), new("FormalInspection", "终检") } },
         new() { Key = "CurrentExecDate",    Label = "截止执行日", SortKey = "currentexecdate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "CurrentGroupName",   Label = "当前工序", SortKey = "currentgroupname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
+        new() { Key = "CurrentGroupName",   Label = "当前生产模式", SortKey = "currentgroupname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
         new() { Key = "CurrentSpec",        Label = "当前规格", SortKey = "currentspec", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
         new() { Key = "CurrentSectionName", Label = "当前工段", SortKey = "currentsectionname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
         new() { Key = "CurrentSectionCompleted", Label = "工段完工", SortKey = null, FilterType = "enum", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false,
@@ -174,49 +181,49 @@ public partial class Batches
         new() { Key = "CurrentOutsource",   Label = "当前委外", SortKey = "currentoutsource", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
         new() { Key = "CurrentEquipmentName", Label = "当前设备", SortKey = "currentequipmentname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
         new() { Key = "NextSectionName",    Label = "下一工段", SortKey = "nextsectionname", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态" },
-        new() { Key = "NextProcess",        Label = "下一工序", SortKey = "nextprocess", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
+        new() { Key = "NextProcess",        Label = "下一生产模式", SortKey = "nextprocess", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
         new() { Key = "CorrespondingSpec",  Label = "对应规格", SortKey = "correspondingspec", FilterType = "string", Width = "120", GroupKey = 3, GroupName = "现执行状态", Visible = false },
         new() { Key = "TotalWorkDays",      Label = "全工量",   SortKey = "totalworkdays", Width = "80", GroupKey = 3, GroupName = "现执行状态", Visible = false },
         new() { Key = "RemainingWorkDays",  Label = "剩余工量", SortKey = "remainingworkdays", Width = "80", GroupKey = 3, GroupName = "现执行状态", Visible = false },
 
-        // ===== G4: 关联工单状态（默认隐藏）=====
-        new() { Key = "ScheduleStage",  Label = "工单关注", SortKey = "ScheduleStage", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "关联工单状态", Visible = false,
+        // ===== G4: 工单执行态（默认显示）=====
+        new() { Key = "ScheduleStage",  Label = "工单关注", SortKey = "ScheduleStage", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "工单执行态",
             EnumOptions = new()
             {
-                new("0", "主号暂停"), new("1", "主号完成"), new("2", "原料锁定"), new("3", "生产执行"), new("4", "成品检验"),
+                new("0", "工单暂停"), new("1", "工单完成"), new("2", "原料锁定"), new("3", "生产执行"), new("4", "成品检验"),
                 new("略", "略"), new("-1", "无此工单")
             } },
-        new() { Key = "ExecutionMatch", Label = "执行匹配", SortKey = "ExecutionMatch", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "关联工单状态", Visible = false,
+        new() { Key = "ExecutionMatch", Label = "执行匹配", SortKey = "ExecutionMatch", FilterType = "enum", Width = "70", GroupKey = 4, GroupName = "工单执行态", HeaderLines = new[] { "执行", "匹配" },
             EnumOptions = new() { new("Error", "错误"), new(ProductionFlowKeys.Normal, "正常") } },
 
-        // ===== G5: 流转判定（默认隐藏）=====
-        new() { Key = "FlowJudgment", Label = "流转判定", SortKey = "FlowJudgment", FilterType = "enum", Width = "90", GroupKey = 5, GroupName = "流转判定", Visible = false,
+        // ===== G5: 批次执行序（默认显示）=====
+        new() { Key = "FlowJudgment", Label = "流转判定", SortKey = "FlowJudgment", FilterType = "enum", Width = "70", GroupKey = 5, GroupName = "批次执行序", HeaderLines = new[] { "流转", "判定" },
             EnumOptions = new() { new(ProductionFlowKeys.Normal, "正常"), new(ProductionFlowKeys.Doubt, "疑问") } },
 
-        // ===== G6: 有效投料变更（默认隐藏）=====
-        new() { Key = "ProcessInspectionQualifiedQty",    Label = "过程检合格支", SortKey = null, Width = "100", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "ProcessInspectionQualifiedWeight", Label = "过程检合格量", SortKey = null, Width = "100", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "ProcessInspectionTheoreticalQty",  Label = "过程检理论成品支", SortKey = null, Width = "110", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "ProcessInspectionNeedAdjust",      Label = "需调整", SortKey = null, FilterType = "enum", Width = "80", GroupKey = 6, GroupName = "有效投料变更", Visible = false,
-            EnumOptions = new() { new("True", "是"), new("False", "-") } },
-        new() { Key = "ProcessInspectionReworkWeight", Label = "缺陷-返整量", SortKey = null, Width = "100", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "ProcessInspectionScrapWeight",  Label = "缺陷-纯次品量", SortKey = null, Width = "100", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "HasInputChange",   Label = "有效投料变更", SortKey = null, FilterType = "enum", Width = "120", GroupKey = 6, GroupName = "有效投料变更", Visible = false,
-            EnumOptions = new() { new("True", "有"), new("False", "无") } },
-        new() { Key = "CurrentValidQty",    Label = "现有效原料支数", SortKey = "currentvalidqty", Width = "80", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "CurrentValidWeight",  Label = "现有效原料重量", SortKey = "currentvalidweight", Width = "80", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "TheoreticalUnitWeight",   Label = "理论单支重", SortKey = "theoreticalunitweight", Width = "80", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "TheoreticalOutputQty",    Label = "理论成品支", SortKey = "theoreticaloutputqty", Width = "80", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
-        new() { Key = "TheoreticalOutputWeight", Label = "理论成品重", SortKey = "theoreticaloutputweight", Width = "80", GroupKey = 6, GroupName = "有效投料变更", Visible = false },
+        // ===== G6: 批次流转量 =====
+        new() { Key = "CurrentValidQty",    Label = "原料支数", SortKey = "currentvalidqty", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "原料", "支数" } },
+        new() { Key = "CurrentValidWeight",  Label = "原料重量", SortKey = "currentvalidweight", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "原料", "重量" } },
+        new() { Key = "TheoreticalUnitWeight",   Label = "投料单支重", SortKey = "theoreticalunitweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "单支重" } },
+        new() { Key = "TheoreticalOutputQty",    Label = "投料成品支", SortKey = "theoreticaloutputqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品支" } },
+        new() { Key = "TheoreticalOutputWeight", Label = "投料成品重", SortKey = "theoreticaloutputweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品重" } },
+        new() { Key = "RealtimeTheoreticalOutputQty",    Label = "实时成品支", SortKey = "realtimetheoreticaloutputqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品支" } },
+        new() { Key = "RealtimeTheoreticalOutputWeight", Label = "实时成品重", SortKey = "realtimetheoreticaloutputweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品重" } },
+        new() { Key = "RealtimeTheoreticalDefectQty",    Label = "实时次成支", SortKey = "realtimetheoreticaldefectqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成支" } },
+        new() { Key = "RealtimeTheoreticalDefectWeight", Label = "实时次成重", SortKey = "realtimetheoreticaldefectweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成重" } },
+        new() { Key = "QuantityBalance", Label = "数量均衡", SortKey = null, FilterType = "enum", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "数量", "均衡" },
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchQuantityBalanceStatus>() },
 
-        // ===== G7: 成品切割跟踪（默认隐藏）=====
-        new() { Key = "CutDoubt",       Label = "成切存疑", SortKey = null, FilterType = "enum", Width = "90", GroupKey = 7, GroupName = "成品切割跟踪", Visible = false,
+        // ===== G7: 成品定尺 =====
+        new() { Key = "CutRequirement", Label = "定尺需求", SortKey = null, FilterType = "enum", Width = "60", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "定尺", "需求" },
+            EnumOptions = DisplayHelper.GetBoolOptions() },
+        new() { Key = "CutExecution",   Label = "定尺执行", SortKey = null, FilterType = "enum", Width = "60", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "定尺", "执行" },
+            EnumOptions = DisplayHelper.GetBoolOptions() },
+        new() { Key = "ProcessInspectionDefectQty", Label = "过程检次成支", SortKey = null, Width = "90", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "过程检", "次成支" } },
+        new() { Key = "CutQuantity",    Label = "定尺支数", SortKey = null, Width = "60", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "定尺", "支数" } },
+        // 2026-11-12：余料未切量（纯展示文本，不参与任何判定），置于「是否存疑」之前、默认隐藏
+        new() { Key = "UncutRemainderRemark", Label = "余料未切量", SortKey = null, FilterType = "string", Width = "120", GroupKey = 7, GroupName = "成品定尺", Visible = false, HeaderLines = new[] { "余料", "未切量" } },
+        new() { Key = "CutDoubt",       Label = "是否存疑", SortKey = null, FilterType = "enum", Width = "70", GroupKey = 7, GroupName = "成品定尺", HeaderLines = new[] { "是否", "存疑" },
             EnumOptions = DisplayHelper.GetEnumFilterOptions<CutDoubtType>() },
-        new() { Key = "CutRequirement", Label = "成切需求", SortKey = null, FilterType = "enum", Width = "90", GroupKey = 7, GroupName = "成品切割跟踪", Visible = false,
-            EnumOptions = DisplayHelper.GetBoolOptions() },
-        new() { Key = "CutExecution",   Label = "成切执行", SortKey = null, FilterType = "enum", Width = "90", GroupKey = 7, GroupName = "成品切割跟踪", Visible = false,
-            EnumOptions = DisplayHelper.GetBoolOptions() },
-        new() { Key = "CutQuantity",    Label = "成切支数", SortKey = null, Width = "90", GroupKey = 7, GroupName = "成品切割跟踪", Visible = false },
     };
 
     // ========== 分页汇总计算 ==========
@@ -294,7 +301,7 @@ public partial class Batches
             }
 
             var sortCol = _allColumns.FirstOrDefault(c => c.Key == sortColumn);
-            var sortBy = sortCol?.SortKey ?? sortColumn ?? "batchno";
+            var sortBy = sortCol?.SortKey ?? sortColumn ?? "productionbatchno";
             var filtersJson = SerializeFilters();
 
             var query = new BatchQueryParams
@@ -337,7 +344,7 @@ public partial class Batches
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -380,7 +387,7 @@ public partial class Batches
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -563,7 +570,7 @@ public partial class Batches
         var savedState = await PageState.LoadAsync("batches");
         if (savedState != null)
         {
-            sortColumn = savedState.SortBy ?? "batchno";
+            sortColumn = savedState.SortBy ?? "productionbatchno";
             sortDescending = savedState.IsDescending;
             _searchKeyword = savedState.Keyword ?? string.Empty;
             _restoredPageIndex = Math.Max(0, savedState.PageIndex - 1);
@@ -589,12 +596,6 @@ public partial class Batches
             await table.ReloadServerData();
         await LoadFilterContextsAsync();
 
-        // 自动加载待处理在产改制计划通知
-        await LoadPendingInProcessReworkPlansAsync();
-
-        // 自动加载待处理在产主工单计划通知
-        await LoadPendingInMainWorkOrderPlansAsync();
-
         // 自动加载工单号不匹配通知
         await CheckWorkOrdersAsync();
 
@@ -604,47 +605,8 @@ public partial class Batches
         // 自动加载缺陷率预警通知
         await LoadDefectRateAlertsAsync();
 
-        // 自动加载成检到料强制完成通知
-        await LoadForcedCompletedInspectionBatchesAsync();
-
         // 启动定时轮询刷新通知
         _ = StartNotificationPollingAsync();
-    }
-
-    // ========== 在产改制计划通知 ==========
-
-    private async Task LoadPendingInProcessReworkPlansAsync()
-    {
-        try
-        {
-            var result = await MaterialPlanService.GetPendingInProcessReworkPlansAsync();
-            if (result.Success && result.Data != null)
-                _pendingInProcessReworkPlans = result.Data;
-            else
-                _pendingInProcessReworkPlans.Clear();
-        }
-        catch
-        {
-            // 静默失败，不影响页面加载
-        }
-    }
-
-    // ========== 在产主工单计划通知 ==========
-
-    private async Task LoadPendingInMainWorkOrderPlansAsync()
-    {
-        try
-        {
-            var result = await MaterialPlanService.GetPendingInMainWorkOrderPlansAsync();
-            if (result.Success && result.Data != null)
-                _pendingInMainWorkOrderPlans = result.Data;
-            else
-                _pendingInMainWorkOrderPlans.Clear();
-        }
-        catch
-        {
-            // 静默失败，不影响页面加载
-        }
     }
 
     // ========== 工单号验证 ==========
@@ -701,24 +663,6 @@ public partial class Batches
         }
     }
 
-    // ========== 成检到料强制完成通知 ==========
-
-    private async Task LoadForcedCompletedInspectionBatchesAsync()
-    {
-        try
-        {
-            var result = await BatchService.GetForcedCompletedInspectionBatchesAsync();
-            if (result.Success && result.Data != null)
-                _forcedCompletedInspectionBatches = result.Data;
-            else
-                _forcedCompletedInspectionBatches.Clear();
-        }
-        catch
-        {
-            _forcedCompletedInspectionBatches.Clear();
-        }
-    }
-
     private async Task DismissWorkOrderChangedNotices()
     {
         var result = await NotificationService.MarkAllByTypeAsReadAsync("WorkOrderChanged");
@@ -753,7 +697,7 @@ public partial class Batches
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"跳转失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"跳转失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -773,7 +717,7 @@ public partial class Batches
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"跳转失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"跳转失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -783,7 +727,7 @@ public partial class Batches
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除生产批次 \"{item.BatchNo}\" 吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除生产批次 \"{item.ProductionBatchNo}\" 吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -806,7 +750,7 @@ public partial class Batches
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -818,8 +762,6 @@ public partial class Batches
         "TagNo" => item.TagNo ?? "",
         "WorkOrderNo" => item.WorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
-        "ProductionMainNo" => item.ProductionMainNo,
-        "ProductionSubNo" => item.ProductionSubNo ?? "",
         "ProductionType" => DisplayHelper.GetProductionTypeText(item.ProductionType?.ToString()),
         "CurrentGroupName" => ProcessDisplayHelper.GetProcessNameText(item.CurrentGroupName),
         "CurrentSectionName" => SectionDisplayHelper.GetSectionNameText(item.CurrentSectionName ?? ""),
@@ -831,48 +773,50 @@ public partial class Batches
         "NextProcess" => ProcessDisplayHelper.GetProcessNameText(item.NextProcess),
         "ManufacturingItem" => DisplayHelper.GetMaterialTypeText(item.ManufacturingItem),
         "ManufacturingStatus" => item.ManufacturingStatusDisplay ?? "",
+        "ManufacturingStatusAppendix" => item.ManufacturingStatusAppendix ?? "",
         "IsForceCompleted" => DisplayHelper.GetYesNoText(item.IsForceCompleted),
-        "InspectionStage" => item.InspectionStageDisplay ?? "",
-        "ProcessInspectionQualifiedQty" => item.ProcessInspectionQualifiedQty.HasValue ? item.ProcessInspectionQualifiedQty.Value.ToString("G29") : "",
-        "ProcessInspectionQualifiedWeight" => item.ProcessInspectionQualifiedWeight.HasValue ? item.ProcessInspectionQualifiedWeight.Value.ToString("G29") : "",
-        "ProcessInspectionTheoreticalQty" => item.ProcessInspectionTheoreticalQty.HasValue ? item.ProcessInspectionTheoreticalQty.Value.ToString("G29") : "",
-        "ProcessInspectionNeedAdjust" => item.ProcessInspectionNeedAdjust switch { true => "是", false => "-", null => "-" },
-        "ProcessInspectionReworkWeight" => item.ProcessInspectionReworkWeight == 0 ? "" : item.ProcessInspectionReworkWeight.ToString("G29"),
-        "ProcessInspectionScrapWeight" => item.ProcessInspectionScrapWeight == 0 ? "" : item.ProcessInspectionScrapWeight.ToString("G29"),
         "CurrentValidQty" => DisplayHelper.FormatNullableInt(item.CurrentValidQty),
         "CurrentValidWeight" => $"{(int)(item.CurrentValidWeight ?? 0)}",
         "ProductionRatio" => item.ProductionRatio.ToString(),
         "SignDate" => item.SignDate == default ? "" : item.SignDate.ToString("yyyy-MM-dd"),
         "Salesman" => item.Salesman,
-        "EndCustomer" => item.EndCustomer ?? "",
+        "CustomerShortName" => item.CustomerShortName ?? "",
         "DeliveryDate" => item.DeliveryDate == default ? "" : item.DeliveryDate.ToString("yyyy-MM-dd"),
         "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.MaterialName),
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
         "StandardCode" => item.StandardCode,
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
+        "DeliveryStateAppendix" => item.DeliveryStateAppendix ?? "",
         "PlantGrade" => item.PlantGrade,
         "Specification" => item.Specification,
         "LengthStatus" => DisplayHelper.GetLengthStatusText(item.LengthStatus),
         "TotalQuantity" => item.TotalQuantity > 0 ? item.TotalQuantity.ToString("G29") : "",
         "TotalMeters" => item.TotalMeters > 0 ? ((int)item.TotalMeters).ToString() : "",
         "TotalWeight" => ((int)item.TotalWeight).ToString(),
-        "ProductUnitWeight" => item.ProductUnitWeight.HasValue ? item.ProductUnitWeight.Value.ToString("G29") : "",
+        "ProductUnitWeight" => DisplayHelper.FormatWeight1(item.ProductUnitWeight),
         "TechnicalRequirements" => DisplayHelper.GetTechnicalRequirementsText(item.TechnicalRequirements),
-        "HasInputChange" => item.HasInputChange.HasValue ? (item.HasInputChange.Value ? "有" : "无") : "",
         "CurrentSectionCompleted" => DisplayHelper.GetSectionCompletedText(item.CurrentSectionCompleted),
         "RemainingWorkDays" => item.RemainingWorkDays == 0 ? "0" : $"{item.RemainingWorkDays}天",
         "TotalWorkDays" => item.TotalWorkDays == 0 ? "0" : $"{item.TotalWorkDays}天",
-        "CutRequirement" => item.CutRequirementDisplay,
-        "CutExecution" => item.CutExecutionDisplay ?? "",
+        "CutRequirement" => item.CutRequirement ? "是" : "否",
+        "CutExecution" => item.CutExecution switch { true => "是", false => "否", _ => "略" },
+        "ProcessInspectionDefectQty" => DisplayHelper.FormatNullableInt(item.ProcessInspectionDefectQty),
         "CutQuantity" => item.CutQuantity?.ToString("G29") ?? "",
-        "CutDoubt" => item.CutDoubtDisplay ?? "",
+        "UncutRemainderRemark" => item.UncutRemainderRemark ?? "",
+        // 2026-11-12：原「略」（null）一律按「正常」显示
+        "CutDoubt" => item.CutDoubt.HasValue ? EnumHelper.GetDisplayName(item.CutDoubt.Value) : "正常",
         "TheoreticalOutputQty" => DisplayHelper.FormatNullableInt(item.TheoreticalOutputQty),
         "TheoreticalOutputWeight" => DisplayHelper.FormatNullableInt(item.TheoreticalOutputWeight),
-        "TheoreticalUnitWeight" => item.TheoreticalUnitWeight?.ToString("G29") ?? "",
-        "SourceBatchNo" => item.SourceBatchNo ?? "",
+        "TheoreticalUnitWeight" => DisplayHelper.FormatWeight1(item.TheoreticalUnitWeight),
+        "RealtimeTheoreticalOutputQty" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalOutputQty),
+        "RealtimeTheoreticalOutputWeight" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalOutputWeight),
+        "RealtimeTheoreticalDefectQty" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalDefectQty),
+        "RealtimeTheoreticalDefectWeight" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalDefectWeight),
+        "QuantityBalance" => item.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(item.QuantityBalance.Value) : "略",
+        "SourceInventoryBatchNo" => item.SourceInventoryBatchNo ?? "",
         "SourcePlantGrade" => item.SourcePlantGrade ?? "",
-        "SourceUnitWeight" => item.SourceUnitWeight?.ToString("G29") ?? "",
+        "SourceUnitWeight" => DisplayHelper.FormatWeight1(item.SourceUnitWeight),
         "InputType" => DisplayHelper.GetInputTypeText(item.InputType),
         "MinLength" => item.MinLength is > 0 ? item.MinLength.Value.ToString("G29") : "",
         "MaxLength" => item.MaxLength is > 0 ? item.MaxLength.Value.ToString("G29") : "",
@@ -885,10 +829,10 @@ public partial class Batches
         "SourceName" => item.SourceName ?? "",
         "SourceHeatNo" => item.SourceHeatNo ?? "",
         "InputQuantity" => DisplayHelper.FormatNullableInt(item.InputQuantity),
-        "InputWeight" => item.InputWeight?.ToString("G29") ?? "",
+        "InputWeight" => DisplayHelper.FormatWeight1(item.InputWeight),
         "Remark" => item.Remark ?? "",
-        "QualityRemark" => item.QualityRemark ?? "",
-        "SolutionParams" => item.SolutionParams ?? "",
+        "Remark3" => item.Remark3 ?? "",
+        "Remark2" => item.Remark2 ?? "",
         "TotalItemCount" => item.TotalItemCount.ToString("G29"),
         "SourceLengthStatus" => DisplayHelper.GetLengthStatusText(item.SourceLengthStatus?.ToString()),
         "SourceProductionNo" => item.SourceProductionNo ?? "",
@@ -909,11 +853,11 @@ public partial class Batches
     {
         switch (col.Key)
         {
-            case "BatchNo":
+            case "ProductionBatchNo":
                 builder.OpenComponent<MudLink>(0);
                 builder.AddAttribute(1, "Typo", Typo.body2);
                 builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => ViewDetail(item.Id)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.BatchNo)));
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo)));
                 builder.CloseComponent();
                 break;
             case "Status":
@@ -959,36 +903,11 @@ public partial class Batches
                     builder.AddContent(0, "");
                 }
                 break;
-            case "ProcessInspectionNeedAdjust":
-                if (item.ProcessInspectionNeedAdjust == true)
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", Color.Warning);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "是")));
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, "-");
-                }
-                break;
-            case "HasInputChange":
-                if (item.HasInputChange.HasValue)
-                {
-                    var hc = item.HasInputChange.Value;
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", hc ? Color.Warning : Color.Success);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, hc ? "有" : "无")));
-                    builder.CloseComponent();
-                }
-                break;
             case "CutRequirement":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);
                 builder.AddAttribute(2, "Color", item.CutRequirement ? Color.Success : Color.Default);
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.CutRequirementDisplay)));
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.CutRequirement ? "是" : "否")));
                 builder.CloseComponent();
                 break;
             case "CutExecution":
@@ -1008,6 +927,10 @@ public partial class Batches
                 break;
             case "CutQuantity":
                 builder.AddContent(0, item.CutQuantity?.ToString("G29") ?? "");
+                break;
+            case "UncutRemainderRemark":
+                // 纯展示文本（不参与任何判定），空值显示「—」
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.UncutRemainderRemark) ? "—" : item.UncutRemainderRemark);
                 break;
             case "CutDoubt":
                 if (item.CutDoubt.HasValue)
@@ -1035,7 +958,12 @@ public partial class Batches
                 }
                 else
                 {
-                    builder.AddContent(0, "略");
+                    // 2026-11-12：原「略」（null）一律按「正常」显示
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Success);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "正常")));
+                    builder.CloseComponent();
                 }
                 break;
             case "ScheduleStage":
@@ -1063,7 +991,12 @@ public partial class Batches
                 }
                 else
                 {
-                    builder.AddContent(0, item.ExecutionMatch == "Error" ? "错误" : "正常");
+                    // 2026-11-12：「正常」样式与成品定尺「是否存疑」的「正常」一致
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Success);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "正常")));
+                    builder.CloseComponent();
                 }
                 break;
             case "FlowJudgment":
@@ -1077,7 +1010,27 @@ public partial class Batches
                 }
                 else
                 {
-                    builder.AddContent(0, item.FlowJudgment == ProductionFlowKeys.Doubt ? "疑问" : "正常");
+                    // 2026-11-12：「正常」样式与成品定尺「是否存疑」的「正常」一致
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Success);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "正常")));
+                    builder.CloseComponent();
+                }
+                break;
+            case "QuantityBalance":
+                if (item.QuantityBalance == BatchQuantityBalanceStatus.Normal)
+                {
+                    // 2026-11-12：「正常」样式与成品定尺「是否存疑」的「正常」一致
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Success);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "正常")));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, item.QuantityBalance.HasValue ? EnumHelper.GetDisplayName(item.QuantityBalance.Value) : "略");
                 }
                 break;
             case "CurrentExecDate":
@@ -1132,7 +1085,7 @@ public partial class Batches
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1243,8 +1196,6 @@ public partial class Batches
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
         "ProductionRatio" or
-        "ProcessInspectionQualifiedQty" or "ProcessInspectionQualifiedWeight" or "ProcessInspectionTheoreticalQty" or
-        "ProcessInspectionReworkWeight" or "ProcessInspectionScrapWeight" or
         "CurrentValidQty" or "CurrentValidWeight" or
         "TheoreticalUnitWeight" or "TheoreticalOutputQty" or "TheoreticalOutputWeight" or
         "CutQuantity" or
@@ -1296,12 +1247,9 @@ public partial class Batches
             while (!_pollingCts.Token.IsCancellationRequested)
             {
                 await Task.Delay(TimeSpan.FromMinutes(2), _pollingCts.Token);
-                await LoadPendingInProcessReworkPlansAsync();
-                await LoadPendingInMainWorkOrderPlansAsync();
                 await CheckWorkOrdersAsync();
                 await CheckWorkOrderChangedNotificationsAsync();
                 await LoadDefectRateAlertsAsync();
-                await LoadForcedCompletedInspectionBatchesAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }

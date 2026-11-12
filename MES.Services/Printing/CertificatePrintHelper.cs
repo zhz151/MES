@@ -129,7 +129,7 @@ public static class CertificatePrintHelper
         Add(BlockInspection, "UnderwaterPneumatic", "水下气压", "Underwater Pressure", 6, 2);
         Add(BlockInspection, "EddyCurrent", "涡流", "Eddy Current", 7, 2);
         Add(BlockInspection, "Ultrasonic", "超声波", "Ultrasonic Test", 8, 2);
-        Add(BlockInspection, "PortDye", "端口着色", "Port Coloring", 9, 2);
+        Add(BlockInspection, "PortDye", "渗透", "Port Coloring", 9, 2);
         Add(BlockInspection, "TensileStrength", "抗拉强度", "Tensile Strength", 10, 3);
         Add(BlockInspection, "YieldRp02", "屈服Rp0.2", "Yield Rp0.2", 11, 3);
         Add(BlockInspection, "YieldRp10", "屈服Rp1.0", "Yield Rp1.0", 12, 3);
@@ -600,7 +600,7 @@ public static class CertificatePrintHelper
     /// <summary>
     /// 解析成品检验标准值行（9 列，与 InspectionKeys 顺序一一对应）：
     /// 取子标准速览——标准号与产品标准去空白归一匹配；子标准速览仅「水压→HydrostaticTest / 涡流→EddyCurrent / 超声波→UltrasonicTest」
-    /// 3 列能对应，其余 6 列（PMI/表检/尺寸/内窥/水下气压/端口着色）无对应字段留空。
+    /// 3 列能对应，其余 6 列（PMI/表检/尺寸/内窥/水下气压/渗透）无对应字段留空。
     /// </summary>
     private static List<string> BuildInspectionStdRow(Certificate cert, IReadOnlyList<SubStandardQuickView>? subStandardQuickViews)
     {
@@ -613,7 +613,7 @@ public static class CertificatePrintHelper
         row.Add("-");                                                // 水下气压：无对应字段
         row.Add(quick != null ? Nz(quick.EddyCurrent) : "-");       // 涡流
         row.Add(quick != null ? Nz(quick.UltrasonicTest) : "-");    // 超声波
-        row.Add("-");                                                // 端口着色：无对应字段
+        row.Add("-");                                                // 渗透：无对应字段
         return row;
     }
 

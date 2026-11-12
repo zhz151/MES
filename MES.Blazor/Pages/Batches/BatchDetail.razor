@@ -3,6 +3,7 @@
 @using MES.Blazor.Services
 @using MES.Blazor.Shared
 @using MES.Core.Enums
+@using MES.Core.Helpers
 @using MES.Core.DTOs.Batch
 @using MES.Core.DTOs.Infrastructure
 @using MES.Core.Constants
@@ -38,7 +39,7 @@
                     <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Color="Color.Primary" Size="Size.Small" />
                     <MudText Typo="Typo.subtitle1" Class="font-weight-bold mr-1">批次详情</MudText>
                     <MudChip Size="Size.Small" Color="@DisplayHelper.GetBatchStatusColor(batch.Status)">@DisplayHelper.GetBatchStatusText(batch.Status)</MudChip>
-                    <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold ml-1">@batch.BatchNo</MudText>
+                    <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold ml-1">@batch.ProductionBatchNo</MudText>
                 </div>
                 <div class="d-flex align-center" Style="gap:2px;">
                     <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" Size="Size.Small"
@@ -76,29 +77,17 @@
                 <MudIcon Icon="@Icons.Material.Filled.Info" Class="mr-1" Size="Size.Small" />批次基本信息
             </MudText>
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产编号</MudText><MudText Typo="Typo.body2">@batch.BatchNo</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产批号</MudText><MudText Typo="Typo.body2">@batch.ProductionBatchNo</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">挂牌号</MudText><MudText Typo="Typo.body2">@(batch.TagNo ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产类型</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetProductionTypeText(batch.ProductionType?.ToString()))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造物品</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetMaterialTypeText(batch.ManufacturingItem))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造状态</MudText><MudText Typo="Typo.body2">@(batch.ManufacturingStatusDisplay ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制态附录</MudText><MudText Typo="Typo.body2">@(batch.ManufacturingStatusAppendix ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制成倍数</MudText><MudText Typo="Typo.body2">@(batch.ProductionRatio.ToString())</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">备注</MudText><MudText Typo="Typo.body2">@(batch.Remark ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">备注2</MudText><MudText Typo="Typo.body2">@(batch.Remark2 ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">备注3</MudText><MudText Typo="Typo.body2">@(batch.Remark3 ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">状态</MudText><MudText Typo="Typo.body2">@DisplayHelper.GetBatchStatusText(batch.Status)</MudText></div>
-                <div>
-                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">有效投料变更</MudText>
-                    <MudText Typo="Typo.body2">
-                        @if (batch.HasInputChange.HasValue)
-                        {
-                            <MudChip Size="Size.Small" Color="@(batch.HasInputChange.Value ? Color.Warning : Color.Success)">
-                                @(batch.HasInputChange.Value ? "有" : "无")
-                            </MudChip>
-                        }
-                        else
-                        {
-                            <span>-</span>
-                        }
-                    </MudText>
-                </div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">创建时间</MudText><MudText Typo="Typo.body2">@batch.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">最后更新</MudText><MudText Typo="Typo.body2">@batch.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")</MudText></div>
             </div>
@@ -111,7 +100,7 @@
             </MudText>
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">截止执行日</MudText><MudText Typo="Typo.body2">@(batch.CurrentExecDate?.ToString("yyyy-MM-dd") ?? "-")</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">当前工序</MudText><MudText Typo="Typo.body2">@(ProcessDisplayHelper.GetProcessNameText(batch.CurrentGroupName ?? "-"))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">当前生产模式</MudText><MudText Typo="Typo.body2">@(ProcessDisplayHelper.GetProcessNameText(batch.CurrentGroupName ?? "-"))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">当前工段</MudText><MudText Typo="Typo.body2">@(SectionDisplayHelper.GetSectionNameText(batch.CurrentSectionName) ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">工段完工</MudText>
                     <MudText Typo="Typo.body2">
@@ -132,7 +121,7 @@
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">当前规格</MudText><MudText Typo="Typo.body2">@(batch.CurrentSpec ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">下一工段</MudText><MudText Typo="Typo.body2">@(SectionDisplayHelper.GetSectionNameText(batch.NextSectionName) ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">对应规格</MudText><MudText Typo="Typo.body2">@(batch.CorrespondingSpec ?? "-")</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">下一工序</MudText><MudText Typo="Typo.body2">@(ProcessDisplayHelper.GetProcessNameText(batch.NextProcess ?? "-"))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">下一生产模式</MudText><MudText Typo="Typo.body2">@(ProcessDisplayHelper.GetProcessNameText(batch.NextProcess ?? "-"))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">强制完成</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetYesNoText(batch.IsForceCompleted))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">剩余工量</MudText><MudText Typo="Typo.body2">@(batch.RemainingWorkDays == 0 ? "0" : $"{batch.RemainingWorkDays}天")</MudText></div>
                 <div class="d-flex align-center" Style="gap:6px; width:100%; flex-wrap:wrap;">
@@ -161,18 +150,18 @@
             </div>
         </MudPaper>
 
-        <!-- ===== 区块二b：成切跟踪 ===== -->
+        <!-- ===== 区块二b：定尺跟踪 ===== -->
         <MudPaper Class="detail-card-bg pa-4 mb-3" Elevation="0">
             <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold mb-3">
-                <MudIcon Icon="@Icons.Material.Filled.ContentCut" Class="mr-1" Size="Size.Small" />成切跟踪
+                <MudIcon Icon="@Icons.Material.Filled.ContentCut" Class="mr-1" Size="Size.Small" />定尺跟踪
             </MudText>
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
                 <div>
-                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">成切需求</MudText>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">定尺需求</MudText>
                     <MudChip Size="Size.Small" Color="@(batch.CutRequirement ? Color.Success : Color.Default)">@batch.CutRequirementDisplay</MudChip>
                 </div>
                 <div>
-                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">成切执行</MudText>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">定尺执行</MudText>
                     @if (batch.CutExecution.HasValue)
                     {
                         <MudChip Size="Size.Small" Color="@(batch.CutExecution.Value ? Color.Success : Color.Warning)">@(batch.CutExecution.Value ? "是" : "否")</MudChip>
@@ -183,7 +172,18 @@
                     }
                 </div>
                 <div>
-                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">成切支数</MudText>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">过程检次成支</MudText>
+                    @if (batch.ProcessInspectionDefectQty.HasValue)
+                    {
+                        <MudText Typo="Typo.body2">@(batch.ProcessInspectionDefectQty.Value) 支</MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2">略</MudText>
+                    }
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">定尺支数</MudText>
                     @if (batch.CutQuantity.HasValue)
                     {
                         <MudText Typo="Typo.body2">@(batch.CutQuantity.Value) 支</MudText>
@@ -194,13 +194,55 @@
                     }
                 </div>
                 <div>
-                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">成切存疑</MudText>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">余料未切量</MudText>
+                    @* 2026-11-12：纯展示文本（不参与任何判定），空值显示「—」 *@
+                    @if (!string.IsNullOrWhiteSpace(batch.UncutRemainderRemark))
+                    {
+                        <MudText Typo="Typo.body2">@batch.UncutRemainderRemark</MudText>
+                    }
+                    else
+                    {
+                        <MudText Typo="Typo.body2">—</MudText>
+                    }
+                </div>
+                <div>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">定尺存疑</MudText>
                     @if (batch.CutDoubt.HasValue)
                     {
                         var cdVal = batch.CutDoubt.Value;
                         var cdColor = cdVal switch { CutDoubtType.QuantityMismatch => Color.Error, CutDoubtType.MissingRecords => Color.Warning, CutDoubtType.Normal => Color.Success, _ => Color.Default };
-                        var cdText = cdVal switch { CutDoubtType.QuantityMismatch => "疑问-数量", CutDoubtType.MissingRecords => "疑问-缺少", CutDoubtType.Normal => "正常", _ => "略" };
+                        var cdText = cdVal switch { CutDoubtType.QuantityMismatch => "疑问-数量", CutDoubtType.MissingRecords => "疑问-缺少", CutDoubtType.Normal => "正常", _ => "正常" };
                         <MudChip Size="Size.Small" Color="@cdColor">@cdText</MudChip>
+                    }
+                    else
+                    {
+                        @* 2026-11-12：原「略」（null）一律按「正常」显示 *@
+                        <MudChip Size="Size.Small" Color="@Color.Success">正常</MudChip>
+                    }
+                </div>
+            </div>
+        </MudPaper>
+
+        <!-- ===== 区块二c：理论成品 / 次成与数量均衡 ===== -->
+        <MudPaper Class="detail-card-bg pa-4 mb-3" Elevation="0">
+            <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold mb-3">
+                <MudIcon Icon="@Icons.Material.Filled.Calculate" Class="mr-1" Size="Size.Small" />理论成品与数量均衡
+            </MudText>
+            <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">投料理论成品支</MudText><MudText Typo="Typo.body2">@(batch.TheoreticalOutputQty?.ToString() ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">投料理论成品重(kg)</MudText><MudText Typo="Typo.body2">@(batch.TheoreticalOutputWeight?.ToString() ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">投料理论单支重(kg)</MudText><MudText Typo="Typo.body2">@(DisplayHelper.FormatWeight1(batch.TheoreticalUnitWeight) is { Length: > 0 } u ? u : "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">实时理论成品支</MudText><MudText Typo="Typo.body2">@(batch.RealtimeTheoreticalOutputQty?.ToString() ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">实时理论成品重(kg)</MudText><MudText Typo="Typo.body2">@(batch.RealtimeTheoreticalOutputWeight?.ToString() ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">实时理论次成支</MudText><MudText Typo="Typo.body2">@(batch.RealtimeTheoreticalDefectQty?.ToString() ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">实时理论次成重(kg)</MudText><MudText Typo="Typo.body2">@(batch.RealtimeTheoreticalDefectWeight?.ToString() ?? "-")</MudText></div>
+                <div>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">数量均衡</MudText>
+                    @if (batch.QuantityBalance.HasValue)
+                    {
+                        <MudChip Size="Size.Small" Color="@(batch.QuantityBalance.Value == BatchQuantityBalanceStatus.Normal ? Color.Success : Color.Error)">
+                            @EnumHelper.GetDisplayName(batch.QuantityBalance.Value)
+                        </MudChip>
                     }
                     else
                     {
@@ -220,28 +262,6 @@
             <BatchProgressCard BatchId="@batch.Id" />
         </MudPaper>
 
-        <!-- ===== 区块四：质量要求 ===== -->
-        <MudPaper Class="detail-card-bg pa-4 mb-3" Elevation="0">
-            <div class="d-flex align-center mb-3">
-                <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold">
-                    <MudIcon Icon="@Icons.Material.Filled.FactCheck" Class="mr-1" Size="Size.Small" />质量要求
-                </MudText>
-                <MudSpacer />
-                <MudButton Variant="Variant.Text" Size="Size.Small"
-                           StartIcon="@(_showQualityRequirement ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="() => _showQualityRequirement = !_showQualityRequirement">
-                    @(_showQualityRequirement ? "收起" : "展开")
-                </MudButton>
-            </div>
-            @if (_showQualityRequirement)
-            {
-            <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
-                <div style="min-width:300px; flex:1;"><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">固溶参数</MudText><MudText Typo="Typo.body2">@(batch.SolutionParams ?? "-")</MudText></div>
-                <div style="min-width:300px; flex:1;"><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">质量备注</MudText><MudText Typo="Typo.body2">@(batch.QualityRemark ?? "-")</MudText></div>
-            </div>
-            }
-        </MudPaper>
-
         <!-- ===== 区块五：投料信息 ===== -->
         <MudPaper Class="detail-card-bg pa-4 mb-3" Elevation="0">
             <div class="d-flex align-center mb-3">
@@ -259,20 +279,20 @@
             {
                 <!-- 投料字段列表（flex-wrap 无滚动条） -->
                 <div class="d-flex flex-wrap" style="gap: 0.4rem 1.5rem;">
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">来源批次号</MudText><MudText Typo="Typo.body2">@(batch.SourceBatchNo ?? "-")</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">来源入库号</MudText><MudText Typo="Typo.body2">@(batch.SourceInventoryBatchNo ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">原料类型</MudText><MudText Typo="Typo.body2">@DisplayHelper.GetMaterialTypeText(batch.SourceMaterialType)</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">来料单位</MudText><MudText Typo="Typo.body2">@(batch.SourceName ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">炉号</MudText><MudText Typo="Typo.body2">@(batch.SourceHeatNo ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">工厂牌号</MudText><MudText Typo="Typo.body2">@(batch.SourcePlantGrade ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">规格</MudText><MudText Typo="Typo.body2">@(batch.SourceSpecification ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">长度状态</MudText><MudText Typo="Typo.body2">@DisplayHelper.GetLengthStatusText(batch.SourceLengthStatus?.ToString())</MudText></div>
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">单支重(kg)</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.SourceUnitWeight)</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">单支重(kg)</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(batch.SourceUnitWeight)</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">领料支数</MudText><MudText Typo="Typo.body2">@(batch.InputQuantity?.ToString() ?? "-") 支</MudText></div>
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">领料重量(kg)</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.InputWeight)</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">领料重量(kg)</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(batch.InputWeight)</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">投料类型</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetInputTypeText(batch.InputType))</MudText></div>
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">源生产编号</MudText><MudText Typo="Typo.body2">@(batch.SourceProductionNo ?? "-")</MudText></div>
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">有效支数</MudText><MudText Typo="Typo.body2">@(batch.CurrentValidQty?.ToString() ?? "-") 支</MudText></div>
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">有效重量(kg)</MudText><MudText Typo="Typo.body2">@(batch.CurrentValidWeight?.ToString() ?? "-")</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">源生产批号</MudText><MudText Typo="Typo.body2">@(batch.SourceProductionNo ?? "-")</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">有效原料支</MudText><MudText Typo="Typo.body2">@(batch.CurrentValidQty?.ToString() ?? "-") 支</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">有效原料重</MudText><MudText Typo="Typo.body2">@(batch.CurrentValidWeight?.ToString() ?? "-")</MudText></div>
                     <div style="min-width:200px;flex:1;"><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">原料备注</MudText><MudText Typo="Typo.body2">@(batch.SourceRemark ?? "-")</MudText></div>
                 </div>
 
@@ -285,7 +305,7 @@
                     <div class="detail-table-scroll">
                         <MudTable Breakpoint="Breakpoint.None" T="SourceBatchItemDto" Items="batch.SourceItems" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
                             <HeaderContent>
-                                <MudTh>批次号</MudTh>
+                                <MudTh>入库号</MudTh>
                                 <MudTh>原料类型</MudTh>
                                 <MudTh>来料单位</MudTh>
                                 <MudTh>炉号</MudTh>
@@ -296,7 +316,7 @@
                                 <MudTh Class="text-right">领料重量(kg)</MudTh>
                             </HeaderContent>
                             <RowTemplate>
-                                <MudTd><MudText Typo="Typo.body2" Class="font-weight-bold">@context.BatchNo</MudText></MudTd>
+                                <MudTd><MudText Typo="Typo.body2" Class="font-weight-bold">@context.InventoryBatchNo</MudText></MudTd>
                                 <MudTd>@DisplayHelper.GetMaterialTypeText(context.MaterialType)</MudTd>
                                 <MudTd>@(context.SourceName ?? "-")</MudTd>
                                 <MudTd>@(context.HeatNo ?? "-")</MudTd>
@@ -304,7 +324,7 @@
                                 <MudTd>@(context.Specification ?? "-")</MudTd>
                                 <MudTd>@(context.WarehouseName ?? "-")</MudTd>
                                 <MudTd Class="text-center">@context.InputQuantity</MudTd>
-                                <MudTd Class="text-center">@context.InputWeight.ToString("G29")</MudTd>
+                                <MudTd Class="text-center">@DisplayHelper.FormatWeight1(context.InputWeight)</MudTd>
                             </RowTemplate>
                         </MudTable>
                     </div>
@@ -340,7 +360,8 @@
                         <MudLink Typo="Typo.body2" Class="detail-link" OnClick="() => NavigateToWorkOrder(batch.WorkOrderNo)">
                             @batch.WorkOrderNo
                         </MudLink>
-                    }</div>
+                    }
+                </div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">源订单号</MudText>
                     @if (string.IsNullOrEmpty(batch.SalesOrderNo))
                     {
@@ -354,12 +375,13 @@
                     }</div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">签订日期</MudText><MudText Typo="Typo.body2">@FmtDate(batch.SignDate)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">业务员</MudText><MudText Typo="Typo.body2">@FmtStr(batch.Salesman)</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">最终用户</MudText><MudText Typo="Typo.body2">@(batch.EndCustomer ?? "-")</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">客户简称</MudText><MudText Typo="Typo.body2">@FmtStr(batch.CustomerShortName)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">交货日期</MudText><MudText Typo="Typo.body2">@FmtDate(batch.DeliveryDate)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">延期罚款</MudText><MudText Typo="Typo.body2">@(batch.DelayPenalty ? "是" : "否")</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">钢管制造</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetPipeManufacturingTypeText(batch.MaterialName))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">物料名称</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetPipeManufacturingTypeText(batch.MaterialName))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">结算方式</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetSettlementMethodText(batch.SettlementMethod))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">标准编码</MudText><MudText Typo="Typo.body2">@FmtStr(batch.StandardCode)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">明细</MudText><MudText Typo="Typo.body2">@FmtStr(batch.ItemDetails)</MudText></div>
             </div>
 
             <MudDivider Class="my-3" />
@@ -367,6 +389,7 @@
             <MudText Typo="Typo.caption" Class="detail-subsection font-weight-bold mb-2">工艺参数及汇总</MudText>
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">交货状态</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetDeliveryStateText(batch.DeliveryState))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">交态附录</MudText><MudText Typo="Typo.body2">@FmtStr(batch.DeliveryStateAppendix)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">工厂牌号</MudText><MudText Typo="Typo.body2">@FmtStr(batch.PlantGrade)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">规格</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.FormatSpecification(batch.Specification))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">外径公差</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatTolerance(batch.OuterDiameterNegative, batch.OuterDiameterPositive)</MudText></div>
@@ -376,18 +399,46 @@
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">最大长度</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.MaxLength) mm</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">总支数</MudText><MudText Typo="Typo.body2">@batch.TotalQuantity 支</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">总米数</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatDecimal(batch.TotalMeters) m</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">总重量</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatDecimal(batch.TotalWeight) kg</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">产品单支量</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.ProductUnitWeight) kg/支</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">技术要求</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetTechnicalRequirementsText(batch.TechnicalRequirements))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">总重量</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(batch.TotalWeight) kg</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">产品单支量</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatWeight1(batch.ProductUnitWeight) kg/支</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">要求类型</MudText><MudText Typo="Typo.body2">@FmtStr(DisplayHelper.GetTechnicalRequirementsText(batch.TechnicalRequirements))</MudText></div>
             </div>
+
+            <MudDivider Class="my-3" />
+            <!-- 第3组：工单技术要求 -->
+            <MudText Typo="Typo.caption" Class="detail-subsection font-weight-bold mb-2">工单技术要求</MudText>
+            <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">外径下差</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.OuterDiameterNegative)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">外径上差</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.OuterDiameterPositive)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">壁厚下差</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.WallThicknessNegative)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">壁厚上差</MudText><MudText Typo="Typo.body2">@DisplayHelper.FormatNullableDecimal(batch.WallThicknessPositive)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">长度偏差</MudText><MudText Typo="Typo.body2">@FmtStr(batch.LengthDeviation)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">直线度</MudText><MudText Typo="Typo.body2">@FmtStr(batch.Straightness)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">椭圆度</MudText><MudText Typo="Typo.body2">@FmtStr(batch.Ovality)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">表面质量</MudText><MudText Typo="Typo.body2">@FmtStr(batch.SurfaceQuality)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">粗糙度</MudText><MudText Typo="Typo.body2">@FmtStr(batch.Roughness)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">PMI检验</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.PmiInspection)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">表检</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.SurfaceInspection)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">内窥</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.Endoscopy)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">液压检验</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.HydrostaticTest)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">水下气压</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.UnderwaterPressure)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">涡流探伤</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.EddyCurrent)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">超声波检验</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.UltrasonicTest)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">渗透</MudText><MudText Typo="Typo.body2">@EnumHelper.GetDisplayName(batch.PortColoring)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">管帽</MudText><MudText Typo="Typo.body2">@FmtStr(batch.PipeCap)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">色标要求</MudText><MudText Typo="Typo.body2">@FmtStr(batch.ColorMarkRequirement)</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">喷印内容</MudText><MudText Typo="Typo.body2">@FmtStr(batch.PrintingContent)</MudText></div>
+                <div style="flex: 1 0 100%;"><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">其他要求</MudText><MudText Typo="Typo.body2">@FmtStr(batch.OtherRequirement)</MudText></div>
+            </div>
+
             }
         </MudPaper>
 
-        <!-- ===== 区块七：工序组列表 ===== -->
+        <!-- ===== 区块七：生产模式列表 ===== -->
         <MudPaper Class="detail-card-bg pa-4 mb-3" Elevation="0">
             <div class="d-flex align-center mb-3">
                 <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold">
-                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Class="mr-1" Size="Size.Small" />工序组
+                    <MudIcon Icon="@Icons.Material.Filled.AccountTree" Class="mr-1" Size="Size.Small" />生产模式
                 </MudText>
                 <MudSpacer />
                 <MudButton Variant="Variant.Text" Size="Size.Small"
@@ -402,12 +453,15 @@
                     <MudTable Breakpoint="Breakpoint.None" T="ProcessGroupDto" Items="batch.ProcessGroups" Dense="true" Hover="true" Elevation="0" ReadOnly="true" Class="auto-table">
                         <HeaderContent>
                             <MudTh>序号</MudTh>
-                            <MudTh>工序名称</MudTh>
+                            <MudTh>生产模式</MudTh>
                             <MudTh>制造规格</MudTh>
                             <MudTh>外径公差</MudTh>
                             <MudTh>壁厚公差</MudTh>
                             <MudTh>制造长度</MudTh>
-                            <MudTh>断切处理</MudTh>
+                            <MudTh>断切倍率</MudTh>
+                            <MudTh>内模规</MudTh>
+                            <MudTh>热处理温度</MudTh>
+                            <MudTh>热处理保温</MudTh>
                             <MudTh>备注</MudTh>
                             @foreach (var sc in _sectionCols)
                             {
@@ -421,7 +475,10 @@
                             <MudTd title="@context.OuterDiameterTolerance"><MudText Typo="Typo.body2">@(context.OuterDiameterTolerance ?? "-")</MudText></MudTd>
                             <MudTd title="@context.WallThicknessTolerance"><MudText Typo="Typo.body2">@(context.WallThicknessTolerance ?? "-")</MudText></MudTd>
                             <MudTd title="@context.ManufacturingLength"><MudText Typo="Typo.body2">@(context.ManufacturingLength ?? "-")</MudText></MudTd>
-                            <MudTd title="@context.CuttingTreatment"><MudText Typo="Typo.body2">@(context.CuttingTreatment ?? "-")</MudText></MudTd>
+                            <MudTd title="@context.CuttingTreatment?.ToString()"><MudText Typo="Typo.body2">@(context.CuttingTreatment?.ToString() ?? "-")</MudText></MudTd>
+                            <MudTd title="@context.InnerDieSpec"><MudText Typo="Typo.body2">@(context.InnerDieSpec ?? "-")</MudText></MudTd>
+                            <MudTd title="@context.HeatTreatmentTemp"><MudText Typo="Typo.body2">@(context.HeatTreatmentTemp ?? "-")</MudText></MudTd>
+                            <MudTd title="@context.HeatTreatmentSoak"><MudText Typo="Typo.body2">@(context.HeatTreatmentSoak ?? "-")</MudText></MudTd>
                             <MudTd title="@context.Remark"><MudText Typo="Typo.body2">@(context.Remark ?? "-")</MudText></MudTd>
                             @foreach (var sc in _sectionCols)
                             {
@@ -496,7 +553,6 @@
     private bool _showOperationLog;
 
     // 可折叠区块
-    private bool _showQualityRequirement = true;
     private bool _showWarehouseInfo = true;
     private bool _showWorkOrderInfo = true;
     private bool _showProcessGroups = true;
@@ -522,7 +578,7 @@
         return true;
     }
 
-    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 26 工段）
+    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）
     private List<SectionInfoDto> _sectionCols = new();
 
     private async Task LoadSectionColsAsync()
@@ -549,7 +605,7 @@
     // 工段列值读取（SectionKey → ProcessGroupDto 属性）
     private static int? GetSectionValue(ProcessGroupDto pg, string key) => key switch
     {
-        "ColdRollDraw" => pg.ColdRollDraw,
+        "ColdRolling" => pg.ColdRolling,
         "OilPipeCut" => pg.OilPipeCut,
         "Degrease" => pg.Degrease,
         "EmulsionWash" => pg.EmulsionWash,
@@ -558,7 +614,7 @@
         "BrightAnnealing" => pg.BrightAnnealing,
         "Solution" => pg.Solution,
         "Straighten" => pg.Straighten,
-        "Cut" => pg.Cut,
+        "CutToLength" => pg.CutToLength,
         "ThicknessMeasure" => pg.ThicknessMeasure,
         "Pickle" => pg.Pickle,
         "OuterPolish" => pg.OuterPolish,
@@ -568,6 +624,13 @@
         "SandBlasting" => pg.SandBlasting,
         "ShotBlasting" => pg.ShotBlasting,
         "Inspection" => pg.Inspection,
+        "PMIInspection" => pg.PMIInspection,
+        "Endoscopy" => pg.Endoscopy,
+        "HydrostaticPressure" => pg.HydrostaticPressure,
+        "UnderwaterPneumatic" => pg.UnderwaterPneumatic,
+        "EddyCurrent" => pg.EddyCurrent,
+        "Ultrasonic" => pg.Ultrasonic,
+        "PortColoring" => pg.PortColoring,
         "WeldingHead" => pg.WeldingHead,
         "Welding" => pg.Welding,
         "Lubrication" => pg.Lubrication,
@@ -575,6 +638,13 @@
         "Warehouse" => pg.Warehouse,
         "Extra1" => pg.Extra1,
         "Extra2" => pg.Extra2,
+        // 6 个库内自定义工段（2026-09-27 提升为一等工段）
+        "ColdDraw" => pg.ColdDraw,
+        "EndCutting" => pg.EndCutting,
+        "InspectionSpare1" => pg.InspectionSpare1,
+        "InspectionSpare2" => pg.InspectionSpare2,
+        "Chamfering" => pg.Chamfering,
+        "OtherDeformation" => pg.OtherDeformation,
         _ => null
     };
 
@@ -610,7 +680,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -644,7 +714,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -652,7 +722,7 @@
     {
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认删除", new DialogParameters
         {
-            ["ContentText"] = $"确定删除生产批次 {batch?.BatchNo} 吗？关联的工序组将一并删除，且不可恢复。",
+            ["ContentText"] = $"确定删除生产批次 {batch?.ProductionBatchNo} 吗？关联的生产模式将一并删除，且不可恢复。",
             ["ConfirmText"] = "删除",
             ["Color"] = Color.Error
         });
@@ -674,7 +744,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -721,7 +791,7 @@
     {
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认暂停", new DialogParameters
         {
-            ["ContentText"] = $"确定暂停批次 {batch?.BatchNo} 吗？暂停后不会自动执行工段。",
+            ["ContentText"] = $"确定暂停批次 {batch?.ProductionBatchNo} 吗？暂停后不会自动执行工段。",
             ["ConfirmText"] = "暂停",
             ["Color"] = Color.Warning
         });
@@ -740,7 +810,7 @@
     {
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认强制完成", new DialogParameters
         {
-            ["ContentText"] = $"确定强制完成批次 {batch?.BatchNo} 吗？此操作将跳过剩余工段。",
+            ["ContentText"] = $"确定强制完成批次 {batch?.ProductionBatchNo} 吗？此操作将跳过剩余工段。",
             ["ConfirmText"] = "强制完成",
             ["Color"] = Color.Error
         });
@@ -754,7 +824,7 @@
     {
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认释放", new DialogParameters
         {
-            ["ContentText"] = $"确定释放批次 {batch?.BatchNo} 的强制完成吗？系统将根据实际记录重新计算状态。",
+            ["ContentText"] = $"确定释放批次 {batch?.ProductionBatchNo} 的强制完成吗？系统将根据实际记录重新计算状态。",
             ["ConfirmText"] = "释放",
             ["Color"] = Color.Warning
         });
@@ -785,7 +855,7 @@
                 Snackbar.Add(result.Message ?? "更新失败", Severity.Error);
             }
         }
-        catch (Exception ex) { Snackbar.Add($"更新失败: {ex.Message}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
     }
 
     private async Task NavigateToWorkOrder(string workOrderNo)
@@ -807,7 +877,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"跳转失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"跳转失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -827,7 +897,7 @@
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"跳转失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"跳转失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 

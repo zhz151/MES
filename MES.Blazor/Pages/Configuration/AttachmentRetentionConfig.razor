@@ -1,0 +1,135 @@
+@page "/attachment-retention"
+@using MES.Blazor.Services
+@using MES.Core.Constants
+@using Microsoft.AspNetCore.Authorization
+@using MES.Core.DTOs.Configuration
+@inject AttachmentRetentionConfigService AttachmentRetentionConfigService
+@inject ISnackbar Snackbar
+@attribute [Authorize(Roles = Roles.Policies.ConfigurationView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.CleaningServices" Class="mr-2" Color="Color.Primary" />
+                    系统-附件保留期
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    每日 03:10 由后台任务按保留年数清理过期照片（先删数据库记录，再删磁盘文件）。
+                    年数填 0 表示该表不清理。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+
+        <MudCardContent>
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_formData != null)
+            {
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <MudSwitch T="bool"
+                                   Label="启用过期清理"
+                                   Value="_formData.Enabled"
+                                   ValueChanged="@(v => _formData.Enabled = v)"
+                                   Color="Color.Primary"
+                                   Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="每批删除行数"
+                                         Value="_formData.BatchSize"
+                                         ValueChanged="@(v => _formData.BatchSize = v)"
+                                         ValueExpression="@(() => _formData.BatchSize)"
+                                         HideSpinButtons="true"
+                                         Min="1" Max="5000"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="生产记录照片（年）"
+                                         Value="_formData.ProductionRecordYears"
+                                         ValueChanged="@(v => _formData.ProductionRecordYears = v)"
+                                         ValueExpression="@(() => _formData.ProductionRecordYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="检验记录照片（年）"
+                                         Value="_formData.QualityInspectionYears"
+                                         ValueChanged="@(v => _formData.QualityInspectionYears = v)"
+                                         ValueExpression="@(() => _formData.QualityInspectionYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="巡检照片（年）"
+                                         Value="_formData.InspectionPatrolYears"
+                                         ValueChanged="@(v => _formData.InspectionPatrolYears = v)"
+                                         ValueExpression="@(() => _formData.InspectionPatrolYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="不合格反馈照片（年）"
+                                         Value="_formData.NonconformingFeedbackYears"
+                                         ValueChanged="@(v => _formData.NonconformingFeedbackYears = v)"
+                                         ValueExpression="@(() => _formData.NonconformingFeedbackYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="坯料称重照片（年）"
+                                         Value="_formData.BatchWeighingYears"
+                                         ValueChanged="@(v => _formData.BatchWeighingYears = v)"
+                                         ValueExpression="@(() => _formData.BatchWeighingYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <MudTextField T="string"
+                                      Label="备注"
+                                      Value="_formData.Remark"
+                                      ValueChanged="@(v => _formData.Remark = v)"
+                                      ValueExpression="@(() => _formData.Remark)"
+                                      Variant="Variant.Outlined"
+                                      Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12">
+                        <MudButton Variant="Variant.Filled"
+                                   Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save"
+                                   OnClick="SaveAsync"
+                                   Disabled="@(_saving || !_canEdit)">
+                            保存
+                        </MudButton>
+                        @if (_formData.UpdatedTime.HasValue)
+                        {
+                            <MudText Typo="Typo.body2" Class="text-hint d-inline-block ml-4">
+                                最后更新：@_formData.UpdatedTime.Value.ToString("yyyy-MM-dd HH:mm")
+                            </MudText>
+                        }
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

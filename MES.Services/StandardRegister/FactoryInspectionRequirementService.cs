@@ -51,7 +51,6 @@ public class FactoryInspectionRequirementService : IFactoryInspectionRequirement
                 ChemicalComposition = x.ChemicalComposition,
                 PmiInspection = x.PmiInspection,
                 SurfaceInspection = x.SurfaceInspection,
-                Dimension = x.Dimension,
                 Endoscopy = x.Endoscopy,
                 HydrostaticTest = x.HydrostaticTest,
                 UnderwaterPressure = x.UnderwaterPressure,
@@ -112,7 +111,6 @@ public class FactoryInspectionRequirementService : IFactoryInspectionRequirement
             ChemicalComposition = request.ChemicalComposition,
             PmiInspection = request.PmiInspection,
             SurfaceInspection = request.SurfaceInspection,
-            Dimension = request.Dimension,
             Endoscopy = request.Endoscopy,
             HydrostaticTest = request.HydrostaticTest,
             UnderwaterPressure = request.UnderwaterPressure,
@@ -164,7 +162,6 @@ public class FactoryInspectionRequirementService : IFactoryInspectionRequirement
         if (request.ChemicalComposition != null) entity.ChemicalComposition = request.ChemicalComposition;
         if (request.PmiInspection != null) entity.PmiInspection = request.PmiInspection;
         if (request.SurfaceInspection != null) entity.SurfaceInspection = request.SurfaceInspection;
-        if (request.Dimension != null) entity.Dimension = request.Dimension;
         if (request.Endoscopy != null) entity.Endoscopy = request.Endoscopy;
         if (request.HydrostaticTest != null) entity.HydrostaticTest = request.HydrostaticTest;
         if (request.UnderwaterPressure != null) entity.UnderwaterPressure = request.UnderwaterPressure;
@@ -225,7 +222,6 @@ public class FactoryInspectionRequirementService : IFactoryInspectionRequirement
             ["ChemicalComposition"] = all.Select(x => x.ChemicalComposition).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["PmiInspection"] = all.Select(x => x.PmiInspection).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["SurfaceInspection"] = all.Select(x => x.SurfaceInspection).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-            ["Dimension"] = all.Select(x => x.Dimension).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["Endoscopy"] = all.Select(x => x.Endoscopy).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["HydrostaticTest"] = all.Select(x => x.HydrostaticTest).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["UnderwaterPressure"] = all.Select(x => x.UnderwaterPressure).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -261,7 +257,6 @@ public class FactoryInspectionRequirementService : IFactoryInspectionRequirement
         ChemicalComposition = e.ChemicalComposition,
         PmiInspection = e.PmiInspection,
         SurfaceInspection = e.SurfaceInspection,
-        Dimension = e.Dimension,
         Endoscopy = e.Endoscopy,
         HydrostaticTest = e.HydrostaticTest,
         UnderwaterPressure = e.UnderwaterPressure,

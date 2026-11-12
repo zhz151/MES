@@ -10,8 +10,8 @@ using MES.Core.Models;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using System.Text.Json;
 using MES.Shared.Constants;
@@ -50,8 +50,15 @@ public partial class ProductionRecords
     private int _loadVersion;
     private bool _resetToFirstPage;
 
-    // 列偏好版本号：字段级默认显隐收敛后 +1，强制旧持久化失效（key=col_prefs_production-records_v1）
-    private const string ColumnPrefsVersion = "v1";
+    // 列偏好版本号：字段级默认显隐收敛后 +1，强制旧持久化失效（key=col_prefs_production-records_v5）
+    // 2026-10-18：并入去油/酸洗行，新增「完工信息」列组 → v1 抬到 v2
+    // 2026-10-19：定尺明细下沉子表，删除 9 个已删字段列，改「定尺明细」「切后支数合计」 → v2 抬到 v3
+    // 2026-10-19：删除「定尺明细」文本列与「切后支数合计」列；改为「定尺子表」查看入口 + 新增「照片」列 → v3 抬到 v4
+    // 2026-10-19：列分组重排（照片移入执行信息、备注移入产出数据、删除追溯信息组与「更新日期」列，
+    //             工单号/设备名称/班次/操作人/备注由默认隐藏改为默认显示）= 5 列显隐翻转 → v4 抬到 v5
+    // 2026-11-03：新增「数据来源」「完工来源」「更新日期」三列（均默认隐藏）→ v5 抬到 v6
+    // 2026-11-12：新增「余料未切量」列（定尺子表之后，默认显示）→ v6 抬到 v7
+    private const string ColumnPrefsVersion = "v7";
 
     [Inject] private EmployeeService EmployeeService { get; set; } = null!;
 
@@ -80,16 +87,28 @@ public partial class ProductionRecords
         }
     }
 
-    /// <summary>操作人下拉选项：按当前行「工段 + 工序组」双条件过滤；员工工序组空=通配；双条件无候选回退仅工段（防阻断）</summary>
-    private List<EmployeeDto> GetRowOperatorOptions(string? sectionName, string? processName)
+    /// <summary>
+    /// 操作人下拉选项：按当前行「工段 + 生产模式」双条件过滤；员工生产模式空=通配；双条件无候选回退仅工段（防阻断）。
+    /// ⚠️ 该行已选人员必须始终并入候选——MudSelect 多选只能靠下拉里再点一次取消，候选里没有就永远清不掉。
+    /// </summary>
+    private List<EmployeeDto> GetRowOperatorOptions(string? sectionName, string? processName, string? operatorText = null)
     {
         var bySection = string.IsNullOrWhiteSpace(sectionName)
             ? _allEmployees
             : _allEmployees.Where(e => OperatorMatchHelper.MatchesSection(e, sectionName)).ToList();
-        if (string.IsNullOrWhiteSpace(processName))
-            return bySection;
-        var byBoth = bySection.Where(e => OperatorMatchHelper.MatchesProcessGroup(e, processName)).ToList();
-        return byBoth.Count > 0 ? byBoth : bySection;
+        var options = string.IsNullOrWhiteSpace(processName)
+            ? bySection.ToList()
+            : bySection.Where(e => OperatorMatchHelper.MatchesProcessGroup(e, processName)).ToList();
+        if (!string.IsNullOrWhiteSpace(processName) && options.Count == 0)
+            options = bySection.ToList();
+
+        // 已选人员无条件保留在候选内，保证可取消
+        foreach (var selected in ParseOperators(operatorText))
+        {
+            if (!options.Contains(selected))
+                options.Add(selected);
+        }
+        return options;
     }
 
     /// <summary>把「姓名(工号)、姓名(工号)」字符串反查为员工列表（多人，后端以「、」分隔）</summary>
@@ -137,8 +156,7 @@ public partial class ProductionRecords
 
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
-        "Quantity", "Weight", "PostCutQuantity",
-        "FinishedCutLength", "FaceCutCount", "SoakTime",
+        "Quantity", "Weight",
     };
 
     // ========== ExcelFilter 筛选 ==========
@@ -151,47 +169,69 @@ public partial class ProductionRecords
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
+    /// <summary>
+    /// 表头 / 数据行 / 合计行的渲染序列：在第一个可见的「酸洗去油完工信息」组（GroupKey=5）列之前
+    /// 插入 null 占位（渲染为「操作」列）；该组无可见列时追加在数据列末尾。
+    /// 「完工」列不进入本序列，始终渲染在表格最末。
+    /// </summary>
+    private List<ColumnDef?> GetRenderColumns()
+    {
+        var columns = _visibleColumns;
+        var insertIndex = columns.FindIndex(c => c.GroupKey == 5);
+        if (insertIndex < 0) insertIndex = columns.Count;
+
+        var result = new List<ColumnDef?>(columns.Count + 1);
+        for (var i = 0; i < columns.Count; i++)
+        {
+            if (i == insertIndex) result.Add(null);
+            result.Add(columns[i]);
+        }
+        if (insertIndex >= columns.Count) result.Add(null);
+        return result;
+    }
+
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ===== Group 1: 执行信息 =====
         new() { Key = "ExecDate",          Label = "执行日期",   SortKey = "execdate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "BatchNo",           Label = "生产编号",   SortKey = "batchno",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProductionBatchNo",           Label = "生产批号",   SortKey = "productionbatchno",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "TagNo",             Label = "挂牌号",     SortKey = "tagno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "WorkOrderNo",       Label = "工单号",     SortKey = "workorderno",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息", Visible = false },
+        new() { Key = "WorkOrderNo",       Label = "工单号",     SortKey = "workorderno",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "SalesOrderNo",      Label = "订单号",     SortKey = "salesorderno",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProductionMainNo",  Label = "主号",       SortKey = "productionmainno",  FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "ProcessName",       Label = "工序名称",   SortKey = "processname",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "ProcessName",       Label = "生产模式",   SortKey = "processname",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "SectionName",       Label = "工段名称",   SortKey = "sectionname",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "PlantGrade",        Label = "工厂牌号",   SortKey = "plantgrade",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "ManufacturingSpec", Label = "制造规格",   SortKey = "manufacturingspec", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
+        new() { Key = "AttachmentCount",   Label = "照片",       Width = "80", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "SequenceNumber",    Label = "执行序号",   SortKey = "sequencenumber", Width = "45", GroupKey = 1, GroupName = "执行信息", Visible = false },
+        // 2026-11-03：记录来源（入缸环节，扫码/手工）+ 系统更新时间，默认隐藏、可筛选
+        new() { Key = "DataSource",        Label = "数据来源",   SortKey = "datasource",        FilterType = "enum", Width = "80", GroupKey = 1, GroupName = "执行信息", Visible = false,
+            EnumOptions = DisplayHelper.GetDataSourceOptions() },
+        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime",       FilterType = "date", Width = "130", GroupKey = 1, GroupName = "执行信息", Visible = false },
 
         // ===== Group 2: 产出数据 =====
-        new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname",     FilterType = "string", Width = "120", GroupKey = 2, GroupName = "产出数据", Visible = false },
-        new() { Key = "Shift",             Label = "班次",       SortKey = "shift",             FilterType = "string", Width = "120", GroupKey = 2, GroupName = "产出数据", Visible = false },
-        new() { Key = "Operator",          Label = "操作人",     SortKey = "operator",          FilterType = "string", Width = "160", GroupKey = 2, GroupName = "产出数据", Visible = false },
+        new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname",     FilterType = "string", Width = "120", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "Shift",             Label = "班次",       SortKey = "shift",             FilterType = "string", Width = "120", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "Operator",          Label = "操作人",     SortKey = "operator",          FilterType = "string", Width = "160", GroupKey = 2, GroupName = "产出数据" },
         new() { Key = "Quantity",          Label = "加工支数",   SortKey = "quantity", Width = "80", GroupKey = 2, GroupName = "产出数据" },
         new() { Key = "Weight",            Label = "加工重量",   SortKey = "weight", Width = "80", GroupKey = 2, GroupName = "产出数据" },
         new() { Key = "ProductStatus",      Label = "产类",       SortKey = "productstatus",         FilterType = "string", Width = "80", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "FaceCutCount",      Label = "平头数",     SortKey = "facecutcount", Width = "60", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "CuttingMultiple",   Label = "断切倍数",   SortKey = "cuttingmultiple", Width = "80", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "IsPreCut",           Label = "预成切",     SortKey = "isprecut",             FilterType = "enum", Width = "70", GroupKey = 2, GroupName = "产出数据",
-            EnumOptions = DisplayHelper.GetBoolOptions() },
-        new() { Key = "LengthStatus",       Label = "长度状态",   SortKey = "lengthstatus",         FilterType = "string", Width = "80", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "FinishedCutLength", Label = "成品长度",   SortKey = "finishedcutlength", Width = "80", GroupKey = 2, GroupName = "产出数据" },
-        new() { Key = "CutLengthMatchType", Label = "符合工单长度", SortKey = "cutlengthmatchtype", FilterType = "enum", Width = "100", GroupKey = 2, GroupName = "产出数据",
-            EnumOptions = DisplayHelper.GetCutLengthMatchOptions() },
-        new() { Key = "PostCutQuantity",   Label = "切后支数",   SortKey = "postcutquantity", Width = "80", GroupKey = 2, GroupName = "产出数据" },
+        new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "120", GroupKey = 2, GroupName = "产出数据" },
+        // 定尺子表：行内按钮打开只读弹窗（成品长度 / 切后支数 / 预成切 / 备注）；录入/编辑在「生产记录编辑页」维护
+        new() { Key = "CutLines",          Label = "定尺子表",   Width = "90", GroupKey = 2, GroupName = "产出数据" },
+        // 2026-11-12：余料未切量（仅「定尺」工段有值；纯标识文本，不参与任何判定）
+        new() { Key = "UncutRemainderRemark", Label = "余料未切量", SortKey = "uncutremainderremark", FilterType = "string", Width = "140", GroupKey = 2, GroupName = "产出数据" },
 
-        // ===== Group 3: 工艺参数 =====
-        new() { Key = "SolutionTemperature", Label = "固溶温度(℃)", SortKey = "solutiontemperature", Width = "80", GroupKey = 3, GroupName = "工艺参数", Visible = false },
-        new() { Key = "SoakTime",           Label = "保温时间(min)", SortKey = "soaktime", Width = "80", GroupKey = 3, GroupName = "工艺参数", Visible = false },
-
-        // ===== Group 4: 追溯信息 =====
-        new() { Key = "Remark",            Label = "备注",       SortKey = "remark",            FilterType = "string", Width = "120", GroupKey = 4, GroupName = "追溯信息", Visible = false },
-        new() { Key = "DataSource",        Label = "数据来源",   SortKey = "datasource",        FilterType = "enum", Width = "80", GroupKey = 4, GroupName = "追溯信息", Visible = false,
+        // ===== Group 5: 酸洗去油完工信息（仅去油/酸洗行，入缸-出缸 1:1） =====
+        new() { Key = "OutTankStatus",       Label = "出缸状态",   SortKey = "outtankstatus",     FilterType = "enum", Width = "90", GroupKey = 5, GroupName = "酸洗去油完工信息",
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<PicklingStatus>() },
+        new() { Key = "CompletedDate",       Label = "完工日期",   SortKey = "completeddate",     FilterType = "date", Width = "110", GroupKey = 5, GroupName = "酸洗去油完工信息" },
+        new() { Key = "CompletedShift",      Label = "完工班次",   SortKey = "completedshift",    FilterType = "string", Width = "80", GroupKey = 5, GroupName = "酸洗去油完工信息", Visible = false },
+        new() { Key = "CompletedOperator",   Label = "完工操作人", SortKey = "completedoperator", FilterType = "string", Width = "140", GroupKey = 5, GroupName = "酸洗去油完工信息" },
+        new() { Key = "CompletedRemark",     Label = "完工备注",   SortKey = "completedremark",   FilterType = "string", Width = "120", GroupKey = 5, GroupName = "酸洗去油完工信息", Visible = false },
+        // 2026-11-03：完工（出缸）来源与记录来源相互独立（手工入缸 + 扫码出缸 是合法组合）
+        new() { Key = "CompletedDataSource", Label = "完工来源",   SortKey = "completeddatasource", FilterType = "enum", Width = "80", GroupKey = 5, GroupName = "酸洗去油完工信息", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime", Width = "120", GroupKey = 4, GroupName = "追溯信息", Visible = false },
     };
 
     // ========== 分页汇总计算 ==========
@@ -305,7 +345,7 @@ public partial class ProductionRecords
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -351,7 +391,7 @@ public partial class ProductionRecords
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -456,16 +496,13 @@ public partial class ProductionRecords
         public ShiftType? Shift { get; set; }
         public int? Quantity { get; set; }
         public decimal? Weight { get; set; }
-        public decimal? SolutionTemperature { get; set; }
-        public int? SoakTime { get; set; }
-        public bool? IsPreCut { get; set; }
-        public int? FaceCutCount { get; set; }
-        public decimal? CuttingMultiple { get; set; }
-        public decimal? FinishedCutLength { get; set; }
-        public int? PostCutQuantity { get; set; }
+        /// <summary>本次编辑中用户手工改过重量（改支数时不再覆盖）</summary>
+        public bool WeightManual { get; set; }
         public string? TagNo { get; set; }
         public string? PlantGrade { get; set; }
         public string? Remark { get; set; }
+        /// <summary>余料未切量（仅「定尺」工段有值；纯标识文本）</summary>
+        public string? UncutRemainderRemark { get; set; }
     }
 
     private void StartEdit(ProductionRecordDto item)
@@ -480,16 +517,10 @@ public partial class ProductionRecords
             Shift = item.Shift,
             Quantity = item.Quantity,
             Weight = item.Weight,
-            SolutionTemperature = item.SolutionTemperature,
-            SoakTime = item.SoakTime,
-            IsPreCut = item.IsPreCut,
-            FaceCutCount = item.FaceCutCount,
-            CuttingMultiple = item.CuttingMultiple,
-            FinishedCutLength = item.FinishedCutLength,
-            PostCutQuantity = item.PostCutQuantity,
             TagNo = item.TagNo,
             PlantGrade = item.PlantGrade,
-            Remark = item.Remark
+            Remark = item.Remark,
+            UncutRemainderRemark = item.UncutRemainderRemark
         };
     }
 
@@ -497,6 +528,26 @@ public partial class ProductionRecords
     {
         _editingIds.Remove(item.Id);
         _editCache.Remove(item.Id);
+    }
+
+    /// <summary>
+    /// 内联编辑：改支数后刷新重量 —— 同一「下生产模式」内全部工段优先取坯料称重重量，无称重才取本生产模式理论重量；
+    /// 用户本次已手工改过重量则不覆盖。
+    /// </summary>
+    private async Task ApplyEditAutoWeightAsync(ProductionRecordDto item, EditCache cache)
+    {
+        if (cache.WeightManual || !cache.Quantity.HasValue) return;
+
+        var result = await ProductionRecordService.GetInspectionDefaultsAsync(item.ProductionBatchId, item.ProcessGroupId);
+        if (!result.Success || result.Data is not { } defaults) return;
+
+        decimal? weight = defaults.WeighingWeight is > 0 ? defaults.WeighingWeight
+                        : defaults.TheoreticalSectionWeight is > 0 ? defaults.TheoreticalSectionWeight
+                        : null;
+        if (!weight.HasValue) return;
+
+        cache.Weight = weight;
+        StateHasChanged();
     }
 
     private async Task SaveEdit(ProductionRecordDto item)
@@ -527,16 +578,10 @@ public partial class ProductionRecords
                 Shift = cache.Shift,
                 Quantity = cache.Quantity,
                 Weight = cache.Weight,
-                SolutionTemperature = cache.SolutionTemperature,
-                SoakTime = cache.SoakTime,
-                IsPreCut = cache.IsPreCut,
-                FaceCutCount = cache.FaceCutCount,
-                CuttingMultiple = cache.CuttingMultiple,
-                FinishedCutLength = cache.FinishedCutLength,
-                PostCutQuantity = cache.PostCutQuantity,
                 TagNo = cache.TagNo,
                 PlantGrade = cache.PlantGrade,
-                Remark = cache.Remark
+                Remark = cache.Remark,
+                UncutRemainderRemark = cache.UncutRemainderRemark
             };
 
             var result = await ProductionRecordService.UpdateProductionRecordAsync(item.Id, request);
@@ -548,18 +593,12 @@ public partial class ProductionRecords
                 item.Shift = result.Data.Shift;
                 item.Quantity = result.Data.Quantity;
                 item.Weight = result.Data.Weight;
-                item.SolutionTemperature = result.Data.SolutionTemperature;
-                item.SoakTime = result.Data.SoakTime;
-                item.FaceCutCount = result.Data.FaceCutCount;
                 item.ProductStatus = result.Data.ProductStatus;
-                item.IsPreCut = result.Data.IsPreCut;
-                item.CuttingMultiple = result.Data.CuttingMultiple;
-                item.FinishedCutLength = result.Data.FinishedCutLength;
-                item.CutLengthMatchType = result.Data.CutLengthMatchType;
-                item.PostCutQuantity = result.Data.PostCutQuantity;
+                item.CutLines = result.Data.CutLines;
                 item.TagNo = result.Data.TagNo;
                 item.PlantGrade = result.Data.PlantGrade;
                 item.Remark = result.Data.Remark;
+                item.UncutRemainderRemark = result.Data.UncutRemainderRemark;
                 item.UpdatedTime = result.Data.UpdatedTime;
 
                 _editingIds.Remove(item.Id);
@@ -574,7 +613,7 @@ public partial class ProductionRecords
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"更新失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"更新失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -698,11 +737,11 @@ public partial class ProductionRecords
         {
             _isLoadingRecentSummary = true;
             StateHasChanged();
-            _recentSummaryRows = await BatchPlanSvc.GetSummaryAsync();
+            _recentSummaryRows = await ProductionSummarySvc.GetRecentSummaryAsync();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"近日生产量加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"近日生产量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -717,14 +756,14 @@ public partial class ProductionRecords
         {
             _isLoadingMonthlySummary = true;
             StateHasChanged();
-            _monthlySummaryRows = await BatchPlanSvc.GetMonthlySummaryAsync();
+            _monthlySummaryRows = await ProductionSummarySvc.GetMonthlySummaryAsync();
             _monthlyLabels = Enumerable.Range(1, 12)
                 .Select(m => new DateTime(DateTime.Today.Year, m, 1).ToString("yyyy-MM"))
                 .ToList();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"月度生产量加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"月度生产量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -750,7 +789,7 @@ public partial class ProductionRecords
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -767,7 +806,7 @@ public partial class ProductionRecords
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -793,13 +832,43 @@ public partial class ProductionRecords
 
     private void ViewBatch(int batchId) => Navigation.NavigateTo($"/batches/{batchId}");
 
+    /// <summary>去油/酸洗工段判定（入库-完工 1:1 共用同一行）</summary>
+    private static bool IsPicklingSection(string? sectionName)
+        => string.Equals(sectionName, SectionKeys.Degrease, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(sectionName, SectionKeys.Pickle, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 去油/酸洗完工弹窗：未完工 = 完工登记；已完工 = 查看/更正完工信息（可撤销完工）。
+    /// 入口：操作列绿色勾按钮、「出缸状态」Chip。
+    /// </summary>
+    private async Task OpenCompleteDialog(ProductionRecordDto item)
+    {
+        var isEdit = item.CompletedDate != null;
+        var parameters = new DialogParameters
+        {
+            { "PicklingInRecordId", item.Id },
+            { "ProductionBatchNo", item.ProductionBatchNo ?? "" },
+            { "SectionName", item.SectionName },
+            { "InDate", item.ExecDate },
+            { "IsEdit", isEdit },
+            { "CompletedDate", item.CompletedDate },
+            { "CompletedShift", item.CompletedShift },
+            { "CompletedOperator", item.CompletedOperator },
+            { "CompletedRemark", item.CompletedRemark }
+        };
+        var dialog = await DialogService.ShowAsync<PicklingCompleteDialog>(isEdit ? "完工信息" : "完工登记", parameters);
+        var result = await dialog.Result;
+        if (!result.Canceled && table != null)
+            await table.ReloadServerData();
+    }
+
     // ========== 删除 ==========
 
     private async Task DeleteItem(ProductionRecordDto item)
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除工序 \"{ProcessDisplayHelper.GetProcessNameText(item.ProcessName)}\" 的生产记录吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除生产模式 \"{ProcessDisplayHelper.GetProcessNameText(item.ProcessName)}\" 的生产记录吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -822,7 +891,7 @@ public partial class ProductionRecords
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
@@ -836,11 +905,11 @@ public partial class ProductionRecords
 
         switch (col.Key)
         {
-            case "BatchNo":
+            case "ProductionBatchNo":
                 builder.OpenComponent<MudLink>(0);
                 builder.AddAttribute(1, "Typo", Typo.body2);
                 builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => ViewBatch(item.ProductionBatchId)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.BatchNo)));
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo)));
                 builder.CloseComponent();
                 break;
             case "WorkOrderNo":
@@ -848,9 +917,6 @@ public partial class ProductionRecords
                 break;
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo);
-                break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo);
                 break;
             case "ProcessName":
                 builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
@@ -913,7 +979,7 @@ public partial class ProductionRecords
                     builder.AddAttribute(11, "MultiSelectionDelimiter", "、");
                     builder.AddAttribute(12, "ChildContent", (RenderFragment)(b =>
                     {
-                        foreach (var opt in GetRowOperatorOptions(cache.SectionName, item.ProcessName))
+                        foreach (var opt in GetRowOperatorOptions(cache.SectionName, item.ProcessName, cache.Operator))
                         {
                             b.OpenComponent<MudSelectItem<EmployeeDto>>(0);
                             b.AddAttribute(1, "Value", opt);
@@ -960,7 +1026,12 @@ public partial class ProductionRecords
                 {
                     builder.OpenComponent<MudNumericField<int?>>(0);
                     builder.AddAttribute(1, "Value", cache.Quantity);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => cache.Quantity = v));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<int?>(this, async v =>
+                    {
+                        cache.Quantity = v;
+                        // 支数失焦后刷新重量：优先取「坯料称重」实测值，无称重取本生产模式理论重量
+                        await ApplyEditAutoWeightAsync(item, cache);
+                    }));
                     builder.AddAttribute(3, "Class", "compact-input");
                     builder.AddAttribute(4, "HideSpinButtons", true);
                     builder.CloseComponent();
@@ -975,7 +1046,11 @@ public partial class ProductionRecords
                 {
                     builder.OpenComponent<MudNumericField<decimal?>>(0);
                     builder.AddAttribute(1, "Value", cache.Weight);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => cache.Weight = v));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v =>
+                    {
+                        cache.Weight = v;
+                        cache.WeightManual = true;
+                    }));
                     builder.AddAttribute(3, "Class", "compact-input");
                     builder.AddAttribute(4, "HideSpinButtons", true);
                     builder.AddAttribute(5, "Format", "G29");
@@ -986,51 +1061,40 @@ public partial class ProductionRecords
                     builder.AddContent(0, DisplayHelper.FormatNullableDecimalAsIntZeroAsEmpty(item.Weight));
                 }
                 break;
-            case "SolutionTemperature":
-                if (isEditing && cache != null)
+            case "CutLines":
+                // 定尺行始终可点（子表为空时也要能录入）；非定尺行仅有存量明细时只读查看
+                if (item.SectionName == SectionKeys.CutToLength || item.CutLines.Count > 0)
                 {
-                    builder.OpenComponent<MudNumericField<decimal?>>(0);
-                    builder.AddAttribute(1, "Value", cache.SolutionTemperature);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => cache.SolutionTemperature = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "HideSpinButtons", true);
-                    builder.AddAttribute(5, "Format", "G29");
+                    builder.OpenElement(0, "div");
+                    builder.AddAttribute(1, "class", "d-flex align-center justify-center");
+                    builder.AddAttribute(2, "style", "gap:4px;");
+                    builder.OpenComponent<MudIconButton>(3);
+                    builder.AddAttribute(4, "Size", Size.Small);
+                    builder.AddAttribute(5, "Icon", Icons.Material.Filled.TableRows);
+                    builder.AddAttribute(6, "Title",
+                        item.SectionName == SectionKeys.CutToLength ? "编辑定尺明细" : "查看定尺子表");
+                    builder.AddAttribute(7, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowCutLinesAsync(item)));
                     builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, DisplayHelper.FormatNullableDecimal(item.SolutionTemperature));
+                    if (item.CutLines.Count > 0)
+                    {
+                        builder.OpenComponent<MudText>(8);
+                        builder.AddAttribute(9, "Typo", Typo.body2);
+                        builder.AddAttribute(10, "Color", Color.Secondary);
+                        builder.AddAttribute(11, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, $"{item.CutLines.Count} 条")));
+                        builder.CloseComponent();
+                    }
+                    builder.CloseElement();
                 }
                 break;
-            case "SoakTime":
-                if (isEditing && cache != null)
-                {
-                    builder.OpenComponent<MudNumericField<int?>>(0);
-                    builder.AddAttribute(1, "Value", cache.SoakTime);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => cache.SoakTime = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "HideSpinButtons", true);
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, DisplayHelper.FormatNullableInt(item.SoakTime));
-                }
-                break;
-            case "FaceCutCount":
-                if (isEditing && cache != null)
-                {
-                    builder.OpenComponent<MudNumericField<int?>>(0);
-                    builder.AddAttribute(1, "Value", cache.FaceCutCount);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => cache.FaceCutCount = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "HideSpinButtons", true);
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, DisplayHelper.FormatNullableInt(item.FaceCutCount));
-                }
+            case "AttachmentCount":
+                builder.OpenComponent<MudIconButton>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Icon", Icons.Material.Filled.PhotoCamera);
+                builder.AddAttribute(3, "Title", item.AttachmentCount > 0 ? $"照片（{item.AttachmentCount} 张）" : "照片");
+                builder.AddAttribute(4, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowPhotosAsync(item)));
+                builder.CloseComponent();
+                if (item.AttachmentCount > 0)
+                    builder.AddContent(5, item.AttachmentCount.ToString());
                 break;
             case "ProductStatus":
                 {
@@ -1039,104 +1103,6 @@ public partial class ProductionRecords
                     builder.AddAttribute(2, "Color", DisplayHelper.GetProductStatusColor(item.ProductStatus));
                     builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetProductStatusText(item.ProductStatus))));
                     builder.CloseComponent();
-                }
-                break;
-            case "CutLengthMatchType":
-                {
-                    var matchText = item.CutLengthMatchTypeDisplay;
-                    if (string.IsNullOrEmpty(matchText))
-                    {
-                        builder.AddContent(0, "");
-                    }
-                    else
-                    {
-                        builder.OpenComponent<MudChip>(0);
-                        builder.AddAttribute(1, "Size", Size.Small);
-                        builder.AddAttribute(2, "Color", DisplayHelper.GetCutLengthMatchColor(item.CutLengthMatchType));
-                        builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, matchText)));
-                        builder.CloseComponent();
-                    }
-                }
-                break;
-            case "IsPreCut":
-                if (isEditing && cache != null)
-                {
-                    // 预成切：空=null / 是=true（业务两态）。Value 归一化：false/null 均归 null 显示空，
-                    // 防止存量 false 数据匹配不到选项时 MudSelect 直出 "False" 英文；
-                    // ⚠️ MudSelectItem 无 Text 参数，显示走 MudSelect.Converter，必须设 ToStringFunc 转中文；
-                    // 不得添加 Value=false 的 MudSelectItem（boxed bool 触发 unboxing）
-                    builder.OpenComponent<MudSelect<bool?>>(0);
-                    builder.AddAttribute(1, "Value", cache.IsPreCut == true ? true : (bool?)null);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<bool?>(this, v => cache.IsPreCut = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "Dense", true);
-                    builder.AddAttribute(5, "ToStringFunc", (Func<bool?, string>)(v => v == true ? "是" : ""));
-                    builder.AddAttribute(6, "ChildContent", (RenderFragment)(b2 =>
-                    {
-                        // 空 = null（不设置 Value，默认即为 null）
-                        b2.OpenComponent<MudSelectItem<bool?>>(0);
-                        b2.AddContent(2, "");
-                        b2.CloseComponent();
-                        b2.OpenComponent<MudSelectItem<bool?>>(3);
-                        b2.AddAttribute(4, "Value", true);
-                        b2.AddContent(5, "是");
-                        b2.CloseComponent();
-                    }));
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, item.IsPreCut == true ? "是" : item.IsPreCut == false ? "否" : "");
-                }
-                break;
-            case "LengthStatus":
-                builder.AddContent(0, DisplayHelper.GetLengthStatusText(item.LengthStatus?.ToString()));
-                break;
-            case "CuttingMultiple":
-                if (isEditing && cache != null)
-                {
-                    builder.OpenComponent<MudNumericField<decimal?>>(0);
-                    builder.AddAttribute(1, "Value", cache.CuttingMultiple);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => cache.CuttingMultiple = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "HideSpinButtons", true);
-                    builder.AddAttribute(5, "Format", "G29");
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, DisplayHelper.FormatNullableDecimal(item.CuttingMultiple));
-                }
-                break;
-            case "FinishedCutLength":
-                if (isEditing && cache != null)
-                {
-                    builder.OpenComponent<MudNumericField<decimal?>>(0);
-                    builder.AddAttribute(1, "Value", cache.FinishedCutLength);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => cache.FinishedCutLength = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "HideSpinButtons", true);
-                    builder.AddAttribute(5, "Format", "G29");
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, DisplayHelper.FormatNullableDecimal(item.FinishedCutLength));
-                }
-                break;
-            case "PostCutQuantity":
-                if (isEditing && cache != null)
-                {
-                    builder.OpenComponent<MudNumericField<int?>>(0);
-                    builder.AddAttribute(1, "Value", cache.PostCutQuantity);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => cache.PostCutQuantity = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
-                    builder.AddAttribute(4, "HideSpinButtons", true);
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, DisplayHelper.FormatNullableInt(item.PostCutQuantity));
                 }
                 break;
             case "TagNo":
@@ -1181,17 +1147,76 @@ public partial class ProductionRecords
                     builder.AddContent(0, item.Remark);
                 }
                 break;
-            case "DataSource":
-                var dsText = item.DataSource switch
+            case "UncutRemainderRemark":
+                // 余料未切量：仅「定尺」工段可填（纯标识文本，不参与任何判定）；非定尺行显示「—」
+                if (item.SectionName == SectionKeys.CutToLength && isEditing && cache != null)
                 {
-                    "SCAN" => "扫码",
-                    "MANUAL" => "手动",
-                    _ => item.DataSource ?? ""
-                };
-                builder.AddContent(0, dsText);
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Value", cache.UncutRemainderRemark);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.UncutRemainderRemark = v));
+                    builder.AddAttribute(3, "Class", "compact-input");
+                    builder.AddAttribute(4, "MaxLength", 200);
+                    builder.CloseComponent();
+                }
+                else if (item.SectionName == SectionKeys.CutToLength)
+                {
+                    builder.AddContent(0, item.UncutRemainderRemark);
+                }
+                else
+                {
+                    builder.AddContent(0, "—");
+                }
+                break;
+            // ===== 酸洗去油完工信息（仅去油/酸洗行） =====
+            case "OutTankStatus":
+                if (item.OutTankStatus == PicklingStatus.Completed)
+                {
+                    // 已完工：点击查看/更正完工信息，并可撤销完工
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Success);
+                    builder.AddAttribute(3, "Style", "cursor:pointer;");
+                    builder.AddAttribute(4, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, _ => OpenCompleteDialog(item)));
+                    builder.AddAttribute(5, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "已完工")));
+                    builder.CloseComponent();
+                }
+                else if (item.OutTankStatus == PicklingStatus.Soaking)
+                {
+                    // 浸泡中：点击直接登记完工
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", Color.Warning);
+                    builder.AddAttribute(3, "Style", "cursor:pointer;");
+                    builder.AddAttribute(4, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, _ => OpenCompleteDialog(item)));
+                    builder.AddAttribute(5, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "浸泡中")));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "");
+                }
+                break;
+            case "CompletedDate":
+                builder.AddContent(0, item.CompletedDate?.ToString("yyyy-MM-dd") ?? "");
+                break;
+            case "CompletedShift":
+                builder.AddContent(0, DisplayHelper.GetShiftTypeText(item.CompletedShift));
+                break;
+            case "CompletedOperator":
+                builder.AddContent(0, OperatorNameHelper.ToNamesOnly(item.CompletedOperator));
+                break;
+            case "CompletedRemark":
+                builder.AddContent(0, item.CompletedRemark);
+                break;
+            // ===== 数据来源（记录/完工两环节各自独立）+ 系统更新时间 =====
+            case "DataSource":
+                builder.AddContent(0, item.DataSource == null ? "-" : DisplayHelper.GetDataSourceText(item.DataSource));
+                break;
+            case "CompletedDataSource":
+                builder.AddContent(0, item.CompletedDataSource == null ? "-" : DisplayHelper.GetDataSourceText(item.CompletedDataSource));
                 break;
             case "UpdatedTime":
-                builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
+                builder.AddContent(0, item.UpdatedTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             default:
                 builder.AddContent(0, "");
@@ -1225,7 +1250,7 @@ public partial class ProductionRecords
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1259,6 +1284,7 @@ public partial class ProductionRecords
         var groupKey = 0;
         var groupName = "";
         var count = 0;
+        var operationInserted = false;
 
         foreach (var col in _visibleColumns)
         {
@@ -1279,6 +1305,21 @@ public partial class ProductionRecords
                 totalWidth = 0;
                 count = 0;
             }
+
+            // 「操作」列位于酸洗去油完工信息组之前（与表头、数据行插入位置保持一致）
+            if (!operationInserted && gk == 5)
+            {
+                result.Add(new GroupHeaderInfo
+                {
+                    GroupKey = 0,
+                    GroupName = "",
+                    TotalWidth = 90,
+                    ColumnCount = 0,
+                    CssClass = ""
+                });
+                operationInserted = true;
+            }
+
             groupKey = gk;
             groupName = col.GroupName ?? "";
             totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
@@ -1297,7 +1338,20 @@ public partial class ProductionRecords
             });
         }
 
-        // 操作列占位
+        // 无可见的完工信息列时，「操作」列追加在数据列末尾
+        if (!operationInserted)
+        {
+            result.Add(new GroupHeaderInfo
+            {
+                GroupKey = 0,
+                GroupName = "",
+                TotalWidth = 90,
+                ColumnCount = 0,
+                CssClass = ""
+            });
+        }
+
+        // 「完工」列占位（表格最末）
         result.Add(new GroupHeaderInfo
         {
             GroupKey = 0,
@@ -1341,10 +1395,223 @@ public partial class ProductionRecords
     /// <summary>单元格对齐：数值类字段数据格居中，文本类字段靠左（表头保持原样）。</summary>
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
-        "Quantity" or "Weight" or "SolutionTemperature" or "SoakTime" or
-        "FaceCutCount" or "CuttingMultiple" or "FinishedCutLength" or "PostCutQuantity" => "text-center",
+        "Quantity" or "Weight" or "CutLines" or "AttachmentCount" or "SequenceNumber" => "text-center",
         _ => ""
     };
+
+    // ========== 定尺子表 / 照片弹窗 ==========
+
+    // 工单定尺长度集合缓存（工单号 → 升序长度集合），同一工单多次编辑不重复请求
+    private readonly Dictionary<string, List<decimal>> _fixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
+
+    // 订单定尺长度集合缓存（源订单号 → 升序长度集合），同一订单多次编辑不重复请求
+    private readonly Dictionary<string, List<decimal>> _orderFixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>取工单定尺长度集合（空集合 = 工单非定尺或定尺明细缺失），按工单号缓存</summary>
+    private async Task<List<decimal>> GetFixedLengthsAsync(string? workOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(workOrderNo)) return new List<decimal>();
+        if (_fixedLengthCache.TryGetValue(workOrderNo, out var cached)) return cached;
+
+        var result = await ProductionRecordService.GetWorkOrderFixedLengthsAsync(workOrderNo);
+        var lengths = result.Success && result.Data != null ? result.Data : new List<decimal>();
+        _fixedLengthCache[workOrderNo] = lengths;
+        return lengths;
+    }
+
+    /// <summary>
+    /// 打开「定尺子表」弹窗：定尺行走编辑弹窗（可增删行 / 改数据），
+    /// 确定后经专用端点整组替换明细；非定尺行（仅存量数据）仍只读查看。
+    /// </summary>
+    private async Task ShowCutLinesAsync(ProductionRecordDto item)
+    {
+        if (item.SectionName != SectionKeys.CutToLength)
+        {
+            var viewParameters = new DialogParameters<ProductionRecordCutLinesDialog>
+            {
+                { x => x.CutLines, item.CutLines },
+                { x => x.ProductionBatchNo, item.ProductionBatchNo }
+            };
+            await DialogService.ShowAsync<ProductionRecordCutLinesDialog>("定尺子表", viewParameters,
+                new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+            return;
+        }
+
+        var editParameters = new DialogParameters<ProductionRecordCutLinesEditDialog>
+        {
+            {
+                x => x.CutLines,
+                item.CutLines
+                    .OrderBy(c => c.SortOrder)
+                    .Select(c => new SaveProductionRecordCutLineRequest
+                    {
+                        FinishedCutLength = c.FinishedCutLength,
+                        PostCutQuantity = c.PostCutQuantity,
+                        IsPreCut = c.IsPreCut,
+                        SortOrder = c.SortOrder,
+                        Remark = c.Remark
+                    })
+                    .ToList()
+            },
+            { x => x.ProductionBatchNo, item.ProductionBatchNo },
+            { x => x.SectionName, item.SectionName }
+        };
+        var dialog = await DialogService.ShowAsync<ProductionRecordCutLinesEditDialog>("定尺明细", editParameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        var result = await dialog.Result;
+        if (result.Canceled || result.Data is not List<SaveProductionRecordCutLineRequest> lines) return;
+
+        // 定尺长度校验（2026-11-13 对齐成品检验口径）：硬错误直接提示；B 档提醒 1 次；C 档红警 2 次
+        var (lengthErrors, lengthWarnings, lengthAlerts) = await CollectCutLineLengthIssuesAsync(item, lines);
+        if (lengthErrors.Any())
+        {
+            Snackbar.Add(string.Join("；", lengthErrors), Severity.Error);
+            return;
+        }
+
+        var forceSubmit = false;
+        // B 档（属于订单但不属于工单）→ 提醒 1 次，确认后强制提交
+        if (lengthWarnings.Any())
+        {
+            var confirm = await DialogService.ShowAsync<ConfirmDialog>("定尺长度提醒", new DialogParameters
+            {
+                ["Title"] = "定尺长度提醒",
+                ["ContentText"] = string.Join("；", lengthWarnings) + "。是否仍然提交？",
+                ["ConfirmText"] = "仍然提交",
+                ["Color"] = Color.Warning
+            });
+            var confirmResult = await confirm.Result;
+            if (confirmResult.Canceled) return;
+            forceSubmit = true;
+        }
+
+        // C 档（不符合批次所属订单的定尺长度）→ 红警 2 次，均确认后强制提交
+        if (lengthAlerts.Any())
+        {
+            var first = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警", new DialogParameters
+            {
+                ["Title"] = "定尺长度红警",
+                ["ContentText"] = string.Join("；", lengthAlerts) + "。是否继续？",
+                ["ConfirmText"] = "继续",
+                ["Color"] = Color.Error
+            });
+            if ((await first.Result).Canceled) return;
+
+            var second = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警（再次确认）", new DialogParameters
+            {
+                ["Title"] = "定尺长度红警（再次确认）",
+                ["ContentText"] = string.Join("；", lengthAlerts) + "。请再次确认：仍然提交该定尺长度？",
+                ["ConfirmText"] = "确认提交",
+                ["Color"] = Color.Error
+            });
+            if ((await second.Result).Canceled) return;
+            forceSubmit = true;
+        }
+
+        try
+        {
+            var response = await ProductionRecordService.UpdateCutLinesAsync(item.Id, lines, forceSubmit);
+            if (!response.Success || response.Data == null)
+            {
+                Snackbar.Add(response.Message ?? "更新定尺明细失败", Severity.Error);
+                return;
+            }
+
+            item.CutLines = response.Data.CutLines;
+            item.Quantity = response.Data.Quantity;
+            if (table != null) await table.ReloadServerData();
+            Snackbar.Add("定尺明细已更新", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"更新定尺明细失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
+
+    /// <summary>
+    /// 定尺明细长度校验（2026-11-13 对齐成品检验口径）：
+    /// 预成切行不校验；非预成切行按 A/B/C 三档 —— A 属工单放行、B 属订单不属工单提醒（1 次确认）、
+    /// C 都不属红警（2 次确认）；订单非定尺 / 工单与订单均无明细为硬错误。
+    /// 「非工单」批次既无工单也无订单 → 无可比对源，不校验（与服务端同口径）。
+    /// </summary>
+    private async Task<(List<string> Errors, List<string> Warnings, List<string> Alerts)> CollectCutLineLengthIssuesAsync(
+        ProductionRecordDto item, List<SaveProductionRecordCutLineRequest> lines)
+    {
+        var errors = new List<string>();
+        var warnings = new List<string>();
+        var alerts = new List<string>();
+        if (lines.Count == 0) return (errors, warnings, alerts);
+
+        var hasOrder = !string.IsNullOrWhiteSpace(item.SalesOrderNo);
+        var isNotWorkOrder = string.Equals(item.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase);
+        if (!hasOrder && isNotWorkOrder) return (errors, warnings, alerts);
+
+        // 全是预成切行 → 不做任何校验
+        if (!lines.Any(c => c.IsPreCut != true && c.FinishedCutLength > 0)) return (errors, warnings, alerts);
+
+        var workOrderLengths = await GetFixedLengthsAsync(item.WorkOrderNo);
+        var orderLengths = await GetOrderFixedLengthsAsync(item.SalesOrderNo);
+
+        // 硬错误：订单明确非定尺
+        if (hasOrder && orderLengths.Count == 0)
+        {
+            errors.Add($"订单({item.SalesOrderNo})非定尺，不允许提交定尺长度");
+            return (errors, warnings, alerts);
+        }
+        // 硬错误：工单与订单均无定尺明细
+        if (!hasOrder && workOrderLengths.Count == 0)
+        {
+            errors.Add("工单与订单均无定尺长度明细，不允许提交定尺长度");
+            return (errors, warnings, alerts);
+        }
+
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var c = lines[i];
+            if (c.IsPreCut == true || c.FinishedCutLength <= 0) continue;
+            // A 档：属于该批次工单 → 放行
+            if (workOrderLengths.Contains(c.FinishedCutLength)) continue;
+
+            var lengthText = c.FinishedCutLength.ToString("G29");
+            // B 档：属于订单、不属于工单 → 提醒（1 次确认）
+            if (orderLengths.Contains(c.FinishedCutLength))
+                warnings.Add($"第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不属于该工单({item.WorkOrderNo})的定尺长度（属于订单定尺长度）");
+            else
+                // C 档：不符合批次所属订单 → 红警（2 次确认）
+                alerts.Add($"第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不符合批次所属订单({item.SalesOrderNo})的定尺长度");
+        }
+
+        return (errors, warnings, alerts);
+    }
+
+    /// <summary>取订单定尺长度集合（空集合 = 订单非定尺），按源订单号缓存</summary>
+    private async Task<List<decimal>> GetOrderFixedLengthsAsync(string? salesOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(salesOrderNo)) return new List<decimal>();
+        if (_orderFixedLengthCache.TryGetValue(salesOrderNo, out var cached)) return cached;
+
+        var result = await ProductionRecordService.GetOrderFixedLengthsAsync(salesOrderNo);
+        var lengths = result.Success && result.Data != null ? result.Data : new List<decimal>();
+        _orderFixedLengthCache[salesOrderNo] = lengths;
+        return lengths;
+    }
+
+    /// <summary>打开「照片」弹窗（查看 / 补拍 / 删除）；关闭后刷新当前页附件张数</summary>
+    private async Task ShowPhotosAsync(ProductionRecordDto item)
+    {
+        var parameters = new DialogParameters<ProductionRecordPhotoDialog>
+        {
+            { x => x.RecordId, item.Id },
+            { x => x.ProductionBatchNo, item.ProductionBatchNo },
+            { x => x.MaxCount, ProductionRecordPhotoLimits.PerRecord }
+        };
+        var dialog = await DialogService.ShowAsync<ProductionRecordPhotoDialog>("生产记录照片", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        await dialog.Result;
+
+        // 照片增删后刷新当前页，让列表「照片」列张数即时同步
+        if (table != null) await table.ReloadServerData();
+    }
 
     // ========== 持久化 ==========
 

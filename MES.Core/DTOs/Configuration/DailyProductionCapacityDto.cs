@@ -1,7 +1,7 @@
 namespace MES.Core.DTOs.Configuration;
 
 /// <summary>
-/// 重点工序日产能力
+/// 重点生产模式日产能力
 /// </summary>
 public class DailyProductionCapacityDto
 {

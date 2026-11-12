@@ -10,7 +10,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
@@ -23,7 +22,6 @@ using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Scheduling;
 using MES.Core.Interfaces.Warehouse;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -35,7 +33,6 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Materials;
@@ -90,6 +87,7 @@ public class CustomerService : ICustomerService
                     c.CustomerUnit.Contains(keyword) ||
                     c.Salesman.Contains(keyword) ||
                     (c.EndCustomer != null && c.EndCustomer.Contains(keyword)) ||
+                    c.CustomerShortName.Contains(keyword) ||
                     (parsedStatus.HasValue && c.Status == parsedStatus.Value) ||
                     (c.ContactPerson != null && c.ContactPerson.Contains(keyword)) ||
                     (c.ContactPhone != null && c.ContactPhone.Contains(keyword)) ||
@@ -121,6 +119,7 @@ public class CustomerService : ICustomerService
                 Salesman = c.Salesman,
                 CustomerUnit = c.CustomerUnit,
                 EndCustomer = c.EndCustomer,
+                CustomerShortName = c.CustomerShortName,
                 ContactPerson = c.ContactPerson,
                 ContactPhone = c.ContactPhone,
                 Address = c.Address,
@@ -155,7 +154,7 @@ public class CustomerService : ICustomerService
         var activeColumns = ActiveStatsColumns(signRangeMode, shipRangeMode);
 
         var filtered = (await queryable.ToListAsync())
-            .Where(c => HasDataInActiveColumns(buckets, MakeKey(c.Salesman, c.EndCustomer), activeColumns))
+            .Where(c => HasDataInActiveColumns(buckets, MakeKey(c.Salesman, c.CustomerShortName), activeColumns))
             .ToList();
 
         var items = filtered
@@ -167,7 +166,7 @@ public class CustomerService : ICustomerService
         // 注入客户业务统计 8 列（同一份桶，随行过滤复用，不重复聚合）
         foreach (var dto in items)
         {
-            var key = MakeKey(dto.Salesman, dto.EndCustomer);
+            var key = MakeKey(dto.Salesman, dto.CustomerShortName);
             if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
                 continue;
             ApplyStats(dto, b);
@@ -182,7 +181,7 @@ public class CustomerService : ICustomerService
         };
     }
 
-    // ========== 客户业务统计 8 列（按「业务员+最终用户」关联订单聚合，金额结算分治） ==========
+    // ========== 客户业务统计 8 列（按「业务员+客户简称」关联订单聚合，金额结算分治） ==========
 
     /// <summary>
     /// 为客户列表注入业务统计 8 列（每页加载时按当前自然年计算一次全量订单聚合，量级小）。
@@ -203,7 +202,7 @@ public class CustomerService : ICustomerService
 
         foreach (var dto in items)
         {
-            var key = MakeKey(dto.Salesman, dto.EndCustomer);
+            var key = MakeKey(dto.Salesman, dto.CustomerShortName);
             if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
                 continue;
 
@@ -306,7 +305,7 @@ public class CustomerService : ICustomerService
         // 1) 非取消订单基础信息（订单快照客户字段为文本关联键）
         var orders = await ctx.SalesOrders.AsNoTracking()
             .Where(so => so.Status != SalesOrderStatus.Cancelled)
-            .Select(so => new { so.Id, so.OrderNumber, so.Salesman, so.EndCustomer, so.SignDate })
+            .Select(so => new { so.Id, so.OrderNumber, so.Salesman, so.CustomerShortName, so.SignDate })
             .ToListAsync();
 
         // 2) 订单成品读模型（入库/出库/库存 权威物化源 + 执行关注阶段）
@@ -370,7 +369,7 @@ public class CustomerService : ICustomerService
         var buckets = new Dictionary<string, CustomerStatsBucket>(StringComparer.OrdinalIgnoreCase);
         foreach (var o in orders)
         {
-            var key = MakeKey(o.Salesman, o.EndCustomer);
+            var key = MakeKey(o.Salesman, o.CustomerShortName);
             if (string.IsNullOrEmpty(key))
                 continue;
             if (!poolsById.TryGetValue(o.Id, out var pools))
@@ -415,7 +414,7 @@ public class CustomerService : ICustomerService
                 b.YearAmount += totalAmount;
             }
 
-            // 已发货（整单=主号完成 / 非整单；count=落入该桶的订单数）——窗口由第 4 步决定（区间模式=出库日期落区间，否则=自然年）
+            // 已发货（整单=工单完成 / 非整单；count=落入该桶的订单数）——窗口由第 4 步决定（区间模式=出库日期落区间，否则=自然年）
             if (yearOutKg > 0m)
             {
                 if (isCompleted) { b.ShippedDoneCount++; b.ShippedDoneWeight += yearOutKg; b.ShippedDoneAmount += yearShipMoney; }
@@ -429,7 +428,7 @@ public class CustomerService : ICustomerService
                 else { b.StockOtherCount++; b.StockOtherWeight += stock; b.StockOtherAmount += stockMoney; }
             }
 
-            // 待在产（整单未入库 / 扣除部分入库）：仅主号未完成（阶段≠1）订单计入；
+            // 待在产（整单未入库 / 扣除部分入库）：仅工单未完成（阶段≠1）订单计入；
             // 已整单完成(stage1) 即使欠产/未入库也视为订单结束，不再计在产
             if (!isCompleted)
             {
@@ -461,11 +460,11 @@ public class CustomerService : ICustomerService
         return b;
     }
 
-    /// <summary>关联键：业务员 + 最终用户（文本快照匹配，忽略大小写；两端全空则不参与聚合）</summary>
-    private static string MakeKey(string? salesman, string? endCustomer)
+    /// <summary>关联键：业务员 + 客户简称（文本快照匹配，忽略大小写；两端全空则不参与聚合）</summary>
+    private static string MakeKey(string? salesman, string? customerShortName)
     {
         var s = (salesman ?? "").Trim();
-        var e = (endCustomer ?? "").Trim();
+        var e = (customerShortName ?? "").Trim();
         return string.IsNullOrEmpty(s) && string.IsNullOrEmpty(e) ? string.Empty : s + "\u001F" + e;
     }
 
@@ -520,6 +519,12 @@ public class CustomerService : ICustomerService
     /// </summary>
     public async Task<CustomerProfileDto> CreateAsync(CreateCustomerRequest request)
     {
+        // 客户简称必填（前端/数据工具同口径，服务端兜底）
+        if (string.IsNullOrWhiteSpace(request.CustomerShortName))
+        {
+            throw new BusinessException("客户简称不能为空");
+        }
+
         // Check customer code uniqueness
         var exists = await _context.CustomerProfiles
             .AnyAsync(c => c.CustomerCode == request.CustomerCode);
@@ -529,12 +534,21 @@ public class CustomerService : ICustomerService
             throw new BusinessException($"客户代码'{request.CustomerCode}'已存在");
         }
 
+        // 订单新建/编辑按「业务员 + 客户简称」定位客户，故同一业务员下简称必须唯一
+        var sameShortName = await _context.CustomerProfiles.AnyAsync(c =>
+            c.Salesman == request.Salesman && c.CustomerShortName == request.CustomerShortName.Trim());
+        if (sameShortName)
+        {
+            throw new BusinessException($"业务员'{request.Salesman}'下客户简称'{request.CustomerShortName.Trim()}'已存在");
+        }
+
         var entity = new CustomerProfile
         {
             CustomerCode = request.CustomerCode,
             Salesman = request.Salesman,
             CustomerUnit = request.CustomerUnit,
             EndCustomer = string.IsNullOrEmpty(request.EndCustomer) ? request.CustomerUnit : request.EndCustomer,
+            CustomerShortName = request.CustomerShortName.Trim(),
             ContactPerson = request.ContactPerson,
             ContactPhone = request.ContactPhone,
             Address = request.Address,
@@ -589,6 +603,16 @@ public class CustomerService : ICustomerService
             entity.EndCustomer = request.EndCustomer;
         }
 
+        // 客户简称必填：传 null = 不修改；传空白 = 非法，不允许清空
+        if (request.CustomerShortName != null)
+        {
+            if (string.IsNullOrWhiteSpace(request.CustomerShortName))
+            {
+                throw new BusinessException("客户简称不能为空");
+            }
+            entity.CustomerShortName = request.CustomerShortName.Trim();
+        }
+
         if (request.ContactPerson != null)
         {
             entity.ContactPerson = request.ContactPerson;
@@ -612,6 +636,14 @@ public class CustomerService : ICustomerService
         if (request.Remark != null)
         {
             entity.Remark = request.Remark;
+        }
+
+        // 订单新建/编辑按「业务员 + 客户简称」定位客户，故同一业务员下简称必须唯一
+        var sameShortName = await _context.CustomerProfiles.AnyAsync(c =>
+            c.Id != id && c.Salesman == entity.Salesman && c.CustomerShortName == entity.CustomerShortName);
+        if (sameShortName)
+        {
+            throw new BusinessException($"业务员'{entity.Salesman}'下客户简称'{entity.CustomerShortName}'已存在");
         }
 
         try
@@ -655,7 +687,7 @@ public class CustomerService : ICustomerService
                 Id = c.Id,
                 CustomerUnit = c.CustomerUnit,
                 Salesman = c.Salesman ?? string.Empty,
-                EndCustomer = c.EndCustomer
+                CustomerShortName = c.CustomerShortName
             })
             .ToListAsync();
     }
@@ -676,6 +708,7 @@ public class CustomerService : ICustomerService
                     c.Salesman,
                     c.CustomerUnit,
                     c.EndCustomer,
+                    c.CustomerShortName,
                     c.ContactPerson,
                     c.ContactPhone,
                     c.Address,
@@ -689,6 +722,7 @@ public class CustomerService : ICustomerService
                 ["Salesman"] = all.Select(x => x.Salesman).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
                 ["CustomerUnit"] = all.Select(x => x.CustomerUnit).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
                 ["EndCustomer"] = all.Select(x => x.EndCustomer ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                ["CustomerShortName"] = all.Select(x => x.CustomerShortName).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
                 ["ContactPerson"] = all.Select(x => x.ContactPerson ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["ContactPhone"] = all.Select(x => x.ContactPhone ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["Address"] = all.Select(x => x.Address ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
@@ -734,6 +768,7 @@ public class CustomerService : ICustomerService
         Salesman = entity.Salesman,
         CustomerUnit = entity.CustomerUnit,
         EndCustomer = entity.EndCustomer,
+        CustomerShortName = entity.CustomerShortName,
         ContactPerson = entity.ContactPerson,
         ContactPhone = entity.ContactPhone,
         Address = entity.Address,

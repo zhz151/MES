@@ -5,12 +5,13 @@ namespace MES.Blazor.Shared;
 /// <summary>
 /// 权威菜单树（单一数据源）。结构与顺序以电脑版 MainLayout 菜单为准（2026-09-05 对齐），
 /// 桌面与手机共用，杜绝手写双份漂移（历史：手机订单组残留「牌号对照」、缺理化检测/
-/// 工资结算/用户管理等）。
+/// 用户管理等）。
 ///
 /// 改动菜单只许改这里；新增/删除项请同步补 AppMenuTests 断言，防止回归。
 /// 约定：Policy 用于组级或叶子级角色过滤；扫码组整组无 Policy（仅需登录）。
-/// 2026-09-16：工位/员工管理自扫码组迁出、生产/成检计件标准自工资结算迁出，合入新建的「基础资料」组；
+/// 2026-09-16：工位/员工管理自扫码组迁出，合入新建的「基础资料」组；
 /// 同批「参数表」更名「系统参数」，组内叶子「系统参数(全局参数)」同步去重名改「全局参数」。
+/// 2026-11-02：删除「工资结算」整组（工资结算上下文整体移除），「基础资料」仅保留工位/员工管理。
 /// </summary>
 public static class AppMenu
 {
@@ -27,7 +28,6 @@ public static class AppMenu
         [
             new() { Label = "订单列表", Href = "/orders" },
             new() { Label = "客户管理", Href = "/customers" },
-            new() { Label = "订单在库成品", Href = "/orders/pending-delivery" },
         ] },
 
         // ─── 工单管理（2026-09-15 拍平：原「工单操作 / 工单查询」两个二级分组取消，6 项并列二级）───
@@ -51,14 +51,13 @@ public static class AppMenu
             new() { Label = "成检计划", Href = "/final-inspection-plan" },
         ] },
 
-        // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内 7 项全属生产执行动作，
+        // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内各叶子全属生产执行动作，
         //     且与「计划排程」构成 计划→执行 关系；角色代码 BatchViewer/Editor/Full 保持不改）───
         new() { Label = "生产执行", Policy = Roles.Policies.BatchMenu, Children =
         [
             new() { Label = "生产批次", Href = "/batches" },
-            new() { Label = "生产执行核查", Href = "/production-execution-check" },
             new() { Label = "生产记录", Href = "/production-records" },
-            new() { Label = "去油酸洗", Href = "/pickling-in-records" },
+            new() { Label = "坯料称重", Href = "/batch-weighings" },
             new() { Label = "工段委外", Href = "/section-outsources" },
             new() { Label = "委外单位管理", Href = "/outsource-vendors" },
             new() { Label = "工艺卡打印", Href = "/process-card-print" },
@@ -68,10 +67,7 @@ public static class AppMenu
         new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Children =
         [
             new() { Label = "巡检", Href = "/quality/inspection-patrol" },
-            new() { Label = "过程检验", Href = "/quality/process-inspection" },
-            new() { Label = "成检到料", Href = "/quality/material-receive-checks" },
-            new() { Label = "成品检验", Href = "/quality/final-inspection" },
-            new() { Label = "成检追踪", Href = "/quality/process-tracking" },
+            new() { Label = "检验记录", Href = "/quality/inspection-records" },
             new() { Label = "不合格处置", Children =
             [
                 new() { Label = "不合格反馈", Href = "/quality/nonconforming-feedback" },
@@ -92,6 +88,11 @@ public static class AppMenu
                 new() { Label = "金相检验", Href = "/quality/metallographic-test" },
                 new() { Label = "压扁检验", Href = "/quality/flattening-test" },
                 new() { Label = "扩口检验", Href = "/quality/flaring-test" },
+            ] },
+            // 2026-11-01：无损检验（涡流/超声波）单独成表 —— 检验记录记流水、无损报告记 14 项技术参数
+            new() { Label = "无损检验", Children =
+            [
+                new() { Label = "无损检验报告", Href = "/quality/ndt-reports" },
             ] },
             new() { Label = "质量证明书", Href = "/quality/certificates" },
         ] },
@@ -133,53 +134,46 @@ public static class AppMenu
             new() { Label = "标准号列表", Href = "/standard-registers" },
             new() { Label = "标准号检验项要求", Href = "/standard-inspection-requirements" },
             new() { Label = "子标准速览", Href = "/sub-standard-quick-views" },
-            new() { Label = "牌号对照", Href = "/grade-mappings" },
             new() { Label = "标准牌号化学成分", Href = "/grade-chemical-compositions" },
             new() { Label = "牌号物理性能", Href = "/grade-physical-properties" },
+            new() { Label = "工厂牌号对照", Href = "/grade-mappings" },
             new() { Label = "工厂检验项要求", Href = "/factory-inspection-requirements" },
             new() { Label = "工厂牌号化学成分", Href = "/chemical-composition" },
             new() { Label = "工厂牌号化分验证", Href = "/chemical-validate" },
         ] },
 
-        // ─── 工资结算（2026-09-16：生产/成检计件标准已迁至「基础资料」）───
-        new() { Label = "工资结算", Policy = Roles.Policies.SalaryView, Children =
-        [
-            new() { Label = "考勤表", Href = "/payroll/attendance" },
-            new() { Label = "杂辅工记录", Href = "/payroll/misc-work" },
-            new() { Label = "集体计件评分", Href = "/payroll/collective-scores" },
-            new() { Label = "津贴与处罚", Href = "/payroll/allowance" },
-            new() { Label = "非计件工资", Href = "/payroll/wages/non-piece" },
-            new() { Label = "个人计件工资", Href = "/payroll/wages/piece" },
-            new() { Label = "集体计件月结", Href = "/payroll/collective-monthly" },
-            new() { Label = "靠工计件月结", Href = "/payroll/attendance-monthly" },
-            new() { Label = "月工资津贴汇总", Href = "/payroll/monthly-summary" },
-        ] },
-
-        // ─── 基础资料（2026-09-16 新增：日常可维护的主数据档案 + 计件单价标准；
+        // ─── 基础资料（2026-09-16 新增：日常可维护的主数据档案；
         //     与「系统参数」的分工：系统参数倾向定型后不再改动，本组为可持续维护的数据）───
         new() { Label = "基础资料", Policy = Roles.Policies.BasicDataView, Children =
         [
             new() { Label = "工位管理", Href = "/workstations" },
             new() { Label = "员工管理", Href = "/employees" },
-            new() { Label = "生产计件标准", Href = "/payroll/piece-rate-categories" },
-            new() { Label = "成检计件标准", Href = "/payroll/final-inspection-categories" },
         ] },
 
-        // ─── 系统参数（2026-09-16 由「参数表」更名；角色代码 Configuration* 不改）───
+        // ─── 系统参数（2026-09-16 由「参数表」更名；角色代码 Configuration* 不改）
+        //     2026-11-04：组内按「结构- / 系统- / 排程-」三类前缀重排，周期类配置拆往「生产参数」组 ───
         new() { Label = "系统参数", Policy = Roles.Policies.ConfigurationView, Children =
         [
-            new() { Label = "工序组定义(批次/工艺)", Href = "/process-definitions" },
-            new() { Label = "工段工量天数(排程/用料)", Href = "/standard-work-days" },
-            new() { Label = "交货状态附加天数(排程/用料)", Href = "/standard-work-day-delivery-states" },
-            new() { Label = "规格日产预估(工单执行)", Href = "/daily-output-estimates" },
-            new() { Label = "冷轧产能档案(冷轧排程)", Href = "/cold-roll-capacities" },
-            new() { Label = "冷轧机台数配置(冷轧排程)", Href = "/cold-roll-machine-configs" },
-            new() { Label = "冷轧机台组配置(冷轧排程)", Href = "/cold-roll-machine-group-configs" },
-            new() { Label = "重点工段日产(生产总览)", Href = "/daily-production-capacities" },
-            new() { Label = "段落日产配置(段落流转)", Href = "/section-paragraph-config-settings" },
-            new() { Label = "枚举显示配置(全局显示)", Href = "/enum-display-definitions" },
-            new() { Label = "字典显示配置(全局显示)", Href = "/dict-value-definitions" },
-            new() { Label = "全局参数", Href = "/config-parameters" },
+            new() { Label = "结构-生产模式", Href = "/process-definitions" },
+            new() { Label = "结构-工段", Href = "/standard-work-days" },
+            new() { Label = "结构-冷轧机台组", Href = "/cold-roll-machine-group-configs" },
+            new() { Label = "系统-字典", Href = "/dict-value-definitions" },
+            new() { Label = "系统-枚举", Href = "/enum-display-definitions" },
+            new() { Label = "系统-全局参数", Href = "/config-parameters" },
+            new() { Label = "系统-附件保留期", Href = "/attachment-retention" },
+            new() { Label = "排程-冷轧产能档案", Href = "/cold-roll-capacities" },
+            new() { Label = "排程-冷轧机台数", Href = "/cold-roll-machine-configs" },
+            new() { Label = "排程-重点工段日产", Href = "/daily-production-capacities" },
+            new() { Label = "排程-段落日产", Href = "/section-paragraph-config-settings" },
+        ] },
+
+        // ─── 生产参数（2026-11-04 新增：决定工单基本生产周期的周期系数类配置，
+        //     可由现场按实际产能调整；与「系统参数」的分工＝本组改动直接影响工量/工艺周期计算结果）───
+        new() { Label = "生产参数", Policy = Roles.Policies.ProductionParamView, Children =
+        [
+            new() { Label = "周期-工段天数", Href = "/section-standard-days" },
+            new() { Label = "周期-默认天数", Href = "/process-cycle-default" },
+            new() { Label = "周期-规格日产预估", Href = "/daily-output-estimates" },
         ] },
 
         // ─── 扫码操作（2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后：本组是
@@ -198,6 +192,15 @@ public static class AppMenu
 
         // ─── 用户管理（单项，非分组）───
         new() { Label = "用户管理", Href = "/admin/users", Policy = Roles.Policies.UserView },
+
+        // ─── 待定（临时区：仅管理员可见；2026-10-12 自「订单管理」迁出）───
+        //     原「订单在库成品」实质是仓库成品库存的实时查询（InventoryBatch × 订单 × 工单），
+        //     放在订单菜单下易被误认为订单自有数据 → 暂时移入本区，待后续决定删除或迁往其它一级菜单。
+        //     ⚠️ 仅改菜单位置，页面路由 /orders/pending-delivery 与页级授权 PendingDeliveryView 均不变。
+        new() { Label = "待定", Policy = Roles.Admin, Children =
+        [
+            new() { Label = "订单在库成品", Href = "/orders/pending-delivery" },
+        ] },
     ];
 
     /// <summary>深度优先收集所有叶子节点（供测试与通用逻辑使用）。</summary>

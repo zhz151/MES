@@ -24,7 +24,7 @@ public class UserService
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<UserDto>>>(url)
                    ?? ApiResponse<PagedResult<UserDto>>.Fail("获取数据失败");
         }
-        catch (Exception ex) { return ApiResponse<PagedResult<UserDto>>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<PagedResult<UserDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<UserDto>> CreateAsync(CreateUserRequest request)
@@ -34,7 +34,7 @@ public class UserService
             return await _http.PostAsJsonAsync<CreateUserRequest, ApiResponse<UserDto>>(BaseUrl, request)
                    ?? ApiResponse<UserDto>.Fail("创建失败");
         }
-        catch (Exception ex) { return ApiResponse<UserDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<UserDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<UserDto>> UpdateAsync(string userId, UpdateUserRequest request)
@@ -44,7 +44,7 @@ public class UserService
             return await _http.PutAsJsonAsync<UpdateUserRequest, ApiResponse<UserDto>>($"{BaseUrl}/{userId}", request)
                    ?? ApiResponse<UserDto>.Fail("更新失败");
         }
-        catch (Exception ex) { return ApiResponse<UserDto>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<UserDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> ResetPasswordAsync(string userId, ResetPasswordRequest request)
@@ -54,7 +54,7 @@ public class UserService
             return await _http.PutAsJsonAsync<ResetPasswordRequest, ApiResponse<object>>($"{BaseUrl}/{userId}/reset-password", request)
                    ?? ApiResponse<object>.Fail("重置密码失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<object>> DeleteAsync(string userId)
@@ -64,6 +64,6 @@ public class UserService
             return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{userId}")
                    ?? ApiResponse<object>.Fail("删除失败");
         }
-        catch (Exception ex) { return ApiResponse<object>.Fail($"网络错误: {ex.Message}"); }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

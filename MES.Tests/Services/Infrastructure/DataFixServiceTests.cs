@@ -48,10 +48,9 @@ public class DataFixServiceTests : TestBase
     {
         var batch = new ProductionBatch
         {
-            BatchNo = batchNo,
+            ProductionBatchNo = batchNo,
             WorkOrderNo = "WO-TEST",
             SalesOrderNo = "SO-TEST",
-            ProductionMainNo = "M-TEST",
             ManufacturingItem = "OrderFinished",
             MaterialName = "无缝管",
             SettlementMethod = "Weighing",
@@ -65,7 +64,6 @@ public class DataFixServiceTests : TestBase
             CreatedBy = "tester",
             SignDate = DateTime.Today,
             DeliveryDate = DateTime.Today.AddMonths(1),
-            OrderItemIds = "1",
             ProductionRatio = 1,
             TotalQuantity = 1,
             TotalMeters = 10m,
@@ -87,7 +85,7 @@ public class DataFixServiceTests : TestBase
     /// </summary>
     private async Task<ProcessGroup> SeedProcessGroupAsync(AppDbContext ctx,
         ProductionBatch batch, string processName = "60冷轧",
-        int? coldRollDraw = 2)
+        int? coldRollDraw = 2, int? inspection = null)
     {
         var pg = new ProcessGroup
         {
@@ -95,18 +93,18 @@ public class DataFixServiceTests : TestBase
             SequenceNumber = 1,
             ProcessName = processName,
             ManufacturingSpec = "219*8",
-            ColdRollDraw = coldRollDraw,
+            ColdRolling = coldRollDraw,
+            Inspection = inspection,
             OilPipeCut = null,
             Degrease = null,
             Solution = null,
             Straighten = null,
-            Cut = null,
+            CutToLength = null,
             ThicknessMeasure = null,
             Pickle = null,
             OuterPolish = null,
             InnerGrinding = null,
             OuterSpotGrinding = null,
-            Inspection = null,
             WeldingHead = null,
             Lubrication = null,
             Warehouse = null,
@@ -134,7 +132,7 @@ public class DataFixServiceTests : TestBase
     }
 
     [Fact]
-    public async Task FixAllAsync_工序组连续化_中间缺号压缩为连续()
+    public async Task FixAllAsync_生产模式连续化_中间缺号压缩为连续()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -146,7 +144,7 @@ public class DataFixServiceTests : TestBase
             SequenceNumber = 1,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            ColdRollDraw = 1,
+            ColdRolling = 1,
             Straighten = 3
         };
         ctx.Set<ProcessGroup>().Add(pg);
@@ -158,12 +156,12 @@ public class DataFixServiceTests : TestBase
         report.ProcessGroupSectionNumbersFixed.Should().Be(1);
 
         var fixedPg = await ctx.Set<ProcessGroup>().FirstAsync();
-        fixedPg.ColdRollDraw.Should().Be(1);
+        fixedPg.ColdRolling.Should().Be(1);
         fixedPg.Straighten.Should().Be(2);
     }
 
     [Fact]
-    public async Task FixAllAsync_工序组连续化_已连续不改变()
+    public async Task FixAllAsync_生产模式连续化_已连续不改变()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -174,7 +172,7 @@ public class DataFixServiceTests : TestBase
             SequenceNumber = 1,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            ColdRollDraw = 1,
+            ColdRolling = 1,
             Straighten = 2
         };
         ctx.Set<ProcessGroup>().Add(pg);
@@ -186,7 +184,7 @@ public class DataFixServiceTests : TestBase
         report.ProcessGroupSectionNumbersFixed.Should().Be(0);
 
         var fixedPg = await ctx.Set<ProcessGroup>().FirstAsync();
-        fixedPg.ColdRollDraw.Should().Be(1);
+        fixedPg.ColdRolling.Should().Be(1);
         fixedPg.Straighten.Should().Be(2);
     }
 
@@ -196,7 +194,7 @@ public class DataFixServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
 
-        // 创建两个工序组：一个冷轧拔=2，一个冷轧拔=5（缺 1/3/4 → 连续化压缩为 1/2）
+        // 创建两个生产模式：一个冷轧拔=2，一个冷轧拔=5（缺 1/3/4 → 连续化压缩为 1/2）
         var pg1 = await SeedProcessGroupAsync(ctx, batch, "60冷轧", coldRollDraw: 2);
         var pg2 = await SeedProcessGroupAsync(ctx, batch, "60冷轧2", coldRollDraw: 5);
 
@@ -207,7 +205,7 @@ public class DataFixServiceTests : TestBase
             ProcessGroupId = pg2.Id,
             ProcessName = pg1.ProcessName,
             ManufacturingSpec = pg1.ManufacturingSpec,
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 0,
             CreatedBy = "tester",
         };
@@ -232,26 +230,26 @@ public class DataFixServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        // 连续化：批次唯一工段冷轧拔=3（首号非1）→ 压缩为 1
-        var pg = await SeedProcessGroupAsync(ctx, batch, "60冷轧", coldRollDraw: 3);
+        // 连续化：批次唯一工段「表检」=3（首号非1）→ 压缩为 1
+        var pg = await SeedProcessGroupAsync(ctx, batch, "60冷轧", coldRollDraw: null, inspection: 3);
 
-        var inspection = new ProcessInspection
+        var inspection = new QualityInspectionRecord
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = pg.Id,
             ProcessName = pg.ProcessName,
             ManufacturingSpec = pg.ManufacturingSpec ?? "",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.Inspection,
             SequenceNumber = 0,
             CreatedBy = "tester",
         };
-        ctx.Set<ProcessInspection>().Add(inspection);
+        ctx.Set<QualityInspectionRecord>().Add(inspection);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         await svc.FixAllAsync();
 
-        var fixedInsp = await ctx.Set<ProcessInspection>().FirstAsync();
+        var fixedInsp = await ctx.Set<QualityInspectionRecord>().FirstAsync();
         fixedInsp.SequenceNumber.Should().Be(1);
     }
 
@@ -269,7 +267,7 @@ public class DataFixServiceTests : TestBase
             ProcessGroupId = pg.Id,
             ProcessName = pg.ProcessName,
             ManufacturingSpec = pg.ManufacturingSpec,
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 0,
             OutsourceVendor = "测试委外厂",
             SendOutDate = DateTime.Today,
@@ -298,7 +296,7 @@ public class DataFixServiceTests : TestBase
             ProcessGroupId = pg.Id,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 1,
             OutsourceVendor = "测试委外厂",
             SendOutDate = DateTime.Today,
@@ -341,7 +339,7 @@ public class DataFixServiceTests : TestBase
             ProcessGroupId = pg.Id,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 1,
             OutsourceVendor = "测试委外厂",
             SendOutDate = DateTime.Today,
@@ -471,7 +469,7 @@ public class DataFixServiceTests : TestBase
             ProcessGroupId = pg.Id,
             ProcessName = pg.ProcessName,
             ManufacturingSpec = pg.ManufacturingSpec,
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 0,
             CreatedBy = "tester",
         };
@@ -537,31 +535,28 @@ public class DataFixServiceTests : TestBase
     }
 
     [Fact]
-    public async Task FixSalesOrderSnapshotsAsync_仅实际修改字段计数且EndCustomer被填充()
+    public async Task FixSalesOrderSnapshotsAsync_仅实际修改字段计数且CustomerShortName被填充()
     {
         var ctx = CreateDbContext();
 
-        // SO-A：CustomerName/Salesman 有值、EndCustomer 空 → 仅需补 EndCustomer
+        // SO-A：Salesman 有值、CustomerShortName 空 → 仅需补 CustomerShortName
         var soA = new SalesOrder
         {
             OrderNumber = "SO-A",
             SignDate = DateTime.Today,
             Status = Core.Enums.SalesOrderStatus.Confirmed,
             RowVersion = new byte[8],
-            CustomerName = "客户A",
             Salesman = "业务A",
-            EndCustomer = null,
         };
-        // SO-B：三字段均非空 → 不进修复列表，不应被触碰
+        // SO-B：两字段均非空 → 不进修复列表，不应被触碰
         var soB = new SalesOrder
         {
             OrderNumber = "SO-B",
             SignDate = DateTime.Today,
             Status = Core.Enums.SalesOrderStatus.Confirmed,
             RowVersion = new byte[8],
-            CustomerName = "客户B",
+            CustomerShortName = "客户B",
             Salesman = "业务B",
-            EndCustomer = "终端B",
         };
         ctx.SalesOrders.AddRange(soA, soB);
         await ctx.SaveChangesAsync();
@@ -572,14 +567,12 @@ public class DataFixServiceTests : TestBase
         report.SalesOrderSnapshotFixed.Should().Be(1);
 
         var fixedA = await ctx.SalesOrders.FirstAsync(so => so.OrderNumber == "SO-A");
-        fixedA.EndCustomer.Should().Be("未知客户");
+        fixedA.CustomerShortName.Should().Be("未知客户");
         // 原有非空字段不被覆盖
-        fixedA.CustomerName.Should().Be("客户A");
         fixedA.Salesman.Should().Be("业务A");
 
         var untouchedB = await ctx.SalesOrders.FirstAsync(so => so.OrderNumber == "SO-B");
-        untouchedB.CustomerName.Should().Be("客户B");
-        untouchedB.EndCustomer.Should().Be("终端B");
+        untouchedB.CustomerShortName.Should().Be("客户B");
     }
 
     [Fact]
@@ -594,7 +587,7 @@ public class DataFixServiceTests : TestBase
             ProcessGroupId = 999999,
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.ColdRollDraw,
+            SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 0,
             CreatedBy = "tester",
         };

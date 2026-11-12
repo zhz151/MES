@@ -38,6 +38,13 @@ public class CreateCustomerRequest
     public string EndCustomer { get; set; } = string.Empty;
 
     /// <summary>
+    /// 客户简称（必填）
+    /// </summary>
+    [Required(ErrorMessage = "客户简称不能为空")]
+    [StringLength(50, ErrorMessage = "客户简称长度不能超过50")]
+    public string CustomerShortName { get; set; } = string.Empty;
+
+    /// <summary>
     /// 联系人
     /// </summary>
     [StringLength(50, ErrorMessage = "联系人长度不能超过50")]

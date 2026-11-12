@@ -1,5 +1,6 @@
 using MES.Core.Models;
 using MES.Shared.Constants;
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 
 namespace MES.Blazor.Services;

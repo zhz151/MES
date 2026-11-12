@@ -1,9 +1,11 @@
 
+using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 namespace MES.Core.Interfaces.Scheduling;
 
 /// <summary>
-/// 成检计划服务接口
+/// 成检计划服务接口（计划排程上下文）。
+/// 看板主体已上收至 <see cref="MES.Core.Interfaces.Batch.IInspectionBoardQueryService"/>，本接口仅供计划页/报表/控制器使用。
 /// </summary>
 public interface IFinalInspectionPlanService
 {

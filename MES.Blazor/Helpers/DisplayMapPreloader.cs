@@ -1,0 +1,67 @@
+using Microsoft.AspNetCore.Components.Authorization;
+using MES.Blazor.Services;
+using MES.Core.Helpers;
+
+namespace MES.Blazor.Helpers;
+
+/// <summary>
+/// 全站「配置表驱动的显示名」预加载（工段 / 生产模式 / 枚举显示 / 枚举排序 / 字典），
+/// 把配置表映射注入各静态 Helper（SectionDisplayHelper / ProcessDisplayHelper / EnumHelper / DictValueDisplayHelper）。
+/// <para>
+/// ⚠️ 桌面 <c>MainLayout</c> 与手机 <c>MobileLayout</c> 必须共用本方法 —— 两壳各写一份必然漂移。
+/// 2026-09-27 事故即此：<c>MobileLayout</c> 一个映射都没加载，手机端不仅配置表改过名的工段
+/// （含全部自定义工段）显示英文，连被改过名的工段 / 生产模式 / 枚举 / 字典名也全部回落静态兜底常量。
+/// 当前工段键空间 40 个（32 生产工段 + 8 检验项），全部在
+/// <see cref="MES.Core.Constants.SectionKeys.All"/> 内，故任何工段 Key 都能回落
+/// <see cref="MES.Core.Constants.SectionKeys.ToChinese"/> 得到标准中文名。
+/// </para>
+/// </summary>
+public static class DisplayMapPreloader
+{
+    /// <summary>已登录时预加载全部显示映射；未登录直接返回（不发起任何请求）。</summary>
+    public static async Task InitializeAsync(IServiceProvider services)
+    {
+        var authState = await services.GetRequiredService<AuthenticationStateProvider>()
+            .GetAuthenticationStateAsync();
+
+        // 未登录不预加载显示映射：避免未认证 API 调用触发 AuthHttpClient
+        // 401 → 刷新失败 → NavigateTo("/login", true) 强制重载 → 无限循环
+        if (authState.User.Identity?.IsAuthenticated != true)
+            return;
+
+        // 预加载工段显示映射（Key→中文），供全站 SectionDisplayHelper 显示使用
+        await services.GetRequiredService<StandardWorkDayService>().RefreshSectionNameMapAsync();
+
+        // 预加载生产模式显示映射（Key→中文），供全站 ProcessDisplayHelper 显示使用
+        await services.GetRequiredService<ProcessDefinitionService>().RefreshProcessNameMapAsync();
+
+        // 预加载枚举显示配置（EnumKey→Value→DisplayName），注入 EnumHelper 覆盖
+        // （配置表优先，兜底 EnumHelper 静态字典），全站 DisplayHelper/DataExchange/打印自动生效
+        var enumDisplayMap = await services.GetRequiredService<EnumDisplayDefinitionService>().GetDisplayMapAsync();
+        if (enumDisplayMap != null)
+        {
+            foreach (var kvp in enumDisplayMap)
+                EnumHelper.ApplyEnumOverrides(kvp.Key, kvp.Value);
+        }
+
+        // 预加载枚举排序配置（EnumKey→有序选项），注入 EnumHelper.ApplyEnumOrder，
+        // 列筛选/表单下拉按 DisplayOrder 排序
+        var enumOptionsMap = await services.GetRequiredService<EnumDisplayDefinitionService>().GetOptionsMapAsync();
+        if (enumOptionsMap != null)
+        {
+            foreach (var kvp in enumOptionsMap)
+            {
+                var order = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (var opt in kvp.Value)
+                    order[opt.Value] = opt.DisplayOrder;
+                EnumHelper.ApplyEnumOrder(kvp.Key, order);
+            }
+        }
+
+        // 预加载字典显示映射（DictKey→Value→DisplayName），供 DictValueDisplayHelper 显示使用
+        // （setter 赋值自动触发 OverrideMapChanged 事件，页面订阅后重建选项并重渲染）
+        var dictDisplayMap = await services.GetRequiredService<DictValueDefinitionService>().GetDisplayMapAsync();
+        if (dictDisplayMap != null)
+            DictValueDisplayHelper.OverrideMap = dictDisplayMap;
+    }
+}

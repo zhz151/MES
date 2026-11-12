@@ -10,7 +10,6 @@ using MES.Core.Models;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Scheduling;
 using MES.Core.Enums;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Rendering;
@@ -125,12 +124,11 @@ public partial class SectionOutsources
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "BatchNo",             Label = "生产编号",     SortKey = "batchno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ProductionBatchNo",             Label = "生产批号",     SortKey = "productionbatchno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "TagNo",               Label = "挂牌号",       SortKey = "tagno",               FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "WorkOrderNo",         Label = "工单号",       SortKey = "workorderno",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "SalesOrderNo",        Label = "订单号",       SortKey = "salesorderno",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "ProductionMainNo",    Label = "主号",         SortKey = "productionmainno",    FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "ProcessName",         Label = "工序名称",     SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ProcessName",         Label = "生产模式",     SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SectionName",         Label = "工段名称",     SortKey = "sectionname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "ManufacturingSpec",   Label = "制造规格",     SortKey = "manufacturingspec",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
@@ -160,7 +158,7 @@ public partial class SectionOutsources
         new() { Key = "TotalRecoveredWeight",       Label = "正常回收(重)",  SortKey = "totalrecoveredweight", Width = "80", GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "TotalUnprocessedQuantity",   Label = "非正常回收(支)", SortKey = "totalunprocessedquantity", Width = "80", GroupKey = 2, GroupName = "回收信息", Visible = false },
         new() { Key = "TotalUnprocessedWeight",     Label = "非正常回收(重)", SortKey = "totalunprocessedweight", Width = "80", GroupKey = 2, GroupName = "回收信息", Visible = false },
-        new() { Key = "RecoveryRemark",      Label = "回收备注",     SortKey = "recoveryremark",      FilterType = "string", Width = "120", GroupKey = 2, GroupName = "回收信息", Visible = false },
+        new() { Key = "RecoveryRemark",      Label = "回收备注",     FilterType = "string", Width = "120", GroupKey = 2, GroupName = "回收信息", Visible = false },
     };
 
     // ========== 分页汇总计算 ==========
@@ -290,7 +288,7 @@ public partial class SectionOutsources
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -333,7 +331,7 @@ public partial class SectionOutsources
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载筛选上下文失败: {ex.Message}", Severity.Warning);
+            Snackbar.Add($"加载筛选上下文失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
         }
     }
 
@@ -588,12 +586,12 @@ public partial class SectionOutsources
 
         switch (key)
         {
-            case "BatchNo":
+            case "ProductionBatchNo":
                 builder.OpenComponent<MudLink>(0);
                 builder.AddAttribute(1, "Typo", Typo.body2);
                 builder.AddAttribute(2, "Style", "cursor:pointer; color:#1976d2;");
                 builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => Navigation.NavigateTo($"/batches/{item.ProductionBatchId}")));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.BatchNo)));
+                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo)));
                 builder.CloseComponent();
                 break;
             case "WorkOrderNo":
@@ -601,9 +599,6 @@ public partial class SectionOutsources
                 break;
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo);
-                break;
-            case "ProductionMainNo":
-                builder.AddContent(0, item.ProductionMainNo);
                 break;
             case "ProcessName":
                 builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
@@ -620,14 +615,27 @@ public partial class SectionOutsources
 
             case "OutsourceVendor":
                 if (isEditing && cache != null)
-                    RenderEditVendorField(builder, cache.OutsourceVendor ?? "", item.SectionName, v => cache.OutsourceVendor = v);
+                {
+                    RenderEditVendorField(builder, cache.OutsourceVendor ?? "", item.SectionName, v =>
+                    {
+                        cache.OutsourceVendor = v;
+                        // 厂内由委外单位档案 IsWorkshop 派生（服务端同口径）：选中单位命中本工段档案时同步预览，
+                        // 让「厂内」列与计价三字段的显隐实时跟随，避免填完保存才被清空
+                        var profile = _activeVendors.FirstOrDefault(p =>
+                            p.IsActive
+                            && string.Equals(p.VendorName, v?.Trim(), StringComparison.OrdinalIgnoreCase)
+                            && string.Equals(p.SectionName, item.SectionName, StringComparison.OrdinalIgnoreCase));
+                        if (profile != null) cache.IsInternal = profile.IsWorkshop;
+                        StateHasChanged();
+                    });
+                }
                 else
                     builder.AddContent(0, item.OutsourceVendor);
                 break;
 
             case "IsInternal":
-                // 厂内由委外单位档案(本厂车间)派生，只读展示，不可在行内编辑
-                builder.AddContent(0, DisplayHelper.GetYesNoText(item.IsInternal));
+                // 厂内由委外单位档案(本厂车间)派生，不可直接在行内编辑；编辑态跟随所选委外单位实时预览
+                builder.AddContent(0, DisplayHelper.GetYesNoText(isEditing && cache != null ? cache.IsInternal : item.IsInternal));
                 break;
 
             case "SendOutDate":
@@ -1002,7 +1010,7 @@ public partial class SectionOutsources
 
     private bool _showPendingCard;
     private bool _isLoadingPending;
-    private List<OutsourcePendingRowDto> _pendingRows = new();
+    private List<SectionOutsourcePendingRowDto> _pendingRows = new();
     private List<string> _pendingSections = new();
     private bool _showMonthlyCard;
     private bool _isLoadingMonthly;
@@ -1133,7 +1141,7 @@ public partial class SectionOutsources
     /// <summary>单元格对齐：数值类字段数据格居中，文本类字段靠左（表头保持原样）。</summary>
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
-        "SendQuantity" or "SendWeight" or
+        "SequenceNumber" or "SendQuantity" or "SendWeight" or
         "TotalRecoveredQuantity" or "TotalRecoveredWeight" or
         "TotalUnprocessedQuantity" or "TotalUnprocessedWeight" => "text-center",
         _ => ""
@@ -1183,7 +1191,7 @@ public partial class SectionOutsources
             if (iv.Success && iv.Data != null)
                 internalVendors = new HashSet<string>(iv.Data, StringComparer.OrdinalIgnoreCase);
 
-            var data = await BatchPlanSvc.GetOutsourcePendingAsync() ?? new BatchPlanOutsourcePendingDto();
+            var data = (await SectionOutsourceService.GetPendingSummaryAsync()).Data ?? new SectionOutsourcePendingDto();
 
             // 厂内行过滤（排除「合计」行，末尾按非厂内行重算合计）
             var rows = data.Rows
@@ -1202,17 +1210,17 @@ public partial class SectionOutsources
             _pendingSections = data.Sections.Where(s => rows.Any(r => r.Cells.ContainsKey(s))).ToList();
 
             // ⚠️ 重算「合计」行：仅对保留的非厂内单位求和（原「合计」含厂内重量，直接保留会与各行不勾稽）
-            rows.Add(new OutsourcePendingRowDto
+            rows.Add(new SectionOutsourcePendingRowDto
             {
                 OutsourceUnit = "合计",
                 Cells = new(),
-                TotalCell = new OutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
+                TotalCell = new SectionOutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
             });
             _pendingRows = rows;
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"实时委外在产加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"实时委外在产加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1225,7 +1233,7 @@ public partial class SectionOutsources
     private static string FormatTotalOnly(decimal kg)
         => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    private static decimal CellTotal(Dictionary<string, OutsourcePendingCellDto> cells, string section)
+    private static decimal CellTotal(Dictionary<string, SectionOutsourcePendingCellDto> cells, string section)
         => cells.TryGetValue(section, out var c) ? c.Total : 0m;
 
     /// <summary>打印「实时委外在产」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
@@ -1241,7 +1249,7 @@ public partial class SectionOutsources
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 
@@ -1272,7 +1280,7 @@ public partial class SectionOutsources
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"月度委外数据加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"月度委外数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -1334,7 +1342,7 @@ public partial class SectionOutsources
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"打印失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
     }
 }

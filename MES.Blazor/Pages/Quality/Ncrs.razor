@@ -65,7 +65,7 @@
                                             <MudTh>反馈部门</MudTh>
                                             <MudTh>物料类型</MudTh>
                                             <MudTh>工单号</MudTh>
-                                            <MudTh>生产编号</MudTh>
+                                            <MudTh>生产批号</MudTh>
                                             <MudTh>牌号</MudTh>
                                             <MudTh>规格</MudTh>
                                             <MudTh>次品支数</MudTh>
@@ -80,11 +80,11 @@
                                             <MudTd>
                                                 @if (_canViewBatch && item.ProductionBatchId > 0)
                                                 {
-                                                    <MudLink Typo="Typo.body2" OnClick="@(() => OpenBatchDetail(item.ProductionBatchId))">@item.BatchNo</MudLink>
+                                                    <MudLink Typo="Typo.body2" OnClick="@(() => OpenBatchDetail(item.ProductionBatchId))">@item.ProductionBatchNo</MudLink>
                                                 }
                                                 else
                                                 {
-                                                    @item.BatchNo
+                                                    @item.ProductionBatchNo
                                                 }
                                             </MudTd>
                                             <MudTd>@item.PlantGrade</MudTd>
@@ -123,7 +123,7 @@
                                             <MudTh>反馈部门</MudTh>
                                             <MudTh>物料类型</MudTh>
                                             <MudTh>工单号</MudTh>
-                                            <MudTh>生产编号</MudTh>
+                                            <MudTh>生产批号</MudTh>
                                             <MudTh>牌号</MudTh>
                                             <MudTh>规格</MudTh>
                                             <MudTh>次品支数</MudTh>
@@ -139,11 +139,11 @@
                                             <MudTd>
                                                 @if (_canViewBatch && item.ProductionBatchId > 0)
                                                 {
-                                                    <MudLink Typo="Typo.body2" OnClick="@(() => OpenBatchDetail(item.ProductionBatchId))">@item.BatchNo</MudLink>
+                                                    <MudLink Typo="Typo.body2" OnClick="@(() => OpenBatchDetail(item.ProductionBatchId))">@item.ProductionBatchNo</MudLink>
                                                 }
                                                 else
                                                 {
-                                                    @item.BatchNo
+                                                    @item.ProductionBatchNo
                                                 }
                                             </MudTd>
                                             <MudTd>@item.PlantGrade</MudTd>
@@ -159,7 +159,7 @@
 
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
                                 注：「正常提交」来源为不合格反馈（人工上报），不受阈值约束，凡未生成不合格报告即无条件列出；
-                                「超阈值遗漏」按（过程检验：生产编号×工序 / 成品检验：生产编号×成检类型×检验项目）分组，
+                                「超阈值遗漏」按（过程检验：生产批号×生产模式 / 成品检验：生产批号×成检类型×检验项目）分组，
                                 组内不合格合计（让步放行支 + 各档流向支，其中"流向明细"已展开）同时大于绝对支数阈值与占比阈值时列出一条，让步放行计入合计但不单独成行。
                                 反馈部门=位置（过程检验/不合格反馈取工段，成品检验取成检项目），物料类型按检验来源判定。
                             </MudText>
@@ -270,7 +270,7 @@
                                       Elevation="0"
                                       Class="auto-table">
                                 <HeaderContent>
-                                    <MudTh>生产编号</MudTh>
+                                    <MudTh>生产批号</MudTh>
                                     <MudTh>工单号</MudTh>
                                     <MudTh>来源</MudTh>
                                     <MudTh>检验项目</MudTh>
@@ -281,7 +281,7 @@
                                     <MudTd>
                                         <MudLink @onclick='() => CreateFromPending(item)'
                                                  Style="cursor: pointer;">
-                                            @item.BatchNo
+                                            @item.ProductionBatchNo
                                         </MudLink>
                                     </MudTd>
                                     <MudTd>@item.WorkOrderNo</MudTd>
@@ -316,7 +316,7 @@
                                       Elevation="0"
                                       Class="auto-table">
                                 <HeaderContent>
-                                    <MudTh>生产编号</MudTh>
+                                    <MudTh>生产批号</MudTh>
                                     <MudTh>工单号</MudTh>
                                     <MudTh>来源</MudTh>
                                     <MudTh>检验项目</MudTh>
@@ -328,7 +328,7 @@
                                     <MudTd>
                                         <MudLink @onclick='() => CreateFromPending(item)'
                                                  Style="cursor: pointer;">
-                                            @item.BatchNo
+                                            @item.ProductionBatchNo
                                         </MudLink>
                                     </MudTd>
                                     <MudTd>@item.WorkOrderNo</MudTd>

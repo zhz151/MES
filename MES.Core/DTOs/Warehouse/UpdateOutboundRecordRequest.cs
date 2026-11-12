@@ -9,7 +9,8 @@ public class UpdateOutboundRecordRequest
 {
     public OutboundType? OutboundType { get; set; }
     public string? WorkOrderNo { get; set; }
-    public string? ReturnSourceBatchNo { get; set; }
+    public OutboundUsageDestination? UsageDestination { get; set; }
+    public string? ReturnSourceInventoryBatchNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
     public int? OutboundQuantity { get; set; }

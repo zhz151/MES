@@ -5,8 +5,8 @@ namespace MES.Core.Constants;
 /// 1) 合计档：全部（All）= 荒管 + 在制 + 库存 + 外购；纯生产（Pure）= 荒管 + 在制；
 /// 2) 单一档：直接沿用 <see cref="ProductionTypeKeys"/> 的四个值（RoughTube / InProcess / Inventory /
 ///    OutsourcedPurchased），单选某一个生产类型看其投料产出。
-/// 与 <see cref="ProductionTypeKeys.All"/> 的区别：后者为全部合法值（含返整/委外生产/对外加工），
-/// 报表口径一律排除这三类（与订单进度树「生产投料」叶同一拍板）。
+/// 与 <see cref="ProductionTypeKeys.All"/> 的区别：后者为全部合法值（含委外生产/对外加工），
+/// 报表口径一律排除这两类（与订单进度树「生产投料」叶同一拍板）。
 /// </summary>
 public static class ProductionScopeKeys
 {

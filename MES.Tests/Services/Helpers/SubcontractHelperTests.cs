@@ -17,12 +17,12 @@ public class SubcontractHelperTests
     private const decimal OverRatio = 1.1m;
     private const decimal OverDeviation = 5m;
 
-    private static (string BatchNo, string? SourceOrderNo, int? SourceOrderSequence) Batch(
+    private static (string ProductionBatchNo, string? SourceOrderNo, int? SourceOrderSequence) Batch(
         string batchNo, string? orderNo, int? sequence)
         => (batchNo, orderNo, sequence);
 
     private static OutboundRecord ReturnOut(string? sourceBatchNo, int quantity, decimal weight)
-        => new() { ReturnSourceBatchNo = sourceBatchNo, OutboundQuantity = quantity, OutboundWeight = weight };
+        => new() { ReturnSourceInventoryBatchNo = sourceBatchNo, OutboundQuantity = quantity, OutboundWeight = weight };
 
     private static SubcontractReturnItem NewItem(int sequence = 1, int? requiredQty = null,
         decimal? requiredWeight = null, bool isForceCompleted = false)
@@ -43,7 +43,7 @@ public class SubcontractHelperTests
     [Fact]
     public void AggregateReturnsBySequence_同批次多退货出库_按委外单及序号累加()
     {
-        var batches = new List<(string BatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
+        var batches = new List<(string ProductionBatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
         {
             Batch("CK001", "WW-100", 1)
         };
@@ -63,7 +63,7 @@ public class SubcontractHelperTests
     [Fact]
     public void AggregateReturnsBySequence_来源序号为空_归入序号0()
     {
-        var batches = new List<(string BatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
+        var batches = new List<(string ProductionBatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
         {
             Batch("CK002", "WW-200", null)
         };
@@ -78,7 +78,7 @@ public class SubcontractHelperTests
     [Fact]
     public void AggregateReturnsBySequence_空单号批次被忽略()
     {
-        var batches = new List<(string BatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
+        var batches = new List<(string ProductionBatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
         {
             Batch("CK003", "", 1)
         };
@@ -92,7 +92,7 @@ public class SubcontractHelperTests
     [Fact]
     public void AggregateReturnsBySequence_批次号未命中或为空_跳过()
     {
-        var batches = new List<(string BatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
+        var batches = new List<(string ProductionBatchNo, string? SourceOrderNo, int? SourceOrderSequence)>
         {
             Batch("CK001", "WW-100", 1)
         };
@@ -215,6 +215,19 @@ public class SubcontractHelperTests
         SubcontractHelper.RecalcReturnItemStatus(item, 1m, 0m);
 
         item.ProcessStatus.Should().Be(SubcontractOrderStatus.Completed.ToString());
+    }
+
+    [Fact]
+    public void RecalcReturnItemStatus_支数已够但重量不足_判部分回收()
+    {
+        // 2026-11-10：子项状态只认净回收重量（与采购订单统一口径），回收支数不参与
+        var item = NewItem(requiredQty: 50, requiredWeight: 500);
+        item.ReturnedQuantity = 50; // 支数刚好达标
+        item.ReturnedWeight = 400m; // 重量未达 500kg
+
+        SubcontractHelper.RecalcReturnItemStatus(item, OverRatio, OverDeviation);
+
+        item.ProcessStatus.Should().Be(SubcontractOrderStatus.PartialReturned.ToString());
     }
 
     [Fact]

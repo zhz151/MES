@@ -34,7 +34,7 @@ public partial class ProcessDefinitions
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // 默认工段可选工段（配置表启用工段，失败降级预置 26 工段）
+    // 默认工段可选工段（配置表启用工段，失败降级预置 40 键超集）
     private List<SectionInfoDto> _sectionOptions = new();
 
     private async Task LoadSectionOptionsAsync()
@@ -60,7 +60,7 @@ public partial class ProcessDefinitions
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "ProcessName",  Label = "工序名称", SortKey = "processname",  FilterType = null, IsRequired = true },
+        new() { Key = "ProcessName",  Label = "生产模式", SortKey = "processname",  FilterType = null, IsRequired = true },
         new() { Key = "ProcessKey",   Label = "稳定 Key", SortKey = "processkey",   FilterType = null, IsRequired = true },
         new() { Key = "DisplayOrder", Label = "显示顺序", SortKey = "displayorder", FilterType = null, IsRequired = true },
         new() { Key = "IsEnabled",    Label = "启用",     SortKey = "isenabled",    FilterType = null },
@@ -122,7 +122,7 @@ public partial class ProcessDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"加载失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             _pageItems = new();
             _totalCount = 0;
         }
@@ -336,11 +336,11 @@ public partial class ProcessDefinitions
         if (!_editCache.TryGetValue(item.Id, out var cache)) return;
 
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(cache.ProcessName)) errors.Add("工序名称不能为空");
-        else if (!cache.ProcessName.Any(c => c >= 0x4E00 && c <= 0x9FFF)) errors.Add("工序名称须为中文（中文名用于显示，英文稳定 Key 请填在 Key 栏）");
+        // 生产模式名称不限字符集（2026-09-26 拍板：不再强制中文），仅要求非空
+        if (string.IsNullOrWhiteSpace(cache.ProcessName)) errors.Add("生产模式不能为空");
         if (cache.DisplayOrder <= 0) errors.Add("显示顺序必须大于0");
 
-        // 稳定 Key：新增行可手填；留空则按工序名称自动映射（预置 9 种工序）
+        // 稳定 Key：新增行可手填；留空则按生产模式名称自动映射（预置 9 种生产模式）
         var processKey = cache.ProcessKey?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(processKey))
         {
@@ -348,7 +348,7 @@ public partial class ProcessDefinitions
         }
         if (string.IsNullOrWhiteSpace(processKey))
         {
-            errors.Add("稳定 Key 不能为空：预置 9 种工序按名称自动映射，全新工序请手动填写");
+            errors.Add("稳定 Key 不能为空：预置 9 种生产模式按名称自动映射，全新生产模式请手动填写");
         }
         else if (!IsValidProcessKey(processKey))
         {
@@ -380,6 +380,8 @@ public partial class ProcessDefinitions
             {
                 _editingIds.Remove(item.Id);
                 _editCache.Remove(item.Id);
+                // 生产模式显示名可能已改：立即重取全站「Key→显示中文」映射，避免其它页面沿用旧名
+                await ProcessDefinitionService.RefreshProcessNameMapAsync();
                 Snackbar.Add("保存成功", Severity.Success);
                 if (table != null) await table.ReloadServerData();
             }
@@ -390,7 +392,7 @@ public partial class ProcessDefinitions
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"保存失败: {ex.Message}", Severity.Error);
+            Snackbar.Add($"保存失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -413,7 +415,7 @@ public partial class ProcessDefinitions
 
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除工序组\"{item.ProcessName}\" 的定义吗？",
+            ["ContentText"] = $"确定要删除生产模式\"{item.ProcessName}\" 的定义吗？",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -425,6 +427,7 @@ public partial class ProcessDefinitions
                 var result = await ProcessDefinitionService.DeleteAsync(item.Id);
                 if (result.Success)
                 {
+                    await ProcessDefinitionService.RefreshProcessNameMapAsync();
                     Snackbar.Add("删除成功", Severity.Success);
                     if (table != null) await table.ReloadServerData();
                 }
@@ -435,7 +438,7 @@ public partial class ProcessDefinitions
             }
             catch (Exception ex)
             {
-                Snackbar.Add($"删除失败: {ex.Message}", Severity.Error);
+                Snackbar.Add($"删除失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
             }
         }
     }
