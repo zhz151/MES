@@ -567,7 +567,7 @@ public class WorkOrderServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredPieces = 10,
@@ -614,7 +614,7 @@ public class WorkOrderServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredPieces = 10,
@@ -1445,7 +1445,7 @@ public class WorkOrderServiceTests : TestBase
     // ==================== 投料执行实况 11 列（2026-11-10：从「查询工单执行」G4 整合到工单用料「原料未至」组） ====================
 
     [Fact]
-    public async Task GetPagedWithPlansAsync_投料执行实况十一列_按不门控口径回填()
+    public async Task GetPagedWithPlansAsync_投料执行实况_按不门控口径回填()
     {
         var ctx = CreateDbContext();
         var (_, _, woIds) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
@@ -1460,7 +1460,7 @@ public class WorkOrderServiceTests : TestBase
             s.FinishPlanWeight = 1000m; s.FinishOrderWeight = 900m;
             // 已购未到 = 50 + 60 + 70 = 180
             s.PiercingSubPendingWeight = 50m; s.SemiPendingWeight = 60m; s.FinishPendingWeight = 70m;
-            // 到料未出库 = 10 + 20 + 30 = 60
+            // 生产领用-到料未出库 = 10 + 20 + 30 = 60（2026-11-25 起各档 = 到料批在库剩余重量）
             s.PiercingPendingOutWeight = 10m; s.SemiPendingOutWeight = 20m; s.FinishPendingOutWeight = 30m;
             // 到料出库未开卡（本工单）= 5 + 6 + 7 = 18 → 到料未至批次 = 60 + 18 = 78
             s.PiercingOutSelfUnopenedWeight = 5m; s.SemiOutSelfUnopenedWeight = 6m; s.FinishOutSelfUnopenedWeight = 7m;
@@ -1471,9 +1471,11 @@ public class WorkOrderServiceTests : TestBase
             s.PiercingOutSelfUsedWeight = 8m; s.SemiOutSelfUsedWeight = 9m; s.FinishOutSelfUsedWeight = 10m;
             // 计划外已投 = 库料开卡 12 + 批次拆分 13 = 25；计划外待投 = 库料未开卡 11
             s.InventoryOutUnopenedWeight = 11m; s.InventoryOutSelfUsedWeight = 12m; s.SplitInputWeight = 13m;
-            // 估算投料总比：工单满足率 80 + 计划外投料率 0 − 被挪用投料率 0（生产/外购满足率均为 0）= 80
+            // 估算投料总比（2026-11-13 新口径）：已投料 0（流转比未设）+ 未投料计划内 + 未投料计划外
             s.MaterialPlanRate = 80m;
             s.EstimatedInputStatus = 2;
+            // 批次料状态/流转比（取自「实际生产总流转」组同源字段）
+            s.FlowStatus = 3; s.FlowOutputRatio = 120.5m;
         }));
         await ctx.SaveChangesAsync();
 
@@ -1497,8 +1499,18 @@ public class WorkOrderServiceTests : TestBase
         // 加法闭合：总量-待投计划料 = 计划料-未购量 + 已购未至 + 已至未投 + 附加-计划外待投
         (item.PlanUnpurchasedWeight + item.OrderedPendingWeight + item.ArrivedPendingBatchWeight + item.UnplannedPendingWeight)
             .Should().Be(item.PendingInputTotalWeight);
-        item.EstimatedInputRatio.Should().Be(80m);
+        // 估算投料总比 = 已投料（工单流转比 120.5）+ 未投料计划内 + 未投料计划外
+        // 剩余计划 = (2000−8−1−4) + (1000−9−2−5) + (1000−10−3−6) = 3952；计划总重 4000；满足率 80
+        var expectedRatio = 120.5m + 3952m / 4000m * 80m + 11m * 0.9m / item.TotalWeight * 100m;
+        item.EstimatedInputRatio.Should().BeApproximately(expectedRatio, 0.0001m);
         item.EstimatedInputStatus.Should().Be(2);
+        // 批次料状态 / 流转比与读模型同源
+        item.FlowStatus.Should().Be(3);
+        item.FlowStatusText.Should().Be("超量");
+        item.FlowOutputRatio.Should().Be(120.5m);
+        // 核查-用投料：待投料 1369 > 0 且流转状态=超量(3) → 疑问(1)
+        item.PlanInputConsistency.Should().Be(1);
+        item.PlanInputConsistencyText.Should().Be("疑问");
     }
 
     [Fact]
@@ -1524,10 +1536,15 @@ public class WorkOrderServiceTests : TestBase
         item.PlanMaterialInputWeight.Should().BeNull();
         item.EstimatedInputRatio.Should().BeNull();
         item.EstimatedInputStatus.Should().BeNull();
+        item.FlowStatus.Should().BeNull();
+        item.FlowOutputRatio.Should().BeNull();
+        item.PlanInputConsistency.Should().BeNull();
+        item.FlowStatusText.Should().BeNull();
+        item.PlanInputConsistencyText.Should().BeNull();
     }
 
     [Fact]
-    public async Task GetPagedWithPlansAsync_总用料状态筛选_按执行摘要整数值命中()
+    public async Task GetPagedWithPlansAsync_总料状态筛选_按执行摘要整数值命中()
     {
         var ctx = CreateDbContext();
         var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
@@ -1559,9 +1576,42 @@ public class WorkOrderServiceTests : TestBase
     }
 
     [Fact]
-    public void 投料执行实况十一列排序_表达式SQL可翻译()
+    public async Task GetPagedWithPlansAsync_核查用投料筛选_命中疑问工单()
     {
-        // 回归：工单用料页「投料执行实况」11 列排序键走 BuildExecValueSelector（关联子查询 + Select/FirstOrDefault），
+        var ctx = CreateDbContext();
+        var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var (_, _, woIdsB) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);
+        var woA = await ctx.WorkOrders.FindAsync(woIdsA[0]);
+        var woB = await ctx.WorkOrders.FindAsync(woIdsB[0]);
+        await SeedWorkOrderListSummaryAsync(ctx, woA!);
+        await SeedWorkOrderListSummaryAsync(ctx, woB!);
+
+        // A：待投料 > 0（库料未开卡 10）且流转状态=满足(2) → 疑问；B：流转状态=满足但待投料=0 → 正常
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(
+            SeedExecSummary(woA!, s => { s.FlowStatus = 2; s.InventoryOutUnopenedWeight = 10m; }),
+            SeedExecSummary(woB!, s => { s.FlowStatus = 2; }));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "1" } }
+            }
+        });
+
+        result.Items.Should().ContainSingle();
+        result.Items.Single().Id.Should().Be(woA!.Id);
+        result.Items.Single().PlanInputConsistency.Should().Be(1);
+    }
+
+    [Fact]
+    public void 投料执行实况排序_表达式SQL可翻译()
+    {
+        // 回归：工单用料页「投料执行实况」排序键走 BuildExecValueSelector（关联子查询 + Select/FirstOrDefault），
         // 必须能被 EF Core 翻译为 SQL；ToQueryString 只编译表达式不连库。
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
@@ -1597,6 +1647,14 @@ public class WorkOrderServiceTests : TestBase
             sql.Should().NotBeNullOrWhiteSpace($"{name} 排序须可翻译为 SQL");
             sql.Should().Contain("SELECT TOP(1)", $"{name} 取值应走关联子查询（Queryable.Select + FirstOrDefault）");
         }
+
+        // 核查-用投料（int 计算列）：表达式含 FlowStatus/ScheduleStage/PendingInputTotalWeight 组合，同样须可翻译
+        var genericInt = method!.MakeGenericMethod(typeof(int));
+        var consistencySelector = (Expression<Func<WorkOrderListSummary, int?>>)genericInt
+            .Invoke(null, new object[] { execSummary, MES.Services.Helpers.MaterialPlanExecutionExpressions.PlanInputConsistency })!;
+        var consistencySql = summary.OrderByDescending(consistencySelector).ToQueryString();
+        consistencySql.Should().NotBeNullOrWhiteSpace("PlanInputConsistency 排序须可翻译为 SQL");
+        consistencySql.Should().Contain("SELECT TOP(1)");
     }
 
     private static WorkOrderExecutionSummary SeedExecSummary(MES.Data.Entities.WorkOrder.WorkOrder wo, Action<WorkOrderExecutionSummary> configure)
@@ -1672,7 +1730,7 @@ public class WorkOrderServiceTests : TestBase
         ctx.PurchaseOrders.Add(new PurchaseOrder
         {
             OrderNo = "CG-IT-001", SupplierId = 1, SupplierName = "供应商甲",
-            OrderDate = new DateTime(2026, 3, 1), MaterialCategory = MaterialType.RoughTube.ToString(),
+            OrderDate = new DateTime(2026, 3, 1), MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20G", Specification = "Φ89×6", Quantity = 20, Weight = 1000m,
             RequiredDate = new DateTime(2026, 3, 20), ReceivedQuantity = 8, ReceivedWeight = 400m,
             Status = PurchaseOrderStatus.Partial, SourceWorkOrderNo = woNo,
@@ -1681,7 +1739,7 @@ public class WorkOrderServiceTests : TestBase
         ctx.PurchaseOrders.Add(new PurchaseOrder
         {
             OrderNo = "CG-IT-002", SupplierId = 1, SupplierName = "供应商乙",
-            OrderDate = new DateTime(2026, 3, 2), MaterialCategory = MaterialType.RoughTube.ToString(),
+            OrderDate = new DateTime(2026, 3, 2), MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20G", Specification = "Φ89×6", Quantity = 10, Weight = 500m,
             RequiredDate = new DateTime(2026, 3, 21), ReceivedQuantity = 10, ReceivedWeight = 500m,
             Status = PurchaseOrderStatus.Completed, SourceWorkOrderNo = woNo,
@@ -1690,7 +1748,7 @@ public class WorkOrderServiceTests : TestBase
         ctx.PurchaseOrders.Add(new PurchaseOrder
         {
             OrderNo = "CG-IT-003", SupplierId = 1, SupplierName = "供应商丙",
-            OrderDate = new DateTime(2026, 3, 3), MaterialCategory = MaterialType.RoughTube.ToString(),
+            OrderDate = new DateTime(2026, 3, 3), MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20G", Specification = "Φ89×6", Quantity = 5, Weight = 300m,
             RequiredDate = new DateTime(2026, 3, 22), ReceivedQuantity = 0, ReceivedWeight = 0m,
             Status = PurchaseOrderStatus.Open, SourceWorkOrderNo = "其它工单号",
@@ -1701,7 +1759,7 @@ public class WorkOrderServiceTests : TestBase
         {
             OrderNo = "WW-IT-001", SupplierId = 2, SupplierName = "委外厂甲",
             OrderDate = new DateTime(2026, 3, 5), ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoundBar.ToString(),
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "20G", OutSpecification = "Φ100", OutQuantity = 30, OutWeight = 1800m,
             ReturnDeadline = new DateTime(2026, 3, 25),
         };
@@ -1712,7 +1770,7 @@ public class WorkOrderServiceTests : TestBase
         ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
         {
             SubcontractOrderId = sub.Id, OrderNo = sub.OrderNo, Sequence = 1,
-            MaterialCategory = MaterialType.RoughTube.ToString(), PlantGrade = "20G",
+            MaterialCategory = MaterialForm.RoughTube, PlantGrade = "20G",
             ProcessSpecification = "Φ89×6", RequiredQuantity = 20, RequiredWeight = 1000m,
             ReturnedQuantity = 8, ReturnedWeight = 400m,
             ProcessStatus = SubcontractOrderStatus.PartialReturned.ToString(),
@@ -1722,7 +1780,7 @@ public class WorkOrderServiceTests : TestBase
         ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
         {
             SubcontractOrderId = sub.Id, OrderNo = sub.OrderNo, Sequence = 2,
-            MaterialCategory = MaterialType.RoughTube.ToString(), PlantGrade = "20G",
+            MaterialCategory = MaterialForm.RoughTube, PlantGrade = "20G",
             ProcessSpecification = "Φ89×6", RequiredQuantity = 10, RequiredWeight = 500m,
             ReturnedQuantity = 10, ReturnedWeight = 500m,
             ProcessStatus = SubcontractOrderStatus.Completed.ToString(),
@@ -1732,7 +1790,7 @@ public class WorkOrderServiceTests : TestBase
         ctx.SubcontractReturnItems.Add(new SubcontractReturnItem
         {
             SubcontractOrderId = sub.Id, OrderNo = sub.OrderNo, Sequence = 3,
-            MaterialCategory = MaterialType.OrderFinished.ToString(), PlantGrade = "20G",
+            MaterialCategory = MaterialForm.Finished, PlantGrade = "20G",
             ProcessSpecification = "Φ89×6", RequiredQuantity = 5, RequiredWeight = 250m,
             ReturnedQuantity = 0, ReturnedWeight = 0m,
             ProcessStatus = SubcontractOrderStatus.Sent.ToString(),
@@ -1743,7 +1801,7 @@ public class WorkOrderServiceTests : TestBase
         // 退货出库反查：采购 CG-IT-001 的入库批 → 退货 100kg；委外 WW-IT-001 序号 1 的入库批 → 退货 50kg
         ctx.InventoryBatches.Add(new InventoryBatch
         {
-            InventoryBatchNo = "CK-IT-001", WarehouseId = 1, MaterialType = MaterialType.RoughTube.ToString(),
+            InventoryBatchNo = "CK-IT-001", WarehouseId = 1, MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20G", Specification = "Φ89×6", InboundSource = "Purchase",
             SourceName = "供应商甲", InboundDate = new DateTime(2026, 3, 10),
             InitialQuantity = 20, InitialWeight = 1000m,
@@ -1751,7 +1809,7 @@ public class WorkOrderServiceTests : TestBase
         });
         ctx.InventoryBatches.Add(new InventoryBatch
         {
-            InventoryBatchNo = "CK-IT-002", WarehouseId = 1, MaterialType = MaterialType.RoughTube.ToString(),
+            InventoryBatchNo = "CK-IT-002", WarehouseId = 1, MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20G", Specification = "Φ89×6", InboundSource = "Subcontract",
             SourceName = "委外厂甲", InboundDate = new DateTime(2026, 3, 12),
             InitialQuantity = 20, InitialWeight = 1000m,
@@ -1783,7 +1841,7 @@ public class WorkOrderServiceTests : TestBase
         purchase.SourceType.Should().Be(InTransitSourceType.Purchase);
         purchase.OrderNo.Should().Be("CG-IT-001");
         purchase.SupplierName.Should().Be("供应商甲");
-        purchase.MaterialCategory.Should().Be(MaterialType.RoughTube.ToString());
+        purchase.MaterialCategory.Should().Be(MaterialForm.RoughTube);
         purchase.PlantGrade.Should().Be("20G");
         purchase.Specification.Should().Be("Φ89×6");
         purchase.RequiredQuantity.Should().Be(20);
@@ -1799,7 +1857,7 @@ public class WorkOrderServiceTests : TestBase
         subcontract.SourceType.Should().Be(InTransitSourceType.Subcontract);
         subcontract.OrderNo.Should().Be("WW-IT-001");
         subcontract.SupplierName.Should().Be("委外厂甲");
-        subcontract.MaterialCategory.Should().Be(MaterialType.RoughTube.ToString());
+        subcontract.MaterialCategory.Should().Be(MaterialForm.RoughTube);
         subcontract.Specification.Should().Be("Φ89×6");
         subcontract.RequiredQuantity.Should().Be(20);
         subcontract.RequiredWeight.Should().Be(1000m);

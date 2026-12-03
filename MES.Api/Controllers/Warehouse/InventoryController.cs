@@ -17,10 +17,12 @@ namespace MES.Api.Controllers.Warehouse;
 public class InventoryController : ControllerBase
 {
     private readonly IInventoryService _service;
+    private readonly IPackagingFillQueryService _packagingFillQueryService;
 
-    public InventoryController(IInventoryService service)
+    public InventoryController(IInventoryService service, IPackagingFillQueryService packagingFillQueryService)
     {
         _service = service;
+        _packagingFillQueryService = packagingFillQueryService;
     }
 
     /// <summary>
@@ -35,7 +37,8 @@ public class InventoryController : ControllerBase
         [FromQuery] string? sortBy = null,
         [FromQuery] bool isDescending = true,
         [FromQuery] int? warehouseId = null,
-        [FromQuery] string? materialType = null,
+        [FromQuery] string? materialForm = null,
+        [FromQuery] string? qualityStatus = null,
         [FromQuery] string? plantGrade = null,
         [FromQuery] bool onlyWithStock = true,
         [FromQuery] string? workOrderNo = null,
@@ -48,11 +51,8 @@ public class InventoryController : ControllerBase
         [FromQuery] string? specification = null,
         [FromQuery] string? lengthStatus = null,
         [FromQuery] string? manufacturingStatus = null,
-        [FromQuery] string? defectReason = null,
-        [FromQuery] string? liabilityType = null,
         [FromQuery] string? productionBatchNo = null,
         [FromQuery] string? actualSpecification = null,
-        [FromQuery] string? originalSupplier = null,
         [FromQuery] string? filters = null)
     {
         if (pageSize > 5000) pageSize = 5000;
@@ -64,12 +64,13 @@ public class InventoryController : ControllerBase
             SortBy = string.IsNullOrEmpty(sortBy) ? "CreatedTime" : sortBy,
             IsDescending = isDescending,
             WarehouseId = warehouseId,
-            MaterialType = materialType,
+            MaterialForm = materialForm,
+            QualityStatus = qualityStatus,
             PlantGrade = plantGrade,
             OnlyWithStock = onlyWithStock,
             WorkOrderNo = workOrderNo,
             InventoryBatchNo = batchNo,
-            InboundSource = string.IsNullOrEmpty(inboundSource) ? null : Enum.Parse<InboundSource>(inboundSource),
+            InboundSource = string.IsNullOrEmpty(inboundSource) ? null : inboundSource,
             SourceName = sourceName,
             InboundDateFrom = inboundDateFrom,
             InboundDateTo = inboundDateTo,
@@ -77,11 +78,8 @@ public class InventoryController : ControllerBase
             Specification = specification,
             LengthStatus = lengthStatus,
             ManufacturingStatus = manufacturingStatus,
-            DefectReason = defectReason,
-            LiabilityType = liabilityType,
             ProductionBatchNo = productionBatchNo,
-            ActualSpecification = actualSpecification,
-            OriginalSupplier = originalSupplier
+            ActualSpecification = actualSpecification
         };
         if (!string.IsNullOrEmpty(filters))
             try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
@@ -257,7 +255,7 @@ public class InventoryController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<SourceOrderValidationResult>.Fail("请求参数无效"));
 
-        var result = await _service.ValidateSourceOrderAsync(request.SourceOrderNo, request.InboundSource.ToString(), request.SourceOrderSequence);
+        var result = await _service.ValidateSourceOrderAsync(request.SourceOrderNo, request.InboundSource, request.SourceOrderSequence);
         return Ok(ApiResponse<SourceOrderValidationResult>.Ok(result, "验证完成"));
     }
 
@@ -311,6 +309,40 @@ public class InventoryController : ControllerBase
     {
         var result = await _service.ResolveLinkedWorkOrderAsync(batchId);
         return Ok(ApiResponse<SourceOrderValidationResult>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 退货出库「原采购/委外单」候选（按生产批次投料链自动溯源）
+    /// </summary>
+    [HttpGet("return-source-candidates")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<List<ReturnSourceCandidateDto>>>> GetReturnSourceCandidates(
+        [FromQuery] int batchId)
+    {
+        var result = await _service.GetReturnSourceCandidatesAsync(batchId);
+        return Ok(ApiResponse<List<ReturnSourceCandidateDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 按出库工单号查客户简称（销售出库「目标单位」自动填充）
+    /// </summary>
+    [HttpGet("workorder-customer-name")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<string?>>> GetWorkOrderCustomerName([FromQuery] string workOrderNo)
+    {
+        var result = await _service.GetWorkOrderCustomerNameAsync(workOrderNo);
+        return Ok(ApiResponse<string?>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 按委外单号查供应商名称（委外出库「目标单位」自动填充，WW/WZ 自动识别）
+    /// </summary>
+    [HttpGet("source-order-supplier")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<string?>>> GetSourceOrderSupplier([FromQuery] string sourceOrderNo)
+    {
+        var result = await _service.GetSourceOrderSupplierNameAsync(sourceOrderNo);
+        return Ok(ApiResponse<string?>.Ok(result, "查询成功"));
     }
 
     /// <summary>
@@ -392,5 +424,22 @@ public class InventoryController : ControllerBase
     {
         var result = await _service.GetInventoryFilterContextsAsync();
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
+    }
+
+    /// <summary>
+    /// 获取成品包装记录候选（成品库入库页「包装编号」下拉 + 自动填充）。
+    /// 成品包装接口要求质量角色，仓库用户无法调用，故在此以仓库权限提供只读查询。
+    /// </summary>
+    /// <param name="warehouseCode">目标仓库编码：只返回入库向匹配的包装记录（FG / FG_STOCK）；空则不按去向过滤</param>
+    /// <param name="destination">直接指定入库向（对外库 = EntrustedFinished，无对应仓库编码时使用）；优先于 warehouseCode</param>
+    [HttpGet("packaging-options")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<List<PackagingInboundOptionDto>>>> GetPackagingOptions(
+        [FromQuery] string? keyword = null,
+        [FromQuery] string? warehouseCode = null,
+        [FromQuery] PackagingDestination? destination = null)
+    {
+        var result = await _packagingFillQueryService.GetOptionsAsync(keyword, warehouseCode, destination);
+        return Ok(ApiResponse<List<PackagingInboundOptionDto>>.Ok(result));
     }
 }

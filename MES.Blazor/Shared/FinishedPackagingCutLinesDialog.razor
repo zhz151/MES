@@ -1,0 +1,66 @@
+@* 成品包装定尺明细 —— 只读弹窗。
+   两个入口共用：行内「明细」列（看本行，不显示批次/日期列）+ 工具栏「明细汇总」（全库平铺，显示批次/日期列）。 *@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Quality
+@using MES.Blazor.Helpers
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.TableRows" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+            @if (!ShowRecordInfo && !string.IsNullOrWhiteSpace(BatchLabel))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@BatchLabel</MudText>
+            }
+            <MudText Typo="Typo.body2" Class="ml-2">共 @CutLines.Count 条 / 合计 @CutLines.Sum(c => c.Quantity) 支</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (CutLines.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="ma-4">暂无定尺明细</MudText>
+        }
+        else
+        {
+            <div style="max-height:60vh; overflow:auto;">
+                <table class="auto-table compact-table" style="width:100%; border-collapse:collapse; white-space:nowrap;">
+                    <thead>
+                        <tr>
+                            @if (ShowRecordInfo)
+                            {
+                                <th>包装日期</th>
+                                <th>生产批号</th>
+                            }
+                            <th>序号</th>
+                            <th>包装编号</th>
+                            <th>定尺长度</th>
+                            <th>支数</th>
+                            <th>重量(kg)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var line in CutLines)
+                        {
+                            <tr>
+                                @if (ShowRecordInfo)
+                                {
+                                    <td>@line.PackagingDate.ToString("yyyy-MM-dd")</td>
+                                    <td>@line.ProductionBatchNo</td>
+                                }
+                                <td class="text-center">@line.SequenceNumber</td>
+                                <td class="text-center">@line.PackagingNo</td>
+                                <td class="text-center">@line.Length.ToString("G29")</td>
+                                <td class="text-center">@line.Quantity</td>
+                                <td class="text-center">@DisplayHelper.FormatWeight1(line.Weight)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>

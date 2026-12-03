@@ -50,6 +50,8 @@ public static class ApiEndpoints
     public const string ScanQuality = "api/scan-quality";
     public const string ChemicalAnalysis = "api/chemical-analysis";
     public const string HardnessTest = "api/hardness-test";
+    // 2026-11-15：成品包装记录（一条记录 = 一包）
+    public const string FinishedPackaging = "api/finished-packaging";
     public const string GrainSizeTest = "api/grain-size-test";
     public const string FlatteningTest = "api/flattening-test";
     public const string FlaringTest = "api/flaring-test";
@@ -69,6 +71,9 @@ public static class ApiEndpoints
     // ===== Material 物料 =====
     public const string PurchaseOrder = "api/purchase-order";
     public const string Subcontract = "api/subcontract";
+    public const string SubcontractFinished = "api/subcontract-finished";
+    public const string EntrustedProcessing = "api/entrusted-processing";
+    public const string EntrustedInventory = "api/entrusted-inventory";
     public const string Supplier = "api/supplier";
 
     // ===== Warehouse 仓库 =====
@@ -88,8 +93,6 @@ public static class ApiEndpoints
     public const string ColdRollSpecSchedule = "api/cold-roll-spec-schedule";
     public const string ColdRollCapacity = "api/cold-roll-capacity";
     public const string ColdRollMachineConfig = "api/cold-roll-machine-config";
-    public const string ColdRollMachineGroupConfig = "api/cold-roll-machine-group-config";
-    public const string FinalInspectionPlan = "api/final-inspection-plan";
     public const string BatchPlanSchedule = "api/batch-plan-schedule";
     public const string ProductionOverview = "api/production-overview";
     public const string RawMaterialLockPlan = "api/raw-material-lock-plan";
@@ -112,7 +115,6 @@ public static class ApiEndpoints
     public const string CertificatePrintSetting = "api/certificate-print-setting";
     public const string CertificatePrintColumnDefinition = "api/certificate-print-column-definition";
     public const string DailyOutputEstimate = "api/daily-output-estimate";
-    public const string DailyProductionCapacity = "api/daily-production-capacity";
     public const string SectionParagraphConfigSettings = "api/section-paragraph-config-settings";
     public const string Workstation = "api/workstation";
     public const string Employee = "api/employee";

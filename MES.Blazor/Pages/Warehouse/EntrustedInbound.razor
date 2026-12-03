@@ -1,0 +1,252 @@
+@using MES.Blazor.Helpers
+@using MES.Core.Enums
+@using MES.Core.DTOs.Materials
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.AddBox" Class="mr-2" Color="Color.Primary" />
+                    @Title
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudText Typo="Typo.caption" Class="mb-2 text-hint">
+                @if (IsFinished)
+                {
+                    @:「包装编号」（选填）选后自动带出生产批号/加工单号与物料字段并按整包回填支数重量；也可直接输入「生产批号」（本厂产检带出加工单号）或「加工单号」（其它）。每条只需核对「支数 + 重量 + 备注」。
+                }
+                else
+                {
+                    @:输入「加工单号」后自动带出物料字段（可手工修改）；每条只需补「支数 + 重量 + 备注」。
+                }
+            </MudText>
+
+            @if (IsFinished)
+            {
+                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
+                          Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                    <HeaderContent>
+                        <MudTh style="min-width:130px;">入库日期 *</MudTh>
+                        <MudTh style="min-width:120px;">入库类型</MudTh>
+                        <MudTh style="min-width:170px;">包装编号</MudTh>
+                        <MudTh style="min-width:150px;">生产批号 *</MudTh>
+                        <MudTh style="min-width:160px;">加工单号 *</MudTh>
+                        <MudTh style="min-width:130px;">委托客户</MudTh>
+                        <MudTh style="min-width:120px;">来料形态</MudTh>
+                        <MudTh style="min-width:120px;">标准牌号</MudTh>
+                        <MudTh style="min-width:120px;">工厂牌号</MudTh>
+                        <MudTh style="min-width:140px;">规格</MudTh>
+                        <MudTh style="min-width:130px;">制造状态</MudTh>
+                        <MudTh style="min-width:120px;">制态附录</MudTh>
+                        <MudTh style="min-width:90px;">支数 *</MudTh>
+                        <MudTh style="min-width:120px;">重量(kg) *</MudTh>
+                        <MudTh style="min-width:140px;">备注</MudTh>
+                        <MudTh style="min-width:60px;">操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.InboundDate" Placeholder="yyyy-MM-dd"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="EntrustedInboundType" Value="@row.InboundType"
+                                       ValueChanged="@((EntrustedInboundType v) => OnInboundTypeChangedAsync(row, v))"
+                                       Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.Production">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Production)</MudSelectItem>
+                                <MudSelectItem T="EntrustedInboundType" Value="@EntrustedInboundType.Other">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Other)</MudSelectItem>
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="string" Value="@row.PackagingNo"
+                                       ValueChanged="@((string v) => OnPackagingNoChangedAsync(row, v))"
+                                       Clearable="false" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                <MudSelectItem T="string" Value="@((string)string.Empty)">（不选）</MudSelectItem>
+                                @foreach (var opt in _packagingOptions)
+                                {
+                                    <MudSelectItem T="string" Value="@opt.PackagingNo">@opt.PackagingNo</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" Value="@row.ProcessingBatchNo"
+                                          ValueChanged="@((string v) => OnProcessingBatchNoChangedAsync(row, v))"
+                                          Placeholder="如 2611-0001" Immediate="true" DebounceInterval="600"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            @if (IsProductionInbound(row))
+                            {
+                                <MudTextField T="string" Value="@row.OrderLineNo" ReadOnly="true"
+                                              HelperText="按生产批号带出"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            }
+                            else
+                            {
+                                <MudTextField T="string" Value="@row.OrderLineNo"
+                                              ValueChanged="@((string v) => OnOrderLineNoChangedAsync(row, v))"
+                                              Placeholder="JG26112701-01" Immediate="true" DebounceInterval="600"
+                                              Variant="Variant.Outlined" Margin="Margin.Dense" />
+                            }
+                        </MudTd>
+                        <MudTd>
+                            <MudText Typo="Typo.body2">@(string.IsNullOrEmpty(row.CustomerName) ? "-" : row.CustomerName)</MudText>
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="MaterialForm?" @bind-Value="row.MaterialForm" Clearable="false"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
+                                @foreach (var v in Enum.GetValues<MaterialForm>())
+                                {
+                                    <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)v)">@DisplayHelper.GetMaterialFormText(v)</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.StandardGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.PlantGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.Specification" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="DeliveryState?" @bind-Value="row.ManufacturingStatus" Clearable="false"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
+                                @foreach (var v in Enum.GetValues<DeliveryState>())
+                                {
+                                    <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)v)">@DisplayHelper.GetDeliveryStateText(v)</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                        </MudTd>
+                        <MudTd>
+                            <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.Remark" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                           Title="删除此行" OnClick="() => RemoveRow(row)" />
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>暂无数据，请点击下方「新增一行」。</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            }
+            else
+            {
+                <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
+                          Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                    <HeaderContent>
+                        <MudTh style="min-width:160px;">加工单号 *</MudTh>
+                        <MudTh style="min-width:120px;">入库类型</MudTh>
+                        <MudTh style="min-width:130px;">委托客户</MudTh>
+                        <MudTh style="min-width:120px;">来料形态</MudTh>
+                        <MudTh style="min-width:120px;">标准牌号</MudTh>
+                        <MudTh style="min-width:120px;">工厂牌号</MudTh>
+                        <MudTh style="min-width:140px;">规格</MudTh>
+                        <MudTh style="min-width:130px;">制造状态</MudTh>
+                        <MudTh style="min-width:120px;">制态附录</MudTh>
+                        <MudTh style="min-width:90px;">支数 *</MudTh>
+                        <MudTh style="min-width:120px;">重量(kg) *</MudTh>
+                        <MudTh style="min-width:130px;">入库日期 *</MudTh>
+                        <MudTh style="min-width:140px;">备注</MudTh>
+                        <MudTh style="min-width:60px;">操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd>
+                            <MudTextField T="string" Value="@row.OrderLineNo"
+                                          ValueChanged="@((string v) => OnOrderLineNoChangedAsync(row, v))"
+                                          Placeholder="JG26112701-01" Immediate="true" DebounceInterval="600"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudText Typo="Typo.body2">@DisplayHelper.GetEntrustedInboundTypeText(EntrustedInboundType.Incoming)</MudText>
+                        </MudTd>
+                        <MudTd>
+                            <MudText Typo="Typo.body2">@(string.IsNullOrEmpty(row.CustomerName) ? "-" : row.CustomerName)</MudText>
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="MaterialForm?" @bind-Value="row.MaterialForm" Clearable="false"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
+                                @foreach (var v in Enum.GetValues<MaterialForm>())
+                                {
+                                    <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)v)">@DisplayHelper.GetMaterialFormText(v)</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.StandardGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.PlantGrade" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.Specification" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudSelect T="DeliveryState?" @bind-Value="row.ManufacturingStatus" Clearable="false"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                                <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
+                                @foreach (var v in Enum.GetValues<DeliveryState>())
+                                {
+                                    <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)v)">@DisplayHelper.GetDeliveryStateText(v)</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.ManufacturingStatusAppendix" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudNumericField T="int" @bind-Value="row.InitialQuantity" HideSpinButtons="true"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                        </MudTd>
+                        <MudTd>
+                            <MudNumericField T="decimal" @bind-Value="row.InitialWeight" HideSpinButtons="true" Format="G29"
+                                             Variant="Variant.Outlined" Margin="Margin.Dense" Min="0" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.InboundDate" Placeholder="yyyy-MM-dd"
+                                          Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudTextField T="string" @bind-Value="row.Remark" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                        </MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                           Title="删除此行" OnClick="() => RemoveRow(row)" />
+                        </MudTd>
+                    </RowTemplate>
+                    <NoRecordsContent>
+                        <MudText>暂无数据，请点击下方「新增一行」。</MudText>
+                    </NoRecordsContent>
+                </MudTable>
+            }
+
+            <div class="d-flex mt-3" style="gap:8px;">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="AddRow">新增一行</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save"
+                           Disabled="_saving" OnClick="SubmitAsync">确认入库 (@_rows.Count 条)</MudButton>
+            </div>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

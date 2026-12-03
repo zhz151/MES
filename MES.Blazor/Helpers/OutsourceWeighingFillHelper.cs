@@ -71,6 +71,40 @@ public static class OutsourceWeighingFillHelper
     }
 
     /// <summary>
+    /// 无称重记录时的委外规格回退：
+    /// 变形工段取「上一个生产模式」的制造规格（与称重命中时取 <see cref="BatchWeighingDto.WeighProcessSpec"/> 同源），
+    /// 非变形工段取当前生产模式的制造规格；无法推导返回 null。
+    /// </summary>
+    public static string? ResolveFallbackSpec(
+        IReadOnlyList<ProcessGroupDto>? processGroups,
+        int sequenceNumber,
+        string? sectionKey)
+    {
+        if (processGroups == null || processGroups.Count == 0 || sequenceNumber <= 0) return null;
+
+        ProcessGroupDto? source;
+        if (IsDeformationSection(sectionKey))
+        {
+            // 变形工段：进入当前模式前，上一个模式完成后的称重规格
+            source = processGroups
+                .Where(g => g.SequenceNumber < sequenceNumber)
+                .OrderByDescending(g => g.SequenceNumber)
+                .ThenByDescending(g => g.Id)
+                .FirstOrDefault();
+        }
+        else
+        {
+            source = processGroups
+                .Where(g => g.SequenceNumber == sequenceNumber)
+                .OrderByDescending(g => g.Id)
+                .FirstOrDefault();
+        }
+
+        var spec = source?.ManufacturingSpec?.Trim();
+        return string.IsNullOrWhiteSpace(spec) ? null : spec;
+    }
+
+    /// <summary>
     /// 推导称重记录「所在的生产模式序号」：称重完成的是 <see cref="BatchWeighingDto.WeighProcessName"/> 那个模式，
     /// 其执行序号严格小于「下生产模式序号」；同名模式多道时优先取制造规格一致者，再取最大序号。
     /// 无法推导返回 null。

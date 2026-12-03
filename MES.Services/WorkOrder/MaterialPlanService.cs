@@ -64,11 +64,6 @@ public class MaterialPlanService : IMaterialPlanService
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private ProcessCycleDefaultDto? _processCycleDefault;
 
-    /// <summary>
-    /// 工厂牌号替代映射（高级可替低级）：key=低级, value=高级
-    /// </summary>
-    private static readonly Dictionary<string, string> GradeSubstitutes = Core.Constants.GradeSubstitutes.Mapping;
-
     public MaterialPlanService(AppDbContext context, ILogger<MaterialPlanService> logger,
         IStandardWorkDayService standardWorkDayService,
         IConfigParameterService configService,
@@ -573,7 +568,11 @@ public class MaterialPlanService : IMaterialPlanService
             .OrderByDescending(p => p.CreatedTime)
             .ToListAsync();
 
-        return plans.Select(p => p.ToDto()).ToList();
+        var workOrder = await _context.WorkOrders.FindAsync(workOrderId);
+        if (workOrder == null)
+            throw new BusinessException("工单不存在");
+
+        return plans.Select(p => p.ToDto(workOrder)).ToList();
     }
 
     public async Task<PurchaseFinishedPlanDto> GetFinishedPlanByIdAsync(int id)
@@ -581,7 +580,12 @@ public class MaterialPlanService : IMaterialPlanService
         var plan = await _context.PurchaseFinishedPlans.FindAsync(id);
         if (plan == null)
             throw new BusinessException("成品采购计划不存在");
-        return plan.ToDto();
+
+        var workOrder = await _context.WorkOrders.FindAsync(plan.WorkOrderId);
+        if (workOrder == null)
+            throw new BusinessException("关联工单不存在");
+
+        return plan.ToDto(workOrder);
     }
 
     public async Task<PurchaseFinishedPlanDto> CreateFinishedPlanAsync(CreatePurchaseFinishedPlanRequest request)
@@ -599,7 +603,6 @@ public class MaterialPlanService : IMaterialPlanService
         {
             WorkOrderId = request.WorkOrderId,
             PlanDate = request.PlanDate,
-            ProductType = request.ProductType,
             RequiredPiece = request.RequiredPiece,
             RequiredWeight = request.RequiredWeight,
             InputMultiple = request.InputMultiple,
@@ -641,7 +644,7 @@ public class MaterialPlanService : IMaterialPlanService
         _logger.LogInformation("创建成品采购计划成功: 工单ID {WorkOrderId}, 重量 {Weight}",
             request.WorkOrderId, request.RequiredWeight);
 
-        return plan.ToDto();
+        return plan.ToDto(workOrder);
     }
 
     public async Task<List<PurchaseFinishedPlanDto>> CreateFinishedPlanBatchAsync(List<CreatePurchaseFinishedPlanRequest> requests)
@@ -670,7 +673,6 @@ public class MaterialPlanService : IMaterialPlanService
             {
                 WorkOrderId = workOrderId,
                 PlanDate = request.PlanDate,
-                ProductType = request.ProductType,
                 RequiredPiece = request.RequiredPiece,
                 RequiredWeight = request.RequiredWeight,
                 InputMultiple = request.InputMultiple,
@@ -710,7 +712,7 @@ public class MaterialPlanService : IMaterialPlanService
         await RefreshReadModelAsync(workOrderId);
 
         _logger.LogInformation("批量创建成品采购计划成功: 工单ID {WorkOrderId}, 共 {Count} 条", workOrderId, plans.Count);
-        return plans.Select(p => p.ToDto()).ToList();
+        return plans.Select(p => p.ToDto(workOrder)).ToList();
     }
 
     public async Task<PurchaseFinishedPlanDto> UpdateFinishedPlanAsync(int id, CreatePurchaseFinishedPlanRequest request)
@@ -729,7 +731,6 @@ public class MaterialPlanService : IMaterialPlanService
 
         // 更新字段
         plan.PlanDate = request.PlanDate;
-        plan.ProductType = request.ProductType;
         plan.RequiredPiece = request.RequiredPiece;
         plan.RequiredWeight = request.RequiredWeight;
         plan.InputMultiple = request.InputMultiple;
@@ -765,7 +766,7 @@ public class MaterialPlanService : IMaterialPlanService
         await RefreshReadModelAsync(plan.WorkOrderId);
 
         _logger.LogInformation("更新成品采购计划成功: ID {Id}", id);
-        return plan.ToDto();
+        return plan.ToDto(workOrder);
     }
 
     public async Task DeleteFinishedPlanAsync(int id)
@@ -863,18 +864,21 @@ public class MaterialPlanService : IMaterialPlanService
         var wtMax = Math.Round((wt + workOrder.WallThicknessPositive) * wtUpperRatio, 3);
 
         // 查询可用库存（计划不再锁定/预留批次，凡有物理剩余的可用料批次均列出）
+        // 仓库口径（2026-11-26）：仅「备料成品区 FG_STOCK」+「余料库 WIP」；
+        //   订单成品区 FG、外来成品待检区 EXTERNAL_FG 的合格成品不得作为本工单可用料（外购/委外来货走采购计划）
         var query = _context.InventoryBatches
             .AsNoTracking()
             .Where(b => b.RemainingWeight > 0
-                && InventoryMaterialTypes.InventoryPlanUsable.Contains(b.MaterialType));
+                && (b.Warehouse.Code == WarehouseCodes.FinishedStock
+                    || b.Warehouse.Code == WarehouseCodes.WorkInProgress)
+                // 计划可用料（等价于旧 MaterialType ∈ {Finished, Surplus}）：
+                // 合格成品管，或余料（未报废）——与仓库条件取交集，作数据完整性护栏
+                && ((b.MaterialForm == MaterialForm.Finished && b.QualityStatus == QualityStatus.Qualified)
+                    || (b.MaterialForm == MaterialForm.Surplus
+                        && (b.QualityStatus == null || b.QualityStatus == QualityStatus.Qualified))));
 
-        // 牌号条件：精确匹配 或 高级替代
-        var eligibleGrades = new List<string> { workOrder.PlantGrade };
-        if (GradeSubstitutes.TryGetValue(workOrder.PlantGrade, out var substitute))
-        {
-            eligibleGrades.Add(substitute);
-        }
-
+        // 牌号条件：精确匹配 或 高级替代（单一出口）
+        var eligibleGrades = GradeSubstitutes.GetEligibleGrades(workOrder.PlantGrade);
         query = query.Where(b => eligibleGrades.Contains(b.PlantGrade));
 
         var batches = await query.ToListAsync();
@@ -915,7 +919,8 @@ public class MaterialPlanService : IMaterialPlanService
             {
                 Id = b.Id,
                 InventoryBatchNo = b.InventoryBatchNo,
-                MaterialType = EnumHelper.TryParse<MaterialType>(b.MaterialType),
+                MaterialForm = b.MaterialForm,
+                QualityStatus = b.QualityStatus,
                 PlantGrade = b.PlantGrade,
                 Specification = b.Specification,
                 ActualSpecification = b.ActualSpecification,
@@ -988,36 +993,32 @@ public class MaterialPlanService : IMaterialPlanService
             requiredUnitWeight = Math.Round(unitWeightPerMeter * lengthMm / 1000m, 3);
         }
 
-        // 排除规则：316L0不可替代316H0
-        var exclude316L0For316H0 = string.Equals(workOrder.PlantGrade, "316H0", StringComparison.OrdinalIgnoreCase);
-
-        // 合格牌号：工单本身牌号 + 高级替代牌号
-        var eligibleGrades = new List<string> { workOrder.PlantGrade };
-        if (GradeSubstitutes.TryGetValue(workOrder.PlantGrade, out var higherGrade))
-        {
-            if (!(exclude316L0For316H0 && string.Equals(higherGrade, "316L0", StringComparison.OrdinalIgnoreCase)))
-            {
-                eligibleGrades.Add(higherGrade);
-            }
-        }
+        // 合格牌号：工单本身牌号 + 高级替代牌号（单一出口）
+        var eligibleGrades = GradeSubstitutes.GetEligibleGrades(workOrder.PlantGrade);
 
         // 改制可用库存（计划不再锁定/预留批次）
+        // 候选集（2026-11-26 统一口径，三种改制类型共用）：
+        //   仓库 = 半成品库 SEMI / 备料成品区 FG_STOCK / 余料库 WIP / 成品不合格区 DEFECT / 荒管库 RAW
+        //          （即 8 库排除 订单成品区 FG、外来成品待检区 EXTERNAL_FG、圆棒库 ROUNDBAR）
+        //   质量状态 <> 报废（⚠️ QualityStatus 可空：余料常为空，必须显式放行 null，
+        //                    否则 SQL 的 NULL <> 'Scrap' 为 UNKNOWN 会把空质量余料静默丢弃）
+        //   归属工单为空（未被其它工单占用）
+        // 三种类型的差别仅剩下方「尺寸区间」（odMin/odMax/wtMin/wtMax/minUnitWeight）
         var query = _context.InventoryBatches
             .AsNoTracking()
             .Where(b => b.RemainingWeight > 0
                 && eligibleGrades.Contains(b.PlantGrade));
 
-        // 物料名称筛选
         query = reworkType switch
         {
-            ReworkType.EmptyDrawing or ReworkType.FewerPass => query.Where(b =>
-                InventoryMaterialTypes.EmptyDrawingReworkUsable.Contains(b.MaterialType)
-                || (b.MaterialType == InventoryMaterialTypes.SemiFinished && !b.IsLinkedToWorkOrder)
-                || (b.MaterialType == InventoryMaterialTypes.DefectSemi && b.LiabilityType == LiabilityTypeKeys.FactoryDepartment)
-                || (b.MaterialType == InventoryMaterialTypes.DefectFinished && b.LiabilityType == LiabilityTypeKeys.FactoryDepartment)
-                || (b.MaterialType == InventoryMaterialTypes.DefectWIP && b.LiabilityType == LiabilityTypeKeys.FactoryDepartment)),
-            ReworkType.ManualSelect => query.Where(b =>
-                !InventoryMaterialTypes.ManualSelectReworkExcluded.Contains(b.MaterialType)),
+            ReworkType.EmptyDrawing or ReworkType.FewerPass or ReworkType.ManualSelect => query.Where(b =>
+                (b.Warehouse.Code == WarehouseCodes.SemiFinished
+                    || b.Warehouse.Code == WarehouseCodes.FinishedStock
+                    || b.Warehouse.Code == WarehouseCodes.WorkInProgress
+                    || b.Warehouse.Code == WarehouseCodes.Defect
+                    || b.Warehouse.Code == WarehouseCodes.Raw)
+                && (b.QualityStatus == null || b.QualityStatus != QualityStatus.Scrap)
+                && (b.WorkOrderNo == null || b.WorkOrderNo == "")),
             _ => query.Where(b => false) // 未知类型返回空
         };
 
@@ -1080,7 +1081,8 @@ public class MaterialPlanService : IMaterialPlanService
             {
                 Id = b.Id,
                 InventoryBatchNo = b.InventoryBatchNo,
-                MaterialType = EnumHelper.TryParse<MaterialType>(b.MaterialType),
+                MaterialForm = b.MaterialForm,
+                QualityStatus = b.QualityStatus,
                 PlantGrade = b.PlantGrade,
                 Specification = b.Specification,
                 ActualSpecification = b.ActualSpecification,
@@ -1702,53 +1704,6 @@ public class MaterialPlanService : IMaterialPlanService
 
     #endregion
 
-    // ========== 仓库出库工单号回填 ==========
-
-    public async Task<List<InventoryPlanWorkOrderDto>> GetInventoryPlanWorkOrdersAsync(IEnumerable<string> inventoryBatchNos)
-    {
-        var batchNos = inventoryBatchNos
-            .Where(n => !string.IsNullOrWhiteSpace(n))
-            .Select(n => n.Trim())
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-        if (batchNos.Count == 0) return new List<InventoryPlanWorkOrderDto>();
-
-        // 只认同「已计划 / 已确认」的计划；已取消、已完成不出现在自动填充范围
-        var rows = await _context.InventoryPlans.AsNoTracking()
-            .Where(p => (p.PlanStatus == InventoryPlanStatus.Planned || p.PlanStatus == InventoryPlanStatus.Confirmed)
-                     && batchNos.Contains(p.InventoryBatchNo))
-            .Join(_context.InventoryBatches.AsNoTracking(),
-                p => p.InventoryBatchNo,
-                b => b.InventoryBatchNo,
-                (p, b) => new { b.InventoryBatchNo, p.WorkOrderId })
-            .Join(_context.WorkOrders.AsNoTracking(),
-                x => x.WorkOrderId,
-                w => w.Id,
-                (x, w) => new { x.InventoryBatchNo, w.WorkOrderNo })
-            .Where(x => x.WorkOrderNo != null && x.WorkOrderNo != "")
-            .ToListAsync();
-
-        // 同一批次命中多个工单 → 不填（歧义交给人工），批次号/工单号内存比较忽略大小写
-        return rows
-            .GroupBy(x => x.InventoryBatchNo, StringComparer.OrdinalIgnoreCase)
-            .Select(g =>
-            {
-                var workOrderNos = g.Select(x => x.WorkOrderNo!)
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                return workOrderNos.Count == 1
-                    ? new InventoryPlanWorkOrderDto
-                    {
-                        InventoryBatchNo = g.First().InventoryBatchNo,
-                        WorkOrderNo = workOrderNos[0]
-                    }
-                    : null;
-            })
-            .Where(x => x != null)
-            .Cast<InventoryPlanWorkOrderDto>()
-            .ToList();
-    }
-
 }
 
 #region Mapping Extensions
@@ -1812,14 +1767,16 @@ internal static class MaterialPlanMappingExtensions
         };
     }
 
-    public static PurchaseFinishedPlanDto ToDto(this PurchaseFinishedPlan entity)
+    public static PurchaseFinishedPlanDto ToDto(this PurchaseFinishedPlan entity, WoEntity workOrder)
     {
         return new PurchaseFinishedPlanDto
         {
             Id = entity.Id,
             WorkOrderId = entity.WorkOrderId,
             PlanDate = entity.PlanDate,
-            ProductType = entity.ProductType,
+            FinishOwnership = OrderMatchHelper.ResolveByDelivery(
+                entity.DeliveryState, entity.DeliveryStateAppendix,
+                workOrder.DeliveryState, workOrder.DeliveryStateAppendix),
             RequiredPiece = entity.RequiredPiece,
             RequiredWeight = entity.RequiredWeight,
             InputMultiple = entity.InputMultiple,

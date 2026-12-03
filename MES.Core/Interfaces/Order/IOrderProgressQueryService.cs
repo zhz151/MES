@@ -5,7 +5,7 @@ namespace MES.Core.Interfaces.Order;
 /// <summary>
 /// 订单进度树查询服务（只读）：按订单号聚合为「工单 → 四阶段分支 → 重量叶」的树。
 /// 数据源均复用既有口径：工单枚举/原料锁定/生产执行取 WorkOrderExecutionSummary 快照，
-/// 成品检验取成检计划看板（GetKanbanAsync），成品入库取 InventoryBatch/OutboundRecords 实时。
+/// 成品检验取成检看板（GetKanbanAsync），成品入库取 InventoryBatch/OutboundRecords 实时。
 /// </summary>
 public interface IOrderProgressQueryService
 {

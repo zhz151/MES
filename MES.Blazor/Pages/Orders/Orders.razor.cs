@@ -172,7 +172,7 @@ public partial class Orders
         new() { Key = "updatedby",   Label = "更新人",   Width = "100", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
         new() { Key = "lastchangedate",Label = "变更日期", SortKey = "lastchangedate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
         // ========== ③ 订单执行 ==========
-        new() { Key = "schedulestage",     Label = "执行关注", SortKey = "schedulestage",     FilterType = "enum", Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
+        new() { Key = "schedulestage",     Label = "执行阶段", SortKey = "schedulestage",     FilterType = "enum", Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
                EnumOptions = new List<EnumOption> { new("", "未排产") }.Concat(DisplayHelper.GetScheduleStageOptions()).ToList(),
                DisplayConverter = v => v is SalesOrderListDto d ? d.ScheduleStageText : "-" },
         new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "80", GroupKey = 3, GroupName = "③ 订单执行" },
@@ -206,20 +206,15 @@ public partial class Orders
                     var sum = _pageItems.Sum(item => (int)(prop.GetValue(item) ?? 0));
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal))
-                {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString();
-                }
                 else if (type == typeof(int?))
                 {
                     var sum = _pageItems.Sum(item => (int?)(prop.GetValue(item)) ?? 0);
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal?))
+                else if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 页脚 = 当前页每行显示值（FormatWeight1：1 位小数，AwayFromZero）相加
+                    _pageSums[col.Key] = PageSumHelper.SumRounded1(_pageItems, prop);
                 }
             }
             catch { }

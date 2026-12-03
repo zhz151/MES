@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Services.Order;
 using MES.Tests.Tests;
@@ -854,15 +855,39 @@ public class OrderServiceTests : TestBase
     /// <summary>
     /// 种子一个成品库存批次
     /// </summary>
-    private async Task<InventoryBatch> SeedFinishedInventoryBatchAsync(AppDbContext ctx,
-        string workOrderNo, string materialType, decimal initialWeight, decimal remainingWeight,
-        string manufacturingStatus = "SolutionAnnealedAndPickled", string? salesOrderNo = null)
+    private readonly Dictionary<string, int> _warehouseIdByCode = new();
+
+    /// <summary>
+    /// 幂等种子仓库并返回其 Id（内存库按 Code 复用）。
+    /// </summary>
+    private async Task<int> EnsureWarehouseAsync(AppDbContext ctx, string code, string name, int sortOrder)
     {
+        if (_warehouseIdByCode.TryGetValue(code, out var cached)) return cached;
+        var wh = await ctx.Warehouses.FirstOrDefaultAsync(w => w.Code == code);
+        if (wh == null)
+        {
+            wh = new Warehouse { Code = code, Name = name, SortOrder = sortOrder };
+            ctx.Warehouses.Add(wh);
+            await ctx.SaveChangesAsync();
+        }
+        _warehouseIdByCode[code] = wh.Id;
+        return wh.Id;
+    }
+
+    private async Task<InventoryBatch> SeedFinishedInventoryBatchAsync(AppDbContext ctx,
+        string workOrderNo, MaterialForm materialForm, QualityStatus qualityStatus,
+        decimal initialWeight, decimal remainingWeight,
+        string manufacturingStatus = "SolutionAnnealedAndPickled",
+        int? warehouseId = null, string? manufacturingStatusAppendix = null)
+    {
+        // 默认落「订单成品区」（FG）；显式传入其它仓库用于验证仓库口径过滤
+        var resolvedWarehouseId = warehouseId ?? await EnsureWarehouseAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区", 1);
         var batch = new InventoryBatch
         {
             InventoryBatchNo = $"FG-{Guid.NewGuid():N}"[..20],
-            WarehouseId = 1,
-            MaterialType = materialType,
+            WarehouseId = resolvedWarehouseId,
+            MaterialForm = materialForm,
+            QualityStatus = qualityStatus,
             PlantGrade = "Q345B",
             Specification = "219*8",
             InboundSource = "Production",
@@ -876,7 +901,7 @@ public class OrderServiceTests : TestBase
             RemainingWeight = remainingWeight,
             WorkOrderNo = workOrderNo,
             ManufacturingStatus = manufacturingStatus,
-            SalesOrderNo = salesOrderNo
+            ManufacturingStatusAppendix = manufacturingStatusAppendix
         };
         ctx.InventoryBatches.Add(batch);
         await ctx.SaveChangesAsync();
@@ -944,16 +969,26 @@ public class OrderServiceTests : TestBase
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
         var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-001", "X01", "01");
-        var batch1 = await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, InventoryMaterialTypes.OrderFinished, 1000m, 400m);
-        // 临界成品（CriticalFinished，制造状态≠交货状态）不计入成品
-        var batch2 = await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, InventoryMaterialTypes.CriticalFinished, 2000m, 0m);
-        // 非成品批次（在制 Finished）不计入
-        await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, InventoryMaterialTypes.Finished, 5000m, 5000m);
+        // 订单成品：FG 仓库 + 成品 + 合格 + 制造状态/制态附录与工单交货一致 → 计入
+        var batch1 = await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 1000m, 400m);
+        // 临界成品：制造状态与工单交货状态不一致 → 不计入（2026-11-25 用户拍板）
+        var batch2 = await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 2000m, 0m,
+            manufacturingStatus: DeliveryState.Bright.ToString());
+        // 备料成品区（FG_STOCK）的同订单合格成品 → 非 FG 仓库，不计入
+        var stockWhId = await EnsureWarehouseAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区", 2);
+        await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 3000m, 3000m,
+            warehouseId: stockWhId);
+        // 外来成品待检区（EXTERNAL_FG）的同订单合格成品 → 非 FG 仓库，不计入
+        var externalWhId = await EnsureWarehouseAsync(ctx, WarehouseCodes.ExternalFinished, "外来成品待检区", 3);
+        await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 4000m, 4000m,
+            warehouseId: externalWhId);
+        // 在制半成品批次不计入成品
+        await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.SemiFinished, QualityStatus.Qualified, 5000m, 5000m);
         // 其他订单的工单成品批次不计入
         await SeedWorkOrderForFinishedAsync(ctx, "OTHER-ORDER", "WO-FG-002", "X01", "02");
-        await SeedFinishedInventoryBatchAsync(ctx, "WO-FG-002", InventoryMaterialTypes.OrderFinished, 8000m, 8000m);
+        await SeedFinishedInventoryBatchAsync(ctx, "WO-FG-002", MaterialForm.Finished, QualityStatus.Qualified, 8000m, 8000m);
 
-        // OrderFinished 批次销售出库 600kg 计入；CriticalFinished 批次销售出库 500kg 不计入（批次被排除）
+        // 仅 batch1 的销售出库 600kg 计入；batch2（临界）虽有销售出库 500kg 也不计入
         await SeedOutboundRecordAsync(ctx, batch1.Id, OutboundType.SalesOut, 600m);
         await SeedOutboundRecordAsync(ctx, batch2.Id, OutboundType.SalesOut, 500m);
         // 执行关注=生产执行(3)，业务完结为否
@@ -980,7 +1015,7 @@ public class OrderServiceTests : TestBase
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
         var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-003", "X02", "01");
-        await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, InventoryMaterialTypes.OrderFinished, 1000m, 0m);
+        await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
         await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 1);
 
         await svc.RefreshByOrderIdAsync(order.Id);
@@ -1172,7 +1207,8 @@ public class OrderServiceTests : TestBase
         {
             InventoryBatchNo = "CK-FG-001",
             WarehouseId = 1,
-            MaterialType = InventoryMaterialTypes.OrderFinished,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
             InboundSource = "成检入库",
@@ -1187,7 +1223,8 @@ public class OrderServiceTests : TestBase
         {
             InventoryBatchNo = "CK-HT-001",
             WarehouseId = 1,
-            MaterialType = InventoryMaterialTypes.RoughTube,
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
             InboundSource = "荒管入库",
@@ -1284,10 +1321,12 @@ public class OrderServiceTests : TestBase
         var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
 
-        // 两个成品批次分别挂 SO-01 / SO-02；SO-01 跨 2 月与 8 月各出一次（年度去重后仍为 1 单）
-        var b1 = NewFinishedBatch("CK-FG-101", "SO-01");
-        var b2 = NewFinishedBatch("CK-FG-102", "SO-02");
-        var b3 = NewFinishedBatch("CK-FG-103", null);          // 未挂订单号：只计重量不计单
+        // 两个成品批次分别经工单号挂 SO-01 / SO-02；SO-01 跨 2 月与 8 月各出一次（年度去重后仍为 1 单）
+        await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-101");
+        await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-102");
+        var b1 = NewFinishedBatch("CK-FG-101", "WO-101");
+        var b2 = NewFinishedBatch("CK-FG-102", "WO-102");
+        var b3 = NewFinishedBatch("CK-FG-103", null);          // 未挂工单号：只计重量不计单
         ctx.InventoryBatches.AddRange(b1, b2, b3);
         await ctx.SaveChangesAsync();
 
@@ -1310,17 +1349,18 @@ public class OrderServiceTests : TestBase
         result.OutboundOrderCountYear.Should().Be(2);
     }
 
-    private static InventoryBatch NewFinishedBatch(string batchNo, string? salesOrderNo)
+    private static InventoryBatch NewFinishedBatch(string batchNo, string? workOrderNo)
         => new()
         {
             InventoryBatchNo = batchNo,
             WarehouseId = 1,
-            MaterialType = InventoryMaterialTypes.OrderFinished,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
             InboundSource = "成检入库",
             SourceName = "测试",
-            SalesOrderNo = salesOrderNo,
+            WorkOrderNo = workOrderNo,
             InboundDate = new DateTime(DateTime.Today.Year, 1, 1),
             InitialQuantity = 100,
             InitialWeight = 10000m,
@@ -1393,9 +1433,10 @@ public class OrderServiceTests : TestBase
             SalesOrderStatus.Confirmed, contractWeight: 1000, scheduleStage: 3,
             inbound: 1000, outbound: 700, stock: 300));
         ctx.OrderItems.Add(SeedOrderItem(1, SettlementMethod.Weighing, 1000m, 5000m));
-        // 订单成品批次（SalesOrderNo 关联订单号）本年销售出库 2月500kg / 8月200kg
-        var batch = await SeedFinishedInventoryBatchAsync(ctx, "WO-FG-OUT", InventoryMaterialTypes.OrderFinished,
-            1000m, 300m, salesOrderNo: "SO-OUT");
+        // 订单成品批次（经工单号反查订单号）本年销售出库 2月500kg / 8月200kg
+        await SeedWorkOrderForFinishedAsync(ctx, "SO-OUT", "WO-FG-OUT");
+        var batch = await SeedFinishedInventoryBatchAsync(ctx, "WO-FG-OUT", MaterialForm.Finished, QualityStatus.Qualified,
+            1000m, 300m);
         ctx.OutboundRecords.AddRange(
             new OutboundRecord
             {
@@ -1682,10 +1723,13 @@ public class OrderServiceTests : TestBase
             SeedSummary(2, "SO-02", new DateTime(year, 1, 10), SalesOrderStatus.Confirmed, weight: 2000));
         await ctx.SaveChangesAsync();
 
-        var batchA = await SeedFinishedInventoryBatchAsync(ctx, "WO-A", InventoryMaterialTypes.OrderFinished, 1000m, 0m, salesOrderNo: "SO-01");
-        // 未挂订单号的成品批次：只计重量不计单 → 下钻不应列出任何订单
-        var batchB = await SeedFinishedInventoryBatchAsync(ctx, "WO-B", InventoryMaterialTypes.OrderFinished, 1000m, 0m);
-        var nonFinished = await SeedFinishedInventoryBatchAsync(ctx, "WO-C", InventoryMaterialTypes.RoughTube, 1000m, 0m, salesOrderNo: "SO-02");
+        // 订单归属经工单号反查
+        await SeedWorkOrderForFinishedAsync(ctx, "SO-01", "WO-A");
+        await SeedWorkOrderForFinishedAsync(ctx, "SO-02", "WO-C");
+        var batchA = await SeedFinishedInventoryBatchAsync(ctx, "WO-A", MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
+        // 未挂工单号的成品批次：只计重量不计单 → 下钻不应列出任何订单
+        var batchB = await SeedFinishedInventoryBatchAsync(ctx, "WO-B", MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
+        var nonFinished = await SeedFinishedInventoryBatchAsync(ctx, "WO-C", MaterialForm.RoughTube, QualityStatus.Qualified, 1000m, 0m);
 
         ctx.OutboundRecords.AddRange(
             new OutboundRecord { InventoryBatchId = batchA.Id, InventoryBatchNo = batchA.InventoryBatchNo, OutboundType = OutboundType.SalesOut, OutboundDate = new DateTime(year, 2, 10), OutboundQuantity = 1, OutboundWeight = 100m, CreatedTime = DateTimeOffset.Now, UpdatedTime = DateTimeOffset.Now },

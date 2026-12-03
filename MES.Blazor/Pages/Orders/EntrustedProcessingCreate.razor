@@ -1,0 +1,252 @@
+@page "/orders/entrusted-processing/create"
+@page "/orders/entrusted-processing/edit/{OrderNo}"
+@using MES.Blazor.Services
+@using MES.Blazor.Shared
+@using MES.Blazor.Helpers
+@using MES.Core.Enums
+@using MES.Core.DTOs.Materials
+@using MES.Core.DTOs.Order
+@using MES.Core.DTOs.StandardRegister
+@using Microsoft.AspNetCore.Authorization
+@inject EntrustedProcessingService EntrustedService
+@inject CustomerService CustomerService
+@inject DictValueDefinitionService DictValueDefinitionService
+@inject GradeMappingService GradeMappingService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+@attribute [Authorize(Roles = Roles.Policies.OrderEdit)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Class="mr-2" Color="Color.Primary" />
+                    @(_isEditMode ? "编辑受托加工" : "新建受托加工")
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" OnClick="GoBack">返回</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAll" Loading="@_isSubmitting">保存</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            @* 表头（同一次登记共享，写入每一行） *@
+            <MudPaper Class="pa-3 mb-4 form-card" Elevation="0">
+                <MudGrid>
+                    <MudItem xs="12" md="3">
+                        <MudAutocomplete T="CustomerProfileDto"
+                                         Value="@_selectedCustomer"
+                                         ValueChanged="@OnCustomerChanged"
+                                         Text="@_customerText"
+                                         TextChanged="@((string? v) => _customerText = v ?? string.Empty)"
+                                         SearchFunc="@FilterCustomers"
+                                         ToStringFunc="@FormatCustomer"
+                                         Label="委托客户"
+                                         Dense="true" Variant="Variant.Outlined"
+                                         ResetValueOnEmptyText="false" />
+                        <span class="required-star">*</span>
+                    </MudItem>
+                    <MudItem xs="12" md="2">
+                        <MudTextField T="string" Label="登记日期" Value="@_registerDate" ValueChanged="@(v => _registerDate = v)" Placeholder="yyyy-MM-dd" Dense="true" Variant="Variant.Outlined" />
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+
+            <div class="d-flex justify-space-between align-center mb-3">
+                <MudText Typo="Typo.subtitle1">加工明细（同一单号，项次按顺序自动编号）</MudText>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加行</MudButton>
+            </div>
+            <style>
+                /* 仿仓库入库页表单表格样式 */
+                .ep-create-edit-table { width: 100%; }
+                .ep-create-edit-table td.mud-table-cell,
+                .ep-create-edit-table th.mud-table-cell { padding: 1px 4px !important; }
+                .ep-create-edit-table .mud-input-input-control { margin-top: 0; }
+                .ep-create-edit-table .mud-input { font-size: 13px; width: 100%; min-width: 0; }
+                .ep-create-edit-table th.mud-table-cell { white-space: nowrap; }
+                #entrusted-processing-create-wrapper { max-height: calc(100vh - 360px); overflow: hidden; }
+            </style>
+            <div id="entrusted-processing-create-wrapper">
+            <div id="entrusted-processing-create-table">
+                @* 分组标题栏 *@
+                <div class="col-group-header-scroll">
+                    <div class="col-group-header-bar" style="width: @(TotalTableWidth)px">
+                        <div class="col-group-header-item" style="width: @(RowNoWidth)px"></div>
+                        <div class="col-group-header-item col-g3" style="width: @(Group1Width)px"><span class="col-group-badge">① 来料</span></div>
+                        <div class="col-group-header-item col-g4" style="width: @(Group2Width)px"><span class="col-group-badge">② 交付</span></div>
+                        <div class="col-group-header-item col-g5" style="width: @(Group3Width)px"><span class="col-group-badge">③ 计价</span></div>
+                        <div class="col-group-header-item" style="width: @(ActionWidth)px"></div>
+                    </div>
+                </div>
+
+                <MudTable T="EntrustedProcessingRow" Items="@_rows" Dense="true" Hover="true" Elevation="0" Class="ep-create-edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
+                    <HeaderContent>
+                        <MudTh Style="min-width:50px;" data-group-key="0">行号</MudTh>
+
+                        @* ① 来料 *@
+                        <MudTh Class="col-g3" Style="min-width:90px;" data-group-key="1">物料形态<span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g3" Style="min-width:120px;" data-group-key="1">标准牌号<span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g3" Style="min-width:100px;" data-group-key="1">工厂牌号</MudTh>
+                        <MudTh Class="col-g3" Style="min-width:120px;" data-group-key="1">规格<span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g3" Style="min-width:90px;" data-group-key="1">制造状态</MudTh>
+                        <MudTh Class="col-g3" Style="min-width:100px;" data-group-key="1">制态附录</MudTh>
+                        <MudTh Class="col-g3" Style="min-width:80px;" data-group-key="1"><span class="th-two-line">来料<br />支数</span></MudTh>
+                        <MudTh Class="col-g3" Style="min-width:100px;" data-group-key="1"><span class="th-two-line">来料<br />重量(kg)</span><span class="required-star">*</span></MudTh>
+                        <MudTh Class="col-g3" Style="min-width:140px;" data-group-key="1">加工内容</MudTh>
+                        <MudTh Class="col-g3" Style="min-width:140px;" data-group-key="1">备注</MudTh>
+                        <MudTh Class="col-g3" Style="min-width:110px;" data-group-key="1"><span class="th-two-line">要求<br />交付日期</span></MudTh>
+
+                        @* ② 交付 *@
+                        <MudTh Class="col-g4 col-group-start" Style="min-width:90px;" data-group-key="2">物料形态</MudTh>
+                        <MudTh Class="col-g4" Style="min-width:120px;" data-group-key="2">交付规格</MudTh>
+                        <MudTh Class="col-g4" Style="min-width:90px;" data-group-key="2">制造状态</MudTh>
+                        <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2">制态附录</MudTh>
+                        <MudTh Class="col-g4" Style="min-width:80px;" data-group-key="2">交付率(%)</MudTh>
+                        <MudTh Class="col-g4" Style="min-width:80px;" data-group-key="2"><span class="th-two-line">交付<br />支数</span></MudTh>
+                        <MudTh Class="col-g4" Style="min-width:100px;" data-group-key="2"><span class="th-two-line">交付<br />重量(kg)</span></MudTh>
+
+                        @* ③ 计价 *@
+                        <MudTh Class="col-g5 col-group-start" Style="min-width:80px;" data-group-key="3">计价单位</MudTh>
+                        <MudTh Class="col-g5" Style="min-width:90px;" data-group-key="3">单价</MudTh>
+                        <MudTh Class="col-g5" Style="min-width:100px;" data-group-key="3"><span class="th-two-line">估算<br />总价</span></MudTh>
+
+                        <MudTh Style="@($"min-width:{ActionWidth}px;")" data-group-key="0">操作</MudTh>
+                    </HeaderContent>
+                    <RowTemplate Context="row">
+                        <MudTd Class="text-center">
+                            <MudText Typo="Typo.body2">@row.Sequence</MudText>
+                        </MudTd>
+
+                        @* ① 来料 *@
+                        <MudTd Class="col-g3-cell">
+                            <MudSelect T="MaterialForm?" @bind-Value="row.IncomingMaterialForm" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">请选择</MudSelectItem>
+                                @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                                {
+                                    <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudSelect T="string" Value="row.IncomingStandardGrade" ValueChanged="@(v => OnStandardGradeChanged(row, v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="string" Value="@((string?)null)">请选择</MudSelectItem>
+                                @foreach (var grade in _gradeMappings)
+                                {
+                                    <MudSelectItem T="string" Value="@grade.StandardGrade">@grade.StandardGrade</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.IncomingPlantGrade" ReadOnly="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.IncomingSpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudSelect T="DeliveryState?" @bind-Value="row.IncomingManufacturingStatus" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                {
+                                    <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudSelect T="string" @bind-Value="row.IncomingManufacturingStatusAppendix" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in _appendixOptions)
+                                {
+                                    <MudSelectItem T="string" Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.IncomingQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.IncomingWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.ProcessContent" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.Remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small" MaxLength="500" />
+                        </MudTd>
+                        <MudTd Class="col-g3-cell">
+                            <MudTextField T="string" @bind-Value="row.RequireDeliveryDateStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Placeholder="yyyy-MM-dd" />
+                        </MudTd>
+
+                        @* ② 交付 *@
+                        <MudTd Class="col-g4-cell col-group-start-cell">
+                            <MudSelect T="MaterialForm?" @bind-Value="row.DeliveryMaterialForm" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
+                                {
+                                    <MudSelectItem T="MaterialForm?" Value="@((MaterialForm?)Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g4-cell">
+                            <MudTextField T="string" @bind-Value="row.DeliverySpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g4-cell">
+                            <MudSelect T="DeliveryState?" @bind-Value="row.DeliveryManufacturingStatus" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in DisplayHelper.GetEnumOptions<DeliveryState>())
+                                {
+                                    <MudSelectItem T="DeliveryState?" Value="@((DeliveryState?)Enum.Parse<DeliveryState>(opt.Value))">@opt.Display</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g4-cell">
+                            <MudSelect T="string" @bind-Value="row.DeliveryManufacturingStatusAppendix" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in _appendixOptions)
+                                {
+                                    <MudSelectItem T="string" Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g4-cell">
+                            <MudTextField T="string" @bind-Value="row.RequiredDeliveryRateStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g4-cell">
+                            <MudTextField T="string" @bind-Value="row.DeliveryQuantityStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g4-cell">
+                            <MudTextField T="string" @bind-Value="row.DeliveryWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+
+                        @* ③ 计价 *@
+                        <MudTd Class="col-g5-cell col-group-start-cell">
+                            <MudSelect T="PricingUnit?" @bind-Value="row.PricingUnit" Dense="true" Variant="Variant.Outlined" Size="Size.Small">
+                                <MudSelectItem T="PricingUnit?" Value="@((PricingUnit?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in DisplayHelper.GetEnumOptions<PricingUnit>())
+                                {
+                                    <MudSelectItem T="PricingUnit?" Value="@((PricingUnit?)Enum.Parse<PricingUnit>(opt.Value))">@opt.Display</MudSelectItem>
+                                }
+                            </MudSelect>
+                        </MudTd>
+                        <MudTd Class="col-g5-cell">
+                            <MudTextField T="string" @bind-Value="row.UnitPriceStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" />
+                        </MudTd>
+                        <MudTd Class="col-g5-cell text-center">
+                            <MudText Typo="Typo.body2">@TotalText(row)</MudText>
+                        </MudTd>
+
+                        <MudTd>
+                            @if (_rows.Count > 1)
+                            {
+                                <MudIconButton Icon="@Icons.Material.Filled.Delete" Title="删除" Color="Color.Error" Size="Size.Small" OnClick="() => RemoveRow(row)" />
+                            }
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </div>
+            </div>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

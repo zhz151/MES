@@ -68,7 +68,6 @@ public class SupplierService : ISupplierService
                 s.SupplierCode.Contains(kw) ||
                 s.SupplierFullName.Contains(kw) ||
                 (s.SupplierName != null && s.SupplierName.Contains(kw)) ||
-                (s.MaterialCategory != null && s.MaterialCategory.Contains(kw)) ||
                 (s.ContactPerson != null && s.ContactPerson.Contains(kw)) ||
                 (s.ContactPhone != null && s.ContactPhone.Contains(kw)) ||
                 (s.Address != null && s.Address.Contains(kw)) ||
@@ -97,6 +96,8 @@ public class SupplierService : ISupplierService
                 s.SupplierFullName,
                 s.SupplierName,
                 s.MaterialCategory,
+                s.IsOutsourcePiercing,
+                s.IsOutsourceFinished,
                 s.ContactPerson,
                 s.ContactPhone,
                 s.Address,
@@ -107,6 +108,7 @@ public class SupplierService : ISupplierService
             .ToListAsync();
 
         var dtos = items.Select(s => ToDto(s.Id, s.SupplierCode, s.SupplierFullName, s.SupplierName, s.MaterialCategory,
+            s.IsOutsourcePiercing, s.IsOutsourceFinished,
             s.ContactPerson, s.ContactPhone, s.Address, s.IsActive, s.Remark, s.CreatedTime)).ToList();
 
         // ② 往来信息统计回填（采购+委外合并，仅当前页明细行聚合）
@@ -121,7 +123,8 @@ public class SupplierService : ISupplierService
         };
     }
 
-    private static SupplierProfileDto ToDto(int id, string code, string fullName, string? name, string? materialCategory,
+    private static SupplierProfileDto ToDto(int id, string code, string fullName, string? name, MaterialForm? materialCategory,
+        bool isOutsourcePiercing, bool isOutsourceFinished,
         string? contactPerson, string? contactPhone, string? address, bool isActive, string? remark, DateTimeOffset createdTime)
         => new()
         {
@@ -129,7 +132,9 @@ public class SupplierService : ISupplierService
             SupplierCode = code,
             SupplierFullName = fullName,
             SupplierName = name,
-            MaterialCategory = EnumHelper.TryParse<MaterialType>(materialCategory),
+            MaterialCategory = materialCategory,
+            IsOutsourcePiercing = isOutsourcePiercing,
+            IsOutsourceFinished = isOutsourceFinished,
             ContactPerson = contactPerson,
             ContactPhone = contactPhone,
             Address = address,
@@ -153,6 +158,8 @@ public class SupplierService : ISupplierService
             s.SupplierFullName,
             s.SupplierName,
             s.MaterialCategory,
+            s.IsOutsourcePiercing,
+            s.IsOutsourceFinished,
             s.ContactPerson,
             s.ContactPhone,
             s.Address,
@@ -165,7 +172,9 @@ public class SupplierService : ISupplierService
         {
             Id = r.Id,
             SupplierName = r.SupplierName ?? r.SupplierFullName,
-            MaterialCategory = r.MaterialCategory ?? ""
+            MaterialCategory = r.MaterialCategory,
+            IsOutsourcePiercing = r.IsOutsourcePiercing,
+            IsOutsourceFinished = r.IsOutsourceFinished
         }).ToList();
 
         var buckets = await BuildTradeStatsAsync(_context, DateTime.Today.Year, statsRows,
@@ -180,6 +189,7 @@ public class SupplierService : ISupplierService
             .Skip(query.Skip)
             .Take(query.PageSize)
             .Select(r => ToDto(r.Id, r.SupplierCode, r.SupplierFullName, r.SupplierName, r.MaterialCategory,
+                r.IsOutsourcePiercing, r.IsOutsourceFinished,
                 r.ContactPerson, r.ContactPhone, r.Address, r.IsActive, r.Remark, r.CreatedTime))
             .ToList();
 
@@ -218,13 +228,15 @@ public class SupplierService : ISupplierService
         public decimal YearReturnAmount;   // 本年退货货款（仅用于净额化，不输出 DTO）
     }
 
-    /// <summary>本页供应商档案行 =「供应商名（简称优先）+ 物料分类」组合（真实场景同名供应商跨分类多档案，列表每行一行）</summary>
+    /// <summary>本页供应商档案行 =「供应商名（简称优先）+ 供应类型」组合（同名供应商跨类型多档案，列表每行一行）</summary>
     private sealed class SupplierStatsRow
     {
         public int Id;
         /// <summary>归行名：简称优先、无简称回退全称（与单据 SupplierName 快照同口径）</summary>
         public string SupplierName = null!;
-        public string MaterialCategory = null!;
+        public MaterialForm? MaterialCategory;
+        public bool IsOutsourcePiercing;
+        public bool IsOutsourceFinished;
     }
 
     /// <summary>
@@ -247,7 +259,9 @@ public class SupplierService : ISupplierService
             Id = x.Id,
             // 归行名与单据快照同口径：简称优先、无简称回退全称
             SupplierName = x.SupplierName ?? x.SupplierFullName,
-            MaterialCategory = x.MaterialCategory?.ToString() ?? ""
+            MaterialCategory = x.MaterialCategory,
+            IsOutsourcePiercing = x.IsOutsourcePiercing,
+            IsOutsourceFinished = x.IsOutsourceFinished
         }).ToList();
 
         var buckets = await BuildTradeStatsAsync(_context, year, rows, orderFrom, orderTo, arrivalFrom, arrivalTo);
@@ -312,25 +326,38 @@ public class SupplierService : ISupplierService
         return false;
     }
 
-    private static string BuildRowKey(string name, string category) => name + "\u0001" + category;
+    /// <summary>圆棒穿孔档案行的归行分类键（`#` 前缀与 MaterialForm 枚举名不撞）</summary>
+    private const string PiercingRowKey = "#Piercing";
+    /// <summary>委外制成品档案行的归行分类键</summary>
+    private const string FinishedRowKey = "#Finished";
 
-    /// <summary>按「供应商名 + 单头分类」解析页内档案行 Id（分类在本页无对应档案行 → null，单据不属本页任何行）</summary>
-    private static int? ResolveProfileId(Dictionary<string, int> idByKey, string? name, string? category)
+    private static string BuildRowKey(string name, string categoryKey) => name + "\u0001" + categoryKey;
+
+    /// <summary>按「供应商名 + 归行分类键」解析页内档案行 Id（分类在本页无对应档案行 → null，单据不属本页任何行）</summary>
+    private static int? ResolveProfileId(Dictionary<string, int> idByKey, string? name, string? categoryKey)
     {
-        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(category)) return null;
-        return idByKey.TryGetValue(BuildRowKey(name!, category!), out var id) ? id : null;
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(categoryKey)) return null;
+        return idByKey.TryGetValue(BuildRowKey(name!, categoryKey!), out var id) ? id : null;
     }
 
+    /// <summary>档案行 → 归行分类键：外购物料取枚举名；否则取委外标记键（三选一，至多命中一项）</summary>
+    private static string? ResolveRowCategoryKey(SupplierStatsRow row)
+        => row.MaterialCategory?.ToString()
+           ?? (row.IsOutsourcePiercing ? PiercingRowKey : null)
+           ?? (row.IsOutsourceFinished ? FinishedRowKey : null);
+
     /// <summary>
-    /// 按「供应商名称 + 物料分类」归档案行：采购主表(PO) + 委外主表(WW) 两类单据合并统计（物理删除即无行）。
+    /// 按「供应商名称 + 物料分类」归档案行：采购主表(PO) + 委外穿孔单(WW) + 委外制成品单(WZ) 三类单据合并统计（物理删除即无行）。
     /// 口径（唯一事实源）：
-    /// - 累计/本年出单：单数、吨(kg)、元(采购 TotalAmount + 委外 Σ 子项 ProcessTotalAmount，主表无落库合计须子表 group 一次带出)；
-    /// - 本年到货[扣退货]净(kg) = 本年到货毛 − 本年退货；本年到货毛=仓库入厂批(InventoryBatch.InboundSource∈{Purchase,Subcontract} 且 InboundDate.Year==year)按单累加 InitialWeight 归档案行；退货扣减与「本年退货」列同源(退货出库年==year)；
-    /// - 本年到货货款(元，参考) = Σ 单据级认领：命中档案行的各采购/委外单 该单金额 × 该单(本年到货毛重−本年退货重)/应到重，负数截 0——**按单号聚合，非笼统全局单价**；单金额=采购 TotalAmount、委外 Σ子项 ProcessTotalAmount；
-    /// - 待收货(kg) = 仅 !IsForceCompleted 且 Status∉{Completed,OverReceived} 的单计 Max(0, 应到 − 累计净到)：采购应到=Weight、累计净到=ReceivedWeight−跨年退货快照；委外应到=OutWeight、累计净到=InWeight−跨年退货快照（待收货为当前时点欠交，非年份口径）；
+    /// - 累计/本年出单：单数、吨(kg)、元。采购吨=Weight、元=TotalAmount；委外穿孔 <b>实发≤0 整单不计</b>、吨=<b>实发</b>(SubcontractOut 出库汇总，2026-11-24 起)、元=Σ子项 ProcessTotalAmount × 实发比例；
+    ///   委外制成品 <b>实发≤0 整单不计</b>、吨=实发(SubcontractManufacturingOut 出库汇总)、元=单价 × 实发量（按计价单位：PerKg→实发重量 / PerPiece→实发支数）；
+    /// - 本年到货[扣退货]净(kg) = 本年到货毛 − 本年退货；本年到货毛=仓库入厂批(InventoryBatch.InboundSource∈{Purchase,Subcontract,SubcontractManufacturing} 且 InboundDate.Year==year)按单累加 InitialWeight 归档案行；退货扣减与「本年退货」列同源(退货出库年==year)；
+    /// - 本年到货货款(元，参考) = Σ 单据级认领：命中档案行的各采购/委外单 该单金额 × 该单(本年到货毛重−本年退货重)/应到重，负数截 0——**按单号聚合，非笼统全局单价**；单金额=采购 TotalAmount、委外穿孔 Σ子项 ProcessTotalAmount(按实发折算)、委外制成品 单价×实发量；
+    /// - 待收货(kg) = 仅 !IsForceCompleted 且 Status∉{Completed,OverReceived} 的单计 Max(0, 应到 − 累计净到)：采购应到=Weight、累计净到=ReceivedWeight−跨年退货快照；
+    ///   委外穿孔应到=<b>实发</b>(SubcontractOut 出库汇总，未出库=0)、累计净到=InWeight−跨年退货快照；委外制成品应到=<b>实发</b>(未出库=0)、累计净到=全量入厂批累计(全形态)−跨年退货（无落库累计快照，2026-11-24）；
     /// - 待收货货款(元，参考) = 同批未完成单 该单金额 × 欠交净重/应到重；
     /// - 本年退货(kg) = 退货出库 OutboundRecord(OutboundType==ReturnOut) 按 OutboundDate.Year==year 累计。
-    /// 归行键：采购=PO.SupplierName+PO.MaterialCategory；委外=WW.SupplierName+WW.OutMaterialCategory（与供应商档案行名+分类精确相等，OrdinalIgnoreCase）。
+    /// 归行键：采购=PO.SupplierName+PO.MaterialCategory（外购物料行）；委外穿孔单=WW.SupplierName+<c>#Piercing</c>（圆棒穿孔行）；委外制成品单=WZ.SupplierName+<c>#Finished</c>（委外制成品行，2026-11-24 起纳入）。
     /// 注：单据 SupplierName 快照与档案行名统一存<b>简称</b>（无简称回退全称），故两侧天然同口径。
     /// 退货关联链：ReturnOut.ReturnSourceBatchNo → InventoryBatch.ProductionBatchNo → InventoryBatch.SourceOrderNo(CG=采购/WW=委外) → 订单号 → 订单(名,分类) → 档案行。
     /// <para>
@@ -372,11 +399,14 @@ public class SupplierService : ISupplierService
         if (names.Count == 0)
             return buckets;
 
-        // 页内档案行 名+分类 → Id
+        // 页内档案行 名 + 归行分类键 → Id（外购物料按枚举名；圆棒穿孔/委外制成品按标记键）
         var idByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in rows)
-            if (!string.IsNullOrEmpty(r.SupplierName) && !string.IsNullOrEmpty(r.MaterialCategory))
-                idByKey.TryAdd(BuildRowKey(r.SupplierName, r.MaterialCategory), r.Id);
+        {
+            var categoryKey = ResolveRowCategoryKey(r);
+            if (!string.IsNullOrEmpty(r.SupplierName) && categoryKey != null)
+                idByKey.TryAdd(BuildRowKey(r.SupplierName, categoryKey), r.Id);
+        }
 
         var poRows = await ctx.PurchaseOrders.AsNoTracking()
             .Where(p => names.Contains(p.SupplierName!))
@@ -422,20 +452,66 @@ public class SupplierService : ISupplierService
                 .ToDictionaryAsync(x => x.OrderId, x => x.Amount);
         }
 
-        // 订单号 →（供应商名, 分类）：退货出库归单后仍需按 (名,分类) 落到档案行
-        var orderKey = new Dictionary<string, (string Name, string Category)>(StringComparer.OrdinalIgnoreCase);
+        // 委外制成品单（扁平单行，WZ*；2026-11-24 纳入往来统计）
+        var wfRows = await ctx.SubcontractFinishedOrders.AsNoTracking()
+            .Where(f => names.Contains(f.SupplierName!))
+            .Select(f => new
+            {
+                f.Id,
+                f.OrderNo,
+                f.SupplierName,
+                f.OrderDate,
+                f.Status,
+                f.IsForceCompleted,
+                f.OutQuantity,
+                f.OutWeight,
+                f.PricingUnit,
+                f.UnitPrice
+            })
+            .ToListAsync();
+
+        // 实发量（仓库出库汇总，不落库）：圆棒穿孔 = SubcontractOut、委外制成品 = SubcontractManufacturingOut。
+        // 2026-11-24：出单吨位改按实发口径（未出库 = 0），与两页单据的「实发」同源。
+        var actualOutWeightByOrder = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var actualOutQtyByOrder = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var outSourceNos = wwRows.Select(w => w.OrderNo).Concat(wfRows.Select(f => f.OrderNo)).ToList();
+        if (outSourceNos.Count > 0)
+        {
+            var outRows = await ctx.OutboundRecords.AsNoTracking()
+                .Where(o => (o.OutboundType == OutboundType.SubcontractOut
+                             || o.OutboundType == OutboundType.SubcontractManufacturingOut)
+                            && o.SourceOrderNo != null
+                            && outSourceNos.Contains(o.SourceOrderNo))
+                .Select(o => new { o.SourceOrderNo, o.OutboundQuantity, o.OutboundWeight })
+                .ToListAsync();
+
+            foreach (var o in outRows)
+            {
+                var no = o.SourceOrderNo!;
+                actualOutWeightByOrder[no] = actualOutWeightByOrder.GetValueOrDefault(no) + o.OutboundWeight;
+                actualOutQtyByOrder[no] = actualOutQtyByOrder.GetValueOrDefault(no) + o.OutboundQuantity;
+            }
+        }
+
+        // 订单号 →（供应商名, 归行分类键）：退货出库归单后仍需按 (名,键) 落到档案行
+        var orderKey = new Dictionary<string, (string Name, string CategoryKey)>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in poRows)
             if (!string.IsNullOrEmpty(p.SupplierName))
-                orderKey.TryAdd(p.OrderNo, (p.SupplierName!, p.MaterialCategory));
+                orderKey.TryAdd(p.OrderNo, (p.SupplierName!, p.MaterialCategory.ToString()));
         foreach (var w in wwRows)
             if (!string.IsNullOrEmpty(w.SupplierName))
-                orderKey.TryAdd(w.OrderNo, (w.SupplierName!, w.OutMaterialCategory));
+                orderKey.TryAdd(w.OrderNo, (w.SupplierName!, PiercingRowKey));
+        foreach (var f in wfRows)
+            if (!string.IsNullOrEmpty(f.SupplierName))
+                orderKey.TryAdd(f.OrderNo, (f.SupplierName!, FinishedRowKey));
 
-        // 单次仓库批查询做两件事（一次带出避免重复扫）：
+        // 单次仓库批查询做三件事（一次带出避免重复扫）：
         // ① 退货归单：ReturnOut.ReturnSourceBatchNo → 批.ProductionBatchNo → 批.SourceOrderNo(采购单/委外单号)
-        // ② 到货毛：批.InboundSource∈{Purchase,Subcontract} 且批.InboundDate 落入到货窗口 → 按单累计 InitialWeight（到货发生在到货窗口，不按下单年）
+        // ② 到货毛：批.InboundSource∈{Purchase,Subcontract,SubcontractManufacturing} 且批.InboundDate 落入到货窗口 → 按单累计 InitialWeight（到货发生在到货窗口，不按下单年）
+        // ③ 全量累计入厂：同源不限窗口累计，供无落库累计到货快照的委外制成品单推算待收（2026-11-24）
         var orderReturn = new Dictionary<string, (decimal All, decimal Year)>(StringComparer.OrdinalIgnoreCase);
         var arrivalByOrder = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var inboundAllByOrder = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
         if (orderKey.Count > 0)
         {
             var orderNos = orderKey.Keys.ToList();
@@ -452,8 +528,13 @@ public class SupplierService : ISupplierService
                 if (!string.IsNullOrEmpty(b.InventoryBatchNo))
                     batchNoToOrderNo.TryAdd(b.InventoryBatchNo!, b.SourceOrderNo!);
 
+                // 全量累计：不限来源/到货窗口（委外制成品待收与完成判定「净回收 = InventoryBatch 全形态」同源）
+                inboundAllByOrder[b.SourceOrderNo!] = inboundAllByOrder.GetValueOrDefault(b.SourceOrderNo!) + b.InitialWeight;
+
                 if (InArrivalWindow(b.InboundDate)
-                    && (b.InboundSource == "Purchase" || b.InboundSource == "Subcontract"))
+                    && (b.InboundSource == InboundSourceKeys.Purchase
+                        || b.InboundSource == InboundSourceKeys.Subcontract
+                        || b.InboundSource == InboundSourceKeys.SubcontractManufacturing))
                 {
                     arrivalByOrder[b.SourceOrderNo!] = arrivalByOrder.GetValueOrDefault(b.SourceOrderNo!) + b.InitialWeight;
                 }
@@ -487,7 +568,7 @@ public class SupplierService : ISupplierService
         // 采购订单分流（应到=Weight、毛到货=ReceivedWeight）—— 归到 (SupplierName, MaterialCategory) 命中的档案行
         foreach (var p in poRows)
         {
-            var targetId = ResolveProfileId(idByKey, p.SupplierName, p.MaterialCategory);
+            var targetId = ResolveProfileId(idByKey, p.SupplierName, p.MaterialCategory.ToString());
             if (targetId == null) continue; // 该单分类在本页无对应档案行 → 不属本页任何行
 
             var ret = orderReturn.GetValueOrDefault(p.OrderNo);
@@ -528,19 +609,27 @@ public class SupplierService : ISupplierService
             b.YearReturnWeight += ret.Year;
         }
 
-        // 委外订单分流（应到=OutWeight 发出、毛到货=InWeight 收回快照，与委外完成判定 RecalcSubcontractStatus 同源）
+        // 委外穿孔单分流（应到=实发、毛到货=InWeight 收回快照，与委外完成判定 RecalcSubcontractStatus 同源）
+        // 2026-11-24：出单吨位 / 单数 / 金额改按【实发】口径 —— 实发=SubcontractOut 出库汇总；
+        // 实发 ≤ 0（未出库）视为无往来，整单跳过（单数 / 吨 / 金额 / 到货 / 待收均不计）。
+        // 估算金额 = 计划金额(Σ子项) × 实发比例（实发 ÷ 计划发出）。
         foreach (var w in wwRows)
         {
-            var targetId = ResolveProfileId(idByKey, w.SupplierName, w.OutMaterialCategory);
+            var targetId = ResolveProfileId(idByKey, w.SupplierName, PiercingRowKey);
             if (targetId == null) continue;
+
+            var actualOutWeight = actualOutWeightByOrder.GetValueOrDefault(w.OrderNo);
+            if (actualOutWeight <= 0m) continue;
 
             var ret = orderReturn.GetValueOrDefault(w.OrderNo);
             var netArrived = Math.Max(0m, w.InWeight - ret.All);
-            var amount = wwAmounts.GetValueOrDefault(w.Id);
+            var planAmount = wwAmounts.GetValueOrDefault(w.Id);
+            var estRatio = w.OutWeight > 0m ? actualOutWeight / w.OutWeight : 1m;
+            var amount = decimal.Round(planAmount * estRatio, 2, MidpointRounding.AwayFromZero);
             var b = GetSupplierBucket(buckets, targetId.Value);
 
             b.TotalCount++;
-            b.TotalWeight += w.OutWeight;
+            b.TotalWeight += actualOutWeight;
             b.TotalAmount += amount;
             // 出单窗口判定：出单区间模式 = OrderDate 落 [orderFrom, orderTo]（闭区间）；否则 = 自然年
             var isOrderedInWindow = orderRangeMode
@@ -550,25 +639,81 @@ public class SupplierService : ISupplierService
             if (isOrderedInWindow)
             {
                 b.YearCount++;
-                b.YearWeight += w.OutWeight;
+                b.YearWeight += actualOutWeight;
                 b.YearAmount += amount;
             }
-            // 委外到货/退货/待收货款：加工费(amount=Σ子项) × 重量份额认领（分母=发出 OutWeight）
+            // 委外到货/退货/待收货款：加工费(amount=Σ子项·已按实发折算) × 重量份额认领（分母=实发重量，与实发口径同维度）
             var windowArrival = arrivalByOrder.GetValueOrDefault(w.OrderNo);
             b.ArrivedWeight += windowArrival; // 窗口到货毛（收回入厂批落在到货窗口）
-            if (w.OutWeight > 0m && amount > 0m)
+            if (actualOutWeight > 0m && amount > 0m)
             {
                 if (windowArrival > 0m)
-                    b.ArrivedAmount += amount * windowArrival / w.OutWeight;
+                    b.ArrivedAmount += amount * windowArrival / actualOutWeight;
                 if (ret.Year > 0m)
-                    b.YearReturnAmount += amount * ret.Year / w.OutWeight;
+                    b.YearReturnAmount += amount * ret.Year / actualOutWeight;
             }
             if (!w.IsForceCompleted && w.Status != SubcontractOrderStatus.Completed && w.Status != SubcontractOrderStatus.OverReceived)
             {
-                var pendingKg = Math.Max(0m, w.OutWeight - netArrived);
+                // 2026-11-24：待收货应到量同按【实发】—— 未出库 = 0（与出单吨位口径一致，避免"出单 0 吨却有欠交"）
+                var pendingKg = Math.Max(0m, actualOutWeight - netArrived);
                 b.PendingWeight += pendingKg;
-                if (pendingKg > 0m && w.OutWeight > 0m && amount > 0m)
-                    b.PendingAmount += amount * pendingKg / w.OutWeight;
+                if (pendingKg > 0m && actualOutWeight > 0m && amount > 0m)
+                    b.PendingAmount += amount * pendingKg / actualOutWeight;
+            }
+            b.YearReturnWeight += ret.Year;
+        }
+
+        // 委外制成品单分流（扁平单行 WZ*；2026-11-24 纳入往来统计）
+        // 出单吨位 / 单数 / 金额按【实发】口径（SubcontractManufacturingOut 出库汇总）；金额 = 单价 × 实发量（按计价单位）。
+        // 实发 ≤ 0（未出库）视为无往来，整单跳过（单数 / 吨 / 金额 / 到货 / 待收均不计）。
+        // 该单无落库累计到货快照 → 待收按全量入厂批累计推算。
+        foreach (var f in wfRows)
+        {
+            var targetId = ResolveProfileId(idByKey, f.SupplierName, FinishedRowKey);
+            if (targetId == null) continue;
+
+            var actualOutWeight = actualOutWeightByOrder.GetValueOrDefault(f.OrderNo);
+            if (actualOutWeight <= 0m) continue;
+
+            var ret = orderReturn.GetValueOrDefault(f.OrderNo);
+            var netArrived = Math.Max(0m, inboundAllByOrder.GetValueOrDefault(f.OrderNo) - ret.All);
+            var actualOutQty = actualOutQtyByOrder.GetValueOrDefault(f.OrderNo);
+            var amount = f.PricingUnit is PricingUnit pu
+                ? MaterialPricingDefaults.ComputeTotal(pu, f.UnitPrice, actualOutWeight, actualOutQty, null) ?? 0m
+                : 0m;
+            var b = GetSupplierBucket(buckets, targetId.Value);
+
+            b.TotalCount++;
+            b.TotalWeight += actualOutWeight;
+            b.TotalAmount += amount;
+            // 出单窗口判定：出单区间模式 = OrderDate 落 [orderFrom, orderTo]（闭区间）；否则 = 自然年
+            var isOrderedInWindow = orderRangeMode
+                ? (!orderFromBound.HasValue || f.OrderDate.Date >= orderFromBound.Value)
+                  && (!orderToBoundExclusive.HasValue || f.OrderDate.Date < orderToBoundExclusive.Value)
+                : f.OrderDate.Year == year;
+            if (isOrderedInWindow)
+            {
+                b.YearCount++;
+                b.YearWeight += actualOutWeight;
+                b.YearAmount += amount;
+            }
+            // 到货/退货/待收货款：金额 × 重量份额认领（分母=实发重量，未实发无份额）
+            var windowArrival = arrivalByOrder.GetValueOrDefault(f.OrderNo);
+            b.ArrivedWeight += windowArrival; // 窗口到货毛（回收入厂批落在到货窗口）
+            if (actualOutWeight > 0m && amount > 0m)
+            {
+                if (windowArrival > 0m)
+                    b.ArrivedAmount += amount * windowArrival / actualOutWeight;
+                if (ret.Year > 0m)
+                    b.YearReturnAmount += amount * ret.Year / actualOutWeight;
+            }
+            if (!f.IsForceCompleted && f.Status != SubcontractOrderStatus.Completed && f.Status != SubcontractOrderStatus.OverReceived)
+            {
+                // 待收货应到量同按【实发】—— 未出库 = 0
+                var pendingKg = Math.Max(0m, actualOutWeight - netArrived);
+                b.PendingWeight += pendingKg;
+                if (pendingKg > 0m && actualOutWeight > 0m && amount > 0m)
+                    b.PendingAmount += amount * pendingKg / actualOutWeight;
             }
             b.YearReturnWeight += ret.Year;
         }
@@ -616,6 +761,8 @@ public class SupplierService : ISupplierService
                 s.SupplierFullName,
                 s.SupplierName,
                 s.MaterialCategory,
+                s.IsOutsourcePiercing,
+                s.IsOutsourceFinished,
                 s.ContactPerson,
                 s.ContactPhone,
                 s.Address,
@@ -631,7 +778,9 @@ public class SupplierService : ISupplierService
             SupplierCode = s.SupplierCode,
             SupplierFullName = s.SupplierFullName,
             SupplierName = s.SupplierName,
-            MaterialCategory = EnumHelper.TryParse<MaterialType>(s.MaterialCategory),
+            MaterialCategory = s.MaterialCategory,
+            IsOutsourcePiercing = s.IsOutsourcePiercing,
+            IsOutsourceFinished = s.IsOutsourceFinished,
             ContactPerson = s.ContactPerson,
             ContactPhone = s.ContactPhone,
             Address = s.Address,
@@ -644,6 +793,7 @@ public class SupplierService : ISupplierService
     public async Task<SupplierProfileDto> CreateAsync(CreateSupplierRequest request)
     {
         ValidateNames(request.SupplierFullName, request.SupplierName);
+        ValidateCategoryXor(request.MaterialCategory, request.IsOutsourcePiercing, request.IsOutsourceFinished);
 
         var supplierCode = await CodeGenerator.GenerateNextAsync(
             _context.SupplierProfiles.Select(s => s.SupplierCode), "SU");
@@ -653,7 +803,9 @@ public class SupplierService : ISupplierService
             SupplierCode = supplierCode,
             SupplierFullName = request.SupplierFullName.Trim(),
             SupplierName = request.SupplierName!.Trim(),
-            MaterialCategory = request.MaterialCategory?.ToString(),
+            MaterialCategory = request.MaterialCategory,
+            IsOutsourcePiercing = request.IsOutsourcePiercing,
+            IsOutsourceFinished = request.IsOutsourceFinished,
             ContactPerson = request.ContactPerson,
             ContactPhone = request.ContactPhone,
             Address = request.Address,
@@ -686,13 +838,16 @@ public class SupplierService : ISupplierService
         {
             var r = requests[i];
             ValidateNames(r.SupplierFullName, r.SupplierName, $"第{i + 1}行：");
+            ValidateCategoryXor(r.MaterialCategory, r.IsOutsourcePiercing, r.IsOutsourceFinished, $"第{i + 1}行：");
             var code = $"SU{sequence + i:D4}";
             entities.Add(new SupplierProfile
             {
                 SupplierCode = code,
                 SupplierFullName = r.SupplierFullName.Trim(),
                 SupplierName = r.SupplierName!.Trim(),
-                MaterialCategory = r.MaterialCategory?.ToString(),
+                MaterialCategory = r.MaterialCategory,
+                IsOutsourcePiercing = r.IsOutsourcePiercing,
+                IsOutsourceFinished = r.IsOutsourceFinished,
                 ContactPerson = r.ContactPerson,
                 ContactPhone = r.ContactPhone,
                 Address = r.Address,
@@ -721,10 +876,20 @@ public class SupplierService : ISupplierService
         if (request.SupplierName != null)
         {
             if (string.IsNullOrWhiteSpace(request.SupplierName))
-                throw new BusinessException("供应商不能为空");
+                throw new BusinessException("供应商简称不能为空");
             entity.SupplierName = request.SupplierName.Trim();
         }
-        if (request.MaterialCategory != null) entity.MaterialCategory = request.MaterialCategory.Value.ToString();
+        // 供应类型：先算目标值 → 校验三选一 → 再落值（校验失败不留脏改动）
+        // 外购物料：显式清空（三选一切换）优先；否则有值覆盖、null 不改
+        var newMaterialCategory = request.ClearMaterialCategory
+            ? (MaterialForm?)null
+            : request.MaterialCategory ?? entity.MaterialCategory;
+        var newPiercing = request.IsOutsourcePiercing ?? entity.IsOutsourcePiercing;
+        var newFinished = request.IsOutsourceFinished ?? entity.IsOutsourceFinished;
+        ValidateCategoryXor(newMaterialCategory, newPiercing, newFinished);
+        entity.MaterialCategory = newMaterialCategory;
+        entity.IsOutsourcePiercing = newPiercing;
+        entity.IsOutsourceFinished = newFinished;
         if (request.ContactPerson != null) entity.ContactPerson = request.ContactPerson;
         if (request.ContactPhone != null) entity.ContactPhone = request.ContactPhone;
         if (request.Address != null) entity.Address = request.Address;
@@ -759,12 +924,15 @@ public class SupplierService : ISupplierService
                 ["SupplierCode"] = await query.Where(s => s.SupplierCode != null).Select(s => s.SupplierCode).Distinct().OrderBy(x => x).ToListAsync(),
                 ["SupplierFullName"] = await query.Where(s => s.SupplierFullName != null).Select(s => s.SupplierFullName).Distinct().OrderBy(x => x).ToListAsync(),
                 ["SupplierName"] = await query.Where(s => s.SupplierName != null).Select(s => s.SupplierName!).Distinct().OrderBy(x => x).ToListAsync(),
-                ["MaterialCategory"] = await query.Where(s => s.MaterialCategory != null).Select(s => s.MaterialCategory!).Distinct().OrderBy(x => x).ToListAsync(),
+                ["MaterialCategory"] = (await query.Where(s => s.MaterialCategory != null).Select(s => s.MaterialCategory).ToListAsync())
+                    .Where(v => v.HasValue).Select(v => v!.Value.ToString()).Distinct().OrderBy(x => x).ToList(),
                 ["ContactPerson"] = await query.Where(s => s.ContactPerson != null).Select(s => s.ContactPerson!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["ContactPhone"] = await query.Where(s => s.ContactPhone != null).Select(s => s.ContactPhone!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["Address"] = await query.Where(s => s.Address != null).Select(s => s.Address!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["Remark"] = await query.Where(s => s.Remark != null).Select(s => s.Remark!).Distinct().OrderBy(x => x).ToListAsync(),
                 ["IsActive"] = await query.Select(s => s.IsActive.ToString()).Distinct().OrderBy(x => x).ToListAsync(),
+                ["IsOutsourcePiercing"] = await query.Select(s => s.IsOutsourcePiercing.ToString()).Distinct().OrderBy(x => x).ToListAsync(),
+                ["IsOutsourceFinished"] = await query.Select(s => s.IsOutsourceFinished.ToString()).Distinct().OrderBy(x => x).ToListAsync(),
             };
 
         }) ?? new Dictionary<string, List<string>>();
@@ -787,6 +955,8 @@ public class SupplierService : ISupplierService
             new Dictionary<string, Func<object?, string>>
             {
                 ["IsActive"] = v => v is bool b && b ? "启用" : "停用",
+                ["IsOutsourcePiercing"] = v => v is bool p && p ? "是" : "否",
+                ["IsOutsourceFinished"] = v => v is bool f && f ? "是" : "否",
             });
     }
 
@@ -811,7 +981,21 @@ public class SupplierService : ISupplierService
         if (string.IsNullOrWhiteSpace(supplierFullName))
             throw new BusinessException($"{prefix}供应商全称不能为空");
         if (string.IsNullOrWhiteSpace(supplierName))
-            throw new BusinessException($"{prefix}供应商不能为空");
+            throw new BusinessException($"{prefix}供应商简称不能为空");
+    }
+
+    /// <summary>
+    /// 供应类型三选一校验：外购物料（MaterialCategory 有值）/ 圆棒穿孔 / 委外制成品 三者必须且只能选中一项。
+    /// EF InMemory 测试库不执行 CHECK 约束，服务层校验是单测可覆盖的兜底。
+    /// </summary>
+    private static void ValidateCategoryXor(MaterialForm? materialCategory, bool isOutsourcePiercing,
+        bool isOutsourceFinished, string prefix = "")
+    {
+        var selected = (materialCategory.HasValue ? 1 : 0)
+                       + (isOutsourcePiercing ? 1 : 0)
+                       + (isOutsourceFinished ? 1 : 0);
+        if (selected != 1)
+            throw new BusinessException($"{prefix}「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项");
     }
 
     private static SupplierProfileDto ToDto(SupplierProfile entity) => new()
@@ -820,7 +1004,9 @@ public class SupplierService : ISupplierService
         SupplierCode = entity.SupplierCode,
         SupplierFullName = entity.SupplierFullName,
         SupplierName = entity.SupplierName,
-        MaterialCategory = EnumHelper.TryParse<MaterialType>(entity.MaterialCategory),
+        MaterialCategory = entity.MaterialCategory,
+        IsOutsourcePiercing = entity.IsOutsourcePiercing,
+        IsOutsourceFinished = entity.IsOutsourceFinished,
         ContactPerson = entity.ContactPerson,
         ContactPhone = entity.ContactPhone,
         Address = entity.Address,

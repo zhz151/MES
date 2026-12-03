@@ -161,29 +161,6 @@ public class MaterialPlanService
 
     #region 库存使用 / 库料改制（仅查询有无料，不再创建计划）
 
-    /// <summary>
-    /// 按入库号批量查询用料计划所属工单号（仓库出库页自动填充「出库工单号」用）
-    /// 只返回唯一命中一个有效计划工单的批次
-    /// </summary>
-    public async Task<ApiResponse<List<InventoryPlanWorkOrderDto>>> GetInventoryPlanWorkOrdersAsync(IEnumerable<string> inventoryBatchNos)
-    {
-        try
-        {
-            var nos = string.Join(",", inventoryBatchNos
-                .Where(n => !string.IsNullOrWhiteSpace(n))
-                .Select(n => Uri.EscapeDataString(n.Trim())));
-            if (string.IsNullOrEmpty(nos))
-                return ApiResponse<List<InventoryPlanWorkOrderDto>>.Ok(new List<InventoryPlanWorkOrderDto>(), "查询成功");
-
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<InventoryPlanWorkOrderDto>>>($"{BaseUrl}/plan-work-orders?batchNos={nos}");
-            return response ?? ApiResponse<List<InventoryPlanWorkOrderDto>>.Fail("获取数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<InventoryPlanWorkOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
-        }
-    }
-
     public async Task<ApiResponse<List<AvailableInventoryBatchDto>>> GetAvailableInventoryAsync(int workOrderId, int? excludePlanId = null)
     {
         try

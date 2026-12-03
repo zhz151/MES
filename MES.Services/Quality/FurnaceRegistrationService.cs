@@ -79,7 +79,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Id = r.Id,
             IncomingDate = r.IncomingDate,
             RawMaterialUnit = r.RawMaterialUnit,
-            RawMaterialType = Enum.TryParse<MaterialType>(r.RawMaterialType, out var rtm) ? rtm : default,
+            RawMaterialType = r.RawMaterialType,
             RegisteredGrade = r.RegisteredGrade,
             RelatedPlantGrade = r.RelatedPlantGrade,
             FurnaceNumber = r.FurnaceNumber,
@@ -122,7 +122,6 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
                 r.RawMaterialUnit.Contains(kw) ||
                 r.RegisteredGrade.Contains(kw) ||
                 (r.RelatedPlantGrade != null && r.RelatedPlantGrade.Contains(kw)) ||
-                r.RawMaterialType.Contains(kw) ||
                 (r.Specification != null && r.Specification.Contains(kw)) ||
                 (r.Remark != null && r.Remark.Contains(kw)));
         }
@@ -142,7 +141,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             .Take(query.PageSize)
             .Select(r => new
             {
-                r.Id, r.IncomingDate, r.RawMaterialUnit, RawMaterialTypeStr = r.RawMaterialType,
+                r.Id, r.IncomingDate, r.RawMaterialUnit, r.RawMaterialType,
                 r.RegisteredGrade, r.RelatedPlantGrade, r.FurnaceNumber, r.Specification,
                 r.Quantity, r.Weight, r.Carbon, r.Silicon, r.Manganese, r.Phosphorus, r.Sulfur,
                 r.Nickel, r.Chromium, r.Molybdenum, r.Copper, r.Nitrogen, r.Niobium, r.Titanium,
@@ -155,7 +154,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Id = r.Id,
             IncomingDate = r.IncomingDate,
             RawMaterialUnit = r.RawMaterialUnit,
-            RawMaterialType = Enum.TryParse<MaterialType>(r.RawMaterialTypeStr, out var rTmp) ? rTmp : default,
+            RawMaterialType = r.RawMaterialType,
             RegisteredGrade = r.RegisteredGrade,
             RelatedPlantGrade = r.RelatedPlantGrade,
             FurnaceNumber = r.FurnaceNumber,
@@ -211,7 +210,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         {
             IncomingDate = r.IncomingDate,
             RawMaterialUnit = r.RawMaterialUnit,
-            RawMaterialType = r.RawMaterialType.ToString(),
+            RawMaterialType = r.RawMaterialType,
             RegisteredGrade = r.RegisteredGrade,
             RelatedPlantGrade = r.RelatedPlantGrade,
             FurnaceNumber = r.FurnaceNumber,
@@ -245,7 +244,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Id = e.Id,
             IncomingDate = e.IncomingDate,
             RawMaterialUnit = e.RawMaterialUnit,
-            RawMaterialType = Enum.TryParse<MaterialType>(e.RawMaterialType, out var eTmp) ? eTmp : default,
+            RawMaterialType = e.RawMaterialType,
             RegisteredGrade = e.RegisteredGrade,
             RelatedPlantGrade = e.RelatedPlantGrade,
             FurnaceNumber = e.FurnaceNumber,
@@ -315,7 +314,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
 
         entity.IncomingDate = request.IncomingDate;
         entity.RawMaterialUnit = request.RawMaterialUnit;
-        entity.RawMaterialType = request.RawMaterialType.ToString();
+        entity.RawMaterialType = request.RawMaterialType;
         entity.RegisteredGrade = request.RegisteredGrade;
         entity.RelatedPlantGrade = request.RelatedPlantGrade ?? entity.RelatedPlantGrade;
         entity.FurnaceNumber = request.FurnaceNumber;
@@ -348,7 +347,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Id = entity.Id,
             IncomingDate = entity.IncomingDate,
             RawMaterialUnit = entity.RawMaterialUnit,
-            RawMaterialType = Enum.TryParse<MaterialType>(entity.RawMaterialType, out var entTmp) ? entTmp : default,
+            RawMaterialType = entity.RawMaterialType,
             RegisteredGrade = entity.RegisteredGrade,
             RelatedPlantGrade = entity.RelatedPlantGrade,
             FurnaceNumber = entity.FurnaceNumber,
@@ -410,7 +409,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             return new Dictionary<string, List<string>>
             {
                 ["RawMaterialUnit"] = all.Select(x => x.RawMaterialUnit).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
-                ["RawMaterialType"] = all.Select(x => x.RawMaterialType).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
+                ["RawMaterialType"] = all.Select(x => x.RawMaterialType.ToString()).Distinct().OrderBy(v => v).ToList(),
                 ["RegisteredGrade"] = all.Select(x => x.RegisteredGrade).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),
                 ["RelatedPlantGrade"] = all.Select(x => x.RelatedPlantGrade ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["FurnaceNumber"] = all.Select(x => x.FurnaceNumber).Where(v => !string.IsNullOrEmpty(v)).Distinct().OrderBy(v => v).ToList(),

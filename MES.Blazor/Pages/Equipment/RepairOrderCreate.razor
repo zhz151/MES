@@ -82,7 +82,7 @@
                             <HeaderContent>
                                 @foreach (var col in _visibleColumns)
                                 {
-                                    <MudTh>
+                                    <MudTh Style="@(string.IsNullOrEmpty(col.Width) ? "min-width:90px;" : $"min-width:{col.Width}px;")">
                                         @col.Label
                                         @if (col.IsRequired)
                                         {
@@ -90,7 +90,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="width:60px;">操作</MudTh>
+                                <MudTh Style="min-width:60px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @foreach (var col in _visibleColumns)

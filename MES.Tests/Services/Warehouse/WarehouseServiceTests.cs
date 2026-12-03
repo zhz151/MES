@@ -8,6 +8,7 @@ using MES.Services.Warehouse;
 using MES.Tests.Tests;
 using MES.Data.Entities.Warehouse;
 using MES.Core.DTOs.Warehouse;
+using MES.Core.Enums;
 
 namespace MES.Tests.Services;
 
@@ -304,7 +305,8 @@ public class WarehouseServiceTests : TestBase
         {
             InventoryBatchNo = "BATCH001",
             WarehouseId = whId,
-            MaterialType = "钢管",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InboundSource = "采购",

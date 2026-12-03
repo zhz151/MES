@@ -196,7 +196,7 @@ public class ConfigParameterService : IConfigParameterService
 
     /// <summary>
     /// MaterialPlanTolerance 类目写操作后刷新 MaterialPlanToleranceProvider 静态快照，
-    /// 使到料实投一致性容差改配置表保存即生效（与 DictValueDefinitionService.RefreshStaticSnapshotAsync 同模式）。
+    /// 使缺口降噪容差（未购量 / 原料未至 / 理论缺失）改配置表保存即生效（与 DictValueDefinitionService.RefreshStaticSnapshotAsync 同模式）。
     /// </summary>
     private async Task RefreshMaterialPlanToleranceSnapshotAsync(string? category)
     {
@@ -215,9 +215,10 @@ public class ConfigParameterService : IConfigParameterService
     {
         // 2026-11-04：WorkOrderDays 已并入「周期-默认天数」表（非本服务管辖）；
         // WarehouseThreshold 按消费域拆为三类，仅工单侧的入库完结阈值被读模型使用；
-        // DefaultValue 改名 BatchSequence（批次流水号，不影响物化读模型）。
+        // DefaultValue 改名 BatchSequence（批次流水号，不影响物化读模型）；
+        // 2026-11-13：MaterialPlanRatio 类目整体删除（全仓零消费），从白名单移除。
         "WorkOrderWarehouseThreshold", "UrgencyThreshold", "ProcessingDiscount",
-        "MaterialPlanStatus", "MaterialPlanRatio", "MaterialPlanTolerance"
+        "MaterialPlanStatus", "MaterialPlanTolerance"
     };
 
     /// <summary>

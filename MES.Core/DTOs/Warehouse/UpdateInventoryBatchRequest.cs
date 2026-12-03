@@ -8,11 +8,21 @@ namespace MES.Core.DTOs.Warehouse;
 public class UpdateInventoryBatchRequest
 {
     public string? InventoryBatchNo { get; set; }
-    public MaterialType? MaterialType { get; set; }
+
+    // ===== 物料维度（2026-11-16 阶段 6：形态/质量等级，来源见 InboundSource；只覆盖显式传入的维度） =====
+    public MaterialForm? MaterialForm { get; set; }
+    public QualityStatus? QualityStatus { get; set; }
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
-    public InboundSource? InboundSource { get; set; }
+    public string? InboundSource { get; set; }
     public string? SourceName { get; set; }
+
+    /// <summary>来源备注（自由文本，2026-11-19 新增）</summary>
+    public string? SourceRemark { get; set; }
+
+    /// <summary>生产类型（ProductionType 枚举名，2026-11-19 新增）</summary>
+    public string? ProductionType { get; set; }
+
     public DateTime? InboundDate { get; set; }
     public string? HeatNo { get; set; }
     public string? ProductionBatchNo { get; set; }
@@ -34,15 +44,7 @@ public class UpdateInventoryBatchRequest
     public string? LocationArea { get; set; }
     public string? LocationRack { get; set; }
     public string? Remark { get; set; }
-    public string? DefectReason { get; set; }
-    public string? LiabilityType { get; set; }
-    public string? OriginalSupplier { get; set; }
-    public string? TagNo { get; set; }
-    public string? DefectRemark { get; set; }
-    public bool? IsLinkedToWorkOrder { get; set; }
     public string? WorkOrderNo { get; set; }
-    public string? SalesOrderNo { get; set; }
-    public string? OrderItemIds { get; set; }
     public string? SourceOrderNo { get; set; }
     public int? SourceOrderSequence { get; set; }
 }

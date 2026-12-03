@@ -205,6 +205,26 @@ public class DataFixService : IDataFixService
                     changed = true;
                 }
 
+                // 截止加工位置（多工段）：按「批次+截止生产模式+规格」定位并对齐 End 三字段
+                var endProcessName = string.IsNullOrEmpty(os.EndProcessName) ? os.ProcessName : os.EndProcessName;
+                var endSectionName = string.IsNullOrEmpty(os.EndSectionName) ? os.SectionName : os.EndSectionName;
+                var endKey = $"{os.ProductionBatch.ProductionBatchNo}|{endProcessName}|{os.ManufacturingSpec ?? ""}";
+                if (pgLookup.TryGetValue(endKey, out var endPg))
+                {
+                    var endSeq = endPg.GetSectionSequence(endSectionName);
+                    if (endSeq.HasValue && os.EndSequenceNumber != endSeq.Value)
+                    {
+                        os.EndSequenceNumber = endSeq.Value;
+                        changed = true;
+                    }
+
+                    if (os.EndProcessGroupId != endPg.Id)
+                    {
+                        os.EndProcessGroupId = endPg.Id;
+                        changed = true;
+                    }
+                }
+
                 if (changed) totalFixed++;
             }
         }
@@ -296,15 +316,22 @@ public class DataFixService : IDataFixService
 
         var recoveryLookup = recoveryStats.ToDictionary(x => x.SectionOutsourceId, x => x.TotalRecoveredWeight);
 
-        var outsourceRecoveryRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        // 完成判定分两档：单工段 OutsourceRecoveryRatio（95%），多工段 MultiSectionRecoveryRatio（90%）
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
         var allOutsources = await _context.Set<SectionOutsource>().ToListAsync();
         int fixedCount = 0;
 
         foreach (var os in allOutsources)
         {
             var totalRecovered = recoveryLookup.GetValueOrDefault(os.Id, 0m);
+            var endSectionName = string.IsNullOrEmpty(os.EndSectionName) ? os.SectionName : os.EndSectionName;
+            var isMulti = os.EndProcessGroupId > 0
+                && (os.EndProcessGroupId != os.ProcessGroupId
+                    || !string.Equals(os.SectionName, endSectionName, StringComparison.OrdinalIgnoreCase));
+            var ratio = isMulti ? multiRatio : singleRatio;
             var correctStatus = (os.SendWeight.HasValue && os.SendWeight.Value > 0
-                                 && totalRecovered >= os.SendWeight.Value * outsourceRecoveryRatio)
+                                 && totalRecovered >= os.SendWeight.Value * ratio)
                 ? SectionOutsourceStatus.Recovered
                 : SectionOutsourceStatus.PendingRecovery;
 

@@ -36,7 +36,7 @@ public partial class InboundHistory
     // ========== 来源单工单号变更（实时扫描） ==========
     private List<SourceOrderChangedBatchDto> _sourceOrderChangedBatches = new();
 
-    /// <summary>「物料类型与来源单不一致」的批次 Id 集合：仅这些异常批开放物料类型内联编辑（用于纠正）</summary>
+    /// <summary>「物料类别与来源单不一致」的批次 Id 集合：仅这些异常批开放物料三维内联编辑（用于纠正）</summary>
     private HashSet<int> _materialMismatchBatchIds = new();
 
     // ========== 数据与筛选 ==========
@@ -73,84 +73,44 @@ public partial class InboundHistory
     private int? _editingRowId;
     private MudTable<InventoryBatchDto>? _table;
 
-    /// <summary>非成品仓库的可编辑字段（Group 3 手工填写 + InboundDate + 关联工单）</summary>
+    /// <summary>非成品仓库的可编辑字段（Group 3 手工填写 + InboundDate）</summary>
     private static readonly HashSet<string> _editableFieldsAll = new()
     {
         "InboundDate", "LengthStatus", "MinLength", "MaxLength",
         "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
         "ManufacturingStatus", "ManufacturingStatusAppendix", "LocationArea", "LocationRack", "HeatNo", "Remark",
-        "IsLinkedToWorkOrder",
     };
 
-    /// <summary>成品仓库(FG)的可编辑字段：G4 入库计量 + G5 库位管理 + IsLinkedToWorkOrder(仅是→否)</summary>
+    /// <summary>成品仓库(FG)的可编辑字段：G4 入库计量 + G5 库位管理</summary>
     private static readonly HashSet<string> _editableFieldsFg = new()
     {
         // G4 入库计量
         "InitialQuantity", "InitialWeight", "UnitWeight", "LengthStatus", "MinLength", "MaxLength", "Meters",
         // G5 库位管理
         "LocationArea", "LocationRack", "Remark",
-        // G2 关联工单（仅"是"可改为"否"，不可反向）
-        "IsLinkedToWorkOrder",
-    };
-
-    /// <summary>在制品库(WIP)的可编辑字段：全字段可更改（除入库号外）</summary>
-    private static readonly HashSet<string> _editableFieldsWip = new()
-    {
-        "InboundDate", "InboundSource", "ProductionBatchNo",
-        "MaterialType", "PlantGrade", "Specification", "ActualSpecification",
-        "HeatNo", "ManufacturingStatus", "ManufacturingStatusAppendix",
-        "LengthStatus", "MinLength", "MaxLength",
-        "InitialQuantity", "InitialWeight", "UnitWeight",
-        "LocationArea", "LocationRack", "Remark",
-    };
-
-    /// <summary>次品库(DEFECT)的可编辑字段：全字段可更改（除入库号外）</summary>
-    private static readonly HashSet<string> _editableFieldsDefect = new()
-    {
-        "InboundDate", "InboundSource", "SourceOrderNo", "ProductionBatchNo", "TagNo",
-        "SalesOrderNo", "IsLinkedToWorkOrder", "WorkOrderNo",
-        "MaterialType", "PlantGrade", "Specification", "SourceName",
-        "HeatNo", "ManufacturingStatus", "ManufacturingStatusAppendix",
-        "LengthStatus", "MinLength", "MaxLength",
-        "InitialQuantity", "InitialWeight", "UnitWeight",
-        "LocationArea", "LocationRack", "Remark",
-        "DefectReason", "LiabilityType", "OriginalSupplier", "DefectRemark",
     };
 
     private bool IsEditable(InventoryBatchDto item, string key)
     {
-        // 物料类型：WIP/DEFECT 全字段可改；FG/普通库仅在「与来源单物料类别不一致」时开放纠正
-        if (key == "MaterialType")
-        {
-            if (_lastResolvedWarehouseCode is "WIP" or "DEFECT")
-                return true;
+        // 物料三维：仅在「与来源单物料类别不一致」时开放纠正（全仓库通用；2026-11-18 成品备料库/余料库/成品不合格区取消全字段可改）
+        if (key is "MaterialForm" or "QualityStatus")
             return _materialMismatchBatchIds.Contains(item.Id);
-        }
 
-        return _lastResolvedWarehouseCode == "FG"
+        return _isFgWarehouse
             ? _editableFieldsFg.Contains(key)
-            : _lastResolvedWarehouseCode == "WIP"
-                ? _editableFieldsWip.Contains(key)
-                : _lastResolvedWarehouseCode == "DEFECT"
-                    ? _editableFieldsDefect.Contains(key)
-                    : _editableFieldsAll.Contains(key);
+            : _editableFieldsAll.Contains(key);
     }
 
     /// <summary>内联编辑中按 item.Id 暂存的入库日期字符串</summary>
     private Dictionary<int, string> _editDateStrings = new();
 
-    /// <summary>进入编辑行时快照的 IsLinkedToWorkOrder 原始值（用于成品仓级联判断）</summary>
-    private Dictionary<int, bool> _editIsLinkedToWorkOrder = new();
-
-    /// <summary>进入编辑行时快照的 WorkOrderNo 原始值（「是→否」提醒时展示被清空的工单号）</summary>
-    private Dictionary<int, string?> _editWorkOrderNo = new();
+    /// <summary>本次保存由「关联工单」操作触发（圆钢库/荒管库/订单成品区），需回传工单号</summary>
+    private int? _pendingWorkOrderLinkItemId;
 
     private void ClearEditState()
     {
         _editingRowId = null;
         _editDateStrings.Clear();
-        _editIsLinkedToWorkOrder.Clear();
-        _editWorkOrderNo.Clear();
     }
 
     // ========== 多选 ==========
@@ -183,17 +143,10 @@ public partial class InboundHistory
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
         "SourceOrderSequence", "InitialQuantity", "InitialWeight", "UnitWeight",
-        "MinLength", "MaxLength", "Meters"
+        "MinLength", "MaxLength", "Meters",
+        "RemainingQuantity", "RemainingWeight", "RemainingMeters"
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
-    private readonly List<(string Value, string Text)> _inboundSourceOptions = new()
-    {
-        ("Purchase", "外购"),
-        ("Subcontract", "委外"),
-        ("ProductionInbound", "生产入库"),
-        ("InspectionInbound", "检验入库"),
-        ("Other", "其它"),
-    };
 
     private readonly List<(string Value, string Text)> _lengthStatusOptions = new()
     {
@@ -223,335 +176,72 @@ public partial class InboundHistory
         }
     }
 
-    private List<(string Value, string Text)> _materialTypeOptions =>
-        GetMaterialTypeOptions();
+    /// <summary>是否成品仓储（订单成品区或备料成品区）—— 长度值校验适用</summary>
+    private bool _isFinishedWarehouse =>
+        _lastResolvedWarehouseCode is WarehouseCodes.FinishedGoods or WarehouseCodes.FinishedStock;
 
-    // 责任类型下拉（配置表动态加载，失败兜底内置两值）
-    private List<(string Value, string Text)> _liabilityTypeOptions = new()
-    {
-        (LiabilityTypeKeys.FactoryDepartment, DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment) ?? ""),
-        (LiabilityTypeKeys.OutsourcedPurchase, DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.OutsourcedPurchase) ?? ""),
-    };
+    /// <summary>是否订单成品区 FG（工单联动、编辑字段集等特有规则仅对它生效；2026-11-18）</summary>
+    private bool _isFgWarehouse => _lastResolvedWarehouseCode == WarehouseCodes.FinishedGoods;
 
-    private async Task LoadLiabilityTypeOptionsAsync()
+    /// <summary>可用「关联工单」操作的仓库：全部仓库（2026-11-19 放开；按批次来源单/生产批号重新解析工单号）</summary>
+    private bool _canRelinkWorkOrder => !string.IsNullOrEmpty(_lastResolvedWarehouseCode);
+
+    /// <summary>当前仓库的物料维度白名单（未知仓库返回 null＝不限制）</summary>
+    private WarehouseMaterialDimensions.MaterialDimensionRule? _warehouseDimensionRule =>
+        !string.IsNullOrEmpty(_lastResolvedWarehouseCode)
+            && WarehouseMaterialDimensions.WarehouseAllowedDimensions.TryGetValue(_lastResolvedWarehouseCode, out var rule)
+                ? rule
+                : null;
+
+    private List<(string Value, string Text)> _materialFormOptions
     {
-        var result = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.LiabilityTypeKey);
-        if (result.Success && result.Data is { Count: > 0 })
+        get
         {
-            _liabilityTypeOptions = result.Data
-                .Select(t => (t.Value, t.DisplayName))
+            var allowed = _warehouseDimensionRule?.Forms;
+            return DisplayHelper.GetEnumOptions<MaterialForm>()
+                .Where(o => allowed == null || allowed.Contains(Enum.Parse<MaterialForm>(o.Value)))
+                .Select(o => (o.Value, o.Display)).ToList();
+        }
+    }
+
+    private List<(string Value, string Text)> _qualityStatusOptions
+    {
+        get
+        {
+            var allowed = _warehouseDimensionRule?.Qualities;
+            return DisplayHelper.GetEnumOptions<QualityStatus>()
+                .Where(o => allowed == null || allowed.Contains(Enum.Parse<QualityStatus>(o.Value)))
+                .Select(o => (o.Value, o.Display)).ToList();
+        }
+    }
+
+    /// <summary>入库来源下拉（字典 InboundSourceKey，8 值全量）</summary>
+    private List<(string Value, string Text)> _inboundSourceEditOptions
+    {
+        get
+        {
+            return InboundSourceKeys.All
+                .Select(k => (k, DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, k) ?? k))
                 .ToList();
         }
     }
 
-    private List<(string Value, string Text)> GetMaterialTypeOptions()
-    {
-        IEnumerable<MaterialType> types;
-        if (!string.IsNullOrEmpty(_lastResolvedWarehouseCode))
-        {
-            var allowed = MES.Core.Constants.InventoryMaterialTypes.GetAllowedTypes(_lastResolvedWarehouseCode);
-            types = allowed ?? DisplayHelper.GetEnumOptions<MaterialType>().Select(o => Enum.Parse<MaterialType>(o.Value));
-        }
-        else
-        {
-            types = DisplayHelper.GetEnumOptions<MaterialType>().Select(o => Enum.Parse<MaterialType>(o.Value));
-        }
-        return types.Select(t => (t.ToString(), DisplayHelper.GetMaterialTypeText(t))).ToList();
-    }
+    private static string? GetMaterialFormText(string? value) =>
+        !string.IsNullOrEmpty(value) && Enum.TryParse<MaterialForm>(value, out var parsed)
+            ? EnumHelper.GetDisplayName(typeof(MaterialForm), parsed)
+            : null;
 
-    private static List<ColumnDef> GetAllColumnDefs() => new()
-    {
-        new() { Key = "InventoryBatchNo",             Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "120",
-             },
+    private static string? GetQualityStatusText(string? value) =>
+        !string.IsNullOrEmpty(value) && Enum.TryParse<QualityStatus>(value, out var parsed)
+            ? EnumHelper.GetDisplayName(typeof(QualityStatus), parsed)
+            : null;
 
-        // ========== 第一组：来源信息 ==========
-        new() { Key = "InboundDate",         Label = "入库日期", SortKey = "InboundDate",    IsRequired = true, Width = "120",
-             },
-        new() { Key = "InboundSource",       Label = "来源类型",     SortKey = "InboundSource", FilterType = "enum", Width = "120",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<InboundSource>(),
-             },
-        new() { Key = "SourceOrderNo",       Label = "来源单号", SortKey = "SourceOrderNo", FilterType = "string", Width = "180",
-             },
-        new() { Key = "SourceOrderSequence", Label = "委外序号", SortKey = "SourceOrderSequence", FilterType = null, Width = "65",
-             },
+    /// <summary>列定义（与新建入库页共用同一模板：40 列 / 7 分组）</summary>
+    private static List<ColumnDef> GetAllColumnDefs() => WarehouseBatchColumnTemplate.Build(isCreatePage: false);
 
-        // ========== 第二组：自动填充 ==========
-        new() { Key = "MaterialType",        Label = "物料类型", SortKey = "MaterialType", IsRequired = true, FilterType = "string", Width = "130",
-             },
-        new() { Key = "PlantGrade",          Label = "工厂牌号", SortKey = "PlantGrade",      IsRequired = true, FilterType = "string", Width = "130",
-             },
-        new() { Key = "Specification",       Label = "名义规格", SortKey = "Specification",   IsRequired = true, FilterType = "string", Width = "160",
-             },
-        new() { Key = "SourceName",          Label = "来料单位", SortKey = "SourceName", FilterType = "string", Width = "120",
-             },
-        new() { Key = "IsLinkedToWorkOrder", Label = "关联工单", SortKey = "IsLinkedToWorkOrder", FilterType = "boolean", Width = "120",
-            BoolTrueLabel = "是", BoolFalseLabel = "否",
-             },
-        new() { Key = "WorkOrderNo",         Label = "工单号",   SortKey = "WorkOrderNo", FilterType = "string", Width = "120",
-             },
-
-        // ========== 第三组：手工填写 ==========
-        new() { Key = "InitialQuantity",     Label = "支数",     SortKey = "InitialQuantity", IsRequired = true, FilterType = null, Width = "90",
-             },
-        new() { Key = "InitialWeight",       Label = "重量(kg)", SortKey = "InitialWeight",   IsRequired = true, FilterType = null, Width = "120",
-             },
-        new() { Key = "UnitWeight",          Label = "单支重",   SortKey = "UnitWeight", FilterType = null, Width = "80",
-             },
-        new() { Key = "LengthStatus",        Label = "长度状态", SortKey = "LengthStatus", FilterType = "enum", Width = "100",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<LengthStatus>(),
-             },
-        new() { Key = "HeatNo",              Label = "来料原始炉号",     SortKey = "HeatNo", FilterType = "string", Width = "120",
-             },
-        new() { Key = "ManufacturingStatus",    Label = "制造状态", SortKey = "ManufacturingStatus", FilterType = "enum", Width = "110",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "ManufacturingStatusAppendix", FilterType = "string", Width = "120" },
-        new() { Key = "LocationArea",        Label = "区域", SortKey = "LocationArea", FilterType = "string", Width = "120",
-             },
-        new() { Key = "LocationRack",        Label = "框架", SortKey = "LocationRack", FilterType = "string", Width = "120",
-             },
-        new() { Key = "Remark",              Label = "备注", SortKey = "Remark", FilterType = "string", Width = "120",
-             },
-
-        // ========== 不通用（各仓库模板控制显隐） ==========
-        new() { Key = "SalesOrderNo",        Label = "订单号",   SortKey = "SalesOrderNo", FilterType = "string", Width = "120" },
-        new() { Key = "OrderItemIds",        Label = "项次", SortKey = "OrderItemIds", FilterType = "string", Width = "120" },
-        new() { Key = "ProductionBatchNo",   Label = "生产批号", SortKey = "ProductionBatchNo", FilterType = "string", Width = "120" },
-        new() { Key = "ActualSpecification", Label = "实际规格", SortKey = "ActualSpecification", FilterType = "string", Width = "120" },
-        new() { Key = "MinLength",           Label = "最小长度", SortKey = "MinLength", FilterType = null, Width = "80" },
-        new() { Key = "MaxLength",           Label = "最大长度", SortKey = "MaxLength", FilterType = null, Width = "80" },
-        new() { Key = "CutLengthMatchType",  Label = "符合工单长度", SortKey = "cutlengthmatchtype", FilterType = "enum", Width = "100",
-            EnumOptions = DisplayHelper.GetCutLengthMatchOptions() },
-        new() { Key = "Meters",              Label = "米数", SortKey = "Meters", FilterType = null, Width = "80" },
-        new() { Key = "DefectReason",        Label = "次品原因", SortKey = "DefectReason", FilterType = "string", Width = "120" },
-        new() { Key = "LiabilityType",       Label = "责任类型", SortKey = "LiabilityType", FilterType = "string", Width = "120" },
-        new() { Key = "OriginalSupplier",    Label = "原始来料", SortKey = "OriginalSupplier", FilterType = "string", Width = "120" },
-        new() { Key = "TagNo",               Label = "挂牌号", SortKey = "TagNo", FilterType = "string", Width = "120" },
-        new() { Key = "DefectRemark",        Label = "次品备注", SortKey = "DefectRemark", FilterType = "string", Width = "120" },
-        new() { Key = "CreatedBy",           Label = "创建人", SortKey = "CreatedBy", FilterType = "string", Width = "100", GroupKey = 8, GroupName = "审计信息", Visible = false },
-        new() { Key = "CreatedTime",         Label = "创建时间", SortKey = "CreatedTime", FilterType = "string", Width = "130", GroupKey = 8, GroupName = "审计信息", Visible = false },
-        new() { Key = "UpdatedBy",           Label = "更新人", SortKey = "UpdatedBy", FilterType = "string", Width = "100", GroupKey = 8, GroupName = "审计信息", Visible = false },
-        new() { Key = "UpdatedTime",         Label = "更新时间", SortKey = "UpdatedTime", FilterType = "string", Width = "130", GroupKey = 8, GroupName = "审计信息", Visible = false },
-    };
-
-    private static void ApplyWarehouseDefaults(List<ColumnDef> cols, string whCode)
-    {
-        foreach (var c in cols)
-        {
-            c.IsApplicable = true;
-            c.Visible = true;
-        }
-
-        switch (whCode)
-        {
-            case "RAW":
-                SetNotApplicable(cols, "SalesOrderNo");
-                SetNotApplicable(cols, "OrderItemIds");
-                SetNotApplicable(cols, "MinLength");
-                SetNotApplicable(cols, "MaxLength");
-                SetNotApplicable(cols, "CutLengthMatchType");
-                SetNotApplicable(cols, "Meters");
-                SetNotApplicable(cols, "ActualSpecification");
-                SetNotApplicable(cols, "ProductionBatchNo");
-                SetNotApplicable(cols, "DefectReason");
-                SetNotApplicable(cols, "LiabilityType");
-                SetNotApplicable(cols, "OriginalSupplier");
-                SetNotApplicable(cols, "TagNo");
-                SetNotApplicable(cols, "DefectRemark");
-                AssignRawGroups(cols);
-                break;
-            case "FG":
-                {
-                    SetNotApplicable(cols, "DefectReason");
-                    SetNotApplicable(cols, "LiabilityType");
-                    SetNotApplicable(cols, "OriginalSupplier");
-                    SetNotApplicable(cols, "TagNo");
-                    SetNotApplicable(cols, "DefectRemark");
-                    SetNotApplicable(cols, "SourceOrderSequence");
-                    // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用
-                    SetNotApplicable(cols, "OrderItemIds");
-                    AssignFgGroups(cols);
-                    break;
-                }
-            case "DEFECT":
-                SetNotApplicable(cols, "Meters");
-                SetNotApplicable(cols, "ActualSpecification");
-                SetNotApplicable(cols, "SourceOrderSequence");
-                SetNotApplicable(cols, "CutLengthMatchType");
-                // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用
-                SetNotApplicable(cols, "OrderItemIds");
-                AssignDefectGroups(cols);
-                break;
-            case "WIP":
-                SetNotApplicable(cols, "SourceName");
-                SetNotApplicable(cols, "IsLinkedToWorkOrder");
-                SetNotApplicable(cols, "WorkOrderNo");
-                SetNotApplicable(cols, "SalesOrderNo");
-                SetNotApplicable(cols, "OrderItemIds");
-                SetNotApplicable(cols, "DefectReason");
-                SetNotApplicable(cols, "LiabilityType");
-                SetNotApplicable(cols, "OriginalSupplier");
-                SetNotApplicable(cols, "TagNo");
-                SetNotApplicable(cols, "DefectRemark");
-                SetNotApplicable(cols, "Meters");
-                SetNotApplicable(cols, "SourceOrderNo");
-                SetNotApplicable(cols, "SourceOrderSequence");
-                SetNotApplicable(cols, "CutLengthMatchType");
-                AssignWipGroups(cols);
-                break;
-        }
-
-        // 审计字段列独立成组，始终默认隐藏（用户可手动开启）
-        foreach (var c in cols)
-        {
-            if (c.Key is "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime")
-                c.Visible = false;
-        }
-
-        // 按分组排序以确保表格列顺序与分组一致
-        SortByGroup(cols);
-    }
-
-    private static void SortByGroup(List<ColumnDef> cols)
-    {
-        var sorted = cols.OrderBy(c => c.GroupKey ?? int.MaxValue).ToList();
-        cols.Clear();
-        cols.AddRange(sorted);
-    }
-
-    private static void SetNotApplicable(List<ColumnDef> cols, string key)
-    {
-        var c = cols.FirstOrDefault(x => x.Key == key);
-        if (c != null)
-        {
-            c.IsApplicable = false;
-            c.Visible = false;
-        }
-    }
-
-    private static void AssignRawGroups(List<ColumnDef> cols)
-    {
-        SetGroup(cols, "InventoryBatchNo", 1, "来源信息");
-        SetGroup(cols, "InboundDate", 1, "来源信息");
-        SetGroup(cols, "InboundSource", 1, "来源信息");
-        SetGroup(cols, "SourceOrderNo", 1, "来源信息");
-        SetGroup(cols, "SourceOrderSequence", 1, "来源信息");
-        SetGroup(cols, "MaterialType", 2, "自动填充");
-        SetGroup(cols, "PlantGrade", 2, "自动填充");
-        SetGroup(cols, "Specification", 2, "自动填充");
-        SetGroup(cols, "SourceName", 2, "自动填充");
-        SetGroup(cols, "IsLinkedToWorkOrder", 2, "自动填充");
-        SetGroup(cols, "WorkOrderNo", 2, "自动填充");
-        SetGroup(cols, "InitialQuantity", 3, "手工填写");
-        SetGroup(cols, "InitialWeight", 3, "手工填写");
-        SetGroup(cols, "UnitWeight", 3, "手工填写");
-        SetGroup(cols, "LengthStatus", 3, "手工填写");
-        SetGroup(cols, "HeatNo", 3, "手工填写");
-        SetGroup(cols, "ManufacturingStatus", 3, "手工填写");
-        SetGroup(cols, "ManufacturingStatusAppendix", 3, "手工填写");
-        SetGroup(cols, "LocationArea", 3, "手工填写");
-        SetGroup(cols, "LocationRack", 3, "手工填写");
-        SetGroup(cols, "Remark", 3, "手工填写");
-    }
-
-    private static void AssignFgGroups(List<ColumnDef> cols)
-    {
-        SetGroup(cols, "InventoryBatchNo", 1, "来源信息");
-        SetGroup(cols, "InboundDate", 1, "来源信息");
-        SetGroup(cols, "InboundSource", 1, "来源信息");
-        SetGroup(cols, "SourceOrderNo", 1, "来源信息");
-        SetGroup(cols, "ProductionBatchNo", 1, "来源信息");
-        SetGroup(cols, "SalesOrderNo", 2, "订单信息");
-        SetGroup(cols, "OrderItemIds", 2, "订单信息");
-        SetGroup(cols, "WorkOrderNo", 2, "订单信息");
-        SetGroup(cols, "IsLinkedToWorkOrder", 2, "订单信息");
-        SetGroup(cols, "MaterialType", 3, "物料信息");
-        SetGroup(cols, "PlantGrade", 3, "物料信息");
-        SetGroup(cols, "Specification", 3, "物料信息");
-        SetGroup(cols, "ActualSpecification", 4, "入库计量");
-        SetGroup(cols, "SourceName", 3, "物料信息");
-        SetGroup(cols, "HeatNo", 3, "物料信息");
-        SetGroup(cols, "ManufacturingStatus", 3, "物料信息");
-        SetGroup(cols, "ManufacturingStatusAppendix", 3, "物料信息");
-        SetGroup(cols, "InitialQuantity", 4, "入库计量");
-        SetGroup(cols, "InitialWeight", 4, "入库计量");
-        SetGroup(cols, "UnitWeight", 4, "入库计量");
-        SetGroup(cols, "LengthStatus", 4, "入库计量");
-        SetGroup(cols, "Meters", 4, "入库计量");
-        SetGroup(cols, "MinLength", 4, "入库计量");
-        SetGroup(cols, "MaxLength", 4, "入库计量");
-        SetGroup(cols, "CutLengthMatchType", 4, "入库计量");
-        SetGroup(cols, "LocationArea", 5, "库位管理");
-        SetGroup(cols, "LocationRack", 5, "库位管理");
-        SetGroup(cols, "Remark", 5, "库位管理");
-    }
-
-    private static void AssignWipGroups(List<ColumnDef> cols)
-    {
-        SetGroup(cols, "InventoryBatchNo", 1, "来源信息");
-        SetGroup(cols, "InboundDate", 1, "来源信息");
-        SetGroup(cols, "InboundSource", 1, "来源信息");
-        SetGroup(cols, "ProductionBatchNo", 1, "来源信息");
-        SetGroup(cols, "MaterialType", 2, "物料信息");
-        SetGroup(cols, "PlantGrade", 2, "物料信息");
-        SetGroup(cols, "Specification", 2, "物料信息");
-        SetGroup(cols, "ActualSpecification", 2, "物料信息");
-        SetGroup(cols, "HeatNo", 2, "物料信息");
-        SetGroup(cols, "ManufacturingStatus", 2, "物料信息");
-        SetGroup(cols, "ManufacturingStatusAppendix", 2, "物料信息");
-        SetGroup(cols, "LengthStatus", 3, "长度信息");
-        SetGroup(cols, "MinLength", 3, "长度信息");
-        SetGroup(cols, "MaxLength", 3, "长度信息");
-        SetGroup(cols, "InitialQuantity", 4, "库存计量");
-        SetGroup(cols, "InitialWeight", 4, "库存计量");
-        SetGroup(cols, "UnitWeight", 4, "库存计量");
-        SetGroup(cols, "LocationArea", 5, "库位管理");
-        SetGroup(cols, "LocationRack", 5, "库位管理");
-        SetGroup(cols, "Remark", 5, "库位管理");
-    }
-
-    private static void AssignDefectGroups(List<ColumnDef> cols)
-    {
-        SetGroup(cols, "InventoryBatchNo", 1, "来源信息");
-        SetGroup(cols, "InboundDate", 1, "来源信息");
-        SetGroup(cols, "InboundSource", 1, "来源信息");
-        SetGroup(cols, "SourceOrderNo", 1, "来源信息");
-        SetGroup(cols, "ProductionBatchNo", 1, "来源信息");
-        SetGroup(cols, "TagNo", 1, "来源信息");
-        SetGroup(cols, "SalesOrderNo", 2, "订单信息");
-        SetGroup(cols, "OrderItemIds", 2, "订单信息");
-        SetGroup(cols, "IsLinkedToWorkOrder", 2, "订单信息");
-        SetGroup(cols, "WorkOrderNo", 2, "订单信息");
-        SetGroup(cols, "MaterialType", 3, "物料信息");
-        SetGroup(cols, "PlantGrade", 3, "物料信息");
-        SetGroup(cols, "Specification", 3, "物料信息");
-        SetGroup(cols, "SourceName", 3, "物料信息");
-        SetGroup(cols, "HeatNo", 3, "物料信息");
-        SetGroup(cols, "ManufacturingStatus", 3, "物料信息");
-        SetGroup(cols, "ManufacturingStatusAppendix", 3, "物料信息");
-        SetGroup(cols, "LengthStatus", 4, "长度信息");
-        SetGroup(cols, "MinLength", 4, "长度信息");
-        SetGroup(cols, "MaxLength", 4, "长度信息");
-        SetGroup(cols, "InitialQuantity", 5, "库存计量");
-        SetGroup(cols, "InitialWeight", 5, "库存计量");
-        SetGroup(cols, "UnitWeight", 5, "库存计量");
-        SetGroup(cols, "LocationArea", 6, "库位管理");
-        SetGroup(cols, "LocationRack", 6, "库位管理");
-        SetGroup(cols, "Remark", 6, "库位管理");
-        SetGroup(cols, "DefectReason", 7, "次品信息");
-        SetGroup(cols, "LiabilityType", 7, "次品信息");
-        SetGroup(cols, "OriginalSupplier", 7, "次品信息");
-        SetGroup(cols, "DefectRemark", 7, "次品信息");
-    }
-
-    private static void SetGroup(List<ColumnDef> cols, string key, int groupKey, string groupName)
-    {
-        var c = cols.FirstOrDefault(x => x.Key == key);
-        if (c != null)
-        {
-            c.GroupKey = groupKey;
-            c.GroupName = groupName;
-        }
-    }
+    /// <summary>按仓库类型应用适用性与默认显隐（共用模板）</summary>
+    private static void ApplyWarehouseDefaults(List<ColumnDef> cols, string whCode) =>
+        WarehouseBatchColumnTemplate.Apply(cols, whCode, isCreatePage: false);
 
     // ========== B23 分组列标题栏 ==========
 
@@ -619,24 +309,7 @@ public partial class InboundHistory
         return cls;
     }
 
-    private static int GetColWidth(string key) => key switch
-    {
-        "SourceOrderNo" => 180,
-        "SourceOrderSequence" => 65,
-        "InitialQuantity" => 90,
-        "InitialWeight" => 120,
-        "UnitWeight" => 80,
-        "LengthStatus" => 100,
-        "InboundDate" => 120,
-        "Specification" => 160,
-        "MaterialType" => 130,
-        "PlantGrade" => 130,
-        "HeatNo" => 140,
-        "ManufacturingStatus" => 110,
-        "ManufacturingStatusAppendix" => 120,
-        "InventoryBatchNo" => 120,
-        _ => 120
-    };
+    private static int GetColWidth(string key) => WarehouseBatchColumnTemplate.Width(key);
 
     // ========== 列选择操作 ==========
 
@@ -648,7 +321,7 @@ public partial class InboundHistory
     private async Task SaveColumnPrefs()
     {
         var whCode = Code?.ToUpperInvariant() ?? "";
-        await ColumnPrefs.SaveAsync("inbound_history", whCode, _allColumns);
+        await ColumnPrefs.SaveAsync(WarehouseBatchColumnTemplate.ListPrefsKey, whCode, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -811,31 +484,16 @@ public partial class InboundHistory
             }
         }
 
-        // IsLinkedToWorkOrder 列显示中文
-        if (_filterContextOptions.TryGetValue("IsLinkedToWorkOrder", out var linkedOptions))
+        // 物料维度列显示中文
+        if (_filterContextOptions.TryGetValue("MaterialForm", out var mfOptions))
         {
-            foreach (var opt in linkedOptions)
-            {
-                opt.Display = opt.Value == "True" ? "是" : "否";
-            }
+            foreach (var opt in mfOptions)
+                opt.Display = GetMaterialFormText(opt.Value) ?? opt.Value;
         }
-
-        // MaterialType 列显示中文
-        if (_filterContextOptions.TryGetValue("MaterialType", out var mtOptions))
+        if (_filterContextOptions.TryGetValue("QualityStatus", out var qsOptions))
         {
-            foreach (var opt in mtOptions)
-            {
-                opt.Display = DisplayHelper.GetMaterialTypeText(opt.Value);
-            }
-        }
-
-        // LiabilityType 列显示中文（配置表优先，兜底 LiabilityTypeKeys）
-        if (_filterContextOptions.TryGetValue("LiabilityType", out var liabOptions))
-        {
-            foreach (var opt in liabOptions)
-            {
-                opt.Display = DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, opt.Value) ?? opt.Value;
-            }
+            foreach (var opt in qsOptions)
+                opt.Display = GetQualityStatusText(opt.Value) ?? opt.Value;
         }
 
         // ManufacturingStatus 列显示中文并过滤非法值
@@ -848,16 +506,14 @@ public partial class InboundHistory
             }
         }
 
-        // 按仓库代码过滤 MaterialType 筛选选项（仅显示该仓库允许的物料类型）
-        if (!string.IsNullOrEmpty(_lastResolvedWarehouseCode) &&
-            _filterContextOptions.TryGetValue("MaterialType", out var materialOptions))
+        // 按仓库白名单过滤三维筛选选项（仅显示该仓库允许的维度值）
+        if (_warehouseDimensionRule is { } whRule)
         {
-            var allowedTypes = MES.Core.Constants.InventoryMaterialTypes.GetAllowedTypes(_lastResolvedWarehouseCode);
-            if (allowedTypes != null)
-            {
-                var allowedTypeNames = allowedTypes.Select(t => t.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                materialOptions.RemoveAll(opt => !allowedTypeNames.Contains(opt.Value));
-            }
+            if (whRule.Forms != null && _filterContextOptions.TryGetValue("MaterialForm", out var mfOpts))
+                mfOpts.RemoveAll(opt => !Enum.TryParse<MaterialForm>(opt.Value, out var f) || !whRule.Forms.Contains(f));
+
+            if (whRule.Qualities != null && _filterContextOptions.TryGetValue("QualityStatus", out var qsOpts))
+                qsOpts.RemoveAll(opt => !Enum.TryParse<QualityStatus>(opt.Value, out var q) || !whRule.Qualities.Contains(q));
         }
 
         // 补充枚举列筛选选项（后端不返回枚举列 DISTINCT 值）
@@ -901,6 +557,11 @@ public partial class InboundHistory
 
     private async Task ToggleSort(string sortKey)
     {
+        // 无排序键的列（成品归属 / 标准牌号 / 附加生产批号等）后端无对应分支，
+        // 放行会静默按 InboundDate 排序而表头仍显示箭头 —— 直接不响应
+        if (_allColumns.FirstOrDefault(c => c.Key == sortKey)?.SortKey == null)
+            return;
+
         if (sortColumn == sortKey)
             sortDescending = !sortDescending;
         else
@@ -946,11 +607,10 @@ public partial class InboundHistory
     {
         "InboundSource" => "select",
         "LengthStatus" => "select",
-        "MaterialType" => "select",
-        "LiabilityType" => "select",
+        "MaterialForm" => "select",
+        "QualityStatus" => "select",
         "ManufacturingStatus" => "select",
         "ManufacturingStatusAppendix" => "select",
-        "IsLinkedToWorkOrder" => "bool",
         "InitialQuantity" => "int",
         "InitialWeight" => "decimal",
         "InboundDate" => "date",
@@ -982,11 +642,11 @@ public partial class InboundHistory
                 var options = col.Key switch
                 {
                     "LengthStatus" => _lengthStatusOptions,
-                    "MaterialType" => _materialTypeOptions,
-                    "LiabilityType" => _liabilityTypeOptions,
+                    "MaterialForm" => _materialFormOptions,
+                    "QualityStatus" => _qualityStatusOptions,
                     "ManufacturingStatus" => _deliveryStateOptions,
                     "ManufacturingStatusAppendix" => _statusAppendixOptions,
-                    _ => _inboundSourceOptions
+                    _ => _inboundSourceEditOptions
                 };
                 // 制态附录大部分为空 → 空项给文字「（无）」（其余下拉维持原样）
                 var nullOptText = col.Key == "ManufacturingStatusAppendix" ? "（无）" : null;
@@ -1013,37 +673,6 @@ public partial class InboundHistory
                         b2.AddAttribute(2, "Text", opt.Text);
                         b2.AddAttribute(3, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Text)));
                         b2.CloseComponent();
-                    }
-                }));
-                builder.CloseComponent();
-                break;
-
-            case "bool":
-                // 所有仓库均允许「是⇄否」；点击「是」时按来源即时匹配回填工单号+订单号
-                builder.OpenComponent<MudSwitch<bool>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Color", Color.Primary);
-                builder.AddAttribute(3, "Value", item.IsLinkedToWorkOrder);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<bool>(this, async v =>
-                {
-                    if (v == item.IsLinkedToWorkOrder) return;
-                    if (v)
-                    {
-                        // 否→是：按来源匹配回填；匹配不到则回弹保持「否」
-                        var ok = await TryResolveLinkedWorkOrderAsync(item);
-                        if (!ok)
-                        {
-                            item.IsLinkedToWorkOrder = false;
-                            StateHasChanged();
-                        }
-                    }
-                    else
-                    {
-                        // 是→否：清空工单关联字段
-                        item.IsLinkedToWorkOrder = false;
-                        item.WorkOrderNo = null;
-                        item.SalesOrderNo = null;
-                        item.OrderItemIds = null;
                     }
                 }));
                 builder.CloseComponent();
@@ -1122,17 +751,31 @@ public partial class InboundHistory
             case "InboundSource":
                 builder.AddContent(0, DisplayHelper.GetInboundSourceText(item.InboundSource));
                 break;
-            case "MaterialType":
-                builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialType));
+            case "MaterialForm":
+                builder.AddContent(0, GetMaterialFormText(item.MaterialForm?.ToString()));
+                break;
+            case "QualityStatus":
+                builder.AddContent(0, GetQualityStatusText(item.QualityStatus?.ToString()));
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, item.StandardGrade);
                 break;
             case "Specification":
                 builder.AddContent(0, item.Specification);
                 break;
             case "SourceName":
                 builder.AddContent(0, TruncateText(item.SourceName));
+                break;
+            case "SourceRemark":
+                if (!string.IsNullOrEmpty(item.SourceRemark))
+                    builder.AddContent(0, item.SourceRemark);
+                break;
+            case "ProductionType":
+                if (!string.IsNullOrEmpty(item.ProductionType))
+                    builder.AddContent(0, DisplayHelper.GetProductionTypeText(item.ProductionType));
                 break;
             case "LocationArea":
                 builder.AddContent(0, TruncateText(item.LocationArea));
@@ -1159,13 +802,6 @@ public partial class InboundHistory
                 if (item.Meters.HasValue)
                     builder.AddContent(0, ((int)item.Meters.Value).ToString());
                 break;
-            case "IsLinkedToWorkOrder":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", item.IsLinkedToWorkOrder ? Color.Success : Color.Default);
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetYesNoText(item.IsLinkedToWorkOrder))));
-                builder.CloseComponent();
-                break;
             case "SourceOrderNo":
                 if (!string.IsNullOrEmpty(item.SourceOrderNo))
                     builder.AddContent(0, item.SourceOrderNo);
@@ -1182,19 +818,30 @@ public partial class InboundHistory
                 if (item.ManufacturingStatus.HasValue)
                     builder.AddContent(0, item.ManufacturingStatusDisplay);
                 break;
-            case "CutLengthMatchType":
-                if (item.CutLengthMatchType.HasValue)
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", DisplayHelper.GetCutLengthMatchColor(item.CutLengthMatchType.Value));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.CutLengthMatchTypeDisplay)));
-                    builder.CloseComponent();
-                }
+            case "PackagingNo":
+                if (!string.IsNullOrEmpty(item.PackagingNo))
+                    builder.AddContent(0, item.PackagingNo);
                 break;
-            case "LiabilityType":
-                if (!string.IsNullOrEmpty(item.LiabilityType))
-                    builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, item.LiabilityType) ?? item.LiabilityType);
+            case "AdditionalBatchEntries":
+                {
+                    var entries = BatchEntryHelper.Parse(item.AdditionalBatchEntries);
+                    if (entries.Count > 0)
+                        builder.AddContent(0, string.Join("；", entries.Select(e => e.Quantity.HasValue ? $"{e.ProductionBatchNo}:{e.Quantity.Value}" : e.ProductionBatchNo)));
+                    break;
+                }
+            case "OrderMatch":
+                if (!string.IsNullOrEmpty(item.OrderMatchDisplay))
+                    builder.AddContent(0, item.OrderMatchDisplay);
+                break;
+            case "RemainingQuantity":
+                builder.AddContent(0, item.RemainingQuantity);
+                break;
+            case "RemainingWeight":
+                builder.AddContent(0, ((int)item.RemainingWeight).ToString());
+                break;
+            case "RemainingMeters":
+                if (item.RemainingMeters.HasValue)
+                    builder.AddContent(0, ((int)item.RemainingMeters.Value).ToString());
                 break;
             case "CreatedBy":
                 builder.AddContent(0, string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy);
@@ -1227,8 +874,6 @@ public partial class InboundHistory
     {
         _editingRowId = item.Id;
         _editDateStrings[item.Id] = item.InboundDate.ToString("yyyy-MM-dd");
-        _editIsLinkedToWorkOrder[item.Id] = item.IsLinkedToWorkOrder;
-        _editWorkOrderNo[item.Id] = item.WorkOrderNo;
     }
 
     private void CancelEdit()
@@ -1248,11 +893,15 @@ public partial class InboundHistory
 
     private string? GetCellStringValue(InventoryBatchDto item, string key) => key switch
     {
-        "MaterialType" => item.MaterialType.ToString(),
-        "InboundSource" => item.InboundSource.ToString(),
+        "MaterialForm" => item.MaterialForm?.ToString(),
+        "QualityStatus" => item.QualityStatus?.ToString(),
+        "InboundSource" => item.InboundSource,
         "SourceName" => item.SourceName,
+        "SourceRemark" => item.SourceRemark,
+        "ProductionType" => item.ProductionType,
         "HeatNo" => item.HeatNo,
         "PlantGrade" => item.PlantGrade,
+        "StandardGrade" => item.StandardGrade,
         "Specification" => item.Specification,
         "LengthStatus" => item.LengthStatus?.ToString(),
         "ManufacturingStatus" => item.ManufacturingStatus?.ToString(),
@@ -1262,15 +911,12 @@ public partial class InboundHistory
         "Remark" => item.Remark,
         "ActualSpecification" => item.ActualSpecification,
         "ProductionBatchNo" => item.ProductionBatchNo,
-        "DefectReason" => item.DefectReason,
-        "LiabilityType" => item.LiabilityType,
-        "OriginalSupplier" => item.OriginalSupplier,
-        "TagNo" => item.TagNo,
-        "DefectRemark" => item.DefectRemark,
         "WorkOrderNo" => item.WorkOrderNo,
+        "SourceWorkOrderNo" => item.SourceWorkOrderNo,
         "SalesOrderNo" => item.SalesOrderNo,
         "OrderItemIds" => item.OrderItemIds,
         "SourceOrderNo" => item.SourceOrderNo,
+
         "SourceOrderSequence" => item.SourceOrderSequence?.ToString(),
         "CreatedBy" => item.CreatedBy,
         "CreatedTime" => item.CreatedTime == default ? "" : item.CreatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
@@ -1283,8 +929,9 @@ public partial class InboundHistory
     {
         switch (key)
         {
-            case "MaterialType": item.MaterialType = !string.IsNullOrEmpty(value) ? Enum.Parse<MaterialType>(value) : default; break;
-            case "InboundSource": item.InboundSource = Enum.Parse<InboundSource>(value ?? "Purchase"); break;
+            case "MaterialForm": item.MaterialForm = EnumHelper.TryParse<MaterialForm>(value); break;
+            case "QualityStatus": item.QualityStatus = EnumHelper.TryParse<QualityStatus>(value); break;
+            case "InboundSource": item.InboundSource = value ?? InboundSourceKeys.Purchase; break;
             case "SourceName": item.SourceName = value ?? ""; break;
             case "HeatNo": item.HeatNo = value; break;
             case "PlantGrade": item.PlantGrade = value ?? ""; break;
@@ -1297,14 +944,7 @@ public partial class InboundHistory
             case "Remark": item.Remark = value; break;
             case "ActualSpecification": item.ActualSpecification = value; break;
             case "ProductionBatchNo": item.ProductionBatchNo = value; break;
-            case "DefectReason": item.DefectReason = value; break;
-            case "LiabilityType": item.LiabilityType = value; break;
-            case "OriginalSupplier": item.OriginalSupplier = value; break;
-            case "TagNo": item.TagNo = value; break;
-            case "DefectRemark": item.DefectRemark = value; break;
             case "WorkOrderNo": item.WorkOrderNo = value; break;
-            case "SalesOrderNo": item.SalesOrderNo = value; break;
-            case "OrderItemIds": item.OrderItemIds = value; break;
             case "SourceOrderNo": item.SourceOrderNo = value; break;
         }
     }
@@ -1374,9 +1014,6 @@ public partial class InboundHistory
         // 加载筛选上下文
         await LoadFilterContextsAsync();
 
-        // 加载责任类型下拉选项（配置表驱动，失败兜底内置两值）
-        await LoadLiabilityTypeOptionsAsync();
-
         await CheckWorkOrderMismatches();
     }
 
@@ -1441,7 +1078,7 @@ public partial class InboundHistory
         ApplyWarehouseDefaults(_allColumns, whCode);
 
         // 加载用户自定义列偏好
-        var saved = await ColumnPrefs.LoadAsync("inbound_history", whCode);
+        var saved = await ColumnPrefs.LoadAsync(WarehouseBatchColumnTemplate.ListPrefsKey, whCode);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -1465,6 +1102,17 @@ public partial class InboundHistory
             _allColumns = reordered;
         }
 
+        // 「标准牌号」强制紧随「工厂牌号」之后（旧偏好里无该列时会被追加到末尾）
+        var plantIdx = _allColumns.FindIndex(c => c.Key == "PlantGrade");
+        var gradeIdx = _allColumns.FindIndex(c => c.Key == "StandardGrade");
+        if (plantIdx >= 0 && gradeIdx >= 0 && gradeIdx != plantIdx + 1)
+        {
+            var gradeCol = _allColumns[gradeIdx];
+            _allColumns.RemoveAt(gradeIdx);
+            var target = _allColumns.FindIndex(c => c.Key == "PlantGrade");
+            _allColumns.Insert(target + 1, gradeCol);
+        }
+
         // 不适用列强制隐藏
         foreach (var c in _allColumns)
         {
@@ -1479,6 +1127,10 @@ public partial class InboundHistory
 
     private async Task SaveRow(InventoryBatchDto item)
     {
+        // 「关联工单」操作标记：本次保存需回传解析出的工单号（消费后立即清除）
+        var isWorkOrderLink = _pendingWorkOrderLinkItemId == item.Id;
+        _pendingWorkOrderLinkItemId = null;
+
         // 验证
         var errors = new List<string>();
         if (item.InitialQuantity < 1) errors.Add("支数必须大于0");
@@ -1493,22 +1145,25 @@ public partial class InboundHistory
         if (string.IsNullOrEmpty(item.PlantGrade))
             errors.Add("工厂牌号必填");
 
+        // 物料维度：仓库白名单校验（未知仓库不校验；同时兜住各仓库的必填口径）
         if (!string.IsNullOrEmpty(_lastResolvedWarehouseCode))
         {
-            var allowed = MES.Core.Constants.InventoryMaterialTypes.GetAllowedTypes(_lastResolvedWarehouseCode);
-            if (allowed != null && !allowed.Contains(item.MaterialType))
-                errors.Add($"物料「{DisplayHelper.GetMaterialTypeText(item.MaterialType)}」不属于当前仓库({_lastResolvedWarehouseCode})允许的物料类型");
+            if (!WarehouseMaterialDimensions.IsAllowedDimension(
+                    _lastResolvedWarehouseCode, item.MaterialForm, item.QualityStatus, item.InboundSource))
+            {
+                errors.Add($"物料形态「{GetMaterialFormText(item.MaterialForm?.ToString()) ?? "（未选）"}」"
+                    + $" + 质量等级「{GetQualityStatusText(item.QualityStatus?.ToString()) ?? "（未选）"}」"
+                    + $" + 入库来源「{DisplayHelper.GetInboundSourceText(item.InboundSource)}」"
+                    + $"不属于当前仓库({_lastResolvedWarehouseCode})允许的物料维度");
+            }
+            // 「次品必须选形态」已由上面的仓库维度白名单覆盖（成品不合格区 Forms 只允许成品管，
+            // 形态为空时必然命中白名单报错），原 else-if 分支为死代码，2026-11-19 删除。
         }
 
-        if (_lastResolvedWarehouseCode == "DEFECT" && string.IsNullOrEmpty(item.DefectReason))
-            errors.Add("次品原因必填");
-        if (_lastResolvedWarehouseCode == "DEFECT" && string.IsNullOrEmpty(item.LiabilityType))
-            errors.Add("责任类型必填");
-
-        // 长度值逻辑验证（仅 FG 成品库进库强制；其它仓库不强制必填最小/最大长度，2026-09-08）
+        // 长度值逻辑验证（仅成品仓储 FG / FG_STOCK 强制；其它仓库不强制必填最小/最大长度，2026-09-08 既有规则）
         var minLenApplicable = _allColumns.FirstOrDefault(c => c.Key == "MinLength")?.IsApplicable ?? false;
         if (item.LengthStatus.HasValue && minLenApplicable
-            && _lastResolvedWarehouseCode == "FG")
+            && _isFinishedWarehouse)
         {
             if (item.LengthStatus.Value.IsFixedFamily())
             {
@@ -1546,33 +1201,6 @@ public partial class InboundHistory
             return;
         }
 
-        // 「关联工单」由是改为否：仅当来源单当前仍关联工单时才提醒（来源单的工单确实已取消 → 不提醒）
-        var originalLinkedForUnlink = _editIsLinkedToWorkOrder.GetValueOrDefault(item.Id);
-        var originalWorkOrderNo = _editWorkOrderNo.GetValueOrDefault(item.Id);
-        if (originalLinkedForUnlink
-            && !item.IsLinkedToWorkOrder
-            && !string.IsNullOrEmpty(originalWorkOrderNo)
-            && !string.IsNullOrEmpty(item.SourceOrderNo)
-            && (item.InboundSource == InboundSource.Purchase || item.InboundSource == InboundSource.Subcontract))
-        {
-            var linkValidation = await InventoryService.ValidateSourceOrderAsync(
-                item.SourceOrderNo!, item.InboundSource.ToString(), item.SourceOrderSequence);
-            // 来源单查不到 / 校验失败 / 当前工单号为空 → 视为工单确已取消，无需提醒
-            var sourceWorkOrderNo = linkValidation.Success ? linkValidation.Data?.ExpectedWorkOrderNo : null;
-            if (!string.IsNullOrEmpty(sourceWorkOrderNo))
-            {
-                var unlinkDialog = await DialogService.ShowAsync<ConfirmDialog>("解除工单关联提醒", new DialogParameters
-                {
-                    { "ContentText", $"入库号「{item.InventoryBatchNo}」原关联工单「{originalWorkOrderNo}」。\n来源单「{item.SourceOrderNo}」当前仍关联工单「{sourceWorkOrderNo}」。\n\n改为「否」将清空本行的工单号、订单号、项次。\n若为误操作，请点「取消」回到编辑状态，再将「关联工单」改回「是」。\n\n是否继续保存？" },
-                    { "ConfirmText", "继续保存" },
-                    { "Color", Color.Warning }
-                });
-                var unlinkResult = await unlinkDialog.Result;
-                if (unlinkResult == null || unlinkResult.Canceled)
-                    return;
-            }
-        }
-
         _savingItemId = item.Id;
         StateHasChanged();
 
@@ -1594,49 +1222,26 @@ public partial class InboundHistory
                 Remark = string.IsNullOrEmpty(item.Remark) ? null : item.Remark,
             };
 
-            if (_lastResolvedWarehouseCode != "FG")
+            if (!_isFgWarehouse)
             {
-                // 非成品仓额外发送：入库日期、炉号、制造状态、制态附录
+                // 非订单成品区额外发送：入库日期、炉号、制造状态、制态附录（2026-11-18 成品备料库随通用集）
                 request.InboundDate = parsedDate;
                 request.HeatNo = string.IsNullOrEmpty(item.HeatNo) ? null : item.HeatNo;
                 request.ManufacturingStatus = item.ManufacturingStatus;
                 request.ManufacturingStatusAppendix = string.IsNullOrEmpty(item.ManufacturingStatusAppendix) ? null : item.ManufacturingStatusAppendix;
             }
 
-            // 物料类型：仅当前行开放编辑时回传（WIP/DEFECT 全可改；FG/普通库仅异常批可纠正），
-            // 后端硬校验会强制其必须等于来源单物料类别
-            if (IsEditable(item, "MaterialType"))
-                request.MaterialType = item.MaterialType;
+            // 「关联工单」操作解析出的新工单号（null = 本次保存不改工单号）
+            if (isWorkOrderLink)
+                request.WorkOrderNo = item.WorkOrderNo ?? string.Empty;
 
-            // IsLinkedToWorkOrder 级联
-            var originalLinked = _editIsLinkedToWorkOrder.GetValueOrDefault(item.Id);
-            if (originalLinked && !item.IsLinkedToWorkOrder)
+            // 物料维度：行内开放编辑时回传用户改动（仅异常批可纠正）；
+            // 订单成品区「关联工单」操作时强制回传当前维度（成品且有工单号 → 订单成品；断连 → 备料成品）
+            var fgLinkSync = _isFgWarehouse && isWorkOrderLink;
+            if (IsEditable(item, "MaterialForm") || fgLinkSync)
             {
-                request.IsLinkedToWorkOrder = false;
-
-                if (_lastResolvedWarehouseCode == "FG")
-                {
-                    request.WorkOrderNo = string.Empty;
-                    request.SalesOrderNo = string.Empty;
-                    request.OrderItemIds = string.Empty;
-                    request.MaterialType = MaterialType.Finished;
-                }
-                else if (_lastResolvedWarehouseCode == "RAW")
-                {
-                    request.WorkOrderNo = string.Empty;
-                    // 原料库不触发物料名称变更
-                }
-            }
-            else if (!originalLinked && item.IsLinkedToWorkOrder)
-            {
-                // 否→是：发送按来源匹配回填的工单号+订单号（非空才发送，避免覆盖其它显式值）
-                request.IsLinkedToWorkOrder = true;
-                if (!string.IsNullOrEmpty(item.WorkOrderNo)) request.WorkOrderNo = item.WorkOrderNo;
-                if (!string.IsNullOrEmpty(item.SalesOrderNo)) request.SalesOrderNo = item.SalesOrderNo;
-                if (!string.IsNullOrEmpty(item.OrderItemIds)) request.OrderItemIds = item.OrderItemIds;
-                // FG 关联工单时联动物料为「成品」
-                if (_lastResolvedWarehouseCode == "FG")
-                    request.MaterialType = MaterialType.Finished;
+                request.MaterialForm = item.MaterialForm ?? (fgLinkSync ? MaterialForm.Finished : null);
+                request.QualityStatus = item.QualityStatus ?? (fgLinkSync ? QualityStatus.Qualified : null);
             }
 
             var result = await InventoryService.UpdateInventoryBatchAsync(item.Id, request);
@@ -1659,6 +1264,7 @@ public partial class InboundHistory
         finally
         {
             _savingItemId = null;
+            _pendingWorkOrderLinkItemId = null;
             StateHasChanged();
         }
     }
@@ -1759,40 +1365,54 @@ public partial class InboundHistory
         }
         finally
         {
-            // 物料类型纠错开放范围（方案 C）：仅扫描判定「物料类型与来源单不一致」的批次可改
+            // 物料类别纠错开放范围（方案 C）：仅扫描判定「物料类别与来源单不一致」的批次可改
             _materialMismatchBatchIds = _sourceOrderChangedBatches
-                .Where(x => x.IsMaterialTypeMismatch)
+                .Where(x => x.IsMaterialCategoryMismatch)
                 .Select(x => x.BatchId)
                 .ToHashSet();
         }
     }
 
     /// <summary>
-    /// 点击「关联工单=是」：按批次来源（采购单号/委外单号+序号/生产批号）即时解析并回填
-    /// 工单号+订单号；来源单未关联工单或匹配失败时提示并返回 false（开关回弹保持「否」）
+    /// 「关联工单」操作（圆钢库/荒管库/订单成品区）：按批次来源（采购单号/委外单号+序号/生产批号）
+    /// 重新解析工单号，确认后写回并保存。用于物料侧采购/委外变更后同步工单号。
     /// </summary>
-    private async Task<bool> TryResolveLinkedWorkOrderAsync(InventoryBatchDto item)
+    private async Task RelinkWorkOrderAsync(InventoryBatchDto item)
     {
         var result = await InventoryService.ResolveLinkedWorkOrderAsync(item.Id);
-        if (result.Success && result.Data != null && !string.IsNullOrEmpty(result.Data.ExpectedWorkOrderNo))
+        if (!result.Success || result.Data == null)
         {
-            item.WorkOrderNo = result.Data.ExpectedWorkOrderNo;
-            item.SalesOrderNo = result.Data.SalesOrderNo;
-            item.OrderItemIds = result.Data.OrderItemIds;
-            item.IsLinkedToWorkOrder = true;
-            // FG 关联工单时联动物料为「成品」（与入库/是→否反向口径一致）
-            if (_lastResolvedWarehouseCode == "FG")
-                item.MaterialType = MaterialType.Finished;
-            return true;
+            Snackbar.Add(result.Message ?? "解析关联工单失败", Severity.Error);
+            return;
+        }
+        if (!result.Data.IsValid)
+        {
+            Snackbar.Add(result.Data.Warnings.Count > 0
+                ? string.Join("；", result.Data.Warnings)
+                : "无法从来源解析工单号", Severity.Warning);
+            return;
         }
 
-        var msg = result.Success
-            ? (result.Data != null && result.Data.Warnings.Count > 0
-                ? string.Join("；", result.Data.Warnings)
-                : "该来源单未关联工单，无法匹配")
-            : (result.Message ?? "解析关联工单失败");
-        Snackbar.Add(msg, Severity.Warning);
-        return false;
+        var expected = result.Data.ExpectedWorkOrderNo;
+        var newText = string.IsNullOrEmpty(expected) ? "（无，将清空工单号）" : expected;
+        if (string.Equals(item.WorkOrderNo, expected, StringComparison.OrdinalIgnoreCase))
+        {
+            Snackbar.Add($"工单号已是「{newText}」，无需更新", Severity.Info);
+            return;
+        }
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("重新关联工单", new DialogParameters
+        {
+            { "ContentText", $"入库号「{item.InventoryBatchNo}」\n当前工单号：{item.WorkOrderNo ?? "（空）"}\n来源工单号：{item.SourceWorkOrderNo ?? "（无）"}\n重新匹配结果：{newText}\n\n是否更新工单号？" },
+            { "ConfirmText", "更新" },
+            { "Color", Color.Info }
+        });
+        var dialogResult = await dialog.Result;
+        if (dialogResult == null || dialogResult.Canceled) return;
+
+        item.WorkOrderNo = string.IsNullOrEmpty(expected) ? null : expected;
+        _pendingWorkOrderLinkItemId = item.Id;
+        await SaveRow(item);
     }
 
     private void GoBack() => Navigation.NavigateTo(!string.IsNullOrEmpty(Code) ? $"/warehouse/{Code.ToLowerInvariant()}" : "/warehouse");
@@ -1825,14 +1445,7 @@ public partial class InboundHistory
         {
             var prop = props.FirstOrDefault(p => p.Name == key);
             if (prop == null) continue;
-            decimal sum = 0;
-            foreach (var item in _pageItems)
-            {
-                var val = prop.GetValue(item);
-                if (val == null) continue;
-                sum += Convert.ToDecimal(val);
-            }
-            _pageSums[key] = ((int)sum).ToString();
+            _pageSums[key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
         }
     }
 

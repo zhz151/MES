@@ -78,7 +78,7 @@
                             <HeaderContent>
                                 @foreach (var col in _visibleColumns)
                                 {
-                                    <MudTh>
+                                    <MudTh Style="@(string.IsNullOrEmpty(col.Width) ? "min-width:90px;" : $"min-width:{col.Width}px;")">
                                         @col.Label
                                         @if (col.IsRequired)
                                         {
@@ -86,7 +86,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="width:60px;">操作</MudTh>
+                                <MudTh Style="min-width:60px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @foreach (var col in _visibleColumns)
@@ -337,7 +337,7 @@
                 {
                     IncomingDate = date == default ? DateTime.Now : date,
                     RawMaterialUnit = r.RawMaterialUnit,
-                    RawMaterialType = Enum.TryParse<MaterialType>(r.RawMaterialType, true, out var rm) ? rm : default,
+                    RawMaterialType = Enum.TryParse<MaterialForm>(r.RawMaterialType, true, out var rm) ? rm : default,
                     RegisteredGrade = r.RegisteredGrade,
                     RelatedPlantGrade = r.RelatedPlantGrade,
                     FurnaceNumber = r.FurnaceNumber,
@@ -424,7 +424,7 @@
                     b2.AddAttribute(1, "Value", (string)null!);
                     b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, "请选择")));
                     b2.CloseComponent();
-                    foreach (var opt in DisplayHelper.GetEnumOptions<MES.Core.Enums.MaterialType>())
+                    foreach (var opt in DisplayHelper.GetEnumOptions<MES.Core.Enums.MaterialForm>())
                     {
                         b2.OpenComponent<MudSelectItem<string>>(0);
                         b2.AddAttribute(1, "Value", opt.Value);

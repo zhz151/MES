@@ -291,7 +291,7 @@
                                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                             <thead>
                                                 <tr>
-                                                    @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "订单数", "生产投料", "订单成品入库", "余库料入库", "次品入库", "备料成品", "投料产出率", "产出成品比", "退货" })
+                                                    @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "订单数", "生产投料", "临界成品入库", "订单成品入库", "非正规入库", "余库料入库", "次品入库", "备料成品", "投料产出率", "产出成品比", "退货" })
                                                     {
                                                         <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@header</th>
                                                     }
@@ -301,7 +301,7 @@
                                                 @if (throughputRows.Count == 0)
                                                 {
                                                     <tr>
-                                                        <td colspan="10" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
+                                                        <td colspan="12" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
                                                             @(_throughputRangeMode ? "该日期区间内暂无完成订单" : "近 12 个月暂无完成订单")
                                                         </td>
                                                     </tr>
@@ -316,7 +316,9 @@
                                                                 title="查看该行订单明细及投料产出"
                                                                 @onclick="@(() => ShowThroughputOrdersAsync(row))">@row.OrderCount</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.InputWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.CriticalFinishedWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderFinishedWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.NonFormalInboundWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.SurplusWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.DefectWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.PreparedWeight)</td>
@@ -527,13 +529,13 @@
 
                             <div id="report-pending-summary">
                                 <div style="display:flex; gap:16px; flex-wrap:wrap;">
-                                    @* 待投原料矩阵：行=原料锁定备注，列=计划性 *@
+                                    @* 待投原料矩阵：行=原料锁定备注，列=紧急性 *@
                                     <div style="flex:1; min-width:340px; overflow-x:auto;">
                                         <div style="font-weight:600; color:#E65100; margin-bottom:4px;">待投原料</div>
                                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                             <thead>
                                                 <tr>
-                                                    <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 计划性</th>
+                                                    <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 紧急性</th>
                                                     @foreach (var label in _pendingSummary.MatrixColumnLabels)
                                                     {
                                                         <th style="padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
@@ -583,7 +585,7 @@
                                             <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                                 <thead>
                                                     <tr>
-                                                        <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 计划性</th>
+                                                        <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 紧急性</th>
                                                         @foreach (var label in _pendingSummary.MatrixColumnLabels)
                                                         {
                                                             <th style="padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
@@ -670,11 +672,11 @@
                                                 <MudTh Style="width: 120px;">工单号</MudTh>
                                                 <MudTh Style="width: 90px;">业务员</MudTh>
                                                 <MudTh Style="width: 130px;">客户简称</MudTh>
-                                                <MudTh Style="width: 90px;">工单关注</MudTh>
+                                                <MudTh Style="width: 110px;">工单执行阶段</MudTh>
                                                 <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                                <MudTh Style="width: 90px;">工单计划性</MudTh>
+                                                <MudTh Style="width: 90px;">工单紧急性</MudTh>
                                                 <MudTh Style="width: 90px;">物料分类</MudTh>
-                                                <MudTh Style="width: 130px;">厂内钢种</MudTh>
+                                                <MudTh Style="width: 130px;">工厂牌号</MudTh>
                                                 <MudTh Style="width: 130px;">规格</MudTh>
                                                 <MudTh Style="width: 100px;" Class="text-center">待购量(kg)</MudTh>
                                             </HeaderContent>
@@ -685,7 +687,7 @@
                                                 <MudTd>@IntStatusDisplayHelper.GetScheduleStageText(context.ExecutionScheduleStage, "-")</MudTd>
                                                 <MudTd>@(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")</MudTd>
                                                 <MudTd>@(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")</MudTd>
-                                                <MudTd>@DisplayHelper.GetMaterialTypeText(context.MaterialCategory)</MudTd>
+                                                <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
                                                 <MudTd>@context.PlantGrade</MudTd>
                                                 <MudTd>@context.Specification</MudTd>
                                                 <MudTd Class="text-center">@FormatPendingWeight(context.PendingWeight)</MudTd>
@@ -829,11 +831,11 @@
                                             <MudTh Style="width: 120px;">工单号</MudTh>
                                             <MudTh Style="width: 90px;">业务员</MudTh>
                                             <MudTh Style="width: 130px;">客户简称</MudTh>
-                                            <MudTh Style="width: 90px;">工单关注</MudTh>
+                                            <MudTh Style="width: 110px;">工单执行阶段</MudTh>
                                             <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                            <MudTh Style="width: 90px;">工单计划性</MudTh>
+                                            <MudTh Style="width: 90px;">工单紧急性</MudTh>
                                             <MudTh Style="width: 90px;">物料分类</MudTh>
-                                            <MudTh Style="width: 130px;">厂内钢种</MudTh>
+                                            <MudTh Style="width: 130px;">工厂牌号</MudTh>
                                             <MudTh Style="width: 130px;">规格</MudTh>
                                             <MudTh Style="width: 100px;" Class="text-center">待购量(kg)</MudTh>
                                         </HeaderContent>
@@ -844,7 +846,7 @@
                                             <MudTd>@IntStatusDisplayHelper.GetScheduleStageText(context.ExecutionScheduleStage, "-")</MudTd>
                                             <MudTd>@(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")</MudTd>
                                             <MudTd>@(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")</MudTd>
-                                            <MudTd>@DisplayHelper.GetMaterialTypeText(context.MaterialCategory)</MudTd>
+                                            <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
                                             <MudTd>@context.PlantGrade</MudTd>
                                             <MudTd>@context.Specification</MudTd>
                                             <MudTd Class="text-center">@FormatPendingWeight(context.PendingWeight)</MudTd>
@@ -988,10 +990,10 @@
                                             <MudTh Style="width: 130px;">工单号</MudTh>
                                             <MudTh Style="width: 90px;">业务员</MudTh>
                                             <MudTh Style="width: 130px;">客户简称</MudTh>
-                                            <MudTh Style="width: 90px;">工单关注</MudTh>
+                                            <MudTh Style="width: 110px;">工单执行阶段</MudTh>
                                             <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                            <MudTh Style="width: 90px;">工单计划性</MudTh>
-                                            <MudTh Style="width: 90px;">钢种</MudTh>
+                                            <MudTh Style="width: 90px;">工单紧急性</MudTh>
+                                            <MudTh Style="width: 90px;">工厂牌号</MudTh>
                                             <MudTh Style="width: 110px;">穿孔规格</MudTh>
                                             <MudTh Style="width: 100px;" Class="text-center">缺少量(kg)</MudTh>
                                         </HeaderContent>
@@ -1665,7 +1667,7 @@
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">物料类型</th>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">工单号</th>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产批号</th>
-                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">牌号</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">工厂牌号</th>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">规格</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">次品支数</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">次品重量</th>
@@ -1781,7 +1783,7 @@
                         </MudCardContent>
                     </MudCard>
 
-                    @* 待检批支重汇总（成检计划上下文） *@
+                    @* 待检批支重汇总（成检看板） *@
                     <MudCard Class="mb-2 summary-card" Elevation="0">
                         <MudCardContent>
                             <div class="d-flex align-center mb-2">

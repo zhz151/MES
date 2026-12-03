@@ -18,20 +18,13 @@ public class Ncr : BaseEntity
     /// <summary>反馈人</summary>
     public string? Reporter { get; set; }
 
-    /// <summary>钢管类别</summary>
-    public MaterialType PipeCategory { get; set; }
+    /// <summary>钢管类别（MaterialForm 枚举名）</summary>
+    public MaterialForm PipeCategory { get; set; }
 
     /// <summary>生产批号（用户输入）</summary>
     public string ProductionBatchNo { get; set; } = null!;
 
-    /// <summary>工单号（从批次冗余）</summary>
-    public string? WorkOrderNo { get; set; }
-
-    /// <summary>厂内牌号（从批次冗余）</summary>
-    public string? PlantGrade { get; set; }
-
-    /// <summary>规格（从批次冗余）</summary>
-    public string? Specification { get; set; }
+    // 工单号 / 厂内牌号 / 规格 不落库：查询时按 ProductionBatchNo 从生产批次实时带出
 
     /// <summary>次品支数</summary>
     public int? DefectiveQuantity { get; set; }

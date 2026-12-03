@@ -17,8 +17,16 @@ public class SupplierProfileDto
     /// <summary>统一展示/匹配名：简称优先，无简称回退全称</summary>
     public string MatchName => string.IsNullOrWhiteSpace(SupplierName) ? SupplierFullName : SupplierName;
 
-    public MaterialType? MaterialCategory { get; set; }
+    /// <summary>外购物料（与外购/圆棒穿孔/委外制成品三选一）</summary>
+    public MaterialForm? MaterialCategory { get; set; }
     public string? MaterialCategoryDisplay => MaterialCategory.HasValue ? EnumHelper.GetDisplayName(MaterialCategory.Value) : null;
+
+    /// <summary>圆棒穿孔（委外穿孔单位）</summary>
+    public bool IsOutsourcePiercing { get; set; }
+
+    /// <summary>委外制成品单位</summary>
+    public bool IsOutsourceFinished { get; set; }
+
     public string? ContactPerson { get; set; }
     public string? ContactPhone { get; set; }
     public string? Address { get; set; }
@@ -59,7 +67,12 @@ public class CreateSupplierRequest
 {
     public string SupplierFullName { get; set; } = null!;
     public string? SupplierName { get; set; }
-    public MaterialType? MaterialCategory { get; set; }
+    /// <summary>外购物料（与两委外标记三选一，恰好 1 项）</summary>
+    public MaterialForm? MaterialCategory { get; set; }
+    /// <summary>圆棒穿孔</summary>
+    public bool IsOutsourcePiercing { get; set; }
+    /// <summary>委外制成品</summary>
+    public bool IsOutsourceFinished { get; set; }
     public string? ContactPerson { get; set; }
     public string? ContactPhone { get; set; }
     public string? Address { get; set; }
@@ -71,7 +84,14 @@ public class UpdateSupplierRequest
 {
     public string? SupplierFullName { get; set; }
     public string? SupplierName { get; set; }
-    public MaterialType? MaterialCategory { get; set; }
+    /// <summary>外购物料：有值即覆盖（null=不改）；要清空请置 <see cref="ClearMaterialCategory"/>=true</summary>
+    public MaterialForm? MaterialCategory { get; set; }
+    /// <summary>清空外购物料（三选一切换用）。优先级高于 <see cref="MaterialCategory"/></summary>
+    public bool ClearMaterialCategory { get; set; }
+    /// <summary>圆棒穿孔（null=不改）</summary>
+    public bool? IsOutsourcePiercing { get; set; }
+    /// <summary>委外制成品（null=不改）</summary>
+    public bool? IsOutsourceFinished { get; set; }
     public string? ContactPerson { get; set; }
     public string? ContactPhone { get; set; }
     public string? Address { get; set; }

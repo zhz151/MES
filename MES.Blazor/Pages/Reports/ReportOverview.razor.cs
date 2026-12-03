@@ -551,22 +551,27 @@ public partial class ReportOverview
 
     /// <summary>投料产出总况（口径随 <see cref="_throughputScope"/>、日期范围随 <see cref="_throughputDateFrom"/>/<see cref="_throughputDateTo"/> 切换）</summary>
     private OrderThroughputSummaryDto? _throughput;
-    /// <summary>生产类型范围口径（默认「全部四种」：荒管 + 在制 + 库存 + 外购）</summary>
+    /// <summary>生产类型范围口径（默认「全部六种」：荒管 + 半成品 + 库料改制 + 库料成检 + 外购成检 + 委外成检，排除对外加工）</summary>
     private string _throughputScope = ProductionScopeKeys.All;
     /// <summary>完成日期范围-起（yyyy-MM-dd；与止同时为空 = 默认最近 12 个月）</summary>
     private string _throughputDateFrom = string.Empty;
     /// <summary>完成日期范围-止（yyyy-MM-dd；含当天）</summary>
     private string _throughputDateTo = string.Empty;
 
-    /// <summary>口径下拉选项（合计 2 档 + 单一生产类型 4 档；同源订单列表页）</summary>
+    /// <summary>
+    /// 口径下拉选项（合计 2 档 + 单一生产类型 6 档；同源订单列表页）。
+    /// ⚠️ 单一档标签须与 <see cref="EnumHelper"/> 中 ProductionType 的注册显示名保持一致。
+    /// </summary>
     private static readonly (string Key, string Label)[] _throughputScopeOptions =
     [
-        (ProductionScopeKeys.All, "全部（荒管+在制+库存+外购）"),
-        (ProductionScopeKeys.Pure, "纯生产（荒管+在制）"),
+        (ProductionScopeKeys.All, "全部（除对外加工）"),
+        (ProductionScopeKeys.Pure, "纯生产（荒管+半成品+库料改制）"),
         (ProductionTypeKeys.RoughTube, "荒管生产"),
-        (ProductionTypeKeys.InProcess, "在制生产"),
-        (ProductionTypeKeys.Inventory, "库存料生产"),
-        (ProductionTypeKeys.OutsourcedPurchased, "外购生产"),
+        (ProductionTypeKeys.SemiFinished, "半成品生产"),
+        (ProductionTypeKeys.InProcess, "库料改制"),
+        (ProductionTypeKeys.Inventory, "库料成检"),
+        (ProductionTypeKeys.OutsourcedPurchased, "外购成检"),
+        (ProductionTypeKeys.Subcontract, "委外成检"),
     ];
 
     /// <summary>是否处于完成日期区间模式（任一端有值）</summary>
@@ -623,11 +628,11 @@ public partial class ReportOverview
               + "各列为命中订单的全生命周期合计、与完成日不相关——生产投料 = 各批次工艺卡领料重之和，入库列为各批次入库量之和，"
               + "故区间之外发生的投料/入库量也会计入本行。重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
               + "生产投料、次品入库已扣退货，退货单列供核对。订单数 = 本口径内有生产批次的订单数（非区间内完成订单总数）。"
-              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含临界成品。"
+              + "「临界成品入库」= 订单成品区中成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单）的入库量，尚非正式交付态；「订单成品入库」= 与工单完全一致的正式交付态。「非正规入库」= 备料成品区 / 外来成品待检区直接销售出库量（未经订单成品区正规入库），独立列不并入六项量、不参与比率。"
             : "注：行 = 订单完成月（该订单全部工单最终入库完成日所在月；固定近 12 个月，无完成订单的月不显示）；"
               + "重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。生产投料、次品入库已扣退货，退货单列供核对。"
               + "订单数 = 该完成月中在本口径内有生产批次的订单数（非该月完成订单总数）。"
-              + "口径「全部」下订单成品入库只计交付态成品，「纯生产 / 单一生产类型」口径含临界成品。";
+              + "「临界成品入库」= 订单成品区中成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单）的入库量，尚非正式交付态；「订单成品入库」= 与工单完全一致的正式交付态。「非正规入库」= 备料成品区 / 外来成品待检区直接销售出库量（未经订单成品区正规入库），独立列不并入六项量、不参与比率。";
 
     /// <summary>当前口径下由服务端返回的月度行（日期过滤已在服务端完成）</summary>
     private List<OrderThroughputMonthDto> _throughputRows => _throughput?.Months ?? new List<OrderThroughputMonthDto>();
@@ -706,17 +711,17 @@ public partial class ReportOverview
     private RawMaterialLockPendingSummaryDto? _pendingSummary;
 
     /// <summary>
-    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab3 用**拆行版 7 行**
-    /// （完善用料计划档拆「未完整 = 未计划+部分」/「已计划 = 满足+超量」/「部分采购 = 部分」；
-    ///   执行用料计划档按量拆「未购 = 未购量 &gt; 0」/「在途 = 在途量 &gt; 0」，2026-09-17 用户决策）；
-    /// ⚠️ 原锁计划页仍为基础 4 行（工单用料计划总览页亦传 splitRows: true）。
+    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab3 用**拆行版 6 行**
+    /// （完善用料档拆「未完整 = 未计划+部分」/「已计划 = 满足+超量」/「部分采购 = 部分」；
+    ///   执行用料档按量拆「未购 = 未购量 &gt; 0」/「在途 = 在途量 &gt; 0」，2026-09-17 用户决策）；
+    /// ⚠️ 原锁计划页仍为基础 3 行（工单用料计划总览页亦传 splitRows: true）。
     /// ⚠️ 行号 = 本数组下标，两个矩阵各自按行键**子集**渲染（见 <see cref="PendingMatrixRowIndices"/> /
     /// <see cref="PurchaseMatrixRowIndices"/>），**禁止硬编码下标**。
     /// </summary>
     private static readonly string[] _matrixRemarkKeys = RawMaterialLockMatrixRows.SplitRows;
 
     /// <summary>
-    /// 待投料矩阵渲染的行号（6 行 = <see cref="RawMaterialLockMatrixRows.PendingRows"/> 的行号）。
+    /// 待投料矩阵渲染的行号（5 行 = <see cref="RawMaterialLockMatrixRows.PendingRows"/> 的行号）。
     /// ⚠️ 不含「完善·部分采购」（第 3 行）：该行只表达**外购成品**，待投料格恒 0、点击无意义（2026-09-17 用户决策）。
     /// </summary>
     private static int[] PendingMatrixRowIndices
@@ -743,13 +748,12 @@ public partial class ReportOverview
     // ⚠️ 「质量补料」行 2026-09-17 接通：其格内数值即 <c>CalcPending</c>（质量补料分支 = 按流转比缺口折算、不减已投料），
     //    弹窗以「质量补料」形态的**末列「理论补料量」**逐单同源复现 → 列合计 ≡ 格重量（Tab3 单行卡片已删「待投料量」列，
     //    此处不冲突：「理论补料量」就是该格口径本身）。
-    // ⚠️ 「生产返整补足」行**仍不可点**（2026-09-17 用户未要求；其格口径 = CalcPending 减已投料分支，无对应形态列）。
+    // ⚠️ 2026-11-13：「生产返整补足」行已删除（返整概念移除），矩阵总行数由 6 → 5。
     // ⚠️ 与服务端矩阵格同源（GetPendingOrderDetailsAsync）：执行档两行按未购量/在途量 > 0 过滤、
     //    成购两行按成品未购量/成品在途量 > 0 过滤，均**不排除**「单一成品采购」；质量补料行按格计数同口径。
 
     /// <summary>原料需求矩阵格是否可点（= 该行属完善档两行 / 执行档两行 / 质量补料行，且格内有工单）。
-    /// ⚠️「生产返整补足」行不可点（无对应弹窗形态）；
-    ///    「完善·部分采购」行不在待投料矩阵渲染（<see cref="PendingMatrixRowIndices"/> 已排除）。</summary>
+    /// ⚠️「完善·部分采购」行不在待投料矩阵渲染（<see cref="PendingMatrixRowIndices"/> 已排除）。</summary>
     private static bool IsPendingCellClickable(int rowIndex, int count)
         => count > 0 && TryGetMatrixRowKey(rowIndex, out var rowKey)
            && rowKey is RawMaterialLockMatrixRows.ImprovePlanIncomplete
@@ -845,7 +849,7 @@ public partial class ReportOverview
         }
         var tableName = isFinished ? "成品在购实时数据" : "荒管在购实时数据";
         await ShowInProgressOrdersDialogAsync(tableName,
-            $"供应商：{supplierName ?? "全部"} · 厂内钢种：{plantGrade ?? "全部"}",
+            $"供应商：{supplierName ?? "全部"} · 工厂牌号：{plantGrade ?? "全部"}",
             resp.Data ?? new List<InProgressOrderDto>());
     }
 
@@ -1039,7 +1043,7 @@ public partial class ReportOverview
     /// <summary>区间/累计模式下的空值占位（灰色破折号，避免与真实 0 混淆）</summary>
     private static readonly MarkupString SupplierTradeDash = new("<span style=\"color:#9e9e9e\">—</span>");
 
-    private static string SupplierMaterialText(SupplierProfileDto r) => DisplayHelper.GetMaterialTypeText(r.MaterialCategory);
+    private static string SupplierMaterialText(SupplierProfileDto r) => DisplayHelper.GetMaterialFormText(r.MaterialCategory);
 
     /// <summary>供应商往来可见行：区间生效时先剔除「激活列全为 0」的行，再关键字过滤 + 名称/分类 点击排序</summary>
     private List<SupplierProfileDto> SupplierTradeVisible()
@@ -1496,16 +1500,16 @@ public partial class ReportOverview
         {
             // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则在制
             var category = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                ? MaterialType.RoughTube
-                : MaterialType.WorkInProgress;
-            return DisplayHelper.GetMaterialTypeText(category);
+                ? MaterialForm.RoughTube
+                : MaterialForm.SemiFinished;
+            return DisplayHelper.GetMaterialFormText(category);
         }
         if (item.SourceType == nameof(NcrPendingSourceType.FinalInspection))
         {
             var category = string.IsNullOrEmpty(item.MaterialName)
-                ? MaterialType.WorkInProgress
-                : (Enum.TryParse<MaterialType>(item.MaterialName, true, out var mt) ? mt : MaterialType.WorkInProgress);
-            return DisplayHelper.GetMaterialTypeText(category);
+                ? MaterialForm.SemiFinished
+                : (Enum.TryParse<MaterialForm>(item.MaterialName, true, out var mt) ? mt : MaterialForm.SemiFinished);
+            return DisplayHelper.GetMaterialFormText(category);
         }
         return "";
     }
@@ -1660,7 +1664,7 @@ public partial class ReportOverview
     // Tab5 近日/月度生产量（t）
     private static string FormatT(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    // Tab7 待检批支重汇总单元格「X批/Y支/Zkg」，全 0 显 "-"（与成检计划页口径一致）
+    // Tab7 待检批支重汇总单元格「X批/Y支/Zkg」，全 0 显 "-"（与成检看板口径一致）
     private static string RenderSummaryCell(int count, int quantity, decimal weight)
         => count == 0 && quantity == 0 && weight == 0
             ? "-"

@@ -6,8 +6,8 @@ namespace MES.Core.DTOs.Batch;
 /// <summary>
 /// 成检看板 DTO — 候选为 Status==InFinalInspection（成检）状态的批次，
 /// 展示字段参照「原成检追踪」：合并批次信息 + 关联工单，行粒度 = 生产批号 + 成检类型。
-/// 2026-11-04：数据源 100% 核心表（批次/生产记录/成检记录/技术要求），由计划排程上下文上收至批次执行上下文；
-/// 计划排程「成检计划」页改为消费本 DTO。
+/// 2026-11-04：数据源 100% 核心表（批次/生产记录/成检记录/技术要求），由计划排程上下文上收至批次执行上下文。
+/// 消费方：工单执行状况 Stage3 / 生产总览成品检验行 / 报表待检批支重汇总（原「成检计划」页已于 2026-12-03 删除）。
 /// </summary>
 public class FinalInspectionPlanDto
 {
@@ -30,7 +30,7 @@ public class FinalInspectionPlanDto
     public string? IsDeliveryStatusDisplay => IsFormalInspection ? IsDeliveryStatus : "-";
     public ProductionType? ProductionType { get; set; }        // 生产类型
     public string? ProductionTypeDisplay => ProductionType.HasValue ? EnumHelper.GetDisplayName(ProductionType.Value) : null;
-    public MaterialType? ManufacturingItem { get; set; }      // 制造物品
+    public OrderMatch? ManufacturingItem { get; set; }      // 制造物品
     public string? ManufacturingItemDisplay => ManufacturingItem.HasValue ? EnumHelper.GetDisplayName(ManufacturingItem.Value) : null;
     public DeliveryState? ManufacturingStatus { get; set; }   // 制造状态
     public string? ManufacturingStatusDisplay => !IsFormalInspection
@@ -57,7 +57,7 @@ public class FinalInspectionPlanDto
     // ========== G4 成检状态 ==========
     public DateTime? ReceiveDate { get; set; }                // 到料日期
     public DateTime? MaxInspectionDate { get; set; }          // 最晚检验
-    public string KanbanStage { get; set; } = "";              // 待到料/待检验/检验中/完成检验待入库
+    public string KanbanStage { get; set; } = "";              // 待检验/检验中/完成检验待入库（三档，2026-10-18 起取消「待到料」）
 
     // ========== G5: 技术要求检验项（ProductRequirement，表检恒必检；与四档判定同源） ==========
     public int ReqCount { get; set; }                         // 必检项数（= 要求项集合大小，表检恒含）
@@ -84,9 +84,5 @@ public class FinalInspectionPlanDto
     // ========== G7: 检验的数量信息（来自 FinalInspection） ==========
     public int TotalQuantity { get; set; }                   // 检验支数（按检验项目分组求和取最大，与原成检追踪一致）
     public int QualifiedQuantity { get; set; }               // 流转支数（检验支数 - 严重次品支，负值归零；显示名 2026-11-02 由「理论合格支」正名）
-    public int DefectReworkQuantity { get; set; }            // 返整支数合计（2026-11-02 起恒 0，列保留以兼容前端列配置）
-    public int DefectInProcessWarehouseQuantity { get; set; } // 入在制库支数合计（2026-11-02 起恒 0，列保留）
-    public int DefectWarehouseQuantity { get; set; }         // 可入备库支数合计（2026-11-02 起恒 0，列保留）
     public int DefectScrapQuantity { get; set; }             // 入次品库支数合计（2026-11-02 起 = 严重次品支）
-    public int DefectReturnQuantity { get; set; }            // 退货支数合计（2026-11-02 起恒 0，列保留）
 }

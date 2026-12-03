@@ -161,7 +161,26 @@
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart) + col.LevelCssClass + col.HighlightCssClass;
                         <MudTh Class="@_headerClass" Style="@($"width: {col.Width}px")">
                             <div class="col-header-cell">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
+                                    @if (col.HeaderLines is { Length: > 0 })
+                                    {
+                                        <span class="th-two-line">
+                                            @for (var i = 0; i < col.HeaderLines.Length; i++)
+                                            {
+                                                @col.HeaderLines[i]
+                                                @if (i < col.HeaderLines.Length - 1)
+                                                {
+                                                    <br />
+                                                }
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @col.Label
+                                    }
+                                    @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
+                                </span>
                                 @if (col.FilterType != null)
                                 {
                                     <ExcelFilter T="WorkOrderExecutionSummaryDto"

@@ -118,7 +118,7 @@ public class NcrsTests : TestBase
                     ReportDate = DateTime.Today,
                     ReportDepartment = "质检部",
                     Reporter = "张三",
-                    PipeCategory = MaterialType.OrderFinished,
+                    PipeCategory = MaterialForm.Finished,
                     ProductionBatchNo = "BATCH001",
                     WorkOrderNo = "WO-001",
                     PlantGrade = "304",

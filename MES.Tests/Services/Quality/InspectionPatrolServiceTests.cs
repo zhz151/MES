@@ -60,7 +60,7 @@ public class InspectionPatrolServiceTests : TestBase
             Specification = "219*8",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             Salesman = "张三",

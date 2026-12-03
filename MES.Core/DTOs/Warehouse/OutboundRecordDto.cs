@@ -13,6 +13,8 @@ public class OutboundRecordDto
     public string? WorkOrderNo { get; set; }
     public OutboundUsageDestination? UsageDestination { get; set; }
     public string? ReturnSourceInventoryBatchNo { get; set; }
+    /// <summary>退货-原采购(委外)号（按原入库号反查，只读展示用，不落库）</summary>
+    public string? ReturnSourceOrderNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
     public int OutboundQuantity { get; set; }

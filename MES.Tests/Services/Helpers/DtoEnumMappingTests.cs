@@ -37,10 +37,10 @@ public class DtoEnumMappingTests
     }
 
     [Fact]
-    public void PurchaseFinishedPlanDto_ProductType_默认值为0()
+    public void PurchaseFinishedPlanDto_FinishOwnership_默认值为Stock()
     {
         var dto = new PurchaseFinishedPlanDto();
-        ((int)dto.ProductType).Should().Be(0);
+        dto.FinishOwnership.Should().Be(OrderMatch.Stock);
     }
 
     [Fact]
@@ -66,12 +66,10 @@ public class DtoEnumMappingTests
     {
         var req = new CreatePurchaseFinishedPlanRequest
         {
-            ProductType = FinishedProductType.Order,
             LengthStatus = LengthStatus.NonFixed,
             DeliveryState = DeliveryState.Hard
         };
 
-        req.ProductType.Should().Be(FinishedProductType.Order);
         req.LengthStatus.Should().Be(LengthStatus.NonFixed);
         req.DeliveryState.Should().Be(DeliveryState.Hard);
     }
@@ -81,21 +79,21 @@ public class DtoEnumMappingTests
     #region Enum.Parse 映射 — 模拟 Service 层转换
 
     /// <summary>
-    /// 模拟 PurchaseOrderService 中 MaterialType 字符串→枚举的映射
+    /// 模拟数据工具导入路径中 MaterialForm 字符串→枚举的映射
     /// </summary>
     [Fact]
-    public void PurchaseOrderService_MaterialType映射_字符串转枚举()
+    public void PurchaseOrderService_MaterialCategory映射_字符串转枚举()
     {
         // 模拟数据库中存储的字符串值
-        var dbStrings = new[] { "RoundBar", "RoughTube", "SemiFinished", "OrderFinished", "" };
+        var dbStrings = new[] { "RoundBar", "RoughTube", "SemiFinished", "Finished", "" };
 
-        var results = dbStrings.Select(s => string.IsNullOrEmpty(s) ? default : Enum.Parse<MaterialType>(s)).ToList();
+        var results = dbStrings.Select(s => string.IsNullOrEmpty(s) ? default : Enum.Parse<MaterialForm>(s)).ToList();
 
-        results[0].Should().Be(MaterialType.RoundBar);
-        results[1].Should().Be(MaterialType.RoughTube);
-        results[2].Should().Be(MaterialType.SemiFinished);
-        results[3].Should().Be(MaterialType.OrderFinished);
-        results[4].Should().Be(default(MaterialType)); // empty -> default (RoundBar)
+        results[0].Should().Be(MaterialForm.RoundBar);
+        results[1].Should().Be(MaterialForm.RoughTube);
+        results[2].Should().Be(MaterialForm.SemiFinished);
+        results[3].Should().Be(MaterialForm.Finished);
+        results[4].Should().Be(default(MaterialForm)); // empty -> default (RoughTube)
     }
 
     /// <summary>

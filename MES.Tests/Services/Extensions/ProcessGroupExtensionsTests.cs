@@ -158,4 +158,39 @@ public class ProcessGroupExtensionsTests
 
         pg.GetInspectionPoint().Should().BeNull();
     }
+
+    // ========== 全局工位号映射 + 区间展开（多工段委外 / 进度卡区间命中） ==========
+
+    [Fact]
+    public void EnumerateSectionRange_跨生产模式_含中间工段且按全局序升序()
+    {
+        var pg1 = new ProcessGroup { Id = 1, SequenceNumber = 1, ProcessName = "60冷轧" };
+        pg1.SetSectionNumber(SectionKeys.ColdRolling, 1);
+        pg1.SetSectionNumber(SectionKeys.CutToLength, 2);
+        var pg2 = new ProcessGroup { Id = 2, SequenceNumber = 2, ProcessName = "酸洗" };
+        pg2.SetSectionNumber(SectionKeys.Pickle, 1);
+
+        var map = new[] { pg1, pg2 }.BuildGlobalSectionSequenceMap();
+
+        var range = map.EnumerateSectionRange(1, SectionKeys.ColdRolling, 2, SectionKeys.Pickle);
+
+        // 中间「断切」属于区间内（透传展示，不跳过）
+        range.Should().Equal(
+            (1, SectionKeys.ColdRolling),
+            (1, SectionKeys.CutToLength),
+            (2, SectionKeys.Pickle));
+    }
+
+    [Fact]
+    public void EnumerateSectionRange_截止早于起始_返回空()
+    {
+        var pg = new ProcessGroup { Id = 1, SequenceNumber = 1, ProcessName = "60冷轧" };
+        pg.SetSectionNumber(SectionKeys.ColdRolling, 1);
+        pg.SetSectionNumber(SectionKeys.CutToLength, 2);
+
+        var map = new[] { pg }.BuildGlobalSectionSequenceMap();
+
+        map.EnumerateSectionRange(1, SectionKeys.CutToLength, 1, SectionKeys.ColdRolling)
+            .Should().BeEmpty();
+    }
 }

@@ -68,11 +68,12 @@ public class ProductionRecordServiceTests : TestBase
         IFixedLengthWorkOrderService? fixedLengthSvc = null,
         IProcessDefinitionService? processDefSvc = null,
         IOperatorNameValidator? operatorValidator = null,
-        IConfigParameterService? configSvc = null)
+        IConfigParameterService? configSvc = null,
+        Dictionary<string, double>? standardDays = null)
     {
         var mockDaySvc = new Mock<IStandardWorkDayService>();
         mockDaySvc.Setup(s => s.GetStandardDaysMapAsync())
-            .ReturnsAsync(new Dictionary<string, double>());
+            .ReturnsAsync(standardDays ?? new Dictionary<string, double>());
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
@@ -175,7 +176,7 @@ public class ProductionRecordServiceTests : TestBase
             Specification = "219*8",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             Salesman = "张三",
@@ -1327,11 +1328,11 @@ public class ProductionRecordServiceTests : TestBase
 
         result.CutLines.Should().HaveCount(2);
         result.Quantity.Should().Be(20);
-        // 冗余快照落库
+        // 生产批号快照落库（工单号/订单号不落库，查询时实时 join 批次）
         var saved = await ctx.ProductionRecordCutLines.AsNoTracking()
             .Where(c => c.ProductionRecordId == result.Id).ToListAsync();
         saved.Should().HaveCount(2);
-        saved.Should().OnlyContain(c => c.WorkOrderNo == "WO-001");
+        saved.Should().OnlyContain(c => c.ProductionBatchNo == "BATCH-MATCH");
     }
 
     [Fact]
@@ -1961,6 +1962,272 @@ public class ProductionRecordServiceTests : TestBase
         refreshed.UncutRemainderRemark.Should().BeNull();
     }
 
+    // ========== 成品包装 → 「包装入库」工位（2026-11-15） ==========
+
+    private static FinishedPackagingRecord NewPackagingRecord(
+        string packagingNo, string productionBatchNo, DateTime packagingDate,
+        string? additionalBatchNos = null)
+        => new()
+        {
+            PackagingNo = packagingNo,
+            ProductionBatchNo = productionBatchNo,
+            AdditionalBatchNos = additionalBatchNos,
+            PackagingDate = packagingDate,
+            Weight = 1000m
+        };
+
+    /// <summary>批次 + 一条含「包装入库」工段的生产模式（包装为末站，无普通入库）。</summary>
+    private async Task<ProductionBatch> SeedPackingBatchAsync(AppDbContext ctx, string batchNo)
+    {
+        var batch = await SeedBatchAsync(ctx, batchNo);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "包装入库",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1,
+            Packing = 2
+        });
+        await ctx.SaveChangesAsync();
+        return batch;
+    }
+
+    /// <summary>
+    /// 种一条成品入库记录（实物确已入库）—— 用于验证「路线已无普通入库工段时，
+    /// 实物入库记录不得再把批次拉回『普通入库/已完成』」。
+    /// </summary>
+    private static async Task SeedInventoryBatchAsync(
+        AppDbContext ctx, string productionBatchNo,
+        string inventoryBatchNo = "CK-TEST-001")
+    {
+        var wh = new Warehouse { Code = "FG", Name = "成品库" };
+        ctx.Warehouses.Add(wh);
+        await ctx.SaveChangesAsync();
+
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = inventoryBatchNo,
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "304",
+            Specification = "219*8",
+            InboundSource = "Production",
+            SourceName = "生产入库",
+            InboundDate = DateTime.Today,
+            InitialQuantity = 100,
+            InitialWeight = 5000m,
+            RemainingQuantity = 100,
+            RemainingWeight = 5000m,
+            ProductionBatchNo = productionBatchNo
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task RefreshBatchTrackingFieldsAsync_主批包装记录_包装入库计为当前工位且批次完成()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedPackingBatchAsync(ctx, "BATCH-PACK");
+
+        var earliest = DateTime.Today.AddDays(-5);
+        var latest = DateTime.Today.AddDays(-1);
+        ctx.FinishedPackagingRecords.AddRange(
+            NewPackagingRecord("P-PACK-1", "BATCH-PACK", earliest),
+            NewPackagingRecord("P-PACK-2", "BATCH-PACK", latest));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.CurrentSectionName.Should().Be(SectionKeys.Packing);
+        refreshed.CurrentGroupName.Should().Be("包装入库");
+        refreshed.CurrentSectionCompleted.Should().BeTrue();
+        // 批次 CurrentExecDate 取包装的「最晚」日期（工位显示日期由 GetTrackingVisualAsync 取最早）
+        refreshed.CurrentExecDate.Should().Be(latest);
+        refreshed.NextSectionName.Should().BeNull();
+        // 无「普通入库」工位：走到末站并完工 → 批次直接完成
+        refreshed.Status.Should().Be(BatchStatus.Completed);
+    }
+
+    [Fact]
+    public async Task GetTrackingVisualAsync_包装工位_显示最早包装日期且已完成()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedPackingBatchAsync(ctx, "BATCH-PACK");
+
+        var earliest = DateTime.Today.AddDays(-5);
+        var latest = DateTime.Today.AddDays(-1);
+        ctx.FinishedPackagingRecords.AddRange(
+            NewPackagingRecord("P-PACK-1", "BATCH-PACK", earliest),
+            NewPackagingRecord("P-PACK-2", "BATCH-PACK", latest));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        var packing = visual.ProcessGroups
+            .SelectMany(g => g.Sections)
+            .Single(s => s.SectionName == SectionDefs.Packing);
+        packing.Status.Should().Be(SectionStatus.Completed);
+        // 工位显示该批次的最早包装日期
+        packing.ExecDate.Should().Be(earliest);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTrackingFieldsAsync_附加批次命中包装记录_附加批次一并计入()
+    {
+        var ctx = CreateDbContext();
+        var batchMain = await SeedPackingBatchAsync(ctx, "BATCH-MAIN");
+        var batchAdd = await SeedPackingBatchAsync(ctx, "BATCH-ADD");
+        // 与 BATCH-ADD 前缀相同但不在附加批次列表中 → 不得误命中
+        var batchPrefix = await SeedPackingBatchAsync(ctx, "BATCH-AD");
+
+        var packagingDate = DateTime.Today.AddDays(-3);
+        ctx.FinishedPackagingRecords.Add(NewPackagingRecord(
+            "P-MAIN-1", "BATCH-MAIN", packagingDate, "BATCH-ADD"));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batchMain.Id);
+        await svc.RefreshBatchTrackingFieldsAsync(batchAdd.Id);
+        await svc.RefreshBatchTrackingFieldsAsync(batchPrefix.Id);
+
+        var refreshedMain = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batchMain.Id);
+        refreshedMain.CurrentSectionName.Should().Be(SectionKeys.Packing);
+        refreshedMain.CurrentExecDate.Should().Be(packagingDate);
+
+        var refreshedAdd = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batchAdd.Id);
+        refreshedAdd.CurrentSectionName.Should().Be(SectionKeys.Packing);
+        refreshedAdd.CurrentExecDate.Should().Be(packagingDate);
+
+        // 前缀相同但未出现在附加批次列表 → 忽略（避免 2601-52 误命中 2601-523）
+        var refreshedPrefix = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batchPrefix.Id);
+        refreshedPrefix.CurrentSectionName.Should().BeNull();
+        refreshedPrefix.CurrentExecDate.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task RefreshBatchTrackingFieldsAsync_批次无包装入库工段_忽略包装记录()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-NOPACK");
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        ctx.FinishedPackagingRecords.Add(NewPackagingRecord(
+            "P-NOPACK-1", "BATCH-NOPACK", DateTime.Today.AddDays(-1)));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        // 批次工序组无「包装」工段 → 包装记录不参与进度
+        refreshed.CurrentSectionName.Should().BeNull();
+        refreshed.CurrentExecDate.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task RefreshBatchTrackingFieldsAsync_路线已无普通入库工段_实物入库记录不再拉回普通入库()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedPackingBatchAsync(ctx, "BATCH-PACK-WH");
+        await SeedInventoryBatchAsync(ctx, "BATCH-PACK-WH", "CK-PACK-WH-1");
+        var packagingDate = DateTime.Today.AddDays(-2);
+        ctx.FinishedPackagingRecords.Add(
+            NewPackagingRecord("P-PACK-WH-1", "BATCH-PACK-WH", packagingDate));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        // 有实物入库，但路线（工序组）已无「普通入库」工段 → 应按「包装入库」归因
+        refreshed.CurrentSectionName.Should().Be(SectionKeys.Packing);
+        refreshed.CurrentExecDate.Should().Be(packagingDate);
+        refreshed.Status.Should().Be(BatchStatus.Completed);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTrackingFieldsAsync_路线仍有普通入库工段_实物入库仍判定普通入库()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-LEGACY-WH");
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "成检",
+            ManufacturingSpec = "219*8",
+            Warehouse = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedInventoryBatchAsync(ctx, "BATCH-LEGACY-WH", "CK-LEGACY-WH-1");
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        // 路线仍含普通入库工段 → 保持原有口径（入库覆盖）
+        refreshed.CurrentSectionName.Should().Be(SectionKeys.Warehouse);
+        refreshed.Status.Should().Be(BatchStatus.Completed);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTrackingFieldsAsync_对外加工批次_普通入库记录不置完成()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-ENTRUSTED-WH");
+        // 有加工单号 = 对外加工批次：其成品走 EntrustedInventoryBatch，普通入库台账不应置完成
+        batch.ProcessingOrderNo = "JG26112801-01";
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "成检",
+            ManufacturingSpec = "219*8",
+            Warehouse = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedInventoryBatchAsync(ctx, "BATCH-ENTRUSTED-WH", "CK-ENTRUSTED-WH-1");
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.Status.Should().NotBe(BatchStatus.Completed);
+        refreshed.CurrentSectionName.Should().NotBe(SectionKeys.Warehouse);
+    }
+
+    [Fact]
+    public async Task BatchUpdateBatchTrackingAsync_路线已无普通入库工段_实物入库记录不再拉回普通入库()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedPackingBatchAsync(ctx, "BATCH-PACK-BATCH");
+        await SeedInventoryBatchAsync(ctx, "BATCH-PACK-BATCH", "CK-PACK-BATCH-1");
+        var packagingDate = DateTime.Today.AddDays(-4);
+        ctx.FinishedPackagingRecords.Add(
+            NewPackagingRecord("P-PACK-BATCH-1", "BATCH-PACK-BATCH", packagingDate));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.BatchUpdateBatchTrackingAsync(new List<int> { batch.Id });
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.CurrentSectionName.Should().Be(SectionKeys.Packing);
+        refreshed.CurrentExecDate.Should().Be(packagingDate);
+        refreshed.Status.Should().Be(BatchStatus.Completed);
+    }
+
     [Fact]
     public async Task CreateProductionRecordAsync_定尺工段_余料未切量入库()
     {
@@ -2264,6 +2531,16 @@ public class ProductionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedCutBatchAsync(ctx, withCutRecord: false, batchNo: "BATCH-CUT-DONE");
+        // 2026-11-15：入库完成判定新增前置「路线含普通入库工段」（包装入库/普通入库二选一）
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "成检",
+            ManufacturingSpec = "219*8",
+            Warehouse = 7
+        });
+        await ctx.SaveChangesAsync();
         // 仓库：InventoryBatch.Warehouse 为 required 导航，InMemory 下 Include 需有对应记录
         var warehouse = new Warehouse
         {
@@ -2280,7 +2557,8 @@ public class ProductionRecordServiceTests : TestBase
             ProductionBatchNo = batch.ProductionBatchNo,
             InboundSource = "生产",
             SourceName = "内部",
-            MaterialType = batch.ManufacturingItem,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = batch.PlantGrade,
             Specification = batch.Specification,
             InitialQuantity = 100,
@@ -2317,6 +2595,16 @@ public class ProductionRecordServiceTests : TestBase
         };
         ctx.Warehouses.Add(warehouse);
         await ctx.SaveChangesAsync();
+        // 2026-11-15：入库完成判定新增前置「路线含普通入库工段」（包装入库/普通入库二选一）
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "成检",
+            ManufacturingSpec = "219*8",
+            Warehouse = 7
+        });
+        await ctx.SaveChangesAsync();
         // 混包入库：主批号为其它批号，本批次只出现在附加批号明细中
         ctx.InventoryBatches.Add(new InventoryBatch
         {
@@ -2325,7 +2613,8 @@ public class ProductionRecordServiceTests : TestBase
             AdditionalBatchEntries = ",BATCH-MIX:100,",
             InboundSource = "生产",
             SourceName = "内部",
-            MaterialType = batch.ManufacturingItem,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = batch.PlantGrade,
             Specification = batch.Specification,
             InitialQuantity = 200,
@@ -2365,7 +2654,8 @@ public class ProductionRecordServiceTests : TestBase
             AdditionalBatchEntries = ",BATCH-MIX01:100,",
             InboundSource = "生产",
             SourceName = "内部",
-            MaterialType = batch.ManufacturingItem,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = batch.PlantGrade,
             Specification = batch.Specification,
             InitialQuantity = 200,
@@ -3137,6 +3427,202 @@ public class ProductionRecordServiceTests : TestBase
         refreshed.QuantityBalance.Should().Be(BatchQuantityBalanceStatus.Normal);
     }
 
+    // ========== 投料预损成支（2026-11-13） ==========
+
+    [Fact]
+    public async Task RefreshBatchTracking_定尺族_冷轧冷拔成检逐模式累加预损()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-PRELOSS-MULTI");
+        batch.LengthStatus = nameof(LengthStatus.Fixed);
+        batch.ProductionType = ProductionTypeKeys.InProcess; // 非外购 → 成检取 0.5%
+        batch.CurrentValidQty = 1000;                        // 理论成品支 = 1000 × 1
+        ctx.ProcessGroups.AddRange(
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 1, ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219*8", ColdRolling = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 2, ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", ColdDraw = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 3, ProcessName = ProcessKeys.AdditionalFinalInspection, ManufacturingSpec = "219*8", Inspection = 1 });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.TheoreticalOutputQty.Should().Be(1000);
+        // 冷轧 0.5% + 冷拔 0.5% + 成检(非外购) 0.5% = 1.5% → floor(1000 × 0.015) = 15
+        refreshed.PreLossOutputQty.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_非定尺族_预损为空()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-PRELOSS-NONFIXED");
+        batch.LengthStatus = nameof(LengthStatus.NonFixed);
+        await SeedProcessGroupAsync(ctx, batch.Id); // 60冷轧
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        // 非定尺交货时拉断管仍可作成品交付 → 不计预损
+        refreshed.PreLossOutputQty.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_定尺族_无冷轧拔成检_预损为0()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-PRELOSS-ZERO");
+        batch.LengthStatus = nameof(LengthStatus.MultiFixed);
+        batch.CurrentValidQty = 1000;
+        ctx.ProcessGroups.AddRange(
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 1, ProcessName = ProcessKeys.RoughTubeProcessing, ManufacturingSpec = "219*8", Pickle = 1 },
+            // 自定义生产模式：ProcessKeys.ToKey 返回 null → 不计入
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 2, ProcessName = "自定义工序", ManufacturingSpec = "219*8", Straighten = 1 });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.PreLossOutputQty.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_定尺族_外购批次成检取低系数()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-PRELOSS-PURCHASE");
+        batch.LengthStatus = nameof(LengthStatus.Fixed);
+        batch.ProductionType = ProductionTypeKeys.OutsourcedPurchased; // 外购 → 成检取 0.1%
+        batch.CurrentValidQty = 1000;
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = ProcessKeys.AdditionalFinalInspection,
+            ManufacturingSpec = "219*8",
+            Inspection = 1
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        // 成检(外购) 0.1% → floor(1000 × 0.001) = 1
+        refreshed.PreLossOutputQty.Should().Be(1);
+    }
+
+    // ========== 实时预损成支（2026-11-13，只累计尚未报工的道次） ==========
+
+    [Fact]
+    public async Task RefreshBatchTracking_定尺族_全部道次未报工_实时预损等于投料预损()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-RTPRELOSS-NONE");
+        batch.LengthStatus = nameof(LengthStatus.Fixed);
+        batch.ProductionType = ProductionTypeKeys.InProcess;
+        batch.CurrentValidQty = 1000;
+        ctx.ProcessGroups.AddRange(
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 1, ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219*8", ColdRolling = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 2, ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", ColdDraw = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 3, ProcessName = ProcessKeys.AdditionalFinalInspection, ManufacturingSpec = "219*8", Inspection = 1 });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.PreLossOutputQty.Should().Be(15);
+        // 三个道次均无报工 → 与投料预损成支相等
+        refreshed.RealtimePreLossOutputQty.Should().Be(15);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_定尺族_部分道次已报工_实时预损只累计剩余道次()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-RTPRELOSS-PART");
+        batch.LengthStatus = nameof(LengthStatus.Fixed);
+        batch.ProductionType = ProductionTypeKeys.InProcess;
+        batch.CurrentValidQty = 1000;
+        var coldRoll = new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 1, ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219*8", ColdRolling = 1 };
+        ctx.ProcessGroups.AddRange(
+            coldRoll,
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 2, ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", ColdDraw = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 3, ProcessName = ProcessKeys.AdditionalFinalInspection, ManufacturingSpec = "219*8", Inspection = 1 });
+        await ctx.SaveChangesAsync();
+
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = coldRoll.Id,
+            ProcessName = ProcessKeys.ColdRoll60,
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Quantity = 10,
+            Weight = 100m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.PreLossOutputQty.Should().Be(15);
+        // 冷轧已报工不计，剩冷拔 0.5% + 成检 0.5% = 1% → floor(1000 × 0.01) = 10
+        refreshed.RealtimePreLossOutputQty.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_定尺族_全部道次已报工_实时预损为0()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-RTPRELOSS-ALL");
+        batch.LengthStatus = nameof(LengthStatus.Fixed);
+        batch.ProductionType = ProductionTypeKeys.InProcess;
+        batch.CurrentValidQty = 1000;
+        var pgs = new[]
+        {
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 1, ProcessName = ProcessKeys.ColdRoll60, ManufacturingSpec = "219*8", ColdRolling = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 2, ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", ColdDraw = 1 },
+            new ProcessGroup { ProductionBatchId = batch.Id, SequenceNumber = 3, ProcessName = ProcessKeys.AdditionalFinalInspection, ManufacturingSpec = "219*8", Inspection = 1 }
+        };
+        ctx.ProcessGroups.AddRange(pgs);
+        await ctx.SaveChangesAsync();
+
+        ctx.ProductionRecords.AddRange(
+            new ProductionRecord { ProductionBatchId = batch.Id, ProcessGroupId = pgs[0].Id, ProcessName = pgs[0].ProcessName, ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, SequenceNumber = 1, ExecDate = DateTime.Today, Quantity = 10, Weight = 100m },
+            new ProductionRecord { ProductionBatchId = batch.Id, ProcessGroupId = pgs[1].Id, ProcessName = pgs[1].ProcessName, ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, SequenceNumber = 2, ExecDate = DateTime.Today, Quantity = 10, Weight = 100m },
+            new ProductionRecord { ProductionBatchId = batch.Id, ProcessGroupId = pgs[2].Id, ProcessName = pgs[2].ProcessName, ManufacturingSpec = "219*8", SectionName = SectionKeys.Inspection, SequenceNumber = 3, ExecDate = DateTime.Today, Quantity = 10, Weight = 100m });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.PreLossOutputQty.Should().Be(15);
+        refreshed.RealtimePreLossOutputQty.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_非定尺族_实时预损为空()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-RTPRELOSS-NONFIXED");
+        batch.LengthStatus = nameof(LengthStatus.NonFixed);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.RealtimePreLossOutputQty.Should().BeNull();
+    }
+
     [Fact]
     public async Task BatchUpdateBatchTrackingAsync_人工暂停批次状态不被覆盖()
     {
@@ -3269,12 +3755,13 @@ public class ProductionRecordServiceTests : TestBase
         });
         await ctx.SaveChangesAsync();
 
-        var svc = CreateService(ctx);
+        // 表检工段标准天数 1 天：成检阶段的剩余工量应累加尚未完成的检验工段，而非强制归零
+        var svc = CreateService(ctx, standardDays: new() { [SectionKeys.Inspection] = 1.0 });
         await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
 
         var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
         refreshed.Status.Should().Be(BatchStatus.InFinalInspection);
-        refreshed.RemainingWorkDays.Should().Be(0);
+        refreshed.RemainingWorkDays.Should().Be(1);
     }
 
     /// <summary>
@@ -3451,50 +3938,6 @@ public class ProductionRecordServiceTests : TestBase
             "成品检验记录与生产记录/委外同口径参与取最大工位号");
     }
 
-    /// <summary>
-    /// 2026-11-01：非成品类制造物品（余库料/半成品/荒管等在制流转料）永不进成检。
-    /// 2026-11-03：补「入库」工位使该批次走第 2 类完成口径（需匹配入库记录才完成），
-    /// 从而隔离第 1 类新规，仍以「不进成检 → 在产」验证原语义。
-    /// </summary>
-    [Fact]
-    public async Task RefreshBatchTracking_非成品类制造物品_越过成检仍保持成产()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "BATCH-SEMI-ITEM");
-        batch.ManufacturingItem = nameof(MaterialType.Surplus); // 余库料，非成品类
-        await ctx.SaveChangesAsync();
-
-        var pg1 = new ProcessGroup
-        {
-            ProductionBatchId = batch.Id,
-            SequenceNumber = 1,
-            ProcessName = ProcessKeys.AdditionalFinalInspection,
-            ManufacturingSpec = "219*8",
-            Inspection = 1,
-            Warehouse = 2
-        };
-        ctx.ProcessGroups.Add(pg1);
-        await ctx.SaveChangesAsync();
-
-        ctx.ProductionRecords.Add(new ProductionRecord
-        {
-            ProductionBatchId = batch.Id,
-            ProcessGroupId = pg1.Id,
-            ProcessName = ProcessKeys.AdditionalFinalInspection,
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.Inspection,
-            SequenceNumber = 1,
-            ExecDate = DateTime.Today
-        });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
-
-        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        // 非成品类不进成检；该批次有入库工位（第 2 类）→ 未入库前仍留在在产
-        refreshed.Status.Should().Be(BatchStatus.InProgress);
-    }
 
     [Fact]
     public async Task RefreshBatchTracking_下工段检验属半成品组_不归成检()
@@ -3574,51 +4017,6 @@ public class ProductionRecordServiceTests : TestBase
         refreshed.Status.Should().Be(BatchStatus.InProgress); // 冷轧拔未完工，仍在产
     }
 
-    [Fact]
-    public async Task RefreshBatchTracking_余库料_下工段检验规格匹配_不归成检()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "BATCH-GATE-SURPLUS");
-        // 余库料制造物品，即使检验工段 ManufacturingSpec==批次规格，也属"过程检验" → 永不进成检
-        batch.ManufacturingItem = nameof(MaterialType.Surplus);
-        await ctx.SaveChangesAsync();
-        // 生产模式1 生产工段（矫直）完工 → 下工段=生产模式2 的检验（ManufacturingSpec==批次规格）
-        var pg1 = new ProcessGroup
-        {
-            ProductionBatchId = batch.Id,
-            SequenceNumber = 1,
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            Straighten = 1
-        };
-        ctx.ProcessGroups.Add(pg1);
-        ctx.ProcessGroups.Add(new ProcessGroup
-        {
-            ProductionBatchId = batch.Id,
-            SequenceNumber = 2,
-            ProcessName = "检验",
-            ManufacturingSpec = "219*8",
-            Inspection = 2
-        });
-        await ctx.SaveChangesAsync();
-        ctx.ProductionRecords.Add(new ProductionRecord
-        {
-            ProductionBatchId = batch.Id,
-            ProcessGroupId = pg1.Id,
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.Straighten, // 英文 Key
-            SequenceNumber = 1,
-            ExecDate = DateTime.Today
-        });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
-
-        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        refreshed.Status.Should().Be(BatchStatus.InProgress); // 余库料未入库仍"在产"，不与"成检"混淆
-    }
 
     [Fact]
     public async Task RefreshBatchTracking_首工段非检验_无记录_状态归为未产()
@@ -3643,56 +4041,6 @@ public class ProductionRecordServiceTests : TestBase
         refreshed.Status.Should().Be(BatchStatus.None);
     }
 
-    [Fact]
-    public async Task RefreshBatchTracking_余库料_首工段即检验_无记录_状态归为未产()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "BATCH-SURPLUS-INSP-FIRST");
-        // 余库料制造物品，首工段即"检验"、无任何生产记录/检验到料/入库：
-        // 非成品类检验属"过程检验"，永不进成检 → 未产（而非成检）
-        batch.ManufacturingItem = nameof(MaterialType.Surplus);
-        await ctx.SaveChangesAsync();
-        ctx.ProcessGroups.Add(new ProcessGroup
-        {
-            ProductionBatchId = batch.Id,
-            SequenceNumber = 1,
-            ProcessName = "成品检验",
-            ManufacturingSpec = "219*8",
-            Inspection = 1
-        });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
-
-        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        refreshed.Status.Should().Be(BatchStatus.None);
-    }
-
-    [Fact]
-    public async Task BatchUpdateBatchTracking_余库料_首工段即检验_无记录_状态归为未产()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "BATCH-SURPLUS-INSP-BATCH");
-        // 批量刷新路径对称验证：余库料首工段即检验、无记录 → 未产
-        batch.ManufacturingItem = nameof(MaterialType.Surplus);
-        await ctx.SaveChangesAsync();
-        ctx.ProcessGroups.Add(new ProcessGroup
-        {
-            ProductionBatchId = batch.Id,
-            SequenceNumber = 1,
-            ProcessName = "成品检验",
-            ManufacturingSpec = "219*8",
-            Inspection = 1
-        });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.BatchUpdateBatchTrackingAsync(new[] { batch.Id });
-
-        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        refreshed.Status.Should().Be(BatchStatus.None);
-    }
 
     [Fact]
     public async Task GetTrackingVisual_工段执行日期正确回填()
@@ -4906,11 +5254,11 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-11-03：厂内虚拟发外（IsInternal=true）只作位置标记 ——
-    /// 实际进度以生产记录为准，不应显示为「当前委外」，也不影响当前工段完工判定。
+    /// 2026-12-03：厂内虚拟发外（IsInternal=true）也显示为「当前委外」（用户要求列表可见）；
+    /// 但完工判定仍不采信厂内委外的回收状态 —— 实际进度以生产记录为准。
     /// </summary>
     [Fact]
-    public async Task RefreshBatchTracking_厂内虚拟发外_不显示当前委外且不算完工()
+    public async Task RefreshBatchTracking_厂内虚拟发外_显示当前委外但不按委外判完工()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-VIRTUAL");
@@ -4936,8 +5284,103 @@ public class ProductionRecordServiceTests : TestBase
         await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
 
         var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        refreshed.CurrentOutsource.Should().BeNull();
+        refreshed.CurrentOutsource.Should().Be("三厂");
         refreshed.CurrentSectionCompleted.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_厂内虚拟发外_已上设备轧制_转为当前设备不再显示委外()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-ROLLING");
+        batch.CurrentValidWeight = 1000; // 轧制中：产出 100kg 未达 95% 阈值 → 当前工段未完工
+        await ctx.SaveChangesAsync();
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            OutsourceVendor = "四厂",
+            SendOutDate = DateTime.Today,
+            SendWeight = 1000m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        // 同一工位已产生生产记录（料已上设备轧制）
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            EquipmentName = "1#轧机",
+            Weight = 100
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        // 位置已转到设备：当前委外不再显示厂内单位
+        refreshed.CurrentSectionCompleted.Should().BeFalse();
+        refreshed.CurrentOutsource.Should().BeNull();
+        refreshed.CurrentEquipmentName.Should().Be("1#轧机");
+    }
+
+    [Fact]
+    public async Task RefreshBatchTracking_厂内虚拟发外_生产记录未填设备名_保留厂内单位不丢位置()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-NO-EQUIP");
+        batch.CurrentValidWeight = 1000; // 轧制中未达阈值 → 当前工段未完工
+        await ctx.SaveChangesAsync();
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            OutsourceVendor = "四厂",
+            SendOutDate = DateTime.Today,
+            SendWeight = 1000m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        // 同工位生产记录存在，但未填设备名 → 不应让位，否则位置两列皆空
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            EquipmentName = null,
+            Weight = 100
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.CurrentSectionCompleted.Should().BeFalse();
+        refreshed.CurrentEquipmentName.Should().BeNull();
+        refreshed.CurrentOutsource.Should().Be("四厂");
     }
 
     [Fact]
@@ -5124,6 +5567,31 @@ public class ProductionRecordServiceTests : TestBase
 
         await act.Should().ThrowAsync<BusinessException>()
             .WithMessage("*变形工段（冷轧/冷拔/其它变形）总生产重量(1101)*");
+    }
+
+    [Fact]
+    public async Task BatchCreateProductionRecordsAsync_变形工段倍率取配置表()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        batch.CurrentValidWeight = 1000;
+        await ctx.SaveChangesAsync();
+
+        // 自定义 1.2 倍：1150 超过默认 1.1（1100），但未超 1200 → 允许
+        var configMock = new Mock<IConfigParameterService>();
+        configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
+            .ReturnsAsync(new Dictionary<string, decimal>());
+        configMock.Setup(x => x.GetConfigMapAsync("ProductionThreshold"))
+            .ReturnsAsync(new Dictionary<string, decimal> { ["DeformationWeightMaxRatio"] = 1.2m });
+        var svc = CreateService(ctx, configSvc: configMock.Object);
+
+        var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
+        {
+            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 5, Weight = 1150m }
+        });
+
+        results.Should().HaveCount(1);
     }
 
     [Fact]
@@ -5475,6 +5943,60 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
+    public async Task BatchCreateProductionRecordsAsync_多工段委外覆盖冷拔_后续工段不被误拦()
+    {
+        // 场景：跨生产模式多工段委外「60冷轧/冷轧 → 冷拔/矫直」，
+        // 冷拔位于区间中途（非起始工段）、回收也不单独登记冷拔。
+        // 修复前仅按起始工段判定前置 → 冷拔模式后续内部录「矫直」会被误拦
+        //（用户实际报障：「第1行（2601-747／矫直）：生产模式「拉机」必须首先记录「冷拔」工段」）。
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+
+        var pgRoll = await SeedProcessGroupAsync(ctx, batch.Id);
+        pgRoll.SequenceNumber = 1;
+
+        var pgDraw = await SeedProcessGroupAsync(ctx, batch.Id, ProcessKeys.ColdDraw);
+        pgDraw.SequenceNumber = 2;
+        pgDraw.ColdRolling = null;
+        pgDraw.CutToLength = null;
+        pgDraw.ColdDraw = 1;
+        pgDraw.Straighten = 2;
+        await ctx.SaveChangesAsync();
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessGroupId = pgRoll.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            EndProcessGroupId = pgDraw.Id,
+            EndProcessName = ProcessKeys.ColdDraw,
+            EndSectionName = SectionKeys.Straighten,
+            EndSequenceNumber = 2,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8",
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, processDefSvc: CreateProcessDefinitionServiceMock());
+
+        var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
+        {
+            new() { ProductionBatchNo = "BATCH001", ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", SectionName = SectionKeys.Straighten, ExecDate = DateTime.Today, Weight = 100m }
+        });
+
+        results.Should().HaveCount(1);
+        results[0].SectionName.Should().Be(SectionKeys.Straighten);
+    }
+
+    [Fact]
     public async Task BatchCreateProductionRecordsAsync_其它变形生产模式缺其它变形工段_抛出BusinessException()
     {
         var ctx = CreateDbContext();
@@ -5543,6 +6065,11 @@ public class ProductionRecordServiceTests : TestBase
         string? operatorName = "李四", string? equipmentName = "2#切管机")
     {
         var pg = await SeedProcessGroupAsync(ctx, batchId);
+        // 工单号/订单号不落定尺行（已改为实时 join 批次），此处改写到批次上
+        var batch = await ctx.ProductionBatches.FirstAsync(b => b.Id == batchId);
+        if (workOrderNo != null) batch.WorkOrderNo = workOrderNo;
+        if (salesOrderNo != null) batch.SalesOrderNo = salesOrderNo;
+        await ctx.SaveChangesAsync();
         var record = new ProductionRecord
         {
             ProductionBatchId = batchId,
@@ -5578,9 +6105,7 @@ public class ProductionRecordServiceTests : TestBase
                 ProcessGroupId = pg.Id,
                 ProcessName = pg.ProcessName,
                 ManufacturingSpec = pg.ManufacturingSpec,
-                ProductionBatchNo = batchNo,
-                WorkOrderNo = workOrderNo,
-                SalesOrderNo = salesOrderNo
+                ProductionBatchNo = batchNo
             });
         }
         await ctx.SaveChangesAsync();

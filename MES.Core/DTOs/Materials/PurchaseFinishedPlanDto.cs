@@ -24,9 +24,9 @@ public class PurchaseFinishedPlanDto
     public DateTime PlanDate { get; set; }
 
     /// <summary>
-    /// 成品类型
+    /// 成品归属（只读，由「采购成品的交货状态/交态附录」与工单同名字段比对自动推导：订单成品 / 临界成品）
     /// </summary>
-    public FinishedProductType ProductType { get; set; }
+    public OrderMatch FinishOwnership { get; set; }
 
     /// <summary>
     /// 采购支数
@@ -136,11 +136,6 @@ public class CreatePurchaseFinishedPlanRequest
     /// 计划日期
     /// </summary>
     public DateTime PlanDate { get; set; }
-
-    /// <summary>
-    /// 成品类型
-    /// </summary>
-    public FinishedProductType ProductType { get; set; }
 
     /// <summary>
     /// 采购支数

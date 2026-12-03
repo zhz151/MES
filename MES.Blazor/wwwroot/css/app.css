@@ -881,6 +881,7 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
    - 实际生产总流转（组 13~15）：琥珀色系（13 为 14~15 的汇整；14 原始投料有效流转 / 15 返整执行）
    - 次品总量（组 16）：红色系（次品/缺陷语义，与 13~15 区分）
    - 成品入库（组 17）：蓝色系
+   - 委外制成品-生产侧（组 10）：棕灰系 / 委外制成品-检验侧（组 11）：深紫系
    作用域限定 #workorder-execution-list-table，不影响其他页面
    ============================================================ */
 #workorder-execution-list-table .col-g3 { background: #FCE4EC !important; }
@@ -904,12 +905,14 @@ th.th-accent-wip { background: #F3E5F5 !important; color: #6A1B9A !important; bo
 #workorder-execution-list-table .col-g9 { background: #E8F5E9 !important; }
 #workorder-execution-list-table .col-g9 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
 #workorder-execution-list-table .col-g9-cell { background: #E8F5E9 !important; }
-#workorder-execution-list-table .col-g10 { background: #E8F5E9 !important; }
-#workorder-execution-list-table .col-g10 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
-#workorder-execution-list-table .col-g10-cell { background: #E8F5E9 !important; }
-#workorder-execution-list-table .col-g11 { background: #E8F5E9 !important; }
-#workorder-execution-list-table .col-g11 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
-#workorder-execution-list-table .col-g11-cell { background: #E8F5E9 !important; }
+/* G10 委外制成品-生产侧：棕灰系（与用料绿系区分） */
+#workorder-execution-list-table .col-g10 { background: #EFEBE9 !important; }
+#workorder-execution-list-table .col-g10 .col-group-badge { color: #4E342E; background: #D7CCC8; }
+#workorder-execution-list-table .col-g10-cell { background: #EFEBE9 !important; }
+/* G11 委外制成品-检验侧：深紫系 */
+#workorder-execution-list-table .col-g11 { background: #EDE7F6 !important; }
+#workorder-execution-list-table .col-g11 .col-group-badge { color: #4527A0; background: #D1C4E9; }
+#workorder-execution-list-table .col-g11-cell { background: #EDE7F6 !important; }
 #workorder-execution-list-table .col-g12 { background: #E8F5E9 !important; }
 #workorder-execution-list-table .col-g12 .col-group-badge { color: #1B5E20; background: #A5D6A7; }
 #workorder-execution-list-table .col-g12-cell { background: #E8F5E9 !important; }
@@ -1319,8 +1322,8 @@ th.col-level-mainno,
 th.col-level-order,
 #workorder-execution-list-table th.col-level-order { background: #FFE0B2 !important; }
 
-/* ========== 表头高亮（特殊多档判定列，如"到料实投一致性"）========== */
-/* 琥珀底 + 加粗 + 深琥珀粗下边框，与内容 Chip（红/橙/蓝/绿/灰）呼应 */
+/* ========== 表头高亮（特殊判定列，如"用投料核查"）========== */
+/* 琥珀底 + 加粗 + 深琥珀粗下边框，与内容 Chip（橙/灰）呼应 */
 th.col-header-consistency,
 #workorder-execution-list-table th.col-header-consistency { background: #FFECB3 !important; font-weight: 700 !important; border-bottom: 3px solid #FFA000 !important; }
 
@@ -1617,7 +1620,7 @@ td.col-edit-actions { background: #E8EAF6 !important; }
    批次执行进度卡片（Shared/BatchProgressCard.razor 共用）
    原为 Pages/Batches/BatchDetail.razor.css 的 scoped 样式，因 Blazor scoped CSS
    无法跨组件复用（会带 [b-xxxx] 属性选择器），上提为全局。
-   复用方：① 批次详情页区块三 ② 批次计划/成检计划「生产编号」弹窗(BatchProgressDialog)
+   复用方：① 批次详情页区块三 ② 批次计划「生产编号」弹窗(BatchProgressDialog)
    ============================================================ */
 
 /* 空状态/提示文字 */
@@ -1804,4 +1807,97 @@ td.col-edit-actions { background: #E8EAF6 !important; }
 /* 查看弹窗内缩略图：点击放大 */
 .view-thumb {
     cursor: zoom-in;
+}
+
+/* ============================================================
+   工单用料页（/material-plan-overview）可读性增强 - 2026-11-14
+   目标：把「投料执行实况」与「用料计划」两组从「色块墙」改回「数字表格」
+   - 重量/比率/日期一律去 Chip 改纯文本，Chip 只保留状态列
+   - 数值右对齐 + 等宽数字（tabular-nums），纵向可对齐
+   - 两行表头分层：第一行分类词（浅灰常规）/ 第二行指标名（深色加粗）
+   - 组间字重对位：G3 实况=600 深色 / G4 计划=400 浅色
+   ============================================================ */
+
+/* 表头两行：分类词 + 指标名 */
+/* ⚠️ 必须带 .th-label 一层：与文末 `.mp-overview th .th-label` 同特异度时靠后置规则会覆盖首行样式 */
+.mp-overview th .th-label .mp-th-l1 {
+    font-size: 0.7rem;
+    font-weight: 400;
+    color: #78909C;
+    letter-spacing: 0.2px;
+}
+.mp-overview th .th-label .mp-th-l2 {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #37474F;
+}
+/* 右对齐数值列的表头同步右对齐（内层为 inline-flex，靠 text-align 推靠） */
+.mp-overview th.mp-th-right {
+    text-align: right !important;
+}
+
+/* 数值基类：等宽数字，避免长短数字左右跳动 */
+.mp-overview .mp-num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: #263238;
+}
+
+/* 0 值 / 空值：极浅灰，降低「一整片 -」的视觉噪声 */
+.mp-overview .mp-num.mp-zero {
+    color: #B0BEC5;
+    font-weight: 400;
+}
+
+/* 非计划来源（投料 / 待投）：橙字，无底色 */
+.mp-overview .mp-num.mp-num-warn {
+    color: #E65100;
+    font-weight: 600;
+}
+
+/* 计划料-被挪用：红字（显示为负数） */
+.mp-overview .mp-num.mp-num-loss {
+    color: #C62828;
+    font-weight: 600;
+}
+
+/* 比率：≥100% 绿 / <100% 橙 */
+.mp-overview .mp-num.mp-pct-ok {
+    color: #2E7D32;
+    font-weight: 600;
+}
+.mp-overview .mp-num.mp-pct-low {
+    color: #EF6C00;
+    font-weight: 600;
+}
+
+/* 日期等纯文本：G4 轻量（与 G3 的 600 字重形成「计划 vs 实况」对位） */
+.mp-overview .mp-text {
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+.mp-overview .mp-text.mp-g4-text {
+    font-weight: 400;
+    color: #455A64;
+}
+.mp-overview .mp-num.mp-g4-num {
+    font-weight: 400;
+    color: #455A64;
+}
+
+/* 分类用料占比：多行说明文字，左侧细竖线与数值列分离开 */
+.mp-overview .mp-proportion {
+    border-left: 2px solid #FFE0B2;
+    padding-left: 6px;
+    line-height: 1.3;
+    color: #546E7A;
+}
+
+/* 单行表头与两行表头第二行对齐：同字号同字重（否则「计划日期」等单行列表头明显比邻列粗大） */
+.mp-overview th .th-label {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: #37474F;
 }

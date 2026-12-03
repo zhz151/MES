@@ -4,6 +4,7 @@ using MES.Core.Models;
 using MES.Blazor.Pages.Warehouse;
 using MES.Blazor.Services;
 using MES.Core.DTOs.Warehouse;
+using MES.Core.Constants;
 using MES.Core.Enums;
 
 namespace MES.Tests.Components;
@@ -70,8 +71,9 @@ public class InboundHistoryTests : TestBase
                     InitialWeight = 5000m,
                     RemainingQuantity = 100,
                     RemainingWeight = 5000m,
-                    MaterialType = MaterialType.RoughTube,
-                    InboundSource = InboundSource.Purchase,
+                    MaterialForm = MaterialForm.RoughTube,
+                    QualityStatus = QualityStatus.Qualified,
+                    InboundSource = InboundSourceKeys.Purchase,
                     SourceName = "PO-001"
                 }
             },

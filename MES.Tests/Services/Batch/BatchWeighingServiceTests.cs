@@ -1,8 +1,10 @@
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using MES.Core.DTOs.Batch;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -35,7 +37,16 @@ public class BatchWeighingServiceTests : TestBase
     }
 
     private BatchWeighingService CreateService(AppDbContext ctx)
-        => new(ctx, _storage.Object, _records.Object, NullLogger<BatchWeighingService>.Instance);
+        => new(ctx, _storage.Object, _records.Object, CreateConfigSvc(), NullLogger<BatchWeighingService>.Instance);
+
+    /// <summary>配置服务 Mock：默认返回空映射（各消费点回落到代码默认值）。</summary>
+    private static IConfigParameterService CreateConfigSvc(Dictionary<string, decimal>? map = null)
+    {
+        var mock = new Mock<IConfigParameterService>();
+        mock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
+            .ReturnsAsync(map ?? new Dictionary<string, decimal>());
+        return mock.Object;
+    }
 
     private static async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
     {
@@ -51,7 +62,7 @@ public class BatchWeighingServiceTests : TestBase
             TheoreticalUnitWeight = 36.5m,
             Status = Core.Enums.BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             Salesman = "张三",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 14976",
@@ -293,6 +304,77 @@ public class BatchWeighingServiceTests : TestBase
         created.Should().OnlyContain(d => d.ProcessGroupId == pg3.Id);
         created.Select(d => d.WeighDate)
             .Should().Equal(new DateTime(2026, 11, 5), new DateTime(2026, 11, 6));
+    }
+
+    [Fact]
+    public async Task CreateManyAsync_称重重量等于领料重量105_通过()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, pg1, _, _, _, _) = await SeedChainAsync(ctx);
+        batch.InputWeight = 1000m;
+        await ctx.SaveChangesAsync();
+
+        var created = await CreateService(ctx).CreateManyAsync(new CreateBatchWeighingsRequest
+        {
+            Items =
+            [
+                new CreateBatchWeighingRequest
+                {
+                    ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id,
+                    Quantity = 20, Weight = 1050m, WeighDate = new DateTime(2026, 11, 6)
+                }
+            ]
+        });
+
+        created.Should().HaveCount(1);
+        created[0].Weight.Should().Be(1050m);
+    }
+
+    [Fact]
+    public async Task CreateManyAsync_称重重量超领料重量105_抛业务异常()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, pg1, _, _, _, _) = await SeedChainAsync(ctx);
+        batch.InputWeight = 1000m;
+        await ctx.SaveChangesAsync();
+
+        var act = () => CreateService(ctx).CreateManyAsync(new CreateBatchWeighingsRequest
+        {
+            Items =
+            [
+                new CreateBatchWeighingRequest
+                {
+                    ProductionBatchNo = "BATCH001", WeighProcessGroupId = pg1.Id,
+                    Quantity = 20, Weight = 1050.5m, WeighDate = new DateTime(2026, 11, 6)
+                }
+            ]
+        });
+
+        var ex = await act.Should().ThrowAsync<BusinessException>();
+        ex.Which.Message.Should().Contain("105%").And.Contain("上限");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_称重重量超领料重量105_抛业务异常()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, _, _, pg3, _, _) = await SeedChainAsync(ctx);
+        batch.InputWeight = 1000m;
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg3.Id, ProcessName = pg3.ProcessName,
+            Quantity = 10, Weight = 500m, WeighDate = new DateTime(2026, 11, 5)
+        });
+        await ctx.SaveChangesAsync();
+        var id = ctx.BatchWeighings.Single().Id;
+
+        var act = () => CreateService(ctx).UpdateAsync(id, new UpdateBatchWeighingRequest
+        {
+            Quantity = 20, Weight = 1051m
+        });
+
+        var ex = await act.Should().ThrowAsync<BusinessException>();
+        ex.Which.Message.Should().Contain("105%").And.Contain("上限");
     }
 
     [Fact]

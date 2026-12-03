@@ -95,7 +95,7 @@
                                     <table style="border-collapse:collapse; width:100%; font-size:0.8125rem;">
                                         <thead>
                                             <tr>
-                                                @foreach (var header in new[] { "工单号", "生产投料", "订单成品入库", "余库料入库", "次品入库", "备料成品", "退货", "投料产出率", "产出成品比" })
+                                                @foreach (var header in new[] { "工单号", "生产投料", "临界成品入库", "订单成品入库", "非正规入库", "余库料入库", "次品入库", "备料成品", "退货", "投料产出率", "产出成品比" })
                                                 {
                                                     <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:center; white-space:nowrap;">@header</th>
                                                 }
@@ -107,7 +107,9 @@
                                                 <tr>
                                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; font-weight:600;">@WorkOrderLabel(w.WorkOrderNo)</td>
                                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.InputWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.CriticalFinishedWeight)</td>
                                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.OrderFinishedWeight)</td>
+                                                    <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.NonFormalInboundWeight)</td>
                                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.SurplusWeight)</td>
                                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.DefectWeight)</td>
                                                     <td style="padding:4px 8px; border:1px solid #e0e0e0; text-align:center;">@FmtWeight(w.PreparedWeight)</td>
@@ -140,8 +142,10 @@
 
                 <div style="margin-top:6px; font-size:0.75rem; color:#777; line-height:1.7;">
                     注：各量按当前「生产类型范围」口径过滤，故合计与报表行对应列一致（重量四舍五入取整，比率 0~1）。
-                    生产投料、次品入库已扣退货，退货单列供核对。口径「全部」下订单成品入库只计交付态成品，
-                    「纯生产 / 单一生产类型」口径含临界成品——两者口径差异详见报表卡脚注。
+                    生产投料、次品入库已扣退货，退货单列供核对。
+                    「临界成品入库」= 成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单），
+                    「订单成品入库」= 与工单完全一致的正式交付态——两者口径差异详见报表卡脚注。
+                    「非正规入库」= 备料成品区 / 外来成品待检区直接销售出库量，独立列不并入六项量、不参与比率。
                 </div>
             </div>
         }

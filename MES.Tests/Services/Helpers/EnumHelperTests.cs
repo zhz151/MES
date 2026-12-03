@@ -42,14 +42,6 @@ public class EnumHelperTests
     }
 
     [Fact]
-    public void GetDisplayName_InventoryPlanStatus()
-    {
-        EnumHelper.GetDisplayName(InventoryPlanStatus.Planned).Should().Be("已计划");
-        EnumHelper.GetDisplayName(InventoryPlanStatus.Confirmed).Should().Be("已确认");
-        EnumHelper.GetDisplayName(InventoryPlanStatus.Cancelled).Should().Be("已取消");
-    }
-
-    [Fact]
     public void GetDisplayName_LengthStatus()
     {
         EnumHelper.GetDisplayName(LengthStatus.Fixed).Should().Be("定尺");
@@ -91,49 +83,57 @@ public class EnumHelperTests
     }
 
     [Fact]
-    public void GetDisplayName_FinishedProductType()
-    {
-        EnumHelper.GetDisplayName(FinishedProductType.Critical).Should().Be("临界成品");
-        EnumHelper.GetDisplayName(FinishedProductType.Order).Should().Be("订单成品");
-    }
-
-    [Fact]
     public void GetDisplayName_ProductionType()
     {
         EnumHelper.GetDisplayName(ProductionType.RoughTube).Should().Be("荒管生产");
-        EnumHelper.GetDisplayName(ProductionType.InProcess).Should().Be("在制生产");
-        EnumHelper.GetDisplayName(ProductionType.Inventory).Should().Be("库存");
-        EnumHelper.GetDisplayName(ProductionType.OutsourcedPurchased).Should().Be("外购");
-        EnumHelper.GetDisplayName(ProductionType.Subcontract).Should().Be("委外生产");
+        EnumHelper.GetDisplayName(ProductionType.SemiFinished).Should().Be("半成品生产");
+        EnumHelper.GetDisplayName(ProductionType.InProcess).Should().Be("库料改制");
+        EnumHelper.GetDisplayName(ProductionType.Inventory).Should().Be("库料成检");
+        EnumHelper.GetDisplayName(ProductionType.OutsourcedPurchased).Should().Be("外购成检");
+        EnumHelper.GetDisplayName(ProductionType.Subcontract).Should().Be("委外成检");
         EnumHelper.GetDisplayName(ProductionType.ExternalProcessing).Should().Be("对外加工");
+    }
+
+    /// <summary>
+    /// 生产类型顺序即业务顺序（厂内变形生产 3 档 → 非变形入厂检验 3 档 → 对外加工 1 档），
+    /// 同时是订单进度树「生产投料」标题后缀的拼接顺序，禁止随意调整。
+    /// </summary>
+    [Fact]
+    public void GetDisplayOptions_ProductionType_按业务顺序七值()
+    {
+        EnumHelper.GetDisplayOptions<ProductionType>().Select(o => o.Value).Should().Equal(
+            "RoughTube", "SemiFinished", "InProcess", "Inventory",
+            "OutsourcedPurchased", "Subcontract", "ExternalProcessing");
+    }
+
+    /// <summary>
+    /// 2026-11-25 显示名改版后，旧 Excel 模板/历史导入文件里的旧中文名仍应可解析（不进下拉选项）。
+    /// </summary>
+    [Theory]
+    [InlineData("在制生产", ProductionType.InProcess)]
+    [InlineData("库存", ProductionType.Inventory)]
+    [InlineData("外购", ProductionType.OutsourcedPurchased)]
+    [InlineData("委外生产", ProductionType.Subcontract)]
+    public void Parse_ProductionType_旧显示名仍可解析(string legacyName, ProductionType expected)
+    {
+        EnumHelper.Parse<ProductionType>(legacyName).Should().Be(expected);
     }
 
     [Fact]
     public void GetDisplayName_ManufacturingItem()
     {
-        EnumHelper.GetDisplayName(MaterialType.OrderFinished).Should().Be("订单成品");
-        EnumHelper.GetDisplayName(MaterialType.Finished).Should().Be("备料成品");
-        EnumHelper.GetDisplayName(MaterialType.Surplus).Should().Be("余库料");
-        EnumHelper.GetDisplayName(MaterialType.CriticalFinished).Should().Be("临界成品");
+        EnumHelper.GetDisplayName(OrderMatch.Order).Should().Be("订单成品");
+        EnumHelper.GetDisplayName(OrderMatch.Stock).Should().Be("备料");
+        EnumHelper.GetDisplayName(OrderMatch.Critical).Should().Be("临界成品");
     }
 
     [Fact]
-    public void GetDisplayName_MaterialType()
+    public void GetDisplayName_MaterialForm()
     {
-        EnumHelper.GetDisplayName(MaterialType.RoundBar).Should().Be("圆棒");
-        EnumHelper.GetDisplayName(MaterialType.RoughTube).Should().Be("荒管");
-        EnumHelper.GetDisplayName(MaterialType.SemiFinished).Should().Be("半成品");
-        EnumHelper.GetDisplayName(MaterialType.OrderFinished).Should().Be("订单成品");
-        EnumHelper.GetDisplayName(MaterialType.Finished).Should().Be("备料成品");
-        EnumHelper.GetDisplayName(MaterialType.CriticalFinished).Should().Be("临界成品");
-        EnumHelper.GetDisplayName(MaterialType.DefectRoundBar).Should().Be("次品圆棒");
-        EnumHelper.GetDisplayName(MaterialType.DefectRoughTube).Should().Be("次品荒管");
-        EnumHelper.GetDisplayName(MaterialType.DefectSemi).Should().Be("次品半成品");
-        EnumHelper.GetDisplayName(MaterialType.DefectFinished).Should().Be("次品成品");
-        EnumHelper.GetDisplayName(MaterialType.Scrap).Should().Be("报废品");
-        EnumHelper.GetDisplayName(MaterialType.Surplus).Should().Be("余库料");
-        EnumHelper.GetDisplayName(MaterialType.WorkInProgress).Should().Be("在制品");
-        EnumHelper.GetDisplayName(MaterialType.DefectWIP).Should().Be("次品在制");
+        EnumHelper.GetDisplayName(MaterialForm.RoundBar).Should().Be("圆棒");
+        EnumHelper.GetDisplayName(MaterialForm.RoughTube).Should().Be("荒管");
+        EnumHelper.GetDisplayName(MaterialForm.SemiFinished).Should().Be("半成品");
+        EnumHelper.GetDisplayName(MaterialForm.Finished).Should().Be("成品管");
     }
 
     [Fact]
@@ -142,7 +142,8 @@ public class EnumHelperTests
         EnumHelper.GetDisplayName(OutboundType.ProductionPick).Should().Be("生产领用");
         EnumHelper.GetDisplayName(OutboundType.SalesOut).Should().Be("销售出库");
         EnumHelper.GetDisplayName(OutboundType.ReturnOut).Should().Be("退货出库");
-        EnumHelper.GetDisplayName(OutboundType.SubcontractOut).Should().Be("委外出库");
+        EnumHelper.GetDisplayName(OutboundType.SubcontractOut).Should().Be("委外穿孔");
+        EnumHelper.GetDisplayName(OutboundType.SubcontractManufacturingOut).Should().Be("委外制成品");
         EnumHelper.GetDisplayName(OutboundType.OtherOut).Should().Be("其它出库");
     }
 
@@ -286,7 +287,7 @@ public class EnumHelperTests
         EnumHelper.Parse<BatchStatus>("在产").Should().Be(BatchStatus.InProgress);
         EnumHelper.Parse<LengthStatus>("定尺").Should().Be(LengthStatus.Fixed);
         EnumHelper.Parse<DeliveryState>("光亮").Should().Be(DeliveryState.Bright);
-        EnumHelper.Parse<MaterialType>("圆棒").Should().Be(MaterialType.RoundBar);
+        EnumHelper.Parse<MaterialForm>("圆棒").Should().Be(MaterialForm.RoundBar);
         EnumHelper.Parse<ProductionType>("荒管生产").Should().Be(ProductionType.RoughTube);
     }
 
@@ -363,11 +364,11 @@ public class EnumHelperTests
     {
         var enumTypes = new[]
         {
-            typeof(WorkOrderStatus), typeof(MaterialPlanStatus), typeof(InventoryPlanStatus),
+            typeof(WorkOrderStatus), typeof(MaterialPlanStatus),
             typeof(LengthStatus), typeof(DeliveryState), typeof(SettlementMethod),
             typeof(SalesOrderStatus), typeof(PipeManufacturingType), typeof(ReworkType),
-            typeof(FinishedProductType), typeof(ProductionType),
-            typeof(MaterialType), typeof(OutboundType),
+            typeof(ProductionType),
+            typeof(OutboundType),
             typeof(CustomerStatus), typeof(RequirementType), typeof(NotificationType),
             typeof(BatchStatus), typeof(PurchaseOrderStatus),
             typeof(SubcontractOrderStatus), typeof(SectionOutsourceStatus), typeof(RepairPriority),
@@ -376,7 +377,8 @@ public class EnumHelperTests
             typeof(FlowDirection),
             typeof(NcrStatus), typeof(PicklingStatus),
             typeof(SeverityLevel), typeof(VerifyResult), typeof(SectionStatus),
-            typeof(InspectionRequirementStage), typeof(NonconformingFeedbackSourceType)
+            typeof(InspectionRequirementStage), typeof(NonconformingFeedbackSourceType),
+            typeof(MaterialForm), typeof(QualityStatus), typeof(OrderMatch)
         };
 
         foreach (var enumType in enumTypes)
@@ -427,8 +429,8 @@ public class EnumHelperTests
         ("OutboundType", typeof(OutboundType)),
         ("MaterialPlanStatus", typeof(MaterialPlanStatus)),
         ("RequirementType", typeof(RequirementType)),  // GetRequirementTypeText(RequirementType) — 注意：是枚举版本委托 EnumHelper
-        ("FinishedProductType", typeof(FinishedProductType)),
-        ("MaterialType", typeof(MaterialType)),
+        ("MaterialForm", typeof(MaterialForm)),
+        ("OrderMatch", typeof(OrderMatch)),
         ("FlowDirection", typeof(FlowDirection)),   // GetFlowDirectionText(FlowDirection) — 原 DisposalMethod 已更名
         ("NcrStatus", typeof(NcrStatus)),
         ("SeverityLevel", typeof(SeverityLevel)),

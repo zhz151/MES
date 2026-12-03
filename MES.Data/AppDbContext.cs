@@ -60,7 +60,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<PurchaseSemiPlan> PurchaseSemiPlans { get; set; } = null!;
     public DbSet<PurchaseFinishedPlan> PurchaseFinishedPlans { get; set; } = null!;
     public DbSet<RoundBarPiercingPlan> RoundBarPiercingPlans { get; set; } = null!;
-    public DbSet<InventoryPlan> InventoryPlans { get; set; } = null!;
     public DbSet<SemiPlanProcessGroup> SemiPlanProcessGroups { get; set; } = null!;
     public DbSet<PiercingPlanProcessGroup> PiercingPlanProcessGroups { get; set; } = null!;
     public DbSet<FixedLengthWorkOrder> FixedLengthWorkOrders { get; set; } = null!;
@@ -77,6 +76,12 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<PurchaseOrder> PurchaseOrders { get; set; } = null!;
     public DbSet<SubcontractOrder> SubcontractOrders { get; set; } = null!;
     public DbSet<SubcontractReturnItem> SubcontractReturnItems { get; set; } = null!;
+    public DbSet<SubcontractFinishedOrder> SubcontractFinishedOrders { get; set; } = null!;
+    public DbSet<EntrustedProcessingOrder> EntrustedProcessingOrders { get; set; } = null!;
+
+    // 对外加工专用库存台账（独立于内部仓库，按 Stage 分原料区/成品区）
+    public DbSet<EntrustedInventoryBatch> EntrustedInventoryBatches { get; set; } = null!;
+    public DbSet<EntrustedOutboundRecord> EntrustedOutboundRecords { get; set; } = null!;
 
     // ========== 批次上下文 ==========
 
@@ -113,6 +118,16 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<NdtInspectionReport> NdtInspectionReports { get; set; } = null!;
     public DbSet<Ncr> Ncrs { get; set; } = null!;
     public DbSet<NonconformingFeedback> NonconformingFeedbacks { get; set; } = null!;
+
+    /// <summary>成品包装记录（2026-11-15，一条记录 = 一包）</summary>
+    public DbSet<FinishedPackagingRecord> FinishedPackagingRecords { get; set; } = null!;
+
+    /// <summary>成品包装定尺明细</summary>
+    public DbSet<FinishedPackagingCutLine> FinishedPackagingCutLines { get; set; } = null!;
+
+    /// <summary>成品包装照片附件（2026-11-15，每条记录上限 4 张）</summary>
+    public DbSet<FinishedPackagingAttachment> FinishedPackagingAttachments { get; set; } = null!;
+
     public DbSet<NonconformingFeedbackAttachment> NonconformingFeedbackAttachments { get; set; } = null!;
     public DbSet<QualityInspectionRecordAttachment> QualityInspectionRecordAttachments { get; set; } = null!;
     public DbSet<InspectionPatrol> InspectionPatrols { get; set; } = null!;
@@ -133,7 +148,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ColdRollSpecSchedule> ColdRollSpecSchedules { get; set; } = null!;
     public DbSet<ColdRollCapacity> ColdRollCapacities { get; set; } = null!;
     public DbSet<ColdRollMachineConfig> ColdRollMachineConfigs { get; set; } = null!;
-    public DbSet<ColdRollMachineGroupConfig> ColdRollMachineGroupConfigs { get; set; } = null!;
     public DbSet<BatchPlanSchedule> BatchPlanSchedules { get; set; } = null!;
 
     // ========== Configuration 上下文 ==========
@@ -150,7 +164,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<CertificatePrintSetting> CertificatePrintSettings { get; set; } = null!;
     public DbSet<CertificatePrintColumnDefinition> CertificatePrintColumnDefinitions { get; set; } = null!;
     public DbSet<DailyOutputEstimate> DailyOutputEstimates { get; set; } = null!;
-    public DbSet<DailyProductionCapacity> DailyProductionCapacities { get; set; } = null!;
     public DbSet<Workstation> Workstations { get; set; } = null!;
     public DbSet<Employee> Employees { get; set; } = null!;
     public DbSet<SectionParagraphConfig> SectionParagraphConfigs { get; set; } = null!;
@@ -196,7 +209,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigurePurchaseSemiPlan(builder);
         ConfigurePurchaseFinishedPlan(builder);
         ConfigureRoundBarPiercingPlan(builder);
-        ConfigureInventoryPlan(builder);
         ConfigureSemiPlanProcessGroup(builder);
         ConfigurePiercingPlanProcessGroup(builder);
         ConfigureFixedLengthWorkOrder(builder);
@@ -206,6 +218,10 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigurePurchaseOrder(builder);
         ConfigureSubcontractOrder(builder);
         ConfigureSubcontractReturnItem(builder);
+        ConfigureSubcontractFinishedOrder(builder);
+        ConfigureEntrustedProcessingOrder(builder);
+        ConfigureEntrustedInventoryBatch(builder);
+        ConfigureEntrustedOutboundRecord(builder);
 
         // ========== 仓库上下文 ==========
         ConfigureWarehouse(builder);
@@ -239,6 +255,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureFlaringTest(builder);
         ConfigureNdtInspectionReport(builder);
         ConfigureNcr(builder);
+        ConfigureFinishedPackaging(builder);
         ConfigureNonconformingFeedback(builder);
         ConfigureNonconformingFeedbackAttachment(builder);
         ConfigureQualityInspectionRecordAttachment(builder);
@@ -259,7 +276,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureColdRollSpecSchedule(builder);
         ConfigureColdRollCapacity(builder);
         ConfigureColdRollMachineConfig(builder);
-        ConfigureColdRollMachineGroupConfig(builder);
         ConfigureBatchPlanSchedule(builder);
 
         // ========== Configuration 上下文 ==========
@@ -277,7 +293,6 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureCertificatePrintSetting(builder);
         ConfigureCertificatePrintColumnDefinition(builder);
         ConfigureDailyOutputEstimate(builder);
-        ConfigureDailyProductionCapacity(builder);
         ConfigureEmployee(builder);
         ConfigureWorkstation(builder);
 

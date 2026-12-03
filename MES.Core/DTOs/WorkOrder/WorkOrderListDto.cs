@@ -132,7 +132,7 @@ public class WorkOrderListDto
     public int? ScheduleStage { get; set; }
 
     /// <summary>
-    /// 主号-原锁备注（仅 ScheduleStage=2 原料锁定时有值；四类英文 Key，中文显示走 RawMaterialLockRemarkKeys）
+    /// 主号-原锁类型（仅 ScheduleStage=2 原料锁定时有值；四类英文 Key，中文显示走 RawMaterialLockRemarkKeys）
     /// </summary>
     public string? RawMaterialLockRemark { get; set; }
 
@@ -170,22 +170,34 @@ public class WorkOrderListDto
         ? Math.Max(0m, TotalMissingWeight.Value - UnpurchasedWeight.Value)
         : null;
 
-    // ========== 投料执行实况（11 列，2026-11-10 从「查询工单执行」G4 整合而来） ==========
+    // ========== 投料执行实况（2026-11-10 从「查询工单执行」G4 整合而来） ==========
     // ⚠️ 以下各列取 WorkOrderExecutionSummaryDto 的**不门控**口径（与源页恒等）；
     //    与本类上方 UnpurchasedWeight（逐档 3%/200kg 显著门控，供用料矩阵）**有意不同，勿互改**。
-    // 顺序与 MaterialPlanOverview 第 4 组列定义一致：结论 → 已投 → 待投 → 待投构成链 → 计划外待投。
-    // 加法闭合：TotalBatchInputWeight = PlanMaterialInputWeight + UnplannedUsedWeight；
-    //          PendingInputTotalWeight = PlanUnpurchasedWeight + OrderedPendingWeight
-    //                                 + ArrivedPendingBatchWeight + UnplannedPendingWeight。
+    // ⚠️ 2026-11-14：工单用料页已不再展示两个总量列（TotalBatchInputWeight / PendingInputTotalWeight），
+    //    字段保留供「查询工单执行」与测试口径复用。加法闭合关系仍成立：
+    //    TotalBatchInputWeight = PlanMaterialInputWeight + UnplannedUsedWeight；
+    //    PendingInputTotalWeight = PlanUnpurchasedWeight + OrderedPendingWeight
+    //                           + ArrivedPendingBatchWeight + UnplannedPendingWeight。
 
     /// <summary>总量-批次已投（kg）= 到料出库已开卡 + 库料开卡 + 批次拆分</summary>
     public decimal? TotalBatchInputWeight { get; set; }
 
-    /// <summary>附加-计划料已投（kg）= 到料出库已开卡（三档本工单已开卡使用之和，属「总量-批次已投」的子项）</summary>
+    /// <summary>已投量-有批次计划内（kg）= 到料出库已开卡（三档本工单已开卡使用之和，属「总量-批次已投」的子项）</summary>
     public decimal? PlanMaterialInputWeight { get; set; }
 
-    /// <summary>附加-计划外已投（kg）= 库料开卡 + 批次拆分（属「总量-批次已投」的子项）</summary>
+    /// <summary>已投量-有批次非计划（kg）= 库料开卡 + 批次拆分（属「总量-批次已投」的子项）</summary>
     public decimal? UnplannedUsedWeight { get; set; }
+
+    /// <summary>已投量-非批次（kg）= 备料出库重量 StockOutWeight + 未开卡委外制成重。</summary>
+    public decimal? NonBatchInputWeight { get; set; }
+
+    /// <summary>
+    /// 已投料总量（kg）= 已投量-非批次 + 已投量-有批次非计划 + 已投量-有批次计划内。
+    /// 计算属性保证三子项之和与列表展示逐位一致。
+    /// </summary>
+    public decimal? TotalInputWeight => (NonBatchInputWeight.HasValue || UnplannedUsedWeight.HasValue || PlanMaterialInputWeight.HasValue)
+        ? (NonBatchInputWeight ?? 0m) + (UnplannedUsedWeight ?? 0m) + (PlanMaterialInputWeight ?? 0m)
+        : (decimal?)null;
 
     /// <summary>附加-计划外待投（kg）= 库料未开卡（属「总量-待投计划料」的子项）</summary>
     public decimal? UnplannedPendingWeight { get; set; }
@@ -228,6 +240,50 @@ public class WorkOrderListDto
     /// 工单投料状态：WorkOrderExecutionSummary.InputStatus（0 未投料/1 部分/2 满足/3 超量），中文显示走 IntStatusDisplayHelper.GetInputStatusText
     /// </summary>
     public int? InputStatus { get; set; }
+
+    /// <summary>
+    /// 批次料状态（工单流转状态）：WorkOrderExecutionSummary.FlowStatus（0 未投料/1 部分/2 满足/3 超量），
+    /// 中文显示走 IntStatusDisplayHelper.GetInputStatusText（WorkOrderExecutionSummaryDto.FlowStatusText 同口径）
+    /// </summary>
+    public int? FlowStatus { get; set; }
+
+    /// <summary>批次料流转比（%）：WorkOrderExecutionSummary.FlowOutputRatio（工单流转比）</summary>
+    public decimal? FlowOutputRatio { get; set; }
+
+    /// <summary>已投料流转比（%）= 批次料流转比(工单流转比 F) + 非批次料流转比(D+S)。</summary>
+    public decimal? InputFlowRatio => (FlowOutputRatio.HasValue || NonBatchFlowRatio.HasValue)
+        ? (FlowOutputRatio ?? 0m) + (NonBatchFlowRatio ?? 0m)
+        : (decimal?)null;
+
+    /// <summary>非批次料流转比（%）= 未开卡委外制成比(D) + 备料出库工单比(S)（已投料流转比的非批次分量）</summary>
+    public decimal? NonBatchFlowRatio
+        => (SubProdUnopenedMadeRatio.HasValue || StockOutRatio.HasValue)
+            ? (SubProdUnopenedMadeRatio ?? 0m) + (StockOutRatio ?? 0m)
+            : (decimal?)null;
+
+    /// <summary>待投料流转比（%）= 估算投料总比 − 已投料流转比，即 剩余计划折算率(R) + 库料未开卡折算率(U)（恒 ≥ 0）。</summary>
+    public decimal? PendingFlowRatio { get; set; }
+
+    /// <summary>委外制成比（WorkOrderExecutionSummary.SubProdMadeRatio，生产侧全量口径；供判定链路复用，不直接展示）</summary>
+    public decimal? SubProdMadeRatio { get; set; }
+
+    /// <summary>未开卡委外制成比（D）：WorkOrderExecutionSummary 计算列，非批次料流转比来源①</summary>
+    public decimal? SubProdUnopenedMadeRatio { get; set; }
+
+    /// <summary>备料出库工单比（S）：WorkOrderExecutionSummary.StockOutRatio，非批次料流转比来源②</summary>
+    public decimal? StockOutRatio { get; set; }
+
+    /// <summary>
+    /// 核查-用投料（0 =「-」正常，1 = 疑问）：总量-待投料 &gt; 0 且（工单流转状态 = 满足/超量 或 工单关注 = 工单完成）。
+    /// 中文显示走 <see cref="PlanInputConsistencyText"/>。
+    /// </summary>
+    public int? PlanInputConsistency { get; set; }
+
+    /// <summary>批次料状态文本（无执行摘要时为 null）</summary>
+    public string? FlowStatusText => FlowStatus.HasValue ? IntStatusDisplayHelper.GetInputStatusText(FlowStatus.Value) : null;
+
+    /// <summary>核查-用投料文本（无执行摘要时为 null）</summary>
+    public string? PlanInputConsistencyText => PlanInputConsistency.HasValue ? IntStatusDisplayHelper.GetPlanInputConsistencyText(PlanInputConsistency.Value) : null;
 
     /// <summary>
     /// 工单状态

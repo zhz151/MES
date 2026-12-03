@@ -4,6 +4,7 @@ using MES.Core.Models;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Warehouse;
+using MES.Core.Enums;
 
 namespace MES.Blazor.Services;
 
@@ -35,8 +36,14 @@ public class InventoryService
             if (query.InboundDateTo.HasValue)
                 url += $"&inboundDateTo={query.InboundDateTo.Value:yyyy-MM-dd}";
 
-            if (!string.IsNullOrEmpty(query.MaterialType))
-                url += $"&materialType={Uri.EscapeDataString(query.MaterialType)}";
+            if (!string.IsNullOrEmpty(query.MaterialForm))
+                url += $"&materialForm={Uri.EscapeDataString(query.MaterialForm)}";
+
+            if (!string.IsNullOrEmpty(query.QualityStatus))
+                url += $"&qualityStatus={Uri.EscapeDataString(query.QualityStatus)}";
+
+            if (!string.IsNullOrEmpty(query.InboundSource))
+                url += $"&inboundSource={Uri.EscapeDataString(query.InboundSource)}";
 
             if (!string.IsNullOrEmpty(query.PlantGrade))
                 url += $"&plantGrade={Uri.EscapeDataString(query.PlantGrade)}";
@@ -250,6 +257,48 @@ public class InventoryService
     }
 
     /// <summary>
+    /// 退货出库「原采购/委外单」候选（按生产批次投料链自动溯源）
+    /// </summary>
+    public async Task<ApiResponse<List<ReturnSourceCandidateDto>>> GetReturnSourceCandidatesAsync(int batchId)
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<ReturnSourceCandidateDto>>>(
+                $"{BaseUrl}/return-source-candidates?batchId={batchId}");
+            return response ?? ApiResponse<List<ReturnSourceCandidateDto>>.Fail("查询失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<ReturnSourceCandidateDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>
+    /// 按出库工单号查客户简称（销售出库「目标单位」自动填充，2026-11-24）
+    /// </summary>
+    public async Task<ApiResponse<string?>> GetWorkOrderCustomerNameAsync(string workOrderNo)
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<string?>>(
+                $"{BaseUrl}/workorder-customer-name?workOrderNo={Uri.EscapeDataString(workOrderNo)}");
+            return response ?? ApiResponse<string?>.Fail("查询失败");
+        }
+        catch (Exception ex) { return ApiResponse<string?>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>
+    /// 按委外单号查供应商名称（委外出库「目标单位」自动填充，WW/WZ 自动识别，2026-11-24）
+    /// </summary>
+    public async Task<ApiResponse<string?>> GetSourceOrderSupplierAsync(string sourceOrderNo)
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<string?>>(
+                $"{BaseUrl}/source-order-supplier?sourceOrderNo={Uri.EscapeDataString(sourceOrderNo)}");
+            return response ?? ApiResponse<string?>.Fail("查询失败");
+        }
+        catch (Exception ex) { return ApiResponse<string?>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>
     /// 获取仓库入库批次中引用的所有工单号（用于过滤工单变更通知）
     /// </summary>
     public async Task<ApiResponse<List<string>>> GetWorkOrderNosByWarehouseAsync(int warehouseId)
@@ -283,6 +332,35 @@ public class InventoryService
     /// <summary>
     /// 获取库存批次筛选上下文（各列去重值），用于 ExcelFilter 下拉选项（入库/库存页面使用）
     /// </summary>
+    /// <summary>
+    /// 获取成品包装记录候选（成品库入库页「包装编号」下拉 + 自动填充）
+    /// </summary>
+    /// <param name="warehouseCode">目标仓库编码：只返回入库向匹配的包装记录（FG / FG_STOCK）</param>
+    /// <param name="destination">直接指定入库向（对外库 = EntrustedFinished）；优先于 warehouseCode</param>
+    public async Task<ApiResponse<List<PackagingInboundOptionDto>>> GetPackagingOptionsAsync(
+        string? keyword = null, string? warehouseCode = null, PackagingDestination? destination = null)
+    {
+        try
+        {
+            var query = new List<string>();
+            if (!string.IsNullOrWhiteSpace(keyword))
+                query.Add($"keyword={Uri.EscapeDataString(keyword)}");
+            if (!string.IsNullOrWhiteSpace(warehouseCode))
+                query.Add($"warehouseCode={Uri.EscapeDataString(warehouseCode)}");
+            if (destination is { } dest)
+                query.Add($"destination={dest}");
+            var url = query.Count > 0
+                ? $"{BaseUrl}/packaging-options?{string.Join("&", query)}"
+                : $"{BaseUrl}/packaging-options";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<PackagingInboundOptionDto>>>(url);
+            return response ?? ApiResponse<List<PackagingInboundOptionDto>>.Fail("获取包装编号候选失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<PackagingInboundOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetInventoryFilterContextsAsync()
     {
         try

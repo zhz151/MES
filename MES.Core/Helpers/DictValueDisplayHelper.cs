@@ -8,8 +8,8 @@ namespace MES.Core.Helpers;
 /// 优先使用配置表加载的 OverrideMap（DictValueDefinition.DictKey，可随配置改名），
 /// 否则回退各 Keys 常量类规范中文；空值返回 null（调用方可用 ?? 兜底）；未知值原样返回（不崩）。
 /// 工段/生产模式有各自专门配置表与 Helper（SectionDisplayHelper/ProcessDisplayHelper）；
-/// 责任类别已并入字典表（DictValueDefinitions，DictKey=LiabilityTypeKey），本类统一管辖无专门表的字典，
-/// 但对 13 个 DictKey 均提供兜底解析以保持通用。
+/// 其余字典均并入字典表（DictValueDefinitions），本类统一管辖无专门表的字典，
+/// 并对全部 DictKey 均提供兜底解析以保持通用。
 /// 覆盖由启动方注入：API 启动/前端 MainLayout 从 DictValueDefinitionService.GetDisplayMapAsync() 填充 OverrideMap。
 /// </summary>
 public static class DictValueDisplayHelper
@@ -53,12 +53,11 @@ public static class DictValueDisplayHelper
             DictValueDefaults.ProductionFlowKey => ProductionFlowKeys.ToChinese(value),
             DictValueDefaults.FlowTargetKey => FlowTargetKeys.ToChinese(value),
             DictValueDefaults.ProductionOverviewRowKey => ProductionOverviewRowKeys.ToChinese(value),
-            DictValueDefaults.LiabilityTypeKey => LiabilityTypeKeys.ToChinese(value),
             DictValueDefaults.NcrResponsibilityKey => NcrResponsibilityKeys.ToChinese(value),
             DictValueDefaults.RawMaterialLockRemarkKey => RawMaterialLockRemarkKeys.ToChinese(value),
-            DictValueDefaults.ProductionAttentionKey => ProductionAttentionKeys.ToChinese(value),
             DictValueDefaults.NcrDisposalKey => NcrDisposalKeys.ToChinese(value),
             DictValueDefaults.DeliveryStateAppendixKey => DeliveryStateAppendixKeys.ToChinese(value),
+            DictValueDefaults.InboundSourceKey => InboundSourceKeys.ToChinese(value),
             _ => value
         } ?? value;
     }

@@ -44,6 +44,6 @@ public class SectionParagraphFlowAnalysisDto
     /// <summary>计划流转判定：计划流转量 &gt; 日流转设定 → 加速，否则 -</summary>
     public string? PlanFlowJudgment { get; set; }
 
-    /// <summary>重点批重量（批次计划中流转=是 且 等级=急+ 的重量汇总，吨）</summary>
+    /// <summary>重点批重量（批次计划中流转=是 且 等级=优先急 的重量汇总，吨）</summary>
     public decimal? PlanKeyWeight { get; set; }
 }

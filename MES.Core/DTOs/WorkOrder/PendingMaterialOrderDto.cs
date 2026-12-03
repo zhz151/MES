@@ -50,7 +50,7 @@ public class PendingMaterialOrderDto
     /// <summary>
     /// **原料侧**未购量(kg) = 两档「计划 − 已委外」缺口之和（圆棒穿孔 / 荒管采购），
     /// 逐档仅在缺口显著时取值（缺口 &gt; 该档计划量×3% <b>或</b> &gt; `GapMinWeight`，默认 200kg）。
-    /// 口径 = 矩阵「执行用料计划·未购」格（待投料侧）= 下钻弹窗「未购量」列。
+    /// 口径 = 矩阵「执行用料·未购」格（待投料侧）= 下钻弹窗「未购量」列。
     /// ⚠️ 2026-09-17 口径修正：原为**三档**（含成品采购档）。因成品档与 <see cref="FinishUnpurchasedWeight"/> 同源同值，
     /// 两矩阵同时取全额会造成同一份成品缺口重复计量（两表合计 = 原料未至 + 成品未购量）→ 原料表未购侧改为**剔除成品档**
     /// （= 三档未购量 − <see cref="FinishUnpurchasedWeight"/>），成品档由成购矩阵单独表达。
@@ -61,7 +61,7 @@ public class PendingMaterialOrderDto
     /// <summary>
     /// 在途量(kg) = Max(0, 原料未至 − 三档未购量 − <see cref="FinishInTransitWeight"/>) —— **已排除外购**
     /// （成品的「已下单未到货」由 <see cref="FinishInTransitWeight"/> 单独表达，成购矩阵呈现）。
-    /// 口径 = 矩阵「执行用料计划·在途」格。⚠️ 修正记录：2026-09-17 起此处减的是**成品已下单未到货**，
+    /// 口径 = 矩阵「执行用料·在途」格。⚠️ 修正记录：2026-09-17 起此处减的是**成品已下单未到货**，
     /// 原减「成品采购缺口（计划 − 到货）」会多扣一次「成品未下单」（该值已含在三档未购量的成品档内）。
     /// </summary>
     public decimal InTransitWeight { get; set; }

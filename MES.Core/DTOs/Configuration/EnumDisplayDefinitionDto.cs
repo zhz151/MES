@@ -66,7 +66,7 @@ public class DictValueDefinitionDto
 {
     public int Id { get; set; }
 
-    /// <summary>字典标识（SectionKey/ProcessKey/UrgencyLevelKey/ProductStatus/ProductionFlowKey/FlowTargetKey/ProductionOverviewRowKey/LiabilityTypeKey）</summary>
+    /// <summary>字典标识（SectionKey/ProcessKey/UrgencyLevelKey/ProductStatus/ProductionFlowKey/FlowTargetKey/ProductionOverviewRowKey/NcrResponsibilityKey）</summary>
     public string DictKey { get; set; } = string.Empty;
 
     /// <summary>英文稳定 Key（如 "ColdRolling"）</summary>

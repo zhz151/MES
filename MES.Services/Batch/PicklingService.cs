@@ -346,12 +346,30 @@ public class PicklingService : IPicklingService
         if (dupExists)
             throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建");
 
+        // 该批次全部生产模式 + 委外（多工段委外按「起始→截止」全局工位区间覆盖判定）
+        var batchPgs = await _context.ProcessGroups
+            .Where(p => p.ProductionBatchId == batch.Id)
+            .ToListAsync();
+        var batchOutsources = await _context.SectionOutsources
+            .Where(o => o.ProductionBatchId == batch.Id)
+            .ToListAsync();
+        var rangeMap = batchPgs.BuildGlobalSectionSequenceMap();
+
+        // 某 (生产模式, 工段) 是否落在任一条委外区间内（存量数据 End 为空时回退起始值）
+        bool CoveredByOutsource(int? pgId, string? sectionKey)
+        {
+            var key = SectionKeys.ToKey(sectionKey);
+            if (key == null || pgId == null) return false;
+            return batchOutsources.Any(o => rangeMap.EnumerateSectionRange(
+                    o.ProcessGroupId, o.SectionName,
+                    o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
+                    string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName)
+                .Any(k => k.ProcessGroupId == pgId
+                    && string.Equals(k.SectionKey, key, StringComparison.OrdinalIgnoreCase)));
+        }
+
         // 去油/酸洗：本厂入缸与委外（SectionOutsource）两种执行形态二选一，禁止并存
-        var hasOutsource = await _context.SectionOutsources
-            .AnyAsync(o => o.ProductionBatchId == batch.Id
-                && o.ProcessGroupId == processGroupId
-                && o.SectionName == request.SectionName);
-        if (hasOutsource)
+        if (CoveredByOutsource(processGroupId, request.SectionName))
             throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记委外，不能同时登记入缸；请先删除委外记录");
 
         // 规则④：变形类生产模式必须先有对应前置工段记录
@@ -363,10 +381,7 @@ public class PicklingService : IPicklingService
                 .AnyAsync(r => r.ProductionBatchId == batch.Id
                     && r.ProcessGroupId == processGroupId
                     && r.SectionName == requiredSection)
-                || await _context.SectionOutsources
-                    .AnyAsync(o => o.ProductionBatchId == batch.Id
-                        && o.ProcessGroupId == processGroupId
-                        && o.SectionName == requiredSection);
+                || CoveredByOutsource(processGroupId, requiredSection);
             if (!hasPrerequisite)
             {
                 var pgDisplay = processNameMap.TryGetValue(pgKey, out var pn) ? pn : ProcessKeys.ToChinese(request.ProcessName);
@@ -384,11 +399,20 @@ public class PicklingService : IPicklingService
                 .Where(r => r.ProductionBatchId == batch.Id && r.ProcessGroupId == processGroupId && r.ExecDate.Date < request.InDate.Date)
                 .MaxAsync(r => (int?)r.SequenceNumber) ?? 0;
             if (prodMax > prevMax) prevMax = prodMax;
-            // 工段委外
-            var outsourceMax = await _context.SectionOutsources
-                .Where(o => o.ProductionBatchId == batch.Id && o.ProcessGroupId == processGroupId && o.SendOutDate.Date < request.InDate.Date)
-                .MaxAsync(o => (int?)o.SequenceNumber) ?? 0;
-            if (outsourceMax > prevMax) prevMax = outsourceMax;
+            // 工段委外（多工段按区间覆盖本生产模式内的工位，取组内最大序号）
+            foreach (var o in batchOutsources.Where(o => o.SendOutDate.Date < request.InDate.Date))
+            {
+                foreach (var k in rangeMap.EnumerateSectionRange(
+                             o.ProcessGroupId, o.SectionName,
+                             o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
+                             string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName))
+                {
+                    if (k.ProcessGroupId != processGroupId) continue;
+                    var pgEntity = batchPgs.FirstOrDefault(p => p.Id == k.ProcessGroupId);
+                    var outsourceSeq = pgEntity?.GetSectionSequence(k.SectionKey) ?? 0;
+                    if (outsourceSeq > prevMax) prevMax = outsourceSeq;
+                }
+            }
             // 全部检验记录（过程 + 成品）：与批次进度三源合一同一口径
             var inspectMax = await _context.QualityInspectionRecords
                 .Where(pi => pi.ProductionBatchId == batch.Id && pi.ProcessGroupId == processGroupId && pi.InspectionDate.Date < request.InDate.Date)
@@ -400,10 +424,8 @@ public class PicklingService : IPicklingService
                 throw new BusinessException($"执行序号({sequenceNumber})超过该日期前已执行最大值({prevMax})+7={maxAllowed}");
         }
 
-        // 加载生产模式列表用于计算产类
-        var pgList = await _context.ProcessGroups
-            .Where(pg => pg.ProductionBatchId == batch.Id)
-            .ToListAsync();
+        // 生产模式列表用于计算产类（复用前面已加载的 batchPgs）
+        var pgList = batchPgs;
 
         // 操作人强制实名：非空才校验，未命中启用员工表即拒绝
         await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
@@ -512,12 +534,28 @@ public class PicklingService : IPicklingService
             .ToListAsync();
         foreach (var item in prodDeformation)
             existingDeformation.Add((item.ProductionBatchId, item.ProcessGroupId, item.SectionName));
+        // 委外：多工段按「起始→截止」区间覆盖，区间内落在变形三工段的工位同样视为已存在
         var outsourcedDeformation = await _context.SectionOutsources
-            .Where(o => allBatchIds.Contains(o.ProductionBatchId) && deformationSectionNames.Contains(o.SectionName))
-            .Select(o => new { o.ProductionBatchId, o.ProcessGroupId, o.SectionName })
+            .Where(o => allBatchIds.Contains(o.ProductionBatchId))
+            .Select(o => new
+            {
+                o.ProductionBatchId, o.ProcessGroupId, o.SectionName,
+                o.EndProcessGroupId, o.EndSectionName
+            })
             .ToListAsync();
         foreach (var item in outsourcedDeformation)
-            existingDeformation.Add((item.ProductionBatchId, item.ProcessGroupId, item.SectionName));
+        {
+            var map = pgByBatch.GetValueOrDefault(item.ProductionBatchId)?.BuildGlobalSectionSequenceMap();
+            if (map == null) continue;
+            foreach (var k in map.EnumerateSectionRange(
+                         item.ProcessGroupId, item.SectionName,
+                         item.EndProcessGroupId > 0 ? item.EndProcessGroupId : item.ProcessGroupId,
+                         string.IsNullOrEmpty(item.EndSectionName) ? item.SectionName : item.EndSectionName))
+            {
+                if (deformationSectionNames.Contains(k.SectionKey, StringComparer.OrdinalIgnoreCase))
+                    existingDeformation.Add((item.ProductionBatchId, k.ProcessGroupId, k.SectionKey));
+            }
+        }
 
         var errors = new List<string>();
         var entities = new List<ProductionRecord>();

@@ -111,7 +111,9 @@ public static class MaterialPlanPrintHelper
             {
                 ["WorkOrderNo"] = workOrder.WorkOrderNo,
                 ["PlanDate"] = plan.PlanDate.ToString("yyyy-MM-dd"),
-                ["ProductType"] = EnumHelper.GetDisplayName(plan.ProductType),
+                ["FinishOwnership"] = EnumHelper.GetDisplayName(OrderMatchHelper.ResolveByDelivery(
+                    plan.DeliveryState, plan.DeliveryStateAppendix,
+                    workOrder.DeliveryState, workOrder.DeliveryStateAppendix)),
                 ["PlantGrade"] = plan.PlantGrade,
                 ["Specification"] = plan.Specification,
                 ["OdTol"] = $"-{plan.OuterDiameterNegative:G29}/+{plan.OuterDiameterPositive:G29}",
@@ -132,7 +134,7 @@ public static class MaterialPlanPrintHelper
         {
             new() { Key = "WorkOrderNo", Label = "工单号" },
             new() { Key = "PlanDate", Label = "计划日期" },
-            new() { Key = "ProductType", Label = "成品类型" },
+            new() { Key = "FinishOwnership", Label = "成品归属" },
             new() { Key = "PlantGrade", Label = "工厂牌号" },
             new() { Key = "Specification", Label = "规格" },
             new() { Key = "OdTol", Label = "外径公差" },

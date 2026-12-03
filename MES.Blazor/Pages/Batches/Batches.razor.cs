@@ -66,8 +66,8 @@ public partial class Batches
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
         "CurrentValidQty", "CurrentValidWeight",
-        "TheoreticalOutputQty", "TheoreticalOutputWeight",
-        "RealtimeTheoreticalOutputQty", "RealtimeTheoreticalOutputWeight",
+        "TheoreticalOutputQty", "PreLossOutputQty", "TheoreticalOutputWeight",
+        "RealtimeTheoreticalOutputQty", "RealtimePreLossOutputQty", "RealtimeTheoreticalOutputWeight",
         "RealtimeTheoreticalDefectQty", "RealtimeTheoreticalDefectWeight",
         "ProcessInspectionDefectQty",
         "CutQuantity",
@@ -92,7 +92,11 @@ public partial class Batches
     //                    同时引入表头两行显示（HeaderLines）+ 压缩数值列表头宽度
     // v14（2026-11-12）：备注2/备注3 由「工单信息」移入「批次基本信息」（备注之后，仍默认隐藏）
     // v15（2026-11-12）：G7「是否存疑」之前新增「余料未切量」列（默认隐藏）
-    private const string ColumnPrefsVersion = "v15";
+    // v16（2026-11-13）：G6「投料成品支」之后新增「投料预损成支」列（默认显示，非定尺族显示「-」）
+    // v17（2026-11-13）：「投料预损成支」改为默认隐藏（用户拍板）
+    // v18（2026-11-13）：G6「实时成品支」与「实时成品重」之间新增「实时预损成支」列（默认隐藏）
+    // v19（2026-11-29）：G2「工单信息」中「工单号」之后新增「加工单号」列（默认显示，对外加工批次投料自动带出）
+    private const string ColumnPrefsVersion = "v19";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -108,7 +112,7 @@ public partial class Batches
         new() { Key = "SourceProductionNo", Label = "源生产批号", SortKey = "sourceproductionno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceMaterialType",  Label = "原料类型", SortKey = "sourcematerialtype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"), new("Surplus", "余库料"), new("CriticalFinished", "临界成品") } },
-        new() { Key = "SourcePlantGrade",  Label = "来源牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
+        new() { Key = "SourcePlantGrade",  Label = "来源工厂牌号", SortKey = "sourceplantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
         new() { Key = "SourceName",        Label = "来料单位", SortKey = "sourcename", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceHeatNo",      Label = "炉号",     SortKey = "sourceheatno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息", Visible = false },
         new() { Key = "SourceSpecification", Label = "来源规格", SortKey = "sourcespecification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
@@ -137,6 +141,7 @@ public partial class Batches
         new() { Key = "MaterialName",       Label = "物料名称", SortKey = "materialname", FilterType = "enum", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false,
             EnumOptions = DisplayHelper.GetEnumFilterOptions<PipeManufacturingType>() },
         new() { Key = "WorkOrderNo",        Label = "工单号",   SortKey = "workorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
+        new() { Key = "ProcessingOrderNo", Label = "加工单号", SortKey = "processingorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = true },
         new() { Key = "SalesOrderNo",       Label = "订单号",   SortKey = "salesorderno", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单信息" },
         new() { Key = "SignDate",           Label = "签订日期", SortKey = "signdate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
         new() { Key = "DeliveryDate",       Label = "交货日期", SortKey = "deliverydate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "工单信息", Visible = false },
@@ -187,7 +192,7 @@ public partial class Batches
         new() { Key = "RemainingWorkDays",  Label = "剩余工量", SortKey = "remainingworkdays", Width = "80", GroupKey = 3, GroupName = "现执行状态", Visible = false },
 
         // ===== G4: 工单执行态（默认显示）=====
-        new() { Key = "ScheduleStage",  Label = "工单关注", SortKey = "ScheduleStage", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "工单执行态",
+        new() { Key = "ScheduleStage",  Label = "工单执行阶段", SortKey = "ScheduleStage", FilterType = "enum", Width = "110", GroupKey = 4, GroupName = "工单执行态",
             EnumOptions = new()
             {
                 new("0", "工单暂停"), new("1", "工单完成"), new("2", "原料锁定"), new("3", "生产执行"), new("4", "成品检验"),
@@ -205,12 +210,14 @@ public partial class Batches
         new() { Key = "CurrentValidWeight",  Label = "原料重量", SortKey = "currentvalidweight", Width = "60", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "原料", "重量" } },
         new() { Key = "TheoreticalUnitWeight",   Label = "投料单支重", SortKey = "theoreticalunitweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "单支重" } },
         new() { Key = "TheoreticalOutputQty",    Label = "投料成品支", SortKey = "theoreticaloutputqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品支" } },
+        new() { Key = "PreLossOutputQty",        Label = "投料预损成支", SortKey = "prelossoutputqty", Width = "80", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "投料", "预损成支" } },
         new() { Key = "TheoreticalOutputWeight", Label = "投料成品重", SortKey = "theoreticaloutputweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "投料", "成品重" } },
         new() { Key = "RealtimeTheoreticalOutputQty",    Label = "实时成品支", SortKey = "realtimetheoreticaloutputqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品支" } },
+        new() { Key = "RealtimePreLossOutputQty",        Label = "实时预损成支", SortKey = "realtimeprelossoutputqty", Width = "80", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "预损成支" } },
         new() { Key = "RealtimeTheoreticalOutputWeight", Label = "实时成品重", SortKey = "realtimetheoreticaloutputweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "成品重" } },
         new() { Key = "RealtimeTheoreticalDefectQty",    Label = "实时次成支", SortKey = "realtimetheoreticaldefectqty", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成支" } },
         new() { Key = "RealtimeTheoreticalDefectWeight", Label = "实时次成重", SortKey = "realtimetheoreticaldefectweight", Width = "70", GroupKey = 6, GroupName = "批次流转量", Visible = false, HeaderLines = new[] { "实时", "次成重" } },
-        new() { Key = "QuantityBalance", Label = "数量均衡", SortKey = null, FilterType = "enum", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "数量", "均衡" },
+        new() { Key = "QuantityBalance", Label = "支数均衡", SortKey = null, FilterType = "enum", Width = "70", GroupKey = 6, GroupName = "批次流转量", HeaderLines = new[] { "支数", "均衡" },
             EnumOptions = DisplayHelper.GetEnumFilterOptions<BatchQuantityBalanceStatus>() },
 
         // ===== G7: 成品定尺 =====
@@ -251,8 +258,8 @@ public partial class Batches
                 }
                 else if (type == typeof(decimal))
                 {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 单元格显示口径：(int) 截断；页脚须逐行截断后累加
+                    _pageSums[col.Key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
                 else if (type == typeof(int?))
                 {
@@ -261,8 +268,10 @@ public partial class Batches
                 }
                 else if (type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 领料重量按 FormatWeight1（1 位小数）显示，其余按 (int) 显示
+                    _pageSums[col.Key] = col.Key == "InputWeight"
+                        ? PageSumHelper.SumRounded1(_pageItems, prop)
+                        : PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
             }
             catch
@@ -757,10 +766,22 @@ public partial class Batches
 
     // ========== 单元格渲染 ==========
 
+    /// <summary>
+    /// 下一生产模式显示：空（本批次无更序号的生产模式）统一显示「-」。
+    /// </summary>
+    private static string FormatNextProcessText(string? next, string? current)
+    {
+        if (string.IsNullOrEmpty(next)) return "-";
+        var nextText = ProcessDisplayHelper.GetProcessNameText(next);
+        var currentText = ProcessDisplayHelper.GetProcessNameText(current);
+        return string.Equals(nextText, currentText, StringComparison.OrdinalIgnoreCase) ? "-" : nextText;
+    }
+
     private static string GetColumnValue(ProductionBatchListDto item, string key) => key switch
     {
         "TagNo" => item.TagNo ?? "",
         "WorkOrderNo" => item.WorkOrderNo,
+        "ProcessingOrderNo" => item.ProcessingOrderNo ?? "",
         "SalesOrderNo" => item.SalesOrderNo,
         "ProductionType" => DisplayHelper.GetProductionTypeText(item.ProductionType?.ToString()),
         "CurrentGroupName" => ProcessDisplayHelper.GetProcessNameText(item.CurrentGroupName),
@@ -770,8 +791,8 @@ public partial class Batches
         "CurrentSpec" => item.CurrentSpec ?? "",
         "NextSectionName" => SectionDisplayHelper.GetSectionNameText(item.NextSectionName ?? ""),
         "CorrespondingSpec" => item.CorrespondingSpec ?? "",
-        "NextProcess" => ProcessDisplayHelper.GetProcessNameText(item.NextProcess),
-        "ManufacturingItem" => DisplayHelper.GetMaterialTypeText(item.ManufacturingItem),
+        "NextProcess" => FormatNextProcessText(item.NextProcess, item.CurrentGroupName),
+        "ManufacturingItem" => DisplayHelper.GetOrderMatchText(item.ManufacturingItem),
         "ManufacturingStatus" => item.ManufacturingStatusDisplay ?? "",
         "ManufacturingStatusAppendix" => item.ManufacturingStatusAppendix ?? "",
         "IsForceCompleted" => DisplayHelper.GetYesNoText(item.IsForceCompleted),
@@ -807,9 +828,13 @@ public partial class Batches
         // 2026-11-12：原「略」（null）一律按「正常」显示
         "CutDoubt" => item.CutDoubt.HasValue ? EnumHelper.GetDisplayName(item.CutDoubt.Value) : "正常",
         "TheoreticalOutputQty" => DisplayHelper.FormatNullableInt(item.TheoreticalOutputQty),
+        // 非定尺族不计算预损（拉断管仍可按非定尺交付）→ 显示「-」
+        "PreLossOutputQty" => item.PreLossOutputQty.HasValue ? DisplayHelper.FormatNullableInt(item.PreLossOutputQty) : "-",
         "TheoreticalOutputWeight" => DisplayHelper.FormatNullableInt(item.TheoreticalOutputWeight),
         "TheoreticalUnitWeight" => DisplayHelper.FormatWeight1(item.TheoreticalUnitWeight),
         "RealtimeTheoreticalOutputQty" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalOutputQty),
+        // 非定尺族不计算预损（拉断管仍可按非定尺交付）→ 显示「-」
+        "RealtimePreLossOutputQty" => item.RealtimePreLossOutputQty.HasValue ? DisplayHelper.FormatNullableInt(item.RealtimePreLossOutputQty) : "-",
         "RealtimeTheoreticalOutputWeight" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalOutputWeight),
         "RealtimeTheoreticalDefectQty" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalDefectQty),
         "RealtimeTheoreticalDefectWeight" => DisplayHelper.FormatNullableInt(item.RealtimeTheoreticalDefectWeight),
@@ -945,7 +970,7 @@ public partial class Batches
                     };
                     var cdText = cd switch
                     {
-                        CutDoubtType.QuantityMismatch => "疑问-数量",
+                        CutDoubtType.QuantityMismatch => "疑问-支数",
                         CutDoubtType.MissingRecords => "疑问-缺少",
                         CutDoubtType.Normal => "正常",
                         _ => "略"
@@ -1197,7 +1222,7 @@ public partial class Batches
     {
         "ProductionRatio" or
         "CurrentValidQty" or "CurrentValidWeight" or
-        "TheoreticalUnitWeight" or "TheoreticalOutputQty" or "TheoreticalOutputWeight" or
+        "TheoreticalUnitWeight" or "TheoreticalOutputQty" or "PreLossOutputQty" or "TheoreticalOutputWeight" or
         "CutQuantity" or
         "TotalWorkDays" or "RemainingWorkDays" or
         "SourceUnitWeight" or "InputQuantity" or "InputWeight" or

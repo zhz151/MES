@@ -132,7 +132,8 @@ public partial class Suppliers
     // v4：新增「简称」列（位于供应商名称之后，默认显示）
     // v5：列名逆袭 —— 全称列显式标注「供应商全称」、简称列回归「供应商」
     // v6：属性名对齐 —— DTO 全称列 Key=>SupplierFullName、简称列 Key=>SupplierName（与单据快照同名同义）
-    private const string ColumnPrefsVersion = "v6";
+    // v7：列序重排（编码/简称/全称/外购物料/圆棒穿孔/委外制成品/…）+ 「物料分类」更名「外购物料」+ 新增两个委外标记列
+    private const string ColumnPrefsVersion = "v7";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -236,9 +237,11 @@ public partial class Suppliers
         // ========== ① 基本信息（实体列，可排序/筛选/内联编辑） ==========
         // v3：编码/联系人/联系电话/地址 默认隐藏（可在列显隐中打开）
         new() { Key = "SupplierCode",     Label = "供应商编码", SortKey = "suppliercode",     FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
+        new() { Key = "SupplierName",     Label = "供应商简称", SortKey = "suppliername",     FilterType = "string",  Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "SupplierFullName", Label = "供应商全称", SortKey = "supplierfullname", FilterType = "string",  Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "SupplierName",     Label = "供应商",     SortKey = "suppliername",     FilterType = "string",  Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "MaterialCategory", Label = "物料分类",   SortKey = "materialcategory", FilterType = "enum",    Width = "100", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialType>() },
+        new() { Key = "MaterialCategory", Label = "外购物料",   SortKey = "materialcategory", FilterType = "enum",    Width = "100", GroupKey = 1, GroupName = "① 基本信息", EnumOptions = DisplayHelper.GetEnumFilterOptions<MaterialForm>() },
+        new() { Key = "IsOutsourcePiercing", Label = "圆棒穿孔",   SortKey = "isoutsourcepiercing", FilterType = "boolean", Width = "100", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
+        new() { Key = "IsOutsourceFinished", Label = "委外制成品", SortKey = "isoutsourcefinished", FilterType = "boolean", Width = "100", GroupKey = 1, GroupName = "① 基本信息", BoolTrueLabel = "是", BoolFalseLabel = "否" },
         new() { Key = "ContactPerson",    Label = "联系人",     SortKey = "contactperson",    FilterType = "string",  Width = "100", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "ContactPhone",     Label = "联系电话",   SortKey = "contactphone",     FilterType = "string",  Width = "130", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "Address",          Label = "地址",       SortKey = "address",          FilterType = "string",  Width = "200", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
@@ -384,12 +387,24 @@ public partial class Suppliers
             }
         }
 
+        // 两个委外标记列显示中文
+        foreach (var boolKey in new[] { "IsOutsourcePiercing", "IsOutsourceFinished" })
+        {
+            if (_filterContextOptions.TryGetValue(boolKey, out var boolOptions))
+            {
+                foreach (var opt in boolOptions)
+                {
+                    opt.Display = opt.Value == "True" ? "是" : "否";
+                }
+            }
+        }
+
         // MaterialCategory 列显示中文
         if (_filterContextOptions.TryGetValue("MaterialCategory", out var materialCatOptions))
         {
             foreach (var opt in materialCatOptions)
             {
-                opt.Display = DisplayHelper.GetMaterialTypeText(opt.Value);
+                opt.Display = DisplayHelper.GetMaterialFormText(opt.Value);
             }
         }
 
@@ -490,21 +505,14 @@ public partial class Suppliers
             // 区间模式下未激活列置「—」（该列口径为自然年/全时段/当前存量，与所选区间不同源）
             if (!IsTradeColumnActive(col.Key)) { _pageSums[col.Key] = "—"; continue; }
 
-            var weight = map.WeightField != null
-                ? _pageItems.Sum(item => (decimal)(props[map.WeightField].GetValue(item) ?? 0m))
-                : 0m;
-
-            // 有金额或单数 → 组合文本（吨/万）；仅重量（本年退货）→ 只显吨
-            var count = map.CountField != null
-                ? _pageItems.Sum(item => (int)(props[map.CountField].GetValue(item) ?? 0))
-                : 0;
-            var amount = map.AmountField != null
-                ? _pageItems.Sum(item => (decimal)(props[map.AmountField].GetValue(item) ?? 0m))
-                : 0m;
-            var withCount = map.CountField != null;
-            _pageSums[col.Key] = (withCount || map.AmountField != null)
-                ? BuildStatText(withCount, count, weight, amount)
-                : BuildStatText(false, 0, weight, 0m);
+            // 页脚 = 当前页每行显示值（单/吨/万均取整）逐行相加，与单元格 RenderStatText 口径一致
+            _pageSums[col.Key] = OrderOverviewFormatter.RenderTradeSumText(
+                _pageItems,
+                map.CountField != null ? props[map.CountField] : null,
+                map.WeightField != null ? props[map.WeightField] : null,
+                map.AmountField != null ? props[map.AmountField] : null,
+                withCount: map.CountField != null,
+                showAmount: _showTradeAmount);
         }
     }
 
@@ -633,6 +641,8 @@ public partial class Suppliers
         public string SupplierFullName { get; set; } = string.Empty;
         public string SupplierName { get; set; } = string.Empty;
         public string MaterialCategory { get; set; } = string.Empty;
+        public bool IsOutsourcePiercing { get; set; }
+        public bool IsOutsourceFinished { get; set; }
         public string ContactPerson { get; set; } = string.Empty;
         public string ContactPhone { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
@@ -648,6 +658,8 @@ public partial class Suppliers
             SupplierFullName = item.SupplierFullName,
             SupplierName = item.SupplierName ?? "",
             MaterialCategory = item.MaterialCategory?.ToString() ?? "",
+            IsOutsourcePiercing = item.IsOutsourcePiercing,
+            IsOutsourceFinished = item.IsOutsourceFinished,
             ContactPerson = item.ContactPerson ?? "",
             ContactPhone = item.ContactPhone ?? "",
             Address = item.Address ?? "",
@@ -674,7 +686,18 @@ public partial class Suppliers
         // 简称新增起必填；存量空值允许保持原样（不随请求清空），但不允许把已有简称清空
         if (string.IsNullOrWhiteSpace(cache.SupplierName) && !string.IsNullOrWhiteSpace(item.SupplierName))
         {
-            Snackbar.Add("供应商不能为空", Severity.Warning);
+            Snackbar.Add("供应商简称不能为空", Severity.Warning);
+            return;
+        }
+
+        // 三选一：外购物料 / 圆棒穿孔 / 委外制成品 必须且只能选一项
+        var materialCategory = EnumHelper.TryParse<MaterialForm>(cache.MaterialCategory);
+        var selected = (materialCategory.HasValue ? 1 : 0)
+                       + (cache.IsOutsourcePiercing ? 1 : 0)
+                       + (cache.IsOutsourceFinished ? 1 : 0);
+        if (selected != 1)
+        {
+            Snackbar.Add("「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项", Severity.Warning);
             return;
         }
 
@@ -687,7 +710,10 @@ public partial class Suppliers
             {
                 SupplierFullName = cache.SupplierFullName,
                 SupplierName = string.IsNullOrWhiteSpace(cache.SupplierName) ? null : cache.SupplierName,
-                MaterialCategory = EnumHelper.TryParse<MaterialType>(cache.MaterialCategory),
+                MaterialCategory = materialCategory,
+                ClearMaterialCategory = !materialCategory.HasValue,
+                IsOutsourcePiercing = cache.IsOutsourcePiercing,
+                IsOutsourceFinished = cache.IsOutsourceFinished,
                 ContactPerson = cache.ContactPerson,
                 ContactPhone = cache.ContactPhone,
                 Address = cache.Address,
@@ -700,7 +726,9 @@ public partial class Suppliers
             {
                 item.SupplierFullName = cache.SupplierFullName;
                 item.SupplierName = string.IsNullOrWhiteSpace(cache.SupplierName) ? null : cache.SupplierName;
-                item.MaterialCategory = EnumHelper.TryParse<MaterialType>(cache.MaterialCategory);
+                item.MaterialCategory = materialCategory;
+                item.IsOutsourcePiercing = cache.IsOutsourcePiercing;
+                item.IsOutsourceFinished = cache.IsOutsourceFinished;
                 item.ContactPerson = cache.ContactPerson;
                 item.ContactPhone = cache.ContactPhone;
                 item.Address = cache.Address;
@@ -823,20 +851,33 @@ public partial class Suppliers
             case "MaterialCategory":
                 if (isEditing && cache != null)
                 {
-                    builder.OpenComponent<MudSelect<MaterialType>>(0);
+                    builder.OpenComponent<MudSelect<MaterialForm?>>(0);
                     builder.AddAttribute(1, "Dense", true);
                     builder.AddAttribute(2, "Variant", Variant.Outlined);
-                    builder.AddAttribute(3, "Value", EnumHelper.TryParse<MaterialType>(cache.MaterialCategory) ?? MaterialType.Finished);
-                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<MaterialType>(this, v => cache.MaterialCategory = v.ToString()));
+                    builder.AddAttribute(3, "Value", EnumHelper.TryParse<MaterialForm>(cache.MaterialCategory));
+                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<MaterialForm?>(this, v =>
+                    {
+                        cache.MaterialCategory = v?.ToString() ?? "";
+                        if (v.HasValue)
+                        {
+                            // 三选一：选外购物料即清空两个委外标记
+                            cache.IsOutsourcePiercing = false;
+                            cache.IsOutsourceFinished = false;
+                        }
+                    }));
                     builder.AddAttribute(5, "Class", "compact-input");
                     builder.AddAttribute(6, "ChildContent", (RenderFragment)(b2 =>
                     {
-                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>())
+                        b2.OpenComponent<MudSelectItem<MaterialForm?>>(0);
+                        b2.AddAttribute(1, "Value", (MaterialForm?)null);
+                        b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, "（无）")));
+                        b2.CloseComponent();
+                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
                         {
-                            b2.OpenComponent<MudSelectItem<MaterialType>>(0);
-                            b2.AddAttribute(1, "Value", Enum.Parse<MaterialType>(opt.Value));
-                            b2.AddAttribute(2, "Text", opt.Display);
-                            b2.AddAttribute(3, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Display)));
+                            b2.OpenComponent<MudSelectItem<MaterialForm?>>(3);
+                            b2.AddAttribute(4, "Value", (MaterialForm?)Enum.Parse<MaterialForm>(opt.Value));
+                            b2.AddAttribute(5, "Text", opt.Display);
+                            b2.AddAttribute(6, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Display)));
                             b2.CloseComponent();
                         }
                     }));
@@ -844,7 +885,7 @@ public partial class Suppliers
                 }
                 else
                 {
-                    builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialCategory));
+                    builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialCategory));
                 }
                 break;
 
@@ -916,6 +957,42 @@ public partial class Suppliers
                 }
                 break;
 
+            case "IsOutsourcePiercing":
+            case "IsOutsourceFinished":
+                {
+                    var isPiercing = col.Key == "IsOutsourcePiercing";
+                    if (isEditing && cache != null)
+                    {
+                        builder.OpenComponent<MudSwitch<bool>>(0);
+                        builder.AddAttribute(1, "Value", isPiercing ? cache.IsOutsourcePiercing : cache.IsOutsourceFinished);
+                        builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<bool>(this, v =>
+                        {
+                            if (isPiercing) cache.IsOutsourcePiercing = v;
+                            else cache.IsOutsourceFinished = v;
+                            if (v)
+                            {
+                                // 三选一：开某一委外标记 → 清空外购物料并关另一标记
+                                cache.MaterialCategory = "";
+                                if (isPiercing) cache.IsOutsourceFinished = false;
+                                else cache.IsOutsourcePiercing = false;
+                            }
+                        }));
+                        builder.AddAttribute(3, "Dense", true);
+                        builder.AddAttribute(4, "Color", Color.Primary);
+                        builder.CloseComponent();
+                    }
+                    else
+                    {
+                        var val = isPiercing ? item.IsOutsourcePiercing : item.IsOutsourceFinished;
+                        builder.OpenComponent<MudChip>(0);
+                        builder.AddAttribute(1, "Size", Size.Small);
+                        builder.AddAttribute(2, "Color", val ? Color.Info : Color.Default);
+                        builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, val ? "是" : "否")));
+                        builder.CloseComponent();
+                    }
+                }
+                break;
+
             case "IsActive":
                 if (isEditing && cache != null)
                 {
@@ -975,10 +1052,6 @@ public partial class Suppliers
         }
     }
 
-    /// <summary>统计列页内合计文本（同 RenderStatText 数值口径，单/吨/万 取整）</summary>
-    private string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
-        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount, _showTradeAmount);
-
     // ========== 打印方法（Mode A 列表打印：按当前可见列——含 ② 往来信息 全部统计列——完整打印选中行） ==========
 
     /// <summary>打印选中供应商（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）</summary>
@@ -1034,7 +1107,9 @@ public partial class Suppliers
             "SupplierCode" => item.SupplierCode,
             "SupplierFullName" => item.SupplierFullName,
             "SupplierName" => item.SupplierName,
-            "MaterialCategory" => DisplayHelper.GetMaterialTypeText(item.MaterialCategory),
+            "MaterialCategory" => DisplayHelper.GetMaterialFormText(item.MaterialCategory),
+            "IsOutsourcePiercing" => item.IsOutsourcePiercing ? "是" : "否",
+            "IsOutsourceFinished" => item.IsOutsourceFinished ? "是" : "否",
             "ContactPerson" => item.ContactPerson,
             "ContactPhone" => item.ContactPhone,
             "Address" => item.Address,

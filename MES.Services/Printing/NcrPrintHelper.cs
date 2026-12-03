@@ -4,7 +4,7 @@ using QuestPDF.Infrastructure;
 using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Helpers;
-using MES.Data.Entities.Quality;
+using MES.Core.DTOs.Quality;
 
 namespace MES.Services.Printing;
 
@@ -32,7 +32,7 @@ public static class NcrPrintHelper
     /// 生成不合格报告 PDF：A4 竖版，每条记录独立成页。
     /// 照片按 NCR 记录 Id 分组传入（取自关联的不合格反馈单附件；无照片的记录整区省略）。
     /// </summary>
-    public static byte[] GeneratePdf(List<Ncr> entities,
+    public static byte[] GeneratePdf(List<NcrDto> entities,
         IReadOnlyDictionary<int, IReadOnlyList<PrintImage>>? imagesByNcr = null)
     {
         return Document.Create(container =>
@@ -80,7 +80,7 @@ public static class NcrPrintHelper
         });
     }
 
-    private static void ComposeContent(IContainer container, List<Ncr> entities,
+    private static void ComposeContent(IContainer container, List<NcrDto> entities,
         IReadOnlyDictionary<int, IReadOnlyList<PrintImage>>? imagesByNcr)
     {
         container.Column(col =>
@@ -95,7 +95,7 @@ public static class NcrPrintHelper
         });
     }
 
-    private static void ComposeNcrReport(ColumnDescriptor col, Ncr n,
+    private static void ComposeNcrReport(ColumnDescriptor col, NcrDto n,
         IReadOnlyDictionary<int, IReadOnlyList<PrintImage>>? imagesByNcr)
     {
         // 报告编号 + 状态
@@ -109,7 +109,7 @@ public static class NcrPrintHelper
         ComposeSection(col, "G1 问题反馈", "d32f2f", "fff5f5", table =>
         {
             AppendFieldRow(table, "反馈日期", n.ReportDate.ToString("yyyy-MM-dd"), "反馈部门", n.ReportDepartment ?? "");
-            AppendFieldRow(table, "反馈人", n.Reporter ?? "", "钢管类别", GetMaterialTypeText(n.PipeCategory));
+            AppendFieldRow(table, "反馈人", n.Reporter ?? "", "钢管类别", GetMaterialFormText(n.PipeCategory));
             AppendFieldRow(table, "生产批号", n.ProductionBatchNo, "工单号", n.WorkOrderNo ?? "");
             AppendFieldRow(table, "牌号", n.PlantGrade ?? "", "规格", n.Specification ?? "");
             AppendFieldRow(table, "次品支数", n.DefectiveQuantity?.ToString("G29") ?? "0", "次品重量", n.DefectiveWeight?.ToString("G29") ?? "0");
@@ -275,7 +275,7 @@ public static class NcrPrintHelper
 
     private static string GetStatusText(NcrStatus status) => EnumHelper.GetDisplayName(status);
 
-    private static string GetMaterialTypeText(MaterialType category) => EnumHelper.GetDisplayName(category);
+    private static string GetMaterialFormText(MaterialForm category) => EnumHelper.GetDisplayName(category);
 
     private static string GetDisposalMethodText(string? method) => DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, method) ?? "";
 

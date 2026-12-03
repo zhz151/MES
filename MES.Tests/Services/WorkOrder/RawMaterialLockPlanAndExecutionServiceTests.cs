@@ -90,7 +90,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         // Total=1000, 成购缺口=200-100=100, base=(1000-100)*1.1=990, pending=990-100(已投)=890
         // 注1：PiercingPlanWeight>0 使其非「单一成品采购」工单（方案 B 待投料排除口径），否则不计入标量
-        // 注2：备注=执行用料计划，成购口径仅统计 ExecutePlan 工单（2026-09-10）
+        // 注2：备注=执行用料，成购口径仅统计 ExecutePlan 工单（2026-09-10）
         SeedComputedSummary(ctx, "WO001", e =>
         {
             e.ScheduleStage = 2;
@@ -219,7 +219,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     public async Task GetPendingOrderDetailsAsync_待投料格_排除单一成品采购_且只保留未计划与部分()
     {
         using var ctx = CreateDbContext();
-        // 完善用料计划档：
+        // 完善用料档：
         SeedComputedSummary(ctx, "WO001", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 1000m; });
         // 「单一成品采购」→ 待投料口径排除
         SeedComputedSummary(ctx, "WO002", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 2000m; e.FinishPlanWeight = 2000m; });
@@ -266,7 +266,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingOrderDetailsAsync_执行用料计划档_不再按用料计划状态过滤()
+    public async Task GetPendingOrderDetailsAsync_执行用料档_不再按用料计划状态过滤()
     {
         using var ctx = CreateDbContext();
         SeedComputedSummary(ctx, "WO001", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 1000m; });
@@ -279,7 +279,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             RawMaterialLockRemarkKeys.ExecutePlan, UrgencyLevelKeys.AUrgent, purchaseOnly: false);
 
         // ⚠️ 真库 ExecutePlan 档 ScheduleStage=2 工单的用料计划态全为 满足/超量 → 若沿用「未计划+部分」过滤会恒空
-        //    （2026-09-17 用户报「执行用料计划显示无数据」）；「现用料计划」过滤只适用于完善用料计划档
+        //    （2026-09-17 用户报「执行用料显示无数据」）；「现用料计划」过滤只适用于完善用料档
         r.Should().HaveCount(2);
         r.Select(x => x.MaterialPlanStatus)
             .Should().BeEquivalentTo(new[] { MaterialPlanStatus.Satisfied, MaterialPlanStatus.Excess });
@@ -388,9 +388,9 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         detail.Single(x => x.WorkOrderNo == "WO002").TheoryReplenishWeight.Should().Be(330m);   // 400×1.1×(1−25%)
     }
 
-    // ========== 完善用料计划档拆行（2026-09-17：未完整 = 未计划+部分 / 已计划 = 满足+超量 / 部分采购 = 部分【仅成购】） ==========
+    // ========== 完善用料档拆行（2026-09-17：未完整 = 未计划+部分 / 已计划 = 满足+超量 / 部分采购 = 部分【仅成购】） ==========
 
-    /// <summary>种一条完善用料计划工单 + 其用料计划态（拆行分流用）；<paramref name="extra"/> 可补计划量等字段</summary>
+    /// <summary>种一条完善用料工单 + 其用料计划态（拆行分流用）；<paramref name="extra"/> 可补计划量等字段</summary>
     private void SeedImprovePlan(AppDbContext ctx, string workOrderNo, decimal totalWeight,
         MaterialPlanStatus planStatus, DateTime? cutoff = null,
         Action<WorkOrderExecutionSummary>? extra = null)
@@ -428,20 +428,19 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         var split = await svc.GetPendingSummaryAsync(splitRows: true);
         var basic = await svc.GetPendingSummaryAsync();
 
-        // 行结构：拆行 7 行（含只出现在成购矩阵的「部分采购」）/ 基础 4 行
-        // 行序 = 完善·未完整 → 完善·已计划 → 完善·部分采购 → 执行·未购 → 执行·在途 → 质量补料 → 生产返整补足
-        split.MatrixRowLabels.Should().HaveCount(7);
-        basic.MatrixRowLabels.Should().HaveCount(4);
-        split.MatrixRows.Should().HaveCount(7);
-        split.MatrixRowLabels[0].Should().Be("完善用料计划·未完整");
-        split.MatrixRowLabels[1].Should().Be("完善用料计划·已计划");
-        split.MatrixRowLabels[2].Should().Be("完善用料计划·部分采购");
-        split.MatrixRowLabels[3].Should().Be("执行用料计划·未购");
-        split.MatrixRowLabels[4].Should().Be("执行用料计划·在途");
+        // 行结构：拆行 6 行（含只出现在成购矩阵的「部分采购」）/ 基础 3 行
+        // 行序 = 完善·未完整 → 完善·已计划 → 完善·部分采购 → 执行·未购 → 执行·在途 → 质量补料
+        // ⚠️ 2026-11-13：「生产返整补足」行已删除（返整概念移除）
+        split.MatrixRowLabels.Should().HaveCount(6);
+        basic.MatrixRowLabels.Should().HaveCount(3);
+        split.MatrixRows.Should().HaveCount(6);
+        split.MatrixRowLabels[0].Should().Be("完善用料·未完整");
+        split.MatrixRowLabels[1].Should().Be("完善用料·已计划");
+        split.MatrixRowLabels[2].Should().Be("完善用料·部分采购");
+        split.MatrixRowLabels[3].Should().Be("执行用料·未购");
+        split.MatrixRowLabels[4].Should().Be("执行用料·在途");
         split.MatrixRowLabels[5].Should().Be(
             RawMaterialLockMatrixRows.RemarkLabel(RawMaterialLockRemarkKeys.QualityReplenish));
-        split.MatrixRowLabels[6].Should().Be(
-            RawMaterialLockMatrixRows.RemarkLabel(RawMaterialLockRemarkKeys.ExecuteRework));
 
         // ① 未完整（未计划 + 部分）：仍取待投料量 CalcPending
         //    WO001 = 1000×1.1 = 1100；WO002 = (2000 − (800−200))×1.1 = 1540

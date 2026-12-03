@@ -55,7 +55,7 @@
                                   Elevation="0"
                                   Class="auto-table">
                             <HeaderContent>
-                                <MudTh Style="width:50px;">选择</MudTh>
+                                <MudTh Style="min-width:50px;">选择</MudTh>
                                 <MudTh>订单号</MudTh>
                                 <MudTh>客户名称</MudTh>
                                 <MudTh>产品标准</MudTh>
@@ -203,7 +203,7 @@
                                   Elevation="0"
                                   Class="auto-table">
                             <HeaderContent>
-                                <MudTh Style="width:50px;">
+                                <MudTh Style="min-width:50px;">
                                     <MudCheckBox T="bool"
                                                  Value="@(_pageItems.Count > 0 && _pageItems.All(i => _selectedBatchNos.Contains(i.InventoryBatchNo)))"
                                                  ValueChanged="@SelectAllBatches"
@@ -321,61 +321,61 @@
                                   Class="auto-table"
                                   Style="table-layout:auto;min-width:5800px">
                             <HeaderContent>
-                                <MudTh Style="width:40px;">#</MudTh>
-                                <MudTh Style="width:40px;" />
+                                <MudTh Style="min-width:40px;">#</MudTh>
+                                <MudTh Style="min-width:40px;" />
                                 @* 第1组：仓库信息 *@
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:120px;">入库号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:120px;">生产批号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:100px;">炉号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:100px;">牌号</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:110px;">规格</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:100px;">长度</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:90px;">支数</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:90px;">米数</MudTh>
-                                <MudTh Class="col-g1-cell table-head-blue" Style="width:90px;">重量</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:120px;">入库号</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:120px;">生产批号</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:100px;">炉号</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:100px;">牌号</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:110px;">规格</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:100px;">长度</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:90px;">支数</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:90px;">米数</MudTh>
+                                <MudTh Class="col-g1-cell table-head-blue" Style="min-width:90px;">重量</MudTh>
                                 @* 第2组：化学成分 *@
-                                <MudTh Class="col-g2-cell" Style="width:90px;">C</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Si</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Mn</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">P</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">S</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Ni</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Cr</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Mo</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Cu</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">N</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Nb</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Ti</MudTh>
-                                <MudTh Class="col-g2-cell" Style="width:90px;">Al</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">C</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Si</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Mn</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">P</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">S</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Ni</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Cr</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Mo</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Cu</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">N</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Nb</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Ti</MudTh>
+                                <MudTh Class="col-g2-cell" Style="min-width:90px;">Al</MudTh>
                                 @* 第3组：成品检验 *@
-                                <MudTh Class="col-g3-cell" Style="width:90px;">PMI</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">表检</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">尺寸</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">内窥</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">水压</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">水下气压</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">涡流</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">超声波</MudTh>
-                                <MudTh Class="col-g3-cell" Style="width:90px;">渗透</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">PMI</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">表检</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">尺寸</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">内窥</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">水压</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">水下气压</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">涡流</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">超声波</MudTh>
+                                <MudTh Class="col-g3-cell" Style="min-width:90px;">渗透</MudTh>
                                 @* 第4组：理化检测 *@
-                                <MudTh Class="col-g4-cell" Style="width:100px;">抗拉₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">抗拉₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">Rp0.2₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">Rp0.2₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">Rp1.0₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">Rp1.0₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">伸长₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">伸长₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">硬度₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">硬度₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">晶粒₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">晶粒₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">铁素₁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">铁素₂</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">扩口</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">压扁</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">晶间腐蚀</MudTh>
-                                <MudTh Class="col-g4-cell" Style="width:100px;">点腐蚀</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">抗拉₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">抗拉₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp0.2₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp0.2₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp1.0₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">Rp1.0₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">伸长₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">伸长₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">硬度₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">硬度₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">晶粒₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">晶粒₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">铁素₁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">铁素₂</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">扩口</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">压扁</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">晶间腐蚀</MudTh>
+                                <MudTh Class="col-g4-cell" Style="min-width:100px;">点腐蚀</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="item">
                                 <MudTd>@item.SeqNo</MudTd>

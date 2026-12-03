@@ -9,7 +9,7 @@ public static class PendingDeliveryPrintHelper
     {
         var resolvers = new Dictionary<string, Func<object?, string>>
         {
-            ["MaterialType"] = v => EnumHelper.GetDisplayName<MaterialType>(v?.ToString()),
+            ["materialform"] = v => EnumHelper.GetDisplayName<MaterialForm>(v?.ToString()),
         };
         return TablePrintHelper.GeneratePdf(title, items, columns, resolvers);
     }

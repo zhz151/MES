@@ -53,7 +53,7 @@
             }
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" Label="模糊搜索 - 单号/加工类型/物料分类/钢种/规格/供应商" Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged" Immediate="true" DebounceInterval="500" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
+                    <MudTextField T="string" Label="模糊搜索 - 单号/加工类型/物料分类/工厂牌号/规格/供应商" Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged" Immediate="true" DebounceInterval="500" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
                 <MudItem xs="12" md="3">
                     <MudTextField T="string" Label="下单日期从" Value="@_dateFrom" ValueChanged="@OnDateFromChanged" Placeholder="yyyy-MM-dd" />
@@ -89,14 +89,14 @@
                                     <MudTh Style="width: 100px;" Class="text-right">计划总量(kg)</MudTh>
                                     <MudTh Style="width: 100px;" Class="text-right">已委外(kg)</MudTh>
                                     <MudTh Style="width: 100px;" Class="text-right">缺少量(kg)</MudTh>
-                                    <MudTh Style="width: 90px;">工单关注</MudTh>
+                                    <MudTh Style="width: 110px;">工单执行阶段</MudTh>
                                     <MudTh Style="width: 90px;">原锁执行</MudTh>
-                                    <MudTh Style="width: 90px;">工单计划性</MudTh>
+                                    <MudTh Style="width: 90px;">工单紧急性</MudTh>
                                     <MudTh Style="width: 90px;">状态</MudTh>
                                 </HeaderContent>
                                 <RowTemplate>
                                     <MudTd>@context.WorkOrderNo</MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialTypeText(context.MaterialCategory)</MudTd>
+                                    <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
                                     <MudTd>@context.PlantGrade</MudTd>
                                     <MudTd Class="text-center">@(((int)context.PlanWeight).ToString())</MudTd>
                                     <MudTd Class="text-center">@(((int)context.SubcontractWeight).ToString())</MudTd>

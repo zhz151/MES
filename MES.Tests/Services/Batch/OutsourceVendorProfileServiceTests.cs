@@ -259,6 +259,26 @@ public class OutsourceVendorProfileServiceTests : TestBase
             .WithMessage("委外单位「甲」在工段「ColdRolling」已存在档案，请勿重复建档");
     }
 
+    [Fact]
+    public async Task CreateBatchAsync_同一单位多工段_每条工段各建一行()
+    {
+        // 新建页「工段多选」保存时展开成「单位 × 工段」多行，一次调用应全部成功
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dtos = await svc.CreateBatchAsync(new List<CreateOutsourceVendorRequest>
+        {
+            new() { VendorName = "甲", SectionName = "ColdRolling", IsActive = true },
+            new() { VendorName = "甲", SectionName = "Pickle", IsActive = true },
+            new() { VendorName = "甲", SectionName = "ColdDraw", IsActive = true },
+        });
+
+        dtos.Should().HaveCount(3);
+        dtos.Select(d => d.SectionName).Should().BeEquivalentTo(new[] { "ColdRolling", "Pickle", "ColdDraw" });
+        dtos.Select(d => d.VendorCode).Should().OnlyHaveUniqueItems();
+        (await ctx.OutsourceVendorProfiles.CountAsync(v => v.VendorName == "甲")).Should().Be(3);
+    }
+
     // ========== UpdateAsync / DeleteAsync ==========
 
     [Fact]
@@ -545,6 +565,115 @@ public class OutsourceVendorProfileServiceTests : TestBase
         row.TotalOrderCount.Should().Be(0);
         row.TotalWeight.Should().Be(0m);
         row.TotalAmount.Should().Be(0m);
+    }
+
+    // ========== 「全工段」哨兵（SectionName = "*"） ==========
+
+    [Fact]
+    public async Task CreateAsync_全工段外协单位_允许建档且标记全工段()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var dto = await svc.CreateAsync(new CreateOutsourceVendorRequest
+        {
+            VendorName = "海木",
+            SectionName = OutsourceVendorSections.All,
+            IsWorkshop = false,
+            IsActive = true
+        });
+
+        dto.SectionName.Should().Be(OutsourceVendorSections.All);
+        dto.IsAllSections.Should().BeTrue();
+        dto.VendorFullName.Should().Be("无锡海木有限公司");
+    }
+
+    [Fact]
+    public async Task CreateAsync_本厂与全工段互斥_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateOutsourceVendorRequest
+        {
+            VendorName = "三厂",
+            SectionName = OutsourceVendorSections.All,
+            IsWorkshop = true,
+            IsActive = true
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*本厂*全工段*");
+    }
+
+    [Fact]
+    public async Task CreateBatchAsync_本厂与全工段互斥_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateBatchAsync(new List<CreateOutsourceVendorRequest>
+        {
+            new() { VendorName = "三厂", SectionName = OutsourceVendorSections.All, IsWorkshop = true, IsActive = true },
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*本厂*全工段*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_同单位全工段重复_提示全工段()
+    {
+        var ctx = CreateDbContext();
+        await SeedAsync(ctx, name: "甲", section: OutsourceVendorSections.All);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateOutsourceVendorRequest
+            { VendorName = "甲", SectionName = OutsourceVendorSections.All, IsActive = true });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("委外单位「甲」在工段「全工段」已存在档案，请勿重复建档");
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_统计_全工段档案行承接精确工段未命中的发出单()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var all = await SeedAsync(ctx, name: "甲", section: OutsourceVendorSections.All);
+
+        // 发出单工段为具体工段，本页只有全工段档案行 → 兜底归到该行
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling, sendWeight: 1000m, totalAmount: 1000m);
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.Pickle, sendWeight: 2000m, totalAmount: 2000m);
+
+        var row = await GetRowAsync(svc, all.Id);
+
+        row.TotalOrderCount.Should().Be(2);
+        row.TotalWeight.Should().Be(3000m);
+        row.TotalAmount.Should().Be(3000m);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_统计_精确工段行优先于全工段行()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var exact = await SeedAsync(ctx, name: "甲", section: SectionKeys.ColdRolling);
+        var all = await SeedAsync(ctx, name: "甲", section: OutsourceVendorSections.All);
+
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.ColdRolling, sendWeight: 1000m, totalAmount: 1000m);
+        await SeedOutsourceAsync(ctx, "甲", SectionKeys.Pickle, sendWeight: 2000m, totalAmount: 2000m);
+
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 100 });
+        var exactRow = result.Items.Single(x => x.Id == exact.Id);
+        var allRow = result.Items.Single(x => x.Id == all.Id);
+
+        // 冷轧单命中精确工段行；酸洗单精确未命中 → 归全工段行
+        exactRow.TotalOrderCount.Should().Be(1);
+        exactRow.TotalWeight.Should().Be(1000m);
+        allRow.TotalOrderCount.Should().Be(1);
+        allRow.TotalWeight.Should().Be(2000m);
     }
 
     [Fact]

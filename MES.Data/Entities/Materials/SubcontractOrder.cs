@@ -43,9 +43,9 @@ public class SubcontractOrder : BaseEntity
     public bool IsForceCompleted { get; set; }
 
     /// <summary>
-    /// 发出物料分类（MaterialType 枚举名）
+    /// 发出物料分类（MaterialForm 枚举名：荒管/半成品/成品管/圆棒）
     /// </summary>
-    public string OutMaterialCategory { get; set; } = null!;
+    public MaterialForm OutMaterialCategory { get; set; }
 
     /// <summary>
     /// 炉号
@@ -76,6 +76,12 @@ public class SubcontractOrder : BaseEntity
     /// 收回截止日期
     /// </summary>
     public DateTime? ReturnDeadline { get; set; }
+
+    /// <summary>
+    /// 要求回收率（百分比，1 位小数；如 96.5 表示 96.5%）。
+    /// 主表完成判定：净回收重量 ≥ 实发重量 × 要求回收率。
+    /// </summary>
+    public decimal RequiredRecoveryRate { get; set; } = 96.5m;
 
     /// <summary>
     /// 收回支数（Service维护）

@@ -10,8 +10,8 @@ public interface IRawMaterialLockPlanAndExecutionService
 {
     /// <summary>「待投料量汇总」（标量 + 待投料矩阵，全部数值 kg）</summary>
     /// <param name="splitRows">
-    /// true = 拆行模式（2026-09-17）：完善用料计划档拆「未完整 = 未计划+部分 / 已计划 = 满足+超量」，
-    /// 执行用料计划档拆「未购 = 未购量 &gt; 0 / 在途 = 在途量 &gt; 0」；
+    /// true = 拆行模式（2026-09-17）：完善用料档拆「未完整 = 未计划+部分 / 已计划 = 满足+超量」，
+    /// 执行用料档拆「未购 = 未购量 &gt; 0 / 在途 = 在途量 &gt; 0」；
     /// false（默认）= 基础 4 行。**仅报表总览 Tab3 传 true**，其余页面不传（行为不变）。
     /// </param>
     Task<RawMaterialLockPendingSummaryDto> GetPendingSummaryAsync(bool splitRows = false);

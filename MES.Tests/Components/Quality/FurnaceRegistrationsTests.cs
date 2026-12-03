@@ -51,7 +51,7 @@ public class FurnaceRegistrationsTests : TestBase
                     Id = 1,
                     IncomingDate = DateTime.Today,
                     RawMaterialUnit = "宝钢",
-                    RawMaterialType = MaterialType.RoughTube,
+                    RawMaterialType = MaterialForm.RoughTube,
                     RegisteredGrade = "304",
                     RelatedPlantGrade = "S30408",
                     FurnaceNumber = "FUR-001",

@@ -80,7 +80,7 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = orderDate ?? DateTime.Today,
             Status = status,
             ProcessType = "Piercing",
-            OutMaterialCategory = "RoughTube",
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = outQty,
@@ -90,7 +90,7 @@ public class SubcontractOrderServiceTests : TestBase
         order.ReturnItems.Add(new SubcontractReturnItem
         {
             Sequence = 1,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             ProcessSpecification = "219*8",
             ProcessUnitPrice = 10m,
             ProcessTotalAmount = 1000m
@@ -128,7 +128,7 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = DateTime.Today,
             Status = SubcontractOrderStatus.Sent,
             ProcessType = "Piercing",
-            OutMaterialCategory = "RoundBar",
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "304",
             OutSpecification = "273*10",
             OutQuantity = 50,
@@ -217,18 +217,19 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             OrderDate = DateTime.Today,
-            OutMaterialCategory = MaterialType.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
             OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnDeadline = DateTime.Today.AddDays(60),
             ProcessType = "Piercing",
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new()
                 {
-                    MaterialCategory = MaterialType.RoughTube,
+                    MaterialCategory = MaterialForm.RoughTube,
                     ProcessSpecification = "219*8",
                     ProcessUnitPrice = 10m,
                     ProcessTotalAmount = 1000m,
@@ -259,11 +260,12 @@ public class SubcontractOrderServiceTests : TestBase
             SupplierId = sid,
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
             OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>()
         });
 
@@ -284,24 +286,25 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoundBar,
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "304",
             OutSpecification = "273*10",
             OutQuantity = 200,
             OutWeight = 2000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnDeadline = DateTime.Today.AddDays(90),
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new()
                 {
-                    MaterialCategory = MaterialType.RoundBar,
+                    MaterialCategory = MaterialForm.RoundBar,
                     ProcessSpecification = "273*10",
                     ProcessUnitPrice = 20m,
                     ProcessTotalAmount = 4000m
                 },
                 new()
                 {
-                    MaterialCategory = MaterialType.RoundBar,
+                    MaterialCategory = MaterialForm.RoundBar,
                     ProcessSpecification = "273*10",
                     ProcessUnitPrice = 15m,
                     ProcessTotalAmount = 3000m
@@ -314,7 +317,7 @@ public class SubcontractOrderServiceTests : TestBase
 
         var saved = await ctx.SubcontractOrders.Include(s => s.ReturnItems).FirstAsync(s => s.Id == order.Id);
         saved.ReturnItems.Should().HaveCount(2);
-        saved.OutMaterialCategory.Should().Be("RoundBar");
+        saved.OutMaterialCategory.Should().Be(MaterialForm.RoundBar);
     }
 
     [Fact]
@@ -329,11 +332,12 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
             OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>()
         });
 
@@ -357,11 +361,12 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             ProcessType = "Piercing", // 请求中试图修改，但已完成状态不应生效
-            OutMaterialCategory = MaterialType.RoundBar,
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "304",
             OutSpecification = "273*10",
             OutQuantity = 200,
             OutWeight = 2000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>()
         });
 
@@ -386,11 +391,12 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoundBar,
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "304",
             OutSpecification = "273*10",
             OutQuantity = 200,
             OutWeight = 2000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new() { SourceWorkOrderNo = "NEW-WO-001" }
@@ -418,7 +424,7 @@ public class SubcontractOrderServiceTests : TestBase
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
             SourceOrderSequence = 1,
-            MaterialType = "钢管",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 50,
@@ -435,16 +441,17 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
             OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new()
                 {
-                    MaterialCategory = MaterialType.RoughTube,
+                    MaterialCategory = MaterialForm.RoughTube,
                     ProcessSpecification = "219*8",
                     RequiredQuantity = 100,
                     RequiredWeight = 1000m,
@@ -479,7 +486,7 @@ public class SubcontractOrderServiceTests : TestBase
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
             SourceOrderSequence = 1,
-            MaterialType = "钢管",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 50,
@@ -585,12 +592,12 @@ public class SubcontractOrderServiceTests : TestBase
         ctx.InventoryBatches.Add(new InventoryBatch
         {
             InventoryBatchNo = "CK_WW_REF001",
-            InboundSource = InboundSource.Subcontract.ToString(),
+            InboundSource = InboundSourceKeys.Subcontract,
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
             SourceOrderSequence = 1,
             WorkOrderNo = "",
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 10,
@@ -620,7 +627,7 @@ public class SubcontractOrderServiceTests : TestBase
 
         var item = await ctx.SubcontractReturnItems.FirstAsync(r => r.SubcontractOrderId == order.Id);
         item.SourceWorkOrderNo = wo.WorkOrderNo;
-        item.MaterialCategory = InventoryMaterialTypes.RoughTube;
+        item.MaterialCategory = MaterialForm.RoughTube;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -644,7 +651,7 @@ public class SubcontractOrderServiceTests : TestBase
             WorkOrderId = wo.Id,
             PlanDate = DateTime.Today,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "219*8",
             RequiredWeight = 1000m
@@ -652,7 +659,7 @@ public class SubcontractOrderServiceTests : TestBase
 
         var item = await ctx.SubcontractReturnItems.FirstAsync(r => r.SubcontractOrderId == order.Id);
         item.SourceWorkOrderNo = wo.WorkOrderNo;
-        item.MaterialCategory = "Finished";
+        item.MaterialCategory = MaterialForm.Finished;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -675,7 +682,7 @@ public class SubcontractOrderServiceTests : TestBase
             WorkOrderId = wo.Id,
             PlanDate = DateTime.Today,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "219*8",
             RequiredWeight = 1000m
@@ -683,7 +690,7 @@ public class SubcontractOrderServiceTests : TestBase
 
         var item = await ctx.SubcontractReturnItems.FirstAsync(r => r.SubcontractOrderId == order.Id);
         item.SourceWorkOrderNo = wo.WorkOrderNo;
-        item.MaterialCategory = InventoryMaterialTypes.RoughTube;
+        item.MaterialCategory = MaterialForm.RoughTube;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -769,7 +776,7 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = DateTime.Today,
             Status = SubcontractOrderStatus.Sent,
             ProcessType = "Annealing",  // 与 SeedOrderAsync 的 "Piercing" 区分，筛出 1 条
-            OutMaterialCategory = "RoughTube",
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "304",
             OutSpecification = "273*10",
             OutQuantity = 50,
@@ -857,7 +864,7 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = DateTime.Today,
             Status = SubcontractOrderStatus.Sent,
             ProcessType = "Piercing",
-            OutMaterialCategory = "RoughTube",
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
@@ -886,7 +893,7 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = orderDate,
             Status = SubcontractOrderStatus.Sent,
             ProcessType = "Piercing",
-            OutMaterialCategory = "RoughTube",
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
@@ -896,7 +903,7 @@ public class SubcontractOrderServiceTests : TestBase
         order.ReturnItems.Add(new SubcontractReturnItem
         {
             Sequence = 1,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             ProcessSpecification = "219*8",
             RequiredQuantity = reqQty,
             RequiredWeight = reqWt
@@ -921,7 +928,7 @@ public class SubcontractOrderServiceTests : TestBase
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
             SourceOrderSequence = 1,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -935,7 +942,7 @@ public class SubcontractOrderServiceTests : TestBase
             InventoryBatchNo = "CUR001",
             InboundSource = "其它",
             SourceName = "委外供应商",
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -984,7 +991,7 @@ public class SubcontractOrderServiceTests : TestBase
                 SourceName = "委外供应商",
                 SourceOrderNo = order.OrderNo,
                 SourceOrderSequence = 1,
-                MaterialType = "RoughTube",
+                MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
                 PlantGrade = "20#",
                 Specification = "219*8",
                 InitialQuantity = 10,
@@ -999,7 +1006,7 @@ public class SubcontractOrderServiceTests : TestBase
                 SourceName = "委外供应商",
                 SourceOrderNo = order.OrderNo,
                 SourceOrderSequence = 2,
-                MaterialType = "RoughTube",
+                MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
                 PlantGrade = "20#",
                 Specification = "219*8",
                 InitialQuantity = 20,
@@ -1034,7 +1041,7 @@ public class SubcontractOrderServiceTests : TestBase
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
             SourceOrderSequence = 1,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 10,
@@ -1153,7 +1160,7 @@ public class SubcontractOrderServiceTests : TestBase
             SettlementMethod = "PerOrder",
             ScheduleStage = 2,
             UrgencyLevel = "BOrder",
-            RawMaterialLockRemark = "ExecuteRework",
+            RawMaterialLockRemark = "QualityReplenish",
             TheoreticalCutoffDate = new DateTime(2026, 8, 20)
         });
         await ctx.SaveChangesAsync();
@@ -1164,7 +1171,7 @@ public class SubcontractOrderServiceTests : TestBase
         var dto = result.Items.Should().ContainSingle().Subject;
         dto.ExecutionScheduleStage.Should().Be(2);
         dto.ExecutionUrgencyLevel.Should().Be("BOrder");
-        dto.ExecutionRawMaterialLockRemark.Should().Be("ExecuteRework");
+        dto.ExecutionRawMaterialLockRemark.Should().Be("QualityReplenish");
         dto.ExecutionTheoreticalCutoffDate.Should().Be(new DateTime(2026, 8, 20));
     }
 
@@ -1233,7 +1240,7 @@ public class SubcontractOrderServiceTests : TestBase
         {
             WorkOrderNo = "WO-EXEC-001", Salesman = "业务", CustomerShortName = "客户", SalesOrderNo = "S1",
             MaterialName = "钢管", DeliveryState = "Normal", PlantGrade = "20#", Specification = "219*8", LengthStatus = "Range",
-            SettlementMethod = "PerOrder", ScheduleStage = 3, UrgencyLevel = "BOrder", RawMaterialLockRemark = "ExecuteRework",
+            SettlementMethod = "PerOrder", ScheduleStage = 3, UrgencyLevel = "BOrder", RawMaterialLockRemark = "QualityReplenish",
             TheoreticalCutoffDate = new DateTime(2026, 8, 20)
         });
         await ctx.SaveChangesAsync();
@@ -1244,7 +1251,7 @@ public class SubcontractOrderServiceTests : TestBase
         // 无关联子项以空值哨兵输出，且空值排最前
         contexts["ExecutionUrgencyLevel"].Should().Contain("__EXCEL_FILTER_NULL__").And.Contain("BOrder");
         contexts["ExecutionUrgencyLevel"][0].Should().Be("__EXCEL_FILTER_NULL__");
-        contexts["ExecutionRawMaterialLockRemark"].Should().Contain("__EXCEL_FILTER_NULL__").And.Contain("ExecuteRework");
+        contexts["ExecutionRawMaterialLockRemark"].Should().Contain("__EXCEL_FILTER_NULL__").And.Contain("QualityReplenish");
         contexts["ExecutionTheoreticalCutoffDate"].Should().Contain("__EXCEL_FILTER_NULL__").And.Contain("2026-08-20");
     }
 
@@ -1306,20 +1313,20 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = DateTime.Today,
             Status = SubcontractOrderStatus.Sent,
             ProcessType = "Piercing",
-            OutMaterialCategory = "RoughTube",
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 200,
             OutWeight = 2000m,
             ReturnDeadline = DateTime.Today.AddDays(60)
         };
-        order.ReturnItems.Add(new SubcontractReturnItem { Sequence = 1, MaterialCategory = "RoughTube", ProcessSpecification = "219*8", RequiredQuantity = 100, RequiredWeight = 1000m });
-        order.ReturnItems.Add(new SubcontractReturnItem { Sequence = 2, MaterialCategory = "RoughTube", ProcessSpecification = "219*8", RequiredQuantity = 100, RequiredWeight = 1000m });
+        order.ReturnItems.Add(new SubcontractReturnItem { Sequence = 1, MaterialCategory = MaterialForm.RoughTube, ProcessSpecification = "219*8", RequiredQuantity = 100, RequiredWeight = 1000m });
+        order.ReturnItems.Add(new SubcontractReturnItem { Sequence = 2, MaterialCategory = MaterialForm.RoughTube, ProcessSpecification = "219*8", RequiredQuantity = 100, RequiredWeight = 1000m });
         ctx.SubcontractOrders.Add(order);
         await ctx.SaveChangesAsync();
 
-        var b1 = new InventoryBatch { InventoryBatchNo = "RET101", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 1, MaterialType = "RoughTube", PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
-        var b2 = new InventoryBatch { InventoryBatchNo = "RET102", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 2, MaterialType = "RoughTube", PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
+        var b1 = new InventoryBatch { InventoryBatchNo = "RET101", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 1, MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified, PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
+        var b2 = new InventoryBatch { InventoryBatchNo = "RET102", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 2, MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified, PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
         ctx.InventoryBatches.AddRange(b1, b2);
         await ctx.SaveChangesAsync();
 
@@ -1348,7 +1355,7 @@ public class SubcontractOrderServiceTests : TestBase
         var sid = await SeedSupplierAsync(ctx);
         var order = await SeedOrderWithDateAsync(ctx, sid, $"WW{DateTime.Now:yyMMdd}104", DateTime.Today);
 
-        var b1 = new InventoryBatch { InventoryBatchNo = "RET201", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 1, MaterialType = "RoughTube", PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
+        var b1 = new InventoryBatch { InventoryBatchNo = "RET201", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 1, MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified, PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
         ctx.InventoryBatches.Add(b1);
         await ctx.SaveChangesAsync();
 
@@ -1373,7 +1380,7 @@ public class SubcontractOrderServiceTests : TestBase
         var sid = await SeedSupplierAsync(ctx);
         var order = await SeedOrderWithDateAsync(ctx, sid, $"WW{DateTime.Now:yyMMdd}105", DateTime.Today);
 
-        var b1 = new InventoryBatch { InventoryBatchNo = "RET301", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 1, MaterialType = "RoughTube", PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
+        var b1 = new InventoryBatch { InventoryBatchNo = "RET301", InboundSource = "委外", SourceName = "委外供应商", SourceOrderNo = order.OrderNo, SourceOrderSequence = 1, MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified, PlantGrade = "20#", Specification = "219*8", InitialQuantity = 100, InitialWeight = 1000m, WarehouseId = 1, InboundDate = DateTime.Today };
         ctx.InventoryBatches.Add(b1);
         await ctx.SaveChangesAsync();
 
@@ -1415,7 +1422,7 @@ public class SubcontractOrderServiceTests : TestBase
             OrderDate = orderDate,
             Status = SubcontractOrderStatus.Sent,
             ProcessType = "Piercing",
-            OutMaterialCategory = "RoughTube",
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
@@ -1427,7 +1434,7 @@ public class SubcontractOrderServiceTests : TestBase
             order.ReturnItems.Add(new SubcontractReturnItem
             {
                 Sequence = seq,
-                MaterialCategory = "RoughTube",
+                MaterialCategory = MaterialForm.RoughTube,
                 ProcessSpecification = spec,
                 RequiredQuantity = reqWt > 0 ? (int)(reqWt / 10) : 0,
                 RequiredWeight = reqWt,
@@ -1452,7 +1459,7 @@ public class SubcontractOrderServiceTests : TestBase
             SourceName = order.SupplierName ?? "委外供应商",
             SourceOrderNo = order.OrderNo,
             SourceOrderSequence = sequence,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = batchWt / 10,
@@ -1519,10 +1526,10 @@ public class SubcontractOrderServiceTests : TestBase
         var woC = await SeedWorkOrderAsync(ctx, "WO-PIERCING-C");
 
         ctx.RoundBarPiercingPlans.AddRange(
-            new RoundBarPiercingPlan { WorkOrderId = woA.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 3000m },
-            new RoundBarPiercingPlan { WorkOrderId = woA.Id, PlanDate = DateTime.Today, PlantGrade = "45#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "270*9", PiercingSpec = "219*8", RequiredWeight = 2000m },
-            new RoundBarPiercingPlan { WorkOrderId = woB.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 1000m },
-            new RoundBarPiercingPlan { WorkOrderId = woC.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 800m });
+            new RoundBarPiercingPlan { WorkOrderId = woA.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 3000m },
+            new RoundBarPiercingPlan { WorkOrderId = woA.Id, PlanDate = DateTime.Today, PlantGrade = "45#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "270*9", PiercingSpec = "219*8", RequiredWeight = 2000m },
+            new RoundBarPiercingPlan { WorkOrderId = woB.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 1000m },
+            new RoundBarPiercingPlan { WorkOrderId = woC.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 800m });
         await ctx.SaveChangesAsync();
 
         // 已下委外（子项 SourceWorkOrderNo）：A 2000、C 800
@@ -1589,10 +1596,10 @@ public class SubcontractOrderServiceTests : TestBase
         var woG = await SeedWorkOrderAsync(ctx, "WO-TAIL-G");
 
         ctx.RoundBarPiercingPlans.AddRange(
-            new RoundBarPiercingPlan { WorkOrderId = woD.Id, PlanDate = DateTime.Today, PlantGrade = "32100", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "80*6", PiercingSpec = "67*5", RequiredWeight = 3440.344m },
-            new RoundBarPiercingPlan { WorkOrderId = woE.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 1000.5m },
-            new RoundBarPiercingPlan { WorkOrderId = woF.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 100.5m },
-            new RoundBarPiercingPlan { WorkOrderId = woG.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialType.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 800m });
+            new RoundBarPiercingPlan { WorkOrderId = woD.Id, PlanDate = DateTime.Today, PlantGrade = "32100", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "80*6", PiercingSpec = "67*5", RequiredWeight = 3440.344m },
+            new RoundBarPiercingPlan { WorkOrderId = woE.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 1000.5m },
+            new RoundBarPiercingPlan { WorkOrderId = woF.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 100.5m },
+            new RoundBarPiercingPlan { WorkOrderId = woG.Id, PlanDate = DateTime.Today, PlantGrade = "20#", RawMaterialType = MaterialForm.RoundBar, RoundBarSpec = "250*8", PiercingSpec = "230*7", RequiredWeight = 800m });
         await ctx.SaveChangesAsync();
 
         var orderD = await SeedOrderForSummaryAsync(ctx, $"WW{DateTime.Now:yyMMdd}241", "委外供应商A", DateTime.Today, (1, "67*5", 3440m, 0m, null, false));
@@ -1670,7 +1677,7 @@ public class SubcontractOrderServiceTests : TestBase
         rows[0].WorkOrderNo.Should().Be("WO-PIP-1");
         rows[0].Salesman.Should().Be("老王");
         rows[0].CustomerShortName.Should().Be("最终客户乙");
-        rows[0].MaterialCategory.Should().Be(MaterialType.RoughTube);
+        rows[0].MaterialCategory.Should().Be(MaterialForm.RoughTube);
         rows[0].Specification.Should().Be("219*8");
         rows[0].ExecutionScheduleStage.Should().Be(2);
         rows[0].ExecutionUrgencyLevel.Should().Be("AUrgent");
@@ -1757,7 +1764,7 @@ public class SubcontractOrderServiceTests : TestBase
         order.ReturnItems.Add(new SubcontractReturnItem
         {
             Sequence = 2,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             ProcessSpecification = "273*10",
             ProcessUnitPrice = 5m,
             ProcessTotalAmount = 500m
@@ -1783,17 +1790,18 @@ public class SubcontractOrderServiceTests : TestBase
             SupplierId = sid,
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
             OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnDeadline = DateTime.Today.AddDays(60),
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new()
                 {
-                    MaterialCategory = MaterialType.RoughTube,
+                    MaterialCategory = MaterialForm.RoughTube,
                     ProcessSpecification = "219*8",
                     RequiredWeight = 100m
                 }
@@ -1819,17 +1827,18 @@ public class SubcontractOrderServiceTests : TestBase
             SupplierId = sid,
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "20#",
             OutSpecification = "219*8",
             OutQuantity = 100,
             OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnDeadline = DateTime.Today.AddDays(60),
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new()
                 {
-                    MaterialCategory = MaterialType.RoughTube,
+                    MaterialCategory = MaterialForm.RoughTube,
                     ProcessSpecification = "219*8",
                     RequiredWeight = 200m,
                     ProcessUnitPrice = 5m,
@@ -1855,17 +1864,18 @@ public class SubcontractOrderServiceTests : TestBase
         {
             SupplierId = sid,
             ProcessType = "Piercing",
-            OutMaterialCategory = MaterialType.RoundBar,
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "304",
             OutSpecification = "273*10",
             OutQuantity = 200,
             OutWeight = 2000m,
+            RequiredRecoveryRate = 96.5m,
             ReturnDeadline = DateTime.Today.AddDays(90),
             ReturnItems = new List<MES.Core.DTOs.Materials.CreateReturnItemRequest>
             {
                 new()
                 {
-                    MaterialCategory = MaterialType.RoundBar,
+                    MaterialCategory = MaterialForm.RoundBar,
                     ProcessSpecification = "273*10",
                     RequiredWeight = 250m,
                     ProcessUnitPrice = 2m

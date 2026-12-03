@@ -21,9 +21,14 @@ public enum OutboundType
     ReturnOut,
 
     /// <summary>
-    /// 委外加工
+    /// 委外穿孔（圆棒送外部穿孔）
     /// </summary>
     SubcontractOut,
+
+    /// <summary>
+    /// 委外制成品（按 WZ 委外制成品单发出/回收）
+    /// </summary>
+    SubcontractManufacturingOut,
 
     /// <summary>
     /// 其它出库

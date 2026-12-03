@@ -43,7 +43,7 @@ public class WeightRoundingHelperTests : TestBase
     [InlineData("DailyOutput", true)]
     [InlineData("DailyCapacity", true)]
     [InlineData("DailyOutputTons", true)]
-    [InlineData("PendingSection50Roll", true)]
+    [InlineData("DailyFlowTarget", true)]
     // 明确不是重量：化学/力学/长度/数量/单价/金额
     [InlineData("Density", false)]
     [InlineData("Carbon", false)]

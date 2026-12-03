@@ -41,6 +41,11 @@ public class BatchTrackingVisualDto
     /// <summary>目标重量(kg) = 投料重量 × 生产模式折扣系数</summary>
     public int? TargetWeight { get; set; }
 
+    /// <summary>实时成品支数 = 批次 RealtimeTheoreticalOutputQty（与批次列表「实时成品支」同源）</summary>
+    public int? RealtimeOutputQuantity { get; set; }
+    /// <summary>实时成品重量(kg) = 批次 RealtimeTheoreticalOutputWeight（与批次列表「实时成品重」同源）</summary>
+    public int? RealtimeOutputWeight { get; set; }
+
     // ===== 生产模式列表（含工段级数据） =====
     public List<ProcessGroupVisualDto> ProcessGroups { get; set; } = new();
 }

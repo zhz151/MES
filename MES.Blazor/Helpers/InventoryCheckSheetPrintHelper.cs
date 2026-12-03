@@ -6,7 +6,7 @@ namespace MES.Blazor.Helpers;
 /// <summary>
 /// 核料单打印（纯前端，不落库）。
 /// 计划员勾选待用库存批次后打印给仓库，由仓库按「放置框架」翻找实物并反馈；
-/// 勾选内容不生成 InventoryPlan，故不影响满足率、也不进仓库待处理列表。
+/// 勾选内容不落库，故不影响满足率、也不进仓库待处理列表。
 /// </summary>
 public static class InventoryCheckSheetPrintHelper
 {

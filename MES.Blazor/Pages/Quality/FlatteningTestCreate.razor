@@ -65,26 +65,26 @@
                         <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
                                   Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true">
                             <HeaderContent>
-                                <MudTh Style="width:100px;">
+                                <MudTh Style="min-width:100px;">
                                     检验日期 <span class="required-star">*</span>
                                 </MudTh>
-                                <MudTh Style="width:70px;">
+                                <MudTh Style="min-width:70px;">
                                     检验员 <span class="required-star">*</span>
                                 </MudTh>
-                                <MudTh Style="width:90px;">
+                                <MudTh Style="min-width:90px;">
                                     生产批号 <span class="required-star">*</span>
                                 </MudTh>
-                                <MudTh Style="width:80px;">
+                                <MudTh Style="min-width:80px;">
                                     牌号 <span class="required-star">*</span>
                                 </MudTh>
-                                <MudTh Style="width:80px;">规格</MudTh>
-                                <MudTh Style="width:70px;">试样编号</MudTh>
-                                <MudTh Style="width:80px;">试样尺寸</MudTh>
-                                <MudTh Style="width:100px;">检验标准</MudTh>
-                                <MudTh Style="width:80px;">压扁间隙</MudTh>
-                                <MudTh Style="width:80px;">观察结果</MudTh>
-                                <MudTh Style="width:60px;">判定</MudTh>
-                                <MudTh Style="width:50px;">操作</MudTh>
+                                <MudTh Style="min-width:80px;">规格</MudTh>
+                                <MudTh Style="min-width:70px;">试样编号</MudTh>
+                                <MudTh Style="min-width:80px;">试样尺寸</MudTh>
+                                <MudTh Style="min-width:100px;">检验标准</MudTh>
+                                <MudTh Style="min-width:80px;">压扁间隙</MudTh>
+                                <MudTh Style="min-width:80px;">观察结果</MudTh>
+                                <MudTh Style="min-width:60px;">判定</MudTh>
+                                <MudTh Style="min-width:50px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>

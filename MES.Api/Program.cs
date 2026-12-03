@@ -233,6 +233,7 @@ builder.Services.AddScoped<IMaterialPlanService, MaterialPlanService>();
 builder.Services.AddScoped<IWarehouseService, WarehouseService>();
 builder.Services.AddScoped<IInventoryService, InventoryService>();
 builder.Services.AddScoped<IInventoryBatchWriteService, InventoryBatchWriteService>();
+builder.Services.AddScoped<IPackagingFillQueryService, PackagingFillQueryService>();
 builder.Services.AddScoped<IOutboundWriteService, OutboundWriteService>();
 builder.Services.AddScoped<IInventorySyncService, InventorySyncService>();
 builder.Services.AddScoped<ICertificateService, CertificateService>();
@@ -240,7 +241,7 @@ builder.Services.AddScoped<ICertificateService, CertificateService>();
 // Register batch context services
 builder.Services.AddScoped<IBatchService, BatchService>();
 builder.Services.AddScoped<IProductionRecordService, ProductionRecordService>();
-// 成检看板查询（核心域）：订单进度树 / 工单执行 / 成检计划页共用，数据源全部核心表
+// 成检看板查询（核心域）：订单进度树 / 工单执行 / 报表总览共用，数据源全部核心表
 builder.Services.AddScoped<IInspectionBoardQueryService, InspectionBoardQueryService>();
 // 生产量汇总（核心域）：批次页 / 报表总览 / 计划排程批次计划页共用，数据源仅核心表
 builder.Services.AddScoped<IProductionSummaryQueryService, ProductionSummaryQueryService>();
@@ -250,6 +251,7 @@ builder.Services.AddScoped<IFurnaceRegistrationService, FurnaceRegistrationServi
 builder.Services.AddScoped<IChemicalValidationRuleService, ChemicalValidationRuleService>();
 builder.Services.AddScoped<IChemicalAnalysisService, ChemicalAnalysisService>();
 builder.Services.AddScoped<IHardnessTestService, HardnessTestService>();
+builder.Services.AddScoped<IFinishedPackagingService, FinishedPackagingService>();
 builder.Services.AddScoped<IGrainSizeTestService, GrainSizeTestService>();
 builder.Services.AddScoped<IPittingCorrosionTestService, PittingCorrosionTestService>();
 builder.Services.AddScoped<IIntergranularCorrosionTestService, IntergranularCorrosionTestService>();
@@ -276,6 +278,9 @@ builder.Services.AddScoped<IPicklingService, PicklingService>();
 builder.Services.AddScoped<ISupplierService, SupplierService>();
 builder.Services.AddScoped<IPurchaseOrderService, PurchaseOrderService>();
 builder.Services.AddScoped<ISubcontractOrderService, SubcontractOrderService>();
+builder.Services.AddScoped<ISubcontractFinishedOrderService, SubcontractFinishedOrderService>();
+builder.Services.AddScoped<IEntrustedProcessingService, EntrustedProcessingService>();
+builder.Services.AddScoped<IEntrustedInventoryService, EntrustedInventoryService>();
 
 // Register equipment context services
 builder.Services.AddScoped<IEquipmentService, EquipmentService>();
@@ -297,13 +302,11 @@ builder.Services.AddScoped<IQrCodeService, QrCodeService>();
 builder.Services.AddScoped<IWorkstationService, WorkstationService>();
 builder.Services.AddScoped<IEmployeeService, MES.Services.Configuration.EmployeeService>();
 builder.Services.AddScoped<IOperatorNameValidator, OperatorNameValidator>();
-builder.Services.AddScoped<IDailyProductionCapacityService, MES.Services.Configuration.DailyProductionCapacityService>();
 builder.Services.AddScoped<IStandardRegisterService, StandardRegisterService>();
 
 // 冷轧产能/机台/机台组配置（基础资料上下文：2026-11-04 由计划排程迁入，本上下文不反向依赖计划排程）
 builder.Services.AddScoped<IColdRollCapacityService, ColdRollCapacityService>();
 builder.Services.AddScoped<IColdRollMachineConfigService, ColdRollMachineConfigService>();
-builder.Services.AddScoped<IColdRollMachineGroupConfigService, ColdRollMachineGroupConfigService>();
 
 // ========== 读模型上下文 ==========
 builder.Services.AddScoped<IWorkOrderExecutionService, WorkOrderExecutionService>();
@@ -321,7 +324,6 @@ builder.Services.AddScoped<IBatchPlanService, BatchPlanService>();
 builder.Services.AddScoped<IColdRollPlanService, ColdRollPlanService>();
 builder.Services.AddScoped<IColdRollSpecScheduleService, ColdRollSpecScheduleService>();
 builder.Services.AddScoped<IBatchPlanScheduleService, BatchPlanScheduleService>();
-builder.Services.AddScoped<IFinalInspectionPlanService, FinalInspectionPlanService>();
 
 // 操作日志服务
 builder.Services.AddScoped<IOperationLogService, OperationLogService>();

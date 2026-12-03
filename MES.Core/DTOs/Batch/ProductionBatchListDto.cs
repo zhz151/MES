@@ -14,10 +14,12 @@ public class ProductionBatchListDto
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
     public string WorkOrderNo { get; set; } = null!;
+    /// <summary>加工单号（对外加工批次专用，与工单号并列；由投料自动带出）</summary>
+    public string? ProcessingOrderNo { get; set; }
     public string SalesOrderNo { get; set; } = null!;
     public ProductionType? ProductionType { get; set; }
     /// <summary>制造物品（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
-    public MaterialType? ManufacturingItem { get; set; }
+    public OrderMatch? ManufacturingItem { get; set; }
     public BatchStatus Status { get; set; }
     public bool IsForceCompleted { get; set; }
 
@@ -110,7 +112,7 @@ public class ProductionBatchListDto
     public decimal? InputWeight { get; set; }
     public string? Remark2 { get; set; }
     public string? Remark3 { get; set; }
-    public MaterialType? SourceMaterialType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
     public string? SourceMaterialTypeDisplay => SourceMaterialType.HasValue ? EnumHelper.GetDisplayName(SourceMaterialType.Value) : null;
     public string? SourceName { get; set; }
     public string? SourceInventoryBatchNo { get; set; }
@@ -123,11 +125,25 @@ public class ProductionBatchListDto
 
     // ========== 理论计算字段（投料口径） ==========
     public int? TheoreticalOutputQty { get; set; }
+
+    /// <summary>
+    /// 投料预损成支：仅定尺族批次（定尺/多种定尺）计算，非定尺族为 null（页面显示「-」）；
+    /// = floor(投料理论成品支 × 冷轧类/冷拔类/成检各生产模式系数之和)
+    /// </summary>
+    public int? PreLossOutputQty { get; set; }
+
     public int? TheoreticalOutputWeight { get; set; }
     public decimal? TheoreticalUnitWeight { get; set; }
 
     // ========== 实时理论成品（定尺记录 / 检验记录 / 坯料称重 三类来源按全局工序序取最新） ==========
     public int? RealtimeTheoreticalOutputQty { get; set; }
+
+    /// <summary>
+    /// 实时预损成支：与 <see cref="PreLossOutputQty"/> 同基数同系数，只累计**尚无报工数据的道次**
+    /// （冷轧类 / 冷拔 / 附加成检）；全部道次完成 → 0，一批未开工 → 等于 <see cref="PreLossOutputQty"/>
+    /// </summary>
+    public int? RealtimePreLossOutputQty { get; set; }
+
     public int? RealtimeTheoreticalOutputWeight { get; set; }
 
     // ========== 实时理论次成（累计）+ 数量均衡 ==========

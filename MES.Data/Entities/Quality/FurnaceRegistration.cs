@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Data.Entities.Quality;
 
 /// <summary>
@@ -11,8 +13,8 @@ public class FurnaceRegistration : BaseEntity
     /// <summary>原料单位</summary>
     public string RawMaterialUnit { get; set; } = null!;
 
-    /// <summary>原料类型</summary>
-    public string RawMaterialType { get; set; } = null!;
+    /// <summary>原料类型（MaterialForm 枚举名）</summary>
+    public MaterialForm RawMaterialType { get; set; }
 
     /// <summary>登记牌号</summary>
     public string RegisteredGrade { get; set; } = null!;

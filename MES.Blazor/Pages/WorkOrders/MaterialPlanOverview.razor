@@ -83,13 +83,13 @@
                                 </MudItem>
                                 <MudItem xs="12" Class="mt-2">
                                     <div style="display:flex; gap:16px; flex-wrap:wrap;">
-                                        @* 待投料矩阵：行=原料锁定备注，列=计划性；点击行/列/单元格联动筛选下方工单列表（严格限定原料锁定） *@
+                                        @* 待投料矩阵：行=原料锁定备注，列=紧急性；点击行/列/单元格联动筛选下方工单列表（严格限定原料锁定） *@
                                         <div id="mpol-summary-pending" style="flex:1; min-width:340px; overflow-x:auto;">
                                             <div style="font-weight:600; color:#E65100; margin-bottom:4px;">待投料</div>
                                             <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                                 <thead>
                                                     <tr>
-                                                        <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 计划性</th>
+                                                        <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 紧急性</th>
                                                         @for (var ci = 0; ci < _pendingSummary.MatrixColumnLabels.Count; ci++)
                                                         {
                                                             var ciCopy = ci;
@@ -144,7 +144,7 @@
                                                 </tbody>
                                             </table>
                                         </div>
-                                        @* 成购矩阵：仅当有外购成品未到时显示；点击同待投料矩阵（共用备注/计划性联动筛选） *@
+                                        @* 成购矩阵：仅当有外购成品未到时显示；点击同待投料矩阵（共用备注/紧急性联动筛选） *@
                                         @if (_pendingSummary.MatrixGrandTotals.PurchaseCount > 0)
                                         {
                                             <div id="mpol-summary-purchase" style="flex:1; min-width:340px; overflow-x:auto;">
@@ -152,7 +152,7 @@
                                                 <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
                                                     <thead>
                                                         <tr>
-                                                            <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 计划性</th>
+                                                            <th style="text-align:left; padding:4px 6px; background:#f5f5f5; border:1px solid #e0e0e0;">备注 \ 紧急性</th>
                                                             @for (var ci = 0; ci < _pendingSummary.MatrixColumnLabels.Count; ci++)
                                                             {
                                                                 var ciCopy = ci;
@@ -329,7 +329,7 @@
                       Dense="true"
                       Hover="true"
                       Elevation="0"
-                      Class="mt-0 auto-table compact-table"
+                      Class="mt-0 auto-table compact-table mp-overview"
                       RowsPerPage="@_pageSize"
                       RowsPerPageLabel="每页行数:">
                 <HeaderContent>
@@ -343,16 +343,54 @@
                     {
                         var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                         _prevGk = col.GroupKey;
-                        var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart) + col.LevelCssClass;
+                        var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart) + col.LevelCssClass
+                                           + (GetAlignClass(col) == "text-right" ? " mp-th-right" : "");
                         <MudTh Class="@_headerClass" Style="@($"width:{col.Width}px")">
                             <div style="display:inline-flex; align-items:center; gap:4px;">
                                 @if (col.SortKey != null)
                                 {
-                                    <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">@col.Label @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}</span>
+                                    <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
+                                        @if (col.HeaderLines is { Length: > 0 })
+                                        {
+                                            <span class="th-two-line">
+                                                @for (var i = 0; i < col.HeaderLines.Length; i++)
+                                                {
+                                                    <span class="@(i == 0 ? "mp-th-l1" : "mp-th-l2")">@col.HeaderLines[i]</span>
+                                                    @if (i < col.HeaderLines.Length - 1)
+                                                    {
+                                                        <br />
+                                                    }
+                                                }
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            @col.Label
+                                        }
+                                        @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
+                                    </span>
                                 }
                                 else
                                 {
-                                    <span class="th-label">@col.Label</span>
+                                    <span class="th-label">
+                                        @if (col.HeaderLines is { Length: > 0 })
+                                        {
+                                            <span class="th-two-line">
+                                                @for (var i = 0; i < col.HeaderLines.Length; i++)
+                                                {
+                                                    <span class="@(i == 0 ? "mp-th-l1" : "mp-th-l2")">@col.HeaderLines[i]</span>
+                                                    @if (i < col.HeaderLines.Length - 1)
+                                                    {
+                                                        <br />
+                                                    }
+                                                }
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            @col.Label
+                                        }
+                                    </span>
                                 }
                                 @if (col.FilterType != null)
                                 {

@@ -25,16 +25,15 @@ public class ServiceEnumParseSafetyTests
     {
         typeof(WorkOrderStatus),
         typeof(MaterialPlanStatus),
-        typeof(InventoryPlanStatus),
         typeof(LengthStatus),
         typeof(DeliveryState),
         typeof(SettlementMethod),
         typeof(SalesOrderStatus),
         typeof(PipeManufacturingType),
         typeof(ReworkType),
-        typeof(FinishedProductType),
         typeof(ProductionType),
-        typeof(MaterialType),
+        typeof(MaterialForm),
+        typeof(OrderMatch),
         typeof(OutboundType),
         typeof(CustomerStatus),
         typeof(RequirementType),
@@ -176,9 +175,9 @@ public class ServiceEnumParseSafetyTests
     public void 空字符串_容错模式_返回Default(string? emptyValue)
     {
         // 模拟 BatchService/MaterialPlanService 等中的标准容错模式
-        // MaterialType default = OrderFinished(index 0)
-        var mi = string.IsNullOrEmpty(emptyValue) ? default : Enum.Parse<MaterialType>(emptyValue);
-        mi.Should().Be(default(MaterialType));
+        // MaterialForm default = RoughTube(index 0)
+        var mf = string.IsNullOrEmpty(emptyValue) ? default : Enum.Parse<MaterialForm>(emptyValue);
+        mf.Should().Be(default(MaterialForm));
 
         // LengthStatus default = Fixed(index 0)
         var ls = string.IsNullOrEmpty(emptyValue) ? default : Enum.Parse<LengthStatus>(emptyValue);
@@ -221,11 +220,11 @@ public class ServiceEnumParseSafetyTests
         // 本测试验证我们的枚举列表与之匹配
         var enumHelperTypes = new[]
         {
-            typeof(WorkOrderStatus), typeof(MaterialPlanStatus), typeof(InventoryPlanStatus),
+            typeof(WorkOrderStatus), typeof(MaterialPlanStatus),
             typeof(LengthStatus), typeof(DeliveryState), typeof(SettlementMethod),
             typeof(SalesOrderStatus), typeof(PipeManufacturingType), typeof(ReworkType),
-            typeof(FinishedProductType), typeof(ProductionType),
-            typeof(MaterialType), typeof(OutboundType),
+            typeof(ProductionType),
+            typeof(MaterialForm), typeof(OrderMatch), typeof(OutboundType),
             typeof(CustomerStatus), typeof(RequirementType), typeof(NotificationType),
             typeof(BatchStatus), typeof(PurchaseOrderStatus),
             typeof(SubcontractOrderStatus), typeof(SectionOutsourceStatus), typeof(RepairPriority),

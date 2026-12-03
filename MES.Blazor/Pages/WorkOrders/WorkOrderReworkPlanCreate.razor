@@ -106,9 +106,9 @@
                         <MudTable Breakpoint="Breakpoint.None" Items="@filteredBatches" Class="rework-inventory-table auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" RowsPerPage="5" RowsPerPageLabel="每页行数:">
                             <HeaderContent>
                                 <MudTh Style="width:32px;">选择</MudTh>
-                                <MudTh Style="width:48px;">
-                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaterialType))" Style="cursor:pointer;">
-                                        @SortIcon("MaterialType") 物料类型
+                                <MudTh Style="width:62px;">
+                                    <span @onclick="() => SortBy(nameof(AvailableInventoryBatchDto.MaterialForm))" Style="cursor:pointer;">
+                                        @SortIcon("MaterialForm") 物料形态/质量
                                     </span>
                                 </MudTh>
                                 <MudTh Style="width:50px;">
@@ -171,7 +171,7 @@
                                                  ValueChanged="@((bool v) => OnSelectionChanged(context.Id, v))"
                                                  Color="Color.Primary" />
                                 </MudTd>
-                                <MudTd DataLabel="物料类型">@DisplayHelper.GetMaterialTypeText(context.MaterialType)</MudTd>
+                                <MudTd DataLabel="物料形态/质量">@FormatMaterialDimensions(context.MaterialFormDisplay, context.QualityStatusDisplay)</MudTd>
                                 <MudTd DataLabel="工厂牌号">@context.PlantGrade</MudTd>
                                 <MudTd DataLabel="名义规格">@context.Specification</MudTd>
                                 <MudTd DataLabel="长度状态">@DisplayHelper.GetLengthStatusText(context.LengthStatus?.ToString())</MudTd>
@@ -254,7 +254,7 @@
             // 排序
             query = sortColumn switch
             {
-                nameof(AvailableInventoryBatchDto.MaterialType) => SortQuery(query, b => b.MaterialType),
+                nameof(AvailableInventoryBatchDto.MaterialForm) => SortQuery(query, b => b.MaterialForm),
                 nameof(AvailableInventoryBatchDto.PlantGrade) => SortQuery(query, b => b.PlantGrade),
                 nameof(AvailableInventoryBatchDto.Specification) => SortQuery(query, b => b.Specification),
                 nameof(AvailableInventoryBatchDto.LengthStatus) => SortQuery(query, b => b.LengthStatus),
@@ -278,6 +278,10 @@
             ? query.OrderByDescending(keySelector)
             : query.OrderBy(keySelector);
     }
+
+    /// <summary>物料形态 / 质量等级合并显示（2026-11-16 阶段 6：原物料类型改为三维）</summary>
+    private static string FormatMaterialDimensions(string? formDisplay, string? qualityDisplay)
+        => $"{formDisplay ?? "-"} / {qualityDisplay ?? "-"}";
 
     private void SortBy(string column)
     {
@@ -458,7 +462,7 @@
             rows.Add(new[]
             {
                 batch.InventoryBatchNo,
-                DisplayHelper.GetMaterialTypeText(batch.MaterialType),
+                FormatMaterialDimensions(batch.MaterialFormDisplay, batch.QualityStatusDisplay),
                 batch.PlantGrade ?? "-",
                 batch.Specification ?? "-",
                 DisplayHelper.GetLengthStatusText(batch.LengthStatus?.ToString()),
@@ -491,7 +495,7 @@
             ("工单支数", workOrder?.TotalQuantity.ToString() ?? "-"),
             ("工单重量(kg)", workOrder == null ? "-" : DisplayHelper.FormatWeight1(workOrder.TotalWeight)),
         };
-        var headers = new[] { "入库号", "物料类型", "工厂牌号", "名义规格", "长度状态", "最小长度", "最大长度", "制造状态", "放置框架", "库存支", "库存重", "计划出库支", "计划出库重", "可用支数", "可用重量" };
+        var headers = new[] { "入库号", "物料形态/质量", "工厂牌号", "名义规格", "长度状态", "最小长度", "最大长度", "制造状态", "放置框架", "库存支", "库存重", "计划出库支", "计划出库重", "可用支数", "可用重量" };
 
         var html = InventoryCheckSheetPrintHelper.BuildHtml("库料改制核料单", meta, headers, rows, DateTime.Now);
         await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "库料改制核料单", "landscape");

@@ -13,6 +13,7 @@ using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
+using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -79,7 +80,7 @@ public class PurchaseOrderServiceTests : TestBase
             SupplierName = supplierName,
             OrderDate = orderDate ?? DateTime.Today,
             Status = status,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Quantity = quantity,
@@ -120,7 +121,7 @@ public class PurchaseOrderServiceTests : TestBase
             SupplierId = sid,
             OrderDate = DateTime.Today,
             Status = PurchaseOrderStatus.Open,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "304",
             Specification = "273*10",
             Quantity = 50,
@@ -130,7 +131,7 @@ public class PurchaseOrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var seedOrderNo = await ctx.PurchaseOrders
-            .Where(p => p.MaterialCategory == "RoughTube" && p.PlantGrade == "20#")
+            .Where(p => p.MaterialCategory == MaterialForm.RoughTube && p.PlantGrade == "20#")
             .Select(p => p.OrderNo)
             .FirstAsync();
         var svc = CreateService(ctx);
@@ -156,7 +157,7 @@ public class PurchaseOrderServiceTests : TestBase
             SupplierId = sid2,
             OrderDate = DateTime.Today,
             Status = PurchaseOrderStatus.Open,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "304",
             Specification = "273*10",
             Quantity = 50,
@@ -272,7 +273,7 @@ public class PurchaseOrderServiceTests : TestBase
         {
             SupplierId = sid,
             OrderDate = DateTime.Today,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Quantity = 100,
@@ -306,7 +307,7 @@ public class PurchaseOrderServiceTests : TestBase
         {
             SupplierId = sid,
             OrderDate = DateTime.Today,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Weight = 1000m,
@@ -329,7 +330,7 @@ public class PurchaseOrderServiceTests : TestBase
         {
             SupplierId = sid,
             OrderDate = DateTime.Today,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Quantity = null,
@@ -355,7 +356,7 @@ public class PurchaseOrderServiceTests : TestBase
         {
             SupplierId = sid,
             OrderDate = DateTime.Today,
-            MaterialCategory = MaterialType.CriticalFinished,
+            MaterialCategory = MaterialForm.Finished,
             PlantGrade = "304",
             Specification = "219*8",
             Weight = 500m,
@@ -369,7 +370,7 @@ public class PurchaseOrderServiceTests : TestBase
         {
             SupplierId = sid,
             OrderDate = DateTime.Today,
-            MaterialCategory = MaterialType.RoundBar,
+            MaterialCategory = MaterialForm.RoundBar,
             PlantGrade = "45#",
             Specification = "50*1000",
             Weight = 100m,
@@ -392,7 +393,7 @@ public class PurchaseOrderServiceTests : TestBase
         var result = await svc.UpdateAsync(order.Id, new UpdatePurchaseOrderRequest
         {
             SupplierId = sid,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "25#",
             Specification = "273*10",
             Quantity = 200,
@@ -417,7 +418,7 @@ public class PurchaseOrderServiceTests : TestBase
         var result = await svc.UpdateAsync(order.Id, new UpdatePurchaseOrderRequest
         {
             SupplierId = sid,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "25#",
             Specification = "273*10",
             Quantity = 200,
@@ -441,7 +442,7 @@ public class PurchaseOrderServiceTests : TestBase
         var act = () => svc.UpdateAsync(order.Id, new UpdatePurchaseOrderRequest
         {
             SupplierId = sid,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Quantity = 100,
@@ -469,7 +470,7 @@ public class PurchaseOrderServiceTests : TestBase
         var result = await svc.UpdateAsync(order.Id, new UpdatePurchaseOrderRequest
         {
             SupplierId = sid,
-            MaterialCategory = MaterialType.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Quantity = 300,
@@ -600,11 +601,11 @@ public class PurchaseOrderServiceTests : TestBase
         ctx.InventoryBatches.Add(new InventoryBatch
         {
             InventoryBatchNo = "CK_CG_REF001",
-            InboundSource = InboundSource.Purchase.ToString(),
+            InboundSource = InboundSourceKeys.Purchase,
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
             WorkOrderNo = "",
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 10,
@@ -711,7 +712,7 @@ public class PurchaseOrderServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredPieces = 10,
@@ -750,7 +751,7 @@ public class PurchaseOrderServiceTests : TestBase
         var statuses = await svc.GetPiercingProcurementStatusAsync();
 
         var row = statuses.Should().ContainSingle(s => s.WorkOrderNo == wo.WorkOrderNo).Subject;
-        row.MaterialCategory.Should().Be(MaterialType.RoundBar);
+        row.MaterialCategory.Should().Be(MaterialForm.RoundBar);
         row.PlanWeight.Should().Be(3000m);
         row.SubcontractWeight.Should().Be(0m);
         row.MissingWeight.Should().Be(3000m);
@@ -816,7 +817,7 @@ public class PurchaseOrderServiceTests : TestBase
             SupplierId = sid,
             OrderDate = DateTime.Today,
             Status = PurchaseOrderStatus.Open,
-            MaterialCategory = "RoundBar",
+            MaterialCategory = MaterialForm.RoundBar,
             PlantGrade = "45#",
             Specification = "50*1000",
             Quantity = 100,
@@ -877,7 +878,7 @@ public class PurchaseOrderServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -891,7 +892,7 @@ public class PurchaseOrderServiceTests : TestBase
             InventoryBatchNo = "CUR001",
             InboundSource = "其它",
             SourceName = "测试供应商",
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -930,7 +931,7 @@ public class PurchaseOrderServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -965,7 +966,7 @@ public class PurchaseOrderServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -993,8 +994,8 @@ public class PurchaseOrderServiceTests : TestBase
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
         ctx.PurchaseOrders.AddRange(
-            new PurchaseOrder { OrderNo = "CG20260101998", SupplierId = sid, OrderDate = DateTime.Today.AddDays(-2), Status = PurchaseOrderStatus.Open, MaterialCategory = "RoughTube", PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = true },
-            new PurchaseOrder { OrderNo = "CG20260101999", SupplierId = sid, OrderDate = DateTime.Today.AddDays(-1), Status = PurchaseOrderStatus.Open, MaterialCategory = "RoughTube", PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = false });
+            new PurchaseOrder { OrderNo = "CG20260101998", SupplierId = sid, OrderDate = DateTime.Today.AddDays(-2), Status = PurchaseOrderStatus.Open, MaterialCategory = MaterialForm.RoughTube, PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = true },
+            new PurchaseOrder { OrderNo = "CG20260101999", SupplierId = sid, OrderDate = DateTime.Today.AddDays(-1), Status = PurchaseOrderStatus.Open, MaterialCategory = MaterialForm.RoughTube, PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = false });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -1016,8 +1017,8 @@ public class PurchaseOrderServiceTests : TestBase
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
         ctx.PurchaseOrders.AddRange(
-            new PurchaseOrder { OrderNo = "CG20260101998", SupplierId = sid, OrderDate = DateTime.Today, Status = PurchaseOrderStatus.Open, MaterialCategory = "RoughTube", PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = true },
-            new PurchaseOrder { OrderNo = "CG20260101999", SupplierId = sid, OrderDate = DateTime.Today, Status = PurchaseOrderStatus.Open, MaterialCategory = "RoughTube", PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = false });
+            new PurchaseOrder { OrderNo = "CG20260101998", SupplierId = sid, OrderDate = DateTime.Today, Status = PurchaseOrderStatus.Open, MaterialCategory = MaterialForm.RoughTube, PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = true },
+            new PurchaseOrder { OrderNo = "CG20260101999", SupplierId = sid, OrderDate = DateTime.Today, Status = PurchaseOrderStatus.Open, MaterialCategory = MaterialForm.RoughTube, PlantGrade = "20#", Specification = "219*8", Quantity = 100, Weight = 1000m, RequiredDate = DateTime.Today.AddDays(30), IsForceCompleted = false });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -1232,7 +1233,7 @@ public class PurchaseOrderServiceTests : TestBase
             WorkOrderId = workOrderId,
             PlanDate = DateTime.Today,
             PlantGrade = grade,
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = spec,
             RequiredWeight = requiredWeight,
             StandardCycle = 3
@@ -1240,13 +1241,12 @@ public class PurchaseOrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
     }
 
-    private async Task SeedPurchaseFinishedPlanAsync(AppDbContext ctx, int workOrderId, FinishedProductType productType, string grade, string spec, decimal requiredWeight)
+    private async Task SeedPurchaseFinishedPlanAsync(AppDbContext ctx, int workOrderId, string grade, string spec, decimal requiredWeight)
     {
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
         {
             WorkOrderId = workOrderId,
             PlanDate = DateTime.Today,
-            ProductType = productType,
             RequiredWeight = requiredWeight,
             PlantGrade = grade,
             Specification = spec,
@@ -1258,7 +1258,7 @@ public class PurchaseOrderServiceTests : TestBase
     }
 
     private async Task SeedSummaryOrderAsync(AppDbContext ctx, int supplierId, string orderNo, decimal weight,
-        decimal receivedWeight, PurchaseOrderStatus status, string materialCategory, string supplierName,
+        decimal receivedWeight, PurchaseOrderStatus status, MaterialForm materialCategory, string supplierName,
         string plantGrade, string? sourceWoNo = null, DateTime? orderDate = null)
     {
         ctx.PurchaseOrders.Add(new PurchaseOrder
@@ -1291,7 +1291,7 @@ public class PurchaseOrderServiceTests : TestBase
         await SeedPurchaseSemiPlanAsync(ctx, wo.Id, "20#", "219*8", 3000m);
         await SeedPurchaseSemiPlanAsync(ctx, wo.Id, "20#", "273*10", 2000m);
         // 已采购 1500
-        await SeedSummaryOrderAsync(ctx, sid, $"CG{DateTime.Now:yyMMdd}RT01", 1500m, 0m, PurchaseOrderStatus.Open, "RoughTube", "测试供应商", "20#", wo.WorkOrderNo);
+        await SeedSummaryOrderAsync(ctx, sid, $"CG{DateTime.Now:yyMMdd}RT01", 1500m, 0m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "测试供应商", "20#", wo.WorkOrderNo);
         await SeedWorkOrderExecutionAsync(ctx, wo.WorkOrderNo, 3, "APlusUrgent", "QualityReplenish");
 
         var svc = CreateService(ctx);
@@ -1299,7 +1299,7 @@ public class PurchaseOrderServiceTests : TestBase
 
         var row = result.Should().ContainSingle().Subject;
         row.WorkOrderNo.Should().Be(wo.WorkOrderNo);
-        row.MaterialCategory.Should().Be(MaterialType.RoughTube);
+        row.MaterialCategory.Should().Be(MaterialForm.RoughTube);
         row.PlantGrade.Should().Be("20#");
         row.Specification.Should().Be("219*8,273*10");
         row.PendingWeight.Should().Be(3500m); // 5000 - 1500
@@ -1316,7 +1316,7 @@ public class PurchaseOrderServiceTests : TestBase
         var wo = await SeedMinWorkOrderAsync(ctx, "RT2");
         await SeedPurchaseSemiPlanAsync(ctx, wo.Id, "20#", "219*8", 1000m);
         // 已采购 1000 ≥ 计划 → 待购 0
-        await SeedSummaryOrderAsync(ctx, sid, $"CG{DateTime.Now:yyMMdd}RT2", 1000m, 1000m, PurchaseOrderStatus.Completed, "RoughTube", "测试供应商", "20#", wo.WorkOrderNo);
+        await SeedSummaryOrderAsync(ctx, sid, $"CG{DateTime.Now:yyMMdd}RT2", 1000m, 1000m, PurchaseOrderStatus.Completed, MaterialForm.RoughTube, "测试供应商", "20#", wo.WorkOrderNo);
 
         var svc = CreateService(ctx);
         var result = await svc.GetPurchasePendingAsync(false);
@@ -1325,13 +1325,13 @@ public class PurchaseOrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPurchasePendingAsync_成品_ProductType映射分类_与荒管隔离()
+    public async Task GetPurchasePendingAsync_成品_与荒管隔离()
     {
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
         var woF = await SeedMinWorkOrderAsync(ctx, "FN");
-        await SeedPurchaseFinishedPlanAsync(ctx, woF.Id, FinishedProductType.Critical, "304", "219*8", 3000m);
-        await SeedSummaryOrderAsync(ctx, sid, $"CG{DateTime.Now:yyMMdd}FN", 1200m, 0m, PurchaseOrderStatus.Open, "CriticalFinished", "测试供应商", "304", woF.WorkOrderNo);
+        await SeedPurchaseFinishedPlanAsync(ctx, woF.Id, "304", "219*8", 3000m);
+        await SeedSummaryOrderAsync(ctx, sid, $"CG{DateTime.Now:yyMMdd}FN", 1200m, 0m, PurchaseOrderStatus.Open, MaterialForm.Finished, "测试供应商", "304", woF.WorkOrderNo);
 
         var woS = await SeedMinWorkOrderAsync(ctx, "SM");
         await SeedPurchaseSemiPlanAsync(ctx, woS.Id, "20#", "219*8", 2000m);
@@ -1341,14 +1341,14 @@ public class PurchaseOrderServiceTests : TestBase
         // 成品路径：只含成品行，Critical→CriticalFinished
         var finished = await svc.GetPurchasePendingAsync(true);
         var frow = finished.Should().ContainSingle(s => s.WorkOrderNo == woF.WorkOrderNo).Subject;
-        frow.MaterialCategory.Should().Be(MaterialType.CriticalFinished);
+        frow.MaterialCategory.Should().Be(MaterialForm.Finished);
         frow.PendingWeight.Should().Be(1800m); // 3000 - 1200
         finished.Should().NotContain(s => s.WorkOrderNo == woS.WorkOrderNo);
 
         // 荒管路径：只含荒管行
         var semi = await svc.GetPurchasePendingAsync(false);
         var srow = semi.Should().ContainSingle(s => s.WorkOrderNo == woS.WorkOrderNo).Subject;
-        srow.MaterialCategory.Should().Be(MaterialType.RoughTube);
+        srow.MaterialCategory.Should().Be(MaterialForm.RoughTube);
         srow.PendingWeight.Should().Be(2000m);
         semi.Should().NotContain(s => s.WorkOrderNo == woF.WorkOrderNo);
     }
@@ -1360,11 +1360,11 @@ public class PurchaseOrderServiceTests : TestBase
         var sid = await SeedSupplierAsync(ctx);
 
         // 供应商A 钢种20#：Open 3000 已到1000 → 在购2000，急单（APlusUrgent）→ 急2000
-        await SeedSummaryOrderAsync(ctx, sid, "CGIP01", 3000m, 1000m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", "WO-IP-A");
+        await SeedSummaryOrderAsync(ctx, sid, "CGIP01", 3000m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", "WO-IP-A");
         // 供应商A 钢种20#：Open 500 已到1000 → 在购<=0 跳过（超收）
-        await SeedSummaryOrderAsync(ctx, sid, "CGIP02", 500m, 1000m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#");
+        await SeedSummaryOrderAsync(ctx, sid, "CGIP02", 500m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#");
         // 供应商B 钢种304：Partial 2000 已到500 → 在购1500，无工单 → 不急
-        await SeedSummaryOrderAsync(ctx, sid, "CGIP03", 2000m, 500m, PurchaseOrderStatus.Partial, "RoughTube", "B供应商", "304");
+        await SeedSummaryOrderAsync(ctx, sid, "CGIP03", 2000m, 500m, PurchaseOrderStatus.Partial, MaterialForm.RoughTube, "B供应商", "304");
         await SeedWorkOrderExecutionAsync(ctx, "WO-IP-A", 3, "APlusUrgent", null);
 
         var svc = CreateService(ctx);
@@ -1397,7 +1397,7 @@ public class PurchaseOrderServiceTests : TestBase
         var sid = await SeedSupplierAsync(ctx);
 
         // Open 1000 已到600，退货50 → 在购 1000+50-600=450
-        await SeedSummaryOrderAsync(ctx, sid, "CGIP11", 1000m, 600m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#");
+        await SeedSummaryOrderAsync(ctx, sid, "CGIP11", 1000m, 600m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#");
         var order = await ctx.PurchaseOrders.FirstAsync(o => o.OrderNo == "CGIP11");
         var batch = new InventoryBatch
         {
@@ -1405,7 +1405,7 @@ public class PurchaseOrderServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -1427,7 +1427,7 @@ public class PurchaseOrderServiceTests : TestBase
         });
 
         // 已完成采购单不计入在购
-        await SeedSummaryOrderAsync(ctx, sid, "CGIP12", 2000m, 2000m, PurchaseOrderStatus.Completed, "RoughTube", "A供应商", "20#");
+        await SeedSummaryOrderAsync(ctx, sid, "CGIP12", 2000m, 2000m, PurchaseOrderStatus.Completed, MaterialForm.RoughTube, "A供应商", "20#");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -1448,10 +1448,10 @@ public class PurchaseOrderServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         // 同工单同分类两张单：3000-1000=2000 计入；500-1000<=0 跳过
-        await SeedSummaryOrderAsync(ctx, sid, "CGIPO1", 3000m, 1000m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", wo.WorkOrderNo);
-        await SeedSummaryOrderAsync(ctx, sid, "CGIPO2", 500m, 1000m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", wo.WorkOrderNo);
+        await SeedSummaryOrderAsync(ctx, sid, "CGIPO1", 3000m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", wo.WorkOrderNo);
+        await SeedSummaryOrderAsync(ctx, sid, "CGIPO2", 500m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", wo.WorkOrderNo);
         // 无来源工单的行（供应商B / 钢种304）
-        await SeedSummaryOrderAsync(ctx, sid, "CGIPO3", 2000m, 500m, PurchaseOrderStatus.Partial, "RoughTube", "B供应商", "304");
+        await SeedSummaryOrderAsync(ctx, sid, "CGIPO3", 2000m, 500m, PurchaseOrderStatus.Partial, MaterialForm.RoughTube, "B供应商", "304");
         await SeedWorkOrderExecutionAsync(ctx, wo.WorkOrderNo, 3, "APlusUrgent", "QualityReplenish");
 
         var svc = CreateService(ctx);
@@ -1465,7 +1465,7 @@ public class PurchaseOrderServiceTests : TestBase
         rows[0].WorkOrderNo.Should().Be(wo.WorkOrderNo);
         rows[0].Salesman.Should().Be("测试");
         rows[0].CustomerShortName.Should().Be("最终客户甲");
-        rows[0].MaterialCategory.Should().Be(MaterialType.RoughTube);
+        rows[0].MaterialCategory.Should().Be(MaterialForm.RoughTube);
         rows[0].PlantGrade.Should().Be("20#");
         rows[0].Specification.Should().Be("219*8");
         rows[0].ExecutionScheduleStage.Should().Be(3);
@@ -1486,11 +1486,11 @@ public class PurchaseOrderServiceTests : TestBase
         var year = DateTime.Today.Year;
 
         // 供应商A 1月 Open 1000 已到400 → 购1000 回400 现在购600
-        await SeedSummaryOrderAsync(ctx, sid, "CGMP01", 1000m, 400m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", null, new DateTime(year, 1, 15));
+        await SeedSummaryOrderAsync(ctx, sid, "CGMP01", 1000m, 400m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", null, new DateTime(year, 1, 15));
         // 供应商A 6月 Completed 2000 已到2500 → 购2000 回2500（已完成不计现在购）
-        await SeedSummaryOrderAsync(ctx, sid, "CGMP02", 2000m, 2500m, PurchaseOrderStatus.Completed, "RoughTube", "A供应商", "20#", null, new DateTime(year, 6, 15));
+        await SeedSummaryOrderAsync(ctx, sid, "CGMP02", 2000m, 2500m, PurchaseOrderStatus.Completed, MaterialForm.RoughTube, "A供应商", "20#", null, new DateTime(year, 6, 15));
         // 供应商B 12月 Open 800 已到300 → 购800 回300 现在购500
-        await SeedSummaryOrderAsync(ctx, sid, "CGMP03", 800m, 300m, PurchaseOrderStatus.Open, "RoughTube", "B供应商", "304", null, new DateTime(year, 12, 15));
+        await SeedSummaryOrderAsync(ctx, sid, "CGMP03", 800m, 300m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "B供应商", "304", null, new DateTime(year, 12, 15));
 
         var svc = CreateService(ctx);
         var result = await svc.GetPurchaseMonthlyAsync(false);
@@ -1525,7 +1525,7 @@ public class PurchaseOrderServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
-        await SeedSummaryOrderAsync(ctx, sid, "CGMP99", 1000m, 0m, PurchaseOrderStatus.Open, "RoughTube", "A供应商", "20#", null, new DateTime(2020, 1, 15));
+        await SeedSummaryOrderAsync(ctx, sid, "CGMP99", 1000m, 0m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", null, new DateTime(2020, 1, 15));
 
         var svc = CreateService(ctx);
         var result = await svc.GetPurchaseMonthlyAsync(false);
@@ -1596,7 +1596,6 @@ public class PurchaseOrderServiceTests : TestBase
         {
             WorkOrderId = wo.Id,
             PlanDate = DateTime.Today,
-            ProductType = FinishedProductType.Order,
             RequiredWeight = 1000m,
             RequiredDate = DateTime.Today.AddDays(7),
             PlantGrade = "304",

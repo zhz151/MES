@@ -4,6 +4,7 @@ using MES.Core.Constants;
 using MES.Core.DTOs.Batch;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Quality;
 using MES.Core.Models;
@@ -38,18 +39,32 @@ public class BatchWeighingService : IBatchWeighingService
     private readonly AppDbContext _context;
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
+    private readonly IConfigParameterService _configService;
+    private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly ILogger<BatchWeighingService> _logger;
 
     public BatchWeighingService(
         AppDbContext context,
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
+        IConfigParameterService configService,
         ILogger<BatchWeighingService> logger)
     {
         _context = context;
         _storage = storage;
         _productionRecordService = productionRecordService;
+        _configService = configService;
         _logger = logger;
+    }
+
+    private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
+    {
+        if (!_configMaps.TryGetValue(category, out var map))
+        {
+            map = await _configService.GetConfigMapAsync(category);
+            _configMaps[category] = map;
+        }
+        return map.GetValueOrDefault(key, defaultValue);
     }
 
     // ========== 查询 ==========
@@ -323,6 +338,8 @@ public class BatchWeighingService : IBatchWeighingService
         var seenKeys = new HashSet<string>(StringComparer.Ordinal);
         var errors = new List<string>();
         var entities = new List<BatchWeighing>();
+        // 称重上限 = 批次领料重量 × 上限比率（与委外发出重量同口径；留余量吸收磅差）
+        var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
 
         for (var i = 0; i < items.Count; i++)
         {
@@ -393,6 +410,15 @@ public class BatchWeighingService : IBatchWeighingService
                 errors.Add($"第{rowNo}行：坯料重量必须大于 0");
                 continue;
             }
+            if (batch.InputWeight.HasValue)
+            {
+                var maxWeight = batch.InputWeight.Value * inputWeightMaxRatio;
+                if (item.Weight > maxWeight)
+                {
+                    errors.Add($"第{rowNo}行：坯料重量({item.Weight})不能超过批次领料重量({batch.InputWeight})的 {inputWeightMaxRatio:P0} 上限({maxWeight:0.#})");
+                    continue;
+                }
+            }
 
             var weighDate = item.WeighDate == default ? DateTime.Today : item.WeighDate.Date;
 
@@ -414,6 +440,7 @@ public class BatchWeighingService : IBatchWeighingService
             {
                 ProductionBatchId = batch.Id,
                 ProcessGroupId = next.Id,
+                ProductionBatchNo = batch.ProductionBatchNo,
                 WeighProcessName = selected.ProcessName,
                 WeighProcessSpec = selected.ManufacturingSpec,
                 ProcessName = next.ProcessName,
@@ -481,6 +508,14 @@ public class BatchWeighingService : IBatchWeighingService
             throw new BusinessException("坯料支数必须大于 0");
         if (request.Weight <= 0)
             throw new BusinessException("坯料重量必须大于 0");
+        if (entity.ProductionBatch?.InputWeight is decimal inputWeight)
+        {
+            var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
+            var maxWeight = inputWeight * inputWeightMaxRatio;
+            if (request.Weight > maxWeight)
+                throw new BusinessException(
+                    $"坯料重量({request.Weight})不能超过批次领料重量({inputWeight})的 {inputWeightMaxRatio:P0} 上限({maxWeight:0.#})");
+        }
 
         // 编辑可改称重日期：改后仍须满足「同批次 + 同下生产模式 + 同一天」唯一（排除自身）
         var weighDate = request.WeighDate.HasValue ? request.WeighDate.Value.Date : entity.WeighDate.Date;

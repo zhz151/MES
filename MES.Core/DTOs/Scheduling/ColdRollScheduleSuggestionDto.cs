@@ -1,7 +1,7 @@
 namespace MES.Core.DTOs.Scheduling;
 
 /// <summary>
-/// 冷轧排程建议（机台类型组级）：特急锁定 → 流转保底 → 产能平衡 三步决策输出
+/// 冷轧排程建议（机台类型组级）：优先急锁定 → 流转保底 → 产能平衡 三步决策输出
 /// </summary>
 public class ColdRollScheduleSuggestionDto
 {
@@ -23,13 +23,13 @@ public class ColdRollScheduleSuggestionDto
     /// <summary>当前档位显示名（组内有排程行的最宽档；无则 "-"）</summary>
     public string CurrentTier { get; set; } = "-";
 
-    /// <summary>建议档位显示名（急+ / 急+/急 / 急+/急/急- / 急+/急/急-/顺 / 全量 / -）</summary>
+    /// <summary>建议档位显示名（优先急 / 优先急/顺位急 / 优先急/顺位急/待料急 / 优先急/顺位急/待料急/顺 / 全量 / -）</summary>
     public string SuggestedTier { get; set; } = "-";
 
     /// <summary>是否建议变更档位</summary>
     public bool TierChanged { get; set; }
 
-    /// <summary>组内是否存在急+批次（档1）</summary>
+    /// <summary>组内是否存在优先急批次（档1）</summary>
     public bool HasUrgentPlus { get; set; }
 
     /// <summary>状态：OK / A(达不到最小) / A'(超上限) / B(流转不足) / B2(流转过剩)，可叠加如 A,B</summary>
@@ -37,9 +37,6 @@ public class ColdRollScheduleSuggestionDto
 
     /// <summary>中文矛盾文案</summary>
     public List<string> Conflicts { get; set; } = new();
-
-    /// <summary>流转状态（5060=供给方 / 2030=需求方 / 其余 null）</summary>
-    public FlowStateDto? FlowState { get; set; }
 
     /// <summary>组近6天可流转量（全部在轧/待轧批次重量，不论是否排程，展示）</summary>
     public decimal FlowTotalWeight { get; set; }
@@ -50,10 +47,10 @@ public class ColdRollScheduleSuggestionDto
     /// <summary>组在制量（PositionDiff==0，展示）</summary>
     public decimal InProcessWeight { get; set; }
 
-    /// <summary>5060 组②流转平衡：在制行（IsFinished=false）档位（存储值；未拆档=null）</summary>
+    /// <summary>供给池：在制行（产类=在制）档位（存储值；未拆档=null）</summary>
     public string? InProdTier { get; set; }
 
-    /// <summary>5060 组②流转平衡：成品行（IsFinished=true）档位（存储值；未拆档=null）</summary>
+    /// <summary>供给池：成品行（产类=成品）档位（存储值；未拆档=null）</summary>
     public string? FinishedTier { get; set; }
 
     /// <summary>四维行级建议（一键采用回填 save-all 用）</summary>
@@ -68,11 +65,12 @@ public class ColdRollScheduleSuggestionItemDto
     public string ProcessType { get; set; } = "";
     public string BilletSpec { get; set; } = "";
     public string RollingSpec { get; set; } = "";
-    public bool IsFinished { get; set; }
+    /// <summary>产类（ProductStatuses 英文 Key：Finished/InProgress），四维之一</summary>
+    public string ProductStatus { get; set; } = "";
     public string ShortDisplay { get; set; } = "";
     public string MergeDisplay { get; set; } = "";
 
-    /// <summary>本行有急+批次（任意 PositionDiff）</summary>
+    /// <summary>本行有优先急批次（任意 PositionDiff）</summary>
     public bool HasUrgentPlus { get; set; }
 
     /// <summary>建议在轧要求</summary>
@@ -110,37 +108,4 @@ public class ColdRollScheduleSuggestionItemDto
 
     /// <summary>行状态：OK / 锁定 / 新增</summary>
     public string RowStatus { get; set; } = "OK";
-}
-
-/// <summary>
-/// 冷轧流转状态（5060 在制 → 2030 投入折算）
-/// </summary>
-public class FlowStateDto
-{
-    /// <summary>Supplier(5060) / Demander(2030) / ""</summary>
-    public string Role { get; set; } = "";
-
-    /// <summary>5060在制折算 2030 机台需求（方式B→方式A）</summary>
-    public int SupplyMachines { get; set; }
-
-    /// <summary>2030 下次承接总料重（kg：5060 流入 + 2030 本组本次未定流转，同机台数口径）</summary>
-    public decimal TotalWeight { get; set; }
-
-    /// <summary>2030 组最小机台数</summary>
-    public int NeedMachines { get; set; }
-
-    /// <summary>流转是否平衡（SupplyMachines >= NeedMachines）</summary>
-    public bool Balanced { get; set; }
-
-    /// <summary>供给目标组显示名（下游组，Both/Supplier 填；Demander/无下游空 = 未配置供给目标组）</summary>
-    public string TargetGroupDisplay { get; set; } = "";
-
-    /// <summary>供给下游折算机台数（本组→目标组流入，Both/Supplier 填；无下游 0）</summary>
-    public int SupplyToTargetMachines { get; set; }
-
-    /// <summary>供给下游折算重量（kg，本组→目标组流入，Both/Supplier 填；无下游 0）</summary>
-    public decimal SupplyToTargetWeight { get; set; }
-
-    /// <summary>中文说明（前端直接显示）</summary>
-    public string Text { get; set; } = "";
 }

@@ -15,13 +15,13 @@ public class BatchPlanSchedule : BaseEntity
     /// <summary>流转</summary>
     public bool IsFlow { get; set; }
 
-    /// <summary>等级（V5.28 五档：1=急+ 2=急 3=急- 4=一般 5=略，由冷轧排程/工单计划重算生成，特急A/B 手工档已删除）</summary>
+    /// <summary>等级（V5.28 五档：1=优先急 2=顺位急 3=待料急 4=一般 5=略，由冷轧排程/工单计划重算生成，特急A/B 手工档已删除）</summary>
     public int FlowLevel { get; set; }
 
-    /// <summary>流转目标</summary>
-    public string? FlowTarget { get; set; }
+    /// <summary>工段（由目标序反套，2026-12-03 整组统一；原「流转目标」列已退役）</summary>
+    public string? FlowSection { get; set; }
 
-    /// <summary>冷轧类型</summary>
+    /// <summary>目标生产模式（由目标序反套；列名保留 FlowCRType，原展示名「冷轧类型」已退役）</summary>
     public string? FlowCRType { get; set; }
 
     /// <summary>外径跨度（持久化，可手动优化）</summary>
@@ -35,6 +35,9 @@ public class BatchPlanSchedule : BaseEntity
 
     /// <summary>执行序（计划安排的快照值）</summary>
     public int? ExecutionSequence { get; set; }
+
+    /// <summary>完工目标（计划快照，2026-12-03 新增）：true=完工目标 / false=生产中目标 / null=不流转（与批次「工段完工」同型 bool?）</summary>
+    public bool? CompletionGoal { get; set; }
 
     /// <summary>抢单</summary>
     public bool IsGrabOrder { get; set; }

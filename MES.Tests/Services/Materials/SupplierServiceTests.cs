@@ -40,6 +40,7 @@ public class SupplierServiceTests : TestBase
             SupplierCode = code ?? $"S{Guid.NewGuid():N}"[..10],
             SupplierFullName = name,
             SupplierName = shortName ?? name,
+            MaterialCategory = MaterialForm.Finished,
             ContactPerson = contact,
             ContactPhone = phone,
             IsActive = true
@@ -140,7 +141,7 @@ public class SupplierServiceTests : TestBase
         {
             SupplierFullName = "常熟华新不锈钢有限公司",
             SupplierName = "常熟华新",
-            MaterialCategory = MaterialType.RoundBar
+            MaterialCategory = MaterialForm.RoundBar
         });
 
         created.SupplierName.Should().Be("常熟华新");
@@ -224,6 +225,7 @@ public class SupplierServiceTests : TestBase
         {
             SupplierFullName = "新供应商",
             SupplierName = "新供应商",
+            MaterialCategory = MaterialForm.Finished,
             ContactPerson = "王经理",
             ContactPhone = "13900009999",
             Address = "上海市",
@@ -250,7 +252,7 @@ public class SupplierServiceTests : TestBase
             SupplierName = "  "
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("供应商不能为空");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("供应商简称不能为空");
         (await ctx.SupplierProfiles.CountAsync()).Should().Be(0);
     }
 
@@ -278,11 +280,11 @@ public class SupplierServiceTests : TestBase
 
         var act = () => svc.CreateBatchAsync(new List<CreateSupplierRequest>
         {
-            new() { SupplierFullName = "甲有限公司", SupplierName = "甲" },
-            new() { SupplierFullName = "乙有限公司", SupplierName = null }
+            new() { SupplierFullName = "甲有限公司", SupplierName = "甲", MaterialCategory = MaterialForm.Finished },
+            new() { SupplierFullName = "乙有限公司", SupplierName = null, MaterialCategory = MaterialForm.Finished }
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("第2行：供应商不能为空");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("第2行：供应商简称不能为空");
         (await ctx.SupplierProfiles.CountAsync()).Should().Be(0);
     }
 
@@ -329,7 +331,7 @@ public class SupplierServiceTests : TestBase
 
         var act = () => svc.UpdateAsync(id, new UpdateSupplierRequest { SupplierName = " " });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("供应商不能为空");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("供应商简称不能为空");
         (await ctx.SupplierProfiles.Select(s => s.SupplierName).FirstAsync()).Should().Be("大明");
     }
 
@@ -345,6 +347,122 @@ public class SupplierServiceTests : TestBase
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("供应商全称不能为空");
         (await ctx.SupplierProfiles.Select(s => s.SupplierFullName).FirstAsync()).Should().Be("大明钢铁有限公司");
+    }
+
+    // ========== 供应类型三选一（外购物料 / 圆棒穿孔 / 委外制成品） ==========
+
+    [Fact]
+    public async Task CreateAsync_三选一_一项未选_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateSupplierRequest
+        {
+            SupplierFullName = "未分类有限公司",
+            SupplierName = "未分类"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项");
+        (await ctx.SupplierProfiles.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateAsync_三选一_选中两项_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateSupplierRequest
+        {
+            SupplierFullName = "双分类有限公司",
+            SupplierName = "双分类",
+            MaterialCategory = MaterialForm.RoundBar,
+            IsOutsourcePiercing = true
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项");
+        (await ctx.SupplierProfiles.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task CreateAsync_圆棒穿孔单位_成功并落库()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var created = await svc.CreateAsync(new CreateSupplierRequest
+        {
+            SupplierFullName = "江阴穿孔厂有限公司",
+            SupplierName = "江阴穿孔厂",
+            IsOutsourcePiercing = true
+        });
+
+        created.IsOutsourcePiercing.Should().BeTrue();
+        created.IsOutsourceFinished.Should().BeFalse();
+        created.MaterialCategory.Should().BeNull();
+
+        var saved = await ctx.SupplierProfiles.SingleAsync();
+        saved.IsOutsourcePiercing.Should().BeTrue();
+        saved.MaterialCategory.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CreateBatchAsync_三选一未选_报错带行号()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateBatchAsync(new List<CreateSupplierRequest>
+        {
+            new() { SupplierFullName = "甲有限公司", SupplierName = "甲", MaterialCategory = MaterialForm.Finished },
+            new() { SupplierFullName = "乙有限公司", SupplierName = "乙" }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("第2行：「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项");
+        (await ctx.SupplierProfiles.CountAsync()).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_切换为圆棒穿孔_清空外购物料()
+    {
+        var ctx = CreateDbContext();
+        await SeedSupplierAsync(ctx, name: "宏达");
+        var id = await ctx.SupplierProfiles.Select(s => s.Id).FirstAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.UpdateAsync(id, new UpdateSupplierRequest
+        {
+            ClearMaterialCategory = true,
+            IsOutsourcePiercing = true
+        });
+
+        result.IsOutsourcePiercing.Should().BeTrue();
+        result.MaterialCategory.Should().BeNull();
+
+        var saved = await ctx.SupplierProfiles.SingleAsync(s => s.Id == id);
+        saved.IsOutsourcePiercing.Should().BeTrue();
+        saved.MaterialCategory.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task UpdateAsync_三选一冲突_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedSupplierAsync(ctx, name: "宏达");
+        var id = await ctx.SupplierProfiles.Select(s => s.Id).FirstAsync();
+        var svc = CreateService(ctx);
+
+        // 外购物料仍在（不清空），又打开圆棒穿孔 → 两项并存
+        var act = () => svc.UpdateAsync(id, new UpdateSupplierRequest { IsOutsourcePiercing = true });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项");
+        var saved = await ctx.SupplierProfiles.SingleAsync(s => s.Id == id);
+        saved.IsOutsourcePiercing.Should().BeFalse();
     }
 
     // ========== DeleteAsync ==========
@@ -597,9 +715,11 @@ public class SupplierServiceTests : TestBase
     public async Task GetPagedAsync_往来统计_采购委外合并累计与本年()
     {
         var ctx = CreateDbContext();
-        var s1 = new SupplierProfile { SupplierCode = "SU0101", SupplierFullName = "供应商S1", SupplierName = "供应商S1", MaterialCategory = "Finished", IsActive = true };
-        var s2 = new SupplierProfile { SupplierCode = "SU0102", SupplierFullName = "供应商S2", SupplierName = "供应商S2", MaterialCategory = "Finished", IsActive = true };
-        ctx.SupplierProfiles.AddRange(s1, s2);
+        var s1 = new SupplierProfile { SupplierCode = "SU0101", SupplierFullName = "供应商S1", SupplierName = "供应商S1", MaterialCategory = MaterialForm.Finished, IsActive = true };
+        // 同名第二条档案：圆棒穿孔单位（三选一，与外购行并存）
+        var s1P = new SupplierProfile { SupplierCode = "SU0103", SupplierFullName = "供应商S1", SupplierName = "供应商S1", IsOutsourcePiercing = true, IsActive = true };
+        var s2 = new SupplierProfile { SupplierCode = "SU0102", SupplierFullName = "供应商S2", SupplierName = "供应商S2", MaterialCategory = MaterialForm.Finished, IsActive = true };
+        ctx.SupplierProfiles.AddRange(s1, s1P, s2);
         await ctx.SaveChangesAsync();
 
         var y = DateTime.Today.Year;
@@ -608,56 +728,68 @@ public class SupplierServiceTests : TestBase
 
         ctx.PurchaseOrders.AddRange(
             // S1 本年部分到货
-            new PurchaseOrder { OrderNo = "CG000001", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = cur, Status = PurchaseOrderStatus.Partial, Weight = 10000m, ReceivedWeight = 8000m, TotalAmount = 20000m, MaterialCategory = "Finished", PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur },
+            new PurchaseOrder { OrderNo = "CG000001", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = cur, Status = PurchaseOrderStatus.Partial, Weight = 10000m, ReceivedWeight = 8000m, TotalAmount = 20000m, MaterialCategory = MaterialForm.Finished, PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur },
             // S1 去年已完成
-            new PurchaseOrder { OrderNo = "CG000002", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = prev, Status = PurchaseOrderStatus.Completed, Weight = 5000m, ReceivedWeight = 5000m, TotalAmount = 15000m, MaterialCategory = "Finished", PlantGrade = "Q345B", Specification = "219*6", RequiredDate = prev },
+            new PurchaseOrder { OrderNo = "CG000002", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = prev, Status = PurchaseOrderStatus.Completed, Weight = 5000m, ReceivedWeight = 5000m, TotalAmount = 15000m, MaterialCategory = MaterialForm.Finished, PlantGrade = "Q345B", Specification = "219*6", RequiredDate = prev },
             // S1 本年强制完成（不计待收货）
-            new PurchaseOrder { OrderNo = "CG000003", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = cur, Status = PurchaseOrderStatus.Completed, IsForceCompleted = true, Weight = 2000m, ReceivedWeight = 2000m, TotalAmount = 4000m, MaterialCategory = "Finished", PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur },
+            new PurchaseOrder { OrderNo = "CG000003", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = cur, Status = PurchaseOrderStatus.Completed, IsForceCompleted = true, Weight = 2000m, ReceivedWeight = 2000m, TotalAmount = 4000m, MaterialCategory = MaterialForm.Finished, PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur },
             // S2 本年已完成
-            new PurchaseOrder { OrderNo = "CG000004", SupplierId = s2.Id, SupplierName = s2.SupplierName, OrderDate = cur, Status = PurchaseOrderStatus.Completed, Weight = 1000m, ReceivedWeight = 1000m, TotalAmount = 3000m, MaterialCategory = "Finished", PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur }
+            new PurchaseOrder { OrderNo = "CG000004", SupplierId = s2.Id, SupplierName = s2.SupplierName, OrderDate = cur, Status = PurchaseOrderStatus.Completed, Weight = 1000m, ReceivedWeight = 1000m, TotalAmount = 3000m, MaterialCategory = MaterialForm.Finished, PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur }
         );
 
-        // S1 委外主表 + 两条加工费子项（Σ ProcessTotalAmount=7000）
+        // S1 委外穿孔单（挂圆棒穿孔档案行）+ 两条加工费子项（Σ ProcessTotalAmount=7000）
         ctx.SubcontractOrders.Add(new SubcontractOrder
         {
-            OrderNo = "WW000001", SupplierId = s1.Id, SupplierName = s1.SupplierName, OrderDate = cur, Status = SubcontractOrderStatus.Sent,
-            ProcessType = "穿孔", OutMaterialCategory = "Finished", OutPlantGrade = "Q345B",
+            OrderNo = "WW000001", SupplierId = s1P.Id, SupplierName = s1P.SupplierName, OrderDate = cur, Status = SubcontractOrderStatus.Sent,
+            ProcessType = "穿孔", OutMaterialCategory = MaterialForm.Finished, OutPlantGrade = "Q345B",
             OutSpecification = "219*6", OutQuantity = 10, OutWeight = 3000m, InWeight = 2000m,
             ReturnItems =
             {
-                new SubcontractReturnItem { MaterialCategory = "Finished", ProcessSpecification = "219*6", ProcessTotalAmount = 6000m },
-                new SubcontractReturnItem { MaterialCategory = "Finished", ProcessSpecification = "220*6", ProcessTotalAmount = 1000m }
+                new SubcontractReturnItem { MaterialCategory = MaterialForm.Finished, ProcessSpecification = "219*6", ProcessTotalAmount = 6000m },
+                new SubcontractReturnItem { MaterialCategory = MaterialForm.Finished, ProcessSpecification = "220*6", ProcessTotalAmount = 1000m }
             }
         });
         await ctx.SaveChangesAsync();
 
         // 本年到货按仓库入厂批 InboundDate 归年（采购 Purchase / 委外收回 Subcontract）；CG000002 去年到货不计本年
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { InventoryBatchNo = "CK0101", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000001", InitialQuantity = 10, InitialWeight = 8000m, RemainingQuantity = 0, RemainingWeight = 0m },
-            new InventoryBatch { InventoryBatchNo = "CK0102", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = prev, SourceOrderNo = "CG000002", InitialQuantity = 10, InitialWeight = 5000m, RemainingQuantity = 0, RemainingWeight = 0m },
-            new InventoryBatch { InventoryBatchNo = "CK0103", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000003", InitialQuantity = 10, InitialWeight = 2000m, RemainingQuantity = 0, RemainingWeight = 0m },
-            new InventoryBatch { InventoryBatchNo = "CK0104", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000004", InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 0, RemainingWeight = 0m },
-            new InventoryBatch { InventoryBatchNo = "CK0105", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Subcontract", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "WW000001", InitialQuantity = 10, InitialWeight = 2000m, RemainingQuantity = 0, RemainingWeight = 0m }
+            new InventoryBatch { InventoryBatchNo = "CK0101", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000001", InitialQuantity = 10, InitialWeight = 8000m, RemainingQuantity = 0, RemainingWeight = 0m },
+            new InventoryBatch { InventoryBatchNo = "CK0102", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = prev, SourceOrderNo = "CG000002", InitialQuantity = 10, InitialWeight = 5000m, RemainingQuantity = 0, RemainingWeight = 0m },
+            new InventoryBatch { InventoryBatchNo = "CK0103", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000003", InitialQuantity = 10, InitialWeight = 2000m, RemainingQuantity = 0, RemainingWeight = 0m },
+            new InventoryBatch { InventoryBatchNo = "CK0104", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000004", InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 0, RemainingWeight = 0m },
+            new InventoryBatch { InventoryBatchNo = "CK0105", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Subcontract", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "WW000001", InitialQuantity = 10, InitialWeight = 2000m, RemainingQuantity = 0, RemainingWeight = 0m }
         );
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "suppliercode", IsDescending = false });
 
-        var d1 = result.Items.First(x => x.SupplierName == "供应商S1");
-        d1.TotalOrderCount.Should().Be(4);          // 3 采购 + 1 委外
-        d1.TotalWeight.Should().Be(20000m);         // 10000+5000+2000 + 委外 OutWeight 3000
-        d1.TotalAmount.Should().Be(46000m);         // 20000+15000+4000 + 委外加工费 7000
-        d1.YearOrderCount.Should().Be(3);           // 去年 CG000002 不计本年
-        d1.YearWeight.Should().Be(15000m);          // 10000+2000+3000
-        d1.YearAmount.Should().Be(31000m);          // 20000+4000+7000
-        d1.ArrivedWeight.Should().Be(12000m);       // 本年到货毛(入厂批当年)：CG000001 8000 + CG000003 2000 + WW000001 2000；去年 CG000002 不计本年
-        d1.PendingWeight.Should().Be(3000m);        // 仅未完成单：CG000001 10000-8000 + WW 3000-2000（完成/强完不计）
+        // 外购物料行：只吃 3 张采购单
+        var d1 = result.Items.Single(x => x.SupplierName == "供应商S1" && x.MaterialCategory == MaterialForm.Finished);
+        d1.TotalOrderCount.Should().Be(3);
+        d1.TotalWeight.Should().Be(17000m);         // 10000+5000+2000
+        d1.TotalAmount.Should().Be(39000m);         // 20000+15000+4000
+        d1.YearOrderCount.Should().Be(2);           // 去年 CG000002 不计本年
+        d1.YearWeight.Should().Be(12000m);          // 10000+2000
+        d1.YearAmount.Should().Be(24000m);          // 20000+4000
+        d1.ArrivedWeight.Should().Be(10000m);       // 本年到货毛：CG000001 8000 + CG000003 2000
+        d1.PendingWeight.Should().Be(2000m);        // 仅未完成单 CG000001 10000-8000
         d1.YearReturnWeight.Should().Be(0m);
-        // 到货货款 = Σ 单金额×到货重份额（按单认领）：CG000001 20000×8000/10000 + CG000003 4000 + WW 7000×2000/3000
-        d1.ArrivedAmount.Should().BeApproximately(24666.67m, 0.01m);
-        // 待收货款 = 未完成单 单金额×欠交份额：CG000001 20000×2000/10000 + WW 7000×1000/3000
-        d1.PendingAmount.Should().BeApproximately(6333.33m, 0.01m);
+        d1.ArrivedAmount.Should().Be(20000m);       // 20000×8000/10000 + 4000
+        d1.PendingAmount.Should().Be(4000m);        // 20000×2000/10000
+
+        // 圆棒穿孔行：只吃委外穿孔单
+        var d1P = result.Items.Single(x => x.SupplierName == "供应商S1" && x.IsOutsourcePiercing);
+        d1P.TotalOrderCount.Should().Be(1);
+        d1P.TotalWeight.Should().Be(3000m);
+        d1P.TotalAmount.Should().Be(7000m);
+        d1P.YearOrderCount.Should().Be(1);
+        d1P.YearWeight.Should().Be(3000m);
+        d1P.YearAmount.Should().Be(7000m);
+        d1P.ArrivedWeight.Should().Be(2000m);
+        d1P.PendingWeight.Should().Be(1000m);
+        d1P.ArrivedAmount.Should().BeApproximately(4666.67m, 0.01m);   // 7000×2000/3000
+        d1P.PendingAmount.Should().BeApproximately(2333.33m, 0.01m);  // 7000×1000/3000
 
         var d2 = result.Items.First(x => x.SupplierName == "供应商S2");
         d2.TotalOrderCount.Should().Be(1);
@@ -671,7 +803,7 @@ public class SupplierServiceTests : TestBase
     public async Task GetPagedAsync_往来统计_本年到货净扣本年退货且跨年退货不扣()
     {
         var ctx = CreateDbContext();
-        var s = new SupplierProfile { SupplierCode = "SU0201", SupplierFullName = "退货供应商", SupplierName = "退货供应商", MaterialCategory = "Finished", IsActive = true };
+        var s = new SupplierProfile { SupplierCode = "SU0201", SupplierFullName = "退货供应商", SupplierName = "退货供应商", MaterialCategory = MaterialForm.Finished, IsActive = true };
         ctx.SupplierProfiles.Add(s);
         await ctx.SaveChangesAsync();
 
@@ -679,7 +811,7 @@ public class SupplierServiceTests : TestBase
         {
             OrderNo = "CG000100", SupplierId = s.Id, SupplierName = s.SupplierName, OrderDate = new DateTime(DateTime.Today.Year, 3, 1),
             Status = PurchaseOrderStatus.Partial, Weight = 5000m, ReceivedWeight = 5000m, TotalAmount = 10000m,
-            MaterialCategory = "Finished", PlantGrade = "Q345B", Specification = "219*6", RequiredDate = DateTime.Today
+            MaterialCategory = MaterialForm.Finished, PlantGrade = "Q345B", Specification = "219*6", RequiredDate = DateTime.Today
         };
         ctx.PurchaseOrders.Add(po);
         await ctx.SaveChangesAsync();
@@ -687,7 +819,7 @@ public class SupplierServiceTests : TestBase
         // 采购入库仓库批（来源单号=采购单号），后被退货出库
         var batch = new InventoryBatch
         {
-            InventoryBatchNo = "CK000001", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B",
+            InventoryBatchNo = "CK000001", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B",
             Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商",
             InboundDate = DateTime.Today, SourceOrderNo = po.OrderNo,
             InitialQuantity = 100, InitialWeight = 5000m, RemainingQuantity = 0, RemainingWeight = 0m
@@ -717,7 +849,7 @@ public class SupplierServiceTests : TestBase
     public async Task GetPagedAsync_往来统计_档案有简称时按简称与单据快照归行()
     {
         var ctx = CreateDbContext();
-        var s = new SupplierProfile { SupplierCode = "SU0301", SupplierFullName = "浙江骏达钢管制造有限公司", SupplierName = "浙江骏达", MaterialCategory = "Finished", IsActive = true };
+        var s = new SupplierProfile { SupplierCode = "SU0301", SupplierFullName = "浙江骏达钢管制造有限公司", SupplierName = "浙江骏达", MaterialCategory = MaterialForm.Finished, IsActive = true };
         ctx.SupplierProfiles.Add(s);
         await ctx.SaveChangesAsync();
 
@@ -725,7 +857,7 @@ public class SupplierServiceTests : TestBase
         {
             OrderNo = "CG000301", SupplierId = s.Id, SupplierName = "浙江骏达", OrderDate = DateTime.Today,
             Status = PurchaseOrderStatus.Open, Weight = 1000m, ReceivedWeight = 0m, TotalAmount = 5000m,
-            MaterialCategory = "Finished", PlantGrade = "304", Specification = "219*6", RequiredDate = DateTime.Today
+            MaterialCategory = MaterialForm.Finished, PlantGrade = "304", Specification = "219*6", RequiredDate = DateTime.Today
         });
         await ctx.SaveChangesAsync();
 
@@ -744,34 +876,34 @@ public class SupplierServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         // 同一供应商「宏达」按物料分类拆两个档案行。真实场景：单据 SupplierId 常只指向其一档案，但单头分类各自独立
-        var pF = new SupplierProfile { SupplierCode = "SU1001", SupplierFullName = "宏达", SupplierName = "宏达", MaterialCategory = "Finished", IsActive = true };
-        var pR = new SupplierProfile { SupplierCode = "SU1002", SupplierFullName = "宏达", SupplierName = "宏达", MaterialCategory = "RoundBar", IsActive = true };
+        var pF = new SupplierProfile { SupplierCode = "SU1001", SupplierFullName = "宏达", SupplierName = "宏达", MaterialCategory = MaterialForm.Finished, IsActive = true };
+        var pR = new SupplierProfile { SupplierCode = "SU1002", SupplierFullName = "宏达", SupplierName = "宏达", MaterialCategory = MaterialForm.RoundBar, IsActive = true };
         ctx.SupplierProfiles.AddRange(pF, pR);
         await ctx.SaveChangesAsync();
 
         var cur = new DateTime(DateTime.Today.Year, 6, 1);
         ctx.PurchaseOrders.AddRange(
             // Finished 档案行单据
-            new PurchaseOrder { OrderNo = "CG000201", SupplierId = pF.Id, SupplierName = "宏达", OrderDate = cur, Status = PurchaseOrderStatus.Partial, Weight = 10000m, ReceivedWeight = 6000m, TotalAmount = 20000m, MaterialCategory = "Finished", PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur },
+            new PurchaseOrder { OrderNo = "CG000201", SupplierId = pF.Id, SupplierName = "宏达", OrderDate = cur, Status = PurchaseOrderStatus.Partial, Weight = 10000m, ReceivedWeight = 6000m, TotalAmount = 20000m, MaterialCategory = MaterialForm.Finished, PlantGrade = "Q345B", Specification = "219*6", RequiredDate = cur },
             // RoundBar 单据但 SupplierId 挂 pF(Finished) → 按「名+分类」必须分流到 pR 行
-            new PurchaseOrder { OrderNo = "CG000202", SupplierId = pF.Id, SupplierName = "宏达", OrderDate = cur, Status = PurchaseOrderStatus.Partial, Weight = 7000m, ReceivedWeight = 3000m, TotalAmount = 14000m, MaterialCategory = "RoundBar", PlantGrade = "45#", Specification = "40", RequiredDate = cur },
+            new PurchaseOrder { OrderNo = "CG000202", SupplierId = pF.Id, SupplierName = "宏达", OrderDate = cur, Status = PurchaseOrderStatus.Partial, Weight = 7000m, ReceivedWeight = 3000m, TotalAmount = 14000m, MaterialCategory = MaterialForm.RoundBar, PlantGrade = "45#", Specification = "40", RequiredDate = cur },
             // RoundBar 档案行单据
-            new PurchaseOrder { OrderNo = "CG000203", SupplierId = pR.Id, SupplierName = "宏达", OrderDate = cur, Status = PurchaseOrderStatus.Completed, Weight = 3000m, ReceivedWeight = 3000m, TotalAmount = 6000m, MaterialCategory = "RoundBar", PlantGrade = "45#", Specification = "50", RequiredDate = cur }
+            new PurchaseOrder { OrderNo = "CG000203", SupplierId = pR.Id, SupplierName = "宏达", OrderDate = cur, Status = PurchaseOrderStatus.Completed, Weight = 3000m, ReceivedWeight = 3000m, TotalAmount = 6000m, MaterialCategory = MaterialForm.RoundBar, PlantGrade = "45#", Specification = "50", RequiredDate = cur }
         );
         await ctx.SaveChangesAsync();
 
         // 本年到货：CG000201 归 Finished 档案、CG000202(单头 RoundBar 但 SupplierId 挂 pF) + CG000203 归 RoundBar 档案（按单头分类分流）
         ctx.InventoryBatches.AddRange(
-            new InventoryBatch { InventoryBatchNo = "CK0201", WarehouseId = 1, MaterialType = "Finished", PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "宏达", InboundDate = cur, SourceOrderNo = "CG000201", InitialQuantity = 10, InitialWeight = 6000m, RemainingQuantity = 0, RemainingWeight = 0m },
-            new InventoryBatch { InventoryBatchNo = "CK0202", WarehouseId = 1, MaterialType = "RoundBar", PlantGrade = "45#", Specification = "40", InboundSource = "Purchase", SourceName = "宏达", InboundDate = cur, SourceOrderNo = "CG000202", InitialQuantity = 10, InitialWeight = 3000m, RemainingQuantity = 0, RemainingWeight = 0m },
-            new InventoryBatch { InventoryBatchNo = "CK0203", WarehouseId = 1, MaterialType = "RoundBar", PlantGrade = "45#", Specification = "50", InboundSource = "Purchase", SourceName = "宏达", InboundDate = cur, SourceOrderNo = "CG000203", InitialQuantity = 10, InitialWeight = 3000m, RemainingQuantity = 0, RemainingWeight = 0m }
+            new InventoryBatch { InventoryBatchNo = "CK0201", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "宏达", InboundDate = cur, SourceOrderNo = "CG000201", InitialQuantity = 10, InitialWeight = 6000m, RemainingQuantity = 0, RemainingWeight = 0m },
+            new InventoryBatch { InventoryBatchNo = "CK0202", WarehouseId = 1, MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,PlantGrade = "45#", Specification = "40", InboundSource = "Purchase", SourceName = "宏达", InboundDate = cur, SourceOrderNo = "CG000202", InitialQuantity = 10, InitialWeight = 3000m, RemainingQuantity = 0, RemainingWeight = 0m },
+            new InventoryBatch { InventoryBatchNo = "CK0203", WarehouseId = 1, MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,PlantGrade = "45#", Specification = "50", InboundSource = "Purchase", SourceName = "宏达", InboundDate = cur, SourceOrderNo = "CG000203", InitialQuantity = 10, InitialWeight = 3000m, RemainingQuantity = 0, RemainingWeight = 0m }
         );
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "SupplierCode", IsDescending = false });
 
-        var f = result.Items.Single(x => x.SupplierName == "宏达" && x.MaterialCategory == MaterialType.Finished);
+        var f = result.Items.Single(x => x.SupplierName == "宏达" && x.MaterialCategory == MaterialForm.Finished);
         f.TotalOrderCount.Should().Be(1);           // 仅 CG000201，不混入 RoundBar 两单
         f.TotalWeight.Should().Be(10000m);
         f.TotalAmount.Should().Be(20000m);
@@ -780,7 +912,7 @@ public class SupplierServiceTests : TestBase
         f.PendingWeight.Should().Be(4000m);
         f.PendingAmount.Should().Be(8000m);         // CG000201 20000×4000/10000
 
-        var r = result.Items.Single(x => x.SupplierName == "宏达" && x.MaterialCategory == MaterialType.RoundBar);
+        var r = result.Items.Single(x => x.SupplierName == "宏达" && x.MaterialCategory == MaterialForm.RoundBar);
         r.TotalOrderCount.Should().Be(2);           // CG000202（挂 pF 档案但分类 RoundBar）+ CG000203
         r.TotalWeight.Should().Be(10000m);          // 7000 + 3000
         r.TotalAmount.Should().Be(20000m);          // 14000 + 6000

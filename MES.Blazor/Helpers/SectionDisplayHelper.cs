@@ -75,6 +75,13 @@ public static class SectionDisplayHelper
             return changed ? string.Join('+', parts) : tab;
         }
 
+        // 多工段区间行（「起始工段 → 截止工段」）：两端分别按配置表取名
+        if (tab.Contains('→'))
+        {
+            var rangeParts = tab.Split('→');
+            return string.Join(" → ", rangeParts.Select(p => GetSectionNameText(p.Trim())));
+        }
+
         return GetSectionNameText(tab);
     }
 

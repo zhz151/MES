@@ -143,7 +143,7 @@ public class ProcessCardPrintTests : TestBase
                     ProductionBatchNo = "BATCH001",
                     Status = BatchStatus.None,
                     WorkOrderNo = "WO001",
-                    ManufacturingItem = MaterialType.OrderFinished,
+                    ManufacturingItem = OrderMatch.Order,
                     PlantGrade = "304",
                     Specification = "219*8",
                     TotalWeight = 2500m,

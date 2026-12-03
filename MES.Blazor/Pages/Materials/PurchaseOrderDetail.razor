@@ -145,7 +145,7 @@
     private class EditOrderModel
     {
         public int SupplierId { get; set; }
-        public MaterialType MaterialCategory { get; set; }
+        public MaterialForm MaterialCategory { get; set; }
         public string PlantGrade { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
         public decimal? SourceUnitWeight { get; set; }
@@ -163,7 +163,8 @@
     {
         InitColumns();
         await LoadColumnPrefs();
-        _suppliers = await SupplierService.GetActiveAsync();
+        // 采购单只适用「外购物料」供应商（委外穿孔/委外制成品档案 MaterialCategory 为空）
+        _suppliers = (await SupplierService.GetActiveAsync()).Where(s => s.MaterialCategory != null).ToList();
         await LoadData();
     }
 
@@ -188,7 +189,7 @@
             new() { Key = "status", Label = "状态", Visible = true },
             // 物料信息
             new() { Key = "materialcategory", Label = "物料分类", Visible = true, IsRequired = true },
-            new() { Key = "plantgrade", Label = "厂内钢种", Visible = true },
+            new() { Key = "plantgrade", Label = "工厂牌号", Visible = true },
             new() { Key = "specification", Label = "规格", Visible = true },
             new() { Key = "unitweight", Label = "单支重量", Visible = true },
             new() { Key = "quantity", Label = "采购支数", Visible = true },
@@ -197,7 +198,7 @@
             new() { Key = "requireddate", Label = "要求到货日", Visible = true },
             new() { Key = "pricingunit", Label = "计价单位", Visible = true },
             new() { Key = "unitprice", Label = "单价", Visible = true },
-            new() { Key = "totalamount", Label = "总价", Visible = true },
+            new() { Key = "totalamount", Label = "估算总价", Visible = true },
             new() { Key = "sourceworkorderno", Label = "来源工单号", Visible = true },
             // 到货进度
             new() { Key = "receivedquantity", Label = "已到货支数", Visible = true },
@@ -213,7 +214,7 @@
             new() { Key = "wodeliverydate", Label = "交货日期", Visible = false },
             new() { Key = "wodelaypenalty", Label = "延期罚款", Visible = false },
             new() { Key = "wosettlementmethod", Label = "结算方式", Visible = false },
-            new() { Key = "woplantgrade", Label = "厂内牌号", Visible = false },
+            new() { Key = "woplantgrade", Label = "工厂牌号", Visible = false },
             new() { Key = "wospecification", Label = "成品规格", Visible = false },
             new() { Key = "wolengthstatus", Label = "长度状态", Visible = false },
             new() { Key = "womaxlength", Label = "最长长度", Visible = false },
@@ -331,7 +332,7 @@
             errors.Add("下单日期格式错误，请使用 yyyy-MM-dd");
         if (!DateTime.TryParse(_requiredDateText, out var requiredDate))
             errors.Add("要求到货日期格式错误，请使用 yyyy-MM-dd");
-        if (string.IsNullOrWhiteSpace(_editOrder.PlantGrade)) errors.Add("厂内钢种不能为空");
+        if (string.IsNullOrWhiteSpace(_editOrder.PlantGrade)) errors.Add("工厂牌号不能为空");
         if (string.IsNullOrWhiteSpace(_editOrder.Specification)) errors.Add("规格不能为空");
         if (!int.TryParse(_quantityStr, out var qty) || qty < 0)
             errors.Add("采购支数必须为大于等于0的整数");
@@ -504,18 +505,18 @@
             case "materialcategory":
                 if (_isEditMode)
                 {
-                    builder.OpenComponent<MudSelect<MaterialType>>(0);
+                    builder.OpenComponent<MudSelect<MaterialForm>>(0);
                     builder.AddAttribute(1, "Value", _editOrder.MaterialCategory);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<MaterialType>(this, v => _editOrder.MaterialCategory = v));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<MaterialForm>(this, v => _editOrder.MaterialCategory = v));
                     builder.AddAttribute(3, "Dense", true);
                     builder.AddAttribute(4, "Variant", Variant.Outlined);
                     builder.AddAttribute(5, "Size", Size.Small);
                     builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
                     {
-                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>())
+                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
                         {
-                            cb.OpenComponent<MudSelectItem<MaterialType>>(0);
-                            cb.AddAttribute(1, "Value", Enum.Parse<MaterialType>(opt.Value));
+                            cb.OpenComponent<MudSelectItem<MaterialForm>>(0);
+                            cb.AddAttribute(1, "Value", Enum.Parse<MaterialForm>(opt.Value));
                             cb.AddAttribute(2, "Text", opt.Display);
                             cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt.Display)));
                             cb.CloseComponent();
@@ -523,7 +524,7 @@
                     }));
                     builder.CloseComponent();
                 }
-                else { builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialCategory)); }
+                else { builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialCategory)); }
                 break;
             case "plantgrade":
                 if (_isEditMode)

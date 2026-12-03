@@ -10,7 +10,8 @@ namespace MES.Tests.Services.Helpers;
 /// <summary>
 /// DTO 与 Entity 字段映射一致性测试。
 ///
-/// ProductionBatch 实体有 9 个 string 字段存储枚举值（如 SettlementMethod="Weighing"）。
+/// ProductionBatch 实体的枚举字段多数仍以 string 存储枚举名（如 SettlementMethod="Weighing"），
+/// 2026-11-16 起 ManufacturingItem 已改为 OrderMatch 枚举、SourceMaterialType 改为 MaterialForm?。
 /// 相关 DTO（Create/Update/Detail/List）也有对应的 string/enum 字段。
 /// 新增枚举字段时容易泄漏：Entity 改了但 DTO 没改，或反之。
 ///
@@ -19,20 +20,20 @@ namespace MES.Tests.Services.Helpers;
 public class DtoEntityMappingConsistencyTests
 {
     /// <summary>
-    /// ProductionBatch 实体中以 string 类型存储但概念属于枚举的字段列表。
+    /// ProductionBatch 实体中概念属于枚举的字段列表。
     /// 每个条目记录字段名、对应的枚举类型、以及是否可为空。
     /// </summary>
     private static readonly (string FieldName, Type EnumType, bool IsNullable)[] EntityEnumStringFields =
     {
         (nameof(ProductionBatch.ProductionType), typeof(ProductionType), true),
-        (nameof(ProductionBatch.ManufacturingItem), typeof(MaterialType), false),
+        (nameof(ProductionBatch.ManufacturingItem), typeof(OrderMatch), false),
         (nameof(ProductionBatch.MaterialName), typeof(PipeManufacturingType), false),
         (nameof(ProductionBatch.SettlementMethod), typeof(SettlementMethod), false),
         (nameof(ProductionBatch.DeliveryState), typeof(DeliveryState), false),
         (nameof(ProductionBatch.LengthStatus), typeof(LengthStatus), false),
         (nameof(ProductionBatch.TechnicalRequirements), typeof(RequirementType), false),
         (nameof(ProductionBatch.SourceLengthStatus), typeof(LengthStatus), true),
-        (nameof(ProductionBatch.SourceMaterialType), typeof(string), true), // 自由文本，非枚举
+        (nameof(ProductionBatch.SourceMaterialType), typeof(MaterialForm), true),
     };
 
     /// <summary>
@@ -130,9 +131,12 @@ public class DtoEntityMappingConsistencyTests
             var entityProp = entityType.GetProperty(fieldName);
             entityProp.Should().NotBeNull($"Entity 应包含属性 {fieldName}");
 
-            // Entity 中以 string 存储
-            entityProp!.PropertyType.Should().Be(typeof(string),
-                $"Entity.{fieldName} 应为 string 类型（当前为 {entityProp.PropertyType.Name}）");
+            // Entity 可为 string 存储枚举名的历史写法，也可直接用枚举类型
+            var propType = entityProp!.PropertyType;
+            var isString = propType == typeof(string);
+            var isEnum = propType == enumType || propType == typeof(Nullable<>).MakeGenericType(enumType);
+            (isString || isEnum).Should().BeTrue(
+                $"Entity.{fieldName} 应为 string 或 {enumType.Name}（当前为 {propType.Name}）");
 
             // 验证 Entity 字段名与枚举类型名称的关联关系在 EnumHelper 中成立
             var allEnumValues = Enum.GetValues(enumType);

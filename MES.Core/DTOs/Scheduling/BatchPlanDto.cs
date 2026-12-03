@@ -28,8 +28,8 @@ public class BatchPlanDto
     public DeliveryState? DeliveryState { get; set; }
     public string Specification { get; set; } = string.Empty;
     /// <summary>制造物品（产类判定输入，供荒管检/在制检按产类过滤）</summary>
-    public string? ManufacturingItem { get; set; }
-    /// <summary>生产类型（荒管生产/在制生产/库存/外购/返整/委外生产/对外加工）</summary>
+    public OrderMatch? ManufacturingItem { get; set; }
+    /// <summary>生产类型（荒管生产/半成品生产/库料改制/库料成检/外购成检/委外成检/对外加工）</summary>
     public string? ProductionType { get; set; }
     /// <summary>制造状态（批次实际制造状态，与交货状态同枚举）</summary>
     public string? ManufacturingStatus { get; set; }
@@ -49,14 +49,19 @@ public class BatchPlanDto
     public string? NextProcess { get; set; }
     public string? CorrespondingSpec { get; set; }
 
-    /// <summary>执行序（实时：待产执行生产模式对应 ProcessGroup 的组内序号）</summary>
+    /// <summary>执行序（实时：当前生产模式中当前工段的「全局工位号」，跨生产模式连续计数，与 TargetSequence/AttentionProcessSectionSequence 同尺度）</summary>
     public int? ExecutionSequence { get; set; }
 
     // ===== G4：工单计划（COALESCE：工单计划薄表优先，无覆盖则回退系统值） =====
     public string? UrgencyLevel { get; set; }
+    /// <summary>
+    /// 计划状态：0=工单完成 1=原料锁定 2=生产执行 3=成品检验 4=工单暂停（计划覆盖 5 档）；
+    /// 哨兵 -1=无此工单（有工单号但摘要表无该工单）、-2=非工单（批次不归属任何工单，WorkOrderNo=「非工单」）。
+    /// ⚠️ -2 与 4 不得混用：4 是真实的「工单暂停」档位。
+    /// </summary>
     public int ScheduleStage { get; set; }
     public string? AttentionProcess { get; set; }
-    /// <summary>相应工段序：根据关注生产模式从 ProcessGroups 推导的工段序号（Inspection 或 ColdRolling）</summary>
+    /// <summary>相应工段序：关注生产模式 → 配置表「生产模式定义」的主工段 MainSection → 本批次 ProcessGroups 该生产模式行中主工段的「全局工位号」（配置驱动；缺配置/缺行/该行无主工段 → null）</summary>
     public int? AttentionProcessSectionSequence { get; set; }
     public string? ProductionFlowProperty { get; set; }
 
@@ -96,17 +101,17 @@ public class BatchPlanDto
             && (!string.IsNullOrEmpty(CurrentEquipmentName) || !string.IsNullOrEmpty(CurrentOutsource));
 
     /// <summary>
-    /// 重点生产批次（Service 计算字段，工单计划 G4 列显示 + 冷轧排程 Model B 判定共用）：
-    /// 前置条件：UrgencyLevel==A+急/A急 + ProductionFlowProperty==正常 + AttentionProcess非空
-    ///   生产收尾（变形生产模式已完成，与成品检验衔接）→ 直接重点（不要求序号比较）
-    ///   其余：ExecutionSequence 与 AttentionProcessSectionSequence 序号比较（未产批次执行序视为 0）：
-    ///   冷轧类(含三辊冷轧/冷拔)：ExecutionSequence &lt; AttentionProcessSectionSequence + 1
-    ///   其他(荒管/在制检/收尾成检)：ExecutionSequence &lt; AttentionProcessSectionSequence
+    /// 重点生产批次（Service 计算字段，工单计划 G4 列显示 + 冷轧排程 Model B 重点兜底共用）：
+    /// 前置条件：UrgencyLevel==A+急/A急 + ProductionFlowProperty==正常 + AttentionProcess 非空；
+    /// 序号比较（未产批次 ExecutionSequence 视为 0；无当前工段号/无相应工段序 → 否）：
+    ///   冷轧类(配置 IsColdRoll/IsColdDraw，含三辊冷轧/冷拔)：ExecutionSequence &lt; AttentionProcessSectionSequence + 1
+    ///   其他(荒管处理/在制检/附加成检等)：ExecutionSequence &lt; AttentionProcessSectionSequence
+    /// 语义：当前进度尚未到达关注生产模式的主工段。判定实现见 BatchPlanService.ComputeIsKeyBatch。
     /// </summary>
     public bool IsKeyBatch { get; set; }
 
     /// <summary>
-    /// 关注生产模式==当前冷轧排程行（Service 计算字段，Model B 特急档判定输入）：
+    /// 关注生产模式==当前冷轧排程行（Service 计算字段，Model B 优先急档判定输入）：
     /// 关注生产模式（AttentionProcess）与批次命中的冷轧排程行 ProcessType（ProcessKeys 归一）相等
     /// </summary>
     public bool AttentionMatchesCurrentCR { get; set; }
@@ -167,11 +172,11 @@ public class BatchPlanDto
 
     /// <summary>
     /// 流转标注（仅与冷轧排程档位关联，与冷轧计划「排程选中」口径一致，二值 是/否，Model B）：
-    /// 在轧要求=All → true；在轧要求=CrOnly → true 仅当 特急(正常流转∧关注==当前冷轧)
-    /// 在轧要求=Urgent → true 仅当 特急/特急-(正常流转)；在轧要求=Partial2 → true 仅当 A+急/A急
+    /// 在轧要求=All → true；在轧要求=CrOnly → true 仅当 优先急(正常流转∧关注==当前冷轧)
+    /// 在轧要求=Urgent → true 仅当 优先急/顺位急(正常流转)；在轧要求=Partial2 → true 仅当 A+急/A急
     /// 在轧要求=Partial3 → true 仅当 A+急/A急/B顺
-    /// 待轧要求=All → true；待轧要求=CrOnly → true 仅当 特急(正常流转∧关注==当前冷轧)
-    /// 待轧要求=Urgent → true 仅当 特急/特急-(正常流转)；待轧要求=Partial2 → true 仅当 A+急/A急
+    /// 待轧要求=All → true；待轧要求=CrOnly → true 仅当 优先急(正常流转∧关注==当前冷轧)
+    /// 待轧要求=Urgent → true 仅当 优先急/顺位急(正常流转)；待轧要求=Partial2 → true 仅当 A+急/A急
     /// 待轧要求=Partial3 → true 仅当 A+急/A急/B顺
     /// 重点兜底（V5.35）：重点生产批次且冷轧排程未命中 → 按关注生产模式兜底流转（IsFlow=true）
     /// </summary>
@@ -182,14 +187,21 @@ public class BatchPlanDto
     [JsonIgnore]
     public bool KeyBatchFallback => IsKeyBatch && _trigger == FlowTrigger.None;
 
-    /// <summary>重点兜底执行规格（V5.35 Service 填充：收尾→待产规格、其余→关注生产模式对应生产模式规格；仅 KeyBatchFallback 时消费）</summary>
-    [JsonIgnore]
-    public string? KeyBatchFallbackExecSpec { get; set; }
+    /// <summary>
+    /// 兜底时「后续是否仍有冷轧/冷拔工段」（Service 计算字段，2026-12-03 用户决策）：
+    /// 兜底等级判定输入 —— 有（仍需排队冷轧排程）→ 顺位急(2)；无（已脱离冷轧约束，可直推成检等）→ 优先急(1)。
+    /// 判定实现见 <c>BatchPlanService.ApplyKeyBatchFallback</c>：全局工位号 &gt; 执行序，仅冷轧/冷拔两类工段。
+    /// ⚠️ 不得加 [JsonIgnore]：ScheduleTier 本身是 [JsonIgnore] 的前端本地计算属性，
+    /// 该值是前端重算档位的必需输入，必须随 JSON 下发（否则前端恒按 false 算成优先急，
+    /// 与「计划安排」服务端写入的薄表档位不一致 —— 2026-12-03 实测双路径分叉）。
+    /// </summary>
+    public bool FallbackHasDeformationAhead { get; set; }
 
     /// <summary>
-    /// 排程档位（批次实际档位，V5.26 细化，与 _trigger/冷轧排程口径一致，档位序 急+&gt;急&gt;急-&gt;顺&gt;带&gt;略）：
-    /// 1=急+（正常流转∧关注==当前冷轧）、2=急（正常流转∧关注≠当前冷轧）、3=急-（非正常流转）
+    /// 排程档位（批次实际档位，V5.26 细化，与 _trigger/冷轧排程口径一致，档位序 优先急&gt;顺位急&gt;待料急&gt;顺&gt;带&gt;略）：
+    /// 1=优先急（正常流转∧关注==当前冷轧）、2=顺位急（正常流转∧关注≠当前冷轧）、3=待料急（非正常流转）
     /// 4=顺（非急但流转，B顺）、5=带（All 档下非急非顺的普通批次）、6=略（不在排程内：无排程行/被要求档排除，IsFlow=false）
+    /// 重点兜底（2026-12-03）：后续仍有冷轧/冷拔 → 2 顺位急；已无 → 1 优先急。
     /// </summary>
     [JsonIgnore]
     public int ScheduleTier
@@ -197,9 +209,12 @@ public class BatchPlanDto
         get
         {
             if (!IsFlow) return 6;
-            if (KeyBatchFallback) return 2; // V5.35 重点兜底 → 急（与薄表 MapScheduleTierToPlanLevel(2)=2 一致）
             var isUrgent = UrgencyLevelKeys.IsUrgent(UrgencyLevel);
             var isNormal = ProductionFlowProperty == ProductionFlowKeys.Normal;
+            // 2026-12-03：兜底分两档（后续仍有冷轧/冷拔 → 顺位急；已无 → 优先急）。
+            // 现实兜底恒为「急单+正常流转」（IsKeyBatch 前置）；带上该守卫，非急/非正常输入仍走通用公式。
+            if (KeyBatchFallback && isUrgent && isNormal)
+                return FallbackHasDeformationAhead ? 2 : 1;
             if (isUrgent && isNormal && AttentionMatchesCurrentCR) return 1;
             if (isUrgent && isNormal) return 2;
             if (isUrgent) return 3;
@@ -208,16 +223,23 @@ public class BatchPlanDto
         }
     }
 
-    /// <summary>排程档位显示文本：急+/急/急-/顺/带/略（统一走 IntStatusDisplayHelper）</summary>
+    /// <summary>排程档位显示文本：优先急/顺位急/待料急/顺/带/略（统一走 IntStatusDisplayHelper）</summary>
     [JsonIgnore]
     public string ScheduleTierDisplay => IntStatusDisplayHelper.GetScheduleTierText(ScheduleTier);
 
-    /// <summary>流转目标</summary>
+    /// <summary>
+    /// 流转目标（仅内部用于推导目标序 <see cref="TargetSequence"/>，不再对外展示）：
+    /// 展示层已改为「目标生产模式 + 工段 + 执行规格」，均由目标序反套（见 BatchPlanService.FillTargetDisplay）。
+    /// </summary>
+    [JsonIgnore]
     public string? FlowTarget => _trigger switch
     {
         FlowTrigger.CompletionType => FlowTargetKeys.CompletionColdRoll,
         FlowTrigger.RollType => FlowTargetKeys.ColdRoll,
-        _ => KeyBatchFallback ? MapFlowTargetByCRType(AttentionProcess) : null, // V5.35 重点兜底（与薄表规则(2) 一致）
+        // 重点兜底（与薄表规则(2) 一致）：按关注生产模式映射；关注为空 → null
+        _ => KeyBatchFallback
+            ? MapFlowTargetByCRType(AttentionProcess)
+            : null,
     };
 
     /// <summary>
@@ -277,7 +299,8 @@ public class BatchPlanDto
         }
     }
 
-    /// <summary>冷轧类型</summary>
+    /// <summary>冷轧类型（仅内部用于推导目标序 <see cref="TargetSequence"/>，不再对外展示）</summary>
+    [JsonIgnore]
     public string? FlowCRType => _trigger switch
     {
         FlowTrigger.CompletionType => PendingProcess,
@@ -293,23 +316,32 @@ public class BatchPlanDto
         _ => null,
     };
 
-    /// <summary>执行规格</summary>
-    public string? FlowExecSpec => _trigger switch
-    {
-        FlowTrigger.CompletionType => CurrentCR_RollingSpec,
-        FlowTrigger.RollType => _rollTypeRollingSpec,
-        _ => KeyBatchFallback ? KeyBatchFallbackExecSpec : null, // V5.35 重点兜底（Service 填充）
-    };
-
-    /// <summary>目标序（实时：根据 FlowTarget 从 ProcessGroups 推导）</summary>
+    /// <summary>目标序（实时：根据 FlowTarget 从 ProcessGroups 推导；展示层目标生产模式/工段/执行规格均由它反套）</summary>
     public int? TargetSequence { get; set; }
+
+    /// <summary>
+    /// 完工目标（实时，G11，2026-12-03 新增）：待轧（RollType）→ 生产中(false)；
+    /// 完工冷轧（CompletionType）/ 重点兜底（KeyBatchFallback）→ 完工(true)；不流转 → null。
+    /// 与批次「工段完工」同型 bool?（true=完工 / false=生产中 / null=不适用）。
+    /// </summary>
+    [JsonIgnore]
+    public bool? CompletionGoal => !IsFlow ? null : (KeyBatchFallback || _trigger == FlowTrigger.CompletionType);
+
+    /// <summary>目标生产模式（Service 由 <see cref="TargetSequence"/> 反套：命中的生产模式名）</summary>
+    public string? TargetProcessType { get; set; }
+
+    /// <summary>工段（Service 由 <see cref="TargetSequence"/> 反套：命中工位的工段 Key）</summary>
+    public string? TargetSection { get; set; }
+
+    /// <summary>执行规格（Service 由 <see cref="TargetSequence"/> 反套：命中生产模式的制造规格）</summary>
+    public string? TargetExecSpec { get; set; }
 
     // ===== G5：冷轧排程（后端从 ProcessGroups 推导 + 匹配冷轧小表） =====
     // G5-1：冷轧维度（由 ProcessGroups 推导）
     public string? CurrentCR_ProcessType { get; set; }   // 本层冷轧生产模式类型
     public string? CurrentCR_BilletSpec { get; set; }    // 本层冷轧坯料规格
     public string? CurrentCR_RollingSpec { get; set; }   // 本层冷轧轧制规格
-    public bool CurrentCR_IsFinished { get; set; }       // 本层冷轧是否成品
+    public string? CurrentCR_ProductStatus { get; set; } // 本层冷轧产类（ProductStatuses 英文 Key）
     /// <summary>
     /// 变形序完成（本层冷轧拔工段是否已轧过，V5.32 用户决策）：
     /// true=完成（本层冷轧拔已轧过/本层无冷轧拔默认完成）、false=否（未轧过）、null=本层非冷轧（视为完成）。
@@ -319,11 +351,11 @@ public class BatchPlanDto
     public string? NextCR_ProcessType { get; set; }      // 下层冷轧生产模式类型
     public string? NextCR_BilletSpec { get; set; }       // 下层冷轧坯料规格
     public string? NextCR_RollingSpec { get; set; }      // 下层冷轧轧制规格
-    public bool NextCR_IsFinished { get; set; }          // 下层冷轧是否成品
+    public string? NextCR_ProductStatus { get; set; }    // 下层冷轧产类（ProductStatuses 英文 Key）
     public string? NextNextCR_ProcessType { get; set; }  // 下下层冷轧生产模式类型
     public string? NextNextCR_BilletSpec { get; set; }   // 下下层冷轧坯料规格
     public string? NextNextCR_RollingSpec { get; set; }  // 下下层冷轧轧制规格
-    public bool NextNextCR_IsFinished { get; set; }      // 下下层冷轧是否成品
+    public string? NextNextCR_ProductStatus { get; set; } // 下下层冷轧产类（ProductStatuses 英文 Key）
 
     // G5-4：冷轧排程(实时)（批次的「下一个冷轧拔层」规格信息，V5.32 用户决策）
     // 取值：本层变形序未完成（或本层非冷轧/无冷轧拔=默认完成）→ 本层；已完成 → 下层（有数据）→ 否则下下层。
@@ -331,7 +363,7 @@ public class BatchPlanDto
     public string? RealTimeCR_ProcessType { get; set; }  // 实时冷轧生产模式
     public string? RealTimeCR_BilletSpec { get; set; }   // 实时来料规格
     public string? RealTimeCR_RollingSpec { get; set; }  // 实时在轧规格
-    public bool RealTimeCR_IsFinished { get; set; }      // 实时末道
+    public string? RealTimeCR_ProductStatus { get; set; } // 实时产类（ProductStatuses 英文 Key）
 
     // G5-2：本层排程匹配结果（本层维度匹配冷轧小表）
     public string? CR_CompletionType { get; set; }       // 在轧要求
@@ -347,43 +379,48 @@ public class BatchPlanDto
     public int PlanFlowLevel { get; set; }
 
     /// <summary>
-    /// PlanFlowLevel 显示文本（V5.28 五档，与实时排程档位映射：急+→急+/急→急/急-→急-/顺·带→一般/略→略）：
-    /// 1=急+ / 2=急 / 3=急- / 4=一般 / 5=略（特急A/B 手工档已删除，急+ 直接透传实时档位）
+    /// PlanFlowLevel 显示文本（V5.28 五档，与实时排程档位映射：优先急→优先急/顺位急→顺位急/待料急→待料急/顺·带→一般/略→略）：
+    /// 1=优先急 / 2=顺位急 / 3=待料急 / 4=一般 / 5=略（特急A/B 手工档已删除，优先急 直接透传实时档位）
     /// </summary>
     [JsonIgnore]
     public string PlanFlowLevelDisplay => IntStatusDisplayHelper.GetPlanFlowLevelText(PlanFlowLevel);
-    public string? PlanFlowTarget { get; set; }
+    /// <summary>薄表工段（原「流转位」，2026-12-03 整组统一：由目标序反套的工段 Key）</summary>
+    public string? PlanFlowSection { get; set; }
+    /// <summary>薄表目标生产模式（原「冷轧类型」，由目标序反套的生产模式名）</summary>
     public string? PlanFlowCRType { get; set; }
     public string? PlanOuterDiameterSpan { get; set; }
     public string? PlanFlowExecSpec { get; set; }
     public int? PlanExecutionSequence { get; set; }
     public int? PlanTargetSequence { get; set; }
+
+    /// <summary>薄表完工目标（G13 快照，2026-12-03 新增）：true=完工目标 / false=生产中目标 / null=不流转。</summary>
+    public bool? PlanCompletionGoal { get; set; }
+
     public bool IsGrabOrder { get; set; }
     public string? PlanRemark { get; set; }
 
-    // ===== 执行反馈（实时计算） =====
-
-    /// <summary>原工量差 = 小表目标序 - 小表执行序（未产执行序视为 0）</summary>
-    public int OriginalDiff =>
-        (PlanTargetSequence ?? 0) - (PlanExecutionSequence ?? 0);
-
-    /// <summary>现工量差 = 小表目标序 - 当前执行序（未产执行序视为 0）</summary>
-    public int CurrentDiff =>
-        (PlanTargetSequence ?? 0) - (ExecutionSequence ?? 0);
-
-    /// <summary>是否执行 = 原工量差 ≠ 现工量差（执行序是否推进，未产视为未执行）</summary>
-    public bool IsExecuted => OriginalDiff != CurrentDiff;
+    // ===== 执行反馈（达标：基于薄表计划快照 vs 实际推进） =====
 
     /// <summary>
-    /// 达标状态（与批次计划关联）：批次计划流转=否 → null("-")；
-    /// 流转=是 → 现工量差 &lt;= 0 即达标，否则未达标（取消"半达标"概念，只有 达标/未达标/-）
+    /// 达标状态（2026-12-03 改版，基于「生产计划」薄表快照对比实际推进）：
+    /// 计划不流转 / 无计划目标 / 旧数据未含完工目标 → null("-")；
+    /// 实际执行序越过计划目标序 → 达标；尚未到达 → 未达标；
+    /// 恰到达计划目标序 → 看完工目标：生产中目标(false) 到达即达标；完工目标(true) 须当前工段完工
+    /// （<see cref="CurrentSectionCompleted"/>，含冷轧重量/委外回收口径）。
     /// </summary>
     public string? IsCompliant
     {
         get
         {
             if (!PlanIsFlow) return null;
-            return CurrentDiff <= 0 ? "达标" : "未达标";
+            if (PlanTargetSequence is not int target) return null;
+            if (PlanCompletionGoal is not bool goal) return null;
+            if (ExecutionSequence is not int exec) return "未达标";
+            if (exec > target) return "达标";
+            if (exec < target) return "未达标";
+            return goal
+                ? (CurrentSectionCompleted == true ? "达标" : "未达标")
+                : "达标";
         }
     }
 
@@ -398,11 +435,10 @@ public class BatchPlanDto
     }
 
     /// <summary>重点兜底流转目标（V5.35，与薄表 BatchPlanScheduleService.MapFlowTargetByCRType 同源）：
-    /// 荒管处理→荒管检、在制检→在制检、生产收尾→成品检验、空→null、剩余（冷轧类生产模式）→冷轧</summary>
+    /// 荒管处理→荒管检、在制检→在制检、空→null、剩余（冷轧类生产模式）→冷轧。</summary>
     private static string? MapFlowTargetByCRType(string? crType)
     {
         if (string.IsNullOrEmpty(crType)) return null;
-        if (crType == ProductionAttentionKeys.Finish) return FlowTargetKeys.FinalCheck;
         var key = ProcessKeys.ToKey(crType) ?? crType;
         if (key == ProcessKeys.RoughTubeProcessing) return FlowTargetKeys.RoughTubeCheck;
         if (key == ProcessKeys.InProcessRepair) return FlowTargetKeys.InProcessCheck;

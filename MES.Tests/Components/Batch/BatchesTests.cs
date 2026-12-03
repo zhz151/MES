@@ -59,7 +59,7 @@ public class BatchesTests : TestBase
                     Status = status,
                     WorkOrderNo = "WO001",
                     SalesOrderNo = "SO001",
-                    ManufacturingItem = MaterialType.OrderFinished,
+                    ManufacturingItem = OrderMatch.Order,
                     CreatedBy = "test",
                     SignDate = DateTime.Today,
                     Salesman = "测试",

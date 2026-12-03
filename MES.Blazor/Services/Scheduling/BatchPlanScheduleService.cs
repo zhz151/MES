@@ -1,5 +1,7 @@
+using System.Net.Http.Json;
 using MES.Shared.Constants;
 using MES.Core.DTOs.Scheduling;
+using MES.Core.Models;
 
 namespace MES.Blazor.Services;
 
@@ -23,6 +25,7 @@ public class BatchPlanScheduleService
         return true;
     }
 
+    /// <summary>批量计划安排；返回 false = 当前页签没有可安排的批次（后端命中 0 条）。</summary>
     public async Task<bool> PlanAllAsync(string? sectionTab)
     {
         var url = $"{ApiEndpoints.BatchPlanSchedule}/plan-all";
@@ -30,12 +33,7 @@ public class BatchPlanScheduleService
             url += $"?sectionTab={Uri.EscapeDataString(sectionTab)}";
         var response = await _http.PostAsJsonAsync<object?>(url, null);
         response.EnsureSuccessStatusCode();
-        return true;
-    }
-
-    private class ApiListResponse
-    {
-        public bool Success { get; set; }
-        public List<BatchPlanScheduleDto> Data { get; set; } = new();
+        var body = await response.Content.ReadFromJsonAsync<ApiResponse<bool>>();
+        return body?.Data ?? false;
     }
 }

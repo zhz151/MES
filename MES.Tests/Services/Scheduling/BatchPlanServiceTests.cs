@@ -49,7 +49,7 @@ public class BatchPlanServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -135,6 +135,22 @@ public class BatchPlanServiceTests : TestBase
 
         result.Items.Should().HaveCount(1);
         result.Items.Single().ProductionBatchNo.Should().Be("B001");
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_计划状态哨兵_非工单为负2_无此工单为负1()
+    {
+        using var ctx = CreateDbContext();
+        CreateBatch(ctx, "B001", WorkOrderNoSentinel.NotWorkOrder, BatchStatus.InProgress);
+        CreateBatch(ctx, "B002", "WO404", BatchStatus.InProgress); // 有工单号但摘要表无记录
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        // 非工单=-2（不得与计划覆盖档位 4=工单暂停 冲突）；无此工单=-1
+        result.Items.Single(x => x.ProductionBatchNo == "B001").ScheduleStage.Should().Be(-2);
+        result.Items.Single(x => x.ProductionBatchNo == "B002").ScheduleStage.Should().Be(-1);
     }
 
     [Fact]
@@ -299,7 +315,8 @@ public class BatchPlanServiceTests : TestBase
     public async Task GetSectionTabOptionsAsync_配置驱动组装_冷轧含新增110_普通去重_固定检验()
     {
         using var ctx = CreateDbContext();
-        // 冷轧生产模式含新增 110（extraKeys）；普通工段启用 冷轧拔/断切/内抛/检验/入库 → 剔除冷轧拔/检验/入库后仅剩断切/内抛
+        // 冷轧生产模式含新增 110（extraKeys）；普通工段启用 冷轧拔/断切/内抛/表检/入库
+        // → 仅剔除冷轧拔与「表检」，其余（断切/内抛/普通入库）按普通工段列出
         var svc = new BatchPlanService(ctx,
             CreateProcessDefinitionServiceMock(new[] { "ColdRoll110" }),
             CreateStandardWorkDayServiceMock(
@@ -317,11 +334,15 @@ public class BatchPlanServiceTests : TestBase
             ProcessKeys.ColdRoll60, ProcessKeys.ColdRoll50, ProcessKeys.ColdRoll30,
             ProcessKeys.ColdRoll20, ProcessKeys.ThreeRollColdRoll, ProcessKeys.ColdDraw, "ColdRoll110");
         tabs.Take(7).Should().OnlyContain(t => t.Group == "cold");
-        // 普通工段：剔除冷轧拔/检验/入库 → 仅 断切/内抛
-        tabs.Skip(7).Take(2).Select(t => t.Key).Should().Equal(SectionKeys.OilPipeCut, SectionKeys.InnerPolish);
-        tabs.Skip(7).Take(2).Should().OnlyContain(t => t.Group == "section");
-        // 末尾固定检验
-        tabs.Skip(9).Select(t => t.Key).Should().Equal(BatchPlanSectionTabs.RoughTubeInspection, BatchPlanSectionTabs.InProcessInspection);
+        // 普通工段：剔除冷轧拔/表检 → 断切/内抛/普通入库
+        tabs.Skip(7).Take(3).Select(t => t.Key).Should().Equal(SectionKeys.OilPipeCut, SectionKeys.InnerPolish, SectionKeys.Warehouse);
+        tabs.Skip(7).Take(3).Should().OnlyContain(t => t.Group == "section");
+        // 末尾固定 3 个表检产类页签（Key 不变，仅显示名区分产类）
+        tabs.Skip(10).Select(t => t.Key).Should().Equal(
+            BatchPlanSectionTabs.RoughTubeInspection,
+            BatchPlanSectionTabs.InProcessInspection,
+            BatchPlanSectionTabs.FinishedInspection);
+        tabs.Skip(10).Select(t => t.Display).Should().Equal("表检-荒管", "表检-在制", "表检-成品");
     }
 
     [Fact]
@@ -420,8 +441,8 @@ public class BatchPlanServiceTests : TestBase
 
         // 成检：取全批 9 个检验项的「全局工位号」最大值（pg1 检验=2 → pg2 检验=4）
         BatchPlanService.ComputeTargetSequence(pgs, FlowTargetKeys.Inspection, null).Should().Be(4);
-        // 完工冷轧：匹配冷轧类型 + ColdRolling 全局工位号(3) + 1
-        BatchPlanService.ComputeTargetSequence(pgs, FlowTargetKeys.CompletionColdRoll, ProcessKeys.ColdRoll60).Should().Be(4);
+        // 完工冷轧：与冷轧同取冷轧拔全局工位号(3)，2026-12-03 起不再 +1（完工语义改由完工目标承载）
+        BatchPlanService.ComputeTargetSequence(pgs, FlowTargetKeys.CompletionColdRoll, ProcessKeys.ColdRoll60).Should().Be(3);
         // 冷轧：匹配冷轧类型 + ColdRolling 全局工位号(3)
         BatchPlanService.ComputeTargetSequence(pgs, FlowTargetKeys.ColdRoll, ProcessKeys.ColdRoll60).Should().Be(3);
         // 中文 Key（迁移前存量）不再命中 → null（修复后只认英文 Key）
@@ -445,7 +466,7 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.FlowTarget.Should().Be(FlowTargetKeys.CompletionColdRoll);
-        dto.ScheduleTier.Should().Be(3); // A急 + 非正常流转（无 ProductionFlowProperty）→ 急-
+        dto.ScheduleTier.Should().Be(3); // A急 + 非正常流转（无 ProductionFlowProperty）→ 待料急
 
         // B顺 + 在轧要求=Partial3 → 流转，等级3
         dto = new BatchPlanDto
@@ -469,7 +490,8 @@ public class BatchPlanServiceTests : TestBase
         dto.IsFlow.Should().BeFalse();
         dto.ScheduleTier.Should().Be(6); // 不流转 → 略
 
-        // V5.35 实时重点兜底：重点生产批次（IsKeyBatch）且冷轧排程未命中 → 按关注生产模式兜底流转，等级2(急)
+        // 2026-12-03 删重点兜底特判：重点批次（IsKeyBatch）且冷轧排程未命中 → 仍按关注生产模式兜底流转，
+        // 但档位改走通用公式（与冷轧排程同口径，不再固定 2）
         dto = new BatchPlanDto
         {
             AttentionProcess = ProcessKeys.ColdRoll60,
@@ -478,9 +500,34 @@ public class BatchPlanServiceTests : TestBase
             IsKeyBatch = true,
         };
         dto.IsFlow.Should().BeTrue();
-        dto.ScheduleTier.Should().Be(2); // V5.35 重点兜底 → 急
+        dto.ScheduleTier.Should().Be(5); // 非急 → 带（不再固定 2）
         dto.FlowCRType.Should().Be(ProcessKeys.ColdRoll60);
         dto.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
+
+        // 兜底分两档（2026-12-03 用户决策）：后续仍有冷轧/冷拔 → 顺位急(2)；已无 → 优先急(1)
+        dto = new BatchPlanDto
+        {
+            AttentionProcess = ProcessKeys.ColdRoll60,
+            UrgencyLevel = UrgencyLevelKeys.APlusUrgent,
+            ProductionFlowProperty = ProductionFlowKeys.Normal,
+            ScheduleStage = 2,
+            IsKeyBatch = true,
+            FallbackHasDeformationAhead = true,
+        };
+        dto.IsFlow.Should().BeTrue();
+        dto.ScheduleTier.Should().Be(2); // 兜底 + 后续仍有冷轧/冷拔 → 顺位急
+
+        dto = new BatchPlanDto
+        {
+            AttentionProcess = ProcessKeys.ColdRoll60,
+            UrgencyLevel = UrgencyLevelKeys.APlusUrgent,
+            ProductionFlowProperty = ProductionFlowKeys.Normal,
+            ScheduleStage = 2,
+            IsKeyBatch = true,
+            FallbackHasDeformationAhead = false,
+        };
+        dto.IsFlow.Should().BeTrue();
+        dto.ScheduleTier.Should().Be(1); // 兜底 + 后续已无冷轧/冷拔 → 优先急
     }
 
     [Fact]
@@ -510,7 +557,7 @@ public class BatchPlanServiceTests : TestBase
         dto.ScheduleTier.Should().Be(5); // C缓 + All → 带
         dto.ScheduleTierDisplay.Should().Be("带");
 
-        // A急 + All 档 → 档位急-(3)（非正常流转，无 ProductionFlowProperty）
+        // A急 + All 档 → 档位待料急(3)（非正常流转，无 ProductionFlowProperty）
         dto = new BatchPlanDto
         {
             AttentionProcess = ProcessKeys.ColdRoll60,
@@ -518,8 +565,8 @@ public class BatchPlanServiceTests : TestBase
             ScheduleStage = 2,
             CR_CompletionType = "All",
         };
-        dto.ScheduleTier.Should().Be(3); // 急-（非正常流转）
-        dto.ScheduleTierDisplay.Should().Be("急-");
+        dto.ScheduleTier.Should().Be(3); // 待料急（非正常流转）
+        dto.ScheduleTierDisplay.Should().Be("待料急");
 
         // 非流转 → 等级4(略)
         dto = new BatchPlanDto
@@ -561,7 +608,7 @@ public class BatchPlanServiceTests : TestBase
         dto.ScheduleTier.Should().Be(5); // C缓 + All → 带
         dto.ScheduleTierDisplay.Should().Be("带");
 
-        // 重点批次 + 流转 + 急单 → 档位急-(3)，IsKeyBatch 不影响急档（非正常流转）
+        // 重点批次 + 流转 + 急单 → 档位待料急(3)，IsKeyBatch 不影响急档（非正常流转）
         dto = new BatchPlanDto
         {
             AttentionProcess = ProcessKeys.ColdRoll60,
@@ -571,33 +618,33 @@ public class BatchPlanServiceTests : TestBase
             CR_CompletionType = "All",
         };
         dto.IsFlow.Should().BeTrue();
-        dto.ScheduleTier.Should().Be(3); // 急-（非正常流转）
-        dto.ScheduleTierDisplay.Should().Be("急-");
+        dto.ScheduleTier.Should().Be(3); // 待料急（非正常流转）
+        dto.ScheduleTierDisplay.Should().Be("待料急");
     }
 
     [Fact]
     public void BatchPlanDto_PlanFlowLevelDisplay_薄表五档()
     {
-        // 薄表 PlanFlowLevel（V5.28 五档：1=急+ 2=急 3=急- 4=一般 5=略，特急A/B 手工档已删除，急+ 直接透传实时档位）
+        // 薄表 PlanFlowLevel（V5.28 五档：1=优先急 2=顺位急 3=待料急 4=一般 5=略，特急A/B 手工档已删除，优先急 直接透传实时档位）
         var dto = new BatchPlanDto
         {
             AttentionProcess = ProcessKeys.ColdRoll60,
             PlanFlowLevel = 1,
             PlanFlowCRType = ProcessKeys.ColdRoll60,
         };
-        dto.PlanFlowLevelDisplay.Should().Be("急+");
+        dto.PlanFlowLevelDisplay.Should().Be("优先急");
 
         dto = new BatchPlanDto
         {
             PlanFlowLevel = 2,
         };
-        dto.PlanFlowLevelDisplay.Should().Be("急");
+        dto.PlanFlowLevelDisplay.Should().Be("顺位急");
 
         dto = new BatchPlanDto
         {
             PlanFlowLevel = 3,
         };
-        dto.PlanFlowLevelDisplay.Should().Be("急-");
+        dto.PlanFlowLevelDisplay.Should().Be("待料急");
 
         dto = new BatchPlanDto
         {
@@ -659,7 +706,7 @@ public class BatchPlanServiceTests : TestBase
     [Fact]
     public void BatchPlanDto_IsFlow_Urgent档_正常流转特急才流转()
     {
-        // Urgent 档位 = isUrgent(特急) && isNormal(正常流转)；不再认 IsKeyBatch/IsGeneralKeyBatch（Model B）
+        // Urgent 档位 = isUrgent(优先急) && isNormal(正常流转)；不再认 IsKeyBatch/IsGeneralKeyBatch（Model B）
         // 在轧侧：A+急 + 非正常流转 → 不流转
         var dto = new BatchPlanDto
         {
@@ -672,8 +719,9 @@ public class BatchPlanServiceTests : TestBase
         dto.IsFlow.Should().BeFalse();
         dto.ScheduleTier.Should().Be(6); // 不流转 → 略
 
-        // 即使催单/分批交货为真，排程档位仍不触发（与冷轧计划排程选中口径一致）；但 V5.35 重点兜底：
-        // 重点生产批次（IsKeyBatch）且排程档位未命中（Urgent 因非正常流转不生效）→ 实时按重点兜底流转
+        // 即使催单/分批交货为真，排程档位仍不触发（与冷轧计划排程选中口径一致）；但重点兜底：
+        // 重点生产批次（IsKeyBatch）且排程档位未命中（Urgent 因非正常流转不生效）→ 实时按重点兜底流转；
+        // 2026-12-03 删固定 2 特判后档位走通用公式：急 + 非正常流转 → 待料急(3)
         dto = new BatchPlanDto
         {
             AttentionProcess = ProcessKeys.ColdRoll60,
@@ -686,7 +734,7 @@ public class BatchPlanServiceTests : TestBase
             CR_CompletionType = "Urgent",
         };
         dto.IsFlow.Should().BeTrue();
-        dto.ScheduleTier.Should().Be(2); // V5.35 重点兜底 → 急
+        dto.ScheduleTier.Should().Be(3); // 急 + 非正常流转 → 待料急
         dto.FlowCRType.Should().Be(ProcessKeys.ColdRoll60);
         dto.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
 
@@ -701,7 +749,7 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.FlowTarget.Should().Be(FlowTargetKeys.CompletionColdRoll);
-        dto.ScheduleTier.Should().Be(2); // A急 + 正常流转 → 急
+        dto.ScheduleTier.Should().Be(2); // A急 + 正常流转 → 顺位急
 
         // 待轧侧 Urgent 档：A+急 + 正常流转 → 流转（不论 IsGeneralKeyBatch，非冷轧关注也流转）
         dto = new BatchPlanDto
@@ -713,13 +761,13 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
-        dto.ScheduleTier.Should().Be(2); // A急 + 正常流转 → 急（非冷轧关注）
+        dto.ScheduleTier.Should().Be(2); // A急 + 正常流转 → 顺位急（非冷轧关注）
     }
 
     [Fact]
     public void BatchPlanDto_IsFlow_CrOnly严格档_关注当前冷轧才流转()
     {
-        // CrOnly(特急严格档) = isUrgent && isNormal && AttentionMatchesCurrentCR
+        // CrOnly(优先急严格档) = isUrgent && isNormal && AttentionMatchesCurrentCR
         // 在轧侧：关注生产模式 == 当前冷轧行 → 流转
         var dto = new BatchPlanDto
         {
@@ -731,7 +779,7 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.FlowTarget.Should().Be(FlowTargetKeys.CompletionColdRoll);
-        dto.ScheduleTier.Should().Be(1); // CrOnly + 关注匹配 → 急+
+        dto.ScheduleTier.Should().Be(1); // CrOnly + 关注匹配 → 优先急
 
         // 在轧侧：关注生产模式 != 当前冷轧行 → 不流转
         dto = new BatchPlanDto
@@ -756,7 +804,7 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
-        dto.ScheduleTier.Should().Be(1); // CrOnly + 关注匹配 → 急+
+        dto.ScheduleTier.Should().Be(1); // CrOnly + 关注匹配 → 优先急
 
         // 待轧侧 CrOnly：关注 != 当前冷轧 → 不流转
         dto = new BatchPlanDto
@@ -785,7 +833,7 @@ public class BatchPlanServiceTests : TestBase
         dto.ScheduleTier.Should().Be(6);
         dto.ScheduleTierDisplay.Should().Be("略");
 
-        // 急+（1）：正常流转∧关注==当前冷轧——CrOnly 档
+        // 优先急（1）：正常流转∧关注==当前冷轧——CrOnly 档
         dto = new BatchPlanDto
         {
             UrgencyLevel = UrgencyLevelKeys.APlusUrgent,
@@ -795,9 +843,9 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.ScheduleTier.Should().Be(1);
-        dto.ScheduleTierDisplay.Should().Be("急+");
+        dto.ScheduleTierDisplay.Should().Be("优先急");
 
-        // 急（2）：正常流转∧关注≠当前冷轧——Urgent 档
+        // 顺位急（2）：正常流转∧关注≠当前冷轧——Urgent 档
         dto = new BatchPlanDto
         {
             UrgencyLevel = UrgencyLevelKeys.AUrgent,
@@ -807,9 +855,9 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.ScheduleTier.Should().Be(2);
-        dto.ScheduleTierDisplay.Should().Be("急");
+        dto.ScheduleTierDisplay.Should().Be("顺位急");
 
-        // 急-（3）：非正常流转——Partial2 档（A+急/A急）
+        // 待料急（3）：非正常流转——Partial2 档（A+急/A急）
         dto = new BatchPlanDto
         {
             UrgencyLevel = UrgencyLevelKeys.APlusUrgent,
@@ -818,7 +866,7 @@ public class BatchPlanServiceTests : TestBase
         };
         dto.IsFlow.Should().BeTrue();
         dto.ScheduleTier.Should().Be(3);
-        dto.ScheduleTierDisplay.Should().Be("急-");
+        dto.ScheduleTierDisplay.Should().Be("待料急");
 
         // 顺（4）：非急但流转（B顺）——Partial3 档
         dto = new BatchPlanDto
@@ -876,7 +924,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll60,
             BilletSpec = "",
             RollingSpec = "89*8",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "All",
         });
@@ -928,7 +976,7 @@ public class BatchPlanServiceTests : TestBase
             ColdRolling = 2,
             ManufacturingSpec = "25*2.5",
         });
-        // A+急 + 非正常流转（Waiting）→ 急-档；Partial2 档只需 isUrgent → 流转
+        // A+急 + 非正常流转（Waiting）→ 待料急档；Partial2 档只需 isUrgent → 流转
         SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.APlusUrgent);
         await ctx.SaveChangesAsync();
         var summary = ctx.Set<WorkOrderExecutionSummary>().First(s => s.WorkOrderNo == "WO001");
@@ -942,7 +990,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll30,
             BilletSpec = "38*3.2",
             RollingSpec = "25*2.5",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "Partial2",
         });
@@ -951,7 +999,7 @@ public class BatchPlanServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
 
-        // 本层无档位不锁死 → 在下层 ColdRoll30 匹配 Partial2 → 急-批次正确流转
+        // 本层无档位不锁死 → 在下层 ColdRoll30 匹配 Partial2 → 待料急批次正确流转
         var item = result.Items.Single();
         item.CurrentCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
         item.NextCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
@@ -959,7 +1007,7 @@ public class BatchPlanServiceTests : TestBase
         item.IsFlow.Should().BeTrue();
         // 流转显示应指向实际匹配层（下层），而非本层
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll30);
-        item.FlowExecSpec.Should().Be("25*2.5");
+        item.TargetExecSpec.Should().Be("25*2.5");
         item.OuterDiameterSpan.Should().Be("38-25");
     }
 
@@ -999,7 +1047,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll50,
             BilletSpec = "",
             RollingSpec = "38*3.2",
-            IsFinished = false,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "Partial2",
         });
@@ -1008,7 +1056,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll30,
             BilletSpec = "38*3.2",
             RollingSpec = "25*2.5",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "Partial2",
         });
@@ -1021,7 +1069,7 @@ public class BatchPlanServiceTests : TestBase
         item.CR_RollType.Should().Be("Partial2");
         item.IsFlow.Should().BeTrue();
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll50);
-        item.FlowExecSpec.Should().Be("38*3.2");
+        item.TargetExecSpec.Should().Be("38*3.2");
     }
 
     [Fact]
@@ -1075,7 +1123,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll50,
             BilletSpec = "67*5.5",
             RollingSpec = "38*3.2",
-            IsFinished = false,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "Partial2",
         });
@@ -1084,7 +1132,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll30,
             BilletSpec = "38*3.2",
             RollingSpec = "25*2.5",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "All",
         });
@@ -1101,7 +1149,7 @@ public class BatchPlanServiceTests : TestBase
         item.IsFlow.Should().BeTrue();
         // 流转显示指向实际匹配层（下层），而非本层
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll30);
-        item.FlowExecSpec.Should().Be("25*2.5");
+        item.TargetExecSpec.Should().Be("25*2.5");
         // 变形序完成=完成（本层冷轧拔已轧过）→ 冷轧排程(实时)取下层的规格信息
         item.CurrentCR_DeformedSeqCompleted.Should().BeTrue();
         item.RealTimeCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
@@ -1152,7 +1200,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll50,
             BilletSpec = "76*6.5",
             RollingSpec = "38*3.2",
-            IsFinished = false,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "Partial2",
             RollType = "None",
         });
@@ -1161,7 +1209,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll30,
             BilletSpec = "38*3.2",
             RollingSpec = "25*2.5",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "All",
         });
@@ -1178,7 +1226,7 @@ public class BatchPlanServiceTests : TestBase
         item.CR_RollType.Should().Be("All");
         item.IsFlow.Should().BeTrue();
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll30);
-        item.FlowExecSpec.Should().Be("25*2.5");
+        item.TargetExecSpec.Should().Be("25*2.5");
         item.CurrentCR_DeformedSeqCompleted.Should().BeTrue();
         item.RealTimeCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
         item.RealTimeCR_RollingSpec.Should().Be("25*2.5");
@@ -1211,7 +1259,7 @@ public class BatchPlanServiceTests : TestBase
             ColdRolling = 2,
             ManufacturingSpec = "25*2.5",
         });
-        // 急-批次（A+急 + Waiting）→ Urgent 档需正常流转，不生效
+        // 待料急批次（A+急 + Waiting）→ Urgent 档需正常流转，不生效
         SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.APlusUrgent);
         await ctx.SaveChangesAsync();
         var summary = ctx.Set<WorkOrderExecutionSummary>().First(s => s.WorkOrderNo == "WO001");
@@ -1219,14 +1267,14 @@ public class BatchPlanServiceTests : TestBase
         summary.ProductionFlowProperty = ProductionFlowKeys.Waiting;
         await ctx.SaveChangesAsync();
 
-        // 排程表：本层 ColdRoll50 有档位 Urgent（对急-不生效）；下层 ColdRoll30 有档位 All（全量）——
+        // 排程表：本层 ColdRoll50 有档位 Urgent（对待料急不生效）；下层 ColdRoll30 有档位 All（全量）——
         // V5.34 去锁定：本层档位不生效 → 不锁定、继续下层 → All 全量命中 → 流转（与排程侧每层独立一致）
         ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
         {
             ProcessType = ProcessKeys.ColdRoll50,
             BilletSpec = "",
             RollingSpec = "38*3.2",
-            IsFinished = false,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "Urgent",
         });
@@ -1235,7 +1283,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll30,
             BilletSpec = "38*3.2",
             RollingSpec = "25*2.5",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "All",
         });
@@ -1249,7 +1297,7 @@ public class BatchPlanServiceTests : TestBase
         item.CR_RollType.Should().Be("All");                  // 匹配层=下层（本层 Urgent 不生效被覆盖）
         item.IsFlow.Should().BeTrue();
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll50);  // 显示层=物理本层（V5.33，与实时组一致）
-        item.FlowExecSpec.Should().Be("38*3.2");
+        item.TargetExecSpec.Should().Be("38*3.2");
         item.OuterDiameterSpan.Should().BeNull();             // 本层为第一道冷轧（无来料规格），跨度空
         item.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
         item.TargetSequence.Should().Be(2);                   // 本层冷轧拔工段序
@@ -1301,7 +1349,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll30,
             BilletSpec = "38*3.2",
             RollingSpec = "25*2.5",
-            IsFinished = true,
+            ProductStatus = ProductStatuses.InProgress,
             CompletionType = "None",
             RollType = "All",
         });
@@ -1317,7 +1365,7 @@ public class BatchPlanServiceTests : TestBase
         item.CR_RollType.Should().Be("All");                  // 匹配层=下层（IsFlow/机台依据）
         item.IsFlow.Should().BeTrue();
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll50);  // 显示层=物理本层（与实时组一致）
-        item.FlowExecSpec.Should().Be("38*3.2");
+        item.TargetExecSpec.Should().Be("38*3.2");
         item.OuterDiameterSpan.Should().BeNull();             // 本层为第一道冷轧（无来料规格），跨度空
         item.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
         item.TargetSequence.Should().Be(2);                   // 本层冷轧拔工段序
@@ -1379,7 +1427,7 @@ public class BatchPlanServiceTests : TestBase
         item.RealTimeCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
         item.RealTimeCR_BilletSpec.Should().Be("67*5.5");
         item.RealTimeCR_RollingSpec.Should().Be("38*3.2");
-        item.RealTimeCR_IsFinished.Should().BeFalse();
+        item.RealTimeCR_ProductStatus.Should().Be(ProductStatuses.InProgress);
     }
 
     // ==================== 重点生产批次（IsKeyBatch）判定测试 ====================
@@ -1395,7 +1443,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessName = ProcessKeys.RoughTubeProcessing,
             SequenceNumber = 1,
             CutToLength = 1,
-            Inspection = 2,
+            OuterPolish = 2,
         });
         SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.AUrgent);
         await ctx.SaveChangesAsync();
@@ -1407,71 +1455,11 @@ public class BatchPlanServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
 
-        // 未产批次（无当前生产模式）：执行序视为 0，0 < 相应工段序(2) → 重点
+        // 未产批次（无当前生产模式）：执行序视为 0，0 < 相应工段序(2，主工段「外抛」) → 重点
         var item = result.Items.Single();
         item.ExecutionSequence.Should().BeNull();
         item.AttentionProcessSectionSequence.Should().Be(2);
         item.IsKeyBatch.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_生产收尾_急单正常流转_重点生产批次()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
-        SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.AUrgent);
-        await ctx.SaveChangesAsync();
-        var summary = ctx.Set<WorkOrderExecutionSummary>().First(s => s.WorkOrderNo == "WO001");
-        summary.ProductionAttentionProcess =ProductionAttentionKeys.Finish;
-        summary.ProductionFlowProperty = ProductionFlowKeys.Normal;
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        // 生产收尾：变形生产模式已完成、与成品检验衔接 → 直接重点（不要求序号）
-        var item = result.Items.Single();
-        item.IsKeyBatch.Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_生产收尾_非急单_非重点生产批次()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
-        SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.BOrder);
-        await ctx.SaveChangesAsync();
-        var summary = ctx.Set<WorkOrderExecutionSummary>().First(s => s.WorkOrderNo == "WO001");
-        summary.ProductionAttentionProcess =ProductionAttentionKeys.Finish;
-        summary.ProductionFlowProperty = ProductionFlowKeys.Normal;
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        // 生产收尾但非 A+急/A急 → 前置条件不满足
-        var item = result.Items.Single();
-        item.IsKeyBatch.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_生产收尾_流转非正常_非重点生产批次()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
-        SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.AUrgent);
-        await ctx.SaveChangesAsync();
-        var summary = ctx.Set<WorkOrderExecutionSummary>().First(s => s.WorkOrderNo == "WO001");
-        summary.ProductionAttentionProcess =ProductionAttentionKeys.Finish;
-        summary.ProductionFlowProperty = ProductionFlowKeys.Waiting;
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        // 生产收尾但流转性≠正常 → 前置条件不满足
-        var item = result.Items.Single();
-        item.IsKeyBatch.Should().BeFalse();
     }
 
     [Fact]
@@ -1499,7 +1487,7 @@ public class BatchPlanServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
 
-        // 在产冷轧：执行序 1 < 相应工段序 1+1 → 重点（验证 ExecutionSequence 已提前计算，非生产收尾也判定）
+        // 在产冷轧：执行序 1 < 相应工段序 1+1 → 重点（验证 ExecutionSequence 已提前计算，非变形完成也判定）
         var item = result.Items.Single();
         item.ExecutionSequence.Should().Be(1);
         item.AttentionProcessSectionSequence.Should().Be(1);
@@ -1544,6 +1532,7 @@ public class BatchPlanServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         // 未产荒管批次（无当前生产模式，执行序视为 0）：0 < 相应工段序(2) → 重点
+        // 相应工段序按配置表主工段推导：荒管处理 → 外抛（真库配置），本组 CutToLength=1 → OuterPolish=2
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
         ctx.ProcessGroups.Add(new ProcessGroup
         {
@@ -1551,7 +1540,7 @@ public class BatchPlanServiceTests : TestBase
             ProcessName = ProcessKeys.RoughTubeProcessing,
             SequenceNumber = 1,
             CutToLength = 1,
-            Inspection = 2,
+            OuterPolish = 2,
             ManufacturingSpec = "219*8",
         });
         SeedSummary(ctx, "WO001", scheduleStage: 3, urgencyLevel: UrgencyLevelKeys.AUrgent);
@@ -1568,85 +1557,86 @@ public class BatchPlanServiceTests : TestBase
         var item = result.Items.Single();
         item.IsKeyBatch.Should().BeTrue();
         item.IsFlow.Should().BeTrue();                    // 重点兜底流转
-        item.ScheduleTier.Should().Be(2);                 // 急
-        item.FlowCRType.Should().Be(ProcessKeys.RoughTubeProcessing);   // 冷轧类型=关注生产模式
-        item.FlowTarget.Should().Be(FlowTargetKeys.RoughTubeCheck);     // 荒管处理 → 荒管检
-        item.FlowExecSpec.Should().Be("219*8");           // 关注生产模式对应生产模式规格
-        item.TargetSequence.Should().Be(2);               // 相应工段序（检验工段序）
+        // 2026-12-03 兜底分两档：本批次后续已无冷轧/冷拔工段 → 优先急(1)
+        item.ScheduleTier.Should().Be(1);
+        item.FlowCRType.Should().Be(ProcessKeys.RoughTubeProcessing);   // 冷轧类型=关注生产模式（内部推导）
+        item.FlowTarget.Should().Be(FlowTargetKeys.RoughTubeCheck);     // 荒管处理 → 荒管检（内部推导）
+        item.TargetSequence.Should().Be(2);               // 相应工段序（主工段「外抛」的全局工位号）
+        // 展示层：目标生产模式 / 工段 / 执行规格均由目标序反套（2026-12-03 整组统一）
+        item.TargetProcessType.Should().Be(ProcessKeys.RoughTubeProcessing);
+        item.TargetSection.Should().Be(SectionKeys.OuterPolish);
+        item.TargetExecSpec.Should().Be("219*8");           // 命中生产模式的制造规格
     }
 
     // ==================== ComputeAttentionProcessSectionSequence 相应工段序测试 ====================
 
-    private static HashSet<string> ColdRollOrDrawKeys() => new(
-        new[]
-        {
-            ProcessKeys.ColdRoll60, ProcessKeys.ColdRoll50, ProcessKeys.ColdRoll30,
-            ProcessKeys.ColdRoll20, ProcessKeys.ThreeRollColdRoll, ProcessKeys.ColdDraw
-        },
-        StringComparer.Ordinal);
-
     [Fact]
-    public void ComputeAttentionProcessSectionSequence_生产收尾_最大生产模式检验工段序减一()
+    public void ComputeAttentionProcessSectionSequence_荒管处理_取配置表主工段序()
     {
         var pgs = new List<ProcessGroup>
         {
-            new() { ProcessName = ProcessKeys.RoughTubeProcessing, SequenceNumber = 1 },
-            // 两个工段 → 成品检验 Inspection=3 的全局工位号为 3
-            new() { ProcessName = ProcessKeys.ColdRoll60, SequenceNumber = 2, ColdRolling = 1, OilPipeCut = 2 },
-            new() { ProcessName = ProcessKeys.AdditionalFinalInspection, SequenceNumber = 3, Inspection = 3 },
+            new() { ProcessName = ProcessKeys.RoughTubeProcessing, SequenceNumber = 1, CutToLength = 1, OuterPolish = 2 },
         };
-
-        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProductionAttentionKeys.Finish, ColdRollOrDrawKeys());
-        result.Should().Be(2);   // 全局工位号 3 - 1
-    }
-
-    [Fact]
-    public void ComputeAttentionProcessSectionSequence_生产收尾_检验工段序一_取空()
-    {
-        var pgs = new List<ProcessGroup>
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
-            new() { ProcessName = ProcessKeys.AdditionalFinalInspection, SequenceNumber = 1, Inspection = 1 },
+            [ProcessKeys.RoughTubeProcessing] = SectionKeys.OuterPolish,
         };
 
-        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProductionAttentionKeys.Finish, ColdRollOrDrawKeys());
-        result.Should().BeNull();   // Inspection==1 时取 null
+        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.RoughTubeProcessing, map);
+        result.Should().Be(2);   // 主工段「外抛」的全局工位号
     }
 
     [Fact]
-    public void ComputeAttentionProcessSectionSequence_生产收尾_无检验工段_取空()
-    {
-        var pgs = new List<ProcessGroup>
-        {
-            new() { ProcessName = ProcessKeys.RoughTubeProcessing, SequenceNumber = 1 },
-            new() { ProcessName = ProcessKeys.ColdRoll60, SequenceNumber = 2, ColdRolling = 1 },
-        };
-
-        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProductionAttentionKeys.Finish, ColdRollOrDrawKeys());
-        result.Should().BeNull();
-    }
-
-    [Fact]
-    public void ComputeAttentionProcessSectionSequence_荒管处理_取检验工段序()
-    {
-        var pgs = new List<ProcessGroup>
-        {
-            new() { ProcessName = ProcessKeys.RoughTubeProcessing, SequenceNumber = 1, CutToLength = 1, Inspection = 2 },
-        };
-
-        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.RoughTubeProcessing, ColdRollOrDrawKeys());
-        result.Should().Be(2);   // 检验工段的全局工位号
-    }
-
-    [Fact]
-    public void ComputeAttentionProcessSectionSequence_冷轧类_取冷轧拔工段序()
+    public void ComputeAttentionProcessSectionSequence_冷轧类_取主工段冷轧序()
     {
         var pgs = new List<ProcessGroup>
         {
             new() { ProcessName = ProcessKeys.ColdRoll60, SequenceNumber = 1, ColdRolling = 1 },
         };
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [ProcessKeys.ColdRoll60] = SectionKeys.ColdRolling,
+        };
 
-        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.ColdRoll60, ColdRollOrDrawKeys());
+        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.ColdRoll60, map);
         result.Should().Be(1);
+    }
+
+    [Fact]
+    public void ComputeAttentionProcessSectionSequence_冷拔_取冷拔主工段序()
+    {
+        // 冷拔类主工段是「冷拔」（不是冷轧），原硬编码按 ColdRolling 取导致恒 null，此处锁回归
+        var pgs = new List<ProcessGroup>
+        {
+            new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 1, ColdDraw = 1 },
+        };
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [ProcessKeys.ColdDraw] = SectionKeys.ColdDraw,
+        };
+
+        var result = BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.ColdDraw, map);
+        result.Should().Be(1);
+    }
+
+    [Fact]
+    public void ComputeAttentionProcessSectionSequence_未配置主工段或缺该生产模式行_返回null()
+    {
+        var pgs = new List<ProcessGroup>
+        {
+            new() { ProcessName = ProcessKeys.RoughTubeProcessing, SequenceNumber = 1, CutToLength = 1 },
+        };
+
+        // 配置表无该生产模式 → null
+        BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.RoughTubeProcessing,
+            new Dictionary<string, string>()).Should().BeNull();
+
+        // 主工段在该生产模式行中无序号 → null
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            [ProcessKeys.RoughTubeProcessing] = SectionKeys.OuterPolish,
+        };
+        BatchPlanService.ComputeAttentionProcessSectionSequence(pgs, ProcessKeys.RoughTubeProcessing, map).Should().BeNull();
     }
 
     // ========== 近日生产量数据 GetSummaryAsync ==========
@@ -1982,7 +1972,7 @@ public class BatchPlanServiceTests : TestBase
             BatchId = b.Id,
             IsFlow = true,
             FlowLevel = 1,
-            FlowTarget = "F",
+            FlowSection = "F",
             FlowCRType = ProcessKeys.ColdRoll60,
             PlanOuterDiameterSpan = "span",
             FlowExecSpec = "spec",
@@ -1999,7 +1989,7 @@ public class BatchPlanServiceTests : TestBase
         normal.PlanIsPaused.Should().BeFalse();
         normal.PlanIsFlow.Should().BeTrue();
         normal.PlanFlowLevel.Should().Be(1);
-        normal.PlanFlowTarget.Should().Be("F");
+        normal.PlanFlowSection.Should().Be("F");
         normal.PlanFlowCRType.Should().Be(ProcessKeys.ColdRoll60);
         normal.PlanOuterDiameterSpan.Should().Be("span");
         normal.PlanFlowExecSpec.Should().Be("spec");
@@ -2015,7 +2005,7 @@ public class BatchPlanServiceTests : TestBase
         paused.PlanIsPaused.Should().BeTrue();
         paused.PlanIsFlow.Should().BeFalse();
         paused.PlanFlowLevel.Should().Be(5);
-        paused.PlanFlowTarget.Should().BeNull();
+        paused.PlanFlowSection.Should().BeNull();
         paused.PlanFlowCRType.Should().BeNull();
         paused.PlanOuterDiameterSpan.Should().BeNull();
         paused.PlanFlowExecSpec.Should().BeNull();
@@ -2028,7 +2018,171 @@ public class BatchPlanServiceTests : TestBase
         db.IsPaused.Should().BeTrue();
         db.IsFlow.Should().BeTrue();
         db.FlowLevel.Should().Be(1);
-        db.FlowTarget.Should().Be("F");
+        db.FlowSection.Should().Be("F");
         db.PlanOuterDiameterSpan.Should().Be("span");
+    }
+
+    // ==================== 完工目标（CompletionGoal）与达标判定（2026-12-03 改版） ====================
+
+    [Fact]
+    public async Task GetAllAsync_完工冷轧为全批次末道_目标序取冷轧工位号_完工目标为完工()
+    {
+        using var ctx = CreateDbContext();
+        // 冷轧拔为全批次唯一/最后一道工位：全局工位号=1。
+        // 2026-12-03 起「完工冷轧」目标序不再 +1，直接取冷轧拔自身工位号（原越界吞号的末道特例已删除）。
+        var batch = CreateBatch(ctx, "B001", "WO001",
+            currentGroupName: ProcessKeys.ColdRoll60,
+            currentSectionName: SectionKeys.ColdRolling,
+            currentSectionCompleted: false);
+        batch.CurrentEquipmentName = "M1"; // 在轧 → 走「在轧要求」匹配 CompletionType
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            ProcessName = ProcessKeys.ColdRoll60,
+            SequenceNumber = 1,
+            ColdRolling = 1,
+            ManufacturingSpec = "89*8",
+        });
+        ctx.ColdRollSpecSchedules.Add(new ColdRollSpecSchedule
+        {
+            ProcessType = ProcessKeys.ColdRoll60,
+            BilletSpec = "",
+            RollingSpec = "89*8",
+            ProductStatus = ProductStatuses.InProgress,
+            CompletionType = "All",
+            RollType = "None",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var item = (await svc.GetAllAsync(null)).Single();
+
+        item.FlowTarget.Should().Be(FlowTargetKeys.CompletionColdRoll);
+        item.TargetSequence.Should().Be(1);                                     // 取冷轧拔自身工位号，不再 +1
+        item.TargetSection.Should().Be(SectionKeys.ColdRolling);                // 目标工段仍是冷轧
+        item.TargetProcessType.Should().Be(ProcessKeys.ColdRoll60);
+        item.TargetExecSpec.Should().Be("89*8");
+        item.CompletionGoal.Should().BeTrue();                                  // 完工冷轧 → 完工目标
+    }
+
+    [Fact]
+    public void CompletionGoal_在轧要求命中_为完工目标()
+    {
+        // 在轧要求（CompletionType）命中 → 完工目标 true
+        new BatchPlanDto { CR_CompletionType = "All" }.CompletionGoal.Should().BeTrue();
+        new BatchPlanDto { CR_CompletionType = "Subsequent" }.CompletionGoal.Should().BeTrue();
+
+        // 待轧要求（RollType）命中 → 生产中目标 false
+        new BatchPlanDto { CR_RollType = "All" }.CompletionGoal.Should().BeFalse();
+        new BatchPlanDto { CR_RollType = "Subsequent" }.CompletionGoal.Should().BeFalse();
+
+        // 重点兜底（重点生产批次 + 未命中排程）→ 完工目标 true
+        new BatchPlanDto { IsKeyBatch = true }.CompletionGoal.Should().BeTrue();
+
+        // 不流转 → 不适用 null
+        new BatchPlanDto { CR_CompletionType = "None" }.CompletionGoal.Should().BeNull();
+        new BatchPlanDto().CompletionGoal.Should().BeNull();
+    }
+
+    [Fact]
+    public void IsCompliant_完工目标_须到达目标序且当前工段完工()
+    {
+        // 到达计划目标序 + 当前工段完工 → 达标
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 1,
+            PlanCompletionGoal = true,
+            ExecutionSequence = 1,
+            CurrentSectionCompleted = true,
+        }.IsCompliant.Should().Be("达标");
+
+        // 到达计划目标序但当前工段未完工 → 未达标
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 1,
+            PlanCompletionGoal = true,
+            ExecutionSequence = 1,
+            CurrentSectionCompleted = false,
+        }.IsCompliant.Should().Be("未达标");
+
+        // 当前工段完工标志未知（null）→ 未达标
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 1,
+            PlanCompletionGoal = true,
+            ExecutionSequence = 1,
+            CurrentSectionCompleted = null,
+        }.IsCompliant.Should().Be("未达标");
+
+        // 执行序已越过目标序 → 达标（无需再判完工）
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 1,
+            PlanCompletionGoal = true,
+            ExecutionSequence = 2,
+        }.IsCompliant.Should().Be("达标");
+
+        // 执行序未到目标序 → 未达标
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3,
+            PlanCompletionGoal = true,
+            ExecutionSequence = 2,
+        }.IsCompliant.Should().Be("未达标");
+    }
+
+    [Fact]
+    public void IsCompliant_生产中目标_到达目标序即达标()
+    {
+        // 到达计划目标序即达标（生产中目标不看当前工段完工）
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3,
+            PlanCompletionGoal = false,
+            ExecutionSequence = 3,
+        }.IsCompliant.Should().Be("达标");
+
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3,
+            PlanCompletionGoal = false,
+            ExecutionSequence = 2,
+        }.IsCompliant.Should().Be("未达标");
+    }
+
+    [Fact]
+    public void IsCompliant_旧数据或计划不流转_返回空()
+    {
+        // 流转=否 → 不判（显示"-"）
+        new BatchPlanDto
+        {
+            PlanIsFlow = false,
+            PlanTargetSequence = 3,
+            PlanCompletionGoal = false,
+            ExecutionSequence = 3,
+        }.IsCompliant.Should().BeNull();
+
+        // 计划无目标序（未一键计划）→ 不判
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanCompletionGoal = false,
+            ExecutionSequence = 3,
+        }.IsCompliant.Should().BeNull();
+
+        // 旧数据未含完工目标快照（PlanCompletionGoal=null）→ 不判
+        new BatchPlanDto
+        {
+            PlanIsFlow = true,
+            PlanTargetSequence = 3,
+            ExecutionSequence = 3,
+        }.IsCompliant.Should().BeNull();
     }
 }

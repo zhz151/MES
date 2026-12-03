@@ -348,8 +348,7 @@
         new() { Key = "ProductionType",     Label = "生产类型", SortKey = "productiontype", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<ProductionType>() },
         new() { Key = "ManufacturingItem",  Label = "制造物品", SortKey = "manufacturingitem", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "批次基本信息",
-            EnumOptions = new() { new("OrderFinished", "订单成品"), new("Finished", "备料成品"),
-                new("Surplus", "余库料"), new("CriticalFinished", "临界成品") } },
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
         new() { Key = "CreatedTime",        Label = "创建时间", SortKey = "createdtime", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "批次基本信息" },
 
         // ===== Group 2: 工单信息（仅显示 订单号，其余默认隐藏，2026-09-08 用户决策）=====
@@ -1033,7 +1032,7 @@
         "CurrentSpec" => item.CurrentSpec ?? "",
         "NextSectionName" => SectionDisplayHelper.GetSectionNameText(item.NextSectionName ?? ""),
         "CorrespondingSpec" => item.CorrespondingSpec ?? "",
-        "ManufacturingItem" => DisplayHelper.GetMaterialTypeText(item.ManufacturingItem),
+        "ManufacturingItem" => DisplayHelper.GetOrderMatchText(item.ManufacturingItem),
         "ManufacturingStatus" => item.ManufacturingStatusDisplay ?? "",
         _ => ""
     };

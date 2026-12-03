@@ -1,0 +1,169 @@
+@using MES.Blazor.Components
+@using MES.Blazor.Helpers
+@using MES.Blazor.Shared
+@using MES.Core.DTOs.Materials
+
+<style>
+    .entrusted-outbound-table td.mud-table-cell,
+    .entrusted-outbound-table th.mud-table-cell {
+        padding: 1px 4px !important;
+    }
+    .entrusted-outbound-table th.mud-table-cell {
+        white-space: nowrap;
+    }
+</style>
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.History" Class="mr-2" Color="Color.Warning" />
+                    @Title
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent>
+            <!-- 筛选栏 -->
+            <MudGrid Class="mb-2">
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" Label="模糊搜索 - 台账编号/加工单号/生产批号/备注"
+                                  Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged"
+                                  Immediate="true" DebounceInterval="500"
+                                  Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudTextField T="string" Label="出库日期从" Placeholder="yyyy-MM-dd"
+                                  Value="_dateFrom" ValueChanged="@OnDateFromChanged"
+                                  Immediate="true" DebounceInterval="500" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudTextField T="string" Label="出库日期至" Placeholder="yyyy-MM-dd"
+                                  Value="_dateTo" ValueChanged="@OnDateToChanged"
+                                  Immediate="true" DebounceInterval="500" />
+                </MudItem>
+            </MudGrid>
+
+            <!-- 工具栏 -->
+            <div class="list-toolbar">
+                <div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns"
+                                         OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp"
+                                         OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">
+                        重置
+                    </MudButton>
+                </div>
+                <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small"
+                               Color="Color.Info"
+                               StartIcon="@Icons.Material.Filled.Print"
+                               Disabled="@(_selectedIds.Count == 0)"
+                               OnClick="PrintSelected" Class="mr-1">
+                        打印选中 (@_selectedIds.Count)
+                    </MudButton>
+                    <MudText Typo="Typo.body2" Class="ml-4">
+                        共 @_totalCount 条记录
+                    </MudText>
+                </div>
+            </div>
+
+            <!-- 表格 -->
+            <MudTable Breakpoint="Breakpoint.None" @ref="table" T="EntrustedOutboundRecordDto"
+                      ServerData="@LoadDataFromServer" Dense="true" Hover="true"
+                      Elevation="0" Striped="true" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:"
+                      Class="mt-0 auto-table entrusted-outbound-table compact-table">
+                <HeaderContent>
+                    <MudTh Style="width: 40px;">
+                        <MudCheckBox T="bool" Value="AllPageSelected"
+                                     ValueChanged="@((bool v) => ToggleSelectAll(v))" Dense="true" />
+                    </MudTh>
+                    @foreach (var col in _visibleColumns)
+                    {
+                        <MudTh Style="@($"width:{col.Width}px")">
+                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
+                                    @col.Label
+                                    @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
+                                </span>
+                                @if (col.FilterType != null)
+                                {
+                                    <ExcelFilter T="EntrustedOutboundRecordDto"
+                                                 Label="@col.Label"
+                                                 FieldKey="@col.Key"
+                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                }
+                            </div>
+                        </MudTh>
+                    }
+                    <MudTh Style="min-width:150px;" data-group-key="0">操作</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="item">
+                    @if (_editingId == item.Id)
+                    {
+                        <MudTd Style="width: 40px;"></MudTd>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                            <MudTd Class="@_cellAlignClass">@RenderInlineEditor(item, col)</MudTd>
+                        }
+                        <MudTd Style="min-width:150px; white-space:nowrap;" Class="text-center">
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small"
+                                           Title="确认更改" OnClick="() => SaveEditAsync(item)" Disabled="_editSaving" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small"
+                                           Title="取消" OnClick="CancelEdit" />
+                        </MudTd>
+                    }
+                    else
+                    {
+                        <MudTd Style="width: 40px;">
+                            <MudCheckBox T="bool"
+                                         Value="@_selectedIds.Contains(item.Id)"
+                                         ValueChanged="@((v) => ToggleRowSelection(item.Id))"
+                                         Dense="true" />
+                        </MudTd>
+                        @foreach (var col in _visibleColumns)
+                        {
+                            var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                            <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
+                        }
+                        <MudTd Style="min-width:150px; white-space:nowrap;" Class="text-center">
+                            <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small"
+                                               Title="更正" OnClick="() => StartEdit(item)" />
+                            </AuthorizeView>
+                            <AuthorizeView Roles="@Roles.Policies.WarehouseDelete">
+                                <MudIconButton Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error" Size="Size.Small"
+                                               Title="删除" OnClick="() => DeleteRowAsync(item)" />
+                            </AuthorizeView>
+                        </MudTd>
+                    }
+                </RowTemplate>
+                <FooterContent>
+                    <MudTd Class="col-footer-cell"></MudTd>
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                        <MudTd Class="@($"col-footer-cell {_cellAlignClass}")"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                    }
+                    <MudTd Class="col-footer-cell"></MudTd>
+                </FooterContent>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" />
+                </PagerContent>
+                <NoRecordsContent>
+                    <MudText Class="d-flex justify-center pa-4" Color="Color.Secondary">暂无出库记录</MudText>
+                </NoRecordsContent>
+            </MudTable>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

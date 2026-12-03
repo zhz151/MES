@@ -1,0 +1,17 @@
+@page "/warehouse/nonconforming"
+@attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudText Typo="Typo.h5" Class="mb-4 font-weight-bold">
+        <MudIcon Icon="@Icons.Material.Filled.ReportProblem" Class="mr-2" Color="Color.Primary" />
+        不合格品查询
+    </MudText>
+
+    <MudCard>
+        <MudCardContent Class="pa-6">
+            <MudText Typo="Typo.body1" Color="Color.Secondary">
+                功能建设中，具体内容后续确定。
+            </MudText>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

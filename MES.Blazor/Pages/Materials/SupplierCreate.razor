@@ -2,6 +2,7 @@
 @using MES.Blazor.Services
 @using MES.Blazor.Helpers
 @using MES.Core.DTOs.Materials
+@using MES.Core.Models
 @using Microsoft.AspNetCore.Authorization
 @inject SupplierService SupplierService
 @inject NavigationManager Navigation
@@ -32,20 +33,31 @@
             <div id="suppliers-create-table" style="overflow-x: auto;">
                 <MudTable T="SupplierRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                     <HeaderContent>
-                        <MudTh Style="width: 50px;">行号</MudTh>
-                        <MudTh Style="width:160px;">供应商全称<span class="required-star">*</span></MudTh>
-                        <MudTh Style="width:130px;">供应商<span class="required-star">*</span></MudTh>
-                        <MudTh Style="width: 110px;">物料分类</MudTh>
-                        <MudTh Style="width: 110px;">联系人</MudTh>
-                        <MudTh Style="width: 130px;">联系电话</MudTh>
-                        <MudTh Style="width:180px;">地址</MudTh>
-                        <MudTh Style="width: 70px;">启用</MudTh>
-                        <MudTh Style="width:200px;">备注</MudTh>
-                        <MudTh Style="width: 60px;">操作</MudTh>
+                        <MudTh Style="min-width: 50px;">行号</MudTh>
+                        <MudTh Style="min-width:130px;">供应商简称<span class="required-star">*</span></MudTh>
+                        <MudTh Style="min-width:160px;">供应商全称<span class="required-star">*</span></MudTh>
+                        <MudTh Style="min-width: 110px;">外购物料</MudTh>
+                        <MudTh Style="min-width: 90px;">圆棒穿孔</MudTh>
+                        <MudTh Style="min-width: 90px;">委外制成品</MudTh>
+                        <MudTh Style="min-width: 110px;">联系人</MudTh>
+                        <MudTh Style="min-width: 130px;">联系电话</MudTh>
+                        <MudTh Style="min-width:180px;">地址</MudTh>
+                        <MudTh Style="min-width:200px;">备注</MudTh>
+                        <MudTh Style="min-width: 60px;">启用</MudTh>
+                        <MudTh Style="min-width: 60px;">操作</MudTh>
                     </HeaderContent>
                         <RowTemplate Context="row">
                             <MudTd Class="text-center">
                                 <MudText Typo="Typo.body2">@row.Sequence</MudText>
+                            </MudTd>
+                            <MudTd>
+                                <MudTextField T="string"
+                                              Value="@row.SupplierName"
+                                              ValueChanged="@((string? v) => OnSupplierNameChanged(row, v))"
+                                              Dense="true"
+                                              Variant="Variant.Outlined"
+                                              Size="Size.Small"
+                                              />
                             </MudTd>
                             <MudTd>
                                 <MudTextField T="string"
@@ -56,26 +68,32 @@
                                               />
                             </MudTd>
                             <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.SupplierName"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
                                 <MudSelect T="string"
                                            Value="@row.MaterialCategory"
-                                           ValueChanged="@((string? v) => row.MaterialCategory = v)"
+                                           ValueChanged="@((string? v) => OnMaterialCategoryChanged(row, v))"
                                            Dense="true"
                                            Variant="Variant.Outlined"
                                            Size="Size.Small">
                                     <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
-                                    @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>())
+                                    @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
                                     {
                                         <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
                                     }
                                 </MudSelect>
+                            </MudTd>
+                            <MudTd>
+                                <MudCheckBox T="bool"
+                                             Value="@row.IsOutsourcePiercing"
+                                             ValueChanged="@((bool v) => OnOutsourceFlagChanged(row, piercing: true, v))"
+                                             Dense="true"
+                                             Color="Color.Primary" />
+                            </MudTd>
+                            <MudTd>
+                                <MudCheckBox T="bool"
+                                             Value="@row.IsOutsourceFinished"
+                                             ValueChanged="@((bool v) => OnOutsourceFlagChanged(row, piercing: false, v))"
+                                             Dense="true"
+                                             Color="Color.Primary" />
                             </MudTd>
                             <MudTd>
                                 <MudTextField T="string"
@@ -102,15 +120,15 @@
                                               />
                             </MudTd>
                             <MudTd>
-                                <MudCheckBox @bind-Value="row.IsActive" />
-                            </MudTd>
-                            <MudTd>
                                 <MudTextField T="string"
                                               @bind-Value="row.Remark"
                                               Dense="true"
                                               Variant="Variant.Outlined"
                                               Size="Size.Small"
                                               />
+                            </MudTd>
+                            <MudTd>
+                                <MudCheckBox @bind-Value="row.IsActive" />
                             </MudTd>
                             <MudTd>
                                 @if (rows.Count > 1)
@@ -139,6 +157,8 @@
         public string SupplierFullName { get; set; } = string.Empty;
         public string? SupplierName { get; set; }
         public string? MaterialCategory { get; set; }
+        public bool IsOutsourcePiercing { get; set; }
+        public bool IsOutsourceFinished { get; set; }
         public string? ContactPerson { get; set; }
         public string? ContactPhone { get; set; }
         public string? Address { get; set; }
@@ -146,9 +166,61 @@
         public string? Remark { get; set; }
     }
 
-    protected override void OnInitialized()
+    /// <summary>已有供应商档案（含停用），用于按「供应商简称」自动填充其它字段</summary>
+    private List<SupplierProfileDto> _existingSuppliers = new();
+
+    protected override async Task OnInitializedAsync()
     {
         AddRow();
+        var result = await SupplierService.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 10000 });
+        if (result.Success && result.Data?.Items != null)
+            _existingSuppliers = result.Data.Items;
+    }
+
+    /// <summary>
+    /// 输入「供应商简称」后，若已有同名档案则按已有数据填充空白字段（三项供应类型须人工选择，不填充）。
+    /// 同名多条时取 Id 最大的一条。
+    /// </summary>
+    private void OnSupplierNameChanged(SupplierRow row, string? value)
+    {
+        row.SupplierName = value;
+        if (string.IsNullOrWhiteSpace(value)) return;
+
+        var match = _existingSuppliers
+            .Where(s => !string.IsNullOrWhiteSpace(s.SupplierName)
+                        && string.Equals(s.SupplierName, value.Trim(), StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(s => s.Id)
+            .FirstOrDefault();
+        if (match == null) return;
+
+        if (string.IsNullOrWhiteSpace(row.SupplierFullName)) row.SupplierFullName = match.SupplierFullName;
+        if (string.IsNullOrWhiteSpace(row.ContactPerson)) row.ContactPerson = match.ContactPerson;
+        if (string.IsNullOrWhiteSpace(row.ContactPhone)) row.ContactPhone = match.ContactPhone;
+        if (string.IsNullOrWhiteSpace(row.Address)) row.Address = match.Address;
+        if (string.IsNullOrWhiteSpace(row.Remark)) row.Remark = match.Remark;
+    }
+
+    /// <summary>三选一互斥：选外购物料 → 关掉两个委外标记。</summary>
+    private void OnMaterialCategoryChanged(SupplierRow row, string? value)
+    {
+        row.MaterialCategory = value;
+        if (!string.IsNullOrEmpty(value))
+        {
+            row.IsOutsourcePiercing = false;
+            row.IsOutsourceFinished = false;
+        }
+    }
+
+    /// <summary>三选一互斥：开某个委外标记 → 清空外购物料并关另一标记。</summary>
+    private void OnOutsourceFlagChanged(SupplierRow row, bool piercing, bool value)
+    {
+        if (piercing) row.IsOutsourcePiercing = value;
+        else row.IsOutsourceFinished = value;
+
+        if (!value) return;
+        row.MaterialCategory = null;
+        if (piercing) row.IsOutsourceFinished = false;
+        else row.IsOutsourcePiercing = false;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -181,7 +253,12 @@
             var r = rows[i];
             var seq = i + 1;
             if (string.IsNullOrWhiteSpace(r.SupplierFullName)) errors.Add($"行{seq}: 供应商全称不能为空");
-            if (string.IsNullOrWhiteSpace(r.SupplierName)) errors.Add($"行{seq}: 供应商不能为空");
+            if (string.IsNullOrWhiteSpace(r.SupplierName)) errors.Add($"行{seq}: 供应商简称不能为空");
+
+            var selected = (string.IsNullOrEmpty(r.MaterialCategory) ? 0 : 1)
+                           + (r.IsOutsourcePiercing ? 1 : 0)
+                           + (r.IsOutsourceFinished ? 1 : 0);
+            if (selected != 1) errors.Add($"行{seq}: 「外购物料」「圆棒穿孔」「委外制成品」必须且只能选择一项");
         }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
@@ -191,7 +268,9 @@
         {
             SupplierFullName = r.SupplierFullName,
             SupplierName = r.SupplierName,
-            MaterialCategory = EnumHelper.TryParse<MaterialType>(r.MaterialCategory),
+            MaterialCategory = EnumHelper.TryParse<MaterialForm>(r.MaterialCategory),
+            IsOutsourcePiercing = r.IsOutsourcePiercing,
+            IsOutsourceFinished = r.IsOutsourceFinished,
             ContactPerson = r.ContactPerson,
             ContactPhone = r.ContactPhone,
             Address = r.Address,

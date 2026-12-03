@@ -1,13 +1,19 @@
+using System.Text.Json.Serialization;
+
 namespace MES.Core.DTOs.Batch;
 
-/// <summary>月度委外数据行：委外单位 × 工段 组合（末行「合计」）。</summary>
+/// <summary>月度委外数据行：委外单位 × 工段 组合（末行「合计」）。单工段按工段归行，多工段按「起始 → 截止」区间文本单独成行。</summary>
 public class SectionOutsourceMonthlyRowDto
 {
     /// <summary>委外单位（合计行为"合计"）</summary>
     public string OutsourceVendor { get; set; } = string.Empty;
 
-    /// <summary>工段（生产记录月度表全工段归行样式；合计行为"合计"）</summary>
+    /// <summary>工段（单工段=工段名；多工段="起始工段 → 截止工段"；合计行为"合计"）</summary>
     public string SectionName { get; set; } = string.Empty;
+
+    /// <summary>排序键（服务端内部用：单工段取工段规范序，多工段取起始工段规范序）</summary>
+    [JsonIgnore]
+    public int SortIndex { get; set; }
 
     /// <summary>各月发/回/退，长度恒 12，索引 0=1月…11=12月</summary>
     public List<SectionOutsourceMonthValueDto> Months { get; set; } = new();

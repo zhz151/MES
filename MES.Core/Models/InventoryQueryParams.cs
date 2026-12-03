@@ -13,9 +13,14 @@ public class InventoryQueryParams : QueryParams
     public int? WarehouseId { get; set; }
 
     /// <summary>
-    /// 物料名称筛选
+    /// 物料形态筛选（MaterialForm 枚举名；2026-11-16 阶段 6 起取代原「物料名称」筛选）
     /// </summary>
-    public string? MaterialType { get; set; }
+    public string? MaterialForm { get; set; }
+
+    /// <summary>
+    /// 物料质量等级筛选（QualityStatus 枚举名）
+    /// </summary>
+    public string? QualityStatus { get; set; }
 
     /// <summary>
     /// 钢种筛选
@@ -40,9 +45,9 @@ public class InventoryQueryParams : QueryParams
     public string? InventoryBatchNo { get; set; }
 
     /// <summary>
-    /// 入库来源筛选
+    /// 入库来源筛选（字典 InboundSourceKey）
     /// </summary>
-    public InboundSource? InboundSource { get; set; }
+    public string? InboundSource { get; set; }
 
     /// <summary>
     /// 来料单位筛选
@@ -70,16 +75,6 @@ public class InventoryQueryParams : QueryParams
     public string? ManufacturingStatus { get; set; }
 
     /// <summary>
-    /// 次品原因筛选
-    /// </summary>
-    public string? DefectReason { get; set; }
-
-    /// <summary>
-    /// 责任类型筛选
-    /// </summary>
-    public string? LiabilityType { get; set; }
-
-    /// <summary>
     /// 生产批号筛选
     /// </summary>
     public string? ProductionBatchNo { get; set; }
@@ -88,11 +83,6 @@ public class InventoryQueryParams : QueryParams
     /// 实际规格筛选
     /// </summary>
     public string? ActualSpecification { get; set; }
-
-    /// <summary>
-    /// 原始来料单位筛选
-    /// </summary>
-    public string? OriginalSupplier { get; set; }
 }
 
 /// <summary>

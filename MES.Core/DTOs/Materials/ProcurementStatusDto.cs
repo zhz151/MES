@@ -14,8 +14,8 @@ public class ProcurementStatusDto
     /// <summary>物料名称</summary>
     public string MaterialName { get; set; } = null!;
 
-    /// <summary>物料分类（MaterialType 枚举名）</summary>
-    public MaterialType? MaterialCategory { get; set; }
+    /// <summary>物料分类（MaterialForm 枚举名）</summary>
+    public MaterialForm? MaterialCategory { get; set; }
 
     /// <summary>工厂牌号（计划行级，同工单同分类多牌号去重后用顿号拼接）</summary>
     public string? PlantGrade { get; set; }

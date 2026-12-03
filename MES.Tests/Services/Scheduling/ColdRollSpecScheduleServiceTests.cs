@@ -22,7 +22,7 @@ public class ColdRollSpecScheduleServiceTests : TestBase
             ProcessType = ProcessKeys.ColdRoll60,
             BilletSpec = "219*8",
             RollingSpec = "160*6",
-            IsFinished = false,
+            ProductStatus = ProductStatuses.InProgress,
             MachineNo = machineNo,
             DailyOutput = dailyOutput,
             CompletionType = "All",
@@ -91,7 +91,7 @@ public class ColdRollSpecScheduleServiceTests : TestBase
         cap.ProcessType.Should().Be(ProcessKeys.ColdRoll60);
         cap.BilletSpec.Should().Be("219*8");
         cap.RollingSpec.Should().Be("160*6");
-        cap.IsFinished.Should().BeFalse();
+        cap.ProductStatus.Should().Be(ProductStatuses.InProgress);
         cap.MachineNo.Should().Be("60-1#");
         cap.DailyOutput.Should().Be(50500m);
         cap.SampleCount.Should().Be(1);

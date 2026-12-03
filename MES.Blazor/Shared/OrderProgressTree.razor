@@ -56,7 +56,7 @@
     <div class="op-tree">
         @foreach (var wo in tree.WorkOrders)
         {
-            @* ===== 二级：订单号+工单号（可折叠节点，两行头：规格要素 / 执行关注·紧急·预计） ===== *@
+            @* ===== 二级：订单号+工单号（可折叠节点，两行头：规格要素 / 执行阶段·紧急·预计） ===== *@
             <div class="op-main-node @(wo.IsCompleted ? "op-main-completed" : "")">
                 <div class="op-main-head" @onclick="() => ToggleWorkOrder(wo.WorkOrderNo)">
                     <div class="op-main-line1">
@@ -100,12 +100,12 @@
                     <div class="op-main-line2">
                         @if (wo.IsCompleted)
                         {
-                            <span class="op-l2-lbl">执行关注：</span>
+                            <span class="op-l2-lbl">执行阶段：</span>
                             <span class="op-l2-val">已完结</span>
                         }
                         else
                         {
-                            <span class="op-l2-lbl">执行关注：</span>
+                            <span class="op-l2-lbl">执行阶段：</span>
                             <span class="op-l2-val @StageTextClass(wo.ScheduleStage)">@StageText(wo.ScheduleStage)</span>
                             @if (!string.IsNullOrEmpty(wo.UrgencyLevel))
                             {
@@ -140,62 +140,172 @@
 
                 @if (!IsCollapsed(wo.WorkOrderNo))
                 {
-                    @foreach (var branch in BranchesOf(wo))
+                    @foreach (var block in BlocksOf(wo))
                     {
-                        @* ===== 三级：阶段分支 ===== *@
+                        @* ===== 三级：三大结构块（原料锁定 / 产检执行 / 工单完成，恒显） ===== *@
                         <div class="op-stage">
-                            <span class="op-stage-dot op-stage-@branch.Key"></span>
-                            <span class="op-stage-title op-stage-@branch.Key">@branch.Title</span>
-                        </div>
-                        <div class="op-stage-children">
-                            @foreach (var leaf in branch.Leaves)
+                            <span class="op-stage-dot op-stage-@block.Key"></span>
+                            <span class="op-stage-title op-stage-@block.Key">@block.Title</span>
+                            @* 分支头部内联摘要（原料锁定 4 项 / 产检执行 7 项） *@
+                            @if (block.Header.Count > 0)
                             {
-                                var leafKey = LeafKey(wo.WorkOrderNo, branch.Key, leaf.Key);
-                                @* ===== 四级：叶子（左=入库重量，右=同叶退货出库重量，整数显示） ===== *@
-                                <div class="op-leaf-row">
-                                    <span class="op-leaf-text">@leaf.Text</span>
-                                    @if (leaf.WeightKg > 0m)
+                                <span class="op-head-items">
+                                    @foreach (var item in block.Header)
                                     {
-                                        <span class="op-leaf-kg">@FmtKg(leaf.WeightKg) kg</span>
-                                    }
-                                    @if (leaf.ReturnWeightKg > 0m)
-                                    {
-                                        <span class="op-leaf-return">退货 @FmtKg(leaf.ReturnWeightKg) kg</span>
-                                    }
-                                </div>
-                                @* ===== 五级：叶子下的批次名单（默认折叠；展开后各段一行批次号胶囊，批号可点击弹批次执行进度） ===== *@
-                                @if (leaf.BatchSegments.Count > 0)
-                                {
-                                    <div class="op-leaf-batches">
-                                        <span class="op-batch-toggle" @onclick="() => ToggleLeaf(leafKey)">
-                                            <MudIcon Icon="@(IsLeafExpanded(leafKey) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                                                     Size="Size.Small" Class="op-batch-chevron" />
-                                            <span class="op-batch-summary">【@LeafSummary(leaf)】</span>
+                                        <span class="op-head-item @(item.Highlight ? "op-head-hl" : null)">
+                                            <span class="op-head-label">@item.Label</span>
+                                            <span class="op-head-val">@item.Value</span>
                                         </span>
-                                        @if (IsLeafExpanded(leafKey))
+                                    }
+                                </span>
+                            }
+                        </div>
+                        @* 无叶且空块才出「（无）」；仅头部无叶（如完结工单的产检执行）不画空白子列 *@
+                        @if (block.HasLeaves || block.IsEmpty)
+                        {
+                        <div class="op-stage-children">
+                            @if (block.IsEmpty)
+                            {
+                                <div class="op-leaf-row"><span class="op-leaf-text op-empty">（无）</span></div>
+                            }
+                            else if (block.Key == "RawMaterialLock")
+                            {
+                                @* 原料锁定：已投 / 待投 两个折叠子组 *@
+                                @foreach (var group in GroupLeaves(block.Branches[0]))
+                                {
+                                    var groupFoldKey = LeafKey(wo.WorkOrderNo, block.Key, $"g|{group.Key}");
+                                    var groupSummary = GroupSummary(group);
+                                    <div class="op-leaf-row op-fold-row" @onclick="() => ToggleLeaf(groupFoldKey)">
+                                        <MudIcon Icon="@(IsLeafExpanded(groupFoldKey) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                                 Size="Size.Small" Class="op-fold-chevron" />
+                                        <span class="op-leaf-text">@group.Name</span>
+                                        @if (!string.IsNullOrEmpty(groupSummary))
                                         {
-                                            <div class="op-batch-segs">
-                                                @foreach (var seg in leaf.BatchSegments)
+                                            <span class="op-leaf-value op-group-summary">@groupSummary</span>
+                                        }
+                                    </div>
+                                    @if (IsLeafExpanded(groupFoldKey))
+                                    {
+                                        @* 总量 / 流转比已在组标签后展示，折叠明细只列其余叶 *@
+                                        @foreach (var leaf in group.Leaves.Where(l => !IsLockSummaryLeaf(l.Key)))
+                                        {
+                                            <div class="op-leaf-row op-leaf-row-indent">
+                                                <span class="op-leaf-text">@leaf.Text</span>
+                                                @if (!string.IsNullOrEmpty(leaf.ValueText))
                                                 {
-                                                    <div class="op-batch-seg">
-                                                        <span class="op-batch-seg-label">@seg.Label @seg.BatchCount 批：</span>
-                                                        <div class="op-batch-list">
-                                                            @foreach (var b in seg.Batches)
-                                                            {
-                                                                <span class="op-batch-no"
-                                                                      title="@($"{b.ProductionBatchNo} · {FmtKg(b.WeightKg)} kg")"
-                                                                      @onclick="() => OpenBatchProgressAsync(b.BatchId, b.ProductionBatchNo)"
-                                                                      @onclick:stopPropagation="true">@b.ProductionBatchNo</span>
-                                                            }
-                                                        </div>
+                                                    <span class="op-leaf-value">@leaf.ValueText</span>
+                                                }
+                                                else if (leaf.WeightKg > 0m)
+                                                {
+                                                    <span class="op-leaf-kg">@FmtKg(leaf.WeightKg) kg</span>
+                                                }
+                                            </div>
+                                        }
+                                    }
+                                }
+                            }
+                            else if (block.Key == "ProductionInspection")
+                            {
+                                @* 产检执行：按生产模式折叠（成检恒置末），展开显示该模式下的批次 *@
+                                @foreach (var leaf in block.Branches[0].Leaves)
+                                {
+                                    var foldKey = LeafKey(wo.WorkOrderNo, block.Key, leaf.Key);
+                                    <div class="op-leaf-row op-fold-row" @onclick="() => ToggleLeaf(foldKey)">
+                                        <MudIcon Icon="@(IsLeafExpanded(foldKey) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                                 Size="Size.Small" Class="op-fold-chevron" />
+                                        <span class="op-leaf-text">@leaf.Text</span>
+                                        <span class="op-leaf-value">@FoldSummary(leaf)</span>
+                                    </div>
+                                    @if (IsLeafExpanded(foldKey))
+                                    {
+                                        <div class="op-batch-segs op-fold-batches">
+                                            <div class="op-batch-list">
+                                                @foreach (var b in FoldBatches(leaf))
+                                                {
+                                                    <span class="op-batch-no"
+                                                          title="@($"{b.ProductionBatchNo} · {FmtKg(b.WeightKg)} kg")"
+                                                          @onclick="() => OpenBatchProgressAsync(b.BatchId, b.ProductionBatchNo)"
+                                                          @onclick:stopPropagation="true">@b.ProductionBatchNo</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                }
+                            }
+                            else
+                            {
+                                @* 工单完成：多分支（生产投料 / 余次备产 / 订单成品入库），先出子分支标题 *@
+                                @for (var bi = 0; bi < block.Branches.Count; bi++)
+                                {
+                                    var branch = block.Branches[bi];
+                                    @if (block.Branches.Count > 1)
+                                    {
+                                        <div class="op-substage">
+                                            <span class="op-stage-dot op-stage-dot-sm op-stage-@branch.Key"></span>
+                                            <span class="op-stage-title op-substage-title op-stage-@branch.Key">@branch.Title</span>
+                                        </div>
+                                    }
+                                    @for (var li = 0; li < branch.Leaves.Count; li++)
+                                    {
+                                        var leaf = branch.Leaves[li];
+                                        @* 子分组小标题（相邻 GroupName 变化处出一次） *@
+                                        @if (!string.IsNullOrEmpty(leaf.GroupName) && (li == 0 || branch.Leaves[li - 1].GroupName != leaf.GroupName))
+                                        {
+                                            <div class="op-leaf-group">@leaf.GroupName</div>
+                                        }
+                                        var leafKey = LeafKey(wo.WorkOrderNo, branch.Key, leaf.Key);
+                                        @* ===== 四级：叶子（ValueText=比率/状态文本优先；否则按重量整数；右=同叶退货出库） ===== *@
+                                        <div class="op-leaf-row">
+                                            <span class="op-leaf-text">@leaf.Text</span>
+                                            @if (!string.IsNullOrEmpty(leaf.ValueText))
+                                            {
+                                                <span class="op-leaf-value">@leaf.ValueText</span>
+                                            }
+                                            else if (leaf.WeightKg > 0m)
+                                            {
+                                                <span class="op-leaf-kg">@FmtKg(leaf.WeightKg) kg</span>
+                                            }
+                                            @if (leaf.ReturnWeightKg > 0m)
+                                            {
+                                                <span class="op-leaf-return">退货 @FmtKg(leaf.ReturnWeightKg) kg</span>
+                                            }
+                                        </div>
+                                        @* ===== 五级：叶子下的批次名单（默认折叠；展开后各段一行批次号胶囊，批号可点击弹批次执行进度） ===== *@
+                                        @if (leaf.BatchSegments.Count > 0)
+                                        {
+                                            <div class="op-leaf-batches">
+                                                <span class="op-batch-toggle" @onclick="() => ToggleLeaf(leafKey)">
+                                                    <MudIcon Icon="@(IsLeafExpanded(leafKey) ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                                             Size="Size.Small" Class="op-batch-chevron" />
+                                                    <span class="op-batch-summary">【@LeafSummary(leaf)】</span>
+                                                </span>
+                                                @if (IsLeafExpanded(leafKey))
+                                                {
+                                                    <div class="op-batch-segs">
+                                                        @foreach (var seg in leaf.BatchSegments)
+                                                        {
+                                                            <div class="op-batch-seg">
+                                                                <span class="op-batch-seg-label">@seg.Label @seg.BatchCount 批：</span>
+                                                                <div class="op-batch-list">
+                                                                    @foreach (var b in seg.Batches)
+                                                                    {
+                                                                        <span class="op-batch-no"
+                                                                              title="@($"{b.ProductionBatchNo} · {FmtKg(b.WeightKg)} kg")"
+                                                                              @onclick="() => OpenBatchProgressAsync(b.BatchId, b.ProductionBatchNo)"
+                                                                              @onclick:stopPropagation="true">@b.ProductionBatchNo</span>
+                                                                    }
+                                                                </div>
+                                                            </div>
+                                                        }
                                                     </div>
                                                 }
                                             </div>
                                         }
-                                    </div>
+                                    }
                                 }
                             }
                         </div>
+                        }
                     }
                 }
             </div>

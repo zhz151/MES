@@ -476,6 +476,10 @@
                                             <div>
                                                 <MudText Typo="Typo.body2" Class="font-weight-bold">
                                                     @rec.OutsourceVendor — @ProcessDisplayHelper.GetProcessNameText(rec.ProcessName) / @SectionDisplayHelper.GetSectionNameText(rec.SectionName)
+                                                    @if (rec.IsMultiSection)
+                                                    {
+                                                        <span> → @ProcessDisplayHelper.GetProcessNameText(rec.EndProcessName) / @SectionDisplayHelper.GetSectionNameText(rec.EndSectionName)</span>
+                                                    }
                                                 </MudText>
                                                 <MudText Typo="Typo.caption" Color="Color.Secondary">
                                                     发出：@rec.SendOutDate.ToString("yyyy-MM-dd") | @(rec.SendQuantity?.ToString() ?? "-")支 / @(rec.SendWeight?.ToString("G29") ?? "-")kg
@@ -2260,6 +2264,7 @@
                         .FirstOrDefault(s => s.SectionName == SectionDisplayHelper.GetSectionNameText(_workstationContext!.SectionName))?.SequenceNumber ?? 0,
                     OutsourceVendor = _sectionOutsourceVendorProfile?.VendorName ?? _sectionOutsourceVendor,
                     SendOutDate = DateTime.TryParse(_sectionOutsourceSendOutDate, out var sd) ? sd : DateTime.Today,
+                    OperatorName = await GetCurrentUserNameAsync(),
                     SendQuantity = _sectionOutsourceSendQuantity,
                     SendWeight = _sectionOutsourceSendWeight,
                     OutsourceSpec = _sectionOutsourceSpec,
@@ -2296,6 +2301,7 @@
                     RecoveryWeight = _recoveryWeight,
                     UnprocessedQuantity = _unprocessedQuantity,
                     UnprocessedWeight = _unprocessedWeight,
+                    OperatorName = await GetCurrentUserNameAsync(),
                     Remark = _recoveryRemark,
                     DataSource = "SCAN"
                 };
@@ -2323,7 +2329,6 @@
                     ProductionBatchNo = _resolveResult.ProductionBatchNo,
                     ProcessGroupId = _resolveResult.ProcessGroupId,
                     ManufacturingSpec = _resolveResult.ManufacturingSpec ?? "",
-                    PlantGrade = _resolveResult.PlantGrade,
                     // 合并表以 SectionName 区分记录类型：过程检验行固定为「表检」工段键
                     SectionName = SectionKeys.Inspection,
                     InspectionDate = DateTime.TryParse(_inspectionDate, out var id) ? id : DateTime.Today,
@@ -2436,7 +2441,6 @@
                 var request = new CreateQualityInspectionRecordRequest
                 {
                     ProductionBatchNo = _batchGroupResult.ProductionBatchNo,
-                    PlantGrade = _batchGroupResult.PlantGrade,
                     // 定尺标记（2026-11-13）：扫码成检填了定尺长度即视为「定尺=是」，由服务端按 A/B/C 复核
                     IsFixedLength = !string.IsNullOrWhiteSpace(_finalInspectionFixedLength),
                     FixedLength = _finalInspectionFixedLength,
@@ -2617,6 +2621,23 @@
         _sectionOutsourceSpec = null;
         _sectionOutsourceIsUrgent = false;
         _sectionOutsourceRemark = null;
+    }
+
+    /// <summary>
+    /// 读取当前登录用户显示名（委外回收等不扫员工码的流程用）
+    /// </summary>
+    private async Task<string?> GetCurrentUserNameAsync()
+    {
+        try
+        {
+            var name = await JS.InvokeAsync<string>("eval",
+                "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
+            return string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private void ResetOutsourceRecoveryState()

@@ -59,14 +59,14 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
     {
         var existingAll = await _context.ColdRollSpecSchedules.ToListAsync();
         var existingLookup = existingAll.ToDictionary(
-            e => $"{e.ProcessType}|{e.BilletSpec}|{e.RollingSpec}|{e.IsFinished}",
+            e => $"{e.ProcessType}|{e.BilletSpec}|{e.RollingSpec}|{e.ProductStatus}",
             StringComparer.OrdinalIgnoreCase);
 
         var incomingKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var dto in dtos)
         {
-            var key = $"{dto.ProcessType}|{dto.BilletSpec}|{dto.RollingSpec}|{dto.IsFinished}";
+            var key = $"{dto.ProcessType}|{dto.BilletSpec}|{dto.RollingSpec}|{dto.ProductStatus}";
             incomingKeys.Add(key);
 
             if (existingLookup.TryGetValue(key, out var existing))
@@ -87,7 +87,7 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
                     ProcessType = dto.ProcessType,
                     BilletSpec = dto.BilletSpec,
                     RollingSpec = dto.RollingSpec,
-                    IsFinished = dto.IsFinished,
+                    ProductStatus = dto.ProductStatus,
                     MachineNo = dto.MachineNo,
                     DailyOutput = dto.DailyOutput,
                     CompletionType = string.IsNullOrEmpty(dto.CompletionType) ? "None" : dto.CompletionType,
@@ -100,7 +100,7 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
 
         // 删除僵尸数据：不在当前页面维度中的旧记录
         var toDelete = existingAll.Where(e =>
-            !incomingKeys.Contains($"{e.ProcessType}|{e.BilletSpec}|{e.RollingSpec}|{e.IsFinished}"));
+            !incomingKeys.Contains($"{e.ProcessType}|{e.BilletSpec}|{e.RollingSpec}|{e.ProductStatus}"));
         _context.ColdRollSpecSchedules.RemoveRange(toDelete);
 
         // 排程保存 → 自动反哺产能档案（有产能信息的行 upsert 到 ColdRollCapacity，随主保存同事务提交）
@@ -122,7 +122,7 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
     {
         var capacityAll = await _context.ColdRollCapacities.ToListAsync();
         var capacityLookup = capacityAll.ToDictionary(
-            c => $"{c.ProcessType}|{c.BilletSpec}|{c.RollingSpec}|{c.IsFinished}",
+            c => $"{c.ProcessType}|{c.BilletSpec}|{c.RollingSpec}|{c.ProductStatus}",
             StringComparer.OrdinalIgnoreCase);
 
         foreach (var dto in dtos)
@@ -130,7 +130,7 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
             if (!dto.DailyOutput.HasValue && string.IsNullOrWhiteSpace(dto.MachineNo))
                 continue;
 
-            var key = $"{dto.ProcessType}|{dto.BilletSpec}|{dto.RollingSpec}|{dto.IsFinished}";
+            var key = $"{dto.ProcessType}|{dto.BilletSpec}|{dto.RollingSpec}|{dto.ProductStatus}";
             if (capacityLookup.TryGetValue(key, out var existing))
             {
                 existing.MachineNo = dto.MachineNo;
@@ -145,7 +145,7 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
                     ProcessType = dto.ProcessType,
                     BilletSpec = dto.BilletSpec,
                     RollingSpec = dto.RollingSpec,
-                    IsFinished = dto.IsFinished,
+                    ProductStatus = dto.ProductStatus,
                     MachineNo = dto.MachineNo,
                     DailyOutput = dto.DailyOutput,
                     SampleCount = 1,
@@ -165,7 +165,7 @@ public class ColdRollSpecScheduleService : IColdRollSpecScheduleService
             ProcessType = entity.ProcessType,
             BilletSpec = entity.BilletSpec,
             RollingSpec = entity.RollingSpec,
-            IsFinished = entity.IsFinished,
+            ProductStatus = entity.ProductStatus,
             MachineNo = entity.MachineNo,
             DailyOutput = entity.DailyOutput,
             CompletionType = entity.CompletionType,

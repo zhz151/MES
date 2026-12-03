@@ -1,4 +1,6 @@
 // 文件路径: MES.Blazor/Helpers/OrderOverviewFormatter.cs
+using System.Collections;
+using System.Reflection;
 using Microsoft.AspNetCore.Components;
 
 namespace MES.Blazor.Helpers;
@@ -65,6 +67,53 @@ public static class OrderOverviewFormatter
         if (withCount && count > 0) parts.Add($"{count}单");
         if (weightKg > 0) parts.Add($"{Whole(weightKg / 1000m)}吨");
         if (showAmount && amountYuan > 0) parts.Add($"{Whole(amountYuan / 10000m)}万");
+        return parts.Count > 0 ? string.Join("/", parts) : "—";
+    }
+
+    /// <summary>
+    /// 往来统计列表「页脚合计」纯文本：口径 = 当前页每行「屏幕上显示的数值」逐行相加。
+    /// 吨/万先按单行取整再求和（与单元格 <see cref="RenderTradeText"/> 的 Whole 口径一致），
+    /// 避免「先求和再取整」与逐行取整的差异。
+    /// </summary>
+    /// <param name="countProp">单数属性（可为空，表示该列无单数成分）</param>
+    /// <param name="weightProp">重量(kg)属性（可为空）</param>
+    /// <param name="amountProp">金额(元)属性（可为空）</param>
+    public static string RenderTradeSumText(
+        IEnumerable items,
+        PropertyInfo? countProp,
+        PropertyInfo? weightProp,
+        PropertyInfo? amountProp,
+        bool withCount = true,
+        bool showAmount = true)
+    {
+        int count = 0;
+        decimal tons = 0m, wan = 0m;
+        bool hasWeight = false, hasAmount = false;
+        foreach (var item in items)
+        {
+            if (withCount && countProp != null)
+            {
+                var cv = countProp.GetValue(item);
+                if (cv != null) count += Convert.ToInt32(cv);
+            }
+            if (weightProp != null)
+            {
+                var wv = weightProp.GetValue(item);
+                var w = wv == null ? 0m : Convert.ToDecimal(wv);
+                if (w > 0) { hasWeight = true; tons += Math.Round(w / 1000m, 0, MidpointRounding.AwayFromZero); }
+            }
+            if (showAmount && amountProp != null)
+            {
+                var av = amountProp.GetValue(item);
+                var a = av == null ? 0m : Convert.ToDecimal(av);
+                if (a > 0) { hasAmount = true; wan += Math.Round(a / 10000m, 0, MidpointRounding.AwayFromZero); }
+            }
+        }
+
+        var parts = new List<string>();
+        if (withCount && count > 0) parts.Add($"{count}单");
+        if (hasWeight) parts.Add($"{tons}吨");
+        if (showAmount && hasAmount) parts.Add($"{wan}万");
         return parts.Count > 0 ? string.Join("/", parts) : "—";
     }
 

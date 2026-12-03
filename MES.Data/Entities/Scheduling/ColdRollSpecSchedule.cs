@@ -1,3 +1,5 @@
+using MES.Core.Constants;
+
 namespace MES.Data.Entities.Scheduling;
 
 /// <summary>
@@ -15,8 +17,8 @@ public class ColdRollSpecSchedule : BaseEntity
     /// <summary>轧制规格（当前冷轧生产模式制造规格）</summary>
     public string RollingSpec { get; set; } = null!;
 
-    /// <summary>是否成品（是否最后生产模式）</summary>
-    public bool IsFinished { get; set; }
+    /// <summary>产类（<see cref="ProductStatuses"/> 英文 Key：成品/在制），四维之一</summary>
+    public string ProductStatus { get; set; } = ProductStatuses.InProgress;
 
     /// <summary>轧机设备号（多台用分号分隔，如"60-1#；60-2#"）</summary>
     public string? MachineNo { get; set; }

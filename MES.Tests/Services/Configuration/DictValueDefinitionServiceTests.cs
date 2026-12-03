@@ -32,52 +32,58 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.LiabilityTypeKey);
+        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.NcrResponsibilityKey);
 
-        result.Select(r => r.Value).Should().Equal(
-            LiabilityTypeKeys.FactoryDepartment, LiabilityTypeKeys.OutsourcedPurchase);
-        result[0].DisplayName.Should().Be("厂部");
+        result.Select(r => r.Value).Should().Equal(NcrResponsibilityKeys.All);
+        result[0].DisplayName.Should().Be("生产-厂内");
     }
 
     [Fact]
     public async Task GetEnabledValuesAsync_配置排序优先_缺失值追加末尾()
     {
         var ctx = CreateDbContext();
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.OutsourcedPurchase, "外购责任", 1));
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部责任", 2));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionOutsource, "生产-外协责任", 1));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内责任", 2));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.LiabilityTypeKey);
+        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.NcrResponsibilityKey);
 
         // 配置行按 DisplayOrder 升序在前，静态兜底不重复
         result.Select(r => r.Value).Should().Equal(
-            LiabilityTypeKeys.OutsourcedPurchase, LiabilityTypeKeys.FactoryDepartment);
+            new[]
+            {
+                NcrResponsibilityKeys.ProductionOutsource, NcrResponsibilityKeys.ProductionInternal,
+                NcrResponsibilityKeys.MaterialTubeBlank, NcrResponsibilityKeys.MaterialPurchased,
+                NcrResponsibilityKeys.MaterialSurplus
+            });
     }
 
     [Fact]
     public async Task GetEnabledValuesAsync_隐藏值不出现且不被兜底补回()
     {
         var ctx = CreateDbContext();
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部", 1, enabled: false));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内", 1, enabled: false));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.LiabilityTypeKey);
+        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.NcrResponsibilityKey);
 
         // 隐藏值既不在配置行，也不被静态兜底补回
-        result.Select(r => r.Value).Should().Equal(LiabilityTypeKeys.OutsourcedPurchase);
+        result.Select(r => r.Value).Should().Equal(
+            NcrResponsibilityKeys.ProductionOutsource, NcrResponsibilityKeys.MaterialTubeBlank,
+            NcrResponsibilityKeys.MaterialPurchased, NcrResponsibilityKeys.MaterialSurplus);
     }
 
     [Fact]
     public async Task GetEnabledValuesAsync_新加值出现()
     {
         var ctx = CreateDbContext();
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, "ThirdParty", "第三方", 3));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, "ThirdParty", "第三方", 6));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
-        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.LiabilityTypeKey);
+        var result = await svc.GetEnabledValuesAsync(DictValueDefaults.NcrResponsibilityKey);
 
         result.Select(r => r.Value).Should().Contain("ThirdParty");
     }
@@ -88,7 +94,7 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
     public async Task SaveAsync_编辑行改锚点Value_抛业务异常()
     {
         var ctx = CreateDbContext();
-        var row = Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部", 1);
+        var row = Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内", 1);
         ctx.DictValueDefinitions.Add(row);
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
@@ -96,9 +102,9 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
         var dto = new MES.Core.DTOs.Configuration.DictValueDefinitionDto
         {
             Id = row.Id,
-            DictKey = DictValueDefaults.LiabilityTypeKey,
-            Value = LiabilityTypeKeys.OutsourcedPurchase,   // 锚点被改 → 应拦截
-            DisplayName = "厂部（新）",
+            DictKey = DictValueDefaults.NcrResponsibilityKey,
+            Value = NcrResponsibilityKeys.ProductionOutsource,   // 锚点被改 → 应拦截
+            DisplayName = "生产-厂内（新）",
             DisplayOrder = 1,
             IsEnabled = true
         };
@@ -117,8 +123,8 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
         var dto = new MES.Core.DTOs.Configuration.DictValueDefinitionDto
         {
             Id = 0,
-            DictKey = DictValueDefaults.LiabilityTypeKey,
-            Value = LiabilityTypeKeys.FactoryDepartment,
+            DictKey = DictValueDefaults.NcrResponsibilityKey,
+            Value = NcrResponsibilityKeys.ProductionInternal,
             DisplayName = "Factory",     // 纯英文显示名 → 必须拦截
             DisplayOrder = 1,
             IsEnabled = true
@@ -133,7 +139,7 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
     public async Task SaveAsync_编辑行改中文名_成功()
     {
         var ctx = CreateDbContext();
-        var row = Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部", 1);
+        var row = Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内", 1);
         ctx.DictValueDefinitions.Add(row);
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
@@ -141,27 +147,27 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
         var dto = new MES.Core.DTOs.Configuration.DictValueDefinitionDto
         {
             Id = row.Id,
-            DictKey = DictValueDefaults.LiabilityTypeKey,
-            Value = LiabilityTypeKeys.FactoryDepartment,     // 锚点不变
-            DisplayName = "厂部（新）",
+            DictKey = DictValueDefaults.NcrResponsibilityKey,
+            Value = NcrResponsibilityKeys.ProductionInternal,     // 锚点不变
+            DisplayName = "生产-厂内（新）",
             DisplayOrder = 2,
             IsEnabled = false
         };
 
         (await svc.SaveAsync(dto)).Should().BeTrue();
         var updated = ctx.DictValueDefinitions.Single(x => x.Id == row.Id);
-        updated.DisplayName.Should().Be("厂部（新）");
+        updated.DisplayName.Should().Be("生产-厂内（新）");
         updated.DisplayOrder.Should().Be(2);
         updated.IsEnabled.Should().BeFalse();
-        updated.Value.Should().Be(LiabilityTypeKeys.FactoryDepartment);
-        updated.DictKey.Should().Be(DictValueDefaults.LiabilityTypeKey);
+        updated.Value.Should().Be(NcrResponsibilityKeys.ProductionInternal);
+        updated.DictKey.Should().Be(DictValueDefaults.NcrResponsibilityKey);
     }
 
     [Fact]
     public async Task SaveAsync_改中文名_刷新进程内静态覆盖()
     {
         var ctx = CreateDbContext();
-        var row = Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部", 1);
+        var row = Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内", 1);
         ctx.DictValueDefinitions.Add(row);
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
@@ -169,9 +175,9 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
         var dto = new MES.Core.DTOs.Configuration.DictValueDefinitionDto
         {
             Id = row.Id,
-            DictKey = DictValueDefaults.LiabilityTypeKey,
-            Value = LiabilityTypeKeys.FactoryDepartment,
-            DisplayName = "厂部（保存即生效）",
+            DictKey = DictValueDefaults.NcrResponsibilityKey,
+            Value = NcrResponsibilityKeys.ProductionInternal,
+            DisplayName = "生产-厂内（保存即生效）",
             DisplayOrder = 1,
             IsEnabled = true
         };
@@ -179,8 +185,8 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
         await svc.SaveAsync(dto);
 
         // 保存后进程内静态 OverrideMap 已刷新，后端打印/DataExchange 免重启即用新中文
-        DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment)
-            .Should().Be("厂部（保存即生效）");
+        DictValueDisplayHelper.GetText(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal)
+            .Should().Be("生产-厂内（保存即生效）");
     }
 
     // ========== GetFilterContextsAsync ==========
@@ -189,19 +195,19 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
     public async Task GetFilterContextsAsync_返回可筛列DISTINCT值()
     {
         var ctx = CreateDbContext();
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部", 1));
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.OutsourcedPurchase, "外购", 2, enabled: false));
         ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内", 1));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionOutsource, "生产-外协", 2, enabled: false));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.MaterialTubeBlank, "原料-荒管", 3));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
         var contexts = await svc.GetFilterContextsAsync();
 
-        contexts["DictKey"].Should().Equal(DictValueDefaults.LiabilityTypeKey, DictValueDefaults.NcrResponsibilityKey);
+        contexts["DictKey"].Should().Equal(DictValueDefaults.NcrResponsibilityKey);
         contexts["Value"].Should().Equal(
-            LiabilityTypeKeys.FactoryDepartment, LiabilityTypeKeys.OutsourcedPurchase, NcrResponsibilityKeys.ProductionInternal);
-        // 中文按 CurrentCulture 拼音序（厂c/生sh/外w）
-        contexts["DisplayName"].Should().Equal("厂部", "生产-厂内", "外购");
+            NcrResponsibilityKeys.MaterialTubeBlank, NcrResponsibilityKeys.ProductionInternal, NcrResponsibilityKeys.ProductionOutsource);
+        // 中文按 CurrentCulture 拼音序（生sh 在前、原y 在后；同为「生产-」时 厂c 先于 外w）
+        contexts["DisplayName"].Should().Equal("生产-厂内", "生产-外协", "原料-荒管");
         contexts["IsEnabled"].Should().Equal("False", "True");
         contexts["Remark"].Should().BeEmpty();
     }
@@ -210,10 +216,10 @@ public class DictValueDefinitionServiceTests : TestBase, IDisposable
     public async Task GetFilterContextsAsync_空Remark_不包含()
     {
         var ctx = CreateDbContext();
-        var withRemark = Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.FactoryDepartment, "厂部", 1);
+        var withRemark = Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionInternal, "生产-厂内", 1);
         withRemark.Remark = "责任类型";
         ctx.DictValueDefinitions.Add(withRemark);
-        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.LiabilityTypeKey, LiabilityTypeKeys.OutsourcedPurchase, "外购", 2));
+        ctx.DictValueDefinitions.Add(Row(DictValueDefaults.NcrResponsibilityKey, NcrResponsibilityKeys.ProductionOutsource, "生产-外协", 2));
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 

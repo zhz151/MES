@@ -10,7 +10,8 @@ namespace MES.Tests.Services.Configuration;
 
 /// <summary>
 /// 段落日产配置服务同步机制测试：段落由 3 类配置自动生成
-/// （冷轧拔=机台组显示名 / 普通工段=StandardWorkDays 启用工段扣冷轧拔检验入库 / 检验=固定荒管检在制检），
+/// （冷轧拔=启用生产模式逐行 / 普通工段=StandardWorkDays 启用工段扣冷轧拔/冷拔/表检 → 7 个检验项与普通入库按普通工段 /
+/// 检验=固定「表检-荒管」「表检-在制」「表检-成品」），
 /// GetSettingsAsync 内部先同步期望段落集（缺失补齐、多余删除、显示名/顺序联动）再返回，段落随配置增减、仅参数可编辑。
 /// </summary>
 public class SectionParagraphConfigServiceTests : TestBase
@@ -21,13 +22,18 @@ public class SectionParagraphConfigServiceTests : TestBase
         return new SectionParagraphConfigService(ctx, stdMock);
     }
 
-    private void SeedMachineGroup(AppDbContext ctx, string groupKey, string displayName, int displayOrder)
+    private void SeedMode(AppDbContext ctx, string processKey, string processName, int displayOrder,
+        bool isColdRoll, bool isColdDraw)
     {
-        ctx.ColdRollMachineGroupConfigs.Add(new ColdRollMachineGroupConfig
+        ctx.ProcessDefinitions.Add(new ProcessDefinition
         {
-            GroupKey = groupKey,
-            DisplayName = displayName,
+            ProcessKey = processKey,
+            ProcessName = processName,
             DisplayOrder = displayOrder,
+            IsEnabled = true,
+            IsColdRoll = isColdRoll,
+            IsColdDraw = isColdDraw,
+            MainSection = isColdDraw ? SectionKeys.ColdDraw : SectionKeys.ColdRolling,
         });
     }
 
@@ -35,9 +41,9 @@ public class SectionParagraphConfigServiceTests : TestBase
     public async Task GetSettingsAsync_空表自动补齐三类段落()
     {
         using var ctx = CreateDbContext();
-        SeedMachineGroup(ctx, ColdRollMachineGroupKeys.Roll5060, ColdRollMachineGroupKeys.Roll5060Display, 1);
-        SeedMachineGroup(ctx, ColdRollMachineGroupKeys.Draw, ColdRollMachineGroupKeys.DrawDisplay, 2);
-        // 启用工段含冷轧拔/检验/入库，应被扣除，只留酸洗、固溶两个普通工段
+        SeedMode(ctx, ProcessKeys.ColdRoll60, "冷轧60", 1, isColdRoll: true, isColdDraw: false);
+        SeedMode(ctx, ProcessKeys.ColdDraw, "冷拔", 2, isColdRoll: false, isColdDraw: true);
+        // 启用工段含冷轧拔/表检，应被扣除；普通入库按普通工段保留 → 酸洗、固溶、入库三个普通工段
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx,
@@ -49,24 +55,26 @@ public class SectionParagraphConfigServiceTests : TestBase
 
         var result = await svc.GetSettingsAsync();
 
-        result.Should().HaveCount(6);   // 2 冷轧拔 + 2 普通工段 + 2 检验
+        result.Should().HaveCount(8);   // 2 生产模式 + 3 普通工段 + 3 固定表检
         result.Select(x => x.ParagraphName).Should().Equal(
-            ColdRollMachineGroupKeys.Roll5060Display,
-            ColdRollMachineGroupKeys.DrawDisplay,
+            "冷轧60",
+            "冷拔",
             "酸洗",
             "固溶",
-            BatchPlanSectionTabs.RoughTubeInspection,
-            BatchPlanSectionTabs.InProcessInspection);
+            "入库",
+            "表检-荒管",
+            "表检-在制",
+            "表检-成品");
 
         var cold = result[0];
         cold.CategoryType.Should().Be(ParagraphCategoryTypes.Cold);
-        cold.ParagraphKey.Should().Be(ColdRollMachineGroupKeys.Roll5060);
+        cold.ParagraphKey.Should().Be(ProcessKeys.ColdRoll60);
 
         var section = result[2];
         section.CategoryType.Should().Be(ParagraphCategoryTypes.Section);
         section.ParagraphKey.Should().Be(SectionKeys.Pickle);
 
-        var fixedRow = result[4];
+        var fixedRow = result[5];
         fixedRow.CategoryType.Should().Be(ParagraphCategoryTypes.Fixed);
         fixedRow.ParagraphKey.Should().Be(BatchPlanSectionTabs.RoughTubeInspection);
 
@@ -77,36 +85,36 @@ public class SectionParagraphConfigServiceTests : TestBase
     public async Task GetSettingsAsync_多余段落与存量旧段落被清理()
     {
         using var ctx = CreateDbContext();
-        SeedMachineGroup(ctx, ColdRollMachineGroupKeys.Roll5060, ColdRollMachineGroupKeys.Roll5060Display, 1);
+        SeedMode(ctx, ProcessKeys.ColdRoll60, "冷轧60", 1, isColdRoll: true, isColdDraw: false);
         await ctx.SaveChangesAsync();
 
-        // 预置：存量旧段落(CategoryType=null)、多余段落(Gone)、合法机台组段落(5060 仍在)
+        // 预置：存量旧段落(CategoryType=null)、多余段落(Gone)、合法生产模式段落(冷轧60 仍在)
         ctx.SectionParagraphConfigs.AddRange(
             new SectionParagraphConfig { ParagraphName = "旧段落", ParagraphKey = null, CategoryType = null, DisplayOrder = 1 },
             new SectionParagraphConfig { ParagraphName = "不存在", ParagraphKey = "Gone", CategoryType = ParagraphCategoryTypes.Section, DisplayOrder = 2 },
-            new SectionParagraphConfig { ParagraphName = ColdRollMachineGroupKeys.Roll5060Display, ParagraphKey = ColdRollMachineGroupKeys.Roll5060, CategoryType = ParagraphCategoryTypes.Cold, DisplayOrder = 99 });
+            new SectionParagraphConfig { ParagraphName = "冷轧60", ParagraphKey = ProcessKeys.ColdRoll60, CategoryType = ParagraphCategoryTypes.Cold, DisplayOrder = 99 });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.GetSettingsAsync();
 
-        result.Should().HaveCount(3);   // 冷轧5060 + 荒管检 + 在制检
+        result.Should().HaveCount(4);   // 冷轧60 + 荒管检 + 在制检 + 成品检
         result.Should().NotContain(x => x.CategoryType == null);
         result.Should().NotContain(x => x.ParagraphName == "不存在");
-        result.Single(x => x.ParagraphKey == ColdRollMachineGroupKeys.Roll5060).DisplayOrder.Should().Be(1);
+        result.Single(x => x.ParagraphKey == ProcessKeys.ColdRoll60).DisplayOrder.Should().Be(1);
     }
 
     [Fact]
-    public async Task GetSettingsAsync_机台组显示名变更联动更新段落名与顺序()
+    public async Task GetSettingsAsync_生产模式显示名变更联动更新段落名与顺序()
     {
         using var ctx = CreateDbContext();
-        SeedMachineGroup(ctx, ColdRollMachineGroupKeys.Roll5060, "冷轧5060新名", 3);
+        SeedMode(ctx, ProcessKeys.ColdRoll60, "冷轧60新名", 3, isColdRoll: true, isColdDraw: false);
         await ctx.SaveChangesAsync();
 
         ctx.SectionParagraphConfigs.Add(new SectionParagraphConfig
         {
-            ParagraphName = "冷轧5060旧名",
-            ParagraphKey = ColdRollMachineGroupKeys.Roll5060,
+            ParagraphName = "冷轧60旧名",
+            ParagraphKey = ProcessKeys.ColdRoll60,
             CategoryType = ParagraphCategoryTypes.Cold,
             DisplayOrder = 1,
         });
@@ -115,8 +123,8 @@ public class SectionParagraphConfigServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetSettingsAsync();
 
-        var cold = result.Single(x => x.ParagraphKey == ColdRollMachineGroupKeys.Roll5060);
-        cold.ParagraphName.Should().Be("冷轧5060新名");
+        var cold = result.Single(x => x.ParagraphKey == ProcessKeys.ColdRoll60);
+        cold.ParagraphName.Should().Be("冷轧60新名");
         cold.DisplayOrder.Should().Be(1);
     }
 
@@ -124,12 +132,12 @@ public class SectionParagraphConfigServiceTests : TestBase
     public async Task SaveSettingAsync_仅更新参数不动段落名()
     {
         using var ctx = CreateDbContext();
-        SeedMachineGroup(ctx, ColdRollMachineGroupKeys.Roll5060, ColdRollMachineGroupKeys.Roll5060Display, 1);
+        SeedMode(ctx, ProcessKeys.ColdRoll60, "冷轧60", 1, isColdRoll: true, isColdDraw: false);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var settings = await svc.GetSettingsAsync();   // 触发同步生成
-        var cold = settings.Single(x => x.ParagraphKey == ColdRollMachineGroupKeys.Roll5060);
+        var cold = settings.Single(x => x.ParagraphKey == ProcessKeys.ColdRoll60);
 
         var saved = await svc.SaveSettingAsync(new SectionParagraphConfigDto
         {
@@ -146,8 +154,8 @@ public class SectionParagraphConfigServiceTests : TestBase
         saved.Should().BeTrue();
 
         var entity = await ctx.SectionParagraphConfigs.FindAsync(cold.Id);
-        entity!.ParagraphName.Should().Be(ColdRollMachineGroupKeys.Roll5060Display);  // 段落名不被手改
-        entity.ParagraphKey.Should().Be(ColdRollMachineGroupKeys.Roll5060);
+        entity!.ParagraphName.Should().Be("冷轧60");  // 段落名不被手改
+        entity.ParagraphKey.Should().Be(ProcessKeys.ColdRoll60);
         entity.CategoryType.Should().Be(ParagraphCategoryTypes.Cold);
         entity.DailyFlowTarget.Should().Be(13m);
         entity.LowerLimitDays.Should().Be(3m);

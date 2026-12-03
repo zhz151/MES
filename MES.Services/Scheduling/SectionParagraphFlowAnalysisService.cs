@@ -8,7 +8,6 @@ using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Batch;
 using MES.Services.Helpers;
-using MES.Services.Extensions;
 using MES.Services.Printing;
 using MES.Core.Enums;
 
@@ -16,7 +15,7 @@ namespace MES.Services.Scheduling;
 
 /// <summary>
 /// 生产段落流转量分析服务 — 按生产段落汇总待在产量数据。
-/// 段落由 3 类配置自动生成（冷轧拔=机台组显示名 / 普通工段=StandardWorkDays / 检验=固定），
+/// 段落由 3 类配置自动生成（冷轧拔=生产模式 / 普通工段=StandardWorkDays〔含 7 个检验项与普通入库〕 / 表检=按 3 产类固定），
 /// 聚合按段落类别直接匹配待在产三维行。
 /// </summary>
 public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysisService
@@ -50,13 +49,6 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
             .ThenBy(p => p.Id)
             .ToList();
 
-        var machineGroups = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
-        var groupConfigs = await _context.ColdRollMachineGroupConfigs.AsNoTracking().ToListAsync();
-        foreach (var g in groupConfigs)
-        {
-            machineGroups[g.GroupKey] = SplitProcessKeys(g.ProcessKeys);
-        }
-
         // 3. 逐段落按 3 类规则匹配待在产三维行
         var results = paragraphs.Select(paragraph =>
         {
@@ -66,7 +58,7 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
 
             foreach (var match in statusData)
             {
-                if (!MatchesParagraph(paragraph, match.ProcessGroupName, match.SectionName, match.ProductStatus, machineGroups))
+                if (!MatchesParagraph(paragraph, match.ProcessGroupName, match.SectionName, match.ProductStatus))
                     continue;
                 pendingTotal += match.Total ?? 0m;
                 planFlowTotal += match.PlanFlowQuantity ?? 0m;
@@ -122,8 +114,9 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
 
         // 4. 重点批次统计（按段落汇总批次计划中的重点批次计数和重量，单位：吨）
         // 与待在产量聚合同源：批次按(待产生产模式,待产工段,批次产类)按 3 类规则匹配 → 上卷到所属段落
+        // 口径：只要不是"已完成"即计入（含成检批次），与段落日报待产量的批次口径一致
         var batchQuery = _context.ProductionBatches.AsNoTracking()
-            .Where(b => b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress);
+            .Where(b => b.Status != BatchStatus.Completed);
         var summaryQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
 
         var batchJoin = from b in batchQuery
@@ -203,7 +196,7 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
             // 每个重点批次在同一段落维度下只计一次
             foreach (var paragraph in paragraphs)
             {
-                if (!MatchesParagraph(paragraph, pendingProcessKey, pendingSectionKey, productStatus, machineGroups))
+                if (!MatchesParagraph(paragraph, pendingProcessKey, pendingSectionKey, productStatus))
                     continue;
                 var stats = keyBatchStats[paragraph.Id];
                 keyBatchStats[paragraph.Id] = (stats.count + 1, stats.weight + weightTons);
@@ -224,40 +217,33 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
 
     /// <summary>
     /// 段落三维匹配（配置驱动 3 类规则，口径与批次计划汇总 Tab 对齐）：
-    /// 冷轧拔=生产模式命中机台组内任一生产模式 且 工段=冷轧拔（机台组内非冷轧拔生产模式批次归普通工段，无双计不丢失）；
-    /// 普通工段=工段命中（不再排除冷轧生产模式——冷轧拔段落已按工段限定，天然互斥）；
-    /// 检验=检验工段按荒管/在制产类划分（荒管检=RoughTube、在制检=InProgress）。
+    /// 冷轧拔=生产模式直接命中（ParagraphKey 即生产模式 Key）且 工段=冷轧拔；
+    /// 普通工段=工段命中（含其余 7 个检验项与普通入库；不再排除冷轧生产模式——冷轧拔段落已按工段限定，天然互斥）；
+    /// 表检=仅「表检」工段按产类划分（荒管检=RoughTube、在制检=InProgress、成品检=Finished）。
     /// </summary>
-    private static bool MatchesParagraph(SectionParagraphConfigDto paragraph, string processKey, string sectionKey, string productStatus,
-        IReadOnlyDictionary<string, string[]> machineGroups)
+    private static bool MatchesParagraph(SectionParagraphConfigDto paragraph, string processKey, string sectionKey, string productStatus)
     {
         switch (paragraph.CategoryType)
         {
             case ParagraphCategoryTypes.Cold:
-                return paragraph.ParagraphKey != null
-                    && machineGroups.TryGetValue(paragraph.ParagraphKey, out var keys)
-                    && keys.Contains(processKey, StringComparer.OrdinalIgnoreCase)
+                return string.Equals(paragraph.ParagraphKey, processKey, StringComparison.OrdinalIgnoreCase)
                     && string.Equals(sectionKey, SectionKeys.ColdRolling, StringComparison.OrdinalIgnoreCase);
             case ParagraphCategoryTypes.Section:
                 return string.Equals(paragraph.ParagraphKey, sectionKey, StringComparison.OrdinalIgnoreCase);
             case ParagraphCategoryTypes.Fixed:
-                if (!ProcessGroupExtensions.IsInspectionItem(sectionKey))
+                // 固定行只承接「表检」工段；其余 7 个检验项按普通工段参与，不得重复计入固定行
+                if (!string.Equals(sectionKey, SectionKeys.Inspection, StringComparison.OrdinalIgnoreCase))
                     return false;
                 if (paragraph.ParagraphKey == BatchPlanSectionTabs.RoughTubeInspection)
                     return string.Equals(productStatus, ProductStatuses.RoughTube, StringComparison.OrdinalIgnoreCase);
                 if (paragraph.ParagraphKey == BatchPlanSectionTabs.InProcessInspection)
                     return string.Equals(productStatus, ProductStatuses.InProgress, StringComparison.OrdinalIgnoreCase);
+                if (paragraph.ParagraphKey == BatchPlanSectionTabs.FinishedInspection)
+                    return string.Equals(productStatus, ProductStatuses.Finished, StringComparison.OrdinalIgnoreCase);
                 return false;
             default:
                 return false;
         }
-    }
-
-    /// <summary>逗号分隔生产模式串切分（Trim + 去空），与 ColdRollPlanService.SplitProcessKeys 同构</summary>
-    private static string[] SplitProcessKeys(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
-        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     /// <summary>打印选中行（Mode A：前端已准备数据）</summary>

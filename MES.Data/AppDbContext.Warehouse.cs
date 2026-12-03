@@ -32,19 +32,22 @@ public partial class AppDbContext
 
             // 仓库与物料
             entity.Property(e => e.WarehouseId).IsRequired();
-            entity.Property(e => e.MaterialType).IsRequired().HasMaxLength(30);
             entity.Property(e => e.PlantGrade).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Specification).IsRequired().HasMaxLength(100);
 
             // 来源信息
-            entity.Property(e => e.InboundSource).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.InboundSource).IsRequired().HasMaxLength(50);
             entity.Property(e => e.SourceName).IsRequired().HasMaxLength(200);
+            // 来源备注 / 生产类型（2026-11-19 新增）
+            entity.Property(e => e.SourceRemark).HasMaxLength(200);
+            entity.Property(e => e.ProductionType).HasMaxLength(30);
             entity.Property(e => e.InboundDate).IsRequired().HasColumnType("datetime2");
 
             // 钢种与规格
             entity.Property(e => e.HeatNo).HasMaxLength(50);
             entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
             entity.Property(e => e.AdditionalBatchEntries).HasMaxLength(500);
+            entity.Property(e => e.PackagingNo).HasMaxLength(20);
             entity.Property(e => e.LengthStatus).HasMaxLength(20);
             entity.Property(e => e.MinLength).HasColumnType("decimal(18,2)");
             entity.Property(e => e.MaxLength).HasColumnType("decimal(18,2)");
@@ -65,22 +68,16 @@ public partial class AppDbContext
             // 位置与状态
             entity.Property(e => e.ManufacturingStatus).HasMaxLength(50);
             entity.Property(e => e.ManufacturingStatusAppendix).HasMaxLength(200);
+
+            // 物料维度（2026-11-16 新模型；OrderMatch 改为 DTO 实时推导，不落库）
+            entity.Property(e => e.MaterialForm).IsRequired().HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.QualityStatus).HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.LocationArea).HasMaxLength(50);
             entity.Property(e => e.LocationRack).HasMaxLength(50);
             entity.Property(e => e.Remark).HasMaxLength(500);
 
-            // 次品相关
-            entity.Property(e => e.DefectReason).HasMaxLength(200);
-            entity.Property(e => e.LiabilityType).HasMaxLength(50);
-            entity.Property(e => e.OriginalSupplier).HasMaxLength(200);
-            entity.Property(e => e.TagNo).HasMaxLength(50);
-            entity.Property(e => e.DefectRemark).HasMaxLength(500);
-
-            // 工单关联
-            entity.Property(e => e.IsLinkedToWorkOrder).IsRequired().HasDefaultValue(false);
+            // 工单关联（订单号/项次由工单号实时派生，不落库）
             entity.Property(e => e.WorkOrderNo).HasMaxLength(50);
-            entity.Property(e => e.SalesOrderNo).HasMaxLength(50);
-            entity.Property(e => e.OrderItemIds).HasMaxLength(500);
 
             // 乐观并发控制
             entity.Property(e => e.RowVersion).IsRowVersion();
@@ -88,11 +85,12 @@ public partial class AppDbContext
             // 索引
             entity.HasIndex(e => e.InventoryBatchNo).IsUnique().HasDatabaseName("UK_InventoryBatch_InventoryBatchNo");
             entity.HasIndex(e => e.WarehouseId).HasDatabaseName("IX_InventoryBatch_WarehouseId");
-            entity.HasIndex(e => e.MaterialType).HasDatabaseName("IX_InventoryBatch_MaterialType");
+            entity.HasIndex(e => e.MaterialForm).HasDatabaseName("IX_InventoryBatch_MaterialForm");
+            entity.HasIndex(e => e.QualityStatus).HasDatabaseName("IX_InventoryBatch_QualityStatus");
             entity.HasIndex(e => e.PlantGrade).HasDatabaseName("IX_InventoryBatch_PlantGrade");
             entity.HasIndex(e => e.WorkOrderNo).HasDatabaseName("IX_InventoryBatch_WorkOrderNo");
-            entity.HasIndex(e => e.SalesOrderNo).HasDatabaseName("IX_InventoryBatch_SalesOrderNo");
             entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_InventoryBatch_ProductionBatchNo");
+            entity.HasIndex(e => e.PackagingNo).HasDatabaseName("IX_InventoryBatch_PackagingNo");
             entity.HasIndex(e => e.RemainingWeight).HasDatabaseName("IX_InventoryBatch_RemainingWeight")
                 .HasFilter("[RemainingWeight] > 0");
 

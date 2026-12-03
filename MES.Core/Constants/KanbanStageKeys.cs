@@ -1,9 +1,9 @@
 namespace MES.Core.Constants;
 
 /// <summary>
-/// 成检计划看板（KanbanStage）三档中文状态串常量。
-/// 存储值即显示值（中文）——由 FinalInspectionPlanService.GetKanbanAsync 判定产生（判定顺序：
-/// 检验 &gt; 无检验记录），前端 Tab/筛选、生产总览、工单执行状况 Stage3 复用同一判定。
+/// 成检看板（KanbanStage）三档中文状态串常量。
+/// 存储值即显示值（中文）——由 InspectionBoardQueryService.GetKanbanAsync 判定产生（判定顺序：
+/// 检验 &gt; 无检验记录），生产总览、工单执行状况 Stage3 复用同一判定。
 /// 属固定状态机（枚举化，非配置字典），改名需前后端同步，故集中收口。
 /// 2026-10-18 起取消「待到料」档（成检到料已派生化，进入成检阶段的批次视为已到料）。
 /// </summary>
@@ -17,16 +17,4 @@ public static class KanbanStageKeys
 
     /// <summary>完成检验待入库：全部要求项均检验完毕且未入库</summary>
     public const string CompletedAwaitingInbound = "完成检验待入库";
-
-    /// <summary>全部三档（按看板顺序）</summary>
-    public static readonly string[] All =
-    [
-        WaitingInspection, Inspecting, CompletedAwaitingInbound
-    ];
-
-    /// <summary>是否为合法看板档位（Ordinal）</summary>
-    public static bool IsStage(string? value)
-        => !string.IsNullOrEmpty(value)
-           && (value == WaitingInspection
-               || value == Inspecting || value == CompletedAwaitingInbound);
 }

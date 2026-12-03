@@ -84,6 +84,7 @@ public partial class AppDbContext
             entity.Property(e => e.ContactPerson).HasMaxLength(50);
             entity.Property(e => e.ContactPhone).HasMaxLength(50);
             entity.Property(e => e.Address).HasMaxLength(500);
+            entity.Property(e => e.BusinessType).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(CustomerBusinessType.Sales).HasSentinel((CustomerBusinessType)(-1));
             entity.Property(e => e.Status).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(CustomerStatus.Active);
             entity.Property(e => e.Remark).HasMaxLength(500);
             entity.HasIndex(e => e.CustomerCode).IsUnique().HasDatabaseName("UK_CustomerProfile_Code");

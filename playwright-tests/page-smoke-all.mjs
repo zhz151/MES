@@ -124,8 +124,8 @@ const PAGES = [
   { name: 'ColdRollPlans',            path: '/cold-roll-plans',               type: 'LIST' },
   { name: 'ColdRollCapacities',       path: '/cold-roll-capacities',          type: 'LIST' },
   { name: 'ColdRollMachineConfigs',   path: '/cold-roll-machine-configs',     type: 'LIST' },
-  { name: 'ColdRollMachineGroupConfigs',path: '/cold-roll-machine-group-configs',type: 'LIST' },
-  { name: 'FinalInspectionPlan',      path: '/final-inspection-plan',         type: 'LIST' },
+  // ※ 2026-12-02：ColdRollMachineGroupConfigs 页面已随冷轧排程重构删除
+  // ※ 2026-12-03：FinalInspectionPlan 页面已并入生产执行计划后删除
   { name: 'PlanOverview',             path: '/plan-overview',                 type: 'SPECIAL' },  // 纯看板页，无表格
   // ※ 2026-10-15：RawMaterialLockPlan 页面已删除
   { name: 'WorkOrderSchedules',       path: '/scheduling-plans',              type: 'LIST' },
@@ -156,7 +156,7 @@ const PAGES = [
   { name: 'ScanExecute',  path: '/mobile-report',  type: 'SPECIAL' },
 
   // ================ Warehouse ================
-  { name: 'WarehouseInventory', path: '/warehouse',                 type: 'SPECIAL' },  // 无参=仓库导航卡（成品库/原料库/在制品库/次品库），带 {Code} 才是库存表格
+  { name: 'WarehouseInventory', path: '/warehouse',                 type: 'SPECIAL' },  // 无参=仓库导航卡（成品库/原料库/余料库/次品库），带 {Code} 才是库存表格
   { name: 'WarehouseInbound',   path: '/warehouse/inbound',         type: 'SPECIAL' },  // 同 /warehouse 双路由导航
   { name: 'WarehouseOutbound',  path: '/warehouse/outbound',        type: 'SPECIAL' },  // 同 /warehouse 双路由导航
   { name: 'InboundHistory',     path: '/warehouse/inbound-history',  type: 'LIST' },

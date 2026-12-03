@@ -1,4 +1,4 @@
-@* 批次执行进度弹窗：批次计划 / 成检计划 点「生产批号」打开。
+@* 批次执行进度弹窗：批次计划 / 订单进度树 点「生产批号」打开。
    注意：只弹卡片，**不跳转「批次详情」页**（用户明确要求）；卡片本体复用 BatchProgressCard。 *@
 @namespace MES.Blazor.Shared
 
@@ -24,7 +24,7 @@
 @code {
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
-    /// <summary>批次主键（批次计划传 BatchId；成检计划传 ProductionBatchId）。</summary>
+    /// <summary>批次主键（批次计划 / 订单进度树传 BatchId）。</summary>
     [Parameter] public int BatchId { get; set; }
 
     /// <summary>生产批号（仅标题展示用，避免弹窗内再取一次批次头）。</summary>

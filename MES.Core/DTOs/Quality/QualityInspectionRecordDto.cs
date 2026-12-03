@@ -275,20 +275,8 @@ public class CreateQualityInspectionRecordRequest
     /// <summary>执行序号（不传则按生产模式中该工段/检验项的步骤号自动对齐，过程与成品检验一律对齐）</summary>
     public int? SequenceNumber { get; set; }
 
-    [MaxLength(50)]
-    public string? TagNo { get; set; }
-    [MaxLength(50)]
-    public string? WorkOrderNo { get; set; }
-    [MaxLength(50)]
-    public string? SalesOrderNo { get; set; }
-    [MaxLength(200)]
-    public string? SourceUnit { get; set; }
-    [MaxLength(50)]
-    public string? FurnaceNo { get; set; }
-    [MaxLength(50)]
-    public string? PlantGrade { get; set; }
-    [MaxLength(100)]
-    public string? Specification { get; set; }
+    // ⚠️ 2026-11-17：挂牌号/来料单位/工厂牌号/规格均为「生产批次快照」，服务端建单时一律按主生产批次覆写，
+    // 工单号/订单号/炉号由批次实时 join —— 请求侧不再接收（原 7 个字段从未被服务读取）。
 
     /// <summary>
     /// 是否定尺（2026-11-13）。为 true 时定尺长度必填（过程检验同样生效）；

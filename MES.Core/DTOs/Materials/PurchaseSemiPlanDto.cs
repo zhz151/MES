@@ -63,9 +63,9 @@ public class PurchaseSemiPlanDto
     public string PlantGrade { get; set; } = null!;
 
     /// <summary>
-    /// 原料类型
+    /// 原料类型（MaterialForm：荒管/半成品）
     /// </summary>
-    public MaterialType RawMaterialType { get; set; }
+    public MaterialForm RawMaterialType { get; set; }
 
     /// <summary>
     /// 原料规格

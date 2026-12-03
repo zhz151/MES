@@ -356,7 +356,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SourceUnit = entity.SourceUnit,
             FurnaceNo = pb?.SourceHeatNo,
             PlantGrade = entity.PlantGrade,
-            Specification = pb?.Specification,
+            Specification = entity.Specification,
             IsFixedLength = entity.IsFixedLength,
             FixedLength = entity.FixedLength,
             Shift = entity.Shift,
@@ -392,7 +392,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             queryable = queryable.Where(r =>
                 (r.ProductionBatchNo != null && r.ProductionBatchNo.Contains(kw)) ||
                 (r.PlantGrade != null && r.PlantGrade.Contains(kw)) ||
-                r.ProductionBatch.Specification.Contains(kw) ||
+                (r.Specification != null && r.Specification.Contains(kw)) ||
                 (r.TagNo != null && r.TagNo.Contains(kw)) ||
                 r.ProductionBatch.WorkOrderNo.Contains(kw) ||
                 r.ProductionBatch.SalesOrderNo.Contains(kw) ||
@@ -432,7 +432,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                         queryable = queryable.Where(r => r.PlantGrade != null && filter.Values.Contains(r.PlantGrade));
                         break;
                     case "Specification":
-                        queryable = queryable.Where(r => filter.Values.Contains(r.ProductionBatch.Specification));
+                        queryable = queryable.Where(r => r.Specification != null && filter.Values.Contains(r.Specification));
                         break;
                     case "TagNo":
                         queryable = queryable.Where(r => r.TagNo != null && filter.Values.Contains(r.TagNo));
@@ -503,7 +503,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 SourceUnit = r.SourceUnit,
                 FurnaceNo = pb?.SourceHeatNo,
                 PlantGrade = r.PlantGrade,
-                Specification = pb?.Specification,
+                Specification = r.Specification,
                 IsFixedLength = r.IsFixedLength,
                 FixedLength = r.FixedLength,
                 Shift = r.Shift,
@@ -812,6 +812,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             TagNo = prodBatch?.TagNo,
             PlantGrade = prodBatch?.PlantGrade,
             SourceUnit = prodBatch?.SourceName,
+            Specification = prodBatch?.Specification,
             ProcessGroupId = processGroupId,
             ProcessName = processName,
             IsFixedLength = request.IsFixedLength,
@@ -869,7 +870,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SourceUnit = entity.SourceUnit,
             FurnaceNo = entity.ProductionBatch?.SourceHeatNo,
             PlantGrade = entity.PlantGrade,
-            Specification = entity.ProductionBatch?.Specification,
+            Specification = entity.Specification,
             IsFixedLength = entity.IsFixedLength,
             FixedLength = entity.FixedLength,
             Shift = entity.Shift,
@@ -1063,7 +1064,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SourceUnit = entity.SourceUnit,
             FurnaceNo = entity.ProductionBatch?.SourceHeatNo,
             PlantGrade = entity.PlantGrade,
-            Specification = entity.ProductionBatch?.Specification,
+            Specification = entity.Specification,
             IsFixedLength = entity.IsFixedLength,
             FixedLength = entity.FixedLength,
             Shift = entity.Shift,
@@ -1455,6 +1456,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 TagNo = batch.TagNo,
                 PlantGrade = batch.PlantGrade,
                 SourceUnit = batch.SourceName,
+                Specification = batch.Specification,
                 DataSource = r.DataSource ?? "MANUAL"
             };
         }).ToList();
@@ -1503,7 +1505,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SourceUnit = e.SourceUnit,
             FurnaceNo = batchLookup.TryGetValue(e.ProductionBatchNo ?? "", out bl) ? bl.SourceHeatNo : null,
             PlantGrade = e.PlantGrade,
-            Specification = batchLookup.TryGetValue(e.ProductionBatchNo ?? "", out bl) ? bl.Specification : null,
+            Specification = e.Specification,
             IsFixedLength = e.IsFixedLength,
             FixedLength = e.FixedLength,
             Shift = e.Shift,
@@ -1671,7 +1673,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     r.SourceUnit,
                     FurnaceNo = r.ProductionBatch.SourceHeatNo,
                     r.PlantGrade,
-                    Specification = r.ProductionBatch.Specification,
+                    r.Specification,
                     r.IsFixedLength,
                     r.FixedLength,
                     r.Shift,
@@ -2008,8 +2010,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ("salesorderno", true) => queryable.OrderByDescending(r => r.ProductionBatch.SalesOrderNo ?? ""),
             ("furnaceno", false) => queryable.OrderBy(r => r.ProductionBatch.SourceHeatNo ?? ""),
             ("furnaceno", true) => queryable.OrderByDescending(r => r.ProductionBatch.SourceHeatNo ?? ""),
-            ("specification", false) => queryable.OrderBy(r => r.ProductionBatch.Specification ?? ""),
-            ("specification", true) => queryable.OrderByDescending(r => r.ProductionBatch.Specification ?? ""),
+            ("specification", false) => queryable.OrderBy(r => r.Specification ?? ""),
+            ("specification", true) => queryable.OrderByDescending(r => r.Specification ?? ""),
             ("isfixedlength", false) => queryable.OrderBy(r => r.IsFixedLength),
             ("isfixedlength", true) => queryable.OrderByDescending(r => r.IsFixedLength),
             ("fixedlength", false) => queryable.OrderBy(r => r.FixedLength ?? ""),

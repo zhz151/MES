@@ -1,0 +1,185 @@
+@page "/quality/finished-packaging"
+@using MES.Blazor.Services
+@using MES.Core.Models
+@using MES.Blazor.Helpers
+@using Microsoft.AspNetCore.Authorization
+@using MES.Blazor.Shared
+@using MES.Blazor.Models
+@using MES.Core.DTOs.Quality
+@using System.Text.Json
+@inject FinishedPackagingService FinishedPackagingSvc
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
+@inject PageStateService PageState
+@inject DictValueDefinitionService DictValueDefinitionService
+@inject HttpClient Http
+@attribute [Authorize(Roles = Roles.Policies.QualityView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.Inventory2" Class="mr-2" Color="Color.Primary" />
+                    成品包装
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="NavigateToCreate">
+                    新增
+                </MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string"
+                                  Label="模糊搜索 - 生产批号/操作人/工单号/订单号"
+                                  Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
+                                  ValueChanged="@OnSearchChanged"
+                                  Immediate="true"
+                                  DebounceInterval="500"
+                                  Adornment="Adornment.End"
+                                  AdornmentIcon="@Icons.Material.Filled.Search" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <div style="display:flex; gap:8px;">
+                        <div style="flex:1; min-width:0;">
+                            <MudTextField T="string" Label="包装日期从" Value="_dateFrom"
+                                          ValueChanged="@OnDateFromChanged" Immediate="true"
+                                          DebounceInterval="500"
+                                          Placeholder="yyyy-MM-dd" />
+                        </div>
+                        <div style="flex:1; min-width:0;">
+                            <MudTextField T="string" Label="包装日期至" Value="_dateTo"
+                                          ValueChanged="@OnDateToChanged" Immediate="true"
+                                          DebounceInterval="500"
+                                          Placeholder="yyyy-MM-dd" />
+                        </div>
+                    </div>
+                </MudItem>
+            </MudGrid>
+
+            <div id="finished-packaging-list-table">
+            <div class="list-toolbar">
+                <div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns" OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp" OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">重置</MudButton>
+                </div>
+                <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Print"
+                               Disabled="@(!selectedIds.Any())"
+                               OnClick="PrintSelected">
+                        打印选中 (@selectedIds.Count)
+                    </MudButton>
+                    <MudButton Variant="Variant.Outlined" Size="Size.Small" Color="Color.Info"
+                               StartIcon="@Icons.Material.Filled.TableRows"
+                               OnClick="ShowAllCutLinesAsync" Class="ml-2">
+                        明细汇总
+                    </MudButton>
+                    <MudText Typo="Typo.body2" Class="ml-2">共 @_totalCount 条记录</MudText>
+                </div>
+            </div>
+            @* 分组标题栏 *@
+            <div class="col-group-header-scroll">
+                <div class="col-group-header-bar" style="width: @(TotalTableWidth)px">
+                    @foreach (var gh in GetGroupHeaders())
+                    {
+                        <div class="col-group-header-item @gh.CssClass" style="width: @(gh.TotalWidth)px">
+                            @if (!string.IsNullOrEmpty(gh.GroupName))
+                            {
+                                <span class="col-group-badge">@gh.GroupName</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <MudTable Breakpoint="Breakpoint.None" @ref="table" T="FinishedPackagingDto" ServerData="@LoadDataFromServer"
+                      Dense="true" Hover="true" Class="mt-0 auto-table compact-table" Elevation="0"
+                      RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:">
+                <HeaderContent>
+                    @{
+                        int? _prevGk = null;
+                    }
+                    <MudTh Style="width: 40px;" data-group-key="0"></MudTh>
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                        _prevGk = col.GroupKey;
+                        <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)"
+                               Style="@($"width:{col.Width}px")"
+                               data-group-key="@(col.GroupKey ?? 0)">
+                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
+                                    @col.Label@if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
+                                </span>
+                                @if (col.FilterType != null)
+                                {
+                                    <ExcelFilter T="FinishedPackagingDto" Label="@col.Label" FieldKey="@col.Key"
+                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                }
+                            </div>
+                        </MudTh>
+                    }
+                    <MudTh Style="width: 90px;" data-group-key="0">操作</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="item">
+                    @{
+                        int? _prevGk2 = null;
+                        var _rowEditing = _editingIds.Contains(item.Id);
+                    }
+                    <MudTd Class="col-selection-td" Style="width:40px;padding:0 4px;">
+                        @if (!_rowEditing)
+                        {
+                            <MudCheckBox T="bool"
+                                         Value="@selectedIds.Contains(item.Id)"
+                                         ValueChanged="@((v) => { if(v) selectedIds.Add(item.Id); else selectedIds.Remove(item.Id); StateHasChanged(); })"
+                                         Dense="true" />
+                        }
+                    </MudTd>
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                        _prevGk2 = col.GroupKey;
+                        var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
+                        var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                        <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderCell(item, col)</MudTd>
+                    }
+                    <MudTd Style="white-space: nowrap; width: 90px;">
+                        @{
+                            var isEditing = _editingIds.Contains(item.Id);
+                        }
+                        @if (isEditing)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" Size="Size.Small" OnClick="() => SaveEdit(item)" Disabled="@_isSaving" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small" OnClick="() => CancelEdit(item)" />
+                        }
+                        else
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small" OnClick="() => StartEditAsync(item)" />
+                        <AuthorizeView Roles="@Roles.Policies.QualityDelete">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
+                        </AuthorizeView>
+                        }
+                    </MudTd>
+                </RowTemplate>
+                <PagerContent>
+                    <MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" />
+                </PagerContent>
+            </MudTable>
+            </div>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

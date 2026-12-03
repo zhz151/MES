@@ -212,4 +212,62 @@ public class OutsourceWeighingFillHelperTests
 
         OutsourceWeighingFillHelper.Resolve(weighings, null, 0, SectionKeys.ColdRolling).Should().BeNull();
     }
+
+    // ========== 无称重记录时的委外规格回退 ==========
+
+    [Fact]
+    public void 回退规格_变形工段_取上一个生产模式的制造规格()
+    {
+        var pgs = new List<ProcessGroupDto>
+        {
+            Pg(1, 1, "RoughTubeProcessing", "76*6"),
+            Pg(2, 2, "ColdRoll50", "60*5")
+        };
+
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 2, SectionKeys.ColdRolling).Should().Be("76*6");
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 2, SectionKeys.ColdDraw).Should().Be("76*6");
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 2, SectionKeys.OtherDeformation).Should().Be("76*6");
+    }
+
+    [Fact]
+    public void 回退规格_非变形工段_取当前生产模式的制造规格()
+    {
+        var pgs = new List<ProcessGroupDto>
+        {
+            Pg(1, 1, "RoughTubeProcessing", "76*6"),
+            Pg(2, 2, "Pickle", "70*5")
+        };
+
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 2, SectionKeys.Pickle).Should().Be("70*5");
+    }
+
+    [Fact]
+    public void 回退规格_变形工段落在首个模式_返回null()
+    {
+        var pgs = new List<ProcessGroupDto> { Pg(1, 1, "ColdRoll50", "60*5") };
+
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 1, SectionKeys.ColdRolling).Should().BeNull();
+    }
+
+    [Fact]
+    public void 回退规格_当前模式无数值_不误取其他模式_返回null()
+    {
+        var pgs = new List<ProcessGroupDto>
+        {
+            Pg(1, 1, "RoughTubeProcessing", "76*6"),
+            Pg(2, 2, "Pickle", null)
+        };
+
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 2, SectionKeys.Pickle).Should().BeNull();
+    }
+
+    [Fact]
+    public void 回退规格_空生产模式列表或序号非正_返回null()
+    {
+        var pgs = new List<ProcessGroupDto> { Pg(1, 1, "RoughTubeProcessing", "76*6") };
+
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(null, 1, SectionKeys.ColdRolling).Should().BeNull();
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(new List<ProcessGroupDto>(), 1, SectionKeys.ColdRolling).Should().BeNull();
+        OutsourceWeighingFillHelper.ResolveFallbackSpec(pgs, 0, SectionKeys.ColdRolling).Should().BeNull();
+    }
 }

@@ -123,17 +123,17 @@ public class SalesOrderListDto
     // ========== 业务完结 / 成品库存聚合字段 ==========
 
     /// <summary>
-    /// 成品入库量（订单成品入库重量聚合，仅 MaterialType=OrderFinished，临界成品不计入）
+    /// 成品入库量（订单成品入库重量聚合；2026-11-25 口径：仅 FG 仓库 + MaterialForm=Finished + QualityStatus=Qualified + 成品归属=订单成品，临界成品不计入）
     /// </summary>
     public decimal FinishedInboundWeight { get; set; }
 
     /// <summary>
-    /// 成品出库量（订单成品销售出库 SalesOut 出库重量聚合）
+    /// 成品出库量（上述订单成品批次的销售出库 SalesOut 出库重量聚合）
     /// </summary>
     public decimal FinishedOutboundWeight { get; set; }
 
     /// <summary>
-    /// 成品库存量（订单成品当前剩余重量聚合）
+    /// 成品库存量（上述订单成品批次的当前剩余重量聚合）
     /// </summary>
     public decimal FinishedStockWeight { get; set; }
 

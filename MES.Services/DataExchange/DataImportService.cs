@@ -26,6 +26,7 @@ using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
+using MES.Services.Extensions;
 
 namespace MES.Services.DataExchange;
 
@@ -301,6 +302,11 @@ public class DataImportService : IDataImportService
                 // 应按新增写入，而不是报"ID 不存在"（否则清理已落库、重建全失败 → 静默删数据）。
                 var replacedIds = new HashSet<int>();
 
+                // 来源工单号变更登记（采购单覆盖 / 委外退货项整组替换）→ 提交前级联同步非成品库库存批的工单号
+                var sourceWorkOrderChanges = new List<SourceWorkOrderChange>();
+                var priorReturnItemSourceWos = new Dictionary<(int SubOrderId, int Sequence), string?>();
+                var newReturnItems = new List<(int SubOrderId, int Sequence, string? SourceWorkOrderNo)>();
+
                 // ProcessGroup 特殊处理：有子记录引用的生产模式原地更新（保留ID），无引用的安全删除
                 // 避免 FK 约束冲突（FK_ProductionRecord_ProcessGroup_ProcessGroupId 等）
                 if (entityKey == "ProcessGroup")
@@ -336,6 +342,12 @@ public class DataImportService : IDataImportService
                                     _context.Set<SectionOutsource>(), existingIds, s => s.ProcessGroupId))
                                 .Select(s => s.ProcessGroupId).Distinct();
                             foreach (var id in soRefs) referencedIds.Add(id);
+
+                            // 多工段：截止生产模式同样被引用，不得按"无引用"删除（否则 EndProcessGroupId 悬空）
+                            var soEndRefs = (await QueryByIdsChunkedAsync(
+                                    _context.Set<SectionOutsource>(), existingIds, s => s.EndProcessGroupId))
+                                .Select(s => s.EndProcessGroupId).Distinct();
+                            foreach (var id in soEndRefs) referencedIds.Add(id);
 
                             // 2026-10-18：过程检/成品检已合并为 QualityInspectionRecord，ProcessGroupId 可空
                             var piRefs = (await QueryByIdsChunkedAsync(
@@ -514,6 +526,10 @@ public class DataImportService : IDataImportService
                             _context.Set<SubcontractReturnItem>(), subOrderIds, sri => sri.SubcontractOrderId);
                         if (existing.Count > 0)
                         {
+                            // 删除前快照旧来源工单号，供重建后比对并级联库存批次
+                            foreach (var old in existing)
+                                priorReturnItemSourceWos[(old.SubcontractOrderId, old.Sequence)] = old.SourceWorkOrderNo;
+
                             _context.Set<SubcontractReturnItem>().RemoveRange(existing);
                             await _context.SaveChangesAsync();
                             replacedIds.UnionWith(RemoveFromExistingCache(existingCache, def, existing));
@@ -568,7 +584,7 @@ public class DataImportService : IDataImportService
                     try
                     {
                         var processed = await ImportRowAsync(def, row, fkCache, outboundCandidates, userName, existingCache, pendingCodes, replacedIds, result.Warnings,
-                            affectedProductionBatchNos);
+                            affectedProductionBatchNos, sourceWorkOrderChanges, newReturnItems);
                         if (processed)
                             result.SuccessCount++;
                     }
@@ -590,6 +606,11 @@ public class DataImportService : IDataImportService
 
                 // 3. 批量保存所有累积的变更
                 await _context.SaveChangesAsync();
+
+                // 3.2 来源工单号变更 → 级联同步非成品库库存批的工单号
+                //     （与采购/委外单页面保存路径同口径：订单成品区排除，出库记录一律不动）
+                await CascadeSourceWorkOrderChangesAsync(
+                    entityKey, sourceWorkOrderChanges, priorReturnItemSourceWos, newReturnItems, result);
 
                 // 3.5 投料来源明细：回填 7 个来源快照字段 + 生产批次「投料信息」区（与 BatchService 保存路径同口径，
                 //     均为「为空才回填」，不覆盖用户已有数据）
@@ -643,6 +664,79 @@ public class DataImportService : IDataImportService
     /// 依赖懒解析（IServiceScopeFactory）避免与各读模型服务形成构造环；失败仅记日志不影响导入结果。
     /// 顺序关键：工单执行 → 订单列表 → 用料计划总览 → 质量过程跟踪（前者是后者的数据源）。
     /// </summary>
+    /// <summary>库存批次「来源工单号」级联变更项</summary>
+    private sealed record SourceWorkOrderChange(
+        string? OrderNo, int? Sequence, string? OldWorkOrderNo, string? NewWorkOrderNo);
+
+    /// <summary>
+    /// Excel 直改采购单 / 委外退货项导致的「来源工单号」变更 → 级联同步由该单据入库的库存批次工单号。
+    /// 与采购/委外单页面保存路径同口径：订单成品区（FG）的归属工单由人工指定、不随物料单据变动，故排除；
+    /// 出库记录一律不动（已出库部分按出库记录自身的工单号归属，保历史账不漂移）。
+    /// </summary>
+    private async Task CascadeSourceWorkOrderChangesAsync(
+        string entityKey,
+        List<SourceWorkOrderChange> purchaseChanges,
+        Dictionary<(int SubOrderId, int Sequence), string?> priorReturnItemSourceWos,
+        List<(int SubOrderId, int Sequence, string? SourceWorkOrderNo)> newReturnItems,
+        ImportResult result)
+    {
+        var changes = new List<SourceWorkOrderChange>(purchaseChanges);
+
+        // 委外退货项：整组先删后插，按 (委外单Id, 序号) 比对重建前后的来源工单号
+        if (entityKey == "SubcontractReturnItem" && newReturnItems.Count > 0)
+        {
+            var subOrderIds = newReturnItems.Select(i => i.SubOrderId).Distinct().ToList();
+            var idToOrderNo = await _context.SubcontractOrders.AsNoTracking()
+                .Where(o => subOrderIds.Contains(o.Id))
+                .Select(o => new { o.Id, o.OrderNo })
+                .ToDictionaryAsync(o => o.Id, o => o.OrderNo);
+
+            foreach (var item in newReturnItems)
+            {
+                priorReturnItemSourceWos.TryGetValue((item.SubOrderId, item.Sequence), out var oldWo);
+                if (string.Equals(oldWo ?? string.Empty, item.SourceWorkOrderNo ?? string.Empty,
+                        StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!idToOrderNo.TryGetValue(item.SubOrderId, out var orderNo) || string.IsNullOrWhiteSpace(orderNo))
+                    continue;
+                changes.Add(new SourceWorkOrderChange(orderNo, item.Sequence, oldWo, item.SourceWorkOrderNo));
+            }
+        }
+
+        if (changes.Count == 0) return;
+
+        var affectedCount = 0;
+        decimal affectedWeight = 0m;
+        foreach (var ch in changes)
+        {
+            if (string.IsNullOrWhiteSpace(ch.OrderNo)) continue;
+
+            var query = _context.InventoryBatches
+                .Where(b => b.SourceOrderNo == ch.OrderNo && b.Warehouse.Code != WarehouseCodes.FinishedGoods);
+            if (ch.Sequence.HasValue)
+                query = query.Where(b => b.SourceOrderSequence == ch.Sequence.Value);
+
+            var batches = await query.ToListAsync();
+            foreach (var b in batches)
+            {
+                b.WorkOrderNo = ch.NewWorkOrderNo;
+                affectedCount++;
+                affectedWeight += b.RemainingWeight;
+            }
+        }
+
+        if (affectedCount <= 0) return;
+
+        await _context.SaveChangesAsync();
+        result.Warnings.Add(new ImportRowError
+        {
+            RowNumber = 0,
+            Message = $"来源工单号变更：已同步 {affectedCount} 个库存批次的工单号（涉及重量 {affectedWeight.ToString("G29")} kg）",
+        });
+        _logger.LogInformation(
+            "导入级联库存批次工单号完成: {Count} 个批次, 重量 {Weight}", affectedCount, affectedWeight);
+    }
+
     /// <summary>
     /// 库存记录导入提交后：按受影响生产批号（旧值 ∪ 新值）重判批次完成状态。
     /// 依赖懒解析（IServiceScopeFactory）避免与批次服务形成构造环；失败仅记日志不影响导入结果。
@@ -705,7 +799,7 @@ public class DataImportService : IDataImportService
             await listSummaryService.RefreshAllAsync();
 
             // 若导入内容含 MaterialPlanTolerance 类目，同步刷新静态容差快照（与 ConfigParameterService 写操作同口径），
-            // 使到料实投一致性容差导入后即生效，无需重启/再保存
+            // 使缺口降噪容差（未购量 / 原料未至 / 理论缺失）导入后即生效，无需重启/再保存
             // 工段名/生产模式名显示映射缓存也必须失效：Excel 直写 DbContext，未走
             // StandardWorkDayService / ProcessDefinitionService 的写路径失效逻辑（2026-09-26）
             var memoryCache = services.GetRequiredService<IMemoryCache>();
@@ -948,7 +1042,8 @@ public class DataImportService : IDataImportService
             var soLookup = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var so in sectionOutsources)
             {
-                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.OutsourceVendor}";
+                // 多工段：起止工段共同定位（同一单位可承接同批次内多个不同区间）
+                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.EndSectionName}|{so.OutsourceVendor}";
                 if (!soLookup.ContainsKey(key))
                     soLookup[key] = so.Id;
             }
@@ -1050,7 +1145,9 @@ public class DataImportService : IDataImportService
                 src.SnapshotHeatNo = sb?.SourceHeatNo;
                 src.SnapshotPlantGrade = sb?.SourcePlantGrade;
                 src.SnapshotSpecification = sb?.SourceSpecification;
-                src.SnapshotMaterialType = sb?.SourceMaterialType;
+                // 2026-11-16 阶段 6：快照改二维；拆分来源只有物料形态，质量等级不可判留空
+                src.SnapshotMaterialForm = sb?.SourceMaterialType?.ToString();
+                src.SnapshotQualityStatus = null;
                 src.SnapshotSourceName = sb?.SourceName;
                 src.SnapshotWarehouseName = null;
             }
@@ -1061,7 +1158,9 @@ public class DataImportService : IDataImportService
                 src.SnapshotHeatNo = ib?.HeatNo;
                 src.SnapshotPlantGrade = ib?.PlantGrade;
                 src.SnapshotSpecification = ib?.Specification;
-                src.SnapshotMaterialType = ib?.MaterialType;
+                // 2026-11-16 阶段 6：快照改二维（直接取库存批形态/质量等级）
+                src.SnapshotMaterialForm = ib?.MaterialForm.ToString();
+                src.SnapshotQualityStatus = ib?.QualityStatus?.ToString();
                 src.SnapshotSourceName = ib?.SourceName;
                 src.SnapshotWarehouseName = ib?.Warehouse?.Name;
             }
@@ -1085,8 +1184,8 @@ public class DataImportService : IDataImportService
                 batch.SourcePlantGrade = first.SnapshotPlantGrade;
             if (string.IsNullOrWhiteSpace(batch.SourceSpecification))
                 batch.SourceSpecification = first.SnapshotSpecification;
-            if (string.IsNullOrWhiteSpace(batch.SourceMaterialType))
-                batch.SourceMaterialType = first.SnapshotMaterialType;
+            if (!batch.SourceMaterialType.HasValue)
+                batch.SourceMaterialType = EnumHelper.TryParse<MaterialForm>(first.SnapshotMaterialForm);
             if (string.IsNullOrWhiteSpace(batch.SourceName))
                 batch.SourceName = first.SnapshotSourceName;
         }
@@ -1243,6 +1342,26 @@ public class DataImportService : IDataImportService
                     // 复合键中 ProcessName/SectionName 存英文 Key，Excel 中文需归一为 Key 再拼键
                     if (propName == "ProcessName") val = ProcessKeys.ToKey(val);
                     else if (propName == "SectionName") val = SectionKeys.ToKey(val);
+                    else
+                    {
+                        // 复合键中枚举列（如 BusinessType）：Excel 为中文显示名、实体 ToString 为英文名，需归一后再拼键
+                        var propType = def.Type.GetProperty(propName)?.PropertyType;
+                        var enumType = propType == null ? null : (Nullable.GetUnderlyingType(propType) ?? propType);
+                        if (enumType != null && enumType.IsEnum)
+                        {
+                            if (val.Length == 0)
+                            {
+                                // 缺失该列（如旧模板无「业务类型」）时取枚举默认值，与库默认值一致（BusinessType 默认 Sales），
+                                // 避免旧模板重导时拼键失败被当成新增导致重复建档
+                                val = Activator.CreateInstance(enumType)?.ToString() ?? "";
+                            }
+                            else
+                            {
+                                try { val = EnumHelper.Parse(val, enumType).ToString() ?? ""; }
+                                catch { /* 无法识别时保留原值，后续按新增处理 */ }
+                            }
+                        }
+                    }
                     return val;
                 })
                 .ToArray();
@@ -1453,7 +1572,9 @@ public class DataImportService : IDataImportService
         Dictionary<string, HashSet<string>> pendingCodes,
         HashSet<int> replacedIds,
         List<ImportRowError>? warnings = null,
-        HashSet<string>? affectedProductionBatchNos = null)
+        HashSet<string>? affectedProductionBatchNos = null,
+        List<SourceWorkOrderChange>? sourceWorkOrderChanges = null,
+        List<(int SubOrderId, int Sequence, string? SourceWorkOrderNo)>? newReturnItems = null)
     {
         var entityType = def.Type;
         var dbSet = _context.GetType().GetMethod("Set", Type.EmptyTypes)!
@@ -1479,6 +1600,11 @@ public class DataImportService : IDataImportService
         }
 
         var isOverwrite = existingEntity != null;
+
+        // 采购单：记下覆盖前的来源工单号（写入后比对，变更即登记供提交前级联库存批次）
+        string? oldPurchaseSourceWorkOrderNo = null;
+        if (existingEntity is PurchaseOrder existingPurchaseOrder)
+            oldPurchaseSourceWorkOrderNo = existingPurchaseOrder.SourceWorkOrderNo;
 
         // 库存记录：记下覆盖前的生产批号（主批号 + 附加批号），供导入提交后重判批次完成状态
         if (affectedProductionBatchNos != null && existingEntity is MES.Data.Entities.Warehouse.InventoryBatch oldInventoryBatch)
@@ -1620,6 +1746,7 @@ public class DataImportService : IDataImportService
                     // （2026-09-26 事故：一次上传 28 行工段名变英文）→ 该实体跳过本转换
                     if (def.Type != typeof(MES.Data.Entities.Configuration.StandardWorkDay)
                         && (colDef.Property == "SectionName"
+                        || colDef.Property == "EndSectionName"
                         || colDef.Property == "CurrentSectionName"
                         || colDef.Property == "NextSectionName") && value is string sectionNames)
                     {
@@ -1633,6 +1760,7 @@ public class DataImportService : IDataImportService
                     // 上传会把生产模式定义里维护的显示名改写成英文 Key（如「60冷轧」→「ColdRoll60」）→ 该实体跳过本转换
                     if (def.Type != typeof(MES.Data.Entities.Configuration.ProcessDefinition)
                         && (colDef.Property == "ProcessName"
+                        || colDef.Property == "EndProcessName"
                         || colDef.Property == "ProcessGroupName"
                         || colDef.Property == "CurrentGroupName"
                         || colDef.Property == "NextProcess"
@@ -1646,13 +1774,6 @@ public class DataImportService : IDataImportService
                     {
                         value = ResolveDictValueKey(DictValueDefaults.ProductStatus, productStatus)
                             ?? ProductStatuses.ToKey(productStatus) ?? productStatus;
-                    }
-
-                    // 特殊处理：LiabilityType 存储改英文 Key（Excel 中文 → Key；配置表加值项优先，静态兜底）
-                    if (colDef.Property == "LiabilityType" && value is string liabilityType)
-                    {
-                        value = ResolveDictValueKey(DictValueDefaults.LiabilityTypeKey, liabilityType)
-                            ?? LiabilityTypeKeys.ToKey(liabilityType) ?? liabilityType;
                     }
 
                     // 特殊处理：NCR ResponsibilityCategory 存储改英文 Key（Excel 中文 → Key；配置表加值项优先，静态兜底）
@@ -1696,10 +1817,39 @@ public class DataImportService : IDataImportService
             foreach (var (prop, value) in fkWrites)
                 prop.SetValue(entity, value);
 
+            // 采购单来源工单号变更登记（提交前级联非成品库库存批次）
+            if (sourceWorkOrderChanges != null && entity is PurchaseOrder purchaseOrder && isOverwrite)
+            {
+                if (!string.Equals(oldPurchaseSourceWorkOrderNo ?? string.Empty,
+                        purchaseOrder.SourceWorkOrderNo ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+                {
+                    sourceWorkOrderChanges.Add(new SourceWorkOrderChange(
+                        purchaseOrder.OrderNo, null, oldPurchaseSourceWorkOrderNo, purchaseOrder.SourceWorkOrderNo));
+                }
+            }
+
+            // 委外退货项：整组先删后插，登记新行的最终来源工单号（提交前比对旧值后级联）
+            if (newReturnItems != null && entity is SubcontractReturnItem returnItem)
+                newReturnItems.Add((returnItem.SubcontractOrderId, returnItem.Sequence, returnItem.SourceWorkOrderNo));
+
             // 库存记录附加生产批号语义校验（不得与主批号重复 / 已在 Excel 内重复 / 支数合计超本包总支数）：
             // 须在全部列写入后按最终值判定，并收集「新值」涉及的生产批号供提交后重判
             if (entity is MES.Data.Entities.Warehouse.InventoryBatch inventoryBatch)
             {
+                // 仓库维度白名单：形态 / 质量等级 / 入库来源（2026-11-19，与入库页、写入服务同口径，防绕过 UI 直导）
+                var importedWarehouseCode = await _context.Warehouses.AsNoTracking()
+                    .Where(w => w.Id == inventoryBatch.WarehouseId)
+                    .Select(w => w.Code)
+                    .FirstOrDefaultAsync();
+                if (!string.IsNullOrEmpty(importedWarehouseCode)
+                    && !WarehouseMaterialDimensions.IsAllowedDimension(
+                        importedWarehouseCode, inventoryBatch.MaterialForm, inventoryBatch.QualityStatus,
+                        inventoryBatch.InboundSource))
+                {
+                    throw new BusinessException(
+                        $"第 {row.RowNumber} 行：物料形态 / 质量等级 / 入库来源 不符合仓库（{importedWarehouseCode}）允许的维度");
+                }
+
                 var additionalEntries = BatchEntryHelper.Parse(inventoryBatch.AdditionalBatchEntries);
                 if (additionalEntries.Count > 0)
                 {
@@ -1743,6 +1893,13 @@ public class DataImportService : IDataImportService
                 inspectionRecord.FixedLength = null;
             }
 
+            // 派生字段回填：工段委外「截止」区间字段（数据工具直写 DbContext，绕过
+            // SectionOutsourceService 的区间解析，此处补齐同一口径）
+            if (entity is SectionOutsource sectionOutsource)
+            {
+                await ApplySectionOutsourceRangeFieldsAsync(sectionOutsource, row.RowNumber);
+            }
+
             // 添加新实体到DbContext
             if (existingEntity == null)
             {
@@ -1768,6 +1925,55 @@ public class DataImportService : IDataImportService
             }
             throw;
         }
+    }
+
+    /// <summary>
+    /// 导入补全工段委外「截止」区间字段（截止生产模式 Id + 三个快照字段）。
+    /// <para>数据工具直写 DbContext，绕过 <c>SectionOutsourceService</c> 的区间解析，故在此补齐同一口径：</para>
+    /// <list type="bullet">
+    /// <item>未提供「截止工段」（旧模板/手工单工段）→ 单工段语义，End* 一律 = 起始（与迁移回填、服务端建单一致）；</item>
+    /// <item>提供「截止工段」→ 在该批次的生产模式中按「截止生产模式名称 + 该工段有执行序号」定位，回填 End*。</item>
+    /// </list>
+    /// </summary>
+    private async Task ApplySectionOutsourceRangeFieldsAsync(SectionOutsource so, int rowNumber)
+    {
+        var endSectionKey = SectionKeys.ToKey(so.EndSectionName);
+        if (string.IsNullOrWhiteSpace(endSectionKey))
+        {
+            so.EndProcessGroupId = so.ProcessGroupId;
+            so.EndProcessName = so.ProcessName;
+            so.EndSectionName = so.SectionName;
+            so.EndSequenceNumber = so.SequenceNumber;
+            return;
+        }
+
+        var endProcessKey = ProcessKeys.ToKey(so.EndProcessName) ?? so.EndProcessName;
+        var processGroups = await _context.Set<ProcessGroup>()
+            .Where(pg => pg.ProductionBatchId == so.ProductionBatchId)
+            .ToListAsync();
+
+        var candidates = processGroups
+            .Where(pg => string.IsNullOrWhiteSpace(endProcessKey)
+                || string.Equals(pg.ProcessName, endProcessKey, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+
+        var matched = candidates
+            .Select(pg => (Pg: pg, Seq: pg.GetSectionSequence(endSectionKey)))
+            .Where(x => x.Seq.HasValue)
+            .ToList();
+
+        var sectionText = SectionKeys.ToChinese(endSectionKey) ?? endSectionKey;
+        if (matched.Count == 0)
+            throw new BusinessException($"第 {rowNumber} 行：截止加工工段「{sectionText}」在该批次中不存在");
+        if (matched.Count > 1)
+            throw new BusinessException(
+                $"第 {rowNumber} 行：截止加工工段「{sectionText}」在该批次中匹配到多个生产模式，请补充/修正「截止生产模式名称」");
+
+        var (endPg, endSeq) = matched[0];
+        so.EndProcessGroupId = endPg.Id;
+        so.EndProcessName = endPg.ProcessName;
+        so.EndSectionName = endSectionKey;
+        so.EndSequenceNumber = endSeq!.Value;
     }
 
     /// <summary>
@@ -1829,9 +2035,13 @@ public class DataImportService : IDataImportService
                 {
                     var batchNo = row.Values.GetValueOrDefault("生产批号", "");
                     // ProcessGroup.ProcessName 存英文 Key，Excel 中文需归一为 Key 再拼键
-                    var processName = ProcessKeys.ToKey(row.Values.GetValueOrDefault("生产模式名称", ""));
+                    // 工段委外（2026-11-20 多工段）表头为「起始生产模式名称/起始工段」，其余实体仍为「生产模式名称/工段名称」
+                    var processNameRaw = row.Values.GetValueOrDefault("生产模式名称")
+                        ?? row.Values.GetValueOrDefault("起始生产模式名称") ?? "";
+                    var processName = ProcessKeys.ToKey(processNameRaw);
                     var manufacturingSpec = row.Values.GetValueOrDefault("制造规格", "");
-                    var sectionName = row.Values.GetValueOrDefault("工段名称", "");
+                    var sectionName = row.Values.GetValueOrDefault("工段名称")
+                        ?? row.Values.GetValueOrDefault("起始工段") ?? "";
                     if (!string.IsNullOrWhiteSpace(batchNo) && !string.IsNullOrWhiteSpace(sectionName))
                     {
                         var compositeKey = $"{batchNo}|{processName}|{manufacturingSpec}|{sectionName}";
@@ -1861,9 +2071,10 @@ public class DataImportService : IDataImportService
                 }
                 else
                 {
-                    // 无 SectionName 属性：按 ProductionBatchNo|SequenceNumber 复合键查找
+                    // 无 SectionName 属性（坯料称重/定尺明细等）：按「生产批号|组内序号」复合键查找
+                    // 序号取值用当前列自身的表头，避免硬编码表头名
                     var batchNo = row.Values.GetValueOrDefault("生产批号", "");
-                    var seq = row.Values.GetValueOrDefault("生产模式序号", "");
+                    var seq = row.Values.GetValueOrDefault(colDef.Header, "");
                     var compositeKey = $"{batchNo}|{seq}";
                     if (fkCache.TryGetValue("ProcessGroup", out var pgCache) && pgCache.TryGetValue(compositeKey, out var pgId))
                     {
@@ -1878,13 +2089,19 @@ public class DataImportService : IDataImportService
                 continue;
             }
 
-            // 特殊处理：SectionOutsource 复合键（批次号|工段名称|委外单位）
+            // 特殊处理：SectionOutsource 复合键（批次号|起始工段|截止工段|委外单位）
+            // 2026-11-20 多工段：起止工段共同定位；旧模板只有「工段名称」时按单工段处理（截止 = 起始）
             if (colDef.FkRequiresJoin && colDef.FkEntityKey == "SectionOutsource")
             {
                 var batchNo = row.Values.GetValueOrDefault("生产批号", "");
-                var sectionName = SectionKeys.ToKey(row.Values.GetValueOrDefault("工段名称", ""));
+                var startRaw = row.Values.GetValueOrDefault("起始工段")
+                    ?? row.Values.GetValueOrDefault("工段名称") ?? "";
+                var startSection = SectionKeys.ToKey(startRaw);
+                var endSection = SectionKeys.ToKey(row.Values.GetValueOrDefault("截止工段") ?? "");
+                if (string.IsNullOrWhiteSpace(endSection))
+                    endSection = startSection;
                 var vendor = row.Values.GetValueOrDefault("委外单位", "");
-                var compositeKey = $"{batchNo}|{sectionName}|{vendor}";
+                var compositeKey = $"{batchNo}|{startSection}|{endSection}|{vendor}";
 
                 if (fkCache.TryGetValue("SectionOutsource", out var soCache) && soCache.TryGetValue(compositeKey, out var soId))
                 {

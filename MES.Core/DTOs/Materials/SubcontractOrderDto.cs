@@ -14,7 +14,7 @@ public class SubcontractOrderDto
     public SubcontractOrderStatus Status { get; set; }
     public bool IsForceCompleted { get; set; }
     public string? FurnaceNumber { get; set; }
-    public MaterialType OutMaterialCategory { get; set; }
+    public MaterialForm OutMaterialCategory { get; set; }
     public string OutPlantGrade { get; set; } = null!;
     public string OutSpecification { get; set; } = null!;
     public int OutQuantity { get; set; }
@@ -24,6 +24,8 @@ public class SubcontractOrderDto
     /// <summary>实发重量（仓库实际出库汇总）</summary>
     public decimal? ActualOutboundWeight { get; set; }
     public DateTime? ReturnDeadline { get; set; }
+    /// <summary>要求回收率（百分比，1 位小数，如 96.5 表示 96.5%）</summary>
+    public decimal RequiredRecoveryRate { get; set; }
     public int? InQuantity { get; set; }
     public decimal? InWeight { get; set; }
     /// <summary>退货量（支）：退货出库归集到委外单号级</summary>
@@ -31,8 +33,25 @@ public class SubcontractOrderDto
     /// <summary>退货重量（kg）：退货出库归集到委外单号级</summary>
     public decimal ReturnWeight { get; set; }
     public string? Remark { get; set; }
-    /// <summary>委外金额合计（元）= Σ 明细 ProcessTotalAmount，委外单列表展示</summary>
+    /// <summary>计划金额合计（元）= Σ 明细 ProcessTotalAmount（按需求重量估出的落库值，仅作估算基数）</summary>
     public decimal? TotalAmount { get; set; }
+
+    /// <summary>
+    /// 实发比例（实发重量 ÷ 计划发出重量）；未实发或计划重量 ≤ 0 时按计划估算（= 1）。
+    /// 2026-11-24：估算金额按实发重量折算，口径由此属性统一。
+    /// </summary>
+    public decimal EstimatedRatio =>
+        ActualOutboundWeight is decimal w && w > 0m && OutWeight > 0m
+            ? w / OutWeight
+            : 1m;
+
+    /// <summary>
+    /// 估算金额（元）= 计划金额合计 × 实发比例（按实发重量折算；尚未出库时按计划重量估算）。
+    /// </summary>
+    public decimal? EstimatedAmount =>
+        TotalAmount is decimal t
+            ? decimal.Round(t * EstimatedRatio, 2, MidpointRounding.AwayFromZero)
+            : null;
     public List<SubcontractReturnItemDto> ReturnItems { get; set; } = new();
     public string? CreatedBy { get; set; }
     public DateTimeOffset CreatedTime { get; set; }
@@ -64,7 +83,7 @@ public class SubcontractReturnItemDto
     public int Id { get; set; }
     public int SubcontractOrderId { get; set; }
     public int Sequence { get; set; }
-    public MaterialType MaterialCategory { get; set; }
+    public MaterialForm MaterialCategory { get; set; }
     public string? PlantGrade { get; set; }
     public string ProcessSpecification { get; set; } = null!;
     public decimal? UnitWeight { get; set; }
@@ -113,19 +132,21 @@ public class CreateSubcontractOrderRequest
     public DateTime OrderDate { get; set; }
     public string ProcessType { get; set; } = "Piercing";
     public string? FurnaceNumber { get; set; }
-    public MaterialType OutMaterialCategory { get; set; }
+    public MaterialForm OutMaterialCategory { get; set; }
     public string OutPlantGrade { get; set; } = null!;
     public string OutSpecification { get; set; } = null!;
     public int OutQuantity { get; set; }
     public decimal OutWeight { get; set; }
     public DateTime? ReturnDeadline { get; set; }
+    /// <summary>要求回收率（百分比，1 位小数）</summary>
+    public decimal RequiredRecoveryRate { get; set; }
     public string? Remark { get; set; }
     public List<CreateReturnItemRequest> ReturnItems { get; set; } = new();
 }
 
 public class CreateReturnItemRequest
 {
-    public MaterialType MaterialCategory { get; set; }
+    public MaterialForm MaterialCategory { get; set; }
     public string? PlantGrade { get; set; }
     public string ProcessSpecification { get; set; } = null!;
     public decimal? UnitWeight { get; set; }
@@ -146,12 +167,14 @@ public class UpdateSubcontractOrderRequest
     public int SupplierId { get; set; }
     public string ProcessType { get; set; } = "Piercing";
     public string? FurnaceNumber { get; set; }
-    public MaterialType OutMaterialCategory { get; set; }
+    public MaterialForm OutMaterialCategory { get; set; }
     public string OutPlantGrade { get; set; } = null!;
     public string OutSpecification { get; set; } = null!;
     public int OutQuantity { get; set; }
     public decimal OutWeight { get; set; }
     public DateTime? ReturnDeadline { get; set; }
+    /// <summary>要求回收率（百分比，1 位小数）</summary>
+    public decimal RequiredRecoveryRate { get; set; }
     public string? Remark { get; set; }
     public List<CreateReturnItemRequest> ReturnItems { get; set; } = new();
 }

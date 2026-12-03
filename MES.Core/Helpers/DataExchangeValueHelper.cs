@@ -56,8 +56,8 @@ public static class DataExchangeValueHelper
     {
         var map = new (string Key, string Display)[]
         {
-            ("CrOnly", "急+"), ("Urgent", "急+/急"), ("Partial2", "急+/急/急-"),
-            ("Partial3", "急+/急/急-/顺"), ("All", "全量"), ("None", "-"),
+            ("CrOnly", "优先急"), ("Urgent", "优先急/顺位急"), ("Partial2", "优先急/顺位急/待料急"),
+            ("Partial3", "优先急/顺位急/待料急/顺"), ("All", "全量"), ("None", "-"),
         };
         foreach (var (key, display) in map)
         {

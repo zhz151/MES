@@ -36,9 +36,8 @@ const LIST_PAGES = [
   { url: '/workorders-demand-adjustment', name: '工单需求调整', module: 'WorkOrders', hasPrint: false, hasSearch: true },
 
   // ---- 计划排程 ----
-  { url: '/batch-plans',        name: '批次计划',         module: 'Scheduling', hasPrint: false, hasSearch: true },
+  { url: '/batch-plans',        name: '生产执行计划',     module: 'Scheduling', hasPrint: false, hasSearch: true },
   { url: '/cold-roll-plans',    name: '冷轧计划',         module: 'Scheduling', hasPrint: false, hasSearch: true },
-  { url: '/final-inspection-plan', name: '成品检计划',   module: 'Scheduling', hasPrint: false, hasSearch: true },
   // ※ 2026-10-15：/raw-material-lock-plan 页面已删除（从未挂菜单、无人使用）
   { url: '/scheduling-plans',   name: '排程总览',         module: 'Scheduling', hasPrint: false, hasSearch: true },
 
@@ -101,7 +100,6 @@ const LIST_PAGES = [
   { url: '/employees',          name: '员工管理',         module: 'Config', hasPrint: true, hasSearch: true },
   { url: '/workstations',       name: '工位管理',         module: 'Config', hasPrint: true, hasSearch: true },
   { url: '/standard-work-days', name: '标准工时',         module: 'Config', hasPrint: false, hasSearch: true },
-  { url: '/daily-production-capacities', name: '日产能',  module: 'Config', hasPrint: false, hasSearch: true },
   { url: '/daily-output-estimates', name: '日产量预估',   module: 'Config', hasPrint: false, hasSearch: true },
 
   // ---- 其他 ----

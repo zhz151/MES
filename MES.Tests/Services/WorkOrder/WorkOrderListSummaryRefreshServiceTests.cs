@@ -191,7 +191,6 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         {
             WorkOrderId = wo.Id,
             PlanDate = new DateTime(2026, 2, 1),
-            ProductType = FinishedProductType.Order,
             RequiredPiece = 10,   // 旧折算式会乘 1.02 得 102；现口径（求和式）为 100
             RequiredWeight = 900m,
             PlantGrade = "Q345B",

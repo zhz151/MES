@@ -80,7 +80,7 @@
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产批号</MudText><MudText Typo="Typo.body2">@batch.ProductionBatchNo</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">挂牌号</MudText><MudText Typo="Typo.body2">@(batch.TagNo ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">生产类型</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetProductionTypeText(batch.ProductionType?.ToString()))</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造物品</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetMaterialTypeText(batch.ManufacturingItem))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造物品</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetOrderMatchText(batch.ManufacturingItem))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制造状态</MudText><MudText Typo="Typo.body2">@(batch.ManufacturingStatusDisplay ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制态附录</MudText><MudText Typo="Typo.body2">@(batch.ManufacturingStatusAppendix ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">制成倍数</MudText><MudText Typo="Typo.body2">@(batch.ProductionRatio.ToString())</MudText></div>
@@ -121,7 +121,7 @@
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">当前规格</MudText><MudText Typo="Typo.body2">@(batch.CurrentSpec ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">下一工段</MudText><MudText Typo="Typo.body2">@(SectionDisplayHelper.GetSectionNameText(batch.NextSectionName) ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">对应规格</MudText><MudText Typo="Typo.body2">@(batch.CorrespondingSpec ?? "-")</MudText></div>
-                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">下一生产模式</MudText><MudText Typo="Typo.body2">@(ProcessDisplayHelper.GetProcessNameText(batch.NextProcess ?? "-"))</MudText></div>
+                <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">下一生产模式</MudText><MudText Typo="Typo.body2">@FmtNextProcess(batch.NextProcess, batch.CurrentGroupName)</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">强制完成</MudText><MudText Typo="Typo.body2">@(DisplayHelper.GetYesNoText(batch.IsForceCompleted))</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">剩余工量</MudText><MudText Typo="Typo.body2">@(batch.RemainingWorkDays == 0 ? "0" : $"{batch.RemainingWorkDays}天")</MudText></div>
                 <div class="d-flex align-center" Style="gap:6px; width:100%; flex-wrap:wrap;">
@@ -211,7 +211,7 @@
                     {
                         var cdVal = batch.CutDoubt.Value;
                         var cdColor = cdVal switch { CutDoubtType.QuantityMismatch => Color.Error, CutDoubtType.MissingRecords => Color.Warning, CutDoubtType.Normal => Color.Success, _ => Color.Default };
-                        var cdText = cdVal switch { CutDoubtType.QuantityMismatch => "疑问-数量", CutDoubtType.MissingRecords => "疑问-缺少", CutDoubtType.Normal => "正常", _ => "正常" };
+                        var cdText = cdVal switch { CutDoubtType.QuantityMismatch => "疑问-支数", CutDoubtType.MissingRecords => "疑问-缺少", CutDoubtType.Normal => "正常", _ => "正常" };
                         <MudChip Size="Size.Small" Color="@cdColor">@cdText</MudChip>
                     }
                     else
@@ -226,7 +226,7 @@
         <!-- ===== 区块二c：理论成品 / 次成与数量均衡 ===== -->
         <MudPaper Class="detail-card-bg pa-4 mb-3" Elevation="0">
             <MudText Typo="Typo.subtitle2" Class="detail-label font-weight-bold mb-3">
-                <MudIcon Icon="@Icons.Material.Filled.Calculate" Class="mr-1" Size="Size.Small" />理论成品与数量均衡
+                <MudIcon Icon="@Icons.Material.Filled.Calculate" Class="mr-1" Size="Size.Small" />理论成品与支数均衡
             </MudText>
             <div class="d-flex flex-wrap" style="gap: 0.6rem 2rem;">
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">投料理论成品支</MudText><MudText Typo="Typo.body2">@(batch.TheoreticalOutputQty?.ToString() ?? "-")</MudText></div>
@@ -237,7 +237,7 @@
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">实时理论次成支</MudText><MudText Typo="Typo.body2">@(batch.RealtimeTheoreticalDefectQty?.ToString() ?? "-")</MudText></div>
                 <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">实时理论次成重(kg)</MudText><MudText Typo="Typo.body2">@(batch.RealtimeTheoreticalDefectWeight?.ToString() ?? "-")</MudText></div>
                 <div>
-                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">数量均衡</MudText>
+                    <MudText Typo="Typo.caption" Class="detail-label font-weight-bold">支数均衡</MudText>
                     @if (batch.QuantityBalance.HasValue)
                     {
                         <MudChip Size="Size.Small" Color="@(batch.QuantityBalance.Value == BatchQuantityBalanceStatus.Normal ? Color.Success : Color.Error)">
@@ -280,7 +280,7 @@
                 <!-- 投料字段列表（flex-wrap 无滚动条） -->
                 <div class="d-flex flex-wrap" style="gap: 0.4rem 1.5rem;">
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">来源入库号</MudText><MudText Typo="Typo.body2">@(batch.SourceInventoryBatchNo ?? "-")</MudText></div>
-                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">原料类型</MudText><MudText Typo="Typo.body2">@DisplayHelper.GetMaterialTypeText(batch.SourceMaterialType)</MudText></div>
+                    <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">原料类型</MudText><MudText Typo="Typo.body2">@DisplayHelper.GetMaterialFormText(batch.SourceMaterialType)</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">来料单位</MudText><MudText Typo="Typo.body2">@(batch.SourceName ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">炉号</MudText><MudText Typo="Typo.body2">@(batch.SourceHeatNo ?? "-")</MudText></div>
                     <div><MudText Typo="Typo.caption" Class="detail-label font-weight-bold">工厂牌号</MudText><MudText Typo="Typo.body2">@(batch.SourcePlantGrade ?? "-")</MudText></div>
@@ -317,7 +317,7 @@
                             </HeaderContent>
                             <RowTemplate>
                                 <MudTd><MudText Typo="Typo.body2" Class="font-weight-bold">@context.InventoryBatchNo</MudText></MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialTypeText(context.MaterialType)</MudTd>
+                                <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialType)</MudTd>
                                 <MudTd>@(context.SourceName ?? "-")</MudTd>
                                 <MudTd>@(context.HeatNo ?? "-")</MudTd>
                                 <MudTd>@(context.PlantGrade ?? "-")</MudTd>
@@ -571,6 +571,15 @@
     // 工单字段空值显示辅助
     private static string FmtDate(DateTime dt) => dt.Year <= 1900 ? "" : dt.ToString("yyyy-MM-dd");
     private static string FmtStr(string? value) => string.IsNullOrEmpty(value) ? "-" : value;
+
+    // 下一生产模式显示：与当前生产模式相同（同一生产模式内的后续工段）时显示「-」，避免误读
+    private static string FmtNextProcess(string? next, string? current)
+    {
+        if (string.IsNullOrEmpty(next)) return "-";
+        var nextText = ProcessDisplayHelper.GetProcessNameText(next);
+        var currentText = ProcessDisplayHelper.GetProcessNameText(current);
+        return string.Equals(nextText, currentText, StringComparison.OrdinalIgnoreCase) ? "-" : nextText;
+    }
 
     private static bool IsInRole(string roles)
     {

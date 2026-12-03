@@ -61,16 +61,6 @@ public class ProductionRecordCutLine : BaseEntity
     /// </summary>
     public string? ProductionBatchNo { get; set; }
 
-    /// <summary>
-    /// 工单号（冗余；合并批次时为代表工单号）
-    /// </summary>
-    public string? WorkOrderNo { get; set; }
-
-    /// <summary>
-    /// 订单号（冗余；合并批次时为代表订单号）
-    /// </summary>
-    public string? SalesOrderNo { get; set; }
-
     // ========== 导航属性 ==========
 
     /// <summary>

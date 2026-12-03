@@ -34,13 +34,14 @@ public static class IntStatusDisplayHelper
         _ => fallback ?? ""
     };
 
-    /// <summary>计划覆盖档位 4 档文本（0=工单完成 1=原料锁定 2=生产执行 3=成品检验）</summary>
+    /// <summary>计划覆盖档位 5 档文本（0=工单完成 1=原料锁定 2=生产执行 3=成品检验 4=工单暂停）</summary>
     public static string GetPlanScheduleStageText(int? stage) => stage switch
     {
         0 => "工单完成",
         1 => "原料锁定",
         2 => "生产执行",
         3 => "成品检验",
+        4 => "工单暂停",
         _ => "未知"
     };
 
@@ -81,17 +82,12 @@ public static class IntStatusDisplayHelper
         _ => "未知"
     };
 
-    /// <summary>到料实投一致性 7 档文本（0=一致 1=待投 2=疑问-到料少投 3=疑问-到料超投 4=错误-无料已投 5=错误-无需投料 6=略）。
-    /// 档 5/6 为阶段门控：工单关注=生产执行/成品检验/工单完成（已过投料期）时，理论缺失总料重&gt;0 → 5 错误-无需投料（应已无需投料却缺料）；=0 → 6 略（不细看）</summary>
+    /// <summary>用投料核查 2 档文本（0=「-」正常 1=「疑问」）。
+    /// 判据：总量-待投料&gt;0 且（工单流转状态=满足/超量 或 工单关注=工单完成）→ 疑问（数据矛盾：账上还挂着料，生产侧已宣称不用再投）。</summary>
     public static string GetPlanInputConsistencyText(int status) => status switch
     {
-        0 => "一致",
-        1 => "待投",
-        2 => "疑问-到料少投",
-        3 => "疑问-到料超投",
-        4 => "错误-无料已投",
-        5 => "错误-无需投料",
-        6 => "略",
+        0 => "-",
+        1 => "疑问",
         _ => "未知"
     };
 
@@ -116,13 +112,14 @@ public static class IntStatusDisplayHelper
         new EnumDisplayOptionDto { Value = "4", DisplayName = "成品检验" }
     };
 
-    /// <summary>计划覆盖档位筛选选项（4 档）</summary>
+    /// <summary>计划覆盖档位筛选选项（5 档）</summary>
     public static List<EnumDisplayOptionDto> GetPlanScheduleStageOptions() => new()
     {
         new EnumDisplayOptionDto { Value = "0", DisplayName = "工单完成" },
         new EnumDisplayOptionDto { Value = "1", DisplayName = "原料锁定" },
         new EnumDisplayOptionDto { Value = "2", DisplayName = "生产执行" },
-        new EnumDisplayOptionDto { Value = "3", DisplayName = "成品检验" }
+        new EnumDisplayOptionDto { Value = "3", DisplayName = "成品检验" },
+        new EnumDisplayOptionDto { Value = "4", DisplayName = "工单暂停" }
     };
 
     /// <summary>入库状态筛选选项（4 档；WoWarehousingStatus 用，OrderWarehousingStatus 值域仅 0~2）</summary>
@@ -158,16 +155,11 @@ public static class IntStatusDisplayHelper
         new EnumDisplayOptionDto { Value = "4", DisplayName = "异常" }
     };
 
-    /// <summary>到料实投一致性筛选选项（7 档：0=一致 1=待投 2=疑问-到料少投 3=疑问-到料超投 4=错误-无料已投 5=错误-无需投料 6=略）</summary>
+    /// <summary>用投料核查筛选选项（2 档：0=「-」正常 1=「疑问」）</summary>
     public static List<EnumDisplayOptionDto> GetPlanInputConsistencyOptions() => new()
     {
-        new EnumDisplayOptionDto { Value = "0", DisplayName = "一致" },
-        new EnumDisplayOptionDto { Value = "1", DisplayName = "待投" },
-        new EnumDisplayOptionDto { Value = "2", DisplayName = "疑问-到料少投" },
-        new EnumDisplayOptionDto { Value = "3", DisplayName = "疑问-到料超投" },
-        new EnumDisplayOptionDto { Value = "4", DisplayName = "错误-无料已投" },
-        new EnumDisplayOptionDto { Value = "5", DisplayName = "错误-无需投料" },
-        new EnumDisplayOptionDto { Value = "6", DisplayName = "略" }
+        new EnumDisplayOptionDto { Value = "0", DisplayName = "-" },
+        new EnumDisplayOptionDto { Value = "1", DisplayName = "疑问" }
     };
 
     /// <summary>主号计划执行状态筛选选项（4 档：0=无计划 1=未执行 2=执行中 3=计划落实）</summary>
@@ -179,27 +171,27 @@ public static class IntStatusDisplayHelper
         new EnumDisplayOptionDto { Value = "3", DisplayName = "计划落实" }
     };
 
-    // ========== 批次排程档位（6 档：急+/急/急-/顺/带/略，ScheduleTier；V5.26 档位序） ==========
+    // ========== 批次排程档位（6 档：优先急/顺位急/待料急/顺/带/略，ScheduleTier；V5.26 档位序） ==========
 
-    /// <summary>批次实际排程档位显示文本（1=急+ 2=急 3=急- 4=顺 5=带 6=略）</summary>
+    /// <summary>批次实际排程档位显示文本（1=优先急 2=顺位急 3=待料急 4=顺 5=带 6=略）</summary>
     public static string GetScheduleTierText(int tier) => tier switch
     {
-        1 => "急+",
-        2 => "急",
-        3 => "急-",
+        1 => "优先急",
+        2 => "顺位急",
+        3 => "待料急",
         4 => "顺",
         5 => "带",
         _ => "略",
     };
 
-    // ========== 批次计划薄表等级（5 档：急+/急/急-/一般/略，PlanFlowLevel；V5.28 五档） ==========
+    // ========== 批次计划薄表等级（5 档：优先急/顺位急/待料急/一般/略，PlanFlowLevel；V5.28 五档） ==========
 
-    /// <summary>薄表计划等级显示文本（1=急+ 2=急 3=急- 4=一般 5=略；V5.28 特急A/B 手工档已删，急+ 直接透传实时档位）</summary>
+    /// <summary>薄表计划等级显示文本（1=优先急 2=顺位急 3=待料急 4=一般 5=略；V5.28 特急A/B 手工档已删，优先急 直接透传实时档位）</summary>
     public static string GetPlanFlowLevelText(int level) => level switch
     {
-        1 => "急+",
-        2 => "急",
-        3 => "急-",
+        1 => "优先急",
+        2 => "顺位急",
+        3 => "待料急",
         4 => "一般",
         5 => "略",
         _ => level.ToString(),

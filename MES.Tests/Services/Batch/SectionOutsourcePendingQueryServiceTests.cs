@@ -43,7 +43,7 @@ public class SectionOutsourcePendingQueryServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,

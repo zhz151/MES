@@ -50,20 +50,20 @@ public class ProductionOverviewService : IProductionOverviewService
 {
     private readonly AppDbContext _context;
     private readonly IConfigParameterService _configService;
-    private readonly IDailyProductionCapacityService _dailyCapacityService;
-    private readonly IFinalInspectionPlanService _finalInspectionPlanService;
+    private readonly ISectionParagraphConfigService _paragraphService;
+    private readonly IInspectionBoardQueryService _inspectionBoard;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
 
     public ProductionOverviewService(
         AppDbContext context,
         IConfigParameterService configService,
-        IDailyProductionCapacityService dailyCapacityService,
-        IFinalInspectionPlanService finalInspectionPlanService)
+        ISectionParagraphConfigService paragraphService,
+        IInspectionBoardQueryService inspectionBoard)
     {
         _context = context;
         _configService = configService;
-        _dailyCapacityService = dailyCapacityService;
-        _finalInspectionPlanService = finalInspectionPlanService;
+        _paragraphService = paragraphService;
+        _inspectionBoard = inspectionBoard;
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -179,11 +179,11 @@ public class ProductionOverviewService : IProductionOverviewService
             .ToDictionary(g => g.Key, g => g.ToList());
 
         // ========== 原料锁定三行（2026-09-17 用户决策：逐行对齐「原料需求」报表「待投原料」矩阵） ==========
-        // 行 1 完善用料-原料类 ≡ 矩阵「完善用料计划·未完整」格（未计划 + 部分子档）
-        // 行 2 执行用料-原料类 ≡ 矩阵「完善用料计划·已计划」+「执行用料计划·未购」+「执行用料计划·在途」三格之和
+        // 行 1 完善用料-原料类 ≡ 矩阵「完善用料·未完整」格（未计划 + 部分子档）
+        // 行 2 执行用料-原料类 ≡ 矩阵「完善用料·已计划」+「执行用料·未购」+「执行用料·在途」三格之和
         // 行 3 执行用料-成购类 ≡ 成购矩阵四行总量（成品未购量 + 成品在途量）
         // ⚠️ 口径实现一律走 RawMaterialPendingHelper（与报表矩阵**同一份实现**，杜绝两路径漂移）；
-        //    「质量补料」「生产返整补足」两档**有意不计入**（2026-09-17 用户拍板）。
+        //    「质量补料」档**有意不计入**（2026-09-17 用户拍板；「生产返整补足」已于 2026-11-13 删除）。
         // 行 1 为**理论待投料量**口径（含投料倍率、扣已投料），行 2/3 为**到货口径缺口分解**（用户已知情接受混基准）。
         var rawRatio = await GetConfigAsync("ProcessingDiscount", "RawMaterialRatio", 1.1m);
         // 待投料口径（方案 B）：排除「单一成品采购」工单（= 纯成购单），与报表待投原料矩阵完全对齐（2026-09-10）
@@ -336,44 +336,49 @@ public class ProductionOverviewService : IProductionOverviewService
             IsSummary = true
         });
 
-        // ========== 行 5-N: 各生产工段（荒管抛光固定首行 + 冷轧/冷拔机台组动态遍历） ==========
-        var capacities = await _dailyCapacityService.GetAllAsync();
-        var capacityMap = capacities.ToDictionary(c => c.ProcessName, c => c.DailyCapacity, StringComparer.OrdinalIgnoreCase);
-        var dailyPolish = capacityMap.GetValueOrDefault(ProductionOverviewRowKeys.Polish, 0m);
-        // 行名显示：荒管抛光行走 DictValueDefinitions 配置表（DictKey=ProductionOverviewRowKey）优先，未配置回退规范中文；
-        // 机台组行显示名直接取组 DisplayName（2026-08-30 用户决策：组显示名联动）；
-        // "[累]" 为投料-在产行固定口径前缀（与行名本体分离）。
+        // ========== 行 5-N: 各生产工段（荒管抛光固定首行 + 冷轧/冷拔按「生产模式」逐行） ==========
+        // 数据源统一为「排程-段落日产」(SectionParagraphConfigs)：冷轧/冷拔行 = 启用生产模式逐行、
+        // 日产 = 段落 DailyFlowTarget；荒管抛光日产取「工段-荒管抛光」段落的 DailyFlowTarget。
+        var paragraphs = await _paragraphService.GetSettingsAsync();
+        var coldParagraphs = paragraphs
+            .Where(p => p.CategoryType == ParagraphCategoryTypes.Cold)
+            .OrderBy(p => p.DisplayOrder)
+            .ThenBy(p => p.Id)
+            .ToList();
+        var dailyPolish = paragraphs
+            .FirstOrDefault(p => p.CategoryType == ParagraphCategoryTypes.Section
+                && p.ParagraphKey == SectionKeys.OuterPolish)
+            ?.DailyFlowTarget ?? 0m;
+
+        // "[累]" 为投料-在产行固定口径前缀（与行名本体分离）；抛光行走字典配置名，冷轧/冷拔行走段落显示名。
         string RowDisplay(string key) => "[累]" + (DictValueDisplayHelper.GetText(DictValueDefaults.ProductionOverviewRowKey, key) ?? key);
 
-        // 完全遍历机台组配置（含全部组）：行 Key=组 GroupKey、显示名=组 DisplayName、行序=DisplayOrder、
-        // 日产能档案键=组 Key（DailyProductionCapacities.ProcessName 存组 Key，2026-08-30 用户决策）。
-        var machineGroups = await _context.ColdRollMachineGroupConfigs
-            .AsNoTracking()
-            .OrderBy(g => g.DisplayOrder)
-            .ThenBy(g => g.Id)
-            .ToListAsync();
-
-        var sections = new List<(int Seq, int RowNo, string Key, string Section, decimal DailyCapacity, string[] ProcessKeys)>
+        var sections = new List<(int Seq, int RowNo, string Key, string Section, decimal DailyCapacity, string[] ProcessKeys, string? SubstituteByMode)>
         {
-            // 荒管抛光固定首行（不在机台组体系）
+            // 荒管抛光固定首行（不在冷轧/冷拔生产模式体系）
             (Seq: 5, RowNo: 1, Key: ProductionOverviewRowKeys.Polish,
              Section: RowDisplay(ProductionOverviewRowKeys.Polish), DailyCapacity: dailyPolish,
-             ProcessKeys: Array.Empty<string>()),
+             ProcessKeys: Array.Empty<string>(), SubstituteByMode: null),
         };
         var prodSeq = 6;
         var prodRowNo = 2;
-        foreach (var g in machineGroups)
+        foreach (var p in coldParagraphs)
         {
-            var groupKeys = SplitProcessKeys(g.ProcessKeys);
-            var groupCapacity = capacityMap.GetValueOrDefault(g.GroupKey, 0m);
-            sections.Add((prodSeq++, prodRowNo++, g.GroupKey, "[累]" + g.DisplayName, groupCapacity, groupKeys));
+            var modeKey = p.ParagraphKey ?? p.ParagraphName;
+            sections.Add((prodSeq++, prodRowNo++, modeKey, "[累]" + p.ParagraphName,
+                p.DailyFlowTarget ?? 0m, new[] { modeKey }, p.SubstituteByMode));
         }
-        // 生产工段行之后的汇总/成检/整体完工/延期行 Seq 起点（动态跟随机台组数量）
+        // 生产工段行之后的汇总/成检/整体完工/延期行 Seq 起点（动态跟随生产模式行数）
         var nextSeq = 5 + sections.Count;
+
+        // 各生产工段行原始待产数据（第一遍收集；第二遍按有向替代关系合并后算预估天数）
+        var sectionPending = new List<(int Seq, int RowNo, string Key, string Section, decimal DailyCapacity,
+            string[] ProcessKeys, string? SubstituteByMode, decimal TotalPending, decimal InProgressPending,
+            decimal FinishedPending, bool SplitByProductStatus, List<(DateTime DeliveryDate, decimal Weight)> MatchedBatchData)>();
 
         int maxProdEstDays = 0;
 
-        foreach (var (seq, rowNo, sectionKey, sectionName, dailyCapacity, groupProcessKeys) in sections)
+        foreach (var (seq, rowNo, sectionKey, sectionName, dailyCapacity, groupProcessKeys, substituteByMode) in sections)
         {
             decimal totalPending = 0;
             decimal inProgressPending = 0;
@@ -421,13 +426,37 @@ public class ProductionOverviewService : IProductionOverviewService
                         }
                         matchedBatchData.Add((batch.DeliveryDate, weight));
                         // ⚠️ 不 break：同一批次可含多个匹配本工段行的生产模式（如冷轧50+冷轧60 两道次），
-                        // 每道未到达的生产模式各计一次构成「合重量」（5060 行 = 50 机待产 + 60 机待产）
+                        // 每道未到达的生产模式各计一次构成「合重量」（逐模式行各计各的）
                     }
                 }
             }
 
-            int estDays = dailyCapacity > 0
-                ? (int)Math.Ceiling(totalPending / (dailyCapacity * 1000))
+            sectionPending.Add((seq, rowNo, sectionKey, sectionName, dailyCapacity,
+                groupProcessKeys, substituteByMode, totalPending, inProgressPending, finishedPending,
+                splitByProductStatus, matchedBatchData));
+        }
+
+        // 第二遍：按有向替代关系合并日均后算预估天数并落行。
+        // 替代关系（SubstituteByMode）：低档模式可被高档模式代产（如 60 代 50、30 代 20）。
+        // 对被替代的低档行，其负荷与产能并入替代它的高档行，得到「合并池」的消化天数；
+        // 其它模式（含替代它的高档行本身）按自身待产/自身日产计算。
+        foreach (var sp in sectionPending)
+        {
+            var effPending = sp.TotalPending;
+            var effDaily = sp.DailyCapacity;
+            if (!string.IsNullOrEmpty(sp.SubstituteByMode))
+            {
+                var substitutor = sectionPending.FirstOrDefault(x =>
+                    string.Equals(x.Key, sp.SubstituteByMode, StringComparison.OrdinalIgnoreCase));
+                if (substitutor.Key != null)
+                {
+                    effPending += substitutor.TotalPending;
+                    effDaily += substitutor.DailyCapacity;
+                }
+            }
+
+            int estDays = effDaily > 0
+                ? (int)Math.Ceiling(effPending / (effDaily * 1000))
                 : 0;
 
             if (estDays > maxProdEstDays) maxProdEstDays = estDays;
@@ -435,7 +464,7 @@ public class ProductionOverviewService : IProductionOverviewService
             var rowBucketTons = new List<decimal>();
             foreach (var bucket in buckets)
             {
-                var tons = matchedBatchData
+                var tons = sp.MatchedBatchData
                     .Where(d => IsInBucket(d.DeliveryDate, bucket))
                     .Sum(d => d.Weight);
                 rowBucketTons.Add(ConvertToTons(tons));
@@ -443,15 +472,15 @@ public class ProductionOverviewService : IProductionOverviewService
 
             rows.Add(new OverviewRowDto
             {
-                Seq = seq,
+                Seq = sp.Seq,
                 Category = "投料-在产",
-                Section = sectionName,
+                Section = sp.Section,
                 CategoryNo = 2,
-                RowNo = rowNo,
+                RowNo = sp.RowNo,
                 InProcurementTons = null,
-                TotalRemainingTons = ConvertToTons(totalPending),
-                PendingInProgressTons = splitByProductStatus ? ConvertToTons(inProgressPending) : null,
-                PendingFinishedTons = splitByProductStatus ? ConvertToTons(finishedPending) : null,
+                TotalRemainingTons = ConvertToTons(sp.TotalPending),
+                PendingInProgressTons = sp.SplitByProductStatus ? ConvertToTons(sp.InProgressPending) : null,
+                PendingFinishedTons = sp.SplitByProductStatus ? ConvertToTons(sp.FinishedPending) : null,
                 EstDays = estDays > 0 ? estDays : null,
                 EstDeadline = estDays > 0 ? now.AddDays(estDays) : null,
                 DateBucketTons = rowBucketTons
@@ -484,11 +513,11 @@ public class ProductionOverviewService : IProductionOverviewService
             IsSummary = true
         });
 
-        // ========== 行 11: 成品检验（与成检计划看板口径对齐） ==========
-        // 复用成检计划看板：候选=批次状态 InFinalInspection；档位=待检验/检验中/完成检验待入库。
+        // ========== 行 11: 成品检验（与成检看板口径对齐） ==========
+        // 复用成检看板：候选=批次状态 InFinalInspection；档位=待检验/检验中/完成检验待入库。
         // 本行汇总「待检验+检验中」两档的生产重量（非定尺=批次理论成品重量；定尺=单支重×生产支数），
-        // 预/正式合并、按批次去重——与成检计划 GetSummaryAsync.SummarizePending 完全同口径。
-        var kanban = await _finalInspectionPlanService.GetKanbanAsync();
+        // 预/正式合并、按批次去重——与成检看板 GetSummaryAsync.SummarizePending 完全同口径。
+        var kanban = await _inspectionBoard.GetKanbanAsync();
         var fiPendingWeight = kanban
             .Where(x => x.KanbanStage is KanbanStageKeys.WaitingInspection or KanbanStageKeys.Inspecting)
             .GroupBy(x => x.ProductionBatchId)
@@ -529,8 +558,10 @@ public class ProductionOverviewService : IProductionOverviewService
         var rawPendingTons = allPendingEligibleKg > 0
             ? allPendingEligibleKg / 1000m
             : 0m;
-        // 原料待产量 ÷ 2030 机台组日产能（2026-08-30 起产能档案键=机台组 GroupKey；无运行时兜底，未配置→0）
-        var daily2030 = capacityMap.GetValueOrDefault("2030", 0m);
+        // 原料待产量 ÷ 20、30 轧机日产之和（段落日产合并后按生产模式取数；无运行时兜底，未配置→0）
+        var daily2030 = coldParagraphs
+            .Where(p => p.ParagraphKey == ProcessKeys.ColdRoll30 || p.ParagraphKey == ProcessKeys.ColdRoll20)
+            .Sum(p => p.DailyFlowTarget ?? 0m);
         var extraDays = daily2030 > 0
             ? (int)Math.Ceiling(rawPendingTons / daily2030)
             : 0;
@@ -766,37 +797,27 @@ public class ProductionOverviewService : IProductionOverviewService
     }
 
     /// <summary>
-    /// 解析机台组 ProcessKeys 逗号串为 Key 数组（Trim + 去空）。
-    /// </summary>
-    private static string[] SplitProcessKeys(string? processKeys)
-    {
-        if (string.IsNullOrWhiteSpace(processKeys)) return Array.Empty<string>();
-        return processKeys.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-    }
-
-    /// <summary>
     /// 判定生产模式是否属于指定生产总览行。
     /// 荒管抛光：生产模式名称为"荒管处理"且带有抛光工段（OuterPolish 有值）；
-    /// 冷轧/冷拔机台组：组内生产模式 ProcessKeys 包含该生产模式（配置表驱动，2026-08-30 起无硬编码生产模式 Key，
-    /// 生产模式全局唯一归属一组，服务层已校验跨组不重叠）。
+    /// 冷轧/冷拔：逐生产模式行，rowProcessKeys 仅含该行对应生产模式 Key。
     /// </summary>
-    private static bool ClassifySection(ProcessGroupInfo pg, string sectionKey, string[] groupProcessKeys)
+    private static bool ClassifySection(ProcessGroupInfo pg, string sectionKey, string[] rowProcessKeys)
     {
         // 荒管抛光
         if (sectionKey == ProductionOverviewRowKeys.Polish)
             return pg.ProcessName == ProcessKeys.RoughTubeProcessing && pg.OuterPolish.HasValue;
 
-        // 机台组：按组内生产模式集合匹配（含冷轧与冷拔）
+        // 冷轧/冷拔：按生产模式 Key 匹配（逐模式行，rowProcessKeys 含该行模式 Key）
         var key = ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName;
-        return groupProcessKeys.Length > 0 && groupProcessKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
+        return rowProcessKeys.Length > 0 && rowProcessKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// 判定待执行生产模式将产出的产类（在制/成品），参考生产记录「产类」逻辑。
-    /// 对冷轧/冷拔生产模式：成品判定 = 该生产模式制造规格 == 批次成品规格 且 批次制造物品属成品类（OrderFinished/Finished/CriticalFinished），
+    /// 对冷轧/冷拔生产模式：成品判定 = 该生产模式制造规格 == 批次成品规格 且 批次制造物品属成品类（OrderMatch 三档均为成品），
     /// 与 <see cref="ProductStatusHelper.Calculate"/> 对冷轧/冷拔生产模式完全等价（荒管分支在冷轧/冷拔生产模式不触发）。
     /// </summary>
-    private static string ClassifyPendingProductStatus(ProcessGroupInfo pg, string? manufacturingItem, string? finishedSpec)
+    private static string ClassifyPendingProductStatus(ProcessGroupInfo pg, OrderMatch? manufacturingItem, string? finishedSpec)
     {
         if (finishedSpec != null
             && string.Equals(pg.ManufacturingSpec, finishedSpec, StringComparison.OrdinalIgnoreCase)

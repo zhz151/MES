@@ -33,14 +33,15 @@ public class ProductionBatch : BaseEntity
     public string? TagNo { get; set; }
 
     /// <summary>
-    /// 生产类型（荒管生产/在制生产/库存/外购/返整/委外生产/对外加工）
+    /// 生产类型（荒管生产/半成品生产/库料改制/库料成检/外购成检/委外成检/对外加工）
     /// </summary>
     public string? ProductionType { get; set; }
 
     /// <summary>
-    /// 制造物品（MaterialType 枚举名：OrderFinished/Finished/Surplus/CriticalFinished）
+    /// 制造物品（OrderMatch 枚举名：Stock=备料成品/余库料，Order=订单成品，Critical=临界成品）
+    /// <para>2026-11-16 由 MaterialType 改为 OrderMatch：订单/临界区分保留，备料成品与余库料合并为 Stock。</para>
     /// </summary>
-    public string ManufacturingItem { get; set; } = null!;
+    public OrderMatch ManufacturingItem { get; set; }
 
     /// <summary>
     /// 制成倍数（定尺时= floor(投料单重/工单单重)）
@@ -75,6 +76,13 @@ public class ProductionBatch : BaseEntity
     /// 关联工单号
     /// </summary>
     public string WorkOrderNo { get; set; } = null!;
+
+    /// <summary>
+    /// 加工单号（对外加工批次专用，与工单号并列：内部生产→工单号，对外加工→加工单号）。
+    /// 由投料（对外加工原料区出库记录）自动带出，取值 = {EntrustedProcessingOrder.OrderNo}-{Sequence:D2}；
+    /// 同批次多笔投料须来自同一加工单号。非对外加工批次为空。
+    /// </summary>
+    public string? ProcessingOrderNo { get; set; }
 
     /// <summary>
     /// 源订单号
@@ -298,9 +306,9 @@ public class ProductionBatch : BaseEntity
     public string? SourceInventoryBatchNo { get; set; }
 
     /// <summary>
-    /// 原料类型（荒管/圆钢等）
+    /// 原料类型（MaterialForm 枚举名：荒管/半成品/成品管/圆棒）
     /// </summary>
-    public string? SourceMaterialType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
 
     /// <summary>
     /// 来料单位
@@ -375,6 +383,15 @@ public class ProductionBatch : BaseEntity
     public int? TheoreticalOutputQty { get; set; }
 
     /// <summary>
+    /// 投料预损成支（整数值）：**仅定尺族批次**（定尺 / 多种定尺）计算，非定尺族为 null（页面显示「-」）。
+    /// 口径：按批次的生产模式逐个累加系数（冷轧类 / 冷拔类 / 成检各一档，成检再按
+    /// <see cref="ProductionType"/> 是否「外购成检」分两档），累计系数 × <see cref="TheoreticalOutputQty"/> 向下取整。
+    /// 业务动因：定尺成品对总长有硬性要求，冷轧拔环节拉断的钢管无法满足定尺长度；
+    /// 非定尺交货时拉断管仍可作成品交付，故不计此损耗。
+    /// </summary>
+    public int? PreLossOutputQty { get; set; }
+
+    /// <summary>
     /// 理论成品重 = CurrentValidWeight × (1 - 有效生产模式数 × 折扣率)（整数值）
     /// </summary>
     public int? TheoreticalOutputWeight { get; set; }
@@ -389,6 +406,14 @@ public class ProductionBatch : BaseEntity
     /// 三类均不可用时回落 <see cref="TheoreticalOutputQty"/>
     /// </summary>
     public int? RealtimeTheoreticalOutputQty { get; set; }
+
+    /// <summary>
+    /// 实时预损成支（整数值）：与 <see cref="PreLossOutputQty"/> 同构（同基数、同 4 档系数、同仅定尺族），
+    /// 唯一区别是**只累计尚无报工数据（生产记录 / 检验记录）的生产道次**（冷轧类 / 冷拔 / 附加成检）。
+    /// 全部道次已完成 → 0；一批未开工 → 与 <see cref="PreLossOutputQty"/> 相等。
+    /// 用途：「实时成品支 − 实时预损成支」≈ 预计最终可交付支数。
+    /// </summary>
+    public int? RealtimePreLossOutputQty { get; set; }
 
     /// <summary>
     /// 实时理论成品重(kg) = 实时理论成品支 ÷ 投料理论成品支 × 投料理论成品重（整数值）；
@@ -458,7 +483,7 @@ public class ProductionBatch : BaseEntity
     public string? CorrespondingSpec { get; set; }
 
     /// <summary>
-    /// 下一生产模式（下个工段所在生产模式的生产模式名称）
+    /// 下一生产模式（本批次内序号 +1 的生产模式名称；缺号为空，显示「-」）
     /// </summary>
     public string? NextProcess { get; set; }
 

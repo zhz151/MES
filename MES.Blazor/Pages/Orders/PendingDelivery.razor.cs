@@ -13,6 +13,7 @@ using MES.Blazor.Helpers;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Shared;
 using MES.Core.Helpers;
+using MES.Core.Constants;
 using System.Text.Json;
 using MES.Shared.Constants;
 
@@ -54,7 +55,7 @@ public partial class PendingDelivery
     // ========== 列定义 ==========
 
     // 列偏好版本键：变更默认显隐后递增，强制老用户按新默认重新加载（col_prefs_orders_pending_delivery_v2）
-    private const string ColumnPrefsVersion = "v3";
+    private const string ColumnPrefsVersion = "v4";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
@@ -71,7 +72,7 @@ public partial class PendingDelivery
         // Group 1：订单关联（默认隐藏：工单号）
         new() { Key = "salesorderno",       Label = "订单号",     SortKey = "SalesOrderNo",    FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 订单关联" },
         new() { Key = "workorderno",        Label = "工单号",     SortKey = "WorkOrderNo",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 订单关联", Visible = false },
-        new() { Key = "workorderattention", Label = "执行关注",   SortKey = "WorkOrderAttention", FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "① 订单关联" },
+        new() { Key = "workorderattention", Label = "执行阶段",   SortKey = "WorkOrderAttention", FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "① 订单关联" },
         new() { Key = "salesman",           Label = "业务员",     SortKey = "Salesman",        FilterType = "string", Width = "60",  GroupKey = 1, GroupName = "① 订单关联" },
         new() { Key = "customershortname",  Label = "客户简称",   SortKey = "CustomerShortName", FilterType = "string", Width = "100", GroupKey = 1, GroupName = "① 订单关联" },
         // Group 2：材料规格（默认隐藏：产品标准/工厂牌号/最小长度/最大长度）
@@ -86,7 +87,7 @@ public partial class PendingDelivery
                DisplayConverter = v => DisplayHelper.GetLengthStatusText(v as string) },
         new() { Key = "minlength",          Label = "最小长度",   SortKey = "MinLength",       FilterType = "string", Width = "80",  GroupKey = 2, GroupName = "② 材料规格", Visible = false },
         new() { Key = "maxlength",          Label = "最大长度",   SortKey = "MaxLength",       FilterType = "string", Width = "80",  GroupKey = 2, GroupName = "② 材料规格", Visible = false },
-        // Group 3：仓库信息（默认隐藏：入库号/来源/来料单位/剩余米数/物料类型）
+        // Group 3：仓库信息（默认隐藏：入库号/来源/来料单位/剩余米数/三维）
         new() { Key = "inventorybatchno",   Label = "入库号",   SortKey = "InventoryBatchNo",FilterType = "string", Width = "120", GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
         new() { Key = "inboundsource",      Label = "来源",       SortKey = "InboundSource",   FilterType = "string", Width = "60",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false,
                DisplayConverter = v => DisplayHelper.GetInboundSourceText(v as string) },
@@ -95,7 +96,9 @@ public partial class PendingDelivery
         new() { Key = "remainingquantity",  Label = "剩余支数",   SortKey = "RemainingQuantity",FilterType = "string",Width = "60",  GroupKey = 3, GroupName = "③ 仓库信息" },
         new() { Key = "remainingweight",    Label = "剩余重量",   SortKey = "RemainingWeight", FilterType = "string", Width = "80",  GroupKey = 3, GroupName = "③ 仓库信息" },
         new() { Key = "remainingmeters",    Label = "剩余米数",   SortKey = "RemainingMeters", FilterType = "string", Width = "80",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
-        new() { Key = "materialtype",       Label = "物料类型",   SortKey = "MaterialType",    FilterType = "string", Width = "60",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
+        // 二维（2026-11-16 阶段 6：原「物料类型」「物料产生方式」概念删除）
+        new() { Key = "materialform",       Label = "物料形态",   SortKey = "MaterialForm",    FilterType = "string", Width = "80",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
+        new() { Key = "qualitystatus",      Label = "质量等级",   SortKey = "QualityStatus",   FilterType = "string", Width = "80",  GroupKey = 3, GroupName = "③ 仓库信息", Visible = false },
     };
 
     // ========== B23 分组列标题栏 ==========
@@ -194,20 +197,17 @@ public partial class PendingDelivery
                     var sum = _pageItems.Sum(item => (int)(prop.GetValue(item) ?? 0));
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal))
-                {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = sum.ToString("G29");
-                }
                 else if (type == typeof(int?))
                 {
                     var sum = _pageItems.Sum(item => (int?)(prop.GetValue(item)) ?? 0);
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal?))
+                else if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = sum.ToString("G29");
+                    // 页脚 = 当前页每行显示值相加：剩余重量走 FormatWeight1（1 位小数），其余走 G29
+                    _pageSums[col.Key] = string.Equals(col.Key, "remainingweight", StringComparison.OrdinalIgnoreCase)
+                        ? PageSumHelper.SumRounded1(_pageItems, prop)
+                        : PageSumHelper.SumRaw(_pageItems, prop).ToString("G29");
                 }
             }
             catch { }
@@ -378,11 +378,19 @@ public partial class PendingDelivery
                 opt.Display = DisplayHelper.GetLengthStatusText(opt.Value);
         }
 
-        // MaterialType 列显示中文（后端返回枚举英文名）
-        if (_filterContextOptions.TryGetValue("materialtype", out var materialOptions))
+        // 三维筛选选项中文显示（阶段 6：原物料类型改为三维）
+        if (_filterContextOptions.TryGetValue("materialform", out var formOptions))
         {
-            foreach (var opt in materialOptions)
-                opt.Display = DisplayHelper.GetMaterialTypeText(opt.Value);
+            formOptions.RemoveAll(opt => !Enum.TryParse<MaterialForm>(opt.Value, out _));
+            foreach (var opt in formOptions)
+                opt.Display = EnumHelper.GetDisplayName(Enum.Parse<MaterialForm>(opt.Value));
+        }
+
+        if (_filterContextOptions.TryGetValue("qualitystatus", out var qualityOptions))
+        {
+            qualityOptions.RemoveAll(opt => !Enum.TryParse<QualityStatus>(opt.Value, out _));
+            foreach (var opt in qualityOptions)
+                opt.Display = EnumHelper.GetDisplayName(Enum.Parse<QualityStatus>(opt.Value));
         }
 
         // 补充枚举列筛选选项（后端不返回枚举列 DISTINCT 值）
@@ -527,7 +535,8 @@ public partial class PendingDelivery
             "remainingweight" => DisplayHelper.FormatWeight1(item.RemainingWeight),
             "remainingmeters" => item.RemainingMeters?.ToString("G29") ?? "-",
             "inbounddate" => item.InboundDate.ToString("yyyy-MM-dd"),
-            "materialtype" => DisplayHelper.GetMaterialTypeText(item.MaterialType),
+            "materialform" => item.MaterialForm.HasValue ? EnumHelper.GetDisplayName(item.MaterialForm.Value) : "-",
+            "qualitystatus" => item.QualityStatus.HasValue ? EnumHelper.GetDisplayName(item.QualityStatus.Value) : "-",
             "deliverystatus" => DisplayHelper.GetDeliveryStateText(item.DeliveryStatus),
             "workorderattention" => IntStatusDisplayHelper.GetScheduleStageText(item.WorkOrderAttention),
             _ => GetRawPropertyValue(item, col.Key) ?? "-"
@@ -537,7 +546,8 @@ public partial class PendingDelivery
     private object? GetRawPropertyValue(PendingDeliveryItemDto item, string key) => key switch
     {
         "inventorybatchno" => item.InventoryBatchNo,
-        "materialtype" => DisplayHelper.GetMaterialTypeText(item.MaterialType),
+        "materialform" => item.MaterialForm,
+        "qualitystatus" => item.QualityStatus,
         "inboundsource" => item.InboundSource,
         "sourcename" => item.SourceName,
         "productionbatchno" => item.ProductionBatchNo,
@@ -639,7 +649,7 @@ public partial class PendingDelivery
                 builder.AddContent(0, item.WorkOrderNo ?? "-");
                 break;
             case "workorderattention":
-                // 执行关注（档位数字 → 中文 MudChip 彩色，样式同订单列表「执行关注」列）
+                // 执行阶段（档位数字 → 中文 MudChip 彩色，样式同订单列表「执行阶段」列）
                 if (item.WorkOrderAttention is int attentionStage)
                 {
                     builder.OpenComponent<MudChip>(0);
@@ -671,8 +681,11 @@ public partial class PendingDelivery
             case "remainingquantity":
                 builder.AddContent(0, item.RemainingQuantity);
                 break;
-            case "materialtype":
-                builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialType));
+            case "materialform":
+                builder.AddContent(0, item.MaterialForm.HasValue ? EnumHelper.GetDisplayName(item.MaterialForm.Value) : "-");
+                break;
+            case "qualitystatus":
+                builder.AddContent(0, item.QualityStatus.HasValue ? EnumHelper.GetDisplayName(item.QualityStatus.Value) : "-");
                 break;
             case "sourcename":
                 builder.AddContent(0, item.SourceName);

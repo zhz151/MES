@@ -192,14 +192,14 @@ public partial class Ncrs
                GroupKey = 1, GroupName = "G1 问题反馈",
                EnumOptions = new List<EnumOption>
                {
-                   new("TubeBlank", "荒管"), new("WorkInProgress", "在制品"), new("SurplusInventory", "余库料"),
+                   new("TubeBlank", "荒管"), new("SemiFinished", "半成品"), new("SurplusInventory", "余库料"),
                    new("CriticalFinished", "临界成品"), new("PreparedFinished", "备料成品"), new("OrderFinished", "订单成品"),
                } },
         new() { Key = "ProductionBatchNo",              Label = "生产批号",    SortKey = "productionbatchno",           FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "WorkOrderNo",          Label = "工单号",      SortKey = "workorderno",       FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "PlantGrade",           Label = "牌号",        SortKey = "plantgrade",        FilterType = "string", Width = "80",
+        new() { Key = "PlantGrade",           Label = "工厂牌号",    SortKey = "plantgrade",        FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "Specification",        Label = "规格",        SortKey = "specification",     FilterType = "string", Width = "100",
                GroupKey = 1, GroupName = "G1 问题反馈" },
@@ -780,16 +780,16 @@ public partial class Ncrs
         {
             // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则在制
             var category = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                ? MaterialType.RoughTube
-                : MaterialType.WorkInProgress;
-            return DisplayHelper.GetMaterialTypeText(category);
+                ? MaterialForm.RoughTube
+                : MaterialForm.SemiFinished;
+            return DisplayHelper.GetMaterialFormText(category);
         }
         if (item.SourceType == nameof(NcrPendingSourceType.FinalInspection))
         {
             var category = string.IsNullOrEmpty(item.MaterialName)
-                ? MaterialType.WorkInProgress
-                : (Enum.TryParse<MaterialType>(item.MaterialName, true, out var mt) ? mt : MaterialType.WorkInProgress);
-            return DisplayHelper.GetMaterialTypeText(category);
+                ? MaterialForm.SemiFinished
+                : (Enum.TryParse<MaterialForm>(item.MaterialName, true, out var mt) ? mt : MaterialForm.SemiFinished);
+            return DisplayHelper.GetMaterialFormText(category);
         }
         return "";
     }
@@ -1255,7 +1255,7 @@ public partial class Ncrs
 
     private string GetStatusText(NcrStatus status) => DisplayHelper.GetNcrStatusText(status);
 
-    private string GetPipeCategoryText(MaterialType category) => DisplayHelper.GetMaterialTypeText(category);
+    private string GetPipeCategoryText(MaterialForm category) => DisplayHelper.GetMaterialFormText(category);
 
     /// <summary>流向中文（枚举 5 档）</summary>
     private string GetFlowDirectionText(FlowDirection? direction)

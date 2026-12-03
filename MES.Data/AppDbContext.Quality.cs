@@ -18,7 +18,7 @@ public partial class AppDbContext
 
             entity.Property(e => e.IncomingDate).IsRequired().HasColumnType("date");
             entity.Property(e => e.RawMaterialUnit).IsRequired().HasMaxLength(100);
-            entity.Property(e => e.RawMaterialType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.RawMaterialType).IsRequired().HasConversion<string>().HasMaxLength(50);
             entity.Property(e => e.RegisteredGrade).IsRequired().HasMaxLength(100);
             entity.Property(e => e.RelatedPlantGrade).HasMaxLength(100);
             entity.Property(e => e.FurnaceNumber).IsRequired().HasMaxLength(100);
@@ -87,6 +87,7 @@ public partial class AppDbContext
             entity.Property(e => e.TagNo).HasMaxLength(50);
             entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
+            entity.Property(e => e.Specification).HasMaxLength(100);
             entity.Property(e => e.ProductStatus).HasMaxLength(20);
 
             // 长度信息
@@ -422,9 +423,7 @@ public partial class AppDbContext
             entity.Property(e => e.Reporter).HasMaxLength(50);
             entity.Property(e => e.PipeCategory).IsRequired().HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.ProductionBatchNo).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.WorkOrderNo).HasMaxLength(100);
-            entity.Property(e => e.PlantGrade).HasMaxLength(50);
-            entity.Property(e => e.Specification).HasMaxLength(100);
+            // 工单号/厂内牌号/规格 不落库：查询时按生产批号从生产批次实时带出
             entity.Property(e => e.DefectiveQuantity);
             entity.Property(e => e.DefectiveWeight);
             entity.Property(e => e.ProblemDescription).HasMaxLength(500);
@@ -788,31 +787,86 @@ public partial class AppDbContext
             entity.Property(e => e.PittingResult).HasMaxLength(100);
         });
     }
-}
 
-/// <summary>
-/// 兼容旧版枚举名的 MaterialType 转换器（OrderFinishedProduct → OrderFinished 等）
-/// </summary>
-internal class MaterialTypeConverter : Microsoft.EntityFrameworkCore.Storage.ValueConversion.ValueConverter<MaterialType?, string?>
-{
-    public MaterialTypeConverter()
-        : base(
-            v => v == null ? null : v.Value.ToString(),
-            v => MapFromDb(v))
+    private static void ConfigureFinishedPackaging(ModelBuilder builder)
     {
-    }
-
-    private static MaterialType? MapFromDb(string? v)
-    {
-        if (v == null) return null;
-        return v switch
+        builder.Entity<FinishedPackagingRecord>(entity =>
         {
-            "OrderFinishedProduct" => MaterialType.OrderFinished,
-            "PreparedMaterial" or "PreparedFinished" or "StockFinished" => MaterialType.Finished,
-            "SurplusStock" => MaterialType.Surplus,
-            "IntermediateProduct" => MaterialType.SemiFinished,
-            _ => Enum.TryParse<MaterialType>(v, true, out var r) ? r : null
-        };
+            entity.ToTable("FinishedPackagingRecord");
+            entity.HasKey(e => e.Id);
+
+            // 基础组
+            entity.Property(e => e.PackagingDate).IsRequired().HasColumnType("datetime2");
+            entity.Property(e => e.PackagingNo).IsRequired().HasMaxLength(20);
+            entity.Property(e => e.Shift).HasConversion(new NullableEnumStringConverter<ShiftType>()).HasMaxLength(20);
+            entity.Property(e => e.Operator).HasMaxLength(200);
+            entity.Property(e => e.ProductionBatchNo).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.AdditionalBatchNos).HasMaxLength(500);
+            // 入库向：不配 HasDefaultValue（0=FinishedGoods 是真实业务值，避免哨兵陷阱）；
+            // 加列的 DDL 默认值由迁移手工指定，服务端 BuildEntity 一律显式赋值。
+            entity.Property(e => e.PackagingDestination).IsRequired().HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.Quantity);
+            entity.Property(e => e.Weight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.PackageRemark).HasMaxLength(500);
+
+            // 落库组（订单号 / 标准牌号 / 产品标准 / 生产工单号不落库；
+            // 2026-11-24 起 工厂牌号 / 名义规格 / 实际规格 / 制造状态 / 制态附录 改为落库快照）
+            entity.Property(e => e.HeatNo).HasMaxLength(100);
+            entity.Property(e => e.WorkOrderNo).HasMaxLength(100);
+            entity.Property(e => e.LengthStatus).HasMaxLength(20);
+            entity.Property(e => e.PlantGrade).HasMaxLength(100);
+            entity.Property(e => e.Specification).HasMaxLength(100);
+            entity.Property(e => e.ActualSpecification).HasMaxLength(100);
+            entity.Property(e => e.ManufacturingStatus).HasMaxLength(50);
+            entity.Property(e => e.ManufacturingStatusAppendix).HasMaxLength(100);
+            entity.Property(e => e.Meters).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.TheoreticalWeight).HasColumnType("decimal(18,3)");
+
+            entity.HasIndex(e => e.PackagingNo).IsUnique().HasDatabaseName("UK_FinishedPackagingRecord_PackagingNo");
+            entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_FinishedPackagingRecord_ProductionBatchNo");
+            entity.HasIndex(e => e.PackagingDate).HasDatabaseName("IX_FinishedPackagingRecord_PackagingDate");
+        });
+
+        builder.Entity<FinishedPackagingCutLine>(entity =>
+        {
+            entity.ToTable("FinishedPackagingCutLine");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.FinishedPackagingRecordId).IsRequired();
+            entity.Property(e => e.SequenceNumber).IsRequired();
+            entity.Property(e => e.Length).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.Quantity).IsRequired();
+            entity.Property(e => e.Weight).HasColumnType("decimal(18,3)");
+
+            entity.HasOne(e => e.FinishedPackagingRecord)
+                .WithMany(p => p.CutLines)
+                .HasForeignKey(e => e.FinishedPackagingRecordId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => new { e.FinishedPackagingRecordId, e.SequenceNumber })
+                .IsUnique()
+                .HasDatabaseName("UK_FinishedPackagingCutLine_Record_Sequence");
+        });
+
+        builder.Entity<FinishedPackagingAttachment>(entity =>
+        {
+            entity.ToTable("FinishedPackagingAttachment");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.FinishedPackagingRecordId).IsRequired();
+            entity.Property(e => e.FileName).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.StoredName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ContentType).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.SizeBytes).IsRequired();
+            entity.Property(e => e.SortOrder).IsRequired().HasDefaultValue(0);
+
+            entity.HasOne(e => e.FinishedPackagingRecord)
+                .WithMany(r => r.Attachments)
+                .HasForeignKey(e => e.FinishedPackagingRecordId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => e.FinishedPackagingRecordId).HasDatabaseName("IX_FinishedPackagingAttachment_RecordId");
+        });
     }
 }
 

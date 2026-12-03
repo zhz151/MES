@@ -106,9 +106,11 @@ public partial class OutboundHistory
         new() { Key = "OutboundDate",     Label = "出库日期", SortKey = "outbounddate",     IsRequired = true, Width = "120" },
         new() { Key = "OutboundType",     Label = "出库类型", SortKey = "outboundtype",     IsRequired = true, FilterType = "enum", Width = "120",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundType>() },
+        new() { Key = "UsageDestination", Label = "生产-领料类别", SortKey = "usagedestination", FilterType = "enum", Width = "120",
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<OutboundUsageDestination>() },
         new() { Key = "WorkOrderNo",      Label = "出库工单号", SortKey = "workorderno", FilterType = "string", Width = "120" },
-        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原入库号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "120" },
-        new() { Key = "SourceOrderNo",    Label = "委外-穿孔号", SortKey = "sourceorderno", FilterType = "string", Width = "120" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购(委外)号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "160" },
+        new() { Key = "SourceOrderNo",    Label = "委外-委外单号", SortKey = "sourceorderno", FilterType = "string", Width = "120" },
         new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "120" },
         new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "80" },
         new() { Key = "OutboundWeight",   Label = "出库重量", SortKey = "outboundweight",   IsRequired = true, Width = "80" },
@@ -388,7 +390,7 @@ public partial class OutboundHistory
 
     private static bool IsReadOnlyField(string key) => key switch
     {
-        "InventoryBatchNo" or "SourceOrderNo" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
+        "InventoryBatchNo" or "SourceOrderNo" or "UsageDestination" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
         _ => false
     };
 
@@ -413,6 +415,9 @@ public partial class OutboundHistory
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, GetOutboundTypeText(item.OutboundType))));
                 builder.CloseComponent();
                 break;
+            case "UsageDestination":
+                builder.AddContent(0, DisplayHelper.GetOutboundUsageDestinationText(item.UsageDestination));
+                break;
             case "WorkOrderNo":
                 builder.OpenElement(0, "span");
                 builder.AddAttribute(1, "class", "workorderno-cell");
@@ -421,8 +426,14 @@ public partial class OutboundHistory
                 builder.CloseElement();
                 break;
             case "ReturnSourceInventoryBatchNo":
-                if (!string.IsNullOrEmpty(item.ReturnSourceInventoryBatchNo))
-                    builder.AddContent(0, item.ReturnSourceInventoryBatchNo);
+                // 显示「原采购(委外)号 · 原入库号」；查不到原单号时退回只显原入库号
+                var returnSourceText = !string.IsNullOrEmpty(item.ReturnSourceOrderNo)
+                    ? (string.IsNullOrEmpty(item.ReturnSourceInventoryBatchNo)
+                        ? item.ReturnSourceOrderNo
+                        : $"{item.ReturnSourceOrderNo} · {item.ReturnSourceInventoryBatchNo}")
+                    : item.ReturnSourceInventoryBatchNo;
+                if (!string.IsNullOrEmpty(returnSourceText))
+                    builder.AddContent(0, returnSourceText);
                 break;
             case "SourceOrderNo":
                 if (!string.IsNullOrEmpty(item.SourceOrderNo))
@@ -898,14 +909,7 @@ public partial class OutboundHistory
         {
             var prop = props.FirstOrDefault(p => p.Name == key);
             if (prop == null) continue;
-            decimal sum = 0;
-            foreach (var item in _pageItems)
-            {
-                var val = prop.GetValue(item);
-                if (val == null) continue;
-                sum += Convert.ToDecimal(val);
-            }
-            _pageSums[key] = ((int)sum).ToString();
+            _pageSums[key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
         }
     }
 

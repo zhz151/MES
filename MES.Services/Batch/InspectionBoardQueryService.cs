@@ -20,7 +20,7 @@ namespace MES.Services.Batch;
 /// 行粒度 = 生产批号 + 成检类型（2026-11-01 起批次字段 InspectionStage 已删除，看板行恒为正式成检）。
 /// 2026-10-18 起「成检到料」已删除，「待到料」档取消；「到料日」改由批次最近生产记录执行日派生，仅用于排队展示。
 /// 2026-11-04：由计划排程上下文整体上收至批次执行上下文（数据源 100% 核心表，无计划薄表依赖）；
-/// 原 <c>MES.Services.Scheduling.FinalInspectionPlanService</c> 改为薄壳委托本服务。
+/// 原计划排程侧的薄壳服务已于 2026-12-03 随成检计划页并入生产执行计划一并删除。
 /// </summary>
 public class InspectionBoardQueryService : IInspectionBoardQueryService
 {
@@ -36,7 +36,7 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
     /// 某检验项统计「要求该检验项（Req=true）且 本成检类型尚未完成该检验（对应检验日期为空）」的看板批次，
     /// 按看板档位分列；已检完该检验项的批次（含「完成检验待入库」档，日期非空）不计入；
     /// 每列 = 批次数/生产支数/生产重量(kg)，预+正式合并、按批次去重；汇总数据列 = 两档之和。
-    /// 2026-11-04 由成检计划服务整体上收（逻辑与口径完全一致）。
+    /// 2026-11-04 由计划排程成检服务整体上收（逻辑与口径完全一致）。
     /// </summary>
     public async Task<List<FinalInspectionPlanSummaryRowDto>> GetSummaryAsync()
     {
@@ -314,13 +314,8 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
             dto.TotalQuantity = matching
                 .GroupBy(fi => fi.SectionName)
                 .Max(g => (int?)g.Sum(fi => fi.Quantity ?? 0)) ?? 0;
-            // ⚠️ 2026-11-02：检验记录不合格口径收敛为单值（严重次品支）→ 归入「入次品库」列承载，
-            //    其余各档恒 0（DTO 列保留以兼容前端列配置，勿删）
-            dto.DefectReworkQuantity = 0;
-            dto.DefectInProcessWarehouseQuantity = 0;
-            dto.DefectWarehouseQuantity = 0;
+            // 检验记录不合格口径为单值（严重次品支）→ 归入「入次品库」列承载
             dto.DefectScrapQuantity = matching.Sum(fi => fi.DefectTotalQuantity ?? 0);
-            dto.DefectReturnQuantity = 0;
             // 流转支数（显示名，2026-11-02 由「理论合格支」正名）：检验支数 - 严重次品支（负值归零，防御跨项目重复计数；与原成检追踪口径一致）
             dto.QualifiedQuantity = Math.Max(0, dto.TotalQuantity - dto.DefectScrapQuantity);
         }
@@ -345,7 +340,7 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
                 ? "是" : "否",
             ProductionType = string.IsNullOrEmpty(b.ProductionType)
                 ? null : EnumHelper.TryParse<ProductionType>(b.ProductionType),
-            ManufacturingItem = ParseMaterialType(b.ManufacturingItem),
+            ManufacturingItem = b.ManufacturingItem,
             ManufacturingStatus = string.IsNullOrEmpty(b.ManufacturingStatus)
                 ? null : EnumHelper.TryParse<DeliveryState>(b.ManufacturingStatus),
             DeliveryState = string.IsNullOrEmpty(b.DeliveryState)
@@ -607,19 +602,6 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
         }
     }
 
-    /// <summary>制造物品字符串 → MaterialType 枚举（参照原成检追踪 ParseMaterialType）</summary>
-    private static MaterialType? ParseMaterialType(string? value)
-    {
-        return value switch
-        {
-            "OrderFinishedProduct" => MaterialType.OrderFinished,
-            "PreparedMaterial" or "PreparedFinished" or "StockFinished" => MaterialType.Finished,
-            "SurplusStock" => MaterialType.Surplus,
-            "IntermediateProduct" => MaterialType.SemiFinished,
-            _ => Enum.TryParse<MaterialType>(value, true, out var r) ? r : null
-        };
-    }
-
     private static IEnumerable<List<int>> ChunkBatchIds(List<int> ids, int chunkSize)
     {
         for (int i = 0; i < ids.Count; i += chunkSize)
@@ -650,7 +632,7 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
         public string? ProductionType { get; set; }
         public string? SourceHeatNo { get; set; }
         public string? SourceName { get; set; }
-        public string ManufacturingItem { get; set; } = "";
+        public OrderMatch ManufacturingItem { get; set; }
         public string? ManufacturingStatus { get; set; }
         public string DeliveryState { get; set; } = "";
         public bool CutRequirement { get; set; }

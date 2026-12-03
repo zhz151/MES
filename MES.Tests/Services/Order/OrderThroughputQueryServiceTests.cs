@@ -1,6 +1,7 @@
 using FluentAssertions;
 using MES.Core.Constants;
 using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Order;
@@ -20,6 +21,9 @@ public class OrderThroughputQueryServiceTests : TestBase
 {
     private const string OrderA = "SO-A";
     private const string OrderB = "SO-B";
+
+    /// <summary>工单交货状态（<see cref="NewWorkOrder"/> 固定用它）：库存批制造状态设为同值即判「订单成品」，否则「临界成品」</summary>
+    private const string MatchedDeliveryStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
 
     private static OrderThroughputQueryService CreateService(AppDbContext ctx) => new(ctx);
 
@@ -53,7 +57,7 @@ public class OrderThroughputQueryServiceTests : TestBase
         => new()
         {
             ProductionBatchNo = batchNo,
-            ManufacturingItem = InventoryMaterialTypes.OrderFinished,
+            ManufacturingItem = OrderMatch.Order,
             ProductionType = productionType,
             InputWeight = inputWeight,
             WorkOrderNo = workOrderNo ?? $"WO-{batchNo}",
@@ -72,14 +76,17 @@ public class OrderThroughputQueryServiceTests : TestBase
         };
 
     /// <summary>造一条指定仓库的入库批次（订单成品 / 余库料 / 次品 / 备料成品共用）</summary>
-    private static InventoryBatch NewInventoryBatch(int warehouseId, string batchNo, string materialType,
-        decimal initialWeight, string? productionBatchNo = null, string? orderNo = null)
+    private static InventoryBatch NewInventoryBatch(int warehouseId, string batchNo,
+        MaterialForm form, QualityStatus quality, string inboundSource,
+        decimal initialWeight, string? productionBatchNo = null, string? workOrderNo = null,
+        string? manufacturingStatus = null, string? manufacturingAppendix = null)
         => new()
         {
             InventoryBatchNo = batchNo,
             WarehouseId = warehouseId,
-            MaterialType = materialType,
-            InboundSource = "ProductionInbound",
+            MaterialForm = form,
+            QualityStatus = quality,
+            InboundSource = inboundSource,
             SourceName = "生产入库",
             PlantGrade = "Q345B",
             Specification = "219*8",
@@ -89,11 +96,36 @@ public class OrderThroughputQueryServiceTests : TestBase
             RemainingWeight = initialWeight,
             InboundDate = new DateTime(2026, 1, 5),
             ProductionBatchNo = productionBatchNo,
-            SalesOrderNo = orderNo,
+            WorkOrderNo = workOrderNo,
+            ManufacturingStatus = manufacturingStatus,
+            ManufacturingStatusAppendix = manufacturingAppendix,
             CreatedBy = "u1",
         };
 
-    /// <summary>造一条退货出库记录（次品库 ReturnOut）</summary>
+    /// <summary>造一条工单（库存批的订单归属经工单号反查 SalesOrderNo）</summary>
+    private static MES.Data.Entities.WorkOrder.WorkOrder NewWorkOrder(string workOrderNo, string salesOrderNo)
+        => new()
+        {
+            WorkOrderNo = workOrderNo,
+            SalesOrderNo = salesOrderNo,
+            OrderItemIds = "1",
+            SignDate = new DateTime(2026, 1, 1),
+            Salesman = "测试业务员",
+            DeliveryDate = new DateTime(2026, 12, 1),
+            PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
+            SettlementMethod = SettlementMethod.Theoretical,
+            StandardCode = "TEST-STD-NO",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed,
+            TotalQuantity = 10,
+            TotalWeight = 2500m,
+            TotalItemCount = 1,
+            Status = WorkOrderStatus.Pending,
+        };
+
+    /// <summary>造一条退货出库记录（成品不合格区 ReturnOut）</summary>
     private static OutboundRecord NewReturnOut(long id, int inventoryBatchId, decimal weight)
         => new()
         {
@@ -103,6 +135,23 @@ public class OrderThroughputQueryServiceTests : TestBase
             OutboundQuantity = (int)weight,
             OutboundWeight = weight,
             OutboundDate = new DateTime(2026, 1, 10),
+            CreatedTime = DateTimeOffset.Now,
+            CreatedBy = "u1",
+            UpdatedTime = DateTimeOffset.Now,
+            UpdatedBy = "u1",
+        };
+
+    /// <summary>造一条成品销售出库记录（可带出库工单号；2026-11-24 非正规入库用例）</summary>
+    private static OutboundRecord NewSalesOut(long id, int inventoryBatchId, decimal weight, string? workOrderNo = null)
+        => new()
+        {
+            Id = id,
+            InventoryBatchId = inventoryBatchId,
+            OutboundType = OutboundType.SalesOut,
+            OutboundQuantity = (int)weight,
+            OutboundWeight = weight,
+            WorkOrderNo = workOrderNo,
+            OutboundDate = new DateTime(2026, 1, 12),
             CreatedTime = DateTimeOffset.Now,
             CreatedBy = "u1",
             UpdatedTime = DateTimeOffset.Now,
@@ -349,11 +398,12 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_退货_分别从生产投料与次品入库扣减且单列供核对()
     {
         var ctx = CreateDbContext();
-        var defectWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Defect, "次品库");
+        // 2026-11-17 六库划分：非合格料随形态分散（荒管次品留荒管库），次品入库不再只看成品不合格区
+        var rawWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Raw, "荒管库");
         ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-X", OrderA, ProductionTypeKeys.RoughTube, 1000m));
-        var defectBatch = NewInventoryBatch(defectWh.Id, "IB-D1", InventoryMaterialTypes.DefectFinished,
-            200m, productionBatchNo: "PB-X");
+        var defectBatch = NewInventoryBatch(rawWh.Id, "IB-D1", MaterialForm.RoughTube, QualityStatus.Defect,
+            InboundSourceKeys.ProductionInbound, 200m, productionBatchNo: "PB-X");
         ctx.InventoryBatches.Add(defectBatch);
         await ctx.SaveChangesAsync();
 
@@ -382,40 +432,52 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "成品库");
         ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 4, 1)));
-        ctx.ProductionBatches.Add(NewProductionBatch("PB-U", OrderA, ProductionTypeKeys.InProcess, 500m));
+        // 2026-11-19 借料：生产统计按生产批次工单（A）归集，故生产批次工单须与入库批工单一致
+        ctx.ProductionBatches.Add(NewProductionBatch("PB-U", OrderA, ProductionTypeKeys.InProcess, 500m, workOrderNo: "WO-F1"));
+        ctx.WorkOrders.Add(NewWorkOrder("WO-F1", OrderA));
         ctx.InventoryBatches.AddRange(
-            // 交付态：带订单号 → 「全部」口径直取命中
-            NewInventoryBatch(fgWh.Id, "IB-F1", InventoryMaterialTypes.OrderFinished, 200m,
-                productionBatchNo: "PB-U", orderNo: OrderA),
+            // 订单成品（正式交付态）：带订单号且制造状态与工单交货状态一致 → 「全部」口径命中「订单成品入库」
+            NewInventoryBatch(fgWh.Id, "IB-F1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 200m, productionBatchNo: "PB-U", workOrderNo: "WO-F1",
+                manufacturingStatus: MatchedDeliveryStatus),
             // 临界成品（U 型管厂内自产）：不带订单号 → 「全部」口径不计
-            NewInventoryBatch(fgWh.Id, "IB-F2", InventoryMaterialTypes.CriticalFinished, 300m,
-                productionBatchNo: "PB-U"));
+            NewInventoryBatch(fgWh.Id, "IB-F2", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 300m, productionBatchNo: "PB-U"));
         await ctx.SaveChangesAsync();
 
         var result = await CreateService(ctx).GetMonthlySummaryAsync(ProductionScopeKeys.All);
 
         var row = result.Months.Should().ContainSingle().Subject;
         row.OrderFinishedWeight.Should().Be(200m);
+        row.CriticalFinishedWeight.Should().Be(0m);
     }
 
     [Fact]
-    public async Task GetMonthlySummaryAsync_非全部口径_订单成品含临界成品_U型管自产只到临界成品()
+    public async Task GetMonthlySummaryAsync_非全部口径_拆临界与订单成品_U型管自产只到临界成品()
     {
         var ctx = CreateDbContext();
         var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "成品库");
         ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 4, 1)));
-        ctx.ProductionBatches.Add(NewProductionBatch("PB-U", OrderA, ProductionTypeKeys.InProcess, 500m));
+        // 2026-11-19 借料：生产统计按生产批次工单（A）归集，故生产批次工单须与入库批工单一致
+        ctx.ProductionBatches.Add(NewProductionBatch("PB-U", OrderA, ProductionTypeKeys.InProcess, 500m, workOrderNo: "WO-F1"));
+        ctx.WorkOrders.Add(NewWorkOrder("WO-F1", OrderA));
         ctx.InventoryBatches.AddRange(
-            NewInventoryBatch(fgWh.Id, "IB-F1", InventoryMaterialTypes.OrderFinished, 200m,
-                productionBatchNo: "PB-U", orderNo: OrderA),
-            NewInventoryBatch(fgWh.Id, "IB-F2", InventoryMaterialTypes.CriticalFinished, 300m,
-                productionBatchNo: "PB-U"));
+            // 订单成品：制造状态与工单交货状态一致
+            NewInventoryBatch(fgWh.Id, "IB-F1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 200m, productionBatchNo: "PB-U", workOrderNo: "WO-F1",
+                manufacturingStatus: MatchedDeliveryStatus),
+            // 临界成品：成品合格但制造状态为空 → 与工单交货状态不一致
+            NewInventoryBatch(fgWh.Id, "IB-F2", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 300m, productionBatchNo: "PB-U"));
         await ctx.SaveChangesAsync();
 
         var result = await CreateService(ctx).GetMonthlySummaryAsync(ProductionScopeKeys.Pure);
 
         var row = result.Months.Should().ContainSingle().Subject;
-        row.OrderFinishedWeight.Should().Be(500m);   // 200 交付态 + 300 临界成品
+        row.OrderFinishedWeight.Should().Be(200m);       // 正式交付态
+        row.CriticalFinishedWeight.Should().Be(300m);    // 临界成品（未达到交付态）
+        // 比率仍按两者之和计算：总产出 500、产出成品比 500/500 = 1
+        row.FinishedOutputRate.Should().Be(1m);
     }
 
     // ===================== 余库料 / 备料成品（经生产批号反查） =====================
@@ -424,13 +486,15 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_余库料与备料成品_经生产批号反查归属订单()
     {
         var ctx = CreateDbContext();
-        var wipWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "在制库");
-        var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "成品库");
+        var wipWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "余料库");
+        var fgStockWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
         ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 5, 8)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-R", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         ctx.InventoryBatches.AddRange(
-            NewInventoryBatch(wipWh.Id, "IB-S1", InventoryMaterialTypes.Surplus, 120m, productionBatchNo: "PB-R"),
-            NewInventoryBatch(fgWh.Id, "IB-P1", InventoryMaterialTypes.Finished, 80m, productionBatchNo: "PB-R"));
+            NewInventoryBatch(wipWh.Id, "IB-S1", MaterialForm.Surplus, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 120m, productionBatchNo: "PB-R"),
+            NewInventoryBatch(fgStockWh.Id, "IB-P1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 80m, productionBatchNo: "PB-R"));
         await ctx.SaveChangesAsync();
 
         var result = await CreateService(ctx).GetMonthlySummaryAsync(null);
@@ -453,18 +517,19 @@ public class OrderThroughputQueryServiceTests : TestBase
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-S1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-S2", OrderA, ProductionTypeKeys.OutsourcedPurchased, 900m),
-            // 委外生产（Subcontract）不在报表口径内，任何档都不计
+            // 委外成检（Subcontract）2026-11-25 起已纳入「全部」口径
             NewProductionBatch("PB-S3", OrderA, ProductionTypeKeys.Subcontract, 777m));
         await ctx.SaveChangesAsync();
 
         var service = CreateService(ctx);
 
-        (await service.GetMonthlySummaryAsync(null)).Months.Single().InputWeight.Should().Be(1000m);
-        (await service.GetMonthlySummaryAsync("UnknownKey")).Months.Single().InputWeight.Should().Be(1000m);
-        (await service.GetMonthlySummaryAsync(ProductionScopeKeys.All)).Months.Single().InputWeight.Should().Be(1000m);
+        (await service.GetMonthlySummaryAsync(null)).Months.Single().InputWeight.Should().Be(1777m);
+        (await service.GetMonthlySummaryAsync("UnknownKey")).Months.Single().InputWeight.Should().Be(1777m);
+        (await service.GetMonthlySummaryAsync(ProductionScopeKeys.All)).Months.Single().InputWeight.Should().Be(1777m);
         (await service.GetMonthlySummaryAsync(ProductionScopeKeys.Pure)).Months.Single().InputWeight.Should().Be(100m);
         (await service.GetMonthlySummaryAsync(ProductionTypeKeys.RoughTube)).Months.Single().InputWeight.Should().Be(100m);
         (await service.GetMonthlySummaryAsync(ProductionTypeKeys.OutsourcedPurchased)).Months.Single().InputWeight.Should().Be(900m);
+        (await service.GetMonthlySummaryAsync(ProductionTypeKeys.Subcontract)).Months.Single().InputWeight.Should().Be(777m);
     }
 
     [Fact]
@@ -514,13 +579,13 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_该口径下无相关订单_该月整行隐藏()
     {
         var ctx = CreateDbContext();
-        // SO-A 完成月有荒管批次；SO-B 完成月只有委外生产批次（不在任何报表口径内）
+        // SO-A 完成月有荒管批次；SO-B 完成月只有对外加工批次（不在任何报表口径内）
         ctx.WorkOrderExecutionSummaries.AddRange(
             NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 6, 3), woId: 1),
             NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 7, 8), woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m),
-            NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.Subcontract, 500m));
+            NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.ExternalProcessing, 500m));
         await ctx.SaveChangesAsync();
 
         var service = CreateService(ctx);
@@ -531,7 +596,7 @@ public class OrderThroughputQueryServiceTests : TestBase
         rough[0].Month.Should().Be("2026-06");
         rough[0].OrderCount.Should().Be(1);
 
-        // 「全部（四种）」口径同样不含委外生产 → 2026-07 整行不显示
+        // 「全部（六种）」口径仍不含对外加工 → 2026-07 整行不显示
         (await service.GetMonthlySummaryAsync(null)).Months.Should().ContainSingle()
             .Which.Month.Should().Be("2026-06");
     }
@@ -575,25 +640,32 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetOrderDetailsAsync_六项量与比率_与同月报表行逐列一致()
     {
         var ctx = CreateDbContext();
-        var defectWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Defect, "次品库");
-        var wipWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "在制库");
-        var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "成品库");
+        var defectWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Defect, "成品不合格区");
+        var wipWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "余料库");
+        var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var fgStockWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
 
         // SO-A / SO-B 同月完成（2026-03）
         ctx.WorkOrderExecutionSummaries.AddRange(
             NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5), woId: 1),
             NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 3, 20), woId: 2));
         ctx.ProductionBatches.AddRange(
-            NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m),
+            // 2026-11-19 借料：生产统计按生产批次工单（A）归集，故生产批次工单须与入库批工单一致
+            NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m, workOrderNo: "WO-A1"),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.InProcess, 2000m));
+        ctx.WorkOrders.Add(NewWorkOrder("WO-A1", OrderA));
         ctx.InventoryBatches.AddRange(
-            NewInventoryBatch(fgWh.Id, "IB-F1", InventoryMaterialTypes.OrderFinished, 300m,
-                productionBatchNo: "PB-A1", orderNo: OrderA),
-            NewInventoryBatch(wipWh.Id, "IB-S1", InventoryMaterialTypes.Surplus, 120m, productionBatchNo: "PB-A1"),
-            NewInventoryBatch(defectWh.Id, "IB-D1", InventoryMaterialTypes.DefectSemi, 60m, productionBatchNo: "PB-A1"),
-            NewInventoryBatch(fgWh.Id, "IB-P1", InventoryMaterialTypes.Finished, 80m, productionBatchNo: "PB-A1"));
+            NewInventoryBatch(fgWh.Id, "IB-F1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 300m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1",
+                manufacturingStatus: MatchedDeliveryStatus),
+            NewInventoryBatch(wipWh.Id, "IB-S1", MaterialForm.Surplus, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 120m, productionBatchNo: "PB-A1"),
+            NewInventoryBatch(defectWh.Id, "IB-D1", MaterialForm.SemiFinished, QualityStatus.Defect,
+                InboundSourceKeys.ProductionInbound, 60m, productionBatchNo: "PB-A1"),
+            NewInventoryBatch(fgStockWh.Id, "IB-P1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 80m, productionBatchNo: "PB-A1"));
         await ctx.SaveChangesAsync();
-        // 退货 50（次品库 ReturnOut）→ 分别从生产投料与次品入库扣减
+        // 退货 50（成品不合格区 ReturnOut）→ 分别从生产投料与次品入库扣减
         var defectBatchId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-D1").Id;
         ctx.OutboundRecords.Add(NewReturnOut(1L, defectBatchId, 50m));
         await ctx.SaveChangesAsync();
@@ -607,15 +679,16 @@ public class OrderThroughputQueryServiceTests : TestBase
         details.Should().HaveCount(row.OrderCount);
         details.Should().HaveCount(2);
         details.Sum(d => d.InputWeight).Should().Be(row.InputWeight);
+        details.Sum(d => d.CriticalFinishedWeight).Should().Be(row.CriticalFinishedWeight);
         details.Sum(d => d.OrderFinishedWeight).Should().Be(row.OrderFinishedWeight);
         details.Sum(d => d.SurplusWeight).Should().Be(row.SurplusWeight);
         details.Sum(d => d.DefectWeight).Should().Be(row.DefectWeight);
         details.Sum(d => d.PreparedWeight).Should().Be(row.PreparedWeight);
         details.Sum(d => d.ReturnWeight).Should().Be(row.ReturnWeight);
-        // 合计比率与行比率同源（同一公式：总产出 ÷ 投料净量、订单成品 ÷ 总产出）
-        var totalOutput = row.OrderFinishedWeight + row.SurplusWeight + row.DefectWeight + row.PreparedWeight;
+        // 合计比率与行比率同源（同一公式：总产出 ÷ 投料净量、成品合计[临界+订单] ÷ 总产出）
+        var totalOutput = row.CriticalFinishedWeight + row.OrderFinishedWeight + row.SurplusWeight + row.DefectWeight + row.PreparedWeight;
         (totalOutput / row.InputWeight).Should().Be(row.InputOutputRate);
-        (row.OrderFinishedWeight / totalOutput).Should().Be(row.FinishedOutputRate);
+        ((row.OrderFinishedWeight + row.CriticalFinishedWeight) / totalOutput).Should().Be(row.FinishedOutputRate);
 
         var a = details.Single(d => d.OrderNumber == OrderA);
         a.InputWeight.Should().Be(950m);        // 1000 - 50
@@ -626,6 +699,59 @@ public class OrderThroughputQueryServiceTests : TestBase
         a.ReturnWeight.Should().Be(50m);
         a.InputOutputRate.Should().Be(510m / 950m);
         a.FinishedOutputRate.Should().Be(300m / 510m);
+    }
+
+    /// <summary>
+    /// 非正规入库（2026-11-24）：备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）直接销售出库量单列统计，
+    /// 按出库记录工单号（回退库存批工单号）归订单；订单成品区（FG）正规出库不计入；独立列不并入六项量。
+    /// </summary>
+    [Fact]
+    public async Task GetMonthlySummaryAsync_非正规入库_仅统计备料与外来库销售出库()
+    {
+        var ctx = CreateDbContext();
+        var fgStockWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
+        var externalWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.ExternalFinished, "外来成品待检区");
+        var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m, workOrderNo: "WO-A1"));
+        ctx.WorkOrders.Add(NewWorkOrder("WO-A1", OrderA));
+        ctx.InventoryBatches.AddRange(
+            // 备料成品区批次：库存批无工单，出库记录手填工单号
+            NewInventoryBatch(fgStockWh.Id, "IB-STOCK", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 100m, productionBatchNo: "PB-A1"),
+            // 外来成品待检区批次：自带工单，出库记录不带工单时回退库存批工单
+            NewInventoryBatch(externalWh.Id, "IB-EXT", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.Other, 80m, workOrderNo: "WO-A1"),
+            // 订单成品区批次：正规出库，不计入非正规（制造状态与工单一致 → 计入「订单成品入库」）
+            NewInventoryBatch(fgWh.Id, "IB-FG", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 300m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1",
+                manufacturingStatus: MatchedDeliveryStatus));
+        await ctx.SaveChangesAsync();
+
+        var stockId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-STOCK").Id;
+        var extId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-EXT").Id;
+        var fgId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-FG").Id;
+        ctx.OutboundRecords.AddRange(
+            NewSalesOut(1L, stockId, 60m, workOrderNo: "WO-A1"),  // 备料区手填工单
+            NewSalesOut(2L, extId, 40m),                          // 外来区回退库存批工单
+            NewSalesOut(3L, fgId, 200m, workOrderNo: "WO-A1"));   // 订单成品区正规，不计入非正规
+        await ctx.SaveChangesAsync();
+
+        var service = CreateService(ctx);
+        var row = (await service.GetMonthlySummaryAsync(ProductionScopeKeys.All)).Months
+            .Should().ContainSingle().Subject;
+
+        // 非正规入库 = 60（备料）+ 40（外来）= 100；订单成品区 200 不计入
+        row.NonFormalInboundWeight.Should().Be(100m);
+        // 独立列不并入六项量：订单成品入库仍只取订单成品区（FG）入库 300（正式交付态，临界 0）
+        row.OrderFinishedWeight.Should().Be(300m);
+        row.CriticalFinishedWeight.Should().Be(0m);
+
+        // 下钻明细工单级同样落到 WO-A1 的非正规入库
+        var order = (await service.GetOrderDetailsAsync(ProductionScopeKeys.All, "2026-03")).Single();
+        order.NonFormalInboundWeight.Should().Be(100m);
+        order.WorkOrders.Single(w => w.WorkOrderNo == "WO-A1").NonFormalInboundWeight.Should().Be(100m);
     }
 
     /// <summary>工单级明细：合计恒等于订单级，无工单号的批次归入「（未指定工单）」空键行</summary>

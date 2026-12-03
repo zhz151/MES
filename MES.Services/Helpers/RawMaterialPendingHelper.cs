@@ -43,7 +43,7 @@ public static class RawMaterialPendingHelper
     /// 故「未购量 + 在途量 + 成品在途量 ≡ 原料未至」（成品未购量已含在未购量内，不再单列）；
     /// 又因「未购量 = 原料侧未购量 + 成品未购量」，等价于四分解正交式
     /// 「原料侧未购量 + 在途量 + 成品未购量 + 成品在途量 ≡ 原料未至」——即**两矩阵所有格之和守恒**（2026-09-17 修正后成立）。
-    /// ⚠️ 报表 Tab3「执行用料计划·在途」行的在途量**排除外购（成品在途量）**，与工单列表页 InTransitWeight（不排除）口径有意不同。
+    /// ⚠️ 报表 Tab3「执行用料·在途」行的在途量**排除外购（成品在途量）**，与工单列表页 InTransitWeight（不排除）口径有意不同。
     /// </summary>
     public static decimal CalcMissingWeight(decimal planWeight, decimal availableWeight)
     {
@@ -67,7 +67,7 @@ public static class RawMaterialPendingHelper
 
     /// <summary>
     /// 成品未购量（kg）= 成品计划量 − 成品已采购量；仅在缺口显著时取值（同三档门控），否则 0。
-    /// 挂「执行用料计划·未购」行（成购矩阵），与 <see cref="CalcUnpurchasedWeight"/> 的成品档**同源同值**（同门控同公式）
+    /// 挂「执行用料·未购」行（成购矩阵），与 <see cref="CalcUnpurchasedWeight"/> 的成品档**同源同值**（同门控同公式）
     /// → 故「原料侧未购量 = 未购量 − 本值」为精确相减，不会引入残差。
     /// </summary>
     public static decimal CalcFinishUnpurchasedWeight(decimal finishPlanWeight, decimal finishOrderWeight)
@@ -78,7 +78,7 @@ public static class RawMaterialPendingHelper
 
     /// <summary>
     /// 成品在途量（kg）= Max(0, 成品已采购量 − 成品已到货量)（已下达采购单但未到货）。
-    /// 挂「执行用料计划·在途」行（成购矩阵）；<b>不设显著门槛</b>（到货差异属实时数据，不做降噪）。
+    /// 挂「执行用料·在途」行（成购矩阵）；<b>不设显著门槛</b>（到货差异属实时数据，不做降噪）。
     /// </summary>
     public static decimal CalcFinishInTransitWeight(decimal finishOrderWeight, decimal finishInWeight)
     {

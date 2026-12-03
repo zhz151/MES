@@ -1,6 +1,6 @@
 @* 批次执行进度卡（从「批次详情」页区块三抽出，供两处复用）
    ① 批次详情页 BatchDetail.razor：内联展示；
-   ② 批次计划 / 成检计划：点「生产批号」经 BatchProgressDialog 弹窗展示（不跳转批次详情页）。
+   ② 批次计划 / 订单进度树：点「生产批号」经 BatchProgressDialog 弹窗展示（不跳转批次详情页）。
    数据源：ProductionRecordService.GetTrackingVisualAsync → GET api/batch/{id}/tracking（策略 BatchView）。 *@
 @namespace MES.Blazor.Shared
 @using MES.Blazor.Helpers
@@ -39,6 +39,12 @@ else
         {
             <MudText Typo="Typo.body2" Color="Color.Secondary">
                 成品目标量：@_visual.TargetQuantity 支 / @_visual.TargetWeight kg
+            </MudText>
+        }
+        @if (_visual.RealtimeOutputQuantity.HasValue || _visual.RealtimeOutputWeight.HasValue)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Tertiary">
+                实时成品量：@(_visual.RealtimeOutputQuantity ?? 0) 支 / @(_visual.RealtimeOutputWeight ?? 0) kg
             </MudText>
         }
     </div>
@@ -222,7 +228,7 @@ else
 
         // 普通生产/入缸/发出量
         if (section.Quantity.HasValue && !isWarehouse)
-            parts.Add($"数量: {section.Quantity}支");
+            parts.Add($"支数: {section.Quantity}支");
         if (section.Weight.HasValue && !isWarehouse)
             parts.Add($"重量: {section.Weight:G29}kg");
 

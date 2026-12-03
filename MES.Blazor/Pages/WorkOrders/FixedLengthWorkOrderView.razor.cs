@@ -99,8 +99,8 @@ public partial class FixedLengthWorkOrderView
         // G2: 计划状态
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",      Label = "主号-关注",    SortKey = "ScheduleStage",     FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "计划状态", Level = ColumnLevel.MainNo },
-            new() { Key = "UrgencyLevel",       Label = "主号-计划性",  SortKey = "UrgencyLevel",      FilterType = "string", Width = "120", GroupKey = 2, GroupName = "计划状态", Level = ColumnLevel.MainNo },
+            new() { Key = "ScheduleStage",      Label = "主号-执行阶段",    SortKey = "ScheduleStage",     FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "计划状态", Level = ColumnLevel.MainNo },
+            new() { Key = "UrgencyLevel",       Label = "主号-紧急性",  SortKey = "UrgencyLevel",      FilterType = "string", Width = "120", GroupKey = 2, GroupName = "计划状态", Level = ColumnLevel.MainNo },
         };
 
         // G3: 成品切割执行

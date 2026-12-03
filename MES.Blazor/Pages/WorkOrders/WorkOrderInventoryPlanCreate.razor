@@ -66,19 +66,19 @@
                     <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
                         <MudTable Breakpoint="Breakpoint.None" Items="@availableBatches" Class="auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" Style="table-layout:fixed;">
                             <HeaderContent>
-                                <MudTh Style="width:36px;">选择</MudTh>
-                                <MudTh Style="width:70px;">物料类型</MudTh>
-                                <MudTh Style="width:70px;">工厂牌号</MudTh>
-                                <MudTh Style="width:75px;">名义规格</MudTh>
-                                <MudTh Style="width:55px;">长度状态</MudTh>
-                                <MudTh Style="width:50px;">最小长度</MudTh>
-                                <MudTh Style="width:50px;">最大长度</MudTh>
-                                <MudTh Style="width:55px;">可用支数</MudTh>
-                                <MudTh Style="width:60px;">可用重量</MudTh>
-                                <MudTh Style="width:60px;">理论单支重</MudTh>
-                                <MudTh Style="width:55px;">制造状态</MudTh>
-                                <MudTh Style="width:60px;">放置框架</MudTh>
-                                <MudTh Style="width:75px;">实际规格</MudTh>
+                                <MudTh Style="min-width:36px;">选择</MudTh>
+                                <MudTh Style="min-width:95px;">物料形态/质量</MudTh>
+                                <MudTh Style="min-width:70px;">工厂牌号</MudTh>
+                                <MudTh Style="min-width:75px;">名义规格</MudTh>
+                                <MudTh Style="min-width:55px;">长度状态</MudTh>
+                                <MudTh Style="min-width:50px;">最小长度</MudTh>
+                                <MudTh Style="min-width:50px;">最大长度</MudTh>
+                                <MudTh Style="min-width:55px;">可用支数</MudTh>
+                                <MudTh Style="min-width:60px;">可用重量</MudTh>
+                                <MudTh Style="min-width:60px;">理论单支重</MudTh>
+                                <MudTh Style="min-width:55px;">制造状态</MudTh>
+                                <MudTh Style="min-width:60px;">放置框架</MudTh>
+                                <MudTh Style="min-width:75px;">实际规格</MudTh>
                                 <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">投料制成倍</MudTh>
                                 <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">计划出库支数</MudTh>
                                 <MudTh Style="background-color: rgba(255, 152, 0, 0.08);">计划出库重量</MudTh>
@@ -89,7 +89,7 @@
                                                  ValueChanged="@((bool v) => OnSelectionChanged(context.Id, v))"
                                                  Color="Color.Primary" />
                                 </MudTd>
-                                <MudTd DataLabel="物料类型">@DisplayHelper.GetMaterialTypeText(context.MaterialType)</MudTd>
+                                <MudTd DataLabel="物料形态/质量">@FormatMaterialDimensions(context.MaterialFormDisplay, context.QualityStatusDisplay)</MudTd>
                                 <MudTd DataLabel="工厂牌号">@context.PlantGrade</MudTd>
                                 <MudTd DataLabel="名义规格">@context.Specification</MudTd>
                                 <MudTd DataLabel="长度状态">@DisplayHelper.GetLengthStatusText(context.LengthStatus?.ToString())</MudTd>
@@ -275,6 +275,10 @@
         return string.IsNullOrEmpty(area) && string.IsNullOrEmpty(rack) ? "-" : $"{area}/{rack}";
     }
 
+    /// <summary>物料形态 / 质量等级合并显示（2026-11-16 阶段 6：原物料类型改为三维）</summary>
+    private static string FormatMaterialDimensions(string? formDisplay, string? qualityDisplay)
+        => $"{formDisplay ?? "-"} / {qualityDisplay ?? "-"}";
+
     private void GoBack() => Navigation.NavigateTo($"/workorders/{WorkOrderId}/material-plan");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -288,7 +292,7 @@
     }
 
     /// <summary>
-    /// 打印核料单：仅把当前勾选的批次打印给仓库核料，不生成 InventoryPlan
+    /// 打印核料单：仅把当前勾选的批次打印给仓库核料，不落库
     /// （不进满足率、不进仓库待处理列表）。
     /// </summary>
     private async Task PrintCheckSheet()
@@ -309,7 +313,7 @@
             rows.Add(new[]
             {
                 batch.InventoryBatchNo,
-                DisplayHelper.GetMaterialTypeText(batch.MaterialType),
+                FormatMaterialDimensions(batch.MaterialFormDisplay, batch.QualityStatusDisplay),
                 batch.PlantGrade ?? "-",
                 batch.Specification ?? "-",
                 DisplayHelper.GetLengthStatusText(batch.LengthStatus?.ToString()),
@@ -342,7 +346,7 @@
             ("工单支数", workOrder?.TotalQuantity.ToString() ?? "-"),
             ("工单重量(kg)", workOrder == null ? "-" : DisplayHelper.FormatWeight1(workOrder.TotalWeight)),
         };
-        var headers = new[] { "入库号", "物料类型", "工厂牌号", "名义规格", "长度状态", "最小长度", "最大长度", "制造状态", "放置框架", "库存支", "库存重", "计划出库支", "计划出库重", "可用支数", "可用重量" };
+        var headers = new[] { "入库号", "物料形态/质量", "工厂牌号", "名义规格", "长度状态", "最小长度", "最大长度", "制造状态", "放置框架", "库存支", "库存重", "计划出库支", "计划出库重", "可用支数", "可用重量" };
 
         var html = InventoryCheckSheetPrintHelper.BuildHtml("库存使用核料单", meta, headers, rows, DateTime.Now);
         await JS.InvokeVoidAsync("printRawHtmlWithStyles", html, "库存使用核料单", "landscape");

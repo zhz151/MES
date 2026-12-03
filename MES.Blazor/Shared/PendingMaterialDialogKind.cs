@@ -10,20 +10,20 @@ namespace MES.Blazor.Shared;
 /// </summary>
 public enum PendingMaterialDialogKind
 {
-    /// <summary>完善用料计划 · 未完整（关键量 = 理论缺少量），无「分类用料占比」列</summary>
+    /// <summary>完善用料 · 未完整（关键量 = 理论缺少量），无「分类用料占比」列</summary>
     ImproveIncomplete,
 
     /// <summary>
-    /// 完善用料计划 · 已计划 / 部分采购（关键量 = 理论缺少量，另列 未购量 / 在途量），无「分类用料占比」列。
+    /// 完善用料 · 已计划 / 部分采购（关键量 = 理论缺少量，另列 未购量 / 在途量），无「分类用料占比」列。
     /// ⚠️ 该形态由**四个**行键共用（完善·已计划 + 完善·部分采购 × 待投料 / 成购）——2026-09-17 用户拍板
-    ///    「成购矩阵中这两行的弹窗与『原料需求 · 完善用料计划』本质是一样的」，故**不另设形态**。
+    ///    「成购矩阵中这两行的弹窗与『原料需求 · 完善用料』本质是一样的」，故**不另设形态**。
     /// </summary>
     ImprovePlanned,
 
-    /// <summary>执行用料计划 · 未购（关键量 = 未购量）</summary>
+    /// <summary>执行用料 · 未购（关键量 = 未购量）</summary>
     ExecuteUnpurchased,
 
-    /// <summary>执行用料计划 · 在途（关键量 = 在途量，可点开在途明细）</summary>
+    /// <summary>执行用料 · 在途（关键量 = 在途量，可点开在途明细）</summary>
     ExecuteInTransit,
 
     /// <summary>成购（外购成品）· 未购（关键量 = 成品未购量）</summary>
@@ -49,7 +49,7 @@ public static class PendingMaterialDialogKindExtensions
     /// · 执行档两伪键 → 待投料矩阵取 未购 / 在途，成购矩阵取 成品未购 / 成品在途；
     /// · 质量补料行键 → 质量补料（十一列固定字段集，末列「理论补料量」）；
     /// · 完善档「未完整」伪键 / 基础行键 → 完善·未完整。
-    /// 未知行键回落到「完善·未完整」（防御性默认，不应发生；「生产返整补足」行未开放下钻也走此兜底）。
+    /// 未知行键回落到「完善·未完整」（防御性默认，不应发生）。
     /// </summary>
     public static PendingMaterialDialogKind Resolve(string rowKey, bool purchaseOnly)
     {

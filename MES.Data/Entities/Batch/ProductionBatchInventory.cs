@@ -1,4 +1,5 @@
 using MES.Core.Enums;
+using MES.Data.Entities.Materials;
 using MES.Data.Entities.Warehouse;
 
 namespace MES.Data.Entities.Batch;
@@ -27,6 +28,16 @@ public class ProductionBatchInventory : BaseEntity
     /// 源生产批次ID（原批次拆分行必填；仓库投料行 = null）
     /// </summary>
     public int? SourceProductionBatchId { get; set; }
+
+    /// <summary>
+    /// 关联对外加工台账批次ID（对外加工投料行必填：来料取自对外加工台账原料区；其它类型 = null）
+    /// </summary>
+    public int? EntrustedInventoryBatchId { get; set; }
+
+    /// <summary>
+    /// 关联对外加工出库记录ID（对外加工投料行必填：领来料时生成的「对外原料生产出库」记录；其它类型 = null）
+    /// </summary>
+    public int? EntrustedOutboundRecordId { get; set; }
 
     /// <summary>
     /// 关联出库记录ID（bigint），按出库记录粒度跟踪消耗
@@ -67,9 +78,14 @@ public class ProductionBatchInventory : BaseEntity
     public string? SnapshotSpecification { get; set; }
 
     /// <summary>
-    /// 原料类型快照（枚举字符串）
+    /// 原料形态快照（MaterialForm 枚举字符串）
     /// </summary>
-    public string? SnapshotMaterialType { get; set; }
+    public string? SnapshotMaterialForm { get; set; }
+
+    /// <summary>
+    /// 原料质量等级快照（QualityStatus 枚举字符串）
+    /// </summary>
+    public string? SnapshotQualityStatus { get; set; }
 
     /// <summary>
     /// 来料单位快照
@@ -94,4 +110,14 @@ public class ProductionBatchInventory : BaseEntity
     /// 出库记录导航属性
     /// </summary>
     public OutboundRecord? OutboundRecord { get; set; }
+
+    /// <summary>
+    /// 对外加工台账批次导航（对外加工投料行有值）
+    /// </summary>
+    public EntrustedInventoryBatch? EntrustedInventoryBatch { get; set; }
+
+    /// <summary>
+    /// 对外加工出库记录导航（对外加工投料行有值）
+    /// </summary>
+    public EntrustedOutboundRecord? EntrustedOutboundRecord { get; set; }
 }

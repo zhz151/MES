@@ -24,7 +24,7 @@ namespace MES.Data.Seed;
 
 public static class DbInitializer
 {
-    /// <summary>DictValueDefinition 种子字典：除专门配置表（工段/生产模式）外的 10 个（含责任类别/NCR责任类别/原锁备注/生产关注/NCR处置方式）</summary>
+    /// <summary>DictValueDefinition 种子字典：除专门配置表（工段/生产模式）外的 9 个（含 NCR责任类别/原锁类型/NCR处置方式/入库来源）</summary>
     private static readonly string[] DictValueSeedKeys =
     [
         DictValueDefaults.UrgencyLevelKey,
@@ -32,11 +32,10 @@ public static class DbInitializer
         DictValueDefaults.ProductionFlowKey,
         DictValueDefaults.FlowTargetKey,
         DictValueDefaults.ProductionOverviewRowKey,
-        DictValueDefaults.LiabilityTypeKey,
         DictValueDefaults.NcrResponsibilityKey,
         DictValueDefaults.RawMaterialLockRemarkKey,
-        DictValueDefaults.ProductionAttentionKey,
         DictValueDefaults.NcrDisposalKey,
+        DictValueDefaults.InboundSourceKey,
     ];
 
     public static async Task InitializeAsync(IServiceProvider serviceProvider)
@@ -228,35 +227,67 @@ public static class DbInitializer
             {
                 new Warehouse
                 {
-                    Code = "RAW",
-                    Name = "原料库",
+                    Code = WarehouseCodes.RoundBar,
+                    Name = "圆棒库",
                     SortOrder = 1,
                     IsActive = true,
-                    Remark = "原料（荒管/圆钢）存放"
+                    Remark = "来料圆棒 + 生产发现的次品圆棒"
                 },
                 new Warehouse
                 {
-                    Code = "FG",
-                    Name = "成品库",
+                    Code = WarehouseCodes.Raw,
+                    Name = "荒管库",
                     SortOrder = 2,
                     IsActive = true,
-                    Remark = "成品管存放"
+                    Remark = "来料荒管（含次品与中途入库的荒管）"
                 },
                 new Warehouse
                 {
-                    Code = "DEFECT",
-                    Name = "次品库",
+                    Code = WarehouseCodes.SemiFinished,
+                    Name = "半成品库",
                     SortOrder = 3,
                     IsActive = true,
-                    Remark = "次品/不合格品存放"
+                    Remark = "半成品（含次品与报废；2026-11-23 由荒管库按物料层拆出）"
                 },
                 new Warehouse
                 {
-                    Code = "WIP",
-                    Name = "在制品库",
+                    Code = WarehouseCodes.WorkInProgress,
+                    Name = "余料库",
                     SortOrder = 4,
                     IsActive = true,
-                    Remark = "在制品/半成品存放"
+                    Remark = "切割余料 + 中途矫直入库待重新开卡继续加工的料"
+                },
+                new Warehouse
+                {
+                    Code = WarehouseCodes.ExternalFinished,
+                    Name = "外来成品待检区",
+                    SortOrder = 5,
+                    IsActive = true,
+                    Remark = "外购 / 委外成品（性质类似原料库，经检验合格后再转入成品库）"
+                },
+                new Warehouse
+                {
+                    Code = WarehouseCodes.FinishedGoods,
+                    Name = "订单成品区",
+                    SortOrder = 6,
+                    IsActive = true,
+                    Remark = "内部周转的订单成品（已绑定工单，合格）"
+                },
+                new Warehouse
+                {
+                    Code = WarehouseCodes.FinishedStock,
+                    Name = "备料成品区",
+                    SortOrder = 7,
+                    IsActive = true,
+                    Remark = "经检验合格、未绑定工单的备料成品"
+                },
+                new Warehouse
+                {
+                    Code = WarehouseCodes.Defect,
+                    Name = "成品不合格区",
+                    SortOrder = 8,
+                    IsActive = true,
+                    Remark = "成品次品/报废（荒管、半成品、圆棒的次品留在原形态库）"
                 }
             };
 
@@ -391,19 +422,19 @@ public static class DbInitializer
         {
             var processDefs = new List<ProcessDefinition>
             {
-                new() { ProcessKey = ProcessKeys.RoughTubeProcessing,           ProcessName = ProcessNames.RoughTubeProcessing,           DisplayOrder = 1, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.RoughTubeProcessing),           Remark = null },
-                new() { ProcessKey = ProcessKeys.InProcessRepair,               ProcessName = ProcessNames.InProcessRepair,               DisplayOrder = 2, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.InProcessRepair),               Remark = null },
-                new() { ProcessKey = ProcessKeys.ColdRoll60,                    ProcessName = ProcessNames.ColdRoll60,                    DisplayOrder = 3, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll60),                    Remark = null },
-                new() { ProcessKey = ProcessKeys.ColdRoll50,                    ProcessName = ProcessNames.ColdRoll50,                    DisplayOrder = 4, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll50),                    Remark = null },
-                new() { ProcessKey = ProcessKeys.ColdRoll30,                    ProcessName = ProcessNames.ColdRoll30,                    DisplayOrder = 5, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll30),                    Remark = null },
-                new() { ProcessKey = ProcessKeys.ColdRoll20,                    ProcessName = ProcessNames.ColdRoll20,                    DisplayOrder = 6, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll20),                    Remark = null },
-                new() { ProcessKey = ProcessKeys.ThreeRollColdRoll,             ProcessName = ProcessNames.ThreeRollColdRoll,             DisplayOrder = 7, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.ThreeRollColdRoll),             Remark = null },
-                new() { ProcessKey = ProcessKeys.ColdDraw,                      ProcessName = ProcessNames.ColdDraw,                      DisplayOrder = 8, IsEnabled = true, IsColdRoll = false, IsColdDraw = true,  DefaultSections = GetDefaultSections(ProcessKeys.ColdDraw),                      Remark = null },
-                new() { ProcessKey = ProcessKeys.AdditionalFinalInspection,     ProcessName = ProcessNames.AdditionalFinalInspection,     DisplayOrder = 9, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, DefaultSections = GetDefaultSections(ProcessKeys.AdditionalFinalInspection),     Remark = "成品检验生产模式（工段按批次长度状态自动填充）" },
+                new() { ProcessKey = ProcessKeys.RoughTubeProcessing,           ProcessName = ProcessNames.RoughTubeProcessing,           DisplayOrder = 1, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, MainSection = SectionKeys.OuterPolish,        DefaultSections = GetDefaultSections(ProcessKeys.RoughTubeProcessing),           Remark = null },
+                new() { ProcessKey = ProcessKeys.InProcessRepair,               ProcessName = ProcessNames.InProcessRepair,               DisplayOrder = 2, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, MainSection = SectionKeys.Inspection,         DefaultSections = GetDefaultSections(ProcessKeys.InProcessRepair),               Remark = null },
+                new() { ProcessKey = ProcessKeys.ColdRoll60,                    ProcessName = ProcessNames.ColdRoll60,                    DisplayOrder = 3, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, MainSection = SectionKeys.ColdRolling,      DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll60),                    Remark = null },
+                new() { ProcessKey = ProcessKeys.ColdRoll50,                    ProcessName = ProcessNames.ColdRoll50,                    DisplayOrder = 4, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, MainSection = SectionKeys.ColdRolling,      DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll50),                    Remark = null },
+                new() { ProcessKey = ProcessKeys.ColdRoll30,                    ProcessName = ProcessNames.ColdRoll30,                    DisplayOrder = 5, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, MainSection = SectionKeys.ColdRolling,      DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll30),                    Remark = null },
+                new() { ProcessKey = ProcessKeys.ColdRoll20,                    ProcessName = ProcessNames.ColdRoll20,                    DisplayOrder = 6, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, MainSection = SectionKeys.ColdRolling,      DefaultSections = GetDefaultSections(ProcessKeys.ColdRoll20),                    Remark = null },
+                new() { ProcessKey = ProcessKeys.ThreeRollColdRoll,             ProcessName = ProcessNames.ThreeRollColdRoll,             DisplayOrder = 7, IsEnabled = true, IsColdRoll = true,  IsColdDraw = false, MainSection = SectionKeys.ColdRolling,      DefaultSections = GetDefaultSections(ProcessKeys.ThreeRollColdRoll),             Remark = null },
+                new() { ProcessKey = ProcessKeys.ColdDraw,                      ProcessName = ProcessNames.ColdDraw,                      DisplayOrder = 8, IsEnabled = true, IsColdRoll = false, IsColdDraw = true,  MainSection = SectionKeys.ColdDraw,         DefaultSections = GetDefaultSections(ProcessKeys.ColdDraw),                      Remark = null },
+                new() { ProcessKey = ProcessKeys.AdditionalFinalInspection,     ProcessName = ProcessNames.AdditionalFinalInspection,     DisplayOrder = 9, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, MainSection = SectionKeys.Packing,           DefaultSections = GetDefaultSections(ProcessKeys.AdditionalFinalInspection),     Remark = "成品检验生产模式（工段按批次长度状态自动填充）" },
                 // 2026-10-14：原「弯管/打波/打翅」三个工段转为生产模式（配置驱动，无对应 ProcessKeys 常量，同 LG110/LG90/LD50/LD15）
-                new() { ProcessKey = "PipeBending",                             ProcessName = "弯管",                                     DisplayOrder = 10, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, DefaultSections = null, Remark = "原工段转生产模式" },
-                new() { ProcessKey = "PipeCorrugating",                         ProcessName = "打波",                                     DisplayOrder = 11, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, DefaultSections = null, Remark = "原工段转生产模式" },
-                new() { ProcessKey = "PipeFinning",                             ProcessName = "打翅",                                     DisplayOrder = 12, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, DefaultSections = null, Remark = "原工段转生产模式" },
+                new() { ProcessKey = "PipeBending",                             ProcessName = "弯管",                                     DisplayOrder = 10, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, MainSection = SectionKeys.OtherDeformation, DefaultSections = null, Remark = "原工段转生产模式" },
+                new() { ProcessKey = "PipeCorrugating",                         ProcessName = "打波",                                     DisplayOrder = 11, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, MainSection = SectionKeys.OtherDeformation, DefaultSections = null, Remark = "原工段转生产模式" },
+                new() { ProcessKey = "PipeFinning",                             ProcessName = "打翅",                                     DisplayOrder = 12, IsEnabled = true, IsColdRoll = false, IsColdDraw = false, MainSection = SectionKeys.OtherDeformation, DefaultSections = null, Remark = "原工段转生产模式" },
             };
 
             await context.ProcessDefinitions.AddRangeAsync(processDefs);
@@ -432,27 +463,6 @@ public static class DbInitializer
             }
         }
 
-        // ========== 8d. Initialize ColdRollMachineGroupConfig（冷轧机台组配置）——幂等 ==========
-        // 预置 4 组（5060 供给目标=2030 / 2030 / 三辊 / 冷拔），与 ColdRollMachineGroupKeys.Groups 规范定义源一致。
-        // 引擎归组运行时读本表；新增冷轧生产模式可经配置归入现有组或新建组（勿改代码）。
-        // 供需链：5060 组 SupplyTargetGroupKey='2030'（2026-08-29 方案 A，允许多链/多级链，组角色字段已移除）。
-        if (!context.ColdRollMachineGroupConfigs.Any())
-        {
-            var groupConfigs = ColdRollMachineGroupKeys.Groups
-                .Select((g, i) => new ColdRollMachineGroupConfig
-                {
-                    GroupKey = g.Key,
-                    DisplayName = g.Display,
-                    ProcessKeys = string.Join(",", g.Keys),
-                    DisplayOrder = i + 1,
-                    SupplyTargetGroupKey = g.SupplyTargetGroupKey,
-                    Remark = null,
-                })
-                .ToList();
-            await context.ColdRollMachineGroupConfigs.AddRangeAsync(groupConfigs);
-            await context.SaveChangesAsync();
-        }
-
         // ========== 8e. Initialize Enum Display Definitions（枚举显示配置，41 枚举）——幂等 ==========
         if (!context.EnumDisplayDefinitions.Any())
         {
@@ -478,7 +488,7 @@ public static class DbInitializer
         }
 
         // ========== 8f. Initialize Dict Value Definitions（字典显示配置）——幂等 ==========
-        // 仅含无专门配置表的 10 个字典（紧急度/产类/流转/关注目标/汇总行/责任类别/NCR责任类别/原锁备注/生产关注/岗位）；
+        // 仅含无专门配置表的 10 个字典（紧急度/产类/流转/关注目标/汇总行/责任类别/NCR责任类别/原锁类型/岗位/入库来源）；
         // 工段/生产模式由各自专门配置表管理（StandardWorkDays/ProcessDefinitions），不在此重复 seed，避免双入口。
         if (!context.DictValueDefinitions.Any())
         {
@@ -521,25 +531,35 @@ public static class DbInitializer
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseOverRatio", ParamValue = 1.05m, Remark = "采购超额比率阈值(实际采购/委外量>计划量×此比率判定超额采购/超额穿孔)" },
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseOverDeviation", ParamValue = 100m, Remark = "采购超额绝对偏差(kg)：到料重量>计划×超额比率且超出量>此阈值判定超量到货" },
                 // 委外侧（含委外回收比率；所属上下文由「批次」更正为「物料」，与实际消费点一致）
-                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverRatio", ParamValue = 1.05m, Remark = "委外超额回收比率阈值(回收重量>需求重量×此比率判定超量回收)" },
-                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverDeviation", ParamValue = 100m, Remark = "委外超额回收绝对偏差(kg)：回收重量>需求×超额比率且超出量>此阈值判定超量到货" },
-                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "OutsourceRecoveryRatio", ParamValue = 0.95m, Remark = "委外回收比率阈值" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverRatio", ParamValue = 1.05m, Remark = "工段委外超额回收比率阈值(工段委外回收重量>需求重量×此比率判定超量回收；穿孔子表见 SubcontractPiercingOverRatio)" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverDeviation", ParamValue = 100m, Remark = "工段委外超额回收绝对偏差(kg)：回收重量>需求×超额比率且超出量>此阈值判定超量到货" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "OutsourceRecoveryRatio", ParamValue = 0.95m, Remark = "委外回收比率阈值（单工段）" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "MultiSectionRecoveryRatio", ParamValue = 0.90m, Remark = "多工段委外回收比率阈值（起止工段不同时按此比率判定完成）" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverRatio", ParamValue = 1.05m, Remark = "穿孔委外超额回收比率阈值(子表净回收重量>需求重量×此比率，与工段委外分开配置)" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverDeviation", ParamValue = 100m, Remark = "穿孔委外超额回收绝对偏差(kg)：子表净回收>需求×比率且超出量>此阈值才判超量到货" },
+
+                // ===== 受托加工阈值（完成存疑判定）=====
+                new() { Category = "EntrustedProcessingThreshold", CategoryDisplay = "订单-受托加工阈值", Context = "订单", ParamKey = "InboundOverRatePercent", ParamValue = 105m, Remark = "受托加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」" },
 
                 // ===== ProductionThreshold 生产阈值（2026-11-04 补 3 个原仅写在代码默认值里的键，改为可配置） =====
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "ColdRollCompleteRatio", ParamValue = 0.95m, Remark = "冷轧完工显示比率" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "CutDoubtRatio", ParamValue = 0.05m, Remark = "定尺切割疑问判定偏差比率" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DefectRateAlarmRatio", ParamValue = 0.03m, Remark = "次品率告警比率" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMinRatio", ParamValue = 0.92m, Remark = "数量均衡下限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMaxRatio", ParamValue = 1.08m, Remark = "数量均衡上限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMinRatio", ParamValue = 0.92m, Remark = "支数均衡下限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMaxRatio", ParamValue = 1.08m, Remark = "支数均衡上限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "InputWeightMaxRatio", ParamValue = 1.05m, Remark = "领料重量上限比率：委外发出重量与坯料称重重量均不得超过批次领料重量×此比率（留磅差余量）" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DeformationWeightMaxRatio", ParamValue = 1.1m, Remark = "变形三工段合计生产重量上限倍率（相对批次有效投料重量）" },
+
+                // ===== BatchPreLossRatio 投料预损系数（2026-11-13；仅定尺族批次，按生产模式逐个累加） =====
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdRollRatio", ParamValue = 0.005m, Remark = "冷轧类生产模式预损系数(拉断定尺管不可交付)" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdDrawRatio", ParamValue = 0.005m, Remark = "冷拔类生产模式预损系数(拉断定尺管不可交付)" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "FinalInspectionRatio", ParamValue = 0.005m, Remark = "成检生产模式预损系数(非外购批次)" },
+                new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "FinalInspectionPurchaseRatio", ParamValue = 0.001m, Remark = "成检生产模式预损系数(外购批次，通常已检验过)" },
 
                 // ===== FixedLengthCutRatio 定尺主号切割偏差 =====
                 new() { Category = "FixedLengthCutRatio", CategoryDisplay = "工单-定尺切割偏差", Context = "工单", ParamKey = "CutDeviationRatio", ParamValue = 0.035m, Remark = "定尺主号切割偏差阈值(3.5%)：|实切支数-理论已切|/理论已切>此比率判定异常" },
 
-                // ===== MaterialPlanRatio 物料计划系数 =====
-                new() { Category = "MaterialPlanRatio", CategoryDisplay = "工单-用料测算·计划系数", Context = "工单", ParamKey = "FixedFinishRatio", ParamValue = 1.02m, Remark = "定尺成品采购系数" },
-                new() { Category = "MaterialPlanRatio", CategoryDisplay = "工单-用料测算·计划系数", Context = "工单", ParamKey = "FixedInventoryRatio", ParamValue = 1.02m, Remark = "定尺库存使用系数" },
-                new() { Category = "MaterialPlanRatio", CategoryDisplay = "工单-用料测算·计划系数", Context = "工单", ParamKey = "NonFixedFinishRatio", ParamValue = 1.05m, Remark = "非定尺成品采购系数" },
-                new() { Category = "MaterialPlanRatio", CategoryDisplay = "工单-用料测算·计划系数", Context = "工单", ParamKey = "NonFixedInventoryRatio", ParamValue = 1.05m, Remark = "非定尺库存使用系数" },
+                // 2026-11-13：MaterialPlanRatio「物料计划系数」类目整体删除（4 键全仓零消费，属误导性死配置）
 
                 // ===== DimensionTolerance 尺寸公差系数 =====
                 new() { Category = "DimensionTolerance", CategoryDisplay = "工单-用料测算·尺寸公差", Context = "工单", ParamKey = "OdLower", ParamValue = 1.002m, Remark = "外径下限系数" },
@@ -562,23 +582,22 @@ public static class DbInitializer
                 new() { Category = "LengthDefault", CategoryDisplay = "工单-用料测算·长度默认值", Context = "工单", ParamKey = "UnitWeightLength", ParamValue = 4500m, Remark = "默认单重计算长度(mm)" },
 
                 // ===== MaterialPlanStatus 物料计划状态阈值 =====
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedPartial", ParamValue = 102m, Remark = "定尺满足下限(%)含损耗折算" },
+                // 2026-11-13：满足率改「成品侧 ÷ 工单需求」口径 → 新增计划成品率（原料折算成品的比值），
+                // 删除 FixedPartial/NonFixedPartial（等价 100÷计划成品率，损耗折算已前移到满足率）、
+                // FinishedPurchasePartial（成品直采无损耗，100% 已固化）、SmallBatchMaxQty/SmallBatchSatisfiedRate（随整支取整失效）
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedYieldRate", ParamValue = 98m, Remark = "定尺族计划成品率(%)：原料支数×投料倍率折算成品支数的比值" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedYieldRate", ParamValue = 94m, Remark = "非定尺族计划成品率(%)：原料重量折算成品重量的比值" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedSatisfied", ParamValue = 110m, Remark = "定尺超量阈值(%)" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedPartial", ParamValue = 105m, Remark = "非定尺满足下限(%)含损耗折算" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 120m, Remark = "非定尺超量阈值(%)" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FinishedPurchasePartial", ParamValue = 100m, Remark = "外购成品满足下限(%)无损耗" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SmallBatchMaxQty", ParamValue = 20m, Remark = "小批量最大支数" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SmallBatchSatisfiedRate", ParamValue = 100m, Remark = "小批量满足率(%)" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 112m, Remark = "非定尺超量阈值(%)" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SupplySatisfiedRate", ParamValue = 100m, Remark = "投料满足率(%)" },
-                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "QualifiedRate", ParamValue = 98m, Remark = "定尺其它投料类型理论成品合格率(%)" },
+                // 2026-11-13：QualifiedRate「理论成品合格率」删除（唯一消费点在已恒空的返整批次循环内，2026-11-10 生产类型「返整」删除后失效）
 
                 // ===== ProcessingDiscount 加工折扣率 =====
                 new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "GroupDiscountRate", ParamValue = 0.025m, Remark = "每生产模式加工损耗率" },
                 new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "RawMaterialRatio", ParamValue = 1.1m, Remark = "原料换算系数" },
 
                 // ===== WorkOrderDays 工单天数 =====
-                // ⚠️ 2026-11-04：BufferDays / InspectionFixedDays 已并入「周期-默认天数」配置表（ProcessCycleDefaults），
-                //    与工艺周期兜底值同页维护；本处不再保留。
+                // ⚠️ 2026-11-04：BufferDays 已并入「周期-默认天数」配置表（ProcessCycleDefaults）；InspectionFixedDays 已废弃删除。
 
                 // ===== UrgencyThreshold 紧急程度阈值 =====
                 new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)" },
@@ -614,11 +633,27 @@ public static class DbInitializer
                 new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "ExternalUpper", ParamValue = 1.03m, Remark = "对外计划上限(103%)，圆棒穿孔/荒管采购/成品采购" },
                 new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "WarehouseLower", ParamValue = 0.95m, Remark = "对内-仓库下限(95%)，库存使用/库料改制" },
                 new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "WarehouseUpper", ParamValue = 1.50m, Remark = "对内-仓库上限(150%)，库存使用/库料改制" },
-                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "InputConsistencyTolerance", ParamValue = 0.03m, Remark = "到料实投一致性容差(±3%)与档5缺口率阈值" },
-                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "GapMinWeight", ParamValue = 200m, Remark = "缺口绝对下限(kg)：缺口须同时≤比例容差且≤本值才忽略（未购量/原料未至/一致性档位共用）" },
+                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "InputConsistencyTolerance", ParamValue = 0.03m, Remark = "缺口降噪比例容差(±3%)：缺口 ≤ 基准×本值 且 ≤ GapMinWeight 时视为噪音忽略（未购量/原料未至/理论缺失共用）" },
+                new() { Category = "MaterialPlanTolerance", CategoryDisplay = "工单-用料测算·执行容差", Context = "工单", ParamKey = "GapMinWeight", ParamValue = 200m, Remark = "缺口绝对下限(kg)：缺口须同时≤比例容差且≤本值才忽略（未购量/原料未至/理论缺失共用）" },
             };
 
             await context.ConfigParameters.AddRangeAsync(configParams);
+            await context.SaveChangesAsync();
+        }
+
+        // ========== 10a-补. 受托加工完成存疑阈值（存量库幂等补齐，缺失即补 105%） ==========
+        // 放在 !Any() 种子块之外：老库已有配置行时上面整块跳过，此处单独保证该键存在，便于「系统参数」自由调节。
+        if (!context.ConfigParameters.Any(p => p.Category == "EntrustedProcessingThreshold" && p.ParamKey == "InboundOverRatePercent"))
+        {
+            await context.ConfigParameters.AddAsync(new ConfigParameter
+            {
+                Category = "EntrustedProcessingThreshold",
+                CategoryDisplay = "订单-受托加工阈值",
+                Context = "订单",
+                ParamKey = "InboundOverRatePercent",
+                ParamValue = 105m,
+                Remark = "受托加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」"
+            });
             await context.SaveChangesAsync();
         }
 
@@ -636,48 +671,29 @@ public static class DbInitializer
         }
 
         // ========== 11. Initialize Section Paragraph Config ==========
-        // 段落日产配置：段落由 3 类配置自动生成（冷轧拔=机台组显示名 / 普通工段=StandardWorkDays / 检验=固定），
+        // 段落日产配置：段落由 3 类配置自动生成（冷轧拔=生产模式逐条 / 普通工段=StandardWorkDays / 检验=固定），
         // 服务层 GetSettingsAsync 每次同步期望段落集。此处仅空表时种子预置带初始参数的段落（无参数段落由同步补齐）。
         if (!context.SectionParagraphConfigs.Any())
         {
             var paragraphs = new List<SectionParagraphConfig>
             {
-                // 冷轧拔：ParagraphKey=机台组 GroupKey、ParagraphName=机台组显示名
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ColdRollMachineGroupKeys.Roll5060,    ParagraphName = ColdRollMachineGroupKeys.Roll5060Display,    DisplayOrder = 1,  DailyFlowTarget = 13m, LowerLimitDays = 3m,  UpperLimitDays = 6m },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ColdRollMachineGroupKeys.Roll2030,    ParagraphName = ColdRollMachineGroupKeys.Roll2030Display,    DisplayOrder = 2,  DailyFlowTarget = 12m, LowerLimitDays = 3m,  UpperLimitDays = 6m },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ColdRollMachineGroupKeys.ThreeRoll,   ParagraphName = ColdRollMachineGroupKeys.ThreeRollDisplay,   DisplayOrder = 3 },
-                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ColdRollMachineGroupKeys.Draw,        ParagraphName = ColdRollMachineGroupKeys.DrawDisplay,        DisplayOrder = 4 },
+                // 冷轧拔：ParagraphKey=生产模式 Key、ParagraphName=生产模式中文名；
+                // SubstituteByMode 表达「本模式活可由上一位模式承担」（仅 50→60、20→30 两条有向边）
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll60,        ParagraphName = ProcessNames.ColdRoll60,        DisplayOrder = 1, DailyFlowTarget = 7m,    LowerLimitDays = 3m, UpperLimitDays = 6m, KeySectionOrder = 2 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll50,        ParagraphName = ProcessNames.ColdRoll50,        DisplayOrder = 2, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, SubstituteByMode = ProcessKeys.ColdRoll60 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll30,        ParagraphName = ProcessNames.ColdRoll30,        DisplayOrder = 3, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, KeySectionOrder = 3 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdRoll20,        ParagraphName = ProcessNames.ColdRoll20,        DisplayOrder = 4, DailyFlowTarget = 6m,    LowerLimitDays = 3m, UpperLimitDays = 6m, SubstituteByMode = ProcessKeys.ColdRoll30 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ThreeRollColdRoll, ParagraphName = ProcessNames.ThreeRollColdRoll, DisplayOrder = 5, DailyFlowTarget = 0.5m,  KeySectionOrder = 4 },
+                new() { CategoryType = ParagraphCategoryTypes.Cold,    ParagraphKey = ProcessKeys.ColdDraw,          ParagraphName = ProcessNames.ColdDraw,          DisplayOrder = 6, DailyFlowTarget = 1.5m,  KeySectionOrder = 5 },
                 // 普通工段：ParagraphKey=SectionKey、ParagraphName=工段中文名（断切对应旧"切割"语义）
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Solution),        ParagraphName = SectionDefs.Solution,        DisplayOrder = 5,  DailyFlowTarget = 25m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Straighten),      ParagraphName = SectionDefs.Straighten,      DisplayOrder = 6,  DailyFlowTarget = 35m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.CutToLength),            ParagraphName = SectionDefs.CutToLength,            DisplayOrder = 7,  DailyFlowTarget = 50m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Degrease),       ParagraphName = SectionDefs.Degrease,       DisplayOrder = 8,  DailyFlowTarget = 30m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
-                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Pickle),         ParagraphName = SectionDefs.Pickle,         DisplayOrder = 9,  DailyFlowTarget = 40m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
+                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Solution),        ParagraphName = SectionDefs.Solution,        DisplayOrder = 7,  DailyFlowTarget = 25m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
+                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Straighten),      ParagraphName = SectionDefs.Straighten,      DisplayOrder = 8,  DailyFlowTarget = 35m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
+                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.CutToLength),            ParagraphName = SectionDefs.CutToLength,            DisplayOrder = 9,  DailyFlowTarget = 50m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
+                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Degrease),       ParagraphName = SectionDefs.Degrease,       DisplayOrder = 10, DailyFlowTarget = 30m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
+                new() { CategoryType = ParagraphCategoryTypes.Section, ParagraphKey = nameof(SectionDefs.Pickle),         ParagraphName = SectionDefs.Pickle,         DisplayOrder = 11, DailyFlowTarget = 40m, LowerLimitDays = 0.5m, UpperLimitDays = 2m },
             };
 
             context.SectionParagraphConfigs.AddRange(paragraphs);
-            await context.SaveChangesAsync();
-        }
-
-        // ========== 12. Initialize Daily Production Capacities ==========
-        // 荒管抛光固定首行 + 冷轧机台组遍历（2026-08-30 起产能档案键=机台组 GroupKey，
-        // 完全遍历机台组含 110；新增组无默认值时落 0，需在日产能配置页补录）
-        if (!context.DailyProductionCapacities.Any())
-        {
-            var capacities = new List<DailyProductionCapacity>
-            {
-                new() { ProcessName = ProductionOverviewRowKeys.Polish, DailyCapacity = ProductionOverviewDefaults.Polish, Remark = "荒管抛光日产能(吨)" },
-            };
-            foreach (var g in context.ColdRollMachineGroupConfigs.OrderBy(x => x.DisplayOrder))
-            {
-                capacities.Add(new DailyProductionCapacity
-                {
-                    ProcessName = g.GroupKey,
-                    DailyCapacity = ProductionOverviewDefaults.ForGroup.GetValueOrDefault(g.GroupKey, 0m),
-                    Remark = $"{g.DisplayName}日产能(吨)",
-                });
-            }
-            context.DailyProductionCapacities.AddRange(capacities);
             await context.SaveChangesAsync();
         }
 

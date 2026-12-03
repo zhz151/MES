@@ -1,4 +1,6 @@
 using MES.Core.Enums;
+using MES.Core.Helpers;
+
 namespace MES.Core.DTOs.WorkOrder;
 
 /// <summary>
@@ -17,9 +19,16 @@ public class AvailableInventoryBatchDto
     public string InventoryBatchNo { get; set; } = null!;
 
     /// <summary>
-    /// 物料名称
+    /// 物料形态（2026-11-16 阶段 6：原「物料名称」旧枚举改为三维）
     /// </summary>
-    public MaterialType? MaterialType { get; set; }
+    public MaterialForm? MaterialForm { get; set; }
+    public string? MaterialFormDisplay => MaterialForm.HasValue ? EnumHelper.GetDisplayName(MaterialForm.Value) : null;
+
+    /// <summary>
+    /// 物料质量等级
+    /// </summary>
+    public QualityStatus? QualityStatus { get; set; }
+    public string? QualityStatusDisplay => QualityStatus.HasValue ? EnumHelper.GetDisplayName(QualityStatus.Value) : null;
 
     /// <summary>
     /// 工厂牌号

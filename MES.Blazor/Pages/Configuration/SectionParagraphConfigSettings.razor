@@ -48,6 +48,10 @@
                 }
             </div>
 
+            <MudText Typo="Typo.caption" Class="text-hint mb-2">
+                冷轧日产须介于「最小机台数 × 单机日产 ~ 最大机台数 × 单机日产」之间（见「排程-冷轧机台数」）；替代关系 = 本模式活可由所填上位模式承担；重点序号非空 = 重点工段。
+            </MudText>
+
             <MudTable Breakpoint="Breakpoint.None"
                       T="SectionParagraphConfigDto"
                       Items="@_visibleItems"
@@ -57,6 +61,8 @@
                     <MudTh><span class="th-label">段落类别</span></MudTh>
                     <MudTh><span class="th-label">类型</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">序号</span></MudTh>
+                    <MudTh><span class="th-label">替代关系</span></MudTh>
+                    <MudTh Class="mud-table-cell--right"><span class="th-label">重点序号</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">日流转设定</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">偏少天数值</span></MudTh>
                     <MudTh Class="mud-table-cell--right"><span class="th-label">过多天数值</span></MudTh>
@@ -71,6 +77,39 @@
                     <MudTd>@item.ParagraphName</MudTd>
                     <MudTd>@DisplayHelper.GetParagraphCategoryTypeText(item.CategoryType)</MudTd>
                     <MudTd Class="text-center">@item.DisplayOrder</MudTd>
+                    <MudTd>
+                        @if (rowEditing && rowCache != null && item.CategoryType == ParagraphCategoryTypes.Cold)
+                        {
+                            <MudSelect T="string" Dense="true" Variant="Variant.Outlined"
+                                       Value="@rowCache.SubstituteByMode"
+                                       ValueChanged="@(v => rowCache.SubstituteByMode = v)"
+                                       Class="compact-input">
+                                <MudSelectItem T="string" Value="@((string?)null)">（无）</MudSelectItem>
+                                @foreach (var opt in ColdModeOptions(item.ParagraphKey))
+                                {
+                                    <MudSelectItem T="string" Value="@opt.Key">@opt.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else
+                        {
+                            @GetModeDisplayName(item.SubstituteByMode)
+                        }
+                    </MudTd>
+                    <MudTd Class="text-center">
+                        @if (rowEditing && rowCache != null)
+                        {
+                            <MudNumericField T="int?" Dense="true" Variant="Variant.Outlined"
+                                             HideSpinButtons="true"
+                                             Value="@rowCache.KeySectionOrder"
+                                             ValueChanged="@(v => rowCache.KeySectionOrder = v)"
+                                             Class="compact-input" />
+                        }
+                        else
+                        {
+                            @(item.KeySectionOrder?.ToString() ?? "-")
+                        }
+                    </MudTd>
                     <MudTd Class="text-center">
                         @if (rowEditing && rowCache != null)
                         {

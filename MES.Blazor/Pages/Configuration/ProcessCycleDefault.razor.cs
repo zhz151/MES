@@ -68,8 +68,6 @@ public partial class ProcessCycleDefault
             errors.Add("「库料改制/无工时」须在 0~365 天之间");
         if (_formData.BufferDays < 0 || _formData.BufferDays > 30)
             errors.Add("「缓冲天数」须在 0~30 天之间");
-        if (_formData.InspectionFixedDays < 0 || _formData.InspectionFixedDays > 30)
-            errors.Add("「检验固定天数」须在 0~30 天之间");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _saving = true;

@@ -1,12 +1,15 @@
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Materials;
+using MES.Data.Entities.Quality;
 using MES.Data.Entities.Warehouse;
 using WorkOrderEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 using MES.Services.Warehouse;
@@ -27,7 +30,9 @@ public class InventorySyncServiceTests : TestBase
         woExecMock.Setup(x => x.RefreshByWorkOrderNosAsync(It.IsAny<List<string>>()))
             .Returns(Task.CompletedTask);
         var loggerMock = new Mock<ILogger<InventorySyncService>>();
-        return new InventorySyncService(ctx, configMock.Object, woExecMock.Object, loggerMock.Object, new MemoryCache(new MemoryCacheOptions()));
+        return new InventorySyncService(ctx, configMock.Object, woExecMock.Object, loggerMock.Object,
+            new MemoryCache(new MemoryCacheOptions()),
+            new Mock<ISubcontractFinishedOrderService>().Object);
     }
 
     private async Task<PurchaseOrder> SeedPurchaseOrderAsync(AppDbContext ctx, string orderNo,
@@ -40,7 +45,7 @@ public class InventorySyncServiceTests : TestBase
             SupplierName = "测试供应商",
             OrderDate = DateTime.Today,
             Status = status,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             PlantGrade = "20#",
             Specification = "219*8",
             Quantity = quantity,
@@ -86,7 +91,8 @@ public class InventorySyncServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 30,
@@ -122,7 +128,8 @@ public class InventorySyncServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 45,
@@ -155,7 +162,8 @@ public class InventorySyncServiceTests : TestBase
             InboundSource = "采购",
             SourceName = "测试供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 100,
@@ -190,8 +198,8 @@ public class InventorySyncServiceTests : TestBase
     [Fact]
     public async Task SyncSourceOrdersAsync_委外净回收96percent_按96_5percent完成线判部分回收()
     {
-        // 2026-11-10：委外订单级完成线与编辑/数据修复统一为 96.5% + 200kg
-        // 发出 1000kg、回收 960kg → 旧 95% 口径判 Completed，新口径（960 < 965、但 ≥ 800）判 PartialReturned
+        // 2026-11-23：订单级完成线 = 基准重量 × 订单要求回收率，不再叠加绝对偏差
+        // 无出库记录时基准回退计划发出重量 1000kg；回收 960 < 1000 × 96.5% = 965 → PartialReturned
         var ctx = CreateDbContext();
         var order = new SubcontractOrder
         {
@@ -201,7 +209,7 @@ public class InventorySyncServiceTests : TestBase
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
             Status = SubcontractOrderStatus.Sent,
-            OutMaterialCategory = "RoundBar",
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "20#",
             OutSpecification = "150*8",
             OutQuantity = 100,
@@ -216,7 +224,8 @@ public class InventorySyncServiceTests : TestBase
             InboundSource = "委外",
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 96,
@@ -245,7 +254,7 @@ public class InventorySyncServiceTests : TestBase
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
             Status = SubcontractOrderStatus.Sent,
-            OutMaterialCategory = "RoundBar",
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "20#",
             OutSpecification = "150*8",
             OutQuantity = 100,
@@ -260,7 +269,8 @@ public class InventorySyncServiceTests : TestBase
             InboundSource = "委外",
             SourceName = "委外供应商",
             SourceOrderNo = order.OrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 97,
@@ -277,6 +287,83 @@ public class InventorySyncServiceTests : TestBase
         updated!.Status.Should().Be(SubcontractOrderStatus.Completed);
     }
 
+    [Fact]
+    public async Task SyncSourceOrdersAsync_委外订单按实发重量乘要求回收率判完成()
+    {
+        // 计划发出 1000kg，实际出库只有 900kg；回收 900kg、要求回收率 96.5%
+        // 实发口径：900 ≥ 900 × 96.5% = 868.5 → Completed
+        // （若仍按计划重量 1000 × 96.5% = 965 会误判为 PartialReturned）
+        var ctx = CreateDbContext();
+
+        var srcBatch = new InventoryBatch
+        {
+            InventoryBatchNo = "IB_WW_ACTUAL_SRC",
+            InboundSource = "外购",
+            SourceName = "圆钢供应商",
+            MaterialForm = MaterialForm.RoundBar,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "150",
+            InitialQuantity = 100,
+            InitialWeight = 1200m,
+            WarehouseId = 1,
+            InboundDate = DateTime.Today
+        };
+        ctx.InventoryBatches.Add(srcBatch);
+        await ctx.SaveChangesAsync();
+
+        var order = new SubcontractOrder
+        {
+            OrderNo = "WW_ACTUAL001",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = MaterialForm.RoundBar,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 100,
+            OutWeight = 1000m,
+            RequiredRecoveryRate = 96.5m
+        };
+        ctx.SubcontractOrders.Add(order);
+        await ctx.SaveChangesAsync();
+
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchId = srcBatch.Id,
+            InventoryBatchNo = srcBatch.InventoryBatchNo,
+            OutboundType = OutboundType.SubcontractOut,
+            SourceOrderNo = order.OrderNo,
+            OutboundQuantity = 90,
+            OutboundWeight = 900m,
+            OutboundDate = DateTime.Today
+        });
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "BATCH_WW_ACTUAL001",
+            InboundSource = "委外",
+            SourceName = "委外供应商",
+            SourceOrderNo = order.OrderNo,
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            InitialQuantity = 90,
+            InitialWeight = 900m,
+            WarehouseId = 1,
+            InboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.SyncSourceOrdersAsync(new List<string> { "WW_ACTUAL001" });
+
+        var updated = await ctx.SubcontractOrders.FindAsync(order.Id);
+        updated!.Status.Should().Be(SubcontractOrderStatus.Completed);
+    }
+
     // ========== 来源单工单号变更实时扫描 ==========
 
     private async Task<InventoryBatch> SeedInboundBatchAsync(AppDbContext ctx, string batchNo, string sourceOrderNo,
@@ -285,12 +372,13 @@ public class InventorySyncServiceTests : TestBase
         var batch = new InventoryBatch
         {
             InventoryBatchNo = batchNo,
-            InboundSource = InboundSource.Purchase.ToString(),
+            InboundSource = InboundSourceKeys.Purchase,
             SourceName = "测试供应商",
             SourceOrderNo = sourceOrderNo,
             SourceOrderSequence = sourceOrderSequence,
             WorkOrderNo = workOrderNo,
-            MaterialType = "RoughTube",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "20#",
             Specification = "219*8",
             InitialQuantity = 10,
@@ -335,7 +423,7 @@ public class InventorySyncServiceTests : TestBase
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
             Status = SubcontractOrderStatus.Sent,
-            OutMaterialCategory = "RoundBar",
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "20#",
             OutSpecification = "150*8",
             OutQuantity = 10,
@@ -348,7 +436,7 @@ public class InventorySyncServiceTests : TestBase
         {
             SubcontractOrderId = subOrder.Id,
             Sequence = 1,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             ProcessSpecification = "219*8",
             SourceWorkOrderNo = "D26Z1104002-X01-01"
         });
@@ -482,7 +570,7 @@ public class InventorySyncServiceTests : TestBase
         result[0].InventoryBatchNo.Should().Be("CK260209090");
         result[0].IsSourceOrderMissing.Should().BeTrue();
         result[0].IsCancelled.Should().BeFalse();
-        result[0].IsMaterialTypeMismatch.Should().BeFalse();
+        result[0].IsMaterialCategoryMismatch.Should().BeFalse();
     }
 
     [Fact]
@@ -494,7 +582,8 @@ public class InventorySyncServiceTests : TestBase
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209091", "CG_MAT001", null,
             workOrderNo: "", warehouseId: 1);
-        batch.MaterialType = "Finished";
+        batch.MaterialForm = MaterialForm.Finished;
+        batch.QualityStatus = QualityStatus.Qualified;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -502,9 +591,9 @@ public class InventorySyncServiceTests : TestBase
 
         result.Should().ContainSingle();
         result[0].InventoryBatchNo.Should().Be("CK260209091");
-        result[0].IsMaterialTypeMismatch.Should().BeTrue();
-        result[0].ExpectedMaterialType.Should().Be("RoughTube");
-        result[0].ActualMaterialType.Should().Be("Finished");
+        result[0].IsMaterialCategoryMismatch.Should().BeTrue();
+        result[0].ExpectedMaterialCategory.Should().Be(MaterialForm.RoughTube);
+        result[0].ActualMaterialCategory.Should().Be(MaterialForm.Finished);
     }
 
     // ========== 关联工单即时解析（入库更正页点击「关联工单=是」按来源匹配回填） ==========
@@ -539,7 +628,7 @@ public class InventorySyncServiceTests : TestBase
         await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209100", "CG_RESOLVE001", null, workOrderNo: "", warehouseId: 1);
-        batch.InboundSource = InboundSource.Purchase.ToString();
+        batch.InboundSource = InboundSourceKeys.Purchase;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -562,7 +651,7 @@ public class InventorySyncServiceTests : TestBase
             OrderDate = DateTime.Today,
             ProcessType = "Piercing",
             Status = SubcontractOrderStatus.Sent,
-            OutMaterialCategory = "RoundBar",
+            OutMaterialCategory = MaterialForm.RoundBar,
             OutPlantGrade = "20#",
             OutSpecification = "150*8",
             OutQuantity = 10,
@@ -575,7 +664,7 @@ public class InventorySyncServiceTests : TestBase
         {
             SubcontractOrderId = subOrder.Id,
             Sequence = 1,
-            MaterialCategory = "RoughTube",
+            MaterialCategory = MaterialForm.RoughTube,
             ProcessSpecification = "219*8",
             SourceWorkOrderNo = "D26Z1104002-X01-01"
         });
@@ -584,7 +673,115 @@ public class InventorySyncServiceTests : TestBase
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209101", "WW_RESOLVE001", sourceOrderSequence: 1,
             workOrderNo: "", warehouseId: 1);
-        batch.InboundSource = InboundSource.Subcontract.ToString();
+        batch.InboundSource = InboundSourceKeys.Subcontract;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.ResolveLinkedWorkOrderAsync(batch.Id);
+
+        result.IsValid.Should().BeTrue();
+        result.ExpectedWorkOrderNo.Should().Be("D26Z1104002-X01-01");
+        result.SalesOrderNo.Should().Be("SO2604002");
+    }
+
+    [Fact]
+    public async Task ValidateSourceOrderAsync_委外制成品_返回牌号目标规格供应商工单号()
+    {
+        var ctx = CreateDbContext();
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ_VALID001",
+            SupplierId = 999,
+            SupplierName = "制成品供应商快照",
+            OrderDate = DateTime.Today,
+            WorkOrderNo = "D26Z1104002-X01-01",
+            OutMaterialForm = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            TargetSpecification = "89*6",
+            OutQuantity = 10,
+            OutWeight = 1000m,
+            RequiredRecoveryRate = 0.95m,
+            Status = SubcontractOrderStatus.Sent
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.ValidateSourceOrderAsync("WZ_VALID001", InboundSourceKeys.SubcontractManufacturing);
+
+        result.IsValid.Should().BeTrue();
+        result.PlantGrade.Should().Be("20#");
+        result.Specification.Should().Be("89*6");          // 目标规格优先
+        result.ExpectedWorkOrderNo.Should().Be("D26Z1104002-X01-01");
+        result.SupplierName.Should().Be("制成品供应商快照");  // 档案缺失时回退单据快照
+    }
+
+    [Fact]
+    public async Task ValidateSourceOrderAsync_委外制成品_目标规格为空_回退发出规格()
+    {
+        var ctx = CreateDbContext();
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ_VALID002",
+            SupplierId = 1,
+            SupplierName = "制成品供应商",
+            OrderDate = DateTime.Today,
+            OutMaterialForm = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            TargetSpecification = null,
+            OutQuantity = 10,
+            OutWeight = 1000m,
+            RequiredRecoveryRate = 0.95m,
+            Status = SubcontractOrderStatus.Sent
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.ValidateSourceOrderAsync("WZ_VALID002", InboundSourceKeys.SubcontractManufacturing);
+
+        result.IsValid.Should().BeTrue();
+        result.Specification.Should().Be("150*8");         // 目标规格空 → 回退发出规格
+        result.ExpectedWorkOrderNo.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ValidateSourceOrderAsync_委外制成品单不存在_无效()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.ValidateSourceOrderAsync("WZ_NOT_EXIST", InboundSourceKeys.SubcontractManufacturing);
+
+        result.IsValid.Should().BeFalse();
+        result.Warnings.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ResolveLinkedWorkOrderAsync_委外制成品批次_返回工单号订单号()
+    {
+        var ctx = CreateDbContext();
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ_RESOLVE001",
+            SupplierId = 1,
+            SupplierName = "委外制成品供应商",
+            OrderDate = DateTime.Today,
+            WorkOrderNo = "D26Z1104002-X01-01",
+            OutMaterialForm = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m,
+            RequiredRecoveryRate = 0.95m,
+            Status = SubcontractOrderStatus.Sent
+        });
+        await ctx.SaveChangesAsync();
+        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
+
+        var batch = await SeedInboundBatchAsync(ctx, "CK260209102", "WZ_RESOLVE001", null,
+            workOrderNo: "", warehouseId: 1);
+        batch.InboundSource = InboundSourceKeys.SubcontractManufacturing;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -602,7 +799,7 @@ public class InventorySyncServiceTests : TestBase
         ctx.ProductionBatches.Add(new ProductionBatch
         {
             ProductionBatchNo = "P2608001",
-            ManufacturingItem = "Finished",
+            ManufacturingItem = OrderMatch.Stock,
             WorkOrderNo = "D26Z1104002-X01-01",
             SalesOrderNo = "SO2604002",
             PlantGrade = "20#",
@@ -619,7 +816,7 @@ public class InventorySyncServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209102", "", null, workOrderNo: "", warehouseId: 1);
-        batch.InboundSource = InboundSource.InspectionInbound.ToString();
+        batch.InboundSource = InboundSourceKeys.InspectionInbound;
         batch.ProductionBatchNo = "P2608001";
         batch.SourceOrderNo = null;
         await ctx.SaveChangesAsync();
@@ -633,19 +830,36 @@ public class InventorySyncServiceTests : TestBase
     }
 
     [Fact]
-    public async Task ResolveLinkedWorkOrderAsync_来源不支持_返回无效()
+    public async Task ResolveLinkedWorkOrderAsync_仓库自身行为来源_无需解析且提示直接填写工单号()
     {
+        // 转库入库/客户退货/对外加工/其它：无上游来源单 → 非失败态，仅提示手工填写工单号
         var ctx = CreateDbContext();
         var batch = await SeedInboundBatchAsync(ctx, "CK260209103", "", null, workOrderNo: "", warehouseId: 1);
-        batch.InboundSource = InboundSource.Other.ToString();
+        batch.InboundSource = InboundSourceKeys.Other;
         batch.SourceOrderNo = null;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var result = await svc.ResolveLinkedWorkOrderAsync(batch.Id);
 
-        result.IsValid.Should().BeFalse();
-        result.Warnings.Should().NotBeEmpty();
+        result.IsValid.Should().BeTrue();
+        result.ExpectedWorkOrderNo.Should().BeNullOrEmpty();
+        result.Warnings.Should().ContainSingle().Which.Should().Contain("其它").And.Contain("请直接填写工单号");
+    }
+
+    [Fact]
+    public async Task GetSourceOrderChangedBatchesAsync_仓库自身行为来源_不参与来源单比对()
+    {
+        // 「其它」等仓库自身行为来源即便误填了来源单号，也不应按采购/委外单比对而误报「来源单已不存在」
+        var ctx = CreateDbContext();
+        var batch = await SeedInboundBatchAsync(ctx, "CK260209105", "CG_GONE002", null, workOrderNo: "", warehouseId: 1);
+        batch.InboundSource = InboundSourceKeys.Other;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetSourceOrderChangedBatchesAsync();
+
+        result.Should().BeEmpty();
     }
 
     [Fact]
@@ -655,7 +869,7 @@ public class InventorySyncServiceTests : TestBase
         await SeedPurchaseOrderAsync(ctx, "CG_NOWO001", PurchaseOrderStatus.Open, quantity: 100); // SourceWorkOrderNo 为空
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209104", "CG_NOWO001", null, workOrderNo: "", warehouseId: 1);
-        batch.InboundSource = InboundSource.Purchase.ToString();
+        batch.InboundSource = InboundSourceKeys.Purchase;
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -663,5 +877,54 @@ public class InventorySyncServiceTests : TestBase
 
         result.IsValid.Should().BeTrue();
         result.ExpectedWorkOrderNo.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public async Task ResolveLinkedWorkOrderAsync_检验入库有包装号_包装记录工单优先于生产批次()
+    {
+        // 2026-11-24 订单成品区权威源优先级：包装记录快照 → 生产批次工单。
+        // 当前包装侧已禁止借料（两者通常一致），此处用不一致数据锁定优先级本身：
+        // 有包装号时返回包装记录工单 B，而不是生产批次工单 A。
+        var ctx = CreateDbContext();
+        ctx.ProductionBatches.Add(new ProductionBatch
+        {
+            ProductionBatchNo = "PB-SRC-A",
+            ManufacturingItem = OrderMatch.Stock,
+            WorkOrderNo = "WO-SRC-A",
+            SalesOrderNo = "SO-SRC",
+            PlantGrade = "20#",
+            Specification = "219*8",
+            MaterialName = "无缝钢管",
+            Salesman = "测试员",
+            SettlementMethod = "Weighing",
+            StandardCode = "GB/T 8163",
+            DeliveryState = "Hard",
+            LengthStatus = "NonFixed",
+            TechnicalRequirements = "无",
+            Status = BatchStatus.InProgress
+        });
+        ctx.FinishedPackagingRecords.Add(new FinishedPackagingRecord
+        {
+            PackagingNo = "P261124-001",
+            PackagingDate = new DateTime(2026, 11, 24),
+            ProductionBatchNo = "PB-SRC-A",
+            PackagingDestination = PackagingDestination.FinishedGoods,
+            Weight = 1000m,
+            WorkOrderNo = "WO-PKG-B"
+        });
+        await ctx.SaveChangesAsync();
+
+        var batch = await SeedInboundBatchAsync(ctx, "CK261124001", "", null, workOrderNo: "", warehouseId: 1);
+        batch.InboundSource = InboundSourceKeys.InspectionInbound;
+        batch.ProductionBatchNo = "PB-SRC-A";
+        batch.PackagingNo = "P261124-001";
+        batch.SourceOrderNo = null;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.ResolveLinkedWorkOrderAsync(batch.Id);
+
+        result.IsValid.Should().BeTrue();
+        result.ExpectedWorkOrderNo.Should().Be("WO-PKG-B");
     }
 }

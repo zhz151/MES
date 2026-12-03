@@ -255,15 +255,22 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
 
         // 6.5 仓库成品入库（工单级聚合：按入库批次工单号归集）
         var inboundAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, InboundAgg>>(StringComparer.OrdinalIgnoreCase);
-        var inboundBatches = await _context.InventoryBatches
-                                    .Where(ib => ib.WorkOrderNo != null
-                                        && (ib.MaterialType == InventoryMaterialTypes.OrderFinished
-                                            || ib.MaterialType == InventoryMaterialTypes.CriticalFinished)
-                                        && ib.MaxLength.HasValue)
-                                    .Select(ib => new
+        // 2026-11-16 阶段 6：库存批只剩三维，原「订单成品 / 临界成品」无法区分（同为 成品+合格），
+        // 且最终读取本就按工单交态附录选桶 → 合并为「该工单该长度的成品入库总量」。
+        // 2026-11-19 借料：切割/检验/入库一律按生产批次工单（A）归集，保证视图内部自洽；
+        // 无生产批次号（外购成品等）回落入库工单号。
+        var inboundBatches = await (
+                                    from ib in _context.InventoryBatches
+                                    join pb in _context.ProductionBatches
+                                        on ib.ProductionBatchNo equals pb.ProductionBatchNo into pbs
+                                    from pb in pbs.DefaultIfEmpty()
+                                    where ib.MaterialForm == MaterialForm.Finished
+                                        && ib.QualityStatus == QualityStatus.Qualified
+                                        && ib.MaxLength.HasValue
+                                        && (pb.WorkOrderNo ?? ib.WorkOrderNo) != null
+                                    select new
                                     {
-                                        ib.WorkOrderNo,
-                                        ib.MaterialType,
+                                        WorkOrderNo = (pb.WorkOrderNo ?? ib.WorkOrderNo),
                                         ib.MaxLength,
                                         ib.InitialQuantity,
                                         ib.InboundDate
@@ -278,18 +285,9 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 inboundAggByWorkOrderNo[woKey] = inDict = new Dictionary<decimal, InboundAgg>();
             if (!inDict.TryGetValue(len, out var inAgg))
                 inDict[len] = inAgg = new InboundAgg();
-            if (ib.MaterialType == InventoryMaterialTypes.CriticalFinished)
-            {
-                inAgg.SpecialQty += ib.InitialQuantity;
-                if (ib.InboundDate != default && (inAgg.SpecialDate == null || ib.InboundDate > inAgg.SpecialDate))
-                    inAgg.SpecialDate = ib.InboundDate;
-            }
-            else
-            {
-                inAgg.OrderFinishedQty += ib.InitialQuantity;
-                if (ib.InboundDate != default && (inAgg.OrderFinishedDate == null || ib.InboundDate > inAgg.OrderFinishedDate))
-                    inAgg.OrderFinishedDate = ib.InboundDate;
-            }
+            inAgg.TotalQty += ib.InitialQuantity;
+            if (ib.InboundDate != default && (inAgg.LatestDate == null || ib.InboundDate > inAgg.LatestDate))
+                inAgg.LatestDate = ib.InboundDate;
         }
 
         // 7. 组装明细行（每行 = 工单号 + 长度，切割/成检为该工单该长度聚合）
@@ -328,24 +326,15 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 inspDeadline = inspAgg.InspectionDeadline;
             }
 
-            // 成品入库（工单+长度 级，与成检口径一致；物料类型按**交态附录**区分：U型管=CriticalFinished，非U型管=OrderFinished）
-            // 2026-10-16：原按交货状态枚举判 U型管（枚举已收窄为 4 档、形状归交态附录）→ 改判附录 = "U型管"
-            var isUTube = string.Equals(woFields?.DeliveryStateAppendix, DeliveryStateAppendixKeys.UTube, StringComparison.OrdinalIgnoreCase);
+            // 成品入库（工单+长度 级，与成检口径一致）
+            // 2026-11-16 阶段 6：库存三维已无法区分「订单成品 / 临界成品」，取该工单该长度的入库总量
             var inboundQty = 0;
             DateTime? inboundDeadline = null;
             if (inboundAggByWorkOrderNo.TryGetValue(woKey, out var inDict)
                 && inDict.TryGetValue(f.Length, out var inAgg))
             {
-                if (isUTube)
-                {
-                    inboundQty = inAgg.SpecialQty;
-                    inboundDeadline = inAgg.SpecialDate;
-                }
-                else
-                {
-                    inboundQty = inAgg.OrderFinishedQty;
-                    inboundDeadline = inAgg.OrderFinishedDate;
-                }
+                inboundQty = inAgg.TotalQty;
+                inboundDeadline = inAgg.LatestDate;
             }
 
             // 总现况分析（工单级；三档划分：无需切割 + 需切未切 + 切割理论 = 总投料）
@@ -470,13 +459,11 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
         public int Defect { get; set; }
     }
 
-    /// <summary>成品入库聚合（按物料类型区分 U型管/非U型管）</summary>
+    /// <summary>成品入库聚合（2026-11-16 阶段 6：库存只剩三维，不再区分 U型管/非U型管）</summary>
     private sealed class InboundAgg
     {
-        public int OrderFinishedQty { get; set; }
-        public DateTime? OrderFinishedDate { get; set; }
-        public int SpecialQty { get; set; }
-        public DateTime? SpecialDate { get; set; }
+        public int TotalQty { get; set; }
+        public DateTime? LatestDate { get; set; }
     }
 
     private class CutRecord

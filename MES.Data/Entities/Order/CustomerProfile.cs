@@ -48,6 +48,11 @@ public class CustomerProfile : BaseEntity
     public string? Address { get; set; }
 
     /// <summary>
+    /// 业务类型（销售 / 加工，二选一）
+    /// </summary>
+    public CustomerBusinessType BusinessType { get; set; }
+
+    /// <summary>
     /// 客户状态
     /// </summary>
     public CustomerStatus Status { get; set; }

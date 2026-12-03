@@ -112,16 +112,25 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
                     IsPaused = e.IsPaused,
                     AdjustmentRemark = e.AdjustmentRemark,
 
-                    // G18: 在产节点待量
-                    PendingSectionRoughTube = e.PendingSectionRoughTube,
-                    PendingSectionWarehouseFix = e.PendingSectionWarehouseFix,
-                    PendingSection60Roll = e.PendingSection60Roll,
-                    PendingSection50Roll = e.PendingSection50Roll,
-                    PendingSection30Roll = e.PendingSection30Roll,
-                    PendingSection20Roll = e.PendingSection20Roll,
-                    PendingSectionThreeRoll = e.PendingSectionThreeRoll,
-                    PendingSectionDrawBench = e.PendingSectionDrawBench,
-                    DeformedProcessCompleted = e.DeformedProcessCompleted,
+                    // G18: 在产节点待量（16 个生产模式，JSON 列按属性名直映射）
+                    RoughTubeProcessing = e.PendingSections!.RoughTubeProcessing,
+                    InProcessRepair = e.PendingSections!.InProcessRepair,
+                    ColdRoll110 = e.PendingSections!.ColdRoll110,
+                    ColdRoll90 = e.PendingSections!.ColdRoll90,
+                    ColdRoll60 = e.PendingSections!.ColdRoll60,
+                    ColdRoll50 = e.PendingSections!.ColdRoll50,
+                    ColdRoll30 = e.PendingSections!.ColdRoll30,
+                    ColdRoll20 = e.PendingSections!.ColdRoll20,
+                    LD50 = e.PendingSections!.LD50,
+                    ThreeRollColdRoll = e.PendingSections!.ThreeRollColdRoll,
+                    LD15 = e.PendingSections!.LD15,
+                    ColdDraw = e.PendingSections!.ColdDraw,
+                    AdditionalFinalInspection = e.PendingSections!.AdditionalFinalInspection,
+                    PipeBending = e.PendingSections!.PipeBending,
+                    PipeCorrugating = e.PendingSections!.PipeCorrugating,
+                    PipeFinning = e.PendingSections!.PipeFinning,
+                    CurrentProcess = e.CurrentProcess,
+                    NextProcess = e.NextProcess,
                     ProductionAttentionProcess = e.ProductionAttentionProcess,
                     ProductionFlowProperty = e.ProductionFlowProperty,
                     MaxBatchRemainingWorkDays = e.MaxBatchRemainingWorkDays,
@@ -233,16 +242,25 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
                     IsPaused = e.IsPaused,
                     AdjustmentRemark = e.AdjustmentRemark,
 
-                    // G14
-                    PendingSectionRoughTube = e.PendingSectionRoughTube,
-                    PendingSectionWarehouseFix = e.PendingSectionWarehouseFix,
-                    PendingSection60Roll = e.PendingSection60Roll,
-                    PendingSection50Roll = e.PendingSection50Roll,
-                    PendingSection30Roll = e.PendingSection30Roll,
-                    PendingSection20Roll = e.PendingSection20Roll,
-                    PendingSectionThreeRoll = e.PendingSectionThreeRoll,
-                    PendingSectionDrawBench = e.PendingSectionDrawBench,
-                    DeformedProcessCompleted = e.DeformedProcessCompleted,
+                    // G18: 在产节点待量（16 个生产模式，JSON 列按属性名直映射）
+                    RoughTubeProcessing = e.PendingSections!.RoughTubeProcessing,
+                    InProcessRepair = e.PendingSections!.InProcessRepair,
+                    ColdRoll110 = e.PendingSections!.ColdRoll110,
+                    ColdRoll90 = e.PendingSections!.ColdRoll90,
+                    ColdRoll60 = e.PendingSections!.ColdRoll60,
+                    ColdRoll50 = e.PendingSections!.ColdRoll50,
+                    ColdRoll30 = e.PendingSections!.ColdRoll30,
+                    ColdRoll20 = e.PendingSections!.ColdRoll20,
+                    LD50 = e.PendingSections!.LD50,
+                    ThreeRollColdRoll = e.PendingSections!.ThreeRollColdRoll,
+                    LD15 = e.PendingSections!.LD15,
+                    ColdDraw = e.PendingSections!.ColdDraw,
+                    AdditionalFinalInspection = e.PendingSections!.AdditionalFinalInspection,
+                    PipeBending = e.PendingSections!.PipeBending,
+                    PipeCorrugating = e.PendingSections!.PipeCorrugating,
+                    PipeFinning = e.PendingSections!.PipeFinning,
+                    CurrentProcess = e.CurrentProcess,
+                    NextProcess = e.NextProcess,
                     ProductionAttentionProcess = e.ProductionAttentionProcess,
                     ProductionFlowProperty = e.ProductionFlowProperty,
                     MaxBatchRemainingWorkDays = e.MaxBatchRemainingWorkDays,
@@ -471,13 +489,14 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         }
     }
 
-    /// <summary>排程计划覆盖档位(4档) → 关注状态档位(5档)：0 工单完成→1 工单完成、1 原料锁定→2、2 生产执行→3、3 成品检验→4</summary>
+    /// <summary>排程计划覆盖档位(5档) → 关注状态档位(5档)：0 工单完成→1 工单完成、1 原料锁定→2、2 生产执行→3、3 成品检验→4、4 工单暂停→0</summary>
     private static int MapPlanStageToSummaryStage(int planStage) => planStage switch
     {
         0 => 1,
         1 => 2,
         2 => 3,
         3 => 4,
+        4 => 0,   // 工单暂停
         _ => planStage
     };
 
@@ -502,14 +521,15 @@ public class WorkOrderScheduleService : IWorkOrderScheduleService
         return stageMatch && urgencyMatch && flowMatch && !attentionMatch;
     }
 
-    /// <summary>关注状态档位(5档) → 排程计划覆盖档位(4档)：1 工单完成→0 工单完成、2 原料锁定→1、3 生产执行→2、4 成品检验→3（工单暂停等其余 → 0）</summary>
+    /// <summary>关注状态档位(5档) → 排程计划覆盖档位(5档)：0 工单暂停→4、1 工单完成→0、2 原料锁定→1、3 生产执行→2、4 成品检验→3（未知 → 0）</summary>
     private static int MapSummaryStageToPlanStage(int summaryStage) => summaryStage switch
     {
+        0 => 4,   // 工单暂停 → 工单暂停
         1 => 0,   // 工单完成 → 工单完成
         2 => 1,   // 原料锁定 → 原料锁定
         3 => 2,   // 生产执行 → 生产执行
         4 => 3,   // 成品检验 → 成品检验
-        _ => 0    // 工单暂停(0) 等 → 工单完成
+        _ => 0    // 未知 → 工单完成
     };
 
     private static IQueryable<WorkOrderScheduleDto> ApplySorting(

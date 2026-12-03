@@ -49,15 +49,35 @@ public class HomeQueryCardsTests : TestBase
             new()
             {
                 WorkOrderNo = "X02",
-                ScheduleStage = 3,          // 生产执行（未完结）
+                ScheduleStage = 3,          // 产检执行（未完结）
                 TotalWeightKg = 6000m,
-                Production = new ProgressBranchDto
+                ProductionInspection = new ProgressBranchDto
                 {
-                    Key = "Production",
-                    Title = "生产执行",
+                    Key = "ProductionInspection",
+                    Title = "产检执行",
                     Leaves = new List<ProgressLeafDto>
                     {
-                        new() { Key = "InProgress", Text = "在产", WeightKg = 1200m }
+                        new()
+                        {
+                            Key = "ColdRoll60",
+                            Text = "60冷轧",
+                            WeightKg = 1200m,
+                            BatchCount = 1,
+                            BatchSegments = new List<LeafBatchSegmentDto>
+                            {
+                                new()
+                                {
+                                    Key = "InProduction",
+                                    Label = "在产",
+                                    WeightKg = 1200m,
+                                    BatchCount = 1,
+                                    Batches = new List<LeafBatchItemDto>
+                                    {
+                                        new() { BatchId = 1, ProductionBatchNo = "2609-001", WeightKg = 1200m }
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -85,7 +105,9 @@ public class HomeQueryCardsTests : TestBase
 
         // 点开未完结工单：分支与叶子就地出现（证明是就地展开，不是跳转到 /orders/progress）
         cut.FindAll(".op-main-head")[1].Click();
-        cut.WaitForAssertion(() => cut.FindAll(".op-stage").Count.Should().Be(1));
+        // 展开后恒出三大结构块：原料锁定 / 产检执行 / 工单完成
+        cut.WaitForAssertion(() => cut.FindAll(".op-stage").Count.Should().Be(3));
+        cut.Markup.Should().Contain("产检执行");
         cut.Markup.Should().Contain("在产");
     }
 

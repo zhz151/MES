@@ -34,6 +34,7 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Warehouse;
+using MES.Data.Entities.WorkOrder;
 using MES.Core.Constants;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -50,7 +51,8 @@ public class CustomerServiceTests : TestBase
     }
 
     private async Task SeedCustomerAsync(AppDbContext ctx, string code = "C001", string unit = "测试客户",
-        string salesman = "张三", CustomerStatus status = CustomerStatus.Active)
+        string salesman = "张三", CustomerStatus status = CustomerStatus.Active,
+        CustomerBusinessType businessType = CustomerBusinessType.Sales)
     {
         ctx.CustomerProfiles.Add(new CustomerProfile
         {
@@ -58,6 +60,7 @@ public class CustomerServiceTests : TestBase
             CustomerUnit = unit,
             CustomerShortName = unit,
             Salesman = salesman,
+            BusinessType = businessType,
             Status = status
         });
         await ctx.SaveChangesAsync();
@@ -450,7 +453,7 @@ public class CustomerServiceTests : TestBase
 
     // ========== 客户业务统计 9 列（服务层按「业务员+客户简称」聚合注入，金额结算分治） ==========
 
-    /// <summary>种子一个含项次+订单读模型的订单；可选本年销售出库记录（InventoryBatch(SalesOrderNo) + OutboundRecord(SalesOut,当前年)）。
+    /// <summary>种子一个含项次+订单读模型的订单；可选本年销售出库记录（InventoryBatch(WorkOrderNo) + OutboundRecord(SalesOut,当前年)）。
     /// <paramref name="outDate"/> 可显式指定出库日期（供「发货区间」用例验证按 OutboundDate 落窗口），默认当年 6/20。</summary>
     private static async Task SeedOrderWithStatsAsync(AppDbContext ctx,
         string salesman, string customerShortName, int signYear, int stage,
@@ -507,18 +510,39 @@ public class CustomerServiceTests : TestBase
         if (outCurrentYear > 0m)
         {
             var year = DateTime.Now.Year;
+            // 库存批的订单归属经工单号反查（已不落 SalesOrderNo 列）
+            ctx.WorkOrders.Add(new MES.Data.Entities.WorkOrder.WorkOrder
+            {
+                WorkOrderNo = "WO-" + orderNo,
+                SalesOrderNo = orderNo,
+                OrderItemIds = "1",
+                SignDate = signDate,
+                Salesman = salesman,
+                DeliveryDate = new DateTime(signYear, 6, 1),
+                PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
+                SettlementMethod = method,
+                StandardCode = "TEST-STD-NO",
+                DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+                PlantGrade = "304",
+                Specification = "219*8",
+                LengthStatus = LengthStatus.Fixed,
+                TotalQuantity = 1,
+                TotalWeight = contractWeight,
+                TotalItemCount = 1,
+                Status = WorkOrderStatus.Pending
+            });
             var batch = new InventoryBatch
             {
                 InventoryBatchNo = "CK-" + orderNo,
                 WarehouseId = 1,
-                MaterialType = InventoryMaterialTypes.OrderFinished,
+                MaterialForm = MaterialForm.Finished,
+                QualityStatus = QualityStatus.Qualified,
                 PlantGrade = "304",
                 Specification = "219*8",
                 InboundSource = "OrderFinished",
                 SourceName = "成品入库",
                 InboundDate = new DateTime(year, 1, 16),
                 WorkOrderNo = "WO-" + orderNo,
-                SalesOrderNo = orderNo,
                 InitialQuantity = 1,
                 InitialWeight = inbound,
                 RemainingQuantity = 1,
@@ -1200,5 +1224,91 @@ public class CustomerServiceTests : TestBase
         page2.TotalCount.Should().Be(2);
         page2.Items.Should().HaveCount(1);
         page2.Items[0].CustomerCode.Should().NotBe(page1.Items[0].CustomerCode);
+    }
+
+    // ========== 业务类型（销售 / 加工） ==========
+
+    [Fact]
+    public async Task GetPagedAsync_返回业务类型()
+    {
+        var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, code: "C001", unit: "销售客户", businessType: CustomerBusinessType.Sales);
+        await SeedCustomerAsync(ctx, code: "C002", unit: "加工客户", businessType: CustomerBusinessType.Processing);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        result.Items.Single(i => i.CustomerCode == "C001").BusinessType.Should().Be(CustomerBusinessType.Sales);
+        result.Items.Single(i => i.CustomerCode == "C002").BusinessType.Should().Be(CustomerBusinessType.Processing);
+    }
+
+    [Fact]
+    public async Task CreateAsync_同业务员同简称不同业务类型_允许并存()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        await svc.CreateAsync(new CreateCustomerRequest
+        {
+            CustomerCode = "C001", CustomerUnit = "同一单位", CustomerShortName = "同名",
+            Salesman = "张三", BusinessType = CustomerBusinessType.Sales
+        });
+        // 同一业务员 + 同一简称，但业务类型不同（加工）→ 允许
+        var result = await svc.CreateAsync(new CreateCustomerRequest
+        {
+            CustomerCode = "C002", CustomerUnit = "同一单位", CustomerShortName = "同名",
+            Salesman = "张三", BusinessType = CustomerBusinessType.Processing
+        });
+
+        result.BusinessType.Should().Be(CustomerBusinessType.Processing);
+        (await ctx.CustomerProfiles.CountAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task CreateAsync_同业务员同简称同业务类型_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, code: "C001", unit: "同名", salesman: "张三",
+            businessType: CustomerBusinessType.Sales);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateCustomerRequest
+        {
+            CustomerCode = "C002", CustomerUnit = "另一单位", CustomerShortName = "同名",
+            Salesman = "张三", BusinessType = CustomerBusinessType.Sales
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已存在*");
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_区间模式排除加工档案()
+    {
+        var ctx = CreateDbContext();
+        // 销售客户 与 加工客户 使用同一 (业务员, 客户简称) 键，且销售侧有订单产生统计桶
+        await SeedCustomerAsync(ctx, code: "C001", unit: "同键单位", salesman: "张三",
+            businessType: CustomerBusinessType.Sales);
+        await SeedCustomerAsync(ctx, code: "C002", unit: "同键单位", salesman: "张三",
+            businessType: CustomerBusinessType.Processing);
+        ctx.CustomerProfiles.First(c => c.CustomerCode == "C001").CustomerShortName = "客户A";
+        ctx.CustomerProfiles.First(c => c.CustomerCode == "C002").CustomerShortName = "客户A";
+        await ctx.SaveChangesAsync();
+        await SeedOrderWithStatsAsync(ctx, "张三", "客户A", signYear: 2025, stage: 1,
+            SettlementMethod.Theoretical, 1000m, 100000m, inbound: 1000m, stock: 0m,
+            outboundTotal: 1000m, outCurrentYear: 1000m, outDate: new DateTime(2025, 3, 10));
+        var svc = CreateService(ctx);
+
+        // 接单区间命中销售客户；加工档案即使键相同也必须被排除
+        var result = await svc.GetPagedAsync(new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            SignDateFrom = new DateTime(2025, 1, 1),
+            SignDateTo = new DateTime(2025, 12, 31)
+        });
+
+        result.Items.Should().ContainSingle();
+        result.Items[0].CustomerCode.Should().Be("C001");
+        result.Items[0].BusinessType.Should().Be(CustomerBusinessType.Sales);
     }
 }

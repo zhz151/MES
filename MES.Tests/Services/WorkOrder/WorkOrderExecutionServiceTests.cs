@@ -75,14 +75,17 @@ public class WorkOrderExecutionServiceTests : TestBase
         scopeMock.Setup(x => x.ServiceProvider).Returns(providerMock.Object);
         var scopeFactoryMock = new Mock<IServiceScopeFactory>();
         scopeFactoryMock.Setup(x => x.CreateScope()).Returns(scopeMock.Object);
-        // 档3（成品检验）复用成检计划看板：mock 返回空看板，避免影响既有用例
+        // 档3（成品检验）复用成检看板：mock 返回空看板，避免影响既有用例
         var finalInspectionMock = new Mock<IInspectionBoardQueryService>();
         finalInspectionMock.Setup(x => x.GetKanbanAsync())
             .ReturnsAsync(new List<FinalInspectionPlanDto>());
         var cycleMock = new Mock<IProcessCycleDefaultService>();
         cycleMock.Setup(x => x.GetAsync())
             .ReturnsAsync(new ProcessCycleDefaultDto { StandardCycle = 3, DefaultProcessCycle = 22 });
-        return new WorkOrderExecutionService(ctx, loggerMock.Object, configMock.Object, cycleMock.Object, dailyOutputMock.Object, new MemoryCache(new MemoryCacheOptions()), scopeFactoryMock.Object, finalInspectionMock.Object);
+        // 「在产节点待量」配置驱动：提供 16 个启用生产模式（含成检）的 MainSection 映射
+        var processDefMock = new Mock<IProcessDefinitionService>();
+        processDefMock.Setup(x => x.GetEnabledProcessesAsync()).ReturnsAsync(SampleProcessDefinitions());
+        return new WorkOrderExecutionService(ctx, loggerMock.Object, configMock.Object, cycleMock.Object, dailyOutputMock.Object, new MemoryCache(new MemoryCacheOptions()), scopeFactoryMock.Object, finalInspectionMock.Object, processDefMock.Object);
     }
 
     // ==================== GetPagedAsync 测试 ====================
@@ -509,71 +512,26 @@ public class WorkOrderExecutionServiceTests : TestBase
         result.TotalCount.Should().Be(2);
     }
 
+
+
     [Fact]
-    public async Task GetPagedAsync_筛选计划实投一致性_错误档()
+    public async Task GetPagedAsync_筛选用投料核查_两档()
     {
         using var ctx = CreateDbContext();
-        // WO001：已投=50 > 0 且 现可=0（无任何执行动作）→ 错误-无料已投(4)
-        SeedComputedSummary(ctx, "WO001", e => { e.InputWeight = 50m; });
-        // WO002：已投=100 = 现可(到货量) → 一致(0)
-        SeedComputedSummary(ctx, "WO002", e => { e.InputWeight = 100m; e.SemiInWeight = 100m; });
+        // 判据：总量-待投料 > 0 且（工单流转状态=满足(2)/超量(3) 或 工单关注=工单完成(1)）→ 疑问(1)，否则 0
+        // WO001：流转=满足 + 荒管未购 100-50=50 → 待投料>0 → 疑问
+        SeedComputedSummary(ctx, "WO001", e => { e.FlowStatus = 2; e.SemiPlanWeight = 100m; e.SemiOrderWeight = 50m; });
+        // WO002：流转=未投料(0)、关注=原料锁定(2) + 同样待投料 50 → 正常(0)
+        SeedComputedSummary(ctx, "WO002", e => { e.FlowStatus = 0; e.ScheduleStage = 2; e.SemiPlanWeight = 100m; e.SemiOrderWeight = 50m; });
+        // WO003：流转=超量(3) 但无待投料（计划=下单）→ 正常(0)
+        SeedComputedSummary(ctx, "WO003", e => { e.FlowStatus = 3; e.SemiPlanWeight = 100m; e.SemiOrderWeight = 100m; });
+        // WO004：关注=工单完成(1) + 荒管未购 100 → 疑问
+        SeedComputedSummary(ctx, "WO004", e => { e.ScheduleStage = 1; e.SemiPlanWeight = 100m; });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            SortBy = "WorkOrderNo",
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "4" } }
-            }
-        });
 
-        result.TotalCount.Should().Be(1);
-        result.Items.Single().WorkOrderNo.Should().Be("WO001");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_筛选计划实投一致性_疑问档()
-    {
-        using var ctx = CreateDbContext();
-        // WO001：现可(到货量)=100，已投=120 > 100*1.03=103 → 超投 → 疑问-到料超投(3)
-        SeedComputedSummary(ctx, "WO001", e => { e.SemiInWeight = 100m; e.InputWeight = 120m; });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            SortBy = "WorkOrderNo",
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "3" } }
-            }
-        });
-
-        result.TotalCount.Should().Be(1);
-        result.Items.Single().WorkOrderNo.Should().Be("WO001");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_筛选计划实投一致性_待投档按截止到料日细分()
-    {
-        using var ctx = CreateDbContext();
-        var today = DateTime.Today;
-        // WO001：已投=50 < 现可=100×0.97（滞后）且 截止到料日=今天 → 待投(1)
-        SeedComputedSummary(ctx, "WO001", e => { e.SemiInWeight = 100m; e.InputWeight = 50m; e.CutoffArrivalDate = today; });
-        // WO002：同样滞后但 截止到料日空 → 一致(0)（料未到位）
-        SeedComputedSummary(ctx, "WO002", e => { e.SemiInWeight = 100m; e.InputWeight = 50m; });
-        // WO003：同样滞后且 截止到料日<今天 → 疑问-到料少投(2)（料已到位需投未投）
-        SeedComputedSummary(ctx, "WO003", e => { e.SemiInWeight = 100m; e.InputWeight = 50m; e.CutoffArrivalDate = today.AddDays(-1); });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams
+        var rDoubt = await svc.GetPagedAsync(new QueryParams
         {
             PageIndex = 1,
             PageSize = 20,
@@ -583,111 +541,53 @@ public class WorkOrderExecutionServiceTests : TestBase
                 new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "1" } }
             }
         });
+        rDoubt.TotalCount.Should().Be(2);
+        rDoubt.Items.Select(i => i.WorkOrderNo).Should().BeEquivalentTo(new[] { "WO001", "WO004" });
 
-        result.TotalCount.Should().Be(1);
-        result.Items.Single().WorkOrderNo.Should().Be("WO001");
+        var rNormal = await svc.GetPagedAsync(new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 20,
+            SortBy = "WorkOrderNo",
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "0" } }
+            }
+        });
+        rNormal.TotalCount.Should().Be(2);
+        rNormal.Items.Select(i => i.WorkOrderNo).Should().BeEquivalentTo(new[] { "WO002", "WO003" });
     }
 
     [Fact]
-    public async Task GetPagedAsync_筛选计划实投一致性_阶段门控档5档6()
+    public void PlanInputConsistency筛选排序_表达式SQL可翻译()
     {
-        using var ctx = CreateDbContext();
-        // 阶段门控：工单关注=生产执行(3)/成品检验(4)/工单完成(1) → 已过投料期，仅按缺失量判定
-        // WO001：生产执行 + 计划(穿孔100)=100 > 现可=0（缺失>0）→ 错误-无需投料(5)
-        SeedComputedSummary(ctx, "WO001", e => { e.ScheduleStage = 3; e.PiercingPlanWeight = 100m; });
-        // WO002：生产执行 + 计划=现可（缺失=0）→ 略(6)
-        SeedComputedSummary(ctx, "WO002", e => { e.ScheduleStage = 3; e.PiercingPlanWeight = 100m; e.PiercingSubInWeight = 100m; });
-        // WO003：工单完成 + 计划(荒管50)=50 < 现可=100（缺失=0）→ 略(6)
-        SeedComputedSummary(ctx, "WO003", e => { e.ScheduleStage = 1; e.SemiPlanWeight = 50m; e.SemiInWeight = 100m; });
-        // WO004：原料锁定(2) 不走门控 → 已投=现可 → 一致(0)
-        SeedComputedSummary(ctx, "WO004", e => { e.ScheduleStage = 2; e.InputWeight = 100m; e.SemiInWeight = 100m; });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-
-        // 筛选 in (5) → 仅 WO001
-        var r5 = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            SortBy = "WorkOrderNo",
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "5" } }
-            }
-        });
-        r5.TotalCount.Should().Be(1);
-        r5.Items.Single().WorkOrderNo.Should().Be("WO001");
-
-        // 筛选 in (6) → WO002 + WO003
-        var r6 = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            SortBy = "WorkOrderNo",
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "6" } }
-            }
-        });
-        r6.TotalCount.Should().Be(2);
-        r6.Items.Should().Contain(x => x.WorkOrderNo == "WO002");
-        r6.Items.Should().Contain(x => x.WorkOrderNo == "WO003");
-
-        // 全选 in (0..6)（与前端"全选"发送一致）→ 应匹配所有行（WO001~WO004）
-        var rAll = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            SortBy = "WorkOrderNo",
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "0", "1", "2", "3", "4", "5", "6" } }
-            }
-        });
-        rAll.TotalCount.Should().Be(4);
-        rAll.Items.Should().Contain(x => x.WorkOrderNo == "WO001");
-        rAll.Items.Should().Contain(x => x.WorkOrderNo == "WO002");
-        rAll.Items.Should().Contain(x => x.WorkOrderNo == "WO003");
-        rAll.Items.Should().Contain(x => x.WorkOrderNo == "WO004");
-    }
-
-    [Fact]
-    public void PlanInputConsistency_阶段门控表达式_SQL可翻译_全选匹配所有行()
-    {
-        // 实证验证 EF 对 ApplyComputedFilters 的 planinputconsistency 内联表达式（含阶段门控嵌套三元）
-        // 在真实 SQL Server provider 下可翻译（ToQueryString 编译表达式，不连库）。
-        // 若翻译失败（InvalidOperationException）说明筛选查询在 SQL 场景会整体报错 → 前端空列表。
+        // 回归：ApplyComputedFilters 的 planinputconsistency 内联表达式与排序表达式 BuildPlanInputConsistencyExpr
+        // 必须能被 SQL Server provider 翻译（表达式树不支持模式匹配与 Math.Max，一律内联三元）。
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
             .Options;
         using var ctx = new AppDbContext(options);
 
-        // 全选（与前端"全选"发送一致：in 0..6）
-        var allVals = new List<int> { 0, 1, 2, 3, 4, 5, 6 };
-        var q = ctx.Set<WorkOrderExecutionSummary>().Where(x => allVals.Contains(
-            (x.ScheduleStage == 1 || x.ScheduleStage == 3 || x.ScheduleStage == 4)
-                ? ((x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight)
-                    - (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight)
-                    > (x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight) * 0.03m
-                    ? 5 : 6)
-                : x.InputWeight > 0 && (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight) <= 0
-                    ? 4
-                    : (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight) <= 0
-                        ? 0
-                        : x.InputWeight > (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight) * 1.03m
-                            ? 3
-                            : x.InputWeight < (x.PiercingSubInWeight + x.SemiInWeight + x.FinishInWeight) * 0.97m
-                                ? (x.CutoffArrivalDate == null
-                                    ? 0
-                                    : x.CutoffArrivalDate.Value.Date < DateTime.Today
-                                        ? 2
-                                        : x.CutoffArrivalDate.Value.Date == DateTime.Today
-                                            ? 1
-                                            : 0)
-                                : 0));
-        var sql = q.ToQueryString();
+        var filters = new List<FilterDescriptor>
+        {
+            new() { Field = "PlanInputConsistency", Operator = "in", Values = new List<string> { "0", "1" } }
+        };
+        var applyMethod = typeof(WorkOrderExecutionService)
+            .GetMethod("ApplyComputedFilters", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var filtered = (IQueryable<WorkOrderExecutionSummary>)applyMethod
+            .Invoke(null, new object[] { ctx.Set<WorkOrderExecutionSummary>().AsNoTracking(), filters })!;
+
+        var ordered = filtered.OrderBy(BuildPlanInputConsistencyExprValue());
+        var sql = ordered.ToQueryString();
         sql.Should().NotBeNullOrWhiteSpace();
+        sql.Should().Contain("CASE");
+    }
+
+    private static System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, int>> BuildPlanInputConsistencyExprValue()
+    {
+        var method = typeof(WorkOrderExecutionService)
+            .GetMethod("BuildPlanInputConsistencyExpr", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        return (System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, int>>)method.Invoke(null, null)!;
     }
 
     [Fact]
@@ -804,45 +704,68 @@ public class WorkOrderExecutionServiceTests : TestBase
         { SemiPlanWeight = 10000m, SemiOrderWeight = 9850m }.UnpurchasedWeight.Should().Be(150m);
     }
 
+
     [Fact]
-    public void PlanInputConsistency_DTO七档判定矩阵()
+    public void PlanInputConsistency_DTO两档判定矩阵()
     {
-        // 七档模型：实际已投料量(InputWeight) vs 现可投料总重(TotalAvailableWeight=到货量口径 G4~G10 到货/出库/投料动作量之和，下单未到货的量不视为现可)
-        // 阶段门控优先：工单关注=生产执行(3)/成品检验(4)/工单完成(1) → 已过投料期，仅按缺失量判定——
-        //   理论缺失总料重 > 计划投料总重×3% **或** > 200kg → 错误-无需投料(5)（缺口显著=计划严重未落实需修正）；
-        //   其余（两个忽略条件均在容差内）→ 略(6)
-        // 错误-无料已投(4)：已投>0 且 现可=0（无任何执行动作却投料，计划外投料，最异常）
-        // 疑问-到料超投(3)：超投（已投 > 现可×1.03）
-        // 疑问-到料少投(2)：投料滞后且截止到料日<今天（料已到位需投未投，存在问题）
-        // 待投(1)：投料滞后且截止到料日=今天（操作时间差，正常）
-        // 一致(0)：已投≈现可（±3% 内）或双零；投料滞后且截止到料日空/晚于今天（料未到位，投料滞后正常）
-        var today = DateTime.Today;
-        // 阶段门控用例
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1, PiercingPlanWeight = 100m }, 5); // 工单完成 + 计划>现可 → 错误-无需投料
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 3, PiercingPlanWeight = 100m, PiercingSubInWeight = 100m }, 6); // 生产执行 + 计划=现可 → 略
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 4, SemiPlanWeight = 50m, SemiInWeight = 100m }, 6); // 成品检验 + 计划<现可（缺失=0）→ 略
-        // 阶段门控阈值（缺口 > 计划×3% 或 > 200kg 才标错，两个忽略条件均在容差内归略）：计划=100 → 比例阈值 3
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 3, PiercingPlanWeight = 100m, PiercingSubInWeight = 96m }, 5); // 缺口4 > 3（4%）→ 错误-无需投料
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 3, PiercingPlanWeight = 100m, PiercingSubInWeight = 97m }, 6); // 缺口3 = 3 边界（=阈值不>）且 ≤200 → 略
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 3, PiercingPlanWeight = 100m, PiercingSubInWeight = 98m }, 6); // 缺口2 < 3（2%）→ 略
-        // 200kg 绝对下限（2026-09-17 回归 D26Z2159001-X03-01）：缺口在 3% 容差内但 > 200kg → 仍标错
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 3, PiercingPlanWeight = 104025m, PiercingSubInWeight = 101200m }, 5); // 缺口2825 ≤3120.75 但 >200 → 5
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 3, PiercingPlanWeight = 104025m, PiercingSubInWeight = 104000m }, 6); // 缺口25 ≤3120.75 且 ≤200 → 6
-        // 原料锁定(2)/工单暂停(0)：不走门控，走原五态
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 2, InputWeight = 50m }, 4); // 原料锁定 + 已投>0 现可=0 → 错误-无料已投
-        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 0, InputWeight = 120m, SemiInWeight = 100m }, 3); // 工单暂停 + 超投 → 疑问-到料超投
-        // 原五态用例（默认 ScheduleStage=0 不触发门控）
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 50m }, 4); // 已投>0 且 现可=0 → 错误-无料已投
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 120m, SemiInWeight = 100m }, 3); // 超投 120>103 → 疑问-到料超投
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 50m, SemiInWeight = 100m, CutoffArrivalDate = today }, 1); // 滞后 50<97 且 截止到料日=今天 → 待投
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 50m, SemiInWeight = 100m, CutoffArrivalDate = today.AddDays(-1) }, 2); // 滞后且截止到料日<今天 → 疑问-到料少投
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 50m, SemiInWeight = 100m, CutoffArrivalDate = today.AddDays(1) }, 0); // 滞后且截止到料日>今天 → 一致
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 50m, SemiInWeight = 100m }, 0); // 滞后且截止到料日空 → 一致（料未到位）
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 0m, SemiInWeight = 100m }, 0); // 到货未投且截止到料日空 → 一致（料未到位）
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 100m, SemiInWeight = 100m }, 0); // 已投=现可
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 103m, SemiInWeight = 100m }, 0); // 边界内 ±3%
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 97m, SemiInWeight = 100m }, 0); // 边界内 ±3%
-        AssertConsistency(new WorkOrderExecutionSummaryDto { InputWeight = 0m }, 0); // 双零
+        // 新口径（2026-11-14）：用投料核查 0=「-」正常 / 1=「疑问」
+        // 疑问 = 总量-待投料 > 0 且（工单流转状态=满足(2)/超量(3) 或 工单关注=工单完成(1)）
+        // 总量-待投料 = 未购量(三档 Max(0,计划−下单)) + 已购未到 + 到料未出库 + 到料出库未开卡 + 其它投料库料未开卡
+
+        // 1) 待投料>0 的三个触发分支
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 50m }, 1); // 流转=满足
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 3, SemiPlanWeight = 100m }, 1);                     // 流转=超量
+        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1, SemiPlanWeight = 100m }, 1);                  // 关注=工单完成
+
+        // 2) 待投料>0 但状态既不满足/超量也不完成 → 正常
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 1, ScheduleStage = 3, SemiPlanWeight = 100m }, 0); // 部分/生产执行
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 0, ScheduleStage = 2, SemiPlanWeight = 100m }, 0); // 未投料/原料锁定
+
+        // 3) 待投料=0 → 无论状态均正常
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 100m }, 0);
+        AssertConsistency(new WorkOrderExecutionSummaryDto { ScheduleStage = 1, SemiPlanWeight = 50m, SemiOrderWeight = 80m }, 0); // 超量下单缺口为负
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 3 }, 0); // 双零
+
+        // 4) 待投料其余四种构成同样计入
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiPendingWeight = 10m }, 1);            // 已购未到
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiPendingOutWeight = 10m }, 1);        // 到料未出库
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, SemiOutSelfUnopenedWeight = 10m }, 1);   // 出库未开卡
+        AssertConsistency(new WorkOrderExecutionSummaryDto { FlowStatus = 2, InventoryOutUnopenedWeight = 10m }, 1);  // 库料未开卡
+    }
+
+    [Fact]
+    public void PlanInputConsistency_DTO与排序表达式口径一致()
+    {
+        // 三处消费（排序表达式 / 筛选内联 / DTO 计算属性）须同口径：
+        // DTO 的 PendingInputTotalWeight 由落库列组合，表达式须逐项展开同一公式（表达式树不支持模式匹配与 Math.Max）。
+        var cases = new[]
+        {
+            new WorkOrderExecutionSummary { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 40m },
+            new WorkOrderExecutionSummary { FlowStatus = 3, SemiPlanWeight = 100m },
+            new WorkOrderExecutionSummary { ScheduleStage = 1, SemiPendingWeight = 12m },
+            new WorkOrderExecutionSummary { FlowStatus = 2, SemiPendingOutWeight = 12m },
+            new WorkOrderExecutionSummary { FlowStatus = 2, SemiOutSelfUnopenedWeight = 12m },
+            new WorkOrderExecutionSummary { FlowStatus = 2, InventoryOutUnopenedWeight = 12m },
+            new WorkOrderExecutionSummary { FlowStatus = 1, ScheduleStage = 3, SemiPlanWeight = 100m },
+            new WorkOrderExecutionSummary { FlowStatus = 2, SemiPlanWeight = 100m, SemiOrderWeight = 120m },
+        };
+        var expr = BuildPlanInputConsistencyExprValue().Compile();
+        foreach (var e in cases)
+        {
+            var dto = new WorkOrderExecutionSummaryDto
+            {
+                FlowStatus = e.FlowStatus,
+                ScheduleStage = e.ScheduleStage,
+                PiercingPlanWeight = e.PiercingPlanWeight, PiercingSubOutWeight = e.PiercingSubOutWeight,
+                SemiPlanWeight = e.SemiPlanWeight, SemiOrderWeight = e.SemiOrderWeight,
+                FinishPlanWeight = e.FinishPlanWeight, FinishOrderWeight = e.FinishOrderWeight,
+                PiercingSubPendingWeight = e.PiercingSubPendingWeight, SemiPendingWeight = e.SemiPendingWeight, FinishPendingWeight = e.FinishPendingWeight,
+                PiercingPendingOutWeight = e.PiercingPendingOutWeight, SemiPendingOutWeight = e.SemiPendingOutWeight, FinishPendingOutWeight = e.FinishPendingOutWeight,
+                PiercingOutSelfUnopenedWeight = e.PiercingOutSelfUnopenedWeight, SemiOutSelfUnopenedWeight = e.SemiOutSelfUnopenedWeight, FinishOutSelfUnopenedWeight = e.FinishOutSelfUnopenedWeight,
+                InventoryOutUnopenedWeight = e.InventoryOutUnopenedWeight
+            };
+            expr(e).Should().Be(dto.PlanInputConsistency);
+        }
     }
 
     [Fact]
@@ -888,43 +811,6 @@ public class WorkOrderExecutionServiceTests : TestBase
         dto.PlanInputConsistency.Should().Be(expected);
     }
 
-    [Fact]
-    public void PlanInputConsistency_Provider容差调整_排序表达式与DTO档位一致()
-    {
-        // 第三期：±3% 容差可配置（ConfigParameter.MaterialPlanTolerance.InputConsistencyTolerance 键）。
-        // 三处消费（排序表达式 BuildPlanInputConsistencyExpr / 筛选 ApplyComputedFilters / DTO 计算属性 PlanInputConsistency）
-        // 读 MaterialPlanToleranceProvider 统一快照，改配置表保存即生效。
-        // 此测试验证：Provider 容差变更后，排序表达式求值与 DTO 判定结果一致且按新容差。
-        var original = MaterialPlanToleranceProvider.InputConsistencyTolerance;
-        try
-        {
-            // 默认容差 0.03：InputWeight=105 vs SemiInWeight=100 → 105 > 103 → 档 3（疑问-到料超投）
-            MaterialPlanToleranceProvider.Apply(0.03m);
-            var dto1 = new WorkOrderExecutionSummaryDto { ScheduleStage = 0, InputWeight = 105m, SemiInWeight = 100m };
-            dto1.PlanInputConsistency.Should().Be(3);
-            BuildPlanInputConsistencyValue(new WorkOrderExecutionSummary { ScheduleStage = 0, InputWeight = 105m, SemiInWeight = 100m })
-                .Should().Be(3);
-
-            // 放宽容差到 0.10：105 < 110 → 档 0（一致）；表达式与 DTO 同步变化（同快照值）
-            MaterialPlanToleranceProvider.Apply(0.10m);
-            var dto2 = new WorkOrderExecutionSummaryDto { ScheduleStage = 0, InputWeight = 105m, SemiInWeight = 100m };
-            dto2.PlanInputConsistency.Should().Be(0);
-            BuildPlanInputConsistencyValue(new WorkOrderExecutionSummary { ScheduleStage = 0, InputWeight = 105m, SemiInWeight = 100m })
-                .Should().Be(0);
-        }
-        finally
-        {
-            MaterialPlanToleranceProvider.Apply(original);
-        }
-    }
-
-    private static int BuildPlanInputConsistencyValue(WorkOrderExecutionSummary entity)
-    {
-        var method = typeof(WorkOrderExecutionService)
-            .GetMethod("BuildPlanInputConsistencyExpr", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
-        var expr = (System.Linq.Expressions.Expression<Func<WorkOrderExecutionSummary, int>>)method.Invoke(null, null)!;
-        return expr.Compile()(entity);
-    }
 
     [Fact]
     public async Task GetPagedAsync_主号计划执行状态_排序与筛选()
@@ -1060,7 +946,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task RefreshAllAsync_定尺投料比计算()
+    public async Task RefreshAllAsync_定尺投料比按批次物化列计算()
     {
         using var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx, "测试客户");
@@ -1088,7 +974,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1101,6 +987,11 @@ public class WorkOrderExecutionServiceTests : TestBase
             CurrentValidQty = 50,
             CurrentValidWeight = 1250,
             ProductionRatio = 2,
+            // 批次侧物化列（2026-11-13 起工单读模型直接汇总这三对口径，不再自行演算）
+            TheoreticalOutputQty = 100,          // CurrentValidQty 50 × ProductionRatio 2
+            TheoreticalOutputWeight = 1250,      // 单道次不扣损耗
+            RealtimeTheoreticalOutputQty = 100,
+            RealtimeTheoreticalOutputWeight = 1250,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -1114,24 +1005,125 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // 定尺：批次生产类型为空（非库存/外购）→ 合格率 ×0.98
-        // 理论成品支数 = 50 * 2 * 0.98 = 98，成品比 = 98/100 * 100 = 98%
+        // 2026-11-13：定尺合格率 98% 取消，投料成品支/重直接取批次物化列
+        // 投料成品支 = 100，成品比 = 100/100 * 100 = 100%
         s.TotalBatchCount.Should().Be(1);
         s.InputQuantity.Should().Be(50);
         s.InputWeight.Should().Be(1250m);
-        s.TheoreticalOutputQty.Should().Be(98); // 50 * 2 * 0.98
-        // 有效生产模式段数 = 1（HasAnySection 按 ProcessGroup 计数），折扣 = 1 - 1*0.025 = 0.975
-        // 理论成品重量 = 1250 * 0.975 = 1218.75 → 重量列 1 位小数收敛（远离零）= 1218.8
-        s.TheoreticalOutputWeight.Should().Be(1218.8m);
-        s.InputOutputRatio.Should().Be(98); // 98/100*100
-        s.InputStatus.Should().Be(1); // 部分
-        // G12 合格流转与 G11 同逻辑，基准为有效投料：50 * 2 * 0.98 = 98
-        s.ValidOutputQty.Should().Be(98);
-        s.ValidOutputWeight.Should().Be(1218.8m); // 1250 * 0.975 = 1218.75 → 1 位小数收敛
+        s.TheoreticalOutputQty.Should().Be(100);
+        s.TheoreticalOutputWeight.Should().Be(1250m); // 批次侧整数 kg
+        s.InputOutputRatio.Should().Be(100);
+        s.InputStatus.Should().Be(2); // 满足（比率 100 ≥ SupplySatisfiedRate 100）
+        // 实时成品支/重 = Σ 批次实时理论成品列
+        s.ValidOutputQty.Should().Be(100);
+        s.ValidOutputWeight.Should().Be(1250m);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_定尺库存批次按100合格率()
+    public async Task RefreshAllAsync_投料预损成支汇总并扣减投料比()
+    {
+        using var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx, "测试客户");
+        var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
+        ctx.SalesOrders.Add(so);
+
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
+            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            totalQty: 100, totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        await ctx.SaveChangesAsync();
+
+        // 两个定尺族批次：预损成支 5 + 3 = 8
+        var batch1 = new ProductionBatch
+        {
+            ProductionBatchNo = "B001",
+            Status = BatchStatus.InProgress,
+            WorkOrderNo = "WO001",
+            SalesOrderNo = "SO001",
+            SignDate = DateTime.Today,
+            Salesman = "业务员A",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            MaterialName = "无缝管",
+            SettlementMethod = "Theoretical",
+            StandardCode = "GB/T 8163",
+            DeliveryState = "SolutionAnnealedAndPickled",
+            LengthStatus = "Fixed",
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "304",
+            Specification = "219*8",
+            TotalQuantity = 100,
+            TotalMeters = 600,
+            TotalWeight = 2500m,
+            TotalItemCount = 1,
+            TechnicalRequirements = "NORMAL",
+            InputQuantity = 60,
+            InputWeight = 1500m,
+            CurrentValidQty = 60,
+            CurrentValidWeight = 1500,
+            TheoreticalOutputQty = 60,
+            TheoreticalOutputWeight = 1500,
+            PreLossOutputQty = 5,
+            RealtimeTheoreticalOutputQty = 60,
+            RealtimeTheoreticalOutputWeight = 1500,
+            RowVersion = new byte[8],
+            ProcessGroups = new List<ProcessGroup>
+            {
+                new() { ProcessName = "60冷轧", SequenceNumber = 1, ColdRolling = 1 }
+            }
+        };
+        var batch2 = new ProductionBatch
+        {
+            ProductionBatchNo = "B002",
+            Status = BatchStatus.InProgress,
+            WorkOrderNo = "WO001",
+            SalesOrderNo = "SO001",
+            SignDate = DateTime.Today,
+            Salesman = "业务员A",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            MaterialName = "无缝管",
+            SettlementMethod = "Theoretical",
+            StandardCode = "GB/T 8163",
+            DeliveryState = "SolutionAnnealedAndPickled",
+            LengthStatus = "Fixed",
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "304",
+            Specification = "219*8",
+            TotalQuantity = 100,
+            TotalMeters = 600,
+            TotalWeight = 2500m,
+            TotalItemCount = 1,
+            TechnicalRequirements = "NORMAL",
+            InputQuantity = 40,
+            InputWeight = 1000m,
+            CurrentValidQty = 40,
+            CurrentValidWeight = 1000,
+            TheoreticalOutputQty = 40,
+            TheoreticalOutputWeight = 1000,
+            PreLossOutputQty = 3,
+            RealtimeTheoreticalOutputQty = 40,
+            RealtimeTheoreticalOutputWeight = 1000,
+            RowVersion = new byte[8],
+            ProcessGroups = new List<ProcessGroup>
+            {
+                new() { ProcessName = "60冷轧", SequenceNumber = 1, ColdRolling = 1 }
+            }
+        };
+        ctx.ProductionBatches.AddRange(batch1, batch2);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.TheoreticalOutputQty.Should().Be(100);            // 60 + 40
+        s.PreLossOutputQty.Should().Be(8);                  // 5 + 3
+        // 投料比 =（投料成品支 100 − 投料预损成支 8）÷ 工单支数 100 × 100 = 92%
+        s.InputOutputRatio.Should().Be(92m);
+        s.InputStatus.Should().Be(1);                       // 部分（92 < 100）
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_库存批次同样汇总批次物化列()
     {
         using var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx, "测试客户");
@@ -1158,7 +1150,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1172,6 +1164,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             CurrentValidWeight = 1250,
             ProductionRatio = 2,
             ProductionType = "Inventory",
+            TheoreticalOutputQty = 100,
+            TheoreticalOutputWeight = 1250,
+            RealtimeTheoreticalOutputQty = 100,
+            RealtimeTheoreticalOutputWeight = 1250,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -1185,16 +1181,17 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // 库存批次定尺 ×100% 合格率：理论成品支 = 50 * 2 * 1.0 = 100，比值 = 100/100*100 = 100%
+        // 2026-11-13：批次投料类型不再影响工单侧口径，一律取批次物化列
         s.TheoreticalOutputQty.Should().Be(100);
+        s.TheoreticalOutputWeight.Should().Be(1250m);
         s.InputOutputRatio.Should().Be(100);
         s.InputStatus.Should().Be(2); // 满足
-        // G12 合格流转同逻辑：库存 ×100%，有效投料 50 * 2 * 1.0 = 100
         s.ValidOutputQty.Should().Be(100);
+        s.ValidOutputWeight.Should().Be(1250m);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_定尺其它类型理论成品四舍五入取整()
+    public async Task RefreshAllAsync_批次投料成品列缺失时汇总为0()
     {
         using var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx, "测试客户");
@@ -1207,7 +1204,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
-        // 非库存/外购批次：51 * 2 * 0.98 = 99.96 → 四舍五入取整 100
+        // 批次投料成品列留空（批次侧未刷新）→ 工单侧按 0 计入，不再自行演算
         var batch = new ProductionBatch
         {
             ProductionBatchNo = "B001",
@@ -1222,7 +1219,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1248,16 +1245,17 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // 51 * 2 * 0.98 = 99.96 → 四舍五入 100；比值 = 100%
-        s.TheoreticalOutputQty.Should().Be(100);
-        s.InputOutputRatio.Should().Be(100);
-        s.InputStatus.Should().Be(2); // 满足
-        // G12 合格流转同逻辑：有效投料 51 * 2 * 0.98 = 99.96 → 100
-        s.ValidOutputQty.Should().Be(100);
+        // 批次物化列为空 → 汇总为 0（唯一起源，无兜底演算）
+        s.TheoreticalOutputQty.Should().Be(0);
+        s.TheoreticalOutputWeight.Should().Be(0);
+        s.InputOutputRatio.Should().Be(0);
+        s.InputStatus.Should().Be(0); // 未投料
+        s.ValidOutputQty.Should().Be(0);
+        s.ValidOutputWeight.Should().Be(0);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_G12流转成品取原始投料理论产出减次品()
+    public async Task RefreshAllAsync_G12流转成品与次品均取批次实时列()
     {
         using var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx, "测试客户");
@@ -1270,7 +1268,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
-        // 领料 51 支、有效投料 50 支（在产有损耗），非库存/外购 → 合格率 ×0.98
+        // 领料 51 支、有效投料 50 支（在产有损耗）；批次侧已物化投料成品与实时成品/次成
         var batch = new ProductionBatch
         {
             ProductionBatchNo = "B001",
@@ -1285,7 +1283,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1298,6 +1296,12 @@ public class WorkOrderExecutionServiceTests : TestBase
             CurrentValidQty = 50,
             CurrentValidWeight = 1200,
             ProductionRatio = 2,
+            TheoreticalOutputQty = 100,        // 投料成品支
+            TheoreticalOutputWeight = 1200,    // 投料成品重（单道次不扣损耗，整数 kg）
+            RealtimeTheoreticalOutputQty = 95, // 实时成品支（实际流转，不扣次品）
+            RealtimeTheoreticalOutputWeight = 1150,
+            RealtimeTheoreticalDefectQty = 5,  // 实时次成支
+            RealtimeTheoreticalDefectWeight = 50,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -1311,13 +1315,15 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // G11 原始投料：领料 51 * 2 * 0.98 = 99.96 → 100；重量 1250 * 0.975 = 1218.75 → 1 位小数收敛 1218.8
+        // 投料成品支/重 = Σ 批次 TheoreticalOutput*
         s.TheoreticalOutputQty.Should().Be(100);
-        s.TheoreticalOutputWeight.Should().Be(1218.8m);
-        // 2026-11-11 口径变更：流转成品 = 原始投料理论产出 − 理算次品（无检验记录 → 次品 0）；
-        // 有效投料锁死等于领料量后，不再按 CurrentValidQty 二次演算
-        s.ValidOutputQty.Should().Be(100);
-        s.ValidOutputWeight.Should().Be(1218.8m);
+        s.TheoreticalOutputWeight.Should().Be(1200m);
+        // 实时成品支/重 = Σ 批次 RealtimeTheoreticalOutput*（不扣次品）
+        s.ValidOutputQty.Should().Be(95);
+        s.ValidOutputWeight.Should().Be(1150m);
+        // 实时次成支/重 = Σ 批次 RealtimeTheoreticalDefect*
+        s.ConvertedFinishedDefectQty.Should().Be(5m);
+        s.ConvertedFinishedDefectWeight.Should().Be(50m);
     }
 
     [Fact]
@@ -1349,7 +1355,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1362,6 +1368,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             CurrentValidQty = 50,
             CurrentValidWeight = 1200,
             ProductionRatio = 2,
+            TheoreticalOutputQty = 100,
+            TheoreticalOutputWeight = 1200,
+            RealtimeTheoreticalOutputQty = 100,
+            RealtimeTheoreticalOutputWeight = 1200,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -1383,7 +1393,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1396,6 +1406,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             CurrentValidQty = 48,
             CurrentValidWeight = 1100,
             ProductionRatio = 2,
+            TheoreticalOutputQty = 96,
+            TheoreticalOutputWeight = 1100,
+            RealtimeTheoreticalOutputQty = 96,
+            RealtimeTheoreticalOutputWeight = 1100,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -1413,12 +1427,11 @@ public class WorkOrderExecutionServiceTests : TestBase
         s.TotalBatchCount.Should().Be(2);
         s.ValidBatchCount.Should().Be(2);
         s.ValidInputQuantity.Should().Be(98); // 50 + 48
-        // G11 = (51+50) * 2 * 0.98 = 197.96 → 198
-        s.TheoreticalOutputQty.Should().Be(198);
-        // 2026-11-11：流转成品 = 原始投料理论产出 − 理算次品（无检验记录 → 次品 0）
-        s.ValidOutputQty.Should().Be(198);
-        // 重量 = 1250*0.975 + 1200*0.975 = 1218.75 + 1170 = 2388.75 → 1 位小数收敛 2388.8
-        s.ValidOutputWeight.Should().Be(2388.8m);
+        // 2026-11-13：投料成品与实时成品均按两批物化列汇总
+        s.TheoreticalOutputQty.Should().Be(196); // 100 + 96
+        s.TheoreticalOutputWeight.Should().Be(2300m); // 1200 + 1100
+        s.ValidOutputQty.Should().Be(196);
+        s.ValidOutputWeight.Should().Be(2300m);
     }
 
     [Fact]
@@ -1449,7 +1462,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Unlimited",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1461,6 +1474,11 @@ public class WorkOrderExecutionServiceTests : TestBase
             InputWeight = 1250m,
             CurrentValidQty = 50,
             CurrentValidWeight = 1250,
+            // 单道次不扣损耗 → 投料成品重 = 1250（批次侧整数 kg）
+            TheoreticalOutputQty = 50,
+            TheoreticalOutputWeight = 1250,
+            RealtimeTheoreticalOutputQty = 50,
+            RealtimeTheoreticalOutputWeight = 1250,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -1474,10 +1492,149 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // 非定尺：理论成品重量 = 1250 * (1 - 1*0.025) = 1218.75
-        // 成品比 = 1218.75 / 2500 * 100 = 48.75
-        s.InputOutputRatio.Should().Be(48.75m);
+        // 2026-11-13：非定尺按重量 —— 投料成品重 1250 ÷ 工单总重 2500 × 100 = 50%
+        s.InputOutputRatio.Should().Be(50m);
         s.InputStatus.Should().Be(1); // 部分
+    }
+
+    /// <summary>
+    /// 非定尺工单按重量下单时 TotalQuantity = 0（真库普遍形态），投料比必须按重量算出，
+    /// 不得因「统按支数」而恒为 0（否则出现「流转超量 + 投料未投料」的矛盾组合）。
+    /// </summary>
+    [Fact]
+    public async Task RefreshAllAsync_非定尺工单支数为0_投料比按重量计算()
+    {
+        using var ctx = CreateDbContext();
+        var cust = await SeedCustomerAsync(ctx, "测试客户");
+        var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
+        ctx.SalesOrders.Add(so);
+
+        // 关键：非定尺工单按重量下单 → totalQty = 0
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
+            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.NonFixed,
+            totalQty: 0, totalWeight: 1000m);
+        ctx.WorkOrders.Add(wo);
+        await ctx.SaveChangesAsync();
+
+        var batch = new ProductionBatch
+        {
+            ProductionBatchNo = "B001",
+            Status = BatchStatus.InProgress,
+            WorkOrderNo = "WO001",
+            SalesOrderNo = "SO001",
+            SignDate = DateTime.Today,
+            Salesman = "业务员A",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            MaterialName = "无缝管",
+            SettlementMethod = "Theoretical",
+            StandardCode = "GB/T 8163",
+            DeliveryState = "SolutionAnnealedAndPickled",
+            LengthStatus = "Unlimited",
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "304",
+            Specification = "219*8",
+            TotalQuantity = 0,
+            TotalMeters = 600,
+            TotalWeight = 1000m,
+            TotalItemCount = 1,
+            TechnicalRequirements = "NORMAL",
+            InputQuantity = 20,
+            InputWeight = 500m,
+            CurrentValidQty = 20,
+            CurrentValidWeight = 500,
+            TheoreticalOutputQty = 20,
+            TheoreticalOutputWeight = 500,
+            RealtimeTheoreticalOutputQty = 20,
+            RealtimeTheoreticalOutputWeight = 500,
+            RowVersion = new byte[8],
+            ProcessGroups = new List<ProcessGroup>
+            {
+                new() { ProcessName = "60冷轧", SequenceNumber = 1, ColdRolling = 1, Solution = 2 }
+            }
+        };
+        ctx.ProductionBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        // 投料成品重 500 ÷ 工单总重 1000 × 100 = 50%（不得为 0）
+        s.InputOutputRatio.Should().Be(50m);
+        s.InputStatus.Should().Be(1); // 部分
+        // 流转成品比按重量：500 ÷ 1000 = 50%
+        s.FlowOutputRatio.Should().Be(50m);
+        s.FlowStatus.Should().Be(1);
+    }
+
+    /// <summary>
+    /// 定尺族支数口径（2026-11-13）：流转成品比 =（实时成品支 − 实时预损成支）÷ 工单支数 × 100，
+    /// 与「原始投料」组工单投料比（投料成品支 − 投料预损成支）同构。
+    /// </summary>
+    [Fact]
+    public async Task RefreshAllAsync_定尺工单_流转成品比扣除实时预损成支()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
+        ctx.SalesOrders.Add(so);
+
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
+            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            totalQty: 100, totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        await ctx.SaveChangesAsync();
+
+        var batch = new ProductionBatch
+        {
+            ProductionBatchNo = "B001",
+            Status = BatchStatus.InProgress,
+            WorkOrderNo = "WO001",
+            SalesOrderNo = "SO001",
+            SignDate = DateTime.Today,
+            Salesman = "业务员A",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            MaterialName = "无缝管",
+            SettlementMethod = "Theoretical",
+            StandardCode = "GB/T 8163",
+            DeliveryState = "SolutionAnnealedAndPickled",
+            LengthStatus = "Fixed",
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "304",
+            Specification = "219*8",
+            TotalQuantity = 100,
+            TotalMeters = 600,
+            TotalWeight = 2500m,
+            TotalItemCount = 1,
+            TechnicalRequirements = "NORMAL",
+            InputQuantity = 95,
+            InputWeight = 2400m,
+            CurrentValidQty = 95,
+            CurrentValidWeight = 2400,
+            TheoreticalOutputQty = 95,
+            TheoreticalOutputWeight = 2400,
+            RealtimeTheoreticalOutputQty = 90,
+            RealtimeTheoreticalOutputWeight = 2280,
+            PreLossOutputQty = 10,
+            RealtimePreLossOutputQty = 10,
+            ProductionRatio = 1,
+            RowVersion = new byte[8],
+            ProcessGroups = new List<ProcessGroup>
+            {
+                new() { ProcessName = "60冷轧", SequenceNumber = 1, ColdRolling = 1 }
+            }
+        };
+        ctx.ProductionBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.RealtimePreLossOutputQty.Should().Be(10m);
+        // (90 − 10) ÷ 100 × 100 = 80%
+        s.FlowOutputRatio.Should().Be(80m);
+        s.FlowStatus.Should().Be(1); // 部分
     }
 
     [Fact]
@@ -1509,7 +1666,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1543,7 +1700,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -1598,7 +1755,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             WorkOrderId = wo.Id,
             PlanDate = new DateTime(2026, 6, 15),
             PlantGrade = "304",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredWeight = 1000,
             RequiredDate = new DateTime(2026, 6, 15),
@@ -1683,7 +1840,6 @@ public class WorkOrderExecutionServiceTests : TestBase
             WallThicknessNegative = 0.5m,
             WallThicknessPositive = 0.5m,
             LengthStatus = LengthStatus.Fixed,
-            ProductType = FinishedProductType.Critical,
             RequiredWeight = 2000
         });
 
@@ -1695,7 +1851,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             SupplierName = "测试供应商",
             OrderDate = DateTime.Today,
             Status = PurchaseOrderStatus.Open,
-            MaterialCategory = "CriticalFinished",
+            MaterialCategory = MaterialForm.Finished,
             PlantGrade = "304",
             Specification = "219*8",
             Quantity = 10,
@@ -1911,7 +2067,7 @@ public class WorkOrderExecutionServiceTests : TestBase
                 StandardCode = "GB/T 8163",
                 DeliveryState = "SolutionAnnealedAndPickled",
                 LengthStatus = "Fixed",
-                ManufacturingItem = "OrderFinished",
+                ManufacturingItem = OrderMatch.Order,
                 PlantGrade = "304",
                 Specification = "219*8",
                 TotalQuantity = wo.TotalQuantity,
@@ -1924,6 +2080,10 @@ public class WorkOrderExecutionServiceTests : TestBase
                 CurrentValidQty = 50,
                 CurrentValidWeight = 1250,
                 ProductionRatio = 2,
+                TheoreticalOutputQty = 100,
+                TheoreticalOutputWeight = 1250,
+                RealtimeTheoreticalOutputQty = 100,
+                RealtimeTheoreticalOutputWeight = 1250,
                 RowVersion = new byte[8],
                 ProcessGroups = new List<ProcessGroup>
                 {
@@ -1983,12 +2143,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         s2.MaterialPlanRate.Should().Be(90m);
         s2.MaterialPlanStatus.Should().Be(1); // Partial
 
-        // MainNo 投料比：各工单理论成品 50*2*0.98=98 ÷ 自需求（定尺按支数）→ 110% 超量 / 100% 满足
-        // WO001：98/100*100 = 98.00 → <100 → 部分(1)
-        // WO002：98/200*100 = 49.00 → <100 → 部分(1)
-        s1.InputOutputRatio.Should().Be(98.00m);
-        s1.InputStatus.Should().Be(1); // 部分
-        s2.InputOutputRatio.Should().Be(49.00m);
+        // 投料比：各工单投料成品 100（批次物化列） ÷ 自需求（定尺按支数）
+        // WO001：100/100*100 = 100.00 → 满足(2)
+        // WO002：100/200*100 = 50.00 → <100 → 部分(1)
+        s1.InputOutputRatio.Should().Be(100.00m);
+        s1.InputStatus.Should().Be(2); // 满足
+        s2.InputOutputRatio.Should().Be(50.00m);
         s2.InputStatus.Should().Be(1); // 部分
 
         // MainNo 计划执行状态（4 档求和判定）：各工单计划量>0 但现可量(动作量)=0（无采购下单等执行动作）→ 未执行(1)
@@ -1997,7 +2157,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task RefreshAllAsync_过程组有效生产模式折扣计算()
+    public async Task RefreshAllAsync_理论成品重按批次物化列整数口径()
     {
         using var ctx = CreateDbContext();
         var cust = await SeedCustomerAsync(ctx, "测试客户");
@@ -2010,9 +2170,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
-        // 3个生产模式，各有1个有效生产模式段 → effectiveGroupCount = 3
-        // 折扣 = 1 - 3*0.025 = 0.925
-        // 理论成品重量 = 2500 * 0.925 = 2312.5
+        // 3 个生产模式：批次侧按递减道次计算，最后一道 = 2500 × (1 − 2×0.025) = 2375（整数）
+        // 2026-11-13：工单侧不再自行按「模式数 × 0.025」演算，直接取批次物化列
         var batch = new ProductionBatch
         {
             ProductionBatchNo = "B001",
@@ -2027,7 +2186,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Unlimited",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -2039,6 +2198,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             InputWeight = 2500m,
             CurrentValidQty = 100,
             CurrentValidWeight = 2500,
+            TheoreticalOutputQty = 100,
+            TheoreticalOutputWeight = 2375,
+            RealtimeTheoreticalOutputQty = 100,
+            RealtimeTheoreticalOutputWeight = 2375,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -2066,9 +2229,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // 有效生产模式段数 = 3，折扣 = 1 - 3*0.025 = 0.925
-        // 理论成品重量 = 2500 * 0.925 = 2312.5
-        s.TheoreticalOutputWeight.Should().Be(2312.5m);
+        s.TheoreticalOutputQty.Should().Be(100);
+        s.TheoreticalOutputWeight.Should().Be(2375m); // 批次侧整数 kg
     }
 
     // ========== 筛选上下文 ==========
@@ -2102,8 +2264,11 @@ public class WorkOrderExecutionServiceTests : TestBase
         {
             if (kvp.Key == "ProductionFlowProperty")
                 kvp.Value.Should().BeEquivalentTo(new[] { ProductionFlowKeys.Paused, ProductionFlowKeys.Normal, ProductionFlowKeys.Waiting, ProductionFlowKeys.Doubt, ProductionFlowKeys.Skip });
-            else if (kvp.Key == "ProductionAttentionProcess")
-                kvp.Value.Should().BeEmpty();
+            else if (kvp.Key is "ProductionAttentionProcess" or "CurrentProcess" or "NextProcess")
+                // 配置驱动：三列均取全部启用生产模式（按 DisplayOrder），与读模型有无数据无关
+                kvp.Value.Should().BeEquivalentTo(
+                    SampleProcessDefinitions().OrderBy(p => p.DisplayOrder).Select(p => p.ProcessKey),
+                    options => options.WithStrictOrdering());
             else
                 kvp.Value.Should().BeEmpty($"字段 {kvp.Key} 应返回空列表");
         }
@@ -2209,11 +2374,14 @@ public class WorkOrderExecutionServiceTests : TestBase
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 2500m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", InputQuantity = 50, InputWeight = 1250m,
             CurrentValidQty = 50, CurrentValidWeight = 1250,
-            ProductionRatio = 2, RowVersion = new byte[8]
+            ProductionRatio = 2,
+            TheoreticalOutputQty = 100, TheoreticalOutputWeight = 2500,
+            RealtimeTheoreticalOutputQty = 98, RealtimeTheoreticalOutputWeight = 2450,
+            RowVersion = new byte[8]
         };
         // 第二批次：理论单支重=25，投料重量=200；返整量合计=200 → 偏差 0 → 一致
         var reworkBatch = new ProductionBatch
@@ -2222,10 +2390,13 @@ public class WorkOrderExecutionServiceTests : TestBase
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 200m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", InputQuantity = 10, InputWeight = 200m,
             CurrentValidQty = 10, CurrentValidWeight = 200,
+            ProductionRatio = 1,
+            // 本批仅承载返整/一致性数据，不参与附返整流转比（实时成品列留空 → 贡献 0）
+            TheoreticalOutputQty = 10, TheoreticalOutputWeight = 200,
             TheoreticalUnitWeight = 25m, RowVersion = new byte[8]
         };
         ctx.ProductionBatches.AddRange(normalBatch, reworkBatch);
@@ -2283,7 +2454,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 100m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", CurrentValidQty = 5, CurrentValidWeight = 100,
             ProductUnitWeight = 25m, RowVersion = new byte[8]
@@ -2322,7 +2493,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 2500m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", CurrentValidQty = 50, CurrentValidWeight = 1081,
             TheoreticalUnitWeight = 22.4m, RowVersion = new byte[8]
@@ -2395,11 +2566,14 @@ public class WorkOrderExecutionServiceTests : TestBase
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 50, TotalMeters = 300, TotalWeight = 1250m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", InputQuantity = 50, InputWeight = 1250m,
             CurrentValidQty = 50, CurrentValidWeight = 1250,
-            ProductionRatio = 1, RowVersion = new byte[8]
+            ProductionRatio = 1,
+            TheoreticalOutputQty = 50, TheoreticalOutputWeight = 1250,
+            RealtimeTheoreticalOutputQty = 49, RealtimeTheoreticalOutputWeight = 1225,
+            RowVersion = new byte[8]
         };
         // 非订单成品批次（半成品）：不计入目标批次 → WO002 有效流转 = 0；单支重25
         var reworkBatch = new ProductionBatch
@@ -2408,7 +2582,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "SemiFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Stock, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 50, TotalMeters = 300, TotalWeight = 2000m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", CurrentValidQty = 1, CurrentValidWeight = 2000,
             ProductionRatio = 1, TheoreticalUnitWeight = 25m, RowVersion = new byte[8]
@@ -2452,7 +2626,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     // ==================== G21 次品总量 ====================
 
     [Fact]
-    public async Task RefreshAllAsync_G21次品总量_次品重量不再计算_仅成检次品支聚合且排除非订单成品批次()
+    public async Task RefreshAllAsync_G21次品总量_汇总批次实时次成列且排除非订单成品批次()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -2462,29 +2636,33 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
-        // 订单成品批次（2026-11-02 起次品重量不再计算，仅按「严重次品支」聚合支数）
+        // 订单成品批次：批次侧已物化实时次成支/重
         var batch = new ProductionBatch
         {
             ProductionBatchNo = "B001", Status = BatchStatus.InProgress, WorkOrderNo = "WO001", SalesOrderNo = "SO001",
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 2500m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", CurrentValidQty = 50, CurrentValidWeight = 1250,
-            ProductionRatio = 2, RowVersion = new byte[8]
+            ProductionRatio = 2, TheoreticalOutputQty = 100, TheoreticalOutputWeight = 1250,
+            RealtimeTheoreticalOutputQty = 100, RealtimeTheoreticalOutputWeight = 1250,
+            RealtimeTheoreticalDefectQty = 19, RealtimeTheoreticalDefectWeight = 475,
+            RowVersion = new byte[8]
         };
-        // 非订单成品批次（Surplus）：其过程检验不应计入
+        // 非订单成品批次（Surplus）：其值不参与汇总（故意填入大值以防漏过滤）
         var surplusBatch = new ProductionBatch
         {
             ProductionBatchNo = "B002", Status = BatchStatus.InProgress, WorkOrderNo = "WO001", SalesOrderNo = "SO001",
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "Surplus", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Stock, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 2500m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", CurrentValidQty = 50, CurrentValidWeight = 1250,
-            ProductionRatio = 2, RowVersion = new byte[8]
+            ProductionRatio = 2, RealtimeTheoreticalDefectQty = 999, RealtimeTheoreticalDefectWeight = 9999,
+            RowVersion = new byte[8]
         };
         ctx.ProductionBatches.AddRange(batch, surplusBatch);
         await ctx.SaveChangesAsync();
@@ -2519,14 +2697,13 @@ public class WorkOrderExecutionServiceTests : TestBase
         // 次品总支 = 各来源 DefectTotalQuantity 原始合计（非订单成品批次 999 不计入）
         s.ProcessInspectionDefectQty.Should().Be(6);
         s.FinalInspectionDefectQty.Should().Be(7);
-        // 理算成品次支 = 过程检 6 ÷ 检验支 50 × 理论成品支 100 = 12，成检 1:1 = 7，合计 19
+        // 2026-11-13：实时次成支/重 = Σ 批次 RealtimeTheoreticalDefect*（Surplus 批次的 999 不参与）
         s.ConvertedFinishedDefectQty.Should().Be(19m);
-        // 理算成品次重 = 19 × 理论单支重 25（工单 2500/100）= 475
         s.ConvertedFinishedDefectWeight.Should().Be(475m);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_G21次品总量_过程检按生产模式与检验项目分别折算后累加()
+    public async Task RefreshAllAsync_G21次品总量_多来源按批次实时次成列汇总()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -2536,17 +2713,20 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
-        // 理论成品 208 支、理论单支重 6.40：模拟「同一批次存在多个生产模式 + 多个检验项目」
+        // 理论成品 208 支、理论单支重 6.40：模拟「同一批次存在多个生产模式 + 多个检验项目」，
+        // 批次侧倍数法已把 2/52 + 1/(50+50) 折算为实时次成支 10、次成重 64（整数 kg）
         var batch = new ProductionBatch
         {
             ProductionBatchNo = "B001", Status = BatchStatus.InProgress, WorkOrderNo = "WO001", SalesOrderNo = "SO001",
             SignDate = DateTime.Today, Salesman = "业务员A",
             DeliveryDate = DateTime.Today.AddMonths(1), MaterialName = "无缝管", SettlementMethod = "Theoretical",
             StandardCode = "GB/T 8163", DeliveryState = "SolutionAnnealedAndPickled", LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished", ProductionType = "InProcess", PlantGrade = "304",
+            ManufacturingItem = OrderMatch.Order, ProductionType = "InProcess", PlantGrade = "304",
             Specification = "219*8", TotalQuantity = 100, TotalMeters = 600, TotalWeight = 2500m,
             TotalItemCount = 1, TechnicalRequirements = "NORMAL", CurrentValidQty = 52, CurrentValidWeight = 1250,
             ProductionRatio = 4, TheoreticalOutputQty = 208, TheoreticalOutputWeight = 1338, TheoreticalUnitWeight = 6.40m,
+            RealtimeTheoreticalOutputQty = 208, RealtimeTheoreticalOutputWeight = 1338,
+            RealtimeTheoreticalDefectQty = 10, RealtimeTheoreticalDefectWeight = 64,
             RowVersion = new byte[8]
         };
         ctx.ProductionBatches.Add(batch);
@@ -2566,10 +2746,9 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync();
         s.ProcessInspectionDefectQty.Should().Be(3);
-        // 208 × (2/52 + 1/(50+50)) = 208 × 0.0484615 = 10.08 → 10
+        // 2026-11-13：直接取批次实时次成列（批次侧已完成倍数法折算），重量随批次侧整数 kg
         s.ConvertedFinishedDefectQty.Should().Be(10m);
-        // 10.08 × 6.40 = 64.512 → 64.5
-        s.ConvertedFinishedDefectWeight.Should().Be(64.5m);
+        s.ConvertedFinishedDefectWeight.Should().Be(64m);
     }
 
     [Fact]
@@ -2600,7 +2779,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
-        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库");
+        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
 
@@ -2640,7 +2819,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
-        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库");
+        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
         var so = new SalesOrder { OrderNumber = "SO105", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
 
@@ -2667,7 +2846,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
-        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库");
+        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
         var so100 = new SalesOrder { OrderNumber = "SO100", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         var so200 = new SalesOrder { OrderNumber = "SO200", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         var so300 = new SalesOrder { OrderNumber = "SO300", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
@@ -2710,14 +2889,16 @@ public class WorkOrderExecutionServiceTests : TestBase
             InventoryBatchNo = batchNo,
             WarehouseId = warehouse.Id,
             Warehouse = warehouse,
-            MaterialType = MES.Core.Constants.InventoryMaterialTypes.OrderFinished,
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
+            // 制造状态须与 CreateWorkOrder 的 DeliveryState 一致，否则 OrderMatchHelper 判为临界成品
+            ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled),
             PlantGrade = "304",
             Specification = "219*8",
             InboundSource = "OrderFinished",
             SourceName = "成品入库",
             InboundDate = DateTime.Today,
             WorkOrderNo = workOrderNo,
-            SalesOrderNo = salesOrderNo,
             InitialQuantity = qty,
             InitialWeight = weight,
             RemainingQuantity = qty,
@@ -2726,7 +2907,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         };
     }
 
-    /// <summary>构造"满足"批次：InputQuantity×ProductionRatio×合格率 0.98 = 100（=工单需求），工单有效流转=100 → FlowStatus=2</summary>
+    /// <summary>构造"满足"批次（2026-11-13 起合格率取消）：实时成品支 = CurrentValidQty×ProductionRatio = inputQty×2；
+    /// 默认 inputQty=51 → 102 ≥ 工单需求 100 → FlowStatus=2</summary>
     private ProductionBatch CreateSatisfiedBatch(string batchNo, string workOrderNo, string salesOrderNo, string mainNo, BatchStatus status, int inputQty = 51)
     {
         return new ProductionBatch
@@ -2743,7 +2925,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -2756,6 +2938,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             CurrentValidQty = inputQty,
             CurrentValidWeight = 1250,
             ProductionRatio = 2,
+            TheoreticalOutputQty = inputQty * 2,
+            TheoreticalOutputWeight = 1250,
+            RealtimeTheoreticalOutputQty = inputQty * 2,
+            RealtimeTheoreticalOutputWeight = 1250,
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
@@ -2789,11 +2975,100 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     [Fact]
+    public async Task RefreshAllAsync_工单暂停档0_按前态档取值()
+    {
+        var daily = new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } };
+
+        // 基准：未暂停 → 档3（有在产批次、流转已满足、无委外）
+        var baseStage = 0;
+        int? baseTrw = null;
+        int? baseCapacity = null;
+        using (var ctx = CreateDbContext())
+        {
+            await SeedCustomerAsync(ctx, "测试客户");
+            ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+            var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+            ctx.WorkOrders.Add(wo);
+            ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+            {
+                WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
+                InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
+            });
+            ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+            await ctx.SaveChangesAsync();
+
+            var svc = CreateService(ctx, daily);
+            await svc.RefreshAllAsync();
+
+            var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+            baseStage = s.ScheduleStage;
+            baseTrw = s.TotalRemainingWorkDays;
+            baseCapacity = s.CapacityWorkDays;
+        }
+        baseStage.Should().Be(3);
+        baseCapacity.Should().Be(2); // 档3 = 生产 1 + 检验 1
+
+        // 暂停：档0，但前态为档3 → 取值应与档3一致（暂停只冻结推进、不换算法）
+        using (var ctx = CreateDbContext())
+        {
+            await SeedCustomerAsync(ctx, "测试客户");
+            ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+            var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+            ctx.WorkOrders.Add(wo);
+            ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+            {
+                WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
+                InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
+            });
+            ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+            ctx.Set<OrderDemandAdjustment>().Add(new OrderDemandAdjustment { WorkOrderId = wo.Id, IsUrging = false, IsBatchDelivery = false, IsPaused = true });
+            await ctx.SaveChangesAsync();
+
+            var svc = CreateService(ctx, daily);
+            await svc.RefreshAllAsync();
+
+            var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+            s.ScheduleStage.Should().Be(0);                 // 档0 暂停
+            s.TotalRemainingWorkDays.Should().Be(baseTrw);  // 前态档3 的固定时间
+            s.CapacityWorkDays.Should().Be(baseCapacity);   // 前态档3 的产能（含检验）= 2
+        }
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_日产档无匹配_回落最小外径档计入产能()
+    {
+        // 工单规格 219 小于唯一日产档 MinOuterDiameter=300 → 无「≤」匹配；
+        // 旧逻辑会静默丢弃产能（null → 预计完成日偏早），新逻辑回落「最小外径档」（最保守）
+        var daily = new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 300, DailyOutputTons = 4m } };
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
+            InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
+        });
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, daily);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.ScheduleStage.Should().Be(3);
+        s.CapacityWorkDays.Should().NotBeNull();   // 回落最小外径档，产能不再被静默丢弃
+        s.CapacityWorkDays.Should().Be(2);          // 生产 1 + 检验 1（2500kg / 4t = 0.625 → Ceiling=1）
+        s.EstimatedProcessCompletionDate.Should().NotBeNull();
+    }
+
+    [Fact]
     public async Task RefreshAllAsync_ScheduleStage五档_工单完成档1()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
-        await SeedWarehouseAsync(ctx, "成品仓库");
+        await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
         ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
@@ -3113,7 +3388,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     // ==================== G4~G6 出库三档（出库未开卡 / 出库本工单使用 / 出库挪用其它） ====================
 
     [Fact]
-    public async Task RefreshAllAsync_G5出库三档_新数据按工艺卡工单号分档且守恒()
+    public async Task RefreshAllAsync_G5出库三档_按入库批工单归属并按工艺卡分档且守恒()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -3125,12 +3400,13 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         // 荒管采购入库批（物料=荒管、来源=外购）归属 WO001
         var ib = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
-            InventoryMaterialTypes.SemiFinished, InboundSource.Purchase.ToString(), 100, 1000m);
+            MaterialForm.SemiFinished, QualityStatus.Qualified, 
+            InboundSourceKeys.Purchase, 100, 1000m);
         ctx.InventoryBatches.Add(ib);
         ctx.Set<PurchaseSemiPlan>().Add(new PurchaseSemiPlan
         {
             WorkOrderId = wo1.Id, PlanDate = DateTime.Today, PlantGrade = "304",
-            RawMaterialType = MaterialType.SemiFinished, RawMaterialSpec = "219*8",
+            RawMaterialType = MaterialForm.SemiFinished, RawMaterialSpec = "219*8",
             RequiredWeight = 1000m, RequiredDate = DateTime.Today.AddDays(7)
         });
         await ctx.SaveChangesAsync();
@@ -3165,6 +3441,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        // 出库量与档位一律按「入库批工单号」归属（2026-11-25，该批归属 WO001）：
+        // o1(300) 已开卡给本工单 → ③本工单使用
+        // o2(200) 已开卡给 WO002 → ④挪用其它（量仍留在 WO001 行）
+        // o3(500) 无出库工单号、未开卡 → ②挪用其它未开卡
         s1.SemiOutWeight.Should().Be(1000m);
         s1.SemiOutSelfUsedWeight.Should().Be(300m);
         s1.SemiOutOtherUsedWeight.Should().Be(200m);
@@ -3188,12 +3468,13 @@ public class WorkOrderExecutionServiceTests : TestBase
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 
         var ib = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
-            InventoryMaterialTypes.SemiFinished, InboundSource.Purchase.ToString(), 100, 1000m);
+            MaterialForm.SemiFinished, QualityStatus.Qualified, 
+            InboundSourceKeys.Purchase, 100, 1000m);
         ctx.InventoryBatches.Add(ib);
         ctx.Set<PurchaseSemiPlan>().Add(new PurchaseSemiPlan
         {
             WorkOrderId = wo1.Id, PlanDate = DateTime.Today, PlantGrade = "304",
-            RawMaterialType = MaterialType.SemiFinished, RawMaterialSpec = "219*8",
+            RawMaterialType = MaterialForm.SemiFinished, RawMaterialSpec = "219*8",
             RequiredWeight = 1000m, RequiredDate = DateTime.Today.AddDays(7)
         });
         await ctx.SaveChangesAsync();
@@ -3225,8 +3506,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        // 出库归属：该批归属 WO001，两条出库（300 + 700）均计入 WO001 → 出库量 1000。
+        // 该批整体视为已开卡（①②记 0），未开卡部分按历史投料重 300:100 分摊 → 本工单 750 / 挪用其它 250。
         s1.SemiOutWeight.Should().Be(1000m);
-        // 该批整体视为已开卡（①②记 0），按投料重 300:100 分摊 → 本工单 750 / 挪用其它 250
         s1.SemiOutSelfUnopenedWeight.Should().Be(0m);
         s1.SemiOutOtherUnopenedWeight.Should().Be(0m);
         s1.SemiOutSelfUsedWeight.Should().Be(750m);
@@ -3246,12 +3528,13 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         // 圆棒委外回收入库批（物料=圆棒、来源=委外）
         var ib = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
-            InventoryMaterialTypes.RoughTube, InboundSource.Subcontract.ToString(), 40, 400m);
+            MaterialForm.RoughTube, QualityStatus.Qualified, 
+            InboundSourceKeys.Subcontract, 40, 400m);
         ctx.InventoryBatches.Add(ib);
         ctx.Set<RoundBarPiercingPlan>().Add(new RoundBarPiercingPlan
         {
             WorkOrderId = wo1.Id, PlanDate = DateTime.Today, PlantGrade = "304",
-            RawMaterialType = MaterialType.RoughTube, RoundBarSpec = "150", PiercingSpec = "159*6",
+            RawMaterialType = MaterialForm.RoughTube, RoundBarSpec = "150", PiercingSpec = "159*6",
             RequiredWeight = 400m, RequiredDate = DateTime.Today.AddDays(7)
         });
         await ctx.SaveChangesAsync();
@@ -3271,23 +3554,158 @@ public class WorkOrderExecutionServiceTests : TestBase
         s1.PiercingOutOtherUsedWeight.Should().Be(0m);
     }
 
-    /// <summary>构造 G4~G6 到料入库批（物料类型 / 入库来源可指定）</summary>
+    [Fact]
+    public async Task RefreshAllAsync_G5出库三档_批归属变更后出库量随批迁移至新工单()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02"));
+        await ctx.SaveChangesAsync();
+        var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
+        var wo2 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO002");
+
+        // G5 出库三档在「有荒管采购计划」分支内写入，两个工单各建一条
+        foreach (var woId in new[] { wo1.Id, wo2.Id })
+        {
+            ctx.Set<PurchaseSemiPlan>().Add(new PurchaseSemiPlan
+            {
+                WorkOrderId = woId, PlanDate = DateTime.Today, PlantGrade = "304",
+                RawMaterialType = MaterialForm.SemiFinished, RawMaterialSpec = "219*8",
+                RequiredWeight = 1000m, RequiredDate = DateTime.Today.AddDays(7)
+            });
+        }
+        await ctx.SaveChangesAsync();
+
+        // 批当前归属 WO002（入库时曾属 WO001、后改归属）；历史出库单工单号仍是 WO001
+        var ib = CreateArrivalInbound("CK001", "WO002", "SO001", warehouse,
+            MaterialForm.SemiFinished, QualityStatus.Qualified,
+            InboundSourceKeys.Purchase, 12, 300m);
+        ctx.InventoryBatches.Add(ib);
+        await ctx.SaveChangesAsync();
+        ctx.Set<OutboundRecord>().Add(AddProductionPick(ib, "CK001", "WO001", 12, 300m));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        // 原工单 WO001：批已转属 WO002，出库量随之迁走，不再残留在原工单
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        s1.SemiOutWeight.Should().Be(0m);
+        s1.SemiOutOtherUnopenedWeight.Should().Be(0m);
+
+        // 新工单 WO002：承接该批全部出库量；出库单工单号仍是 WO001 ≠ 批归属 → ②挪用其它未开卡
+        var s2 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO002");
+        s2.SemiOutWeight.Should().Be(300m);
+        s2.SemiOutOtherUnopenedWeight.Should().Be(300m);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_到料未出库_改读在库剩余重量_非生产领用出库单列()
+    {
+        // 2026-11-25：到料未出库不再用「到料量 − 生产领用出库」减法，改读到料批 RemainingWeight；
+        // 除 ProductionPick 外的出库（销售/委外制成品/退货/其它）单列「非生产领用出库」。
+        // 不变式（逐档 + 聚合）：到料量 = 生产领用-到料未出库 + 非生产领用出库 + 四档之和。
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        await ctx.SaveChangesAsync();
+        var wo = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
+
+        // G5 荒管采购 / G6 成品采购各建一条计划（出库三档在该分支内回填）
+        ctx.Set<PurchaseSemiPlan>().Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, PlantGrade = "304",
+            RawMaterialType = MaterialForm.SemiFinished, RawMaterialSpec = "219*8",
+            RequiredWeight = 4920m, RequiredDate = DateTime.Today.AddDays(7)
+        });
+        ctx.Set<PurchaseFinishedPlan>().Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, PlantGrade = "304",
+            Specification = "159*6", RequiredWeight = 665m, RequiredDate = DateTime.Today.AddDays(7)
+        });
+        await ctx.SaveChangesAsync();
+
+        // ① 荒管批已被「委外制成品」整批出库（原口径残留 3920 幽灵未出库）
+        var ibSub = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
+            MaterialForm.RoughTube, QualityStatus.Qualified, InboundSourceKeys.Purchase, 10, 3920m);
+        ibSub.RemainingQuantity = 0; ibSub.RemainingWeight = 0m;
+        // ② 荒管批生产领用 600，在库剩 400
+        var ibSemi = CreateArrivalInbound("CK002", "WO001", "SO001", warehouse,
+            MaterialForm.SemiFinished, QualityStatus.Qualified, InboundSourceKeys.Purchase, 10, 1000m);
+        ibSemi.RemainingQuantity = 4; ibSemi.RemainingWeight = 400m;
+        // ③ 成品批已被「销售出库」整批出库（原口径残留 665）
+        var ibFinish = CreateArrivalInbound("CK003", "WO001", "SO001", warehouse,
+            MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.Purchase, 5, 665m);
+        ibFinish.RemainingQuantity = 0; ibFinish.RemainingWeight = 0m;
+        ctx.InventoryBatches.AddRange(ibSub, ibSemi, ibFinish);
+        await ctx.SaveChangesAsync();
+
+        ctx.Set<OutboundRecord>().AddRange(
+            AddOutbound(ibSub, "CK001", OutboundType.SubcontractManufacturingOut, 10, 3920m),
+            AddProductionPick(ibSemi, "CK002", "WO001", 6, 600m),
+            AddOutbound(ibFinish, "CK003", OutboundType.SalesOut, 5, 665m));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
+
+        // 生产领用-到料未出库 = 到料批在库剩余重量之和（0 + 400 + 0）
+        s.PiercingPendingOutWeight.Should().Be(0m);
+        s.SemiPendingOutWeight.Should().Be(400m);
+        s.FinishPendingOutWeight.Should().Be(0m);
+        // 非生产领用出库（委外 3920 / 销售 665）
+        s.PiercingNonPickOutWeight.Should().Be(0m);
+        s.SemiNonPickOutWeight.Should().Be(3920m);
+        s.FinishNonPickOutWeight.Should().Be(665m);
+        // 出库量口径仍只算生产领用
+        s.SemiOutWeight.Should().Be(600m);
+        s.FinishOutWeight.Should().Be(0m);
+
+        // 守恒（逐档）：到料量 = 生产领用-到料未出库 + 非生产领用出库 + 四档之和
+        (s.SemiPendingOutWeight + s.SemiNonPickOutWeight + s.SemiOutSelfUnopenedWeight
+         + s.SemiOutOtherUnopenedWeight + s.SemiOutSelfUsedWeight + s.SemiOutOtherUsedWeight)
+            .Should().Be(3920m + 1000m); // CK001 + CK002 初始重量
+        (s.FinishPendingOutWeight + s.FinishNonPickOutWeight + s.FinishOutSelfUnopenedWeight
+         + s.FinishOutOtherUnopenedWeight + s.FinishOutSelfUsedWeight + s.FinishOutOtherUsedWeight)
+            .Should().Be(665m);
+
+        // 增量路径同口径：清空后按工单号单点刷新，结果须一致
+        ctx.Set<WorkOrderExecutionSummary>().Remove(s);
+        await ctx.SaveChangesAsync();
+        await svc.RefreshByWorkOrderNosAsync(new List<string> { "WO001" });
+
+        var s2 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
+        s2.SemiPendingOutWeight.Should().Be(400m);
+        s2.SemiNonPickOutWeight.Should().Be(3920m);
+        s2.FinishPendingOutWeight.Should().Be(0m);
+        s2.FinishNonPickOutWeight.Should().Be(665m);
+    }
+
+    /// <summary>构造 G4~G6 到料入库批（物料二维 / 入库来源可指定）</summary>
     private InventoryBatch CreateArrivalInbound(string batchNo, string workOrderNo, string salesOrderNo,
-        Warehouse warehouse, string materialType, string inboundSource, int qty, decimal weight)
+        Warehouse warehouse, MaterialForm form, QualityStatus quality,
+        string inboundSource, int qty, decimal weight)
     {
         return new InventoryBatch
         {
             InventoryBatchNo = batchNo,
             WarehouseId = warehouse.Id,
             Warehouse = warehouse,
-            MaterialType = materialType,
+            MaterialForm = form,
+            QualityStatus = quality,
             PlantGrade = "304",
             Specification = "219*8",
             InboundSource = inboundSource,
             SourceName = "测试来源",
             InboundDate = DateTime.Today,
             WorkOrderNo = workOrderNo,
-            SalesOrderNo = salesOrderNo,
             InitialQuantity = qty,
             InitialWeight = weight,
             RemainingQuantity = qty,
@@ -3309,82 +3727,20 @@ public class WorkOrderExecutionServiceTests : TestBase
         };
     }
 
-    // ==================== 变形生产模式完成三档 + 生产关注生产模式生产收尾 ====================
-
-    [Fact]
-    public async Task RefreshAllAsync_变形生产模式完成三档_无批次判略()
+    /// <summary>构造指定出库类型的出库单（非生产领用：销售/退货/委外/其它）</summary>
+    private static OutboundRecord AddOutbound(InventoryBatch ib, string batchNo, OutboundType type,
+        int qty, decimal weight)
     {
-        using var ctx = CreateDbContext();
-        await SeedCustomerAsync(ctx, "测试客户");
-        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshAllAsync();
-
-        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
-        // 没投料（无批次）→ 无在产批次 → 略
-        s.DeformedProcessCompleted.Should().BeNull();
-        s.ProductionAttentionProcess.Should().BeNull();
+        return new OutboundRecord
+        {
+            InventoryBatchId = ib.Id, InventoryBatchNo = batchNo,
+            OutboundType = type, WorkOrderNo = null,
+            OutboundQuantity = qty, OutboundWeight = weight,
+            OutboundDate = DateTime.Today, CreatedBy = "t", UpdatedBy = "t"
+        };
     }
 
-    [Fact]
-    public async Task RefreshAllAsync_变形生产模式完成三档_批次全成检判略()
-    {
-        using var ctx = CreateDbContext();
-        await SeedCustomerAsync(ctx, "测试客户");
-        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        // 生产批号既不在产也未产（全成检）→ 无在产批次 → 略
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InFinalInspection, "ColdRoll60", "ColdRolling", 3, null));
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshAllAsync();
-
-        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
-        s.DeformedProcessCompleted.Should().BeNull();
-        s.ProductionAttentionProcess.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task RefreshAllAsync_变形生产模式完成三档_无冷轧待量判是_关注生产收尾()
-    {
-        using var ctx = CreateDbContext();
-        await SeedCustomerAsync(ctx, "测试客户");
-        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        // 在产批次：当前在 60冷轧·光亮退火（非目标工段冷轧拔）→ 冷轧待量=0 → 变形完成=是 → 关注生产收尾
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, "ColdRoll60", "Solution", 3, null));
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshAllAsync();
-
-        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
-        s.DeformedProcessCompleted.Should().BeTrue();
-        s.ProductionAttentionProcess.Should().Be(ProductionAttentionKeys.Finish);
-    }
-
-    [Fact]
-    public async Task RefreshAllAsync_变形生产模式完成三档_有冷轧待量判否_关注原逻辑()
-    {
-        using var ctx = CreateDbContext();
-        await SeedCustomerAsync(ctx, "测试客户");
-        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        // 在产批次：当前在 60冷轧·冷轧拔（目标工段）且未完成 → 冷轧待量>0 → 变形完成=否 → 关注=最靠前生产模式（60冷轧）
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, "ColdRoll60", "ColdRolling", 3, null));
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        await svc.RefreshAllAsync();
-
-        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
-        s.DeformedProcessCompleted.Should().BeFalse();
-        s.ProductionAttentionProcess.Should().Be(ProcessKeys.ColdRoll60);
-    }
+    // ==================== 生产关注生产模式（已彻底删除「变形完成」「生产收尾」概念） ====================
 
     [Fact]
     public async Task RefreshAllAsync_关注生产模式_按工单自身关注生产模式取值()
@@ -3394,8 +3750,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
         ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
         ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        // WO001 生产收尾（是）；WO002 否（关注 60冷轧）
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, "ColdRoll60", "Solution", 5, null));
+        // WO001 已越过主工段（当前在「矫直」序号 2 > 主工段「冷轧」序号 1）→ 60冷轧不再待产（关注生产模式=null）
+        // WO002 仍在主工段「冷轧」（序号 1 == 主工段序号 1，且未完成）→ 关注 60冷轧
+        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, "ColdRoll60", SectionKeys.Straighten, 5, null));
         ctx.ProductionBatches.Add(CreateDeformedBatch("B002", "WO002", "D01", BatchStatus.InProgress, "ColdRoll60", "ColdRolling", 2, null));
         await ctx.SaveChangesAsync();
 
@@ -3404,17 +3761,87 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
         var s2 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO002");
-        s1.ProductionAttentionProcess.Should().Be(ProductionAttentionKeys.Finish);
+        s1.ProductionAttentionProcess.Should().BeNull();
         s2.ProductionAttentionProcess.Should().Be(ProcessKeys.ColdRoll60);
         // 原「同主号取剩余工量最大所在工单并上卷给全组」已取消 → 各工单取自身关注生产模式
-        s1.ProductionAttentionProcess.Should().Be(ProductionAttentionKeys.Finish);
+        s1.ProductionAttentionProcess.Should().BeNull();
         s2.ProductionAttentionProcess.Should().Be(ProcessKeys.ColdRoll60);
+    }
+
+    // ==================== 现生产模式 / 后生产模式（按剩余工量最大批次取） ====================
+
+    [Fact]
+    public async Task RefreshAllAsync_现后生产模式_取剩余工量最大批次的当前与下一模式()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+
+        // 批次 A：剩余工量小（5 天），当前 60冷轧(seq1)，后=冷拔(seq2)
+        var bA = CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, ProcessKeys.ColdRoll60, "ColdRolling", 5, null);
+        bA.ProcessGroups.Add(new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 2 });
+        // 批次 B：剩余工量大（10 天），当前 冷拔(seq2)，后=成检(seq3)
+        var bB = CreateDeformedBatch("B002", "WO001", "D01", BatchStatus.InProgress, ProcessKeys.ColdDraw, "ColdDrawing", 10, null);
+        bB.ProcessGroups.Add(new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 2 });
+        bB.ProcessGroups.Add(new() { ProcessName = ProcessKeys.AdditionalFinalInspection, SequenceNumber = 3 });
+        ctx.ProductionBatches.AddRange(bA, bB);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
+        // 以剩余工量最大的批次 B 为准：现=冷拔(seq2)，后=成检(seq3)
+        s.CurrentProcess.Should().Be(ProcessKeys.ColdDraw);
+        s.NextProcess.Should().Be(ProcessKeys.AdditionalFinalInspection);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_现后生产模式_未产批次_现为空后取首个模式()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+
+        // 未产批次（CurrentGroupName 为空）：现=null，后=序号最小的第一个生产模式（60冷轧 seq1）
+        var b = CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.None, null, null, 8, null);
+        b.ProcessGroups.Add(new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 2 });
+        ctx.ProductionBatches.Add(b);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
+        s.CurrentProcess.Should().BeNull();
+        s.NextProcess.Should().Be(ProcessKeys.ColdRoll60);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_现后生产模式_批次全部完成_两者均为空()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+
+        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.Completed, ProcessKeys.ColdRoll60, "ColdRolling", 0, true));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
+        s.CurrentProcess.Should().BeNull();
+        s.NextProcess.Should().BeNull();
     }
 
     // ==================== 产能工量（外购/库存剔除） ====================
 
     [Fact]
-    public async Task RefreshAllAsync_产能工量_外购成品采购覆盖全部重量_为0()
+    public async Task RefreshAllAsync_产能工量_外购成品采购覆盖全部重量_仅计检验产能()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -3429,7 +3856,6 @@ public class WorkOrderExecutionServiceTests : TestBase
             PlantGrade = "304",
             Specification = "219*8",
             LengthStatus = LengthStatus.Fixed,
-            ProductType = FinishedProductType.Order,
             RequiredWeight = 2500m
         });
         ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
@@ -3443,7 +3869,8 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.FinishPlanWeight.Should().Be(2500m);
-        s.CapacityWorkDays.Should().Be(0);   // 外购覆盖全部重量 → 内部剩余产能=0
+        // 外购覆盖全部重量 → 生产产能=0；但外购到货仍需复检 → 检验产能=ceil(2500/1000/4)=1
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
@@ -3477,7 +3904,8 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.SemiPlanWeight.Should().Be(2500m);
-        s.CapacityWorkDays.Should().Be(1);   // ceil(2500kg/1000 / 4吨每天) = ceil(0.625) = 1
+        // 档3 = 生产产能 + 检验产能：ceil(2500/1000/4)=1 天 + ceil(2500/1000/4)=1 天 = 2
+        s.CapacityWorkDays.Should().Be(2);
     }
 
     [Fact]
@@ -3496,7 +3924,6 @@ public class WorkOrderExecutionServiceTests : TestBase
             PlantGrade = "304",
             Specification = "219*8",
             LengthStatus = LengthStatus.Fixed,
-            ProductType = FinishedProductType.Order,
             RequiredWeight = 1250m
         });
         // 内部在制批次（未完成，不计入 completedOutput，仅保证主号有活动批次）
@@ -3518,10 +3945,232 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.FinishPlanWeight.Should().Be(1250m);
-        // 外购批次不得重复扣减：capacityWeight = 2500 - 1250(外购) - 0(库存) - 0(completedOutput 排除外购批次) = 1250 → ceil(1250/1000/4) = 1
-        // 若不排除外购批次：2500 - 1250 - 1500(外购批次被重复扣) = -250 → 被钳为 0（错误低估）
-        s.CapacityWorkDays.Should().Be(1);
+        // 档3 = 生产产能 + 检验产能：
+        //   生产 = 2500 - 1250(外购) - 0 - 0(外购批次被排除，不重复扣) = 1250 → ceil(1250/1000/4)=1
+        //   检验 = 2500 - 0(未放行) = 2500 → ceil(2500/1000/4)=1
+        // 合计 2。若不排除外购批次：生产=2500-1250-1500=-250→0（错误低估）
+        s.CapacityWorkDays.Should().Be(2);
     }
+
+    [Fact]
+    public async Task RefreshAllAsync_对外加工批次_不混入工单执行读模型()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        // 本厂在制批次（保证档3）
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        // 对外加工批次：即便被错误地挂到同一工单号下，读模型防御过滤也必须将其排除。
+        // 若混入，已生产/已放行产出 = 9999 > 总重 2500 → CapacityWorkDays 被错误压成 0。
+        var ext = CreateSatisfiedBatch("BE001", "WO001", "SO001", "D01", BatchStatus.Completed);
+        ext.ProductionType = ProductionTypeKeys.ExternalProcessing;
+        ext.CurrentValidWeight = 9999;
+        ext.InputWeight = 9999;
+        ext.ProcessGroups = new List<ProcessGroup>();
+        ctx.ProductionBatches.Add(ext);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto>
+        {
+            new() { MinOuterDiameter = 18, DailyOutputTons = 4m }
+        });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        // 对外加工批次被排除：生产=ceil(2500/1000/4)=1 + 检验=ceil(2500/1000/4)=1 = 2
+        // 若混入 completedOutput：生产/检验重量均 ≤ 0 → CapacityWorkDays=0（错误）
+        s.CapacityWorkDays.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_产能工量_委外未回量不占本厂生产产能()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 20000m);
+        ctx.WorkOrders.Add(wo);
+        // 在产批次（保证档3，且未成检 → 不计已生产产出）
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        // 委外制成品单：目标成重 15000kg 尚未回厂。未回部分不占本厂生产产能（类同外购）。
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ261126001",
+            SupplierId = 1,
+            OrderDate = DateTime.Today,
+            WorkOrderNo = "WO001",
+            OutMaterialForm = MaterialForm.Finished,
+            OutSpecification = "219*8",
+            TargetSpecification = "219*8",
+            TargetQuantity = 100,
+            TargetWeight = 15000m,
+            RequiredRecoveryRate = 96.5m,
+            Status = SubcontractOrderStatus.Sent
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto>
+        {
+            new() { MinOuterDiameter = 18, DailyOutputTons = 4m }
+        });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.ScheduleStage.Should().Be(3);
+        // 生产产能 = (20000 − 15000委外未回) / 1000 / 4 = 1.25 → 2 天
+        // 检验产能 = 20000 / 1000 / 4 = 5 天（委外回厂仍需复检）
+        // 合计 7；若不扣委外未回量则为 (5 + 5) = 10（错误高估）
+        s.CapacityWorkDays.Should().Be(7);
+    }
+
+    // ==================== 档2 原料锁定：固定时间 4 类口径（2026-11-26） ====================
+
+    [Fact]
+    public async Task RefreshAllAsync_原料锁定档2_完全无计划_固定时间取默认工艺周期()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        // 投料不足（10/100）→ 档2 原料锁定
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.ScheduleStage.Should().Be(2);
+        // 完全无计划 → 固定时间 = 默认工艺周期 22
+        s.TotalRemainingWorkDays.Should().Be(22);
+        // 档2 已并检能：生产 ceil(2500/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
+        s.CapacityWorkDays.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_原料锁定档2_纯生产_固定时间取工艺周期()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        // 荒管采购计划（纯生产）；RequiredDate 远于工艺周期 → 不参与（纯生产只取工艺周期）
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(30),
+            RequiredWeight = 1000m, PlantGrade = "304", RawMaterialType = MaterialForm.RoughTube,
+            RawMaterialSpec = "200*20", StandardCycle = 8
+        });
+        // 用料计划读模型给出工艺周期 = 10
+        ctx.Set<WorkOrderListSummary>().Add(BuildListSummary(wo, 10));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.ScheduleStage.Should().Be(2);
+        // 纯生产 → 固定时间 = 工艺周期 10
+        s.TotalRemainingWorkDays.Should().Be(10);
+        // 生产 ceil(2500/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
+        s.CapacityWorkDays.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_原料锁定档2_纯外购_固定时间取计划回厂日()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        // 纯外购：仅成品采购计划，要求到货日 = 今日 + 5
+        ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(5),
+            RequiredWeight = 1000m, PlantGrade = "304", Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed, StandardCycle = 3
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.ScheduleStage.Should().Be(2);
+        // 纯外购 → 固定时间 = 计划回厂日 − 今日 = 5
+        s.TotalRemainingWorkDays.Should().Be(5);
+        // 生产 ceil((2500-1000)/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
+        s.CapacityWorkDays.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_原料锁定档2_混合_取工艺周期与回厂日较大者()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        // 混合：荒管计划 + 成品采购，回厂日 15 天 > 工艺周期 10 天 → 取 15
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(30),
+            RequiredWeight = 1000m, PlantGrade = "304", RawMaterialType = MaterialForm.RoughTube,
+            RawMaterialSpec = "200*20", StandardCycle = 8
+        });
+        ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(15),
+            RequiredWeight = 1000m, PlantGrade = "304", Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed, StandardCycle = 3
+        });
+        ctx.Set<WorkOrderListSummary>().Add(BuildListSummary(wo, 10));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        s.ScheduleStage.Should().Be(2);
+        // 混合 → max(工艺周期 10, 回厂日 15) = 15
+        s.TotalRemainingWorkDays.Should().Be(15);
+        // 生产 ceil((2500-1000)/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
+        s.CapacityWorkDays.Should().Be(2);
+    }
+
+    private static WorkOrderListSummary BuildListSummary(MES.Data.Entities.WorkOrder.WorkOrder wo, int maxCycle)
+        => new()
+        {
+            WorkOrderId = wo.Id,
+            WorkOrderNo = wo.WorkOrderNo,
+            SalesOrderNo = wo.SalesOrderNo,
+            SignDate = wo.SignDate,
+            Salesman = wo.Salesman ?? "",
+            DeliveryDate = wo.DeliveryDate,
+            SettlementMethod = wo.SettlementMethod.ToString(),
+            MaterialName = wo.PipeManufacturingType.ToString(),
+            DeliveryState = wo.DeliveryState.ToString(),
+            PlantGrade = wo.PlantGrade,
+            Specification = wo.Specification,
+            LengthStatus = wo.LengthStatus.ToString(),
+            TotalQuantity = wo.TotalQuantity,
+            TotalMeters = wo.TotalMeters,
+            TotalWeight = wo.TotalWeight,
+            TotalItemCount = wo.TotalItemCount,
+            TechnicalRequirements = wo.TechnicalRequirements.ToString(),
+            Status = (int)wo.Status,
+            CreatedTime = wo.CreatedTime,
+            MaxStandardCycle = maxCycle,
+            RowVersion = new byte[8]
+        };
 
     private WorkOrderListSummaryRefreshService CreateListSummaryService(AppDbContext ctx, List<DailyOutputEstimateDto> dailyEstimates)
     {
@@ -3599,12 +4248,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshBySalesOrderAsync("SO001");
 
         var row = await ctx.Set<WorkOrderListSummary>().FirstAsync();
-        // 生产执行 → 按公式：ceil(2500/1000 / 4) = ceil(0.625) = 1
-        row.CapacityWorkDays.Should().Be(1);
+        // 生产执行 = 生产产能 + 检验产能：ceil(2500/1000/4)=1 + ceil(2500/1000/4)=1 = 2
+        row.CapacityWorkDays.Should().Be(2);
     }
 
     [Fact]
-    public async Task RefreshListSummary_产能工量_非档1剩余零_为0()
+    public async Task RefreshListSummary_产能工量_生产剩余零_仅计检验产能()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -3619,7 +4268,6 @@ public class WorkOrderExecutionServiceTests : TestBase
             PlantGrade = "304",
             Specification = "219*8",
             LengthStatus = LengthStatus.Fixed,
-            ProductType = FinishedProductType.Order,
             RequiredWeight = 2500m
         });
         // 执行读模型标记该主号「生产执行」（ScheduleStage=3）→ 非档1，剩余≤0 时产能工量=0（显示「0天」）
@@ -3636,12 +4284,41 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshBySalesOrderAsync("SO001");
 
         var row = await ctx.Set<WorkOrderListSummary>().FirstAsync();
-        // 生产执行且剩余重量≤0 → 产能工量 0（非档1 显示「0天」，与执行表一致）
-        row.CapacityWorkDays.Should().Be(0);
+        // 生产剩余≤0 → 生产产能=0；外购到货仍需复检 → 检验产能=ceil(2500/1000/4)=1
+        row.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_在产待量八字段_与公共计算器逐字段一致()
+    public async Task RefreshListSummary_理论截止投料日_纯外购_固定时间取计划回厂日()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+        // 纯外购：成品采购计划要求到货日 = 今日 + 5
+        ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(5),
+            RequiredWeight = 2500m, PlantGrade = "304", Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed, StandardCycle = 3
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateListSummaryService(ctx, new List<DailyOutputEstimateDto>
+        {
+            new() { MinOuterDiameter = 18, DailyOutputTons = 4m }
+        });
+        await svc.RefreshBySalesOrderAsync("SO001");
+
+        var row = await ctx.Set<WorkOrderListSummary>().FirstAsync();
+        // 无执行读模型行 → 档位默认 0（不计检验产能）；生产剩余 = 2500 - 2500 = 0 → 产能 0
+        // 纯外购固定时间 = 计划回厂日 − 今日 = 5 → 截止日 = 交货日 − 5
+        row.TheoreticalCutoffDate.Should().Be(row.DeliveryDate.AddDays(-5));
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_在产待量十六字段_与公共计算器逐字段一致()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -3659,20 +4336,32 @@ public class WorkOrderExecutionServiceTests : TestBase
             .Include(b => b.ProcessGroups)
             .Where(b => b.WorkOrderNo == "WO001")
             .ToListAsync();
-        var expected = ProductionPendingNodeHelper.Compute(ProductionPendingNodeHelper.ActiveBatches(batches));
+        var expected = ProductionPendingNodeHelper.Compute(
+            ProductionPendingNodeHelper.ActiveBatches(batches),
+            ProductionPendingNodeHelper.BuildNodeDefs(SampleProcessDefinitions()));
         decimal? Exp(string key) => expected[key].TotalKg > 0 ? expected[key].TotalKg : null;
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(x => x.WorkOrderNo == "WO001");
-        s.PendingSectionRoughTube.Should().Be(Exp(ProcessKeys.RoughTubeProcessing));
-        s.PendingSectionWarehouseFix.Should().Be(Exp(ProcessKeys.InProcessRepair));
-        s.PendingSection60Roll.Should().Be(Exp(ProcessKeys.ColdRoll60));
-        s.PendingSection50Roll.Should().Be(Exp(ProcessKeys.ColdRoll50));
-        s.PendingSection30Roll.Should().Be(Exp(ProcessKeys.ColdRoll30));
-        s.PendingSection20Roll.Should().Be(Exp(ProcessKeys.ColdRoll20));
-        s.PendingSectionThreeRoll.Should().Be(Exp(ProcessKeys.ThreeRollColdRoll));
-        s.PendingSectionDrawBench.Should().Be(Exp(ProcessKeys.ColdDraw));
+        s.PendingSections.Should().NotBeNull();
+        var ps = s.PendingSections!;
+        ps.RoughTubeProcessing.Should().Be(Exp(ProcessKeys.RoughTubeProcessing));
+        ps.InProcessRepair.Should().Be(Exp(ProcessKeys.InProcessRepair));
+        ps.ColdRoll110.Should().Be(Exp(ProcessKeys.ColdRoll110));
+        ps.ColdRoll90.Should().Be(Exp(ProcessKeys.ColdRoll90));
+        ps.ColdRoll60.Should().Be(Exp(ProcessKeys.ColdRoll60));
+        ps.ColdRoll50.Should().Be(Exp(ProcessKeys.ColdRoll50));
+        ps.ColdRoll30.Should().Be(Exp(ProcessKeys.ColdRoll30));
+        ps.ColdRoll20.Should().Be(Exp(ProcessKeys.ColdRoll20));
+        ps.LD50.Should().Be(Exp(ProcessKeys.LD50));
+        ps.ThreeRollColdRoll.Should().Be(Exp(ProcessKeys.ThreeRollColdRoll));
+        ps.LD15.Should().Be(Exp(ProcessKeys.LD15));
+        ps.ColdDraw.Should().Be(Exp(ProcessKeys.ColdDraw));
+        ps.PipeBending.Should().Be(Exp(ProcessKeys.PipeBending));
+        ps.PipeCorrugating.Should().Be(Exp(ProcessKeys.PipeCorrugating));
+        ps.PipeFinning.Should().Be(Exp(ProcessKeys.PipeFinning));
+        ps.AdditionalFinalInspection.Should().Be(Exp(ProcessKeys.AdditionalFinalInspection));
 
-        s.PendingSection60Roll.Should().Be(1000m); // 具体值示意（防 Exp 两侧同错）
+        ps.ColdRoll60.Should().Be(1000m); // 具体值示意（防 Exp 两侧同错）
     }
 
     private ProductionBatch CreateDeformedBatch(string batchNo, string workOrderNo, string mainNo, BatchStatus status,
@@ -3692,7 +4381,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -3712,141 +4401,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             RowVersion = new byte[8],
             ProcessGroups = new List<ProcessGroup>
             {
-                new() { ProcessName = ProcessKeys.ColdRoll60, SequenceNumber = 1, ColdRolling = 1 }
+                // ColdRolling=1 为主工段；Straighten=2 供「已越过主工段」用例
+                new() { ProcessName = ProcessKeys.ColdRoll60, SequenceNumber = 1, ColdRolling = 1, Straighten = 2 }
             }
         };
-    }
-
-    // ==================== GetErrorDoubtInputItemsAsync（错误疑问投料卡片） ====================
-
-    [Fact]
-    public async Task GetErrorDoubtInputItemsAsync_仅返回原料锁定且到料实投一致性错误疑问行()
-    {
-        using var ctx = CreateDbContext();
-        // 重置容差快照（防其它测试污染静态状态）
-        MaterialPlanToleranceProvider.Apply(0.03m);
-        // 以下夹具均 ScheduleStage=2（原料锁定）
-        // WO001：计划=100、现可=0、已投=50 → 错误-无料已投(4)，缺料=Max(0,100-0)=100
-        SeedComputedSummary(ctx, "WO001", e => { e.ScheduleStage = 2; e.SemiPlanWeight = 100m; e.InputWeight = 50m; });
-        // WO002：现可(到货量)=100、已投=120 → 疑问-到料超投(3)
-        SeedComputedSummary(ctx, "WO002", e => { e.ScheduleStage = 2; e.SemiInWeight = 100m; e.InputWeight = 120m; e.TotalWeight = 800m; });
-        // WO003：现可(到货量)=100、已投=50、截止到料日=昨天 → 疑问-到料少投(2)
-        SeedComputedSummary(ctx, "WO003", e => { e.ScheduleStage = 2; e.SemiInWeight = 100m; e.InputWeight = 50m; e.CutoffArrivalDate = DateTime.Today.AddDays(-1); });
-        // WO004：现可=100、已投=100 → 一致(0)，不返回
-        SeedComputedSummary(ctx, "WO004", e => { e.ScheduleStage = 2; e.SemiInWeight = 100m; e.InputWeight = 100m; });
-        // WO005：现可=100、已投=50、截止到料日=今天 → 待投(1)，不返回
-        SeedComputedSummary(ctx, "WO005", e => { e.ScheduleStage = 2; e.SemiInWeight = 100m; e.InputWeight = 50m; e.CutoffArrivalDate = DateTime.Today; });
-        // WO006：ScheduleStage=0（非原料锁定）、已投=50 → 错误-无料已投(4)，但非锁定不返回
-        SeedComputedSummary(ctx, "WO006", e => { e.InputWeight = 50m; });
-        // WO007：ScheduleStage=3（生产执行）、已投=50 → 阶段门控走 6 略，且非锁定不返回
-        SeedComputedSummary(ctx, "WO007", e => { e.ScheduleStage = 3; e.InputWeight = 50m; });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var items = await svc.GetErrorDoubtInputItemsAsync();
-
-        items.Should().HaveCount(3);
-        items.Select(i => i.WorkOrderNo).Should().ContainInOrder("WO001", "WO002", "WO003");
-
-        var w001 = items.Single(i => i.WorkOrderNo == "WO001");
-        w001.PlanInputConsistency.Should().Be(4);
-        w001.SalesOrderNo.Should().Be("SOWO001");
-        w001.PlantGrade.Should().Be("304");
-        w001.Specification.Should().Be("219*8");
-        w001.TotalPlanWeight.Should().Be(100m);
-        w001.TotalAvailableWeight.Should().Be(0m);
-        w001.TotalMissingWeight.Should().Be(100m);
-        w001.ActualInputWeight.Should().Be(50m);
-
-        var w002 = items.Single(i => i.WorkOrderNo == "WO002");
-        w002.PlanInputConsistency.Should().Be(3);
-        w002.SalesOrderNo.Should().Be("SOWO002");
-        w002.TotalPlanWeight.Should().Be(0m);
-        w002.TotalAvailableWeight.Should().Be(100m);
-        w002.TotalMissingWeight.Should().Be(0m);
-        w002.ActualInputWeight.Should().Be(120m);
-        w002.TotalWeight.Should().Be(800m);
-
-        var w003 = items.Single(i => i.WorkOrderNo == "WO003");
-        w003.PlanInputConsistency.Should().Be(2);
-        w003.TotalAvailableWeight.Should().Be(100m);
-        w003.ActualInputWeight.Should().Be(50m);
-        w003.CutoffArrivalDate.Should().Be(DateTime.Today.AddDays(-1));
-    }
-
-    // ==================== GetInProductionInspectionDoubtItemsAsync（错误-用料计划及其执行卡片） ====================
-
-    [Fact]
-    public async Task GetInProductionInspectionDoubtItemsAsync_按关注档位统计理论原料未至与到料未投()
-    {
-        using var ctx = CreateDbContext();
-        // 重置容差快照（防其它测试污染静态状态）
-        MaterialPlanToleranceProvider.Apply(0.03m);
-
-        // ScheduleStage=3 生产执行：WO101 计划=200 现可=100 已投=100 → 缺口=100>200×3% 取值、到料未投=0（已投满）；
-        //                        WO102 计划=100 现可=100 → 无缺口、到料未投=100（料到未投）
-        SeedComputedSummary(ctx, "WO101", e => { e.ScheduleStage = 3; e.SemiPlanWeight = 200m; e.SemiInWeight = 100m; e.InputWeight = 100m; });
-        SeedComputedSummary(ctx, "WO102", e => { e.ScheduleStage = 3; e.SemiPlanWeight = 100m; e.SemiInWeight = 100m; });
-        // ScheduleStage=4 成品检验：WO201 现可=150 已投=50 → 到料未投=100；WO202 现可=80 已投=100 → 未投=0
-        SeedComputedSummary(ctx, "WO201", e => { e.ScheduleStage = 4; e.SemiInWeight = 150m; e.InputWeight = 50m; });
-        SeedComputedSummary(ctx, "WO202", e => { e.ScheduleStage = 4; e.SemiInWeight = 80m; e.InputWeight = 100m; });
-        // ScheduleStage=1 工单完成：WO301 计划=50 现可=0 → 缺口=50；WO302 现可=40 已投=10 → 到料未投=30
-        SeedComputedSummary(ctx, "WO301", e => { e.ScheduleStage = 1; e.SemiPlanWeight = 50m; });
-        SeedComputedSummary(ctx, "WO302", e => { e.ScheduleStage = 1; e.SemiInWeight = 40m; e.InputWeight = 10m; });
-        // ScheduleStage=2 原料锁定（不在卡片统计域）与 ScheduleStage=0 工单暂停（不在卡片统计域）：不应出现
-        SeedComputedSummary(ctx, "WO400", e => { e.ScheduleStage = 2; e.SemiPlanWeight = 200m; });
-        SeedComputedSummary(ctx, "WO500", e => { e.InputWeight = 50m; });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var items = await svc.GetInProductionInspectionDoubtItemsAsync();
-
-        items.Should().HaveCount(3);
-        // 展示顺序：生产执行(3) → 成品检验(4) → 工单完成(1)
-        items.Select(i => i.ScheduleStage).Should().ContainInOrder(3, 4, 1);
-
-        var s3 = items.Single(i => i.ScheduleStage == 3);
-        s3.ScheduleStageText.Should().Be("生产执行");
-        s3.MissingOrderCount.Should().Be(1);          // 仅 WO101（缺口 100>200×3%）
-        s3.MissingWeight.Should().Be(100m);
-        s3.PendingInputOrderCount.Should().Be(1);     // 仅 WO102（现可100-已投0=100；WO101 已投满=0）
-        s3.PendingInputWeight.Should().Be(100m);
-
-        var s4 = items.Single(i => i.ScheduleStage == 4);
-        s4.ScheduleStageText.Should().Be("成品检验");
-        s4.MissingOrderCount.Should().Be(0);          // 计划=0，无缺口
-        s4.MissingWeight.Should().Be(0m);
-        s4.PendingInputOrderCount.Should().Be(1);     // 仅 WO201（现可150-已投50=100）
-        s4.PendingInputWeight.Should().Be(100m);
-
-        var s1 = items.Single(i => i.ScheduleStage == 1);
-        s1.ScheduleStageText.Should().Be("工单完成");
-        s1.MissingOrderCount.Should().Be(1);          // WO301（计划50-现可0=50）
-        s1.MissingWeight.Should().Be(50m);
-        s1.PendingInputOrderCount.Should().Be(1);     // WO302（现可40-已投10=30）
-        s1.PendingInputWeight.Should().Be(30m);
-    }
-
-    [Fact]
-    public async Task GetInProductionInspectionDoubtItemsAsync_理论原料未至走3pct门槛()
-    {
-        using var ctx = CreateDbContext();
-        MaterialPlanToleranceProvider.Apply(0.03m);
-
-        // WO601：计划=100 现可=97 → 缺口=3 = 计划×3%（≤ 门槛不取值）
-        SeedComputedSummary(ctx, "WO601", e => { e.ScheduleStage = 3; e.SemiPlanWeight = 100m; e.SemiInWeight = 97m; });
-        // WO602：计划=100 现可=95 → 缺口=5 > 3（> 门槛取值）
-        SeedComputedSummary(ctx, "WO602", e => { e.ScheduleStage = 3; e.SemiPlanWeight = 100m; e.SemiInWeight = 95m; });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var items = await svc.GetInProductionInspectionDoubtItemsAsync();
-
-        var s3 = items.Single(i => i.ScheduleStage == 3);
-        s3.MissingOrderCount.Should().Be(1);          // 仅 WO602（缺口 5 > 3）
-        s3.MissingWeight.Should().Be(5m);
-        s3.PendingInputOrderCount.Should().Be(2);     // 两单现可均>已投(0)
-        s3.PendingInputWeight.Should().Be(97m + 95m);
     }
 
     // ====== G4「用料计划及执行实况」新列回归（2026-11-09 重构） ======
@@ -3857,6 +4415,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     [InlineData("ArrivedTotalWeight", "G4ArrivedTotalWeightExpr")]
     [InlineData("OrderedPendingWeight", "G4OrderedPendingWeightExpr")]
     [InlineData("ArrivedPendingOutWeight", "G4ArrivedPendingOutWeightExpr")]
+    [InlineData("NonPickOutTotalWeight", "G4NonPickOutTotalWeightExpr")]
     [InlineData("OutSelfUnopenedTotalWeight", "G4OutSelfUnopenedTotalWeightExpr")]
     [InlineData("OutOtherUnopenedTotalWeight", "G4OutOtherUnopenedTotalWeightExpr")]
     [InlineData("OutSelfUsedTotalWeight", "G4OutSelfUsedTotalWeightExpr")]
@@ -3908,8 +4467,10 @@ public class WorkOrderExecutionServiceTests : TestBase
             // 到料 / 未到
             PiercingSubInWeight = 50m, SemiInWeight = 80m, FinishInWeight = 150m,
             PiercingSubPendingWeight = 10m, SemiPendingWeight = 20m, FinishPendingWeight = 50m,
-            // 到料-未出库（写库时已 Max(0)）
+            // 生产领用-到料未出库（2026-11-25 起 = 到料批在库剩余重量）
             PiercingPendingOutWeight = 5m, SemiPendingOutWeight = 30m, FinishPendingOutWeight = 40m,
+            // 非生产领用出库（销售/退货/委外/其它；不参与「总量-待投料」）
+            PiercingNonPickOutWeight = 100m, SemiNonPickOutWeight = 200m, FinishNonPickOutWeight = 300m,
             // 到料出库-未开卡 / 未开卡被挪用 / 已开卡 / 开卡被挪用
             PiercingOutSelfUnopenedWeight = 1m, SemiOutSelfUnopenedWeight = 2m, FinishOutSelfUnopenedWeight = 3m,
             PiercingOutOtherUnopenedWeight = 4m, SemiOutOtherUnopenedWeight = 5m, FinishOutOtherUnopenedWeight = 6m,
@@ -3928,6 +4489,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         dto.ArrivedTotalWeight.Should().Be(280m);        // 50 + 80 + 150
         dto.OrderedPendingWeight.Should().Be(80m);       // 10 + 20 + 50
         dto.ArrivedPendingOutWeight.Should().Be(75m);    // 5 + 30 + 40
+        dto.NonPickOutTotalWeight.Should().Be(600m);     // 100 + 200 + 300（独立列，不进待投料）
 
         dto.OutSelfUnopenedTotalWeight.Should().Be(6m);   // 1 + 2 + 3
         dto.OutOtherUnopenedTotalWeight.Should().Be(15m); // 4 + 5 + 6
@@ -3938,6 +4500,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         dto.OtherInventoryUsedWeight.Should().Be(14m);
         dto.OtherSplitInputWeight.Should().Be(15m);
 
+        // ⚠️ 非生产领用出库（600）有意不计入：那部分料已离库、不可能再投料
         dto.PendingInputTotalWeight.Should().Be(1674m);   // 1500 + 80 + 75 + 6 + 13
 
         // 方案 A：总量-批次已投料 = 已开卡 + 库料开卡 + 批次拆分（不含 InputWeight）
@@ -3997,7 +4560,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.Set<PurchaseSemiPlan>().Add(new PurchaseSemiPlan
         {
             WorkOrderId = wo1.Id, PlanDate = DateTime.Today, PlantGrade = "304",
-            RawMaterialType = MaterialType.SemiFinished, RawMaterialSpec = "219*8",
+            RawMaterialType = MaterialForm.SemiFinished, RawMaterialSpec = "219*8",
             RequiredWeight = 1000m, RequiredDate = DateTime.Today.AddDays(7)
         });
 
@@ -4034,7 +4597,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.Set<RoundBarPiercingPlan>().Add(new RoundBarPiercingPlan
         {
             WorkOrderId = wo1.Id, PlanDate = DateTime.Today, PlantGrade = "304",
-            RawMaterialType = MaterialType.RoughTube, RoundBarSpec = "150", PiercingSpec = "159*6",
+            RawMaterialType = MaterialForm.RoughTube, RoundBarSpec = "150", PiercingSpec = "159*6",
             RequiredWeight = 1000m, RequiredDate = DateTime.Today.AddDays(7)
         });
 
@@ -4046,7 +4609,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             OrderDate = DateTime.Today,
             ProcessType = "穿孔",
             Status = SubcontractOrderStatus.Sent,
-            OutMaterialCategory = InventoryMaterialTypes.RoughTube,
+            OutMaterialCategory = MaterialForm.RoughTube,
             OutPlantGrade = "304",
             OutSpecification = "150",
             OutQuantity = 10,
@@ -4086,7 +4649,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             OrderDate = DateTime.Today,
             Status = status,
             IsForceCompleted = forceCompleted,
-            MaterialCategory = InventoryMaterialTypes.SemiFinished,
+            MaterialCategory = MaterialForm.SemiFinished,
             PlantGrade = "304",
             Specification = "219*8",
             Quantity = 10,
@@ -4103,7 +4666,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             SubcontractOrderId = orderId,
             OrderNo = "WW001",
             Sequence = sequence,
-            MaterialCategory = InventoryMaterialTypes.RoughTube,
+            MaterialCategory = MaterialForm.RoughTube,
             ProcessSpecification = "159*6",
             RequiredQuantity = 10,
             RequiredWeight = requiredWeight,

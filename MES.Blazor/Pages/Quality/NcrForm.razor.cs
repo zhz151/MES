@@ -131,7 +131,7 @@ public partial class NcrForm
         else
         {
             _formData.ReportDate = DateTime.Today;
-            _formData.PipeCategory = MaterialType.RoughTube;
+            _formData.PipeCategory = MaterialForm.RoughTube;
 
             // 加载待处理卡片（非编辑模式）
             await LoadPendingChecksAsync();
@@ -207,10 +207,10 @@ public partial class NcrForm
             if (sourceType == nameof(NcrPendingSourceType.ProcessInspection)
                 || sourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
             {
-                // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则在制
+                // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则半成品
                 _formData.PipeCategory = string.Equals(processName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                    ? MaterialType.RoughTube
-                    : MaterialType.WorkInProgress;
+                    ? MaterialForm.RoughTube
+                    : MaterialForm.SemiFinished;
             }
             else if (sourceType == nameof(NcrPendingSourceType.FinalInspection))
             {
@@ -281,8 +281,8 @@ public partial class NcrForm
             if (item.SourceType == "ProcessInspection")
             {
                 _formData.PipeCategory = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                    ? MaterialType.RoughTube
-                    : MaterialType.WorkInProgress;
+                    ? MaterialForm.RoughTube
+                    : MaterialForm.SemiFinished;
             }
             else if (item.SourceType == "FinalInspection")
             {
@@ -305,11 +305,11 @@ public partial class NcrForm
         return string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
     }
 
-    private static MaterialType MapMaterialNameToPipeCategory(string? materialName)
+    private static MaterialForm MapMaterialNameToPipeCategory(string? materialName)
     {
-        // ManufacturingItem 存储 MaterialType 枚举英文名，直接解析
-        if (string.IsNullOrEmpty(materialName)) return MaterialType.WorkInProgress;
-        return Enum.TryParse<MaterialType>(materialName, true, out var mt) ? mt : MaterialType.WorkInProgress;
+        // ManufacturingItem 存储 MaterialForm 枚举英文名，直接解析
+        if (string.IsNullOrEmpty(materialName)) return MaterialForm.SemiFinished;
+        return Enum.TryParse<MaterialForm>(materialName, true, out var mt) ? mt : MaterialForm.SemiFinished;
     }
 
     private async Task LoadExistingAsync()
@@ -436,7 +436,7 @@ public partial class NcrForm
         // 不清空已有字段（允许手动修改）
     }
 
-    /// <summary>打开「批次执行进度」卡片（复用计划排程/成检计划同一弹窗，不跳转批次详情页）</summary>
+    /// <summary>打开「批次执行进度」卡片（复用批次计划同一弹窗，不跳转批次详情页）</summary>
     private async Task OpenBatchProgressAsync()
     {
         if (_batchId <= 0) return;

@@ -13,14 +13,14 @@ public class MaterialPlanEstimateHelperTests
     [Fact]
     public void ComputeUnplannedInputRate_定尺_开卡与拆分按投料倍率折算()
     {
-        // (10 + 5) × 2 ÷ 100 × 100 = 30
+        // (10 + 5) × 2 = 30 → ×98% = 29.4 → 整支 ROUND = 29 → 29 ÷ 100 × 100 = 29
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: true,
             totalQuantity: 100m, inputMultiple: 2,
             selfUsedQuantity: 10, splitQuantity: 5, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 0m, splitInputWeight: 0m, unopenedWeight: 0m);
 
-        rate.Should().Be(30m);
+        rate.Should().Be(29m);
     }
 
     [Fact]
@@ -50,14 +50,14 @@ public class MaterialPlanEstimateHelperTests
     [Fact]
     public void ComputeUnplannedInputRate_非定尺_按重量折算且未开卡0点9()
     {
-        // (1000 + 500 + 0.9×1000) ÷ 10000 × 100 = 24
+        // (1000 + 500 + 0.9×1000) × 94% ÷ 10000 × 100 = 22.56
         var rate = MaterialPlanEstimateHelper.ComputeUnplannedInputRate(
             isFixedFamily: false,
             totalQuantity: 100m, inputMultiple: 1,
             selfUsedQuantity: 0, splitQuantity: 0, unopenedQuantity: 0,
             totalWeight: 10000m, selfUsedWeight: 1000m, splitInputWeight: 500m, unopenedWeight: 1000m);
 
-        rate.Should().Be(24m);
+        rate.Should().Be(22.56m);
     }
 
     [Fact]
@@ -138,29 +138,182 @@ public class MaterialPlanEstimateHelperTests
         purchase.Should().Be(50m);
     }
 
-    // ========== 估算投料总比（含钳制） ==========
+    // ========== 未投料·计划内（剩余计划比例法） ==========
 
     [Fact]
-    public void ComputeEstimatedInputRatio_满足率加计划外减被挪用()
+    public void ComputeRemainingPlanWeight_逐档扣已开卡与挪用且负值归零()
     {
-        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(100m, 20m, 10m).Should().Be(110m);
+        // 穿孔 2000−500−100−50=1350；荒管 1000−1200 归零；成品 800−700−300 归零
+        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
+            piercingPlan: 2000m, piercingSelfUsed: 500m, piercingDiverted: 150m,
+            semiPlan: 1000m, semiSelfUsed: 1200m, semiDiverted: 0m,
+            finishPlan: 800m, finishSelfUsed: 700m, finishDiverted: 300m,
+            piercingSubMfgRaw: 0m, semiSubMfgRaw: 0m, finishSubMfgRaw: 0m);
+
+        weight.Should().Be(1350m);
+    }
+
+    [Fact]
+    public void ComputeRemainingPlanWeight_扣委外已发原料_委外料从剩余计划排除()
+    {
+        // 2026-11-26「四块口径」：委外已发原料重新从剩余计划扣减，使委外制成品不计入 B。
+        // 荒管档：计划 3896 − 委外已发 3896 = 0（委外制成品改由 D「未开卡委外制成比」单独计入）
+        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
+            piercingPlan: 0m, piercingSelfUsed: 0m, piercingDiverted: 0m,
+            semiPlan: 3896m, semiSelfUsed: 0m, semiDiverted: 0m,
+            finishPlan: 0m, finishSelfUsed: 0m, finishDiverted: 0m,
+            piercingSubMfgRaw: 0m, semiSubMfgRaw: 3896m, finishSubMfgRaw: 0m);
+
+        weight.Should().Be(0m);
+    }
+
+    [Fact]
+    public void ComputeRemainingPlanWeight_三档独立归零不互相外溢()
+    {
+        // 荒管档：计划 1000 − 已开卡 0 = 1000；成品档：计划 500 − 已开卡 0 = 500（两档合计，不互相影响）
+        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
+            piercingPlan: 0m, piercingSelfUsed: 0m, piercingDiverted: 0m,
+            semiPlan: 1000m, semiSelfUsed: 0m, semiDiverted: 0m,
+            finishPlan: 500m, finishSelfUsed: 0m, finishDiverted: 0m,
+            piercingSubMfgRaw: 0m, semiSubMfgRaw: 0m, finishSubMfgRaw: 0m);
+
+        weight.Should().Be(1500m);
+    }
+
+    [Fact]
+    public void ComputeRemainingPlanRate_按剩余占计划比例乘满足率()
+    {
+        // 剩余 1000 ÷ 计划 4000 × 满足率 80 = 20
+        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(4000m, 1000m, 80m).Should().Be(20m);
+    }
+
+    [Fact]
+    public void ComputeRemainingPlanRate_计划总重量为0_返回0()
+    {
+        MaterialPlanEstimateHelper.ComputeRemainingPlanRate(0m, 0m, 80m).Should().Be(0m);
+    }
+
+    // ========== 未投料·计划外（库料未开卡 × 0.9） ==========
+
+    [Fact]
+    public void ComputeUnopenedPendingRate_未开卡乘0点9除以工单重量()
+    {
+        // 11 × 0.9 ÷ 2500 × 100 = 0.396
+        MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(2500m, 11m).Should().Be(0.396m);
+    }
+
+    [Fact]
+    public void ComputeUnopenedPendingRate_工单重量为0_返回0()
+    {
+        MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(0m, 11m).Should().Be(0m);
+    }
+
+    // ========== 估算投料总比（已投料 + 未投料 + 未开卡委外制成比，含钳制） ==========
+
+    [Fact]
+    public void ComputeEstimatedInputRatio_已投加未投计划内加未投计划外()
+    {
+        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(60m, 0m, 25m, 4m, 0m).Should().Be(89m);
+    }
+
+    [Fact]
+    public void ComputeEstimatedInputRatio_已投料含备料出库比()
+    {
+        // 已投料 = 工单流转比 60 + 备料出库工单比 4 + 未投计划内 5 + 未投计划外 6 + 未开卡委外制成比 0 = 75
+        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(60m, 4m, 5m, 6m, 0m).Should().Be(75m);
+    }
+
+    [Fact]
+    public void ComputeEstimatedInputRatio_计入未开卡委外制成比()
+    {
+        // 60 + 4 + 5 + 6 + 10 = 85
+        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(60m, 4m, 5m, 6m, 10m).Should().Be(85m);
     }
 
     [Fact]
     public void ComputeEstimatedInputRatio_负值钳制为0()
     {
-        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(10m, 0m, 50m).Should().Be(0m);
+        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(-10m, 0m, 0m, 5m, 0m).Should().Be(0m);
     }
 
     [Fact]
     public void ComputeEstimatedInputRatio_超过999钳制为999()
     {
-        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(900m, 200m, 0m).Should().Be(999m);
+        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(900m, 0m, 200m, 0m, 0m).Should().Be(999m);
     }
 
     [Fact]
-    public void ComputeEstimatedInputRatio_无任何量_等于满足率()
+    public void ComputeEstimatedInputRatio_无未投料时等于工单流转比()
     {
-        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(80m, 0m, 0m).Should().Be(80m);
+        MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(87.5m, 0m, 0m, 0m, 0m).Should().Be(87.5m);
+    }
+
+    // ========== 未开卡委外制成比（有效制成比 − 开卡委外制成比，含回收状态二分） ==========
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_无委外制成单_返回0()
+    {
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: true, subProdMadeRatio: null, recoveryFinished: false,
+            recoveredQty: null, totalQuantity: 100, recoveredWeight: null, totalWeight: 10000m,
+            openedMadeRatio: 30m).Should().Be(0m);
+    }
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_回收未结束_用计划制成比减开卡比()
+    {
+        // 计划制成比 120 − 开卡委外制成比 30 = 90
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: true, subProdMadeRatio: 120m, recoveryFinished: false,
+            recoveredQty: 1, totalQuantity: 100, recoveredWeight: null, totalWeight: 10000m,
+            openedMadeRatio: 30m).Should().Be(90m);
+    }
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_委外尚未开卡_全额计入()
+    {
+        // 开卡委外制成比 0（委外回厂未开卡）→ 未开卡部分 = 有效制成比 120 全额计入，不被自产流转侵蚀
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: true, subProdMadeRatio: 120m, recoveryFinished: false,
+            recoveredQty: null, totalQuantity: 100, recoveredWeight: null, totalWeight: 10000m,
+            openedMadeRatio: 0m).Should().Be(120m);
+    }
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_回收已结束_定尺按回收支比替换()
+    {
+        // 实际回收比 = 95 ÷ 100 × 100 = 95；95 − 40 = 55
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: true, subProdMadeRatio: 100m, recoveryFinished: true,
+            recoveredQty: 95, totalQuantity: 100, recoveredWeight: null, totalWeight: 10000m,
+            openedMadeRatio: 40m).Should().Be(55m);
+    }
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_回收已结束_非定尺按回收重比替换()
+    {
+        // 实际回收比 = 9500 ÷ 10000 × 100 = 95；95 − 40 = 55
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: false, subProdMadeRatio: 100m, recoveryFinished: true,
+            recoveredQty: null, totalQuantity: 100, recoveredWeight: 9500m, totalWeight: 10000m,
+            openedMadeRatio: 40m).Should().Be(55m);
+    }
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_开卡比大于有效制成比_钳制为零()
+    {
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: true, subProdMadeRatio: 100m, recoveryFinished: true,
+            recoveredQty: 80, totalQuantity: 100, recoveredWeight: null, totalWeight: 10000m,
+            openedMadeRatio: 120m).Should().Be(0m);
+    }
+
+    [Fact]
+    public void ComputeSubProdUnopenedMadeRatio_回收已结束但回收量缺失_实际比记零()
+    {
+        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
+            isFixedFamily: true, subProdMadeRatio: 100m, recoveryFinished: true,
+            recoveredQty: null, totalQuantity: 100, recoveredWeight: null, totalWeight: 10000m,
+            openedMadeRatio: 10m).Should().Be(0m);
     }
 }

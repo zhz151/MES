@@ -66,13 +66,13 @@ public class OrderListSummary : BaseEntity
 
     // ========== 业务完结 / 成品库存聚合字段（从 InventoryBatch + OutboundRecord 聚合） ==========
 
-    /// <summary>成品入库量（订单成品入库重量聚合，仅 MaterialType=OrderFinished，临界成品不计入）</summary>
+    /// <summary>成品入库量（订单成品入库重量聚合：仅 FG 仓库、成品+合格、成品归属=订单成品，临界成品不计入）</summary>
     public decimal FinishedInboundWeight { get; set; }
 
-    /// <summary>成品出库量（订单成品销售出库 SalesOut 出库重量聚合）</summary>
+    /// <summary>成品出库量（上述订单成品批次的销售出库 SalesOut 出库重量聚合）</summary>
     public decimal FinishedOutboundWeight { get; set; }
 
-    /// <summary>成品库存量（订单成品当前剩余重量聚合）</summary>
+    /// <summary>成品库存量（上述订单成品批次的当前剩余重量聚合）</summary>
     public decimal FinishedStockWeight { get; set; }
 
     /// <summary>业务完结（工单完成 且 有成品入库 且 库存清零）</summary>

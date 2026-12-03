@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -73,8 +74,8 @@ public partial class OutsourceRecoveries
 
     private const string StorageKey = "outsource-recoveries";
 
-    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_outsource-recoveries_v1）
-    private const string ColumnPrefsVersion = "v1";
+    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_outsource-recoveries_v2）
+    private const string ColumnPrefsVersion = "v2";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
@@ -95,6 +96,7 @@ public partial class OutsourceRecoveries
         new() { Key = "RecoveryWeight",      Label = "正常回收(重)",   SortKey = "recoveryweight",                             Width = "80",  GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "UnprocessedQuantity", Label = "非正常回收(支)", SortKey = "unprocessedquantity",                       Width = "80",  GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "UnprocessedWeight",   Label = "非正常回收(重)", SortKey = "unprocessedweight",                         Width = "80",  GroupKey = 2, GroupName = "回收信息" },
+        new() { Key = "OperatorName",        Label = "回收人",         SortKey = "operatorname",        FilterType = "string", Width = "100", GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "Remark",              Label = "回收备注",       SortKey = "remark",              FilterType = "string", Width = "120", GroupKey = 2, GroupName = "回收信息" },
         new() { Key = "DataSource",          Label = "数据来源",       SortKey = "datasource",          FilterType = "enum",   Width = "80",  GroupKey = 2, GroupName = "回收信息", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
@@ -124,20 +126,15 @@ public partial class OutsourceRecoveries
                     var sum = _pageItems.Sum(item => (int)(prop.GetValue(item) ?? 0));
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal))
-                {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString();
-                }
                 else if (type == typeof(int?))
                 {
                     var sum = _pageItems.Sum(item => (int?)(prop.GetValue(item)) ?? 0);
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal?))
+                else if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 页脚 = 当前页每行显示值（逐行向零截断为整数）相加
+                    _pageSums[col.Key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
             }
             catch
@@ -458,6 +455,16 @@ public partial class OutsourceRecoveries
 
     // ========== 单元格渲染 ==========
 
+    /// <summary>
+    /// 是否多工段区间：起始与截止不同才显示「起始 → 截止」；
+    /// 单工段时服务端已把截止归一到起始，故仍显示单值。
+    /// </summary>
+    private static bool IsMultiSectionRange(OutsourceRecoveryDto item)
+        => (!string.IsNullOrWhiteSpace(item.StartSectionName)
+                && !string.Equals(item.StartSectionName, item.SectionName, StringComparison.OrdinalIgnoreCase))
+            || (!string.IsNullOrWhiteSpace(item.StartProcessName)
+                && !string.Equals(item.StartProcessName, item.ProcessName, StringComparison.OrdinalIgnoreCase));
+
     private RenderFragment RenderCell(OutsourceRecoveryDto item, ColumnDef col) => builder =>
     {
         switch (col.Key)
@@ -477,6 +484,9 @@ public partial class OutsourceRecoveries
             case "UnprocessedWeight":
                 builder.AddContent(0, $"{(int)(item.UnprocessedWeight ?? 0)}");
                 break;
+            case "OperatorName":
+                builder.AddContent(0, item.OperatorName ?? "");
+                break;
             case "Remark":
                 builder.AddContent(0, item.Remark ?? "");
                 break;
@@ -487,16 +497,25 @@ public partial class OutsourceRecoveries
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "ProductionBatchNo":
-                builder.AddContent(0, item.ProductionBatchNo ?? "");
+                builder.OpenComponent<MudLink>(0);
+                builder.AddAttribute(1, "Typo", Typo.body2);
+                builder.AddAttribute(2, "Style", "cursor:pointer; color:#1976d2;");
+                builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => Navigation.NavigateTo($"/batches/{item.ProductionBatchId}")));
+                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo ?? "")));
+                builder.CloseComponent();
                 break;
             case "OutsourceVendor":
                 builder.AddContent(0, item.OutsourceVendor ?? "");
                 break;
             case "ProcessName":
-                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
+                builder.AddContent(0, IsMultiSectionRange(item)
+                    ? $"{ProcessDisplayHelper.GetProcessNameText(item.StartProcessName ?? "")} → {ProcessDisplayHelper.GetProcessNameText(item.ProcessName ?? "")}"
+                    : ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
                 break;
             case "SectionName":
-                builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName ?? ""));
+                builder.AddContent(0, IsMultiSectionRange(item)
+                    ? $"{SectionDisplayHelper.GetSectionNameText(item.StartSectionName ?? "")} → {SectionDisplayHelper.GetSectionNameText(item.SectionName ?? "")}"
+                    : SectionDisplayHelper.GetSectionNameText(item.SectionName ?? ""));
                 break;
             case "ManufacturingSpec":
                 builder.AddContent(0, DisplayHelper.FormatSpecification(item.ManufacturingSpec ?? ""));

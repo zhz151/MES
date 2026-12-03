@@ -4,8 +4,8 @@ using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Enums;
+using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Scheduling;
 using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.Batch;
@@ -26,33 +26,60 @@ namespace MES.Tests.Services.Scheduling;
 /// </summary>
 public class ProductionOverviewServiceTests : TestBase
 {
+    // 段落日产（2026-12 合并机台组后）测试固定段落集：荒管抛光 + 7 个冷轧/冷拔生产模式逐行。
+    // 行索引：原料 4 行(0-3) 之后 [4]=荒管抛光、[5]=冷轧110、[6]=冷轧60、[7]=冷轧50、[8]=冷轧30、
+    // [9]=冷轧20、[10]=三辊冷轧、[11]=冷拔、[12]=生产汇总、[13]=成检、[14]=成检汇总、[15]=整体完工、[16-18]=订单交期负荷。
+    private static List<SectionParagraphConfigDto> BuildParagraphs()
+    {
+        var list = new List<SectionParagraphConfigDto>
+        {
+            new() { Id = 1, ParagraphName = "荒管抛光", ParagraphKey = SectionKeys.OuterPolish, CategoryType = ParagraphCategoryTypes.Section, DisplayOrder = 0, DailyFlowTarget = null },
+        };
+        var modes = new (string Key, string Name)[]
+        {
+            (ProcessKeys.ColdRoll110, "冷轧110"),
+            (ProcessKeys.ColdRoll60, "冷轧60"),
+            (ProcessKeys.ColdRoll50, "冷轧50"),
+            (ProcessKeys.ColdRoll30, "冷轧30"),
+            (ProcessKeys.ColdRoll20, "冷轧20"),
+            (ProcessKeys.ThreeRollColdRoll, "三辊冷轧"),
+            (ProcessKeys.ColdDraw, "冷拔"),
+        };
+        var order = 1;
+        foreach (var (key, name) in modes)
+        {
+            list.Add(new SectionParagraphConfigDto
+            {
+                Id = order + 1,
+                ParagraphName = name,
+                ParagraphKey = key,
+                CategoryType = ParagraphCategoryTypes.Cold,
+                DisplayOrder = order++,
+                DailyFlowTarget = null,
+                // 有向替代：50 可被 60 代产、20 可被 30 代产
+                SubstituteByMode = key == ProcessKeys.ColdRoll50 ? ProcessKeys.ColdRoll60
+                    : key == ProcessKeys.ColdRoll20 ? ProcessKeys.ColdRoll30
+                    : null,
+            });
+        }
+        return list;
+    }
+
     private ProductionOverviewService CreateService(AppDbContext ctx, List<FinalInspectionPlanDto>? kanban = null)
     {
-        // 冷轧/冷拔生产工段行由机台组配置表动态驱动（2026-08-30 起），内存库必须预置组种子；
-        // 4 组（5060/2030/三辊/拉机，DisplayOrder 1-4）按自然序行索引：原料4行(0-3)后 [4]=Polish、[5]=5060、[6]=2030、[7]=三辊、[8]=拉机（2026-09-08 取消订单交期负荷置顶）。
-        SeedMachineGroupConfigs(ctx);
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
-        var capacityMock = new Mock<IDailyProductionCapacityService>();
-        capacityMock.Setup(x => x.GetAllAsync())
-            .ReturnsAsync(new List<DailyProductionCapacityDto>());
-        var fiMock = new Mock<IFinalInspectionPlanService>();
+        var paragraphMock = new Mock<ISectionParagraphConfigService>();
+        paragraphMock.Setup(x => x.GetSettingsAsync()).ReturnsAsync(BuildParagraphs());
+        var fiMock = new Mock<IInspectionBoardQueryService>();
         fiMock.Setup(x => x.GetKanbanAsync())
             .ReturnsAsync(kanban ?? new List<FinalInspectionPlanDto>());
-        return new ProductionOverviewService(ctx, configMock.Object, capacityMock.Object, fiMock.Object);
+        return new ProductionOverviewService(ctx, configMock.Object, paragraphMock.Object, fiMock.Object);
     }
 
-    private static void SeedMachineGroupConfigs(AppDbContext ctx)
-    {
-        if (ctx.ColdRollMachineGroupConfigs.Any()) return;
-        ctx.ColdRollMachineGroupConfigs.AddRange(
-            new ColdRollMachineGroupConfig { GroupKey = "5060", DisplayName = "5060组", ProcessKeys = "ColdRoll50,ColdRoll60", DisplayOrder = 1 },
-            new ColdRollMachineGroupConfig { GroupKey = "2030", DisplayName = "2030组", ProcessKeys = "ColdRoll20,ColdRoll30", DisplayOrder = 2 },
-            new ColdRollMachineGroupConfig { GroupKey = "ThreeRoll", DisplayName = "三辊组", ProcessKeys = "ThreeRollColdRoll", DisplayOrder = 3 },
-            new ColdRollMachineGroupConfig { GroupKey = "Draw", DisplayName = "拉机组", ProcessKeys = "ColdDraw", DisplayOrder = 4 });
-        ctx.SaveChanges();
-    }
+    private static OverviewRowDto RowBySection(ProductionOverviewDto result, string section)
+        => result.Rows.Single(r => r.Section == section);
 
     private static WorkOrderExecutionSummary SeedSummary(AppDbContext ctx, string workOrderNo,
         int scheduleStage, decimal totalWeight = 0m,
@@ -96,7 +123,7 @@ public class ProductionOverviewServiceTests : TestBase
     private static ProductionBatch SeedBatch(AppDbContext ctx, string batchNo,
         BatchStatus status, int currentValidWeight, DateTime? deliveryDate = null,
         string? workOrderNo = null, int? theoreticalOutputWeight = null,
-        string? manufacturingItem = null, string? specification = null)
+        OrderMatch? manufacturingItem = null, string? specification = null)
     {
         var batch = new ProductionBatch
         {
@@ -106,7 +133,7 @@ public class ProductionOverviewServiceTests : TestBase
             Specification = specification ?? "219*8",
             Status = status,
             ProductionType = "Internal",
-            ManufacturingItem = manufacturingItem ?? "OrderFinished",
+            ManufacturingItem = manufacturingItem ?? OrderMatch.Order,
             WorkOrderNo = workOrderNo ?? "WO-B1",
             SalesOrderNo = "SO-B1",
             Salesman = "张三",
@@ -162,7 +189,7 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        result.Rows.Should().HaveCount(16);
+        result.Rows.Should().HaveCount(19);
         // 行 1: 完善用料-原料类（序号 1-1）
         result.Rows[0].Seq.Should().Be(1);
         result.Rows[0].Category.Should().Be("原料锁定");
@@ -186,61 +213,58 @@ public class ProductionOverviewServiceTests : TestBase
         result.Rows[3].Category.Should().Be("原料锁定");
         result.Rows[3].Section.Should().Be("汇总");
         result.Rows[3].IsSummary.Should().BeTrue();
-        // 行 5-9: 生产工段（序号 2-1~2-5）
+        // 行 5-12: 生产工段（荒管抛光 + 7 个冷轧/冷拔生产模式，序号 2-1~2-8）
         result.Rows[4].Seq.Should().Be(5);
         result.Rows[4].Category.Should().Be("投料-在产");
         result.Rows[4].CategoryNo.Should().Be(2);
         result.Rows[4].RowNo.Should().Be(1);
-        result.Rows[5].Seq.Should().Be(6);
-        result.Rows[5].CategoryNo.Should().Be(2);
-        result.Rows[5].RowNo.Should().Be(2);
-        result.Rows[6].Seq.Should().Be(7);
-        result.Rows[6].RowNo.Should().Be(3);
-        result.Rows[7].Seq.Should().Be(8);
-        result.Rows[7].RowNo.Should().Be(4);
-        result.Rows[8].Seq.Should().Be(9);
-        result.Rows[8].RowNo.Should().Be(5);
-        // 行 10: 生产汇总
-        result.Rows[9].Seq.Should().Be(10);
-        result.Rows[9].Category.Should().Be("投料-在产");
-        result.Rows[9].Section.Should().Be("汇总");
-        result.Rows[9].IsSummary.Should().BeTrue();
-        // 行 11: 成检（序号 3-1）/ 行 12: 成检汇总（序号留空）
-        result.Rows[10].Seq.Should().Be(11);
-        result.Rows[10].Category.Should().Be("投料-成检");
-        result.Rows[10].CategoryNo.Should().Be(3);
-        result.Rows[10].RowNo.Should().Be(1);
-        result.Rows[11].Seq.Should().Be(12);
-        result.Rows[11].Category.Should().Be("投料-成检");
-        result.Rows[11].Section.Should().Be("汇总");
-        result.Rows[11].IsSummary.Should().BeTrue();
-        // 行 13: 整体完工预计（序号 4-0）
+        for (int i = 5; i <= 11; i++)
+        {
+            result.Rows[i].Seq.Should().Be(i + 1);
+            result.Rows[i].CategoryNo.Should().Be(2);
+            result.Rows[i].RowNo.Should().Be(i - 3);
+        }
+        // 行 13: 生产汇总
         result.Rows[12].Seq.Should().Be(13);
-        result.Rows[12].Category.Should().Be("整体完工预计");
-        result.Rows[12].CategoryNo.Should().Be(4);
-        result.Rows[12].RowNo.Should().Be(0);
-        // 行 14-16: 订单延期-原料/在产/成检（序号 5-1/5-2/5-3，日期桶格仅显示副值）
+        result.Rows[12].Category.Should().Be("投料-在产");
+        result.Rows[12].Section.Should().Be("汇总");
+        result.Rows[12].IsSummary.Should().BeTrue();
+        // 行 14: 成检（序号 3-1）/ 行 15: 成检汇总（序号留空）
         result.Rows[13].Seq.Should().Be(14);
-        result.Rows[13].Category.Should().Be("订单交期负荷");
-        result.Rows[13].Section.Should().Be("订单延期-原料");
-        result.Rows[13].CategoryNo.Should().Be(5);
+        result.Rows[13].Category.Should().Be("投料-成检");
+        result.Rows[13].CategoryNo.Should().Be(3);
         result.Rows[13].RowNo.Should().Be(1);
-        result.Rows[13].SubValuePrefix.Should().Be("待料");
-        result.Rows[13].DateBucketSubOnly.Should().BeTrue();
         result.Rows[14].Seq.Should().Be(15);
-        result.Rows[14].Category.Should().Be("订单交期负荷");
-        result.Rows[14].Section.Should().Be("订单延期-在产");
-        result.Rows[14].CategoryNo.Should().Be(5);
-        result.Rows[14].RowNo.Should().Be(2);
-        result.Rows[14].SubValuePrefix.Should().Be("在产");
-        result.Rows[14].DateBucketSubOnly.Should().BeTrue();
+        result.Rows[14].Category.Should().Be("投料-成检");
+        result.Rows[14].Section.Should().Be("汇总");
+        result.Rows[14].IsSummary.Should().BeTrue();
+        // 行 16: 整体完工预计（序号 4-0）
         result.Rows[15].Seq.Should().Be(16);
-        result.Rows[15].Category.Should().Be("订单交期负荷");
-        result.Rows[15].Section.Should().Be("订单延期-成检");
-        result.Rows[15].CategoryNo.Should().Be(5);
-        result.Rows[15].RowNo.Should().Be(3);
-        result.Rows[15].SubValuePrefix.Should().Be("在检");
-        result.Rows[15].DateBucketSubOnly.Should().BeTrue();
+        result.Rows[15].Category.Should().Be("整体完工预计");
+        result.Rows[15].CategoryNo.Should().Be(4);
+        result.Rows[15].RowNo.Should().Be(0);
+        // 行 17-19: 订单延期-原料/在产/成检（序号 5-1/5-2/5-3，日期桶格仅显示副值）
+        result.Rows[16].Seq.Should().Be(17);
+        result.Rows[16].Category.Should().Be("订单交期负荷");
+        result.Rows[16].Section.Should().Be("订单延期-原料");
+        result.Rows[16].CategoryNo.Should().Be(5);
+        result.Rows[16].RowNo.Should().Be(1);
+        result.Rows[16].SubValuePrefix.Should().Be("待料");
+        result.Rows[16].DateBucketSubOnly.Should().BeTrue();
+        result.Rows[17].Seq.Should().Be(18);
+        result.Rows[17].Category.Should().Be("订单交期负荷");
+        result.Rows[17].Section.Should().Be("订单延期-在产");
+        result.Rows[17].CategoryNo.Should().Be(5);
+        result.Rows[17].RowNo.Should().Be(2);
+        result.Rows[17].SubValuePrefix.Should().Be("在产");
+        result.Rows[17].DateBucketSubOnly.Should().BeTrue();
+        result.Rows[18].Seq.Should().Be(19);
+        result.Rows[18].Category.Should().Be("订单交期负荷");
+        result.Rows[18].Section.Should().Be("订单延期-成检");
+        result.Rows[18].CategoryNo.Should().Be(5);
+        result.Rows[18].RowNo.Should().Be(3);
+        result.Rows[18].SubValuePrefix.Should().Be("在检");
+        result.Rows[18].DateBucketSubOnly.Should().BeTrue();
     }
 
     [Fact]
@@ -416,11 +440,11 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOverviewAsync_冷轧5060_同批次50与60两道次未到达_各计一次构成合重量()
+    public async Task GetOverviewAsync_逐生产模式行_同批次60与50两道次未到达_各模式行各计一次()
     {
         using var ctx = CreateDbContext();
         // 批次流转 1000kg：生产模式 荒管处理(1)→冷轧60(2)→冷轧50(3)，未开始生产（CurrentGroupName 空）：
-        // 「冷轧5060」= 50+60 合重量，两道次均未到达 → 各计入 1000kg → 2000kg（非只计第一道次的 1000kg）
+        // 逐模式行：冷轧60 行计 1 吨、冷轧50 行计 1 吨（不再合并为 5060 组合行）
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
         SeedProcessGroup(ctx, batch, 1, ProcessKeys.RoughTubeProcessing, outerPolish: 1);
@@ -431,21 +455,22 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 冷轧5060 行（Rows[5]）：60+50 两道次各 1 吨 → 合重量 2 吨
-        var cr50_60 = result.Rows[5];
-        cr50_60.TotalRemainingTons.Should().Be(2m);
-        // 冷轧2030/三辊/冷拔行无匹配生产模式 → 0
-        result.Rows[6].TotalRemainingTons.Should().Be(0m);
-        result.Rows[7].TotalRemainingTons.Should().Be(0m);
-        result.Rows[8].TotalRemainingTons.Should().Be(0m);
+        RowBySection(result, "[累]冷轧60").TotalRemainingTons.Should().Be(1m);
+        RowBySection(result, "[累]冷轧50").TotalRemainingTons.Should().Be(1m);
+        // 冷轧30/20/三辊/冷拔/110 行无匹配生产模式 → 0
+        RowBySection(result, "[累]冷轧30").TotalRemainingTons.Should().Be(0m);
+        RowBySection(result, "[累]冷轧20").TotalRemainingTons.Should().Be(0m);
+        RowBySection(result, "[累]三辊冷轧").TotalRemainingTons.Should().Be(0m);
+        RowBySection(result, "[累]冷拔").TotalRemainingTons.Should().Be(0m);
+        RowBySection(result, "[累]冷轧110").TotalRemainingTons.Should().Be(0m);
     }
 
     [Fact]
-    public async Task GetOverviewAsync_冷轧5060_同批次多次60多次50各道次各计待产量()
+    public async Task GetOverviewAsync_逐生产模式行_同批次多次60多次50各道次各计待产量()
     {
         using var ctx = CreateDbContext();
-        // 批次流转 1000kg：生产模式 荒管(1)→60(2,180*6)→50(3,159*6)→60(4,114*4)→50(5,89*3)，未开始生产：
-        // 多次60、多次50 与多次冷拔同语义：每道未到达的 60/50 各计一次 → 冷轧5060 = 4×1000 = 4000kg
+        // 批次流转 1000kg：生产模式 荒管(1)→60(2)→50(3)→60(4)→50(5)，未开始生产：
+        // 每道未到达的 60 / 50 各计一次 → 冷轧60 行 = 2×1000、冷轧50 行 = 2×1000
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
         SeedProcessGroup(ctx, batch, 1, ProcessKeys.RoughTubeProcessing, outerPolish: 1);
@@ -458,8 +483,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 冷轧5060 行（Rows[5]）：4 道次各 1 吨 → 4 吨
-        result.Rows[5].TotalRemainingTons.Should().Be(4m);
+        RowBySection(result, "[累]冷轧60").TotalRemainingTons.Should().Be(2m);
+        RowBySection(result, "[累]冷轧50").TotalRemainingTons.Should().Be(2m);
     }
 
     [Fact]
@@ -479,8 +504,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 拉机行（Rows[8]）：两次冷拔各计 1 吨 → 2 吨
-        result.Rows[8].TotalRemainingTons.Should().Be(2m);
+        // 冷拔行：两次冷拔各计 1 吨 → 2 吨
+        RowBySection(result, "[累]冷拔").TotalRemainingTons.Should().Be(2m);
     }
 
     [Fact]
@@ -508,8 +533,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 冷轧5060 行（Rows[5]）：已轧完 → 不计入
-        result.Rows[5].TotalRemainingTons.Should().Be(0m);
+        // 冷轧50 行：已轧完 → 不计入
+        RowBySection(result, "[累]冷轧50").TotalRemainingTons.Should().Be(0m);
     }
 
     [Fact]
@@ -536,8 +561,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 冷轧5060 行（Rows[5]）：冷轧拔生产中 → 计入 1 吨
-        result.Rows[5].TotalRemainingTons.Should().Be(1m);
+        // 冷轧50 行：冷轧拔生产中 → 计入 1 吨
+        RowBySection(result, "[累]冷轧50").TotalRemainingTons.Should().Be(1m);
     }
 
     [Fact]
@@ -555,11 +580,11 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 荒管抛光（行4）与冷轧5060（行5）各计入 6000kg → 6 吨
+        // 荒管抛光（行4）与冷轧50 行各计入 6000kg → 6 吨
         result.Rows[4].TotalRemainingTons.Should().Be(6m);
-        result.Rows[5].TotalRemainingTons.Should().Be(6m);
-        // 生产汇总（行9）= 批次去重 6000kg → 6 吨（非两节点之和 12）
-        var prod = result.Rows[9];
+        RowBySection(result, "[累]冷轧50").TotalRemainingTons.Should().Be(6m);
+        // 生产汇总（行12）= 批次去重 6000kg → 6 吨（非两节点之和 12）
+        var prod = result.Rows[12];
         prod.IsSummary.Should().BeTrue();
         prod.TotalRemainingTons.Should().Be(6m);
         // 生产汇总行预计天数/完成日留空（用户决策），防与工段行口径混淆
@@ -585,29 +610,29 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 冷轧2030 行（序号 2-3，Rows[6]）：总量 10 吨，在制 5 吨，成品 5 吨
-        var cr20_30 = result.Rows[6];
-        cr20_30.TotalRemainingTons.Should().Be(10m);
-        cr20_30.PendingInProgressTons.Should().Be(5m);
-        cr20_30.PendingFinishedTons.Should().Be(5m);
-        // 冷轧5060 行（序号 2-2，Rows[5]）：无匹配批次 → 总量 0，附加量 0（前端不显示）
-        var cr50_60 = result.Rows[5];
-        cr50_60.TotalRemainingTons.Should().Be(0m);
-        cr50_60.PendingInProgressTons.Should().Be(0m);
-        cr50_60.PendingFinishedTons.Should().Be(0m);
+        // 冷轧20 行：总量 10 吨，在制 5 吨，成品 5 吨
+        var cr20 = RowBySection(result, "[累]冷轧20");
+        cr20.TotalRemainingTons.Should().Be(10m);
+        cr20.PendingInProgressTons.Should().Be(5m);
+        cr20.PendingFinishedTons.Should().Be(5m);
+        // 冷轧50 行：无匹配批次 → 总量 0，附加量 0（前端不显示）
+        var cr50 = RowBySection(result, "[累]冷轧50");
+        cr50.TotalRemainingTons.Should().Be(0m);
+        cr50.PendingInProgressTons.Should().Be(0m);
+        cr50.PendingFinishedTons.Should().Be(0m);
         // 荒管抛光行（序号 2-1）不拆分产类 → 附加量恒 null（区别于冷轧行的 0）
         result.Rows[4].PendingInProgressTons.Should().BeNull();
         result.Rows[4].PendingFinishedTons.Should().BeNull();
     }
 
     [Fact]
-    public async Task GetOverviewAsync_冷轧工段待产量_制造规格不匹配或非成品物品_判在制()
+    public async Task GetOverviewAsync_冷轧工段待产量_制造规格匹配判成品_不匹配判在制()
     {
         using var ctx = CreateDbContext();
-        // B1：制造规格 == 成品规格，但制造物品非成品类（MaterialType 不含成品含义）→ 在制
-        var b1 = SeedBatch(ctx, "B1", BatchStatus.InProgress, 5000, DateTime.Today,
-            manufacturingItem: "SolutionAnnealed");
-        // B2：制造物品是成品类，但制造规格 ≠ 成品规格 → 在制
+        // B1：制造规格 == 批次成品规格 → 成品
+        // （三维模型下制造物品恰为 OrderMatch 三档、均属成品类，原「非成品物品」分支已不可构造）
+        var b1 = SeedBatch(ctx, "B1", BatchStatus.InProgress, 5000, DateTime.Today);
+        // B2：制造规格 ≠ 批次成品规格 → 在制
         var b2 = SeedBatch(ctx, "B2", BatchStatus.InProgress, 5000, DateTime.Today);
         await ctx.SaveChangesAsync();
         SeedProcessGroup(ctx, b1, 1, ProcessKeys.ColdRoll50, manufacturingSpec: "219*8");
@@ -617,11 +642,11 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 冷轧5060 行（序号 2-2，Rows[5]）：两个批次均判在制 → 在制 10 吨、成品 0
-        var cr50_60 = result.Rows[5];
-        cr50_60.TotalRemainingTons.Should().Be(10m);
-        cr50_60.PendingInProgressTons.Should().Be(10m);
-        cr50_60.PendingFinishedTons.Should().Be(0m);
+        // 冷轧50 行：B1 成品 5 吨、B2 在制 5 吨
+        var cr50 = RowBySection(result, "[累]冷轧50");
+        cr50.TotalRemainingTons.Should().Be(10m);
+        cr50.PendingInProgressTons.Should().Be(5m);
+        cr50.PendingFinishedTons.Should().Be(5m);
     }
 
     [Fact]
@@ -636,7 +661,7 @@ public class ProductionOverviewServiceTests : TestBase
 
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
-        var prod = result.Rows[9];
+        var prod = result.Rows[12];
 
         prod.TotalRemainingTons.Should().Be(10m); // (6000+4000)/1000 = 10
     }
@@ -652,7 +677,7 @@ public class ProductionOverviewServiceTests : TestBase
 
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
-        var prod = result.Rows[9];
+        var prod = result.Rows[12];
 
         prod.DateBucketTons.Count.Should().Be(7);
         prod.DateBucketTons[0].Should().Be(6m);
@@ -676,10 +701,10 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx, kanban);
         var result = await svc.GetOverviewAsync();
 
-        // 成检行（行10）与成检汇总（行11）均为 (3000+2000)/1000 = 5 吨
-        var fi = result.Rows[10];
+        // 成检行（行13）与成检汇总（行14）均为 (3000+2000)/1000 = 5 吨
+        var fi = result.Rows[13];
         fi.TotalRemainingTons.Should().Be(5m);
-        var fiSum = result.Rows[11];
+        var fiSum = result.Rows[14];
         fiSum.IsSummary.Should().BeTrue();
         fiSum.TotalRemainingTons.Should().Be(5m);
     }
@@ -705,8 +730,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        var row = result.Rows[13];
-        row.Seq.Should().Be(14);
+        var row = result.Rows[16];
+        row.Seq.Should().Be(17);
         row.Category.Should().Be("订单交期负荷");
         row.CategoryNo.Should().Be(5);
         row.RowNo.Should().Be(1);
@@ -736,8 +761,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        var row = result.Rows[14];
-        row.Seq.Should().Be(15);
+        var row = result.Rows[17];
+        row.Seq.Should().Be(18);
         row.Section.Should().Be("订单延期-在产");
         row.CategoryNo.Should().Be(5);
         row.RowNo.Should().Be(2);
@@ -764,8 +789,8 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        var row = result.Rows[15];
-        row.Seq.Should().Be(16);
+        var row = result.Rows[18];
+        row.Seq.Should().Be(19);
         row.Section.Should().Be("订单延期-成检");
         row.CategoryNo.Should().Be(5);
         row.RowNo.Should().Be(3);
@@ -778,32 +803,26 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOverviewAsync_含110机台组_动态出行且按DisplayOrder排最前()
+    public async Task GetOverviewAsync_冷轧110模式_逐模式出行且计入待产_日产未配则预计天数空()
     {
         using var ctx = CreateDbContext();
-        // 批次 1000kg：生产模式 荒管(1)→冷轧110(2)，未开始生产 → 110 组行应计入 1 吨
+        // 批次 1000kg：生产模式 荒管(1)→冷轧110(2)，未开始生产 → 冷轧110 行应计入 1 吨
         var batch = SeedBatch(ctx, "B1", BatchStatus.InProgress, 1000, DateTime.Today);
         await ctx.SaveChangesAsync();
         SeedProcessGroup(ctx, batch, 1, ProcessKeys.RoughTubeProcessing, outerPolish: 1);
         SeedProcessGroup(ctx, batch, 2, "ColdRoll110", manufacturingSpec: "110*6");
         await ctx.SaveChangesAsync();
 
-        var svc = CreateService(ctx); // 先种 4 组（5060/2030/三辊/拉机，DisplayOrder 1-4）
-        // 追加 110 组（DisplayOrder=0 确保排最前）：完全遍历含 110，生产工段行 = 荒管抛光 + 5 组共 6 行
-        ctx.ColdRollMachineGroupConfigs.Add(new ColdRollMachineGroupConfig { GroupKey = "110", DisplayName = "110组", ProcessKeys = "ColdRoll110", DisplayOrder = 0 });
-        await ctx.SaveChangesAsync();
-
+        var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 行序：原料4 + [荒管抛光,110,5060,2030,三辊,拉机] + 生产汇总 + 成检 + 成检汇总 + 整体完工 + 延期3 = 17 行
-        result.Rows.Should().HaveCount(17);
-        result.Rows[5].Section.Should().Be("[累]110组");
+        // 行序：原料4 + [荒管抛光,冷轧110,冷轧60,冷轧50,冷轧30,冷轧20,三辊冷轧,冷拔] + 生产汇总 + 成检 + 成检汇总 + 整体完工 + 延期3 = 19 行
+        result.Rows.Should().HaveCount(19);
+        result.Rows[5].Section.Should().Be("[累]冷轧110");
         result.Rows[5].TotalRemainingTons.Should().Be(1m);
-        result.Rows[6].Section.Should().Be("[累]5060组");
-        result.Rows[6].TotalRemainingTons.Should().Be(0m);
-        result.Rows[9].Section.Should().Be("[累]拉机组");
-        result.Rows[9].TotalRemainingTons.Should().Be(0m);
-        // 110 组无产能档案 → 运行时无兜底（产能=0）→ 预计天数空（2026-08-30 去运行时兜底）
+        RowBySection(result, "[累]冷轧60").TotalRemainingTons.Should().Be(0m);
+        RowBySection(result, "[累]冷拔").TotalRemainingTons.Should().Be(0m);
+        // 冷轧110 日产未配置（DailyFlowTarget 空）→ 预计天数空
         result.Rows[5].EstDays.Should().BeNull();
     }
 }

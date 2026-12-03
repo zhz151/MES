@@ -320,9 +320,16 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
 
         // 页内档案行 名+工段 → Id
         var idByKey = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        // 页内「全工段」档案行：单位名 → Id（精确工段未命中时兜底归行，否则全工段单位统计恒 0）
+        var allSectionIdByName = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in rows)
-            if (!string.IsNullOrEmpty(r.VendorName) && !string.IsNullOrEmpty(r.SectionName))
-                idByKey.TryAdd(BuildRowKey(r.VendorName, r.SectionName), r.Id);
+        {
+            if (string.IsNullOrEmpty(r.VendorName) || string.IsNullOrEmpty(r.SectionName))
+                continue;
+            idByKey.TryAdd(BuildRowKey(r.VendorName, r.SectionName), r.Id);
+            if (OutsourceVendorSections.IsAll(r.SectionName))
+                allSectionIdByName.TryAdd(r.VendorName, r.Id);
+        }
 
         var outsourceRows = await ctx.SectionOutsources.AsNoTracking()
             .Where(o => !o.IsInternal && names.Contains(o.OutsourceVendor))
@@ -331,6 +338,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
                 o.Id,
                 o.OutsourceVendor,
                 o.SectionName,
+                o.EndSectionName,
                 o.SendOutDate,
                 o.SendWeight,
                 o.TotalAmount,
@@ -375,7 +383,11 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         {
             if (string.IsNullOrEmpty(o.OutsourceVendor) || string.IsNullOrEmpty(o.SectionName))
                 continue;
-            if (!idByKey.TryGetValue(BuildRowKey(o.OutsourceVendor, o.SectionName), out var targetId))
+            // 多工段归行取截止加工工段；档案无截止工段行时回退起始工段
+            var endSection = string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName;
+            if (!idByKey.TryGetValue(BuildRowKey(o.OutsourceVendor, endSection), out var targetId)
+                && !idByKey.TryGetValue(BuildRowKey(o.OutsourceVendor, o.SectionName), out targetId)
+                && !allSectionIdByName.TryGetValue(o.OutsourceVendor, out targetId))
                 continue; // 历史档外文本（本页无对应档案行）不计
 
             var t = recovTotals.GetValueOrDefault(o.Id);
@@ -462,6 +474,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
     public async Task<OutsourceVendorProfileDto> CreateAsync(CreateOutsourceVendorRequest request)
     {
         var (name, section) = Validate(request.VendorName, request.SectionName);
+        EnsureWorkshopAllSectionsInterlock(name, section, request.IsWorkshop);
         await EnsureUniqueAsync(name, section, excludeId: 0);
 
         var code = await CodeGenerator.GenerateNextAsync(
@@ -507,9 +520,10 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         for (int i = 0; i < requests.Count; i++)
         {
             var (name, section) = Validate(requests[i].VendorName, requests[i].SectionName);
+            EnsureWorkshopAllSectionsInterlock(name, section, requests[i].IsWorkshop);
             var batchKey = $"{name}|{section}";
             if (!seen.Add(batchKey))
-                throw new BusinessException($"第 {i + 1} 行与批内前面行重复：委外单位「{name}」工段「{section}」");
+                throw new BusinessException($"第 {i + 1} 行与批内前面行重复：委外单位「{name}」工段「{SectionLabel(section)}」");
             await EnsureUniqueAsync(name, section, excludeId: 0);
 
             entities.Add(new OutsourceVendorProfile
@@ -552,6 +566,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         if (request.IsActive.HasValue) entity.IsActive = request.IsActive.Value;
         if (request.Remark != null) entity.Remark = request.Remark;
 
+        EnsureWorkshopAllSectionsInterlock(entity.VendorName, entity.SectionName, entity.IsWorkshop);
         await EnsureUniqueAsync(entity.VendorName, entity.SectionName, excludeId: id);
 
         await _context.SaveChangesAsync();
@@ -615,6 +630,17 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         return (name, section);
     }
 
+    /// <summary>全工段档案只能外协：本厂车间按工段建档，不能覆盖全部工段</summary>
+    private static void EnsureWorkshopAllSectionsInterlock(string vendorName, string sectionName, bool isWorkshop)
+    {
+        if (isWorkshop && OutsourceVendorSections.IsAll(sectionName))
+            throw new BusinessException($"委外单位「{vendorName}」不能同时为「本厂」与「全工段」，本厂车间只能按具体工段建档");
+    }
+
+    /// <summary>工段显示名（全工段哨兵 → 中文，其余原样）</summary>
+    private static string SectionLabel(string sectionName)
+        => OutsourceVendorSections.IsAll(sectionName) ? "全工段" : sectionName;
+
     /// <summary>行键唯一校验：同单位名 × 同工段（内存/DB 均忽略大小写）</summary>
     private async Task EnsureUniqueAsync(string vendorName, string sectionName, int excludeId)
     {
@@ -624,7 +650,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
                 && v.VendorName.ToUpper() == vendorName.ToUpper()
                 && v.SectionName.ToUpper() == sectionName.ToUpper());
         if (dup)
-            throw new BusinessException($"委外单位「{vendorName}」在工段「{sectionName}」已存在档案，请勿重复建档");
+            throw new BusinessException($"委外单位「{vendorName}」在工段「{SectionLabel(sectionName)}」已存在档案，请勿重复建档");
     }
 
     /// <summary>

@@ -45,7 +45,7 @@ namespace MES.Services.Scheduling;
 
 /// <summary>
 /// 生产工段待产量现况服务 — 按(生产模式, 工段, 产类)三维汇总批次现有效原料重量。
-/// 维度由配置表驱动：启用生产模式（生产模式定义 ProcessDefinitions）× 启用工段（工段工量天数 StandardWorkDays，排除"入库"）全笛卡尔 × 产类三态；
+/// 维度由配置表驱动：启用生产模式（生产模式定义 ProcessDefinitions）× 启用工段（工段工量天数 StandardWorkDays，含普通入库）全笛卡尔 × 产类三态；
 /// 每个(生产模式,工段)输出产类三态行（RoughTube/InProgress/Finished，口径=ProductStatusHelper.Calculate）。
 /// 产类按批次粒度复用 <see cref="ProductStatusHelper.Calculate"/> 判定（各批次 Specification 不同，产类不可降级到维度级硬编码）。
 /// </summary>
@@ -70,17 +70,16 @@ public class SectionProductionStatusService : ISectionProductionStatusService
 
     public async Task<List<SectionProductionStatusDto>> GetStatusAsync()
     {
-        // 1. 加载生产中的批次（含生产模式），用于聚合计算
-        // 仅统计生产：排除"完成"（Completed）与"成检"（InFinalInspection）——成检属质量检验阶段，不属生产
+        // 1. 加载未完成批次（含生产模式），用于聚合计算
+        // 口径：只要不是"已完成"（Completed）即计入 —— 含成检（InFinalInspection），成检批次仍占着工序量
         var allBatches = await _context.Set<ProductionBatch>()
             .AsNoTracking()
             .Include(b => b.ProcessGroups)
-            .Where(b => b.Status != BatchStatus.Completed
-                     && b.Status != BatchStatus.InFinalInspection)
+            .Where(b => b.Status != BatchStatus.Completed)
             .ToListAsync();
 
-        // 1.5 批次计划流转/重点档位（口径=批次计划 GetAllAsync(null)：Status in None/InProgress + 排除暂停）
-        // 计划流转量=流转=是的现有效原料重量；重点批重量=流转=是 且 等级=急+（ScheduleTier==1）的重量
+        // 1.5 批次计划流转/重点档位（口径=批次计划 GetAllAsync(null)：Status != Completed，含暂停与成检批次）
+        // 计划流转量=流转=是的现有效原料重量；重点批重量=流转=是 且 等级=优先急（ScheduleTier==1）的重量
         var planFlowByBatch = new Dictionary<int, (bool IsFlow, bool IsKeyPlus)>();
         var planItems = await _batchPlanService.GetAllAsync(null);
         foreach (var pi in planItems)
@@ -88,13 +87,11 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             planFlowByBatch[pi.BatchId] = (pi.IsFlow, pi.IsFlow && pi.ScheduleTier == 1);
         }
 
-        // 2. 配置表驱动维度：启用生产模式 × 启用工段（全笛卡尔，排除"入库"工段）
+        // 2. 配置表驱动维度：启用生产模式 × 启用工段（全笛卡尔，含普通入库工段）
         // 维度键用英文稳定 Key（ProcessKey/SectionKey），与批次派生字段（CurrentGroupName/NextProcess/CurrentSectionName/NextSectionName 迁移后存 Key）一致匹配；
         // 前端 ProcessDisplayHelper/SectionDisplayHelper 幂等（Key→中文/中文原样），显示不受影响
         var processes = await _processDefService.GetEnabledProcessesAsync();
-        var sections = (await _standardWorkDayService.GetEnabledSectionsAsync())
-            .Where(s => !string.Equals(s.SectionKey, SectionKeys.Warehouse, StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var sections = await _standardWorkDayService.GetEnabledSectionsAsync();
 
         // GetEnabledProcessesAsync / GetEnabledSectionsAsync 均已按 DisplayOrder 升序，逐层嵌套即生产模式序×工段序
         var dimensions = new List<(string ProcessGroupName, string SectionName)>(processes.Count * sections.Count);

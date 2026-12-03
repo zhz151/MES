@@ -16,15 +16,16 @@ public class NcrDto
     public DateTime ReportDate { get; set; }
     public string? ReportDepartment { get; set; }
     public string? Reporter { get; set; }
-    public MaterialType PipeCategory { get; set; }
+    public MaterialForm PipeCategory { get; set; }
     public string ProductionBatchNo { get; set; } = null!;
-    public string? WorkOrderNo { get; set; }
 
     /// <summary>
     /// 生产批次 Id（服务端按 ProductionBatchNo 反查 ProductionBatch 回填；0=未匹配到批次，前端降级为纯文本不渲染链接）
     /// </summary>
     public int ProductionBatchId { get; set; }
 
+    // 以下三列不落库：查询时按 ProductionBatchNo 从生产批次实时带出（批次改工单号后 NCR 自动跟随）
+    public string? WorkOrderNo { get; set; }
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
     public int? DefectiveQuantity { get; set; }
@@ -103,8 +104,9 @@ public class CreateNcrRequest
     public DateTime ReportDate { get; set; }
     public string? ReportDepartment { get; set; }
     public string? Reporter { get; set; }
-    public MaterialType PipeCategory { get; set; }
+    public MaterialForm PipeCategory { get; set; }
     public string ProductionBatchNo { get; set; } = string.Empty;
+    // 以下三列为前端表单占位（只读展示，来源=批次带出）；服务端不落库、忽略其值
     public string? WorkOrderNo { get; set; }
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
@@ -176,7 +178,8 @@ public class UpdateNcrRequest
     public DateTime ReportDate { get; set; }
     public string? ReportDepartment { get; set; }
     public string? Reporter { get; set; }
-    public MaterialType PipeCategory { get; set; }
+    public MaterialForm PipeCategory { get; set; }
+    // 以下三列为前端表单占位（只读展示，来源=批次带出）；服务端不落库、忽略其值
     public string? WorkOrderNo { get; set; }
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }

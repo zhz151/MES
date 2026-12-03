@@ -53,17 +53,17 @@
                 <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
                     <MudTable Breakpoint="Breakpoint.None" Items="@calcRows" Class="auto-table" Dense="true" Hover="true" Elevation="0" Style="table-layout:fixed;">
                         <HeaderContent>
-                            <MudTh Style="width:110px;">调整成品壁厚(mm)</MudTh>
-                            <MudTh Style="width:70px;">成材率(%)</MudTh>
-                            <MudTh Style="width:70px;">正品率(%)</MudTh>
-                            <MudTh Style="width:70px;">每支产成</MudTh>
-                            <MudTh Style="width:60px;">操作</MudTh>
-                            <MudTh Style="width:80px;">密度(g/cm³)</MudTh>
-                            <MudTh Style="width:90px;">单米重量(kg/m)</MudTh>
-                            <MudTh Style="width:90px;">成品单重(kg/支)</MudTh>
-                            <MudTh Style="width:90px;">原料单重(kg/支)</MudTh>
-                            <MudTh Style="width:70px;">原料支数</MudTh>
-                            <MudTh Style="width:90px;">原料重量(kg)</MudTh>
+                            <MudTh Style="min-width:110px;">调整成品壁厚(mm)</MudTh>
+                            <MudTh Style="min-width:70px;">成材率(%)</MudTh>
+                            <MudTh Style="min-width:70px;">正品率(%)</MudTh>
+                            <MudTh Style="min-width:70px;">每支产成</MudTh>
+                            <MudTh Style="min-width:60px;">操作</MudTh>
+                            <MudTh Style="min-width:80px;">密度(g/cm³)</MudTh>
+                            <MudTh Style="min-width:90px;">单米重量(kg/m)</MudTh>
+                            <MudTh Style="min-width:90px;">成品单重(kg/支)</MudTh>
+                            <MudTh Style="min-width:90px;">原料单重(kg/支)</MudTh>
+                            <MudTh Style="min-width:70px;">原料支数</MudTh>
+                            <MudTh Style="min-width:90px;">原料重量(kg)</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd>
@@ -138,26 +138,26 @@
                 <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
                     <MudTable Breakpoint="Breakpoint.None" Items="@materialRows" Class="auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" Style="table-layout:fixed;">
                         <HeaderContent>
-                            <MudTh Style="width:110px;">原料类型</MudTh>
-                            <MudTh Style="width:90px;">工厂牌号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width:100px;">原料规格<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width:90px;">需求单重(kg/支)</MudTh>
-                            <MudTh Style="width:80px;">需求支数</MudTh>
-                            <MudTh Style="width:150px;">需求重量(kg)</MudTh>
-                            <MudTh Style="width:150px;">要求到货日期</MudTh>
-                            <MudTh Style="width:600px;">备注</MudTh>
+                            <MudTh Style="min-width:110px;">原料类型</MudTh>
+                            <MudTh Style="min-width:90px;">工厂牌号<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:100px;">原料规格<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:90px;">需求单重(kg/支)</MudTh>
+                            <MudTh Style="min-width:80px;">需求支数</MudTh>
+                            <MudTh Style="min-width:150px;">需求重量(kg)</MudTh>
+                            <MudTh Style="min-width:150px;">要求到货日期</MudTh>
+                            <MudTh Style="min-width:600px;">备注</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd>
-                                <MudSelect Dense="true" T="MaterialType"
+                                <MudSelect Dense="true" T="MaterialForm"
                                            Value="@item.RawMaterialType"
-                                           ValueChanged="@((MaterialType v) => { item.RawMaterialType = v; })"
+                                           ValueChanged="@((MaterialForm v) => { item.RawMaterialType = v; })"
                                            Size="Size.Small"
                                            Variant="Variant.Outlined"
                                            Class="my-n2" Style="width:110px;">
-                                    @foreach (var val in new[] { MaterialType.RoughTube, MaterialType.SemiFinished })
+                                    @foreach (var val in new[] { MaterialForm.RoughTube, MaterialForm.SemiFinished })
                                     {
-                                        <MudSelectItem Value="@(val)">@DisplayHelper.GetMaterialTypeText(val)</MudSelectItem>
+                                        <MudSelectItem Value="@(val)">@DisplayHelper.GetMaterialFormText(val)</MudSelectItem>
                                     }
                                 </MudSelect>
                             </MudTd>
@@ -247,31 +247,31 @@
                     <MudTable Breakpoint="Breakpoint.None" Items="@pgItems" Dense="true" Hover="true" Elevation="0" Striped="true"
                               Class="auto-table compact-table pg-center-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
                         <HeaderContent>
-                            <MudTh Style="width:45px;">#</MudTh>
-                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="width:120px;">生产模式<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="width:100px;">制造规格</MudTh> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="width:80px;">外径公差</MudTh> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="width:80px;">壁厚公差</MudTh> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="width:80px;">制造长度</MudTh> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="width:80px;">断切倍率</MudTh> }
-                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="width:80px;">内模规</MudTh> }
-                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="width:90px;">热处理温度</MudTh> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="width:90px;">热处理保温</MudTh> }
-                            @if (GetPgCol("Remark").Visible) { <MudTh Style="width:120px;">备注</MudTh> }
+                            <MudTh Style="min-width:45px;">#</MudTh>
+                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="min-width:120px;">生产模式<span class="required-star">*</span></MudTh> }
+                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="min-width:100px;">制造规格</MudTh> }
+                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="min-width:80px;">外径公差</MudTh> }
+                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="min-width:80px;">壁厚公差</MudTh> }
+                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="min-width:80px;">制造长度</MudTh> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
+                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">热处理保温</MudTh> }
+                            @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
                                 if (GetPgCol(sc.SectionKey).Visible)
                                 {
-                                    <MudTh Style="width:60px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
+                                    <MudTh Style="min-width:60px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
                                 }
                             }
-                            <MudTh Style="width:60px;">操作</MudTh>
+                            <MudTh Style="min-width:60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="pg">
-                            <MudTd Style="width:45px;">@(pgItems.IndexOf(pg) + 1)</MudTd>
+                            <MudTd Style="min-width:45px;">@(pgItems.IndexOf(pg) + 1)</MudTd>
                             @if (GetPgCol("ProcessName").Visible)
                             {
-                                <MudTd Style="width:120px;">
+                                <MudTd Style="min-width:120px;">
                                     <MudSelect T="string" Value="@pg.ProcessName"
                                                ValueChanged="@((string v) => { pg.ProcessName = v; ApplyProcessGroupDefaults(pg); })"
                                                Dense="true" Variant="Variant.Outlined" Size="Size.Small"
@@ -534,7 +534,7 @@
 
     private class MaterialRow
     {
-        public MaterialType RawMaterialType { get; set; } = MaterialType.RoughTube;
+        public MaterialForm RawMaterialType { get; set; } = MaterialForm.RoughTube;
         public string PlantGrade { get; set; } = string.Empty;
         public string? RawMaterialSpec { get; set; }
         public decimal? RequiredUnitWeight { get; set; }

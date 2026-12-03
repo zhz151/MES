@@ -11,8 +11,15 @@ public class CreateInboundRequest
     [Required(ErrorMessage = "仓库不能为空")]
     public int WarehouseId { get; set; }
 
-    [Required(ErrorMessage = "物料名称不能为空")]
-    public MaterialType MaterialType { get; set; }
+    /// <summary>
+    /// 物料形态（2026-11-16 阶段 6 起必填，由服务端按仓库白名单校验）。
+    /// </summary>
+    public MaterialForm? MaterialForm { get; set; }
+
+    /// <summary>
+    /// 物料质量等级（2026-11-16 阶段 6 起必填，由服务端按仓库白名单校验）。
+    /// </summary>
+    public QualityStatus? QualityStatus { get; set; }
 
     [Required(ErrorMessage = "钢种不能为空")]
     [StringLength(50)]
@@ -23,17 +30,31 @@ public class CreateInboundRequest
     public string Specification { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "入库来源不能为空")]
-    public InboundSource InboundSource { get; set; }
+    public string InboundSource { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "来料单位不能为空")]
     [StringLength(200)]
     public string SourceName { get; set; } = string.Empty;
+
+    /// <summary>来源备注（自由文本，可空；2026-11-19 新增）</summary>
+    [StringLength(200)]
+    public string? SourceRemark { get; set; }
+
+    /// <summary>
+    /// 生产类型（ProductionType 枚举名，可空；2026-11-19 新增）。
+    /// 新建时若填写生产批号，可由生产批次自动带出。
+    /// </summary>
+    [StringLength(30)]
+    public string? ProductionType { get; set; }
 
     [Required(ErrorMessage = "入库日期不能为空")]
     public DateTime InboundDate { get; set; }
 
     public string? HeatNo { get; set; }
     public string? ProductionBatchNo { get; set; }
+
+    /// <summary>包装编号（仅订单成品区 FG 使用，来源 = 成品包装记录）</summary>
+    public string? PackagingNo { get; set; }
     public LengthStatus? LengthStatus { get; set; }
     public decimal? MinLength { get; set; }
     public decimal? MaxLength { get; set; }
@@ -55,17 +76,9 @@ public class CreateInboundRequest
     public string? LocationArea { get; set; }
     public string? LocationRack { get; set; }
     public string? Remark { get; set; }
-    public string? DefectReason { get; set; }
-    public string? LiabilityType { get; set; }
-    public string? OriginalSupplier { get; set; }
-    public string? TagNo { get; set; }
-    public string? DefectRemark { get; set; }
 
     // 工单关联
-    public bool IsLinkedToWorkOrder { get; set; }
     public string? WorkOrderNo { get; set; }
-    public string? SalesOrderNo { get; set; }
-    public string? OrderItemIds { get; set; }
 
     // 跨上下文关联
     public string? SourceOrderNo { get; set; }

@@ -1,0 +1,7 @@
+@page "/warehouse/entrusted-inventory/raw"
+@using MES.Core.Enums
+@using MES.Shared.Constants
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
+
+<EntrustedInventoryList Stage="EntrustedInventoryStage.Raw" />

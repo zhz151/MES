@@ -98,7 +98,6 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.WorkOrderId).IsRequired();
             entity.Property(e => e.PlanDate).IsRequired().HasColumnType("date");
-            entity.Property(e => e.ProductType).IsRequired().HasConversion<string>().HasMaxLength(20);
             entity.Property(e => e.RequiredPiece);
             entity.Property(e => e.RequiredWeight).IsRequired().HasColumnType("decimal(18,3)");
             entity.Property(e => e.InputMultiple);
@@ -172,33 +171,6 @@ public partial class AppDbContext
             entity.Property(e => e.Content).IsRequired().HasMaxLength(500);
             entity.Property(e => e.IsRead).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.Receiver).IsRequired().HasMaxLength(50);
-        });
-    }
-    private static void ConfigureInventoryPlan(ModelBuilder builder)
-    {
-        builder.Entity<InventoryPlan>(entity =>
-        {
-            entity.ToTable("InventoryPlan");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.WorkOrderId).IsRequired();
-            entity.Property(e => e.PlanDate).IsRequired().HasColumnType("date");
-            entity.Property(e => e.InventoryBatchNo).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.MaterialType).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.PlantGrade).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Specification).IsRequired().HasMaxLength(100);
-            entity.Property(e => e.LocationArea).HasMaxLength(100);
-            entity.Property(e => e.LocationRack).HasMaxLength(100);
-            entity.Property(e => e.InputMultiple).IsRequired().HasDefaultValue(1);
-            entity.Property(e => e.UsedQuantity);
-            entity.Property(e => e.UsedWeight).IsRequired().HasColumnType("decimal(18,3)");
-            entity.Property(e => e.RequiredDate).HasColumnType("date");
-            entity.Property(e => e.PlanStatus).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(InventoryPlanStatus.Planned);
-            entity.Property(e => e.Remark).HasMaxLength(500);
-            entity.Property(e => e.ReworkType).HasMaxLength(20).HasConversion<string>();
-            entity.Property(e => e.StandardCycle).IsRequired().HasDefaultValue(0);
-            entity.HasIndex(e => e.WorkOrderId).HasDatabaseName("IX_InventoryPlan_WorkOrderId");
-            entity.HasIndex(e => e.InventoryBatchNo).HasDatabaseName("IX_InventoryPlan_InventoryBatchNo");
-            entity.HasIndex(e => e.PlanStatus).HasDatabaseName("IX_InventoryPlan_PlanStatus");
         });
     }
     private static void ConfigureSemiPlanProcessGroup(ModelBuilder builder)
@@ -392,11 +364,13 @@ public partial class AppDbContext
             entity.Property(e => e.PiercingReturnStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.PiercingOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingPendingOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.PiercingNonPickOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingOutStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.PiercingOutSelfUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingOutOtherUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingOutSelfUsedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.PiercingOutOtherUsedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.PiercingSubMfgRawWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
             // Group 4（新）: 荒管采购计划执行
             entity.Property(e => e.SemiPlanWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
@@ -407,11 +381,13 @@ public partial class AppDbContext
             entity.Property(e => e.SemiInStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.SemiOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiPendingOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.SemiNonPickOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiOutStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.SemiOutSelfUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiOutOtherUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiOutSelfUsedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.SemiOutOtherUsedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.SemiSubMfgRawWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
             // Group 5（新）: 成品采购计划执行
             entity.Property(e => e.FinishPlanWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
@@ -422,11 +398,13 @@ public partial class AppDbContext
             entity.Property(e => e.FinishInStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.FinishOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishPendingOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.FinishNonPickOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishOutStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.FinishOutSelfUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishOutOtherUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishOutSelfUsedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.FinishOutOtherUsedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.FinishSubMfgRawWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
             // Group 6（新）: 库料使用计划执行（入方视角）
             entity.Property(e => e.InventoryOutUnopenedWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
@@ -442,6 +420,7 @@ public partial class AppDbContext
             entity.Property(e => e.InputQuantity).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.InputWeight).IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.TheoreticalOutputQty).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.PreLossOutputQty).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.TheoreticalOutputWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.InputOutputRatio).HasColumnType("decimal(8,2)").HasDefaultValue(0m);
             entity.Property(e => e.InputStatus).IsRequired().HasDefaultValue(0);
@@ -451,6 +430,7 @@ public partial class AppDbContext
             entity.Property(e => e.ValidInputQuantity).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.ValidInputWeight).IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.ValidOutputQty).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            entity.Property(e => e.RealtimePreLossOutputQty).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.ValidOutputWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
             // Group 6
@@ -474,13 +454,35 @@ public partial class AppDbContext
             entity.Property(e => e.FlowIncompleteBatchCount).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.FlowMaxRemainingWorkDays).IsRequired().HasDefaultValue(0);
 
-            // Group 11: 成品入库
+            // Group 11: 成品入库（有效入库汇总 + 订单成品/临界成品/非正规 拆分）
             entity.Property(e => e.WarehousingStartDate).HasColumnType("datetime2");
             entity.Property(e => e.WarehousingEndDate).HasColumnType("datetime2");
             entity.Property(e => e.WarehousingTotalQty).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.WarehousingTotalWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.WoWarehousingStatus).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.OrderWarehousingStatus).IsRequired().HasDefaultValue(0);
+
+            entity.Property(e => e.EffectiveInboundRatio).HasColumnType("decimal(8,2)");
+            // 临界成品
+            entity.Property(e => e.CriticalInboundRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.CriticalInboundStartDate).HasColumnType("datetime2");
+            entity.Property(e => e.CriticalInboundEndDate).HasColumnType("datetime2");
+            entity.Property(e => e.CriticalInboundQty).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.CriticalInboundWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            // 订单成品正规入库
+            entity.Property(e => e.OrderInboundRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.OrderInboundStartDate).HasColumnType("datetime2");
+            entity.Property(e => e.OrderInboundEndDate).HasColumnType("datetime2");
+            entity.Property(e => e.OrderInboundQty).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.OrderInboundWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            // 非正规出库
+            entity.Property(e => e.NonRegularOutRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.NonRegularOutEndDate).HasColumnType("datetime2");
+            entity.Property(e => e.NonRegularOutQty).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.NonRegularOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            // 备料出库（仅备料成品区）
+            entity.Property(e => e.StockOutRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.StockOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
             // G12: 实时关注
             entity.Property(e => e.ScheduleStage).IsRequired().HasDefaultValue(0);
@@ -490,19 +492,33 @@ public partial class AppDbContext
             entity.Property(e => e.EstimatedProcessCompletionDate).HasColumnType("date");
             entity.Property(e => e.DaysDiffFromDelivery).HasColumnType("int");
 
-            // G12: 原锁备注
+            // G12: 原锁类型
             entity.Property(e => e.RawMaterialLockRemark).HasMaxLength(20);
 
-            // Group 14: 在产节点待量
-            entity.Property(e => e.PendingSectionRoughTube).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSectionWarehouseFix).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSection60Roll).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSection50Roll).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSection30Roll).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSection20Roll).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSectionThreeRoll).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingSectionDrawBench).HasColumnType("decimal(18,3)");
+            // Group 18: 在产节点待量 —— 15 个待量存单列 JSON（列名 PendingSections）
+            entity.OwnsOne(e => e.PendingSections, b => b.ToJson());
             entity.Property(e => e.ProductionAttentionProcess).HasMaxLength(50);
+
+            // Group 19: 委外制成品-生产侧
+            entity.Property(e => e.SubProdMadeRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.SubProdOpenedMadeRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.SubProdStartDate).HasColumnType("datetime2");
+            entity.Property(e => e.SubProdRequireRecoveryDate).HasColumnType("datetime2");
+            entity.Property(e => e.SubProdRawWeight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.SubProdTargetWeight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.SubProdRecoveryStatus).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.SubProdRecoveryDeadline).HasColumnType("datetime2");
+            entity.Property(e => e.SubProdRecoveredWeight).HasColumnType("decimal(18,3)");
+
+            // Group 20: 委外制成品-检验侧
+            entity.Property(e => e.SubInspMadeRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.SubInspStartDate).HasColumnType("datetime2");
+            entity.Property(e => e.SubInspRequireRecoveryDate).HasColumnType("datetime2");
+            entity.Property(e => e.SubInspRawWeight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.SubInspTargetWeight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.SubInspRecoveryStatus).HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.SubInspRecoveryDeadline).HasColumnType("datetime2");
+            entity.Property(e => e.SubInspRecoveredWeight).HasColumnType("decimal(18,3)");
 
             // 刷新追踪
             entity.Property(e => e.LastRefreshTime).HasColumnType("datetime2");

@@ -88,10 +88,10 @@ public partial class WorkOrderSchedules
     {
         "TotalItemCount", "TotalQuantity", "TotalMeters", "TotalWeight",
         "FlowTotalBatchCount", "FlowIncompleteBatchCount",
-        "PendingSectionRoughTube", "PendingSectionWarehouseFix",
-        "PendingSection60Roll", "PendingSection50Roll",
-        "PendingSection30Roll", "PendingSection20Roll",
-        "PendingSectionThreeRoll", "PendingSectionDrawBench",
+        "RoughTubeProcessing", "InProcessRepair",
+        "ColdRoll110", "ColdRoll90", "ColdRoll60", "ColdRoll50", "ColdRoll30", "ColdRoll20",
+        "LD50", "ThreeRollColdRoll", "LD15", "ColdDraw",
+        "AdditionalFinalInspection", "PipeBending", "PipeCorrugating", "PipeFinning",
     };
     private int _lastSummedPage = -1;
     private int _lastSummedCount = -1;
@@ -126,7 +126,7 @@ public partial class WorkOrderSchedules
     };
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化列偏好失效、新默认立即生效（2026-09-08）
-    private const string ColumnPrefsVersion = "v3";
+    private const string ColumnPrefsVersion = "v5";
 
     private static List<ColumnDef> GetAllColumnDefs()
     {
@@ -167,13 +167,13 @@ public partial class WorkOrderSchedules
         // G3: 实时关注（整组默认隐藏，顺序/显隐/标签对齐工单执行状况；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "关注",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), Visible = false, GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "UrgencyLevel",            Label = "计划性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",           Label = "执行阶段",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "UrgencyLevel",            Label = "紧急性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日", SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  SortKey = "TotalRemainingWorkDays",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "CapacityWorkDays",        Label = "产能工量(天)",    SortKey = "CapacityWorkDays",      FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "RawMaterialLockRemark",   Label = "原锁备注",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false, GroupKey = 3, GroupName = "实时关注" },
         };
 
         // G2: 工单需求调整（整组默认隐藏，对齐工单执行状况）
@@ -185,22 +185,30 @@ public partial class WorkOrderSchedules
             new() { Key = "AdjustmentRemark",         Label = "调整备注",      SortKey = "AdjustmentRemark",         FilterType = "string", Width = "120", Visible = false, GroupKey = 2, GroupName = "工单需求调整" },
         };
 
-        // G18: 在产节点待量（整组默认隐藏）
+        // G18: 在产节点待量（5 固定 + 16 生产模式待量，整组默认隐藏；16 列由共享 PendingSectionColumnDefs 驱动）
         var g14 = new List<ColumnDef>
         {
-            new() { Key = "PendingSectionRoughTube",       Label = "荒管处理待量(kg)",   SortKey = "PendingSectionRoughTube",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionWarehouseFix",    Label = "在制检待量(kg)",     SortKey = "PendingSectionWarehouseFix",    FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection60Roll",          Label = "60冷轧待量(kg)",     SortKey = "PendingSection60Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection50Roll",          Label = "50冷轧待量(kg)",     SortKey = "PendingSection50Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection30Roll",          Label = "30冷轧待量(kg)",     SortKey = "PendingSection30Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection20Roll",          Label = "20冷轧待量(kg)",     SortKey = "PendingSection20Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionThreeRoll",       Label = "三辊冷轧待量(kg)",   SortKey = "PendingSectionThreeRoll",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionDrawBench",       Label = "冷拔待量(kg)",       SortKey = "PendingSectionDrawBench",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "DeformedProcessCompleted",      Label = "变形生产模式完成",       SortKey = "DeformedProcessCompleted",      FilterType = "boolean", Width = "100", Visible = false, BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "ProductionAttentionProcess",    Label = "生产关注生产模式",       SortKey = "ProductionAttentionProcess",    FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "CurrentProcess",                Label = "现生产模式",         SortKey = "CurrentProcess",                FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "NextProcess",                   Label = "后生产模式",         SortKey = "NextProcess",                   FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "ProductionAttentionProcess",    Label = "关注生产模式",       SortKey = "ProductionAttentionProcess",    FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "MaxBatchRemainingWorkDays",     Label = "最大剩余工量(天)",   SortKey = "MaxBatchRemainingWorkDays",     FilterType = "number", Width = "80",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
             new() { Key = "ProductionFlowProperty",        Label = "生产流转性",         SortKey = "ProductionFlowProperty",        FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "MaxBatchRemainingWorkDays",   Label = "最大剩余工量(天)", SortKey = "MaxBatchRemainingWorkDays", FilterType = "number", Width = "80",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
         };
+        foreach (var (key, defaultName) in PendingSectionColumnDefs.Items)
+        {
+            var name = PendingSectionColumnDefs.ResolveName(key, defaultName);
+            g14.Add(new()
+            {
+                Key = key,
+                Label = $"{name}待量(kg)",
+                SortKey = key,
+                FilterType = "number",
+                Width = "90",
+                Visible = false,
+                GroupKey = 18,
+                GroupName = "在产节点待量"
+            });
+        }
 
         // G15: 工单计划（薄表 — 手工可编辑）
         var g15 = new List<ColumnDef>
@@ -272,20 +280,15 @@ public partial class WorkOrderSchedules
                     var sum = pageItems.Sum(item => (int)(prop.GetValue(item) ?? 0));
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal))
-                {
-                    var sum = pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString();
-                }
                 else if (type == typeof(int?))
                 {
                     var sum = pageItems.Sum(item => (int?)(prop.GetValue(item)) ?? 0);
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal?))
+                else if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 页脚 = 当前页每行显示值（逐行向零截断为整数）相加
+                    _pageSums[col.Key] = PageSumHelper.SumTruncatedInt(pageItems, prop);
                 }
             }
             catch
@@ -365,7 +368,7 @@ public partial class WorkOrderSchedules
                         Display = (col.Key switch
                         {
                             "SectionName" or "CurrentSectionName" or "NextSectionName" or "PendingSectionName" => SectionDisplayHelper.GetSectionNameText(val!),
-                            "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "ProductionAttentionProcess" or "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(val!),
+                            "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "CurrentProcess" or "NextProcess" or "PendingProcess" or "ProductionAttentionProcess" or "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(val!),
                             "UrgencyLevel" or "PlanUrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,val!),
                             "ProductionFlowProperty" or "PlanProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey,val!),
                             "RawMaterialLockRemark" => DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, val!),
@@ -460,15 +463,24 @@ public partial class WorkOrderSchedules
         "IsUrging" => item.IsUrging ? "True" : "False",
         "IsBatchDelivery" => item.IsBatchDelivery ? "True" : "False",
         "IsPaused" => item.IsPaused ? "True" : "False",
-        "DeformedProcessCompleted" => item.DeformedProcessCompleted switch { true => "True", false => "False", null => null },
-        "PendingSectionRoughTube" => item.PendingSectionRoughTube?.ToString(),
-        "PendingSectionWarehouseFix" => item.PendingSectionWarehouseFix?.ToString(),
-        "PendingSection60Roll" => item.PendingSection60Roll?.ToString(),
-        "PendingSection50Roll" => item.PendingSection50Roll?.ToString(),
-        "PendingSection30Roll" => item.PendingSection30Roll?.ToString(),
-        "PendingSection20Roll" => item.PendingSection20Roll?.ToString(),
-        "PendingSectionThreeRoll" => item.PendingSectionThreeRoll?.ToString(),
-        "PendingSectionDrawBench" => item.PendingSectionDrawBench?.ToString(),
+        "RoughTubeProcessing" => item.RoughTubeProcessing?.ToString(),
+        "InProcessRepair" => item.InProcessRepair?.ToString(),
+        "ColdRoll110" => item.ColdRoll110?.ToString(),
+        "ColdRoll90" => item.ColdRoll90?.ToString(),
+        "ColdRoll60" => item.ColdRoll60?.ToString(),
+        "ColdRoll50" => item.ColdRoll50?.ToString(),
+        "ColdRoll30" => item.ColdRoll30?.ToString(),
+        "ColdRoll20" => item.ColdRoll20?.ToString(),
+        "LD50" => item.LD50?.ToString(),
+        "ThreeRollColdRoll" => item.ThreeRollColdRoll?.ToString(),
+        "LD15" => item.LD15?.ToString(),
+        "ColdDraw" => item.ColdDraw?.ToString(),
+        "AdditionalFinalInspection" => item.AdditionalFinalInspection?.ToString(),
+        "PipeBending" => item.PipeBending?.ToString(),
+        "PipeCorrugating" => item.PipeCorrugating?.ToString(),
+        "PipeFinning" => item.PipeFinning?.ToString(),
+        "CurrentProcess" => item.CurrentProcess,
+        "NextProcess" => item.NextProcess,
         "ProductionAttentionProcess" => item.ProductionAttentionProcess,
         "ProductionFlowProperty" => item.ProductionFlowProperty,
         "MaxBatchRemainingWorkDays" => item.MaxBatchRemainingWorkDays?.ToString(),
@@ -504,6 +516,8 @@ public partial class WorkOrderSchedules
                 (x.UrgencyLevel?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.RawMaterialLockRemark?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.AdjustmentRemark?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
+                (x.CurrentProcess?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
+                (x.NextProcess?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.ProductionAttentionProcess?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.ProductionFlowProperty?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true));
         }
@@ -583,15 +597,24 @@ public partial class WorkOrderSchedules
             "IsBatchDelivery" => sortDescending ? query.OrderByDescending(x => x.IsBatchDelivery) : query.OrderBy(x => x.IsBatchDelivery),
             "IsPaused" => sortDescending ? query.OrderByDescending(x => x.IsPaused) : query.OrderBy(x => x.IsPaused),
             "AdjustmentRemark" => sortDescending ? query.OrderByDescending(x => x.AdjustmentRemark) : query.OrderBy(x => x.AdjustmentRemark),
-            "PendingSectionRoughTube" => sortDescending ? query.OrderByDescending(x => x.PendingSectionRoughTube) : query.OrderBy(x => x.PendingSectionRoughTube),
-            "PendingSectionWarehouseFix" => sortDescending ? query.OrderByDescending(x => x.PendingSectionWarehouseFix) : query.OrderBy(x => x.PendingSectionWarehouseFix),
-            "PendingSection60Roll" => sortDescending ? query.OrderByDescending(x => x.PendingSection60Roll) : query.OrderBy(x => x.PendingSection60Roll),
-            "PendingSection50Roll" => sortDescending ? query.OrderByDescending(x => x.PendingSection50Roll) : query.OrderBy(x => x.PendingSection50Roll),
-            "PendingSection30Roll" => sortDescending ? query.OrderByDescending(x => x.PendingSection30Roll) : query.OrderBy(x => x.PendingSection30Roll),
-            "PendingSection20Roll" => sortDescending ? query.OrderByDescending(x => x.PendingSection20Roll) : query.OrderBy(x => x.PendingSection20Roll),
-            "PendingSectionThreeRoll" => sortDescending ? query.OrderByDescending(x => x.PendingSectionThreeRoll) : query.OrderBy(x => x.PendingSectionThreeRoll),
-            "PendingSectionDrawBench" => sortDescending ? query.OrderByDescending(x => x.PendingSectionDrawBench) : query.OrderBy(x => x.PendingSectionDrawBench),
-            "DeformedProcessCompleted" => sortDescending ? query.OrderByDescending(x => x.DeformedProcessCompleted) : query.OrderBy(x => x.DeformedProcessCompleted),
+            "RoughTubeProcessing" => sortDescending ? query.OrderByDescending(x => x.RoughTubeProcessing) : query.OrderBy(x => x.RoughTubeProcessing),
+            "InProcessRepair" => sortDescending ? query.OrderByDescending(x => x.InProcessRepair) : query.OrderBy(x => x.InProcessRepair),
+            "ColdRoll110" => sortDescending ? query.OrderByDescending(x => x.ColdRoll110) : query.OrderBy(x => x.ColdRoll110),
+            "ColdRoll90" => sortDescending ? query.OrderByDescending(x => x.ColdRoll90) : query.OrderBy(x => x.ColdRoll90),
+            "ColdRoll60" => sortDescending ? query.OrderByDescending(x => x.ColdRoll60) : query.OrderBy(x => x.ColdRoll60),
+            "ColdRoll50" => sortDescending ? query.OrderByDescending(x => x.ColdRoll50) : query.OrderBy(x => x.ColdRoll50),
+            "ColdRoll30" => sortDescending ? query.OrderByDescending(x => x.ColdRoll30) : query.OrderBy(x => x.ColdRoll30),
+            "ColdRoll20" => sortDescending ? query.OrderByDescending(x => x.ColdRoll20) : query.OrderBy(x => x.ColdRoll20),
+            "LD50" => sortDescending ? query.OrderByDescending(x => x.LD50) : query.OrderBy(x => x.LD50),
+            "ThreeRollColdRoll" => sortDescending ? query.OrderByDescending(x => x.ThreeRollColdRoll) : query.OrderBy(x => x.ThreeRollColdRoll),
+            "LD15" => sortDescending ? query.OrderByDescending(x => x.LD15) : query.OrderBy(x => x.LD15),
+            "ColdDraw" => sortDescending ? query.OrderByDescending(x => x.ColdDraw) : query.OrderBy(x => x.ColdDraw),
+            "AdditionalFinalInspection" => sortDescending ? query.OrderByDescending(x => x.AdditionalFinalInspection) : query.OrderBy(x => x.AdditionalFinalInspection),
+            "PipeBending" => sortDescending ? query.OrderByDescending(x => x.PipeBending) : query.OrderBy(x => x.PipeBending),
+            "PipeCorrugating" => sortDescending ? query.OrderByDescending(x => x.PipeCorrugating) : query.OrderBy(x => x.PipeCorrugating),
+            "PipeFinning" => sortDescending ? query.OrderByDescending(x => x.PipeFinning) : query.OrderBy(x => x.PipeFinning),
+            "CurrentProcess" => sortDescending ? query.OrderByDescending(x => x.CurrentProcess) : query.OrderBy(x => x.CurrentProcess),
+            "NextProcess" => sortDescending ? query.OrderByDescending(x => x.NextProcess) : query.OrderBy(x => x.NextProcess),
             "ProductionAttentionProcess" => sortDescending ? query.OrderByDescending(x => x.ProductionAttentionProcess) : query.OrderBy(x => x.ProductionAttentionProcess),
             "ProductionFlowProperty" => sortDescending ? query.OrderByDescending(x => x.ProductionFlowProperty) : query.OrderBy(x => x.ProductionFlowProperty),
             "MaxBatchRemainingWorkDays" => sortDescending ? query.OrderByDescending(x => x.MaxBatchRemainingWorkDays) : query.OrderBy(x => x.MaxBatchRemainingWorkDays),
@@ -711,8 +734,9 @@ public partial class WorkOrderSchedules
         "MinLength" or "MaxLength" or "TotalItemCount" or "TotalQuantity" or "TotalMeters" or "TotalWeight" or
         "FlowOutputRatio" or "FlowTotalBatchCount" or "FlowIncompleteBatchCount" or "FlowMaxRemainingWorkDays" or
         "DaysDiffFromDelivery" or "TotalRemainingWorkDays" or "CapacityWorkDays" or
-        "PendingSectionRoughTube" or "PendingSectionWarehouseFix" or "PendingSection60Roll" or "PendingSection50Roll" or
-        "PendingSection30Roll" or "PendingSection20Roll" or "PendingSectionThreeRoll" or "PendingSectionDrawBench" or "MaxBatchRemainingWorkDays" => "text-center",
+        "RoughTubeProcessing" or "InProcessRepair" or "ColdRoll110" or "ColdRoll90" or "ColdRoll60" or "ColdRoll50" or
+        "ColdRoll30" or "ColdRoll20" or "LD50" or "ThreeRollColdRoll" or "LD15" or "ColdDraw" or
+        "AdditionalFinalInspection" or "PipeBending" or "PipeCorrugating" or "PipeFinning" or "MaxBatchRemainingWorkDays" => "text-center",
         _ => ""
     };
 
@@ -990,36 +1014,22 @@ public partial class WorkOrderSchedules
                 builder.AddContent(0, item.AdjustmentRemark ?? "-");
                 break;
 
-            // G14: 在产节点待量
-            case "PendingSectionRoughTube":
-                builder.AddContent(0, item.PendingSectionRoughTube.HasValue ? ((int)item.PendingSectionRoughTube.Value).ToString() : "-");
+            // G14: 在产节点待量（16 个生产模式，含成检，属性名 = 列 Key）
+            case "RoughTubeProcessing" or "InProcessRepair" or
+                 "ColdRoll110" or "ColdRoll90" or "ColdRoll60" or "ColdRoll50" or "ColdRoll30" or "ColdRoll20" or
+                 "LD50" or "ThreeRollColdRoll" or "LD15" or "ColdDraw" or
+                 "AdditionalFinalInspection" or "PipeBending" or "PipeCorrugating" or "PipeFinning":
+                var pending = typeof(WorkOrderScheduleDto).GetProperty(col.Key!)?.GetValue(item) as decimal?;
+                builder.AddContent(0, pending.HasValue ? ((int)pending.Value).ToString() : "-");
                 break;
-            case "PendingSectionWarehouseFix":
-                builder.AddContent(0, item.PendingSectionWarehouseFix.HasValue ? ((int)item.PendingSectionWarehouseFix.Value).ToString() : "-");
+            case "CurrentProcess":
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.CurrentProcess));
                 break;
-            case "PendingSection60Roll":
-                builder.AddContent(0, item.PendingSection60Roll.HasValue ? ((int)item.PendingSection60Roll.Value).ToString() : "-");
-                break;
-            case "PendingSection50Roll":
-                builder.AddContent(0, item.PendingSection50Roll.HasValue ? ((int)item.PendingSection50Roll.Value).ToString() : "-");
-                break;
-            case "PendingSection30Roll":
-                builder.AddContent(0, item.PendingSection30Roll.HasValue ? ((int)item.PendingSection30Roll.Value).ToString() : "-");
-                break;
-            case "PendingSection20Roll":
-                builder.AddContent(0, item.PendingSection20Roll.HasValue ? ((int)item.PendingSection20Roll.Value).ToString() : "-");
-                break;
-            case "PendingSectionThreeRoll":
-                builder.AddContent(0, item.PendingSectionThreeRoll.HasValue ? ((int)item.PendingSectionThreeRoll.Value).ToString() : "-");
-                break;
-            case "PendingSectionDrawBench":
-                builder.AddContent(0, item.PendingSectionDrawBench.HasValue ? ((int)item.PendingSectionDrawBench.Value).ToString() : "-");
-                break;
-            case "DeformedProcessCompleted":
-                builder.AddContent(0, item.DeformedProcessCompleted switch { true => "是", false => "否", null => "略" });
+            case "NextProcess":
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.NextProcess));
                 break;
             case "ProductionAttentionProcess":
-                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProductionAttentionProcess ?? "-"));
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.ProductionAttentionProcess));
                 break;
             case "ProductionFlowProperty":
                 var flowProp = item.ProductionFlowProperty;
@@ -1312,14 +1322,22 @@ public partial class WorkOrderSchedules
         var key = ProcessKeys.ToKey(v) ?? v;
         decimal? pending = key switch
         {
-            ProcessKeys.RoughTubeProcessing => item.PendingSectionRoughTube,
-            ProcessKeys.InProcessRepair => item.PendingSectionWarehouseFix,
-            ProcessKeys.ColdRoll60 => item.PendingSection60Roll,
-            ProcessKeys.ColdRoll50 => item.PendingSection50Roll,
-            ProcessKeys.ColdRoll30 => item.PendingSection30Roll,
-            ProcessKeys.ColdRoll20 => item.PendingSection20Roll,
-            ProcessKeys.ThreeRollColdRoll => item.PendingSectionThreeRoll,
-            ProcessKeys.ColdDraw => item.PendingSectionDrawBench,
+            ProcessKeys.RoughTubeProcessing => item.RoughTubeProcessing,
+            ProcessKeys.InProcessRepair => item.InProcessRepair,
+            ProcessKeys.ColdRoll110 => item.ColdRoll110,
+            ProcessKeys.ColdRoll90 => item.ColdRoll90,
+            ProcessKeys.ColdRoll60 => item.ColdRoll60,
+            ProcessKeys.ColdRoll50 => item.ColdRoll50,
+            ProcessKeys.ColdRoll30 => item.ColdRoll30,
+            ProcessKeys.ColdRoll20 => item.ColdRoll20,
+            ProcessKeys.LD50 => item.LD50,
+            ProcessKeys.ThreeRollColdRoll => item.ThreeRollColdRoll,
+            ProcessKeys.LD15 => item.LD15,
+            ProcessKeys.ColdDraw => item.ColdDraw,
+            ProcessKeys.AdditionalFinalInspection => item.AdditionalFinalInspection,
+            ProcessKeys.PipeBending => item.PipeBending,
+            ProcessKeys.PipeCorrugating => item.PipeCorrugating,
+            ProcessKeys.PipeFinning => item.PipeFinning,
             _ => null,
         };
 
@@ -1413,7 +1431,7 @@ public partial class WorkOrderSchedules
         "FlowStatus" => DisplayHelper.GetFlowStatusText(item.FlowStatus),
         // G12: 关注状态
         "ScheduleStage" => DisplayHelper.GetScheduleStageText(item.ScheduleStage),
-        // G15: 覆盖字段（排程计划覆盖档位，4 档）
+        // G15: 覆盖字段（排程计划覆盖档位，5 档）
         "PlanScheduleStage" => item.PlanScheduleStage.HasValue ? DisplayHelper.GetPlanScheduleStageText(item.PlanScheduleStage.Value) : "未知",
         "ConsistencyStatus" => item.ConsistencyStatus ?? "",
         // 非枚举字段原样输出
@@ -1453,16 +1471,25 @@ public partial class WorkOrderSchedules
             "IsBatchDelivery" => item.IsBatchDelivery,
             "IsPaused" => item.IsPaused,
             "AdjustmentRemark" => item.AdjustmentRemark ?? "",
-            "PendingSectionRoughTube" => item.PendingSectionRoughTube,
-            "PendingSectionWarehouseFix" => item.PendingSectionWarehouseFix,
-            "PendingSection60Roll" => item.PendingSection60Roll,
-            "PendingSection50Roll" => item.PendingSection50Roll,
-            "PendingSection30Roll" => item.PendingSection30Roll,
-            "PendingSection20Roll" => item.PendingSection20Roll,
-            "PendingSectionThreeRoll" => item.PendingSectionThreeRoll,
-            "PendingSectionDrawBench" => item.PendingSectionDrawBench,
-            "DeformedProcessCompleted" => item.DeformedProcessCompleted,
-            "ProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.ProductionAttentionProcess),
+            "RoughTubeProcessing" => item.RoughTubeProcessing,
+            "InProcessRepair" => item.InProcessRepair,
+            "ColdRoll110" => item.ColdRoll110,
+            "ColdRoll90" => item.ColdRoll90,
+            "ColdRoll60" => item.ColdRoll60,
+            "ColdRoll50" => item.ColdRoll50,
+            "ColdRoll30" => item.ColdRoll30,
+            "ColdRoll20" => item.ColdRoll20,
+            "LD50" => item.LD50,
+            "ThreeRollColdRoll" => item.ThreeRollColdRoll,
+            "LD15" => item.LD15,
+            "ColdDraw" => item.ColdDraw,
+            "AdditionalFinalInspection" => item.AdditionalFinalInspection,
+            "PipeBending" => item.PipeBending,
+            "PipeCorrugating" => item.PipeCorrugating,
+            "PipeFinning" => item.PipeFinning,
+            "CurrentProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(item.CurrentProcess),
+            "NextProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(item.NextProcess),
+            "ProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(item.ProductionAttentionProcess),
             "ProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey,item.ProductionFlowProperty) ?? "",
             "MaxBatchRemainingWorkDays" => item.MaxBatchRemainingWorkDays,
             "PlanUrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey,item.PlanUrgencyLevel) ?? "",

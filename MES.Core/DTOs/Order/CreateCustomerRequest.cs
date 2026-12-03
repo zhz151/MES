@@ -11,9 +11,8 @@ namespace MES.Core.DTOs.Order;
 public class CreateCustomerRequest
 {
     /// <summary>
-    /// 客户编码
+    /// 客户编码（留空则服务端自动生成 CU0001、CU0002…，对齐供应商编码模式）
     /// </summary>
-    [Required(ErrorMessage = "客户编码不能为空")]
     [StringLength(50, ErrorMessage = "客户编码长度不能超过50")]
     public string CustomerCode { get; set; } = string.Empty;
 
@@ -61,6 +60,12 @@ public class CreateCustomerRequest
     /// </summary>
     [StringLength(500, ErrorMessage = "联系地址长度不能超过500")]
     public string? Address { get; set; }
+
+    /// <summary>
+    /// 业务类型（销售 / 加工），默认销售
+    /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public CustomerBusinessType BusinessType { get; set; } = CustomerBusinessType.Sales;
 
     [JsonConverter(typeof(JsonStringEnumConverter))]
     public CustomerStatus Status { get; set; } = CustomerStatus.Active;

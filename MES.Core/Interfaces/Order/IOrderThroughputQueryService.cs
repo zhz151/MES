@@ -4,9 +4,9 @@ namespace MES.Core.Interfaces.Order;
 
 /// <summary>
 /// 投料产出总况查询服务（只读）：按「订单完成月」聚合各完成订单的投料与产出。
-/// 口径与订单进度树（<see cref="IOrderProgressQueryService"/>）完结工单「投料产出」分支一致：
-/// 投料 = Σ 生产批次工艺卡领料重 InputWeight（排除返整/委外生产/对外加工），产出 = 各仓库实收，退货按次品库 ReturnOut 扣减。
-/// 支持两档生产类型范围（见 MES.Core.Constants.ProductionScopeKeys）：全部四种 / 纯生产两种。
+/// 投料 = Σ 生产批次工艺卡领料重 InputWeight，产出 = 各仓库实收，退货按成品不合格区 ReturnOut 扣减。
+/// 生产类型范围（见 MES.Core.Constants.ProductionScopeKeys）：全部六种（仅排除对外加工）/ 纯生产三种 / 单一生产类型六档；
+/// ⚠️ 2026-11-25 起「全部」口径已纳入委外成检，与订单进度树「生产投料」叶（仍排除委外成检/对外加工）口径不同。
 /// </summary>
 public interface IOrderThroughputQueryService
 {

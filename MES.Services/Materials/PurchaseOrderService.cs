@@ -92,6 +92,42 @@ public class PurchaseOrderService : IPurchaseOrderService
             await TryRefreshExecutionSummaryAsync(no);
     }
 
+    /// <summary>
+    /// 来源工单号变更级联：同步更新由该采购单入库的库存批次工单号。
+    /// 订单成品区（FG）的归属工单由人工指定、不随物料单据变动，故排除；
+    /// 出库记录一律不动（已出库部分按出库记录自身的工单号归属，保历史账不漂移）。
+    /// </summary>
+    private async Task TryCascadeInventoryBatchWorkOrderAsync(string orderNo, string? oldWorkOrderNo, string? newWorkOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(orderNo)) return;
+        if (string.Equals(oldWorkOrderNo ?? string.Empty, newWorkOrderNo ?? string.Empty, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        try
+        {
+            var baseQuery = _context.InventoryBatches.Where(b => b.SourceOrderNo == orderNo);
+
+            if (_context.Database.IsRelational())
+            {
+                await baseQuery
+                    .Where(b => b.Warehouse.Code != WarehouseCodes.FinishedGoods)
+                    .ExecuteUpdateAsync(s => s.SetProperty(b => b.WorkOrderNo, newWorkOrderNo));
+            }
+            else
+            {
+                var batches = await baseQuery.Include(b => b.Warehouse)
+                    .Where(b => b.Warehouse.Code != WarehouseCodes.FinishedGoods)
+                    .ToListAsync();
+                foreach (var b in batches) b.WorkOrderNo = newWorkOrderNo;
+                await _context.SaveChangesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "库存批次工单号级联失败（不影响主流程）: OrderNo={OrderNo}", orderNo);
+        }
+    }
+
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
     {
         if (!_configMaps.TryGetValue(category, out var map))
@@ -126,7 +162,6 @@ public class PurchaseOrderService : IPurchaseOrderService
             var kw = query.Keyword;
             entityQuery = entityQuery.Where(x =>
                 x.p.OrderNo.Contains(kw) ||
-                x.p.MaterialCategory.Contains(kw) ||
                 x.p.PlantGrade.Contains(kw) ||
                 x.p.Specification.Contains(kw) ||
                 (x.p.SupplierName != null && x.p.SupplierName.Contains(kw)) ||
@@ -225,7 +260,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             OrderDate = x.OrderDate,
             Status = x.Status,
             IsForceCompleted = x.IsForceCompleted,
-            MaterialCategory = !string.IsNullOrEmpty(x.MaterialCategory) && Enum.TryParse<MaterialType>(x.MaterialCategory, out var mc) ? mc : default,
+            MaterialCategory = x.MaterialCategory,
             PlantGrade = x.PlantGrade,
             Specification = x.Specification,
             UnitWeight = x.UnitWeight,
@@ -306,7 +341,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             OrderDate = item.p.OrderDate,
             Status = item.p.Status,
             IsForceCompleted = item.p.IsForceCompleted,
-            MaterialCategory = !string.IsNullOrEmpty(item.MaterialCategory) && Enum.TryParse<MaterialType>(item.MaterialCategory, out var mc) ? mc : default,
+            MaterialCategory = item.MaterialCategory,
             PlantGrade = item.p.PlantGrade,
             Specification = item.p.Specification,
             UnitWeight = item.p.UnitWeight,
@@ -379,7 +414,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     SupplierId = request.SupplierId,
                     SupplierName = supplierName,
                     OrderDate = request.OrderDate,
-                    MaterialCategory = request.MaterialCategory.ToString(),
+                    MaterialCategory = request.MaterialCategory,
                     PlantGrade = request.PlantGrade,
                     Specification = request.Specification,
                     UnitWeight = request.UnitWeight,
@@ -460,7 +495,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                         SupplierId = request.SupplierId,
                         SupplierName = supplierNames.GetValueOrDefault(request.SupplierId),
                         OrderDate = request.OrderDate,
-                        MaterialCategory = request.MaterialCategory.ToString(),
+                        MaterialCategory = request.MaterialCategory,
                         PlantGrade = request.PlantGrade,
                         Specification = request.Specification,
                         UnitWeight = request.UnitWeight,
@@ -542,6 +577,9 @@ public class PurchaseOrderService : IPurchaseOrderService
 
         await _context.SaveChangesAsync();
 
+        // 来源工单号变更 → 级联更新该采购单入库的库存批次（排除订单成品区）
+        await TryCascadeInventoryBatchWorkOrderAsync(entity.OrderNo, oldSourceWorkOrderNo, entity.SourceWorkOrderNo);
+
         var dto2 = ToDto(entity);
         await TryRefreshExecutionSummaryBothAsync(oldSourceWorkOrderNo, entity.SourceWorkOrderNo);
         return dto2;
@@ -550,7 +588,7 @@ public class PurchaseOrderService : IPurchaseOrderService
     private static void MapUpdateFields(PurchaseOrder entity, UpdatePurchaseOrderRequest request)
     {
         entity.SupplierId = request.SupplierId;
-        entity.MaterialCategory = request.MaterialCategory.ToString();
+        entity.MaterialCategory = request.MaterialCategory;
         entity.PlantGrade = request.PlantGrade;
         entity.Specification = request.Specification;
         entity.UnitWeight = request.UnitWeight ?? entity.UnitWeight;
@@ -692,7 +730,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         OrderDate = entity.OrderDate,
         Status = entity.Status,
         IsForceCompleted = entity.IsForceCompleted,
-        MaterialCategory = !string.IsNullOrEmpty(entity.MaterialCategory) && Enum.TryParse<MaterialType>(entity.MaterialCategory, out var mc) ? mc : default,
+        MaterialCategory = entity.MaterialCategory,
         PlantGrade = entity.PlantGrade,
         Specification = entity.Specification,
         UnitWeight = entity.UnitWeight,
@@ -755,23 +793,21 @@ public class PurchaseOrderService : IPurchaseOrderService
             .Select(g => new
             {
                 g.Key.WorkOrderId,
-                CategoryName = g.Key.RawMaterialType == MaterialType.RoughTube ? InventoryMaterialTypes.RoughTube : InventoryMaterialTypes.SemiFinished,
+                CategoryName = g.Key.RawMaterialType == MaterialForm.RoughTube ? MaterialForm.RoughTube : MaterialForm.SemiFinished,
                 PlanWeight = g.Sum(p => p.RequiredWeight),
                 PlantGrades = g.Select(p => p.PlantGrade).Distinct().ToList()
             })
             .ToListAsync();
 
-        // 4. 成品采购计划：按工单号+成品类型汇总（工厂牌号取计划行级，同组多牌号去重）
+        // 4. 成品采购计划：按工单号汇总（工厂牌号取计划行级，同组多牌号去重）
         var finishedPlanData = await _context.PurchaseFinishedPlans
             .AsNoTracking()
             .Where(p => p.RequiredWeight > 0 && workOrderIds.Contains(p.WorkOrderId))
-            .GroupBy(p => new { p.WorkOrderId, p.ProductType })
+            .GroupBy(p => p.WorkOrderId)
             .Select(g => new
             {
-                g.Key.WorkOrderId,
-                CategoryName = g.Key.ProductType == FinishedProductType.Critical
-                    ? InventoryMaterialTypes.CriticalFinished
-                    : InventoryMaterialTypes.OrderFinished,
+                WorkOrderId = g.Key,
+                CategoryName = MaterialForm.Finished,
                 PlanWeight = g.Sum(p => p.RequiredWeight),
                 PlantGrades = g.Select(p => p.PlantGrade).Distinct().ToList()
             })
@@ -805,7 +841,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 {
                     WorkOrderNo = workOrderNo,
                     MaterialName = workOrderNo,
-                    MaterialCategory = EnumHelper.TryParse<MaterialType>(x.CategoryName),
+                    MaterialCategory = x.CategoryName,
                     PlantGrade = x.PlantGrades.Count > 0 ? string.Join("、", x.PlantGrades) : null,
                     PlanWeight = x.PlanWeight,
                     PurchaseWeight = purchaseW,
@@ -892,7 +928,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 {
                     WorkOrderNo = workOrderNo,
                     MaterialName = workOrderNo,
-                    MaterialCategory = EnumHelper.TryParse<MaterialType>(InventoryMaterialTypes.RoundBar),
+                    MaterialCategory = MaterialForm.RoundBar,
                     PlantGrade = x.PlantGrades.Count > 0 ? string.Join("、", x.PlantGrades) : null,
                     PlanWeight = x.PlanWeight,
                     PurchaseWeight = 0,
@@ -938,13 +974,13 @@ public class PurchaseOrderService : IPurchaseOrderService
     // ========== 采购首页汇总（荒管/成品） ==========
 
     // 荒管物料分类（采购单 MaterialCategory 存储值）
-    private static readonly string[] SemiCategories = { InventoryMaterialTypes.RoughTube, InventoryMaterialTypes.SemiFinished };
+    private static readonly MaterialForm[] SemiCategories = { MaterialForm.RoughTube, MaterialForm.SemiFinished };
 
-    // 成品物料分类（采购单 MaterialCategory 存储值 = MaterialType 枚举名）
-    private static readonly string[] FinishedCategories = { InventoryMaterialTypes.CriticalFinished, InventoryMaterialTypes.OrderFinished };
+    // 成品物料分类（物料形态仅「成品」一档，「临界/订单成品」区分已随 MaterialType 删除而合并）
+    private static readonly MaterialForm[] FinishedCategories = { MaterialForm.Finished };
 
-    private static HashSet<string> GetCategorySet(bool isFinished)
-        => new(isFinished ? FinishedCategories : SemiCategories, StringComparer.OrdinalIgnoreCase);
+    private static HashSet<MaterialForm> GetCategorySet(bool isFinished)
+        => new(isFinished ? FinishedCategories : SemiCategories);
 
     /// <summary>
     /// 待购实时数据（荒管/成品）：按（工单号+物料分类）聚合，待购量=Max(0, 计划总量-已采购量)；
@@ -955,18 +991,16 @@ public class PurchaseOrderService : IPurchaseOrderService
         var categorySet = GetCategorySet(isFinished);
 
         // 1. 计划明细（荒管 PurchaseSemiPlans / 成品 PurchaseFinishedPlans）
-        List<(int WorkOrderId, string CategoryName, string PlantGrade, string Spec, decimal PlanWeight)> planRows;
+        List<(int WorkOrderId, MaterialForm CategoryName, string PlantGrade, string Spec, decimal PlanWeight)> planRows;
         if (isFinished)
         {
             var rows = await _context.PurchaseFinishedPlans.AsNoTracking()
                 .Where(p => p.RequiredWeight > 0)
-                .Select(p => new { p.WorkOrderId, p.ProductType, p.PlantGrade, p.Specification, p.RequiredWeight })
+                .Select(p => new { p.WorkOrderId, p.PlantGrade, p.Specification, p.RequiredWeight })
                 .ToListAsync();
             planRows = rows.Select(p => (
                 p.WorkOrderId,
-                CategoryName: p.ProductType == FinishedProductType.Critical
-                    ? InventoryMaterialTypes.CriticalFinished
-                    : InventoryMaterialTypes.OrderFinished,
+                CategoryName: MaterialForm.Finished,
                 p.PlantGrade, p.Specification, p.RequiredWeight)).ToList();
         }
         else
@@ -977,7 +1011,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 .ToListAsync();
             planRows = rows.Select(p => (
                 p.WorkOrderId,
-                CategoryName: p.RawMaterialType == MaterialType.RoughTube ? InventoryMaterialTypes.RoughTube : InventoryMaterialTypes.SemiFinished,
+                CategoryName: p.RawMaterialType == MaterialForm.RoughTube ? MaterialForm.RoughTube : MaterialForm.SemiFinished,
                 p.PlantGrade, p.Spec, p.RequiredWeight)).ToList();
         }
         if (planRows.Count == 0)
@@ -1021,7 +1055,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 return new PurchasePendingDto
                 {
                     WorkOrderNo = workOrderNo,
-                    MaterialCategory = EnumHelper.TryParse<MaterialType>(g.Key.CategoryName),
+                    MaterialCategory = g.Key.CategoryName,
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     PendingWeight = Math.Max(0, g.Sum(x => x.PlanWeight) - purchaseW),
@@ -1168,7 +1202,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         var returnSummary = await BuildReturnSummaryAsync(orders.Select(o => o.OrderNo).ToList());
 
         // 逐单在购量 > 0 才计（与单元格一致）
-        var rows = new List<(string WorkOrderNo, string CategoryName, string PlantGrade, string Spec, decimal InProgress)>();
+        var rows = new List<(string WorkOrderNo, MaterialForm Category, string PlantGrade, string Spec, decimal InProgress)>();
         foreach (var o in orders)
         {
             var supplier = string.IsNullOrWhiteSpace(o.SupplierName) ? "未填写供应商" : o.SupplierName.Trim();
@@ -1204,7 +1238,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         var execMap = await BuildExecutionMapAsync(workOrderNos);
 
         return rows
-            .GroupBy(r => new { r.WorkOrderNo, r.CategoryName })
+            .GroupBy(r => new { r.WorkOrderNo, r.Category })
             .Select(g =>
             {
                 var wo = woMap.GetValueOrDefault(g.Key.WorkOrderNo);
@@ -1214,7 +1248,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                     WorkOrderNo = string.IsNullOrEmpty(g.Key.WorkOrderNo) ? "-" : g.Key.WorkOrderNo,
                     Salesman = wo.Salesman ?? "",
                     CustomerShortName = wo.CustomerShortName,
-                    MaterialCategory = EnumHelper.TryParse<MaterialType>(g.Key.CategoryName),
+                    MaterialCategory = g.Key.Category,
                     PlantGrade = string.Join(",", g.Select(x => x.PlantGrade).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     Specification = string.Join(",", g.Select(x => x.Spec).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase)),
                     InTransitWeight = g.Sum(x => x.InProgress),
@@ -1370,14 +1404,14 @@ public class PurchaseOrderService : IPurchaseOrderService
                 {
                     issues.Add($"采购单号「{po.OrderNo}」的来源工单号「{woNo}」已不关联采购用料计划，需修改！");
                 }
-                else if ((cat is InventoryMaterialTypes.RoughTube or InventoryMaterialTypes.SemiFinished) && !hasSemiPlan)
+                else if ((cat is MaterialForm.RoughTube or MaterialForm.SemiFinished) && !hasSemiPlan)
                 {
-                    issues.Add($"采购单号「{po.OrderNo}」的物料类别为「{GetMaterialTypeText(cat)}」，"
+                    issues.Add($"采购单号「{po.OrderNo}」的物料类别为「{GetMaterialFormText(cat)}」，"
                         + $"但来源工单「{woNo}」的用料计划中只有成品采购计划、没有荒管采购计划，物料类别需修改！");
                 }
-                else if ((cat is InventoryMaterialTypes.CriticalFinished or InventoryMaterialTypes.OrderFinished) && !hasFinishPlan)
+                else if (cat == MaterialForm.Finished && !hasFinishPlan)
                 {
-                    issues.Add($"采购单号「{po.OrderNo}」的物料类别为「{GetMaterialTypeText(cat)}」，"
+                    issues.Add($"采购单号「{po.OrderNo}」的物料类别为「{GetMaterialFormText(cat)}」，"
                         + $"但来源工单「{woNo}」的用料计划中只有荒管采购计划、没有成品采购计划，物料类别需修改！");
                 }
             }
@@ -1395,9 +1429,9 @@ public class PurchaseOrderService : IPurchaseOrderService
         return mismatches;
     }
 
-    /// <summary>物料类型 Key → 中文显示名（衔接异常提示用）</summary>
-    private static string GetMaterialTypeText(string materialCategory)
-        => EnumHelper.GetDisplayName(EnumHelper.TryParse<MaterialType>(materialCategory) ?? MaterialType.Finished);
+    /// <summary>物料形态 → 中文显示名（衔接异常提示用）</summary>
+    private static string GetMaterialFormText(MaterialForm materialCategory)
+        => EnumHelper.GetDisplayName(materialCategory);
 
     public async Task<PlanDetailDto?> GetPlanDetailAsync(string workOrderNo, string materialCategory)
     {
@@ -1406,8 +1440,10 @@ public class PurchaseOrderService : IPurchaseOrderService
             .FirstOrDefaultAsync(w => w.WorkOrderNo == workOrderNo);
         if (workOrder == null) return null;
 
+        var category = EnumHelper.TryParse<MaterialForm>(materialCategory);
+
         // 原料采购（荒管/半成品）
-        if (materialCategory == InventoryMaterialTypes.RoughTube || materialCategory == InventoryMaterialTypes.SemiFinished)
+        if (category is MaterialForm.RoughTube or MaterialForm.SemiFinished)
         {
             var semiPlan = await _context.PurchaseSemiPlans
                 .AsNoTracking()
@@ -1418,7 +1454,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             return new PlanDetailDto
             {
                 WorkOrderNo = workOrderNo,
-                MaterialCategory = EnumHelper.TryParse<MaterialType>(materialCategory),
+                MaterialCategory = category,
                 PlantGrade = semiPlan.PlantGrade,
                 Specification = semiPlan.RawMaterialSpec,
                 UnitWeight = semiPlan.RequiredUnitWeight,
@@ -1430,8 +1466,8 @@ public class PurchaseOrderService : IPurchaseOrderService
             };
         }
 
-        // 成品采购（临界成品/订单成品）
-        if (materialCategory == InventoryMaterialTypes.CriticalFinished || materialCategory == InventoryMaterialTypes.OrderFinished)
+        // 成品采购
+        if (category == MaterialForm.Finished)
         {
             var finishedPlan = await _context.PurchaseFinishedPlans
                 .AsNoTracking()
@@ -1442,7 +1478,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             return new PlanDetailDto
             {
                 WorkOrderNo = workOrderNo,
-                MaterialCategory = EnumHelper.TryParse<MaterialType>(materialCategory),
+                MaterialCategory = category,
                 PlantGrade = finishedPlan.PlantGrade,
                 Specification = finishedPlan.Specification,
                 Quantity = finishedPlan.RequiredPiece,
@@ -1463,7 +1499,7 @@ public class PurchaseOrderService : IPurchaseOrderService
         return new PlanDetailDto
         {
             WorkOrderNo = workOrderNo,
-            MaterialCategory = EnumHelper.TryParse<MaterialType>(InventoryMaterialTypes.RoughTube), // 圆棒穿孔实际消耗的是荒管
+            MaterialCategory = MaterialForm.RoughTube, // 圆棒穿孔实际消耗的是荒管
             PlantGrade = piercingPlan.PlantGrade,
             Specification = piercingPlan.PiercingSpec,
             UnitWeight = piercingPlan.RequiredUnitWeight,
@@ -1521,7 +1557,7 @@ public class PurchaseOrderService : IPurchaseOrderService
                 ["LastArrivalDate"] = all.Where(x => x.LastArrivalDate != null)
                     .Select(x => x.LastArrivalDate!.Value.ToString("yyyy-MM-dd"))
                     .Distinct().OrderBy(x => x).ToList(),
-                ["MaterialCategory"] = all.Select(x => x.MaterialCategory).Distinct().OrderBy(x => x).ToList(),
+                ["MaterialCategory"] = all.Select(x => x.MaterialCategory.ToString()).Distinct().OrderBy(x => x).ToList(),
                 ["PlantGrade"] = all.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
                 ["Specification"] = all.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
                 ["SupplierName"] = all.Where(x => x.SupplierName != null).Select(x => x.SupplierName!).Distinct().OrderBy(x => x).ToList(),
@@ -1601,7 +1637,7 @@ public class PurchaseOrderService : IPurchaseOrderService
             OrderDate = x.p.OrderDate,
             Status = x.p.Status,
             IsForceCompleted = x.p.IsForceCompleted,
-            MaterialCategory = !string.IsNullOrEmpty(x.MaterialCategory) && Enum.TryParse<MaterialType>(x.MaterialCategory, out var mc) ? mc : default,
+            MaterialCategory = x.MaterialCategory,
             PlantGrade = x.p.PlantGrade,
             Specification = x.p.Specification,
             UnitWeight = x.p.UnitWeight,

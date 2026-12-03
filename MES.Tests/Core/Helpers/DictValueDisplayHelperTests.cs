@@ -60,20 +60,42 @@ public class DictValueDisplayHelperTests
     }
 
     [Fact]
-    public void GetText_原锁备注_无覆盖_Keys兜底中文()
+    public void GetText_原锁类型_无覆盖_Keys兜底中文()
     {
         DictValueDisplayHelper.OverrideMap = null;
         DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, "QualityReplenish").Should().Be("质量补料");
-        DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, "ImprovePlan").Should().Be("完善用料计划");
+        DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, "ImprovePlan").Should().Be("完善用料");
         DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, null).Should().BeNull();
     }
 
     [Fact]
-    public void GetText_生产关注_无覆盖_Keys兜底中文()
+    public void GetText_入库来源_无覆盖_Keys兜底中文()
     {
         DictValueDisplayHelper.OverrideMap = null;
-        DictValueDisplayHelper.GetText(DictValueDefaults.ProductionAttentionKey, "ProductionFinish").Should().Be("生产收尾");
-        DictValueDisplayHelper.GetText(DictValueDefaults.ProductionAttentionKey, "UnknownKey").Should().Be("UnknownKey");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, InboundSourceKeys.Purchase).Should().Be("外购");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, InboundSourceKeys.Subcontract).Should().Be("委外穿孔");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, InboundSourceKeys.SubcontractManufacturing).Should().Be("委外制成品");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, InboundSourceKeys.ProductionInbound).Should().Be("生产");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, InboundSourceKeys.InspectionInbound).Should().Be("检验");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, InboundSourceKeys.Other).Should().Be("其它");
+        DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, null).Should().BeNull();
+    }
+
+    [Fact]
+    public void InboundSourceKeys_固定六类_其它排最后()
+    {
+        InboundSourceKeys.All.Should().HaveCount(6);
+        InboundSourceKeys.All.Should().Equal(
+            InboundSourceKeys.Purchase,
+            InboundSourceKeys.Subcontract,
+            InboundSourceKeys.SubcontractManufacturing,
+            InboundSourceKeys.ProductionInbound,
+            InboundSourceKeys.InspectionInbound,
+            InboundSourceKeys.Other);
+        InboundSourceKeys.All[^1].Should().Be(InboundSourceKeys.Other);
+        InboundSourceKeys.ToKey("其它").Should().Be(InboundSourceKeys.Other);
+        InboundSourceKeys.ToKey("委外穿孔").Should().Be(InboundSourceKeys.Subcontract);
+        InboundSourceKeys.ToKey("委外制成品").Should().Be(InboundSourceKeys.SubcontractManufacturing);
     }
 
     [Fact]
@@ -84,8 +106,8 @@ public class DictValueDisplayHelperTests
         DictValueDefaults.DictKeys.Should().NotContain(DictValueDefaults.ProcessKey);
         // 新增 2 字典必须可配置
         DictValueDefaults.DictKeys.Should().Contain(DictValueDefaults.RawMaterialLockRemarkKey);
-        DictValueDefaults.DictKeys.Should().Contain(DictValueDefaults.ProductionAttentionKey);
         DictValueDefaults.DictKeys.Should().Contain(DictValueDefaults.NcrResponsibilityKey);
+        DictValueDefaults.DictKeys.Should().Contain(DictValueDefaults.InboundSourceKey);
     }
 
     [Fact]

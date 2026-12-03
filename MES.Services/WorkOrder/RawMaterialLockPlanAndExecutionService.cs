@@ -67,8 +67,8 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
     /// </summary>
     /// <param name="splitRows">
     /// true = 报表 Tab3 拆行模式（2026-09-17 用户决策，**仅报表总览 Tab3 与工单用料页卡片使用**）：
-    /// 「完善用料计划」档按「现用料计划」拆两行（未完整 = 未计划+部分 / 已计划 = 满足+超量），
-    /// 「执行用料计划」档按「原料未至」分解拆两行（未购 = 未购量 &gt; 0 / 在途 = 在途量 &gt; 0；
+    /// 「完善用料」档按「现用料计划」拆两行（未完整 = 未计划+部分 / 已计划 = 满足+超量），
+    /// 「执行用料」档按「原料未至」分解拆两行（未购 = 未购量 &gt; 0 / 在途 = 在途量 &gt; 0；
     /// 在途量 = Max(0, 原料未至 − 未购量 − 成品在途量)，**已排除外购**）；
     /// false（默认）= 基础 4 行，行为与拆行前完全一致（原锁计划页不传此参）。
     /// </param>
@@ -108,7 +108,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         var rawRatio = rawRatioMap.GetValueOrDefault("RawMaterialRatio", 1.1m);
 
         // 标量（口径 = 前端 RecalculateSummary；方案 B：待投料排除「单一成品采购」工单，
-        // 成购 2026-09-10 用户决策收紧为「仅执行用料计划工单」）
+        // 成购 2026-09-10 用户决策收紧为「仅执行用料工单」）
         // 「单一成品采购」= FinishPlanWeight > 0 且其余 6 类计划量（穿孔/荒管/库存/库改/在产改/主工单）全部 ≤ 0
         var totalWeight = 0m;
         var purchaseCount = 0;
@@ -117,7 +117,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         var totalOrderCount = 0;
         foreach (var s in summaries)
         {
-            // 成购口径（2026-09-10 用户决策）：成购属「执行用料计划」子类，仅统计备注=执行用料计划(ExecutePlan)的工单
+            // 成购口径（2026-09-10 用户决策）：成购属「执行用料」子类，仅统计备注=执行用料(ExecutePlan)的工单
             if (RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
             {
                 purchaseCount += s.FinishPlanWeight > 0 ? 1 : 0;
@@ -334,9 +334,9 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
     /// - 待投料格（<paramref name="purchaseOnly"/> = false）= ScheduleStage=2 + 备注 + 计划性 + **排除「单一成品采购」**（同 <c>GetPendingSummaryAsync</c> 的 Count/PendingWeight）；
     /// - 成购格（<paramref name="purchaseOnly"/> = true）= 上述 + **成品采购计划量 &gt; 0**（含单一成品采购，同 PurchaseCount/PurchaseWeight）。
     /// - 「现用料计划」过滤**按档位区分（2026-09-17 修正）**：
-    ///   · **完善用料计划** = 用料计划尚未编好 → 未完整行列 未计划/部分、已计划行列 满足/超量、部分采购行列 部分
+    ///   · **完善用料** = 用料计划尚未编好 → 未完整行列 未计划/部分、已计划行列 满足/超量、部分采购行列 部分
     ///     （三行互斥且并集 = 该档全量）；
-    ///   · **执行用料计划** = 不做状态过滤，该格工单全部列出。
+    ///   · **执行用料** = 不做状态过滤，该格工单全部列出。
     ///   ⚠️ 历史教训：曾对两档套用同一过滤 → 真库 ExecutePlan 的 ScheduleStage=2 工单用料计划态**全部为「满足(60)/超量(32)」、零条未计划/部分** → 执行档弹窗恒空（用户报「显示无数据」）。
     /// - **拆分伪键（2026-09-17）**：<c>remarkKey</c> 亦可为
     ///   <c>ImprovePlanIncomplete</c>（经 <c>ToRemarkKey</c> + <c>ToPlanStatuses</c> 归一）与四个**按量分流**伪键
@@ -359,7 +359,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         // 行键归一：拆行伪键 → 所属档备注 Key + 「现用料计划」限定档（按量分流四伪键 → 不限 / 部分采购 → 仅「部分」）
         var actualRemarkKey = RawMaterialLockMatrixRows.ToRemarkKey(remarkKey);
         var planStatusFilter = RawMaterialLockMatrixRows.ToPlanStatuses(remarkKey);
-        // 按量分流伪键：执行用料计划（未购 / 在途）+ 完善档「已计划」（两量之和）+ 完善档「部分采购」（仅成购）
+        // 按量分流伪键：执行用料（未购 / 在途）+ 完善档「已计划」（两量之和）+ 完善档「部分采购」（仅成购）
         var isUnpurchasedRow = string.Equals(remarkKey, RawMaterialLockMatrixRows.ExecutePlanUnpurchased, StringComparison.Ordinal);
         var isInTransitRow = string.Equals(remarkKey, RawMaterialLockMatrixRows.ExecutePlanInTransit, StringComparison.Ordinal);
         var isPlannedRow = string.Equals(remarkKey, RawMaterialLockMatrixRows.ImprovePlanPlanned, StringComparison.Ordinal);

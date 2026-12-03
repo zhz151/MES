@@ -73,6 +73,17 @@ public class TestAppDbContext : AppDbContext
                 else if (entry.State == EntityState.Modified)
                     entry.Property(nameof(WorkOrderListSummary.RowVersion)).OriginalValue = DefaultRowVersion;
             }
+
+            // 工段委外（2026-11-20 多工段）：截止三列为必填，测试种子未指定时按「单工段」语义回填
+            //（截止 = 起始，与生产侧迁移回填、服务层 CreateAsync、数据工具导入同一口径）
+            if (entry.Entity is SectionOutsource sos && entry.State == EntityState.Added
+                && string.IsNullOrEmpty(sos.EndSectionName))
+            {
+                sos.EndProcessGroupId = sos.ProcessGroupId;
+                sos.EndProcessName = sos.ProcessName;
+                sos.EndSectionName = sos.SectionName;
+                sos.EndSequenceNumber = sos.SequenceNumber;
+            }
         }
         return await base.SaveChangesAsync(cancellationToken);
     }
@@ -120,11 +131,11 @@ public abstract class TestBase
     }
 
     /// <summary>
-    /// 种子一个测试仓库
+    /// 种子一个测试仓库（code 默认 WH001；需要「订单成品区」等特定仓库时显式传入 WarehouseCodes.*）
     /// </summary>
-    protected async Task<Warehouse> SeedWarehouseAsync(AppDbContext ctx, string name = "测试仓库")
+    protected async Task<Warehouse> SeedWarehouseAsync(AppDbContext ctx, string name = "测试仓库", string code = "WH001")
     {
-        var wh = new Warehouse { Name = name, Code = "WH001" };
+        var wh = new Warehouse { Name = name, Code = code };
         ctx.Warehouses.Add(wh);
         await ctx.SaveChangesAsync();
         return wh;
@@ -244,9 +255,23 @@ public abstract class TestBase
             sectionPrereqMap[key] = SectionKeys.ColdRolling;
         sectionPrereqMap[ProcessKeys.ColdDraw] = SectionKeys.ColdDraw;
 
+        // 主工段映射（与真库「生产模式定义」一致）：冷轧 → 冷轧 / 冷拔 → 冷拔；
+        // 荒管处理 → 外抛、在制检 → 表检（真库 2026-12 已由「修磨」调整为此两项）
+        var mainSectionMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var key in coldRollOrDrawKeys)
+            mainSectionMap[key] = key == ProcessKeys.ColdDraw ? SectionKeys.ColdDraw : SectionKeys.ColdRolling;
+        mainSectionMap[ProcessKeys.RoughTubeProcessing] = SectionKeys.OuterPolish;
+        mainSectionMap[ProcessKeys.InProcessRepair] = SectionKeys.Inspection;
+        mainSectionMap[ProcessKeys.AdditionalFinalInspection] = SectionKeys.Packing;
+        foreach (var key in new[] { ProcessKeys.ColdRoll110, ProcessKeys.ColdRoll90, ProcessKeys.LD50, ProcessKeys.LD15 })
+            mainSectionMap[key] = SectionKeys.ColdRolling;
+        foreach (var key in new[] { ProcessKeys.PipeBending, ProcessKeys.PipeCorrugating, ProcessKeys.PipeFinning })
+            mainSectionMap[key] = SectionKeys.OtherDeformation;
+
         mock.Setup(x => x.GetColdRollOrDrawKeysAsync()).ReturnsAsync(coldRollOrDrawKeys);
         mock.Setup(x => x.GetColdRollOrDrawOptionsAsync()).ReturnsAsync(options);
         mock.Setup(x => x.GetSectionPrerequisiteMapAsync()).ReturnsAsync(sectionPrereqMap);
+        mock.Setup(x => x.GetMainSectionMapAsync()).ReturnsAsync(mainSectionMap);
         mock.Setup(x => x.GetProcessNameMapAsync()).ReturnsAsync(ProcessKeys.KeyToChinese);
         mock.Setup(x => x.ToDisplayAsync(It.IsAny<string?>()))
             .ReturnsAsync((string? v) => ProcessKeys.ToChinese(v));
@@ -265,6 +290,45 @@ public abstract class TestBase
         var mock = new Mock<IStandardWorkDayService>();
         mock.Setup(x => x.GetEnabledSectionsAsync()).ReturnsAsync(sections.ToList());
         return mock.Object;
+    }
+
+    /// <summary>
+    /// 「在产节点待量」配置驱动测试夹具：16 个启用生产模式（15 旧节点 + 成检）。
+    /// 主工段按真库「生产模式定义」映射（2026-12-03 对齐）：荒管处理→外抛 / 在制检→表检 /
+    /// 冷轧族→冷轧 / 冷拔→冷拔 / 变形三模式→其它变形 / 成检→包装。
+    /// 供 WorkOrderExecutionService / OrderProgressQueryService 的 <c>GetEnabledProcessesAsync</c>
+    /// Mock 使用（服务端据此 <c>BuildNodeDefs</c>）。
+    /// </summary>
+    protected static List<ProcessInfoDto> SampleProcessDefinitions()
+    {
+        static ProcessInfoDto Def(int order, string key, string name, string mainSection) => new()
+        {
+            ProcessKey = key,
+            ProcessName = name,
+            DisplayOrder = order,
+            IsEnabled = true,
+            MainSection = mainSection,
+        };
+
+        return new List<ProcessInfoDto>
+        {
+            Def(1, ProcessKeys.RoughTubeProcessing, "荒管处理", SectionKeys.OuterPolish),
+            Def(2, ProcessKeys.InProcessRepair, "在制检", SectionKeys.Inspection),
+            Def(3, ProcessKeys.ColdRoll110, "LG110", SectionKeys.ColdRolling),
+            Def(4, ProcessKeys.ColdRoll90, "LG90", SectionKeys.ColdRolling),
+            Def(5, ProcessKeys.ColdRoll60, "LG60", SectionKeys.ColdRolling),
+            Def(6, ProcessKeys.ColdRoll50, "LG50", SectionKeys.ColdRolling),
+            Def(7, ProcessKeys.ColdRoll30, "LG30", SectionKeys.ColdRolling),
+            Def(8, ProcessKeys.ColdRoll20, "LG20", SectionKeys.ColdRolling),
+            Def(9, ProcessKeys.LD50, "LD50", SectionKeys.ColdRolling),
+            Def(10, ProcessKeys.ThreeRollColdRoll, "LD30", SectionKeys.ColdRolling),
+            Def(11, ProcessKeys.LD15, "LD15", SectionKeys.ColdRolling),
+            Def(12, ProcessKeys.ColdDraw, "冷拔", SectionKeys.ColdDraw),
+            Def(13, ProcessKeys.PipeBending, "弯管", SectionKeys.OtherDeformation),
+            Def(14, ProcessKeys.PipeCorrugating, "打波", SectionKeys.OtherDeformation),
+            Def(15, ProcessKeys.PipeFinning, "打翅", SectionKeys.OtherDeformation),
+            Def(16, ProcessKeys.AdditionalFinalInspection, "成检", SectionKeys.Packing),
+        };
     }
 
 }

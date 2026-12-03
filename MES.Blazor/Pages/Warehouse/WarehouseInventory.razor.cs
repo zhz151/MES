@@ -7,6 +7,7 @@ using MES.Blazor.Components;
 using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Blazor.Shared;
@@ -15,7 +16,6 @@ using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Rendering;
-using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Shared.Constants;
 
@@ -93,203 +93,12 @@ public partial class WarehouseInventory
     private string? _additionalEditText;
     private bool _savingAdditional;
 
-    // ========== 列定义 ==========
+    // ========== 列定义（统一模板：与新建入库 / 入库历史同一套 40 列 7 分组） ==========
 
-    private static List<ColumnDef> GetAllColumnDefs() => new()
-    {
-        new() { Key = "InventoryBatchNo",             Label = "入库号", SortKey = "InventoryBatchNo", FilterType = "string", Width = "120" },
-        new() { Key = "InboundDate",         Label = "入库日期", SortKey = "InboundDate", FilterType = "date", Width = "120" },
-        new() { Key = "InboundSource",       Label = "来源",     SortKey = "InboundSource", FilterType = "string", Width = "120" },
-        new() { Key = "SourceOrderNo",       Label = "来源单号", SortKey = "SourceOrderNo", FilterType = "string", Width = "120" },
-        new() { Key = "MaterialType",        Label = "物料类型", SortKey = "MaterialType", FilterType = "string", Width = "120" },
-        new() { Key = "SourceName",          Label = "来料单位", SortKey = "SourceName", FilterType = "string", Width = "120" },
-        new() { Key = "ManufacturingStatus",    Label = "制造状态", SortKey = "ManufacturingStatus", FilterType = "enum", Width = "120",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>() },
-        new() { Key = "ManufacturingStatusAppendix", Label = "制态附录", SortKey = "ManufacturingStatusAppendix", FilterType = "string", Width = "120" },
-        new() { Key = "LocationArea",        Label = "区域", SortKey = "LocationArea", FilterType = "string", Width = "120" },
-        new() { Key = "LocationRack",        Label = "框架", SortKey = "LocationRack", FilterType = "string", Width = "120" },
-        new() { Key = "HeatNo",              Label = "炉号",     SortKey = "HeatNo", FilterType = "string", Width = "120" },
-        new() { Key = "PlantGrade",          Label = "工厂牌号", SortKey = "PlantGrade", FilterType = "string", Width = "120" },
-        new() { Key = "Specification",       Label = "名义规格", SortKey = "Specification", FilterType = "string", Width = "120" },
-        new() { Key = "LengthStatus",        Label = "长度状态", SortKey = "LengthStatus", FilterType = "string", Width = "120" },
-        new() { Key = "MinLength",           Label = "最小长度", SortKey = "MinLength", Width = "80" },
-        new() { Key = "MaxLength",           Label = "最大长度", SortKey = "MaxLength", Width = "80" },
-        new() { Key = "InitialQuantity",     Label = "支数",     SortKey = "InitialQuantity", Width = "80" },
-        new() { Key = "InitialWeight",       Label = "重量(kg)", SortKey = "InitialWeight", Width = "80" },
-        new() { Key = "UnitWeight",          Label = "单支重",   SortKey = "UnitWeight", Width = "80" },
-        new() { Key = "Meters",              Label = "米数", SortKey = "Meters", Width = "80" },
-        new() { Key = "RemainingMeters",     Label = "剩余米数", SortKey = "RemainingMeters", Width = "80" },
-        new() { Key = "Remark",              Label = "备注", SortKey = "Remark", FilterType = "string", Width = "120" },
-        new() { Key = "RemainingQuantity",   Label = "剩余支数", SortKey = "RemainingQuantity", Width = "80" },
-        new() { Key = "RemainingWeight",     Label = "剩余重量", SortKey = "RemainingWeight", Width = "80" },
-        new() { Key = "IsLinkedToWorkOrder", Label = "关联工单", SortKey = "IsLinkedToWorkOrder", FilterType = "boolean", Width = "120", BoolTrueLabel = "是", BoolFalseLabel = "否" },
-        new() { Key = "WorkOrderNo",         Label = "工单号",   SortKey = "WorkOrderNo", FilterType = "string", Width = "120" },
-        new() { Key = "SalesOrderNo",        Label = "订单号",   SortKey = "SalesOrderNo", FilterType = "string", Width = "120" },
-        new() { Key = "OrderItemIds",        Label = "项次", SortKey = "OrderItemIds", FilterType = "string", Width = "120" },
-        new() { Key = "ProductionBatchNo",   Label = "生产批号", SortKey = "ProductionBatchNo", FilterType = "string", Width = "120" },
-        // 附加生产批号：成品库 FG 支持行内编辑（不支持排序/筛选，后端未提供对应白名单）
-        new() { Key = "AdditionalBatchEntries", Label = "附加生产批号", Width = "240" },
-        new() { Key = "ActualSpecification", Label = "实际规格", SortKey = "ActualSpecification", FilterType = "string", Width = "120" },
-        new() { Key = "DefectReason",        Label = "次品原因", SortKey = "DefectReason", FilterType = "string", Width = "120" },
-        new() { Key = "LiabilityType",       Label = "责任类型", SortKey = "LiabilityType", FilterType = "string", Width = "120" },
-        new() { Key = "OriginalSupplier",    Label = "原始来料", SortKey = "OriginalSupplier", FilterType = "string", Width = "120" },
-        new() { Key = "TagNo",               Label = "挂牌号", SortKey = "TagNo", FilterType = "string", Width = "120" },
-        new() { Key = "DefectRemark",        Label = "次品备注", SortKey = "DefectRemark", FilterType = "string", Width = "120" },
-    };
+    private static List<ColumnDef> GetAllColumnDefs() => WarehouseBatchColumnTemplate.Build(isCreatePage: false);
 
     private static void ApplyWarehouseDefaults(List<ColumnDef> cols, string whCode)
-    {
-        foreach (var c in cols)
-        {
-            c.IsApplicable = true;
-            c.Visible = true;
-        }
-
-        switch (whCode)
-        {
-            case "RAW":
-                SetNotApplicable(cols, "MinLength");
-                SetNotApplicable(cols, "MaxLength");
-                SetNotApplicable(cols, "Meters");
-                SetNotApplicable(cols, "RemainingMeters");
-                SetNotApplicable(cols, "ActualSpecification");
-                SetNotApplicable(cols, "ProductionBatchNo");
-                SetNotApplicable(cols, "DefectReason");
-                SetNotApplicable(cols, "LiabilityType");
-                SetNotApplicable(cols, "OriginalSupplier");
-                SetNotApplicable(cols, "TagNo");
-                SetNotApplicable(cols, "DefectRemark");
-                SetNotApplicable(cols, "SalesOrderNo");
-                SetNotApplicable(cols, "OrderItemIds");
-                SetNotApplicable(cols, "AdditionalBatchEntries");
-                AssignGroups(cols);
-                break;
-            case "FG":
-                {
-                    SetNotApplicable(cols, "DefectReason");
-                    SetNotApplicable(cols, "LiabilityType");
-                    SetNotApplicable(cols, "OriginalSupplier");
-                    SetNotApplicable(cols, "TagNo");
-                    SetNotApplicable(cols, "DefectRemark");
-                    // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用
-                    SetNotApplicable(cols, "OrderItemIds");
-                    AssignGroups(cols);
-                    break;
-                }
-            case "DEFECT":
-                SetNotApplicable(cols, "Meters");
-                SetNotApplicable(cols, "RemainingMeters");
-                SetNotApplicable(cols, "ActualSpecification");
-                // 项次序号列：成品/缺陷类型无有效项次关联，标记不适用
-                SetNotApplicable(cols, "OrderItemIds");
-                SetNotApplicable(cols, "AdditionalBatchEntries");
-                AssignGroups(cols);
-                break;
-            case "WIP":
-                SetNotApplicable(cols, "SourceName");
-                SetNotApplicable(cols, "IsLinkedToWorkOrder");
-                SetNotApplicable(cols, "WorkOrderNo");
-                SetNotApplicable(cols, "SalesOrderNo");
-                SetNotApplicable(cols, "OrderItemIds");
-                SetNotApplicable(cols, "DefectReason");
-                SetNotApplicable(cols, "LiabilityType");
-                SetNotApplicable(cols, "OriginalSupplier");
-                SetNotApplicable(cols, "TagNo");
-                SetNotApplicable(cols, "DefectRemark");
-                SetNotApplicable(cols, "Meters");
-                SetNotApplicable(cols, "RemainingMeters");
-                SetNotApplicable(cols, "SourceOrderNo");
-                SetNotApplicable(cols, "AdditionalBatchEntries");
-                AssignGroups(cols);
-                break;
-            default:
-                SetNotApplicable(cols, "AdditionalBatchEntries");
-                AssignGroups(cols);
-                break;
-        }
-    }
-
-    private static void AssignGroups(List<ColumnDef> cols)
-    {
-        // G1 来源信息
-        SetGroup(cols, "InventoryBatchNo", 1, "来源信息");
-        SetGroup(cols, "InboundDate", 1, "来源信息");
-        SetGroup(cols, "InboundSource", 1, "来源信息");
-        SetGroup(cols, "SourceOrderNo", 1, "来源信息");
-        SetGroup(cols, "ProductionBatchNo", 1, "来源信息");
-        SetGroup(cols, "AdditionalBatchEntries", 1, "来源信息");
-        SetGroup(cols, "TagNo", 1, "来源信息");
-
-        // G2 订单信息
-        SetGroup(cols, "SalesOrderNo", 2, "订单信息");
-        SetGroup(cols, "OrderItemIds", 2, "订单信息");
-        SetGroup(cols, "WorkOrderNo", 2, "订单信息");
-        SetGroup(cols, "IsLinkedToWorkOrder", 2, "订单信息");
-
-        // G3 物料信息
-        SetGroup(cols, "MaterialType", 3, "物料信息");
-        SetGroup(cols, "PlantGrade", 3, "物料信息");
-        SetGroup(cols, "Specification", 3, "物料信息");
-        SetGroup(cols, "SourceName", 3, "物料信息");
-        SetGroup(cols, "ManufacturingStatus", 3, "物料信息");
-        SetGroup(cols, "ManufacturingStatusAppendix", 3, "物料信息");
-        SetGroup(cols, "HeatNo", 3, "物料信息");
-        SetGroup(cols, "ActualSpecification", 3, "物料信息");
-
-        // G4 长度信息
-        SetGroup(cols, "LengthStatus", 4, "长度信息");
-        SetGroup(cols, "MinLength", 4, "长度信息");
-        SetGroup(cols, "MaxLength", 4, "长度信息");
-
-        // G5 库存计量
-        SetGroup(cols, "InitialQuantity", 5, "库存计量");
-        SetGroup(cols, "InitialWeight", 5, "库存计量");
-        SetGroup(cols, "UnitWeight", 5, "库存计量");
-        SetGroup(cols, "Meters", 5, "库存计量");
-        SetGroup(cols, "RemainingMeters", 5, "库存计量");
-        SetGroup(cols, "RemainingQuantity", 5, "库存计量");
-        SetGroup(cols, "RemainingWeight", 5, "库存计量");
-
-        // G6 库位管理
-        SetGroup(cols, "LocationArea", 6, "库位管理");
-        SetGroup(cols, "LocationRack", 6, "库位管理");
-        SetGroup(cols, "Remark", 6, "库位管理");
-
-        // G7 次品信息（仅次品库可见）
-        SetGroup(cols, "DefectReason", 7, "次品信息");
-        SetGroup(cols, "LiabilityType", 7, "次品信息");
-        SetGroup(cols, "OriginalSupplier", 7, "次品信息");
-        SetGroup(cols, "DefectRemark", 7, "次品信息");
-
-        SortByGroup(cols);
-    }
-
-    private static void SortByGroup(List<ColumnDef> cols)
-    {
-        var sorted = cols.OrderBy(c => c.GroupKey ?? int.MaxValue).ToList();
-        cols.Clear();
-        cols.AddRange(sorted);
-    }
-
-    private static void SetGroup(List<ColumnDef> cols, string key, int groupKey, string groupName)
-    {
-        var c = cols.FirstOrDefault(x => x.Key == key);
-        if (c != null)
-        {
-            c.GroupKey = groupKey;
-            c.GroupName = groupName;
-        }
-    }
-
-    private static void SetNotApplicable(List<ColumnDef> cols, string key)
-    {
-        var c = cols.FirstOrDefault(x => x.Key == key);
-        if (c != null)
-        {
-            c.IsApplicable = false;
-            c.Visible = false;
-        }
-    }
+        => WarehouseBatchColumnTemplate.ApplyInventory(cols, whCode);
 
     // ========== 单元格渲染 ==========
 
@@ -301,14 +110,28 @@ public partial class WarehouseInventory
                 if (!string.IsNullOrEmpty(item.InventoryBatchNo))
                     builder.AddContent(0, item.InventoryBatchNo);
                 break;
-            case "MaterialType":
-                builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialType));
+            case "MaterialForm":
+                builder.AddContent(0, item.MaterialFormDisplay);
+                break;
+            case "QualityStatus":
+                builder.AddContent(0, item.QualityStatusDisplay);
+                break;
+            case "OrderMatch":
+                builder.AddContent(0, item.OrderMatchDisplay);
                 break;
             case "InboundSource":
                 builder.AddContent(0, DisplayHelper.GetInboundSourceText(item.InboundSource));
                 break;
             case "SourceName":
                 builder.AddContent(0, TruncateSourceName(item.SourceName));
+                break;
+            case "SourceRemark":
+                if (!string.IsNullOrEmpty(item.SourceRemark))
+                    builder.AddContent(0, item.SourceRemark);
+                break;
+            case "ProductionType":
+                if (!string.IsNullOrEmpty(item.ProductionType))
+                    builder.AddContent(0, DisplayHelper.GetProductionTypeText(item.ProductionType));
                 break;
             case "InboundDate":
                 builder.AddContent(0, item.InboundDate.ToString("yyyy-MM-dd"));
@@ -318,6 +141,9 @@ public partial class WarehouseInventory
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);
+                break;
+            case "StandardGrade":
+                builder.AddContent(0, item.StandardGrade);
                 break;
             case "Specification":
                 builder.AddContent(0, item.Specification);
@@ -384,48 +210,36 @@ public partial class WarehouseInventory
             case "Remark":
                 builder.AddContent(0, item.Remark);
                 break;
-            case "DefectReason":
-                builder.AddContent(0, item.DefectReason);
-                break;
-            case "LiabilityType":
-                if (!string.IsNullOrEmpty(item.LiabilityType))
-                    builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, item.LiabilityType) ?? item.LiabilityType);
-                break;
-            case "OriginalSupplier":
-                builder.AddContent(0, item.OriginalSupplier);
-                break;
-            case "TagNo":
-                builder.AddContent(0, item.TagNo);
-                break;
-            case "DefectRemark":
-                builder.AddContent(0, item.DefectRemark);
-                break;
             case "ProductionBatchNo":
                 builder.AddContent(0, item.ProductionBatchNo);
+                break;
+            case "PackagingNo":
+                builder.AddContent(0, item.PackagingNo);
+                break;
+            case "SourceOrderSequence":
+                if (item.SourceOrderSequence.HasValue)
+                    builder.AddContent(0, item.SourceOrderSequence.Value);
+                break;
+            case "CreatedBy":
+                builder.AddContent(0, item.CreatedBy);
+                break;
+            case "CreatedTime":
+                builder.AddContent(0, item.CreatedTime.ToString("yyyy-MM-dd HH:mm"));
+                break;
+            case "UpdatedBy":
+                builder.AddContent(0, item.UpdatedBy);
+                break;
+            case "UpdatedTime":
+                builder.AddContent(0, item.UpdatedTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "AdditionalBatchEntries":
                 RenderAdditionalBatchEntriesCell(builder, item);
                 break;
-            case "IsLinkedToWorkOrder":
-                if (item.IsLinkedToWorkOrder)
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", Color.Success);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "是")));
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", Color.Default);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "否")));
-                    builder.CloseComponent();
-                }
-                break;
             case "WorkOrderNo":
                 builder.AddContent(0, item.WorkOrderNo);
+                break;
+            case "SourceWorkOrderNo":
+                builder.AddContent(0, item.SourceWorkOrderNo);
                 break;
             case "SalesOrderNo":
                 builder.AddContent(0, item.SalesOrderNo);
@@ -614,39 +428,26 @@ public partial class WarehouseInventory
             }
         }
 
-        // IsLinkedToWorkOrder 列显示中文
-        if (_filterContextOptions.TryGetValue("IsLinkedToWorkOrder", out var linkedOptions))
+        // 物料形态 / 质量等级 筛选选项中文显示并过滤非法值
+        if (_filterContextOptions.TryGetValue("MaterialForm", out var formOptions))
         {
-            foreach (var opt in linkedOptions)
-            {
-                opt.Display = opt.Value == "True" ? "是" : "否";
-            }
+            formOptions.RemoveAll(opt => !Enum.TryParse<MaterialForm>(opt.Value, out _));
+            foreach (var opt in formOptions)
+                opt.Display = EnumHelper.GetDisplayName(Enum.Parse<MaterialForm>(opt.Value));
         }
 
-        // 按仓库代码过滤 MaterialType 筛选选项（仅显示该仓库允许的物料类型）
-        if (!string.IsNullOrEmpty(warehouseCode) &&
-            _filterContextOptions.TryGetValue("MaterialType", out var materialOptions))
+        if (_filterContextOptions.TryGetValue("QualityStatus", out var qualityOptions))
         {
-            var allowedTypes = MES.Core.Constants.InventoryMaterialTypes.GetAllowedTypes(warehouseCode);
-            if (allowedTypes != null)
-            {
-                var allowedTypeNames = allowedTypes.Select(t => t.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-                materialOptions.RemoveAll(opt => !allowedTypeNames.Contains(opt.Value));
-            }
+            qualityOptions.RemoveAll(opt => !Enum.TryParse<QualityStatus>(opt.Value, out _));
+            foreach (var opt in qualityOptions)
+                opt.Display = EnumHelper.GetDisplayName(Enum.Parse<QualityStatus>(opt.Value));
         }
 
-        // MaterialType 筛选选项中文显示
-        if (_filterContextOptions.TryGetValue("MaterialType", out var materialOptionsDisplay))
+        // 入库来源：字典中文（配置表优先，兜底 InboundSourceKeys）
+        if (_filterContextOptions.TryGetValue("InboundSource", out var inboundSourceOptions))
         {
-            foreach (var opt in materialOptionsDisplay)
-                opt.Display = DisplayHelper.GetMaterialTypeText(opt.Value);
-        }
-
-        // LiabilityType 列显示中文（配置表优先，兜底 LiabilityTypeKeys）
-        if (_filterContextOptions.TryGetValue("LiabilityType", out var liabOptions))
-        {
-            foreach (var opt in liabOptions)
-                opt.Display = DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, opt.Value) ?? opt.Value;
+            foreach (var opt in inboundSourceOptions)
+                opt.Display = DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, opt.Value) ?? opt.Value;
         }
 
         // 补充枚举列筛选选项（后端不返回枚举列 DISTINCT 值）
@@ -669,6 +470,21 @@ public partial class WarehouseInventory
             if (col.FilterType == "boolean" && !_filterContextOptions.ContainsKey(col.Key))
             {
                 _filterContextOptions[col.Key] = DisplayHelper.GetBoolFilterOptions(col);
+            }
+        }
+
+        // 三维筛选选项按仓库白名单裁剪（6 库各有允许维度；未知仓库不裁剪）。
+        // 须置于上方「补充枚举列」之后，否则该块用 EnumOptions 全量填充会覆盖裁剪结果。
+        if (!string.IsNullOrEmpty(warehouseCode)
+            && WarehouseMaterialDimensions.WarehouseAllowedDimensions.TryGetValue(warehouseCode, out var dimRule))
+        {
+            if (dimRule.Forms != null && _filterContextOptions.TryGetValue("MaterialForm", out var formOpts))
+            {
+                formOpts.RemoveAll(opt => !Enum.TryParse<MaterialForm>(opt.Value, out var f) || !dimRule.Forms.Contains(f));
+            }
+            if (dimRule.Qualities != null && _filterContextOptions.TryGetValue("QualityStatus", out var qualityOpts))
+            {
+                qualityOpts.RemoveAll(opt => !Enum.TryParse<QualityStatus>(opt.Value, out var q) || !dimRule.Qualities.Contains(q));
             }
         }
     }
@@ -881,50 +697,16 @@ public partial class WarehouseInventory
         }
     }
 
-    private static int GetColWidth(string key) => key switch
-    {
-        "InventoryBatchNo" => 120,
-        "InboundDate" => 120,
-        "InboundSource" => 120,
-        "SourceOrderNo" => 120,
-        "ProductionBatchNo" => 120,
-        "AdditionalBatchEntries" => 240,
-        "SalesOrderNo" => 120,
-        "OrderItemIds" => 120,
-        "WorkOrderNo" => 120,
-        "IsLinkedToWorkOrder" => 120,
-        "MaterialType" => 120,
-        "PlantGrade" => 120,
-        "Specification" => 120,
-        "SourceName" => 120,
-        "ManufacturingStatus" => 120,
-        "ManufacturingStatusAppendix" => 120,
-        "HeatNo" => 120,
-        "ActualSpecification" => 120,
-        "LengthStatus" => 120,
-        "MinLength" => 80,
-        "MaxLength" => 80,
-        "InitialQuantity" => 80,
-        "InitialWeight" => 80,
-        "UnitWeight" => 80,
-        "Meters" => 80,
-        "RemainingMeters" => 80,
-        "RemainingQuantity" => 80,
-        "RemainingWeight" => 80,
-        "LocationArea" => 120,
-        "LocationRack" => 120,
-        "Remark" => 120,
-        "DefectReason" => 120,
-        "LiabilityType" => 120,
-        "OriginalSupplier" => 120,
-        "TagNo" => 120,
-        "DefectRemark" => 120,
-        _ => 100
-    };
+    private static int GetColWidth(string key) => WarehouseBatchColumnTemplate.Width(key);
 
 
     private async Task ToggleSort(string sortKey)
     {
+        // 无排序键的列（成品归属 / 标准牌号 / 附加生产批号等）后端无对应分支，
+        // 放行会静默按 CreatedTime 排序而表头仍显示箭头 —— 直接不响应
+        if (_allColumns.FirstOrDefault(c => c.Key == sortKey)?.SortKey == null)
+            return;
+
         if (sortColumn == sortKey)
             sortDescending = !sortDescending;
         else
@@ -970,17 +752,14 @@ public partial class WarehouseInventory
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("inventory", warehouseCode, _allColumns);
+        await ColumnPrefs.SaveAsync(WarehouseBatchColumnTemplate.InventoryPrefsKey, warehouseCode, _allColumns);
     }
 
+    /// <summary>重置列显示：恢复当前仓库的默认显隐与模板列序</summary>
     private async Task ResetColumnDisplay()
     {
         _allColumns = GetAllColumnDefs();
         ApplyWarehouseDefaults(_allColumns, warehouseCode);
-        foreach (var c in _allColumns)
-        {
-            if (c.IsApplicable) c.Visible = true;
-        }
         await SaveColumnPrefs();
         if (table != null) await table.ReloadServerData();
     }
@@ -1116,7 +895,7 @@ public partial class WarehouseInventory
         ApplyWarehouseDefaults(_allColumns, warehouseCode);
 
         // 加载用户自定义列偏好
-        var saved = await ColumnPrefs.LoadAsync("inventory", warehouseCode);
+        var saved = await ColumnPrefs.LoadAsync(WarehouseBatchColumnTemplate.InventoryPrefsKey, warehouseCode);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -1151,9 +930,15 @@ public partial class WarehouseInventory
             _allColumns.Insert(target + 1, addCol);
         }
 
-        foreach (var c in _allColumns)
+        // 「标准牌号」强制紧随「工厂牌号」之后（旧偏好里无该列时会被追加到末尾）
+        var plantIdx = _allColumns.FindIndex(c => c.Key == "PlantGrade");
+        var gradeIdx = _allColumns.FindIndex(c => c.Key == "StandardGrade");
+        if (plantIdx >= 0 && gradeIdx >= 0 && gradeIdx != plantIdx + 1)
         {
-            if (!c.IsApplicable) c.Visible = false;
+            var gradeCol = _allColumns[gradeIdx];
+            _allColumns.RemoveAt(gradeIdx);
+            var target = _allColumns.FindIndex(c => c.Key == "PlantGrade");
+            _allColumns.Insert(target + 1, gradeCol);
         }
 
         // 加载筛选上下文
@@ -1236,10 +1021,14 @@ public partial class WarehouseInventory
 
     private static string GetWarehouseIcon(string code) => code.ToUpperInvariant() switch
     {
-        "RAW" => Icons.Material.Filled.Inventory2,
-        "FG" => Icons.Material.Filled.Inventory,
-        "DEFECT" => Icons.Material.Filled.ErrorOutline,
-        "WIP" => Icons.Material.Filled.PrecisionManufacturing,
+        WarehouseCodes.RoundBar => Icons.Material.Filled.Straighten,
+        WarehouseCodes.Raw => Icons.Material.Filled.Inventory2,
+        WarehouseCodes.SemiFinished => Icons.Material.Filled.Layers,
+        WarehouseCodes.ExternalFinished => Icons.Material.Filled.LocalShipping,
+        WarehouseCodes.FinishedGoods => Icons.Material.Filled.Inventory,
+        WarehouseCodes.FinishedStock => Icons.Material.Filled.Warehouse,
+        WarehouseCodes.Defect => Icons.Material.Filled.ErrorOutline,
+        WarehouseCodes.WorkInProgress => Icons.Material.Filled.PrecisionManufacturing,
         _ => Icons.Material.Filled.Warehouse
     };
 
@@ -1332,14 +1121,8 @@ public partial class WarehouseInventory
         {
             var prop = props.FirstOrDefault(p => p.Name == key);
             if (prop == null) continue;
-            decimal sum = 0;
-            foreach (var item in _pageItems)
-            {
-                var val = prop.GetValue(item);
-                if (val == null) continue;
-                sum += Convert.ToDecimal(val);
-            }
-            _pageSums[key] = ((int)sum).ToString();
+            // 页脚 = 当前页每行显示值（逐行向零截断为整数）相加
+            _pageSums[key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
         }
     }
 

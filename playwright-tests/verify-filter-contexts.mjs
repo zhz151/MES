@@ -50,7 +50,7 @@ const NO_FILTER_CONTEXT_CONTROLLERS = new Set([
   'ConfigParameter', 'Employee', 'Workstation', 'DailyOutputEstimate',
   'DailyProductionCapacity', 'StandardWorkDay',
   'ProductRequirement',
-  'ColdRollPlan', 'FinalInspectionPlan',
+  'ColdRollPlan',
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 列表页已删除（仅保留 pending-summary / pending-orders）
   'User',
 ]);
@@ -106,7 +106,6 @@ const PAGE_CONTROLLER_MAP = {
   // Scheduling
   'BatchPlans': { controller: 'BatchPlan', filterContextEndpoint: true },
   'ColdRollPlans': { controller: 'ColdRollPlan', filterContextEndpoint: false },
-  'FinalInspectionPlan': { controller: 'FinalInspectionPlan', filterContextEndpoint: false },
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'WorkOrderSchedules': { controller: 'WorkOrderSchedule', filterContextEndpoint: true },
   // StandardRegister

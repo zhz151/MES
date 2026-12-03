@@ -38,9 +38,9 @@ public class PurchaseOrder : BaseEntity
     public bool IsForceCompleted { get; set; }
 
     /// <summary>
-    /// 物料分类（MaterialType 枚举名）
+    /// 物料分类（MaterialForm 枚举名：荒管/半成品/成品管/圆棒）
     /// </summary>
-    public string MaterialCategory { get; set; } = null!;
+    public MaterialForm MaterialCategory { get; set; }
 
     /// <summary>
     /// 厂内钢种

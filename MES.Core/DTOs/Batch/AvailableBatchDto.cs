@@ -16,8 +16,8 @@ public class AvailableBatchDto
     public string InventoryBatchNo { get; set; } = null!;
     public int WarehouseId { get; set; }
     public string? WarehouseName { get; set; }
-    public MaterialType? MaterialType { get; set; }
-    public InboundSource? InboundSource { get; set; }
+    public MaterialForm? MaterialType { get; set; }
+    public string? InboundSource { get; set; }
     public string? SourceName { get; set; }
     public DateTime? InboundDate { get; set; }
     public string? HeatNo { get; set; }

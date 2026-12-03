@@ -1,0 +1,27 @@
+using Microsoft.AspNetCore.Components;
+using MudBlazor;
+using MES.Core.DTOs.Quality;
+
+namespace MES.Blazor.Shared;
+
+/// <summary>
+/// 成品包装定尺明细只读弹窗。
+/// </summary>
+public partial class FinishedPackagingCutLinesDialog
+{
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>明细行（行内入口 = 本行；页面级入口 = 全库汇总）</summary>
+    [Parameter] public List<FinishedPackagingCutLineSummaryDto> CutLines { get; set; } = new();
+
+    /// <summary>是否显示「包装日期 / 生产批号」列（页面级汇总时为 true）</summary>
+    [Parameter] public bool ShowRecordInfo { get; set; }
+
+    /// <summary>标题</summary>
+    [Parameter] public string Title { get; set; } = "定尺明细";
+
+    /// <summary>行内入口的批号标签</summary>
+    [Parameter] public string? BatchLabel { get; set; }
+
+    private void Close() => MudDialog.Close();
+}

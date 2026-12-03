@@ -23,13 +23,13 @@ public class SaveBatchRequest
     [MaxLength(500)]
     public string? Remark { get; set; }
 
-    public MaterialType? ManufacturingItem { get; set; }
+    public OrderMatch? ManufacturingItem { get; set; }
 
     // 仓库来源
     [MaxLength(50)]
     public string? SourceInventoryBatchNo { get; set; }
 
-    public MaterialType? SourceMaterialType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
 
     [MaxLength(200)]
     public string? SourceName { get; set; }

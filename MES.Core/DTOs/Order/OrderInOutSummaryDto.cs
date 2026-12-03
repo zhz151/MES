@@ -36,7 +36,7 @@ public class OrderInOutSummaryDto
     /// <summary>出库量-单数年度值（本年去重订单数，⚠️ 非各月之和，同一订单跨月出库不去重相加会重复计）</summary>
     public int OutboundOrderCountYear { get; set; }
 
-    /// <summary>成品库存-完工（执行关注=工单完成 的订单成品库存量，kg，当前存量）</summary>
+    /// <summary>成品库存-完工（执行关注=工单完成 的订单成品区存量，kg，当前存量）</summary>
     public decimal FinishedStockCompleted { get; set; }
 
     /// <summary>成品库存-完工金额（对应订单按结算分治口径折算的库存额，元，当前存量）</summary>
@@ -48,7 +48,7 @@ public class OrderInOutSummaryDto
     /// </summary>
     public int CompletedOrderCount { get; set; }
 
-    /// <summary>成品库存-未完工（执行关注&lt;&gt;工单完成 的订单成品库存量，kg，当前存量）</summary>
+    /// <summary>成品库存-未完工（执行关注&lt;&gt;工单完成 的订单成品区存量，kg，当前存量）</summary>
     public decimal FinishedStockUncompleted { get; set; }
 
     /// <summary>成品库存-未完工金额（对应订单按结算分治口径折算的库存额，元，当前存量）</summary>

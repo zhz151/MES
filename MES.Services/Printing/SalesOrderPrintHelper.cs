@@ -234,7 +234,7 @@ public static class SalesOrderPrintHelper
             if (includeAmounts)
             {
                 var totalPrice = items.Sum(i => i.TotalPrice ?? 0);
-                t.Span($"  /  订单总价 {FormatMoney2(totalPrice)} 元").FontSize(9).Bold();
+                t.Span($"  /  估算总价 {FormatMoney2(totalPrice)} 元").FontSize(9).Bold();
             }
         });
     }
@@ -290,7 +290,7 @@ public static class SalesOrderPrintHelper
         {
             columns.Add(new(32, "计价单位", it => it.PricingUnit.HasValue ? EnumHelper.GetDisplayName(it.PricingUnit.Value) : "-", fontSize: 6));
             columns.Add(new(30, "单价", it => it.UnitPrice.HasValue ? FormatMoney2(it.UnitPrice.Value) : "-", alignRight: true));
-            columns.Add(new(46, "总价", it => it.TotalPrice.HasValue ? FormatMoney2(it.TotalPrice.Value) : "-", alignRight: true));
+            columns.Add(new(46, "估算总价", it => it.TotalPrice.HasValue ? FormatMoney2(it.TotalPrice.Value) : "-", alignRight: true));
         }
 
         columns.Add(new(null, "备注", it => string.IsNullOrEmpty(it.Remark) ? "-" : it.Remark, fontSize: 6));

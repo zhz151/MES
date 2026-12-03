@@ -21,7 +21,7 @@ public partial class AppDbContext
             entity.Property(e => e.Status).IsRequired().HasConversion<string>().HasMaxLength(20).HasDefaultValue(BatchStatus.None);
             entity.Property(e => e.TagNo).HasMaxLength(50);
             entity.Property(e => e.ProductionType).HasMaxLength(20);
-            entity.Property(e => e.ManufacturingItem).IsRequired().HasMaxLength(30);
+            entity.Property(e => e.ManufacturingItem).IsRequired().HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.IsForceCompleted).IsRequired().HasDefaultValue(false);
             entity.Property(e => e.Remark3).HasMaxLength(500);
             entity.Property(e => e.Remark2).HasMaxLength(500);
@@ -38,6 +38,7 @@ public partial class AppDbContext
 
             // 工单/订单快照（开卡时从工单复制，只读）
             entity.Property(e => e.WorkOrderNo).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.ProcessingOrderNo).HasMaxLength(50);
             entity.Property(e => e.SalesOrderNo).IsRequired().HasMaxLength(50);
             entity.Property(e => e.SignDate).IsRequired().HasColumnType("datetime2");
             entity.Property(e => e.Salesman).IsRequired().HasMaxLength(50);
@@ -97,7 +98,7 @@ public partial class AppDbContext
 
             // 投料信息字段
             entity.Property(e => e.SourceInventoryBatchNo).HasMaxLength(50);
-            entity.Property(e => e.SourceMaterialType).HasMaxLength(30);
+            entity.Property(e => e.SourceMaterialType).HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.SourceName).HasMaxLength(200);
             entity.Property(e => e.SourceHeatNo).HasMaxLength(50);
             entity.Property(e => e.SourcePlantGrade).HasMaxLength(50);
@@ -233,6 +234,9 @@ public partial class AppDbContext
             entity.Property(e => e.InventoryBatchId).IsRequired(false);
             entity.Property(e => e.SourceProductionBatchId).IsRequired(false);
             entity.Property(e => e.OutboundRecordId).IsRequired(false);
+            // 对外加工投料：来自对外加工台账原料区 + 对外原料生产出库记录（各自可空）
+            entity.Property(e => e.EntrustedInventoryBatchId).IsRequired(false);
+            entity.Property(e => e.EntrustedOutboundRecordId).IsRequired(false);
             entity.Property(e => e.InputQuantity).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.InputWeight).IsRequired().HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
@@ -241,7 +245,8 @@ public partial class AppDbContext
             entity.Property(e => e.SnapshotHeatNo).IsRequired(false).HasMaxLength(50);
             entity.Property(e => e.SnapshotPlantGrade).IsRequired(false).HasMaxLength(100);
             entity.Property(e => e.SnapshotSpecification).IsRequired(false).HasMaxLength(100);
-            entity.Property(e => e.SnapshotMaterialType).IsRequired(false).HasMaxLength(50);
+            entity.Property(e => e.SnapshotMaterialForm).IsRequired(false).HasMaxLength(20);
+            entity.Property(e => e.SnapshotQualityStatus).IsRequired(false).HasMaxLength(20);
             entity.Property(e => e.SnapshotSourceName).IsRequired(false).HasMaxLength(200);
             entity.Property(e => e.SnapshotWarehouseName).IsRequired(false).HasMaxLength(100);
 
@@ -260,6 +265,17 @@ public partial class AppDbContext
                 .HasForeignKey(e => e.OutboundRecordId)
                 .OnDelete(DeleteBehavior.NoAction);
 
+            // 对外加工投料：来料台账批次 + 对外原料生产出库记录（均 NoAction，避免多重级联路径）
+            entity.HasOne(e => e.EntrustedInventoryBatch)
+                .WithMany()
+                .HasForeignKey(e => e.EntrustedInventoryBatchId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasOne(e => e.EntrustedOutboundRecord)
+                .WithMany()
+                .HasForeignKey(e => e.EntrustedOutboundRecordId)
+                .OnDelete(DeleteBehavior.NoAction);
+
             entity.HasIndex(e => e.ProductionBatchId).HasDatabaseName("IX_PBI_ProductionBatchId");
             entity.HasIndex(e => e.InventoryBatchId).HasDatabaseName("IX_PBI_InventoryBatchId");
             entity.HasIndex(e => e.SourceProductionBatchId).HasDatabaseName("IX_PBI_SourceProductionBatchId");
@@ -269,6 +285,12 @@ public partial class AppDbContext
                 .IsUnique()
                 .HasFilter("[OutboundRecordId] IS NOT NULL")
                 .HasDatabaseName("UK_PBI_OutboundRecordId");
+            // 对外加工出库记录 → 投料明细一对一（镜像内部出库口径）
+            entity.HasIndex(e => e.EntrustedOutboundRecordId)
+                .IsUnique()
+                .HasFilter("[EntrustedOutboundRecordId] IS NOT NULL")
+                .HasDatabaseName("UK_PBI_EntrustedOutboundRecordId");
+            entity.HasIndex(e => e.EntrustedInventoryBatchId).HasDatabaseName("IX_PBI_EntrustedInventoryBatchId");
         });
     }
     private static void ConfigureProductionRecord(ModelBuilder builder)
@@ -280,6 +302,7 @@ public partial class AppDbContext
 
             entity.Property(e => e.ProductionBatchId).IsRequired();
             entity.Property(e => e.ProcessGroupId).IsRequired();
+            entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
             entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
             entity.Property(e => e.SectionName).IsRequired().HasMaxLength(50);
@@ -352,8 +375,6 @@ public partial class AppDbContext
             entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
             entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
-            entity.Property(e => e.WorkOrderNo).HasMaxLength(50);
-            entity.Property(e => e.SalesOrderNo).HasMaxLength(50);
 
             entity.HasOne(e => e.ProductionRecord)
                 .WithMany(r => r.CutLines)
@@ -366,8 +387,6 @@ public partial class AppDbContext
                 .HasDatabaseName("UK_ProductionRecordCutLine_Record_Length");
 
             entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_ProductionRecordCutLine_BatchNo");
-            entity.HasIndex(e => e.WorkOrderNo).HasDatabaseName("IX_ProductionRecordCutLine_WorkOrderNo");
-            entity.HasIndex(e => e.SalesOrderNo).HasDatabaseName("IX_ProductionRecordCutLine_SalesOrderNo");
             // 按生产模式查询 / 与检验记录匹配
             entity.HasIndex(e => new { e.ProductionBatchNo, e.ProcessGroupId })
                 .HasDatabaseName("IX_ProductionRecordCutLine_Batch_Process");
@@ -406,12 +425,18 @@ public partial class AppDbContext
 
             entity.Property(e => e.ProductionBatchId).IsRequired();
             entity.Property(e => e.ProcessGroupId).IsRequired();
+            entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
             entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
             entity.Property(e => e.SectionName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.SequenceNumber).IsRequired();
+            entity.Property(e => e.EndProcessGroupId).IsRequired();
+            entity.Property(e => e.EndProcessName).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.EndSectionName).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.EndSequenceNumber).IsRequired();
             entity.Property(e => e.OutsourceVendor).IsRequired().HasMaxLength(100);
             entity.Property(e => e.SendOutDate).IsRequired().HasColumnType("datetime2");
+            entity.Property(e => e.OperatorName).HasMaxLength(50);
             entity.Property(e => e.SendQuantity);
             entity.Property(e => e.SendWeight).HasColumnType("decimal(18,3)");
             entity.Property(e => e.PricingUnit).HasConversion<string>().HasMaxLength(20);
@@ -443,10 +468,14 @@ public partial class AppDbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(e => e.ProductionBatchId).HasDatabaseName("IX_SectionOutsource_BatchId");
-            // 同批次 + 同生产模式 + 同工段 + 同委外单位 唯一（同一工段允许分包给多家委外单位）
-            entity.HasIndex(e => new { e.ProductionBatchId, e.ProcessGroupId, e.SectionName, e.OutsourceVendor })
+            entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_SectionOutsource_ProductionBatchNo");
+            // 同批次 + 同起止工段区间 + 同委外单位 唯一（同一工段允许分包给多家委外单位；区间重叠由服务层校验）
+            entity.HasIndex(e => new { e.ProductionBatchId, e.ProcessGroupId, e.SectionName, e.EndProcessGroupId, e.EndSectionName, e.OutsourceVendor })
                 .IsUnique()
-                .HasDatabaseName("UK_SectionOutsource_Section_Vendor");
+                .HasDatabaseName("UK_SectionOutsource_Range_Vendor");
+            // 按截止工段查（月度归行、扫码回收、完成判定）
+            entity.HasIndex(e => new { e.ProductionBatchId, e.EndProcessGroupId, e.EndSectionName })
+                .HasDatabaseName("IX_SectionOutsource_Batch_End");
         });
     }
     private static void ConfigureBatchWeighing(ModelBuilder builder)
@@ -458,6 +487,7 @@ public partial class AppDbContext
 
             entity.Property(e => e.ProductionBatchId).IsRequired();
             entity.Property(e => e.ProcessGroupId).IsRequired();
+            entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
             entity.Property(e => e.WeighProcessName).HasMaxLength(50);
             entity.Property(e => e.WeighProcessSpec).HasMaxLength(100);
             entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
@@ -482,6 +512,7 @@ public partial class AppDbContext
                 .OnDelete(DeleteBehavior.NoAction);
 
             entity.HasIndex(e => e.ProductionBatchId).HasDatabaseName("IX_BatchWeighing_BatchId");
+            entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_BatchWeighing_ProductionBatchNo");
             // 1 批 × 1 生产模式 × 同一天 只允许一条称重记录；跨天允许多次
             // （同一整批料在不同时点重复过磅，如酸洗前后重量不同，下游取值以最近一次为准；非分捆）
             entity.HasIndex(e => new { e.ProductionBatchId, e.ProcessGroupId, e.WeighDate })
@@ -526,6 +557,8 @@ public partial class AppDbContext
             entity.Property(e => e.RecoveryWeight).HasColumnType("decimal(18,3)");
             entity.Property(e => e.UnprocessedQuantity);
             entity.Property(e => e.UnprocessedWeight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.OperatorName).HasMaxLength(50);
+            entity.Property(e => e.DataSource).HasMaxLength(10);
             entity.Property(e => e.Remark).HasMaxLength(500);
 
             entity.HasIndex(e => e.SectionOutsourceId).HasDatabaseName("IX_OutsourceRecovery_OutsourceId");

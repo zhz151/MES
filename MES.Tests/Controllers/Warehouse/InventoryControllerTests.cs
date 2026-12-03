@@ -12,12 +12,14 @@ namespace MES.Tests.Controllers;
 public class InventoryControllerTests : ControllerTestBase
 {
     private readonly Mock<IInventoryService> _serviceMock;
+    private readonly Mock<IPackagingFillQueryService> _packagingFillQueryMock;
     private readonly InventoryController _controller;
 
     public InventoryControllerTests()
     {
         _serviceMock = new Mock<IInventoryService>();
-        _controller = new InventoryController(_serviceMock.Object);
+        _packagingFillQueryMock = new Mock<IPackagingFillQueryService>();
+        _controller = new InventoryController(_serviceMock.Object, _packagingFillQueryMock.Object);
     }
 
     [Fact]
@@ -232,7 +234,7 @@ public class InventoryControllerTests : ControllerTestBase
     public async Task ValidateSourceOrder_ReturnsOk()
     {
         // Arrange
-        var request = new SourceOrderValidationRequest { SourceOrderNo = "SO001", InboundSource = default };
+        var request = new SourceOrderValidationRequest { SourceOrderNo = "SO001", InboundSource = string.Empty };
         var dto = new SourceOrderValidationResult { IsValid = true };
         _serviceMock.Setup(x => x.ValidateSourceOrderAsync("SO001", It.IsAny<string>(), It.IsAny<int?>()))
             .ReturnsAsync(dto);

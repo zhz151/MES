@@ -1117,10 +1117,10 @@ public partial class QualityInspectionRecords
             var type = prop.PropertyType;
             try
             {
-                if (type == typeof(decimal?))
+                if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[key] = ((int)sum).ToString();
+                    // 页脚 = 当前页每行显示值（FormatWeight1ZeroAsEmpty：1 位小数，AwayFromZero）相加
+                    _pageSums[key] = PageSumHelper.SumRounded1(_pageItems, prop);
                 }
                 else if (type == typeof(int?))
                 {

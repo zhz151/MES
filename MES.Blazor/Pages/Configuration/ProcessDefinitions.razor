@@ -199,6 +199,30 @@
                                 @(item.IsColdDraw ? "是" : "")
                             }
                         }
+                        else if (col.Key == "MainSection")
+                        {
+                            if (rowEditing && rowCache != null)
+                            {
+                                <MudSelect T="string"
+                                           Dense="true"
+                                           Variant="Variant.Outlined"
+                                           Value="@rowCache.MainSection"
+                                           ValueChanged="@(v => rowCache.MainSection = v)"
+                                           ToStringFunc="@((string v) => string.IsNullOrEmpty(v) ? "请选择" : SectionDisplayHelper.GetSectionNameText(v))"
+                                           Class="compact-input"
+                                           Required="true"
+                                           Label="主工段（批次未到达此工段即为待产）">
+                                    @foreach (var sec in _sectionOptions)
+                                    {
+                                        <MudSelectItem Value="@sec.SectionKey">@SectionDisplayHelper.GetSectionNameText(sec.SectionKey)</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                            else
+                            {
+                                @(string.IsNullOrEmpty(item.MainSection) ? "" : SectionDisplayHelper.GetSectionNameText(item.MainSection))
+                            }
+                        }
                         else if (col.Key == "DefaultSections")
                         {
                             if (rowEditing && rowCache != null)

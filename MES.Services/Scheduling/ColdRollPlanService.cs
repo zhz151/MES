@@ -41,6 +41,7 @@ using MES.Data.Entities.Auth;
 using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Configuration;
 using MES.Services.Extensions;
+using MES.Services.Helpers;
 
 namespace MES.Services.Scheduling;
 
@@ -65,8 +66,8 @@ public class ColdRollPlanService : IColdRollPlanService
     public const string ScheduleSuggestionCacheKey = CacheKeys.ColdRollPlanScheduleSuggestion;
 
     /// <summary>
-    /// 机台组配置缓存键（引擎归组运行时从配置表 ColdRollMachineGroupConfigs 加载）。
-    /// 机台组配置保存/删除时主动失效（ColdRollMachineGroupConfigService），短 TTL 60 秒双保险。
+    /// 机台池缓存键（引擎运行时从「排程-段落日产」表按 SubstituteByMode 归并冷轧模式池）。
+    /// 段落配置/生产模式禁用保存后主动失效，短 TTL 60 秒双保险。
     /// </summary>
     public const string MachineGroupCacheKey = CacheKeys.ColdRollPlanMachineGroups;
 
@@ -99,6 +100,8 @@ public class ColdRollPlanService : IColdRollPlanService
                 b.Status,
                 b.CurrentValidWeight,
                 b.SourceSpecification,
+                b.ManufacturingItem,
+                b.Specification,
                 b.CurrentEquipmentName,
                 b.CurrentOutsource,
                 ProcessGroups = b.ProcessGroups.Select(pg => new ProcessGroup
@@ -157,6 +160,13 @@ public class ColdRollPlanService : IColdRollPlanService
             .Where(s => workOrderNos.Contains(s.WorkOrderNo))
             .ToDictionaryAsync(s => s.WorkOrderNo!);
 
+        // 2a. 工单暂停（IsPaused）批次排除，不参与冷轧排程（与「生产执行计划」列表口径一致）
+        // 内存比较一律 OrdinalIgnoreCase（SQL Server 大小写不敏感）
+        var pausedWorkOrderNos = summaryDict.Values
+            .Where(s => s.IsPaused && !string.IsNullOrEmpty(s.WorkOrderNo))
+            .Select(s => s.WorkOrderNo!)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
         // 2b. 加载 WorkOrderPlan 薄表（按 WorkOrderId 索引）
         var workOrderIds = summaryDict.Values.Select(s => s.WorkOrderId).Distinct().ToList();
         var planDict = await _context.Set<WorkOrderPlan>()
@@ -169,6 +179,10 @@ public class ColdRollPlanService : IColdRollPlanService
 
         foreach (var batch in batchProjections)
         {
+            // 工单暂停批次不参与冷轧排程（Skip 后不生成任何分配行，主列表/汇总/估算/建议口径一致）
+            if (!string.IsNullOrEmpty(batch.WorkOrderNo) && pausedWorkOrderNos.Contains(batch.WorkOrderNo!))
+                continue;
+
             var summary = summaryDict.GetValueOrDefault(batch.WorkOrderNo!);
 
             var sortedPgs = batch.ProcessGroups
@@ -260,7 +274,9 @@ public class ColdRollPlanService : IColdRollPlanService
                 // 规格维度推导
                 var rollingSpec = crPg.ManufacturingSpec ?? "";
                 var billetSpec = GetBilletSpec(sortedPgs, crPg, batch.SourceSpecification);
-                var isFinished = crPg.SequenceNumber == sortedPgs.Max(pg => pg.SequenceNumber);
+                // 产类：与生产记录同源（ProductStatusHelper），四维之一兼排机估算在制/成品拆分口径
+                var productStatus = ProductStatusHelper.Calculate(
+                    crPg.ProcessName, crPg.ManufacturingSpec, batch.ManufacturingItem, sortedPgs, batch.Specification);
 
                 var plan = summary != null ? planDict.GetValueOrDefault(summary.WorkOrderId) : null;
                 var urgency = plan?.UrgencyLevel ?? summary?.UrgencyLevel;
@@ -285,25 +301,26 @@ public class ColdRollPlanService : IColdRollPlanService
                     ProcessType = crPg.ProcessName,
                     BilletSpec = billetSpec,
                     RollingSpec = rollingSpec,
-                    IsFinished = isFinished,
                     IsUrgent = UrgencyLevelKeys.IsUrgent(urgency),
                     UrgencyLevel = urgency,
                     IsNormal = isNormal,
                     AttentionMatchesCurrentCR = attentionMatchesCurrentCR,
                     PositionDiff = positionDiff,
                     Weight = batch.CurrentValidWeight ?? 0m,
+                    ProductStatus = productStatus,
                     // 在轧单位或设备：优先批次「委外单位」，为空再取「设备号」（实际后续基本只有委外单位）
                     MachineNo = isProducing ? (batch.CurrentOutsource ?? batch.CurrentEquipmentName) : null,
                     ShortDisplay = GetShortDisplay(billetSpec, rollingSpec),
                     // 是否批次当前所在生产模式（flowDemand 部分一 2030 本组批次判定：5060 批次的下游 30 组不属「2030 本组」）
                     IsCurrentGroup = currentPgSeq.HasValue && crPg.SequenceNumber == currentPgSeq.Value,
-                    // 生产模式追踪快照（仅排程建议方式B流转折算用，其余消费方只加不读）
+                    // 生产模式追踪快照（仅排程建议「在制品保底」下游延伸折算用，其余消费方只加不读）
                     ProcessGroups = pgTrace ??= sortedPgs.Select(pg => new ProcessGroupTrace
                     {
                         ProcessName = pg.ProcessName,
                         ManufacturingSpec = pg.ManufacturingSpec,
                         SequenceNumber = pg.SequenceNumber,
-                        IsFinished = pg.SequenceNumber == sortedPgs.Max(x => x.SequenceNumber),
+                        ProductStatus = ProductStatusHelper.Calculate(
+                            pg.ProcessName, pg.ManufacturingSpec, batch.ManufacturingItem, sortedPgs, batch.Specification),
                     }).ToList(),
                 });
             }
@@ -319,15 +336,15 @@ public class ColdRollPlanService : IColdRollPlanService
         // 排程设置（判定「在档」标记：实际批次是否命中在轧/待轧档位，客户端据此决定「在轧要求/待轧要求」是否显示）
         var scheduleDict = await _context.ColdRollSpecSchedules
             .AsNoTracking()
-            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.IsFinished, s.CompletionType, s.RollType })
+            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.ProductStatus, s.CompletionType, s.RollType })
             .ToDictionaryAsync(
-                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.IsFinished}",
+                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
                 s => new { s.CompletionType, s.RollType },
                 StringComparer.OrdinalIgnoreCase);
 
-        // 5. 聚合：按 (ProcessType, BilletSpec, RollingSpec, IsFinished) 分组
+        // 5. 聚合：按 (ProcessType, BilletSpec, RollingSpec, ProductStatus) 分组
         var result = intermediate
-            .GroupBy(r => new { r.ProcessType, r.BilletSpec, r.RollingSpec, r.IsFinished })
+            .GroupBy(r => new { r.ProcessType, r.BilletSpec, r.RollingSpec, r.ProductStatus })
             .Select(g =>
             {
                 var row = new ColdRollPlanRowDto
@@ -335,7 +352,7 @@ public class ColdRollPlanService : IColdRollPlanService
                     ProcessType = g.Key.ProcessType,
                     BilletSpec = g.Key.BilletSpec,
                     RollingSpec = g.Key.RollingSpec,
-                    IsFinished = g.Key.IsFinished,
+                    ProductStatus = g.Key.ProductStatus,
                     BatchCount = g.Count(),
                 };
 
@@ -347,7 +364,7 @@ public class ColdRollPlanService : IColdRollPlanService
                 var allocList = g.ToList();
                 var inProdAlloc = allocList.Where(x => x.PositionDiff == 0).ToList();
                 var inWaitAlloc = allocList.Where(x => x.PositionDiff >= 1 && x.PositionDiff <= 6).ToList();
-                var schedKey = $"{g.Key.ProcessType}|{g.Key.BilletSpec}|{g.Key.RollingSpec}|{g.Key.IsFinished}";
+                var schedKey = $"{g.Key.ProcessType}|{g.Key.BilletSpec}|{g.Key.RollingSpec}|{g.Key.ProductStatus}";
                 if (scheduleDict.TryGetValue(schedKey, out var sched))
                 {
                     row.ProdTierMatched = inProdAlloc.Any(a =>
@@ -414,7 +431,7 @@ public class ColdRollPlanService : IColdRollPlanService
                 // 总量 = 近日在轧 + 近日待轧 + 远日量
                 row.WeightTotal = row.WeightProd + row.WeightWaitNear + row.WeightDistant;
 
-                row.MergeDisplay = $"{row.BilletSpec}×{row.RollingSpec}-{(row.IsFinished ? "成品" : "在制品")}";
+                row.MergeDisplay = $"{row.BilletSpec}×{row.RollingSpec}-{GetProductStatusText(row.ProductStatus)}";
                 row.ShortDisplay = GetShortDisplay(row.BilletSpec, row.RollingSpec);
 
                 // 在轧设备号：从近日在轧批次的设备字段聚合（去重）
@@ -438,10 +455,10 @@ public class ColdRollPlanService : IColdRollPlanService
     /// <summary>
     /// 冷轧排程汇总：复用主列表中间数据，按 (冷轧类型, 外径跨度) 聚合分档
     /// 在轧(PositionDiff==0) 与 待轧(PositionDiff 1~6) 均按三档分类器对称分档：
-    ///   特急 = IsUrgent ∧ 正常流转 ∧ 关注==当前冷轧；特急- = IsUrgent ∧ 正常流转 ∧ 关注≠当前冷轧；急 = IsUrgent ∧ 非正常流转
-    /// 余量 = 该侧总量 − 特急 − 特急- − 急
+    ///   优先急 = IsUrgent ∧ 正常流转 ∧ 关注==当前冷轧；顺位急 = IsUrgent ∧ 正常流转 ∧ 关注≠当前冷轧；待料急 = IsUrgent ∧ 非正常流转
+    /// 余量 = 该侧总量 − 优先急 − 顺位急 − 待料急
     /// 仅统计"排程设置"中按档位排程的批次：在轧侧按 CompletionType(在轧要求)、待轧侧按 RollType(待轧要求) 匹配档位，
-    /// 档位不匹配的批次不计入（如要求=特急，则只统计特急档，特急-/急/普通批次不显示）
+    /// 档位不匹配的批次不计入（如要求=优先急，则只统计优先急档，顺位急/待料急/普通批次不显示）
     /// </summary>
     public async Task<List<ColdRollPlanSummaryDto>> GetScheduleSummaryAsync(string? sectionFilter, int? maxDiff = null)
     {
@@ -450,20 +467,20 @@ public class ColdRollPlanService : IColdRollPlanService
         // 仅统计"排程设置"中按档位排程的批次：
         // 在轧侧(PositionDiff==0)按 CompletionType(在轧要求)、待轧侧按 RollType(待轧要求) 匹配档位。
         // 档位语义（与批次计划 BatchPlanScheduleService/BatchPlanDto 一致）：
-        //   All/Subsequent → 该侧全部批次；CrOnly → 特急(正常流转∧关注==当前冷轧)；
-        //   Urgent/Partial1 → 特急/特急-(正常流转)；Partial2 → A+/A急(IsUrgent)；Partial3 → A+/A急 或 B顺；None/无排程记录 → 该侧不统计
+        //   All/Subsequent → 该侧全部批次；CrOnly → 优先急(正常流转∧关注==当前冷轧)；
+        //   Urgent/Partial1 → 优先急/顺位急(正常流转)；Partial2 → A+/A急(IsUrgent)；Partial3 → A+/A急 或 B顺；None/无排程记录 → 该侧不统计
         var scheduleDict = await _context.ColdRollSpecSchedules
             .AsNoTracking()
-            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.IsFinished, s.CompletionType, s.RollType })
+            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.ProductStatus, s.CompletionType, s.RollType })
             .ToDictionaryAsync(
-                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.IsFinished}",
+                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
                 s => new { s.CompletionType, s.RollType },
                 StringComparer.OrdinalIgnoreCase);
 
         allocations = allocations
             .Where(a =>
             {
-                if (!scheduleDict.TryGetValue($"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.IsFinished}", out var sched))
+                if (!scheduleDict.TryGetValue($"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.ProductStatus}", out var sched))
                     return false;
                 return a.PositionDiff == 0
                     ? MatchesScheduleType(sched.CompletionType, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel)
@@ -523,9 +540,10 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 获取冷轧排程排机估算：按轧机类型聚合 4 行（冷轧5060/冷轧2030/冷轧三辊/冷拔）
+    /// 获取冷轧排程排机估算：按轧机类型聚合（冷轧5060/冷轧2030/冷轧三辊/冷拔，机型池由段落配置 SubstituteByMode 归并）
     /// 口径与排程汇总一致：仅已排程且匹配档位的批次，近6天（在轧+待轧，PositionDiff≤6，不含远日）
-    /// 在制品/成品按排程产出形态拆分（IsFinished=最后生产模式为成品），成品+在制=流转总量
+    /// 在制品/成品按产类（ProductStatus，与生产记录同源）拆分：产类=成品记成品，其余记在制品，成品+在制=流转总量
+    /// 流转总量再按轧制时间拆在轧（PositionDiff=0）与待轧（PositionDiff 1~6）
     /// 机台需求数 = Σ(规格流转量 ÷ 单机单日量) ÷ 6天，对总数四舍五入（AwayFromZero）得每日台数；单机单日量为空/≤0 的规格不计入
     /// </summary>
     public async Task<List<ColdRollMachineEstimateDto>> GetMachineEstimateAsync()
@@ -542,12 +560,12 @@ public class ColdRollPlanService : IColdRollPlanService
     {
         var allocations = await BuildAllocationsAsync(null);
 
-        // 加载排程设置（含档位 + 兜底单机单日量），键 = ProcessType|BilletSpec|RollingSpec|IsFinished
+        // 加载排程设置（含档位 + 兜底单机单日量），键 = ProcessType|BilletSpec|RollingSpec|ProductStatus
         var scheduleDict = await _context.ColdRollSpecSchedules
             .AsNoTracking()
-            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.IsFinished, s.CompletionType, s.RollType, s.DailyOutput })
+            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.ProductStatus, s.CompletionType, s.RollType, s.DailyOutput })
             .ToDictionaryAsync(
-                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.IsFinished}",
+                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
                 s => new { s.CompletionType, s.RollType, s.DailyOutput },
                 StringComparer.OrdinalIgnoreCase);
 
@@ -555,7 +573,7 @@ public class ColdRollPlanService : IColdRollPlanService
         var capacityDict = await _context.ColdRollCapacities
             .AsNoTracking()
             .ToDictionaryAsync(
-                c => $"{c.ProcessType}|{c.BilletSpec}|{c.RollingSpec}|{c.IsFinished}",
+                c => $"{c.ProcessType}|{c.BilletSpec}|{c.RollingSpec}|{c.ProductStatus}",
                 c => c.DailyOutput,
                 StringComparer.OrdinalIgnoreCase);
 
@@ -563,7 +581,7 @@ public class ColdRollPlanService : IColdRollPlanService
         var scheduled = allocations
             .Where(a =>
             {
-                if (!scheduleDict.TryGetValue($"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.IsFinished}", out var sched))
+                if (!scheduleDict.TryGetValue($"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.ProductStatus}", out var sched))
                     return false;
                 return a.PositionDiff == 0
                     ? MatchesScheduleType(sched.CompletionType, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel)
@@ -581,18 +599,21 @@ public class ColdRollPlanService : IColdRollPlanService
             var groupAlloc = scheduled.Where(a => group.ContainsKey(a.ProcessType)).ToList();
 
             decimal flowTotal = groupAlloc.Sum(a => a.Weight);
-            decimal finished = groupAlloc.Where(a => a.IsFinished).Sum(a => a.Weight);
+            // 在制/成品按产类拆分（ProductStatusHelper 计算，与生产记录同源；冷轧行产类仅可能为在制/成品）
+            decimal finished = groupAlloc.Where(a => ProductStatuses.IsFinished(a.ProductStatus)).Sum(a => a.Weight);
             decimal inProcess = flowTotal - finished;
+            // 流转总量按轧制时间拆：在轧(PositionDiff=0) + 待轧(PositionDiff 1~6)
+            decimal inRoll = groupAlloc.Where(a => a.PositionDiff == 0).Sum(a => a.Weight);
+            decimal waitRoll = flowTotal - inRoll;
 
             // 机台需求：Σ(规格流转量 ÷ 单机单日量) ÷ 6天，四舍五入；单机单日量为空/≤0 的规格贡献 0
             // 单机单日量取值：产能档案（参数表）优先，缺失/无效回退排程小表
-            // 供给方组（配置了 SupplyTargetGroupKey）与排程建议同口径：在制/成品分档各自四舍五入再相加（其余组整组一次取整）
             int MachineCountOf(IEnumerable<BatchAllocation> allocs)
             {
                 decimal machineDays = 0m;
                 foreach (var a in allocs)
                 {
-                    var key = $"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.IsFinished}";
+                    var key = $"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.ProductStatus}";
                     decimal? dailyOutput = null;
                     if (capacityDict.TryGetValue(key, out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
                         dailyOutput = capOutput;
@@ -605,17 +626,19 @@ public class ColdRollPlanService : IColdRollPlanService
                 return (int)Math.Round(machineDays, MidpointRounding.AwayFromZero);
             }
 
-            var machineCount = !string.IsNullOrEmpty(group.SupplyTargetGroupKey)
-                ? MachineCountOf(groupAlloc.Where(a => !a.IsFinished)) + MachineCountOf(groupAlloc.Where(a => a.IsFinished))
-                : MachineCountOf(groupAlloc);
+            var machineCount = MachineCountOf(groupAlloc);
 
             result.Add(new ColdRollMachineEstimateDto
             {
                 MachineType = group.Display,
                 FlowTotalWeight = flowTotal,
+                InRollWeight = inRoll,
+                WaitRollWeight = waitRoll,
                 InProcessWeight = inProcess,
                 FinishedWeight = finished,
                 MachineCount = machineCount,
+                // 日产流转量 = 6天流转总量 ÷ 6（日均处理量，与机台需求数同口径）
+                DailyFlowWeight = flowTotal / 6m,
             });
         }
 
@@ -623,7 +646,7 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 获取冷轧排程建议（半自动）：机台类型组级 特急锁定 → 流转保底 → 产能平衡 三步决策。
+    /// 获取冷轧排程建议（半自动）：机台类型组级 优先急锁定 → 流转保底 → 产能平衡 三步决策。
     /// 只读不写，矛盾（A/A'/B）标注交人；一键采用由前端走既有 save-all 通道回填小表。
     /// </summary>
     public async Task<List<ColdRollScheduleSuggestionDto>> GetScheduleSuggestionAsync()
@@ -640,12 +663,12 @@ public class ColdRollPlanService : IColdRollPlanService
     {
         var allocations = await BuildAllocationsAsync(null);
 
-        // 排程设置（含档位 + 单机单日量 + 机台/备注），键 = ProcessType|BilletSpec|RollingSpec|IsFinished
+        // 排程设置（含档位 + 单机单日量 + 机台/备注），键 = ProcessType|BilletSpec|RollingSpec|ProductStatus
         var scheduleDict = await _context.ColdRollSpecSchedules
             .AsNoTracking()
-            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.IsFinished, s.CompletionType, s.RollType, s.DailyOutput, s.MachineNo, s.MergeDisplay, s.Remark })
+            .Select(s => new { s.ProcessType, s.BilletSpec, s.RollingSpec, s.ProductStatus, s.CompletionType, s.RollType, s.DailyOutput, s.MachineNo, s.MergeDisplay, s.Remark })
             .ToDictionaryAsync(
-                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.IsFinished}",
+                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
                 s => new ScheduleRow
                 {
                     CompletionType = s.CompletionType,
@@ -661,7 +684,7 @@ public class ColdRollPlanService : IColdRollPlanService
         var capacityDict = await _context.ColdRollCapacities
             .AsNoTracking()
             .ToDictionaryAsync(
-                c => $"{c.ProcessType}|{c.BilletSpec}|{c.RollingSpec}|{c.IsFinished}",
+                c => $"{c.ProcessType}|{c.BilletSpec}|{c.RollingSpec}|{c.ProductStatus}",
                 c => c.DailyOutput,
                 StringComparer.OrdinalIgnoreCase);
 
@@ -672,17 +695,14 @@ public class ColdRollPlanService : IColdRollPlanService
         // 轧机类型归并（覆盖关系：60 可干 50、30 覆盖 20，机台需求按组聚合；组定义配置表驱动：LoadMachineGroupsAsync）
         var machineTypeGroups = await LoadMachineGroupsAsync();
 
-        // 四维 key 合并：scheduleDict 现有行必保（save-all 按 incoming 删僵尸）+ allocations 新维度必提（尤其急+行）
+        // 四维 key 合并：scheduleDict 现有行必保（save-all 按 incoming 删僵尸）+ allocations 新维度必提（尤其优先急行）
         var allKeys = scheduleDict.Keys
             .Concat(allocations.Select(a => KeyOf(a)))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        // 供需链（2026-08-29 方案 A）：按链对计算流入/承接，允许多条并行链、多级链（替代原硬编码 5060→2030 全局单链）。
-        // demandInflow[需求组Key] = (FromSupplier=Σ所有指向它的供给流入, Total=FromSupplier+本组未定流转, ...)
-        // supplierOutflow[供给组Key] = (FromSupplier=本组流向目标组流入, Total=目标组总承接, ...)
-        var (demandInflow, supplierOutflow) =
-            ComputeFlowDemand(allocations, scheduleDict, capacityDict, machineConfigDict, machineTypeGroups);
+        // 目标池（30/20）：在制品保底的承接方；不存在则不启用保底
+        var targetPool = FindTargetPool(machineTypeGroups);
 
         var result = new List<ColdRollScheduleSuggestionDto>();
         foreach (var group in machineTypeGroups)
@@ -707,70 +727,15 @@ public class ColdRollPlanService : IColdRollPlanService
             string currentTier = ComputeCurrentTier(groupKeys, scheduleDict);
             int currentCount = CountAtCurrentTiers(groupAlloc, scheduleDict, capacityDict);
 
-            // 流转保底（优先3）：需求方组（被供给组指向）/ 供给方组（配置了 SupplyTargetGroupKey）；组目标机台数
-            bool isDemander = demandInflow.ContainsKey(group.Key);
-            bool isSupplier = !string.IsNullOrEmpty(group.SupplyTargetGroupKey);
-            var targetGroup = isSupplier
-                ? machineTypeGroups.FirstOrDefault(g => string.Equals(g.Key, group.SupplyTargetGroupKey, StringComparison.OrdinalIgnoreCase))
-                : null;
-            int targetMinMachines = targetGroup?.Keys.Sum(k => machineConfigDict.GetValueOrDefault(k)?.MinMachines ?? 0) ?? 0;
-            FlowStateDto? flowState = null;
-            if (isDemander && isSupplier)
-            {
-                // 多级链中间节点：既承接上游供给，又再供给下游
-                var din = demandInflow[group.Key];
-                var sout = supplierOutflow[group.Key];
-                flowState = new FlowStateDto
-                {
-                    Role = "Both",
-                    SupplyMachines = din.Total,
-                    TotalWeight = din.TotalWeight,
-                    NeedMachines = minMachines,
-                    Balanced = din.Total >= minMachines,
-                    TargetGroupDisplay = targetGroup?.Display ?? group.SupplyTargetGroupKey ?? "",
-                    SupplyToTargetMachines = sout.FromSupplier,
-                    SupplyToTargetWeight = sout.FromSupplierWeight,
-                    Text = $"{group.Display}：承接流转 {din.Total} 台 / {din.TotalWeight.ToString("G29")}kg（供给流入 {din.FromSupplier} 台 / {din.FromSupplierWeight.ToString("G29")}kg + 本组未定流转 {din.Total - din.FromSupplier} 台 / {(din.TotalWeight - din.FromSupplierWeight).ToString("G29")}kg），再供给下游 {sout.FromSupplier} 台 / {sout.FromSupplierWeight.ToString("G29")}kg，最小需 {minMachines} 台，流转{(din.Total >= minMachines ? "平衡" : "不足")}",
-                };
-            }
-            else if (isDemander)
-            {
-                var din = demandInflow[group.Key];
-                flowState = new FlowStateDto
-                {
-                    Role = "Demander",
-                    SupplyMachines = din.Total,
-                    TotalWeight = din.TotalWeight,
-                    NeedMachines = minMachines,
-                    Balanced = din.Total >= minMachines,
-                    Text = $"{group.Display} 下次承接流转 {din.Total} 台 / {din.TotalWeight.ToString("G29")}kg（供给流入 {din.FromSupplier} 台 / {din.FromSupplierWeight.ToString("G29")}kg + 本次未定流转 {din.Total - din.FromSupplier} 台 / {(din.TotalWeight - din.FromSupplierWeight).ToString("G29")}kg），{group.Display} 最小需 {minMachines} 台，流转{(din.Total >= minMachines ? "平衡" : "不足")}",
-                };
-            }
-            else if (isSupplier)
-            {
-                var sout = supplierOutflow[group.Key];
-                var tgtName = targetGroup?.Display ?? group.SupplyTargetGroupKey ?? "";
-                flowState = new FlowStateDto
-                {
-                    Role = "Supplier",
-                    SupplyMachines = sout.FromSupplier,
-                    TotalWeight = sout.FromSupplierWeight,
-                    NeedMachines = targetMinMachines,
-                    Balanced = sout.Total >= targetMinMachines,
-                    TargetGroupDisplay = tgtName,
-                    SupplyToTargetMachines = sout.FromSupplier,
-                    SupplyToTargetWeight = sout.FromSupplierWeight,
-                    Text = $"{group.Display} 本次流转可供给 {tgtName} 流入 {sout.FromSupplier} 台 / {sout.FromSupplierWeight.ToString("G29")}kg（{tgtName} 下次总承接 {sout.Total} 台 / {sout.TotalWeight.ToString("G29")}kg 含本次未定流转），{tgtName} 最小需 {targetMinMachines} 台，流转{(sout.Total >= targetMinMachines ? "平衡" : "不足")}",
-                };
-            }
-            int minTarget = isDemander ? Math.Max(minMachines, demandInflow[group.Key].Total) : minMachines;
+            // 产能平衡最小目标 = 本组最小机台数（在制品保底在下方按目标池另行处理）
+            int minTarget = minMachines;
 
-            // ===== v2 档位决策：默认「急+/急/急-」起步，双向调整（产能平衡优先2）=====
+            // ===== 档位决策：默认「优先急/顺位急/待料急」起步，双向调整（产能平衡）=====
             string suggestedTier;
             string status = "OK";
             var conflicts = new List<string>();
-            string? inProdTier = null;      // 5060 ②流转平衡：在制行（IsFinished=false）档位
-            string? finishedTier = null;    // 5060 ②流转平衡：成品行（IsFinished=true）档位
+            string? inProdTier = null;      // 供给池（60/50）：在制品行（产类=在制）档位
+            string? finishedTier = null;    // 供给池（60/50）：成品行（产类=成品）档位
 
             if (groupKeys.Count == 0)
             {
@@ -778,43 +743,49 @@ public class ColdRollPlanService : IColdRollPlanService
             }
             else if (maxMachines <= 0)
             {
-                // 未配置机台数上限：无区间约束，保持默认原始档（特急锁定在行级仍生效）
+                // 未配置机台数上限：无区间约束，保持默认原始档（优先急锁定在行级仍生效）
                 suggestedTier = "Partial2";
             }
             else
             {
-                // 统一产能平衡（2026-08-29）：凡配了 MaxMachines 的组（无论有无供需链）都受机台数上限约束。
-                // 无供需组（三辊/冷拔独立池、或取消供给目标组后的 5060）不再无条件固定 Partial2——
-                // 超上限向窄收（Urgent→CrOnly）并标注矛盾 A'，不足向宽放（Partial3→All）并标注矛盾 A。
+                // 统一产能平衡：凡配了 MaxMachines 的组都受机台数上限约束——超上限向窄收、不足向宽放，
+                // 收窄/放宽均无达标档则标注矛盾 A/A'（A 全量不足 / A' 优先急超上限）。
                 var chosen = ChooseTierBidirectional(group.Display, groupAlloc, minTarget, maxMachines, scheduleDict, capacityDict);
                 suggestedTier = chosen.tier;
                 status = chosen.status;
                 conflicts.AddRange(chosen.conflicts);
             }
 
-            // ===== 供给方组 ②流转平衡：两阶段——先只放宽在制喂饱目标需求组，再压成品防总负荷超上限 =====
-            // 判据统一目标组基准：在制品堆按「目标组产能档案 daily」折算的供给机台 < 本组流向目标组流入才触发阶段1
-            // （本组未定流转由目标组自身承接，不由本组供给决定，故不进判据；只有真喂不饱目标组时才动成品）
-            var flowToTarget = isSupplier ? supplierOutflow[group.Key].FromSupplier : 0;
-            if (isSupplier && targetGroup != null && suggestedTier != "-" && flowToTarget > 0)
+            // ===== 在制品保底（仅供给池 60/50 → 目标池 30/20）=====
+            // 目标值 = 目标池(30/20)最小机台数之和；供给 = 本池「产类=在制品」且排程后下一冷轧落在目标池的料，
+            // 按目标池单机单日量折算的机台需求。先只在制品档位喂饱目标，再压成品档位保证本组不超上限。
+            if (suggestedTier != "-" && targetPool != null && IsSupplierPool(group))
             {
-                inProdTier = suggestedTier;
-                finishedTier = suggestedTier;
-                var inProdAlloc = groupAlloc.Where(a => !a.IsFinished).ToList();
-                var finishedAlloc = groupAlloc.Where(a => a.IsFinished).ToList();
-                if (inProdAlloc.Count > 0 && finishedAlloc.Count > 0)
+                int targetMin = targetPool.Keys.Sum(k => machineConfigDict.GetValueOrDefault(k)?.MinMachines ?? 0);
+                var inProdAlloc = groupAlloc.Where(a => !ProductStatuses.IsFinished(a.ProductStatus)).ToList();
+                var finishedAlloc = groupAlloc.Where(a => ProductStatuses.IsFinished(a.ProductStatus)).ToList();
+                if (inProdAlloc.Count > 0 && targetMin > 0)
                 {
-                    // 阶段1：先只放宽在制档位，直到在制供给（目标组产能折算）≥ 本组流向目标组流入 或放宽到 All；成品不动
+                    inProdTier = suggestedTier;
+                    finishedTier = suggestedTier;
+
+                    // 阶段1：只放宽在制品档位，直到折算供给 ≥ 目标池最小机台数 或 放宽到 All
                     int guard1 = 0;
-                    while (CountAtTierFlowTo(inProdAlloc, inProdTier, capacityDict, machineConfigDict, group, targetGroup) < flowToTarget
+                    while (CountInProdSupplyToTarget(inProdAlloc, inProdTier, capacityDict, machineConfigDict, group, targetPool) < targetMin
                         && inProdTier != "All" && guard1++ < 5)
                     {
                         var nextIn = TierStepWide(inProdTier);
                         if (nextIn == null) break;
                         inProdTier = nextIn;
                     }
+                    int supplyMax = CountInProdSupplyToTarget(inProdAlloc, inProdTier, capacityDict, machineConfigDict, group, targetPool);
+                    if (supplyMax < targetMin)
+                    {
+                        status = status == "OK" ? "B" : status + ",B";
+                        conflicts.Add($"{group.Display}：在制品全量排程折算可供给 {targetPool.Display} 仅 {supplyMax} 台 < {targetPool.Display} 最小机台数 {targetMin} 台，请人工补料或放宽产能");
+                    }
 
-                    // 阶段2：放宽后若本组总机台（在制+成品，本组产能档案 daily 口径）拉出组上限 → 压缩成品档位让路
+                    // 阶段2：放宽后若本组总机台（在制+成品）超出组上限 → 压缩成品档位让路
                     int guard2 = 0;
                     while (CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict)
                             + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict) > maxMachines
@@ -824,33 +795,26 @@ public class ColdRollPlanService : IColdRollPlanService
                         if (nextFin == null) break;
                         finishedTier = nextFin;
                     }
+                    int totalAfter = CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict)
+                                   + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict);
+                    if (totalAfter > maxMachines)
+                    {
+                        status = status == "OK" ? "A'" : status + ",A'";
+                        conflicts.Add($"{group.Display}：在制品保底放宽后总机台 {totalAfter} 台仍超最大 {maxMachines} 台（成品已压至最窄），请人工调整产能档案或机台配置");
+                    }
                 }
             }
 
-            // 流转保底矛盾 B（可叠加 A/A'）
-            bool flowUnbalanced = false;
-            if (isDemander)
-            {
-                var din = demandInflow[group.Key];
-                flowUnbalanced = din.Total > 0 && din.Total < minMachines;
-            }
-            if (flowUnbalanced)
-            {
-                var din = demandInflow[group.Key];
-                status = status == "OK" ? "B" : status + ",B";
-                conflicts.Add($"{group.Display} 下次承接流转 {din.Total} 台（供给流入 {din.FromSupplier} + 本次未定流转 {din.Total - din.FromSupplier}）< {group.Display} 最小机台数 {minMachines} 台，请人工平衡供给/需求流转");
-            }
-
-            // 行级建议（按决策对象回填：三辊/冷拔→Partial2；2030→组档；5060→在制/成品档；矛盾→null 仅特急锁定）
+            // 行级建议（按决策对象回填：三辊/冷拔→Partial2；目标池→组档；供给池→在制/成品档；矛盾→null 仅优先急锁定）
             var items = groupKeys
                 .Select(k =>
                 {
                     string? itemTier = null;
                     if (suggestedTier != "-")
                     {
-                        if (isSupplier && inProdTier != null && finishedTier != null)
+                        if (inProdTier != null && finishedTier != null)
                         {
-                            bool isFin = string.Equals(k.Split('|')[3], "True", StringComparison.OrdinalIgnoreCase);
+                            bool isFin = string.Equals(k.Split('|')[3], ProductStatuses.Finished, StringComparison.OrdinalIgnoreCase);
                             itemTier = isFin ? finishedTier : inProdTier;
                         }
                         else
@@ -869,14 +833,14 @@ public class ColdRollPlanService : IColdRollPlanService
             string currentTierDisplay = currentTier == "-" ? "-" : TierDisplay(currentTier);
             string suggestedTierDisplay = suggestedTier == "-" ? "-" : TierDisplay(suggestedTier);
 
-            // 组机台数：5060 拆档后 = 在制档 + 成品档 机台之和；其余 = 组档下机台
+            // 组机台数：供给池 60/50 拆档后 = 在制档 + 成品档 机台之和；其余 = 组档下机台
             int machineCount = currentCount;
             if (suggestedTier != "-")
             {
-                if (isSupplier && inProdTier != null && finishedTier != null)
+                if (inProdTier != null && finishedTier != null)
                 {
-                    var inProdAlloc = groupAlloc.Where(a => !a.IsFinished).ToList();
-                    var finishedAlloc = groupAlloc.Where(a => a.IsFinished).ToList();
+                    var inProdAlloc = groupAlloc.Where(a => !ProductStatuses.IsFinished(a.ProductStatus)).ToList();
+                    var finishedAlloc = groupAlloc.Where(a => ProductStatuses.IsFinished(a.ProductStatus)).ToList();
                     machineCount = CountAtTier(inProdAlloc, inProdTier, scheduleDict, capacityDict)
                                  + CountAtTier(finishedAlloc, finishedTier, scheduleDict, capacityDict);
                 }
@@ -899,7 +863,6 @@ public class ColdRollPlanService : IColdRollPlanService
                 HasUrgentPlus = groupAlloc.Any(a => a.IsUrgent && a.IsNormal && a.AttentionMatchesCurrentCR),
                 Status = status,
                 Conflicts = conflicts,
-                FlowState = flowState,
                 FlowTotalWeight = flowTotalWeight,
                 // 本次计划流转量 = 明细行计划量之和（按建议档位命中，与行级「计划在轧量+计划待轧量」口径一致）
                 PlannedFlowWeight = items.Sum(i => i.PlannedInProdWeight + i.PlannedInWaitWeight),
@@ -913,17 +876,14 @@ public class ColdRollPlanService : IColdRollPlanService
         return result;
     }
 
-    // ========== 机台组配置（配置表驱动，替代 ColdRollMachineGroupKeys.Groups 硬编码） ==========
+    // ========== 机台池（「排程-段落日产」冷轧行按替代关系归并驱动） ==========
 
-    /// <summary>机台组定义（引擎归组运行时内存模型）：Key/Display/Keys[]/SupplyTargetGroupKey（配置表 ColdRollMachineGroupConfigs 映射，组角色字段已移除）</summary>
+    /// <summary>机台组定义（引擎归组运行时内存模型）：Key/Display/Keys[]。组由段落日产冷轧行的替代关系动态建池。</summary>
     internal sealed class MachineGroupDef
     {
         public string Key { get; init; } = "";
         public string Display { get; init; } = "";
         public string[] Keys { get; init; } = Array.Empty<string>();
-
-        /// <summary>供给目标组 Key（可空）：本组为供给方时指向的下游需求组；引擎 isSupplier 判定 + 按链对流转折算依据</summary>
-        public string? SupplyTargetGroupKey { get; init; }
 
         /// <summary>组内生产模式判定（OrdinalIgnoreCase：SQL 大小写不敏感，内存比较须忽略大小写）</summary>
         public bool ContainsKey(string? processType)
@@ -932,40 +892,72 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 加载机台组定义（配置表按 DisplayOrder 排序，缓存 60 秒）。
-    /// 组配置保存/删除由 ColdRollMachineGroupConfigService 主动失效；短 TTL 双保险。
+    /// 加载机台组定义（按段落日产冷轧行 + 替代关系建池，缓存 60 秒）。
+    /// 每个可替代池（如 LG60→LG50、LG30→LG20）为一个组，其余生产模式各自独立成组。
+    /// 段落表由 SectionParagraphConfigService 同步维护，此处直读表快照；短 TTL 双保险。
     /// </summary>
     private async Task<List<MachineGroupDef>> LoadMachineGroupsAsync()
     {
         return await _cache.GetOrCreateAsync(MachineGroupCacheKey, async entry =>
         {
             entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60);
-            var rows = await _context.ColdRollMachineGroupConfigs
-                .AsNoTracking()
-                .OrderBy(g => g.DisplayOrder)
-                .ToListAsync();
-            return rows.Select(g => new MachineGroupDef
-            {
-                Key = g.GroupKey,
-                Display = g.DisplayName,
-                Keys = SplitProcessKeys(g.ProcessKeys),
-                SupplyTargetGroupKey = g.SupplyTargetGroupKey,
-            }).ToList();
-        }) ?? new List<MachineGroupDef>();
-    }
 
-    /// <summary>逗号分隔生产模式串 → 生产模式 Key 数组（Trim + 去空）</summary>
-    private static string[] SplitProcessKeys(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw)) return Array.Empty<string>();
-        return raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var rows = await _context.SectionParagraphConfigs
+                .AsNoTracking()
+                .Where(p => p.CategoryType == ParagraphCategoryTypes.Cold && p.ParagraphKey != null)
+                .OrderBy(p => p.DisplayOrder).ThenBy(p => p.Id)
+                .ToListAsync();
+            if (rows.Count == 0) return new List<MachineGroupDef>();
+
+            // 并查集：被替代方依据 SubstituteByMode 指向替代方，将两者并入同一池
+            var byKey = rows.ToDictionary(p => p.ParagraphKey!, StringComparer.OrdinalIgnoreCase);
+            var parent = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var p in rows) parent[p.ParagraphKey!] = p.ParagraphKey!;
+            string Find(string x)
+            {
+                while (!string.Equals(parent[x], x, StringComparison.OrdinalIgnoreCase)) x = parent[x];
+                return x;
+            }
+            void Union(string a, string b)
+            {
+                var ra = Find(a); var rb = Find(b);
+                if (!string.Equals(ra, rb, StringComparison.OrdinalIgnoreCase)) parent[ra] = rb;
+            }
+            foreach (var p in rows)
+            {
+                if (!string.IsNullOrEmpty(p.SubstituteByMode) && byKey.ContainsKey(p.SubstituteByMode))
+                    Union(p.ParagraphKey!, p.SubstituteByMode);
+            }
+
+            var groups = new List<MachineGroupDef>();
+            foreach (var g in rows.GroupBy(p => Find(p.ParagraphKey!), StringComparer.OrdinalIgnoreCase))
+            {
+                var members = g.ToList();
+                // 替代方（被他人 SubstituteByMode 指向者）排最前，其余按 DisplayOrder
+                var substitutorKey = members
+                    .Select(m => m.SubstituteByMode)
+                    .FirstOrDefault(k => !string.IsNullOrEmpty(k) && byKey.ContainsKey(k!));
+                members = members
+                    .OrderByDescending(m => string.Equals(m.ParagraphKey, substitutorKey, StringComparison.OrdinalIgnoreCase))
+                    .ThenBy(m => m.DisplayOrder).ThenBy(m => m.Id)
+                    .ToList();
+                var keys = members.Select(m => m.ParagraphKey!).ToArray();
+                groups.Add(new MachineGroupDef
+                {
+                    Key = keys[0],
+                    Display = string.Join("/", members.Select(m => m.ParagraphName)),
+                    Keys = keys,
+                });
+            }
+            return groups;
+        }) ?? new List<MachineGroupDef>();
     }
 
     // ========== 私有方法 ==========
 
     /// <summary>
     /// 排程要求档位是否匹配批次（与批次计划 BatchPlanDto._trigger 档位语义一致，Model B）：
-    /// All/Subsequent=该侧全部；CrOnly=特急(正常流转∧关注==当前冷轧)；Urgent/Partial1=特急/特急-(正常流转)；
+    /// All/Subsequent=该侧全部；CrOnly=优先急(正常流转∧关注==当前冷轧)；Urgent/Partial1=优先急/顺位急(正常流转)；
     /// Partial2=A+/A急(IsUrgent)；Partial3=A+/A急 或 B顺；None/未知=不匹配
     /// </summary>
     private static bool MatchesScheduleType(string? scheduleType, bool isUrgent, bool isNormal, bool attentionMatchesThisCR, string? urgencyLevel)
@@ -1004,11 +996,19 @@ public class ColdRollPlanService : IColdRollPlanService
         return string.IsNullOrEmpty(outer1) || string.IsNullOrEmpty(outer2) ? "" : $"{outer1}-{outer2}";
     }
 
+    /// <summary>产类 Key → 显示文本（成品/在制品/成品+在制）</summary>
+    private static string GetProductStatusText(string status) => status switch
+    {
+        ProductStatuses.Finished => "成品",
+        ProductStatuses.InProgress => "在制品",
+        _ => "成品+在制",
+    };
+
     /// <summary>
     /// 待轧紧急批次三层拆分累加（三档分类器）：
-    /// 特急 = 正常流转 ∧ 关注==当前冷轧（关注生产模式==当前冷轧行 ProcessType）
-    /// 特急- = 正常流转 ∧ 关注≠当前冷轧（含非冷轧关注/无关注）
-    /// 急 = 非正常流转
+    /// 优先急 = 正常流转 ∧ 关注==当前冷轧（关注生产模式==当前冷轧行 ProcessType）
+    /// 顺位急 = 正常流转 ∧ 关注≠当前冷轧（含非冷轧关注/无关注）
+    /// 待料急 = 非正常流转
     /// </summary>
     private static void AccumulateWaitUrgent(ColdRollPlanRowDto row, BatchAllocation item)
     {
@@ -1027,12 +1027,26 @@ public class ColdRollPlanService : IColdRollPlanService
     /// <summary>档位放宽阶梯（窄 → 宽，机台需求单调不减）</summary>
     private static readonly string[] TierLadder = { "CrOnly", "Urgent", "Partial2", "Partial3", "All" };
 
-    /// <summary>四维 key（ProcessType|BilletSpec|RollingSpec|IsFinished，OrdinalIgnoreCase）</summary>
-    private static string KeyOf(BatchAllocation a)
-        => $"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.IsFinished}";
+    /// <summary>供给池生产模式（60/50）：其「产类=在制品」向下游 30/20 供给</summary>
+    private static readonly string[] SupplierPoolProcessTypes = { ProcessKeys.ColdRoll60, ProcessKeys.ColdRoll50 };
 
-    private static string KeyOf(string processType, string billetSpec, string rollingSpec, bool isFinished)
-        => $"{processType}|{billetSpec}|{rollingSpec}|{isFinished}";
+    /// <summary>目标池生产模式（30/20）：在制品保底的承接方，最小机台数之和为目标值</summary>
+    private static readonly string[] TargetPoolProcessTypes = { ProcessKeys.ColdRoll30, ProcessKeys.ColdRoll20 };
+
+    /// <summary>是否供给池（60/50 归属的机台组）</summary>
+    private static bool IsSupplierPool(MachineGroupDef group)
+        => SupplierPoolProcessTypes.Any(group.ContainsKey);
+
+    /// <summary>查找目标池（30/20 归属的机台组）；不存在返回 null（不启用保底）</summary>
+    private static MachineGroupDef? FindTargetPool(List<MachineGroupDef> groups)
+        => groups.FirstOrDefault(g => TargetPoolProcessTypes.Any(g.ContainsKey));
+
+    /// <summary>四维 key（ProcessType|BilletSpec|RollingSpec|ProductStatus，OrdinalIgnoreCase）</summary>
+    private static string KeyOf(BatchAllocation a)
+        => $"{a.ProcessType}|{a.BilletSpec}|{a.RollingSpec}|{a.ProductStatus}";
+
+    private static string KeyOf(string processType, string billetSpec, string rollingSpec, string productStatus)
+        => $"{processType}|{billetSpec}|{rollingSpec}|{productStatus}";
 
     private static string ProcessTypeOf(string key)
         => key.Split('|')[0];
@@ -1059,10 +1073,10 @@ public class ColdRollPlanService : IColdRollPlanService
     /// <summary>档位显示名（存储值→中文）</summary>
     private static string TierDisplay(string? tier) => NormalizeTier(tier) switch
     {
-        "CrOnly" => "急+",
-        "Urgent" => "急+/急",
-        "Partial2" => "急+/急/急-",
-        "Partial3" => "急+/急/急-/顺",
+        "CrOnly" => "优先急",
+        "Urgent" => "优先急/顺位急",
+        "Partial2" => "优先急/顺位急/待料急",
+        "Partial3" => "优先急/顺位急/待料急/顺",
         "All" => "全量",
         _ => "-",
     };
@@ -1082,9 +1096,9 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// v2 产能平衡：默认「急+/急/急-」起步双向调整。
-    /// 需求>上限 → 向窄收（急+/急 → 急+）；需求<下限 → 向宽放（加顺 → 全量）；区间内保持默认档。
-    /// 收窄/放宽均无达标档 → 矛盾标注交人（A 全量不足 / A' 急+超上限 / 跨区间）。
+    /// v2 产能平衡：默认「优先急/顺位急/待料急」起步双向调整。
+    /// 需求>上限 → 向窄收（优先急/顺位急 → 优先急）；需求<下限 → 向宽放（加顺 → 全量）；区间内保持默认档。
+    /// 收窄/放宽均无达标档 → 矛盾标注交人（A 全量不足 / A' 优先急超上限 / 跨区间）。
     /// </summary>
     private static (string tier, string status, List<string> conflicts) ChooseTierBidirectional(
         string groupDisplay,
@@ -1111,7 +1125,7 @@ public class ColdRollPlanService : IColdRollPlanService
                 }
             }
             int crOnlyCount = CountAtTier(groupAlloc, "CrOnly", scheduleDict, capacityDict);
-            conflicts.Add($"冷轧{groupDisplay}：急+锁定已超最大机台数（{crOnlyCount} 台 > 最大 {maxMachines} 台），请人工决策加急/转外协");
+            conflicts.Add($"冷轧{groupDisplay}：优先急锁定已超最大机台数（{crOnlyCount} 台 > 最大 {maxMachines} 台），请人工决策加急/转外协");
             return ("-", "A'", conflicts);
         }
 
@@ -1206,172 +1220,12 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 供需链流转保底（方式 B → 方式 A，2026-08-29 方案 A 按链对）：对每个需求组算「下次计划（7-12天）的机台承接需求」，
-    /// 对每个供给组算「本组流向目标需求组的流入」。需求组承接两部分：
-    /// ① 供给组在制/待轧（PositionDiff≤6，档位命中=有流转要求）向下游延伸本组规格折算的流入机台 FromSupplier；
-    /// ② 本组在制/待轧（PositionDiff≤6）本次计划未定流转的料（当前档位不命中，如急-/顺 未被本次档位覆盖）留待下次承接的机台。
-    /// 两者相加为 Total（下次总承接）；产能档案有单机单日量用方式 B，否则回退机台配置 EstimatedDailyOutput（方式 A），皆无则贡献 0。
-    /// 同时返回各组成部分的料重（kg，与机台数同批次口径）。
-    /// 多链/多级链：supplierOutflow[供给组] 仅计本组→本组 SupplyTarget 的流入（多级链中间节点既承接又再供给，互不重复）。
+    /// 在制品保底折算供给机台（供给池 60/50 → 目标池 30/20）：
+    /// 在制品堆（产类=在制品，调用处已过滤）按档位匹配后，经 ProcessGroups 追踪下一个冷轧/冷拔生产模式，
+    /// 若其属于目标池，则用目标池规格产能档案 daily（方式 B → 方式 A）折算供给机台数；PositionDiff≤6 同窗口。
+    /// 无目标池延伸的批次贡献 0。
     /// </summary>
-    private static (Dictionary<string, ChainFlow> demandInflow, Dictionary<string, ChainFlow> supplierOutflow) ComputeFlowDemand(
-        List<BatchAllocation> allocations,
-        IReadOnlyDictionary<string, ScheduleRow> scheduleDict,
-        IReadOnlyDictionary<string, decimal?> capacityDict,
-        IReadOnlyDictionary<string, ColdRollMachineConfig> machineConfigDict,
-        List<MachineGroupDef> groups)
-    {
-        var targetGroupByKey = groups.ToDictionary(g => g.Key, StringComparer.OrdinalIgnoreCase);
-        var supplierGroups = groups.Where(g => !string.IsNullOrEmpty(g.SupplyTargetGroupKey)).ToList();
-        // 需求组集合 = 所有被供给组指向的组（含多级链中间节点；生产模式全局唯一归属一组，跨组不重叠）
-        var demanderGroups = supplierGroups
-            .Select(s => targetGroupByKey.GetValueOrDefault(s.SupplyTargetGroupKey!))
-            .Where(g => g != null)
-            .DistinctBy(g => g!.Key)
-            .Select(g => g!)
-            .ToList();
-
-        // ===== 部分二：供给组本次安排流转（档位命中）→ 延伸其目标组折算流入机台（按链对累积） =====
-        var chainMachine = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        var chainWeight = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var a in allocations)
-        {
-            if (a.PositionDiff > 6) continue;
-
-            // 只算有流转要求（排程档位命中）的料：本批供给组排程行档位须匹配（在轧 CompletionType/待轧 RollType）
-            if (!scheduleDict.TryGetValue(KeyOf(a), out var sched)) continue;
-            var schedType = a.PositionDiff == 0 ? sched.CompletionType : sched.RollType;
-            if (!MatchesScheduleType(schedType, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel)) continue;
-
-            var sourceKey = ProcessKeys.ToKey(a.ProcessType) ?? a.ProcessType;
-            var srcGroup = supplierGroups.FirstOrDefault(g => g.ContainsKey(sourceKey));
-            if (srcGroup == null) continue;
-
-            var pgs = a.ProcessGroups.OrderBy(pg => pg.SequenceNumber).ToList();
-            if (pgs.Count == 0) continue;
-            int idx = -1;
-            for (int i = 0; i < pgs.Count; i++)
-            {
-                var k = ProcessKeys.ToKey(pgs[i].ProcessName) ?? pgs[i].ProcessName;
-                if (string.Equals(k, sourceKey, StringComparison.OrdinalIgnoreCase)) { idx = i; break; }
-            }
-            if (idx < 0) continue;
-
-            ProcessGroupTrace? next = null;
-            for (int i = idx + 1; i < pgs.Count; i++)
-            {
-                var k = ProcessKeys.ToKey(pgs[i].ProcessName) ?? pgs[i].ProcessName;
-                if (ProcessKeys.IsColdRollOrColdDraw(k)) { next = pgs[i]; break; }
-            }
-            if (next == null) continue;
-
-            var nextKey = ProcessKeys.ToKey(next.ProcessName) ?? next.ProcessName;
-            var tgtGroup = targetGroupByKey.GetValueOrDefault(srcGroup.SupplyTargetGroupKey!);
-            if (tgtGroup == null || !tgtGroup.ContainsKey(nextKey)) continue;
-
-            // 目标组规格维度：ProcessType=下一冷轧组、BilletSpec=供给组轧坯(a.RollingSpec)、RollingSpec=next 制造规格、IsFinished=next 是否最后生产模式
-            var key = KeyOf(next.ProcessName, a.RollingSpec, next.ManufacturingSpec ?? "", next.IsFinished);
-
-            decimal? daily = null;
-            if (capacityDict.TryGetValue(key, out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
-                daily = capOutput;
-            else if (machineConfigDict.TryGetValue(nextKey, out var cfg)
-                && cfg.EstimatedDailyOutput.HasValue && cfg.EstimatedDailyOutput.Value > 0)
-                daily = cfg.EstimatedDailyOutput;
-
-            if (daily.HasValue)
-            {
-                var chainKey = $"{srcGroup.Key}|{tgtGroup.Key}";
-                chainMachine[chainKey] = chainMachine.GetValueOrDefault(chainKey) + a.Weight / (daily.Value * 6m);
-                chainWeight[chainKey] = chainWeight.GetValueOrDefault(chainKey) + a.Weight;
-            }
-        }
-
-        // ===== 部分一：需求组本组本次未定流转（当前档位不命中）→ 留待下次承接 =====
-        var selfMachine = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        var selfWeight = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
-        foreach (var a in allocations)
-        {
-            if (a.PositionDiff > 6) continue;
-            // 仅「需求组本组批次」（批次当前所在生产模式属于某被指向的需求组）：供给组批次的下游延伸已由部分二（供给流入）计入，不得重复
-            if (!a.IsCurrentGroup) continue;
-            var sourceKey = ProcessKeys.ToKey(a.ProcessType) ?? a.ProcessType;
-            var dGroup = demanderGroups.FirstOrDefault(g => g.ContainsKey(sourceKey));
-            if (dGroup == null) continue;
-
-            // 当前档位命中（本次已安排流转）→ 不计；无排程行或档位不命中（急-/顺 等未被覆盖）→ 本次未定流转，计入下次承接
-            bool matched = false;
-            if (scheduleDict.TryGetValue(KeyOf(a), out var sched))
-            {
-                var schedType = a.PositionDiff == 0 ? sched.CompletionType : sched.RollType;
-                matched = MatchesScheduleType(schedType, a.IsUrgent, a.IsNormal, a.AttentionMatchesCurrentCR, a.UrgencyLevel);
-            }
-            if (matched) continue;
-
-            decimal? daily = null;
-            if (capacityDict.TryGetValue(KeyOf(a), out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
-                daily = capOutput;
-            else if (machineConfigDict.TryGetValue(sourceKey, out var cfg)
-                && cfg.EstimatedDailyOutput.HasValue && cfg.EstimatedDailyOutput.Value > 0)
-                daily = cfg.EstimatedDailyOutput;
-
-            if (daily.HasValue)
-            {
-                selfMachine[dGroup.Key] = selfMachine.GetValueOrDefault(dGroup.Key) + a.Weight / (daily.Value * 6m);
-                selfWeight[dGroup.Key] = selfWeight.GetValueOrDefault(dGroup.Key) + a.Weight;
-            }
-        }
-
-        // 聚合：demandInflow（按需求组：Σ 所有指向它的供给流入 + 本组未定流转）
-        var demandInflow = new Dictionary<string, ChainFlow>(StringComparer.OrdinalIgnoreCase);
-        foreach (var d in demanderGroups)
-        {
-            decimal fromM = 0m, fromW = 0m;
-            foreach (var s in supplierGroups)
-            {
-                var t = s.SupplyTargetGroupKey!;
-                if (!string.Equals(t, d.Key, StringComparison.OrdinalIgnoreCase)) continue;
-                fromM += chainMachine.GetValueOrDefault($"{s.Key}|{t}");
-                fromW += chainWeight.GetValueOrDefault($"{s.Key}|{t}");
-            }
-            decimal selfM = selfMachine.GetValueOrDefault(d.Key);
-            decimal selfW = selfWeight.GetValueOrDefault(d.Key);
-            demandInflow[d.Key] = new ChainFlow(
-                FromSupplier: (int)Math.Round(fromM, MidpointRounding.AwayFromZero),
-                Total: (int)Math.Round(fromM + selfM, MidpointRounding.AwayFromZero),
-                FromSupplierWeight: fromW,
-                TotalWeight: fromW + selfW);
-        }
-
-        // 聚合：supplierOutflow（按供给组：本组→目标组流入；Total=目标组总承接）
-        var supplierOutflow = new Dictionary<string, ChainFlow>(StringComparer.OrdinalIgnoreCase);
-        foreach (var s in supplierGroups)
-        {
-            var t = s.SupplyTargetGroupKey!;
-            decimal fromM = chainMachine.GetValueOrDefault($"{s.Key}|{t}");
-            decimal fromW = chainWeight.GetValueOrDefault($"{s.Key}|{t}");
-            var tgtInflow = demandInflow.GetValueOrDefault(t) ?? new ChainFlow(0, 0, 0, 0);
-            supplierOutflow[s.Key] = new ChainFlow(
-                FromSupplier: (int)Math.Round(fromM, MidpointRounding.AwayFromZero),
-                Total: tgtInflow.Total,
-                FromSupplierWeight: fromW,
-                TotalWeight: tgtInflow.TotalWeight);
-        }
-
-        return (demandInflow, supplierOutflow);
-    }
-
-    /// <summary>供需链流动记录：FromSupplier=供给流入机台数，Total=总承接（含本组未定流转）；重量同构（kg）。</summary>
-    private sealed record ChainFlow(int FromSupplier, int Total, decimal FromSupplierWeight, decimal TotalWeight);
-
-    /// <summary>
-    /// 供给方组 ②在制品供给机台（统一目标组基准）：在制品堆（IsFinished=false，调用处已过滤）按档位匹配后，
-    /// 经 ProcessGroups 追踪下一目标组生产模式，用目标组规格产能档案 daily（方式 B → 方式 A）折算供给机台——
-    /// 与 ComputeFlowDemand 部分二（本组流向目标组流入）同基准、同窗口(PositionDiff≤6)；
-    /// 对倒判据用本组流向目标组流入：供给随档位放宽逐档计入——放宽至 All 时供给 = 流入 → 对倒自然停止；
-    /// 无目标组延伸的批次贡献 0。
-    /// </summary>
-    private static int CountAtTierFlowTo(
+    private static int CountInProdSupplyToTarget(
         List<BatchAllocation> inProdAlloc,
         string tier,
         IReadOnlyDictionary<string, decimal?> capacityDict,
@@ -1409,7 +1263,7 @@ public class ColdRollPlanService : IColdRollPlanService
             var nextKey = ProcessKeys.ToKey(next.ProcessName) ?? next.ProcessName;
             if (!targetGroup.ContainsKey(nextKey)) continue;
 
-            var key = KeyOf(next.ProcessName, a.RollingSpec, next.ManufacturingSpec ?? "", next.IsFinished);
+            var key = KeyOf(next.ProcessName, a.RollingSpec, next.ManufacturingSpec ?? "", next.ProductStatus);
 
             decimal? daily = null;
             if (capacityDict.TryGetValue(key, out var capOutput) && capOutput.HasValue && capOutput.Value > 0)
@@ -1425,8 +1279,8 @@ public class ColdRollPlanService : IColdRollPlanService
     }
 
     /// <summary>
-    /// 四维行级建议（v2）：itemTier = 决策对象档位（三辊/冷拔=Partial2；2030=组档；5060=在制/成品档；null=矛盾仅特急锁定）。
-    /// 自动分配不考虑人工已设档位；特急锁定（有急+批次 → 恒 ≥ CrOnly，天然满足）标记"锁定"；有批次无排程行 → 新增行。
+    /// 四维行级建议（v2）：itemTier = 决策对象档位（三辊/冷拔=Partial2；2030=组档；5060=在制/成品档；null=矛盾仅优先急锁定）。
+    /// 自动分配不考虑人工已设档位；优先急锁定（有优先急批次 → 恒 ≥ CrOnly，天然满足）标记"锁定"；有批次无排程行 → 新增行。
     /// </summary>
     private static ColdRollScheduleSuggestionItemDto BuildSuggestionItem(
         string key,
@@ -1438,7 +1292,7 @@ public class ColdRollPlanService : IColdRollPlanService
         var processType = parts[0];
         var billetSpec = parts[1];
         var rollingSpec = parts[2];
-        var isFinished = string.Equals(parts[3], "True", StringComparison.OrdinalIgnoreCase);
+        var productStatus = parts[3];
 
         var existing = scheduleDict.GetValueOrDefault(key);
 
@@ -1447,7 +1301,7 @@ public class ColdRollPlanService : IColdRollPlanService
             string.Equals(a.ProcessType, processType, StringComparison.OrdinalIgnoreCase)
             && string.Equals(a.BilletSpec, billetSpec, StringComparison.OrdinalIgnoreCase)
             && string.Equals(a.RollingSpec, rollingSpec, StringComparison.OrdinalIgnoreCase)
-            && a.IsFinished == isFinished).ToList();
+            && string.Equals(a.ProductStatus, productStatus, StringComparison.OrdinalIgnoreCase)).ToList();
         var inProd = rowAlloc.Where(a => a.PositionDiff == 0).ToList();
         var inWait = rowAlloc.Where(a => a.PositionDiff >= 1 && a.PositionDiff <= 6).ToList();
         bool hasUrgentPlus = rowAlloc.Any(a => a.IsUrgent && a.IsNormal && a.AttentionMatchesCurrentCR);
@@ -1457,9 +1311,9 @@ public class ColdRollPlanService : IColdRollPlanService
             ProcessType = processType,
             BilletSpec = billetSpec,
             RollingSpec = rollingSpec,
-            IsFinished = isFinished,
+            ProductStatus = productStatus,
             ShortDisplay = GetShortDisplay(billetSpec, rollingSpec),
-            MergeDisplay = existing?.MergeDisplay ?? $"{billetSpec}×{rollingSpec}-{(isFinished ? "成品" : "在制品")}",
+            MergeDisplay = existing?.MergeDisplay ?? $"{billetSpec}×{rollingSpec}-{GetProductStatusText(productStatus)}",
             HasUrgentPlus = hasUrgentPlus,
             InProdExists = inProd.Count > 0,
             InWaitExists = inWait.Count > 0,
@@ -1468,14 +1322,14 @@ public class ColdRollPlanService : IColdRollPlanService
             Remark = existing?.Remark,
         };
 
-        // v2 档位建议：itemTier = 决策对象档位（三辊/冷拔=Partial2；2030=组档；5060=在制/成品档；null=矛盾仅特急锁定）
+        // v2 档位建议：itemTier = 决策对象档位（三辊/冷拔=Partial2；2030=组档；5060=在制/成品档；null=矛盾仅优先急锁定）
         string suggestedCompletion;
         string suggestedRoll;
         string currentCompletion = existing?.CompletionType ?? "None";
         string currentRoll = existing?.RollType ?? "None";
         if (itemTier == null)
         {
-            // 无组建议（矛盾/无批次维度）：仅特急锁定硬约束，其余保持现状
+            // 无组建议（矛盾/无批次维度）：仅优先急锁定硬约束，其余保持现状
             if (hasUrgentPlus)
             {
                 suggestedCompletion = NormalizeTier(currentCompletion) == "None" ? "CrOnly" : currentCompletion;
@@ -1490,7 +1344,7 @@ public class ColdRollPlanService : IColdRollPlanService
         }
         else
         {
-            // 决策对象档位直接作为建议（自动分配不考虑人工已设档位）；急+行天然满足 ≥ CrOnly，标记锁定
+            // 决策对象档位直接作为建议（自动分配不考虑人工已设档位）；优先急行天然满足 ≥ CrOnly，标记锁定
             suggestedCompletion = itemTier;
             suggestedRoll = itemTier;
             if (hasUrgentPlus) item.RowStatus = "锁定";
@@ -1499,7 +1353,7 @@ public class ColdRollPlanService : IColdRollPlanService
         item.SuggestedCompletionType = suggestedCompletion;
         item.SuggestedRollType = suggestedRoll;
 
-        // 新增行标注：无排程行但有批次 → 新增（特急锁定行保留「锁定」）
+        // 新增行标注：无排程行但有批次 → 新增（优先急锁定行保留「锁定」）
         if (existing == null && item.RowStatus != "锁定") item.RowStatus = "新增";
 
         // 计划在轧/待轧量 = 该侧批次中命中「建议档位」的重量（本次计划流转分侧展开，与建议引擎「计划流转量」同口径）
@@ -1546,7 +1400,6 @@ public class ColdRollPlanService : IColdRollPlanService
         public string ProcessType { get; set; } = "";
         public string BilletSpec { get; set; } = "";
         public string RollingSpec { get; set; } = "";
-        public bool IsFinished { get; set; }
         public bool IsUrgent { get; set; }          // (A+急/A急)
         public string? UrgencyLevel { get; set; }   // 批次紧急性（B顺判定用）
         public bool IsNormal { get; set; }          // ProductionFlowProperty==正常
@@ -1556,6 +1409,8 @@ public class ColdRollPlanService : IColdRollPlanService
         /// <summary>该分配对应的生产模式是否为批次当前所在生产模式（区分「本组批次」与下游延伸组，flowDemand 部分一 2030 本组判定用）</summary>
         public bool IsCurrentGroup { get; set; }
         public decimal Weight { get; set; }
+        /// <summary>该冷轧拔行的产类英文 Key（荒管/在制/成品，由 ProductStatusHelper 按生产模式结构计算；排机估算在制/成品拆分用）</summary>
+        public string ProductStatus { get; set; } = ProductStatuses.InProgress;
         /// <summary>在产设备的设备名（仅 PositionDiff==0 时有值）</summary>
         public string? MachineNo { get; set; }
         /// <summary>批次全生产模式追踪（排程建议方式B流转折算用，仅建议引擎读取）</summary>
@@ -1570,6 +1425,7 @@ public class ColdRollPlanService : IColdRollPlanService
         public string ProcessName { get; set; } = "";
         public string? ManufacturingSpec { get; set; }
         public int SequenceNumber { get; set; }
-        public bool IsFinished { get; set; }
+        /// <summary>该生产模式下的产类英文 Key（由 ProductStatusHelper 按生产模式结构计算；折算目标池规格产能用）</summary>
+        public string ProductStatus { get; set; } = ProductStatuses.InProgress;
     }
 }

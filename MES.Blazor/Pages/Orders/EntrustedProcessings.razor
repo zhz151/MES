@@ -1,0 +1,149 @@
+@page "/orders/entrusted-processing"
+@using MES.Blazor.Services
+@using MES.Blazor.Helpers
+@using MES.Blazor.Models
+@using MES.Blazor.Shared
+@using MES.Core.Enums
+@using MES.Core.Models
+@using MES.Core.DTOs.Materials
+@using Microsoft.AspNetCore.Authorization
+@inject EntrustedProcessingService EntrustedService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject ColumnPrefsService ColumnPrefs
+@inject PageStateService PageState
+@inject IJSRuntime JS
+@attribute [Authorize(Roles = Roles.Policies.OrderView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold"><MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Class="mr-2" Color="Color.Primary" />受托加工登记</MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建受托加工</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+        <MudCardContent>
+            <MudGrid>
+                <MudItem xs="12" md="6">
+                    <MudTextField T="string" Label="模糊搜索 - 加工单号/委托客户/标准牌号/工厂牌号/规格/加工内容/备注" Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged" Immediate="true" DebounceInterval="500" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudTextField T="string" Label="登记日期从" Value="@_dateFrom" ValueChanged="@OnDateFromChanged" />
+                </MudItem>
+                <MudItem xs="12" md="3">
+                    <MudTextField T="string" Label="登记日期至" Value="@_dateTo" ValueChanged="@OnDateToChanged" />
+                </MudItem>
+            </MudGrid>
+
+            @* 工具栏 *@
+            <div class="list-toolbar">
+                <div class="d-flex align-center">
+                    <ColumnDisplaySelect Columns="_allColumns"
+                                         OnColumnToggle="OnColumnToggle"
+                                         OnMoveUp="MoveColumnUp"
+                                         OnMoveDown="MoveColumnDown" />
+                    <MudButton Variant="Variant.Text" Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.RestartAlt"
+                               OnClick="ResetColumnDisplay" Class="ml-2">
+                        重置
+                    </MudButton>
+                </div>
+                <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudText Typo="Typo.body2">共 @_totalCount 条记录</MudText>
+                </div>
+            </div>
+
+            <div id="entrusted-processing-list-table">
+            @* 分组标题栏 *@
+            <div class="col-group-header-scroll">
+                <div class="col-group-header-bar" style="width: @(TotalTableWidth)px">
+                    @foreach (var gh in GetGroupHeaders())
+                    {
+                        <div class="col-group-header-item @gh.CssClass" style="width: @(gh.TotalWidth)px">
+                            @if (!string.IsNullOrEmpty(gh.GroupName))
+                            {
+                                <span class="col-group-badge">@gh.GroupName</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+            <MudTable Breakpoint="Breakpoint.None" @ref="table" T="EntrustedProcessingDto" ServerData="@LoadDataFromServer" Dense="true" Hover="true" Class="mt-0 auto-table compact-table" Elevation="0" RowsPerPage="@_pageSize" RowsPerPageLabel="每页行数:">
+                <HeaderContent>
+                    @{
+                        int? _prevGk = null;
+                    }
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                        _prevGk = col.GroupKey;
+                        <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)"
+                               Style="@($"width:{col.Width}px")"
+                               data-group-key="@(col.GroupKey ?? 0)">
+                            <div style="display:inline-flex; align-items:center; gap:4px;">
+                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
+                                    @if (col.HeaderLines is { Length: > 0 })
+                                    {
+                                        <span class="th-two-line">
+                                            @for (var i = 0; i < col.HeaderLines.Length; i++)
+                                            {
+                                                @col.HeaderLines[i]
+                                                @if (i < col.HeaderLines.Length - 1) { <br /> }
+                                            }
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        @col.Label
+                                    }
+                                    @if (col.IsRequired) { <span class="required-star">*</span> }
+                                    @if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
+                                </span>
+                                @if (col.FilterType != null)
+                                {
+                                    <ExcelFilter T="EntrustedProcessingDto"
+                                                 Label="@col.Label"
+                                                 FieldKey="@col.Key"
+                                                 FilterOptions="@(_filterContextOptions.GetValueOrDefault(col.Key))"
+                                                 ActiveFilterValues="@(_columnFilters.GetValueOrDefault(col.Key))"
+                                                 FilterChanged="@(args => OnColumnFilterChanged(args.fieldKey, args.selectedValues))" />
+                                }
+                            </div>
+                        </MudTh>
+                    }
+                    <MudTh Style="width:100px;" data-group-key="0">操作</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="item">
+                    @{
+                        int? _prevGk2 = null;
+                    }
+                    @foreach (var col in _visibleColumns)
+                    {
+                        var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                        _prevGk2 = col.GroupKey;
+                        var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
+                        var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
+                        <MudTd Class="@($"{_cellClass} {_cellAlignClass}")">@RenderCell(item, col)</MudTd>
+                    }
+                    <MudTd Style="min-width:100px; white-space:nowrap;">
+                        <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" Title="编辑整单" OnClick="() => NavigateToEdit(item.OrderNo)" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteOrder(item)" />
+                    </MudTd>
+                </RowTemplate>
+                <FooterContent>
+                    @foreach (var col in _visibleColumns)
+                    {
+                        <MudTd Class="col-footer-cell"><span class="col-footer-sum">@RenderFooterCell(col)</span></MudTd>
+                    }
+                    <MudTd Class="col-footer-cell"></MudTd>  @* 操作列占位 *@
+                </FooterContent>
+                <PagerContent><MudTablePager PageSizeOptions="new int[]{10,15,25,50,100}" /></PagerContent>
+            </MudTable></div>
+        </MudCardContent>
+    </MudCard>
+</MudContainer>

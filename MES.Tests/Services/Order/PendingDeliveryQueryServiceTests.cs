@@ -1,6 +1,8 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using MES.Core.Constants;
+using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Warehouse;
@@ -18,15 +20,24 @@ public class PendingDeliveryQueryServiceTests : TestBase
     private PendingDeliveryQueryService CreateService(AppDbContext ctx)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
+    /// <summary>订单成品区（FG）——待发货只认该库</summary>
+    private static async Task<Warehouse> SeedFgWarehouseAsync(AppDbContext ctx)
+    {
+        var wh = new Warehouse { Name = "订单成品区", Code = WarehouseCodes.FinishedGoods };
+        ctx.Warehouses.Add(wh);
+        await ctx.SaveChangesAsync();
+        return wh;
+    }
+
     private async Task<InventoryBatch> SeedFinishedBatchAsync(
         AppDbContext ctx, string batchNo, string? workOrderNo = null, int remainingQty = 10)
     {
-        var wh = await SeedWarehouseAsync(ctx);
+        var wh = await SeedFgWarehouseAsync(ctx);
         var batch = new InventoryBatch
         {
             InventoryBatchNo = batchNo,
             WarehouseId = wh.Id,
-            MaterialType = "OrderFinished",
+            MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
             InboundSource = "Purchase",
             SourceName = "供应商A",
             PlantGrade = "Q345B",
@@ -34,7 +45,6 @@ public class PendingDeliveryQueryServiceTests : TestBase
             RemainingQuantity = remainingQty,
             RemainingWeight = 1000m,
             InboundDate = DateTime.Today,
-            SalesOrderNo = "SO001",
             WorkOrderNo = workOrderNo,
             CreatedBy = "u1"
         };
@@ -93,7 +103,7 @@ public class PendingDeliveryQueryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_批次无工单号_工单关注为空()
+    public async Task GetPagedAsync_批次无归属工单号_不进待发货()
     {
         var ctx = CreateDbContext();
         await SeedFinishedBatchAsync(ctx, "PD-003", workOrderNo: null);
@@ -101,8 +111,7 @@ public class PendingDeliveryQueryServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 10 });
 
-        result.Items.Should().ContainSingle();
-        result.Items[0].WorkOrderAttention.Should().BeNull();
+        result.Items.Should().BeEmpty();
     }
 
     [Fact]

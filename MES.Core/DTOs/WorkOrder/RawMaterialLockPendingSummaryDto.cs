@@ -23,10 +23,10 @@ public class RawMaterialLockPendingSummaryDto
     /// <summary>待投原料量（kg，Σ PendingCalc；排除「单一成品采购」工单）</summary>
     public decimal PendingWeight { get; set; }
 
-    /// <summary>成购工单行数（仅 ExecutePlan 执行用料计划工单，FinishPlanWeight &gt; 0）</summary>
+    /// <summary>成购工单行数（仅 ExecutePlan 执行用料工单，FinishPlanWeight &gt; 0）</summary>
     public int PurchaseCount { get; set; }
 
-    /// <summary>成购总重（kg，Σ PurchaseCalc；仅 ExecutePlan 执行用料计划工单）</summary>
+    /// <summary>成购总重（kg，Σ PurchaseCalc；仅 ExecutePlan 执行用料工单）</summary>
     public decimal PurchaseWeight { get; set; }
 
     /// <summary>

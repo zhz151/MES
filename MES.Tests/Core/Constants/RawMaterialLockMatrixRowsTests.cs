@@ -13,24 +13,23 @@ namespace MES.Tests;
 public class RawMaterialLockMatrixRowsTests
 {
     [Fact]
-    public void SplitRows_全行集7行_行序固定()
+    public void SplitRows_全行集6行_行序固定()
     {
-        RawMaterialLockMatrixRows.SplitRows.Should().HaveCount(7);
+        RawMaterialLockMatrixRows.SplitRows.Should().HaveCount(6);
         RawMaterialLockMatrixRows.SplitRows.Should().ContainInOrder(
             RawMaterialLockMatrixRows.ImprovePlanIncomplete,
             RawMaterialLockMatrixRows.ImprovePlanPlanned,
             RawMaterialLockMatrixRows.ImprovePlanPartialPurchase,
             RawMaterialLockMatrixRows.ExecutePlanUnpurchased,
             RawMaterialLockMatrixRows.ExecutePlanInTransit,
-            RawMaterialLockRemarkKeys.QualityReplenish,
-            RawMaterialLockRemarkKeys.ExecuteRework);
+            RawMaterialLockRemarkKeys.QualityReplenish);
     }
 
     [Fact]
-    public void 两个矩阵子集_待投料6行无部分采购_成购4行部分采购居首()
+    public void 两个矩阵子集_待投料5行无部分采购_成购4行部分采购居首()
     {
         // 待投料矩阵：不含「部分采购」（该行只表达外购成品，待投料格恒 0）
-        RawMaterialLockMatrixRows.PendingRows.Should().HaveCount(6);
+        RawMaterialLockMatrixRows.PendingRows.Should().HaveCount(5);
         RawMaterialLockMatrixRows.PendingRows.Should().NotContain(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase);
 
         // 成购矩阵：部分采购居首 → 已计划 → 执行·未购 → 执行·在途
@@ -46,7 +45,7 @@ public class RawMaterialLockMatrixRowsTests
     }
 
     [Fact]
-    public void Sequence_拆行取7行_非拆行取基础4行()
+    public void Sequence_拆行取6行_非拆行取基础3行()
     {
         RawMaterialLockMatrixRows.Sequence(true).Should().Equal(RawMaterialLockMatrixRows.SplitRows);
         RawMaterialLockMatrixRows.Sequence(false).Should().Equal(RawMaterialLockRemarkKeys.All);
@@ -134,7 +133,7 @@ public class RawMaterialLockMatrixRowsTests
     }
 
     [Fact]
-    public void 弹窗形态解析_七行键两矩阵全覆盖且与行集一致()
+    public void 弹窗形态解析_六行键两矩阵全覆盖且与行集一致()
     {
         // 完善档三行：共同「完善·已计划」形态（用户拍板：成购不另设形态）
         foreach (var purchaseOnly in new[] { false, true })
@@ -164,8 +163,7 @@ public class RawMaterialLockMatrixRowsTests
         PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.QualityReplenish, true)
             .Should().Be(PendingMaterialDialogKind.QualityReplenish);   // 成购矩阵不渲染该行，形态与 purchaseOnly 无关
 
-        // ⚠️ 生产返整补足行**不开放下钻**（前端 IsPendingCellClickable 白名单不含它）
-        //    → 其行键走兜底形态属预期，不在本断言范围；此处只锁定五个可点行的形态互不串位
+        // 五个可点行的形态互不串位（⚠️ 2026-11-13：「生产返整补足」行已删除）
         var clickablePendingRows = new[]
         {
             RawMaterialLockMatrixRows.ImprovePlanIncomplete,

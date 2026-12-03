@@ -13,33 +13,61 @@ public class SectionOutsource : BaseEntity
     public int ProductionBatchId { get; set; }
 
     /// <summary>
-    /// 关联生产模式ID
+    /// 关联生产模式ID（= 起始加工生产模式；多工段区间时见 EndProcessGroupId）
     /// </summary>
     public int ProcessGroupId { get; set; }
+
+    /// <summary>
+    /// 生产批号（从 ProductionBatch 冗余，用于数据导入覆盖匹配与列表筛选/排序）
+    /// </summary>
+    public string? ProductionBatchNo { get; set; }
 
     // ========== 生产模式冗余字段 ==========
 
     /// <summary>
-    /// 生产模式名称（从ProcessGroup冗余）
+    /// 生产模式名称（写入时快照，取值以生产模式配置为准；= 起始加工生产模式，历史数据不随主数据改名漂移）
     /// </summary>
     public string ProcessName { get; set; } = null!;
 
     /// <summary>
-    /// 制造规格（从ProcessGroup冗余）
+    /// 制造规格（写入时快照，按「产出规格」口径：单工段 = 起始生产模式规格，多工段 = 截止生产模式规格；
+    /// 由前端带出且允许人工修改，服务端原样保存；历史数据不随主数据改规格漂移）
     /// </summary>
     public string? ManufacturingSpec { get; set; }
 
     // ========== 委外信息 ==========
 
     /// <summary>
-    /// 委外工段名称
+    /// 起始加工工段名称（英文 Key；单工段时与 EndSectionName 相同）
     /// </summary>
     public string SectionName { get; set; } = null!;
 
     /// <summary>
-    /// 执行序号（来自生产模式中该工段的顺序值）
+    /// 起始加工工段执行序号（来自生产模式中该工段的顺序值）
     /// </summary>
     public int SequenceNumber { get; set; }
+
+    // ========== 截止加工位置（多工段区间；单工段时四项与上方起始值相同）==========
+
+    /// <summary>
+    /// 截止加工生产模式ID（单工段时 = ProcessGroupId）
+    /// </summary>
+    public int EndProcessGroupId { get; set; }
+
+    /// <summary>
+    /// 截止加工生产模式名称（写入时快照，取值以生产模式配置为准；单工段时 = ProcessName，历史数据不随主数据改名漂移）
+    /// </summary>
+    public string EndProcessName { get; set; } = null!;
+
+    /// <summary>
+    /// 截止加工工段名称（英文 Key；回收、统计归行、扫码回收均以此为准；单工段时 = SectionName）
+    /// </summary>
+    public string EndSectionName { get; set; } = null!;
+
+    /// <summary>
+    /// 截止加工工段执行序号（单工段时 = SequenceNumber）
+    /// </summary>
+    public int EndSequenceNumber { get; set; }
 
     /// <summary>
     /// 是否厂内（虚拟发外）。true=厂内（可挂任意工段，车间名称存 OutsourceVendor，无需回收记录，状态=略），false=真正委外
@@ -55,6 +83,11 @@ public class SectionOutsource : BaseEntity
     /// 发出日期
     /// </summary>
     public DateTime SendOutDate { get; set; }
+
+    /// <summary>
+    /// 发出人（手工页默认当前登录用户、可修改；扫码发出自动带登录人）
+    /// </summary>
+    public string? OperatorName { get; set; }
 
     /// <summary>
     /// 发出数量（支数）

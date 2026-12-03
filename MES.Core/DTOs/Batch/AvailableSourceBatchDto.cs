@@ -51,7 +51,7 @@ public class AvailableSourceBatchDto
     /// <summary>
     /// 源批次投料原料类型
     /// </summary>
-    public MaterialType? MaterialType { get; set; }
+    public MaterialForm? MaterialType { get; set; }
 
     /// <summary>
     /// 源批次来料单位

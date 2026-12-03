@@ -36,6 +36,11 @@ public class OutsourceRecovery : BaseEntity
     public decimal? UnprocessedWeight { get; set; }
 
     /// <summary>
+    /// 回收人
+    /// </summary>
+    public string? OperatorName { get; set; }
+
+    /// <summary>
     /// 备注
     /// </summary>
     public string? Remark { get; set; }

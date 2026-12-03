@@ -10,10 +10,12 @@ public class PendingDeliveryItemDto
     // ========== 仓库信息 ==========
     /// <summary>库存批次（仓库批次号）</summary>
     public string InventoryBatchNo { get; set; } = null!;
-    /// <summary>物料</summary>
-    public MaterialType MaterialType { get; set; }
-    /// <summary>来源</summary>
-    public InboundSource InboundSource { get; set; }
+    /// <summary>物料形态（2026-11-16 阶段 6：原「物料」旧枚举改为三维）</summary>
+    public MaterialForm? MaterialForm { get; set; }
+    /// <summary>质量等级</summary>
+    public QualityStatus? QualityStatus { get; set; }
+    /// <summary>来源（字典 InboundSourceKey）</summary>
+    public string InboundSource { get; set; } = null!;
     /// <summary>来料单位</summary>
     public string SourceName { get; set; } = null!;
     /// <summary>生产批号</summary>

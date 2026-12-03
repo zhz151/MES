@@ -44,7 +44,7 @@ public class SectionOutsourceServiceTests : TestBase
             Specification = "219*8",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             Salesman = "张三",
@@ -220,6 +220,167 @@ public class SectionOutsourceServiceTests : TestBase
     }
 
     [Fact]
+    public async Task CreateAsync_带发出人_落库并在分页返回()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        var svc = CreateService(ctx);
+
+        var created = await svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            OperatorName = " 张三 ",
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        created.OperatorName.Should().Be("张三");
+        (await ctx.SectionOutsources.AsNoTracking().SingleAsync()).OperatorName.Should().Be("张三");
+
+        var page = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        page.Items.Single().OperatorName.Should().Be("张三");
+    }
+
+    [Fact]
+    public async Task CreateAsync_多工段委外_制造规格按产出侧原样落库_产类按产出规格计算()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);   // Specification = "219*8"
+
+        // 起始生产模式：投入侧规格 48*8.5
+        var startPg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "48*8.5",
+            ColdRolling = 1
+        };
+        // 截止生产模式：产出侧规格 219*8（== 批次成品规格）
+        var endPg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "冷拔",
+            ManufacturingSpec = "219*8",
+            ColdDraw = 1
+        };
+        ctx.ProcessGroups.AddRange(startPg, endPg);
+        await ctx.SaveChangesAsync();
+
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdDraw);
+        var svc = CreateService(ctx);
+
+        await svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = startPg.Id,
+            ProcessName = "60冷轧",
+            // 前端 SyncManufacturingSpec 带出的是「产出规格」= 截止生产模式规格，服务端原样保存
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            EndProcessGroupId = endPg.Id,
+            EndProcessName = "冷拔",
+            EndSectionName = SectionKeys.ColdDraw,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        var saved = await ctx.SectionOutsources.AsNoTracking().SingleAsync();
+        saved.ManufacturingSpec.Should().Be("219*8");
+        saved.ProductStatus.Should().Be(ProductStatuses.Finished);
+    }
+
+    [Fact]
+    public async Task CreateAsync_仅全工段单位档案_允许单工段发外()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "全工段厂", section: OutsourceVendorSections.All);
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "全工段厂",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        result.OutsourceVendor.Should().Be("全工段厂");
+        result.IsInternal.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task CreateAsync_精确工段本厂优先于全工段外协()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "甲", section: SectionKeys.ColdRolling, isWorkshop: true);
+        await SeedVendorProfileAsync(ctx, vendor: "甲", section: OutsourceVendorSections.All);
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "甲",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        // 精确工段行（本厂车间）优先，全工段行不参与本次命中
+        result.IsInternal.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task CreateAsync_批次不存在_抛出BusinessException()
     {
         var ctx = CreateDbContext();
@@ -244,8 +405,19 @@ public class SectionOutsourceServiceTests : TestBase
     public async Task BatchCreateAsync_成功批量创建()
     {
         var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx, "BATCH001");
-        await SeedBatchAsync(ctx, "BATCH002");
+        var b1 = await SeedBatchAsync(ctx, "BATCH001");
+        var b2 = await SeedBatchAsync(ctx, "BATCH002");
+        // 多工段校验：起止工段须分别存在于所属生产模式，故两批次各需一条含对应工段的生产模式
+        await SeedColdRollDrawProcessGroupAsync(ctx, b1.Id);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = b2.Id,
+            SequenceNumber = 1,
+            ProcessName = "酸洗",
+            ManufacturingSpec = "219*8",
+            Pickle = 1
+        });
+        await ctx.SaveChangesAsync();
         await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
         await SeedVendorProfileAsync(ctx, vendor: "委外厂B", section: SectionKeys.Pickle);
         var svc = CreateService(ctx);
@@ -371,6 +543,80 @@ public class SectionOutsourceServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*不存在*");
     }
 
+    [Fact]
+    public async Task UpdateAsync_改截止生产模式_制造规格按产出侧重算且产类重算()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);   // Specification = "219*8"
+
+        // 起始生产模式：投入侧规格 48*8.5
+        var startPg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "48*8.5",
+            ColdRolling = 1
+        };
+        // 截止生产模式：产出侧规格 219*8（== 批次成品规格）
+        var endPg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "冷拔",
+            ManufacturingSpec = "219*8",
+            ColdDraw = 1
+        };
+        ctx.ProcessGroups.AddRange(startPg, endPg);
+        await ctx.SaveChangesAsync();
+
+        var outsource = await SeedOutsourceAsync(ctx, batch.Id);   // 起始 60冷轧/冷轧，制造规格 219*8
+        outsource.ProcessGroupId = startPg.Id;
+        outsource.ManufacturingSpec = "48*8.5";
+        outsource.EndProcessGroupId = startPg.Id;
+        outsource.EndProcessName = "60冷轧";
+        outsource.EndSectionName = SectionKeys.ColdRolling;
+        outsource.EndSequenceNumber = 1;
+        await ctx.SaveChangesAsync();
+
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdDraw);
+        var svc = CreateService(ctx);
+
+        // 截止区间改为跨到「冷拔」生产模式
+        await svc.UpdateAsync(outsource.Id, new UpdateSectionOutsourceRequest
+        {
+            EndProcessGroupId = endPg.Id,
+            EndSectionName = SectionKeys.ColdDraw
+        });
+
+        var saved = await ctx.SectionOutsources.AsNoTracking().SingleAsync(s => s.Id == outsource.Id);
+        saved.EndProcessGroupId.Should().Be(endPg.Id);
+        saved.EndSectionName.Should().Be(SectionKeys.ColdDraw);
+        saved.ManufacturingSpec.Should().Be("219*8");   // 产出侧（截止生产模式）规格
+        saved.ProductStatus.Should().Be(ProductStatuses.Finished);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_发出日期晚于最早回收日期_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var outsource = await SeedOutsourceAsync(ctx, batch.Id);
+        ctx.OutsourceRecoveries.Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today.AddDays(-3),
+            RecoveryWeight = 300m
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.UpdateAsync(outsource.Id, new UpdateSectionOutsourceRequest { SendOutDate = DateTime.Today });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不能晚于最早的回收日期*");
+    }
+
     // ========== DeleteAsync ==========
 
     [Fact]
@@ -401,6 +647,50 @@ public class SectionOutsourceServiceTests : TestBase
     // ========== 委外回收 ==========
 
     [Fact]
+    public async Task GetRecoveriesPagedAsync_多工段委外_同时返回起始与截止两组字段()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-MULTI");
+
+        var outsource = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            EndProcessGroupId = 2,
+            EndProcessName = "冷拔",
+            EndSectionName = SectionKeys.Pickle,
+            EndSequenceNumber = 2,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            Status = SectionOutsourceStatus.PendingRecovery
+        };
+        ctx.SectionOutsources.Add(outsource);
+        await ctx.SaveChangesAsync();
+
+        ctx.OutsourceRecoveries.Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryQuantity = 10,
+            RecoveryWeight = 980m
+        });
+        await ctx.SaveChangesAsync();
+
+        var page = await CreateService(ctx).GetRecoveriesPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        var dto = page.Items.Single();
+        dto.StartProcessName.Should().Be("60冷轧");
+        dto.StartSectionName.Should().Be(SectionKeys.ColdRolling);
+        dto.ProcessName.Should().Be("冷拔");
+        dto.SectionName.Should().Be(SectionKeys.Pickle);
+    }
+
+    [Fact]
     public async Task CreateRecoveryAsync_成功创建()
     {
         var ctx = CreateDbContext();
@@ -418,6 +708,34 @@ public class SectionOutsourceServiceTests : TestBase
 
         result.Should().NotBeNull();
         result.RecoveryQuantity.Should().Be(8);
+    }
+
+    [Fact]
+    public async Task CreateRecoveryAsync_回收人_落库并回传且可更新()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var outsource = await SeedOutsourceAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+
+        var created = await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryQuantity = 8,
+            RecoveryWeight = 800m,
+            OperatorName = "张三"
+        });
+
+        created.OperatorName.Should().Be("张三");
+        (await ctx.OutsourceRecoveries.FindAsync(created.Id))!.OperatorName.Should().Be("张三");
+
+        // Update：传值即覆盖
+        var updated = await svc.UpdateRecoveryAsync(created.Id, new UpdateOutsourceRecoveryRequest
+        {
+            OperatorName = "李四"
+        });
+        updated.OperatorName.Should().Be("李四");
     }
 
     [Fact]
@@ -958,7 +1276,7 @@ public class SectionOutsourceServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_发出重量大于批次领料重量_抛出BusinessException()
+    public async Task CreateAsync_发出重量超批次领料重量105上限_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -968,6 +1286,7 @@ public class SectionOutsourceServiceTests : TestBase
         await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
         var svc = CreateService(ctx);
 
+        // 500 × 105% = 525，超出 0.5 即拒绝
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
             ProductionBatchNo = "BATCH001",
@@ -976,11 +1295,38 @@ public class SectionOutsourceServiceTests : TestBase
             SectionName = SectionKeys.ColdRolling,
             OutsourceVendor = "委外厂A",
             SendOutDate = DateTime.Today,
-            SendWeight = 1000m,
+            SendWeight = 525.5m,
             OutsourceSpec = "φ219×8"
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不能大于批次领料重量*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不能超过批次领料重量*105%*上限*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_发出重量等于批次领料重量105_允许()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        batch.InputWeight = 500m;
+        await ctx.SaveChangesAsync();
+        await SeedColdRollDrawProcessGroupAsync(ctx, batch.Id);
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        var svc = CreateService(ctx);
+
+        // 500 × 105% = 525，恰好等于上限应通过（磅差余量口径）
+        var created = await svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendWeight = 525m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        created.SendWeight.Should().Be(525m);
     }
 
     [Fact]
@@ -1270,7 +1616,9 @@ public class SectionOutsourceServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         var outsource = await SeedOutsourceAsync(ctx, batch.Id);
+        // 改起始工段须同步改截止工段（否则起止不一致＝多工段区间）
         outsource.SectionName = SectionKeys.Pickle;
+        outsource.EndSectionName = SectionKeys.Pickle;
         await ctx.SaveChangesAsync();
         // 2026-11-03 起厂内（虚拟发外）放开至全部工段：酸洗工段同样允许
         await SeedVendorProfileAsync(ctx, vendor: "一车间", section: SectionKeys.Pickle, isWorkshop: true);
@@ -1457,7 +1805,8 @@ public class SectionOutsourceServiceTests : TestBase
             SectionName = SectionKeys.ColdRolling,
             OutsourceVendor = "档外厂",
             SendOutDate = DateTime.Today,
-            SendWeight = 1000m
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*无档案*建档*");
@@ -1480,7 +1829,8 @@ public class SectionOutsourceServiceTests : TestBase
             SectionName = SectionKeys.ColdRolling,
             OutsourceVendor = "停用厂",
             SendOutDate = DateTime.Today,
-            SendWeight = 1000m
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*已停用*");
@@ -1752,5 +2102,244 @@ public class SectionOutsourceServiceTests : TestBase
                 sql.Should().Contain("ORDER BY", $"{key}（IsDescending={desc}）排序表达式须可翻译");
             }
         }
+    }
+
+    // ========== 多工段区间（起始 + 截止，可跨生产模式） ==========
+
+    /// <summary>种子：同批次两条生产模式（60冷轧/冷轧拔 序号1、酸洗 序号2）</summary>
+    private static async Task<(ProcessGroup Pg1, ProcessGroup Pg2)> SeedTwoProcessGroupsAsync(AppDbContext ctx, int batchId)
+    {
+        var pg1 = new ProcessGroup
+        {
+            ProductionBatchId = batchId,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        };
+        var pg2 = new ProcessGroup
+        {
+            ProductionBatchId = batchId,
+            SequenceNumber = 2,
+            ProcessName = "酸洗",
+            ManufacturingSpec = "219*8",
+            Pickle = 1
+        };
+        ctx.ProcessGroups.AddRange(pg1, pg2);
+        await ctx.SaveChangesAsync();
+        return (pg1, pg2);
+    }
+
+    /// <summary>种子：多工段委外（起始冷轧拔 → 截止酸洗），发出重量 1000</summary>
+    private static async Task<SectionOutsource> SeedMultiOutsourceAsync(AppDbContext ctx, int batchId)
+    {
+        var entity = new SectionOutsource
+        {
+            ProductionBatchId = batchId,
+            ProcessGroupId = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            EndProcessGroupId = 2,
+            EndProcessName = "酸洗",
+            EndSectionName = SectionKeys.Pickle,
+            EndSequenceNumber = 1,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            Status = SectionOutsourceStatus.PendingRecovery
+        };
+        ctx.SectionOutsources.Add(entity);
+        await ctx.SaveChangesAsync();
+        return entity;
+    }
+
+    [Fact]
+    public async Task CreateAsync_多工段跨生产模式_保存起止字段与区间()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var (pg1, pg2) = await SeedTwoProcessGroupsAsync(ctx, batch.Id);
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.Pickle);
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = pg1.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            EndProcessGroupId = pg2.Id,
+            EndSectionName = SectionKeys.Pickle,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        result.SectionName.Should().Be(SectionKeys.ColdRolling);
+        result.SequenceNumber.Should().Be(1);
+        result.EndProcessGroupId.Should().Be(pg2.Id);
+        result.EndProcessName.Should().Be("酸洗");
+        result.EndSectionName.Should().Be(SectionKeys.Pickle);
+        result.EndSequenceNumber.Should().Be(1);
+        result.IsMultiSection.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task CreateAsync_截止早于起始_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var (pg1, pg2) = await SeedTwoProcessGroupsAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+
+        // 起始=酸洗（全局 2）、截止=冷轧拔（全局 1）→ 逆序
+        var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = pg2.Id,
+            ProcessName = "酸洗",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Pickle,
+            EndProcessGroupId = pg1.Id,
+            EndSectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不能早于起始工段*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_区间与既有委外重叠_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var (pg1, pg2) = await SeedTwoProcessGroupsAsync(ctx, batch.Id);
+        // 既有：区间 [冷轧拔, 酸洗] 已向委外厂A 发出
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg1.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            EndProcessGroupId = pg2.Id,
+            EndProcessName = "酸洗",
+            EndSectionName = SectionKeys.Pickle,
+            EndSequenceNumber = 1,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂B", section: SectionKeys.ColdRolling);
+        var svc = CreateService(ctx);
+
+        // 新单：单工段冷轧拔（落在既有区间内、单位不同 → 非重复，但区间相交）
+        var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = pg1.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外厂B",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 5,
+            SendWeight = 500m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*重叠*");
+    }
+
+    [Fact]
+    public async Task CreateRecoveryAsync_单工段_900不达95百分比_保持待回收()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var outsource = await SeedOutsourceAsync(ctx, batch.Id);   // 单工段，发出 1000
+        var svc = CreateService(ctx);
+
+        await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryQuantity = 9,
+            RecoveryWeight = 900m
+        });
+
+        (await ctx.SectionOutsources.FindAsync(outsource.Id))!.Status
+            .Should().Be(SectionOutsourceStatus.PendingRecovery);
+    }
+
+    [Fact]
+    public async Task CreateRecoveryAsync_多工段_900达90百分比即完成()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var outsource = await SeedMultiOutsourceAsync(ctx, batch.Id);   // 多工段，发出 1000
+        var svc = CreateService(ctx);
+
+        await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryQuantity = 9,
+            RecoveryWeight = 900m
+        });
+
+        (await ctx.SectionOutsources.FindAsync(outsource.Id))!.Status
+            .Should().Be(SectionOutsourceStatus.Recovered);
+    }
+
+    [Fact]
+    public async Task CreateRecoveryAsync_多工段_超105百分比上限_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var outsource = await SeedMultiOutsourceAsync(ctx, batch.Id);   // 发出 1000，上限 1050
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryWeight = 1100m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限*");
+    }
+
+    [Fact]
+    public async Task GetMonthlyOutsourceAsync_多工段_按起止区间单独成行()
+    {
+        var ctx = CreateDbContext();
+        var year = DateTime.Today.Year;
+        var batch = await SeedBatchAsync(ctx, "BATCH-MULTI-MONTHLY");
+        var outsource = await SeedMultiOutsourceAsync(ctx, batch.Id);
+        outsource.SendOutDate = new DateTime(year, 1, 15);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetMonthlyOutsourceAsync();
+
+        var row = result.Should().ContainSingle(r => r.OutsourceVendor == "委外厂A").Subject;
+        // 多工段不再整段归到截止工段，而是「起始工段 → 截止工段」区间单独成行
+        row.SectionName.Should().Be("冷轧 → 酸洗");
+        row.Months[0].Send.Should().Be(1000m);
     }
 }

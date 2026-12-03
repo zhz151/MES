@@ -138,11 +138,22 @@ public class MaterialPlanServiceTests : TestBase
         int quantity = 100, decimal weight = 10000m,
         decimal unitWeight = 250m)
     {
+        // 批次按仓库口径过滤（2026-11-26）：种子落在「备料成品区 FG_STOCK」，
+        //   同时满足可用库存查询（FG_STOCK/WIP）与改制查询（FG_STOCK 属 5 库之一）
+        var warehouse = new Warehouse
+        {
+            Code = WarehouseCodes.FinishedStock,
+            Name = "备料成品区",
+            SortOrder = 0,
+        };
+        ctx.Warehouses.Add(warehouse);
+        await ctx.SaveChangesAsync();
+
         var batch = new InventoryBatch
         {
             InventoryBatchNo = $"BATCH-{Guid.NewGuid():N}"[..20],
-            WarehouseId = 1,
-            MaterialType = "Finished",
+            WarehouseId = warehouse.Id,
+            MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
             PlantGrade = plantGrade,
             Specification = specification,
             InboundSource = "Purchase",
@@ -161,44 +172,6 @@ public class MaterialPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
         return batch;
     }
-
-    /// <summary>
-    /// 库存使用/库料改制计划的种子参数
-    /// </summary>
-    private sealed class InventoryPlanSeed
-    {
-        public int WorkOrderId { get; init; }
-        public int UsedQuantity { get; init; }
-        public decimal UsedWeight { get; init; }
-        public ReworkType? ReworkType { get; init; }
-    }
-
-    /// <summary>
-    /// 直接种子一条库存使用/库料改制计划。
-    /// ⚠️ 这两类计划已从计划侧删除（仅用于查询有无料），但仓库待出库通知、出库工单回填链路仍读取存量行，故测试直写实体。
-    /// </summary>
-    private async Task<InventoryPlan> SeedInventoryPlanAsync(AppDbContext ctx, InventoryBatch batch, InventoryPlanSeed seed)
-    {
-        var plan = new InventoryPlan
-        {
-            WorkOrderId = seed.WorkOrderId,
-            PlanDate = DateTime.Today,
-            InventoryBatchNo = batch.InventoryBatchNo,
-            MaterialType = batch.MaterialType,
-            PlantGrade = batch.PlantGrade,
-            Specification = batch.Specification,
-            InputMultiple = 1,
-            UsedQuantity = seed.UsedQuantity,
-            UsedWeight = seed.UsedWeight,
-            PlanStatus = InventoryPlanStatus.Planned,
-            ReworkType = seed.ReworkType,
-            StandardCycle = seed.ReworkType is null ? 3 : 22,
-        };
-        ctx.InventoryPlans.Add(plan);
-        await ctx.SaveChangesAsync();
-        return plan;
-    }
-
 
     // ========== 原料采购计划 CRUD ==========
 
@@ -254,7 +227,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "Q345B",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredPieces = 10,
             RequiredWeight = 1000m,
@@ -336,7 +309,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "Q345B",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredPieces = 10,
             RequiredWeight = 1000m,
@@ -386,7 +359,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "Q345B",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredWeight = 1000m,
             RequiredDate = DateTime.Today.AddMonths(1)
@@ -411,7 +384,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "Q345B",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredWeight = 1000m,
             RequiredDate = DateTime.Today.AddMonths(1)
@@ -436,7 +409,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "Q345B",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredPieces = 10,
             RequiredWeight = 1000m,
@@ -485,7 +458,6 @@ public class MaterialPlanServiceTests : TestBase
         {
             WorkOrderId = woId,
             PlanDate = DateTime.Today,
-            ProductType = FinishedProductType.Critical,
             RequiredPiece = 10,
             RequiredWeight = 2500m,
             RequiredDate = DateTime.Today.AddMonths(1),
@@ -518,7 +490,6 @@ public class MaterialPlanServiceTests : TestBase
         {
             WorkOrderId = woId,
             PlanDate = DateTime.Today,
-            ProductType = FinishedProductType.Critical,
             RequiredWeight = 2500m,
             PlantGrade = "Q345B",
             Specification = "89*10",
@@ -544,7 +515,6 @@ public class MaterialPlanServiceTests : TestBase
         {
             WorkOrderId = woId,
             PlanDate = DateTime.Today,
-            ProductType = FinishedProductType.Order,
             RequiredWeight = 2500m,
             PlantGrade = "Q345B",
             Specification = "89*10",
@@ -562,72 +532,6 @@ public class MaterialPlanServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*不存在*");
     }
 
-    [Fact]
-    public async Task GetInventoryPlanWorkOrdersAsync_唯一工单_返回工单号()
-    {
-        var ctx = CreateDbContext();
-        var (woId, woNo) = await SeedWorkOrderAsync(ctx);
-        var batch = await SeedInventoryBatchAsync(ctx);
-        var svc = CreateService(ctx);
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            UsedQuantity = 10,
-            UsedWeight = 1000m
-        });
-
-        var result = await svc.GetInventoryPlanWorkOrdersAsync(new[] { batch.InventoryBatchNo });
-
-        var item = result.Should().ContainSingle().Subject;
-        item.InventoryBatchNo.Should().Be(batch.InventoryBatchNo);
-        item.WorkOrderNo.Should().Be(woNo);
-    }
-
-    [Fact]
-    public async Task GetInventoryPlanWorkOrdersAsync_同批次多工单_不返回()
-    {
-        var ctx = CreateDbContext();
-        var (woId1, _) = await SeedWorkOrderAsync(ctx);
-        var (woId2, _) = await SeedWorkOrderAsync(ctx);
-        var batch = await SeedInventoryBatchAsync(ctx);
-        var svc = CreateService(ctx);
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId1,
-            UsedQuantity = 10,
-            UsedWeight = 1000m
-        });
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId2,
-            UsedQuantity = 10,
-            UsedWeight = 1000m
-        });
-
-        // 同一批次命中多个工单 → 有歧义，不由后端回填
-        var result = await svc.GetInventoryPlanWorkOrdersAsync(new[] { batch.InventoryBatchNo });
-
-        result.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task GetInventoryPlanWorkOrdersAsync_计划已取消_不返回()
-    {
-        var ctx = CreateDbContext();
-        var (woId, _) = await SeedWorkOrderAsync(ctx);
-        var batch = await SeedInventoryBatchAsync(ctx);
-        var svc = CreateService(ctx);
-        var created = await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            UsedQuantity = 10,
-            UsedWeight = 1000m
-        });
-
-        var plan = await ctx.InventoryPlans.FindAsync(created.Id);
-        plan!.PlanStatus = InventoryPlanStatus.Cancelled;
-        await ctx.SaveChangesAsync();
-
-        var result = await svc.GetInventoryPlanWorkOrdersAsync(new[] { batch.InventoryBatchNo });
-
-        result.Should().BeEmpty();
-    }
 
     // ========== 用料测算 ==========
 
@@ -771,7 +675,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "Q345B",
-            RawMaterialType = MaterialType.RoughTube,
+            RawMaterialType = MaterialForm.RoughTube,
             RawMaterialSpec = "245*10",
             RequiredPieces = 10,
             RequiredWeight = 1000m,
@@ -801,41 +705,12 @@ public class MaterialPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAvailableInventoryAsync_已被计划的批次_其它工单仍可见()
+    public async Task GetAvailableInventoryAsync_部分出库_批次剩余量正确()
     {
         var ctx = CreateDbContext();
-        var (woId, _) = await SeedWorkOrderAsync(ctx);
+        var (_, woNo) = await SeedWorkOrderAsync(ctx);
         var batch = await SeedInventoryBatchAsync(ctx);
         var svc = CreateService(ctx);
-
-        // 先创建计划引用该批次（计划不再锁定/预留批次）
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            UsedQuantity = 50,
-            UsedWeight = 5000m
-        });
-
-        var (woId2, _) = await SeedWorkOrderAsync(ctx);
-        var available = await svc.GetAvailableInventoryAsync(woId2);
-
-        // 批次仍有物理剩余，故其它工单仍可见
-        available.Should().Contain(a => a.Id == batch.Id);
-    }
-
-    [Fact]
-    public async Task GetAvailableInventoryAsync_计划已出库_批次释放可再次利用()
-    {
-        var ctx = CreateDbContext();
-        var (woId, woNo) = await SeedWorkOrderAsync(ctx);
-        var batch = await SeedInventoryBatchAsync(ctx);
-        var svc = CreateService(ctx);
-
-        // 工单1 部分领用计划
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            UsedQuantity = 40,
-            UsedWeight = 4000m
-        });
 
         // 部分出库（生产领用），并模拟出库副作用扣减批次剩余量
         ctx.OutboundRecords.Add(new OutboundRecord
@@ -853,7 +728,7 @@ public class MaterialPlanServiceTests : TestBase
         batch.RemainingWeight -= 4000m;
         await ctx.SaveChangesAsync();
 
-        // 工单2 可用列表仍可见该批次（剩余 60 支可再次计划）
+        // 工单2 可用列表仍可见该批次（剩余 60 支）
         var (woId2, _) = await SeedWorkOrderAsync(ctx);
         var available = await svc.GetAvailableInventoryAsync(woId2);
 
@@ -865,17 +740,10 @@ public class MaterialPlanServiceTests : TestBase
     public async Task GetAvailableInventoryAsync_非生产领用出库_批次仍可用()
     {
         var ctx = CreateDbContext();
-        var (woId, _) = await SeedWorkOrderAsync(ctx);
         var batch = await SeedInventoryBatchAsync(ctx);
         var svc = CreateService(ctx);
 
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            UsedQuantity = 50,
-            UsedWeight = 5000m
-        });
-
-        // 销售出库（非生产领用）不影响批次物理剩余，计划也不占用批次 → 批次仍可用
+        // 销售出库（非生产领用）不影响批次物理剩余 → 批次仍可用
         ctx.OutboundRecords.Add(new OutboundRecord
         {
             InventoryBatchId = batch.Id,
@@ -909,52 +777,39 @@ public class MaterialPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAvailableInventoryAsync_部分使用计划_批次仍可被下个工单使用()
+    public async Task GetAvailableInventoryAsync_工单低级牌号_高级库存牌号可代()
     {
         var ctx = CreateDbContext();
         var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
-        var batch = await SeedInventoryBatchAsync(ctx, specification: "219*8", quantity: 100, weight: 10000m);
+        // 工单改为低级牌号 30400，库存为高级牌号 304L0 → 高代低应可见
+        var wo = await ctx.WorkOrders.FirstAsync(w => w.Id == woId);
+        wo.PlantGrade = "30400";
+        await ctx.SaveChangesAsync();
+        var batch = await SeedInventoryBatchAsync(ctx, plantGrade: "304L0", specification: "219*8", unitWeight: 300m);
         var svc = CreateService(ctx);
 
-        // 工单1 部分使用计划
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            UsedQuantity = 30,
-            UsedWeight = 3000m
-        });
-
-        // 工单2 仍可搜索到该批次（计划不占用批次）
-        var (woId2, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
-        var available = await svc.GetAvailableInventoryAsync(woId2);
+        var available = await svc.GetAvailableInventoryAsync(woId);
 
         available.Should().Contain(a => a.Id == batch.Id);
-        var item = available.First(a => a.Id == batch.Id);
-        item.RemainingQuantity.Should().Be(100);
     }
 
     [Fact]
-    public async Task GetAvailableReworkInventoryAsync_部分使用计划_批次仍可被下个工单使用()
+    public async Task GetAvailableInventoryAsync_工单高级牌号_低级库存牌号不可代()
     {
         var ctx = CreateDbContext();
         var (woId, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
-        var batch = await SeedInventoryBatchAsync(ctx, specification: "250*8",
-            plantGrade: "Q345B", unitWeight: 270m);
+        // 工单改为高级牌号 304L0，库存为低级牌号 30400 → 不允许低代高
+        var wo = await ctx.WorkOrders.FirstAsync(w => w.Id == woId);
+        wo.PlantGrade = "304L0";
+        await ctx.SaveChangesAsync();
+        await SeedInventoryBatchAsync(ctx, plantGrade: "30400", specification: "219*8", unitWeight: 300m);
         var svc = CreateService(ctx);
 
-        // 工单1 部分使用计划
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            ReworkType = ReworkType.EmptyDrawing,
-            UsedQuantity = 30,
-            UsedWeight = 3000m
-        });
+        var available = await svc.GetAvailableInventoryAsync(woId);
 
-        // 工单2 空拉改制仍可搜索到该批次（计划不占用批次）
-        var (woId2, _) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
-        var available = await svc.GetAvailableReworkInventoryAsync(woId2, ReworkType.EmptyDrawing);
-
-        available.Should().Contain(a => a.Id == batch.Id);
+        available.Should().BeEmpty();
     }
+
 
     // ========== 可用改制库存查询 ==========
 
@@ -974,21 +829,13 @@ public class MaterialPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAvailableReworkInventoryAsync_计划已出库_批次释放可再次利用()
+    public async Task GetAvailableReworkInventoryAsync_部分出库_批次剩余量正确()
     {
         var ctx = CreateDbContext();
-        var (woId, woNo) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
+        var (_, woNo) = await SeedWorkOrderAsync(ctx, LengthStatus.Fixed, od: 219m, wt: 8m);
         var batch = await SeedInventoryBatchAsync(ctx, specification: "250*8",
             plantGrade: "Q345B", unitWeight: 270m);
         var svc = CreateService(ctx);
-
-        // 工单1 空拉改制计划（部分领用）
-        await SeedInventoryPlanAsync(ctx, batch, new InventoryPlanSeed {
-            WorkOrderId = woId,
-            ReworkType = ReworkType.EmptyDrawing,
-            UsedQuantity = 30,
-            UsedWeight = 3000m
-        });
 
         // 生产领用出库，并模拟出库副作用扣减批次剩余量
         ctx.OutboundRecords.Add(new OutboundRecord
@@ -1072,7 +919,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredUnitWeight = 300m,
@@ -1112,7 +959,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredPieces = 10,
@@ -1143,7 +990,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredWeight = 3000m,
@@ -1169,7 +1016,7 @@ public class MaterialPlanServiceTests : TestBase
             InputMultiple = 1,
             QualifiedRate = 95m,
             PlantGrade = "20#",
-            RawMaterialType = MaterialType.RoundBar,
+            RawMaterialType = MaterialForm.RoundBar,
             RoundBarSpec = "250*8",
             PiercingSpec = "230*7",
             RequiredPieces = 10,

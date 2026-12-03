@@ -10,6 +10,11 @@ namespace MES.Tests.Services;
 
 /// <summary>
 /// 用料计划满足率/状态计算器测试
+///
+/// 2026-11-13 口径：满足率 = <b>成品侧可交付量</b> ÷ 工单需求。
+/// 定尺族 = ROUND(Σ原料支数×投料倍率×计划成品率98%, 0) + Σ成品采购支数；
+/// 非定尺 = Σ原料重量×计划成品率94% + Σ成品采购重量；
+/// 满足率一律取整百分比，状态 100% 即满足（超量上限 定尺 110 / 非定尺 112）。
 /// </summary>
 public class PlanRateCalculatorTests
 {
@@ -41,28 +46,28 @@ public class PlanRateCalculatorTests
         status.Should().Be((int)MaterialPlanStatus.NotPlanned);
     }
 
-    // ========== 定尺（Fixed）= 按支数计算 ==========
+    // ========== 定尺（Fixed / MultiFixed）= 支数口径，原料乘计划成品率 ==========
 
     [Fact]
-    public void ComputeWorkOrderRate_半成品采购定尺_按支数乘倍率计算()
+    public void ComputeWorkOrderRate_半成品采购定尺_按支数乘倍率再乘计划成品率()
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
 
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = 50, InputMultiple = 2, RequiredWeight = 5000m }, // 50*2=100 → 100/100*100=100%
-            new() { RequiredPieces = 10, InputMultiple = 2, RequiredWeight = 1000m }, // 10*2=20 → +20% → 120% 总分
+            new() { RequiredPieces = 50, InputMultiple = 2, RequiredWeight = 5000m }, // 100 支
+            new() { RequiredPieces = 10, InputMultiple = 2, RequiredWeight = 1000m }, // 20 支
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
 
-        // (50*2 + 10*2) / 100 * 100 = 120
-        rate.Should().Be(120);
+        // (100 + 20) × 98% = 117.6 → 整支 ROUND 118 → 118/100 = 118%
+        rate.Should().Be(118);
         status.Should().Be((int)MaterialPlanStatus.Excess);
     }
 
     [Fact]
-    public void ComputeWorkOrderRate_成品采购定尺_按支数直接计算()
+    public void ComputeWorkOrderRate_成品采购定尺_按支数直接计算_不乘计划成品率()
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
 
@@ -74,31 +79,32 @@ public class PlanRateCalculatorTests
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, [], finishPlans, []);
 
-        // (80 + 20) / 100 * 100 = 100
+        // 成品直采不经生产：(80 + 20) / 100 = 100%
         rate.Should().Be(100);
         status.Should().Be((int)MaterialPlanStatus.Satisfied);
     }
 
     [Fact]
-    public void ComputeWorkOrderRate_圆棒穿孔定尺_按支数乘倍率计算()
+    public void ComputeWorkOrderRate_圆棒穿孔定尺_按支数乘倍率再乘计划成品率()
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
 
         var piercingPlans = new List<RoundBarPiercingPlan>
         {
-            new() { RequiredPieces = 40, InputMultiple = 2, RequiredWeight = 4000m }, // 40*2=80 → 80/100*100=80%
+            new() { RequiredPieces = 40, InputMultiple = 2, RequiredWeight = 4000m }, // 80 支
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, [], [], piercingPlans);
 
-        rate.Should().Be(80);
+        // 80 × 98% = 78.4 → 整支 ROUND 78 → 78%
+        rate.Should().Be(78);
         status.Should().Be((int)MaterialPlanStatus.Partial);
     }
 
-    // ========== 非定尺（非 Fixed）= 按重量计算 ==========
+    // ========== 非定尺（NonFixed / Range）= 重量口径，原料乘计划成品率 ==========
 
     [Fact]
-    public void ComputeWorkOrderRate_半成品采购非定尺_按重量计算()
+    public void ComputeWorkOrderRate_半成品采购非定尺_按重量乘计划成品率()
     {
         var wo = MakeWo(LengthStatus.Range, totalWeight: 10000m);
 
@@ -109,8 +115,8 @@ public class PlanRateCalculatorTests
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
 
-        // 6000 / 10000 * 100 = 60
-        rate.Should().Be(60);
+        // 6000 × 94% = 5640 / 10000 = 56.4% → 取整 56
+        rate.Should().Be(56);
         status.Should().Be((int)MaterialPlanStatus.Partial);
     }
 
@@ -123,17 +129,17 @@ public class PlanRateCalculatorTests
 
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = 50, InputMultiple = 1, RequiredWeight = 5000m }, // 50/100*100=50%
+            new() { RequiredPieces = 50, InputMultiple = 1, RequiredWeight = 5000m }, // 50 → 49
         };
         var finishPlans = new List<PurchaseFinishedPlan>
         {
-            new() { RequiredPiece = 30, RequiredWeight = 3000m }, // 30/100*100=30%
+            new() { RequiredPiece = 30, RequiredWeight = 3000m }, // 成品 30（不折算）
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, finishPlans, []);
 
-        // 50 + 30 = 80
-        rate.Should().Be(80);
+        // 50×98% = 49 → ROUND 49；49 + 30 = 79
+        rate.Should().Be(79);
         status.Should().Be((int)MaterialPlanStatus.Partial);
     }
 
@@ -142,26 +148,45 @@ public class PlanRateCalculatorTests
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
 
-        // 每个计划给 500%，共 1500%，但上限 999
         var finishPlans = new List<PurchaseFinishedPlan>
         {
-            new() { RequiredPiece = 500, RequiredWeight = 50000m }, // 500%
+            new() { RequiredPiece = 500, RequiredWeight = 50000m }, // 500
         };
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = 500, InputMultiple = 1, RequiredWeight = 50000m }, // 500%
+            new() { RequiredPieces = 500, InputMultiple = 1, RequiredWeight = 50000m }, // 500
         };
         var piercingPlans = new List<RoundBarPiercingPlan>
         {
-            new() { RequiredPieces = 500, InputMultiple = 1, RequiredWeight = 50000m }, // 500%
+            new() { RequiredPieces = 500, InputMultiple = 1, RequiredWeight = 50000m }, // 500
         };
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, finishPlans, piercingPlans);
 
+        // 原料 1000 支 × 98% = 980（先合并再取整）+ 成品 500 = 1480 → 上限 999
         rate.Should().Be(999);
         status.Should().Be((int)MaterialPlanStatus.Excess);
     }
 
-    // ========== 状态边界（Fixed） ==========
+    [Fact]
+    public void ComputeWorkOrderRate_多条原料计划先合并再取整_避免逐条取整多算支数()
+    {
+        var wo = MakeWo(LengthStatus.Fixed, totalQty: 34);
+
+        var semiPlans = new List<PurchaseSemiPlan>
+        {
+            new() { RequiredPieces = 17, InputMultiple = 1, RequiredWeight = 1700m },
+            new() { RequiredPieces = 17, InputMultiple = 1, RequiredWeight = 1700m },
+        };
+
+        (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
+
+        // 合并后 34 × 98% = 33.32 → ROUND 33 → 33/34 = 97.06 → 97%
+        // （若逐条取整：ROUND(16.66)=17 ×2 = 34 → 100%，会虚高 1 支）
+        rate.Should().Be(97);
+        status.Should().Be((int)MaterialPlanStatus.Partial);
+    }
+
+    // ========== 状态边界（定尺，成品采购不折算） ==========
 
     [Theory]
     [InlineData(0, MaterialPlanStatus.NotPlanned)]     // =0
@@ -171,7 +196,7 @@ public class PlanRateCalculatorTests
     [InlineData(102, MaterialPlanStatus.Satisfied)]     // 100-110
     [InlineData(110, MaterialPlanStatus.Satisfied)]     // 100-110
     [InlineData(111, MaterialPlanStatus.Excess)]        // >110
-    public void CalculateOverallStatus_Fixed边界值(int totalRate, MaterialPlanStatus expected)
+    public void ComputeWorkOrderRate_定尺状态边界_成品采购(int totalRate, MaterialPlanStatus expected)
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
 
@@ -186,38 +211,35 @@ public class PlanRateCalculatorTests
         status.Should().Be((int)expected);
     }
 
-    // ========== 满足下限（含损耗折算；成品采购不折算） ==========
+    // ========== 计划成品率折算后的状态边界 ==========
 
     [Theory]
-    [InlineData(99, MaterialPlanStatus.Partial)]    // 99×100/102 = 97.06
-    [InlineData(100, MaterialPlanStatus.Partial)]   // 100×100/102 = 98.04（损耗后不足）
-    [InlineData(101, MaterialPlanStatus.Partial)]   // 101×100/102 = 99.02
-    [InlineData(102, MaterialPlanStatus.Satisfied)] // 102×100/102 = 100
-    [InlineData(110, MaterialPlanStatus.Satisfied)]
-    [InlineData(111, MaterialPlanStatus.Excess)]
-    public void ComputeWorkOrderRate_荒管采购定尺_满足下限102(int totalRate, MaterialPlanStatus expected)
+    [InlineData(100, 98, MaterialPlanStatus.Partial)]    // 98
+    [InlineData(102, 100, MaterialPlanStatus.Satisfied)] // 99.96 → 100
+    [InlineData(112, 110, MaterialPlanStatus.Satisfied)] // 109.76 → 110（=上限不超量）
+    [InlineData(113, 111, MaterialPlanStatus.Excess)]    // 110.74 → 111
+    public void ComputeWorkOrderRate_荒管采购定尺_按计划成品率98折算(int requiredPieces, int expectedRate, MaterialPlanStatus expected)
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = totalRate, InputMultiple = 1, RequiredWeight = totalRate * 100m },
+            new() { RequiredPieces = requiredPieces, InputMultiple = 1, RequiredWeight = requiredPieces * 100m },
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
 
-        rate.Should().Be(totalRate);
+        rate.Should().Be(expectedRate);
         status.Should().Be((int)expected);
     }
 
-    // ========== 小批量（仅定尺按支数，支数 ≤ SmallBatchMaxQty）==========
-
     [Fact]
-    public void ComputeWorkOrderRate_定尺20支小单_荒管100_不套损耗折算_满足()
+    public void ComputeWorkOrderRate_定尺21支_原料21支整支取整后满足()
     {
-        var wo = MakeWo(LengthStatus.Fixed, totalQty: 20);
+        // 21 × 98% = 20.58 → ROUND 21 → 21/21 = 100%（小批量特例已随整支取整失效，无需配置）
+        var wo = MakeWo(LengthStatus.Fixed, totalQty: 21);
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = 20, InputMultiple = 1, RequiredWeight = 2000m }, // 20/20 = 100%
+            new() { RequiredPieces = 21, InputMultiple = 1, RequiredWeight = 2100m },
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
@@ -227,73 +249,42 @@ public class PlanRateCalculatorTests
     }
 
     [Fact]
-    public void ComputeWorkOrderRate_定尺21支_超过小批量阈值_荒管100仍部分()
+    public void ComputeWorkOrderRate_定尺50支_原料51支整支取整后满足()
     {
-        var wo = MakeWo(LengthStatus.Fixed, totalQty: 21);
+        // 51 × 98% = 49.98 → ROUND 50 → 50/50 = 100%（原口径会掉到 99.96% 判部分）
+        var wo = MakeWo(LengthStatus.Fixed, totalQty: 50);
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = 21, InputMultiple = 1, RequiredWeight = 2100m }, // 100×100/102 = 98.04
+            new() { RequiredPieces = 51, InputMultiple = 1, RequiredWeight = 5100m },
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
 
         rate.Should().Be(100);
-        status.Should().Be((int)MaterialPlanStatus.Partial);
-    }
-
-    [Fact]
-    public void ComputeWorkOrderRate_小批量阈值可配_传0时禁用_荒管100转部分()
-    {
-        var wo = MakeWo(LengthStatus.Fixed, totalQty: 20);
-        var semiPlans = new List<PurchaseSemiPlan>
-        {
-            new() { RequiredPieces = 20, InputMultiple = 1, RequiredWeight = 2000m },
-        };
-
-        (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(
-            wo, semiPlans, [], [], smallBatchMaxQty: 0m);
-
-        rate.Should().Be(100);
-        status.Should().Be((int)MaterialPlanStatus.Partial);
-    }
-
-    [Fact]
-    public void ComputeWorkOrderRate_小批量满足率可配_传102时荒管100转部分()
-    {
-        var wo = MakeWo(LengthStatus.Fixed, totalQty: 20);
-        var semiPlans = new List<PurchaseSemiPlan>
-        {
-            new() { RequiredPieces = 20, InputMultiple = 1, RequiredWeight = 2000m },
-        };
-
-        (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(
-            wo, semiPlans, [], [], smallBatchSatisfiedRate: 102m);
-
-        rate.Should().Be(100);
-        status.Should().Be((int)MaterialPlanStatus.Partial);
+        status.Should().Be((int)MaterialPlanStatus.Satisfied);
     }
 
     [Theory]
-    [InlineData(104, MaterialPlanStatus.Partial)]   // 104×100/105 = 99.05
-    [InlineData(105, MaterialPlanStatus.Satisfied)] // 105×100/105 = 100
-    [InlineData(120, MaterialPlanStatus.Satisfied)]
-    [InlineData(121, MaterialPlanStatus.Excess)]
-    public void ComputeWorkOrderRate_荒管采购非定尺_满足下限105(int totalRate, MaterialPlanStatus expected)
+    [InlineData(10000, 94, MaterialPlanStatus.Partial)]    // 94
+    [InlineData(10638, 100, MaterialPlanStatus.Satisfied)] // 9999.72 → 100
+    [InlineData(11914, 112, MaterialPlanStatus.Satisfied)] // 11199.16 → 112（=上限不超量）
+    [InlineData(12000, 113, MaterialPlanStatus.Excess)]    // 11280 → 113
+    public void ComputeWorkOrderRate_荒管采购非定尺_按计划成品率94折算(decimal requiredWeight, int expectedRate, MaterialPlanStatus expected)
     {
         var wo = MakeWo(LengthStatus.NonFixed, totalWeight: 10000m);
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredWeight = totalRate * 100m },
+            new() { RequiredWeight = requiredWeight },
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, [], []);
 
-        rate.Should().Be(totalRate);
+        rate.Should().Be(expectedRate);
         status.Should().Be((int)expected);
     }
 
     [Fact]
-    public void ComputeWorkOrderRate_纯成品采购定尺_100即满足_不套损耗折算()
+    public void ComputeWorkOrderRate_纯成品采购定尺_100即满足_不乘计划成品率()
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
         var finishPlans = new List<PurchaseFinishedPlan>
@@ -308,53 +299,36 @@ public class PlanRateCalculatorTests
     }
 
     [Fact]
-    public void ComputeWorkOrderRate_外购成品下限可配_传103时100视作部分()
-    {
-        var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
-        var finishPlans = new List<PurchaseFinishedPlan>
-        {
-            new() { RequiredPiece = 100, RequiredWeight = 10000m },
-        };
-
-        (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(
-            wo, [], finishPlans, [], finishedPurchasePartial: 103m);
-
-        // 100×100/103 = 97.09 → 部分（证明外购成品下限来自配置而非写死 100）
-        rate.Should().Be(100);
-        status.Should().Be((int)MaterialPlanStatus.Partial);
-    }
-
-    [Fact]
     public void ComputeWorkOrderRate_荒管50_成品52_混合_满足()
     {
         var wo = MakeWo(LengthStatus.Fixed, totalQty: 100);
         var semiPlans = new List<PurchaseSemiPlan>
         {
-            new() { RequiredPieces = 50, InputMultiple = 1, RequiredWeight = 5000m }, // 生产侧 50%
+            new() { RequiredPieces = 50, InputMultiple = 1, RequiredWeight = 5000m }, // 50 × 98% = 49
         };
         var finishPlans = new List<PurchaseFinishedPlan>
         {
-            new() { RequiredPiece = 52, RequiredWeight = 5200m },                     // 成品 52%
+            new() { RequiredPiece = 52, RequiredWeight = 5200m },
         };
 
         (decimal rate, int status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, finishPlans, []);
 
-        // 52 + 50×100/102 = 101.02 → 满足
-        rate.Should().Be(102);
+        // 49 + 52 = 101
+        rate.Should().Be(101);
         status.Should().Be((int)MaterialPlanStatus.Satisfied);
     }
 
-    // ========== 状态边界（非 Fixed） ==========
+    // ========== 状态边界（非定尺，成品采购不折算） ==========
 
     [Theory]
     [InlineData(0, MaterialPlanStatus.NotPlanned)]     // =0
     [InlineData(99, MaterialPlanStatus.Partial)]        // <100
-    [InlineData(100, MaterialPlanStatus.Satisfied)]     // 100-120
-    [InlineData(104, MaterialPlanStatus.Satisfied)]     // 100-120
-    [InlineData(105, MaterialPlanStatus.Satisfied)]     // 100-120
-    [InlineData(120, MaterialPlanStatus.Satisfied)]     // 100-120
-    [InlineData(121, MaterialPlanStatus.Excess)]        // >120
-    public void CalculateOverallStatus_非Fixed边界值(int totalRate, MaterialPlanStatus expected)
+    [InlineData(100, MaterialPlanStatus.Satisfied)]     // 100-112
+    [InlineData(104, MaterialPlanStatus.Satisfied)]     // 100-112
+    [InlineData(105, MaterialPlanStatus.Satisfied)]     // 100-112
+    [InlineData(112, MaterialPlanStatus.Satisfied)]     // 100-112（=上限不超量）
+    [InlineData(113, MaterialPlanStatus.Excess)]        // >112
+    public void ComputeWorkOrderRate_非定尺状态边界_成品采购(int totalRate, MaterialPlanStatus expected)
     {
         var wo = MakeWo(LengthStatus.NonFixed, totalQty: 100);
 
@@ -398,10 +372,11 @@ public class PlanRateCalculatorTests
         };
         var piercingPlans = new List<RoundBarPiercingPlan>
         {
-            new() { RequiredPieces = 20, InputMultiple = 2, RequiredWeight = 2000m }, // 20*2=40
+            new() { RequiredPieces = 20, InputMultiple = 2, RequiredWeight = 2000m }, // 40
         };
 
-        PlanRateCalculator.ComputeProductionPlanRate(wo, semiPlans, piercingPlans).Should().Be(70);
+        // (30 + 40) × 98% = 68.6 → ROUND 69 → 69%
+        PlanRateCalculator.ComputeProductionPlanRate(wo, semiPlans, piercingPlans).Should().Be(69);
         PlanRateCalculator.ComputePurchasePlanRate(wo, []).Should().Be(0);
     }
 
@@ -439,90 +414,40 @@ public class PlanRateCalculatorTests
         var purchase = PlanRateCalculator.ComputePurchasePlanRate(wo, finishPlans);
         (decimal rate, _) = PlanRateCalculator.ComputeWorkOrderRate(wo, semiPlans, finishPlans, piercingPlans);
 
-        // 33 + 12 + 41 = 86，拆分口径按左右两侧分别求和无损
-        production.Should().Be(45);
+        // 原料 45 × 98% = 44.1 → ROUND 44；44 + 41 = 85（两路径同为「先合并再取整」）
+        production.Should().Be(44);
         purchase.Should().Be(41);
         (production + purchase).Should().Be(rate);
     }
 
     // ========== 统一状态判定（用料计划状态 / 估算用料状态共用） ==========
 
-    [Fact]
-    public void EvaluateStatus_定尺小单_小批量满足率生效()
+    [Theory]
+    [InlineData(0, true, MaterialPlanStatus.NotPlanned)]
+    [InlineData(99, true, MaterialPlanStatus.Partial)]
+    [InlineData(100, true, MaterialPlanStatus.Satisfied)]
+    [InlineData(110, true, MaterialPlanStatus.Satisfied)]
+    [InlineData(111, true, MaterialPlanStatus.Excess)]
+    [InlineData(99, false, MaterialPlanStatus.Partial)]
+    [InlineData(100, false, MaterialPlanStatus.Satisfied)]
+    [InlineData(112, false, MaterialPlanStatus.Satisfied)]
+    [InlineData(113, false, MaterialPlanStatus.Excess)]
+    public void EvaluateStatus_按成品侧满足率与超量上限判定(int rate, bool isFixedFamily, MaterialPlanStatus expected)
     {
         var status = PlanRateCalculator.EvaluateStatus(
-            100m, 100m, 0m,
-            isFixedFamily: true, totalQuantity: 20m,
-            fixedSatisfied: 110m, nonFixedSatisfied: 120m,
-            fixedPartial: 102m, nonFixedPartial: 105m, finishedPurchasePartial: 100m,
-            smallBatchMaxQty: 20m, smallBatchSatisfiedRate: 100m);
+            rate, isFixedFamily,
+            fixedSatisfied: 110m, nonFixedSatisfied: 112m, supplySatisfiedRate: 100m);
 
-        status.Should().Be(MaterialPlanStatus.Satisfied);
+        status.Should().Be(expected);
     }
 
     [Fact]
-    public void EvaluateStatus_定尺超小批量阈值_按损耗下限判定部分()
+    public void EvaluateStatus_满足线可配_高于满足线即部分()
     {
         var status = PlanRateCalculator.EvaluateStatus(
-            100m, 100m, 0m,
-            isFixedFamily: true, totalQuantity: 21m,
-            fixedSatisfied: 110m, nonFixedSatisfied: 120m,
-            fixedPartial: 102m, nonFixedPartial: 105m, finishedPurchasePartial: 100m,
-            smallBatchMaxQty: 20m, smallBatchSatisfiedRate: 100m);
+            100m, isFixedFamily: true,
+            fixedSatisfied: 110m, nonFixedSatisfied: 112m, supplySatisfiedRate: 102m);
 
         status.Should().Be(MaterialPlanStatus.Partial);
-    }
-
-    [Fact]
-    public void EvaluateStatus_纯外购_成品下限100即满足()
-    {
-        var status = PlanRateCalculator.EvaluateStatus(
-            100m, 0m, 100m,
-            isFixedFamily: true, totalQuantity: 100m,
-            fixedSatisfied: 110m, nonFixedSatisfied: 120m,
-            fixedPartial: 102m, nonFixedPartial: 105m, finishedPurchasePartial: 100m,
-            smallBatchMaxQty: 20m, smallBatchSatisfiedRate: 100m);
-
-        status.Should().Be(MaterialPlanStatus.Satisfied);
-    }
-
-    [Fact]
-    public void EvaluateStatus_生产侧足额外购侧全缺_损耗折算后仍部分()
-    {
-        var status = PlanRateCalculator.EvaluateStatus(
-            50m, 50m, 0m,
-            isFixedFamily: true, totalQuantity: 100m,
-            fixedSatisfied: 110m, nonFixedSatisfied: 120m,
-            fixedPartial: 102m, nonFixedPartial: 105m, finishedPurchasePartial: 100m,
-            smallBatchMaxQty: 20m, smallBatchSatisfiedRate: 100m);
-
-        // 50 × 100 / 102 = 49.02 < 100
-        status.Should().Be(MaterialPlanStatus.Partial);
-    }
-
-    [Fact]
-    public void EvaluateStatus_零满足率_未计划()
-    {
-        var status = PlanRateCalculator.EvaluateStatus(
-            0m, 0m, 0m,
-            isFixedFamily: true, totalQuantity: 100m,
-            fixedSatisfied: 110m, nonFixedSatisfied: 120m,
-            fixedPartial: 102m, nonFixedPartial: 105m, finishedPurchasePartial: 100m,
-            smallBatchMaxQty: 20m, smallBatchSatisfiedRate: 100m);
-
-        status.Should().Be(MaterialPlanStatus.NotPlanned);
-    }
-
-    [Fact]
-    public void EvaluateStatus_超过满足上限_超量()
-    {
-        var status = PlanRateCalculator.EvaluateStatus(
-            111m, 111m, 0m,
-            isFixedFamily: true, totalQuantity: 100m,
-            fixedSatisfied: 110m, nonFixedSatisfied: 120m,
-            fixedPartial: 102m, nonFixedPartial: 105m, finishedPurchasePartial: 100m,
-            smallBatchMaxQty: 20m, smallBatchSatisfiedRate: 100m);
-
-        status.Should().Be(MaterialPlanStatus.Excess);
     }
 }

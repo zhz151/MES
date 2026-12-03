@@ -29,7 +29,7 @@ public class ColdRollPlanService
     }
 
     /// <summary>
-    /// 获取冷轧排程汇总（分档与主列表统一：在轧/待轧 各分 总量/急+/急/急-/余量）
+    /// 获取冷轧排程汇总（分档与主列表统一：在轧/待轧 各分 总量/优先急/顺位急/待料急/余量）
     /// </summary>
     public async Task<List<ColdRollPlanSummaryDto>> GetScheduleSummaryAsync(string? sectionFilter, int? maxDiff = null)
     {
@@ -57,7 +57,7 @@ public class ColdRollPlanService
     }
 
     /// <summary>
-    /// 获取冷轧排程建议（半自动）：机台类型组级 特急锁定 → 流转保底 → 产能平衡 三步决策
+    /// 获取冷轧排程建议（半自动）：机台类型组级 优先急锁定 → 流转保底 → 产能平衡 三步决策
     /// </summary>
     public async Task<List<ColdRollScheduleSuggestionDto>> GetScheduleSuggestionAsync()
     {

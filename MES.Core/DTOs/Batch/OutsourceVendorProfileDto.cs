@@ -2,7 +2,8 @@ namespace MES.Core.DTOs.Batch;
 
 /// <summary>
 /// 委外单位档案（工段委外）行 DTO。行 = (委外单位名 × 委外工段)。
-/// 委外工段存 SectionKeys 英文 key，中文显示由前端 SectionDisplayHelper 负责。
+/// 委外工段存 SectionKeys 英文 key，中文显示由前端 SectionDisplayHelper 负责；
+/// 全工段行存哨兵 <see cref="Constants.OutsourceVendorSections.All"/>。
 /// </summary>
 public class OutsourceVendorProfileDto
 {
@@ -13,6 +14,8 @@ public class OutsourceVendorProfileDto
     /// <summary>委外单位名称（全称，仅本列表 + 数据工具使用）</summary>
     public string? VendorFullName { get; set; }
     public string SectionName { get; set; } = null!;
+    /// <summary>是否全工段档案（<see cref="SectionName"/> = 哨兵 "*"，覆盖所有工段）</summary>
+    public bool IsAllSections => Constants.OutsourceVendorSections.IsAll(SectionName);
     public bool IsWorkshop { get; set; }
     public string? ContactPerson { get; set; }
     public string? ContactPhone { get; set; }

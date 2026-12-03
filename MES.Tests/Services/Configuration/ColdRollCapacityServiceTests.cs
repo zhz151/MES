@@ -1,5 +1,6 @@
 using FluentAssertions;
 using Microsoft.Extensions.Caching.Memory;
+using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Exceptions;
 using MES.Core.Models;
@@ -17,13 +18,13 @@ public class ColdRollCapacityServiceTests : TestBase
 {
     private ColdRollCapacityService CreateService(AppDbContext ctx) => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
-    private static ColdRollCapacity BuildCapacity(string processType, string billetSpec, string rollingSpec, bool isFinished, string? machineNo, decimal? dailyOutput, int sampleCount = 1)
+    private static ColdRollCapacity BuildCapacity(string processType, string billetSpec, string rollingSpec, string productStatus, string? machineNo, decimal? dailyOutput, int sampleCount = 1)
         => new()
         {
             ProcessType = processType,
             BilletSpec = billetSpec,
             RollingSpec = rollingSpec,
-            IsFinished = isFinished,
+            ProductStatus = productStatus,
             MachineNo = machineNo,
             DailyOutput = dailyOutput,
             SampleCount = sampleCount,
@@ -45,9 +46,9 @@ public class ColdRollCapacityServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         ctx.ColdRollCapacities.AddRange(
-            new ColdRollCapacity { ProcessType = "ColdRoll60", BilletSpec = "219*8", RollingSpec = "160*6", IsFinished = true, MachineNo = "60-1#", DailyOutput = 50500m, SampleCount = 2, LastConfirmedAt = DateTimeOffset.Now },
-            new ColdRollCapacity { ProcessType = "ColdRoll30", BilletSpec = "110*8", RollingSpec = "89*6", IsFinished = false, MachineNo = "30-1#", DailyOutput = 30000m, SampleCount = 1, LastConfirmedAt = DateTimeOffset.Now },
-            new ColdRollCapacity { ProcessType = "ColdRoll60", BilletSpec = "219*8", RollingSpec = "160*6", IsFinished = false, MachineNo = "60-1#", DailyOutput = 50500m, SampleCount = 3, LastConfirmedAt = DateTimeOffset.Now });
+            new ColdRollCapacity { ProcessType = "ColdRoll60", BilletSpec = "219*8", RollingSpec = "160*6", ProductStatus = ProductStatuses.Finished, MachineNo = "60-1#", DailyOutput = 50500m, SampleCount = 2, LastConfirmedAt = DateTimeOffset.Now },
+            new ColdRollCapacity { ProcessType = "ColdRoll30", BilletSpec = "110*8", RollingSpec = "89*6", ProductStatus = ProductStatuses.InProgress, MachineNo = "30-1#", DailyOutput = 30000m, SampleCount = 1, LastConfirmedAt = DateTimeOffset.Now },
+            new ColdRollCapacity { ProcessType = "ColdRoll60", BilletSpec = "219*8", RollingSpec = "160*6", ProductStatus = ProductStatuses.InProgress, MachineNo = "60-1#", DailyOutput = 50500m, SampleCount = 3, LastConfirmedAt = DateTimeOffset.Now });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -56,9 +57,9 @@ public class ColdRollCapacityServiceTests : TestBase
         all.Should().HaveCount(3);
         all[0].ProcessType.Should().Be("ColdRoll30");
         all[1].ProcessType.Should().Be("ColdRoll60");
-        all[1].IsFinished.Should().BeFalse();
+        all[1].ProductStatus.Should().Be(ProductStatuses.Finished); // "Finished" < "InProgress" 字符串升序
         all[2].ProcessType.Should().Be("ColdRoll60");
-        all[2].IsFinished.Should().BeTrue();
+        all[2].ProductStatus.Should().Be(ProductStatuses.InProgress);
     }
 
     [Fact]
@@ -70,7 +71,7 @@ public class ColdRollCapacityServiceTests : TestBase
             ProcessType = "ColdRoll60",
             BilletSpec = "219*8",
             RollingSpec = "160*6",
-            IsFinished = false,
+            ProductStatus = ProductStatuses.InProgress,
             MachineNo = "60-1#",
             DailyOutput = 50500m,
             SampleCount = 4,
@@ -83,7 +84,7 @@ public class ColdRollCapacityServiceTests : TestBase
         dto.ProcessType.Should().Be("ColdRoll60");
         dto.BilletSpec.Should().Be("219*8");
         dto.RollingSpec.Should().Be("160*6");
-        dto.IsFinished.Should().BeFalse();
+        dto.ProductStatus.Should().Be(ProductStatuses.InProgress);
         dto.MachineNo.Should().Be("60-1#");
         dto.DailyOutput.Should().Be(50500m);
         dto.SampleCount.Should().Be(4);
@@ -98,8 +99,8 @@ public class ColdRollCapacityServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         ctx.ColdRollCapacities.AddRange(
-            BuildCapacity("ColdRoll60", "219*8", "160*6", true, "60-1#", 50500m),
-            BuildCapacity("ColdRoll60", "219*8", "160*6", false, "60-2#", 48000m));
+            BuildCapacity("ColdRoll60", "219*8", "160*6", ProductStatuses.Finished, "60-1#", 50500m),
+            BuildCapacity("ColdRoll60", "219*8", "160*6", ProductStatuses.InProgress, "60-2#", 48000m));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -116,8 +117,8 @@ public class ColdRollCapacityServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         ctx.ColdRollCapacities.AddRange(
-            BuildCapacity("ColdRoll60", "219*8", "160*6", true, "60-1#", 50500m),
-            BuildCapacity("ColdRoll30", "110*8", "89*6", false, "30-1#", 30000m));
+            BuildCapacity("ColdRoll60", "219*8", "160*6", ProductStatuses.Finished, "60-1#", 50500m),
+            BuildCapacity("ColdRoll30", "110*8", "89*6", ProductStatuses.InProgress, "30-1#", 30000m));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -134,8 +135,8 @@ public class ColdRollCapacityServiceTests : TestBase
     {
         using var ctx = CreateDbContext();
         ctx.ColdRollCapacities.AddRange(
-            BuildCapacity("ColdRoll60", "219*8", "160*6", true, "60-1#", 50500m),
-            BuildCapacity("ColdRoll30", "110*8", "89*6", false, "30-1#", 30000m));
+            BuildCapacity("ColdRoll60", "219*8", "160*6", ProductStatuses.Finished, "60-1#", 50500m),
+            BuildCapacity("ColdRoll30", "110*8", "89*6", ProductStatuses.InProgress, "30-1#", 30000m));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -152,7 +153,7 @@ public class ColdRollCapacityServiceTests : TestBase
     public async Task SaveAsync_手工调整_仅更新产能档案()
     {
         using var ctx = CreateDbContext();
-        var cap = BuildCapacity("ColdRoll60", "219*8", "160*6", false, "60-1#", 50500m, sampleCount: 1);
+        var cap = BuildCapacity("ColdRoll60", "219*8", "160*6", ProductStatuses.InProgress, "60-1#", 50500m, sampleCount: 1);
         ctx.ColdRollCapacities.Add(cap);
         await ctx.SaveChangesAsync();
 

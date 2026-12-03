@@ -19,7 +19,7 @@
                 <MudIconButton Icon="@Icons.Material.Filled.ViewList" Color="Color.Inherit" OnClick="@ToggleDrawer" Class="mr-2" />
             </Authorized>
         </AuthorizeView>
-        <MudText Typo="Typo.h6" Style="white-space: nowrap; color: #fff;">MES 制造系统</MudText>
+        <MudText Typo="Typo.h6" Style="white-space: nowrap; color: #fff;">常州市神能金属制品有限公司 · MES 制造系统</MudText>
         <MudSpacer />
         <AuthorizeView>
             <Authorized>
@@ -35,7 +35,8 @@
     @* 菜单抽屉仅在登录后渲染：未登录（登录页/跳转中）完全无菜单，登录后正常展示 *@
     <AuthorizeView>
         <Authorized Context="mainMenu">
-    <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive" Elevation="1" Width="200px">
+    @* 抽屉宽度 260px：三级菜单（如「对外加工原料区」7 字）需容纳「缩进 + 标题 + 展开图标」，200px 会被挤成两行 *@
+    <MudDrawer @bind-Open="_drawerOpen" Variant="DrawerVariant.Responsive" Elevation="1" Width="260px">
         <MudNavMenu>
             @* 菜单树单一数据源：与手机版共用 AppMenu.Root，见 Shared/AppMenu.cs *@
             @foreach (var menuNode in AppMenu.Root)

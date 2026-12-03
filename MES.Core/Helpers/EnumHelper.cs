@@ -27,11 +27,13 @@ public static class EnumHelper
     /// <summary>枚举定义说明兜底：EnumKey(枚举类型名) → 枚举 XML 注释说明（枚举显示配置表 Remark 为空时显示）</summary>
     private static readonly Dictionary<string, string> _enumRemarks = new(StringComparer.Ordinal)
     {
-        ["InboundSource"] = "入库来源",
-        ["MaterialType"] = "物料类型（对应库存批次 MaterialType / 生产批次 SourceMaterialType）",
+        ["MaterialForm"] = "物料形态（荒管/半成品/成品管/圆棒/余料，粗粒度外形分类，同时决定库房归属；形状细目见形状附注字典）",
+        ["QualityStatus"] = "物料质量等级（合格/次品/报废；与不合格报告状态、检验阶段无关）",
+        ["OrderMatch"] = "成品归属（备料/订单成品/临界成品，由制造状态与交货状态自动推导，不手选）",
+        ["PackagingDestination"] = "成品包装入库向（订单成品区/备料成品区，一包一去向，入库时按目标仓库校验）",
         ["PipeManufacturingType"] = "物料名称（订单项次物料类别，对应 DB 列 MaterialName）",
         ["InspectionStage"] = "成检类型",
-        ["CutDoubtType"] = "定尺存疑类型（疑问-数量 / 疑问-缺少 / 正常）",
+        ["CutDoubtType"] = "定尺存疑类型（疑问-支数 / 疑问-缺少 / 正常）",
         ["BatchInputType"] = "批次投料类型",
         ["InspectionRequirementStage"] = "技术要求检验项阶段（是=需要·正式成检；-=不要求；⚠️ 2026-10-12 收敛为 2 值，原「预」/「预+终」已删除）",
         ["ReportTemplateType"] = "报工模板类型（决定报工写入哪张表及使用哪个表单模板）",
@@ -50,9 +52,7 @@ public static class EnumHelper
         ["ProductionType"] = "生产类型",
         ["MaterialPlanStatus"] = "用料计划状态（4档，已取消理论满足并入满足）",
         ["RepairPriority"] = "维修优先级",
-        ["InventoryPlanStatus"] = "库存计划状态",
         ["ReworkType"] = "库料改制类型",
-        ["FinishedProductType"] = "成品类型（外购成品计划）",
         ["NcrStatus"] = "NCR 不合格品报告状态",
         ["RunningStatus"] = "设备运行状态（由维修记录自动驱动）",
         ["SalesOrderStatus"] = "订单状态（三态）",
@@ -81,11 +81,6 @@ public static class EnumHelper
                                       ("Partial", "部分"),
                                       ("Satisfied", "满足"),
                                       ("Excess", "超量"));
-
-        Register<InventoryPlanStatus>(("Planned", "已计划"),
-                                       ("Confirmed", "已确认"),
-                                       ("Completed", "已完成"),
-                                       ("Cancelled", "已取消"));
 
         Register<LengthStatus>(("Fixed", "定尺"),
                                 ("Range", "范围尺"),
@@ -121,34 +116,40 @@ public static class EnumHelper
                               ("FewerPass", "少道次改制"),
                               ("ManualSelect", "人工选择改制"));
 
-        Register<FinishedProductType>(("Critical", "临界成品"),
-                                       ("Order", "订单成品"));
-
         Register<ProductionType>(("RoughTube", "荒管生产"),
-                                  ("InProcess", "在制生产"),
-                                  ("Inventory", "库存"),
-                                  ("OutsourcedPurchased", "外购"),
-                                  ("Subcontract", "委外生产"),
+                                  ("SemiFinished", "半成品生产"),
+                                  ("InProcess", "库料改制"),
+                                  ("Inventory", "库料成检"),
+                                  ("OutsourcedPurchased", "外购成检"),
+                                  ("Subcontract", "委外成检"),
                                   ("ExternalProcessing", "对外加工"));
+
+        // 2026-11-25 显示名改版兼容：旧 Excel 模板/历史文件里的旧中文名仍可反查（仅影响导入解析，不进下拉选项）。
+        RegisterLegacyDisplayAliases<ProductionType>(
+            ("在制生产", "InProcess"),
+            ("库存", "Inventory"),
+            ("外购", "OutsourcedPurchased"),
+            ("委外生产", "Subcontract"),
+            ("库料改制生产", "InProcess"),
+            ("外购品成检", "OutsourcedPurchased"),
+            ("委外品成检", "Subcontract"));
 
         Register<OutboundType>(("ProductionPick", "生产领用"),
                                 ("SalesOut", "销售出库"),
                                 ("ReturnOut", "退货出库"),
-                                ("SubcontractOut", "委外出库"),
+                                ("SubcontractOut", "委外穿孔"),
+                                ("SubcontractManufacturingOut", "委外制成品"),
                                 ("OtherOut", "其它出库"));
 
         Register<OutboundUsageDestination>(("SelfWorkOrder", "本工单"),
                                            ("OtherWorkOrder", "其它工单"),
                                            ("NotWorkOrder", "非工单"));
 
-        Register<InboundSource>(("Purchase", "外购"),
-                                 ("Subcontract", "委外"),
-                                 ("ProductionInbound", "生产入库"),
-                                 ("InspectionInbound", "检验入库"),
-                                 ("Other", "其它"));
-
         Register<CustomerStatus>(("Active", "启用"),
                                   ("Inactive", "停用"));
+
+        Register<CustomerBusinessType>(("Sales", "销售"),
+                                       ("Processing", "加工"));
 
         Register<RequirementType>(("Normal", "普通"),
                                    ("Special", "特殊"));
@@ -178,6 +179,11 @@ public static class EnumHelper
                                           ("PartialReturned", "部分收回"),
                                           ("Completed", "已完成"),
                                           ("OverReceived", "超量到货"));
+
+        Register<EntrustedProcessingStatus>(("Registered", "已登记"),
+                                            ("Processing", "加工中"),
+                                            ("CompletionDoubt", "完成存疑"),
+                                            ("Completed", "已完成"));
 
         Register<SectionOutsourceStatus>(("PendingRecovery", "待回收"),
                                           ("Recovered", "已回收"),
@@ -249,20 +255,24 @@ public static class EnumHelper
                              ("MiddleShift", "中班"),
                              ("NightShift", "夜班"));
 
-        Register<MaterialType>(("Finished", "备料成品"),
-                                ("OrderFinished", "订单成品"),
-                                ("CriticalFinished", "临界成品"),
-                                ("Surplus", "余库料"),
+        // 物料三分（2026-11-16）：形态 / 质量 / 成品归属（原 MaterialType 混合枚举已在阶段 6 彻底删除）。
+        Register<MaterialForm>(("RoughTube", "荒管"),
                                 ("SemiFinished", "半成品"),
-                                ("DefectSemi", "次品半成品"),
-                                ("DefectFinished", "次品成品"),
-                                ("RoughTube", "荒管"),
+                                ("Finished", "成品管"),
                                 ("RoundBar", "圆棒"),
-                                ("DefectRoundBar", "次品圆棒"),
-                                ("DefectRoughTube", "次品荒管"),
-                                ("Scrap", "报废品"),
-                                ("WorkInProgress", "在制品"),
-                                ("DefectWIP", "次品在制"));
+                                ("Surplus", "余料"));
+
+        Register<QualityStatus>(("Qualified", "合格"),
+                                 ("Defect", "次品"),
+                                 ("Scrap", "报废"));
+
+        Register<OrderMatch>(("Stock", "备料"),
+                              ("Order", "订单成品"),
+                              ("Critical", "临界成品"));
+
+        Register<PackagingDestination>(("FinishedGoods", "订单成品区"),
+                                       ("FinishedStock", "备料成品区"),
+                                       ("EntrustedFinished", "对外库"));
 
         Register<ReportTemplateType>(("ProductionRecord", "普通报工"),
                                       ("PicklingInRecord", "入缸"),
@@ -284,9 +294,21 @@ public static class EnumHelper
                                    ("OverageMissing", "超阈值遗漏"));
 
         Register<BatchInputType>(("Warehouse", "仓库投料"),
-                                 ("SplitFromNumber", "编号拆分"));
+                                 ("SplitFromNumber", "编号拆分"),
+                                 ("EntrustedProcessing", "对外加工"));
 
-        Register<CutDoubtType>(("QuantityMismatch", "疑问-数量"),
+        Register<EntrustedInventoryStage>(("Raw", "原料区"),
+                                          ("Finished", "成品区"));
+
+        Register<EntrustedOutboundType>(("RawIssue", "对外料投产"),
+                                        ("RawReturn", "未加工退货"),
+                                        ("FinishedDeliver", "对外品交付"));
+
+        Register<EntrustedInboundType>(("Incoming", "客户来料"),
+                                       ("Production", "本厂产检"),
+                                       ("Other", "其它"));
+
+        Register<CutDoubtType>(("QuantityMismatch", "疑问-支数"),
                                 ("MissingRecords", "疑问-缺少"),
                                 ("Normal", "正常"));
 
@@ -311,6 +333,17 @@ public static class EnumHelper
 
         _enumToDisplay[type] = toDisplay;
         _displayToEnum[type] = toEnum;
+    }
+
+    /// <summary>
+    /// 为已注册枚举追加「历史显示名 → 枚举值」别名（只影响 Parse 反查，不进入显示选项/显示名出口）。
+    /// 用于枚举显示名改版后，仍能解析旧 Excel 模板、历史导入文件中的旧中文名。
+    /// </summary>
+    private static void RegisterLegacyDisplayAliases<T>(params (string display, string value)[] aliases) where T : Enum
+    {
+        if (!_displayToEnum.TryGetValue(typeof(T), out var dict)) return;
+        foreach (var (display, value) in aliases)
+            dict[display] = value;
     }
 
     /// <summary>

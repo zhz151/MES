@@ -20,7 +20,6 @@ public class ProcessCycleDefaultService : IProcessCycleDefaultService
     private const int DefaultStandardCycle = 3;
     private const int DefaultProcessCycleValue = 22;
     private const int DefaultBufferDays = 1;
-    private const int DefaultInspectionFixedDays = 1;
 
     private readonly AppDbContext _context;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -45,7 +44,6 @@ public class ProcessCycleDefaultService : IProcessCycleDefaultService
                 StandardCycle = DefaultStandardCycle,
                 DefaultProcessCycle = DefaultProcessCycleValue,
                 BufferDays = DefaultBufferDays,
-                InspectionFixedDays = DefaultInspectionFixedDays,
             };
         }
 
@@ -55,7 +53,6 @@ public class ProcessCycleDefaultService : IProcessCycleDefaultService
             StandardCycle = entity.StandardCycle,
             DefaultProcessCycle = entity.DefaultProcessCycle,
             BufferDays = entity.BufferDays,
-            InspectionFixedDays = entity.InspectionFixedDays,
             Remark = entity.Remark,
             UpdatedTime = entity.UpdatedTime.DateTime,
         };
@@ -69,8 +66,6 @@ public class ProcessCycleDefaultService : IProcessCycleDefaultService
             throw new BusinessException("库料改制/无工时默认工艺周期须在 0~365 天之间");
         if (dto.BufferDays < 0 || dto.BufferDays > 30)
             throw new BusinessException("缓冲天数须在 0~30 天之间");
-        if (dto.InspectionFixedDays < 0 || dto.InspectionFixedDays > 30)
-            throw new BusinessException("检验固定天数须在 0~30 天之间");
 
         var entity = await _context.ProcessCycleDefaults.OrderBy(e => e.Id).FirstOrDefaultAsync();
         if (entity == null)
@@ -80,7 +75,6 @@ public class ProcessCycleDefaultService : IProcessCycleDefaultService
                 StandardCycle = dto.StandardCycle,
                 DefaultProcessCycle = dto.DefaultProcessCycle,
                 BufferDays = dto.BufferDays,
-                InspectionFixedDays = dto.InspectionFixedDays,
                 Remark = dto.Remark,
             };
             _context.ProcessCycleDefaults.Add(entity);
@@ -90,7 +84,6 @@ public class ProcessCycleDefaultService : IProcessCycleDefaultService
             entity.StandardCycle = dto.StandardCycle;
             entity.DefaultProcessCycle = dto.DefaultProcessCycle;
             entity.BufferDays = dto.BufferDays;
-            entity.InspectionFixedDays = dto.InspectionFixedDays;
             entity.Remark = dto.Remark;
         }
 

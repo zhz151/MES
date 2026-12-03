@@ -85,17 +85,19 @@ public partial class ThroughputOrdersDialog
 
     /// <summary>
     /// 「投料产出」汇总分段（订单级与工单级共用，列序与报表行一致）：
-    /// 生产投料（已扣退货）/ 订单成品入库 / 余库料入库 / 次品入库（已扣退货）/ 备料成品 / 退货（为 0 不渲染）
-    /// / 投料产出率 / 产出成品比（后两项 Highlight=true，前端高亮）。
+    /// 生产投料（已扣退货）/ 临界成品入库 / 订单成品入库 / 非正规入库 / 余库料入库 / 次品入库（已扣退货）/ 备料成品
+    /// / 退货（为 0 不渲染）/ 投料产出率 / 产出成品比（后两项 Highlight=true，前端高亮）。
     /// </summary>
     private static List<SummarySegment> BuildSegments(
-        decimal inputWeight, decimal finishedWeight, decimal surplusWeight, decimal defectWeight,
+        decimal inputWeight, decimal criticalFinishedWeight, decimal finishedWeight, decimal nonFormalWeight, decimal surplusWeight, decimal defectWeight,
         decimal preparedWeight, decimal returnWeight, decimal? inputOutputRate, decimal? finishedOutputRate)
     {
         var segments = new List<SummarySegment>
         {
             new($"生产投料{FmtWeight(inputWeight)}kg"),
+            new($"临界成品入库{FmtWeight(criticalFinishedWeight)}kg"),
             new($"订单成品入库{FmtWeight(finishedWeight)}kg"),
+            new($"非正规入库{FmtWeight(nonFormalWeight)}kg"),
             new($"余库料入库{FmtWeight(surplusWeight)}kg"),
             new($"次品入库{FmtWeight(defectWeight)}kg"),
             new($"备料成品{FmtWeight(preparedWeight)}kg"),
@@ -109,7 +111,7 @@ public partial class ThroughputOrdersDialog
 
     /// <summary>订单级「投料产出」分段</summary>
     private static List<SummarySegment> OrderSegments(OrderThroughputOrderDto o)
-        => BuildSegments(o.InputWeight, o.OrderFinishedWeight, o.SurplusWeight, o.DefectWeight,
+        => BuildSegments(o.InputWeight, o.CriticalFinishedWeight, o.OrderFinishedWeight, o.NonFormalInboundWeight, o.SurplusWeight, o.DefectWeight,
             o.PreparedWeight, o.ReturnWeight, o.InputOutputRate, o.FinishedOutputRate);
 
     /// <summary>弹窗内合计行分段（各单求和，便于与报表行逐列核对）</summary>
@@ -117,14 +119,16 @@ public partial class ThroughputOrdersDialog
     {
         var input = Items.Sum(o => o.InputWeight);
         var finished = Items.Sum(o => o.OrderFinishedWeight);
+        var critical = Items.Sum(o => o.CriticalFinishedWeight);
+        var nonFormal = Items.Sum(o => o.NonFormalInboundWeight);
         var surplus = Items.Sum(o => o.SurplusWeight);
         var defect = Items.Sum(o => o.DefectWeight);
         var prepared = Items.Sum(o => o.PreparedWeight);
         var ret = Items.Sum(o => o.ReturnWeight);
-        var totalOutput = finished + surplus + defect + prepared;
-        return BuildSegments(input, finished, surplus, defect, prepared, ret,
+        var totalOutput = finished + critical + surplus + defect + prepared;
+        return BuildSegments(input, critical, finished, nonFormal, surplus, defect, prepared, ret,
             input > 0m ? totalOutput / input : null,
-            totalOutput > 0m ? finished / totalOutput : null);
+            totalOutput > 0m ? (finished + critical) / totalOutput : null);
     }
 
     /// <summary>汇总分段（Text=段文本；Highlight=true 时前端标红，用于两项比率）</summary>

@@ -38,23 +38,33 @@
                 }
                 else
                 {
+                <div class="d-flex align-center mb-3" style="gap:12px;">
+                    <MudTextField T="string"
+                                  @bind-Value="_operatorName"
+                                  Label="回收人"
+                                  Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                  Style="width:200px;" />
+                    <MudText Typo="Typo.caption">默认当前登录用户，可手工修改（应用于本次全部回收记录）</MudText>
+                </div>
                 <div class="inbound-table-scroll" style="max-height: calc(100vh - 320px); overflow-y: auto; overflow-x: auto;">
                     <MudTable Breakpoint="Breakpoint.None" Items="@_items" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table mb-4" SortMode="SortMode.None">
                         <HeaderContent>
-                            <MudTh>生产批号</MudTh>
-                            <MudTh>委外单位</MudTh>
-                            <MudTh>生产模式</MudTh>
-                            <MudTh>工段名称</MudTh>
-                            <MudTh>制造规格</MudTh>
-                            <MudTh>发出支数</MudTh>
-                            <MudTh>发出重量</MudTh>
-                            <MudTh>回收日期<span class="required-star">*</span></MudTh>
-                            <MudTh>正常回收(支)</MudTh>
-                            <MudTh>正常回收(重)</MudTh>
-                            <MudTh>非正常回收(支)</MudTh>
-                            <MudTh>非正常回收(重)</MudTh>
-                            <MudTh>备注</MudTh>
-                            <MudTh Style="width:100px;">操作</MudTh>
+                            <MudTh Style="min-width:120px;">生产批号</MudTh>
+                            <MudTh Style="min-width:120px;">委外单位</MudTh>
+                            <MudTh Style="min-width:120px;">生产模式</MudTh>
+                            <MudTh Style="min-width:120px;">工段名称</MudTh>
+                            <MudTh Style="min-width:120px;">截止生模</MudTh>
+                            <MudTh Style="min-width:120px;">截止工段</MudTh>
+                            <MudTh Style="min-width:120px;">制造规格</MudTh>
+                            <MudTh Style="min-width:80px;">发出支数</MudTh>
+                            <MudTh Style="min-width:80px;">发出重量</MudTh>
+                            <MudTh Style="min-width:120px;">回收日期<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:80px;">正常回收(支)</MudTh>
+                            <MudTh Style="min-width:80px;">正常回收(重)</MudTh>
+                            <MudTh Style="min-width:80px;">非正常回收(支)</MudTh>
+                            <MudTh Style="min-width:80px;">非正常回收(重)</MudTh>
+                            <MudTh Style="min-width:120px;">备注</MudTh>
+                            <MudTh Style="min-width:100px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             @{
@@ -64,6 +74,8 @@
                             <MudTd><small>@item.OutsourceVendor</small></MudTd>
                             <MudTd><small>@ProcessDisplayHelper.GetProcessNameText(item.ProcessName)</small></MudTd>
                             <MudTd><small>@SectionDisplayHelper.GetSectionNameText(item.SectionName)</small></MudTd>
+                            <MudTd><small>@ProcessDisplayHelper.GetProcessNameText(item.EndProcessName)</small></MudTd>
+                            <MudTd><small>@SectionDisplayHelper.GetSectionNameText(item.EndSectionName)</small></MudTd>
                             <MudTd><small>@DisplayHelper.FormatSpecification(item.ManufacturingSpec)</small></MudTd>
                             <MudTd Class="text-center"><small>@DisplayHelper.FormatNullableInt(item.SendQuantity)</small></MudTd>
                             <MudTd Class="text-center"><small>@DisplayHelper.FormatWeight1(item.SendWeight)</small></MudTd>
@@ -158,6 +170,10 @@
         public string OutsourceVendor { get; set; } = string.Empty;
         public string ProcessName { get; set; } = string.Empty;
         public string SectionName { get; set; } = string.Empty;
+        /// <summary>截止加工生产模式名称（单工段时与 ProcessName 相同）</summary>
+        public string EndProcessName { get; set; } = string.Empty;
+        /// <summary>截止加工工段名称（英文 Key；单工段时与 SectionName 相同）</summary>
+        public string EndSectionName { get; set; } = string.Empty;
         public string? ManufacturingSpec { get; set; }
         public int? SendQuantity { get; set; }
         public decimal? SendWeight { get; set; }
@@ -175,6 +191,7 @@
     // ========== 状态 ==========
 
     private List<RecoveryItem> _items = new();
+    private string? _operatorName;
     private bool _isSubmitting;
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
@@ -183,6 +200,18 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // 回收人默认当前登录用户（与补录称重同范式）
+        try
+        {
+            var name = await JS.InvokeAsync<string>("eval",
+                "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
+            _operatorName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+        }
+        catch
+        {
+            _operatorName = null;
+        }
+
         var uri = Navigation.Uri;
         var qsIdx = uri.IndexOf('?');
         string? idsParam = null;
@@ -216,6 +245,8 @@
                     OutsourceVendor = s.OutsourceVendor,
                     ProcessName = s.ProcessName,
                     SectionName = s.SectionName,
+                    EndProcessName = s.EndProcessName,
+                    EndSectionName = s.EndSectionName,
                     ManufacturingSpec = s.ManufacturingSpec,
                     SendQuantity = s.SendQuantity,
                     SendWeight = s.SendWeight
@@ -274,6 +305,7 @@
                 RecoveryWeight = i.RecoveryWeight,
                 UnprocessedQuantity = i.UnprocessedQuantity,
                 UnprocessedWeight = i.UnprocessedWeight,
+                OperatorName = string.IsNullOrWhiteSpace(_operatorName) ? null : _operatorName.Trim(),
                 Remark = i.Remark?.Trim(),
                 DataSource = "MANUAL"
             }).ToList();

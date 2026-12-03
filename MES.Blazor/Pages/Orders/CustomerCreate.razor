@@ -1,6 +1,8 @@
 @page "/customers/create"
 @using MES.Blazor.Services
+@using MES.Blazor.Helpers
 @using MES.Core.DTOs.Order
+@using MES.Core.Enums
 @using Microsoft.AspNetCore.Authorization
 @inject CustomerService CustomerService
 @inject NavigationManager Navigation
@@ -40,17 +42,17 @@
                 <div style="overflow-x: auto;">
                     <MudTable T="CustomerRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="width: 50px;">行号</MudTh>
-                            <MudTh Style="width: 120px;">客户编码<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width: 130px;">业务员<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width:180px;">客户单位<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width:130px;">最终用户</MudTh>
-                            <MudTh Style="width:130px;">客户简称<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width: 130px;">联系人</MudTh>
-                            <MudTh Style="width: 130px;">联系电话</MudTh>
-                            <MudTh Style="width:180px;">联系地址</MudTh>
-                            <MudTh Style="width:150px;">备注</MudTh>
-                            <MudTh Style="width: 60px;">操作</MudTh>
+                            <MudTh Style="min-width: 50px;">行号</MudTh>
+                            <MudTh Style="min-width: 130px;">业务员<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width: 110px;">业务类型<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:130px;">客户简称<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:180px;">客户单位<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:130px;">最终用户</MudTh>
+                            <MudTh Style="min-width: 130px;">联系人</MudTh>
+                            <MudTh Style="min-width: 130px;">联系电话</MudTh>
+                            <MudTh Style="min-width:180px;">联系地址</MudTh>
+                            <MudTh Style="min-width:150px;">备注</MudTh>
+                            <MudTh Style="min-width: 60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
                             <MudTd Class="text-center">
@@ -58,15 +60,28 @@
                             </MudTd>
                             <MudTd>
                                 <MudTextField T="string"
-                                              @bind-Value="row.CustomerCode"
+                                              @bind-Value="row.Salesman"
                                               Dense="true"
                                               Variant="Variant.Outlined"
                                               Size="Size.Small"
                                               />
                             </MudTd>
                             <MudTd>
+                                <MudSelect T="string"
+                                           @bind-Value="row.BusinessType"
+                                           Dense="true"
+                                           Variant="Variant.Outlined"
+                                           Size="Size.Small"
+                                           AnchorOrigin="Origin.BottomCenter">
+                                    @foreach (var opt in DisplayHelper.GetEnumOptions<CustomerBusinessType>())
+                                    {
+                                        <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            </MudTd>
+                            <MudTd>
                                 <MudTextField T="string"
-                                              @bind-Value="row.Salesman"
+                                              @bind-Value="row.CustomerShortName"
                                               Dense="true"
                                               Variant="Variant.Outlined"
                                               Size="Size.Small"
@@ -83,14 +98,6 @@
                             <MudTd>
                                 <MudTextField T="string"
                                               @bind-Value="row.EndCustomer"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Size="Size.Small"
-                                              />
-                            </MudTd>
-                            <MudTd>
-                                <MudTextField T="string"
-                                              @bind-Value="row.CustomerShortName"
                                               Dense="true"
                                               Variant="Variant.Outlined"
                                               Size="Size.Small"
@@ -154,8 +161,9 @@
     private class CustomerRow
     {
         public int Sequence { get; set; }
-        public string CustomerCode { get; set; } = string.Empty;
         public string Salesman { get; set; } = string.Empty;
+        /// <summary>业务类型（枚举名，默认 Sales 销售）</summary>
+        public string BusinessType { get; set; } = nameof(CustomerBusinessType.Sales);
         public string CustomerUnit { get; set; } = string.Empty;
         public string EndCustomer { get; set; } = string.Empty;
         public string CustomerShortName { get; set; } = string.Empty;
@@ -200,7 +208,6 @@
         {
             var r = rows[i];
             var seq = i + 1;
-            if (string.IsNullOrWhiteSpace(r.CustomerCode)) errors.Add($"行{seq}: 客户编码不能为空");
             if (string.IsNullOrWhiteSpace(r.Salesman)) errors.Add($"行{seq}: 业务员不能为空");
             if (string.IsNullOrWhiteSpace(r.CustomerUnit)) errors.Add($"行{seq}: 客户单位不能为空");
             if (string.IsNullOrWhiteSpace(r.CustomerShortName)) errors.Add($"行{seq}: 客户简称不能为空");
@@ -217,11 +224,11 @@
             var r = rows[i];
             var request = new CreateCustomerRequest
             {
-                CustomerCode = r.CustomerCode,
                 Salesman = r.Salesman,
                 CustomerUnit = r.CustomerUnit,
                 EndCustomer = r.EndCustomer,
                 CustomerShortName = r.CustomerShortName,
+                BusinessType = Enum.TryParse<CustomerBusinessType>(r.BusinessType, out var bt) ? bt : CustomerBusinessType.Sales,
                 ContactPerson = r.ContactPerson,
                 ContactPhone = r.ContactPhone,
                 Address = r.Address,

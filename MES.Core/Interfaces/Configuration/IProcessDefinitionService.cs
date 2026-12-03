@@ -47,4 +47,11 @@ public interface IProcessDefinitionService
     /// 机型下拉/工段 Tab/机台组配置生产模式多选动态化用；禁用生产模式不参与归组/机台数配置/工段 Tab。
     /// </summary>
     Task<List<ProcessInfoDto>> GetColdRollOrDrawOptionsAsync();
+
+    /// <summary>
+    /// 获取各生产模式的「主工段」映射（ProcessKey / ProcessName → MainSection，SectionKey）。
+    /// 用于「相应工段序」等需要以主工段代表该生产模式的场景；未配置主工段的生产模式不在字典中。
+    /// IMemoryCache 5 分钟，配置保存/删除后失效。
+    /// </summary>
+    Task<Dictionary<string, string>> GetMainSectionMapAsync();
 }

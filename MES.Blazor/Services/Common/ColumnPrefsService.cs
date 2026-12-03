@@ -121,7 +121,7 @@ public class ColumnDef
     };
 
     /// <summary>
-    /// 表头高亮 CSS class（特殊多档判定列，如"到料实投一致性"，加粗+着色；带前导空格，默认 null 不追加）
+    /// 表头高亮 CSS class（特殊判定列，如"用投料核查"，加粗+着色；带前导空格，默认 null 不追加）
     /// </summary>
     [JsonIgnore]
     public string? HighlightCssClass { get; set; }

@@ -1,7 +1,7 @@
 using FluentAssertions;
 using MES.Core.Constants;
 using MES.Core.Enums;
-using MES.Data.Entities.Quality;
+using MES.Core.DTOs.Quality;
 using MES.Services.Printing;
 using QuestPDF.Infrastructure;
 using Xunit;
@@ -22,7 +22,7 @@ public class NcrPrintHelperTests
     [Fact]
     public void GeneratePdf_无照片_仅字段页一页()
     {
-        var pdf = NcrPrintHelper.GeneratePdf(new List<Ncr> { BuildEntity() }, NoImages);
+        var pdf = NcrPrintHelper.GeneratePdf(new List<NcrDto> { BuildEntity() }, NoImages);
 
         PrintTestAssets.CountPdfPages(pdf).Should().Be(1);
     }
@@ -31,7 +31,7 @@ public class NcrPrintHelperTests
     public void GeneratePdf_满张问题照片_字段页加两页照片_共三页()
     {
         var pdf = NcrPrintHelper.GeneratePdf(
-            new List<Ncr> { BuildEntity() }, BuildImagesByNcr(QualityPhotoLimits.PerRecord));
+            new List<NcrDto> { BuildEntity() }, BuildImagesByNcr(QualityPhotoLimits.PerRecord));
 
         PrintTestAssets.CountPdfPages(pdf).Should().Be(3);
     }
@@ -39,14 +39,14 @@ public class NcrPrintHelperTests
     private static readonly IReadOnlyDictionary<int, IReadOnlyList<NcrPrintHelper.PrintImage>> NoImages =
         new Dictionary<int, IReadOnlyList<NcrPrintHelper.PrintImage>>();
 
-    private static Ncr BuildEntity() => new()
+    private static NcrDto BuildEntity() => new()
     {
         Id = 8,
         Status = NcrStatus.Processing,
         ReportDate = new DateTime(2026, 9, 12),
         ReportDepartment = "质量部",
         Reporter = "李四",
-        PipeCategory = MaterialType.DefectFinished,
+        PipeCategory = MaterialForm.Finished,
         ProductionBatchNo = "M26-09-001-01",
         WorkOrderNo = "WO20260901-001-01",
         PlantGrade = "304",

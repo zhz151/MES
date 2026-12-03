@@ -1,0 +1,1108 @@
+@page "/quality/finished-packaging/create"
+@using MES.Blazor.Helpers
+@using MES.Blazor.Services
+@using Microsoft.AspNetCore.Authorization
+@using MES.Blazor.Shared
+@using MES.Core.Constants
+@using MES.Core.DTOs.Quality
+@using MES.Core.DTOs.Configuration
+@using MES.Core.Enums
+@using MES.Core.Helpers
+@inject FinishedPackagingService FinishedPackagingSvc
+@inject EmployeeService EmployeeService
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject IDialogService DialogService
+@inject IJSRuntime JS
+@inject ColumnPrefsService ColumnPrefs
+@inject DictValueDefinitionService DictValueDefinitionService
+@attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <style>
+        .edit-table td.mud-table-cell,
+        .edit-table th.mud-table-cell {
+            padding: 1px 4px !important;
+        }
+        .edit-table .mud-input-input-control {
+            margin-top: 0;
+        }
+        .edit-table .mud-input {
+            font-size: 13px;
+            width: 100%;
+            min-width: 0;
+        }
+        .edit-table th.mud-table-cell {
+            white-space: nowrap;
+        }
+        .edit-table .readonly-cell {
+            color: #666;
+            font-size: 13px;
+        }
+        .table-scroll {
+            max-height: calc(100vh - 280px);
+            overflow-y: auto;
+            overflow-x: auto;
+        }
+    </style>
+
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" Class="mr-2" Color="Color.Primary" />
+                    新增成品包装
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <MudText Typo="Typo.body2" Class="mb-2" Style="color:#666;">
+                一条记录 = 一包。输入生产批号后自动带出填充字段：成品库仅炉号、实际规格可改（工厂牌号 / 名义规格 / 制造状态 / 制态附录由生产批次覆写只读），备料库上述字段均可手改；定尺族的支数、米数与理算重量由「定尺明细」子表驱动并自动计算、只读；非定尺族三者可手工录入。炉号须与「炉号登记」的关联工厂牌号一致，不一致时可强制提交。
+            </MudText>
+
+            <div id="finished-packaging-create-table">
+                @if (_rows.Any())
+                {
+                    <div class="d-flex align-center mb-2">
+                        <ColumnDisplaySelect Columns="_allColumns" OnColumnToggle="OnColumnToggle"
+                                             OnMoveUp="MoveColumnUp" OnMoveDown="MoveColumnDown" />
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.RestartAlt"
+                                   OnClick="ResetColumnDisplay" Class="ml-2">重置</MudButton>
+                        <MudSpacer />
+                        <MudText Typo="Typo.body2">共 @_rows.Count 行</MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small"
+                                   Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.AddCircleOutline"
+                                   OnClick="AddRow" Class="ml-2">
+                            添加行
+                        </MudButton>
+                    </div>
+                    <div class="table-scroll">
+                        @* 分组标题栏 *@
+                        <div class="col-group-header-scroll">
+                            <div class="col-group-header-bar" style="width: @(_totalTableWidth)px">
+                                @foreach (var gh in _groupHeaders)
+                                {
+                                    <div class="col-group-header-item @gh.CssClass" style="width: @(gh.TotalWidth)px">
+                                        <span class="col-group-badge">@gh.GroupName</span>
+                                    </div>
+                                }
+                                <div class="col-group-header-item" style="width:50px;flex:none;"></div>
+                            </div>
+                        </div>
+                        <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
+                                  Class="edit-table auto-table" SortMode="SortMode.None" FixedHeader="true"
+                                  Breakpoint="Breakpoint.None">
+                            <HeaderContent>
+                                @{
+                                    int? _prevGk = null;
+                                }
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                                    _prevGk = col.GroupKey;
+                                    <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)"
+                                           Style="@($"min-width:{GetColWidth(col.Key)}px")"
+                                           data-group-key="@(col.GroupKey ?? 0)">
+                                        @col.Label
+                                        @if (col.IsRequired)
+                                        {
+                                            <span class="required-star">*</span>
+                                        }
+                                    </MudTh>
+                                }
+                                <MudTh Style="min-width:50px;" data-group-key="0">操作</MudTh>
+                            </HeaderContent>
+                            <RowTemplate Context="r">
+                                @{
+                                    int? _prevGk2 = null;
+                                }
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                                    _prevGk2 = col.GroupKey;
+                                    <MudTd Class="@GetCellGroupCss(col.GroupKey, _isGroupStart2)"
+                                           Style="@($"min-width:{GetColWidth(col.Key)}px")">
+                                        @RenderCell(r, col)
+                                    </MudTd>
+                                }
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
+                                                   Color="Color.Error" Size="Size.Small"
+                                                   Title="删除"
+                                                   OnClick="() => RemoveRow(r)"
+                                                   Disabled="@(_rows.Count <= 1)" />
+                                </MudTd>
+                            </RowTemplate>
+                            <FooterContent>
+                                @{
+                                    int? _prevGk3 = null;
+                                }
+                                @foreach (var col in _visibleColumns)
+                                {
+                                    var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
+                                    _prevGk3 = col.GroupKey;
+                                    <MudTd Class="@GetCellGroupCss(col.GroupKey, _isGroupStart3)"></MudTd>
+                                }
+                                <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
+                                                   Color="Color.Primary" Size="Size.Small"
+                                                   OnClick="AddRow" />
+                                </MudTd>
+                            </FooterContent>
+                        </MudTable>
+                    </div>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(_errorMessage))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Error" Class="mt-4">@_errorMessage</MudText>
+            }
+
+            @if (_rows.Any())
+            {
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12" Class="d-flex justify-end">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.CloudUpload"
+                                   OnClick="Submit" Loading="@_isSubmitting"
+                                   Size="Size.Large">
+                            确认提交 (@_rows.Count 条)
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    private List<EditRow> _rows = new();
+    private bool _isSubmitting;
+    private bool _isArrowNavSetup;
+    private string _errorMessage = string.Empty;
+
+    // ========== 备料库手改下拉（制造状态 / 制态附录） ==========
+
+    private readonly List<(string Value, string Text)> _manufacturingStatusOptions =
+        DisplayHelper.GetEnumOptions<DeliveryState>()
+            .Select(o => (o.Value, o.Display))
+            .ToList();
+
+    /// <summary>制态附录字典下拉选项（DictKey=DeliveryStateAppendixKey，配置表动态）</summary>
+    private List<(string Value, string Text)> _statusAppendixOptions = new();
+
+    /// <summary>加载制态附录字典下拉（失败/空兜底内置值）</summary>
+    private async Task LoadStatusAppendixOptionsAsync()
+    {
+        try
+        {
+            var result = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.DeliveryStateAppendixKey);
+            _statusAppendixOptions = result.Success && result.Data is { Count: > 0 }
+                ? result.Data.Select(d => (d.Value, d.DisplayName)).ToList()
+                : DeliveryStateAppendixKeys.All.Select(k => (k, k)).ToList();
+        }
+        catch
+        {
+            _statusAppendixOptions = DeliveryStateAppendixKeys.All.Select(k => (k, k)).ToList();
+        }
+    }
+
+    // ========== 列定义（分组 + 显隐 + 排序） ==========
+
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
+
+    private static List<ColumnDef> GetAllColumnDefs() => new()
+    {
+        // ========== 组1：基础信息 ==========
+        new() { Key = "PackagingDate",        Label = "包装日期", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Shift",                Label = "班次",                       GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Operator",             Label = "操作人",                     GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "ProductionBatchNo",    Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "AdditionalBatchNos",   Label = "附加批次",                   GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackagingDestination", Label = "入库向", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Quantity",             Label = "支数",                       GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Weight",               Label = "重量(kg)", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Meters",               Label = "米数",                       GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "TheoreticalWeight",    Label = "理算重量(kg)",               GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "PackageRemark",        Label = "包装备注",                   GroupKey = 1, GroupName = "基础信息" },
+
+        // ========== 组2：批次填充信息（输入生产批号自动带出；成品库除炉号/实际规格外只读，备料库可手改） ==========
+        new() { Key = "HeatNo",               Label = "炉号",                       GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "WorkOrderNo",          Label = "归属工单",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "PlantGrade",           Label = "工厂牌号",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "Specification",        Label = "名义规格",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "ActualSpecification",  Label = "实际规格",                   GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "ManufacturingStatus",        Label = "制造状态",             GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "ManufacturingStatusAppendix",Label = "制态附录",             GroupKey = 2, GroupName = "批次填充信息" },
+        new() { Key = "LengthStatus",         Label = "长度状态",                   GroupKey = 2, GroupName = "批次填充信息" },
+
+        // ========== 组3：定尺明细（仅定尺族可录入） ==========
+        new() { Key = "CutLines",             Label = "定尺明细",                   GroupKey = 3, GroupName = "定尺明细" },
+    };
+
+    private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
+    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("finished-packaging-create", null, _allColumns);
+    private async Task ResetColumnDisplay() { _allColumns = GetAllColumnDefs(); await SaveColumnPrefs(); }
+    private async Task MoveColumnUp(ColumnDef col) => await SaveColumnPrefs();
+    private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
+
+    // ========== 分组标题栏 ==========
+
+    private int _totalTableWidth => _visibleColumns.Sum(c => GetColWidth(c.Key)) + 50; // +50px 操作列
+
+    private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
+
+    private class GroupHeaderInfo
+    {
+        public int GroupKey { get; init; }
+        public string GroupName { get; init; } = "";
+        public int TotalWidth { get; init; }
+        public int ColumnCount { get; init; }
+        public string CssClass { get; init; } = "";
+    }
+
+    private List<GroupHeaderInfo> GetGroupHeaders()
+    {
+        var result = new List<GroupHeaderInfo>();
+        int? lastKey = null; int totalWidth = 0;
+        var groupKey = 0; var groupName = ""; var count = 0;
+        foreach (var col in _visibleColumns)
+        {
+            var gk = col.GroupKey ?? 0;
+            if (gk != lastKey && lastKey.HasValue)
+            {
+                result.Add(new GroupHeaderInfo { GroupKey = groupKey, GroupName = groupName, TotalWidth = totalWidth, ColumnCount = count, CssClass = GetHeaderGroupCss(groupKey, true) });
+                totalWidth = 0; count = 0;
+            }
+            groupKey = gk; groupName = col.GroupName ?? "";
+            totalWidth += GetColWidth(col.Key);
+            count++; lastKey = gk;
+        }
+        if (count > 0)
+            result.Add(new GroupHeaderInfo { GroupKey = groupKey, GroupName = groupName, TotalWidth = totalWidth, ColumnCount = count, CssClass = GetHeaderGroupCss(groupKey, true) });
+        return result;
+    }
+
+    private static string GetHeaderGroupCss(int? groupKey, bool isGroupStart) =>
+        groupKey switch { 1 => "col-g1", 2 => "col-g2", 3 => "col-g3", 4 => "col-g4", 5 => "col-g5", 6 => "col-g6", _ => "" };
+
+    private static string GetCellGroupCss(int? groupKey, bool isGroupStart) =>
+        groupKey switch { 1 => "col-g1-cell", 2 => "col-g2-cell", 3 => "col-g3-cell", 4 => "col-g4-cell", 5 => "col-g5-cell", 6 => "col-g6-cell", _ => "" };
+
+    private static int GetColWidth(string key) => key switch
+    {
+        "PackagingDate" => 110,
+        "Shift" => 80,
+        "Operator" => 170,
+        "ProductionBatchNo" => 120,
+        "AdditionalBatchNos" => 300,
+        "PackagingDestination" => 120,
+        "Quantity" => 80,
+        "Weight" => 100,
+        "PackageRemark" => 140,
+        "HeatNo" => 180,
+        "WorkOrderNo" => 120,
+        "PlantGrade" => 110,
+        "Specification" => 110,
+        "ActualSpecification" => 110,
+        "ManufacturingStatus" => 110,
+        "ManufacturingStatusAppendix" => 120,
+        "LengthStatus" => 90,
+        "Meters" => 90,
+        "TheoreticalWeight" => 120,
+        "CutLines" => 110,
+        _ => 110
+    };
+
+    // ========== 操作人（包装入库工段，可多选） ==========
+
+    private List<EmployeeDto> _allEmployees = new();
+    private Dictionary<string, EmployeeDto> _empByDisplay = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>按「姓名(工号)」或纯姓名反查员工；null 安全（Dictionary 键为 null 会抛 ArgumentNullException）</summary>
+    private EmployeeDto? ResolveEmp(string? key)
+        => key != null && _empByDisplay.TryGetValue(key, out var emp) ? emp : null;
+
+    /// <summary>
+    /// 操作人候选 = 员工档案中「包装入库」工段（SectionKeys.Packing）的员工；一包可能多人同时包装，故多选。
+    /// ⚠️ 已选人员必须并入候选——MudSelect 多选只能靠下拉里再点一次取消，候选里没有就永远清不掉。
+    /// </summary>
+    private List<EmployeeDto> GetRowOperatorOptions(string? operatorText = null)
+    {
+        var options = _allEmployees
+            .Where(e => OperatorMatchHelper.MatchesSection(e, SectionKeys.Packing))
+            .OrderBy(e => e.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var selected in ParseOperators(operatorText))
+        {
+            if (!options.Contains(selected)) options.Add(selected);
+        }
+        return options;
+    }
+
+    /// <summary>把「姓名(工号)、姓名(工号)」字符串反查为员工列表</summary>
+    private List<EmployeeDto> ParseOperators(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return new();
+        var list = new List<EmployeeDto>();
+        foreach (var seg in OperatorNameHelper.Split(text))
+        {
+            var emp = ResolveEmp(seg);
+            if (emp != null && !list.Contains(emp)) list.Add(emp);
+        }
+        return list;
+    }
+
+    /// <summary>员工多选列表 → 「姓名(工号)、」分隔字符串（与后端 OperatorNameHelper.Split 约定一致）</summary>
+    private static string? FormatOperators(IEnumerable<EmployeeDto?> list)
+    {
+        var arr = list.Where(e => e != null)
+            .Select(e => $"{e!.Name}({e!.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return arr.Count == 0 ? null : string.Join("、", arr);
+    }
+
+    private class EditRow
+    {
+        public string PackagingDate { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
+        public ShiftType? Shift { get; set; }
+        public string? Operator { get; set; }
+        public string ProductionBatchNo { get; set; } = string.Empty;
+        public string? AdditionalBatchNos { get; set; }
+        /// <summary>入库向：一包只能入一类仓库（成品库 / 备料库）</summary>
+        public PackagingDestination PackagingDestination { get; set; } = PackagingDestination.FinishedGoods;
+        public int? Quantity { get; set; }
+        public decimal Weight { get; set; }
+        public string? PackageRemark { get; set; }
+
+        public string? HeatNo { get; set; }
+        /// <summary>归属工单号（只读：成品库=生产批次工单，备料库为空）</summary>
+        public string? WorkOrderNo { get; set; }
+        /// <summary>工厂牌号（成品库只读；备料库可手改）</summary>
+        public string? PlantGrade { get; set; }
+        /// <summary>名义规格（成品库只读；备料库可手改）</summary>
+        public string? Specification { get; set; }
+        /// <summary>实际规格（可手填）</summary>
+        public string? ActualSpecification { get; set; }
+        /// <summary>制造状态（成品库只读；备料库可手改）</summary>
+        public string? ManufacturingStatus { get; set; }
+        /// <summary>制态附录（成品库只读；备料库可手改）</summary>
+        public string? ManufacturingStatusAppendix { get; set; }
+        public string? LengthStatus { get; set; }
+        public decimal? Meters { get; set; }
+        public decimal? TheoreticalWeight { get; set; }
+        /// <summary>理算重量是否已被手工改写（改写后不再自动重算）</summary>
+        public bool IsTheoreticalManual { get; set; }
+
+        public FinishedPackagingBatchFillDto? Fill { get; set; }
+        public List<FinishedPackagingCutLineDto> CutLines { get; set; } = new();
+
+        /// <summary>附加批次候选（与主批号同工单号的生产批次，排除主批号自身）</summary>
+        public List<FinishedPackagingBatchOptionDto> BatchOptions { get; set; } = new();
+
+        /// <summary>对外库按整包（支数/重量）处理，不跟踪定尺明细，故对外行恒不按定尺族编辑。</summary>
+        public bool IsFixedFamily => PackagingDestination != PackagingDestination.EntrustedFinished && LengthStatus.IsFixedFamily();
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOperatorsAsync();
+        await LoadStatusAppendixOptionsAsync();
+
+        _allColumns = GetAllColumnDefs();
+        var saved = await ColumnPrefs.LoadAsync("finished-packaging-create", null);
+        if (saved.Count > 0)
+        {
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null) match.Visible = s.Visible;
+            }
+            var reordered = new List<ColumnDef>();
+            foreach (var s in saved)
+            {
+                var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+                if (match != null && !reordered.Contains(match)) reordered.Add(match);
+            }
+            foreach (var c in _allColumns)
+            {
+                if (!reordered.Contains(c)) reordered.Add(c);
+            }
+            _allColumns = reordered;
+        }
+
+        if (!_rows.Any()) _rows.Add(new EditRow());
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_isArrowNavSetup)
+        {
+            _isArrowNavSetup = true;
+            if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#finished-packaging-create-table"))
+                _isArrowNavSetup = false;
+        }
+
+        // 分组标题栏与表格列宽同步：每次渲染后调用（内部防重复注册监听）
+        try { await JS.InvokeVoidAsync("initGroupHeaders", "#finished-packaging-create-table"); } catch { }
+    }
+
+    /// <summary>加载全量启用员工（不做工段过滤，取人范围在 GetRowOperatorOptions 按「包装入库」收窄）</summary>
+    private async Task LoadOperatorsAsync()
+    {
+        try
+        {
+            var resp = await EmployeeService.GetBySectionAsync(null);
+            _allEmployees = resp.Success && resp.Data != null ? resp.Data : new();
+            _empByDisplay = new Dictionary<string, EmployeeDto>(StringComparer.OrdinalIgnoreCase);
+            foreach (var e in _allEmployees)
+            {
+                if (string.IsNullOrWhiteSpace(e.Name)) continue;
+                _empByDisplay[$"{e.Name}({e.Code})"] = e;
+                if (!_empByDisplay.ContainsKey(e.Name))
+                    _empByDisplay[e.Name] = e;
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载员工档案失败：{ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+        }
+    }
+
+    private void AddRow() => _rows.Add(new EditRow());
+
+    private void RemoveRow(EditRow row)
+    {
+        if (_rows.Count <= 1) return;
+        _rows.Remove(row);
+    }
+
+    // ========== 生产批号带出 ==========
+
+    private async Task OnBatchNoChanged(EditRow row, string? value)
+    {
+        var no = value?.Trim() ?? string.Empty;
+        var previousBatchNo = row.ProductionBatchNo;
+        row.ProductionBatchNo = no;
+        if (string.IsNullOrEmpty(no)) return;
+
+        try
+        {
+            var result = await FinishedPackagingSvc.GetBatchFillAsync(no);
+            if (!result.Success || result.Data == null)
+            {
+                Snackbar.Add(result.Message ?? $"生产批号 {no} 不存在", Severity.Warning);
+                return;
+            }
+
+            var d = result.Data;
+            var batchChanged = !string.Equals(previousBatchNo, no, StringComparison.OrdinalIgnoreCase);
+
+            row.Fill = d;
+            // 填充组除炉号/实际规格外由批次覆写（服务端按主生产批次强制覆写）
+            // 入库向按生产批次工单推导：备料批次（无正式工单）锁定「备料库」，其余默认可选（默认成品库）
+            row.PackagingDestination = d.PackagingDestination;
+            row.HeatNo = d.HeatNo;
+            row.WorkOrderNo = d.WorkOrderNo;
+            row.PlantGrade = d.PlantGrade;
+            row.Specification = d.Specification;
+            row.ActualSpecification = d.ActualSpecification;
+            row.ManufacturingStatus = d.ManufacturingStatus;
+            row.ManufacturingStatusAppendix = d.ManufacturingStatusAppendix;
+            row.LengthStatus = d.LengthStatus;
+
+            // 换了生产批号 → 旧的定尺明细（长度/项次）已不对应，清空重选
+            if (batchChanged) row.CutLines.Clear();
+
+            // 附加批次候选 = 与主批号【同归属工单】的其它生产批次（排除主批号自身）；换主批号即重取并清空已选
+            row.AdditionalBatchNos = null;
+            row.BatchOptions = new List<FinishedPackagingBatchOptionDto>();
+            if (!string.IsNullOrWhiteSpace(d.WorkOrderNo))
+            {
+                var optRes = await FinishedPackagingSvc.GetBatchOptionsAsync(d.WorkOrderNo, no);
+                if (optRes.Success && optRes.Data != null)
+                    row.BatchOptions = optRes.Data;
+            }
+
+            RecalcFromCutLines(row);
+            if (!row.IsFixedFamily)
+            {
+                row.Quantity = null;
+                row.Meters = null;
+                row.TheoreticalWeight = null;
+                row.IsTheoreticalManual = false;
+            }
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"带出批次信息失败：{ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
+
+    // ========== 计算 ==========
+
+    private void OnMetersChanged(EditRow row, decimal? value)
+    {
+        row.Meters = value;
+        if (!row.IsTheoreticalManual) row.TheoreticalWeight = CalcTheoretical(row);
+    }
+
+    private void OnTheoreticalChanged(EditRow row, decimal? value)
+    {
+        row.TheoreticalWeight = value;
+        row.IsTheoreticalManual = true;
+    }
+
+    private void RecalcFromCutLines(EditRow row)
+    {
+        if (!row.IsFixedFamily) return;
+        row.Quantity = row.CutLines.Sum(c => c.Quantity);
+        row.Meters = Math.Round(
+            row.CutLines.Sum(c => c.Length * c.Quantity) / 1000m,
+            3, MidpointRounding.AwayFromZero);
+        if (!row.IsTheoreticalManual) row.TheoreticalWeight = CalcTheoretical(row);
+    }
+
+    /// <summary>理算重量 = 米数 × 单重；单重 = π/1000 × 壁厚 × (外径 − 壁厚) × 密度</summary>
+    private static decimal? CalcTheoretical(EditRow row)
+    {
+        var f = row.Fill;
+        if (f?.Density is null || f.OuterDiameter is null || f.WallThickness is null) return null;
+        if (row.Meters is null) return null;
+
+        var unitWeight = (decimal)Math.PI / 1000m
+                         * f.WallThickness.Value
+                         * (f.OuterDiameter.Value - f.WallThickness.Value)
+                         * f.Density.Value;
+        return WeightRoundingHelper.Round(unitWeight * row.Meters.Value);
+    }
+
+    // ========== 定尺明细弹窗 ==========
+
+    private async Task OpenCutLineDialogAsync(EditRow row)
+    {
+        var parameters = new DialogParameters
+        {
+            ["LengthOptions"] = row.Fill?.LengthOptions ?? new List<FinishedPackagingLengthOptionDto>(),
+            ["Value"] = row.CutLines,
+            ["PackageQuantity"] = row.Quantity,
+            ["PackageWeight"] = row.Weight
+        };
+        var dialog = DialogService.Show<FinishedPackagingCutLineDialog>("定尺明细", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
+        var result = await dialog.Result;
+        if (result.Canceled) return;
+
+        if (result.Data is List<FinishedPackagingCutLineDto> lines)
+        {
+            row.CutLines = lines;
+            RecalcFromCutLines(row);
+            StateHasChanged();
+        }
+    }
+
+    // ========== 提交 ==========
+
+    private async Task Submit()
+    {
+        _errorMessage = string.Empty;
+
+        var errors = new List<string>();
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            if (string.IsNullOrWhiteSpace(r.PackagingDate))
+                errors.Add($"第{i + 1}行：包装日期不能为空");
+            else if (!DateTime.TryParse(r.PackagingDate, out _))
+                errors.Add($"第{i + 1}行：包装日期格式无效（请用 yyyy-MM-dd）");
+
+            if (string.IsNullOrWhiteSpace(r.ProductionBatchNo))
+                errors.Add($"第{i + 1}行：生产批号不能为空");
+            if (r.Weight <= 0)
+                errors.Add($"第{i + 1}行：重量必须大于 0");
+
+            if (r.IsFixedFamily)
+            {
+                if (r.CutLines.Count == 0)
+                    errors.Add($"第{i + 1}行：定尺族必须填写定尺明细");
+                else if (r.Quantity != r.CutLines.Sum(c => c.Quantity))
+                    errors.Add($"第{i + 1}行：定尺明细支数合计与整包支数不一致");
+            }
+        }
+
+        if (errors.Any())
+        {
+            Snackbar.Add(string.Join("；", errors), Severity.Error);
+            return;
+        }
+
+        // 炉号校验：必须存在于「炉号登记」，且其「关联工厂牌号」与本记录工厂牌号一致（可强制提交）
+        var forceRowNos = await CheckHeatNosAsync();
+        if (forceRowNos == null) return;
+
+        _isSubmitting = true;
+        StateHasChanged();
+
+        try
+        {
+            var requests = _rows.Select((r, i) =>
+            {
+                DateTime.TryParse(r.PackagingDate, out var date);
+                return new CreateFinishedPackagingRequest
+                {
+                    PackagingDate = date == default ? DateTime.Now : date,
+                    Shift = r.Shift,
+                    Operator = r.Operator,
+                    ProductionBatchNo = r.ProductionBatchNo.Trim(),
+                    AdditionalBatchNos = r.AdditionalBatchNos,
+                    PackagingDestination = r.PackagingDestination,
+                    Quantity = r.Quantity,
+                    Weight = r.Weight,
+                    PackageRemark = r.PackageRemark,
+                    HeatNo = r.HeatNo,
+                    PlantGrade = r.PlantGrade,
+                    Specification = r.Specification,
+                    ActualSpecification = r.ActualSpecification,
+                    ManufacturingStatus = r.ManufacturingStatus,
+                    ManufacturingStatusAppendix = r.ManufacturingStatusAppendix,
+                    LengthStatus = r.LengthStatus,
+                    Meters = r.Meters,
+                    TheoreticalWeight = r.TheoreticalWeight,
+                    ForceSubmit = forceRowNos.Contains(i + 1),
+                    CutLines = r.CutLines.Select(c => new CreateFinishedPackagingCutLineRequest
+                    {
+                        Length = c.Length,
+                        Quantity = c.Quantity
+                    }).ToList()
+                };
+            }).ToList();
+
+            var result = await FinishedPackagingSvc.BatchCreateAsync(requests);
+            if (result.Success && result.Data != null)
+            {
+                Snackbar.Add($"批量创建成品包装成功，共 {result.Data.Count} 条", Severity.Success);
+                Navigation.NavigateTo("/quality/finished-packaging");
+            }
+            else
+            {
+                _errorMessage = result.Message ?? "批量创建失败";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// 提交前炉号校验：返回需强制提交的行号集合；返回 null = 校验接口失败或用户取消。
+    /// </summary>
+    private async Task<HashSet<int>?> CheckHeatNosAsync()
+    {
+        var rows = _rows.Select((r, i) => new FinishedPackagingHeatNoCheckItem
+        {
+            RowNo = i + 1,
+            HeatNo = r.HeatNo,
+            PlantGrade = r.PlantGrade,
+            ProductionBatchNo = r.ProductionBatchNo?.Trim()
+        }).ToList();
+
+        var result = await FinishedPackagingSvc.CheckHeatNosAsync(new FinishedPackagingHeatNoCheckRequest { Rows = rows });
+        if (!result.Success)
+        {
+            Snackbar.Add(result.Message ?? "炉号校验失败", Severity.Error);
+            return null;
+        }
+
+        var issues = result.Data ?? new List<FinishedPackagingHeatNoIssueDto>();
+        if (issues.Count == 0) return new HashSet<int>();
+
+        var text = string.Join("\n", issues.Select(i => $"第 {i.RowNo} 行：{i.Issue}"));
+        var dialog = DialogService.Show<ConfirmDialog>("炉号校验未通过", new DialogParameters
+        {
+            ["ContentText"] = $"{text}\n\n是否仍要强制提交？",
+            ["ConfirmText"] = "仍然提交",
+            ["Color"] = Color.Warning
+        });
+        var dr = await dialog.Result;
+        if (dr.Canceled) return null;
+
+        return issues.Select(i => i.RowNo).ToHashSet();
+    }
+
+    private void GoBack() => Navigation.NavigateTo("/quality/finished-packaging");
+
+    // ========== 字段渲染 ==========
+
+    private RenderFragment RenderDateField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "Value", r.PackagingDate);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this,
+            v => r.PackagingDate = string.IsNullOrWhiteSpace(v) ? DateTime.Now.ToString("yyyy-MM-dd") : v));
+        builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd");
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderBatchNoField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "Value", r.ProductionBatchNo);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this,
+            v => _ = OnBatchNoChanged(r, v)));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderInputField(string? value, Action<string?> setter, string? helperText = null) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "Value", value);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, setter));
+        if (!string.IsNullOrEmpty(helperText)) builder.AddAttribute(6, "HelperText", helperText);
+        builder.CloseComponent();
+    };
+
+    /// <summary>字典下拉（备料库手改制造状态 / 制态附录用；空项显示「（无）」）</summary>
+    private RenderFragment RenderDictField(string? value, Action<string?> setter, List<(string Value, string Text)> options) => builder =>
+    {
+        builder.OpenComponent<MudSelect<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "Value", value);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, setter));
+        builder.AddAttribute(6, "ToStringFunc", (Func<string, string>)(v =>
+            options.FirstOrDefault(o => string.Equals(o.Value, v, StringComparison.OrdinalIgnoreCase)).Text ?? v));
+        builder.AddAttribute(7, "ChildContent", (RenderFragment)(b =>
+        {
+            var idx = 0;
+            b.OpenComponent<MudSelectItem<string>>(idx);
+            b.AddAttribute(idx + 1, "Value", (string?)null);
+            b.AddAttribute(idx + 2, "ChildContent", (RenderFragment)(c => c.AddContent(0, "（无）")));
+            b.CloseComponent();
+            idx += 10;
+            foreach (var opt in options)
+            {
+                b.OpenComponent<MudSelectItem<string>>(idx);
+                b.AddAttribute(idx + 1, "Value", opt.Value);
+                b.AddAttribute(idx + 2, "ChildContent", (RenderFragment)(c => c.AddContent(0, opt.Text)));
+                b.CloseComponent();
+                idx += 10;
+            }
+        }));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderIntField(int? value, Action<int?> setter) => builder =>
+    {
+        builder.OpenComponent<MudNumericField<int?>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "HideSpinButtons", true);
+        builder.AddAttribute(5, "Value", value);
+        builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, setter));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderDecimalField(decimal value, Action<decimal> setter) => builder =>
+    {
+        builder.OpenComponent<MudNumericField<decimal>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "HideSpinButtons", true);
+        builder.AddAttribute(5, "Format", "G29");
+        builder.AddAttribute(6, "Value", value);
+        builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<decimal>(this, setter));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderNullableDecimalField(decimal? value, Action<decimal?> setter) => builder =>
+    {
+        builder.OpenComponent<MudNumericField<decimal?>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "HideSpinButtons", true);
+        builder.AddAttribute(5, "Format", "G29");
+        builder.AddAttribute(6, "Value", value);
+        builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, setter));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderTheoreticalField(EditRow r) =>
+        RenderNullableDecimalField(r.TheoreticalWeight, v => OnTheoreticalChanged(r, v));
+
+    private RenderFragment RenderShiftField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudSelect<ShiftType?>>(0);
+        builder.AddAttribute(1, "Value", r.Shift);
+        builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<ShiftType?>(this, v => r.Shift = v));
+        builder.AddAttribute(3, "Dense", true);
+        builder.AddAttribute(4, "Variant", Variant.Outlined);
+        builder.AddAttribute(5, "Margin", Margin.Dense);
+        builder.AddAttribute(6, "ChildContent", (RenderFragment)(b =>
+        {
+            b.OpenComponent<MudSelectItem<ShiftType?>>(0);
+            b.AddAttribute(1, "Value", (ShiftType?)null);
+            b.AddAttribute(2, "ChildContent", (RenderFragment)(c => c.AddContent(0, "（无）")));
+            b.CloseComponent();
+            var idx = 10;
+            foreach (var s in new[] { ShiftType.DayShift, ShiftType.MiddleShift, ShiftType.NightShift })
+            {
+                b.OpenComponent<MudSelectItem<ShiftType?>>(idx);
+                b.AddAttribute(idx + 1, "Value", (ShiftType?)s);
+                b.AddAttribute(idx + 2, "ChildContent", (RenderFragment)(c => c.AddContent(0, DisplayHelper.GetShiftTypeText(s))));
+                b.CloseComponent();
+                idx += 10;
+            }
+        }));
+        builder.CloseComponent();
+    };
+
+    /// <summary>
+    /// 操作人多选：MudSelect&lt;EmployeeDto&gt; MultiSelection（一次勾选多人，一包可多人同时包装）。
+    /// ⚠️ MudBlazor 6.19.1 MudAutocomplete 不支持 MultiSelection（误传会 unboxing 崩溃），故用 MudSelect 原生多选；
+    /// 显示只显姓名（ToStringFunc=Name），存储仍「姓名(工号)、姓名(工号)」供后端解析。
+    /// </summary>
+    private RenderFragment RenderOperatorField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudSelect<EmployeeDto>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "MultiSelection", true);
+        builder.AddAttribute(5, "SelectedValues", ParseOperators(r.Operator));
+        builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<EmployeeDto>>(this,
+            list => r.Operator = FormatOperators(list)));
+        builder.AddAttribute(7, "ToStringFunc", (Func<EmployeeDto, string>)(e => e?.Name ?? ""));
+        builder.AddAttribute(8, "PopoverClass", "operator-select-popover");
+        builder.AddAttribute(9, "Class", "compact-input operator-input");
+        builder.AddAttribute(10, "Placeholder", "选择操作工");
+        builder.AddAttribute(11, "MultiSelectionDelimiter", "、");
+        builder.AddAttribute(12, "ChildContent", (RenderFragment)(b =>
+        {
+            var idx = 0;
+            foreach (var opt in GetRowOperatorOptions(r.Operator))
+            {
+                b.OpenComponent<MudSelectItem<EmployeeDto>>(idx);
+                b.AddAttribute(idx + 1, "Value", opt);
+                b.AddAttribute(idx + 2, "ChildContent", (RenderFragment)(c => c.AddContent(0, opt.Name)));
+                b.CloseComponent();
+                idx += 10;
+            }
+        }));
+        builder.CloseComponent();
+    };
+
+    /// <summary>
+    /// 附加批次多选：候选 = 与主批号同工单号的生产批次（排除主批号自身），选项文本带批次状态。
+    /// 主批号不再自动加入；存储为「；」分隔串（服务端 MergeBatchNos 去重且再排除主批号）。
+    /// </summary>
+    private RenderFragment RenderAdditionalBatchField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudSelect<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Margin", Margin.Dense);
+        builder.AddAttribute(4, "MultiSelection", true);
+        builder.AddAttribute(5, "SelectedValues", ParseBatchNos(r.AdditionalBatchNos));
+        builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this,
+            list => r.AdditionalBatchNos = FormatBatchNos(list)));
+        builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(no => FormatBatchOption(r, no)));
+        builder.AddAttribute(8, "Class", "compact-input");
+        builder.AddAttribute(9, "PopoverClass", "cell-multi-select-popover");
+        builder.AddAttribute(10, "Placeholder", r.BatchOptions.Count > 0 ? "选择附加批次" : "无同工单批次");
+        builder.AddAttribute(11, "MultiSelectionDelimiter", "；");
+        builder.AddAttribute(12, "ChildContent", (RenderFragment)(b =>
+        {
+            var idx = 0;
+            foreach (var opt in GetRowBatchOptions(r))
+            {
+                b.OpenComponent<MudSelectItem<string>>(idx);
+                b.AddAttribute(idx + 1, "Value", opt.ProductionBatchNo);
+                b.AddAttribute(idx + 2, "ChildContent", (RenderFragment)(c => c.AddContent(0, FormatBatchOption(r, opt.ProductionBatchNo))));
+                b.CloseComponent();
+                idx += 10;
+            }
+        }));
+        builder.CloseComponent();
+    };
+
+    /// <summary>本行实际入库向是否为备料库（备料库允许手改工厂牌号/名义规格/制造状态/制态附录）。</summary>
+    private static bool IsStockRow(EditRow r) => r.PackagingDestination == PackagingDestination.FinishedStock;
+
+    /// <summary>本行是否为对外加工批次（对外批次强制入「对外库」，不可改；非对外批次不出现该选项）。</summary>
+    private static bool IsEntrustedRow(EditRow r) => r.PackagingDestination == PackagingDestination.EntrustedFinished;
+
+    /// <summary>无正式工单的批次（备料成品）必须入备料库，入库向锁定不可改。</summary>
+    private static bool IsStockDestination(EditRow r)
+        => string.IsNullOrWhiteSpace(r.WorkOrderNo)
+           || string.Equals(r.WorkOrderNo!.Trim(), WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 入库向下拉：一包只能入一类仓库。
+    /// 对外加工批次强制锁定「对外库」（唯一选项、置灰）；备料批次自动锁定「备料库」并置灰
+    /// （服务端同样强制推导，此处仅为即时反馈）。
+    /// </summary>
+    private RenderFragment RenderDestinationField(EditRow r) => builder =>
+    {
+        var entrusted = IsEntrustedRow(r);
+        builder.OpenComponent<MudSelect<PackagingDestination>>(0);
+        builder.AddAttribute(1, "Value", r.PackagingDestination);
+        builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<PackagingDestination>(this, v => r.PackagingDestination = v));
+        builder.AddAttribute(3, "Dense", true);
+        builder.AddAttribute(4, "Variant", Variant.Outlined);
+        builder.AddAttribute(5, "Margin", Margin.Dense);
+        builder.AddAttribute(6, "Disabled", entrusted || IsStockDestination(r));
+        builder.AddAttribute(7, "ChildContent", (RenderFragment)(b =>
+        {
+            var options = entrusted
+                ? new[] { PackagingDestination.EntrustedFinished }
+                : new[] { PackagingDestination.FinishedGoods, PackagingDestination.FinishedStock };
+            var idx = 0;
+            foreach (var d in options)
+            {
+                b.OpenComponent<MudSelectItem<PackagingDestination>>(idx);
+                b.AddAttribute(idx + 1, "Value", d);
+                b.AddAttribute(idx + 2, "ChildContent", (RenderFragment)(c => c.AddContent(0, DisplayHelper.GetPackagingDestinationText(d))));
+                b.CloseComponent();
+                idx += 10;
+            }
+        }));
+        builder.CloseComponent();
+    };
+
+    // ========== 附加批次辅助 ==========
+
+    private static List<string> ParseBatchNos(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return new();
+        return text.Split(new[] { '；', ';', '，', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static string? FormatBatchNos(IEnumerable<string?> list)
+    {
+        var arr = list.Where(x => !string.IsNullOrWhiteSpace(x))
+            .Select(x => x!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return arr.Count == 0 ? null : string.Join("；", arr);
+    }
+
+    /// <summary>选项文本 = 「批号（批次状态）」；已选但不在候选内的批号只显示批号，保证可取消</summary>
+    private static string FormatBatchOption(EditRow row, string? no)
+    {
+        if (string.IsNullOrWhiteSpace(no)) return "";
+        var opt = row.BatchOptions.FirstOrDefault(o => string.Equals(o.ProductionBatchNo, no, StringComparison.OrdinalIgnoreCase));
+        return opt == null ? no : $"{no}（{DisplayHelper.GetBatchStatusText(opt.Status)}）";
+    }
+
+    /// <summary>下拉候选 = 接口候选 + 已选但不在候选内的批号（否则永远清不掉）</summary>
+    private static List<FinishedPackagingBatchOptionDto> GetRowBatchOptions(EditRow row)
+    {
+        var list = row.BatchOptions.ToList();
+        foreach (var no in ParseBatchNos(row.AdditionalBatchNos))
+        {
+            if (!list.Any(o => string.Equals(o.ProductionBatchNo, no, StringComparison.OrdinalIgnoreCase)))
+                list.Add(new FinishedPackagingBatchOptionDto { ProductionBatchNo = no });
+        }
+        return list;
+    }
+
+    // ========== 单元格分发 ==========
+
+    private static RenderFragment ReadOnlyText(string? text) => builder =>
+    {
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", "readonly-cell");
+        builder.AddContent(2, text ?? "");
+        builder.CloseElement();
+    };
+
+    private RenderFragment RenderCutLinesButton(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudButton>(0);
+        builder.AddAttribute(1, "Size", Size.Small);
+        builder.AddAttribute(2, "Variant", Variant.Text);
+        builder.AddAttribute(3, "Color", Color.Primary);
+        builder.AddAttribute(4, "StartIcon", Icons.Material.Filled.TableRows);
+        builder.AddAttribute(5, "Disabled", !r.IsFixedFamily);
+        builder.AddAttribute(6, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => OpenCutLineDialogAsync(r)));
+        builder.AddAttribute(7, "ChildContent", (RenderFragment)(b => b.AddContent(0, $"明细 ({r.CutLines.Count})")));
+        builder.CloseComponent();
+    };
+
+    private RenderFragment RenderCell(EditRow r, ColumnDef col)
+    {
+        switch (col.Key)
+        {
+            case "PackagingDate": return RenderDateField(r);
+            case "Shift": return RenderShiftField(r);
+            case "Operator": return RenderOperatorField(r);
+            case "ProductionBatchNo": return RenderBatchNoField(r);
+            case "AdditionalBatchNos": return RenderAdditionalBatchField(r);
+            case "PackagingDestination": return RenderDestinationField(r);
+            case "Quantity":
+                // 定尺族支数由子表驱动，只读
+                return r.IsFixedFamily
+                    ? ReadOnlyText(r.Quantity?.ToString())
+                    : RenderIntField(r.Quantity, v => r.Quantity = v);
+            case "Weight": return RenderDecimalField(r.Weight, v => r.Weight = v);
+            case "PackageRemark": return RenderInputField(r.PackageRemark, v => r.PackageRemark = v);
+            case "HeatNo": return RenderInputField(r.HeatNo, v => r.HeatNo = v);
+            case "WorkOrderNo": return ReadOnlyText(r.WorkOrderNo);
+            // 工厂牌号 / 名义规格 / 制造状态 / 制态附录：成品库只读（由生产批次覆写），备料库可手改
+            case "PlantGrade":
+                return IsStockRow(r) ? RenderInputField(r.PlantGrade, v => r.PlantGrade = v) : ReadOnlyText(r.PlantGrade);
+            case "Specification":
+                return IsStockRow(r) ? RenderInputField(r.Specification, v => r.Specification = v) : ReadOnlyText(r.Specification);
+            case "ActualSpecification": return RenderInputField(r.ActualSpecification, v => r.ActualSpecification = v);
+            case "ManufacturingStatus":
+                return IsStockRow(r)
+                    ? RenderDictField(r.ManufacturingStatus, v => r.ManufacturingStatus = v, _manufacturingStatusOptions)
+                    : ReadOnlyText(DisplayHelper.GetDeliveryStateText(r.ManufacturingStatus));
+            case "ManufacturingStatusAppendix":
+                return IsStockRow(r)
+                    ? RenderDictField(r.ManufacturingStatusAppendix, v => r.ManufacturingStatusAppendix = v, _statusAppendixOptions)
+                    : ReadOnlyText(r.ManufacturingStatusAppendix);
+            case "LengthStatus": return ReadOnlyText(DisplayHelper.GetLengthStatusText(r.LengthStatus));
+            case "Meters":
+                // 定尺族米数由子表驱动，只读
+                return r.IsFixedFamily
+                    ? ReadOnlyText(r.Meters?.ToString("G29"))
+                    : RenderNullableDecimalField(r.Meters, v => OnMetersChanged(r, v));
+            case "TheoreticalWeight": return RenderTheoreticalField(r);
+            case "CutLines": return RenderCutLinesButton(r);
+            default: return ReadOnlyText("");
+        }
+    }
+
+}

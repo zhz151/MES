@@ -4,7 +4,7 @@ using MES.Core.Constants;
 namespace MES.Tests;
 
 /// <summary>
-/// 生产总览调度行名（DailyProductionCapacities.ProcessName）英文 Key 常量映射测试：Key↔中文双向转换、幂等性。
+/// 生产总览调度行名英文 Key 常量映射测试：Key↔中文双向转换、幂等性。
 /// </summary>
 public class ProductionOverviewRowKeysTests
 {
@@ -13,7 +13,7 @@ public class ProductionOverviewRowKeysTests
     [Fact]
     public void All_仅含荒管抛光固定行()
     {
-        // 冷轧/冷拔行由机台组配置表 ColdRollMachineGroupConfig 动态驱动（2026-08-30 起），常量仅保留荒管抛光
+        // 冷轧/冷拔行由「排程-段落日产」按生产模式逐条驱动，常量仅保留荒管抛光
         ProductionOverviewRowKeys.All.Should().HaveCount(1);
         ProductionOverviewRowKeys.All.Should().BeEquivalentTo(new[]
         {

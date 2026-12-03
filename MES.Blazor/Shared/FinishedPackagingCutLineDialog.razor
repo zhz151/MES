@@ -1,0 +1,221 @@
+@namespace MES.Blazor.Shared
+@using MES.Core.DTOs.Quality
+@using MES.Blazor.Helpers
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">定尺包装明细</MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_lengthOptions.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Warning">
+                该批次所属工单没有定尺长度（或未带出工单号），无法添加定尺包装明细。
+            </MudText>
+        }
+        else
+        {
+            <div class="d-flex align-center mb-2" style="gap:16px;">
+                <MudText Typo="Typo.body2">明细支数合计：@SumQuantity 支</MudText>
+                <MudText Typo="Typo.body2">米数合计：@SumMeters.ToString("G29")</MudText>
+                @if (PackageWeight is > 0)
+                {
+                    <MudText Typo="Typo.body2">包重：@DisplayHelper.FormatWeight1(PackageWeight.Value) kg</MudText>
+                }
+                @if (PackageQuantity.HasValue)
+                {
+                    <MudText Typo="Typo.body2" Color="@(SumQuantity == PackageQuantity.Value ? Color.Default : Color.Warning)">
+                        整包支数：@PackageQuantity 支
+                    </MudText>
+                }
+                <MudSpacer />
+                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.AddCircleOutline" OnClick="AddRow">
+                    添加明细
+                </MudButton>
+            </div>
+
+            <MudTable Items="_rows" Dense="true" Hover="true" Elevation="0" Class="auto-table edit-table"
+                      SortMode="SortMode.None" Breakpoint="Breakpoint.None">
+                <HeaderContent>
+                    <MudTh Style="width:170px;">长度</MudTh>
+                    <MudTh Style="width:90px;">支数</MudTh>
+                    <MudTh Style="width:110px;">重量(kg)</MudTh>
+                    <MudTh Style="width:50px;">操作</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="row">
+                    <MudTd>
+                        <MudSelect T="FinishedPackagingLengthOptionDto" Value="row.LengthOption"
+                                   ValueChanged="@(v => OnLengthChanged(row, v))"
+                                   ToStringFunc="@(o => o == null ? "" : o.Length.ToString("G29"))"
+                                   Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense">
+                            @foreach (var opt in _lengthOptions)
+                            {
+                                <MudSelectItem T="FinishedPackagingLengthOptionDto" Value="@opt">
+                                    @opt.Length.ToString("G29")
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudTd>
+                    <MudTd>
+                        <MudNumericField T="int" Value="row.Quantity"
+                                         ValueChanged="@(v => row.Quantity = v)"
+                                         Dense="true" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         HideSpinButtons="true" Min="0" />
+                    </MudTd>
+                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(WeightOf(row))</MudTd>
+                    <MudTd>
+                        <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline" Color="Color.Error"
+                                       Size="Size.Small" Title="删除" OnClick="() => RemoveRow(row)" />
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">取消</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Confirm"
+                   Disabled="@(_lengthOptions.Count == 0)">确定</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+    [Inject] private ISnackbar Snackbar { get; set; } = default!;
+
+    /// <summary>可选长度（来自订单项次，按长度分组）</summary>
+    [Parameter] public List<FinishedPackagingLengthOptionDto> LengthOptions { get; set; } = new();
+    /// <summary>初始明细（编辑时回填）</summary>
+    [Parameter] public List<FinishedPackagingCutLineDto> Value { get; set; } = new();
+    /// <summary>整包支数（仅用于提示一致性）</summary>
+    [Parameter] public int? PackageQuantity { get; set; }
+    /// <summary>包重（主表「重量」字段），用于按米数占比分摊每一行的重量</summary>
+    [Parameter] public decimal? PackageWeight { get; set; }
+
+    private List<FinishedPackagingLengthOptionDto> _lengthOptions = new();
+    private List<CutRow> _rows = new();
+
+    private int SumQuantity => _rows.Sum(r => r.Quantity);
+    private decimal SumMeters => Math.Round(TotalMeters, 3, MidpointRounding.AwayFromZero);
+
+    private class CutRow
+    {
+        public FinishedPackagingLengthOptionDto? LengthOption { get; set; }
+        public int Quantity { get; set; }
+    }
+
+    protected override void OnInitialized()
+    {
+        _lengthOptions = LengthOptions.ToList();
+
+        foreach (var line in Value)
+        {
+            var opt = _lengthOptions.FirstOrDefault(o => o.Length == line.Length);
+            if (opt == null)
+            {
+                // 初始明细中的长度若不在候选内（如工单项次已变更），构造退化选项保证可回传
+                opt = new FinishedPackagingLengthOptionDto { Length = line.Length };
+                _lengthOptions.Add(opt);
+            }
+
+            _rows.Add(new CutRow
+            {
+                LengthOption = opt,
+                Quantity = line.Quantity
+            });
+        }
+
+        if (_rows.Count == 0 && _lengthOptions.Count > 0) AddRow();
+    }
+
+    private void AddRow()
+    {
+        _rows.Add(new CutRow
+        {
+            LengthOption = _lengthOptions.FirstOrDefault()
+        });
+    }
+
+    private void RemoveRow(CutRow row)
+    {
+        _rows.Remove(row);
+        if (_rows.Count == 0 && _lengthOptions.Count > 0) AddRow();
+    }
+
+    private void OnLengthChanged(CutRow row, FinishedPackagingLengthOptionDto? opt) => row.LengthOption = opt;
+
+    /// <summary>单行米数 = 长度 × 支数 ÷ 1000</summary>
+    private static decimal RowMeters(CutRow row)
+        => row.LengthOption == null ? 0m : row.LengthOption.Length * row.Quantity / 1000m;
+
+    private decimal TotalMeters => _rows.Sum(RowMeters);
+
+    /// <summary>
+    /// 按「本行米数 / 总米数」分摊包重：各行保留 1 位小数（四舍五入远离零），
+    /// 最后一行 = 包重 − 前面各行之和（补足差额）。与服务端 <c>ApplyCutLineWeights</c> 同口径。
+    /// </summary>
+    private List<decimal> BuildRowWeights()
+    {
+        var weights = new List<decimal>(_rows.Count);
+        var totalMeters = TotalMeters;
+        var packageWeight = PackageWeight ?? 0m;
+
+        if (packageWeight <= 0 || totalMeters <= 0)
+        {
+            for (var i = 0; i < _rows.Count; i++) weights.Add(0m);
+            return weights;
+        }
+
+        decimal allocated = 0m;
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            decimal weight;
+            if (i == _rows.Count - 1)
+            {
+                weight = Math.Round(packageWeight - allocated, 1, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                weight = Math.Round(RowMeters(_rows[i]) / totalMeters * packageWeight, 1, MidpointRounding.AwayFromZero);
+                allocated += weight;
+            }
+            weights.Add(weight);
+        }
+        return weights;
+    }
+
+    private decimal WeightOf(CutRow row)
+    {
+        var index = _rows.IndexOf(row);
+        if (index < 0) return 0m;
+        var weights = BuildRowWeights();
+        return index < weights.Count ? weights[index] : 0m;
+    }
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private void Confirm()
+    {
+        var errors = new List<string>();
+        for (var i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            if (r.LengthOption == null) { errors.Add($"第{i + 1}行：请选择长度"); continue; }
+            if (r.Quantity <= 0) errors.Add($"第{i + 1}行：支数必须大于 0");
+        }
+        if (errors.Count > 0)
+        {
+            Snackbar.Add(string.Join("；", errors), Severity.Error);
+            return;
+        }
+
+        var result = _rows.Select((r, i) => new FinishedPackagingCutLineDto
+        {
+            SequenceNumber = i + 1,
+            Length = r.LengthOption!.Length,
+            Quantity = r.Quantity
+        }).ToList();
+
+        MudDialog.Close(DialogResult.Ok(result));
+    }
+}

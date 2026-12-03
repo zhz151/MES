@@ -120,13 +120,13 @@ public partial class OrderDemandAdjustment
         // G12: 实时关注（与工单执行状况读模型 G3 对齐：顺序一致；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "关注",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
-            new() { Key = "UrgencyLevel",            Label = "计划性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120",                              GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",           Label = "执行阶段",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "UrgencyLevel",            Label = "紧急性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120",                              GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  SortKey = "TotalRemainingWorkDays", FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "CapacityWorkDays",        Label = "产能工量(天)",    SortKey = "CapacityWorkDays",      FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
-            new() { Key = "RawMaterialLockRemark",   Label = "原锁备注",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false,          GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120", Visible = false,          GroupKey = 12, GroupName = "实时关注" },
         };
 
         // G13: 工单需求调整（手工编辑，与读模型 G2 Label/宽度对齐）
@@ -770,7 +770,7 @@ public partial class OrderDemandAdjustment
                 builder.CloseElement();
                 break;
             case "IsForceCompleted":
-                // 内联编辑：Switch 切换强制完成状态（与暂停互斥，置是后主号-关注=工单完成）
+                // 内联编辑：Switch 切换强制完成状态（与暂停互斥，置是后执行阶段=工单完成）
                 builder.OpenElement(0, "div");
                 builder.AddAttribute(1, "style", "display:flex; align-items:center; gap:4px;");
                 builder.OpenComponent<MudSwitch<bool>>(2);
@@ -949,14 +949,8 @@ public partial class OrderDemandAdjustment
         {
             var prop = props.FirstOrDefault(p => p.Name == key);
             if (prop == null) continue;
-            decimal sum = 0;
-            foreach (var item in _pageItems)
-            {
-                var val = prop.GetValue(item);
-                if (val == null) continue;
-                sum += Convert.ToDecimal(val);
-            }
-            _pageSums[key] = ((int)sum).ToString();
+            // 页脚 = 当前页每行显示值（逐行向零截断为整数）相加
+            _pageSums[key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
         }
     }
 

@@ -43,7 +43,7 @@
         <MudCardContent>
             <MudGrid>
                 <MudItem xs="12" md="6">
-                    <MudTextField T="string" Label="模糊搜索 - 单号/工单号/供应商/牌号/规格" Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged" Immediate="true" DebounceInterval="500" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
+                    <MudTextField T="string" Label="模糊搜索 - 单号/工单号/供应商/工厂牌号/规格" Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged" Immediate="true" DebounceInterval="500" Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" />
                 </MudItem>
             </MudGrid>
 
@@ -76,10 +76,10 @@
                                 <MudTable Breakpoint="Breakpoint.None" T="SubcontractPiercingPendingDto" Items="@_piercingPendingItems" Dense="true" Hover="true" Class="auto-table" Elevation="0">
                                     <HeaderContent>
                                         <MudTh Style="width: 130px;">工单号</MudTh>
-                                        <MudTh Style="width: 90px;">工单关注</MudTh>
+                                        <MudTh Style="width: 110px;">工单执行阶段</MudTh>
                                         <MudTh Style="width: 110px;">原锁执行</MudTh>
-                                        <MudTh Style="width: 90px;">工单计划性</MudTh>
-                                        <MudTh Style="width: 90px;">钢种</MudTh>
+                                        <MudTh Style="width: 90px;">工单紧急性</MudTh>
+                                        <MudTh Style="width: 90px;">工厂牌号</MudTh>
                                         <MudTh Style="width: 110px;">穿孔规格</MudTh>
                                         <MudTh Style="width: 100px;" Class="text-right">缺少量(kg)</MudTh>
                                     </HeaderContent>
@@ -105,8 +105,8 @@
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
                                 注：缺少量(kg) = Max(0, 圆棒穿孔计划需求 - 已下委外量)，已下委外量 = 子项需求重量按工单聚合；
-                                按（工单号）聚合，尚未决定穿孔单位故无委外单号/序号/委外单位；钢种/穿孔规格 = 该工单计划多值合并，0 值留空（同荒管待购）；
-                                工单关注/原锁执行/工单计划性按工单号关联工单执行状况（无记录 "-"）。
+                                按（工单号）聚合，尚未决定穿孔单位故无委外单号/序号/委外单位；工厂牌号/穿孔规格 = 该工单计划多值合并，0 值留空（同荒管待购）；
+                                工单执行阶段/原锁执行/工单紧急性按工单号关联工单执行状况（无记录 "-"）。
                             </MudText>
                         }
                     </MudCardContent>

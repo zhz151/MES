@@ -1,11 +1,11 @@
-@* 「原料需求」矩阵单元格下钻弹窗（2026-09-17）：点击「完善用料计划 / 执行用料计划 / 成购」行的数值格 → 该格对应工单清单。
+@* 「原料需求」矩阵单元格下钻弹窗（2026-09-17）：点击「完善用料 / 执行用料 / 成购」行的数值格 → 该格对应工单清单。
    ⚠️ 与 OrderCellOrdersDialog 同范式：数据由调用方（报表总览 Tab3）**预取后经 Items 传入**，本组件同步渲染、无加载态。
    ⚠️ 打印取当前 DOM（getElementHtml 取本表 outerHTML，剔除 .print-hide）→ 不重新请求；故内容必须是**单张原生 HTML 表格**。
    ⚠️ 按**业务员分组**呈现（组标题行含业务员 + 工单数 + 吨数），组内按**交货日期升序**；故不单独渲染「业务员」列。
    ⚠️ 重量数值一律取整、不带小数位（用户 2026-09-17 指定）。
    ⚠️⚠️ 2026-09-17 修正：**删除「待投料量(kg)」列**（其口径与矩阵格不同源，易误导），改按本档关键量列呈现（用户指定）：
-       · 完善用料计划 = 「理论缺少量」（加粗高亮，其数值就是该档口径）；已计划另加「未购量」「在途量」两列；
-       · 执行用料计划 = 保留「分类用料占比」，在「理论投料截止」前加一列（未购行 = **原料侧**未购量 / 在途行 = 在途量）——
+       · 完善用料 = 「理论缺少量」（加粗高亮，其数值就是该档口径）；已计划另加「未购量」「在途量」两列；
+       · 执行用料 = 保留「分类用料占比」，在「理论投料截止」前加一列（未购行 = **原料侧**未购量 / 在途行 = 在途量）——
          ⚠️ 未购量自 2026-09-17 起已**剔除成品档**（原料表与成购表各表各计，不重复），与矩阵格同口径；
        · 成购（外购成品）= 同构两行，关键列取「成品未购量」/「成品在途量」。
        标题栏与组标题的「吨」一律取**本档关键量**之和（与矩阵格数字一致）。
@@ -49,7 +49,7 @@
                             <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left;">长度状态</th>
                             <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:right; width:72px;">总支数</th>
                             <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:right; width:96px;">总重量(kg)</th>
-                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:96px;">执行关注</th>
+                            <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:96px;">执行阶段</th>
                             <th style="padding:4px 8px; border:1px solid #e0e0e0; background:#f5f7fa; text-align:left; width:70px;">紧急性</th>
                             @if (ShowMaterialPlanColumn)
                             {

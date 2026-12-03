@@ -162,6 +162,12 @@ public class QualityInspectionRecord : BaseEntity
     public string? PlantGrade { get; set; }
 
     /// <summary>
+    /// 规格（2026-11-17 起落库快照：新建/批量新建时取主生产批次，之后不随批次变动刷新）
+    /// </summary>
+    [MaxLength(100)]
+    public string? Specification { get; set; }
+
+    /// <summary>
     /// 产类（荒管/在制/成品）
     /// </summary>
     [MaxLength(20)]

@@ -8,7 +8,7 @@ namespace MES.Core.DTOs.WorkOrder;
 /// </summary>
 public class MaterialPlanLinkFilterDto
 {
-    /// <summary>原锁备注英文 Key（RawMaterialLockRemarkKeys.All），null=不限</summary>
+    /// <summary>原锁类型英文 Key（RawMaterialLockRemarkKeys.All），null=不限</summary>
     public string? Remark { get; set; }
 
     /// <summary>计划性英文 Key（UrgencyLevelKeys 排除 EPaused），null=不限</summary>

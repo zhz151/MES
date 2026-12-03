@@ -14,7 +14,7 @@ namespace MES.Blazor.Shared;
 /// ⚠️ 数据由调用方（**报表总览 Tab4**）**取好后经 <see cref="Items"/> 传入**，本组件全程同步渲染、无加载态
 ///    （与 <see cref="PendingMaterialOrdersDialog"/> 同范式）。
 /// ⚠️ 打印走当前 DOM（getElementHtml 取本表 outerHTML）→ 不重新请求；故内容必须是单张原生 HTML 表格。
-/// ⚠️ 列序（用户 2026-09-17 指定）：工单号 / 业务员 / 客户简称 / 工单关注 / 原锁执行 / 工单计划性 / 物料分类 / 厂内钢种 / 规格 / 在途量(kg)。
+/// ⚠️ 列序（用户 2026-09-17 指定）：工单号 / 业务员 / 客户简称 / 工单执行阶段 / 原锁执行 / 工单紧急性 / 物料分类 / 厂内钢种 / 规格 / 在途量(kg)。
 /// ⚠️ 「在途量(kg)」与服务端同源同口径（采购=逐单 采购重量+退货量−已到货量；委外=逐子项 Max(0,需求−净回收)）
 ///    → **弹窗合计 ≡ 所点单元格数值**。
 /// </summary>
@@ -72,7 +72,7 @@ public partial class InProgressOrdersDialog
         => string.IsNullOrEmpty(lockRemarkKey) ? "-"
             : (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, lockRemarkKey) ?? "-");
 
-    /// <summary>工单计划性中文（字典 UrgencyLevelKey 解析）</summary>
+    /// <summary>工单紧急性中文（字典 UrgencyLevelKey 解析）</summary>
     private static string FormatUrgency(string? urgencyKey)
         => string.IsNullOrEmpty(urgencyKey) ? "-"
             : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, urgencyKey) ?? "-");

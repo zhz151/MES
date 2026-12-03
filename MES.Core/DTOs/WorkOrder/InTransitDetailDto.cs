@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Core.DTOs.WorkOrder;
 
 /// <summary>
@@ -20,7 +22,7 @@ public enum InTransitSourceType
 ///   取 <c>RequiredWeight &gt; ReturnedWeight</c>。
 /// ⚠️ 退货量不在实体上，由「退货出库（ReturnOut）→ ReturnSourceBatchNo → 库存批 SourceOrderNo」
 ///    反查归集（采购按单号聚合、委外按序号聚合），与采购/委外模块列表页同口径。
-/// ⚠️ 枚举/字典类字段一律只送英文 Key（物料分类 = MaterialType 名、执行状态 = 各自状态枚举名），
+/// ⚠️ 枚举/字典类字段一律只送英文 Key（物料分类 = MaterialForm 名、执行状态 = 各自状态枚举名），
 ///    中文由页面侧 DisplayHelper 解析（后端/DB 英文、前端中文）。
 /// </summary>
 public class InTransitDetailDto
@@ -37,8 +39,8 @@ public class InTransitDetailDto
     /// <summary>下单日期</summary>
     public DateTime OrderDate { get; set; }
 
-    /// <summary>物料分类（MaterialType 枚举名）</summary>
-    public string MaterialCategory { get; set; } = null!;
+    /// <summary>物料分类（MaterialForm 枚举名）</summary>
+    public MaterialForm MaterialCategory { get; set; }
 
     /// <summary>厂内钢种</summary>
     public string? PlantGrade { get; set; }

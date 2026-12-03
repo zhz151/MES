@@ -145,7 +145,7 @@ public class ProcessCardPrintHelperTests
             WorkOrderNo = "D26Z2159001:1",
             SalesOrderNo = "D26Z2159001",
             ProductionType = "RoughTube",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             ManufacturingStatus = "SolutionAnnealedAndPickled",
             MaterialName = "SeamlessPipe",
             PlantGrade = "N4400",
@@ -174,7 +174,7 @@ public class ProcessCardPrintHelperTests
             SourceSpecification = "219×8",
             SourceLengthStatus = "NonFixed",
             SourceUnitWeight = 175.5m,
-            SourceMaterialType = "RawPipe",
+            SourceMaterialType = MaterialForm.RoughTube,
             CreatedBy = "admin",
             // 技术要求（开卡时从订单技术要求复制的快照，打印直接读批次实体）
             OuterDiameterNegative = 0.5m,

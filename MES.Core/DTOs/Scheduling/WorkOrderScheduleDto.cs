@@ -56,35 +56,31 @@ public class WorkOrderScheduleDto
     public bool IsPaused { get; set; }
     public string? AdjustmentRemark { get; set; }
 
-    // ========== G14: 在产节点待量 ==========
-    /// <summary>荒管处理·外抛光 待量(kg)</summary>
-    public decimal? PendingSectionRoughTube { get; set; }
+    // ========== G18: 在产节点待量（16 个生产模式，属性名 = 生产模式英文 Key，与工单执行页一致） ==========
+    public decimal? RoughTubeProcessing { get; set; }
+    public decimal? InProcessRepair { get; set; }
+    public decimal? ColdRoll110 { get; set; }
+    public decimal? ColdRoll90 { get; set; }
+    public decimal? ColdRoll60 { get; set; }
+    public decimal? ColdRoll50 { get; set; }
+    public decimal? ColdRoll30 { get; set; }
+    public decimal? ColdRoll20 { get; set; }
+    public decimal? LD50 { get; set; }
+    public decimal? ThreeRollColdRoll { get; set; }
+    public decimal? LD15 { get; set; }
+    public decimal? ColdDraw { get; set; }
+    public decimal? AdditionalFinalInspection { get; set; }
+    public decimal? PipeBending { get; set; }
+    public decimal? PipeCorrugating { get; set; }
+    public decimal? PipeFinning { get; set; }
 
-    /// <summary>在制检·检验 待量(kg)</summary>
-    public decimal? PendingSectionWarehouseFix { get; set; }
+    /// <summary>现生产模式（英文 Key）</summary>
+    public string? CurrentProcess { get; set; }
 
-    /// <summary>60冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection60Roll { get; set; }
+    /// <summary>后生产模式（英文 Key）</summary>
+    public string? NextProcess { get; set; }
 
-    /// <summary>50冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection50Roll { get; set; }
-
-    /// <summary>30冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection30Roll { get; set; }
-
-    /// <summary>20冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection20Roll { get; set; }
-
-    /// <summary>三辊冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSectionThreeRoll { get; set; }
-
-    /// <summary>冷拔·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSectionDrawBench { get; set; }
-
-    /// <summary>变形生产模式完成三档：null=略（无在产批次）/ true=是（收尾）/ false=否</summary>
-    public bool? DeformedProcessCompleted { get; set; }
-
-    /// <summary>生产关注生产模式</summary>
+    /// <summary>关注生产模式</summary>
     public string? ProductionAttentionProcess { get; set; }
 
     /// <summary>生产流转性</summary>

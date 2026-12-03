@@ -17,7 +17,7 @@ public static class ProductStatusHelper
     public static string Calculate(
         string processName,
         string? manufacturingSpec,
-        string? batchManufacturingItem,
+        OrderMatch? batchManufacturingItem,
         List<ProcessGroup> processGroups,
         string? finishedSpec = null)
     {
@@ -60,13 +60,8 @@ public static class ProductStatusHelper
     }
 
     /// <summary>
-    /// 判断制造物品是否属于"成品"类别（OrderFinished/Finished/CriticalFinished）
+    /// 判断制造物品是否属于"成品"类别（OrderMatch 三档均为成品：备料 / 订单成品 / 临界成品）。
     /// </summary>
-    public static bool IsFinishedManufacturingItem(string? manufacturingItem) => manufacturingItem switch
-    {
-        nameof(MaterialType.OrderFinished) => true,
-        nameof(MaterialType.Finished) => true,
-        nameof(MaterialType.CriticalFinished) => true,
-        _ => false
-    };
+    public static bool IsFinishedManufacturingItem(OrderMatch? manufacturingItem)
+        => manufacturingItem is OrderMatch.Stock or OrderMatch.Order or OrderMatch.Critical;
 }

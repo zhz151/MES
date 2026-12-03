@@ -14,6 +14,7 @@
 @inject StandardWorkDayService StandardWorkDayService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
+@inject IDialogService DialogService
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
@@ -61,6 +62,14 @@
             <div id="section-outsource-create-table">
                 @if (_rows.Any())
                 {
+                    <div class="d-flex align-center mb-2" style="gap:12px;">
+                        <MudTextField T="string"
+                                      @bind-Value="_issueOperatorName"
+                                      Label="发出人"
+                                      Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                      Style="width:200px;" />
+                        <MudText Typo="Typo.caption">默认当前登录用户，可手工修改（应用于本次全部委外记录）</MudText>
+                    </div>
                     <div class="d-flex align-center mb-2">
                         <ColumnDisplaySelect Columns="_allColumns"
                                              OnColumnToggle="OnColumnToggle"
@@ -105,7 +114,7 @@
                                     var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                                     _prevGk = col.GroupKey;
                                     var _headerClass = col.GroupKey.HasValue ? GetHeaderGroupCss(col.GroupKey.Value, _isGroupStart) : "";
-                                    <MudTh Class="@_headerClass" Style="@($"width:{GetColWidth(col.Key)}px")">
+                                    <MudTh Class="@_headerClass" Style="@($"min-width:{GetColWidth(col.Key)}px")">
                                         @col.Label
                                         @if (col.IsRequired)
                                         {
@@ -113,7 +122,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="width:80px;">操作</MudTh>
+                                <MudTh Style="min-width:80px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @{
@@ -124,7 +133,7 @@
                                     var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                                     _prevGk2 = col.GroupKey;
                                     var _cellClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart2) : "";
-                                    <MudTd Class="@_cellClass" Style="@($"width:{GetColWidth(col.Key)}px")">
+                                    <MudTd Class="@_cellClass" Style="@($"min-width:{GetColWidth(col.Key)}px")">
                                         @RenderCell(r, col)
                                     </MudTd>
                                 }
@@ -152,7 +161,7 @@
                                     var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
                                     _prevGk3 = col.GroupKey;
                                     var _footerClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart3) : "";
-                                    <MudTd Class="@_footerClass" Style="@($"width:{GetColWidth(col.Key)}px")"></MudTd>
+                                    <MudTd Class="@_footerClass" Style="@($"min-width:{GetColWidth(col.Key)}px")"></MudTd>
                                 }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
@@ -162,6 +171,20 @@
                             </FooterContent>
                         </MudTable>
                     </div>
+                    @if (_rows.Any(x => x.IsMultiSection))
+                    {
+                        <div class="mt-2">
+                            @for (int i = 0; i < _rows.Count; i++)
+                            {
+                                // 必须在循环体内取本地副本：MudText 的 ChildContent 是延迟渲染的 lambda，
+                                // 直接捕获 for 循环变量 i 会在渲染时取到 _rows.Count（越界）
+                                var rowIndex = i;
+                                var row = _rows[i];
+                                if (!row.IsMultiSection) continue;
+                                <MudText Typo="Typo.caption">第 @(rowIndex + 1) 行 @GetRangePreviewText(row)</MudText>
+                            }
+                        </div>
+                    }
                 }
             </div>
 
@@ -192,6 +215,11 @@
     private bool _isSubmitting;
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
+    /// <summary>当前登录用户（补录称重的称重人）</summary>
+    private string? _currentUserName;
+
+    /// <summary>本次发出的发出人（默认当前登录用户，可手工修改，应用于本次全部行）</summary>
+    private string? _issueOperatorName;
 
     // 工段下拉选项（Key 存储值 + 中文显示文本；从参数表加载启用工段，失败降级为预置 40 键超集）
     private List<(string Key, string Text)> _sectionOptions = new();
@@ -225,6 +253,9 @@
         "ProductionBatchNo" => 150,
         "ProcessName" => 170,
         "SectionName" => 120,
+        "IsMultiSection" => 80,
+        "EndProcessName" => 170,
+        "EndSectionName" => 120,
         "IsInternal" => 70,
         "TagNo" => 130,
         "PlantGrade" => 130,
@@ -249,6 +280,9 @@
         new() { Key = "ProductionBatchNo",           Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
         new() { Key = "ProcessName",       Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
         new() { Key = "SectionName",       Label = "工段名称", IsRequired = true, GroupKey = 1, GroupName = "发出信息" },
+        new() { Key = "IsMultiSection",    Label = "多工段",                       GroupKey = 1, GroupName = "发出信息" },
+        new() { Key = "EndProcessName",    Label = "截止生模",                     GroupKey = 1, GroupName = "发出信息" },
+        new() { Key = "EndSectionName",    Label = "截止工段",                     GroupKey = 1, GroupName = "发出信息" },
         // G2：可填充
         new() { Key = "TagNo",             Label = "挂牌号",                   GroupKey = 2, GroupName = "可填充" },
         new() { Key = "PlantGrade",        Label = "工厂牌号",                 GroupKey = 2, GroupName = "可填充" },
@@ -260,7 +294,7 @@
         // G3.5：计价（随发出计量一起，厂内无价禁用）
         new() { Key = "PricingUnit",       Label = "计价单位",                 GroupKey = 3, GroupName = "发出计量" },
         new() { Key = "UnitPrice",         Label = "单价(元)",                 GroupKey = 3, GroupName = "发出计量" },
-        new() { Key = "TotalAmount",       Label = "总价(元)",                 GroupKey = 3, GroupName = "发出计量" },
+        new() { Key = "TotalAmount",       Label = "估算总价(元)",             GroupKey = 3, GroupName = "发出计量" },
         // G4：其他
         new() { Key = "OutsourceVendor",   Label = "委外单位", IsRequired = true, GroupKey = 4, GroupName = "其他" },
         new() { Key = "IsInternal",        Label = "厂内",                     GroupKey = 4, GroupName = "其他" },
@@ -302,9 +336,12 @@
         await SaveColumnPrefs();
     }
 
+    /// <summary>列偏好键（V2：新增「多工段/截止生产模式/截止工段」三列，旧偏好键避免把新列挤到末尾）</summary>
+    private const string ColumnPrefsKey = "section-outsource-create-v2";
+
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("section-outsource-create", null, _allColumns);
+        await ColumnPrefs.SaveAsync(ColumnPrefsKey, null, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -330,6 +367,13 @@
         public string ProcessName { get; set; } = string.Empty;
         public string? ManufacturingSpec { get; set; }
         public string SectionName { get; set; } = string.Empty;
+        // ===== 多工段（起始加工工段 → 截止加工工段，可跨生产模式）=====
+        /// <summary>是否多工段；false=单工段（截止 = 起始）</summary>
+        public bool IsMultiSection { get; set; }
+        /// <summary>截止加工生产模式 Id（多工段必填；单工段为 null = 同起始）</summary>
+        public int? EndProcessGroupId { get; set; }
+        /// <summary>截止加工工段英文 Key（多工段必填；单工段为空 = 同起始）</summary>
+        public string EndSectionName { get; set; } = string.Empty;
         // 厂内（虚拟发外）：可挂任意工段，无需回收，状态=略；由委外单位档案(本厂车间 IsWorkshop)派生，无手动开关
         public bool IsInternal { get; set; }
         public string OutsourceVendor { get; set; } = string.Empty;
@@ -347,6 +391,8 @@
         public string? TagNo { get; set; }
         public string? PlantGrade { get; set; }
         public string? OutsourceSpec { get; set; }
+        /// <summary>本行无对应坯料称重记录（支数/重量为手填，保存时补录称重）</summary>
+        public bool NoWeighingMatch { get; set; }
         public string? ExpectedReturnDateText { get; set; }
         public DateTime? ExpectedReturnDate => DateTime.TryParse(ExpectedReturnDateText, out var d) ? d : null;
         public bool IsUrgent { get; set; }
@@ -406,6 +452,18 @@
         }
     }
 
+    /// <summary>
+    /// 制造规格 = 产出规格：多工段取「截止生产模式」的制造规格（跨模式时区间末端的产出规格），
+    /// 单工段或截止未选则取起始生产模式。委外规格/支数/重量仍按起始侧（发出物料）填充。
+    /// </summary>
+    private void SyncManufacturingSpec(EditRow r)
+    {
+        var specPg = r.IsMultiSection
+            ? FindRowProcessGroup(r, r.EndProcessGroupId) ?? FindRowProcessGroup(r, r.ProcessGroupId)
+            : FindRowProcessGroup(r, r.ProcessGroupId);
+        r.ManufacturingSpec = specPg?.ManufacturingSpec;
+    }
+
     /// <summary>选中批次生产模式 → 填充生产模式名称/制造规格 + 按坯料称重填充委外规格/支数/重量</summary>
     private async Task OnProcessGroupSelected(EditRow row, int? pgId)
     {
@@ -416,12 +474,13 @@
             row.ProcessName = "";
             row.ManufacturingSpec = null;
             row.OutsourceSpec = null;
+            row.NoWeighingMatch = false;
             StateHasChanged();
             return;
         }
         row.ProcessGroupId = pg.Id;
         row.ProcessName = pg.ProcessName;
-        row.ManufacturingSpec = pg.ManufacturingSpec;
+        SyncManufacturingSpec(row);
         await FillFromWeighingAsync(row, GetRowProcessGroups(row), pg);
         StateHasChanged();
     }
@@ -434,15 +493,225 @@
         return key;
     }
 
+    // ========== 多工段区间（客户端全局工位号计算） ==========
+    // MES.Blazor 仅引用 MES.Core / MES.Shared，无法复用 MES.Services 的 ProcessGroupExtensions，
+    // 故在此按同一口径（生产模式行序 + 各工段步骤号）重建全局工位空间，与后端区间判定保持一致。
+
+    /// <summary>取生产模式某工段的步骤号（入参先归一为稳定 Key）</summary>
+    private static int? GetSectionSeq(ProcessGroupDto? pg, string? sectionName)
+    {
+        if (pg == null) return null;
+        var key = SectionKeys.ToKey(sectionName);
+        if (key == null) return null;
+        return key switch
+        {
+            SectionKeys.ColdRolling => pg.ColdRolling,
+            SectionKeys.OilPipeCut => pg.OilPipeCut,
+            SectionKeys.Degrease => pg.Degrease,
+            SectionKeys.EmulsionWash => pg.EmulsionWash,
+            SectionKeys.UltrasonicWash => pg.UltrasonicWash,
+            SectionKeys.ClothPolish => pg.ClothPolish,
+            SectionKeys.BrightAnnealing => pg.BrightAnnealing,
+            SectionKeys.Solution => pg.Solution,
+            SectionKeys.Straighten => pg.Straighten,
+            SectionKeys.CutToLength => pg.CutToLength,
+            SectionKeys.ThicknessMeasure => pg.ThicknessMeasure,
+            SectionKeys.Pickle => pg.Pickle,
+            SectionKeys.OuterPolish => pg.OuterPolish,
+            SectionKeys.InnerPolish => pg.InnerPolish,
+            SectionKeys.InnerGrinding => pg.InnerGrinding,
+            SectionKeys.OuterSpotGrinding => pg.OuterSpotGrinding,
+            SectionKeys.SandBlasting => pg.SandBlasting,
+            SectionKeys.ShotBlasting => pg.ShotBlasting,
+            SectionKeys.Inspection => pg.Inspection,
+            SectionKeys.WeldingHead => pg.WeldingHead,
+            SectionKeys.Welding => pg.Welding,
+            SectionKeys.Lubrication => pg.Lubrication,
+            SectionKeys.Packing => pg.Packing,
+            SectionKeys.Warehouse => pg.Warehouse,
+            SectionKeys.Extra1 => pg.Extra1,
+            SectionKeys.Extra2 => pg.Extra2,
+            SectionKeys.ColdDraw => pg.ColdDraw,
+            SectionKeys.EndCutting => pg.EndCutting,
+            SectionKeys.InspectionSpare1 => pg.InspectionSpare1,
+            SectionKeys.InspectionSpare2 => pg.InspectionSpare2,
+            SectionKeys.Chamfering => pg.Chamfering,
+            SectionKeys.OtherDeformation => pg.OtherDeformation,
+            SectionKeys.PMIInspection => pg.PMIInspection,
+            SectionKeys.Endoscopy => pg.Endoscopy,
+            SectionKeys.HydrostaticPressure => pg.HydrostaticPressure,
+            SectionKeys.UnderwaterPneumatic => pg.UnderwaterPneumatic,
+            SectionKeys.EddyCurrent => pg.EddyCurrent,
+            SectionKeys.Ultrasonic => pg.Ultrasonic,
+            SectionKeys.PortColoring => pg.PortColoring,
+            _ => null
+        };
+    }
+
+    /// <summary>生产模式内非空工段（按步骤号升序）</summary>
+    private static List<(string Key, int Seq)> GetPgSections(ProcessGroupDto? pg)
+    {
+        var list = new List<(string Key, int Seq)>();
+        if (pg == null) return list;
+        foreach (var key in SectionDefs.PropertyNames)
+        {
+            var seq = GetSectionSeq(pg, key);
+            if (seq.HasValue) list.Add((key, seq.Value));
+        }
+        return list.OrderBy(x => x.Seq).ToList();
+    }
+
+    /// <summary>批次全局工位号映射（键 = 生产模式Id + 工段 Key；与后端 BuildGlobalSectionSequenceMap 同口径）</summary>
+    private static Dictionary<(int, string), int> BuildClientGlobalStations(List<ProcessGroupDto>? pgs)
+    {
+        var map = new Dictionary<(int, string), int>();
+        if (pgs == null) return map;
+        var running = 0;
+        foreach (var pg in pgs.OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id))
+            foreach (var (key, _) in GetPgSections(pg))
+                map[(pg.Id, key)] = ++running;
+        return map;
+    }
+
+    /// <summary>本行区间覆盖的工段 Key（起始..截止，按全局工位号升序）；单工段返回起始；区间不完整/倒置返回空</summary>
+    private List<string> GetRangeSectionKeys(EditRow r)
+    {
+        var startKey = SectionKeys.ToKey(r.SectionName);
+        if (!r.IsMultiSection)
+            return startKey == null ? new() : new() { startKey };
+        if (!r.ProcessGroupId.HasValue || startKey == null
+            || !r.EndProcessGroupId.HasValue || string.IsNullOrWhiteSpace(r.EndSectionName))
+            return new();
+        var endKey = SectionKeys.ToKey(r.EndSectionName);
+        if (endKey == null) return new();
+        var map = BuildClientGlobalStations(GetRowProcessGroups(r));
+        if (!map.TryGetValue((r.ProcessGroupId.Value, startKey), out var startSeq)) return new();
+        if (!map.TryGetValue((r.EndProcessGroupId.Value, endKey), out var endSeq)) return new();
+        if (endSeq < startSeq) return new();
+        return map.Where(kv => kv.Value >= startSeq && kv.Value <= endSeq)
+                  .OrderBy(kv => kv.Value)
+                  .Select(kv => kv.Key.Item2)
+                  .ToList();
+    }
+
+    /// <summary>区间预览文本（多工段行表格下方显示）</summary>
+    private string GetRangePreviewText(EditRow r)
+    {
+        if (!r.IsMultiSection) return "";
+        var keys = GetRangeSectionKeys(r);
+        if (keys.Count == 0) return "区间未完整或截止早于起始";
+        return "区间：" + string.Join(" → ", keys.Select(k => SectionDisplayHelper.GetSectionNameText(k)));
+    }
+
+    /// <summary>截止生产模式候选（批内、按生产模式行序，自起始生产模式起）</summary>
+    private List<ProcessGroupDto> GetEndProcessGroupOptions(EditRow r)
+    {
+        var pgs = GetRowProcessGroups(r).OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id).ToList();
+        var startIdx = pgs.FindIndex(p => p.Id == r.ProcessGroupId);
+        return startIdx < 0 ? pgs : pgs.Skip(startIdx).ToList();
+    }
+
+    /// <summary>截止工段候选（截止生产模式内的非空工段，按步骤号升序）</summary>
+    private List<(string Key, string Text)> GetEndSectionOptions(EditRow r)
+        => GetPgSections(FindRowProcessGroup(r, r.EndProcessGroupId))
+            .Select(s => (s.Key, SectionDisplayHelper.GetSectionNameText(s.Key)))
+            .ToList();
+
+    /// <summary>该单位档案是否覆盖指定工段（启用中；精确工段或「全工段」档案均算覆盖）</summary>
+    private bool VendorCoversSection(string vendorName, string sectionKey)
+        => _activeVendors.Any(p => p.IsActive
+            && string.Equals(p.VendorName, vendorName, StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(p.SectionName, sectionKey, StringComparison.OrdinalIgnoreCase)
+                || OutsourceVendorSections.IsAll(p.SectionName)));
+
+    /// <summary>区间变更后校验已选单位：多工段须为厂外且区间内每个工段都有档案，不满足则清空让用户重选</summary>
+    private void ValidateVendorAfterRangeChange(EditRow r)
+    {
+        if (r.VendorProfile == null) return;
+        bool ok;
+        if (r.IsMultiSection)
+        {
+            var keys = GetRangeSectionKeys(r);
+            ok = !r.VendorProfile.IsWorkshop
+                 && keys.Count > 0
+                 && keys.All(k => VendorCoversSection(r.VendorProfile.VendorName, k));
+        }
+        else
+        {
+            ok = string.IsNullOrWhiteSpace(r.SectionName)
+                 || string.Equals(r.VendorProfile.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase)
+                 || OutsourceVendorSections.IsAll(r.VendorProfile.SectionName);
+        }
+        if (ok) return;
+        r.VendorProfile = null;
+        r.OutsourceVendor = "";
+        r.IsInternal = false;
+        ClearPricing(r);
+    }
+
+    /// <summary>多工段开关：关闭清空截止；打开默认截止 = 起始</summary>
+    private void OnMultiSectionToggled(EditRow r, bool value)
+    {
+        r.IsMultiSection = value;
+        if (!value)
+        {
+            r.EndProcessGroupId = null;
+            r.EndSectionName = "";
+        }
+        else
+        {
+            r.EndProcessGroupId ??= r.ProcessGroupId;
+            if (string.IsNullOrWhiteSpace(r.EndSectionName)) r.EndSectionName = r.SectionName;
+        }
+        SyncManufacturingSpec(r);
+        ValidateVendorAfterRangeChange(r);
+        StateHasChanged();
+    }
+
+    /// <summary>截止生产模式变更：截止工段不在该生产模式内则清空，并复核单位；制造规格随截止生产模式重取</summary>
+    private void OnEndProcessGroupSelected(EditRow r, int? pgId)
+    {
+        r.EndProcessGroupId = pgId;
+        if (GetSectionSeq(FindRowProcessGroup(r, pgId), r.EndSectionName) == null)
+            r.EndSectionName = "";
+        SyncManufacturingSpec(r);
+        ValidateVendorAfterRangeChange(r);
+        StateHasChanged();
+    }
+
+    /// <summary>截止工段变更：复核单位</summary>
+    private void OnEndSectionChanged(EditRow r, string sectionKey)
+    {
+        r.EndSectionName = sectionKey ?? "";
+        ValidateVendorAfterRangeChange(r);
+        StateHasChanged();
+    }
+
+    /// <summary>截止生产模式名称（提交时随请求发送；服务端亦会按 Id 解析）</summary>
+    private string? GetRowEndProcessName(EditRow r) => FindRowProcessGroup(r, r.EndProcessGroupId)?.ProcessName;
+
     protected override async Task OnInitializedAsync()
     {
+        // 补录称重的称重人 = 当前记录创建人
+        try
+        {
+            var name = await JS.InvokeAsync<string>("eval",
+                "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
+            _currentUserName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            _issueOperatorName = _currentUserName;
+        }
+        catch
+        {
+            _currentUserName = null;
+        }
+
         var vendorResult = await OutsourceVendorService.GetActiveAsync();
         if (vendorResult.Success && vendorResult.Data != null)
             _activeVendors = vendorResult.Data;
 
         await LoadSectionOptionsAsync();
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("section-outsource-create", null);
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsKey, null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -497,6 +766,9 @@
             newRow.ProcessName = source.ProcessName;
             newRow.ManufacturingSpec = source.ManufacturingSpec;
             newRow.SectionName = source.SectionName;
+            newRow.IsMultiSection = source.IsMultiSection;
+            newRow.EndProcessGroupId = source.EndProcessGroupId;
+            newRow.EndSectionName = source.EndSectionName;
             newRow.SendOutDateText = source.SendOutDateText;
             newRow.TagNo = source.TagNo;
             newRow.PlantGrade = source.PlantGrade;
@@ -531,6 +803,9 @@
         row.ProcessName = source.ProcessName;
         row.ManufacturingSpec = source.ManufacturingSpec;
         row.SectionName = source.SectionName;
+        row.IsMultiSection = source.IsMultiSection;
+        row.EndProcessGroupId = source.EndProcessGroupId;
+        row.EndSectionName = source.EndSectionName;
         row.SendOutDateText = source.SendOutDateText;
         row.TagNo = source.TagNo;
         row.PlantGrade = source.PlantGrade;
@@ -548,20 +823,44 @@
 
     // ========== 委外单位档案下拉 + 计价联动 ==========
 
-    /// <summary>当前行可选档案候选（启用中 + 工段匹配），供 MudAutocomplete SearchFunc 使用</summary>
+    /// <summary>
+    /// 当前行可选档案候选（启用中 + 工段匹配），供 MudAutocomplete SearchFunc 使用。
+    /// 多工段：厂外单位，须在区间内每个工段都有档案（精确工段档案或「全工段」档案）；
+    /// 单工段：本段档案或「全工段」档案；同单位同时存在两种档案时优先列精确工段档案。
+    /// </summary>
     private List<OutsourceVendorProfileDto> GetVendorCandidates(EditRow r)
-        => _activeVendors
+    {
+        if (r.IsMultiSection)
+        {
+            var rangeKeys = GetRangeSectionKeys(r);
+            var vendors = _activeVendors.Where(p => p.IsActive && !p.IsWorkshop).ToList();
+            if (rangeKeys.Count == 0) return vendors;
+            return vendors
+                .Where(p => rangeKeys.All(k => VendorCoversSection(p.VendorName, k)))
+                .GroupBy(p => p.VendorName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.First())
+                .ToList();
+        }
+
+        return _activeVendors
             .Where(p => p.IsActive
                         && (string.IsNullOrWhiteSpace(r.SectionName) // 行工段未定时列出全部启用档案，先选单位再带出工段
-                            || string.Equals(p.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase)))
+                            || string.Equals(p.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase)
+                            || OutsourceVendorSections.IsAll(p.SectionName)))
+            .GroupBy(p => p.VendorName, StringComparer.OrdinalIgnoreCase)
+            .Select(g => g.FirstOrDefault(p => string.Equals(p.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase))
+                         ?? g.First())
             .ToList();
+    }
 
     /// <summary>选择委外单位档案：本厂车间(IsWorkshop)→厂内；工段随档案带出（厂内可挂任意工段）</summary>
     private async Task OnVendorSelectedAsync(EditRow r, OutsourceVendorProfileDto? p)
     {
-        if (p != null)
+        if (p != null && !r.IsMultiSection && !OutsourceVendorSections.IsAll(p.SectionName))
         {
             // 委外单位×委外工段 档案绑定：行工段未定/与档案不符时，一律同步为档案工段后联动重填委外规格
+            // （多工段时起始工段由用户显式选择，单位仅需覆盖整个区间，不做反写；
+            //  「全工段」档案不绑具体工段，也不反写）
             if (!string.Equals(p.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase))
             {
                 r.SectionName = p.SectionName;
@@ -580,15 +879,19 @@
     private async Task OnSectionChangedAsync(EditRow r, string section)
     {
         r.SectionName = section ?? "";
-        if (r.VendorProfile != null
-            && !string.Equals(r.VendorProfile.SectionName, r.SectionName, StringComparison.OrdinalIgnoreCase))
+        if (r.IsMultiSection)
         {
-            r.VendorProfile = null;
-            r.OutsourceVendor = "";
-            r.IsInternal = false;
-            ClearPricing(r);
+            // 起始变更后区间倒置 → 清空截止让用户重选
+            if (GetRangeSectionKeys(r).Count == 0)
+            {
+                r.EndProcessGroupId = null;
+                r.EndSectionName = "";
+            }
         }
+        ValidateVendorAfterRangeChange(r);
         await ApplyAutoFillAsync(r);
+        // ApplyAutoFillAsync 在批号为空时提前返回，此处兜底保证起止切换后制造规格跟随
+        SyncManufacturingSpec(r);
         if (!r.IsInternal) ApplyPricingDefaults(r);
         StateHasChanged();
     }
@@ -664,7 +967,18 @@
         // 从生产模式填充（同步选中生产模式 Id，消除同名生产模式规格歧义）
         row.ProcessGroupId = currentPg.Id;
         row.ProcessName = currentPg.ProcessName;
-        row.ManufacturingSpec = currentPg.ManufacturingSpec;
+
+        // 多工段：截止生产模式已不属于该批次时，复位为起始生产模式并清空截止工段
+        if (row.IsMultiSection
+            && (!row.EndProcessGroupId.HasValue
+                || !(batch.ProcessGroups?.Any(p => p.Id == row.EndProcessGroupId.Value) ?? false)))
+        {
+            row.EndProcessGroupId = currentPg.Id;
+            row.EndSectionName = "";
+        }
+
+        // 制造规格 = 产出规格：多工段取截止生产模式，单工段取起始生产模式
+        SyncManufacturingSpec(row);
 
         await FillFromWeighingAsync(row, batch.ProcessGroups, currentPg);
 
@@ -686,20 +1000,29 @@
     /// <summary>
     /// 按坯料称重填充 委外规格 / 委外支数 / 委外重量：
     /// 变形工段取「下生产模式序号」相等的称重记录，非变形工段取「所在生产模式序号」相等的称重记录；
-    /// 多条取最近一次；无匹配则三字段保持原值（留空手填）。
+    /// 多条取最近一次。
+    /// 无称重记录时：委外规格回退「生产模式制造规格」（变形工段取上一个生产模式、非变形取当前生产模式），
+    /// 支数/重量留空由手填，并标记该行 → 保存时确认补录称重。
     /// </summary>
     private async Task FillFromWeighingAsync(EditRow row, List<ProcessGroupDto>? processGroups, ProcessGroupDto currentPg)
     {
+        row.NoWeighingMatch = false;
         if (string.IsNullOrWhiteSpace(row.SectionName)) return;
 
         var weighings = await GetBatchWeighingsAsync(row.ProductionBatchNo);
         var match = OutsourceWeighingFillHelper.Resolve(weighings, processGroups, currentPg.SequenceNumber, row.SectionName);
-        if (match == null) return;
+        if (match != null)
+        {
+            row.OutsourceSpec = match.OutsourceSpec;
+            row.SendQuantity = match.Quantity;
+            row.SendWeight = match.Weight;
+            RecomputeTotal(row);
+            return;
+        }
 
-        row.OutsourceSpec = match.OutsourceSpec;
-        row.SendQuantity = match.Quantity;
-        row.SendWeight = match.Weight;
-        RecomputeTotal(row);
+        row.OutsourceSpec = OutsourceWeighingFillHelper.ResolveFallbackSpec(processGroups, currentPg.SequenceNumber, row.SectionName)
+                            ?? row.OutsourceSpec;
+        row.NoWeighingMatch = !string.IsNullOrWhiteSpace(row.ProductionBatchNo);
     }
 
     // ========== 单元格渲染 ==========
@@ -770,6 +1093,59 @@
                     }
                 }));
                 builder.AddAttribute(8, "Disabled", r.IsInternal);
+                builder.CloseComponent();
+                break;
+            case "IsMultiSection":
+                builder.OpenComponent<MudCheckBox<bool>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Size", Size.Small);
+                builder.AddAttribute(3, "Color", Color.Info);
+                builder.AddAttribute(4, "Value", r.IsMultiSection);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<bool>(this, v => OnMultiSectionToggled(r, v)));
+                builder.AddAttribute(6, "Disabled", r.IsInternal);
+                builder.CloseComponent();
+                break;
+            case "EndProcessName":
+                builder.OpenComponent<MudSelect<int?>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "ToStringFunc", (Func<int?, string>)(id => GetProcessGroupDisplayText(r, id)));
+                builder.AddAttribute(5, "Value", r.EndProcessGroupId);
+                builder.AddAttribute(6, "Disabled", !r.IsMultiSection || r.IsInternal);
+                builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<int?>(this, id => OnEndProcessGroupSelected(r, id)));
+                builder.AddAttribute(8, "ChildContent", (RenderFragment)(b =>
+                {
+                    foreach (var pg in GetEndProcessGroupOptions(r))
+                    {
+                        b.OpenComponent<MudSelectItem<int?>>(0);
+                        b.AddAttribute(1, "Value", pg.Id);
+                        b.AddAttribute(2, "Text", GetProcessGroupDisplayText(r, pg.Id));
+                        b.CloseComponent();
+                    }
+                }));
+                builder.CloseComponent();
+                break;
+            case "EndSectionName":
+                builder.OpenComponent<MudSelect<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "ToStringFunc", (Func<string, string>)GetSectionDisplayText);
+                builder.AddAttribute(5, "Value", r.EndSectionName);
+                builder.AddAttribute(6, "Disabled", !r.IsMultiSection || r.IsInternal);
+                builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<string>(this, v => OnEndSectionChanged(r, v ?? "")));
+                builder.AddAttribute(8, "ChildContent", (RenderFragment)(b =>
+                {
+                    foreach (var opt in GetEndSectionOptions(r))
+                    {
+                        b.OpenComponent<MudSelectItem<string>>(0);
+                        b.AddAttribute(1, "Value", opt.Key);
+                        b.AddAttribute(2, "Text", opt.Text);
+                        b.AddContent(3, opt.Text);
+                        b.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "IsInternal":
@@ -900,6 +1276,18 @@
                 builder.AddAttribute(4, "Value", r.OutsourceSpec);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.OutsourceSpec = v));
                 builder.CloseComponent();
+                // 无称重记录 + 已手填支数/重量：提示保存时补录
+                if (r.NoWeighingMatch && (r.SendQuantity.HasValue || r.SendWeight.HasValue))
+                {
+                    builder.OpenComponent<MudText>(6);
+                    builder.AddAttribute(7, "Typo", Typo.caption);
+                    builder.AddAttribute(8, "Color", Color.Warning);
+                    builder.AddAttribute(9, "ChildContent", (RenderFragment)(b =>
+                    {
+                        b.AddContent(0, "保存时添加至「坯料称重」");
+                    }));
+                    builder.CloseComponent();
+                }
                 break;
             case "ExpectedReturnDate":
                 builder.OpenComponent<MudTextField<string>>(0);
@@ -933,6 +1321,100 @@
         }
     };
 
+    // ========== 保存时补录坯料称重 ==========
+
+    /// <summary>补录称重计划：请求 + 触发行号 + 校验错误</summary>
+    private class WeighingBackfillPlan
+    {
+        public List<CreateBatchWeighingRequest> Requests { get; } = new();
+        public List<int> RowNumbers { get; } = new();
+        public List<string> Errors { get; } = new();
+    }
+
+    /// <summary>
+    /// 推导补录称重位置：返回（称重所选生产模式 Id, 服务端将落到的「下生产模式」Id）；推导不出返回 null。
+    /// 变形工段 → 选上一个生产模式（服务端取其后第一个含变形工段的生产模式 = 当前模式）；
+    /// 非变形工段 → 选当前生产模式（服务端取其后第一个含变形工段的生产模式）。
+    /// </summary>
+    private (int WeighProcessGroupId, int NextProcessGroupId)? ResolveBackfillTarget(EditRow r)
+    {
+        if (!r.ProcessGroupId.HasValue || string.IsNullOrWhiteSpace(r.SectionName)) return null;
+
+        var pgs = GetRowProcessGroups(r).OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id).ToList();
+        var current = pgs.FirstOrDefault(p => p.Id == r.ProcessGroupId.Value);
+        if (current == null) return null;
+
+        static bool HasDeformation(ProcessGroupDto pg)
+            => GetPgSections(pg).Any(s => OutsourceWeighingFillHelper.IsDeformationSection(s.Key));
+
+        if (OutsourceWeighingFillHelper.IsDeformationSection(r.SectionName))
+        {
+            var prev = pgs.LastOrDefault(p => p.SequenceNumber < current.SequenceNumber);
+            // 变形工段落在首个生产模式（无上一个模式）或当前模式不含变形工段 → 无法补录
+            if (prev == null || !HasDeformation(current)) return null;
+            return (prev.Id, current.Id);
+        }
+
+        var next = pgs.FirstOrDefault(p => p.SequenceNumber > current.SequenceNumber && HasDeformation(p));
+        return next == null ? null : (current.Id, next.Id);
+    }
+
+    /// <summary>
+    /// 收集「无称重记录且手填了发出支数/重量」的行，构造补录称重请求。
+    /// 同（批次 + 下生产模式 + 称重日期）只补录一条（不允许部分发外）；已存在同键称重则跳过。
+    /// 推导不出称重位置的行按手填数据直接保存，不补录。
+    /// </summary>
+    private WeighingBackfillPlan BuildWeighingBackfillPlan()
+    {
+        var plan = new WeighingBackfillPlan();
+        var plannedKeys = new HashSet<string>(StringComparer.Ordinal);
+
+        for (int i = 0; i < _rows.Count; i++)
+        {
+            var r = _rows[i];
+            if (!r.NoWeighingMatch) continue;
+
+            var rowNo = i + 1;
+            var weighDate = (r.SendOutDate ?? DateTime.Today).Date;
+
+            if (!r.SendQuantity.HasValue || r.SendQuantity <= 0)
+            {
+                plan.Errors.Add($"第{rowNo}行：无坯料称重记录，请填写发出支数（用于补录称重）");
+                continue;
+            }
+            if (!r.SendWeight.HasValue || r.SendWeight <= 0) continue; // 主校验已拦截
+
+            var target = ResolveBackfillTarget(r);
+            if (target == null) continue;
+
+            var (weighPgId, nextPgId) = target.Value;
+
+            // 已存在同（下生产模式 + 日期）的称重记录 → 不再重复补录
+            var existing = _weighingCache.TryGetValue(r.ProductionBatchNo, out var cached)
+                ? cached
+                : new List<BatchWeighingDto>();
+            if (existing.Any(w => w.ProcessGroupId == nextPgId && w.WeighDate.Date == weighDate)) continue;
+
+            var key = $"{r.ProductionBatchNo.Trim()}|{nextPgId}|{weighDate:yyyyMMdd}";
+            if (!plannedKeys.Add(key)) continue;
+
+            plan.Requests.Add(new CreateBatchWeighingRequest
+            {
+                ProductionBatchNo = r.ProductionBatchNo.Trim(),
+                WeighProcessGroupId = weighPgId,
+                Quantity = r.SendQuantity.Value,
+                Weight = r.SendWeight.Value,
+                WeighDate = weighDate,
+                WeighMan = _currentUserName,
+                TagNo = r.TagNo?.Trim(),
+                PlantGrade = r.PlantGrade?.Trim()
+            });
+            plan.RowNumbers.Add(rowNo);
+        }
+
+        return plan;
+    }
+
     // ========== 提交 ==========
 
     private async Task Submit()
@@ -948,19 +1430,73 @@
             if (string.IsNullOrWhiteSpace(r.ProcessName))
                 errors.Add($"第{i + 1}行：生产模式不能为空");
             if (string.IsNullOrWhiteSpace(r.SectionName))
-                errors.Add($"第{i + 1}行：工段名称不能为空");
+                errors.Add($"第{i + 1}行：起始工段不能为空");
             if (string.IsNullOrWhiteSpace(r.OutsourceVendor))
                 errors.Add($"第{i + 1}行：委外单位不能为空");
             if (string.IsNullOrWhiteSpace(r.ManufacturingSpec))
                 errors.Add($"第{i + 1}行：制造规格不能为空");
             if (r.SendWeight == null || r.SendWeight <= 0)
                 errors.Add($"第{i + 1}行：发出重量必填且必须大于 0");
+            if (r.IsMultiSection)
+            {
+                if (!r.EndProcessGroupId.HasValue || string.IsNullOrWhiteSpace(r.EndSectionName))
+                    errors.Add($"第{i + 1}行：多工段须选择截止生产模式与截止工段");
+                else if (GetRangeSectionKeys(r).Count == 0)
+                    errors.Add($"第{i + 1}行：区间无效（截止工段不得早于起始工段）");
+                else if (!string.IsNullOrWhiteSpace(r.OutsourceVendor)
+                         && GetRangeSectionKeys(r).Any(k => !VendorCoversSection(r.OutsourceVendor, k)))
+                    errors.Add($"第{i + 1}行：多工段委外单位须在区间内每个工段都有档案");
+            }
         }
 
         if (errors.Any())
         {
             Snackbar.Add(string.Join("；", errors), Severity.Error);
             return;
+        }
+
+        // ===== 无称重记录行：保存前一次性确认补录坯料称重（不允许部分发外，称重量即委外发出量） =====
+        var backfill = BuildWeighingBackfillPlan();
+        if (backfill.Errors.Count > 0)
+        {
+            Snackbar.Add(string.Join("；", backfill.Errors), Severity.Error);
+            return;
+        }
+
+        if (backfill.Requests.Count > 0)
+        {
+            var rowsText = string.Join("、", backfill.RowNumbers.Select(n => $"第{n}行"));
+            var dialog = DialogService.Show<ConfirmDialog>("补录坯料称重", new DialogParameters
+            {
+                ["ContentText"] = $"{rowsText} 无坯料称重记录，将按手填的支数/重量补录称重（称重人 = 当前登录用户，称重日期 = 发出日期）。\n\n点击「确认」补录并继续保存；点击「取消」则本次委外不保存。",
+                ["ConfirmText"] = "确认补录并保存",
+                ["Color"] = Color.Info
+            });
+            var dialogResult = await dialog.Result;
+            if (dialogResult.Canceled)
+            {
+                _errorMessage = "未补录坯料称重，不能委外（本次未保存）";
+                return;
+            }
+
+            var weighingResult = await BatchWeighingService.CreateManyAsync(new CreateBatchWeighingsRequest { Items = backfill.Requests });
+            if (!weighingResult.Success || weighingResult.Data == null)
+            {
+                _errorMessage = $"补录坯料称重失败，本次委外未保存：{weighingResult.Message}";
+                return;
+            }
+
+            // 补录成功：缓存新记录并清除标记，避免重试时重复补录
+            foreach (var created in weighingResult.Data)
+            {
+                if (!_weighingCache.TryGetValue(created.ProductionBatchNo, out var cached))
+                {
+                    cached = new List<BatchWeighingDto>();
+                    _weighingCache[created.ProductionBatchNo] = cached;
+                }
+                cached.Add(created);
+            }
+            foreach (var row in _rows) row.NoWeighingMatch = false;
         }
 
         _isSubmitting = true;
@@ -971,11 +1507,17 @@
             var requests = _rows.Select(r => new CreateSectionOutsourceRequest
             {
                 ProductionBatchNo = r.ProductionBatchNo.Trim(),
+                ProcessGroupId = r.ProcessGroupId,
                 ProcessName = r.ProcessName.Trim(),
                 ManufacturingSpec = r.ManufacturingSpec?.Trim() ?? "",
                 SectionName = r.SectionName.Trim(),
+                // 多工段：起始 → 截止（可跨生产模式）；单工段留空由服务端填 = 起始
+                EndProcessGroupId = r.IsMultiSection ? r.EndProcessGroupId : null,
+                EndProcessName = r.IsMultiSection ? GetRowEndProcessName(r) : null,
+                EndSectionName = r.IsMultiSection ? r.EndSectionName : null,
                 OutsourceVendor = r.OutsourceVendor.Trim(),
                 SendOutDate = r.SendOutDate ?? DateTime.Today,
+                OperatorName = string.IsNullOrWhiteSpace(_issueOperatorName) ? null : _issueOperatorName.Trim(),
                 SendQuantity = r.SendQuantity,
                 SendWeight = r.SendWeight,
                 // 计价（厂内无价 → null；厂外按行手填/自动默认）

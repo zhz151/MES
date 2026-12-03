@@ -20,6 +20,25 @@ public static class GradeSubstitutes
     };
 
     /// <summary>
+    /// 取工单牌号的可选料牌号集合（高代低）：工单牌号本身 + 可替代它的高级牌号。
+    /// 用料计划库存筛选（可用料 / 改制可用料）的唯一出口，避免多处各自拼装导致口径分叉。
+    /// </summary>
+    /// <param name="plantGrade">工单工厂牌号（基准）</param>
+    /// <returns>候选牌号列表；工单牌号为空时返回空列表</returns>
+    public static List<string> GetEligibleGrades(string? plantGrade)
+    {
+        var grades = new List<string>();
+        if (string.IsNullOrWhiteSpace(plantGrade))
+            return grades;
+
+        grades.Add(plantGrade);
+        if (Mapping.TryGetValue(plantGrade, out var higherGrade))
+            grades.Add(higherGrade);
+
+        return grades;
+    }
+
+    /// <summary>
     /// 验证仓库工厂牌号是否可以替代工单工厂牌号（高代低）
     /// </summary>
     /// <param name="plantGrade">工单工厂牌号（基准）</param>

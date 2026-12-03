@@ -28,16 +28,6 @@ public static class WeightRoundingHelper
     /// </summary>
     private static readonly HashSet<string> ExtraWeightProperties = new(StringComparer.Ordinal)
     {
-        // 工单执行读模型：各工段待加工重量
-        "PendingSectionRoughTube",
-        "PendingSectionThreeRoll",
-        "PendingSection20Roll",
-        "PendingSection30Roll",
-        "PendingSection50Roll",
-        "PendingSection60Roll",
-        "PendingSectionDrawBench",
-        "PendingSectionWarehouseFix",
-
         // 产能/排程的吨位参数（吨/日）
         "DailyOutput",
         "EstimatedDailyOutput",

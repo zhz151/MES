@@ -29,20 +29,21 @@
                 <MudText Typo="Typo.subtitle1">委外单位列表</MudText>
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddRow">添加单位</MudButton>
             </div>
+            <MudText Typo="Typo.caption" Class="ml-1 mb-3 d-block">委外工段可多选；勾选「全工段」表示该单位可承接全部工段（与具体工段、与「本厂」互斥）。保存时按「单位 × 工段」逐条建档。</MudText>
 
             <div id="outsource-vendor-create-table" style="overflow-x: auto;">
                 <MudTable T="VendorRow" Items="@rows" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                     <HeaderContent>
-                        <MudTh Style="width: 50px;">行号</MudTh>
-                        <MudTh Style="width:160px;">委外单位<span class="required-star">*</span></MudTh>
-                        <MudTh Style="width:230px;">委外单位全称</MudTh>
-                        <MudTh Style="width:140px;">委外工段<span class="required-star">*</span></MudTh>
-                        <MudTh Style="width: 90px;">本厂</MudTh>
-                        <MudTh Style="width:110px;">联系人</MudTh>
-                        <MudTh Style="width:130px;">联系电话</MudTh>
-                        <MudTh Style="width: 70px;">启用</MudTh>
-                        <MudTh Style="width:200px;">备注</MudTh>
-                        <MudTh Style="width: 60px;">操作</MudTh>
+                        <MudTh Style="min-width: 50px;">行号</MudTh>
+                        <MudTh Style="min-width:160px;">委外单位<span class="required-star">*</span></MudTh>
+                        <MudTh Style="min-width:230px;">委外单位全称</MudTh>
+                        <MudTh Style="min-width:220px;">委外工段<span class="required-star">*</span></MudTh>
+                        <MudTh Style="min-width: 90px;">本厂</MudTh>
+                        <MudTh Style="min-width:110px;">联系人</MudTh>
+                        <MudTh Style="min-width:130px;">联系电话</MudTh>
+                        <MudTh Style="min-width: 70px;">启用</MudTh>
+                        <MudTh Style="min-width:200px;">备注</MudTh>
+                        <MudTh Style="min-width: 60px;">操作</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="row">
                         <MudTd Class="text-center">
@@ -67,14 +68,19 @@
                         </MudTd>
                         <MudTd>
                             <MudSelect T="string"
-                                       Value="row.SectionName"
-                                       ValueChanged="(string? v) => row.SectionName = v ?? string.Empty"
+                                       MultiSelection="true"
+                                       SelectedValues="row.SectionNames"
+                                       SelectedValuesChanged="(IEnumerable<string?> v) => OnSectionsChanged(row, v)"
+                                       ToStringFunc="@SectionText"
+                                       Delimiter="，"
                                        Dense="true"
                                        Variant="Variant.Outlined"
-                                       Placeholder="选择委外工段">
+                                       Placeholder="选择委外工段（可多选）">
+                                @* MudSelectItem 无 Text 参数，显示文本必须走 ChildContent；闭合框文本由 ToStringFunc 转中文 *@
+                                <MudSelectItem Value="@OutsourceVendorSections.All">全工段</MudSelectItem>
                                 @foreach (var k in SectionKeys.All)
                                 {
-                                    <MudSelectItem Value="k" Text="@SectionDisplayHelper.GetSectionNameText(k)" />
+                                    <MudSelectItem Value="@k">@SectionDisplayHelper.GetSectionNameText(k)</MudSelectItem>
                                 }
                             </MudSelect>
                         </MudTd>
@@ -136,7 +142,8 @@
         public string VendorName { get; set; } = string.Empty;
         /// <summary>委外单位名称（全称）；留空由服务端按规则生成</summary>
         public string VendorFullName { get; set; } = string.Empty;
-        public string SectionName { get; set; } = string.Empty;
+        /// <summary>选中的委外工段；含 "*" 表示全工段（与具体工段互斥）</summary>
+        public HashSet<string> SectionNames { get; set; } = new(StringComparer.OrdinalIgnoreCase);
         public bool IsWorkshop { get; set; }
         public string? ContactPerson { get; set; }
         public string? ContactPhone { get; set; }
@@ -161,38 +168,86 @@
         for (int i = 0; i < rows.Count; i++) rows[i].Sequence = i + 1;
     }
 
-    /// <summary>本厂车间勾选：厂内（虚拟发外）自 2026-11-03 起可挂任意工段，不再锁定冷轧</summary>
+    /// <summary>工段显示文本：「全工段」/ 配置表中文名（多选闭合框与列表项共用）</summary>
+    private static string SectionText(string? value)
+        => OutsourceVendorSections.IsAll(value ?? string.Empty)
+            ? "全工段"
+            : SectionDisplayHelper.GetSectionNameText(value);
+
+    /// <summary>按展示顺序返回工段（「全工段」优先，其余按 SectionKeys.All 顺序）</summary>
+    private static IEnumerable<string> OrderedSections(HashSet<string> sections)
+    {
+        if (sections.Contains(OutsourceVendorSections.All))
+        {
+            yield return OutsourceVendorSections.All;
+            yield break;
+        }
+        foreach (var k in SectionKeys.All)
+            if (sections.Contains(k)) yield return k;
+    }
+
+    /// <summary>
+    /// 委外工段多选变更：勾「全工段」即视为全选（收敛为单一 "*"），并取消「本厂」。
+    /// </summary>
+    private static void OnSectionsChanged(VendorRow row, IEnumerable<string?> values)
+    {
+        var set = new HashSet<string>(
+            values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!.Trim()),
+            StringComparer.OrdinalIgnoreCase);
+        row.SectionNames = set.Contains(OutsourceVendorSections.All)
+            ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { OutsourceVendorSections.All }
+            : set;
+        if (row.SectionNames.Contains(OutsourceVendorSections.All)) row.IsWorkshop = false;
+    }
+
+    /// <summary>本厂车间勾选：厂内可挂任意具体工段（自 2026-11-03 起不锁定冷轧）；与「全工段」互斥</summary>
     private static void OnWorkshopChanged(VendorRow row, bool isWorkshop)
     {
         row.IsWorkshop = isWorkshop;
+        if (isWorkshop && row.SectionNames.Contains(OutsourceVendorSections.All))
+            row.SectionNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task SaveAll()
     {
+        // 一行可勾多个工段 → 按「单位 × 工段」展开为多条档案；展开后不得跨行重复
         var errors = new List<string>();
+        var seenKeys = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < rows.Count; i++)
         {
             var r = rows[i];
             var seq = i + 1;
-            if (string.IsNullOrWhiteSpace(r.VendorName)) errors.Add($"行{seq}: 委外单位不能为空");
-            else if (string.IsNullOrWhiteSpace(r.SectionName)) errors.Add($"行{seq}: 请选择委外工段");
+            var vendorName = r.VendorName.Trim();
+            if (string.IsNullOrWhiteSpace(vendorName)) { errors.Add($"行{seq}: 委外单位不能为空"); continue; }
+            if (r.SectionNames.Count == 0) { errors.Add($"行{seq}: 请选择委外工段"); continue; }
+            if (r.IsWorkshop && r.SectionNames.Contains(OutsourceVendorSections.All))
+                errors.Add($"行{seq}: 本厂与全工段不能同时选择，本厂车间请指定具体工段");
+
+            foreach (var section in OrderedSections(r.SectionNames))
+            {
+                var key = $"{vendorName}|{section}";
+                if (seenKeys.TryGetValue(key, out var firstSeq))
+                    errors.Add($"行{seq}: 委外单位「{vendorName}」工段「{SectionText(section)}」与第 {firstSeq} 行重复");
+                else
+                    seenKeys[key] = seq;
+            }
         }
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         isSubmitting = true; StateHasChanged();
 
-        var requests = rows.Select(r => new CreateOutsourceVendorRequest
+        var requests = rows.SelectMany(r => OrderedSections(r.SectionNames).Select(section => new CreateOutsourceVendorRequest
         {
             VendorName = r.VendorName.Trim(),
             // 留空 = 服务端按规则生成（厂内「本厂-简称」/ 外协「无锡+简称+有限公司」）
             VendorFullName = string.IsNullOrWhiteSpace(r.VendorFullName) ? null : r.VendorFullName.Trim(),
-            SectionName = r.SectionName.Trim(),
+            SectionName = section,
             IsWorkshop = r.IsWorkshop,
             ContactPerson = r.ContactPerson,
             ContactPhone = r.ContactPhone,
             IsActive = r.IsActive,
             Remark = r.Remark
-        }).ToList();
+        })).ToList();
 
         try
         {

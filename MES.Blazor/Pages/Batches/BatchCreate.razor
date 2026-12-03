@@ -19,6 +19,7 @@
 @inject ProcessDefinitionService ProcessDefinitionService
 @inject DictValueDefinitionService DictValueDefinitionService
 @inject GradeMappingService GradeMappingService
+@inject EntrustedInventoryService EntrustedInventoryService
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4" id="batch-create-table">
@@ -59,6 +60,11 @@
                            OnClick="ToggleSourceBatchPanel">
                     @(showSourceBatchPanel ? "隐藏-批次拆分" : "显示-批次拆分")
                 </MudButton>
+                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Tertiary"
+                           StartIcon="@(showEntrustedPanel ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                           OnClick="ToggleEntrustedPanel">
+                    @(showEntrustedPanel ? "隐藏-对外加工" : "显示-对外加工")
+                </MudButton>
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
@@ -86,101 +92,101 @@
                         <div style="overflow-x:auto; max-height:250px; overflow-y:auto;">
                             <MudTable Breakpoint="Breakpoint.None" T="AvailableBatchDto" Items="@sortedAvailableBatches" RowsPerPage="5" RowsPerPageLabel="每页行数:" Dense="true" Hover="true" Elevation="0" Class="auto-table" Style="cursor:pointer;">
                                 <HeaderContent>
-                                    <MudTh Style="width:100px;">
+                                    <MudTh Style="min-width:100px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("InventoryBatchNo"))">
                                             入库号
                                             @if (sortColumn == "InventoryBatchNo") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;">
+                                    <MudTh Style="min-width:80px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("MaterialType"))">
                                             原料类型
                                             @if (sortColumn == "MaterialType") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;">
+                                    <MudTh Style="min-width:80px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("InboundSource"))">
                                             入库来源
                                             @if (sortColumn == "InboundSource") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:100px;">
+                                    <MudTh Style="min-width:100px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("SourceName"))">
                                             来料单位
                                             @if (sortColumn == "SourceName") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;">
+                                    <MudTh Style="min-width:80px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("InboundDate"))">
                                             入库日期
                                             @if (sortColumn == "InboundDate") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;">
+                                    <MudTh Style="min-width:80px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("HeatNo"))">
                                             炉号
                                             @if (sortColumn == "HeatNo") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;">
+                                    <MudTh Style="min-width:80px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("PlantGrade"))">
                                             工厂牌号
                                             @if (sortColumn == "PlantGrade") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;">
+                                    <MudTh Style="min-width:80px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("Specification"))">
                                             名义规格
                                             @if (sortColumn == "Specification") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:60px;">
+                                    <MudTh Style="min-width:60px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("LengthStatus"))">
                                             长度状态
                                             @if (sortColumn == "LengthStatus") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:60px;" Class="text-right">
+                                    <MudTh Style="min-width:60px;" Class="text-right">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("UnitWeight"))">
                                             单支重
                                             @if (sortColumn == "UnitWeight") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:100px;">
+                                    <MudTh Style="min-width:100px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("WorkOrderNo"))">
                                             关联工单号
                                             @if (sortColumn == "WorkOrderNo") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:90px;">
+                                    <MudTh Style="min-width:90px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("OutboundDate"))">
                                             出库日期
                                             @if (sortColumn == "OutboundDate") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:60px;" Class="text-right">
+                                    <MudTh Style="min-width:60px;" Class="text-right">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("OutboundQuantity"))">
                                             支数
                                             @if (sortColumn == "OutboundQuantity") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:80px;" Class="text-right">
+                                    <MudTh Style="min-width:80px;" Class="text-right">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("OutboundWeight"))">
                                             重量(kg)
                                             @if (sortColumn == "OutboundWeight") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:100px;">
+                                    <MudTh Style="min-width:100px;">
                                         <span Class="sortable-header" @onclick="@(() => ToggleSort("OutboundRemark"))">
                                             出库备注
                                             @if (sortColumn == "OutboundRemark") { <span Class="sort-arrow">@(sortAscending ? "▲" : "▼")</span> }
                                         </span>
                                     </MudTh>
-                                    <MudTh Style="width:60px;">操作</MudTh>
+                                    <MudTh Style="min-width:60px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="batch">
                                     <MudTd><b>@batch.InventoryBatchNo</b></MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialTypeText(batch.MaterialType)</MudTd>
+                                    <MudTd>@DisplayHelper.GetMaterialFormText(batch.MaterialType)</MudTd>
                                     <MudTd>@DisplayHelper.GetInboundSourceText(batch.InboundSource?.ToString())</MudTd>
                                     <MudTd>@batch.SourceName</MudTd>
                                     <MudTd>@batch.InboundDate?.ToString("yyyy-MM-dd")</MudTd>
@@ -228,21 +234,21 @@
                         <div style="overflow-x:auto; max-height:250px; overflow-y:auto;">
                             <MudTable Breakpoint="Breakpoint.None" T="AvailableSourceBatchDto" Items="@sortedSourceBatches" RowsPerPage="5" RowsPerPageLabel="每页行数:" Dense="true" Hover="true" Elevation="0" Class="auto-table" Style="cursor:pointer;">
                                 <HeaderContent>
-                                    <MudTh Style="width:130px;">生产批号</MudTh>
-                                    <MudTh Style="width:100px;">原料类型</MudTh>
-                                    <MudTh Style="width:100px;">炉号</MudTh>
-                                    <MudTh Style="width:110px;">工厂牌号</MudTh>
-                                    <MudTh Style="width:130px;">最后生产规格</MudTh>
-                                    <MudTh Style="width:80px;">长度状态</MudTh>
-                                    <MudTh Style="width:80px;" Class="text-center">单支重(kg)</MudTh>
-                                    <MudTh Style="width:80px;" Class="text-center">有效支数</MudTh>
-                                    <MudTh Style="width:100px;" Class="text-center">有效重量(kg)</MudTh>
-                                    <MudTh Style="width:130px;">来源工单号</MudTh>
-                                    <MudTh Style="width:90px;">操作</MudTh>
+                                    <MudTh Style="min-width:130px;">生产批号</MudTh>
+                                    <MudTh Style="min-width:100px;">原料类型</MudTh>
+                                    <MudTh Style="min-width:100px;">炉号</MudTh>
+                                    <MudTh Style="min-width:110px;">工厂牌号</MudTh>
+                                    <MudTh Style="min-width:130px;">最后生产规格</MudTh>
+                                    <MudTh Style="min-width:80px;">长度状态</MudTh>
+                                    <MudTh Style="min-width:80px;" Class="text-center">单支重(kg)</MudTh>
+                                    <MudTh Style="min-width:80px;" Class="text-center">有效支数</MudTh>
+                                    <MudTh Style="min-width:100px;" Class="text-center">有效重量(kg)</MudTh>
+                                    <MudTh Style="min-width:130px;">来源工单号</MudTh>
+                                    <MudTh Style="min-width:90px;">操作</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="sb">
                                     <MudTd><b>@sb.ProductionBatchNo</b></MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialTypeText(sb.MaterialType)</MudTd>
+                                    <MudTd>@DisplayHelper.GetMaterialFormText(sb.MaterialType)</MudTd>
                                     <MudTd>@sb.HeatNo</MudTd>
                                     <MudTd>@sb.PlantGrade</MudTd>
                                     <MudTd>@sb.Specification</MudTd>
@@ -264,6 +270,66 @@
                 </MudPaper>
             }
 
+            <!-- 待投料-对外加工（来料原料区） -->
+            @if (showEntrustedPanel)
+            {
+                <MudPaper Class="pa-3 mb-4 form-card" Elevation="1">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">
+                        <MudIcon Icon="@Icons.Material.Filled.SwapHoriz" Class="mr-1" Size="Size.Small" />
+                        待投料-对外加工来料（原料区）
+                    </MudText>
+                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+                        <MudTextField T="string" @bind-Value="entrustedSearchText" Label="筛选" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Immediate="true" DebounceInterval="500" Style="max-width:320px;" />
+                    </div>
+                    @if (entrustedLoading)
+                    {
+                        <MudProgressCircular Indeterminate Size="Size.Small" Class="my-2" />
+                    }
+                    else if (sortedEntrustedBatches.Count == 0)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Info" Class="mt-2">
+                            暂无可领用的「对外料投产」出库记录（请先在原料区完成「原料出库(对外料投产)」）
+                        </MudText>
+                    }
+                    else
+                    {
+                        <div style="overflow-x:auto; max-height:250px; overflow-y:auto;">
+                            <MudTable Breakpoint="Breakpoint.None" T="AvailableEntrustedRawIssueDto" Items="@sortedEntrustedBatches" RowsPerPage="5" RowsPerPageLabel="每页行数:" Dense="true" Hover="true" Elevation="0" Class="auto-table" Style="cursor:pointer;">
+                                <HeaderContent>
+                                    <MudTh Style="min-width:120px;">台账编号</MudTh>
+                                    <MudTh Style="min-width:140px;">加工单号</MudTh>
+                                    <MudTh Style="min-width:140px;">委托客户</MudTh>
+                                    <MudTh Style="min-width:90px;">来料形态</MudTh>
+                                    <MudTh Style="min-width:110px;">工厂牌号</MudTh>
+                                    <MudTh Style="min-width:130px;">名义规格</MudTh>
+                                    <MudTh Style="min-width:110px;">出库日期</MudTh>
+                                    <MudTh Style="min-width:80px;" Class="text-center">出库支数</MudTh>
+                                    <MudTh Style="min-width:100px;" Class="text-center">出库重量(kg)</MudTh>
+                                    <MudTh Style="min-width:90px;">操作</MudTh>
+                                </HeaderContent>
+                                <RowTemplate Context="eb">
+                                    <MudTd><b>@eb.EntrustedBatchNo</b></MudTd>
+                                    <MudTd>@eb.FullOrderNo</MudTd>
+                                    <MudTd>@eb.CustomerName</MudTd>
+                                    <MudTd>@DisplayHelper.GetMaterialFormText(eb.MaterialForm)</MudTd>
+                                    <MudTd>@eb.PlantGrade</MudTd>
+                                    <MudTd>@eb.Specification</MudTd>
+                                    <MudTd>@eb.OutboundDate.ToString("yyyy-MM-dd")</MudTd>
+                                    <MudTd Class="text-center">@eb.OutboundQuantity</MudTd>
+                                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(eb.OutboundWeight)</MudTd>
+                                    <MudTd>
+                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle" Color="Color.Tertiary" Size="Size.Small" Title="添加" OnClick="@(async () => await AddEntrustedSourceItem(eb))" />
+                                    </MudTd>
+                                </RowTemplate>
+                                <PagerContent>
+                                    <MudTablePager RowsPerPageLabel="每页行数:" />
+                                </PagerContent>
+                            </MudTable>
+                        </div>
+                    }
+                </MudPaper>
+            }
+
             <!-- 已选来源批次 -->
             @if (_selectedSources.Count == 0)
             {
@@ -274,27 +340,27 @@
                 <div style="overflow-x:auto;">
                     <MudTable T="SelectedSourceItem" Items="@_selectedSources" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                         <HeaderContent>
-                            <MudTh Style="width:100px;">来源类型</MudTh>
-                            <MudTh Style="width:140px;">来源批号</MudTh>
-                            <MudTh Style="width:100px;">原料类型</MudTh>
-                            <MudTh Style="width:140px;">入库来源</MudTh>
-                            <MudTh Style="width:120px;">来料单位</MudTh>
-                            <MudTh Style="width:120px;">入库日期</MudTh>
-                            <MudTh Style="width:100px;">炉号</MudTh>
-                            <MudTh Style="width:120px;">工厂牌号</MudTh>
-                            <MudTh Style="width:140px;">名义规格</MudTh>
-                            <MudTh Style="width:100px;">长度状态</MudTh>
-                            <MudTh Style="width:100px;">单支重(kg)</MudTh>
-                            <MudTh Style="width:90px;">领料支数</MudTh>
-                            <MudTh Style="width:110px;">领料重量(kg)</MudTh>
-                            <MudTh Style="width:120px;">仓库名称</MudTh>
-                            <MudTh Style="width:140px;">来源工单号</MudTh>
-                            <MudTh Style="width:60px;">操作</MudTh>
+                            <MudTh Style="min-width:100px;">来源类型</MudTh>
+                            <MudTh Style="min-width:140px;">来源批号</MudTh>
+                            <MudTh Style="min-width:100px;">原料类型</MudTh>
+                            <MudTh Style="min-width:140px;">入库来源</MudTh>
+                            <MudTh Style="min-width:120px;">来料单位</MudTh>
+                            <MudTh Style="min-width:120px;">入库日期</MudTh>
+                            <MudTh Style="min-width:100px;">炉号</MudTh>
+                            <MudTh Style="min-width:120px;">工厂牌号</MudTh>
+                            <MudTh Style="min-width:140px;">名义规格</MudTh>
+                            <MudTh Style="min-width:100px;">长度状态</MudTh>
+                            <MudTh Style="min-width:100px;">单支重(kg)</MudTh>
+                            <MudTh Style="min-width:90px;">领料支数</MudTh>
+                            <MudTh Style="min-width:110px;">领料重量(kg)</MudTh>
+                            <MudTh Style="min-width:120px;">仓库名称</MudTh>
+                            <MudTh Style="min-width:140px;">来源工单号</MudTh>
+                            <MudTh Style="min-width:60px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd>@DisplayHelper.GetInputTypeText(item.SourceType)</MudTd>
                             <MudTd><b>@item.InventoryBatchNo</b></MudTd>
-                            <MudTd>@DisplayHelper.GetMaterialTypeText(item.MaterialType)</MudTd>
+                            <MudTd>@DisplayHelper.GetMaterialFormText(item.MaterialType)</MudTd>
                             <MudTd>@DisplayHelper.GetInboundSourceText(item.InboundSource?.ToString())</MudTd>
                             <MudTd>@item.SourceName</MudTd>
                             <MudTd>@item.InboundDate?.ToString("yyyy-MM-dd")</MudTd>
@@ -376,6 +442,35 @@
                         }
                     </MudButton>
                 </div>
+                @if (!string.IsNullOrWhiteSpace(GetSelectedProcessingOrderNo()))
+                {
+                    <div style="display:flex; align-items:flex-start; gap:8px; flex:1 1 100%; flex-wrap:wrap;">
+                        <div style="flex:0 1 200px; min-width:140px;">
+                            <MudTextField T="string" Value="@GetSelectedProcessingOrderNo()" ReadOnly="true"
+                                          Label="加工单号" HelperText="投料自动带出"
+                                          Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                        </div>
+                        @if (_entrustedLine != null)
+                        {
+                            <div style="flex:1 1 140px; min-width:0;">
+                                <MudTextField T="string" Value="@DisplayHelper.GetMaterialFormText(_entrustedLine.DeliveryMaterialForm)" ReadOnly="true"
+                                              Label="物料形态" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                            </div>
+                            <div style="flex:1 1 140px; min-width:0;">
+                                <MudTextField T="string" Value="@_entrustedLine.DeliverySpecification" ReadOnly="true"
+                                              Label="交付规格" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                            </div>
+                            <div style="flex:1 1 140px; min-width:0;">
+                                <MudTextField T="string" Value="@DisplayHelper.GetDeliveryStateText(_entrustedLine.DeliveryManufacturingStatus)" ReadOnly="true"
+                                              Label="制造状态" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                            </div>
+                            <div style="flex:1 1 140px; min-width:0;">
+                                <MudTextField T="string" Value="@_entrustedLine.DeliveryManufacturingStatusAppendix" ReadOnly="true"
+                                              Label="制态附录" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                            </div>
+                        }
+                    </div>
+                }
             </div>
 
             @if (visibleFieldCount > 0)
@@ -689,10 +784,12 @@
                 </div>
                 <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">制造物品</span>
-                    <MudSelect T="MaterialType" @bind-Value="formManufacturingItem" @bind-Value:after="OnManufacturingItemChanged" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true">
+                    <MudSelect T="OrderMatch" @bind-Value="formManufacturingItem" @bind-Value:after="OnManufacturingItemChanged"
+                               ToStringFunc="@((OrderMatch v) => DisplayHelper.GetOrderMatchText(v))"
+                               Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true">
                         @foreach (var val in ValidManufacturingItems)
                         {
-                            <MudSelectItem Value="@val">@DisplayHelper.GetMaterialTypeText(val)</MudSelectItem>
+                            <MudSelectItem Value="@val">@DisplayHelper.GetOrderMatchText(val)</MudSelectItem>
                         }
                     </MudSelect>
                 </div>
@@ -789,25 +886,25 @@
                 <div style="overflow-x: auto;">
                     <MudTable T="CreateProcessGroupRequest" Items="@request.ProcessGroups" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                         <HeaderContent>
-                            <MudTh Style="width:40px;">#</MudTh>
-                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="width:120px;">生产模式<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="width:120px;">制造规格<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="width:80px;">外径公差</MudTh> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="width:80px;">壁厚公差</MudTh> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="width:80px;">制造长度</MudTh> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="width:80px;">断切倍率</MudTh> }
-                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="width:80px;">内模规</MudTh> }
-                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="width:90px;">热处理温度</MudTh> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="width:90px;">热处理保温</MudTh> }
-                            @if (GetPgCol("Remark").Visible) { <MudTh Style="width:120px;">备注</MudTh> }
+                            <MudTh Style="min-width:40px;">#</MudTh>
+                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="min-width:120px;">生产模式<span class="required-star">*</span></MudTh> }
+                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="min-width:120px;">制造规格<span class="required-star">*</span></MudTh> }
+                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="min-width:80px;">外径公差</MudTh> }
+                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="min-width:80px;">壁厚公差</MudTh> }
+                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="min-width:80px;">制造长度</MudTh> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
+                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">热处理保温</MudTh> }
+                            @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
                                 if (GetPgCol(sc.SectionKey).Visible)
                                 {
-                                    <MudTh Class="pg-sec-th" Style="width:32px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
+                                    <MudTh Class="pg-sec-th" Style="min-width:32px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
                                 }
                             }
-                            <MudTh Style="width:45px;">操作</MudTh>
+                            <MudTh Style="min-width:45px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="pg">
                             <MudTd>@(request.ProcessGroups!.IndexOf(pg) + 1)</MudTd>
@@ -860,7 +957,7 @@
     {
         WorkOrderNo = "",
         ProductionType = ProductionType.RoughTube,
-        ManufacturingItem = MaterialType.OrderFinished,
+        ManufacturingItem = OrderMatch.Order,
         ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
         ProcessGroups = new List<CreateProcessGroupRequest>()
     };
@@ -884,7 +981,6 @@
                 ? availableBatches
                 : availableBatches.Where(b =>
                     (b.InventoryBatchNo?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                    (b.MaterialType?.ToString()?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (b.InboundSource?.ToString()?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (b.SourceName?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                     (b.InboundDate?.ToString("yyyy-MM-dd")?.Contains(searchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
@@ -950,8 +1046,8 @@
         public long? OutboundRecordId { get; set; }
         /// <summary>来源批号（仓库投料 = 入库号；原批次拆分 = 源生产批号）</summary>
         public string InventoryBatchNo { get; set; } = null!;
-        public MaterialType MaterialType { get; set; }
-        public InboundSource? InboundSource { get; set; }
+        public MaterialForm? MaterialType { get; set; }
+        public string? InboundSource { get; set; }
         public string? SourceName { get; set; }
         public DateTime? InboundDate { get; set; }
         public string? HeatNo { get; set; }
@@ -961,6 +1057,12 @@
         public decimal? UnitWeight { get; set; }
         public string? WarehouseName { get; set; }
         public string? WorkOrderNo { get; set; }
+        /// <summary>加工单号（对外加工来料行有值，= 台账 {OrderNo}-{Sequence:D2}，仅供工单信息区只读展示）</summary>
+        public string? ProcessingOrderNo { get; set; }
+        /// <summary>来源对外加工台账批次 Id（「对外加工来料」行有值）</summary>
+        public int? EntrustedInventoryBatchId { get; set; }
+        /// <summary>关联对外加工出库记录 Id（「对外加工来料」行有值：领用的「对外料投产」出库记录，整笔一对一）</summary>
+        public int? EntrustedOutboundRecordId { get; set; }
         public int InputQuantity { get; set; }
         public decimal InputWeight { get; set; }
     }
@@ -981,12 +1083,35 @@
                 return sourceBatches;
             return sourceBatches.Where(b =>
                 (b.ProductionBatchNo?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (b.MaterialType?.ToString()?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (b.HeatNo?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (b.PlantGrade?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (b.Specification?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (b.LengthStatus?.ToString()?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 (b.WorkOrderNo?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false))
+                .ToList();
+        }
+    }
+
+    // ========== 待投料-对外加工来料（原料区） ==========
+    private List<AvailableEntrustedRawIssueDto> entrustedBatches = new();
+    private bool entrustedLoading;
+    private bool showEntrustedPanel;
+    /// <summary>受托加工登记「交付组」只读参考（按已选来料的加工单号关联；无则 null）</summary>
+    private EntrustedOrderLineDto? _entrustedLine;
+    private string entrustedSearchText = "";
+
+    private List<AvailableEntrustedRawIssueDto> sortedEntrustedBatches
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(entrustedSearchText))
+                return entrustedBatches;
+            return entrustedBatches.Where(b =>
+                (b.EntrustedBatchNo?.Contains(entrustedSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (b.FullOrderNo?.Contains(entrustedSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (b.CustomerName?.Contains(entrustedSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (b.PlantGrade?.Contains(entrustedSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (b.Specification?.Contains(entrustedSearchText, StringComparison.OrdinalIgnoreCase) ?? false))
                 .ToList();
         }
     }
@@ -1087,7 +1212,7 @@
             InventoryBatchId = batch.Id,
             OutboundRecordId = batch.OutboundRecordId,
             InventoryBatchNo = batch.InventoryBatchNo,
-            MaterialType = batch.MaterialType ?? default,
+            MaterialType = batch.MaterialType,
             InboundSource = batch.InboundSource,
             SourceName = batch.SourceName,
             InboundDate = batch.InboundDate,
@@ -1141,7 +1266,7 @@
             SourceType = BatchInputType.SplitFromNumber,
             SourceProductionBatchId = sb.Id,
             InventoryBatchNo = sb.ProductionBatchNo,
-            MaterialType = sb.MaterialType ?? default,
+            MaterialType = sb.MaterialType,
             InboundSource = null,
             SourceName = sb.SourceName,
             InboundDate = null,
@@ -1176,6 +1301,103 @@
         Snackbar.Add($"已添加生产批次 {sb.ProductionBatchNo}", Severity.Success);
     }
 
+    /// <summary>添加「对外加工来料」来源行：取自「对外料投产」出库记录，整笔一对一领用</summary>
+    private async Task AddEntrustedSourceItem(AvailableEntrustedRawIssueDto eb)
+    {
+        if (_selectedSources.Any(s => s.SourceType == BatchInputType.EntrustedProcessing && s.EntrustedOutboundRecordId == eb.OutboundRecordId))
+        {
+            Snackbar.Add($"出库记录 {eb.EntrustedBatchNo}（{eb.OutboundDate:yyyy-MM-dd}）已添加", Severity.Warning);
+            return;
+        }
+
+        // 同批次对外加工来料须来自同一加工单号（与后端 ValidateSourceItemsAsync 同口径）
+        var existingProcessingOrderNo = _selectedSources
+            .Where(s => s.SourceType == BatchInputType.EntrustedProcessing)
+            .Select(s => s.ProcessingOrderNo)
+            .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+        if (!string.IsNullOrWhiteSpace(existingProcessingOrderNo)
+            && !string.Equals(existingProcessingOrderNo, eb.FullOrderNo, StringComparison.OrdinalIgnoreCase))
+        {
+            Snackbar.Add("对外加工批次不能合并多个加工单的来料，请分开建批", Severity.Error);
+            return;
+        }
+
+        bool wasEmpty = _selectedSources.Count == 0;
+
+        _selectedSources.Add(new SelectedSourceItem
+        {
+            SourceType = BatchInputType.EntrustedProcessing,
+            EntrustedInventoryBatchId = eb.EntrustedInventoryBatchId,
+            EntrustedOutboundRecordId = eb.OutboundRecordId,
+            InventoryBatchNo = eb.EntrustedBatchNo,
+            MaterialType = eb.MaterialForm,
+            InboundSource = null,
+            SourceName = eb.CustomerName,
+            InboundDate = eb.OutboundDate,
+            HeatNo = null,
+            PlantGrade = eb.PlantGrade,
+            Specification = eb.Specification,
+            LengthStatus = null,
+            UnitWeight = null,
+            WarehouseName = "对外加工原料区",
+            WorkOrderNo = null,
+            ProcessingOrderNo = eb.FullOrderNo,
+            InputQuantity = eb.OutboundQuantity,
+            InputWeight = eb.OutboundWeight
+        });
+
+        SyncRequestFromSources();
+
+        if (wasEmpty)
+        {
+            FillRequestFromFirstSource();
+            RecalcProductionRatio();
+        }
+
+        // 对外加工来料 ⇒ 生产类型固定「对外加工」、工单号固定「非工单」、制造物品同步为订单成品
+        ApplyExternalProcessingDefaults();
+        // 按加工单号拉取受托加工登记「交付组」信息（只读参考）
+        await LoadEntrustedDeliveryInfoAsync();
+
+        Snackbar.Add($"已添加出库记录 {eb.EntrustedBatchNo}（{eb.OutboundDate:yyyy-MM-dd}）", Severity.Success);
+    }
+
+    /// <summary>已选投料中对外加工来料行的加工单号（供工单信息区只读展示；无则为 null）。</summary>
+    private string? GetSelectedProcessingOrderNo() =>
+        _selectedSources
+            .Where(s => s.SourceType == BatchInputType.EntrustedProcessing)
+            .Select(s => s.ProcessingOrderNo)
+            .FirstOrDefault(n => !string.IsNullOrWhiteSpace(n));
+
+    /// <summary>
+    /// 对外加工来料联动默认值：生产类型固定「对外加工」、工单号固定「非工单」，制造物品同步为订单成品。
+    /// 与后端 CreateAsync 的 isExternalProcessing 口径一致（ProductionType==对外加工 ⇒ 工单号=非工单）。
+    /// </summary>
+    private void ApplyExternalProcessingDefaults()
+    {
+        if (string.IsNullOrWhiteSpace(GetSelectedProcessingOrderNo())) return;
+        request.ProductionType = ProductionType.ExternalProcessing;
+        request.WorkOrderNo = WorkOrderNoSentinel.NotWorkOrder;
+        SyncManufacturingItem();
+    }
+
+    /// <summary>按已选对外加工来料的加工单号，拉取受托加工登记「交付组」信息（只读参考；无匹配则清空）。</summary>
+    private async Task LoadEntrustedDeliveryInfoAsync()
+    {
+        var fullOrderNo = GetSelectedProcessingOrderNo();
+        if (string.IsNullOrWhiteSpace(fullOrderNo))
+        {
+            _entrustedLine = null;
+            return;
+        }
+        if (_entrustedLine != null
+            && string.Equals(_entrustedLine.FullOrderNo, fullOrderNo, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var result = await EntrustedInventoryService.LookupOrderLineAsync(fullOrderNo);
+        _entrustedLine = result.Success ? result.Data : null;
+    }
+
     private void RemoveSourceItem(SelectedSourceItem item)
     {
         _selectedSources.Remove(item);
@@ -1189,6 +1411,10 @@
             FillRequestFromFirstSource();
             SyncRequestFromSources();
         }
+
+        // 对外加工来料全部移除后清空只读交付信息
+        if (string.IsNullOrWhiteSpace(GetSelectedProcessingOrderNo()))
+            _entrustedLine = null;
     }
 
     private void FillRequestFromFirstSource()
@@ -1273,9 +1499,14 @@
     private ProductionType formProductionType
     {
         get => request.ProductionType ?? default;
-        set => request.ProductionType = value;
+        set
+        {
+            if (request.ProductionType == value) return;
+            request.ProductionType = value;
+            SyncManufacturingItem();
+        }
     }
-    private MaterialType formManufacturingItem
+    private OrderMatch formManufacturingItem
     {
         get => request.ManufacturingItem ?? default;
         set => request.ManufacturingItem = value;
@@ -1286,26 +1517,31 @@
         set => request.ManufacturingStatus = value;
     }
 
-    /// <summary>根据工单号筛选可选的制造物品类型：非工单→备料成品/余库料，其他→订单成品/临界成品</summary>
-    private List<MaterialType> ValidManufacturingItems
+    /// <summary>
+    /// 根据工单号筛选可选的制造物品类型：非工单→备料成品，
+    /// 其他→订单成品/临界成品；对外加工（即使非工单）→订单成品/临界成品。
+    /// </summary>
+    private List<OrderMatch> ValidManufacturingItems
     {
         get
         {
+            if (request.ProductionType == ProductionType.ExternalProcessing)
+                return new List<OrderMatch> { OrderMatch.Order, OrderMatch.Critical };
             if (request.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder)
-                return new List<MaterialType> { MaterialType.Finished, MaterialType.Surplus };
-            return new List<MaterialType> { MaterialType.OrderFinished, MaterialType.CriticalFinished };
+                return new List<OrderMatch> { OrderMatch.Stock };
+            return new List<OrderMatch> { OrderMatch.Order, OrderMatch.Critical };
         }
     }
 
-    /// <summary>工单号变更后同步制造物品：当前值不在合法范围内则重置</summary>
+    /// <summary>工单号/生产类型变更后同步制造物品：当前值不在合法范围内则重置</summary>
     private void SyncManufacturingItem()
     {
         var valid = ValidManufacturingItems;
         if (!valid.Contains(request.ManufacturingItem ?? default))
         {
-            request.ManufacturingItem = request.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder
-                ? MaterialType.Finished
-                : MaterialType.OrderFinished;
+            request.ManufacturingItem = request.ProductionType == ProductionType.ExternalProcessing
+                ? OrderMatch.Order
+                : (request.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder ? OrderMatch.Stock : OrderMatch.Order);
         }
     }
 
@@ -1321,7 +1557,7 @@
     /// </summary>
     private void ApplyManufacturingStatusDefault()
     {
-        if (request.ManufacturingItem != MaterialType.OrderFinished) return;
+        if (request.ManufacturingItem != OrderMatch.Order) return;
         request.ManufacturingStatus = request.DeliveryState;
         request.ManufacturingStatusAppendix = request.DeliveryStateAppendix;
     }
@@ -1371,7 +1607,8 @@
             InitProcessGroupColumnsAsync(),
             LoadNextBatchNoAsync(),
             LoadAppendixOptionsAsync(),
-            LoadAvailableBatchesAsync());
+            LoadAvailableBatchesAsync(),
+            LoadEntrustedRawAsync());
     }
 
     /// <summary>加载交态附录字典下拉（配置表动态，失败/空兜底内置 9 值）</summary>
@@ -1430,6 +1667,35 @@
         showSourceBatchPanel = !showSourceBatchPanel;
         if (showSourceBatchPanel && sourceBatches.Count == 0)
             await LoadSourceBatchesAsync();
+    }
+
+    private async Task ToggleEntrustedPanel()
+    {
+        showEntrustedPanel = !showEntrustedPanel;
+        if (showEntrustedPanel && entrustedBatches.Count == 0)
+            await LoadEntrustedRawAsync();
+    }
+
+    /// <summary>加载对外加工可领用的「对外料投产」出库记录（尚未被任何生产批次领用）</summary>
+    private async Task LoadEntrustedRawAsync()
+    {
+        entrustedLoading = true;
+        try
+        {
+            var result = await EntrustedInventoryService.GetAvailableRawIssuesAsync();
+            if (result.Success && result.Data != null)
+                entrustedBatches = result.Data;
+            else if (!result.Success)
+                Snackbar.Add($"加载对外加工来料失败: {result.Message}", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载对外加工来料异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            entrustedLoading = false;
+        }
     }
 
     private async Task LoadSourceBatchesAsync()
@@ -1537,7 +1803,7 @@
             // 交货状态默认"固溶酸洗"
             request.DeliveryState = DeliveryState.SolutionAnnealedAndPickled;
             // 制造物品默认"备料成品"
-            request.ManufacturingItem = MaterialType.Finished;
+            request.ManufacturingItem = OrderMatch.Stock;
             // 非工单无工单来源单重，制几率默认 1（可手工修改）
             request.ProductionRatio = 1;
             SyncManufacturingItem();
@@ -2114,14 +2380,16 @@
     }
 
     /// <summary>
-    /// 「成检」生产模式工段自动填充（2026-10-17）：定尺 = 表检/内窥/水压/入库，非定尺 = 表检/内窥/入库。
+    /// 「成检」生产模式工段自动填充（2026-10-17）：定尺 = 表检/内窥/水压/包装入库，非定尺 = 表检/内窥/包装入库。
     /// 仅在检验相关工段全空时填充，用户手工配置过则不覆盖。
+    /// ⚠️ 2026-11-15：「包装入库」与「普通入库」互斥，默认不再填「普通入库」。
     /// </summary>
     private void ApplyFinalInspectionDefaults(CreateProcessGroupRequest pg)
     {
         if (!string.Equals(pg.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase))
             return;
-        if (pg.Inspection.HasValue || pg.Endoscopy.HasValue || pg.HydrostaticPressure.HasValue || pg.Warehouse.HasValue)
+        if (pg.Inspection.HasValue || pg.Endoscopy.HasValue || pg.HydrostaticPressure.HasValue
+            || pg.Packing.HasValue || pg.Warehouse.HasValue)
             return;
 
         var keys = FinalInspectionSectionDefaults.GetSectionKeys(request.LengthStatus);
@@ -2289,8 +2557,9 @@
                 errors.Add("要求类型不能为空");
         }
 
-        // 工厂牌号验证（高代低）
-        if (_selectedSources.Count > 0 && !GradeSubstitutes.IsSubstitutable(request.PlantGrade, _selectedSources[0].PlantGrade))
+        // 工厂牌号验证（高代低）：对外加工来料为客户所有、不做牌号替代校验
+        if (_selectedSources.Count > 0 && _selectedSources[0].SourceType != BatchInputType.EntrustedProcessing
+            && !GradeSubstitutes.IsSubstitutable(request.PlantGrade, _selectedSources[0].PlantGrade))
             errors.Add("仓库工厂牌号与工单工厂牌号不一致，且不可替代（仅允许高代低）");
 
         // 生产模式验证
@@ -2329,14 +2598,14 @@
         var deliveryAppendix = NormalizeAppendix(request.DeliveryStateAppendix);
         var statusEqual = request.ManufacturingStatus == request.DeliveryState;
         var appendixEqual = string.Equals(mfgAppendix, deliveryAppendix, StringComparison.Ordinal);
-        if (request.ManufacturingItem == MaterialType.OrderFinished)
+        if (request.ManufacturingItem == OrderMatch.Order)
         {
             if (!statusEqual)
                 errors.Add("制造物品为「订单成品」时，制造状态必须等于交货状态");
             if (!appendixEqual)
                 errors.Add("制造物品为「订单成品」时，制态附录必须等于交态附录");
         }
-        else if (request.ManufacturingItem == MaterialType.CriticalFinished)
+        else if (request.ManufacturingItem == OrderMatch.Critical)
         {
             if (statusEqual && appendixEqual)
                 errors.Add("制造物品为「临界成品」时，制造状态与制态附录不能同时等于交货状态与交态附录");
@@ -2349,21 +2618,25 @@
             return;
         }
 
-        // 填充投料来源明细（仓库投料 / 编号拆分）
+        // 填充投料来源明细（仓库投料 / 编号拆分 / 对外加工来料）
         request.SourceItems = _selectedSources.Select(s => new SourceBatchItemRequest
         {
             SourceType = s.SourceType,
             InventoryBatchId = s.InventoryBatchId,
             SourceProductionBatchId = s.SourceProductionBatchId,
+            EntrustedInventoryBatchId = s.EntrustedInventoryBatchId,
+            EntrustedOutboundRecordId = s.EntrustedOutboundRecordId,
             OutboundRecordId = s.OutboundRecordId,
             InputQuantity = s.InputQuantity,
             InputWeight = s.InputWeight
         }).ToList();
-        // 投料类型：含任一「仓库投料」行 → 仓库投料，否则「编号拆分」
+        // 投料类型三档：含任一「仓库投料」→ 仓库投料；否则含任一「对外加工」→ 对外加工；否则「编号拆分」
         // ⚠️ 必须显式赋值：DTO 默认值是 SplitFromNumber，不赋值会落库成「编号拆分」
         request.InputType = _selectedSources.Any(s => s.SourceType == BatchInputType.Warehouse)
             ? BatchInputType.Warehouse
-            : BatchInputType.SplitFromNumber;
+            : _selectedSources.Any(s => s.SourceType == BatchInputType.EntrustedProcessing)
+                ? BatchInputType.EntrustedProcessing
+                : BatchInputType.SplitFromNumber;
 
         // ========== 理论单支重验证（警告，可继续保存） ==========
         if (request.WorkOrderNo != WorkOrderNoSentinel.NotWorkOrder
@@ -2437,7 +2710,7 @@
         {
             WorkOrderNo = "",
             ProductionType = ProductionType.RoughTube,
-            ManufacturingItem = MaterialType.OrderFinished,
+            ManufacturingItem = OrderMatch.Order,
             ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
             ProcessGroups = new List<CreateProcessGroupRequest>()
         };
@@ -2466,6 +2739,10 @@
                 errors.Add($"生产模式第{i + 1}行：至少需要1个工段有值");
                 continue;
             }
+
+            // 「包装入库」与「普通入库」互斥（2026-11-15）：同一生产模式只能二选一
+            if (pg.Packing.HasValue && pg.Warehouse.HasValue)
+                errors.Add($"生产模式第{i + 1}行：「包装入库」与「普通入库」只能二选一，不能同时填写");
 
             // 同一生产模式内不能重复
             if (nonNullValues.Distinct().Count() != nonNullValues.Count)

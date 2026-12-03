@@ -7,7 +7,7 @@ namespace MES.Core.Interfaces.Batch;
 /// 数据源全部为核心表：ProductionBatch（Status==InFinalInspection）/ ProductionRecord /
 /// QualityInspectionRecord / InventoryBatch / WorkOrderExecutionSummary / ProductRequirement，
 /// 不读取任何计划薄表（WorkOrderPlan / BatchPlanSchedule / ColdRoll*）。
-/// 消费者：订单进度树、工单执行看板（Stage3）、成检计划页、订单负荷总量。
+/// 消费者：订单进度树、工单执行看板（Stage3）、生产总览成品检验行。
 /// </summary>
 public interface IInspectionBoardQueryService
 {
@@ -19,8 +19,8 @@ public interface IInspectionBoardQueryService
 
     /// <summary>
     /// 获取「待检批支重汇总」：行=8 个成品检验项，列=待检验/检验中/汇总数据。
-    /// 2026-11-04 由成检计划服务上收（数据源 100% 看板核心表，不读计划薄表），
-    /// 报表总览与成检计划页共用。
+    /// 2026-11-04 由计划排程成检服务上收（数据源 100% 看板核心表，不读计划薄表），
+    /// 报表总览消费。
     /// </summary>
     Task<List<FinalInspectionPlanSummaryRowDto>> GetSummaryAsync();
 }

@@ -102,9 +102,9 @@
                         {
                             @item.RollingSpec
                         }
-                        else if (col.Key == "IsFinished")
+                        else if (col.Key == "ProductStatus")
                         {
-                            @(item.IsFinished ? "是" : "否")
+                            @DisplayHelper.GetProductStatusText(item.ProductStatus)
                         }
                         else if (col.Key == "MachineNo")
                         {

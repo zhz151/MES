@@ -154,7 +154,7 @@
     font-weight: 500;
 }
 
-/* 行2：执行关注 / 紧急性 / 预计完成（改显眼：标签加粗上色，档位/紧急度淡色胶囊粗体） */
+/* 行2：执行阶段 / 紧急性 / 预计完成（改显眼：标签加粗上色，档位/紧急度淡色胶囊粗体） */
 .op-main-line2 {
     display: flex;
     flex-wrap: wrap;
@@ -164,7 +164,7 @@
     margin-left: 26px;
 }
 
-/* 行3：已完结工单「投料产出」汇总（置于「执行关注：已完结」下方，工单折叠时亦可见）
+/* 行3：已完结工单「投料产出」汇总（置于「执行阶段：已完结」下方，工单折叠时亦可见）
    用 flex 承载分段，段间不产生换行空白；自动在段边界折行 */
 .op-main-line3 {
     display: flex;
@@ -206,7 +206,7 @@
     font-weight: 700;
 }
 
-/* 执行关注档位胶囊：暂停红/原料锁橙/生产蓝/成检靛（语义沿用原 chip 配色） */
+/* 执行阶段档位胶囊：暂停红/原料锁橙/生产蓝/成检靛（语义沿用原 chip 配色） */
 .op-l2-val.op-v-pause {
     padding: 1px 10px;
     border-radius: 11px;
@@ -265,6 +265,7 @@
 /* ===== 三级：阶段分支标题（缩进一级，色点） ===== */
 .op-stage {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
     margin: 4px 0 2px 22px;
@@ -286,21 +287,121 @@
 
 .op-stage-dot.op-stage-RawMaterialLock { background: #ef6c00; }      /* 原料锁定 · 橙 */
 .op-stage-title.op-stage-RawMaterialLock { color: #c25d04; }
-.op-stage-dot.op-stage-Production { background: #0288d1; }           /* 生产执行 · 蓝 */
-.op-stage-title.op-stage-Production { color: #0277bd; }
-.op-stage-dot.op-stage-FinalInspection { background: #3949ab; }      /* 成品检验 · 靛 */
-.op-stage-title.op-stage-FinalInspection { color: #303f9f; }
+.op-stage-dot.op-stage-ProductionInspection { background: #0288d1; } /* 产检执行 · 蓝 */
+.op-stage-title.op-stage-ProductionInspection { color: #0277bd; }
 .op-stage-dot.op-stage-Warehousing { background: #2e7d32; }          /* 成品入库 · 绿 */
 .op-stage-title.op-stage-Warehousing { color: #2e7d32; }
-/* 完结工单专属 4 分支（生产投料/在制品入库/次品入库/备料成品）+ 订单成品入库 */
+/* 完结工单专属 2 分支（生产投料/余次备产）+ 订单成品入库 */
 .op-stage-dot.op-stage-ProductionInput { background: #5d4037; }      /* 生产投料 · 棕 */
 .op-stage-title.op-stage-ProductionInput { color: #4e342e; }
-.op-stage-dot.op-stage-SurplusInbound { background: #00695c; }        /* 在制品入库 · 深青 */
-.op-stage-title.op-stage-SurplusInbound { color: #00695c; }
-.op-stage-dot.op-stage-DefectInbound { background: #c62828; }         /* 次品入库 · 红 */
-.op-stage-title.op-stage-DefectInbound { color: #b71c1c; }
-.op-stage-dot.op-stage-FinishedStockInbound { background: #1565c0; }  /* 备料成品 · 蓝 */
-.op-stage-title.op-stage-FinishedStockInbound { color: #0d47a1; }
+.op-stage-dot.op-stage-OtherInbound { background: #00695c; }          /* 余次备产 · 深青 */
+.op-stage-title.op-stage-OtherInbound { color: #00695c; }
+.op-stage-dot.op-stage-Completion { background: #455a64; }            /* 工单完成 · 蓝灰 */
+.op-stage-title.op-stage-Completion { color: #37474f; }
+
+/* 工单完成块下的子分支标题（生产投料/余次备产/订单成品入库，缩进一级、字号略小） */
+.op-substage {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 2px 0 2px 0;
+}
+.op-stage-dot-sm {
+    width: 7px !important;
+    height: 7px !important;
+}
+.op-substage-title {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    opacity: 0.9;
+}
+
+/* ===== 分支头部内联摘要（原料锁定 4 项 / 产检执行 7 项，紧随块标题） ===== */
+.op-head-items {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+}
+
+.op-head-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    font-size: 14px;
+    white-space: nowrap;
+}
+
+.op-head-label {
+    color: #90a0af;
+}
+
+.op-head-val {
+    color: #33475b;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.op-head-hl .op-head-val {
+    color: #c62828;
+}
+
+/* ===== 折叠行（原料锁定 已投/待投；产检执行 各生产模式） ===== */
+.op-fold-row {
+    cursor: pointer;
+    user-select: none;
+}
+
+.op-fold-row:hover {
+    background: #f2f6fa;
+}
+
+.op-fold-chevron {
+    color: #90a0b0;
+    align-self: center;
+    flex-shrink: 0;
+}
+
+/* 折叠行下的明细叶（再缩进一级，弱化层级） */
+.op-leaf-row-indent {
+    padding-left: 30px;
+}
+
+.op-fold-batches {
+    margin: 0 0 4px 44px;
+}
+
+/* 原料锁定子分组小标题（旧版遗留，已由折叠行取代；保留供兼容） */
+.op-leaf-group {
+    margin: 4px 0 1px 0;
+    padding: 1px 6px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #607d8b;
+    letter-spacing: 1px;
+}
+
+/* 非重量叶值（比率「120.5%」/状态「满足」） */
+.op-leaf-value {
+    color: #37474f;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+/* 原料锁定组摘要（已投料总量 · 已投料流转比）：右推、允许换行防窄容器溢出 */
+.op-group-summary {
+    margin-left: auto;
+    text-align: right;
+    white-space: normal;
+}
+
+/* 四块恒显的空块占位 */
+.op-empty {
+    color: #9e9e9e;
+    font-weight: 400;
+    font-style: italic;
+}
 
 /* 阶段下叶子所在的一列（再缩进一级，竖线贯穿） */
 .op-stage-children {
@@ -341,7 +442,7 @@
     white-space: nowrap;
 }
 
-/* 同叶退货出库量（仅次品入库叶有值；与左侧入库量并列对照） */
+/* 同叶退货出库量（仅余次备产「非合格」叶有值；与左侧入库量并列对照） */
 .op-leaf-return {
     color: #b71c1c;
     font-size: 16px;
@@ -418,7 +519,7 @@
    .op-root 左右 padding 14px 并减图标 24px + gap 10px → .op-root-meta ≈ 250px；叶子列再扣缩进 44px → ≈ 256px。
    树内三处「不可断行」内容会超过上述宽度：
      ① .op-kv 标签+值整体 nowrap（父 .op-root-line2 只在 token 边界换行）——「订单总重量 123456.78 kg」≈266px；
-     ② .op-leaf-row 无 flex-wrap，次品入库叶「文本 + 入库量 + 退货量」三段同排 ≈365px；
+     ② .op-leaf-row 无 flex-wrap，余次备产非合格叶「文本 + 入库量 + 退货量」三段同排 ≈365px；
      ③ .op-spec-token 固定 height:23px/line-height:21px 且 nowrap，长规格号单 token 即越界。
    越界后果不是被裁掉：.home-query-result 的 overflow-y:auto 按 CSS 规范把 overflow-x 计算为 auto，
    结果区自动变成横向滚动容器（观感「宽度超出卡片」，且纵向滑列表易被横向滚动劫持）。
@@ -445,6 +546,12 @@
 .mh-shell .op-leaf-row {
     flex-wrap: wrap;
     row-gap: 2px;
+}
+
+/* 分支头部摘要：窄屏允许整体换行，值不强制 nowrap */
+.mh-shell .op-head-item {
+    white-space: normal;
+    overflow-wrap: anywhere;
 }
 
 /* 叶子列缩进 34 → 24px，给 nowrap 的重量值多留 10px 余量 */

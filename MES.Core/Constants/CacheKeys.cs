@@ -57,6 +57,7 @@ public static class CacheKeys
     public const string FurnaceRegistrationFilterContexts = "FurnaceRegistrationService:FilterContexts";
     public const string FlatteningTestFilterContexts = "FlatteningTestService:FilterContexts";
     public const string NdtInspectionReportFilterContexts = "NdtInspectionReportService:FilterContexts";
+    public const string FinishedPackagingFilterContexts = "FinishedPackagingService:FilterContexts";
 
     // ===== 批次/委外/酸洗筛选上下文 =====
     public const string SectionOutsourceRecoveryFilterContexts = "SectionOutsourceService:RecoveryFilterContexts";

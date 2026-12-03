@@ -11,8 +11,8 @@ public class PurchasePendingDto
     /// <summary>工单号</summary>
     public string WorkOrderNo { get; set; } = null!;
 
-    /// <summary>物料分类（MaterialType 枚举名）</summary>
-    public MaterialType? MaterialCategory { get; set; }
+    /// <summary>物料分类（MaterialForm 枚举名）</summary>
+    public MaterialForm? MaterialCategory { get; set; }
 
     /// <summary>厂内钢种（组内多值合并）</summary>
     public string PlantGrade { get; set; } = "";
@@ -98,8 +98,8 @@ public class InProgressOrderDto
     /// <summary>最终客户（工单冗余，可为空）</summary>
     public string? CustomerShortName { get; set; }
 
-    /// <summary>物料分类（MaterialType 枚举名）</summary>
-    public MaterialType? MaterialCategory { get; set; }
+    /// <summary>物料分类（MaterialForm 枚举名）</summary>
+    public MaterialForm? MaterialCategory { get; set; }
 
     /// <summary>厂内钢种（组内多值合并）</summary>
     public string PlantGrade { get; set; } = "";

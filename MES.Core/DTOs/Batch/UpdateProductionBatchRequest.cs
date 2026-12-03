@@ -17,7 +17,7 @@ public class UpdateProductionBatchRequest
     [MaxLength(500)]
     public string? Remark2 { get; set; }
 
-    public MaterialType? ManufacturingItem { get; set; }
+    public OrderMatch? ManufacturingItem { get; set; }
 
     public ProductionType? ProductionType { get; set; }
 
@@ -28,7 +28,7 @@ public class UpdateProductionBatchRequest
     [MaxLength(50)]
     public string? SourceInventoryBatchNo { get; set; }
 
-    public MaterialType? SourceMaterialType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
 
     [MaxLength(200)]
     public string? SourceName { get; set; }

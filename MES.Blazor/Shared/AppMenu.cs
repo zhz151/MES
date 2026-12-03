@@ -27,16 +27,17 @@ public static class AppMenu
         new() { Label = "订单管理", Policy = Roles.Policies.OrderMenu, Children =
         [
             new() { Label = "订单列表", Href = "/orders" },
+            // 2026-11-27：受托加工登记（客户委托我方加工，扁平单号+项次，JG 单号；不走工单，直接生产）
+            new() { Label = "受托加工登记", Href = "/orders/entrusted-processing" },
             new() { Label = "客户管理", Href = "/customers" },
         ] },
 
-        // ─── 工单管理（2026-09-15 拍平：原「工单操作 / 工单查询」两个二级分组取消，6 项并列二级）───
+        // ─── 工单管理（2026-09-15 拍平：原「工单操作 / 工单查询」两个二级分组取消，5 项并列二级）───
         new() { Label = "工单管理", Policy = Roles.Policies.WorkOrderMenu, Children =
         [
             new() { Label = "工单生成", Href = "/workorders" },
             new() { Label = "需求调整", Href = "/workorders-demand-adjustment" },
             new() { Label = "工单用料", Href = "/material-plan-overview" },
-            new() { Label = "用投料核查", Href = "/material-input-consistency" },
             new() { Label = "查询工单执行", Href = "/workorder-execution" },
             new() { Label = "查询定尺工单", Href = "/fixed-length-work-order-view" },
         ] },
@@ -47,8 +48,7 @@ public static class AppMenu
             new() { Label = "订单负荷总量", Href = "/plan-overview" },
             new() { Label = "工单排程", Href = "/scheduling-plans" },
             new() { Label = "冷轧排程", Href = "/cold-roll-plans" },
-            new() { Label = "生产计划", Href = "/batch-plans" },
-            new() { Label = "成检计划", Href = "/final-inspection-plan" },
+            new() { Label = "生产执行计划", Href = "/batch-plans" },
         ] },
 
         // ─── 生产执行（2026-09-15 用户决策：原「批次管理」更名，组内各叶子全属生产执行动作，
@@ -68,6 +68,8 @@ public static class AppMenu
         [
             new() { Label = "巡检", Href = "/quality/inspection-patrol" },
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
+            // 2026-11-15：成品包装记录（一条记录 = 一包）
+            new() { Label = "成品包装", Href = "/quality/finished-packaging" },
             new() { Label = "不合格处置", Children =
             [
                 new() { Label = "不合格反馈", Href = "/quality/nonconforming-feedback" },
@@ -106,16 +108,32 @@ public static class AppMenu
                 new() { Label = "圆棒穿孔", Href = "/subcontract-orders" },
                 new() { Label = "子项查询", Href = "/subcontract-return-items" },
             ] },
+            // 2026-11-23：委外制成品（扁平单行，WZ 单号关联出库/回收）
+            new() { Label = "委外制成品", Href = "/materials/finished-orders" },
             new() { Label = "供应商管理", Href = "/suppliers" },
         ] },
 
-        // ─── 仓库管理 ───
+        // ─── 仓库管理（成品库为三级分组：外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）───
         new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Children =
         [
-            new() { Label = "原料库", Href = "/warehouse/raw" },
-            new() { Label = "成品库", Href = "/warehouse/fg" },
-            new() { Label = "在制品库", Href = "/warehouse/wip" },
-            new() { Label = "次品库", Href = "/warehouse/defect" },
+            new() { Label = "圆棒库", Href = "/warehouse/roundbar" },
+            new() { Label = "荒管库", Href = "/warehouse/raw" },
+            new() { Label = "半成品库", Href = "/warehouse/semi" },
+            new() { Label = "余料库", Href = "/warehouse/wip" },
+            new() { Label = "成品库", Children =
+            [
+                new() { Label = "外来成品待检区", Href = "/warehouse/external_fg" },
+                new() { Label = "订单成品区", Href = "/warehouse/fg" },
+                new() { Label = "备料成品区", Href = "/warehouse/fg_stock" },
+                new() { Label = "成品不合格区", Href = "/warehouse/defect" },
+            ] },
+            // 2026-11-28：对外加工库（客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）
+            new() { Label = "对外加工库", Children =
+            [
+                new() { Label = "对外加工原料区", Href = "/warehouse/entrusted-inventory/raw" },
+                new() { Label = "对外加工成品区", Href = "/warehouse/entrusted-inventory/finished" },
+            ] },
+            new() { Label = "不合格品查询", Href = "/warehouse/nonconforming" },
             new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
         ] },
 
@@ -156,14 +174,12 @@ public static class AppMenu
         [
             new() { Label = "结构-生产模式", Href = "/process-definitions" },
             new() { Label = "结构-工段", Href = "/standard-work-days" },
-            new() { Label = "结构-冷轧机台组", Href = "/cold-roll-machine-group-configs" },
             new() { Label = "系统-字典", Href = "/dict-value-definitions" },
             new() { Label = "系统-枚举", Href = "/enum-display-definitions" },
             new() { Label = "系统-全局参数", Href = "/config-parameters" },
             new() { Label = "系统-附件保留期", Href = "/attachment-retention" },
             new() { Label = "排程-冷轧产能档案", Href = "/cold-roll-capacities" },
             new() { Label = "排程-冷轧机台数", Href = "/cold-roll-machine-configs" },
-            new() { Label = "排程-重点工段日产", Href = "/daily-production-capacities" },
             new() { Label = "排程-段落日产", Href = "/section-paragraph-config-settings" },
         ] },
 

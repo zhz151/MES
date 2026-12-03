@@ -279,23 +279,4 @@ public class MaterialPlanController : ControllerBase
     }
 
     #endregion
-
-    #region 仓库出库工单号回填
-
-    /// <summary>
-    /// 按入库号批量查询用料计划所属工单号（仓库出库页自动填充「出库工单号」用）
-    /// 仅返回唯一命中一个有效计划工单的批次
-    /// </summary>
-    [HttpGet("plan-work-orders")]
-    [Authorize(Roles = Roles.Policies.WarehouseView)]
-    public async Task<ActionResult<ApiResponse<List<InventoryPlanWorkOrderDto>>>> GetInventoryPlanWorkOrders([FromQuery] string? batchNos)
-    {
-        var list = (batchNos ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .ToList();
-        var result = await _materialPlanService.GetInventoryPlanWorkOrdersAsync(list);
-        return Ok(ApiResponse<List<InventoryPlanWorkOrderDto>>.Ok(result, "查询成功"));
-    }
-
-    #endregion
 }

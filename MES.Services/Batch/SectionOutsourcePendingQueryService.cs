@@ -130,8 +130,11 @@ public class SectionOutsourcePendingQueryService : ISectionOutsourcePendingQuery
         foreach (var s in enabledSections)
         {
             if (s.SectionKey == SectionKeys.ColdRolling
+                || s.SectionKey == SectionKeys.ColdDraw
                 || ProcessGroupExtensions.IsInspectionItem(s.SectionKey)
-                || s.SectionKey == SectionKeys.Warehouse)
+                || s.SectionKey == SectionKeys.Warehouse
+                || s.SectionKey == SectionKeys.Packing
+                || string.Equals(SectionCategoryHelper.GetCategory(s.Remark), SectionCategoryHelper.PackingWarehouse, StringComparison.Ordinal))
                 continue;
             sectionDisplay[s.SectionKey] = s.SectionName;
             index[s.SectionName] = seq++;

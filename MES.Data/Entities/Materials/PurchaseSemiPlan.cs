@@ -64,9 +64,9 @@ public class PurchaseSemiPlan : BaseEntity
     public string PlantGrade { get; set; } = null!;
 
     /// <summary>
-    /// 原料类型（MaterialType 枚举名）
+    /// 原料类型（MaterialForm 枚举名：荒管/半成品；2026-11-16 由 MaterialType 改为 MaterialForm，列名不变）
     /// </summary>
-    public MaterialType RawMaterialType { get; set; }
+    public MaterialForm RawMaterialType { get; set; }
 
     /// <summary>
     /// 原料规格

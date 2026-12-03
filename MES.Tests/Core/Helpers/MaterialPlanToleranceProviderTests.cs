@@ -5,7 +5,7 @@ using Xunit;
 namespace MES.Tests;
 
 /// <summary>
-/// 到料实投一致性容差静态快照测试：默认值、Apply 配置联动、null 保持。
+/// 用料计划缺口降噪容差静态快照测试：默认值、Apply 配置联动、null 保持。
 /// </summary>
 public class MaterialPlanToleranceProviderTests
 {
@@ -13,21 +13,17 @@ public class MaterialPlanToleranceProviderTests
     public void 默认值_与MaterialPlanToleranceDefaults一致()
     {
         MaterialPlanToleranceProvider.InputConsistencyTolerance.Should().Be(0.03m);
-        MaterialPlanToleranceProvider.InputConsistencyUpper.Should().Be(1.03m);
-        MaterialPlanToleranceProvider.InputConsistencyLower.Should().Be(0.97m);
         MaterialPlanToleranceProvider.GapMinWeight.Should().Be(200m);
     }
 
     [Fact]
-    public void Apply_配置值_上下界联动()
+    public void Apply_配置值_生效()
     {
         MaterialPlanToleranceProvider.Apply(0.03m);
         try
         {
             MaterialPlanToleranceProvider.Apply(0.05m);
             MaterialPlanToleranceProvider.InputConsistencyTolerance.Should().Be(0.05m);
-            MaterialPlanToleranceProvider.InputConsistencyUpper.Should().Be(1.05m);
-            MaterialPlanToleranceProvider.InputConsistencyLower.Should().Be(0.95m);
         }
         finally
         {

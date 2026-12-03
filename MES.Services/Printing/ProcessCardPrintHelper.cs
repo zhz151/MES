@@ -357,7 +357,7 @@ public static class ProcessCardPrintHelper
             ["IsForceCompleted"] = ("强制完成", () => b.IsForceCompleted ? "是" : "否"),
             ["Remark"] = ("备注", () => b.Remark ?? "-"),
             ["CurrentExecDate"] = ("截止执行日", () => FormatDate(b.CurrentExecDate)),
-            ["ManufacturingItem"] = ("制造物品", () => EnumHelper.GetDisplayName<MaterialType>(b.ManufacturingItem)),
+            ["ManufacturingItem"] = ("制造物品", () => EnumHelper.GetDisplayName(b.ManufacturingItem)),
             ["ManufacturingStatus"] = ("制造状态", () => string.IsNullOrEmpty(b.ManufacturingStatus) ? "-" : (Enum.TryParse<DeliveryState>(b.ManufacturingStatus, out var ms) ? EnumHelper.GetDisplayName(ms) : b.ManufacturingStatus)),
             ["CurrentGroupName"] = ("当前生产模式", () => ProcessDisplayText(b.CurrentGroupName, processNameMap) ?? "-"),
             ["CurrentSectionName"] = ("当前工段", () => SectionDisplayText(b.CurrentSectionName, sectionNameMap) ?? "-"),
@@ -381,7 +381,7 @@ public static class ProcessCardPrintHelper
         var map = new Dictionary<string, (string Label, Func<string> Value)>
         {
             ["SourceInventoryBatchNo"] = ("入库号", () => b.SourceInventoryBatchNo ?? "-"),
-            ["SourceMaterialType"] = ("原料类型", () => EnumHelper.GetDisplayName<MaterialType>(b.SourceMaterialType)),
+            ["SourceMaterialType"] = ("原料类型", () => b.SourceMaterialType.HasValue ? EnumHelper.GetDisplayName(b.SourceMaterialType.Value) : "-"),
             ["SourceName"] = ("来料单位", () => b.SourceName ?? "-"),
             ["SourceHeatNo"] = ("炉号", () => b.SourceHeatNo ?? "-"),
             ["SourcePlantGrade"] = ("工厂牌号", () => b.SourcePlantGrade ?? "-"),

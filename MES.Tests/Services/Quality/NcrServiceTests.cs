@@ -65,7 +65,7 @@ public class NcrServiceTests : TestBase
             Specification = "219*8",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             Salesman = "张三",
@@ -124,7 +124,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             DefectiveQuantity = 10,
             Status = status
         };
@@ -153,7 +153,7 @@ public class NcrServiceTests : TestBase
         var ctx = CreateDbContext();
         await SeedNcrAsync(ctx);
         await SeedBatchAsync(ctx, "BATCH002");
-        ctx.Ncrs.Add(new Ncr { ReportDate = DateTime.Today, ProductionBatchNo = "BATCH002", PipeCategory = MaterialType.OrderFinished, Status = NcrStatus.Processing });
+        ctx.Ncrs.Add(new Ncr { ReportDate = DateTime.Today, ProductionBatchNo = "BATCH002", PipeCategory = MaterialForm.Finished, Status = NcrStatus.Processing });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
 
@@ -214,7 +214,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             DefectiveQuantity = 5,
             DefectiveWeight = 30,
             ProblemDescription = "表面裂纹"
@@ -241,7 +241,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished
+            PipeCategory = MaterialForm.Finished
         });
 
         result.WorkOrderNo.Should().Be("WO-001");
@@ -260,7 +260,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             DisposalIsCompleted = true,
             PersonIsCompleted = true,
             VerifyResult = VerifyResult.Passed
@@ -280,7 +280,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             FlowDirection = FlowDirection.Rework,
             DisposalMethod = "入次品库(报废)"
         });
@@ -617,23 +617,27 @@ public class NcrServiceTests : TestBase
     public async Task GetFilterContextsAsync_返回正确选项()
     {
         var ctx = CreateDbContext();
+        // 牌号不在 Ncr 上落库：由批次实时带出，故两个不同批号各建一个生产批次
+        await SeedBatchAsync(ctx, "BATCH001"); // 牌号 304
+        var batch2 = await SeedBatchAsync(ctx, "BATCH002");
+        batch2.PlantGrade = "316L";
+        await ctx.SaveChangesAsync();
+
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             Status = NcrStatus.Processing,
-            ReportDepartment = "质检部",
-            PlantGrade = "304"
+            ReportDepartment = "质检部"
         });
         ctx.Ncrs.Add(new Ncr
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH002",
-            PipeCategory = MaterialType.WorkInProgress,
+            PipeCategory = MaterialForm.SemiFinished,
             Status = NcrStatus.Closed,
-            ReportDepartment = "生产部",
-            PlantGrade = "316L"
+            ReportDepartment = "生产部"
         });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
@@ -735,7 +739,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             FlowDirection = FlowDirection.Rework,
             // 记录级定位键：{来源类型}|{批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}
             SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{inspection.Id}",
@@ -762,7 +766,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{handled.Id}",
             Status = NcrStatus.Processing
         });
@@ -788,7 +792,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             // 记录级改造前的 5 段旧键：视为该维度全部检验记录已处理
             SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔||",
             Status = NcrStatus.Processing
@@ -895,7 +899,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             NonconformingFeedbackId = feedback.Id,
             Status = NcrStatus.Processing
         });
@@ -1078,7 +1082,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             NonconformingFeedbackId = feedback.Id,
             Status = NcrStatus.Processing
         });
@@ -1103,7 +1107,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             Status = NcrStatus.Ignored
         });
 
@@ -1122,7 +1126,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             Status = NcrStatus.Pending
         });
 
@@ -1142,7 +1146,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             SourceGroupKey = $"{nameof(NcrPendingSourceType.ProcessInspection)}|{batch.Id}|冷拔|||{inspection.Id}",
             Status = NcrStatus.Ignored
         });
@@ -1164,19 +1168,19 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.AddRange(
             new Ncr
             {
-                ReportDate = new DateTime(year, 1, 10), ProductionBatchNo = "B1", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 1, 10), ProductionBatchNo = "B1", PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal, ResponsibleDept = "生产一部",
                 DisposalMethod = NcrDisposalKeys.Rework, DefectiveQuantity = 10, DefectiveWeight = 50, Status = NcrStatus.Processing
             },
             new Ncr
             {
-                ReportDate = new DateTime(year, 1, 20), ProductionBatchNo = "B2", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 1, 20), ProductionBatchNo = "B2", PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal, ResponsibleDept = "生产一部",
                 DisposalMethod = NcrDisposalKeys.InProcessWarehouse, DefectiveQuantity = 5, DefectiveWeight = 30, Status = NcrStatus.Processing
             },
             new Ncr
             {
-                ReportDate = new DateTime(year, 2, 5), ProductionBatchNo = "B3", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 2, 5), ProductionBatchNo = "B3", PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal, ResponsibleDept = "生产一部",
                 DisposalMethod = NcrDisposalKeys.Rework, DefectiveQuantity = 3, DefectiveWeight = 20, Status = NcrStatus.Processing
             });
@@ -1216,13 +1220,13 @@ public class NcrServiceTests : TestBase
         ctx.Ncrs.AddRange(
             new Ncr
             {
-                ReportDate = new DateTime(year, 3, 1), ProductionBatchNo = "B1", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 3, 1), ProductionBatchNo = "B1", PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = null, ResponsibleDept = null, DisposalMethod = null,
                 DefectiveQuantity = 7, DefectiveWeight = 25, Status = NcrStatus.Processing
             },
             new Ncr
             {
-                ReportDate = new DateTime(year, 3, 2), ProductionBatchNo = "B2", PipeCategory = MaterialType.OrderFinished,
+                ReportDate = new DateTime(year, 3, 2), ProductionBatchNo = "B2", PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = NcrResponsibilityKeys.MaterialTubeBlank, ResponsibleDept = "原料库",
                 DisposalMethod = NcrDisposalKeys.Scrap, DefectiveQuantity = 2, DefectiveWeight = 8, Status = NcrStatus.Processing
             });
@@ -1251,7 +1255,7 @@ public class NcrServiceTests : TestBase
         {
             ReportDate = DateTime.Today.AddYears(-1),
             ProductionBatchNo = "OLD",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal,
             DisposalMethod = NcrDisposalKeys.Rework,
             DefectiveQuantity = 99,
@@ -1276,7 +1280,7 @@ public class NcrServiceTests : TestBase
             {
                 ReportDate = today,
                 ProductionBatchNo = "B1",
-                PipeCategory = MaterialType.OrderFinished,
+                PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal,
                 ResponsibleDept = "生产部",
                 DisposalMethod = NcrDisposalKeys.Rework,
@@ -1288,7 +1292,7 @@ public class NcrServiceTests : TestBase
             {
                 ReportDate = today,
                 ProductionBatchNo = "B2",
-                PipeCategory = MaterialType.OrderFinished,
+                PipeCategory = MaterialForm.Finished,
                 ResponsibilityCategory = NcrResponsibilityKeys.ProductionInternal,
                 ResponsibleDept = "生产部",
                 DisposalMethod = NcrDisposalKeys.Rework,

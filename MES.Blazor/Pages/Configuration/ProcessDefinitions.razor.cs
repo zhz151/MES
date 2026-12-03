@@ -66,6 +66,7 @@ public partial class ProcessDefinitions
         new() { Key = "IsEnabled",    Label = "启用",     SortKey = "isenabled",    FilterType = null },
         new() { Key = "IsColdRoll",   Label = "冷轧类",   SortKey = "iscoldroll",   FilterType = null },
         new() { Key = "IsColdDraw",   Label = "冷拔类",   SortKey = "iscolddraw",   FilterType = null },
+        new() { Key = "MainSection",  Label = "主工段",   SortKey = "mainsection",  FilterType = null, IsRequired = true },
         new() { Key = "DefaultSections", Label = "默认工段", SortKey = "defaultsections", FilterType = null },
         new() { Key = "Remark",       Label = "备注",     SortKey = "remark",       FilterType = null },
     };
@@ -289,6 +290,9 @@ public partial class ProcessDefinitions
         public bool IsColdRoll { get; set; }
         public bool IsColdDraw { get; set; }
 
+        /// <summary>主工段（SectionKey，单选）</summary>
+        public string MainSection { get; set; } = string.Empty;
+
         /// <summary>默认工段（SectionKey 列表，多选勾选绑定）</summary>
         public List<string> DefaultSections { get; set; } = new();
 
@@ -313,6 +317,7 @@ public partial class ProcessDefinitions
             IsEnabled = item.IsEnabled,
             IsColdRoll = item.IsColdRoll,
             IsColdDraw = item.IsColdDraw,
+            MainSection = item.MainSection ?? string.Empty,
             DefaultSections = item.DefaultSections?.ToList() ?? new List<string>(),
             Remark = item.Remark
         };
@@ -339,6 +344,7 @@ public partial class ProcessDefinitions
         // 生产模式名称不限字符集（2026-09-26 拍板：不再强制中文），仅要求非空
         if (string.IsNullOrWhiteSpace(cache.ProcessName)) errors.Add("生产模式不能为空");
         if (cache.DisplayOrder <= 0) errors.Add("显示顺序必须大于0");
+        if (string.IsNullOrWhiteSpace(cache.MainSection)) errors.Add("主工段不能为空");
 
         // 稳定 Key：新增行可手填；留空则按生产模式名称自动映射（预置 9 种生产模式）
         var processKey = cache.ProcessKey?.Trim() ?? string.Empty;
@@ -371,6 +377,7 @@ public partial class ProcessDefinitions
                 IsEnabled = cache.IsEnabled,
                 IsColdRoll = cache.IsColdRoll,
                 IsColdDraw = cache.IsColdDraw,
+                MainSection = cache.MainSection,
                 DefaultSections = cache.DefaultSections.Count > 0 ? cache.DefaultSections : null,
                 Remark = cache.Remark
             };

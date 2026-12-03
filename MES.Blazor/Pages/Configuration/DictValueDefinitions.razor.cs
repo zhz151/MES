@@ -63,10 +63,8 @@ public partial class DictValueDefinitions
         [DictValueDefaults.ProductionFlowKey] = "流转",
         [DictValueDefaults.FlowTargetKey] = "关注目标",
         [DictValueDefaults.ProductionOverviewRowKey] = "汇总行",
-        [DictValueDefaults.LiabilityTypeKey] = "责任类别",
         [DictValueDefaults.NcrResponsibilityKey] = "NCR 责任类别",
-        [DictValueDefaults.RawMaterialLockRemarkKey] = "原锁备注",
-        [DictValueDefaults.ProductionAttentionKey] = "生产关注",
+        [DictValueDefaults.RawMaterialLockRemarkKey] = "原锁类型",
         [DictValueDefaults.NcrDisposalKey] = "NCR 处置方式",
     };
 

@@ -16,7 +16,7 @@ public class CreateProductionBatchRequest
 
     public ProductionType? ProductionType { get; set; }
 
-    public MaterialType? ManufacturingItem { get; set; }
+    public OrderMatch? ManufacturingItem { get; set; }
 
     public int ProductionRatio { get; set; }
 
@@ -33,7 +33,7 @@ public class CreateProductionBatchRequest
     [MaxLength(50)]
     public string? SourceInventoryBatchNo { get; set; }
 
-    public MaterialType? SourceMaterialType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
 
     [MaxLength(200)]
     public string? SourceName { get; set; }

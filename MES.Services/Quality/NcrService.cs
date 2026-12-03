@@ -88,46 +88,64 @@ public class NcrService : INcrService
             .FirstOrDefaultAsync();
 
         if (dto != null)
-            await FillProductionBatchIdsAsync(new[] { dto });
+            await FillBatchInfoAsync(new[] { dto });
 
         return dto;
     }
 
     /// <summary>
-    /// 按生产批号批量构造「批号 → 生产批次 Id」映射（大小写不敏感，未命中批号的键不在字典中）。
-    /// NCR 表仅存 ProductionBatchNo 字符串（无外键），故查询后按批号一次性反查 ProductionBatch 表；
-    /// 未命中（历史数据批次可能已清理）由调用方保持 0，前端据此降级为纯文本不渲染链接。
+    /// 按生产批号批量构造「批号 → 生产批次快照」映射（大小写不敏感，未命中批号的键不在字典中）。
+    /// NCR 表仅存 ProductionBatchNo 字符串（无外键），工单号/厂内牌号/规格不落库，
+    /// 故查询后按批号一次性从 ProductionBatch 表实时带出；未命中（历史数据批次可能已清理）
+    /// 由调用方保持 0/空，前端据此降级为纯文本不渲染链接。
     /// </summary>
-    private async Task<Dictionary<string, int>> GetBatchIdMapAsync(IEnumerable<string?> batchNos)
+    private async Task<Dictionary<string, BatchSnapshot>> GetBatchSnapshotMapAsync(IEnumerable<string?> batchNos)
     {
         var keys = batchNos
             .Where(n => !string.IsNullOrWhiteSpace(n))
             .Select(n => n!)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
-        if (keys.Count == 0) return new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (keys.Count == 0) return new Dictionary<string, BatchSnapshot>(StringComparer.OrdinalIgnoreCase);
 
         var rows = await _context.ProductionBatches
             .AsNoTracking()
             .Where(b => keys.Contains(b.ProductionBatchNo))
-            .Select(b => new { b.ProductionBatchNo, b.Id })
+            .Select(b => new BatchSnapshot
+            {
+                Id = b.Id,
+                ProductionBatchNo = b.ProductionBatchNo,
+                WorkOrderNo = b.WorkOrderNo,
+                PlantGrade = b.PlantGrade,
+                Specification = b.Specification
+            })
             .ToListAsync();
 
         // ⚠️ SQL Server 大小写不敏感、C# 内存默认 Ordinal 区分大小写 → 必须显式 OrdinalIgnoreCase
         return rows
             .GroupBy(r => r.ProductionBatchNo, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.First().Id, StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
     }
 
-    /// <summary>回填 NCR 列表的生产批次 Id（未命中保持 0）</summary>
-    private async Task FillProductionBatchIdsAsync(IEnumerable<NcrDto> items)
+    /// <summary>按生产批号批量构造「批号 → 生产批次 Id」映射（供待处理批次卡片回填）</summary>
+    private async Task<Dictionary<string, int>> GetBatchIdMapAsync(IEnumerable<string?> batchNos)
+        => (await GetBatchSnapshotMapAsync(batchNos))
+            .ToDictionary(kv => kv.Key, kv => kv.Value.Id, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>回填 NCR 的批次 Id 与从批次实时带出的工单号/牌号/规格（未命中保持 0/空）</summary>
+    private async Task FillBatchInfoAsync(IEnumerable<NcrDto> items)
     {
         var list = items.ToList();
-        var map = await GetBatchIdMapAsync(list.Select(i => i.ProductionBatchNo));
+        var map = await GetBatchSnapshotMapAsync(list.Select(i => i.ProductionBatchNo));
         foreach (var item in list)
         {
-            if (!string.IsNullOrWhiteSpace(item.ProductionBatchNo) && map.TryGetValue(item.ProductionBatchNo, out var batchId))
-                item.ProductionBatchId = batchId;
+            if (string.IsNullOrWhiteSpace(item.ProductionBatchNo)) continue;
+            if (!map.TryGetValue(item.ProductionBatchNo, out var snap)) continue;
+
+            item.ProductionBatchId = snap.Id;
+            item.WorkOrderNo = snap.WorkOrderNo;
+            item.PlantGrade = snap.PlantGrade;
+            item.Specification = snap.Specification;
         }
     }
 
@@ -142,6 +160,16 @@ public class NcrService : INcrService
         }
     }
 
+    /// <summary>生产批次快照（NCR 打印/列表按批号实时带出的字段）</summary>
+    private sealed class BatchSnapshot
+    {
+        public int Id { get; set; }
+        public string ProductionBatchNo { get; set; } = null!;
+        public string? WorkOrderNo { get; set; }
+        public string? PlantGrade { get; set; }
+        public string? Specification { get; set; }
+    }
+
     public async Task<PagedResult<NcrDto>> GetAllAsync(QueryParams query)
     {
         var queryable = _context.Ncrs
@@ -153,9 +181,12 @@ public class NcrService : INcrService
             var kw = query.Keyword;
             queryable = queryable.Where(r =>
                 r.ProductionBatchNo.Contains(kw) ||
-                (r.WorkOrderNo != null && r.WorkOrderNo.Contains(kw)) ||
-                (r.PlantGrade != null && r.PlantGrade.Contains(kw)) ||
-                (r.Specification != null && r.Specification.Contains(kw)) ||
+                // 工单号/牌号/规格不落库：按批号关联生产批次实时匹配
+                _context.ProductionBatches.Any(b =>
+                    b.ProductionBatchNo == r.ProductionBatchNo &&
+                    ((b.WorkOrderNo != null && b.WorkOrderNo.Contains(kw)) ||
+                     (b.PlantGrade != null && b.PlantGrade.Contains(kw)) ||
+                     (b.Specification != null && b.Specification.Contains(kw)))) ||
                 (r.ReportDepartment != null && r.ReportDepartment.Contains(kw)) ||
                 (r.Reporter != null && r.Reporter.Contains(kw)) ||
                 (r.ProblemDescription != null && r.ProblemDescription.Contains(kw)) ||
@@ -177,7 +208,17 @@ public class NcrService : INcrService
         if (query.ReportDateTo.HasValue)
             queryable = queryable.Where(r => r.ReportDate < query.ReportDateTo.Value.AddDays(1));
 
-        queryable = queryable.ApplyFilters(query.Filters);
+        // 工单号/牌号/规格 不在 Ncr 实体上 → 先摘出这三列筛选，其余交给通用反射筛选；
+        // 三列改按生产批次表命中批号集合再回过滤（否则会因实体无此属性被静默丢弃）
+        var (batchFilters, restFilters) = SplitBatchFilters(query.Filters);
+        queryable = queryable.ApplyFilters(restFilters);
+        foreach (var f in batchFilters)
+        {
+            var matchedNos = BuildBatchNoQuery(f);
+            if (matchedNos == null) continue; // 空值 = 不过滤
+            queryable = queryable.Where(r => matchedNos.Contains(r.ProductionBatchNo));
+        }
+
         var totalCount = await queryable.CountAsync();
 
         queryable = ApplySorting(queryable, query.SortBy ?? "reportdate", query.IsDescending);
@@ -188,7 +229,7 @@ public class NcrService : INcrService
             .Select(ToDto())
             .ToListAsync();
 
-        await FillProductionBatchIdsAsync(items);
+        await FillBatchInfoAsync(items);
 
         return new PagedResult<NcrDto>
         {
@@ -204,18 +245,6 @@ public class NcrService : INcrService
         if (request.Status.HasValue && request.Status != NcrStatus.Ignored)
             throw new BusinessException("登记状态仅支持「忽略」");
 
-        // 尝试根据 ProductionBatchNo 填充冗余字段
-        var batch = await _context.ProductionBatches
-            .AsNoTracking()
-            .Where(b => b.ProductionBatchNo == request.ProductionBatchNo)
-            .Select(b => new
-            {
-                b.WorkOrderNo,
-                b.PlantGrade,
-                b.Specification
-            })
-            .FirstOrDefaultAsync();
-
         var entity = new Ncr
         {
             // G1
@@ -224,9 +253,7 @@ public class NcrService : INcrService
             Reporter = request.Reporter,
             PipeCategory = request.PipeCategory,
             ProductionBatchNo = request.ProductionBatchNo,
-            WorkOrderNo = request.WorkOrderNo ?? batch?.WorkOrderNo,
-            PlantGrade = request.PlantGrade ?? batch?.PlantGrade,
-            Specification = request.Specification ?? batch?.Specification,
+            // 工单号/牌号/规格不落库：查询时按生产批号从生产批次实时带出
             DefectiveQuantity = request.DefectiveQuantity,
             DefectiveWeight = request.DefectiveWeight,
             ProblemDescription = request.ProblemDescription,
@@ -284,7 +311,9 @@ public class NcrService : INcrService
         _context.Ncrs.Add(entity);
         await _context.SaveChangesAsync();
 
-        return MapToDto(entity);
+        var dto = MapToDto(entity);
+        await FillBatchInfoAsync(new[] { dto });
+        return dto;
     }
 
     public async Task<NcrDto> UpdateAsync(int id, UpdateNcrRequest request)
@@ -297,9 +326,7 @@ public class NcrService : INcrService
         entity.ReportDepartment = request.ReportDepartment ?? entity.ReportDepartment;
         entity.Reporter = request.Reporter ?? entity.Reporter;
         entity.PipeCategory = request.PipeCategory;
-        entity.WorkOrderNo = request.WorkOrderNo ?? entity.WorkOrderNo;
-        entity.PlantGrade = request.PlantGrade ?? entity.PlantGrade;
-        entity.Specification = request.Specification ?? entity.Specification;
+        // 工单号/牌号/规格不落库（请求中的同名字段仅为前端表单占位，服务端忽略）
         entity.DefectiveQuantity = request.DefectiveQuantity ?? entity.DefectiveQuantity;
         entity.DefectiveWeight = request.DefectiveWeight ?? entity.DefectiveWeight;
         entity.ProblemDescription = request.ProblemDescription ?? entity.ProblemDescription;
@@ -350,7 +377,9 @@ public class NcrService : INcrService
 
         await _context.SaveChangesAsync();
 
-        return MapToDto(entity);
+        var dto = MapToDto(entity);
+        await FillBatchInfoAsync(new[] { dto });
+        return dto;
     }
 
     public async Task DeleteAsync(int id)
@@ -383,7 +412,9 @@ public class NcrService : INcrService
         entity.Status = newStatus;
         await _context.SaveChangesAsync();
 
-        return MapToDto(entity);
+        var dto = MapToDto(entity);
+        await FillBatchInfoAsync(new[] { dto });
+        return dto;
     }
 
     public async Task<NcrLookupResultDto?> LookupBatchAsync(string batchNo)
@@ -516,9 +547,6 @@ public class NcrService : INcrService
                     r.ReportDepartment,
                     r.Reporter,
                     r.ProductionBatchNo,
-                    r.WorkOrderNo,
-                    r.PlantGrade,
-                    r.Specification,
                     r.ProblemDescription,
                     r.DisposalRemark,
                     r.RootCauseAnalysis,
@@ -536,14 +564,24 @@ public class NcrService : INcrService
                 })
                 .ToListAsync();
 
+            // 工单号/牌号/规格不落库：从「NCR 涉及的生产批号」反查生产批次取候选值
+            var ncrBatchNos = results
+                .Select(x => x.ProductionBatchNo)
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            var batchRows = ncrBatchNos.Count == 0
+                ? new List<BatchSnapshot>()
+                : (await GetBatchSnapshotMapAsync(ncrBatchNos)).Values.ToList();
+
             return new Dictionary<string, List<string>>
             {
                 ["ReportDepartment"] = results.Select(x => x.ReportDepartment).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["Reporter"] = results.Select(x => x.Reporter).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["WorkOrderNo"] = results.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["PlantGrade"] = results.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-                ["Specification"] = results.Select(x => x.Specification).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["WorkOrderNo"] = batchRows.Select(x => x.WorkOrderNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["PlantGrade"] = batchRows.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+                ["Specification"] = batchRows.Select(x => x.Specification).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ProblemDescription"] = results.Select(x => x.ProblemDescription).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["DisposalRemark"] = results.Select(x => x.DisposalRemark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["RootCauseAnalysis"] = results.Select(x => x.RootCauseAnalysis).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -652,7 +690,6 @@ public class NcrService : INcrService
                 fi.InspectionDate,
                 fi.DefectDescription,
                 fi.Inspector,
-                ManufacturingItem = fi.ProductionBatch.ManufacturingItem,
                 Specification = fi.ProductionBatch.Specification,
                 WorkOrderNo = fi.ProductionBatch.WorkOrderNo,
                 PlantGrade = fi.ProductionBatch.PlantGrade,
@@ -689,7 +726,8 @@ public class NcrService : INcrService
                 InspectionType = InspectionModeHelper.IsFinalInspectionMode(a.ProcessName)
                     ? nameof(InspectionStage.FormalInspection)
                     : null,
-                MaterialName = a.ManufacturingItem,
+                // 2026-11-16 阶段 6：制造物品（OrderMatch 三档）均属成品 → 预填钢管类别固定「成品」
+                MaterialName = MaterialForm.Finished.ToString(),
                 Inspector = a.Inspector,
                 DefectDescription = a.DefectDescription,
                 ReworkQuantity = 0,
@@ -929,24 +967,26 @@ public class NcrService : INcrService
 
     public async Task<byte[]> PrintSelectedAsync(int[] ids, List<PrintColumnDef> columns)
     {
-        var entities = await _context.Ncrs
+        var items = await _context.Ncrs
             .AsNoTracking()
             .Where(n => ids.Contains(n.Id))
             .OrderBy(n => n.CreatedTime)
+            .Select(ToDto())
             .ToListAsync();
 
-        if (entities.Count == 0)
+        if (items.Count == 0)
             throw new BusinessException("未找到选中的 NCR 报告数据");
 
-        var imagesByNcr = await LoadFeedbackImagesAsync(entities);
-        return NcrPrintHelper.GeneratePdf(entities, imagesByNcr);
+        await FillBatchInfoAsync(items);
+        var imagesByNcr = await LoadFeedbackImagesAsync(items);
+        return NcrPrintHelper.GeneratePdf(items, imagesByNcr);
     }
 
     /// <summary>
     /// 按 NCR 记录 Id 装载关联不合格反馈单的照片（用于单据式打印嵌入）。
     /// 无关联反馈单或反馈单无附件时不含该键；单张读取失败跳过该张，不阻断打印。
     /// </summary>
-    private async Task<Dictionary<int, IReadOnlyList<NcrPrintHelper.PrintImage>>> LoadFeedbackImagesAsync(List<Ncr> entities)
+    private async Task<Dictionary<int, IReadOnlyList<NcrPrintHelper.PrintImage>>> LoadFeedbackImagesAsync(List<NcrDto> entities)
     {
         var result = new Dictionary<int, IReadOnlyList<NcrPrintHelper.PrintImage>>();
         var feedbackIds = entities
@@ -1043,9 +1083,6 @@ public class NcrService : INcrService
             Reporter = r.Reporter,
             PipeCategory = r.PipeCategory,
             ProductionBatchNo = r.ProductionBatchNo,
-            WorkOrderNo = r.WorkOrderNo,
-            PlantGrade = r.PlantGrade,
-            Specification = r.Specification,
             DefectiveQuantity = r.DefectiveQuantity,
             DefectiveWeight = r.DefectiveWeight,
             ProblemDescription = r.ProblemDescription,
@@ -1094,9 +1131,6 @@ public class NcrService : INcrService
             Reporter = entity.Reporter,
             PipeCategory = entity.PipeCategory,
             ProductionBatchNo = entity.ProductionBatchNo,
-            WorkOrderNo = entity.WorkOrderNo,
-            PlantGrade = entity.PlantGrade,
-            Specification = entity.Specification,
             DefectiveQuantity = entity.DefectiveQuantity,
             DefectiveWeight = entity.DefectiveWeight,
             ProblemDescription = entity.ProblemDescription,
@@ -1135,8 +1169,95 @@ public class NcrService : INcrService
         };
     }
 
-    private static IQueryable<Ncr> ApplySorting(IQueryable<Ncr> queryable, string sortBy, bool isDescending)
+    /// <summary>不落在 Ncr 实体上、需按生产批号 join 生产批次才能排序/筛选的三列</summary>
+    private static readonly HashSet<string> BatchJoinedFields = new(StringComparer.OrdinalIgnoreCase)
     {
+        "WorkOrderNo", "PlantGrade", "Specification"
+    };
+
+    /// <summary>把「三列批次字段」筛选从其余条件里摘出，避免被通用反射筛选静默丢弃</summary>
+    private static (List<FilterDescriptor> batch, List<FilterDescriptor> rest) SplitBatchFilters(List<FilterDescriptor>? filters)
+    {
+        var batch = new List<FilterDescriptor>();
+        var rest = new List<FilterDescriptor>();
+        if (filters == null) return (batch, rest);
+
+        foreach (var f in filters)
+        {
+            if (BatchJoinedFields.Contains(f.Field)) batch.Add(f);
+            else rest.Add(f);
+        }
+        return (batch, rest);
+    }
+
+    /// <summary>
+    /// 把一条「批次列」筛选翻译为「命中的生产批号集合」子查询；空值视为不过滤返回 null。
+    /// 批号在 ProductionBatch 上唯一（UK_ProductionBatch_ProductionBatchNo），故回过滤不会放大行数。
+    /// </summary>
+    private IQueryable<string>? BuildBatchNoQuery(FilterDescriptor f)
+    {
+        var op = (f.Operator ?? "contains").ToLowerInvariant();
+        var values = f.Values;
+        if (op == "in" ? values == null || values.Count == 0 : string.IsNullOrEmpty(f.Value))
+            return null;
+
+        IQueryable<BatchFilterRow> rows = f.Field.ToLowerInvariant() switch
+        {
+            "workorderno" => _context.ProductionBatches.AsNoTracking()
+                .Select(b => new BatchFilterRow { No = b.ProductionBatchNo, Value = b.WorkOrderNo }),
+            "plantgrade" => _context.ProductionBatches.AsNoTracking()
+                .Select(b => new BatchFilterRow { No = b.ProductionBatchNo, Value = b.PlantGrade }),
+            _ => _context.ProductionBatches.AsNoTracking()
+                .Select(b => new BatchFilterRow { No = b.ProductionBatchNo, Value = b.Specification })
+        };
+
+        var includeNull = f.IncludeNull;
+        rows = op switch
+        {
+            "equals" => rows.Where(r => r.Value == f.Value || (includeNull && r.Value == null)),
+            "startswith" => rows.Where(r => (r.Value != null && r.Value.StartsWith(f.Value!)) || (includeNull && r.Value == null)),
+            "in" => rows.Where(r => (r.Value != null && values!.Contains(r.Value)) || (includeNull && r.Value == null)),
+            _ => rows.Where(r => (r.Value != null && r.Value.Contains(f.Value!)) || (includeNull && r.Value == null))
+        };
+
+        return rows.Select(r => r.No);
+    }
+
+    private sealed class BatchFilterRow
+    {
+        public string No { get; set; } = null!;
+        public string? Value { get; set; }
+    }
+
+    private IQueryable<Ncr> ApplySorting(IQueryable<Ncr> queryable, string sortBy, bool isDescending)
+    {
+        var key = sortBy.ToLowerInvariant();
+
+        if (key is "workorderno" or "plantgrade" or "specification")
+        {
+            // 三列不在 Ncr 实体上：LEFT JOIN 生产批次后按其列排序（通用反射排序会静默回退 CreatedTime）
+            var joined = from n in queryable
+                         join b in _context.ProductionBatches.AsNoTracking()
+                             on n.ProductionBatchNo equals b.ProductionBatchNo into bg
+                         from b in bg.DefaultIfEmpty()
+                         select new { Ncr = n, Batch = b };
+
+            joined = key switch
+            {
+                "workorderno" => isDescending
+                    ? joined.OrderByDescending(x => x.Batch!.WorkOrderNo)
+                    : joined.OrderBy(x => x.Batch!.WorkOrderNo),
+                "plantgrade" => isDescending
+                    ? joined.OrderByDescending(x => x.Batch!.PlantGrade)
+                    : joined.OrderBy(x => x.Batch!.PlantGrade),
+                _ => isDescending
+                    ? joined.OrderByDescending(x => x.Batch!.Specification)
+                    : joined.OrderBy(x => x.Batch!.Specification)
+            };
+
+            return joined.Select(x => x.Ncr);
+        }
+
         return queryable.ApplySort(sortBy, isDescending);
     }
 }

@@ -91,7 +91,7 @@ const CONTROLLERS = [
   { name: 'ColdRollMachineConfig',         route: 'api/cold-roll-machine-config',     listPath: 'list' },
   { name: 'ColdRollMachineGroupConfig',    route: 'api/cold-roll-machine-group-config', listPath: 'list' },
   { name: 'ColdRollSpecSchedule',          route: 'api/cold-roll-spec-schedule',      listPath: 'all' },
-  // ColdRollPlan, FinalInspectionPlan, ProductionOverview, SectionParagraphConfigSettings,
+  // ColdRollPlan, ProductionOverview, SectionParagraphConfigSettings,
   // SectionParagraphFlowAnalysis — 无标准列表端点
 
   // ========== StandardRegister (8 controllers, 8 端点) ==========

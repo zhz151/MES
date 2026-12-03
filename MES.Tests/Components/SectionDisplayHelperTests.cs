@@ -89,6 +89,24 @@ public class SectionDisplayHelperTests
     }
 
     [Fact]
+    public void 多工段区间行_两端分别跟随配置改名()
+    {
+        WithOverrideMap(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [SectionKeys.Pickle] = "酸洗A",
+            [SectionKeys.ColdRolling] = "冷轧A",
+        }, () =>
+        {
+            SectionDisplayHelper.GetSummarySectionText("冷轧 → 酸洗").Should().Be("冷轧A → 酸洗A");
+        });
+
+        WithOverrideMap(null, () =>
+        {
+            SectionDisplayHelper.GetSummarySectionText("冷轧 → 酸洗").Should().Be("冷轧 → 酸洗");
+        });
+    }
+
+    [Fact]
     public void 检验专行与合计行_原样返回()
     {
         WithOverrideMap(new Dictionary<string, string>(StringComparer.Ordinal)

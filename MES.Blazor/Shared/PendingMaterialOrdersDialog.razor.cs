@@ -8,7 +8,7 @@ using MES.Core.Helpers;
 namespace MES.Blazor.Shared;
 
 /// <summary>
-/// 「原料需求」矩阵单元格下钻弹窗（2026-09-17）：点击「完善用料计划 / 执行用料计划 / 成购」行的数值格 →
+/// 「原料需求」矩阵单元格下钻弹窗（2026-09-17）：点击「完善用料 / 执行用料 / 成购」行的数值格 →
 /// 该格对应工单清单（字段集 = 工单用料页同名字段）。
 /// ⚠️ 数据由调用方（**报表总览 Tab3 待投原料矩阵**；工单用料页矩阵是「联动筛选列表」而非弹窗）**取好后经 <see cref="Items"/> 传入**，本组件全程同步渲染、无加载态
 ///    （与 <see cref="OrderCellOrdersDialog"/> 同范式）。
@@ -24,7 +24,7 @@ public partial class PendingMaterialOrdersDialog
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
-    /// <summary>弹窗标题（同时作为打印标题，如「原料需求 · 完善用料计划·未完整」）</summary>
+    /// <summary>弹窗标题（同时作为打印标题，如「原料需求 · 完善用料·未完整」）</summary>
     [Parameter] public string Title { get; set; } = "工单清单";
 
     /// <summary>口径副标题（如「A+急（100单加急）」）</summary>
@@ -52,7 +52,7 @@ public partial class PendingMaterialOrdersDialog
     /// <summary>本档关键量合计（kg）—— 组标题与标题栏的「吨」取该值之和</summary>
     private decimal TotalKeyWeightKg => Items.Sum(KeyWeightOf);
 
-    /// <summary>是否渲染「分类用料占比」列（执行用料计划 / 成购两行有，完善档与质量补料档无）</summary>
+    /// <summary>是否渲染「分类用料占比」列（执行用料 / 成购两行有，完善档与质量补料档无）</summary>
     private bool HasProportionColumn => Kind is PendingMaterialDialogKind.ExecuteUnpurchased
         or PendingMaterialDialogKind.ExecuteInTransit
         or PendingMaterialDialogKind.PurchaseUnpurchased
@@ -61,7 +61,7 @@ public partial class PendingMaterialOrdersDialog
     /// <summary>
     /// 是否渲染「现用料计划」列 —— 仅**质量补料**形态不渲染
     /// （用户 2026-09-17 指定其字段集为 工单号 / 交货日期 / 交货状态 / 工厂牌号 / 规格 / 长度状态 /
-    ///  总支数 / 总重量 / 执行关注 / 紧急性 / 理论补料量，不含「现用料计划」）。
+    ///  总支数 / 总重量 / 执行阶段 / 紧急性 / 理论补料量，不含「现用料计划」）。
     /// </summary>
     private bool ShowMaterialPlanColumn => Kind != PendingMaterialDialogKind.QualityReplenish;
 

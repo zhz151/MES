@@ -6,8 +6,12 @@ namespace MES.Core.Helpers;
 /// <summary>
 /// 「成检」生产模式（<see cref="ProcessKeys.AdditionalFinalInspection"/>）的固定工段（2026-10-17）。
 /// <para>
-/// 定尺（Fixed / MultiFixed）= 表检 → 内窥 → 水压 → 入库；
-/// 非定尺（NonFixed / Range）= 表检 → 内窥 → 入库。
+/// 定尺（Fixed / MultiFixed）= 表检 → 内窥 → 水压 → 包装入库；
+/// 非定尺（NonFixed / Range）= 表检 → 内窥 → 包装入库。
+/// </para>
+/// <para>
+/// 2026-11-15：「包装入库」与「普通入库」在同一生产模式互斥（只能二选一），
+/// 默认只填「包装入库」—— 成品包装台账即成品入库凭证，其数据源为「成品包装」记录。
 /// </para>
 /// <para>
 /// 「成检到料」已于 2026-10-18 从系统中删除（不再人工登记）；进入成检阶段的批次视为已到料。
@@ -20,14 +24,14 @@ public static class FinalInspectionSectionDefaults
         SectionDefs.Inspection,
         SectionDefs.Endoscopy,
         SectionDefs.HydrostaticPressure,
-        SectionDefs.Warehouse
+        SectionDefs.Packing
     ];
 
     private static readonly string[] NonFixedSections =
     [
         SectionDefs.Inspection,
         SectionDefs.Endoscopy,
-        SectionDefs.Warehouse
+        SectionDefs.Packing
     ];
 
     /// <summary>按「是否定尺族」返回成检行应填的工段 Key（顺序即执行序号 1..N）。</summary>

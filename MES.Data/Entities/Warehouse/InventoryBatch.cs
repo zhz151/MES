@@ -1,3 +1,4 @@
+using MES.Core.Enums;
 using MES.Data.Entities.Batch;
 
 namespace MES.Data.Entities.Warehouse;
@@ -28,11 +29,6 @@ public class InventoryBatch : BaseEntity
     public Warehouse Warehouse { get; set; } = null!;
 
     /// <summary>
-    /// 物料名称（荒管/圆钢/临界成品/半成品等）
-    /// </summary>
-    public string MaterialType { get; set; } = null!;
-
-    /// <summary>
     /// 厂内钢种
     /// </summary>
     public string PlantGrade { get; set; } = null!;
@@ -45,7 +41,7 @@ public class InventoryBatch : BaseEntity
     // ========== 来源信息 ==========
 
     /// <summary>
-    /// 入库来源（枚举字符串）
+    /// 入库来源（字典 InboundSourceKey：Purchase/Subcontract/ProductionInbound/InspectionInbound/Other）
     /// </summary>
     public string InboundSource { get; set; } = null!;
 
@@ -53,6 +49,17 @@ public class InventoryBatch : BaseEntity
     /// 来料单位或部门
     /// </summary>
     public string SourceName { get; set; } = null!;
+
+    /// <summary>
+    /// 来源备注（自由文本，2026-11-19 新增）
+    /// </summary>
+    public string? SourceRemark { get; set; }
+
+    /// <summary>
+    /// 生产类型（ProductionType 枚举名，与 ProductionBatch.ProductionType 同枚举体系）。
+    /// 新建时若填写生产批号可由批次自动带出；用于区分外来/内部批次（配合来源单位）。
+    /// </summary>
+    public string? ProductionType { get; set; }
 
     /// <summary>
     /// 入库日期
@@ -77,6 +84,12 @@ public class InventoryBatch : BaseEntity
     /// 主生产批号仍存 ProductionBatchNo，其余批号存此处；仅成品库使用。
     /// </summary>
     public string? AdditionalBatchEntries { get; set; }
+
+    /// <summary>
+    /// 包装编号（成品包装记录 FinishedPackagingRecord.PackagingNo 的文本快照，无 FK）。
+    /// 一个包装编号可对应多条入库记录（1:N），故不建唯一索引；仅订单成品区（FG）使用。
+    /// </summary>
+    public string? PackagingNo { get; set; }
 
     /// <summary>
     /// 长度状态
@@ -154,6 +167,20 @@ public class InventoryBatch : BaseEntity
     /// </summary>
     public string? ManufacturingStatusAppendix { get; set; }
 
+    // ========== 物料维度（2026-11-16 新模型，逐步替代 MaterialType 混合枚举）==========
+
+    /// <summary>
+    /// 物料形态（粗粒度外形分类：RoughTube/SemiFinished/Finished/RoundBar）。
+    /// 形状细目（U型管/外抛光/盘管/方管等）归 <see cref="ManufacturingStatusAppendix"/>。
+    /// ⚠️ 2026-11-25 起非空（入库写入侧本就强制必填），退货出库按「形态与来料一致」判定是否为正常退货。
+    /// </summary>
+    public MaterialForm MaterialForm { get; set; }
+
+    /// <summary>
+    /// 物料质量等级（Qualified/Defect/Scrap）。与不合格报告状态、检验阶段无关。
+    /// </summary>
+    public QualityStatus? QualityStatus { get; set; }
+
     /// <summary>
     /// 放置区域
     /// </summary>
@@ -169,54 +196,12 @@ public class InventoryBatch : BaseEntity
     /// </summary>
     public string? Remark { get; set; }
 
-    // ========== 次品相关 ==========
-
-    /// <summary>
-    /// 次品原因
-    /// </summary>
-    public string? DefectReason { get; set; }
-
-    /// <summary>
-    /// 责任类型
-    /// </summary>
-    public string? LiabilityType { get; set; }
-
-    /// <summary>
-    /// 原始来料单位
-    /// </summary>
-    public string? OriginalSupplier { get; set; }
-
-    /// <summary>
-    /// 挂牌号
-    /// </summary>
-    public string? TagNo { get; set; }
-
-    /// <summary>
-    /// 次品备注
-    /// </summary>
-    public string? DefectRemark { get; set; }
-
     // ========== 跨上下文关联（松耦合，仅存单号文本） ==========
-
-    /// <summary>
-    /// 是否关联工单
-    /// </summary>
-    public bool IsLinkedToWorkOrder { get; set; }
 
     /// <summary>
     /// 工单号（无FK，文本关联）
     /// </summary>
     public string? WorkOrderNo { get; set; }
-
-    /// <summary>
-    /// 订单号
-    /// </summary>
-    public string? SalesOrderNo { get; set; }
-
-    /// <summary>
-    /// 项次ID列表（逗号分隔，存订单项次序号 Sequence；仍被 InventoryService/InventoryBatchWriteService/DataExchange 消费）
-    /// </summary>
-    public string? OrderItemIds { get; set; }
 
     /// <summary>
     /// 来源单号（采购单号/委外单号，无FK，追溯采购或委外执行）

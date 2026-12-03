@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Core.DTOs.Warehouse;
 
 /// <summary>
@@ -29,12 +31,18 @@ public class SourceOrderChangedBatchDto
     /// <summary>来源单号（采购单/委外单）在物料管理中已不存在（孤儿入库批）</summary>
     public bool IsSourceOrderMissing { get; set; }
 
-    /// <summary>是否为「物料类型与来源单不一致」</summary>
-    public bool IsMaterialTypeMismatch { get; set; }
+    /// <summary>是否为「物料类别与来源单不一致」（比较前经 <c>NormalizeCategory</c> 归一大类）</summary>
+    public bool IsMaterialCategoryMismatch { get; set; }
 
-    /// <summary>来源单的物料类别（枚举名，物料类型不一致时用于提示）</summary>
-    public string? ExpectedMaterialType { get; set; }
+    /// <summary>
+    /// 来源单的物料类别（<c>MaterialForm</c> 枚举名，不一致时用于提示）。
+    /// 取自采购单 / 委外明细的 <c>MaterialCategory</c>。
+    /// </summary>
+    public MaterialForm? ExpectedMaterialCategory { get; set; }
 
-    /// <summary>入库批当前的物料类型（枚举名，物料类型不一致时用于提示）</summary>
-    public string? ActualMaterialType { get; set; }
+    /// <summary>
+    /// 入库批当前的物料类别（<c>MaterialForm</c> 枚举名，不一致时用于提示）。
+    /// 2026-11-16 阶段 6 起库存批次不再存该列，此值由三维（形态/质量等级/产生方式）的形态一维给出。
+    /// </summary>
+    public MaterialForm? ActualMaterialCategory { get; set; }
 }

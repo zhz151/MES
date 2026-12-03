@@ -259,4 +259,40 @@ public static class ProcessGroupExtensions
         if (key == null || !SectionKeys.IsKey(key)) return null;
         return map.TryGetValue((processGroupId, key), out var seq) ? seq : null;
     }
+
+    /// <summary>
+    /// 从 <see cref="BuildGlobalSectionSequenceMap"/> 的映射中按全局工位号反查 (生产模式Id, 工段 Key)。
+    /// 全局工位号是 1..N 的双射（每个非空工段恰好占一号），故反查结果唯一；
+    /// 序号不在映射内时返回 null。供「目标序 → 目标生产模式/工段/执行规格」的反套使用。
+    /// </summary>
+    public static (int ProcessGroupId, string SectionKey)? ResolveByGlobalSequence(
+        this Dictionary<(int ProcessGroupId, string SectionKey), int> map,
+        int sequence)
+    {
+        foreach (var kv in map)
+            if (kv.Value == sequence) return kv.Key;
+        return null;
+    }
+
+    /// <summary>
+    /// 枚举委外区间 [起始, 截止]（全局工位号闭区间）内的所有工位，按全局序号升序返回。
+    /// 多工段允许跨生产模式，故按全局工位号展开；单工段时返回仅含起始工位。
+    /// 起止任一不在批次映射内、或截止早于起始时返回空列表。
+    /// </summary>
+    public static List<(int ProcessGroupId, string SectionKey)> EnumerateSectionRange(
+        this Dictionary<(int ProcessGroupId, string SectionKey), int> map,
+        int startProcessGroupId,
+        string? startSection,
+        int endProcessGroupId,
+        string? endSection)
+    {
+        var startSeq = map.GetGlobalSectionSequence(startProcessGroupId, startSection);
+        var endSeq = map.GetGlobalSectionSequence(endProcessGroupId, endSection);
+        if (startSeq == null || endSeq == null || endSeq.Value < startSeq.Value) return new();
+        return map
+            .Where(kv => kv.Value >= startSeq.Value && kv.Value <= endSeq.Value)
+            .OrderBy(kv => kv.Value)
+            .Select(kv => kv.Key)
+            .ToList();
+    }
 }

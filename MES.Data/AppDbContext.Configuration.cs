@@ -19,6 +19,7 @@ public partial class AppDbContext
             entity.Property(e => e.DailyFlowTarget).HasColumnType("decimal(18,2)");
             entity.Property(e => e.LowerLimitDays).HasColumnType("decimal(18,2)");
             entity.Property(e => e.UpperLimitDays).HasColumnType("decimal(18,2)");
+            entity.Property(e => e.SubstituteByMode).HasMaxLength(50);
             entity.Property(e => e.Remark).HasMaxLength(200);
             // 段落身份由 (CategoryType, ParagraphKey) 唯一标识（段落名是配置派生的显示名，不再唯一约束）
             entity.HasIndex(e => new { e.CategoryType, e.ParagraphKey })
@@ -69,7 +70,6 @@ public partial class AppDbContext
             entity.Property(e => e.StandardCycle).IsRequired();
             entity.Property(e => e.DefaultProcessCycle).IsRequired();
             entity.Property(e => e.BufferDays).IsRequired();
-            entity.Property(e => e.InspectionFixedDays).IsRequired();
             entity.Property(e => e.Remark).HasMaxLength(200);
         });
     }
@@ -216,17 +216,6 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.MinOuterDiameter).IsRequired().HasColumnType("decimal(18,2)");
             entity.Property(e => e.DailyOutputTons).IsRequired().HasColumnType("decimal(18,2)");
-            entity.Property(e => e.Remark).HasMaxLength(200);
-        });
-    }
-    private static void ConfigureDailyProductionCapacity(ModelBuilder builder)
-    {
-        builder.Entity<DailyProductionCapacity>(entity =>
-        {
-            entity.ToTable("DailyProductionCapacities");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.DailyCapacity).IsRequired().HasColumnType("decimal(18,2)");
             entity.Property(e => e.Remark).HasMaxLength(200);
         });
     }

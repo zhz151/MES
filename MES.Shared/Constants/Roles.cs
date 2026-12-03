@@ -185,12 +185,6 @@ public static class Roles
         public const string ColdRollMachineConfigEdit = "ConfigurationEditor,ConfigurationFull,SchedulingEditor,SchedulingFull,Admin";
         /// <summary>冷轧机台数配置删除（ConfigurationFull + SchedulingFull）</summary>
         public const string ColdRollMachineConfigDelete = "ConfigurationFull,SchedulingFull,Admin";
-        /// <summary>冷轧机台组配置查看（参数表 Configuration 域 + 计划排程 Scheduling 域 + 报表 并集：冷轧排程引擎归组配置，排程人员可维护生产模式归组）</summary>
-        public const string ColdRollMachineGroupConfigView = "ConfigurationViewer,ConfigurationEditor,ConfigurationFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
-        /// <summary>冷轧机台组配置新增/更新（ConfigurationEditor/Full + SchedulingEditor/Full）</summary>
-        public const string ColdRollMachineGroupConfigEdit = "ConfigurationEditor,ConfigurationFull,SchedulingEditor,SchedulingFull,Admin";
-        /// <summary>冷轧机台组配置删除（ConfigurationFull + SchedulingFull）</summary>
-        public const string ColdRollMachineGroupConfigDelete = "ConfigurationFull,SchedulingFull,Admin";
         /// <summary>批次计划汇总/月度/委外在产（批次域生产记录+工段委外页 + 排程批次计划页 + 报表总览）</summary>
         public const string BatchPlanSummaryView = "BatchViewer,BatchEditor,BatchFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
     }

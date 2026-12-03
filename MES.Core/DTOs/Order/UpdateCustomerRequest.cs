@@ -22,6 +22,8 @@ public class UpdateCustomerRequest
 
     public string? Address { get; set; }
 
+    public MES.Core.Enums.CustomerBusinessType? BusinessType { get; set; }
+
     public CustomerStatus? Status { get; set; }
 
     public string? Remark { get; set; }

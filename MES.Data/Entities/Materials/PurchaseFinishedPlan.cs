@@ -18,11 +18,6 @@ public class PurchaseFinishedPlan : BaseEntity
     public DateTime PlanDate { get; set; }
 
     /// <summary>
-    /// 成品类型（Critical=临界成品 Order=订单成品）
-    /// </summary>
-    public FinishedProductType ProductType { get; set; }
-
-    /// <summary>
     /// 采购支数（定尺时必填）
     /// </summary>
     public int? RequiredPiece { get; set; }

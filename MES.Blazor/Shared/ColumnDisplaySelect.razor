@@ -12,7 +12,7 @@
         <MudOverlay Visible="true" OnClick="@(() => _menuOpen = false)" />
         <MudPaper Class="pa-4 column-selector-panel" Elevation="8"
                   Style="position:fixed; z-index:2000; right:16px; top:120px; min-width:280px; max-height:calc(100vh - 160px); overflow-y:auto;">
-            <MudText Typo="Typo.body2" Class="font-weight-bold mb-2" Color="Color.Primary">适用字段</MudText>
+            <MudText Typo="Typo.body2" Class="font-weight-bold mb-2" Color="Color.Primary">字段</MudText>
             @{
                 var grouped = _groupedApplicableColumns;
             }
@@ -72,30 +72,6 @@
                         </div>
                     }
                 </div>
-            }
-            @{
-                var inapplicable = Columns.Where(c => !c.IsApplicable).ToList();
-            }
-            @if (inapplicable.Count > 0)
-            {
-                <MudDivider Class="my-2" />
-                <MudText Typo="Typo.body2" Class="font-weight-bold mb-2" Color="Color.Error">不适用字段</MudText>
-                @foreach (var col in inapplicable)
-                {
-                    <MudGrid Class="d-flex align-center" Style="flex-wrap:nowrap;opacity:0.5;">
-                        <MudItem>
-                            <MudIconButton Icon="@Icons.Material.Filled.Block"
-                                           Size="Size.Small"
-                                           Disabled="true"
-                                           Color="Color.Error" />
-                        </MudItem>
-                        <MudItem Style="pointer-events:none;">
-                            <MudSwitch T="bool" Value="false" Disabled="true" Color="Color.Error" Dense="true">
-                                @col.Label
-                            </MudSwitch>
-                        </MudItem>
-                    </MudGrid>
-                }
             }
             @if (ShowCommonFields)
             {

@@ -49,10 +49,10 @@
                 <div style="overflow-x: auto;" class="mb-6">
                     <MudTable Items="@_headerDummy" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="width:180px">订单号<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width:160px">签订日期<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width:160px">业务员</MudTh>
-                            <MudTh Style="width:220px">客户简称</MudTh>
+                            <MudTh Style="min-width:180px">订单号<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:160px">签订日期<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width:160px">业务员</MudTh>
+                            <MudTh Style="min-width:220px">客户简称</MudTh>
                         </HeaderContent>
                         <RowTemplate>
                             <MudTd>
@@ -123,33 +123,33 @@
                     <div style="overflow-x: auto;">
                         <MudTable T="OrderItemViewModel" Items="@editItemViewModels" Dense="true" Hover="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:" Class="compact-table auto-table">
                             <HeaderContent>
-                                <MudTh Style="width:45px">项次</MudTh>
-                                <MudTh Style="width:120px">交货日期<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:60px">延期罚款</MudTh>
-                                <MudTh Style="width:120px">物料名称</MudTh>
-                                <MudTh Style="width:120px">产品标准</MudTh>
-                                <MudTh Style="width:120px">交货状态<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:120px">交态附录</MudTh>
-                                <MudTh Style="width:120px">标准牌号<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:80px">外径<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:80px">壁厚<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:80px">外径下差</MudTh>
-                                <MudTh Style="width:80px">外径上差</MudTh>
-                                <MudTh Style="width:80px">壁厚下差</MudTh>
-                                <MudTh Style="width:80px">壁厚上差</MudTh>
-                                <MudTh Style="width:120px">长度状态<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:80px">最小长度</MudTh>
-                                <MudTh Style="width:80px">最大长度</MudTh>
-                                <MudTh Style="width:80px">支数</MudTh>
-                                <MudTh Style="width:80px">米数</MudTh>
-                                <MudTh Style="width:80px">合同重量<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:80px">理算重量</MudTh>
-                                <MudTh Style="width:120px">结算方式<span class="required-star">*</span></MudTh>
-                                <MudTh Style="width:120px">计价单位</MudTh>
-                                <MudTh Style="width:90px">单价</MudTh>
-                                <MudTh Style="width:110px">总价</MudTh>
-                                <MudTh Style="width:120px">备注</MudTh>
-                                <MudTh Style="width:60px">操作</MudTh>
+                                <MudTh Style="min-width:45px">项次</MudTh>
+                                <MudTh Style="min-width:120px">交货日期<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:60px">延期罚款</MudTh>
+                                <MudTh Style="min-width:120px">物料名称</MudTh>
+                                <MudTh Style="min-width:120px">产品标准</MudTh>
+                                <MudTh Style="min-width:120px">交货状态<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:120px">交态附录</MudTh>
+                                <MudTh Style="min-width:120px">标准牌号<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:80px">外径<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:80px">壁厚<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:80px">外径下差</MudTh>
+                                <MudTh Style="min-width:80px">外径上差</MudTh>
+                                <MudTh Style="min-width:80px">壁厚下差</MudTh>
+                                <MudTh Style="min-width:80px">壁厚上差</MudTh>
+                                <MudTh Style="min-width:120px">长度状态<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:80px">最小长度</MudTh>
+                                <MudTh Style="min-width:80px">最大长度</MudTh>
+                                <MudTh Style="min-width:80px">支数</MudTh>
+                                <MudTh Style="min-width:80px">米数</MudTh>
+                                <MudTh Style="min-width:80px">合同重量<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:80px">理算重量</MudTh>
+                                <MudTh Style="min-width:120px">结算方式<span class="required-star">*</span></MudTh>
+                                <MudTh Style="min-width:120px">计价单位</MudTh>
+                                <MudTh Style="min-width:90px">单价</MudTh>
+                                <MudTh Style="min-width:110px">估算总价</MudTh>
+                                <MudTh Style="min-width:120px">备注</MudTh>
+                                <MudTh Style="min-width:60px">操作</MudTh>
                             </HeaderContent>
                             <PagerContent>
                                 <MudTablePager />

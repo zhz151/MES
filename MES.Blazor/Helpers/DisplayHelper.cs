@@ -16,7 +16,7 @@ namespace MES.Blazor.Helpers;
 /// <b>双通道兜底契约（禁止新增分裂点）</b>：
 /// <list type="bullet">
 ///   <item><b>DTO 可空显示属性</b>：数据层无值一律返回 <c>null</c>（前端自行兜底），不得返回 <c>""</c> 或 <c>"-"</c>；业务特判返回值的（如非正式成检 <c>ManufacturingStatusDisplay</c>）除外。</item>
-///   <item><b>DisplayHelper 可空重载</b>：表现层占位符统一返回 <c>"-"</c>（如 <c>GetDeliveryStateText(DeliveryState?)</c>/<c>GetMaterialTypeText(MaterialType?)</c>/<c>GetShiftTypeText(ShiftType?)</c>）。</item>
+///   <item><b>DisplayHelper 可空重载</b>：表现层占位符统一返回 <c>"-"</c>（如 <c>GetDeliveryStateText(DeliveryState?)</c>/<c>GetMaterialFormText(MaterialForm?)</c>/<c>GetShiftTypeText(ShiftType?)</c>）。</item>
 ///   <item>新字段三件套纪律不变：int→IntStatusDisplayHelper、枚举→EnumHelper/本类、字典→DictValueDefaults + enabled-values。</item>
 /// </list>
 /// </remarks>
@@ -273,29 +273,48 @@ public static class DisplayHelper
     /// <summary>获取委外加工单状态中文文本</summary>
     public static string GetSubcontractOrderStatusText(SubcontractOrderStatus status) => EnumHelper.GetDisplayName(status);
 
+    /// <summary>获取受托加工登记状态中文文本</summary>
+    public static string GetEntrustedProcessingStatusText(EntrustedProcessingStatus status) => EnumHelper.GetDisplayName(status);
+
     /// <summary>获取出库类型中文文本（枚举版本）</summary>
     public static string GetOutboundTypeText(OutboundType type) => EnumHelper.GetDisplayName(type);
 
     /// <summary>获取出库类型中文文本（字符串版本）</summary>
     public static string GetOutboundTypeText(string? type) => EnumHelper.GetDisplayName<OutboundType>(type);
 
+    /// <summary>获取出库领料类别中文文本（本工单/其它工单/非工单，仅生产领料出库有效）</summary>
+    public static string GetOutboundUsageDestinationText(OutboundUsageDestination? destination)
+        => destination.HasValue ? EnumHelper.GetDisplayName(destination.Value) : "";
+
     /// <summary>获取用料计划状态中文文本</summary>
     public static string GetMaterialPlanStatusText(MaterialPlanStatus status) => EnumHelper.GetDisplayName(status);
 
-    /// <summary>获取物料类型中文文本</summary>
-    public static string GetMaterialTypeText(MaterialType type) => EnumHelper.GetDisplayName(type);
+    /// <summary>获取物料形态中文文本（荒管/半成品/成品管/圆棒）</summary>
+    public static string GetMaterialFormText(MaterialForm form) => EnumHelper.GetDisplayName(form);
 
-    /// <summary>获取物料类型中文文本（可空枚举版本）</summary>
-    public static string GetMaterialTypeText(MaterialType? type) => type.HasValue ? EnumHelper.GetDisplayName(type.Value) : "-";
+    /// <summary>获取物料形态中文文本（可空枚举版本）</summary>
+    public static string GetMaterialFormText(MaterialForm? form) => form.HasValue ? EnumHelper.GetDisplayName(form.Value) : "-";
 
-    /// <summary>获取物料类型中文文本（字符串版本）</summary>
-    public static string GetMaterialTypeText(string? type) => EnumHelper.GetDisplayName<MaterialType>(type);
+    /// <summary>获取物料形态中文文本（字符串版本）</summary>
+    public static string GetMaterialFormText(string? form) => EnumHelper.GetDisplayName<MaterialForm>(form);
+
+    /// <summary>获取成品归属中文文本（备料/订单成品/临界成品）</summary>
+    public static string GetOrderMatchText(OrderMatch match) => EnumHelper.GetDisplayName(match);
+
+    /// <summary>获取成品归属中文文本（可空枚举版本）</summary>
+    public static string GetOrderMatchText(OrderMatch? match) => match.HasValue ? EnumHelper.GetDisplayName(match.Value) : "-";
+
+    /// <summary>获取成品归属中文文本（字符串版本）</summary>
+    public static string GetOrderMatchText(string? match) => EnumHelper.GetDisplayName<OrderMatch>(match);
+
+    /// <summary>获取成品包装入库向中文文本（成品库/备料库）</summary>
+    public static string GetPackagingDestinationText(PackagingDestination destination) => EnumHelper.GetDisplayName(destination);
+
+    /// <summary>获取成品包装入库向中文文本（字符串版本）</summary>
+    public static string GetPackagingDestinationText(string? destination) => EnumHelper.GetDisplayName<PackagingDestination>(destination);
 
     /// <summary>获取要求类型中文文本</summary>
     public static string GetRequirementTypeText(RequirementType type) => EnumHelper.GetDisplayName(type);
-
-    /// <summary>获取成品类型中文文本</summary>
-    public static string GetFinishedProductTypeText(FinishedProductType type) => EnumHelper.GetDisplayName(type);
 
     /// <summary>获取不合格流向中文文本（物料实际去向，检验记录带出）</summary>
     public static string GetFlowDirectionText(FlowDirection direction) => EnumHelper.GetDisplayName(direction);
@@ -325,6 +344,15 @@ public static class DisplayHelper
 
     /// <summary>获取投料类型中文文本（可空版本）</summary>
     public static string GetInputTypeText(BatchInputType? type) => type.HasValue ? EnumHelper.GetDisplayName(type.Value) : "-";
+
+    /// <summary>获取对外加工入库类型中文文本（客户来料/本厂产检/其它）</summary>
+    public static string GetEntrustedInboundTypeText(EntrustedInboundType type) => EnumHelper.GetDisplayName(type);
+
+    /// <summary>获取对外加工入库类型中文文本（可空版本）</summary>
+    public static string GetEntrustedInboundTypeText(EntrustedInboundType? type) => type.HasValue ? EnumHelper.GetDisplayName(type.Value) : "-";
+
+    /// <summary>获取对外加工出库类型中文文本（对外料投产/未加工退货/对外品交付）</summary>
+    public static string GetEntrustedOutboundTypeText(EntrustedOutboundType type) => EnumHelper.GetDisplayName(type);
 
     // ========== 非枚举文本（保持独立映射） ==========
 
@@ -358,17 +386,10 @@ public static class DisplayHelper
     };
 
     /// <summary>
-    /// 获取入库来源中文文本（数据库字符串字段）
+    /// 获取入库来源中文文本（字典字段，2026-11-16 由枚举改为字典，取值见 InboundSourceKeys）
     /// </summary>
-    public static string GetInboundSourceText(string? inboundSource) => EnumHelper.GetDisplayName<InboundSource>(inboundSource);
-
-    /// <summary>
-    /// 获取入库来源中文文本（枚举版本）
-    /// </summary>
-    public static string GetInboundSourceText(InboundSource inboundSource) => EnumHelper.GetDisplayName(inboundSource);
-
-    /// <summary>获取入库来源中文文本（可空枚举版本）</summary>
-    public static string GetInboundSourceText(InboundSource? inboundSource) => inboundSource.HasValue ? EnumHelper.GetDisplayName(inboundSource.Value) : "-";
+    public static string GetInboundSourceText(string? inboundSource)
+        => DictValueDisplayHelper.GetText(DictValueDefaults.InboundSourceKey, inboundSource) ?? "-";
 
     /// <summary>
     /// 获取技术要求中文文本（数据库字符串字段）
@@ -388,33 +409,33 @@ public static class DisplayHelper
     public static string GetFlowStatusText(int status) => IntStatusDisplayHelper.GetInputStatusText(status);
 
     /// <summary>
-    /// 获取排程关注阶段中文文本（int 字段，工单关注 5 档：0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验）
+    /// 获取执行阶段中文文本（int 字段，执行阶段 5 档：0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验）
     /// </summary>
     public static string GetScheduleStageText(int stage) => IntStatusDisplayHelper.GetScheduleStageText(stage);
 
     /// <summary>
-    /// 获取排程计划覆盖档位中文文本（WorkOrderPlan.ScheduleStage，4 档：0=工单完成 1=原料锁定 2=生产执行 3=成品检验）
+    /// 获取排程计划覆盖档位中文文本（WorkOrderPlan.ScheduleStage，5 档：0=工单完成 1=原料锁定 2=生产执行 3=成品检验 4=工单暂停）
     /// </summary>
     public static string GetPlanScheduleStageText(int stage) => IntStatusDisplayHelper.GetPlanScheduleStageText(stage);
 
-    /// <summary>冷轧完工要求中文显示（数据库字符串字段，Model B 层级档位，急+ > 急 > 急-）</summary>
+    /// <summary>冷轧完工要求中文显示（数据库字符串字段，Model B 层级档位，优先急 > 顺位急 > 待料急）</summary>
     public static string GetCompletionTypeText(string? ct) => ct switch
     {
-        "CrOnly" => "急+",
-        "Urgent" or "Partial1" => "急+/急",
-        "Partial2" => "急+/急/急-",
-        "Partial3" => "急+/急/急-/顺",
+        "CrOnly" => "优先急",
+        "Urgent" or "Partial1" => "优先急/顺位急",
+        "Partial2" => "优先急/顺位急/待料急",
+        "Partial3" => "优先急/顺位急/待料急/顺",
         "All" => "全量",
         _ => "",
     };
 
-    /// <summary>冷轧排程类型中文显示（数据库字符串字段，Model B 层级档位，急+ > 急 > 急-）</summary>
+    /// <summary>冷轧排程类型中文显示（数据库字符串字段，Model B 层级档位，优先急 > 顺位急 > 待料急）</summary>
     public static string GetRollTypeText(string? rollType) => rollType switch
     {
-        "CrOnly" => "急+",
-        "Urgent" or "Partial1" => "急+/急",
-        "Partial2" => "急+/急/急-",
-        "Partial3" => "急+/急/急-/顺",
+        "CrOnly" => "优先急",
+        "Urgent" or "Partial1" => "优先急/顺位急",
+        "Partial2" => "优先急/顺位急/待料急",
+        "Partial3" => "优先急/顺位急/待料急/顺",
         "All" or "Subsequent" => "全量",
         _ => "",
     };
@@ -427,13 +448,13 @@ public static class DisplayHelper
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>排程工单关注筛选选项（summary 5 档）</summary>
+    /// <summary>执行阶段筛选选项（summary 5 档）</summary>
     public static List<EnumOption> GetScheduleStageOptions()
         => IntStatusDisplayHelper.GetScheduleStageOptions()
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>计划覆盖档位筛选选项（4 档）</summary>
+    /// <summary>计划覆盖档位筛选选项（5 档）</summary>
     public static List<EnumOption> GetPlanScheduleStageOptions()
         => IntStatusDisplayHelper.GetPlanScheduleStageOptions()
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
@@ -463,13 +484,13 @@ public static class DisplayHelper
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>到料实投一致性筛选选项（int 字段，5 档：0=一致 1=待投 2=疑问-到料少投 3=疑问-到料超投 4=错误-无料已投）</summary>
+    /// <summary>用投料核查筛选选项（int 字段，2 档：0=「-」正常 1=疑问）</summary>
     public static List<EnumOption> GetPlanInputConsistencyOptions()
         => IntStatusDisplayHelper.GetPlanInputConsistencyOptions()
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
-    /// <summary>排程工单关注颜色（summary 5 档）</summary>
+    /// <summary>执行阶段颜色（summary 5 档）</summary>
     public static Color GetScheduleStageColor(int stage) => stage switch
     {
         0 => Color.Error,       // 工单暂停
@@ -498,27 +519,27 @@ public static class DisplayHelper
         _ => Color.Default
     };
 
-    /// <summary>冷轧完工要求筛选选项（Model B 层级档位，急+ > 急 > 急-）</summary>
+    /// <summary>冷轧完工要求筛选选项（Model B 层级档位，优先急 > 顺位急 > 待料急）</summary>
     public static List<EnumOption> GetCompletionTypeOptions() => new()
     {
-        new("CrOnly", "急+"), new("Urgent", "急+/急"), new("Partial2", "急+/急/急-"),
-        new("Partial3", "急+/急/急-/顺"), new("All", "全量"), new("None", "-")
+        new("CrOnly", "优先急"), new("Urgent", "优先急/顺位急"), new("Partial2", "优先急/顺位急/待料急"),
+        new("Partial3", "优先急/顺位急/待料急/顺"), new("All", "全量"), new("None", "-")
     };
 
-    /// <summary>冷轧排程类型筛选选项（Model B 层级档位，急+ > 急 > 急-）</summary>
+    /// <summary>冷轧排程类型筛选选项（Model B 层级档位，优先急 > 顺位急 > 待料急）</summary>
     public static List<EnumOption> GetRollTypeOptions() => new()
     {
-        new("CrOnly", "急+"), new("Urgent", "急+/急"), new("Partial2", "急+/急/急-"),
-        new("Partial3", "急+/急/急-/顺"), new("All", "全量"), new("None", "-")
+        new("CrOnly", "优先急"), new("Urgent", "优先急/顺位急"), new("Partial2", "优先急/顺位急/待料急"),
+        new("Partial3", "优先急/顺位急/待料急/顺"), new("All", "全量"), new("None", "-")
     };
 
-    /// <summary>排程档位筛选选项（批次实际档位，V5.26 档位序 急+ &gt; 急 &gt; 急- &gt; 顺 &gt; 带 &gt; 略，文本统一走 IntStatusDisplayHelper）</summary>
+    /// <summary>排程档位筛选选项（批次实际档位，V5.26 档位序 优先急 &gt; 顺位急 &gt; 待料急 &gt; 顺 &gt; 带 &gt; 略，文本统一走 IntStatusDisplayHelper）</summary>
     public static List<EnumOption> GetScheduleTierOptions() =>
         new[] { 1, 2, 3, 4, 5, 6 }
             .Select(t => new EnumOption(IntStatusDisplayHelper.GetScheduleTierText(t), IntStatusDisplayHelper.GetScheduleTierText(t)))
             .ToList();
 
-    /// <summary>批次计划薄表等级筛选选项（档位序：急+/急/急-/一般/略，对应 PlanFlowLevelDisplay 五档，文本统一走 IntStatusDisplayHelper）</summary>
+    /// <summary>批次计划薄表等级筛选选项（档位序：优先急/顺位急/待料急/一般/略，对应 PlanFlowLevelDisplay 五档，文本统一走 IntStatusDisplayHelper）</summary>
     public static List<EnumOption> GetPlanFlowLevelOptions() =>
         new[] { 1, 2, 3, 4, 5 }
             .Select(l => new EnumOption(IntStatusDisplayHelper.GetPlanFlowLevelText(l), IntStatusDisplayHelper.GetPlanFlowLevelText(l)))
@@ -768,6 +789,19 @@ public static class DisplayHelper
             SubcontractOrderStatus.PartialReturned => Color.Warning,
             SubcontractOrderStatus.Completed => Color.Success,
             SubcontractOrderStatus.OverReceived => Color.Error,
+            _ => Color.Default
+        };
+    }
+
+    /// <summary>获取受托加工登记状态颜色</summary>
+    public static Color GetEntrustedProcessingStatusColor(EntrustedProcessingStatus status)
+    {
+        return status switch
+        {
+            EntrustedProcessingStatus.Registered => Color.Default,
+            EntrustedProcessingStatus.Processing => Color.Info,
+            EntrustedProcessingStatus.CompletionDoubt => Color.Warning,
+            EntrustedProcessingStatus.Completed => Color.Success,
             _ => Color.Default
         };
     }

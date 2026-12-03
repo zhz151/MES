@@ -53,8 +53,9 @@ public class ProductionSummaryQueryService : IProductionSummaryQueryService
             {
                 o.RecoveryDate,
                 o.RecoveryWeight,
-                SectionName = o.SectionOutsource.SectionName,
-                ProcessName = o.SectionOutsource.ProcessName,
+                // 委外回收按「截止加工工段」归行
+                SectionName = o.SectionOutsource.EndSectionName,
+                ProcessName = o.SectionOutsource.EndProcessName,
             })
             .ToListAsync();
 
@@ -167,8 +168,9 @@ public class ProductionSummaryQueryService : IProductionSummaryQueryService
             {
                 o.RecoveryDate,
                 o.RecoveryWeight,
-                SectionName = o.SectionOutsource.SectionName,
-                ProcessName = o.SectionOutsource.ProcessName,
+                // 委外回收按「截止加工工段」归行
+                SectionName = o.SectionOutsource.EndSectionName,
+                ProcessName = o.SectionOutsource.EndProcessName,
             })
             .ToListAsync();
 

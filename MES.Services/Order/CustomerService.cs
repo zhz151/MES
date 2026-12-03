@@ -82,12 +82,19 @@ public class CustomerService : ICustomerService
                     "停用" => CustomerStatus.Inactive,
                     _ => null
                 };
+                CustomerBusinessType? parsedBusinessType = keyword switch
+                {
+                    "销售" => CustomerBusinessType.Sales,
+                    "加工" => CustomerBusinessType.Processing,
+                    _ => null
+                };
                 queryable = queryable.Where(c =>
                     c.CustomerCode.Contains(keyword) ||
                     c.CustomerUnit.Contains(keyword) ||
                     c.Salesman.Contains(keyword) ||
                     (c.EndCustomer != null && c.EndCustomer.Contains(keyword)) ||
                     c.CustomerShortName.Contains(keyword) ||
+                    (parsedBusinessType.HasValue && c.BusinessType == parsedBusinessType.Value) ||
                     (parsedStatus.HasValue && c.Status == parsedStatus.Value) ||
                     (c.ContactPerson != null && c.ContactPerson.Contains(keyword)) ||
                     (c.ContactPhone != null && c.ContactPhone.Contains(keyword)) ||
@@ -123,6 +130,7 @@ public class CustomerService : ICustomerService
                 ContactPerson = c.ContactPerson,
                 ContactPhone = c.ContactPhone,
                 Address = c.Address,
+                BusinessType = c.BusinessType,
                 Status = c.Status,  // 直接赋值枚举，不再调用 ToString()
                 Remark = c.Remark
             })
@@ -153,8 +161,10 @@ public class CustomerService : ICustomerService
 
         var activeColumns = ActiveStatsColumns(signRangeMode, shipRangeMode);
 
+        // 区间模式按「激活列有数据」过滤，加工档案不参与任何往来统计 → 直接排除
         var filtered = (await queryable.ToListAsync())
-            .Where(c => HasDataInActiveColumns(buckets, MakeKey(c.Salesman, c.CustomerShortName), activeColumns))
+            .Where(c => c.BusinessType == CustomerBusinessType.Sales
+                && HasDataInActiveColumns(buckets, MakeKey(c.Salesman, c.CustomerShortName), activeColumns))
             .ToList();
 
         var items = filtered
@@ -166,6 +176,9 @@ public class CustomerService : ICustomerService
         // 注入客户业务统计 8 列（同一份桶，随行过滤复用，不重复聚合）
         foreach (var dto in items)
         {
+            if (dto.BusinessType == CustomerBusinessType.Processing)
+                continue;
+
             var key = MakeKey(dto.Salesman, dto.CustomerShortName);
             if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
                 continue;
@@ -202,6 +215,10 @@ public class CustomerService : ICustomerService
 
         foreach (var dto in items)
         {
+            // 「往来信息」仅销售档案适用；加工档案不挂任何统计（前端渲染「—」）
+            if (dto.BusinessType == CustomerBusinessType.Processing)
+                continue;
+
             var key = MakeKey(dto.Salesman, dto.CustomerShortName);
             if (string.IsNullOrEmpty(key) || !buckets.TryGetValue(key, out var b))
                 continue;
@@ -330,39 +347,29 @@ public class CustomerService : ICustomerService
             poolsById[g.Key] = (ww, mw, wf, mf);
         }
 
-        // 4) 销售出库重量：成品批次(OrderFinished)按 SalesOrderNo 归单，仅 SalesOut + 出库日期在目标窗口
+        // 4) 销售出库重量：成品批次按工单号反查销售订单号归单，仅 SalesOut + 出库日期在目标窗口
         //    窗口 = 发货区间模式 ? [shipFrom, shipTo] 闭区间 : 自然年 year
-        var finishedBatches = await ctx.InventoryBatches.AsNoTracking()
-            .Where(ib => ib.MaterialType == InventoryMaterialTypes.OrderFinished && ib.SalesOrderNo != null)
-            .Select(ib => new { ib.Id, ib.SalesOrderNo })
-            .ToListAsync();
-        var salesNoByBatchId = new Dictionary<int, string>(finishedBatches.Count);
-        foreach (var fb in finishedBatches)
-            salesNoByBatchId[fb.Id] = fb.SalesOrderNo!;
-
+        //    2026-11-16 阶段 6：库存批已无 MaterialType 列，订单成品 = 成品 + 合格；订单号已不落库，经工单号反查。
+        // 2026-11-24：出库记录工单号优先（备料成品区/外来成品待检区销售出库手填/带出工单号需计入该单），
+        // 回退库存批工单号；直接 JOIN 归单，无需再按批次 id 分片。
         var yearOutByOrder = new Dictionary<string, decimal>(StringComparer.Ordinal);
-        if (salesNoByBatchId.Count > 0)
+        var outRows = await (from r in ctx.OutboundRecords.AsNoTracking()
+                             join ib in ctx.InventoryBatches.AsNoTracking() on r.InventoryBatchId equals ib.Id
+                             join w in ctx.WorkOrders.AsNoTracking() on (r.WorkOrderNo ?? ib.WorkOrderNo) equals w.WorkOrderNo
+                             where r.OutboundType == OutboundType.SalesOut
+                                && ib.MaterialForm == MaterialForm.Finished
+                                && ib.QualityStatus == QualityStatus.Qualified
+                                && w.SalesOrderNo != null
+                                && (shipRangeMode
+                                    ? (!shipFromBound.HasValue || r.OutboundDate >= shipFromBound.Value)
+                                      && (!shipToBoundExclusive.HasValue || r.OutboundDate < shipToBoundExclusive.Value)
+                                    : r.OutboundDate.Year == year)
+                             select new { w.SalesOrderNo, r.OutboundWeight })
+            .ToListAsync();
+        foreach (var r in outRows)
         {
-            foreach (var chunk in salesNoByBatchId.Keys.Chunk(1000))
-            {
-                var ids = chunk.ToList();
-                var outRows = await ctx.OutboundRecords.AsNoTracking()
-                    .Where(r => r.OutboundType == OutboundType.SalesOut
-                        && ids.Contains(r.InventoryBatchId)
-                        && (shipRangeMode
-                            ? (!shipFromBound.HasValue || r.OutboundDate >= shipFromBound.Value)
-                              && (!shipToBoundExclusive.HasValue || r.OutboundDate < shipToBoundExclusive.Value)
-                            : r.OutboundDate.Year == year))
-                    .Select(r => new { r.InventoryBatchId, r.OutboundWeight })
-                    .ToListAsync();
-                foreach (var r in outRows)
-                {
-                    if (!salesNoByBatchId.TryGetValue(r.InventoryBatchId, out var so))
-                        continue;
-                    yearOutByOrder.TryGetValue(so, out var cur);
-                    yearOutByOrder[so] = cur + r.OutboundWeight;
-                }
-            }
+            yearOutByOrder.TryGetValue(r.SalesOrderNo!, out var cur);
+            yearOutByOrder[r.SalesOrderNo!] = cur + r.OutboundWeight;
         }
 
         // 5) 逐单折算金额并归桶
@@ -525,26 +532,33 @@ public class CustomerService : ICustomerService
             throw new BusinessException("客户简称不能为空");
         }
 
+        // 客户编码：留空则自动生成 CU0001、CU0002…（对齐供应商编码模式）
+        var customerCode = string.IsNullOrWhiteSpace(request.CustomerCode)
+            ? await CodeGenerator.GenerateNextAsync(_context.CustomerProfiles.Select(c => c.CustomerCode), "CU")
+            : request.CustomerCode.Trim();
+
         // Check customer code uniqueness
         var exists = await _context.CustomerProfiles
-            .AnyAsync(c => c.CustomerCode == request.CustomerCode);
+            .AnyAsync(c => c.CustomerCode == customerCode);
 
         if (exists)
         {
-            throw new BusinessException($"客户代码'{request.CustomerCode}'已存在");
+            throw new BusinessException($"客户代码'{customerCode}'已存在");
         }
 
-        // 订单新建/编辑按「业务员 + 客户简称」定位客户，故同一业务员下简称必须唯一
+        // 订单新建/编辑按「业务员 + 客户简称」定位客户，故同一业务员 + 同一业务类型下简称必须唯一（销售与加工可同名并存）
         var sameShortName = await _context.CustomerProfiles.AnyAsync(c =>
-            c.Salesman == request.Salesman && c.CustomerShortName == request.CustomerShortName.Trim());
+            c.Salesman == request.Salesman
+            && c.CustomerShortName == request.CustomerShortName.Trim()
+            && c.BusinessType == request.BusinessType);
         if (sameShortName)
         {
-            throw new BusinessException($"业务员'{request.Salesman}'下客户简称'{request.CustomerShortName.Trim()}'已存在");
+            throw new BusinessException($"业务员'{request.Salesman}'下客户简称'{request.CustomerShortName.Trim()}'（{EnumHelper.GetDisplayName(request.BusinessType)}）已存在");
         }
 
         var entity = new CustomerProfile
         {
-            CustomerCode = request.CustomerCode,
+            CustomerCode = customerCode,
             Salesman = request.Salesman,
             CustomerUnit = request.CustomerUnit,
             EndCustomer = string.IsNullOrEmpty(request.EndCustomer) ? request.CustomerUnit : request.EndCustomer,
@@ -552,6 +566,7 @@ public class CustomerService : ICustomerService
             ContactPerson = request.ContactPerson,
             ContactPhone = request.ContactPhone,
             Address = request.Address,
+            BusinessType = request.BusinessType,
             Status = request.Status,  // 直接使用枚举
             Remark = request.Remark
         };
@@ -628,6 +643,11 @@ public class CustomerService : ICustomerService
             entity.Address = request.Address;
         }
 
+        if (request.BusinessType.HasValue)
+        {
+            entity.BusinessType = request.BusinessType.Value;
+        }
+
         if (request.Status.HasValue)
         {
             entity.Status = request.Status.Value;
@@ -638,12 +658,15 @@ public class CustomerService : ICustomerService
             entity.Remark = request.Remark;
         }
 
-        // 订单新建/编辑按「业务员 + 客户简称」定位客户，故同一业务员下简称必须唯一
+        // 订单新建/编辑按「业务员 + 客户简称」定位客户，故同一业务员 + 同一业务类型下简称必须唯一
         var sameShortName = await _context.CustomerProfiles.AnyAsync(c =>
-            c.Id != id && c.Salesman == entity.Salesman && c.CustomerShortName == entity.CustomerShortName);
+            c.Id != id
+            && c.Salesman == entity.Salesman
+            && c.CustomerShortName == entity.CustomerShortName
+            && c.BusinessType == entity.BusinessType);
         if (sameShortName)
         {
-            throw new BusinessException($"业务员'{entity.Salesman}'下客户简称'{entity.CustomerShortName}'已存在");
+            throw new BusinessException($"业务员'{entity.Salesman}'下客户简称'{entity.CustomerShortName}'（{EnumHelper.GetDisplayName(entity.BusinessType)}）已存在");
         }
 
         try
@@ -772,6 +795,7 @@ public class CustomerService : ICustomerService
         ContactPerson = entity.ContactPerson,
         ContactPhone = entity.ContactPhone,
         Address = entity.Address,
+        BusinessType = entity.BusinessType,
         Status = entity.Status,
         Remark = entity.Remark
     };

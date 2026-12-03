@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Data.Entities.Materials;
 
 public class SupplierProfile : BaseEntity
@@ -25,9 +27,20 @@ public class SupplierProfile : BaseEntity
     public string MatchName => string.IsNullOrWhiteSpace(SupplierName) ? SupplierFullName : SupplierName;
 
     /// <summary>
-    /// 物料分类（MaterialType 枚举名，用于采购时按物料筛选供应商）
+    /// 外购物料（MaterialForm 枚举名，用于采购时按物料筛选供应商）。
+    /// 与外购/委外三选一：本字段有值 ⇔ 该档案是外购物料供应商，此时两个委外标记必须为 false。
     /// </summary>
-    public string? MaterialCategory { get; set; }
+    public MaterialForm? MaterialCategory { get; set; }
+
+    /// <summary>
+    /// 圆棒穿孔（委外穿孔单位）。与外购物料/委外制成品三选一。
+    /// </summary>
+    public bool IsOutsourcePiercing { get; set; }
+
+    /// <summary>
+    /// 委外制成品单位。与外购物料/圆棒穿孔三选一。
+    /// </summary>
+    public bool IsOutsourceFinished { get; set; }
 
     /// <summary>
     /// 联系人

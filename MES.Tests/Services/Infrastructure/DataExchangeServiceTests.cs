@@ -49,7 +49,7 @@ public class DataExchangeServiceTests : TestBase
     // ========== Registry 验证 ==========
 
     [Fact]
-    public void Registry_包含所有83个实体()
+    public void Registry_包含所有77个实体()
     {
         // 2026-10-15：删「工单-原锁预执行」（RawMaterialLockPreExecution）→ 91 → 90
         // 2026-10-15：删「工单-在产改制计划」「工单-在产主工单计划」及其工序组子表 → 90 → 87
@@ -65,7 +65,11 @@ public class DataExchangeServiceTests : TestBase
         // 2026-11-04：新增「系统-附件保留期」（AttachmentRetentionConfig，自全局参数拆出）→ 73 → 74
         // 2026-11-08：新增「批次-投料来源明细」（ProductionBatchInventory）→ 74 → 75
         // 2026-11-10：删「工单-库存使用计划」（InventoryPlan，库存使用/库料改制计划类型整体删除）→ 75 → 74
-        DataExchangeRegistry.Registry.Should().HaveCount(74);
+        // 2026-11-17：新增「批次-坯料称重」（BatchWeighing）+「批次-定尺明细」（ProductionRecordCutLine）→ 74 → 76
+        // 2026-11-17：新增「质量-成品包装」（FinishedPackagingRecord）+「质量-成品包装定尺明细」（FinishedPackagingCutLine）→ 76 → 78
+        // 2026-11-23：新增「物料-委外制成品单」（SubcontractFinishedOrder）→ 78 → 79
+        // 2026-12-02：冷轧排程重构 —— 删「结构-冷轧机台组」「排程-重点工段日产」→ 79 → 77
+        DataExchangeRegistry.Registry.Should().HaveCount(77);
     }
 
     [Fact]
@@ -117,7 +121,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(74); // 2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74
+        entities.Should().HaveCount(77); // 2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-坯料称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();
@@ -136,16 +140,17 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public void Registry_InventoryBatch_包含缺陷字段()
+    public void Registry_InventoryBatch_不包括已删除的次品字段()
     {
         var def = DataExchangeRegistry.Registry["InventoryBatch"];
         var headers = def.Columns.Select(c => c.Header).ToList();
 
-        headers.Should().Contain("次品原因");
-        headers.Should().Contain("责任类型");
-        headers.Should().Contain("原始来料单位");
-        headers.Should().Contain("挂牌号");
-        headers.Should().Contain("次品备注");
+        // 2026-11-17：次品字段整体删除（TagNo/DefectReason/OriginalSupplier/LiabilityType/DefectRemark）
+        headers.Should().NotContain("次品原因");
+        headers.Should().NotContain("责任类型");
+        headers.Should().NotContain("原始来料单位");
+        headers.Should().NotContain("挂牌号");
+        headers.Should().NotContain("次品备注");
         headers.Should().Contain("来源单号");
     }
 
@@ -305,10 +310,10 @@ public class DataExchangeServiceTests : TestBase
         using var package = new ExcelPackage(new MemoryStream(bytes));
         var sheet = package.Workbook.Worksheets[0];
         sheet.Should().NotBeNull();
-        // 模板含 ID 系统列（第1列，与"下载数据"列完全一致）
+        // 模板含 ID 系统列（第1列，与"下载数据"列完全一致）；客户编码为系统生成列，不出现在模板中
         sheet.Cells[1, 1].Value.Should().Be("ID");
-        sheet.Cells[1, 2].Value.Should().Be("客户编码");
-        sheet.Cells[1, 3].Value.Should().Be("客户单位");
+        sheet.Cells[1, 2].Value.Should().Be("客户单位");
+        sheet.Cells[1, 3].Value.Should().Be("业务员");
     }
 
     [Fact]
@@ -724,15 +729,16 @@ public class DataExchangeServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateTestableService(ctx);
 
-        var bytes = CreateTestExcel("客户档案", new() { "客户编码", "客户单位", "业务员", "客户简称", "状态", "备注" },
-            new() { new() { "C001", "测试客户", "张三", "测试客户简称", "启用", "" } });
+        // 客户编码为系统生成列，导入文件中不含该列，新增行由系统自动发号 CU0001…
+        var bytes = CreateTestExcel("客户档案", new() { "客户单位", "业务员", "客户简称", "业务类型", "状态", "备注" },
+            new() { new() { "测试客户", "张三", "测试客户简称", "销售", "启用", "" } });
 
         var result = await svc.ImportAsync("CustomerProfile", bytes, "test");
 
         result.SuccessCount.Should().Be(1);
-        var saved = await ctx.CustomerProfiles.FirstAsync(c => c.CustomerCode == "C001");
+        var saved = await ctx.CustomerProfiles.FirstAsync(c => c.CustomerShortName == "测试客户简称");
         saved.Status.Should().Be(CustomerStatus.Active);
-        saved.CustomerShortName.Should().Be("测试客户简称");
+        saved.CustomerCode.Should().StartWith("CU");
     }
 
     [Fact]
@@ -760,8 +766,8 @@ public class DataExchangeServiceTests : TestBase
         var svc = CreateTestableService(ctx);
 
         // 供应商编码是系统字段（SupplierCode → SU），不应在Excel中填
-        var bytes = CreateTestExcel("供应商档案", new() { "供应商全称", "供应商", "物料分类", "是否启用" },
-            new() { new() { "测试供应商有限公司", "测试供应商", "备料成品", "是" } });
+        var bytes = CreateTestExcel("供应商档案", new() { "供应商全称", "供应商简称", "外购物料", "是否启用" },
+            new() { new() { "测试供应商有限公司", "测试供应商", "成品管", "是" } });
 
         var result = await svc.ImportAsync("SupplierProfile", bytes, "test");
 
@@ -769,7 +775,7 @@ public class DataExchangeServiceTests : TestBase
         var saved = await ctx.SupplierProfiles.FirstAsync(s => s.SupplierFullName == "测试供应商有限公司");
         saved.SupplierName.Should().Be("测试供应商");
         saved.SupplierCode.Should().Be("SU0001");
-        saved.MaterialCategory.Should().Be("Finished", "物料分类中文应落库为 MaterialType 枚举名英文");
+        saved.MaterialCategory.Should().Be(MaterialForm.Finished, "物料分类中文应落库为 MaterialForm 枚举");
         saved.IsActive.Should().BeTrue();
     }
 
@@ -782,15 +788,15 @@ public class DataExchangeServiceTests : TestBase
             SupplierCode = "SU0001",
             SupplierFullName = "已有供应商",
             SupplierName = "已有供应商",
-            MaterialCategory = "Finished",
+            MaterialCategory = MaterialForm.Finished,
             IsActive = true
         });
         await ctx.SaveChangesAsync();
 
         var svc = CreateTestableService(ctx);
 
-        var bytes = CreateTestExcel("供应商档案", new() { "供应商全称", "供应商", "物料分类", "是否启用" },
-            new() { new() { "新供应商有限公司", "新供应商", "备料成品", "是" } });
+        var bytes = CreateTestExcel("供应商档案", new() { "供应商全称", "供应商简称", "外购物料", "是否启用" },
+            new() { new() { "新供应商有限公司", "新供应商", "成品管", "是" } });
 
         var result = await svc.ImportAsync("SupplierProfile", bytes, "test");
 
@@ -856,7 +862,7 @@ public class DataExchangeServiceTests : TestBase
             "工单号", "订单号",
             "签订日期", "业务员", "交货日期",
             "物料名称", "结算方式", "标准编码", "交货状态", "工厂牌号", "规格",
-            "长度状态", "总数量(支)", "总米数(m)", "总重量(kg)", "总项次数", "技术要求",
+            "长度状态", "总支数", "总米数(m)", "总重量(kg)", "总项次数", "技术要求",
             "仓库编码", "延期罚款",
         }, new()
         {
@@ -864,7 +870,7 @@ public class DataExchangeServiceTests : TestBase
             {
                 "B2026001",
                 EnumHelper.GetDisplayName(typeof(BatchStatus), BatchStatus.InProgress),       // 状态
-                EnumHelper.GetDisplayName(typeof(MaterialType), MaterialType.OrderFinished), // 制造物品
+                EnumHelper.GetDisplayName(typeof(OrderMatch), OrderMatch.Order),               // 制造物品
                 "是",                                                                         // 强制完成
                 "WO001", "SO2026001",
                 "2026-01-15", "张三", "2026-06-01",
@@ -891,7 +897,7 @@ public class DataExchangeServiceTests : TestBase
         var saved = await ctx.ProductionBatches.FirstAsync(b => b.ProductionBatchNo == "B2026001");
         saved.ProductionBatchNo.Should().Be("B2026001");
         saved.Status.Should().Be(BatchStatus.InProgress);
-        saved.ManufacturingItem.Should().Be(nameof(MaterialType.OrderFinished));
+        saved.ManufacturingItem.Should().Be(OrderMatch.Order);
         saved.IsForceCompleted.Should().BeTrue();
         saved.WorkOrderNo.Should().Be("WO001");
         saved.SalesOrderNo.Should().Be("SO2026001");
@@ -935,8 +941,8 @@ public class DataExchangeServiceTests : TestBase
 
         // 引用一个不存在的工单号（工单-成品采购计划 工单号 FK → WorkOrder.WorkOrderNo）
         var bytes = CreateTestExcel("工单-成品采购计划",
-            new() { "工单号", "计划日期", "成品类型", "工厂牌号", "规格", "外径负公差(mm)", "外径正公差(mm)", "壁厚负公差(mm)", "壁厚正公差(mm)", "长度状态", "交货状态", "采购重量(kg)" },
-            new() { new() { "WO-NOT-EXIST", "2026-08-26", "Order", "304", "48*4", "0.5", "0.5", "0.5", "0.5", "Fixed", "SolutionAnnealedAndPickled", "100" } });
+            new() { "工单号", "计划日期", "工厂牌号", "规格", "外径负公差(mm)", "外径正公差(mm)", "壁厚负公差(mm)", "壁厚正公差(mm)", "长度状态", "交货状态", "采购重量(kg)" },
+            new() { new() { "WO-NOT-EXIST", "2026-08-26", "304", "48*4", "0.5", "0.5", "0.5", "0.5", "Fixed", "SolutionAnnealedAndPickled", "100" } });
 
         var result = await svc.ImportAsync("PurchaseFinishedPlan", bytes, "test");
 
@@ -1081,9 +1087,9 @@ public class DataExchangeServiceTests : TestBase
         // 第一类：存英文枚举名的 string 属性列 → 标 isEnum，EnumHelper 已注册中文
         (string entity, string prop, Type enumType)[] cases =
         {
-            ("SupplierProfile", "MaterialCategory", typeof(MaterialType)),
-            ("PurchaseOrder", "MaterialCategory", typeof(MaterialType)),
-            ("SubcontractReturnItem", "MaterialCategory", typeof(MaterialType)),
+            ("SupplierProfile", "MaterialCategory", typeof(MaterialForm)),
+            ("PurchaseOrder", "MaterialCategory", typeof(MaterialForm)),
+            ("SubcontractReturnItem", "MaterialCategory", typeof(MaterialForm)),
             ("Workstation", "ReportType", typeof(ReportTemplateType)),
             ("ProductionBatch", "CutDoubt", typeof(CutDoubtType)),
         };
@@ -1155,7 +1161,7 @@ public class DataExchangeServiceTests : TestBase
             SupplierCode = "SUP001",
             SupplierFullName = "某供应商",
             SupplierName = "某供应商",
-            MaterialCategory = "Finished", // 存 MaterialType 枚举名英文
+            MaterialCategory = MaterialForm.Finished, // MaterialForm 枚举
             IsActive = true,
         });
         await ctx.SaveChangesAsync();
@@ -1165,8 +1171,8 @@ public class DataExchangeServiceTests : TestBase
 
         using var package = new ExcelPackage(new MemoryStream(bytes));
         var sheet = package.Workbook.Worksheets[0];
-        var colIdx = Enumerable.Range(1, sheet.Dimension.Columns).First(c => sheet.Cells[1, c].Value?.ToString() == "物料分类");
-        sheet.Cells[2, colIdx].Value.Should().Be("备料成品", "MaterialCategory 存英文枚举名，导出应转中文");
+        var colIdx = Enumerable.Range(1, sheet.Dimension.Columns).First(c => sheet.Cells[1, c].Value?.ToString() == "外购物料");
+        sheet.Cells[2, colIdx].Value.Should().Be("成品管", "MaterialCategory 为 MaterialForm 枚举，导出应转中文");
     }
 
     // ========== 字典/枚举列导出中文（2026-09-03 数据工具修复） ==========
@@ -1234,7 +1240,8 @@ public class DataExchangeServiceTests : TestBase
             CutLengthMatchType = "FullMatch", // 存 CutLengthMatchType 枚举名英文
             // InventoryBatch 模型有非空必填列（InMemory 会校验 required）
             InboundSource = "Purchase",
-            MaterialType = "Finished",
+            MaterialForm = MaterialForm.Finished,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "304",
             SourceName = "来源",
             Specification = "48*4",
@@ -1464,7 +1471,7 @@ public class DataExchangeServiceTests : TestBase
             Specification = "48*4",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             Salesman = "测试",
@@ -1578,7 +1585,7 @@ public class DataExchangeServiceTests : TestBase
             new() { "订单号", "项次号", "交货日期", "结算方式", "物料名称", "产品标准编码", "交货状态",
                     "标准牌号", "工厂牌号", "密度(g/cm³)", "外径(mm)", "壁厚(mm)", "规格",
                     "外径下偏差(mm)", "外径上偏差(mm)", "壁厚下偏差(mm)", "壁厚上偏差(mm)", "长度状态",
-                    "最大长度(mm)", "数量(支)", "合同重量(kg)", "理算重量(kg)" },
+                    "最大长度(mm)", "支数", "合同重量(kg)", "理算重量(kg)" },
             new() { new() { "SO001", "1", "2026-03-01", "Weighing", "SeamlessPipe", "GB/T14976",
                             "SolutionAnnealedAndPickled", "304", "乱填牌号", "1.23", "89", "5", "乱填规格",
                             "-0.5", "0.5", "-0.4", "0.4", "Fixed", "6000", "100", "1200.44", "9999" } });
@@ -1629,20 +1636,8 @@ public class DataExchangeServiceTests : TestBase
 
     // ========== 关联项次（OrderItemIds）纯项次号口径 ==========
 
-    /// <summary>库存批次实体的「关联项次(项次号)」表头（工单/库存批次共用同一特殊列处理）。</summary>
+    /// <summary>工单实体的「关联项次(项次号)」表头。</summary>
     private const string OrderItemIdsHeader = "关联项次(项次号)";
-
-    /// <summary>构造一行最小可导入的库存批次 Excel（含 订单号 / 关联项次 两列）。</summary>
-    private static byte[] CreateInventoryBatchExcel(string? salesOrderNo, string? orderItemIds)
-    {
-        return CreateTestExcel("库存记录",
-            new() { "入库号", "仓库编码", "物料类型", "厂内钢种", "名义规格", "入库来源", "来料单位", "入库日期",
-                    "入库支数", "入库重量(kg)", "当前剩余支数", "当前剩余重量(kg)", "是否关联工单",
-                    "订单号", OrderItemIdsHeader },
-            new() { new() { "IB001", "WH001", "RoundBar", "45#", "89x5", "Purchase", "来料单位A", "2026-01-05",
-                            "10", "1000", "10", "1000", "是",
-                            salesOrderNo, orderItemIds } });
-    }
 
     /// <summary>种子：仓库 + 订单 SO001（含项次号 1/2）+ 库存批次行所需的订单项次。</summary>
     private static async Task SeedWarehouseAndOrderItemsAsync(AppDbContext ctx)
@@ -1686,127 +1681,11 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public void Registry_关联项次列头_工单与库存批次均为项次号()
+    public void Registry_工单关联项次列头为项次号()
     {
         DataExchangeRegistry.Registry["WorkOrder"].Columns
             .Should().ContainSingle(c => c.Property == "OrderItemIds")
             .Which.Header.Should().Be(OrderItemIdsHeader, "2026-10-15 起由「关联项次(订单号|项次号)」改名为纯项次号");
-
-        DataExchangeRegistry.Registry["InventoryBatch"].Columns
-            .Should().ContainSingle(c => c.Property == "OrderItemIds")
-            .Which.Header.Should().Be(OrderItemIdsHeader, "2026-10-15 起由「项次ID」更名并改口径");
-    }
-
-    [Fact]
-    public async Task ExportAsync_库存批次_关联项次导出为纯项次号()
-    {
-        var ctx = CreateDbContext();
-        await SeedWarehouseAndOrderItemsAsync(ctx);
-        var warehouse = await ctx.Warehouses.FirstAsync();
-
-        ctx.InventoryBatches.Add(new InventoryBatch
-        {
-            InventoryBatchNo = "IB001",
-            WarehouseId = warehouse.Id,
-            MaterialType = MaterialType.RoundBar.ToString(),
-            PlantGrade = "45#",
-            Specification = "89x5",
-            InboundSource = InboundSource.Purchase.ToString(),
-            SourceName = "来料单位A",
-            InboundDate = new DateTime(2026, 1, 5),
-            InitialQuantity = 10,
-            InitialWeight = 1000m,
-            RemainingQuantity = 10,
-            RemainingWeight = 1000m,
-            IsLinkedToWorkOrder = true,
-            SalesOrderNo = "SO001",
-            OrderItemIds = "1,2",
-        });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var bytes = await svc.ExportAsync("InventoryBatch");
-
-        using var package = new ExcelPackage(new MemoryStream(bytes));
-        var sheet = package.Workbook.Worksheets[0];
-        var col = -1;
-        for (var c = 1; c <= sheet.Dimension.Columns; c++)
-        {
-            if (sheet.Cells[1, c].Value?.ToString() == OrderItemIdsHeader) { col = c; break; }
-        }
-        col.Should().BeGreaterThan(0, "导出表头应含「关联项次(项次号)」");
-        sheet.Cells[2, col].Value?.ToString().Should().Be("1,2",
-            "导出为纯项次号逗号串，不再带「订单号|」前缀（订单号已在同行「订单号」列）");
-    }
-
-    [Fact]
-    public async Task ImportAsync_库存批次_纯项次号按行内订单号解析()
-    {
-        var ctx = CreateDbContext();
-        await SeedWarehouseAndOrderItemsAsync(ctx);
-        var svc = CreateTestableService(ctx);
-
-        var result = await svc.ImportAsync("InventoryBatch", CreateInventoryBatchExcel("SO001", "1,2"), "test");
-
-        result.SuccessCount.Should().Be(1);
-        result.HasRolledBack.Should().BeFalse();
-        result.Warnings.Should().BeEmpty("项次号均命中，无需警告");
-        var saved = await ctx.InventoryBatches.FirstAsync(b => b.InventoryBatchNo == "IB001");
-        saved.OrderItemIds.Should().Be("1,2", "订单域取本行「订单号」列，直接落库为项次号逗号串");
-    }
-
-    [Fact]
-    public async Task ImportAsync_库存批次_兼容旧复合键格式()
-    {
-        var ctx = CreateDbContext();
-        await SeedWarehouseAndOrderItemsAsync(ctx);
-        var svc = CreateTestableService(ctx);
-
-        var result = await svc.ImportAsync("InventoryBatch",
-            CreateInventoryBatchExcel("SO001", "SO001|1;SO001|2"), "test");
-
-        result.SuccessCount.Should().Be(1);
-        result.HasRolledBack.Should().BeFalse();
-        result.Warnings.Should().BeEmpty();
-        var saved = await ctx.InventoryBatches.FirstAsync(b => b.InventoryBatchNo == "IB001");
-        saved.OrderItemIds.Should().Be("1,2", "旧「订单号|项次号;订单号|项次号」格式仍可解析");
-    }
-
-    [Fact]
-    public async Task ImportAsync_库存批次_解析不出的项次记行级警告且不阻断()
-    {
-        var ctx = CreateDbContext();
-        await SeedWarehouseAndOrderItemsAsync(ctx);
-        var svc = CreateTestableService(ctx);
-
-        var result = await svc.ImportAsync("InventoryBatch", CreateInventoryBatchExcel("SO001", "1,99"), "test");
-
-        result.SuccessCount.Should().Be(1, "个别项次解析不出不阻断整行导入");
-        result.FailedCount.Should().Be(0);
-        result.HasRolledBack.Should().BeFalse();
-        result.Warnings.Should().ContainSingle(w => w.Message.Contains("99"),
-            "原实现为静默丢弃，现改为行级警告（该列不再悄悄变空）");
-
-        var saved = await ctx.InventoryBatches.FirstAsync(b => b.InventoryBatchNo == "IB001");
-        saved.OrderItemIds.Should().Be("1", "命中的项次照常保留");
-    }
-
-    [Fact]
-    public async Task ImportAsync_库存批次_纯项次号但订单号为空_警告且该列清空()
-    {
-        var ctx = CreateDbContext();
-        await SeedWarehouseAndOrderItemsAsync(ctx);
-        var svc = CreateTestableService(ctx);
-
-        var result = await svc.ImportAsync("InventoryBatch", CreateInventoryBatchExcel(null, "1"), "test");
-
-        result.SuccessCount.Should().Be(1);
-        result.HasRolledBack.Should().BeFalse();
-        result.Warnings.Should().ContainSingle(w => w.Message.Contains("订单号"),
-            "纯项次号缺少订单域时必须提示，绝不跨订单匹配");
-
-        var saved = await ctx.InventoryBatches.FirstAsync(b => b.InventoryBatchNo == "IB001");
-        string.IsNullOrEmpty(saved.OrderItemIds).Should().BeTrue("无法定位订单域时该列按空处理");
     }
 
     // ========== 附加生产批号（多生产批号合并入库） ==========
@@ -1816,12 +1695,11 @@ public class DataExchangeServiceTests : TestBase
         string? productionBatchNo, string? additionalBatchEntries, int initialQuantity = 1000)
     {
         return CreateTestExcel("库存记录",
-            new() { "入库号", "仓库编码", "物料类型", "厂内钢种", "名义规格", "入库来源", "来料单位", "入库日期",
-                    "生产批号", "附加生产批号", "入库支数", "入库重量(kg)", "当前剩余支数", "当前剩余重量(kg)",
-                    "是否关联工单" },
-            new() { new() { "IB001", "WH001", "RoundBar", "45#", "89x5", "Purchase", "来料单位A", "2026-01-05",
+            new() { "入库号", "仓库编码", "物料形态", "质量等级", "工厂牌号", "名义规格", "入库来源", "来料单位", "入库日期",
+                    "生产批号", "附加生产批号", "入库支数", "入库重量(kg)", "当前剩余支数", "当前剩余重量(kg)" },
+            new() { new() { "IB001", "WH001", "RoundBar", "Qualified", "45#", "89x5", "Purchase", "来料单位A", "2026-01-05",
                             productionBatchNo, additionalBatchEntries,
-                            initialQuantity.ToString(), "1000", initialQuantity.ToString(), "1000", "否" } });
+                            initialQuantity.ToString(), "1000", initialQuantity.ToString(), "1000" } });
     }
 
     [Fact]
@@ -1873,17 +1751,17 @@ public class DataExchangeServiceTests : TestBase
         {
             InventoryBatchNo = "IB001",
             WarehouseId = warehouse.Id,
-            MaterialType = MaterialType.RoundBar.ToString(),
+            MaterialForm = MaterialForm.RoundBar,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "45#",
             Specification = "89x5",
-            InboundSource = InboundSource.Purchase.ToString(),
+            InboundSource = InboundSourceKeys.Purchase,
             SourceName = "来料单位A",
             InboundDate = new DateTime(2026, 1, 5),
             InitialQuantity = 1000,
             InitialWeight = 1000m,
             RemainingQuantity = 1000,
             RemainingWeight = 1000m,
-            IsLinkedToWorkOrder = false,
             ProductionBatchNo = "2026-123",
             AdditionalBatchEntries = ",2026-154:100,2026-188:300,",
         });
@@ -1928,10 +1806,11 @@ public class DataExchangeServiceTests : TestBase
         {
             InventoryBatchNo = inventoryBatchNo,
             WarehouseId = warehouse.Id,
-            MaterialType = MaterialType.RoundBar.ToString(),
+            MaterialForm = MaterialForm.RoundBar,
+            QualityStatus = QualityStatus.Qualified,
             PlantGrade = "45#",
             Specification = "89x5",
-            InboundSource = InboundSource.Purchase.ToString(),
+            InboundSource = InboundSourceKeys.Purchase,
             SourceName = "来料单位A",
             HeatNo = "H-PBI",
             InboundDate = new DateTime(2026, 1, 5),

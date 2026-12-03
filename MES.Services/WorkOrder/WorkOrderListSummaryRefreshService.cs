@@ -188,9 +188,9 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
             MergeMaxRequiredDate(allFinishPlans.GroupBy(p => p.WorkOrderId, p => (DateTime?)p.RequiredDate));
             MergeMaxRequiredDate(allPiercingPlans.GroupBy(p => p.WorkOrderId, p => (DateTime?)p.RequiredDate));
 
-            // 配置阈值（用料计划状态：工单级求和式，满足下限含损耗折算 + 满足上限）
-            var (fixedSatisfied, nonFixedSatisfied, fixedPartial, nonFixedPartial, finishedPurchasePartial,
-                smallBatchMaxQty, smallBatchSatisfiedRate) = await LoadConfigThresholdsAsync();
+            // 配置阈值（用料计划状态：满足率按成品侧折算 + 超量上限 + 满足线）
+            var (fixedYieldRate, nonFixedYieldRate, fixedSatisfied, nonFixedSatisfied,
+                supplySatisfiedRate) = await LoadConfigThresholdsAsync();
 
             var semiByWo = allSemiPlans.GroupBy(p => p.WorkOrderId).ToDictionary(g => g.Key, g => g.ToList());
             var finishByWo = allFinishPlans.GroupBy(p => p.WorkOrderId).ToDictionary(g => g.Key, g => g.ToList());
@@ -210,8 +210,7 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
 
                 // 计算工单级满足率/状态
                 var (rate, status) = PlanRateCalculator.ComputeWorkOrderRate(wo, semi, finish, pierce,
-                    fixedSatisfied, nonFixedSatisfied, fixedPartial, nonFixedPartial, finishedPurchasePartial,
-                    smallBatchMaxQty, smallBatchSatisfiedRate);
+                    fixedYieldRate, nonFixedYieldRate, fixedSatisfied, nonFixedSatisfied, supplySatisfiedRate);
 
                 // 计算 MaxStandardCycle
                 var allCycles = semi.Select(ps => ps.StandardCycle)
@@ -293,30 +292,50 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
                 .GroupBy(s => s.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Min(s => s.ScheduleStage), StringComparer.OrdinalIgnoreCase);
             var groupDiscountRate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
-            var completedOutputByWoNo = batches
-                .Where(b => b.Status == BatchStatus.Completed
-                         && !IsExternalOrStockBatch(b)
-                         && (b.ManufacturingItem == InventoryMaterialTypes.OrderFinished || b.ManufacturingItem == InventoryMaterialTypes.CriticalFinished))
+
+            decimal CalcBatchEffectiveOutput(ProductionBatch batch)
+            {
+                var inputWeight = batch.CurrentValidWeight ?? 0m;
+                var effectiveGroups = batch.ProcessGroups?
+                    .Count(pg => HasAnySection(pg)) ?? 0;
+                var discount = 1.0m - effectiveGroups * groupDiscountRate;
+                if (discount < 0) discount = 0;
+                return Math.Round(inputWeight * discount, 3);
+            }
+
+            var outputCandidateBatches = batches
+                .Where(b => !IsExternalOrStockBatch(b)
+                         && b.ManufacturingItem is OrderMatch.Order or OrderMatch.Critical)
+                .ToList();
+            // 生产产能口径：已生产产出 = 已完成 ∪ 成品检验中（未放行也算已生产）
+            var producedOutputByWoNo = outputCandidateBatches
+                .Where(b => b.Status == BatchStatus.Completed || b.Status == BatchStatus.InFinalInspection)
                 .GroupBy(b => b.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(
                     g => g.Key,
-                    g =>
-                    {
-                        decimal total = 0;
-                        foreach (var batch in g)
-                        {
-                            var inputWeight = batch.CurrentValidWeight ?? 0m;
-                            var effectiveGroups = batch.ProcessGroups?
-                                .Count(pg => HasAnySection(pg)) ?? 0;
-                            var discount = 1.0m - effectiveGroups * groupDiscountRate;
-                            if (discount < 0) discount = 0;
-                            total += Math.Round(inputWeight * discount, 3);
-                        }
-                        return Math.Round(total, 3);
-                    },
+                    g => Math.Round(g.Sum(CalcBatchEffectiveOutput), 3),
+                    StringComparer.OrdinalIgnoreCase);
+            // 检验产能口径：已放行产出 = 仅已完成（成品检验中未放行，仍需检验）
+            var releasedOutputByWoNo = outputCandidateBatches
+                .Where(b => b.Status == BatchStatus.Completed)
+                .GroupBy(b => b.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    g => g.Key,
+                    g => Math.Round(g.Sum(CalcBatchEffectiveOutput), 3),
                     StringComparer.OrdinalIgnoreCase);
 
-            await ComputeWorkOrderLevelFieldsAsync(summaryRows, completedOutputByWoNo, scheduleStageByWoNo);
+            // 委外制成品未回量（生产产能扣减，与执行读模型同口径）
+            var subcontractOutstandingByWoNo = await LoadSubcontractOutstandingWeightsAsync(workOrderNos);
+
+            // 成品采购计划回厂日（要求到货日 ?? 计划日）按工单取最晚值（原料锁定固定时间用）
+            var latestFinishArrivalByWo = new Dictionary<int, DateTime>();
+            foreach (var g in allFinishPlans.GroupBy(p => p.WorkOrderId))
+            {
+                latestFinishArrivalByWo[g.Key] = g.Max(p => (p.RequiredDate ?? p.PlanDate).Date);
+            }
+
+            await ComputeWorkOrderLevelFieldsAsync(summaryRows, producedOutputByWoNo, releasedOutputByWoNo,
+                subcontractOutstandingByWoNo, scheduleStageByWoNo, latestFinishArrivalByWo);
 
             // 7. 全量刷新：删除该订单的所有已有行，重新插入（避免 SetValues 修改主键的 EF Core 异常）
             var existingRows = await _context.Set<WorkOrderListSummary>()
@@ -356,21 +375,20 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
     }
 
     /// <summary>
-    /// 加载用料计划状态阈值（满足下限=损耗折算线，生产侧计划量按 100/下限 折回；上限=超量分界）
+    /// 加载用料计划状态配置（2026-11-13 口径重构：满足率按成品侧折算，删损耗折算线与小批量特例）。
     /// </summary>
-    private async Task<(decimal fixedSatisfied, decimal nonFixedSatisfied, decimal fixedPartial, decimal nonFixedPartial,
-        decimal finishedPurchasePartial, decimal smallBatchMaxQty, decimal smallBatchSatisfiedRate)> LoadConfigThresholdsAsync()
+    private async Task<(decimal fixedYieldRate, decimal nonFixedYieldRate, decimal fixedSatisfied,
+        decimal nonFixedSatisfied, decimal supplySatisfiedRate)> LoadConfigThresholdsAsync()
     {
+        // 计划成品率：把原料侧计划量折算到成品侧（相当于全局正品率 / 成材率）
+        var fy = await GetConfigAsync("MaterialPlanStatus", "FixedYieldRate", 98m);
+        var ny = await GetConfigAsync("MaterialPlanStatus", "NonFixedYieldRate", 94m);
+        // 超量上限：定尺按支数、非定尺按成品重量对比工单需求
         var fs = await GetConfigAsync("MaterialPlanStatus", "FixedSatisfied", 110m);
-        var ns = await GetConfigAsync("MaterialPlanStatus", "NonFixedSatisfied", 120m);
-        var fp = await GetConfigAsync("MaterialPlanStatus", "FixedPartial", 102m);
-        var np = await GetConfigAsync("MaterialPlanStatus", "NonFixedPartial", 105m);
-        // 外购成品不经生产、无损耗 → 下限默认 100%（可配）
-        var fpp = await GetConfigAsync("MaterialPlanStatus", "FinishedPurchasePartial", 100m);
-        // 小批量（仅定尺按支数）：支数 ≤ 阈值时不套损耗折算
-        var sbq = await GetConfigAsync("MaterialPlanStatus", "SmallBatchMaxQty", 20m);
-        var sbr = await GetConfigAsync("MaterialPlanStatus", "SmallBatchSatisfiedRate", 100m);
-        return (fs, ns, fp, np, fpp, sbq, sbr);
+        var ns = await GetConfigAsync("MaterialPlanStatus", "NonFixedSatisfied", 112m);
+        // 满足线：与「工单投料状态 / 流转成品比」共用同一条线
+        var ss = await GetConfigAsync("MaterialPlanStatus", "SupplySatisfiedRate", 100m);
+        return (fy, ny, fs, ns, ss);
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -436,8 +454,11 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
     /// </summary>
     private async Task ComputeWorkOrderLevelFieldsAsync(
         List<WorkOrderListSummary> rows,
-        Dictionary<string, decimal> completedOutputByWoNo,
-        Dictionary<string, int> scheduleStageByWoNo)
+        Dictionary<string, decimal> producedOutputByWoNo,
+        Dictionary<string, decimal> releasedOutputByWoNo,
+        Dictionary<string, decimal> subcontractOutstandingByWoNo,
+        Dictionary<string, int> scheduleStageByWoNo,
+        Dictionary<int, DateTime> latestFinishArrivalByWo)
     {
         // 加载默认工艺周期配置（「周期-默认天数」）
         var defaultProcessCycle = (await _processCycleDefaultService.GetAsync()).DefaultProcessCycle;
@@ -464,48 +485,129 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
                 maxCycle = defaultProcessCycle; // 未满足时使用默认工艺周期
             }
 
-            // === 2. 产能工量 = Ceiling((工单总重量 - 成品采购重量 - 已完成批次有效产出) / 日产估算) ===
-            var capacityWeight = row.TotalWeight
-                - (row.FinishedPlanTotalWeight ?? 0)
-                - (completedOutputByWoNo.TryGetValue(row.WorkOrderNo, out var co) ? co : 0m);
+            // === 2. 产能工量 ===
+            // 生产产能 = Ceiling(max(0, 工单总重 - 成品采购重 - 已生产产出(已完成∪成品检验中) - 委外未回量) / 生产日产)
+            // 检验产能 = Ceiling(max(0, 工单总重 - 已放行产出(仅已完成，含外购)) / 成检日产[复用生产日产])
+            // 档0/2/3/4 内部流转 = 生产产能 + 检验产能（串联近似；档4 生产产能自然为 0）
+            //   档0 暂停按其前态档（2/3/4，均含检验产能），故同样计入检验产能
+            var producedOutput = producedOutputByWoNo.TryGetValue(row.WorkOrderNo, out var po) ? po : 0m;
+            var releasedOutput = releasedOutputByWoNo.TryGetValue(row.WorkOrderNo, out var ro) ? ro : 0m;
+            // 委外未回量不占本厂生产产能（类同外购）；回厂后由「委外成检」批次经 producedOutput 扣减
+            var subcontractOutstanding = subcontractOutstandingByWoNo.TryGetValue(row.WorkOrderNo, out var so) ? so : 0m;
+            var produceWeight = row.TotalWeight - (row.FinishedPlanTotalWeight ?? 0) - producedOutput - subcontractOutstanding;
+            var inspectWeight = row.TotalWeight - releasedOutput;
 
             // 工单完成（执行读模型 ScheduleStage=1：入库完结/强制完成）：无需内部产能，产能工量置 null（显示「-」），与执行表一致
             // 非档1 且剩余重量≤0：无剩余产能，为 0（显示「0天」），与执行表一致
             int? capacityDays = null;
-            var isCompleted = scheduleStageByWoNo.TryGetValue(row.WorkOrderNo, out var stage) && stage == 1;
+            var hasStage = scheduleStageByWoNo.TryGetValue(row.WorkOrderNo, out var stage);
+            var isCompleted = hasStage && stage == 1;
             if (isCompleted)
             {
                 capacityDays = null;
             }
-            else if (capacityWeight <= 0)
+            else if (produceWeight <= 0 && inspectWeight <= 0)
             {
                 capacityDays = 0;
             }
             else
             {
+                // 日产档匹配：取 MinOuterDiameter ≤ 本规格外径的最高档；
+                // 规格无法解析或外径低于全部档时回落「最小外径档」（即把最小档桶向下延伸，避免产能被静默丢弃致理论截止投料日偏晚）
                 var od = ParseOuterDiameter(row.Specification);
-                if (od.HasValue)
+                var match = dailyEstimates
+                    .Where(e => od.HasValue && e.MinOuterDiameter <= od.Value)
+                    .OrderByDescending(e => e.MinOuterDiameter)
+                    .FirstOrDefault()
+                    ?? dailyEstimates.OrderBy(e => e.MinOuterDiameter).FirstOrDefault();
+                if (match != null && match.DailyOutputTons > 0)
                 {
-                    var match = dailyEstimates
-                        .Where(e => e.MinOuterDiameter <= od.Value)
-                        .OrderByDescending(e => e.MinOuterDiameter)
-                        .FirstOrDefault();
-                    if (match != null && match.DailyOutputTons > 0)
-                    {
-                        var totalTons = capacityWeight / 1000m;
-                        capacityDays = (int)Math.Ceiling(totalTons / match.DailyOutputTons);
-                    }
+                    var produceDays = produceWeight > 0
+                        ? (int)Math.Ceiling(produceWeight / 1000m / match.DailyOutputTons) : 0;
+                    var inspectDays = inspectWeight > 0
+                        ? (int)Math.Ceiling(inspectWeight / 1000m / match.DailyOutputTons) : 0;
+                    capacityDays = (hasStage && stage is 0 or 2 or 3 or 4) ? produceDays + inspectDays : produceDays;
                 }
             }
 
-            // 3. 理论截止投料日 = 交货日期 - 最大工艺周期 - 产能工量
-            var totalDays = maxCycle + (capacityDays ?? 0);
+            // 3. 原材料锁定固定时间（4 类口径）+ 产能工量 → 理论截止投料日 = 交货日期 - 固定时间 - 产能工量
+            //    （与执行读模型档2 固定时间同口径；检验产能已按档2/3/4 计入 capacityDays，勿再加缓冲天数）
+            var fixedDays = ComputeInputLockFixedDays(row, latestFinishArrivalByWo, defaultProcessCycle);
+            var totalDays = fixedDays + (capacityDays ?? 0);
             DateTime? cutoffDate = totalDays > 0 ? row.DeliveryDate.AddDays(-totalDays) : null;
 
             row.WorkOrderMaxStandardCycle = maxCycle;
             row.CapacityWorkDays = capacityDays;
             row.TheoreticalCutoffDate = cutoffDate;
         }
+    }
+
+    /// <summary>
+    /// 原料锁定固定时间（4 类口径，2026-11-26）：与执行读模型档2 同口径。
+    /// (1) 完全无计划 → 默认工艺周期 D；(2) 纯生产 → MaxStandardCycle（0 兜底 D）；
+    /// (3) 纯外购 → 计划回厂日 − 今日（无回厂日兜底 D）；(4) 混合 → max(工艺周期, 回厂日 − 今日)。
+    /// 计划回厂日 = 成品采购各行「要求到货日 ?? 计划日」最晚值。
+    /// </summary>
+    private static int ComputeInputLockFixedDays(
+        WorkOrderListSummary row,
+        Dictionary<int, DateTime> latestFinishArrivalByWo,
+        int defaultProcessCycle)
+    {
+        var hasProductionPlan = (row.PiercingPlanTotalWeight ?? 0) > 0 || (row.SemiPlanTotalWeight ?? 0) > 0;
+        var hasFinishPlan = (row.FinishedPlanTotalWeight ?? 0) > 0;
+
+        if (!hasProductionPlan && !hasFinishPlan)
+            return defaultProcessCycle;
+
+        var processCycle = row.MaxStandardCycle > 0 ? row.MaxStandardCycle : defaultProcessCycle;
+
+        var arrivalDays = latestFinishArrivalByWo.TryGetValue(row.WorkOrderId, out var d)
+            ? Math.Max(0, (d.Date - DateTime.Today).Days)
+            : defaultProcessCycle;
+
+        if (hasProductionPlan && !hasFinishPlan) return processCycle;
+        if (hasFinishPlan && !hasProductionPlan) return arrivalDays;
+        return Math.Max(processCycle, arrivalDays);
+    }
+
+    /// <summary>
+    /// 委外制成品未回量（工单号 → kg）：Σ 各委外制成品单 max(0, 目标成重 − 已回收目标品重)。
+    /// 用于生产产能扣减（2026-11-26，与执行读模型同口径）：外发未回厂部分不占本厂生产产能；
+    /// 回厂后由「委外成检」批次经已生产产出扣减，两者互不重叠。强制完成的单视同已结束。
+    /// </summary>
+    private async Task<Dictionary<string, decimal>> LoadSubcontractOutstandingWeightsAsync(HashSet<string> workOrderNos)
+    {
+        var result = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        if (workOrderNos.Count == 0) return result;
+
+        var orders = await _context.SubcontractFinishedOrders.AsNoTracking()
+            .Where(o => o.WorkOrderNo != null && workOrderNos.Contains(o.WorkOrderNo) && !o.IsForceCompleted)
+            .Select(o => new { o.OrderNo, o.WorkOrderNo, o.TargetWeight })
+            .ToListAsync();
+        if (orders.Count == 0) return result;
+
+        var orderNos = orders.Select(o => o.OrderNo).ToList();
+        var recoveredRows = await _context.InventoryBatches.AsNoTracking()
+            .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
+            .Join(_context.Warehouses.AsNoTracking(),
+                b => b.WarehouseId, w => w.Id,
+                (b, w) => new { OrderNo = b.SourceOrderNo!, b.InitialWeight, w.Code })
+            .ToListAsync();
+        var recoveredByOrder = recoveredRows
+            .Where(x => string.Equals(x.Code, WarehouseCodes.ExternalFinished, StringComparison.OrdinalIgnoreCase))
+            .GroupBy(x => x.OrderNo, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.InitialWeight), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var order in orders)
+        {
+            if (string.IsNullOrWhiteSpace(order.WorkOrderNo)) continue;
+            var woNo = order.WorkOrderNo;
+            var recovered = recoveredByOrder.TryGetValue(order.OrderNo, out var rw) ? rw : 0m;
+            var remain = order.TargetWeight - recovered;
+            if (remain <= 0) continue;
+            result[woNo] = result.GetValueOrDefault(woNo) + remain;
+        }
+        return result;
     }
 
     /// <summary>

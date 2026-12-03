@@ -63,6 +63,22 @@ public partial class SectionParagraphConfigSettings
         _selectedCategory = category;
     }
 
+    /// <summary>可替代的生产模式下拉项：同属冷轧类、排除自身。</summary>
+    private IEnumerable<(string Key, string Name)> ColdModeOptions(string? selfKey)
+        => _items
+            .Where(x => x.CategoryType == ParagraphCategoryTypes.Cold
+                        && !string.IsNullOrEmpty(x.ParagraphKey)
+                        && !string.Equals(x.ParagraphKey, selfKey, StringComparison.OrdinalIgnoreCase))
+            .Select(x => (Key: x.ParagraphKey!, x.ParagraphName));
+
+    /// <summary>替代关系显示：由生产模式 Key 反查中文名，找不到回退 Key 本身。</summary>
+    private string GetModeDisplayName(string? modeKey)
+    {
+        if (string.IsNullOrEmpty(modeKey)) return "-";
+        var found = _items.FirstOrDefault(x => string.Equals(x.ParagraphKey, modeKey, StringComparison.OrdinalIgnoreCase));
+        return found?.ParagraphName ?? modeKey;
+    }
+
     // ========== 主表编辑（仅参数：日流转设定/偏少/过多天数/备注，段落由配置自动生成） ==========
 
     private void StartEdit(SectionParagraphConfigDto item)
@@ -80,6 +96,8 @@ public partial class SectionParagraphConfigSettings
             DailyFlowTarget = item.DailyFlowTarget,
             LowerLimitDays = item.LowerLimitDays,
             UpperLimitDays = item.UpperLimitDays,
+            SubstituteByMode = item.SubstituteByMode,
+            KeySectionOrder = item.KeySectionOrder,
             Remark = item.Remark,
         };
     }
@@ -103,6 +121,8 @@ public partial class SectionParagraphConfigSettings
                 item.DailyFlowTarget = cache.DailyFlowTarget;
                 item.LowerLimitDays = cache.LowerLimitDays;
                 item.UpperLimitDays = cache.UpperLimitDays;
+                item.SubstituteByMode = cache.SubstituteByMode;
+                item.KeySectionOrder = cache.KeySectionOrder;
                 item.Remark = cache.Remark;
 
                 _editingIds.Remove(item.Id);

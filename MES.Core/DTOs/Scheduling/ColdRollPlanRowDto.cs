@@ -9,19 +9,20 @@ public class ColdRollPlanRowDto
     public string ProcessType { get; set; } = "";          // 冷轧类型 (60冷轧/50冷轧/30冷轧/20冷轧/三辊冷轧/冷拔)
     public string BilletSpec { get; set; } = "";           // 轧坯规格（前一生产模式制造规格）
     public string RollingSpec { get; set; } = "";          // 轧制规格（当前冷轧生产模式制造规格）
-    public bool IsFinished { get; set; }                    // 是否成品
-    public string MergeDisplay { get; set; } = "";        // 合并: "BilletSpec×RollingSpec-是否成品"
+    /// <summary>产类（<see cref="MES.Core.Constants.ProductStatuses"/> 英文 Key）：成品/在制，与生产记录同源；行分组键兼显示口径</summary>
+    public string ProductStatus { get; set; } = "";
+    public string MergeDisplay { get; set; } = "";        // 合并: "BilletSpec×RollingSpec-产类"
     public string ShortDisplay { get; set; } = "";        // 简化: "外径1-外径2"
 
     // ===== 时间桶重量 (Kg) =====
     public decimal WeightProd { get; set; }               // 近日在轧
-    public decimal WeightProdUrgent { get; set; }         // 近日在轧(特急) = 正常流转∧关注==当前冷轧
-    public decimal WeightProdUrgentSub { get; set; }      // 近日在轧(特急-) = 正常流转∧关注≠当前冷轧
-    public decimal WeightProdUrgentOther { get; set; }    // 近日在轧(急) = 非正常流转
+    public decimal WeightProdUrgent { get; set; }         // 近日在轧(优先急) = 正常流转∧关注==当前冷轧
+    public decimal WeightProdUrgentSub { get; set; }      // 近日在轧(顺位急) = 正常流转∧关注≠当前冷轧
+    public decimal WeightProdUrgentOther { get; set; }    // 近日在轧(待料急) = 非正常流转
     public decimal WeightWaitNear { get; set; }           // 近日待轧
-    public decimal WeightWaitNearUrgent { get; set; }     // 近日待轧(特急)
-    public decimal WeightWaitNearBackUrgent { get; set; } // 近日待轧(特急-)
-    public decimal WeightWaitNearOtherUrgent { get; set; } // 近日待轧(急)
+    public decimal WeightWaitNearUrgent { get; set; }     // 近日待轧(优先急)
+    public decimal WeightWaitNearBackUrgent { get; set; } // 近日待轧(顺位急)
+    public decimal WeightWaitNearOtherUrgent { get; set; } // 近日待轧(待料急)
     public decimal WeightToday { get; set; }              // 待轧今日(diff=1)
     public decimal WeightTomorrow { get; set; }           // 待轧明日(diff=2)
     public decimal WeightDayAfter { get; set; }           // 待轧后日(diff=3)

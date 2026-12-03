@@ -34,9 +34,9 @@ public class RawMaterialLockPlanAndExecutionService
         }
     }
 
-    /// <summary>「待投料量汇总」矩阵单元格下钻：该格（备注 × 计划性）对应的工单清单</summary>
+    /// <summary>「待投料量汇总」矩阵单元格下钻：该格（备注 × 紧急性）对应的工单清单</summary>
     /// <param name="remarkKey">备注英文 Key（ImprovePlan / ExecutePlan）</param>
-    /// <param name="urgencyKey">计划性英文 Key</param>
+    /// <param name="urgencyKey">紧急性英文 Key</param>
     /// <param name="purchaseOnly">true = 成购矩阵格</param>
     public async Task<ApiResponse<List<PendingMaterialOrderDto>>> GetPendingOrdersAsync(string remarkKey, string urgencyKey, bool purchaseOnly)
     {

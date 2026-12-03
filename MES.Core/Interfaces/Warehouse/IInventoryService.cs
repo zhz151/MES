@@ -78,6 +78,21 @@ public interface IInventoryService
     Task<SourceOrderValidationResult> ResolveLinkedWorkOrderAsync(int inventoryBatchId);
 
     /// <summary>
+    /// 退货出库「原采购/委外单」候选：按生产批次投料链自动溯源（退货批次 → 生产批 → 投料来源批 → 原采购/委外单）
+    /// </summary>
+    Task<List<ReturnSourceCandidateDto>> GetReturnSourceCandidatesAsync(int inventoryBatchId);
+
+    /// <summary>
+    /// 按出库工单号查客户简称（销售出库「目标单位」自动填充，2026-11-24）
+    /// </summary>
+    Task<string?> GetWorkOrderCustomerNameAsync(string workOrderNo);
+
+    /// <summary>
+    /// 按委外单号查供应商名称（委外出库「目标单位」自动填充，WW/WZ 两表自动识别，2026-11-24）
+    /// </summary>
+    Task<string?> GetSourceOrderSupplierNameAsync(string sourceOrderNo);
+
+    /// <summary>
     /// 获取入库批次中工单号不存在的批次列表（实时扫描）
     /// </summary>
     Task<List<InventoryBatchWorkOrderMismatchDto>> GetMismatchedWorkOrderBatchesAsync(int? warehouseId = null);

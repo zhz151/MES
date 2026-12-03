@@ -33,7 +33,7 @@ public class ColdRollCapacityService : IColdRollCapacityService
             .OrderBy(c => c.ProcessType)
             .ThenBy(c => c.BilletSpec)
             .ThenBy(c => c.RollingSpec)
-            .ThenBy(c => c.IsFinished)
+            .ThenBy(c => c.ProductStatus)
             .Select(c => ToDto(c))
             .ToListAsync();
     }
@@ -100,7 +100,7 @@ public class ColdRollCapacityService : IColdRollCapacityService
         {
             "billetspec" => isDescending ? query.OrderByDescending(c => c.BilletSpec) : query.OrderBy(c => c.BilletSpec),
             "rollingspec" => isDescending ? query.OrderByDescending(c => c.RollingSpec) : query.OrderBy(c => c.RollingSpec),
-            "isfinished" => isDescending ? query.OrderByDescending(c => c.IsFinished) : query.OrderBy(c => c.IsFinished),
+            "productstatus" => isDescending ? query.OrderByDescending(c => c.ProductStatus) : query.OrderBy(c => c.ProductStatus),
             "machineno" => isDescending ? query.OrderByDescending(c => c.MachineNo) : query.OrderBy(c => c.MachineNo),
             "dailyoutput" => isDescending ? query.OrderByDescending(c => c.DailyOutput) : query.OrderBy(c => c.DailyOutput),
             "samplecount" => isDescending ? query.OrderByDescending(c => c.SampleCount) : query.OrderBy(c => c.SampleCount),
@@ -110,7 +110,7 @@ public class ColdRollCapacityService : IColdRollCapacityService
         };
         // 默认升序（processtype）追加规格维度二级排序，保持四维自然序
         if (!isDescending && key == "processtype")
-            ordered = ordered.ThenBy(c => c.BilletSpec).ThenBy(c => c.RollingSpec).ThenBy(c => c.IsFinished);
+            ordered = ordered.ThenBy(c => c.BilletSpec).ThenBy(c => c.RollingSpec).ThenBy(c => c.ProductStatus);
         return ordered;
     }
 
@@ -122,7 +122,7 @@ public class ColdRollCapacityService : IColdRollCapacityService
             ProcessType = entity.ProcessType,
             BilletSpec = entity.BilletSpec,
             RollingSpec = entity.RollingSpec,
-            IsFinished = entity.IsFinished,
+            ProductStatus = entity.ProductStatus,
             MachineNo = entity.MachineNo,
             DailyOutput = entity.DailyOutput,
             SampleCount = entity.SampleCount,

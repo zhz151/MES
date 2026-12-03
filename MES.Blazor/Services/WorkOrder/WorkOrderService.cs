@@ -285,38 +285,6 @@ public class WorkOrderService
         }
     }
 
-    /// <summary>
-    /// 获取「错误疑问投料」明细（到料实投一致性 ∈ {2,3,4,5} 的全量工单行，走工单执行状况读模型端点）
-    /// </summary>
-    public async Task<ApiResponse<List<ErrorDoubtInputItemDto>>> GetErrorDoubtInputItemsAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<ErrorDoubtInputItemDto>>>($"{ApiEndpoints.WorkOrderExecution}/error-doubt-inputs");
-            return response ?? ApiResponse<List<ErrorDoubtInputItemDto>>.Fail("获取错误疑问投料失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<ErrorDoubtInputItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
-        }
-    }
-
-    /// <summary>
-    /// 获取「错误-用料计划及其执行」聚合（主号-关注 = 工单完成/生产执行/成品检验 三档（已过投料期）× 理论原料未至/工单到料未投 的工单数+累计重量，走工单执行状况读模型端点）
-    /// </summary>
-    public async Task<ApiResponse<List<InProductionInspectionDoubtItemDto>>> GetInProductionInspectionDoubtItemsAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<InProductionInspectionDoubtItemDto>>>($"{ApiEndpoints.WorkOrderExecution}/in-production-inspection-doubt-items");
-            return response ?? ApiResponse<List<InProductionInspectionDoubtItemDto>>.Fail("获取错误-用料计划及其执行数据失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<List<InProductionInspectionDoubtItemDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
-        }
-    }
-
     public async Task<ApiResponse<List<OperationLogDto>>> GetOperationLogsAsync(int id)
     {
         try

@@ -28,6 +28,12 @@ public class SectionParagraphConfigDto
     /// <summary>过多天数值</summary>
     public decimal? UpperLimitDays { get; set; }
 
+    /// <summary>可被替代生产模式 Key（仅冷轧行；空=独立）</summary>
+    public string? SubstituteByMode { get; set; }
+
+    /// <summary>重点工段序号（非空=重点工段）</summary>
+    public int? KeySectionOrder { get; set; }
+
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 }

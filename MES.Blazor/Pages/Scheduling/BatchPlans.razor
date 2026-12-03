@@ -28,7 +28,7 @@
         <div class="d-flex justify-space-between align-center mb-4">
             <MudText Typo="Typo.h5" Class="font-weight-bold">
                 <MudIcon Icon="@Icons.Material.Filled.Assignment" Class="mr-2" Color="Color.Primary" />
-                生产计划
+                生产执行计划
             </MudText>
             <div class="d-flex align-center" style="gap: 8px; margin-right: 24px;">
                 <MudButton Variant="Variant.Outlined"
@@ -93,10 +93,10 @@
                 <b>计划流转批次重量(t)：</b>@((_tabFlowBatchWeight / 1000m).ToString("F1"))
             </MudText>
             <MudText Typo="Typo.body2" Class="text-error">
-                <b>计划特急批次：</b>@_tabKeyBatchCount
+                <b>计划优先急批次：</b>@_tabKeyBatchCount
             </MudText>
             <MudText Typo="Typo.body2" Class="text-error">
-                <b>计划特急批重量(t)：</b>@((_tabKeyBatchWeight / 1000m).ToString("F1"))
+                <b>计划优先急批重量(t)：</b>@((_tabKeyBatchWeight / 1000m).ToString("F1"))
             </MudText>
         </div>
     </div>
@@ -242,7 +242,7 @@
                             <MudTh Class="mud-table-cell--center"><div class="col-header-cell"><span class="th-label">总况判定</span></div></MudTh>
                             <MudTh Class="mud-table-cell--right"><div class="col-header-cell"><span class="th-label">计划重点批流转量</span></div></MudTh>
                             <MudTh Class="mud-table-cell--center"><div class="col-header-cell"><span class="th-label">计划流转判定</span></div></MudTh>
-                            <MudTh Class="mud-table-cell--right"><div class="col-header-cell"><span class="th-label">特急批重量</span></div></MudTh>
+                            <MudTh Class="mud-table-cell--right"><div class="col-header-cell"><span class="th-label">优先急批重量</span></div></MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd><span class="font-weight-bold">@item.ParagraphName</span></MudTd>

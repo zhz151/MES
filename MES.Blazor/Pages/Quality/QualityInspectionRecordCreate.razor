@@ -106,7 +106,7 @@
                                     var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
                                     _prevGk = col.GroupKey;
                                     var _headerClass = col.GroupKey.HasValue ? GetHeaderGroupCss(col.GroupKey.Value, _isGroupStart) : "";
-                                    <MudTh Class="@_headerClass" Style="@($"width:{GetColWidth(col.Key)}px")">
+                                    <MudTh Class="@_headerClass" Style="@($"min-width:{GetColWidth(col.Key)}px")">
                                         @col.Label
                                         @if (col.IsRequired
                                              || (col.Key == "FixedLength" && _rows.Any(x => x.IsFixedLength)))
@@ -115,7 +115,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="width:80px;">操作</MudTh>
+                                <MudTh Style="min-width:80px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @{
@@ -126,7 +126,7 @@
                                     var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
                                     _prevGk2 = col.GroupKey;
                                     var _cellClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart2) : "";
-                                    <MudTd Class="@_cellClass" Style="@($"width:{GetColWidth(col.Key)}px")">
+                                    <MudTd Class="@_cellClass" Style="@($"min-width:{GetColWidth(col.Key)}px")">
                                         @RenderCell(r, col)
                                     </MudTd>
                                 }
@@ -154,7 +154,7 @@
                                     var _isGroupStart3 = col.GroupKey.HasValue && col.GroupKey != _prevGk3;
                                     _prevGk3 = col.GroupKey;
                                     var _footerClass = col.GroupKey.HasValue ? GetCellGroupCss(col.GroupKey.Value, _isGroupStart3) : "";
-                                    <MudTd Class="@_footerClass" Style="@($"width:{GetColWidth(col.Key)}px")"></MudTd>
+                                    <MudTd Class="@_footerClass" Style="@($"min-width:{GetColWidth(col.Key)}px")"></MudTd>
                                 }
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
@@ -939,12 +939,6 @@
                     ProductionBatchNo = r.ProductionBatchNo.Trim(),
                     ProcessGroupId = r.ProcessGroupId,
                     ManufacturingSpec = r.ManufacturingSpec,
-                    TagNo = r.TagNo,
-                    WorkOrderNo = r.WorkOrderNo,
-                    SalesOrderNo = r.SalesOrderNo,
-                    SourceUnit = r.SourceUnit,
-                    FurnaceNo = r.FurnaceNo,
-                    PlantGrade = r.PlantGrade,
                     IsFixedLength = r.IsFixedLength,
                     FixedLength = r.IsFixedLength ? r.FixedLength : null,
                     Shift = r.Shift,

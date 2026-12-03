@@ -29,6 +29,6 @@ public class SectionProductionStatusDto
     /// <summary>计划流转量（批次计划中流转=是的现有效原料重量汇总，口径=批次计划 GetAllAsync(null)，单位 kg）</summary>
     public decimal? PlanFlowQuantity { get; set; }
 
-    /// <summary>重点批重量（批次计划中流转=是且等级=急+的现有效原料重量汇总，口径=批次计划 GetAllAsync(null)，单位 kg）</summary>
+    /// <summary>重点批重量（批次计划中流转=是且等级=优先急的现有效原料重量汇总，口径=批次计划 GetAllAsync(null)，单位 kg）</summary>
     public decimal? PlanKeyWeight { get; set; }
 }

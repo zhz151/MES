@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
+using MES.Core.Enums;
 using MES.Data;
 using MES.Data.Entities;
 using MES.Services.DataFix;
@@ -51,7 +52,7 @@ public class DataFixServiceTests : TestBase
             ProductionBatchNo = batchNo,
             WorkOrderNo = "WO-TEST",
             SalesOrderNo = "SO-TEST",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             MaterialName = "无缝管",
             SettlementMethod = "Weighing",
             StandardCode = "GB/T 8163",

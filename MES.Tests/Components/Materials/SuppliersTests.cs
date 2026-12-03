@@ -4,6 +4,7 @@ using MES.Core.Models;
 using MES.Blazor.Pages.Materials;
 using MES.Blazor.Services;
 using MES.Core.DTOs.Materials;
+using MES.Core.Enums;
 
 namespace MES.Tests.Components;
 
@@ -52,7 +53,7 @@ public class SuppliersTests : TestBase
                     Id = 1,
                     SupplierCode = "S001",
                     SupplierName = "测试供应商",
-                    MaterialCategory = MES.Core.Enums.MaterialType.RoughTube,
+                    MaterialCategory = MaterialForm.RoughTube,
                     ContactPerson = "联系人A",
                     ContactPhone = "13800138000",
                     IsActive = isActive

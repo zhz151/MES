@@ -1,5 +1,5 @@
 /* ===== 批次详情页专用样式 =====
-   注意：「批次执行进度」卡片已抽为 Shared/BatchProgressCard.razor（批次详情页 + 批次计划/成检计划弹窗三处复用），
+   注意：「批次执行进度」卡片已抽为 Shared/BatchProgressCard.razor（批次详情页 + 批次计划/订单进度树弹窗三处复用），
    其 .detail-* 样式（进度条/摘要条/工段卡片等）因 Blazor scoped CSS 无法跨组件复用，已上提到 wwwroot/css/app.css。 */
 
 /* 标签文字颜色（用于字段名 label） */

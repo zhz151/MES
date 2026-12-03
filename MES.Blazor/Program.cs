@@ -92,6 +92,7 @@ builder.Services.AddScoped<FurnaceRegistrationService>();
 builder.Services.AddScoped<QualityInspectionRecordService>();
 builder.Services.AddScoped<ChemicalAnalysisService>();
 builder.Services.AddScoped<HardnessTestService>();
+builder.Services.AddScoped<FinishedPackagingService>();
 builder.Services.AddScoped<GrainSizeTestService>();
 builder.Services.AddScoped<PittingCorrosionTestService>();
 builder.Services.AddScoped<IntergranularCorrosionTestService>();
@@ -109,6 +110,9 @@ builder.Services.AddScoped<CertificateService>();
 builder.Services.AddScoped<SupplierService>();
 builder.Services.AddScoped<PurchaseOrderService>();
 builder.Services.AddScoped<SubcontractOrderService>();
+builder.Services.AddScoped<SubcontractFinishedOrderService>();
+builder.Services.AddScoped<EntrustedProcessingService>();
+builder.Services.AddScoped<EntrustedInventoryService>();
 
 // ========== 设备上下文 ==========
 builder.Services.AddScoped<EquipmentService>();
@@ -123,6 +127,7 @@ builder.Services.AddScoped<DataExchangeService>();
 builder.Services.AddScoped<ColumnPrefsService>();
 builder.Services.AddScoped<PageStateService>();
 builder.Services.AddScoped<OutboundStateService>();
+builder.Services.AddScoped<EntrustedOutboundStateService>();
 
 // ========== 扫码执行 ==========
 builder.Services.AddScoped<ScanService>();
@@ -137,7 +142,6 @@ builder.Services.AddScoped<BatchPlanService>();
 builder.Services.AddScoped<ColdRollPlanService>();
 builder.Services.AddScoped<ColdRollSpecScheduleService>();
 builder.Services.AddScoped<BatchPlanScheduleService>();
-builder.Services.AddScoped<FinalInspectionPlanService>();
 
 // ========== 用户管理 ==========
 builder.Services.AddScoped<UserService>();
@@ -146,7 +150,6 @@ builder.Services.AddScoped<UserService>();
 // 冷轧产能/机台/机台组配置（基础资料上下文：2026-11-04 由计划排程迁入）
 builder.Services.AddScoped<ColdRollCapacityService>();
 builder.Services.AddScoped<ColdRollMachineConfigService>();
-builder.Services.AddScoped<ColdRollMachineGroupConfigService>();
 builder.Services.AddScoped<StandardWorkDayService>();
 // 生产参数（2026-11-04 自「系统参数」拆出的周期类配置）
 builder.Services.AddScoped<SectionStandardDayService>();
@@ -154,7 +157,6 @@ builder.Services.AddScoped<ProcessCycleDefaultService>();
 builder.Services.AddScoped<AttachmentRetentionConfigService>();
 builder.Services.AddScoped<ConfigParameterService>();
 builder.Services.AddScoped<DailyOutputEstimateService>();
-builder.Services.AddScoped<DailyProductionCapacityService>();
 builder.Services.AddScoped<WorkstationService>();
 builder.Services.AddScoped<EmployeeService>();
 builder.Services.AddScoped<ProcessDefinitionService>();

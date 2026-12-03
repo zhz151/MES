@@ -75,17 +75,21 @@ public static class SubcontractHelper
 
     /// <summary>
     /// 委外订单（主表）状态：Sent / PartialReturned / Completed（订单级不设超量档）。
-    /// ⚠️ 完成线**只认净回收重量**，且入库同步与编辑/回收/数据修复共用同一实现（2026-11-10 统一）。
-    ///    阈值由调用方传入 —— 两条路径统一读 PurchaseThreshold/PurchaseCompleteRatio(0.965)
-    ///    + PurchaseCompleteDeviation(200kg)；原入库路径误用 SubcontractThreshold/SubcontractCompleteRatio(0.95) 已废弃。
+    /// ⚠️ 完成线**只认净回收重量**：净回收 ≥ 基准重量 × 要求回收率 → 已完成。
+    /// <para>
+    /// 基准重量 = 实发重量（仓库出库汇总）；无出库记录时回退「计划发出重量」，
+    /// 避免实发为 0 的存量单永远无法完成。要求回收率取订单自身字段（百分比）。
+    /// </para>
     /// </summary>
-    public static void RecalcOrderStatus(SubcontractOrder order, decimal completeRatio, decimal completeDeviation, decimal returnWeight)
+    public static void RecalcOrderStatus(SubcontractOrder order, decimal returnWeight, decimal? actualOutboundWeight = null)
     {
         var netRecover = order.InWeight.HasValue ? Math.Max(0m, order.InWeight.Value - returnWeight) : 0m;
+        var baseline = actualOutboundWeight is > 0m ? actualOutboundWeight.Value : order.OutWeight;
+        var rate = order.RequiredRecoveryRate / 100m;
 
         if (netRecover <= 0m)
             order.Status = SubcontractOrderStatus.Sent;
-        else if (PurchaseOrderStatusHelper.IsThresholdMet(netRecover, order.OutWeight, completeRatio, completeDeviation))
+        else if (netRecover >= baseline * rate)
             order.Status = SubcontractOrderStatus.Completed;
         else
             order.Status = SubcontractOrderStatus.PartialReturned;

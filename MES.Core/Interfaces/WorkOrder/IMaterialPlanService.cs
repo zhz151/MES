@@ -139,11 +139,4 @@ public interface IMaterialPlanService
     Task<byte[]> PrintSelectedPlansAsync(MaterialPlanBatchPrintRequest request);
 
     // ========== 仓库出库工单号回填 ==========
-
-    /// <summary>
-    /// 按入库号批量查询用料计划所属工单号（仓库出库页自动填充「出库工单号」用）。
-    /// 只返回该批次唯一命中一个有效计划工单（Planned/Confirmed）的记录；
-    /// 多工单、无计划、已取消/已完成均不返回。
-    /// </summary>
-    Task<List<InventoryPlanWorkOrderDto>> GetInventoryPlanWorkOrdersAsync(IEnumerable<string> inventoryBatchNos);
 }

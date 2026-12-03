@@ -10,7 +10,7 @@ namespace MES.Core.Constants;
 /// </para>
 /// <para>
 /// ⚠️ 本类不可替代 <see cref="InspectionItemDefs"/>：后者是「路线检验点」的程序契约
-/// （8 项，决定工艺卡列、批次格子、成检计划等）；本类只决定下拉显示归属。
+/// （8 项，决定工艺卡列、批次格子、成检看板等）；本类只决定下拉显示归属。
 /// 备注为空或无法识别时按 <see cref="SectionKeys"/> 兜底，保证任一工段都有归属。
 /// </para>
 /// </summary>

@@ -185,9 +185,9 @@ public class WorkOrderScheduleServiceTests : TestBase
             TotalWeight = 2500m,
             ScheduleStage = 2,
             ProductionFlowProperty = ProductionFlowKeys.Normal,
-            PendingSectionRoughTube = 10.5m,
-            PendingSection60Roll = 20m,
-            DeformedProcessCompleted = true,
+            PendingSections = new PendingSectionValues { RoughTubeProcessing = 10.5m, ColdRoll60 = 20m },
+            CurrentProcess = ProcessKeys.ColdRoll60,
+            NextProcess = ProcessKeys.ColdDraw,
             ProductionAttentionProcess = "荒管处理",
         });
         await ctx.SaveChangesAsync();
@@ -196,9 +196,10 @@ public class WorkOrderScheduleServiceTests : TestBase
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
 
         var item = result.Items.Single();
-        item.PendingSectionRoughTube.Should().Be(10.5m);
-        item.PendingSection60Roll.Should().Be(20m);
-        item.DeformedProcessCompleted.Should().BeTrue();
+        item.RoughTubeProcessing.Should().Be(10.5m);
+        item.ColdRoll60.Should().Be(20m);
+        item.CurrentProcess.Should().Be(ProcessKeys.ColdRoll60);
+        item.NextProcess.Should().Be(ProcessKeys.ColdDraw);
         item.ProductionAttentionProcess.Should().Be("荒管处理");
     }
 
@@ -280,13 +281,14 @@ public class WorkOrderScheduleServiceTests : TestBase
     // ==================== PlanScheduleAllAsync 测试 ====================
 
     [Fact]
-    public async Task PlanScheduleAllAsync_关注档位映射为排程4档()
+    public async Task PlanScheduleAllAsync_关注档位映射为排程5档()
     {
         using var ctx = CreateDbContext();
         SeedSummary(ctx, "WO001", 1, scheduleStage: 1, productionFlowProperty: ProductionFlowKeys.Normal);
         SeedSummary(ctx, "WO002", 2, scheduleStage: 2, productionFlowProperty: ProductionFlowKeys.Waiting);
         SeedSummary(ctx, "WO003", 3, scheduleStage: 3, productionFlowProperty: ProductionFlowKeys.Normal);
         SeedSummary(ctx, "WO004", 4, scheduleStage: 4, productionFlowProperty: ProductionFlowKeys.Doubt);
+        SeedSummary(ctx, "WO005", 5, scheduleStage: 0, productionFlowProperty: ProductionFlowKeys.Paused);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -294,11 +296,28 @@ public class WorkOrderScheduleServiceTests : TestBase
 
         result.Should().BeTrue();
         var plans = ctx.Set<WorkOrderPlan>().OrderBy(p => p.WorkOrderId).ToList();
-        plans.Should().HaveCount(4);
+        plans.Should().HaveCount(5);
         plans.Single(p => p.WorkOrderId == 1).ScheduleStage.Should().Be(0); // 工单完成→工单完成
         plans.Single(p => p.WorkOrderId == 2).ScheduleStage.Should().Be(1); // 原料锁定→原料锁定
         plans.Single(p => p.WorkOrderId == 3).ScheduleStage.Should().Be(2); // 生产执行→生产执行
         plans.Single(p => p.WorkOrderId == 4).ScheduleStage.Should().Be(3); // 成品检验→成品检验
+        plans.Single(p => p.WorkOrderId == 5).ScheduleStage.Should().Be(4); // 工单暂停→工单暂停
+    }
+
+    [Fact]
+    public async Task PlanScheduleAllAsync_工单暂停后_一致性判定为一致()
+    {
+        using var ctx = CreateDbContext();
+        SeedSummary(ctx, "WO001", 1, scheduleStage: 0, productionFlowProperty: ProductionFlowKeys.Paused);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.PlanScheduleAllAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var item = result.Items.Single();
+        item.PlanScheduleStage.Should().Be(4); // 5 档：工单暂停
+        item.ConsistencyStatus.Should().Be("一致");
     }
 
     [Fact]
@@ -313,7 +332,7 @@ public class WorkOrderScheduleServiceTests : TestBase
 
         var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
         var item = result.Items.Single();
-        item.PlanScheduleStage.Should().Be(1); // 4 档：原料锁定
+        item.PlanScheduleStage.Should().Be(1); // 5 档：原料锁定
         item.ConsistencyStatus.Should().Be("一致");
     }
 

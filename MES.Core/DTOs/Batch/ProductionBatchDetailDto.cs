@@ -15,7 +15,7 @@ public class ProductionBatchDetailDto
     public string? TagNo { get; set; }
     public ProductionType? ProductionType { get; set; }
     /// <summary>制造物品（批次列为空/非法值时为 null，显示层不得用 default 伪造）</summary>
-    public MaterialType? ManufacturingItem { get; set; }
+    public OrderMatch? ManufacturingItem { get; set; }
     public int ProductionRatio { get; set; }
     public bool IsForceCompleted { get; set; }
     public string? Remark3 { get; set; }
@@ -36,6 +36,8 @@ public class ProductionBatchDetailDto
 
     // ========== 工单冗余 ==========
     public string WorkOrderNo { get; set; } = null!;
+    /// <summary>加工单号（对外加工批次专用，与工单号并列；由投料自动带出）</summary>
+    public string? ProcessingOrderNo { get; set; }
     public string SalesOrderNo { get; set; } = null!;
     public DateTime SignDate { get; set; }
     public string Salesman { get; set; } = null!;
@@ -104,7 +106,7 @@ public class ProductionBatchDetailDto
 
     // ========== 投料信息 ==========
     public string? SourceInventoryBatchNo { get; set; }
-    public MaterialType? SourceMaterialType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
     public string? SourceName { get; set; }
     public string? SourceHeatNo { get; set; }
     public string? SourcePlantGrade { get; set; }

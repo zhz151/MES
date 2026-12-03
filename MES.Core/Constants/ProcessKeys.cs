@@ -8,7 +8,7 @@ namespace MES.Core.Constants;
 /// </summary>
 public static class ProcessKeys
 {
-    // ========== 9 个生产模式英文 Key 常量（与 ProcessNames 常量名一致） ==========
+    // ========== 生产模式英文 Key 常量（与 ProcessNames 常量名一致） ==========
     public const string RoughTubeProcessing = "RoughTubeProcessing";
     public const string InProcessRepair = "InProcessRepair";
     public const string ColdRoll60 = "ColdRoll60";
@@ -18,6 +18,16 @@ public static class ProcessKeys
     public const string ThreeRollColdRoll = "ThreeRollColdRoll";
     public const string ColdDraw = "ColdDraw";
     public const string AdditionalFinalInspection = "AdditionalFinalInspection";
+
+    // ========== 2026-12 新增：G18「在产节点待量」扩展到配置表 15 个生产模式 ==========
+    // 仅作为「待量」键名契约使用；⚠️ 有意不加入 All / ColdRollKeySet（避免改变既有 IsColdRoll 等判定与下拉选项）。
+    public const string ColdRoll110 = "ColdRoll110";
+    public const string ColdRoll90 = "ColdRoll90";
+    public const string LD50 = "LD50";
+    public const string LD15 = "LD15";
+    public const string PipeBending = "PipeBending";
+    public const string PipeCorrugating = "PipeCorrugating";
+    public const string PipeFinning = "PipeFinning";
 
     /// <summary>所有生产模式 Key 的有序列表（顺序同 ProcessNames.All）</summary>
     public static readonly string[] All =

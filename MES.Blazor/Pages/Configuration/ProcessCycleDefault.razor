@@ -17,7 +17,7 @@
                 </MudText>
                 <MudText Typo="Typo.body2" Class="text-hint mt-1">
                     用料计划的工艺周期兜底值：库存批次取「库存使用」，库料改制或无生产模式工时时取「改制/无工时」；
-                    交期排程的原料锁定节点加「缓冲天数」、成品检验节点取「检验固定天数」。
+                    交期排程的原料锁定节点加「缓冲天数」。
                 </MudText>
             </CardHeaderContent>
         </MudCardHeader>
@@ -58,17 +58,6 @@
                                          Value="_formData.BufferDays"
                                          ValueChanged="@(v => _formData.BufferDays = v)"
                                          ValueExpression="@(() => _formData.BufferDays)"
-                                         HideSpinButtons="true"
-                                         Min="0" Max="30"
-                                         Variant="Variant.Outlined"
-                                         Disabled="@(!_canEdit)" />
-                    </MudItem>
-                    <MudItem xs="12" md="3">
-                        <MudNumericField T="int"
-                                         Label="检验固定天数（天）"
-                                         Value="_formData.InspectionFixedDays"
-                                         ValueChanged="@(v => _formData.InspectionFixedDays = v)"
-                                         ValueExpression="@(() => _formData.InspectionFixedDays)"
                                          HideSpinButtons="true"
                                          Min="0" Max="30"
                                          Variant="Variant.Outlined"

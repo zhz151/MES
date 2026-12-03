@@ -5,6 +5,7 @@
 @using MES.Blazor.Helpers
 @using MES.Core.DTOs.Materials
 @using MES.Core.Enums
+@using MES.Core.Helpers
 @using MES.Core.DTOs.WorkOrder
 @using Microsoft.AspNetCore.Authorization
 @inject MaterialPlanService MaterialPlanService
@@ -72,7 +73,7 @@
                     <div Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;" Class="mb-3">
                         <MudTable Breakpoint="Breakpoint.None" Items="@rows" Class="finish-create-table auto-table" Dense="true" Hover="true" Striped="true" Elevation="0" RowsPerPage="10" RowsPerPageLabel="每页行数:">
                             <HeaderContent>
-                                <MudTh Style="width:120px;">成品类型<span class="required-star">*</span></MudTh>
+                                <MudTh Style="width:120px;">成品归属</MudTh>
                                 <MudTh Style="width:120px;">工厂牌号<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:120px;">规格<span class="required-star">*</span></MudTh>
                                 <MudTh Style="width:120px;">外径公差</MudTh>
@@ -90,17 +91,7 @@
                             </HeaderContent>
                             <RowTemplate Context="item">
                                 <MudTd>
-                                    <MudSelect Dense="true" T="FinishedProductType"
-                                               Value="@item.ProductType"
-                                               ValueChanged="@((FinishedProductType v) => { item.ProductType = v; })"
-                                               Size="Size.Small"
-                                               Variant="Variant.Outlined"
-                                               Class="my-n2" Style="width:115px;">
-                                        @foreach (var opt in DisplayHelper.GetEnumOptions<FinishedProductType>())
-                                        {
-                                            <MudSelectItem Value="@(Enum.Parse<FinishedProductType>(opt.Value))">@opt.Display</MudSelectItem>
-                                        }
-                                    </MudSelect>
+                                    <MudText Typo="Typo.body2" Class="my-n2">@RowOwnership(item)</MudText>
                                 </MudTd>
                                 <MudTd>
                                     <MudTextField Dense="true" T="string"
@@ -281,7 +272,6 @@
 
     private class FinishPlanRow
     {
-        public FinishedProductType ProductType { get; set; } = FinishedProductType.Order;
         public string PlantGrade { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
         public string OdToleranceStr { get; set; } = string.Empty;
@@ -296,6 +286,16 @@
         public int? InputMultiple { get; set; }
         public string RequiredDateStr { get; set; } = string.Empty;
         public string? Remark { get; set; }
+    }
+
+    /// <summary>成品归属（只读）：按行的交货状态/交态附录与工单同名字段比对自动推导</summary>
+    private string RowOwnership(FinishPlanRow row)
+    {
+        if (workOrder == null) return "-";
+        var match = OrderMatchHelper.ResolveByDelivery(
+            row.DeliveryState, row.DeliveryStateAppendix,
+            workOrder.DeliveryState, workOrder.DeliveryStateAppendix);
+        return DisplayHelper.GetOrderMatchText(match);
     }
 
     /// <summary>交态附录字典下拉选项（DictKey=DeliveryStateAppendixKey，配置表动态）</summary>
@@ -387,7 +387,6 @@
 
                 rows.Add(new FinishPlanRow
                 {
-                    ProductType = existingPlan.ProductType,
                     PlantGrade = existingPlan.PlantGrade,
                     Specification = existingPlan.Specification,
                     OdToleranceStr = odStr,
@@ -476,7 +475,6 @@
                 {
                     WorkOrderId = WorkOrderId,
                     PlanDate = DateTime.Today,
-                    ProductType = row.ProductType,
                     RequiredPiece = row.RequiredPiece,
                     RequiredWeight = row.RequiredWeight,
                     InputMultiple = row.InputMultiple,
@@ -524,7 +522,6 @@
                     {
                         WorkOrderId = WorkOrderId,
                         PlanDate = DateTime.Today,
-                        ProductType = row.ProductType,
                         RequiredPiece = row.RequiredPiece,
                         RequiredWeight = row.RequiredWeight,
                         InputMultiple = row.InputMultiple,

@@ -88,9 +88,9 @@
                             {
                                 <div>入库号 "@item.InventoryBatchNo"，来源单号 "@item.SourceOrderNo" 在采购/委外单中已不存在，请修改来源单号或删除该入库记录！</div>
                             }
-                            else if (item.IsMaterialTypeMismatch)
+                            else if (item.IsMaterialCategoryMismatch)
                             {
-                                <div>入库号 "@item.InventoryBatchNo"，物料类型「@DisplayHelper.GetMaterialTypeText(item.ActualMaterialType)」与来源单 "@item.SourceOrderNo" 的物料类别「@DisplayHelper.GetMaterialTypeText(item.ExpectedMaterialType)」不一致，请修改！</div>
+                                <div>入库号 "@item.InventoryBatchNo"，物料类别「@DisplayHelper.GetMaterialFormText(item.ActualMaterialCategory)」与来源单 "@item.SourceOrderNo" 的物料类别「@DisplayHelper.GetMaterialFormText(item.ExpectedMaterialCategory)」不一致，请修改！</div>
                             }
                             else if (item.IsWorkOrderNotLinkedInSource)
                             {
@@ -271,6 +271,14 @@
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
                                            Size="Size.Small" Title="更改"
                                            OnClick="() => StartEdit(item)" />
+                        @if (_canRelinkWorkOrder)
+                        {
+                            <AuthorizeView Roles="@Roles.Policies.WarehouseEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Link" Color="Color.Secondary"
+                                               Size="Size.Small" Title="关联工单"
+                                               OnClick="() => RelinkWorkOrderAsync(item)" />
+                            </AuthorizeView>
+                        }
                         <AuthorizeView Roles="@Roles.Policies.WarehouseDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error"
                                            Size="Size.Small" Title="物理删除"

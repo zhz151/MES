@@ -94,7 +94,7 @@
                             </HeaderContent>
                             <RowTemplate Context="plan">
                                 <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialTypeText(plan.RawMaterialType)</MudTd>
+                                <MudTd>@DisplayHelper.GetMaterialFormText(plan.RawMaterialType)</MudTd>
                                 <MudTd>@plan.PlantGrade</MudTd>
                                 <MudTd>@plan.RoundBarSpec</MudTd>
                                 <MudTd>@plan.PiercingSpec</MudTd>
@@ -150,7 +150,7 @@
                             </HeaderContent>
                             <RowTemplate Context="plan">
                                 <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@DisplayHelper.GetMaterialTypeText(plan.RawMaterialType)</MudTd>
+                                <MudTd>@DisplayHelper.GetMaterialFormText(plan.RawMaterialType)</MudTd>
                                 <MudTd>@plan.PlantGrade</MudTd>
                                 <MudTd>@plan.RawMaterialSpec</MudTd>
                                 <MudTd Class="text-center">@(plan.RequiredUnitWeight?.ToString("G29") ?? "-")</MudTd>
@@ -192,7 +192,7 @@
                                   Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px;">
                             <HeaderContent>
                                 <MudTh>计划日期</MudTh>
-                                <MudTh>成品类型</MudTh>
+                                <MudTh>成品归属</MudTh>
                                 <MudTh>工厂牌号</MudTh>
                                 <MudTh>规格</MudTh>
                                 <MudTh>外径公差</MudTh>
@@ -210,7 +210,7 @@
                             </HeaderContent>
                             <RowTemplate Context="plan">
                                 <MudTd>@plan.PlanDate.ToString("yyyy-MM-dd")</MudTd>
-                                <MudTd>@GetProductTypeText(plan.ProductType)</MudTd>
+                                <MudTd>@DisplayHelper.GetOrderMatchText(plan.FinishOwnership)</MudTd>
                                 <MudTd>@plan.PlantGrade</MudTd>
                                 <MudTd>@plan.Specification</MudTd>
                                 <MudTd>@FormatTolerance(plan.OuterDiameterNegative, plan.OuterDiameterPositive)</MudTd>
@@ -581,9 +581,7 @@
 
     // ===== 格式化辅助方法 =====
 
-    private static string GetMaterialTypeText(string type) => DisplayHelper.GetMaterialTypeText(type);
-
-    private static string GetProductTypeText(FinishedProductType type) => DisplayHelper.GetFinishedProductTypeText(type);
+    private static string GetMaterialFormText(string type) => DisplayHelper.GetMaterialFormText(type);
 
     private static string FormatTolerance(decimal neg, decimal pos)
     {

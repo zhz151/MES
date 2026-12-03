@@ -55,7 +55,6 @@ const APPLYFILTER_SERVICES = new Set([
 // 不使用 ApplyFilters 的服务（手工 hand-rolled 筛选 / 客户端 dashboard 页面）
 const NO_APPLYFILTER_SERVICES = new Set([
   'CertificateService',        // 手写 hand-rolled 筛选
-  'FinalInspectionPlanService',  // 客户端内存筛选（Kanban 看板页）
 ]);
 
 // ============================================================
@@ -108,7 +107,7 @@ const PAGE_SERVICE_MAP = {
   // Scheduling
   'BatchPlans': 'BatchPlanService',
   'ColdRollPlans': 'BatchPlanService',  // likely
-  'FinalInspectionPlan': 'FinalInspectionPlanService',
+  // ※ 2026-12-03：FinalInspectionPlan 页面已并入生产执行计划后删除
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 页面已删除
   'WorkOrderSchedules': 'WorkOrderScheduleService',
   // StandardRegister

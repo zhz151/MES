@@ -78,8 +78,9 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
                     (d.ProductStandard ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.DeliveryStatus?.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.StandardGrade ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                    d.MaterialType.ToString().Contains(kw, StringComparison.OrdinalIgnoreCase) ||
-                    (d.InboundSource.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    (d.MaterialForm?.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    (d.QualityStatus?.ToString() ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
+                    (d.InboundSource ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase) ||
                     (d.SourceName ?? "").Contains(kw, StringComparison.OrdinalIgnoreCase))
                 .ToList();
         }
@@ -180,8 +181,9 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
         AddDistinct("CustomerShortName", dtos.Select(d => d.CustomerShortName));
         AddDistinct("ProductStandard", dtos.Select(d => d.ProductStandard));
         AddDistinct("DeliveryStatus", dtos.Select(d => d.DeliveryStatus?.ToString()));
-        AddDistinct("MaterialType", dtos.Select(d => d.MaterialType.ToString()));
-        AddDistinct("InboundSource", dtos.Select(d => d.InboundSource.ToString()));
+        AddDistinct("MaterialForm", dtos.Select(d => d.MaterialForm?.ToString()));
+        AddDistinct("QualityStatus", dtos.Select(d => d.QualityStatus?.ToString()));
+        AddDistinct("InboundSource", dtos.Select(d => d.InboundSource));
         AddDistinct("SourceName", dtos.Select(d => d.SourceName));
         AddDistinct("WorkOrderNo", dtos.Select(d => d.WorkOrderNo));
         AddDistinct("WorkOrderAttention", dtos.Select(d => d.WorkOrderAttention?.ToString()));
@@ -221,12 +223,8 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
             if (batches.Count == 0)
                 return new List<PendingDeliveryItemDto>();
 
-            // 从 InventoryBatch 提取引用数据所需的标识符
-            var orderNos = batches
-                .Where(b => !string.IsNullOrEmpty(b.SalesOrderNo))
-                .Select(b => b.SalesOrderNo!)
-                .Distinct()
-                .ToList();
+            // 从 InventoryBatch 提取引用数据所需的标识符（订单号/项次由工单号反查，批次表已不落库）
+            var orderNos = new List<string>();
 
             var woNos = batches
                 .Where(b => !string.IsNullOrEmpty(b.WorkOrderNo))
@@ -240,10 +238,7 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
                 .Distinct()
                 .ToList();
 
-            var batchSequences = batches
-                .SelectMany(b => ParseSequences(b.OrderItemIds))
-                .Distinct()
-                .ToList();
+            var batchSequences = new List<int>();
 
             var refData = await GetCachedReferenceDataAsync(orderNos, woNos, batchNosForHeat, batchSequences);
 
@@ -261,7 +256,14 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
             entry.SlidingExpiration = TimeSpan.FromMinutes(10);
             return await _context.InventoryBatches
                 .AsNoTracking()
-                .Where(ib => ib.MaterialType == InventoryMaterialTypes.OrderFinished
+                // 2026-11-16 阶段 6：库存批已无 MaterialType 列，订单成品 = 成品 + 合格
+                // 2026-11-19 借料：待发货只认「订单成品区(FG) + 已绑定归属工单」的成品，
+                //   备料成品区(FG_STOCK) 备料不属于任何订单、外来成品待检区(EXTERNAL_FG) 不在此口径内。
+                .Where(ib => ib.MaterialForm == MaterialForm.Finished
+                          && ib.QualityStatus == QualityStatus.Qualified
+                          && ib.WorkOrderNo != null
+                          && _context.Warehouses.Any(w => w.Id == ib.WarehouseId
+                                                        && w.Code == WarehouseCodes.FinishedGoods)
                           && (ib.RemainingQuantity > 0 || ib.RemainingWeight > 0m))
                 .ToListAsync();
         }) ?? new List<MES.Data.Entities.Warehouse.InventoryBatch>();
@@ -419,10 +421,9 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
 
         foreach (var batch in batches)
         {
-            // 优先从 WorkOrder 反推 SalesOrderNo、OrderItemIds
-            // （OrderItemIds 仅作内部解析「产品标准/标准等级/交货状态」的关联键）
-            var resolvedSalesOrderNo = batch.SalesOrderNo;
-            var resolvedOrderItemIds = batch.OrderItemIds;
+            // 订单号/项次一律从 WorkOrder 反查（OrderItemIds 仅作内部解析「产品标准/标准等级/交货状态」的关联键）
+            string? resolvedSalesOrderNo = null;
+            string? resolvedOrderItemIds = null;
 
             if (!string.IsNullOrEmpty(batch.WorkOrderNo)
                 && refData.WorkOrderDict.TryGetValue(batch.WorkOrderNo, out var woInfo))
@@ -478,9 +479,9 @@ public class PendingDeliveryQueryService : IPendingDeliveryQueryService
             result.Add(new PendingDeliveryItemDto
             {
                 InventoryBatchNo = batch.InventoryBatchNo,
-                MaterialType = EnumHelper.TryParse<MaterialType>(batch.MaterialType) ?? default,
-                InboundSource = string.IsNullOrEmpty(batch.InboundSource) ? default
-                    : EnumHelper.TryParse<InboundSource>(batch.InboundSource) ?? default,
+                MaterialForm = batch.MaterialForm,
+                QualityStatus = batch.QualityStatus,
+                InboundSource = batch.InboundSource ?? string.Empty,
                 SourceName = batch.SourceName,
                 ProductionBatchNo = batch.ProductionBatchNo,
                 HeatNo = heatNo,

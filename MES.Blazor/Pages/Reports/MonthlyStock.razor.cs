@@ -150,10 +150,13 @@ public partial class MonthlyStock
                 var whEnd = i + whCount;
                 while (j < whEnd)
                 {
-                    var mat = _rows[j].MaterialType;
+                    // 2026-11-16 阶段 6：行维度改为「形态 × 质量等级」（原物料类型概念已删除）
+                    var matForm = _rows[j].MaterialForm;
+                    var matQuality = _rows[j].QualityStatus;
                     var matCount = 1;
                     while (j + matCount < whEnd
-                           && string.Equals(_rows[j + matCount].MaterialType, mat, StringComparison.OrdinalIgnoreCase))
+                           && _rows[j + matCount].MaterialForm == matForm
+                           && _rows[j + matCount].QualityStatus == matQuality)
                         matCount++;
                     _materialRowspans[j] = matCount;
                     decimal matTotal = 0m;
@@ -170,8 +173,13 @@ public partial class MonthlyStock
 
     // ========== 显示 ==========
 
+    /// <summary>物料形态/质量等级合并显示（阶段 6：原物料类型改为三维中的形态+质量等级两维）</summary>
     private static string DisplayMaterial(MonthlyStockRowDto r)
-        => string.IsNullOrEmpty(r.MaterialType) ? "-" : DisplayHelper.GetMaterialTypeText(r.MaterialType);
+    {
+        var form = r.MaterialFormDisplay ?? "-";
+        var quality = r.QualityStatusDisplay ?? "-";
+        return $"{form} / {quality}";
+    }
 
     private static string DisplayInboundSource(MonthlyStockRowDto r)
         => string.IsNullOrEmpty(r.InboundSource) ? "-" : DisplayHelper.GetInboundSourceText(r.InboundSource);

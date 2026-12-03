@@ -6,7 +6,7 @@ namespace MES.Blazor.Services;
 
 /// <summary>
 /// 成检看板只读查询前端服务（批次执行上下文）。
-/// 数据源仅核心表；报表总览等非计划上下文消费，计划排程页仍走 FinalInspectionPlanService。
+/// 数据源仅核心表；报表总览等非计划上下文消费（成检计划页已于 2026-12-03 删除）。
 /// </summary>
 public class InspectionBoardService
 {
@@ -16,20 +16,6 @@ public class InspectionBoardService
     public InspectionBoardService(AuthHttpClient http)
     {
         _http = http;
-    }
-
-    /// <summary>看板行（待检验 / 检验中 / 完成检验待入库）</summary>
-    public async Task<List<FinalInspectionPlanDto>> GetKanbanAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<FinalInspectionPlanDto>>>($"{BaseUrl}/kanban");
-            return response?.Data ?? new List<FinalInspectionPlanDto>();
-        }
-        catch
-        {
-            return new List<FinalInspectionPlanDto>();
-        }
     }
 
     /// <summary>待检批支重汇总（行=成品检验项，列=待检验/检验中/汇总）</summary>

@@ -141,6 +141,7 @@ public class DataExportService : IDataExportService
                     sheet.Cells[row, col + 1].Value = weighted.ToString("G29");
                 }
                 else if ((colDef.Property == "SectionName"
+                        || colDef.Property == "EndSectionName"
                         || colDef.Property == "CurrentSectionName"
                         || colDef.Property == "NextSectionName") && value is string sectionKeys)
                 {
@@ -150,6 +151,7 @@ public class DataExportService : IDataExportService
                 }
                 else if (def.Type != typeof(MES.Data.Entities.Configuration.ProcessDefinition)
                         && (colDef.Property == "ProcessName"
+                        || colDef.Property == "EndProcessName"
                         || colDef.Property == "ProcessGroupName"
                         || colDef.Property == "CurrentGroupName"
                         || colDef.Property == "NextProcess"
@@ -164,11 +166,6 @@ public class DataExportService : IDataExportService
                 {
                     // ProductStatus 存储为英文 Key，导出显示中文
                     sheet.Cells[row, col + 1].Value = DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, productStatus);
-                }
-                else if (colDef.Property == "LiabilityType" && value is string liabilityType)
-                {
-                    // LiabilityType 存储为英文 Key，导出显示中文（配置表优先，兜底 LiabilityTypeKeys）
-                    sheet.Cells[row, col + 1].Value = DictValueDisplayHelper.GetText(DictValueDefaults.LiabilityTypeKey, liabilityType) ?? liabilityType;
                 }
                 else if (colDef.Property == "ResponsibilityCategory" && value is string responsibilityCategory)
                 {
@@ -434,7 +431,8 @@ public class DataExportService : IDataExportService
             var soReverseLookup = new Dictionary<int, string>();
             foreach (var so in sectionOutsources)
             {
-                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.OutsourceVendor}";
+                // 多工段：起止工段共同定位（与导入侧复合键同口径）
+                var key = $"{so.ProductionBatch.ProductionBatchNo}|{so.SectionName}|{so.EndSectionName}|{so.OutsourceVendor}";
                 if (!soReverseLookup.ContainsKey(so.Id))
                     soReverseLookup[so.Id] = key;
             }
@@ -551,13 +549,16 @@ public class DataExportService : IDataExportService
                     fkReverseCache.TryGetValue("SectionOutsource", out var soCache) &&
                     soCache.TryGetValue(soId, out var soCompositeKey))
                 {
-                    var parts = soCompositeKey.Split('|', 3);
+                    // 键 = 生产批号|起始工段|截止工段|委外单位
+                    var parts = soCompositeKey.Split('|', 4);
                     if (colDef.FkLookupProperty == "ProductionBatchNo" && parts.Length > 0)
                         return parts[0];
                     if (colDef.FkLookupProperty == "SectionName" && parts.Length > 1)
                         return await _sectionNameDisplay.ToDisplayAsync(parts[1]);
-                    if (colDef.FkLookupProperty == "OutsourceVendor" && parts.Length > 2)
-                        return parts[2];
+                    if (colDef.FkLookupProperty == "EndSectionName" && parts.Length > 2)
+                        return await _sectionNameDisplay.ToDisplayAsync(parts[2]);
+                    if (colDef.FkLookupProperty == "OutsourceVendor" && parts.Length > 3)
+                        return parts[3];
                 }
             }
             return null;

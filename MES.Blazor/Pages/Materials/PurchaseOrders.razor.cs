@@ -115,7 +115,7 @@ public partial class PurchaseOrders : IAsyncDisposable
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    private static List<EnumOption> GetMaterialCategoryOptions() => DisplayHelper.GetEnumFilterOptions<MaterialType>();
+    private static List<EnumOption> GetMaterialCategoryOptions() => DisplayHelper.GetEnumFilterOptions<MaterialForm>();
 
     private static List<ColumnDef> GetAllColumnDefs()
     {
@@ -127,14 +127,14 @@ public partial class PurchaseOrders : IAsyncDisposable
             new() { Key = "OrderDate",           Label = "下单日期",     SortKey = "orderdate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "SourceWorkOrderNo",   Label = "来源工单号",   SortKey = "sourceworkorderno", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "MaterialCategory",    Label = "物料分类",     SortKey = "materialcategory", FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "采购信息", EnumOptions = GetMaterialCategoryOptions() },
-            new() { Key = "PlantGrade",          Label = "厂内钢种",     SortKey = "plantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
+            new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Specification",       Label = "规格",         SortKey = "specification", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "UnitWeight",          Label = "单支重量",     SortKey = "unitweight", Width = "80", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Quantity",            Label = "支数",         SortKey = "quantity", Width = "80", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "Weight",              Label = "采购重量",     SortKey = "weight", Width = "80", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "PricingUnit",         Label = "计价单位",     SortKey = "pricingunit", Width = "80", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "UnitPrice",           Label = "单价",         SortKey = "unitprice", Width = "80", GroupKey = 1, GroupName = "采购信息", Visible = false },
-            new() { Key = "TotalAmount",         Label = "总价",         SortKey = "totalamount", Width = "90", GroupKey = 1, GroupName = "采购信息", Visible = false },
+            new() { Key = "TotalAmount",         Label = "估算总价",     SortKey = "totalamount", Width = "90", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "RequiredDate",        Label = "要求到货日",   SortKey = "requireddate", FilterType = "date", Width = "120", GroupKey = 1, GroupName = "采购信息" },
             new() { Key = "InputMultiple",       Label = "投料制成倍",   SortKey = "inputmultiple", Width = "80", GroupKey = 1, GroupName = "采购信息", Visible = false },
             new() { Key = "Remark",              Label = "采购备注",     SortKey = "remark", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "采购信息", Visible = false },
@@ -143,10 +143,10 @@ public partial class PurchaseOrders : IAsyncDisposable
         // G2: 工单实时关注（从工单执行状况读模型按来源工单号关联，无记录默认 "-"）
         var g2Exec = new List<ColumnDef>
         {
-            new() { Key = "ExecutionScheduleStage",         Label = "工单关注",     SortKey = "executionschedulestage",         FilterType = "enum",   Width = "100", GroupKey = 2, GroupName = "工单实时关注",
+            new() { Key = "ExecutionScheduleStage",         Label = "工单执行阶段",     SortKey = "executionschedulestage",         FilterType = "enum",   Width = "110", GroupKey = 2, GroupName = "工单实时关注",
                 EnumOptions = new List<EnumOption> { new(FilterNull, "空值") }.Concat(DisplayHelper.GetScheduleStageOptions()).ToList() },
             new() { Key = "ExecutionRawMaterialLockRemark", Label = "原锁执行备注", SortKey = "executionrawmateriallockremark", FilterType = "string", Width = "130", GroupKey = 2, GroupName = "工单实时关注" },
-            new() { Key = "ExecutionUrgencyLevel",          Label = "计划性",       SortKey = "executionurgencylevel",          FilterType = "string", Width = "100", GroupKey = 2, GroupName = "工单实时关注" },
+            new() { Key = "ExecutionUrgencyLevel",          Label = "工单紧急性",       SortKey = "executionurgencylevel",          FilterType = "string", Width = "100", GroupKey = 2, GroupName = "工单实时关注" },
             new() { Key = "ExecutionTheoreticalCutoffDate", Label = "理论截止投料日", SortKey = "executiontheoreticalcutoffdate", FilterType = "date",   Width = "120", GroupKey = 2, GroupName = "工单实时关注", Visible = false },
         };
 
@@ -224,8 +224,8 @@ public partial class PurchaseOrders : IAsyncDisposable
                 }
                 else if (type == typeof(decimal))
                 {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 重量列按 (int) 显示，页脚须逐行截断后累加
+                    _pageSums[col.Key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
                 else if (type == typeof(int?))
                 {
@@ -234,8 +234,10 @@ public partial class PurchaseOrders : IAsyncDisposable
                 }
                 else if (type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 总金额按 G29 全精度显示，其余（工单总重量）按 (int) 显示
+                    _pageSums[col.Key] = col.Key == "TotalAmount"
+                        ? PageSumHelper.SumRaw(_pageItems, prop).ToString("G29")
+                        : PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
             }
             catch
@@ -454,11 +456,11 @@ public partial class PurchaseOrders : IAsyncDisposable
         {
             foreach (var opt in materialCatOptions)
             {
-                opt.Display = DisplayHelper.GetMaterialTypeText(opt.Value);
+                opt.Display = DisplayHelper.GetMaterialFormText(opt.Value);
             }
         }
 
-        // 工单实时关注组：计划性 / 原锁执行备注 筛选选项显示中文（后端 DISTINCT 返回英文 Key）
+        // 工单实时关注组：紧急性 / 原锁执行备注 筛选选项显示中文（后端 DISTINCT 返回英文 Key）
         if (_filterContextOptions.TryGetValue("ExecutionUrgencyLevel", out var execUrgencyOptions))
         {
             foreach (var opt in execUrgencyOptions)
@@ -676,7 +678,7 @@ public partial class PurchaseOrders : IAsyncDisposable
                 builder.AddContent(0, item.OrderDate.ToString("yyyy-MM-dd"));
                 break;
             case "MaterialCategory":
-                builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialCategory));
+                builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialCategory));
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);

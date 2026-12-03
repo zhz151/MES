@@ -75,8 +75,9 @@ public class ProductionRecordService : IProductionRecordService
         SectionKeys.OtherDeformation
     };
 
-    /// <summary>变形三工段合计生产重量上限 = 批次有效投料重量 × 该倍率</summary>
-    private const decimal DeformationWeightLimitRatio = 1.1m;
+
+    /// <summary>投料预损系数配置类目（批次上下文；仅定尺族批次使用）</summary>
+    private const string PreLossRatioCategory = "BatchPreLossRatio";
 
     private sealed record SectionOutsourceInfo(
         int Id,
@@ -85,6 +86,8 @@ public class ProductionRecordService : IProductionRecordService
         string SectionName,
         int SequenceNumber,
         string ProcessName,
+        int EndProcessGroupId,
+        string EndSectionName,
         string? OutsourceVendor,
         DateTime SendOutDate,
         int RecoveryCount,
@@ -236,7 +239,7 @@ public class ProductionRecordService : IProductionRecordService
         return result;
     }
 
-    /// <summary>把定尺明细挂到父记录，并写入生产模式/制造规格/批次/工单/订单号快照。</summary>
+    /// <summary>把定尺明细挂到父记录，并写入生产模式/制造规格/生产批号快照。</summary>
     private static void AddCutLines(
         ProductionRecord entity, List<ProductionRecordCutLine> lines, ProductionBatch batch)
     {
@@ -248,8 +251,8 @@ public class ProductionRecordService : IProductionRecordService
     }
 
     /// <summary>
-    /// 定尺明细快照取值：生产模式/规格取自父记录快照，批次/工单/订单号取自批次，
-    /// 均为写入时快照，不随配置或批次后续变更而改变。
+    /// 定尺明细快照取值：生产模式/规格取自父记录快照，生产批号取自批次，
+    /// 均为写入时快照，不随配置或批次后续变更而改变；工单号/订单号不落库，查询时实时 join 批次。
     /// </summary>
     private static void ApplyCutLineSnapshot(
         ProductionRecordCutLine line, ProductionRecord entity, ProductionBatch? batch)
@@ -260,9 +263,6 @@ public class ProductionRecordService : IProductionRecordService
         if (batch != null)
         {
             line.ProductionBatchNo = batch.ProductionBatchNo;
-            // 工单号以批次为准且统一去首尾空格：多处查询用 Trim 后的值匹配，快照带空格会导致「看着一样却关联不上」
-            line.WorkOrderNo = batch.WorkOrderNo?.Trim();
-            line.SalesOrderNo = batch.SalesOrderNo;
         }
     }
 
@@ -584,13 +584,47 @@ public class ProductionRecordService : IProductionRecordService
             .Where(r => allBatchIds.Contains(r.ProductionBatchId) && prerequisiteSectionNames.Contains(r.SectionName))
             .Select(r => new { r.ProductionBatchId, r.ProcessGroupId, r.SectionName })
             .ToListAsync();
-        var outsourcedDeformation = await _context.SectionOutsources
-            .Where(o => allBatchIds.Contains(o.ProductionBatchId) && prerequisiteSectionNames.Contains(o.SectionName))
-            .Select(o => new { o.ProductionBatchId, o.ProcessGroupId, o.SectionName })
-            .ToListAsync();
+
         var deformationRecordExists = new HashSet<(int BatchId, int PgId, string SectionName)>(
-            existingDeformation.Concat(outsourcedDeformation)
-                .Select(r => (r.ProductionBatchId, r.ProcessGroupId, r.SectionName)));
+            existingDeformation.Select(r => (r.ProductionBatchId, r.ProcessGroupId, r.SectionName)));
+
+        // 委外记录前置判定：须按「区间覆盖到的全部工段」计入，不能只看起始工段。
+        // 例：冷轧 → 固溶 的多工段委外，回收登记在固溶，但「冷轧」作为区间起始本就已委外完成；
+        // 跨生产模式时（如 LG60/冷轧 → 冷拔/酸洗）截止模式内的变形工段可能位于区间中途，
+        // 仅按 SectionName（起始）判定会漏认，导致后续内部再录该模式工段时被误拦。
+        var prereqSet = new HashSet<string>(prerequisiteSectionNames, StringComparer.OrdinalIgnoreCase);
+        var outsources = await _context.SectionOutsources
+            .Where(o => allBatchIds.Contains(o.ProductionBatchId))
+            .Select(o => new
+            {
+                o.ProductionBatchId, o.ProcessGroupId, o.SectionName,
+                o.EndProcessGroupId, o.EndSectionName
+            })
+            .ToListAsync();
+        var globalSeqMaps = pgByBatch.ToDictionary(
+            kv => kv.Key, kv => kv.Value.BuildGlobalSectionSequenceMap());
+        foreach (var o in outsources)
+        {
+            var expanded = false;
+            if (o.EndProcessGroupId > 0 && !string.IsNullOrWhiteSpace(o.EndSectionName)
+                && globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap))
+            {
+                var range = seqMap.EnumerateSectionRange(
+                    o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
+                if (range.Count > 0)
+                {
+                    foreach (var (pgId, sectionKey) in range)
+                    {
+                        if (prereqSet.Contains(sectionKey))
+                            deformationRecordExists.Add((o.ProductionBatchId, pgId, sectionKey));
+                    }
+                    expanded = true;
+                }
+            }
+            // 兜底：区间展开失败（起止不在批次映射内）时按起始工段计入，保持旧行为
+            if (!expanded && prereqSet.Contains(o.SectionName))
+                deformationRecordExists.Add((o.ProductionBatchId, o.ProcessGroupId, o.SectionName));
+        }
 
         // 第一遍：业务规则验证
         for (int i = 0; i < requests.Count; i++)
@@ -787,8 +821,10 @@ public class ProductionRecordService : IProductionRecordService
         // 5) 重复记录校验（pendingKeys 模式：同时防范 DB 重复和行间重复）
         var pendingSimpleKeys = new HashSet<(int batchId, int pgId, string section)>();
         var pendingDeformationKeys = new HashSet<(int batchId, int pgId, string section, DateTime date, string equipment, string op)>();
-        // 变形三工段本次提交累计重量（同批次+同生产模式聚合，防行间多条累加超过 1.1 倍上限）
+        // 变形三工段本次提交累计重量（同批次+同生产模式聚合，防行间多条累加超过上限倍率）
         var pendingDeformationWeightByKey = new Dictionary<(int batchId, int pgId), decimal>();
+        // 变形三工段合计重量上限倍率（配置 ProductionThreshold/DeformationWeightMaxRatio，默认 1.1）
+        var deformationWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "DeformationWeightMaxRatio", 1.1m);
         // 定尺本次提交累计重量（同批次+同生产模式聚合，用于定尺总加工重量验证，防行间多条累加超限）
         var pendingCutWeightByKey = new Dictionary<(int batchId, int pgId), decimal>();
         for (int i = 0; i < requests.Count; i++)
@@ -869,13 +905,13 @@ public class ProductionRecordService : IProductionRecordService
                 else
                     pendingDeformationKeys.Add(key);
 
-                // 附加：变形三工段合计生产重量不能超过有效投料重量的 1.1 倍（含自产 + 委外发出 + 本次提交行间累计）
+                // 附加：变形三工段合计生产重量不能超过有效投料重量的配置倍率（含自产 + 委外发出 + 本次提交行间累计）
                 var limitBase = batch.CurrentValidWeight.HasValue
                     ? (decimal?)batch.CurrentValidWeight.Value
                     : batch.InputWeight;
                 if (limitBase.HasValue)
                 {
-                    var limit = limitBase.Value * DeformationWeightLimitRatio;
+                    var limit = limitBase.Value * deformationWeightMaxRatio;
                     var existingWeight = deformationWeightByKey.GetValueOrDefault((batchId, pgId.Value), 0m);
                     var pendingWeight = pendingDeformationWeightByKey.GetValueOrDefault((batchId, pgId.Value), 0m);
                     // 本行已产生的错误数（含上面的重复/委外互斥判定）：已报错的行不会落库，
@@ -883,7 +919,7 @@ public class ProductionRecordService : IProductionRecordService
                     var rowErrorCount = requestErrors.Count;
                     var totalWeight = existingWeight + pendingWeight + (request.Weight ?? 0m);
                     if (totalWeight > limit)
-                        requestErrors.Add($"{rowPrefix}变形工段（冷轧/冷拔/其它变形）总生产重量({totalWeight})不能超过有效投料重量的1.1倍({limit})");
+                        requestErrors.Add($"{rowPrefix}变形工段（冷轧/冷拔/其它变形）总生产重量({totalWeight})不能超过有效投料重量的{deformationWeightMaxRatio:0.##}倍({limit})");
                     if (requestErrors.Count == rowErrorCount)
                         pendingDeformationWeightByKey[(batchId, pgId.Value)] = pendingWeight + (request.Weight ?? 0m);
                 }
@@ -1123,7 +1159,7 @@ public class ProductionRecordService : IProductionRecordService
             }
         }
 
-        // 编辑重量时校验：变形三工段按同生产模式合计 ≤ 有效投料重量 × 1.1；其它工段仍按单条 ≤ 有效原料重量
+        // 编辑重量时校验：变形三工段按同生产模式合计 ≤ 有效投料重量 × 配置倍率；其它工段仍按单条 ≤ 有效原料重量
         if (request.Weight.HasValue && request.Weight > 0 && batch != null)
         {
             if (DeformationSections.Contains(entity.SectionName))
@@ -1145,10 +1181,11 @@ public class ProductionRecordService : IProductionRecordService
                                     && o.ProcessGroupId == entity.ProcessGroupId
                                     && deformationSectionNames.Contains(o.SectionName))
                         .SumAsync(o => (decimal?)o.SendWeight) ?? 0m;
-                    var limit = limitBase.Value * DeformationWeightLimitRatio;
+                    var deformationWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "DeformationWeightMaxRatio", 1.1m);
+                    var limit = limitBase.Value * deformationWeightMaxRatio;
                     var totalWeight = existingWeight + outsourcedWeight + request.Weight.Value;
                     if (totalWeight > limit)
-                        throw new BusinessException($"变形工段（冷轧/冷拔/其它变形）总生产重量({totalWeight})不能超过有效投料重量的1.1倍({limit})");
+                        throw new BusinessException($"变形工段（冷轧/冷拔/其它变形）总生产重量({totalWeight})不能超过有效投料重量的{deformationWeightMaxRatio:0.##}倍({limit})");
                 }
             }
             else if (entity.SectionName == SectionKeys.CutToLength)
@@ -1480,6 +1517,8 @@ public class ProductionRecordService : IProductionRecordService
                 s.SectionName,
                 s.SequenceNumber,
                 s.ProcessName,
+                s.EndProcessGroupId,
+                s.EndSectionName,
                 s.OutsourceVendor,
                 s.SendOutDate,
                 s.SendQuantity,
@@ -1511,15 +1550,45 @@ public class ProductionRecordService : IProductionRecordService
             .OrderByDescending(ib => ib.InboundDate)
             .ToListAsync();
 
+        // 3e. 加载成品包装记录 → 该批次的最早包装日期（主批号或附加批次命中）
+        // 2026-11-15：「包装入库」工段的数据源 = 成品包装记录，只取日期，不取支数/重量
+        var (earliestPackagingDate, _) = await GetPackagingDatesAsync(currentBatchNo);
+
         // 4. 构建查询字典
         var recordByKey = allRecords
             .GroupBy(r => (r.ProcessGroupId, r.SectionName))
             .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.ExecDate).First());
 
-        // 同一工段可能分包给多家委外单位（V5.117）：进度卡只显示一条，取发出日期最新的一条（同日按 Id 降序）
-        var outsourceByKey = allOutsources
-            .GroupBy(s => (s.ProcessGroupId, s.SectionName))
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.SendOutDate).ThenByDescending(s => s.Id).First());
+        // 生产模式内部工段序号各自从 1 开始，跨模式比较一律换算为「全局工位号」——
+        // 须早于委外区间命中构建（多工段委外按全局工位号展开到区间内每个工位）
+        var globalSeqMap = batch.ProcessGroups.BuildGlobalSectionSequenceMap();
+
+        // 委外区间覆盖映射：一条委外记录覆盖其起止区间内的全部工位；
+        // 同一工位可能被多家单位分包（V5.117/V5.118），一律取发出日期最新的一条（同日按 Id 降序）
+        var outsourceCoverByKey = allOutsources
+            .Select(o => new
+            {
+                Os = o,
+                Keys = globalSeqMap.EnumerateSectionRange(o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName)
+            })
+            .SelectMany(x => x.Keys.Select(k => new { Key = k, x.Os }))
+            .GroupBy(x => x.Key)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(x => x.Os.SendOutDate).ThenByDescending(x => x.Os.Id).First().Os);
+        var outsourceByKey = outsourceCoverByKey;
+
+        // 变形三工段完工判定专用：该工位被区间覆盖的「全部」委外正常回收重量之和（不做「取最新一条」），
+        // 与写库路径 BatchUpdateTrackingFromRecordsAsync 同口径（2026-11-20 用户拍板）
+        var outsourceRecoverySumByKey = allOutsources
+            .Select(o => new
+            {
+                Keys = globalSeqMap.EnumerateSectionRange(o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName),
+                o.RecoveryWeightSum
+            })
+            .SelectMany(x => x.Keys.Select(k => new { Key = k, x.RecoveryWeightSum }))
+            .GroupBy(x => x.Key)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.RecoveryWeightSum));
 
         // 4b. 过程检验查询字典
         // 2026-11-02：存量记录 SectionName 可能是老枚举名（VisualInspection）→ 归一为工段 Key 再与格子配对
@@ -1529,20 +1598,28 @@ public class ProductionRecordService : IProductionRecordService
 
         // 4c. 去油/酸洗行已并入生产记录（allRecords），按生产模式+工段取最新一条即可
 
-        // 5. 构建所有工段的完成状态
-        // 生产模式内部工段序号各自从 1 开始，跨模式比较一律换算为「全局工位号」
-        var globalSeqMap = batch.ProcessGroups.BuildGlobalSectionSequenceMap();
-
+        // 5. 构建所有工段的完成状态（globalSeqMap 已在第 4 步构建）
         var maxRecordSeq = allRecords.Count > 0
             ? allRecords.Max(r => globalSeqMap.GetGlobalSectionSequence(r.ProcessGroupId, r.SectionName) ?? -1)
             : -1;
+        // 委外执行到「截止加工工段」：多工段区间按截止工位的全局序号计入执行进度
         var maxOutsourceSeq = allOutsources.Count > 0
-            ? allOutsources.Max(s => globalSeqMap.GetGlobalSectionSequence(s.ProcessGroupId, s.SectionName) ?? -1)
+            ? allOutsources.Max(s => globalSeqMap.GetGlobalSectionSequence(s.EndProcessGroupId, s.EndSectionName) ?? -1)
             : -1;
         var maxInspectionSeq = allInspections.Count > 0
             ? allInspections.Max(p => globalSeqMap.GetGlobalSectionSequence(p.ProcessGroupId ?? 0, p.SectionName) ?? -1)
             : -1;
-        var currentMaxSeq = Math.Max(Math.Max(maxRecordSeq, maxOutsourceSeq), maxInspectionSeq);
+        // 成品包装：批次工序组含「包装」工段且有包装记录时，该工位计入执行进度
+        var packingSection = earliestPackagingDate.HasValue ? FindPackingSection(batch, globalSeqMap) : null;
+        var maxPackingSeq = packingSection?.Sequence ?? -1;
+        var currentMaxSeq = Math.Max(
+            Math.Max(Math.Max(maxRecordSeq, maxOutsourceSeq), maxInspectionSeq), maxPackingSeq);
+
+        // 普通入库完成判定（规格 ≡ 批次成品规格 + 进度收尾，2026-11-29 口径；无质量档门禁，报废也认）
+        // 对外加工批次只认对外台账（EntrustedInventoryBatch），普通入库台账不参与判定
+        var warehouseInboundCompletes = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
+            && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
+                batch, currentMaxSeq, inventoryBatches.Select(ib => ib.Specification));
 
         var totalSectionCount = 0;
         var completedSectionCount = 0;
@@ -1566,10 +1643,11 @@ public class ProductionRecordService : IProductionRecordService
                 var hasOutsource = outsourceByKey.TryGetValue(key, out var outsource);
                 var hasInspection = inspectionByKey.TryGetValue(key, out var insp);
 
-                // 仓库入库匹配：该工段为"入库"且有匹配的库存批次记录
-                // 有效投料重量>0时需物料类型一致（排除次品入库），=0时全匹配（全次品场景）
-                var hasWarehouse = sectionName == SectionDefs.Warehouse && inventoryBatches.Count > 0
-                    && (batch.CurrentValidWeight <= 0 || inventoryBatches.Any(ib => ib.MaterialType == batch.ManufacturingItem));
+                // 仓库入库匹配：该工段为"入库"且入库规格≡批次成品规格、批次进度已进入收尾（2026-11-29 口径）
+                var hasWarehouse = sectionName == SectionDefs.Warehouse && warehouseInboundCompletes;
+
+                // 成品包装：「包装入库」工段的数据源 = 成品包装记录（只取最早包装日期，无支数/重量）
+                var hasPacking = sectionName == SectionDefs.Packing && earliestPackagingDate.HasValue;
 
                 // 跨生产模式比较用全局工位号（组内序号各自从 1 开始，不能直接比）
                 var globalSeq = globalSeqMap.GetGlobalSectionSequence(pg.Id, sectionName) ?? seq;
@@ -1586,9 +1664,8 @@ public class ProductionRecordService : IProductionRecordService
                     var producedWeight = allRecords
                         .Where(r => r.ProcessGroupId == pg.Id && r.SectionName == sectionKeyForStatus)
                         .Sum(r => r.Weight ?? 0);
-                    var recoveredWeight = allOutsources
-                        .Where(o => o.ProcessGroupId == pg.Id && o.SectionName == sectionKeyForStatus)
-                        .Sum(o => o.RecoveryWeightSum);
+                    // 委外回收按区间覆盖全累加：该工位落在区间内的所有委外记录，其正常回收重量全部计入
+                    var recoveredWeight = outsourceRecoverySumByKey.GetValueOrDefault(key, 0m);
                     var thresholdWeight = (batch.CurrentValidWeight ?? batch.InputWeight ?? 0) * coldRollCompleteRatio;
                     deformationCompleted = producedWeight + recoveredWeight >= thresholdWeight;
                 }
@@ -1599,6 +1676,8 @@ public class ProductionRecordService : IProductionRecordService
                 else if (hasInspection)
                     sectionStatus = SectionStatus.Completed;
                 else if (hasWarehouse)
+                    sectionStatus = SectionStatus.Completed;
+                else if (hasPacking)
                     sectionStatus = SectionStatus.Completed;
                 else if (hasOutsource && outsource!.Status == SectionOutsourceStatus.Recovered)
                     sectionStatus = SectionStatus.Completed;
@@ -1645,7 +1724,8 @@ public class ProductionRecordService : IProductionRecordService
                     ExecDate = record?.ExecDate
                         ?? (hasInspection ? insp!.InspectionDate : (DateTime?)null)
                         ?? (hasOutsource ? outsource!.SendOutDate : (DateTime?)null)
-                        ?? (hasWarehouse ? inventoryBatches[0].InboundDate : (DateTime?)null),
+                        ?? (hasWarehouse ? inventoryBatches[0].InboundDate : (DateTime?)null)
+                        ?? (hasPacking ? earliestPackagingDate : (DateTime?)null),
                     // 2026-11-01：检验记录已无「检验设备」字段，设备名只来自生产记录或入库仓库
                     EquipmentName = record?.EquipmentName
                         ?? (hasWarehouse ? string.Join("、", inventoryBatches.Where(ib => ib.Warehouse != null).Select(ib => ib.Warehouse!.Name).Distinct()) : null),
@@ -1700,10 +1780,13 @@ public class ProductionRecordService : IProductionRecordService
         var recordsByKey = allRecords
             .GroupBy(r => (r.ProcessGroupId, r.SectionName))
             .ToDictionary(g => g.Key, g => g.ToList());
-        // 同一工段可能分包给多家委外单位（V5.117）：列表按发出日期倒序，下方 [0] 即取最新一条（同日按 Id 降序）
-        var outsourcesByKey = allOutsources
-            .GroupBy(o => (o.ProcessGroupId, o.SectionName))
-            .ToDictionary(g => g.Key, g => g.OrderByDescending(o => o.SendOutDate).ThenByDescending(o => o.Id).ToList());
+        // 委外展示按「区间覆盖」：区间内每个工位都能显示该条委外（多工段不再只挂在起始工段）；
+        // 同一工位多家分包时按发出日期倒序，下方 [0] 即取最新一条（同日按 Id 降序）
+        var outsourcesByKey = outsourceCoverByKey
+            .GroupBy(kv => kv.Key)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(kv => kv.Value).OrderByDescending(o => o.SendOutDate).ThenByDescending(o => o.Id).ToList());
         // 2026-11-02：与 inspectionByKey 同一归一口径（存量 VisualInspection → 表检工段 Key）
         var inspectionsByKey = allInspections
             .GroupBy(i => (i.ProcessGroupId, InspectionItemDefs.ToSectionKey(i.SectionName)!))
@@ -1852,25 +1935,9 @@ public class ProductionRecordService : IProductionRecordService
                 .Select(pg => pg.ProcessName)
                 .FirstOrDefault()
             : null;
-        // 下一生产模式：基于下一工段所在生产模式的生产模式名称（与工段关联）
-        var nextProcessName = nextBySeq != null
-            ? batch.ProcessGroups
-                .Where(pg => pg.Id == nextBySeq.ProcessGroupId)
-                .Select(pg => pg.ProcessName)
-                .FirstOrDefault()
-            // 无下一工段时回退为当前生产模式的下一个生产模式
-            : currentPgName != null
-                ? batch.ProcessGroups
-                    .OrderBy(pg => pg.SequenceNumber)
-                    .SkipWhile(pg => pg.ProcessName != currentPgName)
-                    .Skip(1)
-                    .Select(pg => pg.ProcessName)
-                    .FirstOrDefault()
-                // 未开始生产 → 首个生产模式
-                : batch.ProcessGroups
-                    .OrderBy(pg => pg.SequenceNumber)
-                    .Select(pg => pg.ProcessName)
-                    .FirstOrDefault();
+        // 下一生产模式 = 本批次内「现生产模式序号 + 1」对应的生产模式（严格 +1，缺号即 null）；
+        // 不再按「下一工段所在生产模式」——当前模式内还有工段未做完时，也应给出真正的下一个生产模式。
+        var nextProcessName = ResolveNextProcessBySequence(batch, currentPgName);
 
         return new BatchTrackingVisualDto
         {
@@ -1897,6 +1964,8 @@ public class ProductionRecordService : IProductionRecordService
             InputWeight = inputWt,
             TargetQuantity = targetQty,
             TargetWeight = targetWt,
+            RealtimeOutputQuantity = batch.RealtimeTheoreticalOutputQty,
+            RealtimeOutputWeight = batch.RealtimeTheoreticalOutputWeight,
 
             ProcessGroups = processGroupDtos
         };
@@ -1926,6 +1995,11 @@ public class ProductionRecordService : IProductionRecordService
         var cutDoubtRatio = await GetConfigAsync("ProductionThreshold", "CutDoubtRatio", 0.05m);
         var quantityBalanceMinRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMinRatio", 0.92m);
         var quantityBalanceMaxRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMaxRatio", 1.08m);
+        // 投料预损系数（仅定尺族批次；冷轧类 / 冷拔类 / 成检-非外购 / 成检-外购）
+        var preLossColdRollRatio = await GetConfigAsync(PreLossRatioCategory, "ColdRollRatio", 0.005m);
+        var preLossColdDrawRatio = await GetConfigAsync(PreLossRatioCategory, "ColdDrawRatio", 0.005m);
+        var preLossFinalInspectionRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionRatio", 0.005m);
+        var preLossFinalInspectionPurchaseRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionPurchaseRatio", 0.001m);
 
         var batch = await _context.ProductionBatches
             .Include(b => b.ProcessGroups)
@@ -1957,14 +2031,6 @@ public class ProductionRecordService : IProductionRecordService
                 .OrderByDescending(ib => ib.InboundDate)
                 .ToListAsync();
 
-            // 仓库入库动态匹配：有效投料重量>0时需物料类型一致（排除次品入库），=0时全匹配（全次品场景）
-            bool hasWarehouse = batch.CurrentValidWeight > 0
-                ? inventoryBatches.Any(ib => ib.MaterialType == batch.ManufacturingItem)
-                : inventoryBatches.Count > 0;
-            // 成品入库 → 完成（2026-10-18 起不再依赖成检到料记录）
-            if (hasWarehouse && batch.Status != BatchStatus.Completed)
-                batch.Status = BatchStatus.Completed;
-
             // 收集该批次的所有生产记录（含定尺明细，定尺跟踪按子表汇总）
             var productionRecords = await _context.ProductionRecords
                 .Include(r => r.CutLines)
@@ -1983,6 +2049,8 @@ public class ProductionRecordService : IProductionRecordService
                     s.SectionName,
                     s.SequenceNumber,
                     s.ProcessName,
+                    s.EndProcessGroupId,
+                    s.EndSectionName,
                     s.OutsourceVendor,
                     s.SendOutDate,
                     s.IsInternal,
@@ -2007,6 +2075,26 @@ public class ProductionRecordService : IProductionRecordService
                 .Where(w => w.ProductionBatchId == batchId)
                 .ToListAsync();
 
+            // 成品包装：「包装入库」工位的数据源 = 成品包装记录（只取日期，无支数/重量）
+            var (_, latestPackagingDate) = await GetPackagingDatesAsync(batch.ProductionBatchNo);
+
+            // 普通入库完成判定（规格 ≡ 批次成品规格 + 进度收尾，2026-11-29 口径；无质量档门禁，报废也认）：
+            // 仅当路线仍含「普通入库」工段时才认（2026-11-15：包装入库与普通入库二选一，
+            // ProcessGroup.Warehouse 被清空后，实物入库记录不得再把批次拉回「普通入库/已完成」）
+            var progressGlobalMap = batch.ProcessGroups.BuildGlobalSectionSequenceMap();
+            var progressSeq = WarehouseCompletionHelper.ComputeProgressSeq(
+                progressGlobalMap,
+                productionRecords.Select(r => (r.ProcessGroupId, (string?)r.SectionName)),
+                sectionOutsources.Select(s => (s.EndProcessGroupId, (string?)s.EndSectionName)),
+                inspections.Select(p => (p.ProcessGroupId, (string?)p.SectionName)));
+            // 对外加工批次只认对外台账，普通入库台账不参与判定
+            bool hasWarehouse = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
+                && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
+                    batch, progressSeq, inventoryBatches.Select(ib => ib.Specification));
+            // 成品入库 → 完成（2026-10-18 起不再依赖成检到料记录）
+            if (hasWarehouse && batch.Status != BatchStatus.Completed)
+                batch.Status = BatchStatus.Completed;
+
             var hasRecords = productionRecords.Count > 0 || sectionOutsources.Count > 0 || inspections.Count > 0;
 
             // ====== 1. 状态（临时，供 ComputeBatchTrackingCore 计算剩余工量使用） ======
@@ -2025,21 +2113,22 @@ public class ProductionRecordService : IProductionRecordService
             // 转换委外列表为命名类型
             var outsourceInfos = sectionOutsources.Select(s => new SectionOutsourceInfo(
                 s.Id, 0, s.ProcessGroupId, s.SectionName, s.SequenceNumber,
-                s.ProcessName, s.OutsourceVendor, s.SendOutDate, s.RecoveryCount,
+                s.ProcessName, s.EndProcessGroupId, s.EndSectionName,
+                s.OutsourceVendor, s.SendOutDate, s.RecoveryCount,
                 s.RecoveryWeight, s.IsInternal, s.MaxRecoveryDate, s.Status
             )).ToList();
 
             // 公共跟踪计算
             var dayMap = await _standardWorkDayService.GetStandardDaysMapAsync();
             var reachedLastStationCompleted = ComputeBatchTrackingCore(batch, pgSpecLookup, productionRecords,
-                outsourceInfos, inspections, coldRollCompleteRatio, dayMap);
+                outsourceInfos, inspections, coldRollCompleteRatio, dayMap, latestPackagingDate);
 
             // ====== 1b. 状态定稿：未入库时，已到达/越过「成检」生产模式 → 成检 ======
+            // 剩余工量不在此归零：检验工段也有标准天数，由 ComputeBatchTrackingCore 按后续工段累加得出
             if (batch.Status != BatchStatus.Suspended && !hasWarehouse
                 && ReachedFinalInspectionGate(batch, productionRecords, outsourceInfos, inspections))
             {
                 batch.Status = BatchStatus.InFinalInspection;
-                batch.RemainingWorkDays = 0; // 成检无剩余工量（对齐 CalculateRemainingWorkDays）
             }
 
             // ====== 1c. 状态定稿：整批无入库工位时，走完最后一个工位并判定完工 → 直接完成 ======
@@ -2055,9 +2144,9 @@ public class ProductionRecordService : IProductionRecordService
             // ====== 仓库入库覆盖：入库后当前工段为"入库"，无下一工段 ======
             if (hasWarehouse)
             {
-                var latestInbound = batch.CurrentValidWeight > 0
-                    ? inventoryBatches.First(ib => ib.MaterialType == batch.ManufacturingItem)
-                    : inventoryBatches[0];
+                // 取「规格≡批次成品规格」的最新一条（形态不作门槛；inventoryBatches 已按入库日期倒序）
+                var latestInbound = inventoryBatches.First(ib =>
+                    SpecificationComparer.AreEquivalent(ib.Specification, batch.Specification) == true);
                 batch.CurrentSectionName = SectionKeys.Warehouse; // "入库"
                 batch.CurrentExecDate = latestInbound.InboundDate;
                 batch.NextSectionName = "-";
@@ -2073,6 +2162,15 @@ public class ProductionRecordService : IProductionRecordService
 
             // ====== 9. 理论成品量计算 ======
             ComputeTheoreticalOutput(batch, groupDiscountRate);
+
+            // ====== 9a. 投料预损成支（依赖投料理论成品支；仅定尺族） ======
+            ComputePreLossOutputQty(batch, preLossColdRollRatio, preLossColdDrawRatio,
+                preLossFinalInspectionRatio, preLossFinalInspectionPurchaseRatio);
+
+            // ====== 9a-2. 实时预损成支（同基数同系数，只累计尚无报工数据的道次；仅定尺族） ======
+            ComputeRealtimePreLossOutputQty(batch, productionRecords, inspections,
+                preLossColdRollRatio, preLossColdDrawRatio,
+                preLossFinalInspectionRatio, preLossFinalInspectionPurchaseRatio);
 
             // ====== 9b. 实时理论成品量（依赖投料理论单支重） ======
             ComputeRealtimeTheoreticalOutput(batch, productionRecords, inspections, weighings,
@@ -2092,6 +2190,89 @@ public class ProductionRecordService : IProductionRecordService
         }
     }
 
+    // ========== 成品包装 → 批次跟踪衔接（2026-11-15） ==========
+    // 「包装入库」工段的数据源 = 成品包装记录（FinishedPackagingRecord）：
+    //   · 只取日期，不取支数/重量（支数允许断切后回厂大于发出支数，重量另有口径）
+    //   · 工位显示该批次的最早包装日期；批次 CurrentExecDate 取最晚包装日期（由调用方传入）
+    // 命中口径：包装记录主批号 == 批次号，或附加批次（AdditionalBatchNos，以「；」拼接）含该批次号。
+
+    /// <summary>包装记录的批号命中判定：主批号相等，或附加批次（「；」/「;」分隔）含该批号。</summary>
+    private static bool IsPackagingBatchHit(string? mainBatchNo, string? additionalBatchNos, string batchNo)
+    {
+        if (string.Equals(mainBatchNo, batchNo, StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.IsNullOrWhiteSpace(additionalBatchNos)) return false;
+        return additionalBatchNos
+            .Split(new[] { '；', ';' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(n => string.Equals(n, batchNo, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>该批次的最早/最晚包装日期（无包装记录返回 (null, null)）。</summary>
+    private async Task<(DateTime? Earliest, DateTime? Latest)> GetPackagingDatesAsync(string? batchNo)
+    {
+        if (string.IsNullOrWhiteSpace(batchNo)) return (null, null);
+
+        // SQL 端先按「主批号相等 或 附加批次串包含」粗筛，内存再按分隔符精确比对，
+        // 避免 2601-52 误命中 2601-523 这类前缀相同的批号。
+        var candidates = await _context.FinishedPackagingRecords
+            .AsNoTracking()
+            .Where(r => r.ProductionBatchNo == batchNo
+                        || (r.AdditionalBatchNos != null && r.AdditionalBatchNos.Contains(batchNo)))
+            .Select(r => new { r.ProductionBatchNo, r.AdditionalBatchNos, r.PackagingDate })
+            .ToListAsync();
+
+        var dates = candidates
+            .Where(r => IsPackagingBatchHit(r.ProductionBatchNo, r.AdditionalBatchNos, batchNo))
+            .Select(r => r.PackagingDate)
+            .ToList();
+        return dates.Count == 0 ? (null, null) : (dates.Min(), dates.Max());
+    }
+
+    /// <summary>批量版：批次号 → 包装日期（最早/最晚）。</summary>
+    private async Task<Dictionary<string, (DateTime Earliest, DateTime Latest)>> GetPackagingDateMapAsync(
+        ICollection<string> batchNos)
+    {
+        var result = new Dictionary<string, (DateTime Earliest, DateTime Latest)>(StringComparer.OrdinalIgnoreCase);
+        var distinct = batchNos
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (distinct.Count == 0) return result;
+
+        // 主批号在集合内，或该包装记录带附加批次（附加批次数量远小于全部记录）→ 取回后内存展开匹配
+        var candidates = await _context.FinishedPackagingRecords
+            .AsNoTracking()
+            .Where(r => distinct.Contains(r.ProductionBatchNo) || r.AdditionalBatchNos != null)
+            .Select(r => new { r.ProductionBatchNo, r.AdditionalBatchNos, r.PackagingDate })
+            .ToListAsync();
+
+        foreach (var no in distinct)
+        {
+            var dates = candidates
+                .Where(r => IsPackagingBatchHit(r.ProductionBatchNo, r.AdditionalBatchNos, no))
+                .Select(r => r.PackagingDate)
+                .ToList();
+            if (dates.Count > 0) result[no] = (dates.Min(), dates.Max());
+        }
+        return result;
+    }
+
+    /// <summary>定位批次工序组中的「包装」工段（返回生产模式 Id + 全局工位号；无该工段返回 null）。</summary>
+    private static (int ProcessGroupId, int Sequence)? FindPackingSection(
+        ProductionBatch batch,
+        Dictionary<(int ProcessGroupId, string SectionKey), int> globalSeqMap)
+    {
+        foreach (var pg in batch.ProcessGroups.OrderBy(pg => pg.SequenceNumber))
+        {
+            foreach (var (sectionName, _) in GetSectionsFromProcessGroup(pg))
+            {
+                if (sectionName != SectionDefs.Packing) continue;
+                var seq = globalSeqMap.GetGlobalSectionSequence(pg.Id, sectionName);
+                if (seq.HasValue) return (pg.Id, seq.Value);
+            }
+        }
+        return null;
+    }
+
     /// <summary>
     /// 判定批次是否已推进到「成检」阶段（供无仓库入库的批次定性：到达 → 成检，否则未产/在产）。
     ///
@@ -2109,10 +2290,6 @@ public class ProductionRecordService : IProductionRecordService
         IReadOnlyCollection<SectionOutsourceInfo> sectionOutsources,
         IReadOnlyCollection<QualityInspectionRecord> inspections)
     {
-        // 仅成品类制造物品（订单成品/备料成品/临界成品）才存在"成品检验"环节。
-        // 非成品类（余库料/半成品/荒管等在制流转料）永不进成检（否则"在产"批次会被误归"成检"）。
-        if (!ProductStatusHelper.IsFinishedManufacturingItem(batch.ManufacturingItem)) return false;
-
         var processGroups = batch.ProcessGroups;
         if (processGroups == null || processGroups.Count == 0) return false;
 
@@ -2130,7 +2307,8 @@ public class ProductionRecordService : IProductionRecordService
         // 已执行的最大全局工位号（生产记录 / 工段委外 / 全部检验记录 三路取最大，与当前工段同一口径）
         int overallMaxSeq = productionRecords
             .Select(r => globalSeqMap.GetGlobalSectionSequence(r.ProcessGroupId, r.SectionName) ?? -1)
-            .Concat(sectionOutsources.Select(o => globalSeqMap.GetGlobalSectionSequence(o.ProcessGroupId, o.SectionName) ?? -1))
+            // 委外执行到「截止加工工段」
+            .Concat(sectionOutsources.Select(o => globalSeqMap.GetGlobalSectionSequence(o.EndProcessGroupId, o.EndSectionName) ?? -1))
             .Concat(inspections.Select(p => globalSeqMap.GetGlobalSectionSequence(p.ProcessGroupId ?? 0, p.SectionName) ?? -1))
             .DefaultIfEmpty(-1)
             .Max();
@@ -2171,6 +2349,128 @@ public class ProductionRecordService : IProductionRecordService
                 (decimal)batch.TheoreticalOutputWeight.Value / batch.TheoreticalOutputQty.Value, 1);
         else
             batch.TheoreticalUnitWeight = null;
+    }
+
+    /// <summary>
+    /// 投料预损成支（单批次/批量共用）
+    ///
+    /// 口径（2026-11-13）：
+    /// <list type="bullet">
+    /// <item>仅 <b>定尺族</b>批次（定尺 / 多种定尺）计算，其余一律 null（页面显示「-」）。</item>
+    /// <item>累计系数 = Σ 各生产模式对应档位系数（冷轧类 / 冷拔类 / 成检各一档；
+    ///       成检再按批次生产类型分「外购」与「非外购」两档）。</item>
+    /// <item>自定义生产模式（<see cref="ProcessKeys.ToKey"/> 返回 null）不计入。</item>
+    /// <item>结果 = floor(投料理论成品支 × 累计系数)。</item>
+    /// </list>
+    ///
+    /// 依赖顺序：必须先执行 <see cref="ComputeTheoreticalOutput"/>。
+    /// </summary>
+    private static void ComputePreLossOutputQty(
+        ProductionBatch batch,
+        decimal coldRollRatio,
+        decimal coldDrawRatio,
+        decimal finalInspectionRatio,
+        decimal finalInspectionPurchaseRatio)
+    {
+        // 非定尺族：拉断管仍可按非定尺交付 → 不计预损
+        if (!batch.LengthStatus.IsFixedFamily())
+        {
+            batch.PreLossOutputQty = null;
+            return;
+        }
+
+        var accumulatedRatio = 0m;
+        foreach (var pg in batch.ProcessGroups ?? Enumerable.Empty<ProcessGroup>())
+        {
+            var key = ProcessKeys.ToKey(pg.ProcessName);
+            if (key == null) continue; // 自定义生产模式不计
+
+            if (ProcessKeys.IsColdRoll(key))
+                accumulatedRatio += coldRollRatio;
+            else if (string.Equals(key, ProcessKeys.ColdDraw, StringComparison.Ordinal))
+                accumulatedRatio += coldDrawRatio;
+            else if (string.Equals(key, ProcessKeys.AdditionalFinalInspection, StringComparison.Ordinal))
+                accumulatedRatio += string.Equals(batch.ProductionType, ProductionTypeKeys.OutsourcedPurchased,
+                    StringComparison.OrdinalIgnoreCase)
+                    ? finalInspectionPurchaseRatio   // 外购：通常已检验过
+                    : finalInspectionRatio;          // 非外购
+        }
+
+        if (!batch.TheoreticalOutputQty.HasValue || accumulatedRatio <= 0)
+        {
+            batch.PreLossOutputQty = 0;
+            return;
+        }
+
+        batch.PreLossOutputQty = (int)decimal.Floor(batch.TheoreticalOutputQty.Value * accumulatedRatio);
+    }
+
+    /// <summary>
+    /// 实时预损成支（单批次/批量共用）
+    ///
+    /// 口径（2026-11-13）：与 <see cref="ComputePreLossOutputQty"/> <b>同构</b>（同基数 = 投料理论成品支、
+    /// 同 4 档系数、同仅定尺族），唯一区别是<b>只累计「尚未进行」的生产道次</b>：
+    /// <list type="bullet">
+    /// <item>道次判定：该生产模式（<see cref="ProcessGroup"/>）在本批次的生产记录 / 检验记录中均无数据
+    ///       → 视为尚未进行，累计其预损系数（冷轧类 / 冷拔 / 附加成检，成检再按是否外购分档）。</item>
+    /// <item>结果 = floor(投料理论成品支 × 尚未进行道次的累计系数)。</item>
+    /// <item>全部道次已完成 → 0；一批未开工 → 与 <see cref="ProductionBatch.PreLossOutputQty"/> 相等。</item>
+    /// </list>
+    ///
+    /// 用途：「实时成品支 − 实时预损成支」≈ 预计最终可交付支数（批次列表 / 工单流转比支数口径）。
+    ///
+    /// 依赖顺序：必须先执行 <see cref="ComputeTheoreticalOutput"/>。
+    /// </summary>
+    private static void ComputeRealtimePreLossOutputQty(
+        ProductionBatch batch,
+        IReadOnlyCollection<ProductionRecord> productionRecords,
+        IReadOnlyCollection<QualityInspectionRecord> inspections,
+        decimal coldRollRatio,
+        decimal coldDrawRatio,
+        decimal finalInspectionRatio,
+        decimal finalInspectionPurchaseRatio)
+    {
+        // 非定尺族：拉断管仍可按非定尺交付 → 不计预损
+        if (!batch.LengthStatus.IsFixedFamily())
+        {
+            batch.RealtimePreLossOutputQty = null;
+            return;
+        }
+
+        // 已有报工数据的生产模式 → 该道次已进行，不再计预损
+        var executedProcessGroupIds = new HashSet<int>();
+        foreach (var r in productionRecords) executedProcessGroupIds.Add(r.ProcessGroupId);
+        foreach (var p in inspections)
+        {
+            if (p.ProcessGroupId.HasValue) executedProcessGroupIds.Add(p.ProcessGroupId.Value);
+        }
+
+        var accumulatedRatio = 0m;
+        foreach (var pg in batch.ProcessGroups ?? Enumerable.Empty<ProcessGroup>())
+        {
+            if (executedProcessGroupIds.Contains(pg.Id)) continue; // 该道次已进行
+
+            var key = ProcessKeys.ToKey(pg.ProcessName);
+            if (key == null) continue; // 自定义生产模式不计
+
+            if (ProcessKeys.IsColdRoll(key))
+                accumulatedRatio += coldRollRatio;
+            else if (string.Equals(key, ProcessKeys.ColdDraw, StringComparison.Ordinal))
+                accumulatedRatio += coldDrawRatio;
+            else if (string.Equals(key, ProcessKeys.AdditionalFinalInspection, StringComparison.Ordinal))
+                accumulatedRatio += string.Equals(batch.ProductionType, ProductionTypeKeys.OutsourcedPurchased,
+                    StringComparison.OrdinalIgnoreCase)
+                    ? finalInspectionPurchaseRatio
+                    : finalInspectionRatio;
+        }
+
+        if (!batch.TheoreticalOutputQty.HasValue || accumulatedRatio <= 0)
+        {
+            batch.RealtimePreLossOutputQty = 0;
+            return;
+        }
+
+        batch.RealtimePreLossOutputQty = (int)decimal.Floor(batch.TheoreticalOutputQty.Value * accumulatedRatio);
     }
 
     /// <summary>
@@ -2584,6 +2884,11 @@ public class ProductionRecordService : IProductionRecordService
         var cutDoubtRatio = await GetConfigAsync("ProductionThreshold", "CutDoubtRatio", 0.05m);
         var quantityBalanceMinRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMinRatio", 0.92m);
         var quantityBalanceMaxRatio = await GetConfigAsync("ProductionThreshold", "QuantityBalanceMaxRatio", 1.08m);
+        // 投料预损系数（仅定尺族批次；冷轧类 / 冷拔类 / 成检-非外购 / 成检-外购）
+        var preLossColdRollRatio = await GetConfigAsync(PreLossRatioCategory, "ColdRollRatio", 0.005m);
+        var preLossColdDrawRatio = await GetConfigAsync(PreLossRatioCategory, "ColdDrawRatio", 0.005m);
+        var preLossFinalInspectionRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionRatio", 0.005m);
+        var preLossFinalInspectionPurchaseRatio = await GetConfigAsync(PreLossRatioCategory, "FinalInspectionPurchaseRatio", 0.001m);
 
         // 1. 加载所有批次 + ProcessGroups
         var batchDict = await _context.ProductionBatches
@@ -2633,14 +2938,21 @@ public class ProductionRecordService : IProductionRecordService
             foreach (var id in forceCompletedBatchIds)
             {
                 var b = batchDict[id];
+                // 全工量含全部工段（含「入库」0.25 天），对齐工单用料侧口径
                 var allSections = b.ProcessGroups
                     .SelectMany(pg => GetSectionsFromProcessGroup(pg)
                         .Select(s => (s.SectionName, s.Sequence)))
-                    .Where(s => s.SectionName != SectionDefs.Warehouse)
                     .ToList();
                 var dayMap = await _standardWorkDayService.GetStandardDaysMapAsync();
                 b.TotalWorkDays = CalculateTotalWorkDays(allSections, dayMap);
                 ComputeTheoreticalOutput(b, groupDiscountRate);
+                ComputePreLossOutputQty(b, preLossColdRollRatio, preLossColdDrawRatio,
+                    preLossFinalInspectionRatio, preLossFinalInspectionPurchaseRatio);
+                ComputeRealtimePreLossOutputQty(b,
+                    fcRecordsByBatch.GetValueOrDefault(b.Id) ?? new(),
+                    fcInspectionsByBatch.GetValueOrDefault(b.Id) ?? new(),
+                    preLossColdRollRatio, preLossColdDrawRatio,
+                    preLossFinalInspectionRatio, preLossFinalInspectionPurchaseRatio);
                 ComputeRealtimeTheoreticalOutput(b,
                     fcRecordsByBatch.GetValueOrDefault(b.Id) ?? new(),
                     fcInspectionsByBatch.GetValueOrDefault(b.Id) ?? new(),
@@ -2683,6 +2995,8 @@ public class ProductionRecordService : IProductionRecordService
                 s.SectionName,
                 s.SequenceNumber,
                 s.ProcessName,
+                s.EndProcessGroupId,
+                s.EndSectionName,
                 s.OutsourceVendor,
                 s.SendOutDate,
                 s.IsInternal,
@@ -2726,21 +3040,28 @@ public class ProductionRecordService : IProductionRecordService
             .Where(n => n != null)
             .Distinct()
             .ToList();
+
+        // 6a-2. 成品包装日期（主批号或附加批次命中；供「包装入库」工位计入执行进度）
+        var packagingDateMap = await GetPackagingDateMapAsync(
+            allBatchNos.Where(n => n != null).Select(n => n!).ToList());
         var warehouseBatchEntries = await _context.InventoryBatches
             .Where(ib => ib.ProductionBatchNo != null && allBatchNos.Contains(ib.ProductionBatchNo))
-            .Select(ib => new { ib.ProductionBatchNo, ib.MaterialType })
+            .Select(ib => new { ib.ProductionBatchNo, ib.MaterialForm, ib.QualityStatus, ib.Specification })
             .Distinct()
             .ToListAsync();
 
         // 6b-2. 附加生产批号命中（多批号合并入库：主批号外的批号存在 AdditionalBatchEntries）。
-        // 附加批号仅成品库使用，故按 FG 仓库窄投影取回后内存解析，避免逐批号 OR Contains 造成表达式膨胀。
+        // 附加批号仅成品库使用，故按成品库窄投影取回后内存解析，避免逐批号 OR Contains 造成表达式膨胀。
+        // 2026-11-19：生效仓库由 FG 放宽为 FG + FG_STOCK（与入库写入侧守卫同步）。
         var batchNoSet = new HashSet<string>(
             allBatchNos.Where(n => n != null).Select(n => n!), StringComparer.OrdinalIgnoreCase);
         if (batchNoSet.Count > 0)
         {
             var additionalEntriesRaw = await _context.InventoryBatches
-                .Where(ib => ib.AdditionalBatchEntries != null && ib.Warehouse.Code == "FG")
-                .Select(ib => new { ib.AdditionalBatchEntries, ib.MaterialType })
+                .Where(ib => ib.AdditionalBatchEntries != null
+                             && (ib.Warehouse.Code == WarehouseCodes.FinishedGoods
+                                 || ib.Warehouse.Code == WarehouseCodes.FinishedStock))
+                .Select(ib => new { ib.AdditionalBatchEntries, ib.MaterialForm, ib.QualityStatus, ib.Specification })
                 .ToListAsync();
 
             foreach (var raw in additionalEntriesRaw)
@@ -2748,21 +3069,16 @@ public class ProductionRecordService : IProductionRecordService
                 foreach (var entry in BatchEntryHelper.Parse(raw.AdditionalBatchEntries))
                 {
                     if (batchNoSet.Contains(entry.ProductionBatchNo))
-                        warehouseBatchEntries.Add(new { ProductionBatchNo = (string?)entry.ProductionBatchNo, raw.MaterialType });
+                        warehouseBatchEntries.Add(new
+                        {
+                            ProductionBatchNo = (string?)entry.ProductionBatchNo,
+                            raw.MaterialForm,
+                            raw.QualityStatus,
+                            raw.Specification
+                        });
                 }
             }
         }
-
-        // 复合键集合：有效投料>0时需精确匹配"批次号|物料类型"
-        var warehouseKeySet = new HashSet<string>(
-            warehouseBatchEntries.Where(x => x.ProductionBatchNo != null)
-                .Select(x => $"{x.ProductionBatchNo}|{x.MaterialType}"),
-            StringComparer.OrdinalIgnoreCase);
-        // 纯批次号集合：有效投料=0（全次品）时只需匹配批次号
-        var warehouseBatchOnlySet = new HashSet<string>(
-            warehouseBatchEntries.Where(x => x.ProductionBatchNo != null)
-                .Select(x => x.ProductionBatchNo!),
-            StringComparer.OrdinalIgnoreCase);
 
         // 7. 逐批次计算跟踪字段
         foreach (var batchId in activeBatchIds)
@@ -2777,10 +3093,25 @@ public class ProductionRecordService : IProductionRecordService
             var hasRecords = productionRecords.Count > 0 || sectionOutsources.Count > 0 || inspections.Count > 0;
 
             // 状态判定优先级：完成（已入库）> 成检 > 在产/未产
-            // 仓库入库动态匹配：有效投料重量>0时需物料类型一致（排除次品入库），=0时全匹配（全次品场景）
-            var hasWarehouse = batch.ProductionBatchNo != null && (batch.CurrentValidWeight > 0
-                ? warehouseKeySet.Contains($"{batch.ProductionBatchNo}|{batch.ManufacturingItem}")
-                : warehouseBatchOnlySet.Contains(batch.ProductionBatchNo));
+            // 普通入库完成判定（规格 ≡ 批次成品规格 + 进度收尾，2026-11-29 口径；无质量档门禁，报废也认）：
+            // 且仅当批次路线仍含「普通入库」工段时才认（2026-11-15，与单批次路径同口径）
+            var progressGlobalMap = batch.ProcessGroups.BuildGlobalSectionSequenceMap();
+            var progressSeq = WarehouseCompletionHelper.ComputeProgressSeq(
+                progressGlobalMap,
+                productionRecords.Select(r => (r.ProcessGroupId, (string?)r.SectionName)),
+                sectionOutsources.Select(s => (s.EndProcessGroupId, (string?)s.EndSectionName)),
+                inspections.Select(p => (p.ProcessGroupId, (string?)p.SectionName)));
+            var batchInbounds = batch.ProductionBatchNo == null
+                ? new List<string?>()
+                : warehouseBatchEntries
+                    .Where(x => x.ProductionBatchNo != null
+                        && string.Equals(x.ProductionBatchNo, batch.ProductionBatchNo, StringComparison.OrdinalIgnoreCase))
+                    .Select(x => (string?)x.Specification)
+                    .ToList();
+            // 对外加工批次只认对外台账，普通入库台账不参与判定
+            var hasWarehouse = !WarehouseCompletionHelper.IsEntrustedProcessing(batch)
+                && WarehouseCompletionHelper.IsWarehouseInboundCompletesBatch(
+                    batch, progressSeq, batchInbounds);
             if (hasWarehouse)
             {
                 // 成品已入库 → 完成（2026-10-18 起不再依赖成检到料记录）
@@ -2797,21 +3128,26 @@ public class ProductionRecordService : IProductionRecordService
             // 转换委外列表为命名类型
             var outsourceInfos = sectionOutsources.Select(s => new SectionOutsourceInfo(
                 s.Id, 0, s.ProcessGroupId, s.SectionName, s.SequenceNumber,
-                s.ProcessName, s.OutsourceVendor, s.SendOutDate, s.RecoveryCount,
+                s.ProcessName, s.EndProcessGroupId, s.EndSectionName,
+                s.OutsourceVendor, s.SendOutDate, s.RecoveryCount,
                 s.RecoveryWeight, s.IsInternal, s.MaxRecoveryDate, s.Status
             )).ToList();
 
             // 公共跟踪计算
+            DateTime? latestPackagingDate = batch.ProductionBatchNo != null
+                && packagingDateMap.TryGetValue(batch.ProductionBatchNo, out var packagingDates)
+                    ? packagingDates.Latest
+                    : null;
             var dayMap = await _standardWorkDayService.GetStandardDaysMapAsync();
             var reachedLastStationCompleted = ComputeBatchTrackingCore(batch, pgSpecLookup, productionRecords,
-                outsourceInfos, inspections, coldRollCompleteRatio, dayMap);
+                outsourceInfos, inspections, coldRollCompleteRatio, dayMap, latestPackagingDate);
 
             // 状态定稿：未入库时，已到达/越过「成检」生产模式 → 成检（对齐单批次刷新路径）
+            // 剩余工量不在此归零：检验工段也有标准天数，由 ComputeBatchTrackingCore 按后续工段累加得出
             if (batch.Status != BatchStatus.Suspended && !hasWarehouse
                 && ReachedFinalInspectionGate(batch, productionRecords, outsourceInfos, inspections))
             {
                 batch.Status = BatchStatus.InFinalInspection;
-                batch.RemainingWorkDays = 0;
             }
 
             // 状态定稿：整批无入库工位时，走完最后一个工位并判定完工 → 直接完成（对齐单批次刷新路径）
@@ -2838,6 +3174,11 @@ public class ProductionRecordService : IProductionRecordService
             }
 
             ComputeTheoreticalOutput(batch, groupDiscountRate);
+            ComputePreLossOutputQty(batch, preLossColdRollRatio, preLossColdDrawRatio,
+                preLossFinalInspectionRatio, preLossFinalInspectionPurchaseRatio);
+            ComputeRealtimePreLossOutputQty(batch, productionRecords, inspections,
+                preLossColdRollRatio, preLossColdDrawRatio,
+                preLossFinalInspectionRatio, preLossFinalInspectionPurchaseRatio);
 
             // 实时理论成品支/重（三类来源按全局工序序取最新）
             ComputeRealtimeTheoreticalOutput(batch, productionRecords, inspections,
@@ -2862,6 +3203,27 @@ public class ProductionRecordService : IProductionRecordService
     /// 是否「已执行到全局最后一个工位且该工位判定完工」——供无入库工位批次据此直接判定完成
     /// （2026-11-03：入库工位必须位于末位，无入库工位的批次以末工位完工为完成信号）。
     /// </returns>
+    /// <summary>
+    /// 「下一生产模式」= 本批次内序号严格 +1 的那个生产模式（ProcessGroup.SequenceNumber）。
+    /// 与「下一工段所在生产模式」不同：不随工段走，缺号即 null（显示「-」）。
+    /// 未投产（当前生产模式为空）→ 取序号最小的首个生产模式；全部完成 → 无更大序号 → null。
+    /// </summary>
+    private static string? ResolveNextProcessBySequence(ProductionBatch batch, string? currentProcessName)
+    {
+        var groups = batch.ProcessGroups;
+        if (string.IsNullOrEmpty(currentProcessName))
+            return groups.OrderBy(pg => pg.SequenceNumber).Select(pg => pg.ProcessName).FirstOrDefault();
+
+        var currentPg = groups.FirstOrDefault(pg =>
+            string.Equals(pg.ProcessName, currentProcessName, StringComparison.OrdinalIgnoreCase));
+        if (currentPg == null) return null;
+
+        return groups
+            .Where(pg => pg.SequenceNumber == currentPg.SequenceNumber + 1)
+            .Select(pg => pg.ProcessName)
+            .FirstOrDefault();
+    }
+
     private static bool ComputeBatchTrackingCore(
         ProductionBatch batch,
         Dictionary<int, string> pgSpecLookup,
@@ -2869,7 +3231,8 @@ public class ProductionRecordService : IProductionRecordService
         List<SectionOutsourceInfo> sectionOutsources,
         List<QualityInspectionRecord> inspections,
         decimal coldRollCompleteRatio,
-        Dictionary<string, double> dayMap)
+        Dictionary<string, double> dayMap,
+        DateTime? latestPackagingDate = null)
     {
         // 生产模式内部工段序号各自从 1 开始，跨模式进度比较一律换算为「全局工位号」
         var globalSeqMap = batch.ProcessGroups.BuildGlobalSectionSequenceMap();
@@ -2883,9 +3246,10 @@ public class ProductionRecordService : IProductionRecordService
             .FirstOrDefault();
         ProductionRecord? maxSeqRecord = bestRecord?.Record;
 
-        // 同一工段可能分包给多家委外单位（V5.117）：同工位号取发出日期最新的一条（同日按 Id 降序）
+        // 委外执行到「截止加工工段」：按截止工位的全局序号排位（多工段区间一次推进多个工位）；
+        // 同一工位多家分包时（V5.117/V5.118）取发出日期最新的一条（同日按 Id 降序）
         var bestOutsource = sectionOutsources
-            .Select(s => new { Record = s, Seq = globalSeqMap.GetGlobalSectionSequence(s.ProcessGroupId, s.SectionName) ?? -1 })
+            .Select(s => new { Record = s, Seq = globalSeqMap.GetGlobalSectionSequence(s.EndProcessGroupId, s.EndSectionName) ?? -1 })
             .Where(x => x.Seq >= 0)
             .OrderByDescending(x => x.Seq)
             .ThenByDescending(x => x.Record.SendOutDate)
@@ -2905,8 +3269,12 @@ public class ProductionRecordService : IProductionRecordService
         int maxOutsourceSeq = bestOutsource?.Seq ?? -1;
         int maxInspectionSeq = bestInspection?.Seq ?? -1;
 
-        // 三取最大（生产记录〔含去油/酸洗行〕/ 工段委外 / 全部检验记录）
-        int overallMaxSeq = Math.Max(Math.Max(maxRecordSeq, maxOutsourceSeq), maxInspectionSeq);
+        // 成品包装：批次工序组含「包装」工段且有包装记录时，该工位计入执行进度
+        var packingSection = latestPackagingDate.HasValue ? FindPackingSection(batch, globalSeqMap) : null;
+        int maxPackingSeq = packingSection?.Sequence ?? -1;
+
+        // 四取最大（生产记录〔含去油/酸洗行〕/ 工段委外 / 全部检验记录 / 成品包装）
+        int overallMaxSeq = Math.Max(Math.Max(Math.Max(maxRecordSeq, maxOutsourceSeq), maxInspectionSeq), maxPackingSeq);
 
         // ====== 当前工段是否完工（前移：完工后当前设备/委外均清空） ======
         if (overallMaxSeq < 0)
@@ -2923,9 +3291,18 @@ public class ProductionRecordService : IProductionRecordService
             var producedWeight = productionRecords
                 .Where(r => r.ProcessGroupId == pgId && r.SectionName == sectionKey && r.Weight.HasValue)
                 .Sum(r => r.Weight!.Value);
-            var recoveredWeight = sectionOutsources
-                .Where(o => o.ProcessGroupId == pgId && o.SectionName == sectionKey)
-                .Sum(o => o.RecoveryWeight);
+            // 委外回收按区间覆盖：该工位落在某条委外区间内（含单工段）即计入其正常回收重量
+            var recordSeq = globalSeqMap.GetGlobalSectionSequence(pgId, sectionKey);
+            var recoveredWeight = recordSeq == null
+                ? 0m
+                : sectionOutsources
+                    .Where(o =>
+                    {
+                        var s = globalSeqMap.GetGlobalSectionSequence(o.ProcessGroupId, o.SectionName);
+                        var e = globalSeqMap.GetGlobalSectionSequence(o.EndProcessGroupId, o.EndSectionName);
+                        return s.HasValue && e.HasValue && recordSeq.Value >= s.Value && recordSeq.Value <= e.Value;
+                    })
+                    .Sum(o => o.RecoveryWeight);
             var totalWeight = producedWeight + recoveredWeight;
             var threshold = (batch.CurrentValidWeight ?? batch.InputWeight ?? 0) * coldRollCompleteRatio;
             batch.CurrentSectionCompleted = totalWeight >= threshold;
@@ -2946,6 +3323,11 @@ public class ProductionRecordService : IProductionRecordService
             // 去油/酸洗：CompletedDate 为空表示仍在浸泡中（未完工），有值即完工
             batch.CurrentSectionCompleted = maxSeqRecord?.CompletedDate != null;
         }
+        else if (overallMaxSeq == maxPackingSeq && packingSection.HasValue)
+        {
+            // 成品包装：有包装记录即「包装入库」工位完工（数据源只提供日期，无支数/重量判据）
+            batch.CurrentSectionCompleted = true;
+        }
         else
         {
             // 其它工段（含全部检验项）：有记录即完工
@@ -2961,7 +3343,8 @@ public class ProductionRecordService : IProductionRecordService
         {
             maxSeqRecordDate,
             (maxSeqOutsource?.RecoveryCount > 0 && maxSeqOutsource?.MaxRecoveryDate is { } outRecDate) ? outRecDate : maxSeqOutsource?.SendOutDate,
-            maxSeqInspection?.InspectionDate
+            maxSeqInspection?.InspectionDate,
+            maxPackingSeq >= 0 ? latestPackagingDate : null
         }.Max();
 
         // ====== 当前工段/生产模式/规格（按 overallMaxSeq 唯一归因，与下一工段/剩余工量同口径） ======
@@ -2975,9 +3358,20 @@ public class ProductionRecordService : IProductionRecordService
         }
         else if (overallMaxSeq == maxOutsourceSeq)
         {
-            batch.CurrentGroupName = maxSeqOutsource!.ProcessName;
-            batch.CurrentSectionName = maxSeqOutsource.SectionName;
-            batch.CurrentSpec = pgSpecLookup.GetValueOrDefault(maxSeqOutsource.ProcessGroupId);
+            // 多工段区间归因到「截止加工位置」（生产模式/工段/规格同口径）
+            var endPgId = maxSeqOutsource!.EndProcessGroupId > 0 ? maxSeqOutsource.EndProcessGroupId : maxSeqOutsource.ProcessGroupId;
+            var endPg = batch.ProcessGroups.FirstOrDefault(pg => pg.Id == endPgId);
+            batch.CurrentGroupName = endPg?.ProcessName ?? maxSeqOutsource.ProcessName;
+            batch.CurrentSectionName = SectionKeys.ToKey(maxSeqOutsource.EndSectionName) ?? maxSeqOutsource.EndSectionName;
+            batch.CurrentSpec = pgSpecLookup.GetValueOrDefault(endPgId);
+        }
+        else if (overallMaxSeq == maxPackingSeq && packingSection.HasValue)
+        {
+            // 成品包装：当前工段 = 「包装入库」（归因到含该工段的生产模式）
+            var packingPg = batch.ProcessGroups.FirstOrDefault(pg => pg.Id == packingSection.Value.ProcessGroupId);
+            batch.CurrentGroupName = packingPg?.ProcessName;
+            batch.CurrentSectionName = SectionKeys.Packing;
+            batch.CurrentSpec = packingPg != null ? pgSpecLookup.GetValueOrDefault(packingPg.Id) : null;
         }
         else
         {
@@ -3007,10 +3401,14 @@ public class ProductionRecordService : IProductionRecordService
                 : null;
 
             // 当前委外：序号最大的委外记录，未达回收阈值（含部分回收）即显示单位（与完工判定同源）
-            // 厂内虚拟发外（IsInternal）只作位置标记，不显示为「当前委外」（实际进度以生产记录为准）
+            // 2026-12-03：厂内虚拟发外（IsInternal）也显示 —— 料未开轧时从列表能看到所在单位（如「四厂」）；
+            // 该工位已上设备轧制（生产记录到达该工位或更后）且有设备名时，即转为「当前设备」不显示厂内单位；
+            // 若生产记录未填设备名，则保留厂内单位，保证「当前位置」不会两列皆空。
+            // 仅影响展示，完工判定仍不采信厂内委外的回收状态（见上方 CurrentSectionCompleted 判定）。
             batch.CurrentOutsource = maxSeqOutsource != null
-                && !maxSeqOutsource.IsInternal
                 && maxSeqOutsource.Status != SectionOutsourceStatus.Recovered
+                && !(maxSeqOutsource.IsInternal && maxRecordSeq >= maxOutsourceSeq
+                     && !string.IsNullOrWhiteSpace(maxSeqRecord?.EquipmentName))
                 ? maxSeqOutsource.OutsourceVendor
                 : null;
         }
@@ -3046,7 +3444,6 @@ public class ProductionRecordService : IProductionRecordService
                 batch.NextSectionName = null;
                 batch.CorrespondingSpec = null;
             }
-            batch.NextProcess = firstPg?.ProcessName;
         }
         else
         {
@@ -3056,17 +3453,13 @@ public class ProductionRecordService : IProductionRecordService
             batch.CorrespondingSpec = nextSection != null
                 ? pgSpecLookup.GetValueOrDefault(nextSection.pgId)
                 : null;
-            batch.NextProcess = nextSection != null
-                ? batch.ProcessGroups
-                    .Where(pg => pg.Id == nextSection.pgId)
-                    .Select(pg => pg.ProcessName)
-                    .FirstOrDefault()
-                : null;
         }
 
-        // ====== 剩余工量计算（排除"入库"工段） ======
+        // 下一生产模式：按「现生产模式序号 + 1」取本批次内的下一个生产模式（不再是下一工段所在模式）
+        batch.NextProcess = ResolveNextProcessBySequence(batch, batch.CurrentGroupName);
+
+        // ====== 剩余工量计算（含全部工段，含「入库」0.25 天） ======
         var sectionTuples = allSections
-            .Where(s => s.SectionName != SectionDefs.Warehouse)
             .Select(s => (s.SectionName, s.Sequence))
             .ToList();
         batch.RemainingWorkDays = CalculateRemainingWorkDays(
@@ -3398,8 +3791,8 @@ public class ProductionRecordService : IProductionRecordService
             var kw = query.Keyword;
             joined = joined.Where(x =>
                 (x.c.ProductionBatchNo != null && x.c.ProductionBatchNo.Contains(kw))
-                || (x.c.WorkOrderNo != null && x.c.WorkOrderNo.Contains(kw))
-                || (x.c.SalesOrderNo != null && x.c.SalesOrderNo.Contains(kw))
+                || (x.r.ProductionBatch.WorkOrderNo != null && x.r.ProductionBatch.WorkOrderNo.Contains(kw))
+                || (x.r.ProductionBatch.SalesOrderNo != null && x.r.ProductionBatch.SalesOrderNo.Contains(kw))
                 || x.c.ProcessName.Contains(kw)
                 || (x.c.ManufacturingSpec != null && x.c.ManufacturingSpec.Contains(kw))
                 || (x.c.Remark != null && x.c.Remark.Contains(kw))
@@ -3427,8 +3820,8 @@ public class ProductionRecordService : IProductionRecordService
             ProductionRecordId = x.c.ProductionRecordId,
             ProductionBatchId = x.r.ProductionBatchId,
             ProductionBatchNo = x.c.ProductionBatchNo,
-            WorkOrderNo = x.c.WorkOrderNo,
-            SalesOrderNo = x.c.SalesOrderNo,
+            WorkOrderNo = x.r.ProductionBatch.WorkOrderNo,
+            SalesOrderNo = x.r.ProductionBatch.SalesOrderNo,
             ProcessGroupId = x.c.ProcessGroupId,
             ProcessName = x.c.ProcessName,
             ManufacturingSpec = x.c.ManufacturingSpec,
@@ -3770,80 +4163,6 @@ public class ProductionRecordService : IProductionRecordService
         };
     }
 
-    public async Task<PagedResult<OutsourceRecoveryDto>> GetAllOutsourceRecoveriesAsync(QueryParams query)
-    {
-        var queryable = _context.OutsourceRecoveries
-            .AsNoTracking()
-            .Include(r => r.SectionOutsource)
-            .AsQueryable();
-
-        if (!string.IsNullOrWhiteSpace(query.Keyword))
-        {
-            queryable = queryable.Where(r => r.SectionOutsource.OutsourceVendor.Contains(query.Keyword)
-                || r.SectionOutsource.ProcessName.Contains(query.Keyword)
-                || (r.SectionOutsource.ProductionBatch != null && r.SectionOutsource.ProductionBatch.ProductionBatchNo.Contains(query.Keyword))
-                || (r.SectionOutsource.SectionName != null && r.SectionOutsource.SectionName.Contains(query.Keyword))
-                || (r.Remark != null && r.Remark.Contains(query.Keyword))
-                || (r.SectionOutsource.OutsourceSpec != null && r.SectionOutsource.OutsourceSpec.Contains(query.Keyword))
-                || (r.SectionOutsource.ManufacturingSpec != null && r.SectionOutsource.ManufacturingSpec.Contains(query.Keyword))
-                || (r.SectionOutsource.TagNo != null && r.SectionOutsource.TagNo.Contains(query.Keyword))
-                || (r.SectionOutsource.PlantGrade != null && r.SectionOutsource.PlantGrade.Contains(query.Keyword)));
-        }
-
-        var totalCount = await queryable.CountAsync();
-
-        queryable = (query.SortBy?.ToLower(), query.IsDescending) switch
-        {
-            ("recoverydate", false) => queryable.OrderBy(r => r.RecoveryDate),
-            ("recoverydate", true) => queryable.OrderByDescending(r => r.RecoveryDate),
-            ("recoveryquantity", false) => queryable.OrderBy(r => r.RecoveryQuantity ?? 0),
-            ("recoveryquantity", true) => queryable.OrderByDescending(r => r.RecoveryQuantity ?? 0),
-            ("recoveryweight", false) => queryable.OrderBy(r => r.RecoveryWeight ?? 0),
-            ("recoveryweight", true) => queryable.OrderByDescending(r => r.RecoveryWeight ?? 0),
-            ("unprocessedquantity", false) => queryable.OrderBy(r => r.UnprocessedQuantity ?? 0),
-            ("unprocessedquantity", true) => queryable.OrderByDescending(r => r.UnprocessedQuantity ?? 0),
-            ("unprocessedweight", false) => queryable.OrderBy(r => r.UnprocessedWeight ?? 0),
-            ("unprocessedweight", true) => queryable.OrderByDescending(r => r.UnprocessedWeight ?? 0),
-            ("remark", false) => queryable.OrderBy(r => r.Remark ?? ""),
-            ("remark", true) => queryable.OrderByDescending(r => r.Remark ?? ""),
-            ("createdtime", false) => queryable.OrderBy(r => r.CreatedTime),
-            ("createdtime", true) => queryable.OrderByDescending(r => r.CreatedTime),
-            ("updatedtime", false) => queryable.OrderBy(r => r.UpdatedTime),
-            ("updatedtime", true) => queryable.OrderByDescending(r => r.UpdatedTime),
-            _ => query.IsDescending
-                ? queryable.OrderByDescending(r => r.CreatedTime)
-                : queryable.OrderBy(r => r.CreatedTime)
-        };
-
-        var items = await queryable
-            .Skip(query.Skip)
-            .Take(query.PageSize)
-            .Select(r => new OutsourceRecoveryDto
-            {
-                Id = r.Id,
-                SectionOutsourceId = r.SectionOutsourceId,
-                RecoveryDate = r.RecoveryDate,
-                RecoveryQuantity = r.RecoveryQuantity,
-                RecoveryWeight = r.RecoveryWeight,
-                UnprocessedQuantity = r.UnprocessedQuantity,
-                UnprocessedWeight = r.UnprocessedWeight,
-                Remark = r.Remark,
-                ProductionBatchNo = r.SectionOutsource.ProductionBatch.ProductionBatchNo,
-                OutsourceVendor = r.SectionOutsource.OutsourceVendor,
-                ProcessName = r.SectionOutsource.ProcessName,
-                SectionName = r.SectionOutsource.SectionName
-            })
-            .ToListAsync();
-
-        return new PagedResult<OutsourceRecoveryDto>
-        {
-            Items = items,
-            TotalCount = totalCount,
-            PageIndex = query.PageIndex,
-            PageSize = query.PageSize
-        };
-    }
-
     public async Task<List<SectionOutsourceDto>> GetAllSectionOutsourceListAsync()
     {
         var query = from s in _context.SectionOutsources
@@ -3872,37 +4191,6 @@ public class ProductionRecordService : IProductionRecordService
                         ProductionBatchNo = b.ProductionBatchNo,
                         CreatedTime = s.CreatedTime,
                         UpdatedTime = s.UpdatedTime
-                    };
-        return await query.ToListAsync();
-    }
-
-    public async Task<List<OutsourceRecoveryDto>> GetAllOutsourceRecoveryListAsync()
-    {
-        var query = from r in _context.OutsourceRecoveries
-                    join s in _context.SectionOutsources on r.SectionOutsourceId equals s.Id
-                    join b in _context.ProductionBatches on s.ProductionBatchId equals b.Id
-                    orderby r.Id descending
-                    select new OutsourceRecoveryDto
-                    {
-                        Id = r.Id,
-                        SectionOutsourceId = r.SectionOutsourceId,
-                        RecoveryDate = r.RecoveryDate,
-                        RecoveryQuantity = r.RecoveryQuantity,
-                        RecoveryWeight = r.RecoveryWeight,
-                        UnprocessedQuantity = r.UnprocessedQuantity,
-                        UnprocessedWeight = r.UnprocessedWeight,
-                        Remark = r.Remark,
-                        ProductionBatchNo = b.ProductionBatchNo,
-                        OutsourceVendor = s.OutsourceVendor,
-                        ProcessName = s.ProcessName,
-                        SectionName = s.SectionName,
-                        ManufacturingSpec = s.ManufacturingSpec,
-                        OutsourceSpec = s.OutsourceSpec,
-                        TagNo = s.TagNo,
-                        PlantGrade = s.PlantGrade,
-                        SendQuantity = s.SendQuantity,
-                        SendWeight = s.SendWeight,
-                        CreatedTime = r.CreatedTime
                     };
         return await query.ToListAsync();
     }
@@ -4195,8 +4483,8 @@ public class ProductionRecordService : IProductionRecordService
                         select new
                         {
                             c.ProductionBatchNo,
-                            c.WorkOrderNo,
-                            c.SalesOrderNo,
+                            WorkOrderNo = r.ProductionBatch.WorkOrderNo,
+                            SalesOrderNo = r.ProductionBatch.SalesOrderNo,
                             c.ProcessName,
                             c.ManufacturingSpec,
                             r.SectionName,
@@ -4239,7 +4527,9 @@ public class ProductionRecordService : IProductionRecordService
     // ========== 剩余工量计算 ==========
 
     /// <summary>
-    /// 计算批次剩余工量（天）
+    /// 计算批次剩余工量（天）：与「全工量」同口径，从当前执行位置起累加后续工段的「标准天数」。
+    /// 生产工段与检验工段均配置了标准天数，故成检阶段的剩余工量同样按检验工段落累加，
+    /// 不再对「成检」状态特殊归零（仅「完成」无剩余工量）。
     /// </summary>
     private static int CalculateRemainingWorkDays(
         BatchStatus status,
@@ -4248,8 +4538,8 @@ public class ProductionRecordService : IProductionRecordService
         List<(string SectionName, int Sequence)> allSections,
         Dictionary<string, double> dayMap)
     {
-        // 完成/成检 → 0
-        if (status == BatchStatus.Completed || status == BatchStatus.InFinalInspection)
+        // 仅「完成」无剩余工量；成检阶段仍有检验工段待做，按后续工段标准天数累加
+        if (status == BatchStatus.Completed)
             return 0;
 
         if (allSections.Count == 0) return 0;
@@ -4313,7 +4603,7 @@ public class ProductionRecordService : IProductionRecordService
     private static string CalculateProductStatus(
         string processName,
         string? manufacturingSpec,
-        string? batchManufacturingItem,
+        OrderMatch? batchManufacturingItem,
         List<ProcessGroup> processGroups,
         string? finishedSpec = null)
     {

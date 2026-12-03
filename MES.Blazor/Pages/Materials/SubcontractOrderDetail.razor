@@ -161,6 +161,7 @@
     private EditOrderModel _editOrder = new();
     private string _dateText = "";
     private string _returnDeadlineText = "";
+    private string _requiredRecoveryRateStr = "96.5";
     private string _outQuantityStr = "";
     private string _outWeightStr = "";
     private List<SupplierProfileDto> _suppliers = new();
@@ -197,12 +198,13 @@
         public int SupplierId { get; set; }
         public string ProcessType { get; set; } = "Piercing";
         public string? FurnaceNumber { get; set; }
-        public MaterialType OutMaterialCategory { get; set; }
+        public MaterialForm OutMaterialCategory { get; set; }
         public string OutPlantGrade { get; set; } = string.Empty;
         public string OutSpecification { get; set; } = string.Empty;
         public int OutQuantity { get; set; }
         public decimal OutWeight { get; set; }
         public DateTime? ReturnDeadline { get; set; }
+        public decimal RequiredRecoveryRate { get; set; } = 96.5m;
         public string? Remark { get; set; }
     }
 
@@ -210,7 +212,7 @@
     {
         public int Id { get; set; }
         public int Sequence { get; set; }
-        public MaterialType MaterialCategory { get; set; }
+        public MaterialForm MaterialCategory { get; set; }
         public string? PlantGrade { get; set; }
         public string ProcessSpecification { get; set; } = string.Empty;
         public string UnitWeightStr { get; set; } = string.Empty;
@@ -275,7 +277,8 @@
         InitDetailColumns();
         await LoadColumnPrefs();
 
-        _suppliers = await SupplierService.GetActiveAsync();
+        // 委外加工单只适用「圆棒穿孔」委外单位
+        _suppliers = (await SupplierService.GetActiveAsync()).Where(s => s.IsOutsourcePiercing).ToList();
         await LoadData();
     }
 
@@ -295,6 +298,7 @@
             new() { Key = "outquantity", Label = "发出支数", Visible = true },
             new() { Key = "outweight", Label = "发出重量", Visible = true },
             new() { Key = "returndeadline", Label = "收回期限", Visible = true },
+            new() { Key = "requiredrecoveryrate", Label = "要求回收率(%)", Visible = true },
             new() { Key = "inquantity", Label = "已收回支数", Visible = true },
             new() { Key = "inweight", Label = "已收回重量", Visible = true },
             new() { Key = "returnquantity", Label = "退货总量", Visible = true },
@@ -326,7 +330,7 @@
             new() { Key = "sourceworkorderno", Label = "来源工单号", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "pricingunit", Label = "计价单位", Visible = true, GroupKey = 1, GroupName = "加工要求" },
             new() { Key = "processunitprice", Label = "单价", Visible = true, GroupKey = 1, GroupName = "加工要求" },
-            new() { Key = "processtotalamount", Label = "金额(元)", Visible = true, GroupKey = 1, GroupName = "加工要求" },
+            new() { Key = "processtotalamount", Label = "估算金额(元)", Visible = true, GroupKey = 1, GroupName = "加工要求" },
         };
 
         // G2: 工单信息
@@ -339,7 +343,7 @@
             new() { Key = "wodeliverydate", Label = "交货日期", Visible = false, GroupKey = 2, GroupName = "工单信息" },
             new() { Key = "wodelaypenalty", Label = "延期罚款", Visible = false, GroupKey = 2, GroupName = "工单信息" },
             new() { Key = "wosettlementmethod", Label = "结算方式", Visible = false, GroupKey = 2, GroupName = "工单信息" },
-            new() { Key = "woplantgrade", Label = "厂内牌号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
+            new() { Key = "woplantgrade", Label = "工厂牌号", Visible = false, GroupKey = 2, GroupName = "工单信息" },
             new() { Key = "wospecification", Label = "规格", Visible = false, GroupKey = 2, GroupName = "工单信息" },
             new() { Key = "wolengthstatus", Label = "长度状态", Visible = false, GroupKey = 2, GroupName = "工单信息" },
             new() { Key = "womaxlength", Label = "最长长度", Visible = false, GroupKey = 2, GroupName = "工单信息" },
@@ -438,10 +442,12 @@
             OutQuantity = _order.OutQuantity,
             OutWeight = _order.OutWeight,
             ReturnDeadline = _order.ReturnDeadline,
+            RequiredRecoveryRate = _order.RequiredRecoveryRate,
             Remark = _order.Remark
         };
         _dateText = _order.OrderDate.ToString("yyyy-MM-dd");
         _returnDeadlineText = _order.ReturnDeadline?.ToString("yyyy-MM-dd") ?? "";
+        _requiredRecoveryRateStr = _order.RequiredRecoveryRate.ToString("0.0");
         _outQuantityStr = _order.OutQuantity.ToString();
         _outWeightStr = _order.OutWeight.ToString("G29");
         _editReturnItems = _order.ReturnItems.Select(i => new EditReturnItemModel
@@ -512,6 +518,8 @@
             errors.Add("发出支数必须为大于等于0的整数");
         if (!decimal.TryParse(_outWeightStr, out var outWgt) || outWgt <= 0)
             errors.Add("发出重量必须大于0");
+        if (!decimal.TryParse(_requiredRecoveryRateStr, out var reqRate) || reqRate <= 0 || reqRate > 100)
+            errors.Add("要求回收率必须为 0~100 之间的数值");
         if (_editOrder.ProcessType == default) errors.Add("加工类型不能为空");
         if (string.IsNullOrWhiteSpace(_editOrder.OutPlantGrade)) errors.Add("发出工厂牌号不能为空");
         if (string.IsNullOrWhiteSpace(_editOrder.OutSpecification)) errors.Add("发出规格不能为空");
@@ -526,6 +534,7 @@
             _editOrder.OutQuantity = outQty;
             _editOrder.OutWeight = outWgt;
             _editOrder.ReturnDeadline = string.IsNullOrWhiteSpace(_returnDeadlineText) ? null : DateTime.Parse(_returnDeadlineText);
+            _editOrder.RequiredRecoveryRate = reqRate;
 
             var req = new UpdateSubcontractOrderRequest
             {
@@ -538,6 +547,7 @@
                 OutQuantity = _editOrder.OutQuantity,
                 OutWeight = _editOrder.OutWeight,
                 ReturnDeadline = _editOrder.ReturnDeadline,
+                RequiredRecoveryRate = _editOrder.RequiredRecoveryRate,
                 Remark = _editOrder.Remark,
                 ReturnItems = _editReturnItems.Select(i => new CreateReturnItemRequest
                 {
@@ -725,18 +735,18 @@
             case "outmaterialcategory":
                 if (_isEditMode)
                 {
-                    builder.OpenComponent<MudSelect<MaterialType>>(0);
+                    builder.OpenComponent<MudSelect<MaterialForm>>(0);
                     builder.AddAttribute(1, "Value", _editOrder.OutMaterialCategory);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<MaterialType>(this, v => _editOrder.OutMaterialCategory = v));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<MaterialForm>(this, v => _editOrder.OutMaterialCategory = v));
                     builder.AddAttribute(3, "Dense", true);
                     builder.AddAttribute(4, "Variant", Variant.Outlined);
                     builder.AddAttribute(5, "Size", Size.Small);
                     builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
                     {
-                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>())
+                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
                         {
-                            cb.OpenComponent<MudSelectItem<MaterialType>>(0);
-                            cb.AddAttribute(1, "Value", Enum.Parse<MaterialType>(opt.Value));
+                            cb.OpenComponent<MudSelectItem<MaterialForm>>(0);
+                            cb.AddAttribute(1, "Value", Enum.Parse<MaterialForm>(opt.Value));
                             cb.AddAttribute(2, "Text", opt.Display);
                             cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt.Display)));
                             cb.CloseComponent();
@@ -744,7 +754,7 @@
                     }));
                     builder.CloseComponent();
                 }
-                else { builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.OutMaterialCategory)); }
+                else { builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.OutMaterialCategory)); }
                 break;
             case "furnacenumber":
                 if (_isEditMode)
@@ -825,6 +835,20 @@
                 }
                 else { builder.AddContent(0, item.ReturnDeadline?.ToString("yyyy-MM-dd")); }
                 break;
+            case "requiredrecoveryrate":
+                if (_isEditMode)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Value", _requiredRecoveryRateStr);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => _requiredRecoveryRateStr = v));
+                    builder.AddAttribute(3, "Dense", true);
+                    builder.AddAttribute(4, "Variant", Variant.Outlined);
+                    builder.AddAttribute(5, "Size", Size.Small);
+                    builder.AddAttribute(6, "Placeholder", "如 96.5");
+                    builder.CloseComponent();
+                }
+                else { builder.AddContent(0, item.RequiredRecoveryRate.ToString("0.0") + "%"); }
+                break;
             case "inquantity":
                 builder.AddContent(0, item.InQuantity?.ToString("G29") ?? "0");
                 break;
@@ -861,18 +885,18 @@
             case "materialcategory":
                 if (_isEditMode)
                 {
-                    builder.OpenComponent<MudSelect<MaterialType>>(0);
+                    builder.OpenComponent<MudSelect<MaterialForm>>(0);
                     builder.AddAttribute(1, "Value", item.MaterialCategory);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<MaterialType>(this, v => item.MaterialCategory = v));
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<MaterialForm>(this, v => item.MaterialCategory = v));
                     builder.AddAttribute(3, "Dense", true);
                     builder.AddAttribute(4, "Variant", Variant.Outlined);
                     builder.AddAttribute(5, "Size", Size.Small);
                     builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
                     {
-                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>())
+                        foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
                         {
-                            cb.OpenComponent<MudSelectItem<MaterialType>>(0);
-                            cb.AddAttribute(1, "Value", Enum.Parse<MaterialType>(opt.Value));
+                            cb.OpenComponent<MudSelectItem<MaterialForm>>(0);
+                            cb.AddAttribute(1, "Value", Enum.Parse<MaterialForm>(opt.Value));
                             cb.AddAttribute(2, "Text", opt.Display);
                             cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt.Display)));
                             cb.CloseComponent();
@@ -880,7 +904,7 @@
                     }));
                     builder.CloseComponent();
                 }
-                else { builder.AddContent(0, DisplayHelper.GetMaterialTypeText(item.MaterialCategory)); }
+                else { builder.AddContent(0, DisplayHelper.GetMaterialFormText(item.MaterialCategory)); }
                 break;
             case "plantgrade":
                 if (_isEditMode)

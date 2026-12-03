@@ -32,6 +32,7 @@ public partial class AppDbContext
             entity.Property(e => e.ProcessType).IsRequired().HasMaxLength(50);
             entity.Property(e => e.BilletSpec).IsRequired().HasMaxLength(100);
             entity.Property(e => e.RollingSpec).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ProductStatus).IsRequired().HasMaxLength(20);
             entity.Property(e => e.MachineNo).HasMaxLength(200);
             entity.Property(e => e.DailyOutput).HasPrecision(18, 3);
             entity.Property(e => e.CompletionType).IsRequired().HasMaxLength(20).HasDefaultValue("None");
@@ -39,8 +40,8 @@ public partial class AppDbContext
             entity.Property(e => e.MergeDisplay).HasMaxLength(300);
             entity.Property(e => e.Remark).HasMaxLength(500);
 
-            // 唯一索引：四维度组合不重复（ProcessType + BilletSpec + RollingSpec + IsFinished）
-            entity.HasIndex(e => new { e.ProcessType, e.BilletSpec, e.RollingSpec, e.IsFinished })
+            // 唯一索引：四维度组合不重复（ProcessType + BilletSpec + RollingSpec + ProductStatus）
+            entity.HasIndex(e => new { e.ProcessType, e.BilletSpec, e.RollingSpec, e.ProductStatus })
                 .IsUnique()
                 .HasDatabaseName("UK_CRSS_Dimensions");
         });
@@ -54,12 +55,13 @@ public partial class AppDbContext
             entity.Property(e => e.ProcessType).IsRequired().HasMaxLength(50);
             entity.Property(e => e.BilletSpec).IsRequired().HasMaxLength(100);
             entity.Property(e => e.RollingSpec).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ProductStatus).IsRequired().HasMaxLength(20);
             entity.Property(e => e.MachineNo).HasMaxLength(200);
             entity.Property(e => e.DailyOutput).HasPrecision(18, 3);
             entity.Property(e => e.SampleCount).IsRequired().HasDefaultValue(0);
 
             // 唯一索引：四维度组合不重复（与冷轧排程小表 ColdRollSpecSchedule 维度一致）
-            entity.HasIndex(e => new { e.ProcessType, e.BilletSpec, e.RollingSpec, e.IsFinished })
+            entity.HasIndex(e => new { e.ProcessType, e.BilletSpec, e.RollingSpec, e.ProductStatus })
                 .IsUnique()
                 .HasDatabaseName("UK_CRC_Dimensions");
         });
@@ -80,23 +82,6 @@ public partial class AppDbContext
                 .HasDatabaseName("UK_CRMC_ProcessType");
         });
     }
-    private static void ConfigureColdRollMachineGroupConfig(ModelBuilder builder)
-    {
-        builder.Entity<ColdRollMachineGroupConfig>(entity =>
-        {
-            entity.ToTable("ColdRollMachineGroupConfig");
-            entity.HasKey(e => e.Id);
-            entity.Property(e => e.GroupKey).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.DisplayName).IsRequired().HasMaxLength(100);
-            entity.Property(e => e.ProcessKeys).HasMaxLength(500);
-            entity.Property(e => e.Remark).HasMaxLength(200);
-
-            // 唯一索引：组 Key 唯一
-            entity.HasIndex(e => e.GroupKey)
-                .IsUnique()
-                .HasDatabaseName("UK_CRMG_GroupKey");
-        });
-    }
     private static void ConfigureBatchPlanSchedule(ModelBuilder builder)
     {
         builder.Entity<BatchPlanSchedule>(entity =>
@@ -106,7 +91,7 @@ public partial class AppDbContext
             entity.Property(e => e.BatchId).IsRequired();
             entity.Property(e => e.IsFlow).IsRequired();
             entity.Property(e => e.FlowLevel).IsRequired();
-            entity.Property(e => e.FlowTarget).HasMaxLength(50);
+            entity.Property(e => e.FlowSection).HasMaxLength(100);
             entity.Property(e => e.FlowCRType).HasMaxLength(100);
             entity.Property(e => e.FlowExecSpec).HasMaxLength(100);
             entity.Property(e => e.IsGrabOrder).IsRequired();

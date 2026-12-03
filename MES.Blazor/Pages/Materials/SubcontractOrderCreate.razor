@@ -69,16 +69,16 @@
                             <div style="overflow-x: auto; overflow-y: auto; margin-top: 8px; max-height: 25vh;">
                                 <MudTable Breakpoint="Breakpoint.None" T="ProcurementStatusDto" Items="@procurementItems" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                                     <HeaderContent>
-                                        <MudTh Style="width: 120px;">工单号</MudTh>
-                                        <MudTh Style="width: 90px;">物料分类</MudTh>
-                                        <MudTh Style="width: 110px;">工厂牌号</MudTh>
-                                        <MudTh Style="width: 100px;" Class="text-right">计划总量(kg)</MudTh>
-                                        <MudTh Style="width: 100px;" Class="text-right">已委外(kg)</MudTh>
-                                        <MudTh Style="width: 100px;" Class="text-right">缺少量(kg)</MudTh>
-                                        <MudTh Style="width: 90px;">工单关注</MudTh>
-                                        <MudTh Style="width: 90px;">原锁执行</MudTh>
-                                        <MudTh Style="width: 90px;">工单计划性</MudTh>
-                                        <MudTh Style="width: 90px;">状态</MudTh>
+                                        <MudTh Style="min-width: 120px;">工单号</MudTh>
+                                        <MudTh Style="min-width: 90px;">物料分类</MudTh>
+                                        <MudTh Style="min-width: 110px;">工厂牌号</MudTh>
+                                        <MudTh Style="min-width: 100px;" Class="text-right">计划总量(kg)</MudTh>
+                                        <MudTh Style="min-width: 100px;" Class="text-right">已委外(kg)</MudTh>
+                                        <MudTh Style="min-width: 100px;" Class="text-right">缺少量(kg)</MudTh>
+                                        <MudTh Style="min-width: 110px;">工单执行阶段</MudTh>
+                                        <MudTh Style="min-width: 90px;">原锁执行</MudTh>
+                                        <MudTh Style="min-width: 90px;">工单紧急性</MudTh>
+                                        <MudTh Style="min-width: 90px;">状态</MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd>
@@ -86,7 +86,7 @@
                                                 @context.WorkOrderNo
                                             </MudText>
                                         </MudTd>
-                                        <MudTd>@DisplayHelper.GetMaterialTypeText(context.MaterialCategory)</MudTd>
+                                        <MudTd>@DisplayHelper.GetMaterialFormText(context.MaterialCategory)</MudTd>
                                         <MudTd>@context.PlantGrade</MudTd>
                                         <MudTd Class="text-center">@context.PlanWeight.ToString("G29")</MudTd>
                                         <MudTd Class="text-center">@context.SubcontractWeight.ToString("G29")</MudTd>
@@ -121,13 +121,14 @@
                         <th>发出重量<span class="required-star">*</span></th>
                         <th>供应商<span class="required-star">*</span></th>
                         <th>收回期限<span class="required-star">*</span></th>
+                        <th>要求回收率(%)<span class="required-star">*</span></th>
                         <th>备注</th>
                     </tr>
                 </thead>
                 <tbody>
                     <tr>
                         <td><MudTextField T="string" @bind-Value="orderDateText" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="yyyy-MM-dd" Margin="Margin.Dense" /></td>
-                        <td><MudSelect T="MaterialType" @bind-Value="outMaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Margin="Margin.Dense">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>()) { <MudSelectItem Value="@(Enum.Parse<MaterialType>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></td>
+                        <td><MudSelect T="MaterialForm" @bind-Value="outMaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Margin="Margin.Dense">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>()) { <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></td>
                         <td><MudTextField T="string" @bind-Value="furnaceNumber" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="outPlantGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="outSpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Margin="Margin.Dense" /></td>
@@ -145,6 +146,7 @@
                                            Margin="Margin.Dense" />
                         </td>
                         <td><MudTextField T="string" @bind-Value="returnDeadlineText" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="yyyy-MM-dd" Margin="Margin.Dense" /></td>
+                        <td><MudTextField T="string" @bind-Value="requiredRecoveryRateStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Placeholder="如 96.5" Margin="Margin.Dense" /></td>
                         <td><MudTextField T="string" @bind-Value="remark" Dense="true" Variant="Variant.Outlined" Size="Size.Small"Multiline="true" Lines="1" Margin="Margin.Dense" /></td>
                     </tr>
                 </tbody>
@@ -161,21 +163,21 @@
             <div id="subcontract-create-table"><div style="overflow-x: auto;">
                     <MudTable T="ReturnItemRow" Items="@returnItems" Dense="true" Hover="true" Elevation="0" Class="auto-table">
                         <HeaderContent>
-                            <MudTh Style="width: 40px;">行号</MudTh>
-                            <MudTh Style="width: 100px;">来源工单号</MudTh>
-                            <MudTh Style="width: 100px;">物料分类<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width: 90px;">工厂牌号</MudTh>
-                            <MudTh Style="width: 100px;">加工规格<span class="required-star">*</span></MudTh>
-                            <MudTh Style="width: 70px;">单重</MudTh>
-                            <MudTh Style="width: 70px;">需求支数</MudTh>
-                            <MudTh Style="width: 80px;">需求重量</MudTh>
-                            <MudTh Style="width: 70px;">投料制成倍</MudTh>
-                            <MudTh Style="width: 100px;">状态说明</MudTh>
-                            <MudTh Style="width: 100px;">备注</MudTh>
-                            <MudTh Style="width: 80px;">计价单位</MudTh>
-                            <MudTh Style="width: 70px;">单价</MudTh>
-                            <MudTh Style="width: 80px;">金额(元)</MudTh>
-                            <MudTh Style="width: 50px;">操作</MudTh>
+                            <MudTh Style="min-width: 40px;">行号</MudTh>
+                            <MudTh Style="min-width: 100px;">来源工单号</MudTh>
+                            <MudTh Style="min-width: 100px;">物料分类<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width: 90px;">工厂牌号</MudTh>
+                            <MudTh Style="min-width: 100px;">加工规格<span class="required-star">*</span></MudTh>
+                            <MudTh Style="min-width: 70px;">单重</MudTh>
+                            <MudTh Style="min-width: 70px;">需求支数</MudTh>
+                            <MudTh Style="min-width: 80px;">需求重量</MudTh>
+                            <MudTh Style="min-width: 70px;">投料制成倍</MudTh>
+                            <MudTh Style="min-width: 100px;">状态说明</MudTh>
+                            <MudTh Style="min-width: 100px;">备注</MudTh>
+                            <MudTh Style="min-width: 80px;">计价单位</MudTh>
+                            <MudTh Style="min-width: 70px;">单价</MudTh>
+                            <MudTh Style="min-width: 80px;">估算金额(元)</MudTh>
+                            <MudTh Style="min-width: 50px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="item">
                             <MudTd><MudText Typo="Typo.body2">@item.Sequence</MudText></MudTd>
@@ -197,11 +199,11 @@
                                         {
                                             <div><strong>工单号：</strong>@item.WorkOrderInfo.WorkOrderNo</div>
                                             <div><strong>订单号：</strong>@item.WorkOrderInfo.SalesOrderNo</div>
-                                            <div><strong>厂内牌号：</strong>@item.WorkOrderInfo.PlantGrade</div>
+                                            <div><strong>工厂牌号：</strong>@item.WorkOrderInfo.PlantGrade</div>
                                             <div><strong>规格：</strong>@item.WorkOrderInfo.Specification</div>
                                             <div><strong>交货状态：</strong>@DisplayHelper.GetDeliveryStateText(item.WorkOrderInfo.DeliveryState)</div>
                                             <div><strong>交货日期：</strong>@item.WorkOrderInfo.DeliveryDate.ToString("yyyy-MM-dd")</div>
-                                            <div><strong>数量/重量：</strong>@item.WorkOrderInfo.TotalQuantity 支 / @DisplayHelper.FormatWeight1(item.WorkOrderInfo.TotalWeight) kg</div>
+                                            <div><strong>支数/重量：</strong>@item.WorkOrderInfo.TotalQuantity 支 / @DisplayHelper.FormatWeight1(item.WorkOrderInfo.TotalWeight) kg</div>
                                         }
                                         else
                                         {
@@ -210,7 +212,7 @@
                                     </div>
                                 }
                             </MudTd>
-                            <MudTd><MudSelect T="MaterialType" @bind-Value="item.MaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialType>()) { <MudSelectItem Value="@(Enum.Parse<MaterialType>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></MudTd>
+                            <MudTd><MudSelect T="MaterialForm" @bind-Value="item.MaterialCategory" Dense="true" Variant="Variant.Outlined" Size="Size.Small">@foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>()) { <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem> }</MudSelect></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.PlantGrade" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.ProcessSpecification" Dense="true" Variant="Variant.Outlined" Size="Size.Small"/></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="item.UnitWeightStr" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Style="width: 60px;"/></MudTd>
@@ -247,10 +249,11 @@
     private string supplierName = string.Empty;
     private string orderDateText = DateTime.Today.ToString("yyyy-MM-dd");
     private string returnDeadlineText = string.Empty;
+    private string requiredRecoveryRateStr = "";
     private string? remark;
 
     // 公共数据 — 发出物料
-    private MaterialType outMaterialCategory = MaterialType.RoundBar;
+    private MaterialForm outMaterialCategory = MaterialForm.RoundBar;
     private string? furnaceNumber;
     private string outPlantGrade = string.Empty;
     private string outSpecification = string.Empty;
@@ -267,7 +270,7 @@
     private class ReturnItemRow
     {
         public int Sequence { get; set; }
-        public MaterialType MaterialCategory { get; set; } = MaterialType.RoughTube;
+        public MaterialForm MaterialCategory { get; set; } = MaterialForm.RoughTube;
         public string? PlantGrade { get; set; }
         public string ProcessSpecification { get; set; } = string.Empty;
         public string UnitWeightStr { get; set; } = string.Empty;
@@ -322,16 +325,12 @@
 
     private void ToggleProcurementStatus() => showProcurementStatus = !showProcurementStatus;
 
-    private string FormatSupplier(SupplierProfileDto? s) =>
-        s == null ? "" : $"{s.MaterialCategoryDisplay ?? DisplayHelper.GetMaterialTypeText(s.MaterialCategory)} - {s.MatchName}";
+    private string FormatSupplier(SupplierProfileDto? s) => s == null ? "" : s.MatchName;
 
     private Task<IEnumerable<SupplierProfileDto>> FilterSuppliers(string search)
     {
-        var query = allSuppliers.AsEnumerable();
-        var category = GetActiveMaterialCategory();
-        if (!string.IsNullOrWhiteSpace(category))
-            query = query.Where(s => s.MaterialCategory != null &&
-                string.Equals(s.MaterialCategory?.ToString(), category, StringComparison.OrdinalIgnoreCase));
+        // 委外加工单只适用「圆棒穿孔」委外单位
+        var query = allSuppliers.Where(s => s.IsOutsourcePiercing);
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(s => s.SupplierFullName.Contains(search, StringComparison.OrdinalIgnoreCase)
                 || (s.SupplierName != null && s.SupplierName.Contains(search, StringComparison.OrdinalIgnoreCase)));
@@ -361,7 +360,7 @@
         }
 
         var plan = result.Data;
-        var planCategory = EnumHelper.TryParse<MaterialType>(plan.MaterialCategory?.ToString() ?? "") ?? MaterialType.RoundBar;
+        var planCategory = EnumHelper.TryParse<MaterialForm>(plan.MaterialCategory?.ToString() ?? "") ?? MaterialForm.RoundBar;
         var row = new ReturnItemRow
         {
             Sequence = returnItems.Count + 1,
@@ -377,18 +376,9 @@
         };
         row.AutoFillTotalAmount();
         returnItems.Add(row);
-        Snackbar.Add($"已添加工单 {plan.WorkOrderNo}（{DisplayHelper.GetMaterialTypeText(planCategory)}）", Severity.Success);
+        Snackbar.Add($"已添加工单 {plan.WorkOrderNo}（{DisplayHelper.GetMaterialFormText(planCategory)}）", Severity.Success);
     }
 
-    private string GetActiveMaterialCategory()
-    {
-        var categories = returnItems
-            .Select(r => r.MaterialCategory)
-            .Distinct()
-            .ToList();
-        if (categories.Count == 1) return categories[0].ToString();
-        return outMaterialCategory.ToString();
-    }
 
     private async Task ToggleWorkOrderInfo(ReturnItemRow item)
     {
@@ -438,19 +428,19 @@
             errors.Add("收回期限格式错误，请使用 yyyy-MM-dd");
         else if (string.IsNullOrWhiteSpace(returnDeadlineText))
             errors.Add("收回期限不能为空");
-        if (string.IsNullOrWhiteSpace(outPlantGrade)) errors.Add("发出钢种不能为空");
+        if (string.IsNullOrWhiteSpace(outPlantGrade)) errors.Add("发出工厂牌号不能为空");
         if (string.IsNullOrWhiteSpace(outSpecification)) errors.Add("发出规格不能为空");
         if (!string.IsNullOrWhiteSpace(outQuantityStr) && (!int.TryParse(outQuantityStr, out var parsedQty) || parsedQty <= 0))
             errors.Add("发出支数必须大于0（非必填）");
         if (!decimal.TryParse(outWeightStr, out var outWgt) || outWgt <= 0) errors.Add("发出重量必须大于0");
+        if (!decimal.TryParse(requiredRecoveryRateStr, out var reqRate) || reqRate <= 0 || reqRate > 100)
+            errors.Add("要求回收率不能为空，且必须为 0~100 之间的数值");
         if (returnItems.Count == 0) errors.Add("请至少添加一条加工要求");
 
         var invalidItems = returnItems.Where(i => string.IsNullOrWhiteSpace(i.ProcessSpecification)).ToList();
         if (invalidItems.Any()) errors.Add("加工规格为必填");
 
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
-
-        var outCatDisplay = DisplayHelper.GetMaterialTypeText(outMaterialCategory);
 
         // ========== 供应商解析 ==========
         int supplierId;
@@ -460,24 +450,24 @@
         }
         else
         {
-            // 按简称查找已有供应商
+            // 按简称查找已有「圆棒穿孔」委外单位
             var existing = allSuppliers.FirstOrDefault(s =>
-                s.MatchName.Equals(supplierName.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                (s.MaterialCategory == null ||
-                 string.Equals(s.MaterialCategory?.ToString(), outMaterialCategory.ToString(), StringComparison.OrdinalIgnoreCase)));
+                s.IsOutsourcePiercing &&
+                s.MatchName.Equals(supplierName.Trim(), StringComparison.OrdinalIgnoreCase));
             if (existing != null)
             {
                 supplierId = existing.Id;
             }
             else
             {
-                // 自动创建新供应商
+                // 自动创建新委外单位档案（圆棒穿孔）
                 try
                 {
                     var createResult = await SupplierService.CreateAsync(new CreateSupplierRequest
                     {
+                        SupplierFullName = supplierName.Trim(),
                         SupplierName = supplierName.Trim(),
-                        MaterialCategory = EnumHelper.TryParse<MaterialType>(outCatDisplay),
+                        IsOutsourcePiercing = true,
                         IsActive = true
                     });
                     if (createResult.Success && createResult.Data != null)
@@ -507,6 +497,7 @@
                 ProcessType = "Piercing",
                 FurnaceNumber = string.IsNullOrWhiteSpace(furnaceNumber) ? null : furnaceNumber,
                 ReturnDeadline = string.IsNullOrWhiteSpace(returnDeadlineText) ? null : DateTime.Parse(returnDeadlineText),
+                RequiredRecoveryRate = reqRate,
                 OutMaterialCategory = outMaterialCategory,
                 OutPlantGrade = outPlantGrade,
                 OutSpecification = outSpecification,

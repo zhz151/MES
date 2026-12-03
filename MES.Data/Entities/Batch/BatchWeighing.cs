@@ -21,6 +21,11 @@ public class BatchWeighing : BaseEntity
     /// </summary>
     public int ProcessGroupId { get; set; }
 
+    /// <summary>
+    /// 生产批号（从 ProductionBatch 冗余，用于数据导入覆盖匹配与列表筛选/排序）
+    /// </summary>
+    public string? ProductionBatchNo { get; set; }
+
     // ========== 生产模式冗余字段 ==========
 
     /// <summary>

@@ -11,6 +11,7 @@ using MES.Blazor.Shared;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
+using MES.Core.Constants;
 using System.Text.Json;
 using Microsoft.AspNetCore.Components.Rendering;
 using MES.Shared.Constants;
@@ -24,6 +25,9 @@ public partial class SectionOutsources
 
     // 启用中的委外单位档案全量（active，小表）：行内编辑委外单位下拉候选（按行工段过滤）
     private List<OutsourceVendorProfileDto> _activeVendors = new();
+
+    // 行内编辑截止区间：按批次懒加载生产模式清单（截止生模/截止工段下拉 + 制造规格派生预览）
+    private readonly Dictionary<int, List<ProcessGroupDto>> _batchProcessGroups = new();
 
     private int _totalCount;
     private HashSet<int> selectedIds = new();
@@ -115,8 +119,8 @@ public partial class SectionOutsources
 
     // ========== 列定义 ==========
 
-    /// <summary>列偏好版本键：改默认列显隐后 +1，使旧 localStorage 偏好失效一次以应用新默认（2026-09-09 收敛升 v3 加计价三列；同日二调 v4 计价三列默认隐藏）</summary>
-    private const string ColumnPrefsVersion = "v4";
+    /// <summary>列偏好版本键：改默认列显隐后 +1，使旧 localStorage 偏好失效一次以应用新默认（2026-09-09 收敛升 v3 加计价三列；同日二调 v4 计价三列默认隐藏；多工段 v5 加截止生产模式/截止工段；v6 加发出人；v7 重排列序与默认显隐）</summary>
+    private const string ColumnPrefsVersion = "v7";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -125,28 +129,31 @@ public partial class SectionOutsources
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "ProductionBatchNo",             Label = "生产批号",     SortKey = "productionbatchno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "TagNo",               Label = "挂牌号",       SortKey = "tagno",               FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "WorkOrderNo",         Label = "工单号",       SortKey = "workorderno",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "SalesOrderNo",        Label = "订单号",       SortKey = "salesorderno",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "TagNo",               Label = "挂牌号",       SortKey = "tagno",               FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "WorkOrderNo",         Label = "工单号",       SortKey = "workorderno",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "SalesOrderNo",        Label = "订单号",       SortKey = "salesorderno",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "ProcessName",         Label = "生产模式",     SortKey = "processname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SectionName",         Label = "工段名称",     SortKey = "sectionname",         FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "EndProcessName",      Label = "截止生模",     SortKey = "endprocessname",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "EndSectionName",      Label = "截止工段",     SortKey = "endsectionname",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "PlantGrade",          Label = "工厂牌号",     SortKey = "plantgrade",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "ManufacturingSpec",   Label = "制造规格",     SortKey = "manufacturingspec",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SequenceNumber",      Label = "执行序号",     SortKey = "sequencenumber", Width = "45", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "SendOutDate",         Label = "发出日期",     SortKey = "sendoutdate",         FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "OperatorName",        Label = "发出人",       SortKey = "operatorname",        FilterType = "string", Width = "90", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "ProductStatus",       Label = "产类",         SortKey = "productstatus",       FilterType = "string", Width = "80", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "Status",              Label = "状态",         SortKey = "status",              FilterType = "enum", Width = "120", GroupKey = 1, GroupName = "委外信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SectionOutsourceStatus>() },
-        new() { Key = "SendOutDate",         Label = "发出日期",     SortKey = "sendoutdate",         FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "OutsourceVendor",     Label = "委外单位",     SortKey = "outsourcevendor",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
-        new() { Key = "IsInternal",          Label = "厂内",         SortKey = "isinternal",          FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "IsInternal",          Label = "厂内",         SortKey = "isinternal",          FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "OutsourceSpec",       Label = "委外规格",     SortKey = "outsourcespec",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SendQuantity",        Label = "发出支数",     SortKey = "sendquantity", Width = "80", GroupKey = 1, GroupName = "委外信息" },
         new() { Key = "SendWeight",          Label = "发出重量",     SortKey = "sendweight", Width = "80", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "ExpectedReturnDate",  Label = "要求回期",     SortKey = "expectedreturndate",  FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息" },
+        new() { Key = "IsUrgent",            Label = "紧急",         SortKey = "isurgent",            FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "PricingUnit",         Label = "计价单位",     SortKey = "pricingunit",   Width = "90", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "UnitPrice",           Label = "单价(元)",     SortKey = "unitprice",     Width = "100", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "TotalAmount",         Label = "总价(元)",     SortKey = "totalamount",   Width = "110", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "ExpectedReturnDate",  Label = "要求收回日期", SortKey = "expectedreturndate",  FilterType = "date", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
-        new() { Key = "IsUrgent",            Label = "紧急",         SortKey = "isurgent",            FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "60", GroupKey = 1, GroupName = "委外信息", Visible = false },
+        new() { Key = "TotalAmount",         Label = "估算总价(元)", SortKey = "totalamount",   Width = "110", GroupKey = 1, GroupName = "委外信息", Visible = false },
         // ----- 元信息（归属委外记录） -----
         new() { Key = "Remark",              Label = "备注",         SortKey = "remark",              FilterType = "string", Width = "120", GroupKey = 1, GroupName = "委外信息", Visible = false },
         new() { Key = "DataSource",          Label = "数据来源",     SortKey = "datasource",          FilterType = "enum", Width = "80", GroupKey = 1, GroupName = "委外信息",
@@ -184,20 +191,15 @@ public partial class SectionOutsources
                     var sum = _pageItems.Sum(item => (int)(prop.GetValue(item) ?? 0));
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal))
-                {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString();
-                }
                 else if (type == typeof(int?))
                 {
                     var sum = _pageItems.Sum(item => (int?)(prop.GetValue(item)) ?? 0);
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal?))
+                else if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString();
+                    // 页脚 = 当前页每行显示值（逐行向零截断为整数）相加
+                    _pageSums[col.Key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
             }
             catch
@@ -345,8 +347,8 @@ public partial class SectionOutsources
                 Value = v,
                 Display = kvp.Key switch
                 {
-                    "SectionName" or "CurrentSectionName" or "NextSectionName" or "PendingSectionName" => SectionDisplayHelper.GetSectionNameText(v),
-                    "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" => ProcessDisplayHelper.GetProcessNameText(v),
+                    "SectionName" or "EndSectionName" or "CurrentSectionName" or "NextSectionName" or "PendingSectionName" => SectionDisplayHelper.GetSectionNameText(v),
+                    "ProcessName" or "EndProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" => ProcessDisplayHelper.GetProcessNameText(v),
                     "ProductStatus" => DisplayHelper.GetProductStatusText(v),
                     _ => v
                 },
@@ -566,11 +568,16 @@ public partial class SectionOutsources
     {
         public int? SendQuantity { get; set; }
         public decimal? SendWeight { get; set; }
+        public string? SendOutDateText { get; set; }
         public string? OutsourceVendor { get; set; }
-        public string? OutsourceSpec { get; set; }
         public string? ExpectedReturnDateText { get; set; }
         public bool IsUrgent { get; set; }
         public bool IsInternal { get; set; }
+        // ========== 截止加工位置（多工段区间）==========
+        public int? EndProcessGroupId { get; set; }
+        public string? EndSectionName { get; set; }
+        /// <summary>制造规格预览（= 产出规格，随截止生产模式派生，服务端保存时同口径重算）</summary>
+        public string? ManufacturingSpec { get; set; }
         // ========== 计价三字段（厂内 IsInternal=true 行无价，均为 null） ==========
         public PricingUnit? PricingUnit { get; set; }
         public decimal? UnitPrice { get; set; }
@@ -604,10 +611,29 @@ public partial class SectionOutsources
                 builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
                 break;
             case "ManufacturingSpec":
-                builder.AddContent(0, DisplayHelper.FormatSpecification(item.ManufacturingSpec ?? ""));
+                // 制造规格为产出规格派生值（随截止区间变化）：编辑态只读显示派生预览
+                var mfgSpecText = isEditing && cache != null ? cache.ManufacturingSpec : item.ManufacturingSpec;
+                builder.AddContent(0, DisplayHelper.FormatSpecification(mfgSpecText ?? ""));
                 break;
             case "SectionName":
                 builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName));
+                break;
+            case "EndSectionName":
+                if (isEditing && cache != null)
+                    RenderEditEndSectionField(builder, item, cache);
+                else
+                    // 单工段（截止=起始）不重复显示，留空
+                    builder.AddContent(0, item.IsMultiSection
+                        ? SectionDisplayHelper.GetSectionNameText(item.EndSectionName)
+                        : "");
+                break;
+            case "EndProcessName":
+                if (isEditing && cache != null)
+                    RenderEditEndProcessGroupField(builder, item, cache);
+                else
+                    builder.AddContent(0, item.IsMultiSection
+                        ? ProcessDisplayHelper.GetProcessNameText(item.EndProcessName)
+                        : "");
                 break;
             case "SequenceNumber":
                 builder.AddContent(0, item.SequenceNumber);
@@ -639,7 +665,23 @@ public partial class SectionOutsources
                 break;
 
             case "SendOutDate":
-                builder.AddContent(0, item.SendOutDate.ToString("yyyy-MM-dd"));
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Value", cache.SendOutDateText);
+                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.SendOutDateText = v));
+                    builder.AddAttribute(5, "Class", "compact-input");
+                    builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd");
+                    builder.CloseComponent();
+                }
+                else
+                    builder.AddContent(0, item.SendOutDate.ToString("yyyy-MM-dd"));
+                break;
+
+            case "OperatorName":
+                builder.AddContent(0, item.OperatorName ?? "");
                 break;
 
             case "SendQuantity":
@@ -726,10 +768,8 @@ public partial class SectionOutsources
                 break;
 
             case "OutsourceSpec":
-                if (isEditing && cache != null)
-                    RenderEditTextField(builder, cache.OutsourceSpec ?? "", v => cache.OutsourceSpec = v);
-                else
-                    builder.AddContent(0, item.OutsourceSpec ?? "");
+                // 委外规格随发出物料确定，编辑时不可修改
+                builder.AddContent(0, item.OutsourceSpec ?? "");
                 break;
 
             case "ExpectedReturnDate":
@@ -893,23 +933,222 @@ public partial class SectionOutsources
         builder.CloseComponent();
     }
 
-    private void StartEdit(SectionOutsourceDto item)
+    // ========== 行内编辑：截止区间（多工段）辅助 ==========
+    // MES.Blazor 仅引用 MES.Core / MES.Shared，无法复用 MES.Services 的 ProcessGroupExtensions，
+    // 故按与新建页同一口径（生产模式行序 + 各工段步骤号）处理区间候选与制造规格派生。
+
+    private async Task EnsureBatchProcessGroupsAsync(int batchId)
     {
+        if (_batchProcessGroups.ContainsKey(batchId)) return;
+        var resp = await BatchService.GetByIdAsync(batchId);
+        _batchProcessGroups[batchId] = resp.Success && resp.Data != null
+            ? (resp.Data.ProcessGroups ?? new List<ProcessGroupDto>())
+            : new List<ProcessGroupDto>();
+    }
+
+    private List<ProcessGroupDto> GetRowProcessGroups(SectionOutsourceDto item)
+        => _batchProcessGroups.TryGetValue(item.ProductionBatchId, out var pgs) ? pgs : new List<ProcessGroupDto>();
+
+    private static ProcessGroupDto? FindProcessGroup(List<ProcessGroupDto> pgs, int? id)
+        => id.HasValue ? pgs.FirstOrDefault(p => p.Id == id.Value) : null;
+
+    /// <summary>取生产模式某工段的步骤号（入参先归一为稳定 Key）</summary>
+    private static int? GetSectionSeq(ProcessGroupDto? pg, string? sectionName)
+    {
+        if (pg == null) return null;
+        var key = SectionKeys.ToKey(sectionName);
+        if (key == null) return null;
+        return key switch
+        {
+            SectionKeys.ColdRolling => pg.ColdRolling,
+            SectionKeys.OilPipeCut => pg.OilPipeCut,
+            SectionKeys.Degrease => pg.Degrease,
+            SectionKeys.EmulsionWash => pg.EmulsionWash,
+            SectionKeys.UltrasonicWash => pg.UltrasonicWash,
+            SectionKeys.ClothPolish => pg.ClothPolish,
+            SectionKeys.BrightAnnealing => pg.BrightAnnealing,
+            SectionKeys.Solution => pg.Solution,
+            SectionKeys.Straighten => pg.Straighten,
+            SectionKeys.CutToLength => pg.CutToLength,
+            SectionKeys.ThicknessMeasure => pg.ThicknessMeasure,
+            SectionKeys.Pickle => pg.Pickle,
+            SectionKeys.OuterPolish => pg.OuterPolish,
+            SectionKeys.InnerPolish => pg.InnerPolish,
+            SectionKeys.InnerGrinding => pg.InnerGrinding,
+            SectionKeys.OuterSpotGrinding => pg.OuterSpotGrinding,
+            SectionKeys.SandBlasting => pg.SandBlasting,
+            SectionKeys.ShotBlasting => pg.ShotBlasting,
+            SectionKeys.Inspection => pg.Inspection,
+            SectionKeys.WeldingHead => pg.WeldingHead,
+            SectionKeys.Welding => pg.Welding,
+            SectionKeys.Lubrication => pg.Lubrication,
+            SectionKeys.Packing => pg.Packing,
+            SectionKeys.Warehouse => pg.Warehouse,
+            SectionKeys.Extra1 => pg.Extra1,
+            SectionKeys.Extra2 => pg.Extra2,
+            SectionKeys.ColdDraw => pg.ColdDraw,
+            SectionKeys.EndCutting => pg.EndCutting,
+            SectionKeys.InspectionSpare1 => pg.InspectionSpare1,
+            SectionKeys.InspectionSpare2 => pg.InspectionSpare2,
+            SectionKeys.Chamfering => pg.Chamfering,
+            SectionKeys.OtherDeformation => pg.OtherDeformation,
+            SectionKeys.PMIInspection => pg.PMIInspection,
+            SectionKeys.Endoscopy => pg.Endoscopy,
+            SectionKeys.HydrostaticPressure => pg.HydrostaticPressure,
+            SectionKeys.UnderwaterPneumatic => pg.UnderwaterPneumatic,
+            SectionKeys.EddyCurrent => pg.EddyCurrent,
+            SectionKeys.Ultrasonic => pg.Ultrasonic,
+            SectionKeys.PortColoring => pg.PortColoring,
+            _ => null
+        };
+    }
+
+    /// <summary>生产模式内非空工段（按步骤号升序）</summary>
+    private static List<(string Key, int Seq)> GetPgSections(ProcessGroupDto? pg)
+    {
+        var list = new List<(string Key, int Seq)>();
+        if (pg == null) return list;
+        foreach (var key in SectionDefs.PropertyNames)
+        {
+            var seq = GetSectionSeq(pg, key);
+            if (seq.HasValue) list.Add((key, seq.Value));
+        }
+        return list.OrderBy(x => x.Seq).ToList();
+    }
+
+    /// <summary>截止生产模式候选（批内、按生产模式行序，自起始生产模式起）</summary>
+    private List<ProcessGroupDto> GetEndProcessGroupOptions(SectionOutsourceDto item)
+    {
+        var pgs = GetRowProcessGroups(item).OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id).ToList();
+        var startIdx = pgs.FindIndex(p => p.Id == item.ProcessGroupId);
+        return startIdx < 0 ? pgs : pgs.Skip(startIdx).ToList();
+    }
+
+    /// <summary>截止工段候选（所选截止生产模式内的非空工段，按步骤号升序）</summary>
+    private List<(string Key, string Text)> GetEndSectionOptions(SectionOutsourceDto item, EditCache cache)
+        => GetPgSections(FindProcessGroup(GetRowProcessGroups(item), cache.EndProcessGroupId))
+            .Select(s => (s.Key, SectionDisplayHelper.GetSectionNameText(s.Key)))
+            .ToList();
+
+    private static string GetProcessGroupDisplayText(ProcessGroupDto pg)
+        => $"{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}（{DisplayHelper.FormatSpecification(pg.ManufacturingSpec ?? "")}）";
+
+    /// <summary>当前区间是否多工段（截止 ≠ 起始）</summary>
+    private static bool IsEditMultiSection(SectionOutsourceDto item, EditCache cache)
+        => cache.EndProcessGroupId != item.ProcessGroupId
+           || !string.Equals(SectionKeys.ToKey(item.SectionName), SectionKeys.ToKey(cache.EndSectionName), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>制造规格派生预览：多工段取截止生产模式规格，单工段取起始生产模式规格（与新建页/服务端同口径）</summary>
+    private void SyncEditManufacturingSpec(SectionOutsourceDto item, EditCache cache)
+    {
+        var pgs = GetRowProcessGroups(item);
+        var specPgId = IsEditMultiSection(item, cache) ? cache.EndProcessGroupId : item.ProcessGroupId;
+        cache.ManufacturingSpec = FindProcessGroup(pgs, specPgId)?.ManufacturingSpec;
+    }
+
+    /// <summary>
+    /// 截止生产模式变更：截止工段仍在该模式内则保留；否则改选生产模式 → 取该模式末工段（区间到该模式末），
+    /// 选回起始生产模式 → 回到起始工段（即单工段）。随后重算制造规格预览。
+    /// </summary>
+    private void OnEditEndProcessGroupChanged(SectionOutsourceDto item, EditCache cache, int? pgId)
+    {
+        cache.EndProcessGroupId = pgId;
+        var sections = GetPgSections(FindProcessGroup(GetRowProcessGroups(item), pgId));
+        var endKeyStillValid = sections.Any(s => string.Equals(s.Key, SectionKeys.ToKey(cache.EndSectionName), StringComparison.OrdinalIgnoreCase));
+        if (!endKeyStillValid)
+        {
+            if (pgId == item.ProcessGroupId)
+                cache.EndSectionName = item.SectionName;
+            else
+                cache.EndSectionName = sections.Count > 0 ? sections[^1].Key : null;
+        }
+        SyncEditManufacturingSpec(item, cache);
+        StateHasChanged();
+    }
+
+    /// <summary>截止工段变更：重算制造规格预览</summary>
+    private void OnEditEndSectionChanged(SectionOutsourceDto item, EditCache cache, string? sectionKey)
+    {
+        cache.EndSectionName = sectionKey;
+        SyncEditManufacturingSpec(item, cache);
+        StateHasChanged();
+    }
+
+    private void RenderEditEndProcessGroupField(RenderTreeBuilder builder, SectionOutsourceDto item, EditCache cache)
+    {
+        var options = GetEndProcessGroupOptions(item);
+        builder.OpenComponent<MudSelect<int?>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Class", "compact-input");
+        builder.AddAttribute(5, "Value", cache.EndProcessGroupId);
+        builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => OnEditEndProcessGroupChanged(item, cache, v)));
+        builder.AddAttribute(7, "ToStringFunc", (Func<int?, string>)(id =>
+        {
+            var pg = FindProcessGroup(GetRowProcessGroups(item), id);
+            return pg == null ? "" : ProcessDisplayHelper.GetProcessNameText(pg.ProcessName);
+        }));
+        builder.AddAttribute(8, "ChildContent", (RenderFragment)(b =>
+        {
+            foreach (var pg in options)
+            {
+                b.OpenComponent<MudSelectItem<int?>>(0);
+                b.AddAttribute(1, "Value", (int?)pg.Id);
+                b.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, GetProcessGroupDisplayText(pg))));
+                b.CloseComponent();
+            }
+        }));
+        builder.CloseComponent();
+    }
+
+    private void RenderEditEndSectionField(RenderTreeBuilder builder, SectionOutsourceDto item, EditCache cache)
+    {
+        var options = GetEndSectionOptions(item, cache);
+        builder.OpenComponent<MudSelect<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Class", "compact-input");
+        builder.AddAttribute(5, "Value", cache.EndSectionName ?? "");
+        builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string>(this, v => OnEditEndSectionChanged(item, cache, v)));
+        builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(key => SectionDisplayHelper.GetSectionNameText(key)));
+        builder.AddAttribute(8, "ChildContent", (RenderFragment)(b =>
+        {
+            foreach (var opt in options)
+            {
+                b.OpenComponent<MudSelectItem<string>>(0);
+                b.AddAttribute(1, "Value", opt.Key);
+                b.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, opt.Text)));
+                b.CloseComponent();
+            }
+        }));
+        builder.CloseComponent();
+    }
+
+    private async Task StartEdit(SectionOutsourceDto item)
+    {
+        await EnsureBatchProcessGroupsAsync(item.ProductionBatchId);
         _editingIds.Add(item.Id);
-        _editCache[item.Id] = new EditCache
+        var cache = new EditCache
         {
             SendQuantity = item.SendQuantity,
             SendWeight = item.SendWeight,
+            SendOutDateText = item.SendOutDate.ToString("yyyy-MM-dd"),
             OutsourceVendor = item.OutsourceVendor,
-            OutsourceSpec = item.OutsourceSpec,
             ExpectedReturnDateText = item.ExpectedReturnDate?.ToString("yyyy-MM-dd"),
             IsUrgent = item.IsUrgent,
             IsInternal = item.IsInternal,
+            EndProcessGroupId = item.EndProcessGroupId,
+            EndSectionName = item.EndSectionName,
             PricingUnit = item.PricingUnit,
             UnitPrice = item.UnitPrice,
             TotalAmount = item.TotalAmount,
             Remark = item.Remark
         };
+        SyncEditManufacturingSpec(item, cache);
+        _editCache[item.Id] = cache;
+        StateHasChanged();
     }
 
     private void CancelEdit(SectionOutsourceDto item)
@@ -930,8 +1169,10 @@ public partial class SectionOutsources
             {
                 SendQuantity = cache.SendQuantity,
                 SendWeight = cache.SendWeight,
+                SendOutDate = DateTime.TryParse(cache.SendOutDateText, out var sod) ? sod : null,
+                EndProcessGroupId = cache.EndProcessGroupId,
+                EndSectionName = cache.EndSectionName,
                 OutsourceVendor = cache.OutsourceVendor,
-                OutsourceSpec = cache.OutsourceSpec,
                 ExpectedReturnDate = DateTime.TryParse(cache.ExpectedReturnDateText, out var erd) ? erd : null,
                 IsUrgent = cache.IsUrgent,
                 PricingUnit = cache.PricingUnit,

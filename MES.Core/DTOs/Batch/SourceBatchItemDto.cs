@@ -8,19 +8,29 @@ namespace MES.Core.DTOs.Batch;
 public class SourceBatchItemDto
 {
     /// <summary>
-    /// 行来源类型：Warehouse=仓库投料 / SplitFromNumber=原批次拆分
+    /// 行来源类型：Warehouse=仓库投料 / SplitFromNumber=原批次拆分 / EntrustedProcessing=对外加工投料
     /// </summary>
     public BatchInputType SourceType { get; set; } = BatchInputType.Warehouse;
 
     /// <summary>
-    /// 关联库存批次ID（仓库投料行有值；拆分行 = null）
+    /// 关联库存批次ID（仓库投料行有值；拆分行/对外加工行 = null）
     /// </summary>
     public int? InventoryBatchId { get; set; }
 
     /// <summary>
-    /// 源生产批次ID（原批次拆分行有值；仓库投料行 = null）
+    /// 源生产批次ID（原批次拆分行有值；仓库投料行/对外加工行 = null）
     /// </summary>
     public int? SourceProductionBatchId { get; set; }
+
+    /// <summary>
+    /// 关联对外加工台账批次ID（对外加工投料行有值；其它类型 = null）
+    /// </summary>
+    public int? EntrustedInventoryBatchId { get; set; }
+
+    /// <summary>
+    /// 关联对外加工出库记录ID（对外加工投料行有值：领用的「对外料投产」出库记录）
+    /// </summary>
+    public int? EntrustedOutboundRecordId { get; set; }
 
     /// <summary>
     /// 关联出库记录ID
@@ -50,7 +60,7 @@ public class SourceBatchItemDto
     /// <summary>
     /// 原料类型
     /// </summary>
-    public MaterialType? MaterialType { get; set; }
+    public MaterialForm? MaterialType { get; set; }
 
     /// <summary>
     /// 来料单位

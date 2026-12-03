@@ -67,9 +67,9 @@ public partial class InTransitDetailDialog
             ? EnumHelper.GetDisplayName(typeof(PurchaseOrderStatus), row.StatusKey)
             : EnumHelper.GetDisplayName(typeof(SubcontractOrderStatus), row.StatusKey);
 
-    /// <summary>物料分类中文（DTO 只送 MaterialType 英文 Key）</summary>
-    private static string GetMaterialCategoryText(string? materialCategoryKey)
-        => DisplayHelper.GetMaterialTypeText(materialCategoryKey);
+    /// <summary>物料分类中文（DTO 只送 MaterialForm 枚举）</summary>
+    private static string GetMaterialCategoryText(MaterialForm? materialForm)
+        => DisplayHelper.GetMaterialFormText(materialForm);
 
     private static string Dash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
 

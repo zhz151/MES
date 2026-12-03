@@ -14,9 +14,9 @@ public class PlanDetailDto
     public string WorkOrderNo { get; set; } = null!;
 
     /// <summary>
-    /// 物料分类（MaterialType 枚举名）
+    /// 物料分类（MaterialForm 枚举名）
     /// </summary>
-    public MaterialType? MaterialCategory { get; set; }
+    public MaterialForm? MaterialCategory { get; set; }
 
     /// <summary>
     /// 物料分类中文名

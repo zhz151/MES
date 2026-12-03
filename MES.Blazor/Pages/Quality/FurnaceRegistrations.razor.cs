@@ -57,7 +57,7 @@ public partial class FurnaceRegistrations
       "Iron", "Aluminum", "Tungsten", "PREN" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
-    private static List<EnumOption> GetRawMaterialTypeOptions() => DisplayHelper.GetEnumFilterOptions<MaterialType>();
+    private static List<EnumOption> GetRawMaterialTypeOptions() => DisplayHelper.GetEnumFilterOptions<MaterialForm>();
 
     // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_furnace-registration_v1）
     private const string ColumnPrefsVersion = "v1";
@@ -217,7 +217,7 @@ public partial class FurnaceRegistrations
         {
             foreach (var opt in rawMatOptions)
             {
-                opt.Display = DisplayHelper.GetMaterialTypeText(opt.Value);
+                opt.Display = DisplayHelper.GetMaterialFormText(opt.Value);
             }
         }
 
@@ -367,7 +367,7 @@ public partial class FurnaceRegistrations
             {
                 IncomingDate = cache.IncomingDate,
                 RawMaterialUnit = cache.RawMaterialUnit,
-                RawMaterialType = Enum.TryParse<MaterialType>(cache.RawMaterialType, true, out var rm) ? rm : default,
+                RawMaterialType = Enum.TryParse<MaterialForm>(cache.RawMaterialType, true, out var rm) ? rm : default,
                 RegisteredGrade = cache.RegisteredGrade,
                 RelatedPlantGrade = cache.RelatedPlantGrade,
                 FurnaceNumber = cache.FurnaceNumber,
@@ -705,7 +705,7 @@ public partial class FurnaceRegistrations
                 RenderEditField(builder, isEditing, cache?.RawMaterialUnit, v => { if (cache != null) cache.RawMaterialUnit = v ?? ""; }, item.RawMaterialUnit);
                 break;
             case "RawMaterialType":
-                RenderEditField(builder, isEditing, cache?.RawMaterialType, v => { if (cache != null) cache.RawMaterialType = v ?? ""; }, DisplayHelper.GetMaterialTypeText(item.RawMaterialType));
+                RenderEditField(builder, isEditing, cache?.RawMaterialType, v => { if (cache != null) cache.RawMaterialType = v ?? ""; }, DisplayHelper.GetMaterialFormText(item.RawMaterialType));
                 break;
             case "RegisteredGrade":
                 RenderEditField(builder, isEditing, cache?.RegisteredGrade, v => { if (cache != null) cache.RegisteredGrade = v ?? ""; }, item.RegisteredGrade);
@@ -913,10 +913,10 @@ public partial class FurnaceRegistrations
             var type = prop.PropertyType;
             try
             {
-                if (type == typeof(decimal?))
+                if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[key] = ((int)sum).ToString();
+                    // 页脚 = 当前页每行显示值（FormatNullableDecimalAsInt：逐行向零截断）相加
+                    _pageSums[key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
                 else if (type == typeof(int?))
                 {

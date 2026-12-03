@@ -1,3 +1,5 @@
+using MES.Core.Enums;
+
 namespace MES.Data.Entities.WorkOrder;
 
 /// <summary>
@@ -48,7 +50,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal PurchasePlanRate { get; set; }
 
     /// <summary>估算用料状态(0=未计划 1=部分 2=满足 3=超量)：按「估算投料总比」判定，
-    /// 与「用料计划状态」共用 PlanRateCalculator.EvaluateStatus 与配置表全部阈值（含损耗折算与小批量规则）</summary>
+    /// 与「用料计划状态」共用 PlanRateCalculator.EvaluateStatus 与配置表阈值（满足率成品侧口径，100% 即满足）</summary>
     public int EstimatedInputStatus { get; set; }
 
     /// <summary>计划执行状态(0=无计划 1=未执行 2=执行中 3=计划落实)：本工单 G4~G10 执行状态</summary>
@@ -81,8 +83,10 @@ public class WorkOrderExecutionSummary : BaseEntity
     public int PiercingReturnStatus { get; set; }
     /// <summary>出库量(kg)：委外回收入库批的生产领用出库合计</summary>
     public decimal PiercingOutWeight { get; set; }
-    /// <summary>计划未出库(kg) = 已回收量 − 出库量（不足时取 0，下限 0）</summary>
+    /// <summary>生产领用-到料未出库(kg) = 到料批当前在库剩余重量合计（2026-11-25 改读 InventoryBatch.RemainingWeight）</summary>
     public decimal PiercingPendingOutWeight { get; set; }
+    /// <summary>非生产领用出库(kg)：到料批上除生产领料外的出库合计（销售/退货/委外/其它），按 InventoryBatchId 关联</summary>
+    public decimal PiercingNonPickOutWeight { get; set; }
     /// <summary>出库状态：0无计划 1未执行 2部分 3已完成 4异常</summary>
     public int PiercingOutStatus { get; set; }
     /// <summary>出库本工单未开卡(kg)：尚未开卡，且出库单工单号 = 入库批工单号</summary>
@@ -93,6 +97,8 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal PiercingOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal PiercingOutOtherUsedWeight { get; set; }
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（2026-11-26 仅记录，不参与估算投料比扣减）</summary>
+    public decimal PiercingSubMfgRawWeight { get; set; }
 
     // ========== Group 4: 荒管采购计划执行 ==========
     /// <summary>计划量(kg)</summary>
@@ -109,8 +115,10 @@ public class WorkOrderExecutionSummary : BaseEntity
     public int SemiInStatus { get; set; }
     /// <summary>出库量(kg)：荒管采购入库批的生产领用出库合计</summary>
     public decimal SemiOutWeight { get; set; }
-    /// <summary>计划未出库(kg) = 已到货量 − 出库量（不足时取 0，下限 0）</summary>
+    /// <summary>生产领用-到料未出库(kg) = 到料批当前在库剩余重量合计（2026-11-25 改读 InventoryBatch.RemainingWeight）</summary>
     public decimal SemiPendingOutWeight { get; set; }
+    /// <summary>非生产领用出库(kg)：到料批上除生产领料外的出库合计（销售/退货/委外/其它），按 InventoryBatchId 关联</summary>
+    public decimal SemiNonPickOutWeight { get; set; }
     /// <summary>出库状态：0无计划 1未执行 2部分 3已完成 4异常</summary>
     public int SemiOutStatus { get; set; }
     /// <summary>出库本工单未开卡(kg)：尚未开卡，且出库单工单号 = 入库批工单号</summary>
@@ -121,6 +129,8 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal SemiOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal SemiOutOtherUsedWeight { get; set; }
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（2026-11-26 仅记录，不参与估算投料比扣减）</summary>
+    public decimal SemiSubMfgRawWeight { get; set; }
 
     // ========== Group 5: 成品采购计划执行 ==========
     /// <summary>计划量(kg)</summary>
@@ -137,8 +147,10 @@ public class WorkOrderExecutionSummary : BaseEntity
     public int FinishInStatus { get; set; }
     /// <summary>出库量(kg)：成品采购入库批的生产领用出库合计</summary>
     public decimal FinishOutWeight { get; set; }
-    /// <summary>计划未出库(kg) = 已到货量 − 出库量（不足时取 0，下限 0）</summary>
+    /// <summary>生产领用-到料未出库(kg) = 到料批当前在库剩余重量合计（2026-11-25 改读 InventoryBatch.RemainingWeight）</summary>
     public decimal FinishPendingOutWeight { get; set; }
+    /// <summary>非生产领用出库(kg)：到料批上除生产领料外的出库合计（销售/退货/委外/其它），按 InventoryBatchId 关联</summary>
+    public decimal FinishNonPickOutWeight { get; set; }
     /// <summary>出库状态：0无计划 1未执行 2部分 3已完成 4异常</summary>
     public int FinishOutStatus { get; set; }
     /// <summary>出库本工单未开卡(kg)：尚未开卡，且出库单工单号 = 入库批工单号</summary>
@@ -149,6 +161,8 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal FinishOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal FinishOutOtherUsedWeight { get; set; }
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（2026-11-26 仅记录，不参与估算投料比扣减）</summary>
+    public decimal FinishSubMfgRawWeight { get; set; }
 
     // ========== Group 6: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分） ==========
     /// <summary>库料使用·未开卡(kg)：出库单记本工单、但尚未被任何工艺卡领用</summary>
@@ -190,13 +204,16 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>投料总重量（SUM InputWeight）</summary>
     public decimal InputWeight { get; set; }
 
-    /// <summary>理论生产成品支数</summary>
+    /// <summary>投料成品支数 = Σ 关联批次 TheoreticalOutputQty（2026-11-13 起以批次物化列为唯一来源）</summary>
     public decimal TheoreticalOutputQty { get; set; }
 
-    /// <summary>理论生产成品重量</summary>
+    /// <summary>投料预损成支 = Σ 关联批次 PreLossOutputQty（仅定尺族批次有值，非定尺批次计 0）</summary>
+    public decimal PreLossOutputQty { get; set; }
+
+    /// <summary>投料成品重量(kg) = Σ 关联批次 TheoreticalOutputWeight（2026-11-13 起以批次物化列为唯一来源）</summary>
     public decimal TheoreticalOutputWeight { get; set; }
 
-    /// <summary>工单投料成品比(%)</summary>
+    /// <summary>工单投料比(%) =（投料成品支 − 投料预损成支）÷ 工单支数 × 100（2026-11-13 起按支数折算，定尺/非定尺统一）</summary>
     public decimal InputOutputRatio { get; set; }
 
     /// <summary>工单投料状态(0=未投料 1=部分 2=满足)</summary>
@@ -213,10 +230,16 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>有效投料总重量（SUM CurrentValidWeight）</summary>
     public decimal ValidInputWeight { get; set; }
 
-    /// <summary>有效生产成品支数</summary>
+    /// <summary>实时成品支数 = Σ 关联批次 RealtimeTheoreticalOutputQty（2026-11-13 起以批次物化列为唯一来源，实际流转不扣次品）</summary>
     public decimal ValidOutputQty { get; set; }
 
-    /// <summary>有效生产成品重量</summary>
+    /// <summary>
+    /// 实时预损成支 = Σ 关联批次 RealtimePreLossOutputQty（仅定尺族批次有值，非定尺批次计 0）：
+    /// 只累计尚无报工数据的冷轧类 / 冷拔 / 附加成检道次；全部完成 → 0
+    /// </summary>
+    public decimal RealtimePreLossOutputQty { get; set; }
+
+    /// <summary>实时成品重量(kg) = Σ 关联批次 RealtimeTheoreticalOutputWeight（2026-11-13 起以批次物化列为唯一来源，实际流转不扣次品）</summary>
     public decimal ValidOutputWeight { get; set; }
 
     // ========== Group 14: 返整执行数据（ProductionType=返整 且 ManufacturingItem=订单成品） ==========
@@ -253,10 +276,10 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>成检次品总支(支) = Σ 成品检验记录 DefectTotalQuantity</summary>
     public int? FinalInspectionDefectQty { get; set; }
 
-    /// <summary>理算成品总次支(支) = Σ 各批 (过程检次品支 ÷ 该批检验支合计 × 该批理论成品支) + 成检次品支</summary>
+    /// <summary>实时次成支(支) = Σ 关联批次 RealtimeTheoreticalDefectQty（2026-11-13 起不再按检验比折算，属性名沿用历史命名）</summary>
     public decimal? ConvertedFinishedDefectQty { get; set; }
 
-    /// <summary>理算成品总次重(kg) = Σ 各批 (理算成品次支 × 该批理论单支重)</summary>
+    /// <summary>实时次成重(kg) = Σ 关联批次 RealtimeTheoreticalDefectWeight（2026-11-13 起不再按检验比折算，属性名沿用历史命名）</summary>
     public decimal? ConvertedFinishedDefectWeight { get; set; }
 
     // ========== Group 12: 实际生产总流转（G13~G15 的汇整） ==========
@@ -276,25 +299,79 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>剩余工量（天）：关联批次中最大 RemainingWorkDays</summary>
     public int FlowMaxRemainingWorkDays { get; set; }
 
-    // ========== Group 15: 成品入库（从 InventoryBatch 聚合） ==========
+    // ========== Group 15: 成品入库（订单成品/临界成品正规入库 + 非正规出库） ==========
     // 前端显示为 G15：成品入库
-    /// <summary>入库起始日</summary>
+    // 2026-11-26：原「入库起止日/总支数/总重量」4 列改为「有效入库汇总」（订单成品正规入库 + 非正规出库，内部字段，不单列展示）。
+    //   WarehousingEndDate 仍供订单完成日使用（= 有效入库截止日）。
+
+    /// <summary>有效入库起始日 = min(订单成品入库起始日, 非正规出库截止日)</summary>
     public DateTime? WarehousingStartDate { get; set; }
 
-    /// <summary>入库截止日</summary>
+    /// <summary>有效入库截止日 = max(订单成品入库截止日, 非正规出库截止日)；供订单完成日使用</summary>
     public DateTime? WarehousingEndDate { get; set; }
 
-    /// <summary>入库总支数（SUM InitialQuantity）</summary>
+    /// <summary>有效入库总支数 = 订单成品正规入库支数 + 非正规出库支数</summary>
     public int WarehousingTotalQty { get; set; }
 
-    /// <summary>入库总重量（SUM InitialWeight）</summary>
+    /// <summary>有效入库总重量 = 订单成品正规入库重量 + 非正规出库重量</summary>
     public decimal WarehousingTotalWeight { get; set; }
 
-    /// <summary>工单入库状态(0=无入库 1=入库部分 2=入库完结)</summary>
+    /// <summary>工单入库状态(0=无入库 1=入库部分 2=入库完结 3=入库超额)，按有效入库（订单成品+非正规，临界不计）判定</summary>
     public int WoWarehousingStatus { get; set; }
 
-    /// <summary>订单入库状态(0=无入库 1=入库部分 2=入库完结)</summary>
+    /// <summary>订单入库状态(0=无入库 1=入库部分 2=入库完结 3=入库超额)，按工单入库状态上卷</summary>
     public int OrderWarehousingStatus { get; set; }
+
+    /// <summary>工单成品-有效入库总比(%) = 有效入库 ÷ 工单需求（定尺按支数、非定尺按重量）</summary>
+    public decimal? EffectiveInboundRatio { get; set; }
+
+    /// <summary>临界成品入库比(%) = 临界成品正规入库 ÷ 工单需求</summary>
+    public decimal? CriticalInboundRatio { get; set; }
+
+    /// <summary>临界成品-入库起始日（订单成品区 + 成品归属=临界 批）</summary>
+    public DateTime? CriticalInboundStartDate { get; set; }
+
+    /// <summary>临界成品-入库截止日</summary>
+    public DateTime? CriticalInboundEndDate { get; set; }
+
+    /// <summary>临界成品-入库总支数（Σ 初始支数）</summary>
+    public int CriticalInboundQty { get; set; }
+
+    /// <summary>临界成品-入库总重量（Σ 初始重量）</summary>
+    public decimal CriticalInboundWeight { get; set; }
+
+    /// <summary>订单成品-正规入库工单比(%) = 订单成品正规入库 ÷ 工单需求</summary>
+    public decimal? OrderInboundRatio { get; set; }
+
+    /// <summary>订单成品-入库起始日（订单成品区 + 成品归属=订单 批）</summary>
+    public DateTime? OrderInboundStartDate { get; set; }
+
+    /// <summary>订单成品-入库截止日</summary>
+    public DateTime? OrderInboundEndDate { get; set; }
+
+    /// <summary>订单成品-入库总支数（Σ 初始支数）</summary>
+    public int OrderInboundQty { get; set; }
+
+    /// <summary>订单成品-入库总重量（Σ 初始重量）</summary>
+    public decimal OrderInboundWeight { get; set; }
+
+    /// <summary>非正规-出库工单比(%) = 非正规出库 ÷ 工单需求（成品归属=订单的 SalesOut，来自外来成品待检区/备料成品区）</summary>
+    public decimal? NonRegularOutRatio { get; set; }
+
+    /// <summary>非正规-出库截止日 = max(出库日期)</summary>
+    public DateTime? NonRegularOutEndDate { get; set; }
+
+    /// <summary>非正规-出库总支数（Σ 出库支数）</summary>
+    public int NonRegularOutQty { get; set; }
+
+    /// <summary>非正规-出库总重量（Σ 出库重量）</summary>
+    public decimal NonRegularOutWeight { get; set; }
+
+    /// <summary>备料出库工单比(%) = 仅备料成品区(FinishedStock)的非正规销售出库 ÷ 工单需求（成品归属=订单）</summary>
+    public decimal? StockOutRatio { get; set; }
+
+    /// <summary>备料出库重量(kg) = 仅备料成品区(FinishedStock)的非正规销售出库成品重量合计（与 StockOutRatio 同源，用于「投料执行实况·已投量-非批次」）</summary>
+    public decimal StockOutWeight { get; set; }
 
     // ========== Group 16: 实时关注 ==========
     // 前端显示为 G16：实时关注
@@ -316,44 +393,31 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>交期相差天数：工艺预计完成日 - 交货日期</summary>
     public int? DaysDiffFromDelivery { get; set; }
 
-    /// <summary>原锁备注：原料锁定原因（质量补料/生产返整补足/执行用料计划/完善用料计划），仅ScheduleStage=2时有值</summary>
+    /// <summary>原锁类型：原料锁定原因（质量补料/执行用料/完善用料），仅ScheduleStage=2时有值</summary>
     public string? RawMaterialLockRemark { get; set; }
 
-    // ========== Group 17: 在产节点待量（固定节点） ==========
-    // 前端显示为 G17：在产节点待量
-    // 固定节点定义：(ProcessName, SectionName) 对
+    // ========== Group 18: 在产节点待量（15 个生产模式，配置表驱动） ==========
+    // 存储 = 单列 JSON（PendingSections，EF Core 8 OwnsOne(...).ToJson()），15 个 decimal? 成员按生产模式英文 Key 命名
+    // 显示 = 前端按 ProcessDefinitions 配置顺序/名称渲染（G18 列）；服务端排序/筛选按键名取值
     // Pending 值 = 未到达 + 正在做指定工段且未完成的批次 CurrentValidWeight 累加
     // "未到达" = 批次当前生产模式 SequenceNumber < 目标节点 SequenceNumber
-    // 冷拔为瞬时生产模式，不含"生产中"状态
 
-    /// <summary>荒管处理·外抛光 待量(kg)</summary>
-    public decimal? PendingSectionRoughTube { get; set; }
+    /// <summary>16 个生产模式待量集合（JSON 单列）</summary>
+    public PendingSectionValues? PendingSections { get; set; }
 
-    /// <summary>在制检·检验 待量(kg)</summary>
-    public decimal? PendingSectionWarehouseFix { get; set; }
+    /// <summary>
+    /// 现生产模式：剩余工量(RemainingWorkDays)最大的活跃批次当前所在生产模式（英文 Key）；
+    /// 该批次未产（CurrentGroupName 为空）时为空，前端显示「-」。
+    /// </summary>
+    public string? CurrentProcess { get; set; }
 
-    /// <summary>60冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection60Roll { get; set; }
+    /// <summary>
+    /// 后生产模式：上述批次「现生产模式序号 + 1」对应的生产模式（英文 Key）；
+    /// 该批次未产时取序号最小的首个生产模式；缺号为空，前端显示「-」。
+    /// </summary>
+    public string? NextProcess { get; set; }
 
-    /// <summary>50冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection50Roll { get; set; }
-
-    /// <summary>30冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection30Roll { get; set; }
-
-    /// <summary>20冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSection20Roll { get; set; }
-
-    /// <summary>三辊冷轧·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSectionThreeRoll { get; set; }
-
-    /// <summary>冷拔·冷轧拔 待量(kg)</summary>
-    public decimal? PendingSectionDrawBench { get; set; }
-
-    /// <summary>变形生产模式完成三档：null=略（无在产批次）/ true=是（后6项之和=0，收尾）/ false=否（后6项之和&gt;0）</summary>
-    public bool? DeformedProcessCompleted { get; set; }
-
-    /// <summary>生产关注生产模式：前8项中值>0且SequenceNumber最小的生产模式名称</summary>
+    /// <summary>生产关注生产模式：16 项中值>0且SequenceNumber最小的生产模式名称</summary>
     public string? ProductionAttentionProcess { get; set; }
 
     /// <summary>最大剩余工量（天）：此工单号下所有批次中 RemainingWorkDays 的最大值</summary>
@@ -379,6 +443,82 @@ public class WorkOrderExecutionSummary : BaseEntity
     // ========== 生产流转性（持久化字段，RefreshAllAsync 时计算填入） ==========
     /// <summary>生产流转性：暂停/正常/待料/疑问/略</summary>
     public string? ProductionFlowProperty { get; set; }
+
+    // ========== Group 19: 委外制成品-生产侧（仅「委外制成类」= 生产侧的委外制成品单） ==========
+    // 一个工单同侧存在多张委外单时：支/重求和、日期取最早/最晚、状态取最差档
+    /// <summary>委外制成比(%)：定尺族 = Σ目标成支 ÷ 工单支数；否则 = Σ目标成重 ÷ 工单总重</summary>
+    public decimal? SubProdMadeRatio { get; set; }
+
+    /// <summary>
+    /// 开卡委外制成比(%) = 仅「委外成检（<c>ProductionType.Subcontract</c>）」目标批次的实时成品产出 ÷ 工单需求，
+    /// 与「工单流转比」<c>FlowOutputRatio</c> 同构口径（定尺族按支数且扣实时预损成支、非定尺按重量）。
+    /// 用作「未开卡委外制成比」的被减数——只减委外回厂开卡部分，不含纯自产产出。
+    /// </summary>
+    public decimal? SubProdOpenedMadeRatio { get; set; }
+
+    /// <summary>委外起始日 = 该侧委外单下单日期最早值</summary>
+    public DateTime? SubProdStartDate { get; set; }
+
+    /// <summary>要求回收日 = 该侧委外单要求回收日期最晚值</summary>
+    public DateTime? SubProdRequireRecoveryDate { get; set; }
+
+    /// <summary>原料支 = Σ 该侧委外单实发出库支数</summary>
+    public int? SubProdRawQty { get; set; }
+
+    /// <summary>原料重(kg) = Σ 该侧委外单实发出库重量</summary>
+    public decimal? SubProdRawWeight { get; set; }
+
+    /// <summary>目标成支 = Σ 该侧委外单回收目标支数</summary>
+    public int? SubProdTargetQty { get; set; }
+
+    /// <summary>目标成重(kg) = Σ 该侧委外单回收目标重量</summary>
+    public decimal? SubProdTargetWeight { get; set; }
+
+    /// <summary>回收状态（多单取最差档）</summary>
+    public SubcontractOrderStatus? SubProdRecoveryStatus { get; set; }
+
+    /// <summary>回收截止日 = 该侧委外单全部回收批最晚入库日期</summary>
+    public DateTime? SubProdRecoveryDeadline { get; set; }
+
+    /// <summary>回收成支 = Σ 该侧委外单目标品（外来成品待检区）入库支数</summary>
+    public int? SubProdRecoveredQty { get; set; }
+
+    /// <summary>回收成重(kg) = Σ 该侧委外单目标品（外来成品待检区）入库重量</summary>
+    public decimal? SubProdRecoveredWeight { get; set; }
+
+    // ========== Group 20: 委外制成品-检验侧（仅「委外制成类」= 检验侧的委外制成品单） ==========
+    /// <summary>委外制成比(%)：定尺族 = Σ目标成支 ÷ 工单支数；否则 = Σ目标成重 ÷ 工单总重</summary>
+    public decimal? SubInspMadeRatio { get; set; }
+
+    /// <summary>委外起始日 = 该侧委外单下单日期最早值</summary>
+    public DateTime? SubInspStartDate { get; set; }
+
+    /// <summary>要求回收日 = 该侧委外单要求回收日期最晚值</summary>
+    public DateTime? SubInspRequireRecoveryDate { get; set; }
+
+    /// <summary>原料支 = Σ 该侧委外单实发出库支数</summary>
+    public int? SubInspRawQty { get; set; }
+
+    /// <summary>原料重(kg) = Σ 该侧委外单实发出库重量</summary>
+    public decimal? SubInspRawWeight { get; set; }
+
+    /// <summary>目标成支 = Σ 该侧委外单回收目标支数</summary>
+    public int? SubInspTargetQty { get; set; }
+
+    /// <summary>目标成重(kg) = Σ 该侧委外单回收目标重量</summary>
+    public decimal? SubInspTargetWeight { get; set; }
+
+    /// <summary>回收状态（多单取最差档）</summary>
+    public SubcontractOrderStatus? SubInspRecoveryStatus { get; set; }
+
+    /// <summary>回收截止日 = 该侧委外单全部回收批最晚入库日期</summary>
+    public DateTime? SubInspRecoveryDeadline { get; set; }
+
+    /// <summary>回收成支 = Σ 该侧委外单目标品（外来成品待检区）入库支数</summary>
+    public int? SubInspRecoveredQty { get; set; }
+
+    /// <summary>回收成重(kg) = Σ 该侧委外单目标品（外来成品待检区）入库重量</summary>
+    public decimal? SubInspRecoveredWeight { get; set; }
 
     // ========== 刷新追踪 ==========
     /// <summary>最后刷新时间</summary>

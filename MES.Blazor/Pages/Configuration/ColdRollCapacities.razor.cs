@@ -42,7 +42,7 @@ public partial class ColdRollCapacities
         new() { Key = "ProcessType",   Label = "冷轧类型",   SortKey = "processtype",   IsRequired = true },
         new() { Key = "BilletSpec",    Label = "轧坯规格",   SortKey = "billetspec",    IsRequired = true },
         new() { Key = "RollingSpec",   Label = "轧制规格",   SortKey = "rollingspec",   IsRequired = true },
-        new() { Key = "IsFinished",    Label = "是否成品",   SortKey = "isfinished" },
+        new() { Key = "ProductStatus", Label = "产类",       SortKey = "productstatus" },
         new() { Key = "MachineNo",     Label = "机台号",     SortKey = "machineno" },
         new() { Key = "DailyOutput",   Label = "单机单日量(kg)", SortKey = "dailyoutput" },
         new() { Key = "SampleCount",   Label = "样本次数",   SortKey = "samplecount" },
@@ -267,7 +267,7 @@ public partial class ColdRollCapacities
                 ProcessType = item.ProcessType,
                 BilletSpec = item.BilletSpec,
                 RollingSpec = item.RollingSpec,
-                IsFinished = item.IsFinished,
+                ProductStatus = item.ProductStatus,
                 MachineNo = cache.MachineNo,
                 DailyOutput = cache.DailyOutput
             };

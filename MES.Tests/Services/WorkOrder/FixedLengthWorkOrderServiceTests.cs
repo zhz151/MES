@@ -54,7 +54,7 @@ public class FixedLengthWorkOrderServiceTests : TestBase
             Specification = "219*8",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             WorkOrderNo = workOrderNo,
             SalesOrderNo = salesOrderNo,
             Salesman = "张三",

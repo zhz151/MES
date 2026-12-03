@@ -6,6 +6,8 @@
 @using MES.Blazor.Models
 @using MES.Blazor.Services
 @using MES.Core.Models
+@using MES.Core.DTOs.Warehouse
+@using MES.Blazor.Shared
 @using Microsoft.AspNetCore.Authorization
 @inject InventoryService InventoryService
 @inject OutboundStateService OutboundState
@@ -14,6 +16,7 @@
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @inject MaterialPlanService MaterialPlanService
+@inject IDialogService DialogService
 @attribute [Authorize(Roles = Roles.Policies.WarehouseView)]
 
 
@@ -139,7 +142,8 @@
         public string InventoryBatchNo { get; set; } = string.Empty;
         public int WarehouseId { get; set; }
         public string? WarehouseName { get; set; }
-        public string? MaterialType { get; set; }
+        /// <summary>物料形态（阶段 6：原物料类型改为三维，仅用于圆棒委外校验）</summary>
+        public MES.Core.Enums.MaterialForm? MaterialForm { get; set; }
         public string PlantGrade { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
         public int RemainingQuantity { get; set; }
@@ -149,12 +153,17 @@
         public decimal OutboundWeight { get; set; }
         public decimal? OutboundMeters { get; set; }
         public OutboundType OutboundType { get; set; } = OutboundType.ProductionPick;
+        /// <summary>成品归属（订单成品/临界成品/备料，仅成品管有值）。销售出库校验用（2026-11-24）。</summary>
+        public OrderMatch? OrderMatch { get; set; }
         /// <summary>入库批自身的工单号（只读基准，用于推导「领用去向」及「本工单」回填）</summary>
         public string? BatchWorkOrderNo { get; set; }
         /// <summary>领用去向（仅生产领料有意义）：本工单 / 其它工单 / 非工单</summary>
         public OutboundUsageDestination? UsageDestination { get; set; }
         public string? WorkOrderNo { get; set; }
         public string? ReturnSourceInventoryBatchNo { get; set; }
+        /// <summary>退货出库「原采购/委外单」候选（按本行入库批溯源，仅退货出库使用）</summary>
+        public List<ReturnSourceCandidateDto> ReturnSourceCandidates { get; set; } = new();
+        public bool CandidatesLoaded { get; set; }
         public string? SourceOrderNo { get; set; }
         public string? TargetCompany { get; set; }
         public string? Remark { get; set; }
@@ -186,11 +195,11 @@
         new() { Key = "OutboundWeight",      Label = "出库重量(kg)", IsRequired = true, Width = "80" },
         new() { Key = "OutboundMeters",      Label = "出库米数", Width = "80" },
         new() { Key = "OutboundType",        Label = "出库类型", IsRequired = true, Width = "120" },
-        new() { Key = "UsageDestination",    Label = "领用去向", Width = "120" },
+        new() { Key = "UsageDestination",    Label = "生产-领料类别", Width = "120" },
         new() { Key = "WorkOrderNo",         Label = "出库工单号", Width = "120" },
-        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原入库号", Width = "120" },
-        new() { Key = "SourceOrderNo",       Label = "委外-穿孔号", Width = "120" },
-        new() { Key = "TargetCompany",       Label = "目标单位", Width = "120" },
+        new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购(委外)号", Width = "160" },
+        new() { Key = "SourceOrderNo",       Label = "委外-委外单号", Width = "120" },
+        new() { Key = "TargetCompany",       Label = "目标单位", IsRequired = true, Width = "120" },
         new() { Key = "Remark",              Label = "备注", Width = "120" },
     };
 
@@ -201,7 +210,9 @@
         foreach (var c in _allColumns) { c.IsApplicable = true; c.Visible = true; }
         switch (_warehouseCode)
         {
-            case "RAW":
+            case WarehouseCodes.Raw:
+            case WarehouseCodes.SemiFinished:
+            case WarehouseCodes.RoundBar:
                 SetNotApplicable("RemainingMeters");
                 SetNotApplicable("OutboundMeters");
                 break;
@@ -349,7 +360,7 @@
                 builder.AddAttribute(1, "Variant", Variant.Outlined);
                 builder.AddAttribute(2, "Dense", true);
                 builder.AddAttribute(3, "Value", item.OutboundType);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<OutboundType>(this, v => OnOutboundTypeChanged(item, v)));
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<OutboundType>(this, (OutboundType v) => OnOutboundTypeChangedAsync(item, v)));
                 builder.AddAttribute(5, "ChildContent", (RenderFragment)(b2 =>
                 {
                     foreach (var opt in _outboundTypeOptions)
@@ -396,8 +407,10 @@
             case "WorkOrderNo":
                 // 生产领料的「本工单」= 入库批工单号（只读）、「非工单」= 空；
                 // 仅「其它工单」需手填，其它出库类型保持可编辑。
-                if (item.OutboundType == OutboundType.ProductionPick
-                    && item.UsageDestination != OutboundUsageDestination.OtherWorkOrder)
+                // 订单成品区 / 外来成品待检区销售出库：归属工单号 = 库存批自身工单，只读（2026-11-24）。
+                if ((item.OutboundType == OutboundType.ProductionPick
+                        && item.UsageDestination != OutboundUsageDestination.OtherWorkOrder)
+                    || (item.OutboundType == OutboundType.SalesOut && IsSalesWorkOrderLocked))
                 {
                     builder.OpenElement(0, "small");
                     builder.AddContent(1, string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo);
@@ -410,24 +423,52 @@
                     builder.AddAttribute(2, "Dense", true);
                     builder.AddAttribute(3, "Placeholder", item.OutboundType == OutboundType.ProductionPick ? "请填写其它工单号" : null);
                     builder.AddAttribute(4, "Value", item.WorkOrderNo);
-                    builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.WorkOrderNo = v));
+                    builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnWorkOrderNoChangedAsync(item, v)));
                     builder.CloseComponent();
                 }
                 break;
             case "ReturnSourceInventoryBatchNo":
-                builder.OpenComponent<MudTextField<string>>(0);
+                // 仅退货出库：从按本行入库批溯源出的「原采购/委外单」候选中选择，不再手填原入库号
+                if (item.OutboundType != OutboundType.ReturnOut)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddContent(1, "-");
+                    builder.CloseElement();
+                    break;
+                }
+                // 无可退来料（形态与来料不一致）→ 不能做正常退货，提示改走「其它」出库
+                if (item.CandidatesLoaded && item.ReturnSourceCandidates.Count == 0)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddAttribute(1, "style", "color:#d32f2f;line-height:1.2;");
+                    builder.AddContent(2, "无可退来料（须与来料形态一致），请改选「其它」出库");
+                    builder.CloseElement();
+                    break;
+                }
+                builder.OpenComponent<MudSelect<string?>>(0);
                 builder.AddAttribute(1, "Variant", Variant.Outlined);
                 builder.AddAttribute(2, "Dense", true);
                 builder.AddAttribute(3, "Value", item.ReturnSourceInventoryBatchNo);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.ReturnSourceInventoryBatchNo = v));
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnReturnSourceChanged(item, v)));
+                builder.AddAttribute(5, "ToStringFunc", new Func<string?, string>(v => FormatCandidateFor(item, v)));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(b2 =>
+                {
+                    foreach (var candidate in item.ReturnSourceCandidates)
+                    {
+                        b2.OpenComponent<MudSelectItem<string?>>(0);
+                        b2.AddAttribute(1, "Value", candidate.InventoryBatchNo);
+                        b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, FormatCandidate(candidate))));
+                        b2.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "SourceOrderNo":
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Variant", Variant.Outlined);
                 builder.AddAttribute(2, "Dense", true);
-                builder.AddAttribute(3, "Value", item.SourceOrderNo);
-                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.SourceOrderNo = v));
+                builder.AddAttribute(4, "Value", item.SourceOrderNo);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnSourceOrderNoChangedAsync(item, v)));
                 builder.CloseComponent();
                 break;
             case "TargetCompany":
@@ -449,8 +490,26 @@
         }
     };
 
-    private static readonly List<EnumOption> _outboundTypeOptions = DisplayHelper.GetEnumOptions<OutboundType>();
+    /// <summary>出库类型下拉：按当前仓库白名单裁剪（2026-11-27，见 WarehouseAllowedOutboundTypes）。</summary>
+    private List<EnumOption> _outboundTypeOptions = new();
     private static readonly List<EnumOption> _usageDestinationOptions = DisplayHelper.GetEnumOptions<OutboundUsageDestination>();
+
+    /// <summary>
+    /// 当前仓库的默认出库类型：优先生产领用，其次销售出库，再次委外穿孔/委外制成品/退货/其它（取首个允许者）。
+    /// 未知仓库回落生产领用。
+    /// </summary>
+    private OutboundType DefaultOutboundType()
+    {
+        var allowed = WarehouseAllowedOutboundTypes.GetAllowed(_warehouseCode);
+        OutboundType[] preference =
+        [
+            OutboundType.ProductionPick, OutboundType.SalesOut, OutboundType.SubcontractOut,
+            OutboundType.SubcontractManufacturingOut, OutboundType.ReturnOut, OutboundType.OtherOut
+        ];
+        foreach (var t in preference)
+            if (allowed.Contains(t)) return t;
+        return OutboundType.ProductionPick;
+    }
 
     /// <summary>
     /// 按「出库工单号 ?= 入库批工单号」推导领用去向（与后端 ResolveUsageDestination 同口径）。
@@ -471,16 +530,123 @@
             : null; // 其它工单 = 手填；非工单 = 空
     }
 
-    private void OnOutboundTypeChanged(OutboundItem item, OutboundType value)
+    private async Task OnOutboundTypeChangedAsync(OutboundItem item, OutboundType value)
     {
+        var previous = item.OutboundType;
         item.OutboundType = value;
+        // 委外单号与服务类型绑定：WW（委外穿孔）/ WZ（委外制成品）不通用，
+        // 切到非委外类型或两类互切时清空，避免沿用另一类单号（2026-11-23）
+        if (value != OutboundType.SubcontractOut && value != OutboundType.SubcontractManufacturingOut)
+            item.SourceOrderNo = null;
+        else if (previous != value)
+            item.SourceOrderNo = null;
+
+        // 目标单位随出库类型重设（之后按类型自动带出，用户可再手改；2026-11-24）
+        ApplyDefaultTargetCompany(item);
+
         if (value != OutboundType.ProductionPick)
         {
             item.UsageDestination = null;
+            // 退货出库：切到该类型时按本行入库批溯源原采购/委外单候选
+            if (value == OutboundType.ReturnOut)
+                await LoadReturnSourceCandidatesAsync(item);
+            // 销售出库：订单成品区 / 外来成品待检区归属工单号恒取库存批工单（不允许改工单借发，2026-11-24）
+            else if (value == OutboundType.SalesOut)
+            {
+                if (IsSalesWorkOrderLocked)
+                    item.WorkOrderNo = item.BatchWorkOrderNo;
+                await AutoFillSalesTargetCompanyAsync(item);
+            }
             return;
         }
         // 切回生产领料时，按当前工单号补一个默认去向
         item.UsageDestination ??= DeriveUsageDestination(item.WorkOrderNo, item.BatchWorkOrderNo);
+    }
+
+    /// <summary>目标单位默认值（可再手改）：生产领用 = 本厂；其余类型先清空，再按类型自动带出或手填。</summary>
+    private static void ApplyDefaultTargetCompany(OutboundItem item)
+    {
+        item.TargetCompany = item.OutboundType == OutboundType.ProductionPick ? "本厂" : null;
+    }
+
+    private async Task OnWorkOrderNoChangedAsync(OutboundItem item, string? value)
+    {
+        item.WorkOrderNo = value;
+        if (item.OutboundType == OutboundType.SalesOut)
+            await AutoFillSalesTargetCompanyAsync(item);
+    }
+
+    /// <summary>销售出库：按出库工单号带出客户简称（查不到则清空，用户可手填）。</summary>
+    private async Task AutoFillSalesTargetCompanyAsync(OutboundItem item)
+    {
+        if (string.IsNullOrWhiteSpace(item.WorkOrderNo))
+        {
+            item.TargetCompany = null;
+            return;
+        }
+        var resp = await InventoryService.GetWorkOrderCustomerNameAsync(item.WorkOrderNo!);
+        item.TargetCompany = resp.Success && !string.IsNullOrWhiteSpace(resp.Data) ? resp.Data : null;
+    }
+
+    /// <summary>委外出库（穿孔 / 制成品）：按委外单号带出供应商名称（查不到则清空，用户可手填）。</summary>
+    private async Task OnSourceOrderNoChangedAsync(OutboundItem item, string? value)
+    {
+        item.SourceOrderNo = value;
+        if (item.OutboundType != OutboundType.SubcontractOut
+            && item.OutboundType != OutboundType.SubcontractManufacturingOut)
+            return;
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            item.TargetCompany = null;
+            return;
+        }
+        var resp = await InventoryService.GetSourceOrderSupplierAsync(value!);
+        item.TargetCompany = resp.Success && !string.IsNullOrWhiteSpace(resp.Data) ? resp.Data : null;
+    }
+
+    /// <summary>退货出库：切换原单候选后带出该原单的供应商（用户可再手改）。</summary>
+    private void OnReturnSourceChanged(OutboundItem item, string? value)
+    {
+        item.ReturnSourceInventoryBatchNo = value;
+        var candidate = item.ReturnSourceCandidates.FirstOrDefault(
+            c => string.Equals(c.InventoryBatchNo, value, StringComparison.OrdinalIgnoreCase));
+        if (candidate != null && !string.IsNullOrWhiteSpace(candidate.SupplierName))
+            item.TargetCompany = candidate.SupplierName;
+    }
+
+    /// <summary>
+    /// 按本行入库批溯源「原采购/委外单」候选（同一条只拉一次）。
+    /// </summary>
+    private async Task LoadReturnSourceCandidatesAsync(OutboundItem item)
+    {
+        if (item.CandidatesLoaded) return;
+        item.CandidatesLoaded = true;
+        var resp = await InventoryService.GetReturnSourceCandidatesAsync(item.Id);
+        item.ReturnSourceCandidates = resp.Success && resp.Data != null
+            ? resp.Data
+            : new List<ReturnSourceCandidateDto>();
+        // 唯一候选直接带出（原单号 + 供应商），减少一次点击
+        if (item.ReturnSourceCandidates.Count == 1)
+        {
+            item.ReturnSourceInventoryBatchNo ??= item.ReturnSourceCandidates[0].InventoryBatchNo;
+            item.TargetCompany ??= item.ReturnSourceCandidates[0].SupplierName;
+        }
+    }
+
+    private static string FormatCandidate(ReturnSourceCandidateDto c)
+    {
+        var sourceCn = InboundSourceKeys.ToChinese(c.InboundSource) ?? c.InboundSource;
+        var seq = c.SourceOrderSequence.HasValue ? $"-{c.SourceOrderSequence}" : string.Empty;
+        var supplier = string.IsNullOrWhiteSpace(c.SupplierName) ? "-" : c.SupplierName;
+        return $"{c.SourceOrderNo}{seq}【{sourceCn}】{supplier} · {c.InventoryBatchNo}";
+    }
+
+    private static string FormatCandidateFor(OutboundItem item, string? batchNo)
+    {
+        if (string.IsNullOrWhiteSpace(batchNo)) return string.Empty;
+        var candidate = item.ReturnSourceCandidates.FirstOrDefault(
+            x => string.Equals(x.InventoryBatchNo, batchNo, StringComparison.OrdinalIgnoreCase));
+        return candidate == null ? batchNo! : FormatCandidate(candidate);
     }
 
     /// <summary>
@@ -500,6 +666,25 @@
 
     private string _warehouseCode = string.Empty;
     private string _warehouseName = string.Empty;
+
+    /// <summary>是否订单成品区（FG）</summary>
+    private bool IsFgWarehouse => string.Equals(_warehouseCode, WarehouseCodes.FinishedGoods, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>是否外来成品待检区（EXTERNAL_FG）</summary>
+    private bool IsExternalFinishedWarehouse => string.Equals(_warehouseCode, WarehouseCodes.ExternalFinished, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>是否备料成品区（FG_STOCK）</summary>
+    private bool IsFinishedStockWarehouse => string.Equals(_warehouseCode, WarehouseCodes.FinishedStock, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>销售出库受「订单成品」约束的三区</summary>
+    private bool IsSalesFinishedWarehouse => IsFgWarehouse || IsExternalFinishedWarehouse || IsFinishedStockWarehouse;
+
+    /// <summary>销售出库归属工单号锁定为库存批自身工单：订单成品区 + 外来成品待检区（备料成品区保留手填，2026-11-24）。</summary>
+    private bool IsSalesWorkOrderLocked => IsFgWarehouse || IsExternalFinishedWarehouse;
+
+    /// <summary>非正规入库区：外来成品待检区 + 备料成品区（销售出库前需二次确认，2026-11-24）。</summary>
+    private bool IsNonFormalSalesWarehouse => IsExternalFinishedWarehouse || IsFinishedStockWarehouse;
+
     private List<OutboundItem> _items = new();
     private string _dateText = DateTime.Today.ToString("yyyy-MM-dd");
     private bool _isSubmitting;
@@ -521,12 +706,21 @@
             return;
         }
 
+        // 出库类型下拉按当前仓库白名单裁剪（2026-11-27）
+        var allowedOutboundTypes = WarehouseAllowedOutboundTypes.GetAllowed(_warehouseCode).ToHashSet();
+        _outboundTypeOptions = DisplayHelper.GetEnumOptions<OutboundType>()
+            .Where(o => allowedOutboundTypes.Contains(Enum.Parse<OutboundType>(o.Value)))
+            .ToList();
+
         // 列定义
         _allColumns = GetAllColumnDefs();
         ApplyWarehouseDefaults();
 
         // 加载用户偏好
         await LoadColumnPrefsAsync();
+
+        // 默认出库类型按仓库白名单推导（2026-11-27）
+        var defaultType = DefaultOutboundType();
 
         // 从共享状态读取选中的入库号
         if (OutboundState.SelectedItems.Count > 0)
@@ -537,57 +731,31 @@
                 InventoryBatchNo = s.InventoryBatchNo,
                 WarehouseId = s.WarehouseId,
                 WarehouseName = OutboundState.WarehouseName,
-                MaterialType = s.MaterialType.ToString(),
+                MaterialForm = s.MaterialForm,
+                OrderMatch = s.OrderMatch,
                 PlantGrade = s.PlantGrade,
                 Specification = s.Specification,
                 RemainingQuantity = s.RemainingQuantity,
                 RemainingWeight = s.RemainingWeight,
                 RemainingMeters = s.RemainingMeters,
-                // 初始默认值：出库数 = 剩余数；出库工单号 = 入库号的工单号；领用去向默认「本工单」
+                // 初始默认值：出库数 = 剩余数；出库工单号 = 入库号的工单号
                 OutboundQuantity = s.RemainingQuantity,
                 OutboundWeight = s.RemainingWeight,
                 OutboundMeters = s.RemainingMeters,
                 BatchWorkOrderNo = s.WorkOrderNo,
                 WorkOrderNo = s.WorkOrderNo,
-                UsageDestination = DeriveUsageDestination(s.WorkOrderNo, s.WorkOrderNo),
+                OutboundType = defaultType,
+                // 生产领用：领用去向默认「本工单」、目标单位默认「本厂」；其它类型留空（可再选/手改）
+                UsageDestination = defaultType == OutboundType.ProductionPick
+                    ? DeriveUsageDestination(s.WorkOrderNo, s.WorkOrderNo)
+                    : null,
+                TargetCompany = defaultType == OutboundType.ProductionPick ? "本厂" : null,
             }).ToList();
 
-            // 出库工单号为空时，按用料计划回填（仅生产领料、仅唯一工单命中）
-            await FillWorkOrderNoFromPlanAsync();
-        }
-    }
-
-    /// <summary>
-    /// 出库工单号自动填充：仅「生产领料 + 当前为空」的行，按入库号取用料计划所属工单号；
-    /// 该批次命中多个工单或无有效计划时保持为空，由人工填写。其它出库类型沿用入库批次工单号。
-    /// </summary>
-    private async Task FillWorkOrderNoFromPlanAsync()
-    {
-        var targets = _items
-            .Where(i => i.OutboundType == OutboundType.ProductionPick
-                     && string.IsNullOrWhiteSpace(i.WorkOrderNo))
-            .ToList();
-        if (targets.Count == 0) return;
-
-        var result = await MaterialPlanService.GetInventoryPlanWorkOrdersAsync(
-            targets.Select(i => i.InventoryBatchNo));
-        if (!result.Success || result.Data == null) return;
-
-        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var dto in result.Data)
-        {
-            if (!string.IsNullOrWhiteSpace(dto.WorkOrderNo))
-                map[dto.InventoryBatchNo] = dto.WorkOrderNo;
-        }
-
-        foreach (var item in targets)
-        {
-            if (string.IsNullOrWhiteSpace(item.WorkOrderNo)
-                && map.TryGetValue(item.InventoryBatchNo, out var workOrderNo))
-                item.WorkOrderNo = workOrderNo;
-
-            // 回填后重新推导领用去向：命中计划工单若与入库批工单不同 = 挪用其它工单
-            item.UsageDestination = DeriveUsageDestination(item.WorkOrderNo, item.BatchWorkOrderNo);
+            // 销售出库默认：按工单号自动带出客户简称（订单成品区/备料成品区等）
+            if (defaultType == OutboundType.SalesOut)
+                foreach (var item in _items)
+                    await AutoFillSalesTargetCompanyAsync(item);
         }
     }
 
@@ -660,10 +828,35 @@
                 errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库重量必须大于0");
             if (item.OutboundWeight > item.RemainingWeight)
                 errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库重量超过剩余量({item.RemainingWeight:G29}kg)");
+            if (string.IsNullOrWhiteSpace(item.TargetCompany))
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：目标单位必填");
+            if (item.OutboundType == OutboundType.SalesOut)
+            {
+                if (IsSalesWorkOrderLocked && string.IsNullOrWhiteSpace(item.BatchWorkOrderNo))
+                {
+                    var area = IsFgWarehouse ? "订单成品区" : "外来成品待检区";
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：{area}销售出库按库存批关联工单归属，当前库存批无关联工单，无法出库");
+                }
+                else if (string.IsNullOrWhiteSpace(ResolveSubmitWorkOrderNo(item)))
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：销售出库时，出库工单号必填");
+                // 锁定区（订单成品区/外来成品待检区）的成品归属直接由库存批工单推导，临界成品不得销售出库（2026-11-24）
+                else if (IsSalesWorkOrderLocked && item.OrderMatch == OrderMatch.Critical)
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：库存批为「临界成品」（制造状态/制态附录与工单交货状态/交态附录不一致），不满足订单成品交付条件，不能销售出库");
+            }
             if (item.OutboundType == OutboundType.SubcontractOut
-                && item.MaterialType == nameof(MaterialType.RoundBar)
                 && string.IsNullOrWhiteSpace(item.SourceOrderNo))
-                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库类型为委外出库且物料为圆棒时，「委外-穿孔号」必填");
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库类型为委外穿孔时，「委外-委外单号」必填");
+            if (item.OutboundType == OutboundType.SubcontractManufacturingOut
+                && string.IsNullOrWhiteSpace(item.SourceOrderNo))
+                errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库类型为委外制成品时，「委外-委外单号」必填");
+            // 退货出库：必须选择与来料形态一致的原入库号；无候选说明形态不一致，只能走「其它」
+            if (item.OutboundType == OutboundType.ReturnOut)
+            {
+                if (item.CandidatesLoaded && item.ReturnSourceCandidates.Count == 0)
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：无可退来料（须与来料形态一致），请改选「其它」出库");
+                else if (string.IsNullOrWhiteSpace(item.ReturnSourceInventoryBatchNo))
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：退货出库必须选择「退货-原入库号」");
+            }
 
             if (item.OutboundType == OutboundType.ProductionPick)
             {
@@ -682,6 +875,21 @@
         {
             _errorMessage = string.Join("；", errors);
             return;
+        }
+
+        // 非正规入库区（外来成品待检区 / 备料成品区）销售出库：警示确认后可强制出库（2026-11-24）
+        if (IsNonFormalSalesWarehouse && _items.Any(i => i.OutboundType == OutboundType.SalesOut))
+        {
+            var area = IsExternalFinishedWarehouse ? "外来成品待检区" : "备料成品区";
+            var dialog = await DialogService.ShowAsync<ConfirmDialog>("销售出库确认", new DialogParameters
+            {
+                ["ContentText"] = $"本次销售出库来自「{area}」，未经订单成品区正规入库流程，出库后将按「非正规入库」统计。是否继续出库？",
+                ["ConfirmText"] = "继续出库",
+                ["Color"] = Color.Warning
+            });
+            var dialogResult = await dialog.Result;
+            if (dialogResult is null || dialogResult.Canceled)
+                return;
         }
 
         var first = _items[0];
@@ -744,7 +952,7 @@
 
     // ========== 行操作 ==========
 
-    private void AutoFill(int idx)
+    private async Task AutoFill(int idx)
     {
         if (idx <= 0 || idx >= _items.Count) return;
         var prev = _items[idx - 1];
@@ -752,10 +960,19 @@
         curr.OutboundType = prev.OutboundType;
         curr.UsageDestination = prev.UsageDestination;
         curr.WorkOrderNo = prev.WorkOrderNo;
-        curr.ReturnSourceInventoryBatchNo = prev.ReturnSourceInventoryBatchNo;
-        curr.SourceOrderNo = prev.SourceOrderNo;
         curr.TargetCompany = prev.TargetCompany;
         curr.Remark = prev.Remark;
+        if (curr.OutboundType == OutboundType.ReturnOut)
+        {
+            // 退货原单须按本行入库批各自溯源，不沿用上一行
+            curr.ReturnSourceInventoryBatchNo = null;
+            await LoadReturnSourceCandidatesAsync(curr);
+        }
+        else
+        {
+            curr.ReturnSourceInventoryBatchNo = prev.ReturnSourceInventoryBatchNo;
+            curr.SourceOrderNo = prev.SourceOrderNo;
+        }
     }
 
     private void RemoveItem(OutboundItem item)

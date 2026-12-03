@@ -64,7 +64,7 @@ public class SectionProductionStatusServiceTests : TestBase
             StandardCode = "GB/T 8163",
             DeliveryState = "SolutionAnnealedAndPickled",
             LengthStatus = "Fixed",
-            ManufacturingItem = "OrderFinished",
+            ManufacturingItem = OrderMatch.Order,
             PlantGrade = "304",
             Specification = "219*8",
             TotalQuantity = 100,
@@ -112,7 +112,7 @@ public class SectionProductionStatusServiceTests : TestBase
     // ==================== 配置表驱动维度 ====================
 
     [Fact]
-    public async Task GetStatusAsync_维度由启用生产模式乘启用工段全笛卡尔生成_排除入库()
+    public async Task GetStatusAsync_维度由启用生产模式乘启用工段全笛卡尔生成_含普通入库()
     {
         using var ctx = CreateDbContext();
         var processes = new[] { Process(ProcessKeys.RoughTubeProcessing, 1), Process(ProcessKeys.ColdRoll60, 3) };
@@ -120,22 +120,21 @@ public class SectionProductionStatusServiceTests : TestBase
         {
             Section(SectionKeys.Pickle, 12),
             Section(SectionKeys.Straighten, 9),
-            Section(SectionKeys.Warehouse, 24), // 启用但应排除（非生产待产位置）
+            Section(SectionKeys.Warehouse, 24), // 普通入库属普通工段，同样参与维度
         };
         var svc = CreateService(ctx, processes, sections);
 
         var result = await svc.GetStatusAsync();
 
-        result.Should().HaveCount(12); // 2 生产模式 × 2 工段（入库排除）× 3 产类行
+        result.Should().HaveCount(18); // 2 生产模式 × 3 工段（含普通入库）× 3 产类行
         result.Select(r => r.ProcessGroupName).Distinct()
             .Should().BeEquivalentTo(new[] { ProcessKeys.RoughTubeProcessing, ProcessKeys.ColdRoll60 });
         result.Select(r => r.SectionName).Distinct()
-            .Should().BeEquivalentTo(new[] { SectionKeys.Pickle, SectionKeys.Straighten });
-        result.Should().NotContain(r => r.SectionName == SectionKeys.Warehouse);
+            .Should().BeEquivalentTo(new[] { SectionKeys.Pickle, SectionKeys.Straighten, SectionKeys.Warehouse });
         // 每(生产模式,工段)固定输出 RoughTube/InProgress/Finished 三行
         foreach (var pg in new[] { ProcessKeys.RoughTubeProcessing, ProcessKeys.ColdRoll60 })
         {
-            foreach (var sec in new[] { SectionKeys.Pickle, SectionKeys.Straighten })
+            foreach (var sec in new[] { SectionKeys.Pickle, SectionKeys.Straighten, SectionKeys.Warehouse })
             {
                 result.Where(r => r.ProcessGroupName == pg && r.SectionName == sec).Select(r => r.ProductStatus)
                     .Should().BeEquivalentTo(new[]
@@ -236,16 +235,19 @@ public class SectionProductionStatusServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetStatusAsync_成检批次不计入统计()
+    public async Task GetStatusAsync_成检批次计入统计_暂停批次亦计入()
     {
         using var ctx = CreateDbContext();
-        // B001 在产 → 计入；B002 成检（已完成生产、质量检验阶段）→ 排除
+        // 口径：只要不是「已完成」即计入 —— B001 在产、B002 成检、B003 暂停 均占着工序量
         CreateBatch(ctx, "B001", BatchStatus.InProgress,
             currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.Pickle,
             currentSectionCompleted: false, currentValidWeight: 1000);
         CreateBatch(ctx, "B002", BatchStatus.InFinalInspection,
             currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.Pickle,
             currentSectionCompleted: false, currentValidWeight: 2000);
+        CreateBatch(ctx, "B003", BatchStatus.Suspended,
+            currentGroupName: ProcessKeys.ColdRoll60, currentSectionName: SectionKeys.Pickle,
+            currentSectionCompleted: false, currentValidWeight: 500);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx,
@@ -255,8 +257,8 @@ public class SectionProductionStatusServiceTests : TestBase
         var result = await svc.GetStatusAsync();
 
         var pickleInProg = result.Single(r => r.SectionName == SectionKeys.Pickle && r.ProductStatus == ProductStatuses.InProgress);
-        pickleInProg.InProduction.Should().Be(1000m);
-        pickleInProg.Total.Should().Be(1000m);
+        pickleInProg.InProduction.Should().Be(3500m);
+        pickleInProg.Total.Should().Be(3500m);
     }
 
     [Fact]
@@ -318,7 +320,7 @@ public class SectionProductionStatusServiceTests : TestBase
             currentSectionCompleted: true, currentValidWeight: 1500);
         await ctx.SaveChangesAsync(); // 先保存拿到真实 Id
 
-        // 批次计划：B001 流转=是 + 等级=急+（ScheduleTier=1）；B002 流转=是 + 等级=急（ScheduleTier=2，非急+）
+        // 批次计划：B001 流转=是 + 等级=优先急（ScheduleTier=1）；B002 流转=是 + 等级=顺位急（ScheduleTier=2，非优先急）
         var planItems = new List<BatchPlanDto>
         {
             new()
@@ -346,13 +348,13 @@ public class SectionProductionStatusServiceTests : TestBase
 
         var result = await svc.GetStatusAsync();
 
-        // B001（生产中）：计划流转量=2000、重点批重量=2000（急+）
+        // B001（生产中）：计划流转量=2000、重点批重量=2000（优先急）
         var pickleInProg = result.Single(r => r.SectionName == SectionKeys.Pickle && r.ProductStatus == ProductStatuses.InProgress);
         pickleInProg.InProduction.Should().Be(2000m);
         pickleInProg.PlanFlowQuantity.Should().Be(2000m);
         pickleInProg.PlanKeyWeight.Should().Be(2000m);
 
-        // B002（待产量）：计划流转量=1500、重点批重量=null（急 非急+）
+        // B002（待产量）：计划流转量=1500、重点批重量=null（顺位急 非优先急）
         var straightenInProg = result.Single(r => r.SectionName == SectionKeys.Straighten && r.ProductStatus == ProductStatuses.InProgress);
         straightenInProg.PendingProduction.Should().Be(1500m);
         straightenInProg.PlanFlowQuantity.Should().Be(1500m);

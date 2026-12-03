@@ -195,6 +195,10 @@ namespace MES.Data.Migrations
                     b.Property<int>("ProductionBatchId")
                         .HasColumnType("int");
 
+                    b.Property<string>("ProductionBatchNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("int");
 
@@ -241,6 +245,9 @@ namespace MES.Data.Migrations
 
                     b.HasIndex("ProductionBatchId")
                         .HasDatabaseName("IX_BatchWeighing_BatchId");
+
+                    b.HasIndex("ProductionBatchNo")
+                        .HasDatabaseName("IX_BatchWeighing_ProductionBatchNo");
 
                     b.HasIndex("ProductionBatchId", "ProcessGroupId", "WeighDate")
                         .IsUnique()
@@ -322,7 +329,12 @@ namespace MES.Data.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("DataSource")
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("OperatorName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<DateTime>("RecoveryDate")
                         .HasColumnType("datetime2");
@@ -863,12 +875,19 @@ namespace MES.Data.Migrations
                         .HasColumnType("nvarchar(20)")
                         .HasDefaultValue("FinalOnly");
 
+                    b.Property<int?>("PreLossOutputQty")
+                        .HasColumnType("int");
+
                     b.Property<string>("PrintingContent")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
                     b.Property<int?>("ProcessInspectionDefectQty")
                         .HasColumnType("int");
+
+                    b.Property<string>("ProcessingOrderNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<decimal?>("ProductUnitWeight")
                         .HasColumnType("decimal(18,2)");
@@ -888,6 +907,9 @@ namespace MES.Data.Migrations
                     b.Property<string>("QuantityBalance")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<int?>("RealtimePreLossOutputQty")
+                        .HasColumnType("int");
 
                     b.Property<int?>("RealtimeTheoreticalDefectQty")
                         .HasColumnType("int");
@@ -1134,6 +1156,12 @@ namespace MES.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedTime")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int?>("EntrustedInventoryBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("EntrustedOutboundRecordId")
+                        .HasColumnType("int");
+
                     b.Property<int>("InputQuantity")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -1161,13 +1189,17 @@ namespace MES.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<string>("SnapshotMaterialType")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                    b.Property<string>("SnapshotMaterialForm")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("SnapshotPlantGrade")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("SnapshotQualityStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("SnapshotSourceName")
                         .HasMaxLength(200)
@@ -1200,6 +1232,14 @@ namespace MES.Data.Migrations
                         .HasColumnType("datetimeoffset");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("EntrustedInventoryBatchId")
+                        .HasDatabaseName("IX_PBI_EntrustedInventoryBatchId");
+
+                    b.HasIndex("EntrustedOutboundRecordId")
+                        .IsUnique()
+                        .HasDatabaseName("UK_PBI_EntrustedOutboundRecordId")
+                        .HasFilter("[EntrustedOutboundRecordId] IS NOT NULL");
 
                     b.HasIndex("InventoryBatchId")
                         .HasDatabaseName("IX_PBI_InventoryBatchId");
@@ -1458,10 +1498,6 @@ namespace MES.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<string>("SalesOrderNo")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
                     b.Property<int>("SortOrder")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -1475,20 +1511,10 @@ namespace MES.Data.Migrations
                     b.Property<DateTimeOffset>("UpdatedTime")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<string>("WorkOrderNo")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
                     b.HasKey("Id");
 
                     b.HasIndex("ProductionBatchNo")
                         .HasDatabaseName("IX_ProductionRecordCutLine_BatchNo");
-
-                    b.HasIndex("SalesOrderNo")
-                        .HasDatabaseName("IX_ProductionRecordCutLine_SalesOrderNo");
-
-                    b.HasIndex("WorkOrderNo")
-                        .HasDatabaseName("IX_ProductionRecordCutLine_WorkOrderNo");
 
                     b.HasIndex("ProductionBatchNo", "ProcessGroupId")
                         .HasDatabaseName("IX_ProductionRecordCutLine_Batch_Process");
@@ -1519,6 +1545,22 @@ namespace MES.Data.Migrations
                     b.Property<string>("DataSource")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int>("EndProcessGroupId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("EndProcessName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("EndSectionName")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("EndSequenceNumber")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("ExpectedReturnDate")
                         .HasColumnType("datetime2");
 
@@ -1535,6 +1577,10 @@ namespace MES.Data.Migrations
                     b.Property<string>("ManufacturingSpec")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OperatorName")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("OutsourceSpec")
                         .HasMaxLength(100)
@@ -1567,6 +1613,10 @@ namespace MES.Data.Migrations
 
                     b.Property<int>("ProductionBatchId")
                         .HasColumnType("int");
+
+                    b.Property<string>("ProductionBatchNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
@@ -1621,9 +1671,15 @@ namespace MES.Data.Migrations
                     b.HasIndex("ProductionBatchId")
                         .HasDatabaseName("IX_SectionOutsource_BatchId");
 
-                    b.HasIndex("ProductionBatchId", "ProcessGroupId", "SectionName", "OutsourceVendor")
+                    b.HasIndex("ProductionBatchNo")
+                        .HasDatabaseName("IX_SectionOutsource_ProductionBatchNo");
+
+                    b.HasIndex("ProductionBatchId", "EndProcessGroupId", "EndSectionName")
+                        .HasDatabaseName("IX_SectionOutsource_Batch_End");
+
+                    b.HasIndex("ProductionBatchId", "ProcessGroupId", "SectionName", "EndProcessGroupId", "EndSectionName", "OutsourceVendor")
                         .IsUnique()
-                        .HasDatabaseName("UK_SectionOutsource_Section_Vendor");
+                        .HasDatabaseName("UK_SectionOutsource_Range_Vendor");
 
                     b.ToTable("SectionOutsource", (string)null);
                 });
@@ -1820,9 +1876,6 @@ namespace MES.Data.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
-                    b.Property<bool>("IsFinished")
-                        .HasColumnType("bit");
-
                     b.Property<DateTimeOffset?>("LastConfirmedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -1834,6 +1887,11 @@ namespace MES.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ProductStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("RollingSpec")
                         .IsRequired()
@@ -1855,7 +1913,7 @@ namespace MES.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProcessType", "BilletSpec", "RollingSpec", "IsFinished")
+                    b.HasIndex("ProcessType", "BilletSpec", "RollingSpec", "ProductStatus")
                         .IsUnique()
                         .HasDatabaseName("UK_CRC_Dimensions");
 
@@ -1915,63 +1973,6 @@ namespace MES.Data.Migrations
                         .HasDatabaseName("UK_CRMC_ProcessType");
 
                     b.ToTable("ColdRollMachineConfig", (string)null);
-                });
-
-            modelBuilder.Entity("MES.Data.Entities.Configuration.ColdRollMachineGroupConfig", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("CreatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("DisplayName")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<int>("DisplayOrder")
-                        .HasColumnType("int");
-
-                    b.Property<string>("GroupKey")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("ProcessKeys")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<string>("Remark")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("SupplyTargetGroupKey")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("UpdatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("GroupKey")
-                        .IsUnique()
-                        .HasDatabaseName("UK_CRMG_GroupKey");
-
-                    b.ToTable("ColdRollMachineGroupConfig", (string)null);
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Configuration.ConfigParameter", b =>
@@ -2069,47 +2070,6 @@ namespace MES.Data.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("DailyOutputEstimates", (string)null);
-                });
-
-            modelBuilder.Entity("MES.Data.Entities.Configuration.DailyProductionCapacity", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("CreatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<decimal>("DailyCapacity")
-                        .HasColumnType("decimal(18,2)");
-
-                    b.Property<string>("ProcessName")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("Remark")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("UpdatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.HasKey("Id");
-
-                    b.ToTable("DailyProductionCapacities", (string)null);
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Configuration.DictValueDefinition", b =>
@@ -2425,9 +2385,6 @@ namespace MES.Data.Migrations
                     b.Property<int>("DefaultProcessCycle")
                         .HasColumnType("int");
 
-                    b.Property<int>("InspectionFixedDays")
-                        .HasColumnType("int");
-
                     b.Property<string>("Remark")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -2479,6 +2436,11 @@ namespace MES.Data.Migrations
 
                     b.Property<bool>("IsEnabled")
                         .HasColumnType("bit");
+
+                    b.Property<string>("MainSection")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("ProcessKey")
                         .IsRequired()
@@ -2537,6 +2499,9 @@ namespace MES.Data.Migrations
                     b.Property<int>("DisplayOrder")
                         .HasColumnType("int");
 
+                    b.Property<int?>("KeySectionOrder")
+                        .HasColumnType("int");
+
                     b.Property<decimal?>("LowerLimitDays")
                         .HasColumnType("decimal(18,2)");
 
@@ -2552,6 +2517,10 @@ namespace MES.Data.Migrations
                     b.Property<string>("Remark")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("SubstituteByMode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
@@ -3169,6 +3138,346 @@ namespace MES.Data.Migrations
                     b.ToTable("OperationLog", (string)null);
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedInventoryBatch", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("EntrustedBatchNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime>("InboundDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("InboundType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("InitialQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal>("InitialWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("ManufacturingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ManufacturingStatusAppendix")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("MaterialForm")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("OrderNo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PackagingNo")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PlantGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ProcessingBatchNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("RemainingQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal>("RemainingWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Specification")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("StandardGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("EntrustedBatchNo")
+                        .IsUnique()
+                        .HasDatabaseName("UK_EntrustedInventoryBatch_No");
+
+                    b.HasIndex("ProcessingBatchNo")
+                        .HasDatabaseName("IX_EntrustedInventoryBatch_ProcessingBatchNo");
+
+                    b.HasIndex("OrderNo", "Sequence")
+                        .HasDatabaseName("IX_EntrustedInventoryBatch_OrderNo_Seq");
+
+                    b.HasIndex("Stage", "CustomerId")
+                        .HasDatabaseName("IX_EntrustedInventoryBatch_Stage_Customer");
+
+                    b.ToTable("EntrustedInventoryBatch", (string)null);
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedOutboundRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("EntrustedInventoryBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OperatorName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("OrderNo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime>("OutboundDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OutboundQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("OutboundType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal>("OutboundWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EntrustedInventoryBatchId")
+                        .HasDatabaseName("IX_EntrustedOutboundRecord_BatchId");
+
+                    b.HasIndex("OutboundDate")
+                        .HasDatabaseName("IX_EntrustedOutboundRecord_OutboundDate");
+
+                    b.ToTable("EntrustedOutboundRecord", (string)null);
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedProcessingOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("DeliveryManufacturingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("DeliveryManufacturingStatusAppendix")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("DeliveryMaterialForm")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("DeliveryQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DeliverySpecification")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("DeliveryWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("IncomingManufacturingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("IncomingManufacturingStatusAppendix")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("IncomingMaterialForm")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("IncomingPlantGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("IncomingQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("IncomingSpecification")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("IncomingStandardGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("IncomingWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<bool>("IsForceCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("OrderNo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PricingUnit")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ProcessContent")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("RegisterDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("RequireDeliveryDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("RequiredDeliveryRate")
+                        .HasColumnType("decimal(5,1)");
+
+                    b.Property<int>("Sequence")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("UnitPrice")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId")
+                        .HasDatabaseName("IX_EntrustedProcessing_CustomerId");
+
+                    b.HasIndex("RegisterDate")
+                        .HasDatabaseName("IX_EntrustedProcessing_RegisterDate");
+
+                    b.HasIndex("OrderNo", "Sequence")
+                        .IsUnique()
+                        .HasDatabaseName("UK_EntrustedProcessing_OrderNo_Seq");
+
+                    b.ToTable("EntrustedProcessingOrder", (string)null);
+                });
+
             modelBuilder.Entity("MES.Data.Entities.Materials.PurchaseFinishedPlan", b =>
                 {
                     b.Property<int>("Id")
@@ -3221,11 +3530,6 @@ namespace MES.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("ProductType")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
@@ -3505,6 +3809,143 @@ namespace MES.Data.Migrations
                     b.ToTable("PurchaseSemiPlan", (string)null);
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.Materials.SubcontractFinishedOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsForceCompleted")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<DateTime>("OrderDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("OrderNo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("OutManufacturingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("OutManufacturingStatusAppendix")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("OutMaterialForm")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("OutPlantGrade")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int>("OutQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("OutSpecification")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("OutWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("PricingUnit")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ProcessContent")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Remark")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("RequireRecoveryDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("RequiredRecoveryRate")
+                        .HasColumnType("decimal(5,1)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Sent");
+
+                    b.Property<int>("SupplierId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SupplierName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TargetManufacturingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TargetManufacturingStatusAppendix")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("TargetQuantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TargetSpecification")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal>("TargetWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal?>("UnitPrice")
+                        .HasColumnType("decimal(18,4)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("WorkOrderNo")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderNo")
+                        .IsUnique()
+                        .HasDatabaseName("UK_SubcontractFinishedOrder_OrderNo");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("IX_SubcontractFinishedOrder_Status");
+
+                    b.HasIndex("SupplierId")
+                        .HasDatabaseName("IX_SubcontractFinishedOrder_SupplierId");
+
+                    b.ToTable("SubcontractFinishedOrder", (string)null);
+                });
+
             modelBuilder.Entity("MES.Data.Entities.Materials.SubcontractOrder", b =>
                 {
                     b.Property<int>("Id")
@@ -3573,6 +4014,11 @@ namespace MES.Data.Migrations
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("RequiredRecoveryRate")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(5,1)")
+                        .HasDefaultValue(96.5m);
 
                     b.Property<DateTime?>("ReturnDeadline")
                         .HasColumnType("date");
@@ -3763,6 +4209,16 @@ namespace MES.Data.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(true);
 
+                    b.Property<bool>("IsOutsourceFinished")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
+                    b.Property<bool>("IsOutsourcePiercing")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<string>("MaterialCategory")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
@@ -3799,7 +4255,10 @@ namespace MES.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UK_Supplier_Code");
 
-                    b.ToTable("SupplierProfile", (string)null);
+                    b.ToTable("SupplierProfile", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SupplierProfile_CategoryXor", "(CASE WHEN MaterialCategory IS NOT NULL THEN 1 ELSE 0 END) + CASE WHEN IsOutsourcePiercing = 1 THEN 1 ELSE 0 END + CASE WHEN IsOutsourceFinished = 1 THEN 1 ELSE 0 END = 1");
+                        });
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Order.CustomerProfile", b =>
@@ -3813,6 +4272,13 @@ namespace MES.Data.Migrations
                     b.Property<string>("Address")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("BusinessType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("Sales");
 
                     b.Property<string>("ContactPerson")
                         .HasMaxLength(50)
@@ -4949,6 +5415,229 @@ namespace MES.Data.Migrations
                     b.ToTable("ChemicalAnalysis", (string)null);
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<int>("FinishedPackagingRecordId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SortOrder")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<string>("StoredName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinishedPackagingRecordId")
+                        .HasDatabaseName("IX_FinishedPackagingAttachment_RecordId");
+
+                    b.ToTable("FinishedPackagingAttachment", (string)null);
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingCutLine", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("FinishedPackagingRecordId")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Length")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SequenceNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("Weight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinishedPackagingRecordId", "SequenceNumber")
+                        .IsUnique()
+                        .HasDatabaseName("UK_FinishedPackagingCutLine_Record_Sequence");
+
+                    b.ToTable("FinishedPackagingCutLine", (string)null);
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingRecord", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ActualSpecification")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("AdditionalBatchNos")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("CreatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("HeatNo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("LengthStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ManufacturingStatus")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ManufacturingStatusAppendix")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("Meters")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("Operator")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PackageRemark")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("PackagingDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PackagingDestination")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PackagingNo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PlantGrade")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("ProductionBatchNo")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<int?>("Quantity")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Shift")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("Specification")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<decimal?>("TheoreticalWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTimeOffset>("UpdatedTime")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("Weight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<string>("WorkOrderNo")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackagingDate")
+                        .HasDatabaseName("IX_FinishedPackagingRecord_PackagingDate");
+
+                    b.HasIndex("PackagingNo")
+                        .IsUnique()
+                        .HasDatabaseName("UK_FinishedPackagingRecord_PackagingNo");
+
+                    b.HasIndex("ProductionBatchNo")
+                        .HasDatabaseName("IX_FinishedPackagingRecord_ProductionBatchNo");
+
+                    b.ToTable("FinishedPackagingRecord", (string)null);
+                });
+
             modelBuilder.Entity("MES.Data.Entities.Quality.FlaringTest", b =>
                 {
                     b.Property<int>("Id")
@@ -5962,10 +6651,6 @@ namespace MES.Data.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
-                    b.Property<string>("PlantGrade")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
                     b.Property<string>("ProblemDescription")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
@@ -6014,10 +6699,6 @@ namespace MES.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<string>("Specification")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(15)
@@ -6034,10 +6715,6 @@ namespace MES.Data.Migrations
                     b.Property<string>("VerifyResult")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
-
-                    b.Property<string>("WorkOrderNo")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
 
                     b.HasKey("Id");
 
@@ -6581,6 +7258,10 @@ namespace MES.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("Specification")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<string>("TagNo")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -6783,6 +7464,9 @@ namespace MES.Data.Migrations
                     b.Property<int>("BatchId")
                         .HasColumnType("int");
 
+                    b.Property<bool?>("CompletionGoal")
+                        .HasColumnType("bit");
+
                     b.Property<string>("CreatedBy")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -6805,9 +7489,9 @@ namespace MES.Data.Migrations
                     b.Property<int>("FlowLevel")
                         .HasColumnType("int");
 
-                    b.Property<string>("FlowTarget")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                    b.Property<string>("FlowSection")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<bool>("IsFlow")
                         .HasColumnType("bit");
@@ -6877,9 +7561,6 @@ namespace MES.Data.Migrations
                         .HasPrecision(18, 3)
                         .HasColumnType("decimal(18,3)");
 
-                    b.Property<bool>("IsFinished")
-                        .HasColumnType("bit");
-
                     b.Property<string>("MachineNo")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -6892,6 +7573,11 @@ namespace MES.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ProductStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
@@ -6919,7 +7605,7 @@ namespace MES.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ProcessType", "BilletSpec", "RollingSpec", "IsFinished")
+                    b.HasIndex("ProcessType", "BilletSpec", "RollingSpec", "ProductStatus")
                         .IsUnique()
                         .HasDatabaseName("UK_CRSS_Dimensions");
 
@@ -8078,14 +8764,6 @@ namespace MES.Data.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.Property<string>("DefectReason")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
-
-                    b.Property<string>("DefectRemark")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
                     b.Property<string>("HeatNo")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -8095,8 +8773,8 @@ namespace MES.Data.Migrations
 
                     b.Property<string>("InboundSource")
                         .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
 
                     b.Property<int>("InitialQuantity")
                         .ValueGeneratedOnAdd()
@@ -8113,18 +8791,9 @@ namespace MES.Data.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.Property<bool>("IsLinkedToWorkOrder")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bit")
-                        .HasDefaultValue(false);
-
                     b.Property<string>("LengthStatus")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
-
-                    b.Property<string>("LiabilityType")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("LocationArea")
                         .HasMaxLength(50)
@@ -8142,10 +8811,10 @@ namespace MES.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
-                    b.Property<string>("MaterialType")
+                    b.Property<string>("MaterialForm")
                         .IsRequired()
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<decimal?>("MaxLength")
                         .HasColumnType("decimal(18,2)");
@@ -8156,13 +8825,9 @@ namespace MES.Data.Migrations
                     b.Property<decimal?>("MinLength")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<string>("OrderItemIds")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<string>("OriginalSupplier")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                    b.Property<string>("PackagingNo")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<string>("PlantGrade")
                         .IsRequired()
@@ -8172,6 +8837,14 @@ namespace MES.Data.Migrations
                     b.Property<string>("ProductionBatchNo")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("ProductionType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("QualityStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
 
                     b.Property<decimal?>("RemainingMeters")
                         .HasColumnType("decimal(18,2)");
@@ -8196,10 +8869,6 @@ namespace MES.Data.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
-                    b.Property<string>("SalesOrderNo")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
                     b.Property<string>("SourceName")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -8211,14 +8880,14 @@ namespace MES.Data.Migrations
                     b.Property<int?>("SourceOrderSequence")
                         .HasColumnType("int");
 
+                    b.Property<string>("SourceRemark")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("Specification")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
-
-                    b.Property<string>("TagNo")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
 
                     b.Property<decimal?>("UnitWeight")
                         .HasColumnType("decimal(18,3)");
@@ -8244,8 +8913,11 @@ namespace MES.Data.Migrations
                         .IsUnique()
                         .HasDatabaseName("UK_InventoryBatch_InventoryBatchNo");
 
-                    b.HasIndex("MaterialType")
-                        .HasDatabaseName("IX_InventoryBatch_MaterialType");
+                    b.HasIndex("MaterialForm")
+                        .HasDatabaseName("IX_InventoryBatch_MaterialForm");
+
+                    b.HasIndex("PackagingNo")
+                        .HasDatabaseName("IX_InventoryBatch_PackagingNo");
 
                     b.HasIndex("PlantGrade")
                         .HasDatabaseName("IX_InventoryBatch_PlantGrade");
@@ -8253,12 +8925,12 @@ namespace MES.Data.Migrations
                     b.HasIndex("ProductionBatchNo")
                         .HasDatabaseName("IX_InventoryBatch_ProductionBatchNo");
 
+                    b.HasIndex("QualityStatus")
+                        .HasDatabaseName("IX_InventoryBatch_QualityStatus");
+
                     b.HasIndex("RemainingWeight")
                         .HasDatabaseName("IX_InventoryBatch_RemainingWeight")
                         .HasFilter("[RemainingWeight] > 0");
-
-                    b.HasIndex("SalesOrderNo")
-                        .HasDatabaseName("IX_InventoryBatch_SalesOrderNo");
 
                     b.HasIndex("WarehouseId")
                         .HasDatabaseName("IX_InventoryBatch_WarehouseId");
@@ -8267,112 +8939,6 @@ namespace MES.Data.Migrations
                         .HasDatabaseName("IX_InventoryBatch_WorkOrderNo");
 
                     b.ToTable("InventoryBatch", (string)null);
-                });
-
-            modelBuilder.Entity("MES.Data.Entities.Warehouse.InventoryPlan", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int");
-
-                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
-
-                    b.Property<string>("CreatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("CreatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int>("InputMultiple")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(1);
-
-                    b.Property<string>("InventoryBatchNo")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("LocationArea")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<string>("LocationRack")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<string>("MaterialType")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTime>("PlanDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("PlanStatus")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasDefaultValue("Planned");
-
-                    b.Property<string>("PlantGrade")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("Remark")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
-                    b.Property<DateTime?>("RequiredDate")
-                        .HasColumnType("date");
-
-                    b.Property<string>("ReworkType")
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)");
-
-                    b.Property<string>("Specification")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<int>("StandardCycle")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
-
-                    b.Property<string>("UpdatedBy")
-                        .IsRequired()
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<DateTimeOffset>("UpdatedTime")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<int?>("UsedQuantity")
-                        .HasColumnType("int");
-
-                    b.Property<decimal>("UsedWeight")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<int>("WorkOrderId")
-                        .HasColumnType("int");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("InventoryBatchNo")
-                        .HasDatabaseName("IX_InventoryPlan_InventoryBatchNo");
-
-                    b.HasIndex("PlanStatus")
-                        .HasDatabaseName("IX_InventoryPlan_PlanStatus");
-
-                    b.HasIndex("WorkOrderId")
-                        .HasDatabaseName("IX_InventoryPlan_WorkOrderId");
-
-                    b.ToTable("InventoryPlan", (string)null);
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Warehouse.OutboundRecord", b =>
@@ -9418,6 +9984,28 @@ namespace MES.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedTime")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTime?>("CriticalInboundEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CriticalInboundQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal?>("CriticalInboundRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<DateTime?>("CriticalInboundStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("CriticalInboundWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<string>("CurrentProcess")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<string>("CustomerShortName")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -9428,9 +10016,6 @@ namespace MES.Data.Migrations
 
                     b.Property<int?>("DaysDiffFromDelivery")
                         .HasColumnType("int");
-
-                    b.Property<bool?>("DeformedProcessCompleted")
-                        .HasColumnType("bit");
 
                     b.Property<bool>("DelayPenalty")
                         .ValueGeneratedOnAdd()
@@ -9444,6 +10029,9 @@ namespace MES.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal?>("EffectiveInboundRatio")
+                        .HasColumnType("decimal(8,2)");
 
                     b.Property<int>("EstimatedInputStatus")
                         .HasColumnType("int");
@@ -9460,6 +10048,11 @@ namespace MES.Data.Migrations
                         .HasDefaultValue(0);
 
                     b.Property<decimal>("FinishInWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("FinishNonPickOutWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
@@ -9515,6 +10108,11 @@ namespace MES.Data.Migrations
                         .HasDefaultValue(0m);
 
                     b.Property<decimal>("FinishPlanWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("FinishSubMfgRawWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
@@ -9639,6 +10237,44 @@ namespace MES.Data.Migrations
                     b.Property<decimal?>("MinLength")
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<string>("NextProcess")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("NonRegularOutEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("NonRegularOutQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal?>("NonRegularOutRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<decimal>("NonRegularOutWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<DateTime?>("OrderInboundEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("OrderInboundQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal?>("OrderInboundRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<DateTime?>("OrderInboundStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("OrderInboundWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<int>("OrderWarehousingStatus")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -9650,29 +10286,10 @@ namespace MES.Data.Migrations
                     b.Property<decimal?>("PendingReworkOutputWeight")
                         .HasColumnType("decimal(18,3)");
 
-                    b.Property<decimal?>("PendingSection20Roll")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSection30Roll")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSection50Roll")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSection60Roll")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSectionDrawBench")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSectionRoughTube")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSectionThreeRoll")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingSectionWarehouseFix")
-                        .HasColumnType("decimal(18,3)");
+                    b.Property<decimal>("PiercingNonPickOutWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
 
                     b.Property<decimal>("PiercingOutOtherUnopenedWeight")
                         .ValueGeneratedOnAdd()
@@ -9724,6 +10341,11 @@ namespace MES.Data.Migrations
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("PiercingSubMfgRawWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<decimal>("PiercingSubOutWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
@@ -9743,6 +10365,11 @@ namespace MES.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<decimal>("PreLossOutputQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
 
                     b.Property<int>("ProcessCycle")
                         .ValueGeneratedOnAdd()
@@ -9772,6 +10399,11 @@ namespace MES.Data.Migrations
                     b.Property<string>("RawMaterialLockRemark")
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<decimal>("RealtimePreLossOutputQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
 
                     b.Property<string>("ReworkInputConsistency")
                         .HasColumnType("nvarchar(max)");
@@ -9818,6 +10450,11 @@ namespace MES.Data.Migrations
                         .HasDefaultValue(0);
 
                     b.Property<decimal>("SemiInWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal>("SemiNonPickOutWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
@@ -9877,6 +10514,11 @@ namespace MES.Data.Migrations
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
 
+                    b.Property<decimal>("SemiSubMfgRawWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<string>("SettlementMethod")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -9897,6 +10539,85 @@ namespace MES.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
+
+                    b.Property<decimal?>("StockOutRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<decimal>("StockOutWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
+                    b.Property<decimal?>("SubInspMadeRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int?>("SubInspRawQty")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SubInspRawWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("SubInspRecoveredQty")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SubInspRecoveredWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateTime?>("SubInspRecoveryDeadline")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubInspRecoveryStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("SubInspRequireRecoveryDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SubInspStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("SubInspTargetQty")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SubInspTargetWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<decimal?>("SubProdMadeRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<decimal?>("SubProdOpenedMadeRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<int?>("SubProdRawQty")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SubProdRawWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<int?>("SubProdRecoveredQty")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SubProdRecoveredWeight")
+                        .HasColumnType("decimal(18,3)");
+
+                    b.Property<DateTime?>("SubProdRecoveryDeadline")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SubProdRecoveryStatus")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTime?>("SubProdRequireRecoveryDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SubProdStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("SubProdTargetQty")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("SubProdTargetWeight")
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<DateTime?>("TheoreticalCutoffDate")
                         .HasColumnType("date");
@@ -10445,6 +11166,16 @@ namespace MES.Data.Migrations
 
             modelBuilder.Entity("MES.Data.Entities.Batch.ProductionBatchInventory", b =>
                 {
+                    b.HasOne("MES.Data.Entities.Materials.EntrustedInventoryBatch", "EntrustedInventoryBatch")
+                        .WithMany()
+                        .HasForeignKey("EntrustedInventoryBatchId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("MES.Data.Entities.Materials.EntrustedOutboundRecord", "EntrustedOutboundRecord")
+                        .WithMany()
+                        .HasForeignKey("EntrustedOutboundRecordId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("MES.Data.Entities.Warehouse.InventoryBatch", "InventoryBatch")
                         .WithMany("ProductionBatchInventories")
                         .HasForeignKey("InventoryBatchId")
@@ -10460,6 +11191,10 @@ namespace MES.Data.Migrations
                         .HasForeignKey("ProductionBatchId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.Navigation("EntrustedInventoryBatch");
+
+                    b.Navigation("EntrustedOutboundRecord");
 
                     b.Navigation("InventoryBatch");
 
@@ -10555,6 +11290,35 @@ namespace MES.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedInventoryBatch", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Order.CustomerProfile", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedOutboundRecord", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Materials.EntrustedInventoryBatch", "EntrustedInventoryBatch")
+                        .WithMany("OutboundRecords")
+                        .HasForeignKey("EntrustedInventoryBatchId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("EntrustedInventoryBatch");
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedProcessingOrder", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Order.CustomerProfile", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("MES.Data.Entities.Materials.PurchaseFinishedPlan", b =>
                 {
                     b.HasOne("MES.Data.Entities.WorkOrder.WorkOrder", null)
@@ -10579,6 +11343,15 @@ namespace MES.Data.Migrations
                         .WithMany()
                         .HasForeignKey("WorkOrderId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Materials.SubcontractFinishedOrder", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Materials.SupplierProfile", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
@@ -10631,6 +11404,28 @@ namespace MES.Data.Migrations
                         .HasForeignKey("CertificateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingAttachment", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Quality.FinishedPackagingRecord", "FinishedPackagingRecord")
+                        .WithMany("Attachments")
+                        .HasForeignKey("FinishedPackagingRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FinishedPackagingRecord");
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingCutLine", b =>
+                {
+                    b.HasOne("MES.Data.Entities.Quality.FinishedPackagingRecord", "FinishedPackagingRecord")
+                        .WithMany("CutLines")
+                        .HasForeignKey("FinishedPackagingRecordId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("FinishedPackagingRecord");
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Quality.InspectionPatrol", b =>
@@ -10808,6 +11603,74 @@ namespace MES.Data.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.WorkOrder.WorkOrderExecutionSummary", b =>
+                {
+                    b.OwnsOne("MES.Data.Entities.WorkOrder.PendingSectionValues", "PendingSections", b1 =>
+                        {
+                            b1.Property<int>("WorkOrderExecutionSummaryId")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal?>("AdditionalFinalInspection")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdDraw")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdRoll110")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdRoll20")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdRoll30")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdRoll50")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdRoll60")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ColdRoll90")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("InProcessRepair")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("LD15")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("LD50")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("PipeBending")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("PipeCorrugating")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("PipeFinning")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("RoughTubeProcessing")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.Property<decimal?>("ThreeRollColdRoll")
+                                .HasColumnType("decimal(18,2)");
+
+                            b1.HasKey("WorkOrderExecutionSummaryId");
+
+                            b1.ToTable("WorkOrderExecutionSummary");
+
+                            b1.ToJson("PendingSections");
+
+                            b1.WithOwner()
+                                .HasForeignKey("WorkOrderExecutionSummaryId");
+                        });
+
+                    b.Navigation("PendingSections");
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
                 {
                     b.HasOne("Microsoft.AspNetCore.Identity.IdentityRole", null)
@@ -10883,6 +11746,11 @@ namespace MES.Data.Migrations
                     b.Navigation("OutsourceRecoveries");
                 });
 
+            modelBuilder.Entity("MES.Data.Entities.Materials.EntrustedInventoryBatch", b =>
+                {
+                    b.Navigation("OutboundRecords");
+                });
+
             modelBuilder.Entity("MES.Data.Entities.Materials.SubcontractOrder", b =>
                 {
                     b.Navigation("ReturnItems");
@@ -10901,6 +11769,13 @@ namespace MES.Data.Migrations
             modelBuilder.Entity("MES.Data.Entities.Quality.Certificate", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("MES.Data.Entities.Quality.FinishedPackagingRecord", b =>
+                {
+                    b.Navigation("Attachments");
+
+                    b.Navigation("CutLines");
                 });
 
             modelBuilder.Entity("MES.Data.Entities.Quality.InspectionPatrol", b =>

@@ -254,6 +254,16 @@ public class QueryParams
     public DateTime? VendorRecoveryDateTo { get; set; }
 
     /// <summary>
+    /// 包装日期范围筛选-开始（仅成品包装使用）
+    /// </summary>
+    public DateTime? PackagingDateFrom { get; set; }
+
+    /// <summary>
+    /// 包装日期范围筛选-结束（仅成品包装使用，闭区间含结束日）
+    /// </summary>
+    public DateTime? PackagingDateTo { get; set; }
+
+    /// <summary>
     /// 计算跳过的记录数
     /// </summary>
     public int Skip => (PageIndex - 1) * PageSize;

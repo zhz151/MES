@@ -9,12 +9,14 @@ namespace MES.Blazor.Shared;
 
 /// <summary>
 /// 订单进度树：一级=订单号，二级=订单号+工单号，三级=阶段分支，四级=叶子重量(kg)，
-/// 五级=叶子下的批次名单（默认折叠，点摘要行展开；生产执行叶按「在产 / 在途」两段、成品检验叶单段；
-/// 批次号可点击弹「批次执行进度」，见 <see cref="OpenBatchProgressAsync"/>）。
-/// 三级分支分两套：非完结=原料锁定/生产执行/成品检验/订单成品入库；
-/// 完结=生产投料/在制品入库/次品入库/备料成品/订单成品入库（用户拍板「投料+产出」两维度口径）。
+/// 五级=叶子下的批次名单（默认折叠，点摘要行展开；批号可点击弹「批次执行进度」，见 <see cref="OpenBatchProgressAsync"/>）。
+/// 三级=三大结构块（2026-12 用户拍板，**每工单恒显**）：
+/// 原料锁定（头部=原锁类型/原锁缺口/总料状态/总料满足率，下方 已投 / 待投 两折叠）→
+/// 产检执行（头部=生产关注/投料总批/投料总重/产检成支/产检成重/现次成支/现次成重，
+/// 下方按生产模式折叠，每折「在产 N 批 · X kg」，展开显示批次名单；成检恒置末；完结工单仅出头部）→
+/// 工单完成（生产投料 / 余次备产 / 订单成品入库 三子分支）。
 /// 头部信息两行化：订单头=订单号/签订/业务员/客户/交期截止/延期罚款/总重/项次数；
-/// 工单头行1=工单号+规格要素，行2=执行关注/紧急性/预计完成；二级按工单号升序混排（含完结）。
+/// 工单头行1=工单号+规格要素，行2=执行阶段/紧急性/预计完成；二级按工单号升序混排（含完结）。
 /// 本组件只渲染传进来的 <see cref="Tree"/>，取数与页头（打印/返回）留在使用方。
 /// ⚠️ 宿主三种（均无需各自适配）：① 首页「订单进度查询」卡、② 订单进度页 /orders/progress（均渲染于 MudPaper/MudCard 内）；
 /// ③ 2026-09-16 起亦渲染于 <c>Shared/OrderProgressTreeDialog</c> 弹窗内（报表页下钻卡片「查看进度树」）——
@@ -86,13 +88,67 @@ public partial class OrderProgressTree
             _expandedLeaves.Remove(leafKey);
     }
 
-    /// <summary>折叠态摘要：各段「标签 N 批」以「 · 」相连（如「在产 14 批 · 在途 41 批」）</summary>
+    /// <summary>折叠态摘要：各段「标签 N 批」以「 · 」相连（如「在产 14 批」）</summary>
     private static string LeafSummary(ProgressLeafDto leaf)
         => string.Join(" · ", leaf.BatchSegments.Select(s => $"{s.Label} {s.BatchCount} 批"));
 
+    /// <summary>产检执行折叠行摘要：「在产 N 批 · X kg」</summary>
+    private static string FoldSummary(ProgressLeafDto leaf)
+        => $"在产 {leaf.BatchCount} 批 · {FmtKg(leaf.WeightKg)} kg";
+
+    /// <summary>产检执行折叠叶下的全部批次（各段展平，按段序）</summary>
+    private static IEnumerable<LeafBatchItemDto> FoldBatches(ProgressLeafDto leaf)
+        => leaf.BatchSegments.SelectMany(s => s.Batches);
+
+    /// <summary>按 GroupKey/GroupName 把叶子切成子组（原料锁定：已投 / 待投；保持原顺序）</summary>
+    private static List<OpLeafGroup> GroupLeaves(ProgressBranchDto branch)
+    {
+        var groups = new List<OpLeafGroup>();
+        foreach (var leaf in branch.Leaves)
+        {
+            var key = leaf.GroupKey ?? "";
+            var current = groups.LastOrDefault();
+            if (current is null || !string.Equals(current.Key, key, StringComparison.Ordinal))
+            {
+                current = new OpLeafGroup(key, leaf.GroupName ?? key, []);
+                groups.Add(current);
+            }
+            current.Leaves.Add(leaf);
+        }
+        return groups;
+    }
+
+    /// <summary>原料锁定组的「总量 / 流转比」汇总叶：显示在组标签后，不再进折叠明细</summary>
+    private static readonly HashSet<string> LockSummaryLeafKeys = new(StringComparer.Ordinal)
+    {
+        "InputTotal", "InputFlowRatio", "PendingTotal", "PendingFlowRatio"
+    };
+
+    /// <summary>是否为原料锁定的汇总叶（已投料总量/流转比、待投料总量/流转比）</summary>
+    private static bool IsLockSummaryLeaf(string leafKey) => LockSummaryLeafKeys.Contains(leafKey);
+
+    /// <summary>叶的显示值：优先 ValueText（比率/状态），否则重量（&gt;0 才带 kg）</summary>
+    private static string LeafDisplay(ProgressLeafDto leaf)
+        => !string.IsNullOrEmpty(leaf.ValueText)
+            ? leaf.ValueText
+            : leaf.WeightKg > 0m ? $"{FmtKg(leaf.WeightKg)} kg" : string.Empty;
+
+    /// <summary>
+    /// 原料锁定子组摘要：把「已投料总量 / 已投料流转比」（或待投对应两项）显示在组标签后。
+    /// ⚠️ 不再按 WeightKg 求和——组内明细叶互相包含（总量 ⊇ 各明细），求和会重复计重。
+    /// </summary>
+    private static string GroupSummary(OpLeafGroup group)
+        => string.Join(" · ", group.Leaves
+            .Where(l => IsLockSummaryLeaf(l.Key))
+            .Select(l => $"{l.Text} {LeafDisplay(l)}".TrimEnd())
+            .Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    /// <summary>原料锁定子组（已投 / 待投）</summary>
+    private sealed record OpLeafGroup(string Key, string Name, List<ProgressLeafDto> Leaves);
+
     /// <summary>
     /// 弹「批次执行进度」。⚠️ MudBlazor 6.19 的 MaxWidth.ExtraLarge=1920px，叠加 FullWidth 会满屏留白，
-    /// 故固定 Large 且不开 FullWidth（同 <c>FinalInspectionPlan.OpenBatchProgressAsync</c>）。
+    /// 故固定 Large 且不开 FullWidth（同 <c>BatchPlans.OpenBatchProgressAsync</c>）。
     /// </summary>
     private async Task OpenBatchProgressAsync(int batchId, string? batchNo)
     {
@@ -109,26 +165,41 @@ public partial class OrderProgressTree
     }
 
     /// <summary>
-    /// 工单分支按固定语义序：
-    /// 非完结=原料锁定 → 生产执行 → 成品检验 → 订单成品入库；
-    /// 完结=生产投料 → 在制品入库 → 次品入库 → 备料成品 → 订单成品入库（用户拍板序，固定不因空分支跳过占位）。
+    /// 三大结构块（用户 2026-12 拍板，固定序、**每工单恒显**）：原料锁定 → 产检执行 → 工单完成。
+    /// 「生产执行」与「成品检验」已合并为「产检执行」；完结内容（生产投料 / 余次备产）并入「工单完成」块；
+    /// 「订单成品入库」所有工单均挂该块（非完结可为部分入库）。
     /// </summary>
-    private static IEnumerable<ProgressBranchDto> BranchesOf(OrderWorkOrderProgressDto workOrder)
+    private static IEnumerable<ProgressBlock> BlocksOf(OrderWorkOrderProgressDto workOrder)
     {
-        if (workOrder.IsCompleted)
-        {
-            if (workOrder.ProductionInput != null) yield return workOrder.ProductionInput;
-            if (workOrder.SurplusInbound != null) yield return workOrder.SurplusInbound;
-            if (workOrder.DefectInbound != null) yield return workOrder.DefectInbound;
-            if (workOrder.FinishedStockInbound != null) yield return workOrder.FinishedStockInbound;
-            if (workOrder.Warehousing != null) yield return workOrder.Warehousing;
-            yield break;
-        }
+        // 1) 原料锁定（头部摘要 + 已投/待投两折叠）
+        yield return new ProgressBlock("RawMaterialLock", workOrder.RawMaterialLock?.Title ?? "原料锁定",
+            workOrder.RawMaterialLock is { } lockBranch ? [lockBranch] : []);
 
-        if (workOrder.RawMaterialLock != null) yield return workOrder.RawMaterialLock;
-        if (workOrder.Production != null) yield return workOrder.Production;
-        if (workOrder.FinalInspection != null) yield return workOrder.FinalInspection;
-        if (workOrder.Warehousing != null) yield return workOrder.Warehousing;
+        // 2) 产检执行（头部 7 项指标 + 按生产模式折叠；完结工单仅头部）
+        yield return new ProgressBlock("ProductionInspection", workOrder.ProductionInspection?.Title ?? "产检执行",
+            workOrder.ProductionInspection is { } pi ? [pi] : []);
+
+        // 3) 工单完成（生产投料 / 余次备产 / 订单成品入库 三子分支）
+        var completion = new List<ProgressBranchDto>();
+        if (workOrder.ProductionInput is { } input) completion.Add(input);
+        if (workOrder.OtherInbound is { } other) completion.Add(other);
+        if (workOrder.Warehousing is { } wh) completion.Add(wh);
+        yield return new ProgressBlock("Completion", "工单完成", completion);
+    }
+
+    /// <summary>结构块（块标题 + 其下分支；单分支块直接用其叶/头部，多分支块先出子分支标题）</summary>
+    private sealed record ProgressBlock(string Key, string Title, IReadOnlyList<ProgressBranchDto> Branches)
+    {
+        /// <summary>单分支块的头部摘要（内联渲染在块标题之后）；多分支块/无分支无头部</summary>
+        public IReadOnlyList<ProgressHeaderItemDto> Header
+            => Branches.Count == 1 ? Branches[0].Header : [];
+
+        /// <summary>是否有叶子可渲染（仅头部无叶时前端不画空白子列，如完结工单的产检执行）</summary>
+        public bool HasLeaves => Branches.Any(b => b.Leaves.Count > 0);
+
+        /// <summary>无分支、或全部分支既无叶子又无头部 → 前端出「（无）」占位</summary>
+        public bool IsEmpty => Branches.Count == 0
+            || Branches.All(b => b.Leaves.Count == 0 && b.Header.Count == 0);
     }
 
     private static string StageText(int stage) => IntStatusDisplayHelper.GetScheduleStageText(stage);
@@ -137,9 +208,9 @@ public partial class OrderProgressTree
 
     /// <summary>
     /// 「投料产出」汇总分段（用户 2026-09-14 拍板）。口径：
-    /// ① 投料 = 投料叶 − 退货（退货挂次品叶，见 DTO `ReturnWeightKg`）；
-    /// ② 订单成品入库 = 订单成品入库分支「入库」叶；
-    /// ③ 余次备产出入库 = 在制品入库 + 次品入库 + 备料成品 三支入库叶合计**再减退货**；
+    /// ① 投料 = 投料叶 + 非批次投料叶 − 退货（退货挂余次备产非合格叶，见 DTO `ReturnWeightKg`）；
+    /// ② 订单成品入库 = 订单成品 + 临界成品 + 非正规入库 三叶合计；
+    /// ③ 余次备产出入库 = 合格 + 非合格 两叶合计**再减退货**；
     /// ④ 投料产出率 = (订单成品入库 + 余次备产出入库) ÷ 投料；⑤ 产出成品比 = 订单成品入库 ÷ 总产出。
     /// 三项重量全为 0 → 返回 null（不渲染该行）；分母 ≤ 0 的比率项不渲染。两项比率 Highlight=true（前端高亮）。
     /// </summary>
@@ -164,7 +235,7 @@ public partial class OrderProgressTree
         return segments;
     }
 
-    /// <summary>工单级「投料产出」汇总（投料项带生产类型后缀，如「生产投料[在制生产]」）</summary>
+    /// <summary>工单级「投料产出」汇总（投料项带生产类型后缀，如「生产投料[库料改制]」）</summary>
     private static List<OpSummarySegment>? WorkOrderCompletion(OrderWorkOrderProgressDto workOrder)
     {
         var (inputNet, orderFinishedIn, otherInbound) = Nets(workOrder);
@@ -192,16 +263,21 @@ public partial class OrderProgressTree
         return BuildCompletionSummary("生产投料", inputNet, orderFinishedIn, otherInbound);
     }
 
-    /// <summary>单工单三项净量：投料（投料叶−退货）/ 订单成品入库 / 余次备产出入库（三支入库叶合计−退货）</summary>
+    /// <summary>
+    /// 单工单三项净量：投料（投料叶+非批次投料叶−退货）/ 订单成品入库（订单成品+临界成品+非正规入库）/
+    /// 余次备产出入库（合格+非合格两叶合计−退货）。退货取自余次备产非合格叶 `ReturnWeightKg`。
+    /// </summary>
     private static (decimal InputNet, decimal OrderFinishedIn, decimal OtherInbound) Nets(OrderWorkOrderProgressDto workOrder)
     {
-        var defectInbound = workOrder.DefectInbound?.Leaves.Sum(l => l.WeightKg) ?? 0m;
-        var returnWeight = workOrder.DefectInbound?.Leaves.Sum(l => l.ReturnWeightKg) ?? 0m;
+        var returnWeight = LeafReturn(workOrder.OtherInbound, "NonQualified");
 
-        var inputNet = LeafWeight(workOrder.ProductionInput, "Input") - returnWeight;
-        var orderFinishedIn = LeafWeight(workOrder.Warehousing, "Inbound");
-        var otherInbound = LeafWeight(workOrder.SurplusInbound, "Inbound")
-            + defectInbound + LeafWeight(workOrder.FinishedStockInbound, "Inbound") - returnWeight;
+        var inputNet = LeafWeight(workOrder.ProductionInput, "Input")
+            + LeafWeight(workOrder.ProductionInput, "NonBatchInput") - returnWeight;
+        var orderFinishedIn = LeafWeight(workOrder.Warehousing, "OrderFinished")
+            + LeafWeight(workOrder.Warehousing, "CriticalFinished")
+            + LeafWeight(workOrder.Warehousing, "NonFormalInbound");
+        var otherInbound = LeafWeight(workOrder.OtherInbound, "Qualified")
+            + LeafWeight(workOrder.OtherInbound, "NonQualified") - returnWeight;
         return (inputNet, orderFinishedIn, otherInbound);
     }
 
@@ -212,11 +288,15 @@ public partial class OrderProgressTree
     private static decimal LeafWeight(ProgressBranchDto? branch, string key)
         => branch?.Leaves.FirstOrDefault(l => l.Key == key)?.WeightKg ?? 0m;
 
+    /// <summary>取分支指定 Key 叶的退货出库量（分支或叶不存在按 0）</summary>
+    private static decimal LeafReturn(ProgressBranchDto? branch, string key)
+        => branch?.Leaves.FirstOrDefault(l => l.Key == key)?.ReturnWeightKg ?? 0m;
+
     /// <summary>比率 → 百分比一位小数（如 0.9 → "90.0%"），四舍五入 AwayFromZero</summary>
     private static string FormatPercent(decimal ratio)
         => Math.Round(ratio * 100m, 1, MidpointRounding.AwayFromZero).ToString("0.0") + "%";
 
-    /// <summary>执行关注色 class（语义沿用原 chip 配色：暂停红/原料锁橙/生产蓝/成检靛）</summary>
+    /// <summary>执行阶段色 class（语义沿用原 chip 配色：暂停红/原料锁橙/生产蓝/成检靛）</summary>
     private static string StageTextClass(int stage) => stage switch
     {
         0 => "op-v-pause",

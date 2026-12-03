@@ -11,7 +11,7 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services.Configuration;
 
 /// <summary>
-/// 生产模式定义服务测试：CRUD + 禁用生产模式自动删除机台数配置/机台组生产模式清理（2026-08-29 Q2）。
+/// 生产模式定义服务测试：CRUD + 禁用生产模式自动删除机台数配置/清理段落替代关系。
 /// </summary>
 public class ProcessDefinitionServiceTests : TestBase
 {
@@ -28,6 +28,7 @@ public class ProcessDefinitionServiceTests : TestBase
             IsEnabled = isEnabled,
             IsColdRoll = isColdRoll,
             IsColdDraw = isColdDraw,
+            MainSection = SectionKeys.ColdRolling,
         };
 
     [Fact]
@@ -48,47 +49,49 @@ public class ProcessDefinitionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_禁用冷轧生产模式_从机台组配置移除该生产模式()
+    public async Task SaveAsync_禁用冷轧生产模式_清除指向它的段落替代关系()
     {
         using var ctx = CreateDbContext();
         var pd = new ProcessDefinition { ProcessKey = ProcessKeys.ColdRoll60, ProcessName = "60冷轧", DisplayOrder = 1, IsEnabled = true, IsColdRoll = true };
         ctx.ProcessDefinitions.Add(pd);
-        ctx.ColdRollMachineGroupConfigs.Add(new ColdRollMachineGroupConfig
+        ctx.SectionParagraphConfigs.Add(new SectionParagraphConfig
         {
-            GroupKey = "5060",
-            DisplayName = "冷轧5060",
-            ProcessKeys = $"{ProcessKeys.ColdRoll50},{ProcessKeys.ColdRoll60}",
-            DisplayOrder = 1,
+            CategoryType = ParagraphCategoryTypes.Cold,
+            ParagraphKey = ProcessKeys.ColdRoll50,
+            ParagraphName = "50冷轧",
+            DisplayOrder = 2,
+            SubstituteByMode = ProcessKeys.ColdRoll60,
         });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         await svc.SaveAsync(BuildDto(pd.Id, ProcessKeys.ColdRoll60, "60冷轧", isEnabled: false));
 
-        var group = await ctx.ColdRollMachineGroupConfigs.SingleAsync();
-        group.ProcessKeys.Should().Be(ProcessKeys.ColdRoll50);
+        var paragraph = await ctx.SectionParagraphConfigs.SingleAsync();
+        paragraph.SubstituteByMode.Should().BeNull();
     }
 
     [Fact]
-    public async Task SaveAsync_禁用生产模式_组内仅该生产模式时置空()
+    public async Task SaveAsync_禁用其它模式_不改变无关替代关系()
     {
         using var ctx = CreateDbContext();
-        var pd = new ProcessDefinition { ProcessKey = ProcessKeys.ColdDraw, ProcessName = "冷拔", DisplayOrder = 1, IsEnabled = true, IsColdDraw = true };
+        var pd = new ProcessDefinition { ProcessKey = ProcessKeys.ColdDraw, ProcessName = "冷拔", DisplayOrder = 6, IsEnabled = true, IsColdDraw = true };
         ctx.ProcessDefinitions.Add(pd);
-        ctx.ColdRollMachineGroupConfigs.Add(new ColdRollMachineGroupConfig
+        ctx.SectionParagraphConfigs.Add(new SectionParagraphConfig
         {
-            GroupKey = "Draw",
-            DisplayName = "冷拔",
-            ProcessKeys = ProcessKeys.ColdDraw,
+            CategoryType = ParagraphCategoryTypes.Cold,
+            ParagraphKey = ProcessKeys.ColdRoll20,
+            ParagraphName = "20冷轧",
             DisplayOrder = 4,
+            SubstituteByMode = ProcessKeys.ColdRoll30,
         });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         await svc.SaveAsync(BuildDto(pd.Id, ProcessKeys.ColdDraw, "冷拔", isEnabled: false, isColdRoll: false, isColdDraw: true));
 
-        var group = await ctx.ColdRollMachineGroupConfigs.SingleAsync();
-        group.ProcessKeys.Should().BeNull();
+        var paragraph = await ctx.SectionParagraphConfigs.SingleAsync();
+        paragraph.SubstituteByMode.Should().Be(ProcessKeys.ColdRoll30);
     }
 
     [Fact]

@@ -16,13 +16,14 @@ public class AppMenuTests
         AppMenu.Root.Single(n => n.Label == label);
 
     [Fact]
-    public void 订单组_仅两个子项_不含订单在库成品与工厂牌号对照()
+    public void 订单组_三个子项_含受托加工登记_不含订单在库成品与工厂牌号对照()
     {
         // 2026-10-12：「订单在库成品」自本组迁出至根级「待定」临时区（仅菜单位置变更）。
+        // 2026-11-27：新增「受托加工登记」，置于「订单列表」与「客户管理」之间。
         var order = Node("订单管理");
         order.IsLeaf.Should().BeFalse();
         order.Policy.Should().Be(Roles.Policies.OrderMenu);
-        order.Children.Select(c => c.Href).Should().Equal("/orders", "/customers");
+        order.Children.Select(c => c.Href).Should().Equal("/orders", "/orders/entrusted-processing", "/customers");
         order.Children.Should().NotContain(n => n.Label == "订单在库成品"
             || n.Href == "/orders/pending-delivery"
             || n.Label == "工厂牌号对照" || n.Href == "/grade-mappings");
@@ -108,6 +109,12 @@ public class AppMenuTests
         patrolIndex.Should().BeLessThan(recordIndex);
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/inspection-patrol").Should().Be(1);
 
+        // 成品包装（2026-11-15 新增）：紧随「检验记录」之后
+        quality.Children.Should().ContainSingle(n => n.Label == "成品包装" && n.Href == "/quality/finished-packaging");
+        AppMenu.AllLeaves().Count(n => n.Href == "/quality/finished-packaging").Should().Be(1);
+        var finishedPackagingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "成品包装").i;
+        finishedPackagingIndex.Should().Be(recordIndex + 1);
+
         // 无损检验报告（2026-11-01 新增）：紧随「理化检测」之后、位于「质量证明书」之前
         var ndt = quality.Children.Single(n => n.Label == "无损检验");
         ndt.IsLeaf.Should().BeFalse();
@@ -127,12 +134,12 @@ public class AppMenuTests
         wo.IsLeaf.Should().BeFalse();
         wo.Policy.Should().Be(Roles.Policies.WorkOrderMenu);
 
-        // 2026-09-15 拍平：原「工单操作 / 工单查询」两个三级分组取消，6 项直接为二级叶子
+        // 2026-09-15 拍平：原「工单操作 / 工单查询」两个三级分组取消，5 项直接为二级叶子
+        // 2026-11-14：删除「用投料核查」菜单项及其列表页面（核查口径迁入「查询工单执行」列）
         wo.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("工单生成", "/workorders"),
             ("需求调整", "/workorders-demand-adjustment"),
             ("工单用料", "/material-plan-overview"),
-            ("用投料核查", "/material-input-consistency"),
             ("查询工单执行", "/workorder-execution"),
             ("查询定尺工单", "/fixed-length-work-order-view"));
 
@@ -167,9 +174,10 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 计划排程_五项并列二级_生产计划取代批次计划()
+    public void 计划排程_四项并列二级_生产执行计划取代批次计划()
     {
         // 2026-09-15 用户决策：计划排程下「批次计划」更名「生产计划」（避免与一级「生产执行」两处都叫「批次」；
+        // 2026-12-03 成检计划并入后「生产计划」再更名「生产执行计划」并删除「成检计划」叶子；
         // 页面路由 /batch-plans、接口 api/batch-plan/*、实体 BatchPlanSchedule 全部不变）
         var scheduling = Node("计划排程");
         scheduling.IsLeaf.Should().BeFalse();
@@ -178,8 +186,7 @@ public class AppMenuTests
             ("订单负荷总量", "/plan-overview"),
             ("工单排程", "/scheduling-plans"),
             ("冷轧排程", "/cold-roll-plans"),
-            ("生产计划", "/batch-plans"),
-            ("成检计划", "/final-inspection-plan"));
+            ("生产执行计划", "/batch-plans"));
 
         // 旧菜单名「批次计划」全树（含非叶节点）不得残留
         AppMenu.Find("批次计划").Should().BeNull();
@@ -272,23 +279,22 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 系统参数组_按授权归属重排_十一项三类前缀()
+    public void 系统参数组_按授权归属重排_九项三类前缀()
     {
         // 2026-11-04：按授权归属分组 —— 结构/身份类仅管理员维护（Configuration），
         // 周期类拆往「生产参数」（现场可配），排程类冻结待排程重构。
         // 同日晚：「系统-附件保留期」自全局参数 AttachmentRetention 类目拆为独立页（第 11 项）。
+        // 2026-12：冷轧排程重构 —— 删除「结构-冷轧机台组」页，「重点工段日产」并入「排程-段落日产」。
         var config = Node("系统参数");
         config.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("结构-生产模式", "/process-definitions"),
             ("结构-工段", "/standard-work-days"),
-            ("结构-冷轧机台组", "/cold-roll-machine-group-configs"),
             ("系统-字典", "/dict-value-definitions"),
             ("系统-枚举", "/enum-display-definitions"),
             ("系统-全局参数", "/config-parameters"),
             ("系统-附件保留期", "/attachment-retention"),
             ("排程-冷轧产能档案", "/cold-roll-capacities"),
             ("排程-冷轧机台数", "/cold-roll-machine-configs"),
-            ("排程-重点工段日产", "/daily-production-capacities"),
             ("排程-段落日产", "/section-paragraph-config-settings"));
     }
 
@@ -305,6 +311,42 @@ public class AppMenuTests
             ("周期-默认天数", "/process-cycle-default"),
             ("周期-规格日产预估", "/daily-output-estimates"));
         prod.Children.Should().OnlyContain(n => n.Policy == null);         // 组级授权，叶子不再重复挂档
+    }
+
+    [Fact]
+    public void 仓库组_半成品库与成品库分组_不合格品查询置于报表上方()
+    {
+        // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组；
+        // 新增「不合格品查询」占位页，位于「物料进出存报表」上方。
+        // 2026-11-28：新增三级「对外加工库」分组（原料区/成品区），位于「成品库」之后。
+        var wh = Node("仓库管理");
+        wh.IsLeaf.Should().BeFalse();
+        wh.Policy.Should().Be(Roles.Policies.WarehouseMenu);
+
+        wh.Children.Select(n => n.Label).Should().Equal(
+            "圆棒库", "荒管库", "半成品库", "余料库", "成品库", "对外加工库", "不合格品查询", "物料进出存报表");
+
+        wh.Children.Single(n => n.Label == "半成品库").Href.Should().Be("/warehouse/semi");
+        wh.Children.Single(n => n.Label == "不合格品查询").Href.Should().Be("/warehouse/nonconforming");
+
+        var finished = wh.Children.Single(n => n.Label == "成品库");
+        finished.IsLeaf.Should().BeFalse();
+        finished.Policy.Should().BeNull();                                  // 组级授权继承 WarehouseMenu
+        finished.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("外来成品待检区", "/warehouse/external_fg"),
+            ("订单成品区", "/warehouse/fg"),
+            ("备料成品区", "/warehouse/fg_stock"),
+            ("成品不合格区", "/warehouse/defect"));
+        finished.Children.Should().OnlyContain(n => n.Policy == null);      // 叶子不再重复挂档
+
+        // 对外加工库：三级分组紧跟「成品库」，两区共用台账表（按 Stage 过滤）
+        var entrusted = wh.Children.Single(n => n.Label == "对外加工库");
+        entrusted.IsLeaf.Should().BeFalse();
+        entrusted.Policy.Should().BeNull();                                 // 组级授权继承 WarehouseMenu
+        entrusted.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("对外加工原料区", "/warehouse/entrusted-inventory/raw"),
+            ("对外加工成品区", "/warehouse/entrusted-inventory/finished"));
+        entrusted.Children.Should().OnlyContain(n => n.Policy == null);     // 叶子不再重复挂档
     }
 
     [Fact]

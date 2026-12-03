@@ -80,6 +80,141 @@ public class SectionOutsourceService : ISectionOutsourceService
         return map.GetValueOrDefault(key, defaultValue);
     }
 
+    // ========== 多工段区间（2026-11-20）==========
+
+    /// <summary>工段区间解析结果（起止均带全局工位号，可跨生产模式）</summary>
+    private sealed record SectionRangeInfo(
+        int StartProcessGroupId,
+        string StartSectionKey,
+        int StartSequenceNumber,
+        int StartGlobalSequence,
+        int EndProcessGroupId,
+        string EndProcessName,
+        string EndSectionKey,
+        int EndSequenceNumber,
+        int EndGlobalSequence,
+        IReadOnlyList<(int ProcessGroupId, string SectionKey)> Sections);
+
+    /// <summary>是否多工段（起止不在同一全局工位）</summary>
+    private static bool IsMultiSection(SectionOutsource s)
+        => s.ProcessGroupId != s.EndProcessGroupId
+            || !string.Equals(SectionKeys.ToKey(s.SectionName), SectionKeys.ToKey(s.EndSectionName), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>区间显示文本：单工段为工段名，多工段为「起始 → 截止」</summary>
+    private static string SectionRangeText(SectionRangeInfo range, IReadOnlyDictionary<string, string>? map)
+        => range.StartGlobalSequence == range.EndGlobalSequence
+            ? SectionDisplayText(range.StartSectionKey, map)
+            : $"{SectionDisplayText(range.StartSectionKey, map)} → {SectionDisplayText(range.EndSectionKey, map)}";
+
+    /// <summary>实体区间显示文本：单工段为工段名，多工段为「起始 → 截止」（打印用）</summary>
+    private static string SectionRangeTextOf(SectionOutsource s, IReadOnlyDictionary<string, string>? map)
+        => IsMultiSection(s)
+            ? $"{SectionDisplayText(s.SectionName, map)} → {SectionDisplayText(s.EndSectionName, map)}"
+            : SectionDisplayText(s.EndSectionName, map);
+
+    /// <summary>
+    /// 按批次内「全局工位号」解析起止工段区间（允许跨生产模式）。
+    /// 校验：起止生产模式须属于该批次、起止工段须分别存在于所属生产模式、截止不早于起始。
+    /// 校验失败写入 errors 并返回 null。
+    /// </summary>
+    private static SectionRangeInfo? BuildSectionRange(
+        IReadOnlyList<ProcessGroup> batchProcessGroups,
+        int startProcessGroupId,
+        string startSection,
+        int endProcessGroupId,
+        string endSection,
+        ICollection<string> errors,
+        string rowPrefix,
+        IReadOnlyDictionary<string, string>? sectionNameMap,
+        IReadOnlyDictionary<string, string>? processNameMap)
+    {
+        var startPg = batchProcessGroups.FirstOrDefault(p => p.Id == startProcessGroupId);
+        if (startPg == null)
+        {
+            errors.Add($"{rowPrefix}起始生产模式不存在于该批次");
+            return null;
+        }
+        var endPg = batchProcessGroups.FirstOrDefault(p => p.Id == endProcessGroupId);
+        if (endPg == null)
+        {
+            errors.Add($"{rowPrefix}截止生产模式不存在于该批次");
+            return null;
+        }
+
+        var globalMap = batchProcessGroups.BuildGlobalSectionSequenceMap();
+        var startGlobal = globalMap.GetGlobalSectionSequence(startPg.Id, startSection);
+        if (startGlobal == null)
+        {
+            errors.Add($"{rowPrefix}工段「{SectionDisplayText(startSection, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(startPg.ProcessName, processNameMap)}」中，无法提交");
+            return null;
+        }
+        var endGlobal = globalMap.GetGlobalSectionSequence(endPg.Id, endSection);
+        if (endGlobal == null)
+        {
+            errors.Add($"{rowPrefix}截止工段「{SectionDisplayText(endSection, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(endPg.ProcessName, processNameMap)}」中，无法提交");
+            return null;
+        }
+        if (endGlobal.Value < startGlobal.Value)
+        {
+            errors.Add($"{rowPrefix}截止工段「{SectionDisplayText(endSection, sectionNameMap)}」不能早于起始工段「{SectionDisplayText(startSection, sectionNameMap)}」");
+            return null;
+        }
+
+        var startKey = SectionKeys.ToKey(startSection) ?? InspectionItemDefs.ToSectionKey(startSection);
+        var endKey = SectionKeys.ToKey(endSection) ?? InspectionItemDefs.ToSectionKey(endSection);
+        var sections = globalMap
+            .Where(kv => kv.Value >= startGlobal.Value && kv.Value <= endGlobal.Value)
+            .OrderBy(kv => kv.Value)
+            .Select(kv => (kv.Key.ProcessGroupId, kv.Key.SectionKey))
+            .ToList();
+
+        return new SectionRangeInfo(
+            startPg.Id,
+            startKey!,
+            startPg.GetSectionSequence(startSection) ?? 0,
+            startGlobal.Value,
+            endPg.Id,
+            endPg.ProcessName,
+            endKey!,
+            endPg.GetSectionSequence(endSection) ?? 0,
+            endGlobal.Value,
+            sections);
+    }
+
+    /// <summary>
+    /// 区间重叠校验：同批次内与既有委外区间相交即冲突；但起止完全相同的区间允许分包给多家单位（2026-11-06 规则）。
+    /// </summary>
+    private static void ValidateRangeOverlap(
+        IEnumerable<(int StartPgId, string StartSection, int EndPgId, string EndSection, string Vendor, string Label)> others,
+        Dictionary<(int ProcessGroupId, string SectionKey), int> globalMap,
+        SectionRangeInfo range,
+        ICollection<string> errors,
+        string rowPrefix,
+        IReadOnlyDictionary<string, string>? sectionNameMap)
+    {
+        foreach (var o in others)
+        {
+            var os = globalMap.GetGlobalSectionSequence(o.StartPgId, o.StartSection);
+            var oe = globalMap.GetGlobalSectionSequence(o.EndPgId, o.EndSection);
+            if (os == null || oe == null) continue;
+
+            var sameStart = o.StartPgId == range.StartProcessGroupId
+                && string.Equals(SectionKeys.ToKey(o.StartSection), range.StartSectionKey, StringComparison.OrdinalIgnoreCase);
+            var sameEnd = o.EndPgId == range.EndProcessGroupId
+                && string.Equals(SectionKeys.ToKey(o.EndSection), range.EndSectionKey, StringComparison.OrdinalIgnoreCase);
+            if (sameStart && sameEnd) continue;   // 相同区间允许多家单位分包
+
+            if (os <= range.EndGlobalSequence && oe >= range.StartGlobalSequence)
+                errors.Add($"{rowPrefix}区间（{SectionDisplayText(range.StartSectionKey, sectionNameMap)} → {SectionDisplayText(range.EndSectionKey, sectionNameMap)}）与既有委外区间（{SectionDisplayText(o.StartSection, sectionNameMap)} → {SectionDisplayText(o.EndSection, sectionNameMap)}，单位「{o.Vendor}」，{o.Label}）重叠，不能重复发出");
+        }
+    }
+
+    /// <summary>完成判定阈值：单工段 OutsourceRecoveryRatio(0.95)，多工段 MultiSectionRecoveryRatio(0.90)</summary>
+    private async Task<decimal> GetRecoveryThresholdAsync(SectionOutsource outsource)
+        => IsMultiSection(outsource)
+            ? await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m)
+            : await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+
     // ========== 工段委外 ==========
 
     public async Task<List<SectionOutsourceDto>> GetByIdsAsync(string ids)
@@ -107,8 +242,13 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ManufacturingSpec = s.ManufacturingSpec,
                 SectionName = s.SectionName,
                 SequenceNumber = s.SequenceNumber,
+                EndProcessGroupId = s.EndProcessGroupId,
+                EndProcessName = s.EndProcessName,
+                EndSectionName = s.EndSectionName,
+                EndSequenceNumber = s.EndSequenceNumber,
                 OutsourceVendor = s.OutsourceVendor,
                 SendOutDate = s.SendOutDate,
+                OperatorName = s.OperatorName,
                 SendQuantity = s.SendQuantity,
                 SendWeight = s.SendWeight,
                 PricingUnit = s.PricingUnit,
@@ -155,12 +295,15 @@ public class SectionOutsourceService : ISectionOutsourceService
                 s.OutsourceVendor.Contains(kw) ||
                 s.ProcessName.Contains(kw) ||
                 s.SectionName.Contains(kw) ||
+                s.EndProcessName.Contains(kw) ||
+                s.EndSectionName.Contains(kw) ||
                 s.ProductionBatch.ProductionBatchNo.Contains(kw) ||
                 (s.ProductionBatch.WorkOrderNo != null && s.ProductionBatch.WorkOrderNo.Contains(kw)) ||
                 (s.ProductionBatch.SalesOrderNo != null && s.ProductionBatch.SalesOrderNo.Contains(kw)) ||
                 (s.TagNo != null && s.TagNo.Contains(kw)) ||
                 (s.ManufacturingSpec != null && s.ManufacturingSpec.Contains(kw)) ||
                 (s.PlantGrade != null && s.PlantGrade.Contains(kw)) ||
+                (s.OperatorName != null && s.OperatorName.Contains(kw)) ||
                 (s.OutsourceSpec != null && s.OutsourceSpec.Contains(kw)) ||
                 (s.Remark != null && s.Remark.Contains(kw)) ||
                 s.OutsourceRecoveries.Any(r => r.Remark != null && r.Remark.Contains(kw)));
@@ -262,8 +405,13 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ManufacturingSpec = s.ManufacturingSpec,
                 SectionName = s.SectionName,
                 SequenceNumber = s.SequenceNumber,
+                EndProcessGroupId = s.EndProcessGroupId,
+                EndProcessName = s.EndProcessName,
+                EndSectionName = s.EndSectionName,
+                EndSequenceNumber = s.EndSequenceNumber,
                 OutsourceVendor = s.OutsourceVendor,
                 SendOutDate = s.SendOutDate,
+                OperatorName = s.OperatorName,
                 SendQuantity = s.SendQuantity,
                 SendWeight = s.SendWeight,
                 PricingUnit = s.PricingUnit,
@@ -321,10 +469,18 @@ public class SectionOutsourceService : ISectionOutsourceService
             ("processname", true) => queryable.OrderByDescending(s => s.ProcessName),
             ("sectionname", false) => queryable.OrderBy(s => s.SectionName),
             ("sectionname", true) => queryable.OrderByDescending(s => s.SectionName),
+            ("endsectionname", false) => queryable.OrderBy(s => s.EndSectionName),
+            ("endsectionname", true) => queryable.OrderByDescending(s => s.EndSectionName),
+            ("endprocessname", false) => queryable.OrderBy(s => s.EndProcessName),
+            ("endprocessname", true) => queryable.OrderByDescending(s => s.EndProcessName),
+            ("endsequencenumber", false) => queryable.OrderBy(s => s.EndSequenceNumber),
+            ("endsequencenumber", true) => queryable.OrderByDescending(s => s.EndSequenceNumber),
             ("outsourcevendor", false) => queryable.OrderBy(s => s.OutsourceVendor),
             ("outsourcevendor", true) => queryable.OrderByDescending(s => s.OutsourceVendor),
             ("sendoutdate", false) => queryable.OrderBy(s => s.SendOutDate),
             ("sendoutdate", true) => queryable.OrderByDescending(s => s.SendOutDate),
+            ("operatorname", false) => queryable.OrderBy(s => s.OperatorName ?? ""),
+            ("operatorname", true) => queryable.OrderByDescending(s => s.OperatorName ?? ""),
             ("sendquantity", false) => queryable.OrderBy(s => s.SendQuantity ?? 0),
             ("sendquantity", true) => queryable.OrderByDescending(s => s.SendQuantity ?? 0),
             ("sendweight", false) => queryable.OrderBy(s => s.SendWeight ?? 0),
@@ -391,23 +547,119 @@ public class SectionOutsourceService : ISectionOutsourceService
         // 报错文案取配置表显示名：6 个自定义工段（冷拔/切头尾/喷印/色标/倒角/其它变形）不在 SectionKeys 内，
         // 仅靠 SectionKeys.ToChinese 会漏出英文 Key
         var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
-        var profile = ResolveProfile(profiles, request.OutsourceVendor, request.SectionName);
-        if (profile == null)
-            throw new BusinessException($"委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」无档案，请先在委外单位管理建档");
-        if (!profile.IsActive)
-            throw new BusinessException($"委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」档案已停用，无法使用");
-        // 厂内（虚拟发外）自 2026-11-03 起放开至全部工段，不再限定冷轧
-        var isInternal = profile.IsWorkshop;
-
-        // 发出重量必填（回收 99% 结清判据的基数；厂内同样必填，否则阈值退化为 0）
+        // 发出重量必填（回收结清判据的基数；厂内同样必填，否则阈值退化为 0）
         if (request.SendWeight is null || request.SendWeight <= 0)
             throw new BusinessException("发出重量必填且必须大于 0");
 
-        // 委外规格必填 + 发出重量不超过批次领料重量（与批量入口 BatchCreateAsync 口径一致）
+        // 委外规格必填 + 发出重量不超过批次领料重量 × 上限比率（与批量入口 BatchCreateAsync 口径一致）
         if (string.IsNullOrWhiteSpace(request.OutsourceSpec))
             throw new BusinessException("委外规格不能为空");
-        if (request.SendWeight > batch.InputWeight)
-            throw new BusinessException($"发出重量({request.SendWeight})不能大于批次领料重量({batch.InputWeight})");
+        if (batch.InputWeight.HasValue)
+        {
+            var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
+            var maxWeight = batch.InputWeight.Value * inputWeightMaxRatio;
+            if (request.SendWeight > maxWeight)
+                throw new BusinessException(
+                    $"发出重量({request.SendWeight})不能超过批次领料重量({batch.InputWeight})的 {inputWeightMaxRatio:P0} 上限({maxWeight:0.#})");
+        }
+
+        var processNameMap = await _processDefService.GetProcessNameMapAsync();
+
+        // ===== 起始加工位置（优先 ProcessGroupId，否则按生产模式名称 + 制造规格反查）=====
+        var processGroupId = request.ProcessGroupId;
+        var sequenceNumber = request.SequenceNumber;
+        ProcessGroup? startPg = null;
+        if (processGroupId == null || processGroupId == 0)
+        {
+            startPg = await _context.ProcessGroups
+                .Where(pg => pg.ProductionBatchId == batch.Id
+                    && pg.ProcessName == request.ProcessName
+                    && pg.ManufacturingSpec == request.ManufacturingSpec)
+                .FirstOrDefaultAsync();
+            processGroupId = startPg?.Id ?? 0;
+            if (startPg != null)
+                sequenceNumber = startPg.GetSectionSequence(request.SectionName) ?? 0;
+        }
+        else
+        {
+            startPg = await _context.ProcessGroups.FindAsync(processGroupId.Value);
+            if (startPg != null)
+                sequenceNumber = startPg.GetSectionSequence(request.SectionName) ?? 0;
+        }
+
+        if (startPg == null || sequenceNumber == 0)
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(request.ProcessName, processNameMap)}」中，无法提交");
+
+        // ===== 截止加工位置（留空 = 单工段，起止相同；多工段可跨生产模式）=====
+        var batchProcessGroups = await _context.ProcessGroups
+            .Where(pg => pg.ProductionBatchId == batch.Id)
+            .ToListAsync();
+
+        var endSectionInput = string.IsNullOrWhiteSpace(request.EndSectionName) ? request.SectionName : request.EndSectionName;
+        int endPgId;
+        if (request.EndProcessGroupId is > 0)
+        {
+            endPgId = request.EndProcessGroupId.Value;
+        }
+        else if (!string.IsNullOrWhiteSpace(request.EndSectionName) || !string.IsNullOrWhiteSpace(request.EndProcessName))
+        {
+            if (string.IsNullOrWhiteSpace(request.EndProcessName))
+            {
+                // 只指定截止工段：默认同在起始生产模式内
+                endPgId = processGroupId.Value;
+            }
+            else
+            {
+                var byName = batchProcessGroups.Where(pg => pg.ProcessName == request.EndProcessName).ToList();
+                if (byName.Count != 1)
+                    throw new BusinessException($"截止加工生产模式「{ProcessDisplayText(request.EndProcessName, processNameMap)}」在批次中{(byName.Count == 0 ? "不存在" : "有多条，请指定生产模式")}");
+                endPgId = byName[0].Id;
+            }
+        }
+        else
+        {
+            endPgId = processGroupId.Value;
+        }
+
+        var rangeErrors = new List<string>();
+        var range = BuildSectionRange(batchProcessGroups, processGroupId.Value, request.SectionName,
+            endPgId, endSectionInput, rangeErrors, "", sectionNameMap, processNameMap);
+        if (rangeErrors.Count > 0)
+            throw new BusinessException(string.Join("；", rangeErrors));
+        var isMulti = range!.StartGlobalSequence != range.EndGlobalSequence
+            || !string.Equals(range.StartSectionKey, range.EndSectionKey, StringComparison.OrdinalIgnoreCase);
+
+        // ===== 委外单位档案校验（多工段：区间内每个工段均须有档案；厂内只能单工段）=====
+        var isInternal = false;
+        if (!isMulti)
+        {
+            var profile = ResolveProfile(profiles, request.OutsourceVendor, range.StartSectionKey);
+            if (profile == null)
+                throw new BusinessException($"委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(range.StartSectionKey, sectionNameMap)}」无档案，请先在委外单位管理建档");
+            if (!profile.IsActive)
+                throw new BusinessException($"委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(range.StartSectionKey, sectionNameMap)}」档案已停用，无法使用");
+            isInternal = profile.IsWorkshop;
+        }
+        else
+        {
+            var missing = new List<string>();
+            var inactive = new List<string>();
+            var workshop = new List<string>();
+            foreach (var (_, sectionKey) in range.Sections)
+            {
+                var p = ResolveProfile(profiles, request.OutsourceVendor, sectionKey);
+                var cn = SectionDisplayText(sectionKey, sectionNameMap);
+                if (p == null) missing.Add(cn);
+                else if (!p.IsActive) inactive.Add(cn);
+                else if (p.IsWorkshop) workshop.Add(cn);
+            }
+            if (missing.Count > 0)
+                throw new BusinessException($"委外单位「{request.OutsourceVendor}」在区间工段（{string.Join("、", missing)}）无档案，请先在委外单位管理建档");
+            if (inactive.Count > 0)
+                throw new BusinessException($"委外单位「{request.OutsourceVendor}」在区间工段（{string.Join("、", inactive)}）档案已停用，无法使用");
+            if (workshop.Count > 0)
+                throw new BusinessException("厂内（虚拟发外）只能单工段，多工段请使用外协单位");
+        }
 
         // 计价默认：厂内无价；厂外缺省元/Kg（单价须人工填写），总价手填优先否则按单价自动
         var pricingUnit = request.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit;
@@ -419,65 +671,64 @@ public class SectionOutsourceService : ISectionOutsourceService
             totalAmount = request.TotalAmount ?? MaterialPricingDefaults.ComputeTotal(pricingUnit, unitPrice, request.SendWeight, request.SendQuantity, null);
         }
 
-        // 自动解析 ProcessGroupId 和 SequenceNumber（语义A：序号=工段步骤号，始终对齐生产模式；工段不存在时下方抛错）
-        var processGroupId = request.ProcessGroupId;
-        var sequenceNumber = request.SequenceNumber;
-        if (processGroupId == null || processGroupId == 0)
+        // 去油/酸洗：区间内任一工段已有本厂入缸记录 → 禁止并存
+        var picklingPairs = range.Sections.Where(p => IsPicklingSectionName(p.SectionKey)).ToList();
+        if (picklingPairs.Count > 0)
         {
-            var pg = await _context.ProcessGroups
-                .Where(pg => pg.ProductionBatchId == batch.Id
-                    && pg.ProcessName == request.ProcessName
-                    && pg.ManufacturingSpec == request.ManufacturingSpec)
-                .FirstOrDefaultAsync();
-            processGroupId = pg?.Id ?? 0;
-            if (pg != null)
-                sequenceNumber = pg.GetSectionSequence(request.SectionName) ?? 0;
-        }
-        else
-        {
-            var pg = await _context.ProcessGroups.FindAsync(processGroupId.Value);
-            if (pg != null)
-                sequenceNumber = pg.GetSectionSequence(request.SectionName) ?? 0;
+            var picklingPgIds = picklingPairs.Select(p => p.ProcessGroupId).Distinct().ToList();
+            var localRecords = await _context.ProductionRecords
+                .Where(r => r.ProductionBatchId == batch.Id && picklingPgIds.Contains(r.ProcessGroupId))
+                .Select(r => new { r.ProcessGroupId, r.SectionName })
+                .ToListAsync();
+            var localSet = localRecords
+                .Select(r => (r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
+                .ToHashSet();
+            foreach (var p in picklingPairs)
+            {
+                if (localSet.Contains((p.ProcessGroupId, p.SectionKey)))
+                    throw new BusinessException($"工段「{SectionDisplayText(p.SectionKey, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外；请先删除入缸记录");
+            }
         }
 
-        if (sequenceNumber == 0)
-        {
-            var processNameMap = await _processDefService.GetProcessNameMapAsync();
-            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(request.ProcessName, processNameMap)}」中，无法提交");
-        }
-
-        // 去油/酸洗：本厂入缸（ProductionRecord）与委外（SectionOutsource）二选一，禁止并存
-        if (IsPicklingSectionName(request.SectionName))
-        {
-            var hasLocalRecord = await _context.ProductionRecords
-                .AnyAsync(r => r.ProductionBatchId == batch.Id
-                    && r.ProcessGroupId == processGroupId
-                    && r.SectionName == request.SectionName);
-            if (hasLocalRecord)
-                throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外；请先删除入缸记录");
-        }
-
-        // 与数据库唯一索引 UK_SectionOutsource_Section_Vendor 对齐：同批次+同生产模式+同工段+同委外单位只允许一条委外
-        // 同一工段允许分包给多家委外单位（SQL Server 排序规则为 CI，字符串比较天然忽略大小写）
+        // 重复/重叠校验：同起止区间 + 同委外单位 = 重复；相同区间不同单位允许（分包）；不同区间相交 → 拦截
         var vendorName = request.OutsourceVendor.Trim();
-        var dupOutsource = await _context.SectionOutsources
-            .AnyAsync(s => s.ProductionBatchId == batch.Id
-                && s.ProcessGroupId == processGroupId
-                && s.SectionName == request.SectionName
-                && s.OutsourceVendor == vendorName);
+        var existingOutsources = await _context.SectionOutsources
+            .Where(s => s.ProductionBatchId == batch.Id)
+            .ToListAsync();
+        var dupOutsource = existingOutsources.Any(s =>
+            s.ProcessGroupId == range.StartProcessGroupId
+            && string.Equals(SectionKeys.ToKey(s.SectionName), range.StartSectionKey, StringComparison.OrdinalIgnoreCase)
+            && s.EndProcessGroupId == range.EndProcessGroupId
+            && string.Equals(SectionKeys.ToKey(s.EndSectionName), range.EndSectionKey, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(s.OutsourceVendor, vendorName, StringComparison.OrdinalIgnoreCase));
         if (dupOutsource)
-            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式下已向委外单位「{vendorName}」提交过委外，不能重复创建");
+            throw new BusinessException($"区间「{SectionRangeText(range, sectionNameMap)}」在该批次已向委外单位「{vendorName}」提交过委外，不能重复创建");
+
+        var globalMap = batchProcessGroups.BuildGlobalSectionSequenceMap();
+        var overlapErrors = new List<string>();
+        ValidateRangeOverlap(
+            existingOutsources.Select(s => (s.ProcessGroupId, s.SectionName, s.EndProcessGroupId, s.EndSectionName, s.OutsourceVendor, $"Id={s.Id}")),
+            globalMap, range, overlapErrors, "", sectionNameMap);
+        if (overlapErrors.Count > 0)
+            throw new BusinessException(string.Join("；", overlapErrors));
 
         var entity = new SectionOutsource
         {
             ProductionBatchId = batch.Id,
-            ProcessGroupId = processGroupId ?? 0,
-            ProcessName = request.ProcessName,
+            ProcessGroupId = range.StartProcessGroupId,
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessName = startPg.ProcessName,
+            // 制造规格按「产出规格」口径：单工段=起始生产模式规格，多工段=截止生产模式规格，由前端带出且允许人工修改
             ManufacturingSpec = request.ManufacturingSpec,
-            SectionName = request.SectionName,
-            SequenceNumber = sequenceNumber,
+            SectionName = range.StartSectionKey,
+            SequenceNumber = range.StartSequenceNumber,
+            EndProcessGroupId = range.EndProcessGroupId,
+            EndProcessName = range.EndProcessName,
+            EndSectionName = range.EndSectionKey,
+            EndSequenceNumber = range.EndSequenceNumber,
             OutsourceVendor = request.OutsourceVendor.Trim(),
             SendOutDate = request.SendOutDate,
+            OperatorName = string.IsNullOrWhiteSpace(request.OperatorName) ? null : request.OperatorName.Trim(),
             SendQuantity = request.SendQuantity ?? 0,
             SendWeight = request.SendWeight ?? 0,
             IsInternal = isInternal,
@@ -551,58 +802,131 @@ public class SectionOutsourceService : ISectionOutsourceService
             .Select(r => new { r.ProductionBatchId, r.ProcessGroupId, r.SectionName })
             .ToListAsync();
 
-        // ========== 业务规则验证 ==========
+        // ========== 第一轮校验：基础字段 + 起止区间解析 + 委外单位档案 ==========
         var requestErrors = new List<string>();
+        var rowRanges = new SectionRangeInfo?[requests.Count];
+        // 发出重量上限 = 批次领料重量 × 上限比率（磅差留余量，与坯料称重同口径）
+        var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
         for (int i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
+            var prefix = $"第{i + 1}行：";
             var batch = batchLookup[request.ProductionBatchNo];
+            var rowPgs = pgByBatch.GetValueOrDefault(batch.Id, new List<ProcessGroup>());
 
             // 1) 制造规格不能为空
             if (string.IsNullOrWhiteSpace(request.ManufacturingSpec))
-                requestErrors.Add($"第{i + 1}行：制造规格不能为空");
+                requestErrors.Add($"{prefix}制造规格不能为空");
 
             // 2) 委外规格不能为空
             if (string.IsNullOrWhiteSpace(request.OutsourceSpec))
-                requestErrors.Add($"第{i + 1}行：委外规格不能为空");
+                requestErrors.Add($"{prefix}委外规格不能为空");
 
-            // 委外单位必须命中档案（厂内=本厂车间档案 IsWorkshop，可挂任意工段）
+            // 3) 委外单位不能为空
             if (string.IsNullOrWhiteSpace(request.OutsourceVendor))
-                requestErrors.Add($"第{i + 1}行：委外单位不能为空");
-            var vendorProfile = string.IsNullOrWhiteSpace(request.OutsourceVendor)
-                ? null
-                : ResolveProfile(vendorProfiles, request.OutsourceVendor, request.SectionName);
-            if (vendorProfile == null)
-                requestErrors.Add($"第{i + 1}行：委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」无档案，请先在委外单位管理建档");
-            else if (!vendorProfile.IsActive)
-                requestErrors.Add($"第{i + 1}行：委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」档案已停用，无法使用");
-            var isInternalRow = vendorProfile?.IsWorkshop == true;
+                requestErrors.Add($"{prefix}委外单位不能为空");
 
-            // 3) 发出重量必填且大于 0；不能大于批次领料重量
+            // 4) 发出重量必填且大于 0；不能超过批次领料重量 × 上限比率（磅差留余量）
             if (!request.SendWeight.HasValue || request.SendWeight <= 0)
-                requestErrors.Add($"第{i + 1}行：发出重量必填且必须大于 0");
-            else if (request.SendWeight > batch.InputWeight)
-                requestErrors.Add($"第{i + 1}行：发出重量({request.SendWeight})不能大于批次领料重量({batch.InputWeight})");
+                requestErrors.Add($"{prefix}发出重量必填且必须大于 0");
+            else if (batch.InputWeight.HasValue
+                     && request.SendWeight > batch.InputWeight.Value * inputWeightMaxRatio)
+            {
+                var maxWeight = batch.InputWeight.Value * inputWeightMaxRatio;
+                requestErrors.Add($"{prefix}发出重量({request.SendWeight})不能超过批次领料重量({batch.InputWeight})的 {inputWeightMaxRatio:P0} 上限({maxWeight:0.#})");
+            }
 
-            // 4) 验证工段存在于生产模式中（非0值）
-            var pgId = request.ProcessGroupId;
-            if (pgId == null || pgId == 0)
+            // 5) 起始生产模式解析（优先 ProcessGroupId，否则按生产模式名称 + 制造规格反查）
+            ProcessGroup? startPg = null;
+            if (request.ProcessGroupId is > 0)
+                startPg = rowPgs.FirstOrDefault(pg => pg.Id == request.ProcessGroupId.Value);
+            if (startPg == null && !string.IsNullOrWhiteSpace(request.ProcessName))
+                startPg = rowPgs.FirstOrDefault(pg => pg.ProcessName == request.ProcessName
+                    && pg.ManufacturingSpec == request.ManufacturingSpec);
+            if (startPg == null)
             {
-                var matchedPg = pgByBatch.GetValueOrDefault(batch.Id)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
-                pgId = matchedPg?.Id;
+                requestErrors.Add($"{prefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(request.ProcessName, processNameMap)}」中，无法提交");
+                continue;
             }
-            if (pgId > 0)
+            if (startPg.GetSectionSequence(request.SectionName).GetValueOrDefault() == 0)
             {
-                var pg = processGroups.FirstOrDefault(pg => pg.Id == pgId.Value);
-                if (pg != null && pg.GetSectionSequence(request.SectionName).GetValueOrDefault() == 0)
-                    requestErrors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(pg.ProcessName, processNameMap)}」中，无法提交");
+                requestErrors.Add($"{prefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」不存在于生产模式「{ProcessDisplayText(startPg.ProcessName, processNameMap)}」中，无法提交");
+                continue;
             }
+
+            // 6) 截止加工位置解析（留空 = 单工段，起止相同；多工段可跨生产模式）
+            var endSectionInput = string.IsNullOrWhiteSpace(request.EndSectionName) ? request.SectionName : request.EndSectionName;
+            int endPgId;
+            if (request.EndProcessGroupId is > 0)
+            {
+                endPgId = request.EndProcessGroupId.Value;
+            }
+            else if (!string.IsNullOrWhiteSpace(request.EndSectionName) || !string.IsNullOrWhiteSpace(request.EndProcessName))
+            {
+                if (string.IsNullOrWhiteSpace(request.EndProcessName))
+                {
+                    // 只指定截止工段：默认同在起始生产模式内
+                    endPgId = startPg.Id;
+                }
+                else
+                {
+                    var byName = rowPgs.Where(pg => pg.ProcessName == request.EndProcessName).ToList();
+                    if (byName.Count != 1)
+                    {
+                        requestErrors.Add($"{prefix}截止加工生产模式「{ProcessDisplayText(request.EndProcessName, processNameMap)}」在批次中{(byName.Count == 0 ? "不存在" : "有多条，请指定生产模式")}");
+                        continue;
+                    }
+                    endPgId = byName[0].Id;
+                }
+            }
+            else
+            {
+                endPgId = startPg.Id;
+            }
+
+            var range = BuildSectionRange(rowPgs, startPg.Id, request.SectionName, endPgId, endSectionInput,
+                requestErrors, prefix, sectionNameMap, processNameMap);
+            if (range == null)
+                continue;
+
+            // 7) 委外单位档案校验（多工段：区间内每个工段均须有档案；厂内只能单工段）
+            var isMultiRow = range.StartProcessGroupId != range.EndProcessGroupId
+                || !string.Equals(range.StartSectionKey, range.EndSectionKey, StringComparison.OrdinalIgnoreCase);
+            if (isMultiRow && !string.IsNullOrWhiteSpace(request.OutsourceVendor))
+            {
+                var missing = new List<string>();
+                var inactive = new List<string>();
+                var workshop = new List<string>();
+                foreach (var (_, sectionKey) in range.Sections)
+                {
+                    var p = ResolveProfile(vendorProfiles, request.OutsourceVendor, sectionKey);
+                    var cn = SectionDisplayText(sectionKey, sectionNameMap);
+                    if (p == null) missing.Add(cn);
+                    else if (!p.IsActive) inactive.Add(cn);
+                    else if (p.IsWorkshop) workshop.Add(cn);
+                }
+                if (missing.Count > 0)
+                    requestErrors.Add($"{prefix}委外单位「{request.OutsourceVendor}」在区间工段（{string.Join("、", missing)}）无档案，请先在委外单位管理建档");
+                if (inactive.Count > 0)
+                    requestErrors.Add($"{prefix}委外单位「{request.OutsourceVendor}」在区间工段（{string.Join("、", inactive)}）档案已停用，无法使用");
+                if (workshop.Count > 0)
+                    requestErrors.Add($"{prefix}厂内（虚拟发外）只能单工段，多工段请使用外协单位");
+            }
+            else if (!string.IsNullOrWhiteSpace(request.OutsourceVendor))
+            {
+                var p = ResolveProfile(vendorProfiles, request.OutsourceVendor, range.StartSectionKey);
+                if (p == null)
+                    requestErrors.Add($"{prefix}委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(range.StartSectionKey, sectionNameMap)}」无档案，请先在委外单位管理建档");
+                else if (!p.IsActive)
+                    requestErrors.Add($"{prefix}委外单位「{request.OutsourceVendor}」在工段「{SectionDisplayText(range.StartSectionKey, sectionNameMap)}」档案已停用，无法使用");
+            }
+
+            rowRanges[i] = range;
         }
         if (requestErrors.Any())
             throw new BusinessException(string.Join("；", requestErrors));
 
-        // 预查询：各批次已有的工段委外记录（用于重复校验）
+        // 预查询：各批次已有的工段委外记录（用于重复/区间重叠校验）
         var allExistingOutsources = await _context.SectionOutsources
             .Where(s => allBatchIds.Contains(s.ProductionBatchId))
             .ToListAsync();
@@ -610,92 +934,95 @@ public class SectionOutsourceService : ISectionOutsourceService
             .GroupBy(s => s.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 5) 重复校验：与唯一索引 UK_SectionOutsource_Section_Vendor 对齐 —— 同批次+同生产模式+同工段+同委外单位 → 重复
-        // 既查数据库已有记录，也查本次提交中前面的行（避免批量内重复）；同一工段可分包给多家委外单位
-        var pendingKeys = new HashSet<(int batchId, int pgId, string section, string vendor)>();
-        // 去油/酸洗：本厂入缸（ProductionRecord）与委外二选一
+        // 5) 重复/重叠校验：唯一索引 UK_SectionOutsource_Range_Vendor —— 同批次 + 同起止区间 + 同委外单位 → 重复
+        // 相同区间可分包给多家单位（2026-11-06 规则）；不同区间相交 → 拦截
+        var pendingKeys = new HashSet<(int BatchId, int StartPgId, string StartSection, int EndPgId, string EndSection, string Vendor)>();
+        var globalMaps = pgByBatch.ToDictionary(kv => kv.Key, kv => kv.Value.BuildGlobalSectionSequenceMap());
+        var acceptedRanges = new Dictionary<int, List<(SectionRangeInfo Range, string Vendor, string Label)>>();
+        // 去油/酸洗：本厂入缸（ProductionRecord）与委外二选一（工段 Key 归一）
         var localPicklingKeys = picklingLocalRecords
-            .Select(r => (r.ProductionBatchId, r.ProcessGroupId, r.SectionName))
+            .Select(r => (r.ProductionBatchId, r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
             .ToHashSet();
         for (int i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
-            var batch = batchLookup[request.ProductionBatchNo];
-            var batchId = batch.Id;
-
-            var pgId = request.ProcessGroupId;
-            if (pgId == null || pgId == 0)
-            {
-                var matchedPg = pgByBatch.GetValueOrDefault(batchId)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
-                pgId = matchedPg?.Id;
-            }
-            if (pgId == null || pgId == 0)
-                continue;
-
-            if (string.IsNullOrWhiteSpace(request.OutsourceVendor))
-                continue;
-
-            // 查数据库已有记录（内存比较按 OrdinalIgnoreCase，与 SQL Server CI 排序规则口径一致）
+            var prefix = $"第{i + 1}行：";
+            var range = rowRanges[i]!;
+            var batchId = batchLookup[request.ProductionBatchNo].Id;
             var vendorName = request.OutsourceVendor.Trim();
+
+            // 重复：同起止区间 + 同委外单位（内存比较按 OrdinalIgnoreCase，与 SQL Server CI 排序规则口径一致）
             var existing = existingOutsourceByBatch.GetValueOrDefault(batchId, new List<SectionOutsource>());
             var dupInDb = existing.Any(s =>
-                s.ProcessGroupId == pgId.Value &&
-                s.SectionName == request.SectionName &&
-                string.Equals(s.OutsourceVendor, vendorName, StringComparison.OrdinalIgnoreCase));
+                s.ProcessGroupId == range.StartProcessGroupId
+                && string.Equals(SectionKeys.ToKey(s.SectionName), range.StartSectionKey, StringComparison.OrdinalIgnoreCase)
+                && s.EndProcessGroupId == range.EndProcessGroupId
+                && string.Equals(SectionKeys.ToKey(s.EndSectionName), range.EndSectionKey, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(s.OutsourceVendor, vendorName, StringComparison.OrdinalIgnoreCase));
 
             // 查本次提交中已处理的行（单位归一为 ToUpperInvariant 后比对）
-            var key = (batchId, pgId.Value, request.SectionName, vendorName.ToUpperInvariant());
+            var key = (batchId, range.StartProcessGroupId, range.StartSectionKey, range.EndProcessGroupId, range.EndSectionKey, vendorName.ToUpperInvariant());
             var dupInPending = pendingKeys.Contains(key);
 
             if (dupInDb || dupInPending)
-                requestErrors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式下已向委外单位「{vendorName}」提交过委外，不能重复创建");
+                requestErrors.Add($"{prefix}区间「{SectionRangeText(range, sectionNameMap)}」在该批次已向委外单位「{vendorName}」提交过委外，不能重复创建");
             else
                 pendingKeys.Add(key);
 
-            // 去油/酸洗：该工段已存在本厂入缸记录时禁止并存
-            if (IsPicklingSectionName(request.SectionName)
-                && localPicklingKeys.Contains((batchId, pgId.Value, request.SectionName)))
-                requestErrors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外");
+            // 去油/酸洗：区间内任一工段已存在本厂入缸记录时禁止并存
+            foreach (var (picklingPgId, picklingKey) in range.Sections)
+            {
+                if (!IsPicklingSectionName(picklingKey)) continue;
+                if (localPicklingKeys.Contains((batchId, picklingPgId, picklingKey)))
+                    requestErrors.Add($"{prefix}工段「{SectionDisplayText(picklingKey, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外");
+            }
+
+            // 区间重叠：与数据库既有记录 + 本批已接受行
+            if (globalMaps.TryGetValue(batchId, out var globalMap))
+            {
+                var accepted = acceptedRanges.GetValueOrDefault(batchId, new List<(SectionRangeInfo Range, string Vendor, string Label)>());
+                var others = existing
+                    .Select(s => (s.ProcessGroupId, s.SectionName, s.EndProcessGroupId, s.EndSectionName, s.OutsourceVendor, $"Id={s.Id}"))
+                    .Concat(accepted.Select(a => (a.Range.StartProcessGroupId, a.Range.StartSectionKey, a.Range.EndProcessGroupId, a.Range.EndSectionKey, a.Vendor, a.Label)));
+                ValidateRangeOverlap(others, globalMap, range, requestErrors, prefix, sectionNameMap);
+
+                if (!acceptedRanges.TryGetValue(batchId, out var list))
+                {
+                    list = new List<(SectionRangeInfo Range, string Vendor, string Label)>();
+                    acceptedRanges[batchId] = list;
+                }
+                list.Add((range, vendorName, $"第{i + 1}行"));
+            }
         }
         if (requestErrors.Any())
             throw new BusinessException(string.Join("；", requestErrors));
 
         var entities = new List<SectionOutsource>();
-        foreach (var request in requests)
+        for (int i = 0; i < requests.Count; i++)
         {
+            var request = requests[i];
+            var range = rowRanges[i]!;
             var batch = batchLookup[request.ProductionBatchNo];
+            var batchProcessGroups = pgByBatch.GetValueOrDefault(batch.Id, new List<ProcessGroup>());
+            var startPg = batchProcessGroups.First(pg => pg.Id == range.StartProcessGroupId);
+            var isMultiRow = range.StartProcessGroupId != range.EndProcessGroupId
+                || !string.Equals(range.StartSectionKey, range.EndSectionKey, StringComparison.OrdinalIgnoreCase);
 
-            // 自动解析 ProcessGroupId
-            var processGroupId = request.ProcessGroupId;
-            if (processGroupId == null || processGroupId == 0)
-            {
-                var matchedPg = pgByBatch.GetValueOrDefault(batch.Id)?
-                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec);
-                processGroupId = matchedPg?.Id;
-            }
-
-            // 自动解析 SequenceNumber（语义A：序号=工段步骤号，始终对齐生产模式；工段必须存在已在校验阶段保证）
-            var sequenceNumber = request.SequenceNumber;
-            if (processGroupId > 0)
-            {
-                var pg = processGroups.FirstOrDefault(pg => pg.Id == processGroupId.Value);
-                if (pg != null)
-                    sequenceNumber = pg.GetSectionSequence(request.SectionName) ?? 0;
-            }
+            // 制造规格按「产出规格」口径：单工段=起始生产模式规格，多工段=截止生产模式规格，由前端带出且允许人工修改
+            var manufacturingSpec = request.ManufacturingSpec;
 
             // 计算产类
-            var batchProcessGroups = pgByBatch.GetValueOrDefault(batch.Id, new List<ProcessGroup>());
             var productStatus = ProductStatusHelper.Calculate(
-                request.ProcessName,
-                request.ManufacturingSpec,
+                startPg.ProcessName,
+                manufacturingSpec,
                 batch.ManufacturingItem,
                 batchProcessGroups,
                 batch.Specification);
 
             // 计价默认（校验循环已保证档外/停用不会进入此处）：厂内无价；厂外缺省元/Kg（单价须人工填写），总价手填优先否则按单价自动
-            var rowProfile = ResolveProfile(vendorProfiles, request.OutsourceVendor, request.SectionName);
-            var isInternal = rowProfile?.IsWorkshop == true;
+            // 厂内仅单工段形态（多工段在档案校验阶段已强制外协）
+            var rowProfile = ResolveProfile(vendorProfiles, request.OutsourceVendor, range.StartSectionKey);
+            var isInternal = !isMultiRow && rowProfile?.IsWorkshop == true;
             var unit = request.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit;
             decimal? unitPrice = null;
             decimal? totalAmount = null;
@@ -708,13 +1035,19 @@ public class SectionOutsourceService : ISectionOutsourceService
             entities.Add(new SectionOutsource
             {
                 ProductionBatchId = batch.Id,
-                ProcessGroupId = processGroupId ?? 0,
-                ProcessName = request.ProcessName,
-                ManufacturingSpec = request.ManufacturingSpec,
-                SectionName = request.SectionName,
-                SequenceNumber = sequenceNumber,
+                ProcessGroupId = range.StartProcessGroupId,
+                ProductionBatchNo = batch.ProductionBatchNo,
+                ProcessName = startPg.ProcessName,
+                ManufacturingSpec = manufacturingSpec,
+                SectionName = range.StartSectionKey,
+                SequenceNumber = range.StartSequenceNumber,
+                EndProcessGroupId = range.EndProcessGroupId,
+                EndProcessName = range.EndProcessName,
+                EndSectionName = range.EndSectionKey,
+                EndSequenceNumber = range.EndSequenceNumber,
                 OutsourceVendor = request.OutsourceVendor.Trim(),
                 SendOutDate = request.SendOutDate,
+                OperatorName = string.IsNullOrWhiteSpace(request.OperatorName) ? null : request.OperatorName.Trim(),
                 SendQuantity = request.SendQuantity ?? 0,
                 SendWeight = request.SendWeight ?? 0,
                 IsInternal = isInternal,
@@ -764,12 +1097,142 @@ public class SectionOutsourceService : ISectionOutsourceService
                 throw new BusinessException($"发出重量({request.SendWeight})不能小于已回收重量({recoveredWeight})：按 {overRatio:P0} 超额上限，发出重量至少应为 {recoveredWeight / overRatio:0.#}");
         }
 
+        // 发出日期可改：不得晚于该记录最早的回收日期（回收日期不得早于发出日期）
+        if (request.SendOutDate.HasValue)
+        {
+            var earliestRecovery = await _context.OutsourceRecoveries
+                .Where(r => r.SectionOutsourceId == entity.Id)
+                .MinAsync(r => (DateTime?)r.RecoveryDate);
+            if (earliestRecovery.HasValue && request.SendOutDate.Value.Date > earliestRecovery.Value.Date)
+                throw new BusinessException($"发出日期不能晚于最早的回收日期（{earliestRecovery.Value:yyyy-MM-dd}）");
+            entity.SendOutDate = request.SendOutDate.Value;
+        }
+
         entity.SendQuantity = request.SendQuantity ?? entity.SendQuantity;
         entity.SendWeight = request.SendWeight ?? entity.SendWeight;
-        if (request.OutsourceSpec != null) entity.OutsourceSpec = request.OutsourceSpec;
         entity.ExpectedReturnDate = request.ExpectedReturnDate ?? entity.ExpectedReturnDate;
         if (request.IsUrgent.HasValue) entity.IsUrgent = request.IsUrgent.Value;
         if (request.Remark != null) entity.Remark = request.Remark;
+
+        // ===== 截止加工位置调整（多工段区间）：null = 保持原值；空串 = 回退单工段（截止 = 起始）=====
+        if (request.EndProcessGroupId is > 0 || request.EndSectionName != null || request.EndProcessName != null)
+        {
+            var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+            var processNameMap = await _processDefService.GetProcessNameMapAsync();
+            var batchProcessGroups = await _context.ProcessGroups
+                .Where(pg => pg.ProductionBatchId == entity.ProductionBatchId)
+                .ToListAsync();
+
+            var newEndSection = request.EndSectionName == null
+                ? entity.EndSectionName
+                : (string.IsNullOrWhiteSpace(request.EndSectionName) ? entity.SectionName : request.EndSectionName);
+            int newEndPgId;
+            if (request.EndProcessGroupId is > 0)
+            {
+                newEndPgId = request.EndProcessGroupId.Value;
+            }
+            else if (request.EndSectionName != null && string.IsNullOrWhiteSpace(request.EndSectionName))
+            {
+                // 清空截止工段 = 回退单工段
+                newEndPgId = entity.ProcessGroupId;
+            }
+            else if (!string.IsNullOrWhiteSpace(request.EndProcessName))
+            {
+                var byName = batchProcessGroups.Where(pg => pg.ProcessName == request.EndProcessName).ToList();
+                if (byName.Count != 1)
+                    throw new BusinessException($"截止加工生产模式「{ProcessDisplayText(request.EndProcessName, processNameMap)}」在批次中{(byName.Count == 0 ? "不存在" : "有多条，请指定生产模式")}");
+                newEndPgId = byName[0].Id;
+            }
+            else
+            {
+                newEndPgId = request.EndSectionName != null ? entity.ProcessGroupId : entity.EndProcessGroupId;
+            }
+
+            var rangeErrors = new List<string>();
+            var range = BuildSectionRange(batchProcessGroups, entity.ProcessGroupId, entity.SectionName,
+                newEndPgId, newEndSection, rangeErrors, "", sectionNameMap, processNameMap);
+            if (rangeErrors.Count > 0)
+                throw new BusinessException(string.Join("；", rangeErrors));
+
+            var isMultiNew = range!.StartGlobalSequence != range.EndGlobalSequence
+                || !string.Equals(range.StartSectionKey, range.EndSectionKey, StringComparison.OrdinalIgnoreCase);
+            if (isMultiNew && entity.IsInternal)
+                throw new BusinessException("该记录为厂内（虚拟发外），厂内只能单工段，不能改为多工段区间");
+
+            // 档案校验：多工段每个工段均须有档案且非厂内
+            if (isMultiNew)
+            {
+                var profiles = await LoadVendorProfilesAsync();
+                var missing = new List<string>();
+                var inactive = new List<string>();
+                var workshop = new List<string>();
+                foreach (var (_, sectionKey) in range.Sections)
+                {
+                    var p = ResolveProfile(profiles, entity.OutsourceVendor, sectionKey);
+                    var cn = SectionDisplayText(sectionKey, sectionNameMap);
+                    if (p == null) missing.Add(cn);
+                    else if (!p.IsActive) inactive.Add(cn);
+                    else if (p.IsWorkshop) workshop.Add(cn);
+                }
+                if (missing.Count > 0)
+                    throw new BusinessException($"委外单位「{entity.OutsourceVendor}」在区间工段（{string.Join("、", missing)}）无档案，请先在委外单位管理建档");
+                if (inactive.Count > 0)
+                    throw new BusinessException($"委外单位「{entity.OutsourceVendor}」在区间工段（{string.Join("、", inactive)}）档案已停用，无法使用");
+                if (workshop.Count > 0)
+                    throw new BusinessException("厂内（虚拟发外）只能单工段，多工段请使用外协单位");
+            }
+
+            // 去油/酸洗：区间内任一工段已有本厂入缸记录 → 禁止并存
+            var picklingPairs = range.Sections.Where(p => IsPicklingSectionName(p.SectionKey)).ToList();
+            if (picklingPairs.Count > 0)
+            {
+                var picklingPgIds = picklingPairs.Select(p => p.ProcessGroupId).Distinct().ToList();
+                var localRecords = await _context.ProductionRecords
+                    .Where(r => r.ProductionBatchId == entity.ProductionBatchId && picklingPgIds.Contains(r.ProcessGroupId))
+                    .Select(r => new { r.ProcessGroupId, r.SectionName })
+                    .ToListAsync();
+                var localSet = localRecords
+                    .Select(r => (r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
+                    .ToHashSet();
+                foreach (var p in picklingPairs)
+                {
+                    if (localSet.Contains((p.ProcessGroupId, p.SectionKey)))
+                        throw new BusinessException($"工段「{SectionDisplayText(p.SectionKey, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外；请先删除入缸记录");
+                }
+            }
+
+            // 重复/重叠校验（排除自身）
+            var existing = await _context.SectionOutsources
+                .Where(s => s.ProductionBatchId == entity.ProductionBatchId && s.Id != entity.Id)
+                .ToListAsync();
+            var globalMap = batchProcessGroups.BuildGlobalSectionSequenceMap();
+            var overlapErrors = new List<string>();
+            ValidateRangeOverlap(
+                existing.Select(s => (s.ProcessGroupId, s.SectionName, s.EndProcessGroupId, s.EndSectionName, s.OutsourceVendor, $"Id={s.Id}")),
+                globalMap, range, overlapErrors, "", sectionNameMap);
+            if (overlapErrors.Count > 0)
+                throw new BusinessException(string.Join("；", overlapErrors));
+
+            var dupSame = existing.Any(s =>
+                s.ProcessGroupId == range.StartProcessGroupId
+                && string.Equals(SectionKeys.ToKey(s.SectionName), range.StartSectionKey, StringComparison.OrdinalIgnoreCase)
+                && s.EndProcessGroupId == range.EndProcessGroupId
+                && string.Equals(SectionKeys.ToKey(s.EndSectionName), range.EndSectionKey, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(s.OutsourceVendor, entity.OutsourceVendor, StringComparison.OrdinalIgnoreCase));
+            if (dupSame)
+                throw new BusinessException($"区间「{SectionRangeText(range, sectionNameMap)}」在该批次已向委外单位「{entity.OutsourceVendor}」提交过委外，不能重复");
+
+            entity.EndProcessGroupId = range.EndProcessGroupId;
+            entity.EndProcessName = range.EndProcessName;
+            entity.EndSectionName = range.EndSectionKey;
+            entity.EndSequenceNumber = range.EndSequenceNumber;
+
+            // 制造规格 = 产出规格（与新建页 SyncManufacturingSpec 同口径）：单工段取起始生产模式规格，多工段取截止生产模式规格
+            var specPgId = isMultiNew ? range.EndProcessGroupId : range.StartProcessGroupId;
+            var specPg = batchProcessGroups.FirstOrDefault(pg => pg.Id == specPgId);
+            if (specPg != null)
+                entity.ManufacturingSpec = specPg.ManufacturingSpec;
+        }
 
         // 厂内判定由委外单位档案驱动（本厂车间 IsWorkshop=厂内）；委外单位被改时须命中档案
         if (request.OutsourceVendor != null)
@@ -781,23 +1244,70 @@ public class SectionOutsourceService : ISectionOutsourceService
             {
                 var profiles = await LoadVendorProfilesAsync();
                 var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
-                var profile = ResolveProfile(profiles, newVendor, entity.SectionName);
-                if (profile == null)
-                    throw new BusinessException($"委外单位「{newVendor}」在工段「{SectionDisplayText(entity.SectionName, sectionNameMap)}」无档案，请先在委外单位管理建档");
-                if (!profile.IsActive)
-                    throw new BusinessException($"委外单位「{newVendor}」在工段「{SectionDisplayText(entity.SectionName, sectionNameMap)}」档案已停用，无法使用");
+                var multiNow = IsMultiSection(entity);
+                bool newInternal;
+                if (multiNow)
+                {
+                    // 多工段：区间内每个工段均须有该单位档案，且不得是厂内车间
+                    var missing = new List<string>();
+                    var inactive = new List<string>();
+                    var workshop = new List<string>();
+                    var batchPgs = await _context.ProcessGroups
+                        .Where(pg => pg.ProductionBatchId == entity.ProductionBatchId)
+                        .ToListAsync();
+                    var globalMap = batchPgs.BuildGlobalSectionSequenceMap();
+                    var sRange = globalMap.GetGlobalSectionSequence(entity.ProcessGroupId, entity.SectionName);
+                    var eRange = globalMap.GetGlobalSectionSequence(entity.EndProcessGroupId, entity.EndSectionName);
+                    var rangeKeys = (sRange.HasValue && eRange.HasValue)
+                        ? globalMap.Where(kv => kv.Value >= sRange.Value && kv.Value <= eRange.Value)
+                            .OrderBy(kv => kv.Value).Select(kv => kv.Key.SectionKey).ToList()
+                        : new List<string> { entity.SectionName, entity.EndSectionName };
+                    foreach (var key in rangeKeys.Distinct())
+                    {
+                        var p = ResolveProfile(profiles, newVendor, key);
+                        var cn = SectionDisplayText(key, sectionNameMap);
+                        if (p == null) missing.Add(cn);
+                        else if (!p.IsActive) inactive.Add(cn);
+                        else if (p.IsWorkshop) workshop.Add(cn);
+                    }
+                    if (missing.Count > 0)
+                        throw new BusinessException($"委外单位「{newVendor}」在区间工段（{string.Join("、", missing)}）无档案，请先在委外单位管理建档");
+                    if (inactive.Count > 0)
+                        throw new BusinessException($"委外单位「{newVendor}」在区间工段（{string.Join("、", inactive)}）档案已停用，无法使用");
+                    if (workshop.Count > 0)
+                        throw new BusinessException("厂内（虚拟发外）只能单工段，多工段请使用外协单位");
+                    newInternal = false;
+                }
+                else
+                {
+                    var profile = ResolveProfile(profiles, newVendor, entity.SectionName);
+                    if (profile == null)
+                        throw new BusinessException($"委外单位「{newVendor}」在工段「{SectionDisplayText(entity.SectionName, sectionNameMap)}」无档案，请先在委外单位管理建档");
+                    if (!profile.IsActive)
+                        throw new BusinessException($"委外单位「{newVendor}」在工段「{SectionDisplayText(entity.SectionName, sectionNameMap)}」档案已停用，无法使用");
+                    newInternal = profile.IsWorkshop;
+                }
 
-                // 委外单位是唯一键（同批次+同生产模式+同工段+同委外单位）的一部分：改单位后不得与既有记录撞键
-                var dupVendor = await _context.SectionOutsources.AnyAsync(s =>
-                    s.Id != entity.Id
-                    && s.ProductionBatchId == entity.ProductionBatchId
-                    && s.ProcessGroupId == entity.ProcessGroupId
-                    && s.SectionName == entity.SectionName
-                    && s.OutsourceVendor == newVendor);
+                // 委外单位是唯一键（同批次+同起止区间+同委外单位）的一部分：改单位后不得与既有记录撞键
+                // 工段列在库内可能存 Key 或中文，SectionKeys.ToKey 不能进 IQueryable → 取出后内存归一比较
+                var sameRangeRows = await _context.SectionOutsources
+                    .Where(s => s.Id != entity.Id
+                        && s.ProductionBatchId == entity.ProductionBatchId
+                        && s.ProcessGroupId == entity.ProcessGroupId
+                        && s.EndProcessGroupId == entity.EndProcessGroupId
+                        && s.OutsourceVendor == newVendor)
+                    .Select(s => new { s.SectionName, s.EndSectionName })
+                    .ToListAsync();
+                var dupVendor = sameRangeRows.Any(s =>
+                    string.Equals(SectionKeys.ToKey(s.SectionName), SectionKeys.ToKey(entity.SectionName), StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(SectionKeys.ToKey(s.EndSectionName), SectionKeys.ToKey(entity.EndSectionName), StringComparison.OrdinalIgnoreCase));
                 if (dupVendor)
-                    throw new BusinessException($"工段「{SectionDisplayText(entity.SectionName, sectionNameMap)}」在该批次该生产模式下已向委外单位「{newVendor}」提交过委外，不能重复");
-
-                var newInternal = profile.IsWorkshop;
+                {
+                    var rangeLabel = multiNow
+                        ? $"{SectionDisplayText(entity.SectionName, sectionNameMap)} → {SectionDisplayText(entity.EndSectionName, sectionNameMap)}"
+                        : SectionDisplayText(entity.SectionName, sectionNameMap);
+                    throw new BusinessException($"区间「{rangeLabel}」在该批次已向委外单位「{newVendor}」提交过委外，不能重复");
+                }
                 if (newInternal != entity.IsInternal)
                 {
                     if (newInternal)
@@ -851,6 +1361,14 @@ public class SectionOutsourceService : ISectionOutsourceService
                     entity.SequenceNumber = osSeq.Value;
             }
 
+            var osEndPg = processGroups.FirstOrDefault(pg => pg.Id == entity.EndProcessGroupId);
+            if (osEndPg != null)
+            {
+                var osEndSeq = osEndPg.GetSectionSequence(entity.EndSectionName);
+                if (osEndSeq.HasValue)
+                    entity.EndSequenceNumber = osEndSeq.Value;
+            }
+
             entity.ProductStatus = ProductStatusHelper.Calculate(
                 entity.ProcessName, entity.ManufacturingSpec, entity.ProductionBatch.ManufacturingItem, processGroups, entity.ProductionBatch.Specification);
         }
@@ -902,8 +1420,11 @@ public class SectionOutsourceService : ISectionOutsourceService
                 r.SectionOutsource.OutsourceVendor.Contains(kw) ||
                 r.SectionOutsource.ProcessName.Contains(kw) ||
                 r.SectionOutsource.ProductionBatch.ProductionBatchNo.Contains(kw) ||
+                (r.OperatorName != null && r.OperatorName.Contains(kw)) ||
                 (r.Remark != null && r.Remark.Contains(kw)) ||
                 (r.SectionOutsource.SectionName != null && r.SectionOutsource.SectionName.Contains(kw)) ||
+                (r.SectionOutsource.EndProcessName != null && r.SectionOutsource.EndProcessName.Contains(kw)) ||
+                (r.SectionOutsource.EndSectionName != null && r.SectionOutsource.EndSectionName.Contains(kw)) ||
                 (r.SectionOutsource.OutsourceSpec != null && r.SectionOutsource.OutsourceSpec.Contains(kw)) ||
                 (r.SectionOutsource.ManufacturingSpec != null && r.SectionOutsource.ManufacturingSpec.Contains(kw)) ||
                 (r.SectionOutsource.TagNo != null && r.SectionOutsource.TagNo.Contains(kw)) ||
@@ -941,18 +1462,19 @@ public class SectionOutsourceService : ISectionOutsourceService
                 query.Filters.Remove(vendorFilter);
             }
 
+            // 回收列表「生产模式/工段」列一律取截止加工位置（与回收归行口径一致）
             var processFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("ProcessName", StringComparison.OrdinalIgnoreCase));
             if (processFilter != null && processFilter.Values?.Count > 0)
             {
-                queryable = queryable.Where(r => processFilter.Values.Contains(r.SectionOutsource.ProcessName));
+                queryable = queryable.Where(r => processFilter.Values.Contains(r.SectionOutsource.EndProcessName));
                 query.Filters.Remove(processFilter);
             }
 
             var sectionFilter = query.Filters.FirstOrDefault(f => f.Field.Equals("SectionName", StringComparison.OrdinalIgnoreCase));
             if (sectionFilter != null && sectionFilter.Values?.Count > 0)
             {
-                queryable = queryable.Where(r => r.SectionOutsource.SectionName != null
-                    && sectionFilter.Values.Contains(r.SectionOutsource.SectionName));
+                queryable = queryable.Where(r => r.SectionOutsource.EndSectionName != null
+                    && sectionFilter.Values.Contains(r.SectionOutsource.EndSectionName));
                 query.Filters.Remove(sectionFilter);
             }
 
@@ -1005,16 +1527,25 @@ public class SectionOutsourceService : ISectionOutsourceService
             ("unprocessedquantity", true) => queryable.OrderByDescending(r => r.UnprocessedQuantity ?? 0),
             ("unprocessedweight", false) => queryable.OrderBy(r => r.UnprocessedWeight ?? 0),
             ("unprocessedweight", true) => queryable.OrderByDescending(r => r.UnprocessedWeight ?? 0),
+            ("operatorname", false) => queryable.OrderBy(r => r.OperatorName ?? ""),
+            ("operatorname", true) => queryable.OrderByDescending(r => r.OperatorName ?? ""),
             ("remark", false) => queryable.OrderBy(r => r.Remark ?? ""),
             ("remark", true) => queryable.OrderByDescending(r => r.Remark ?? ""),
             ("productionbatchno", false) => queryable.OrderBy(r => r.SectionOutsource.ProductionBatch.ProductionBatchNo),
             ("productionbatchno", true) => queryable.OrderByDescending(r => r.SectionOutsource.ProductionBatch.ProductionBatchNo),
             ("outsourcevendor", false) => queryable.OrderBy(r => r.SectionOutsource.OutsourceVendor),
             ("outsourcevendor", true) => queryable.OrderByDescending(r => r.SectionOutsource.OutsourceVendor),
-            ("processname", false) => queryable.OrderBy(r => r.SectionOutsource.ProcessName),
-            ("processname", true) => queryable.OrderByDescending(r => r.SectionOutsource.ProcessName),
-            ("sectionname", false) => queryable.OrderBy(r => r.SectionOutsource.SectionName),
-            ("sectionname", true) => queryable.OrderByDescending(r => r.SectionOutsource.SectionName),
+            // 「生产模式/工段」排序取截止加工位置（与列表展示口径一致）
+            ("processname", false) => queryable.OrderBy(r => r.SectionOutsource.EndProcessName),
+            ("processname", true) => queryable.OrderByDescending(r => r.SectionOutsource.EndProcessName),
+            ("sectionname", false) => queryable.OrderBy(r => r.SectionOutsource.EndSectionName),
+            ("sectionname", true) => queryable.OrderByDescending(r => r.SectionOutsource.EndSectionName),
+            ("endprocessname", false) => queryable.OrderBy(r => r.SectionOutsource.EndProcessName),
+            ("endprocessname", true) => queryable.OrderByDescending(r => r.SectionOutsource.EndProcessName),
+            ("endsectionname", false) => queryable.OrderBy(r => r.SectionOutsource.EndSectionName),
+            ("endsectionname", true) => queryable.OrderByDescending(r => r.SectionOutsource.EndSectionName),
+            ("endsequencenumber", false) => queryable.OrderBy(r => r.SectionOutsource.EndSequenceNumber),
+            ("endsequencenumber", true) => queryable.OrderByDescending(r => r.SectionOutsource.EndSequenceNumber),
             ("manufacturingspec", false) => queryable.OrderBy(r => r.SectionOutsource.ManufacturingSpec ?? ""),
             ("manufacturingspec", true) => queryable.OrderByDescending(r => r.SectionOutsource.ManufacturingSpec ?? ""),
             ("outsourcespec", false) => queryable.OrderBy(r => r.SectionOutsource.OutsourceSpec ?? ""),
@@ -1046,14 +1577,18 @@ public class SectionOutsourceService : ISectionOutsourceService
                 RecoveryWeight = r.RecoveryWeight,
                 UnprocessedQuantity = r.UnprocessedQuantity,
                 UnprocessedWeight = r.UnprocessedWeight,
+                OperatorName = r.OperatorName,
                 Remark = r.Remark,
                 DataSource = r.DataSource,
                 CreatedTime = r.CreatedTime,
                 UpdatedTime = r.UpdatedTime,
+                ProductionBatchId = r.SectionOutsource.ProductionBatchId,
                 ProductionBatchNo = r.SectionOutsource.ProductionBatch.ProductionBatchNo,
                 OutsourceVendor = r.SectionOutsource.OutsourceVendor,
-                ProcessName = r.SectionOutsource.ProcessName,
-                SectionName = r.SectionOutsource.SectionName,
+                ProcessName = r.SectionOutsource.EndProcessName,
+                SectionName = r.SectionOutsource.EndSectionName,
+                StartProcessName = r.SectionOutsource.ProcessName,
+                StartSectionName = r.SectionOutsource.SectionName,
                 ManufacturingSpec = r.SectionOutsource.ManufacturingSpec,
                 OutsourceSpec = r.SectionOutsource.OutsourceSpec,
                 SendQuantity = r.SectionOutsource.SendQuantity,
@@ -1097,6 +1632,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             RecoveryWeight = request.RecoveryWeight,
             UnprocessedQuantity = request.UnprocessedQuantity,
             UnprocessedWeight = request.UnprocessedWeight,
+            OperatorName = request.OperatorName,
             Remark = request.Remark,
             DataSource = request.DataSource ?? "MANUAL"
         };
@@ -1104,7 +1640,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         _context.OutsourceRecoveries.Add(entity);
         await _context.SaveChangesAsync();
 
-        // 按重量 99% 阈值更新委外状态
+        // 按重量阈值（SubcontractThreshold/OutsourceRecoveryRatio，默认 95%）更新委外状态
         await UpdateOutsourceStatusByWeightAsync(outsource);
 
         await _productionRecordService.RefreshBatchTrackingFieldsAsync(outsource.ProductionBatchId);
@@ -1120,8 +1656,10 @@ public class SectionOutsourceService : ISectionOutsourceService
             RecoveryWeight = entity.RecoveryWeight,
             UnprocessedQuantity = entity.UnprocessedQuantity,
             UnprocessedWeight = entity.UnprocessedWeight,
+            OperatorName = entity.OperatorName,
             Remark = entity.Remark,
             DataSource = entity.DataSource,
+            ProductionBatchId = outsource.ProductionBatchId,
             CreatedTime = entity.CreatedTime
         };
     }
@@ -1198,6 +1736,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 RecoveryWeight = request.RecoveryWeight,
                 UnprocessedQuantity = request.UnprocessedQuantity,
                 UnprocessedWeight = request.UnprocessedWeight,
+                OperatorName = request.OperatorName,
                 Remark = request.Remark,
                 DataSource = request.DataSource ?? "MANUAL"
             });
@@ -1228,8 +1767,10 @@ public class SectionOutsourceService : ISectionOutsourceService
             RecoveryWeight = e.RecoveryWeight,
             UnprocessedQuantity = e.UnprocessedQuantity,
             UnprocessedWeight = e.UnprocessedWeight,
+            OperatorName = e.OperatorName,
             Remark = e.Remark,
             DataSource = e.DataSource,
+            ProductionBatchId = outsourceLookup[e.SectionOutsourceId].ProductionBatchId,
             CreatedTime = e.CreatedTime
         }).ToList();
     }
@@ -1272,6 +1813,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         entity.RecoveryWeight = recoveryWeight;
         entity.UnprocessedQuantity = request.UnprocessedQuantity ?? entity.UnprocessedQuantity;
         entity.UnprocessedWeight = unprocessedWeight;
+        if (request.OperatorName != null) entity.OperatorName = request.OperatorName;
         if (request.Remark != null) entity.Remark = request.Remark;
 
         await _context.SaveChangesAsync();
@@ -1289,7 +1831,10 @@ public class SectionOutsourceService : ISectionOutsourceService
             RecoveryWeight = entity.RecoveryWeight,
             UnprocessedQuantity = entity.UnprocessedQuantity,
             UnprocessedWeight = entity.UnprocessedWeight,
+            OperatorName = entity.OperatorName,
             Remark = entity.Remark,
+            DataSource = entity.DataSource,
+            ProductionBatchId = outsource.ProductionBatchId,
             CreatedTime = entity.CreatedTime
         };
     }
@@ -1335,9 +1880,9 @@ public class SectionOutsourceService : ISectionOutsourceService
             ["ProductionBatchNo"] = s.ProductionBatch.ProductionBatchNo,
             ["WorkOrderNo"] = s.ProductionBatch.WorkOrderNo ?? "",
             ["SalesOrderNo"] = s.ProductionBatch.SalesOrderNo ?? "",
-            ["ProcessName"] = ProcessDisplayText(s.ProcessName, processNameMap),
+            ["ProcessName"] = ProcessDisplayText(s.EndProcessName, processNameMap),
             ["ManufacturingSpec"] = s.ManufacturingSpec ?? "",
-            ["SectionName"] = SectionDisplayText(s.SectionName, sectionNameMap),
+            ["SectionName"] = SectionRangeTextOf(s, sectionNameMap),
             ["SequenceNumber"] = s.SequenceNumber,
             ["OutsourceVendor"] = s.OutsourceVendor,
             ["IsInternal"] = s.IsInternal ? "是" : "否",
@@ -1390,8 +1935,8 @@ public class SectionOutsourceService : ISectionOutsourceService
             ["RecoveryDate"] = r.RecoveryDate.ToString("yyyy-MM-dd"),
             ["ProductionBatchNo"] = r.SectionOutsource.ProductionBatch.ProductionBatchNo,
             ["OutsourceVendor"] = r.SectionOutsource.OutsourceVendor,
-            ["ProcessName"] = ProcessDisplayText(r.SectionOutsource.ProcessName, processNameMap),
-            ["SectionName"] = SectionDisplayText(r.SectionOutsource.SectionName, sectionNameMap),
+            ["ProcessName"] = ProcessDisplayText(r.SectionOutsource.EndProcessName, processNameMap),
+            ["SectionName"] = SectionRangeTextOf(r.SectionOutsource, sectionNameMap),
             ["ManufacturingSpec"] = r.SectionOutsource.ManufacturingSpec ?? "",
             ["OutsourceSpec"] = r.SectionOutsource.OutsourceSpec ?? "",
             ["SendQuantity"] = r.SectionOutsource.SendQuantity ?? 0,
@@ -1443,12 +1988,13 @@ public class SectionOutsourceService : ISectionOutsourceService
                     r.UpdatedTime,
                     ProductionBatchNo = r.SectionOutsource.ProductionBatch.ProductionBatchNo,
                     r.SectionOutsource.OutsourceVendor,
-                    r.SectionOutsource.ProcessName,
-                    r.SectionOutsource.SectionName,
+                    r.SectionOutsource.EndProcessName,
+                    r.SectionOutsource.EndSectionName,
                     ManufacturingSpec = r.SectionOutsource.ManufacturingSpec,
                     OutsourceSpec = r.SectionOutsource.OutsourceSpec,
                     r.SectionOutsource.TagNo,
                     r.SectionOutsource.PlantGrade,
+                    r.OperatorName,
                     r.Remark,
                     r.DataSource
                 })
@@ -1458,12 +2004,14 @@ public class SectionOutsourceService : ISectionOutsourceService
             {
                 ["ProductionBatchNo"] = results.Select(x => x.ProductionBatchNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["OutsourceVendor"] = results.Select(x => x.OutsourceVendor).Distinct().OrderBy(x => x).ToList(),
-                ["ProcessName"] = results.Select(x => x.ProcessName).Distinct().OrderBy(x => x).ToList(),
-                ["SectionName"] = results.Select(x => x.SectionName).Distinct().OrderBy(x => x).ToList(),
+                // 回收列表「生产模式/工段」列一律取截止加工位置 → 筛选上下文同口径
+                ["ProcessName"] = results.Select(x => x.EndProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["SectionName"] = results.Select(x => x.EndSectionName).Distinct().OrderBy(x => x).ToList(),
                 ["ManufacturingSpec"] = results.Where(x => x.ManufacturingSpec != null).Select(x => x.ManufacturingSpec!).Distinct().OrderBy(x => x).ToList()!,
                 ["OutsourceSpec"] = results.Where(x => x.OutsourceSpec != null).Select(x => x.OutsourceSpec!).Distinct().OrderBy(x => x).ToList()!,
                 ["TagNo"] = results.Where(x => x.TagNo != null).Select(x => x.TagNo!).Distinct().OrderBy(x => x).ToList()!,
                 ["PlantGrade"] = results.Where(x => x.PlantGrade != null).Select(x => x.PlantGrade!).Distinct().OrderBy(x => x).ToList()!,
+                ["OperatorName"] = results.Where(x => x.OperatorName != null).Select(x => x.OperatorName!).Distinct().OrderBy(x => x).ToList()!,
                 ["Remark"] = results.Where(x => x.Remark != null).Select(x => x.Remark!).Distinct().OrderBy(x => x).ToList()!,
                 ["RecoveryDate"] = results.Select(x => x.RecoveryDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
                 ["UpdatedTime"] = results.Select(x => x.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")).Distinct().OrderBy(x => x).ToList(),
@@ -1495,6 +2043,8 @@ public class SectionOutsourceService : ISectionOutsourceService
                 s.ProcessName,
                 s.ManufacturingSpec,
                 s.SectionName,
+                s.EndProcessName,
+                s.EndSectionName,
                 s.OutsourceVendor,
                 s.TagNo,
                 s.PlantGrade,
@@ -1502,6 +2052,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 s.ProductStatus,
                 s.Remark,
                 s.SendOutDate,
+                s.OperatorName,
                 s.ExpectedReturnDate,
                 s.DataSource,
                 ActualRecoveryDate = s.OutsourceRecoveries.Max(r => (DateTime?)r.RecoveryDate),
@@ -1519,6 +2070,8 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ["ProcessName"] = results.Select(x => x.ProcessName).Distinct().OrderBy(x => x).ToList(),
                 ["ManufacturingSpec"] = results.Select(x => x.ManufacturingSpec).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SectionName"] = results.Select(x => x.SectionName).Distinct().OrderBy(x => x).ToList(),
+                ["EndProcessName"] = results.Select(x => x.EndProcessName).Distinct().OrderBy(x => x).ToList(),
+                ["EndSectionName"] = results.Select(x => x.EndSectionName).Distinct().OrderBy(x => x).ToList(),
                 ["OutsourceVendor"] = results.Select(x => x.OutsourceVendor).Distinct().OrderBy(x => x).ToList(),
                 ["TagNo"] = results.Select(x => x.TagNo).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["PlantGrade"] = results.Select(x => x.PlantGrade).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
@@ -1526,6 +2079,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ["ProductStatus"] = results.Where(x => x.ProductStatus != null).Select(x => x.ProductStatus!).Distinct().OrderBy(x => x).ToList()!,
                 ["Remark"] = results.Select(x => x.Remark).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["SendOutDate"] = results.Select(x => x.SendOutDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
+                ["OperatorName"] = results.Select(x => x.OperatorName).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["DataSource"] = results.Select(x => x.DataSource).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
                 ["ExpectedReturnDate"] = results.Where(x => x.ExpectedReturnDate.HasValue)
                     .Select(x => x.ExpectedReturnDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
@@ -1555,8 +2109,13 @@ public class SectionOutsourceService : ISectionOutsourceService
             ManufacturingSpec = entity.ManufacturingSpec,
             SectionName = entity.SectionName,
             SequenceNumber = entity.SequenceNumber,
+            EndProcessGroupId = entity.EndProcessGroupId,
+            EndProcessName = entity.EndProcessName,
+            EndSectionName = entity.EndSectionName,
+            EndSequenceNumber = entity.EndSequenceNumber,
             OutsourceVendor = entity.OutsourceVendor,
             SendOutDate = entity.SendOutDate,
+            OperatorName = entity.OperatorName,
             SendQuantity = entity.SendQuantity,
             SendWeight = entity.SendWeight,
             PricingUnit = entity.PricingUnit,
@@ -1595,14 +2154,17 @@ public class SectionOutsourceService : ISectionOutsourceService
             })
             .ToDictionaryAsync(g => g.SectionOutsourceId, g => g.TotalWeight);
 
-        var outsourceRecoveryRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        // 两档阈值：单工段 OutsourceRecoveryRatio(0.95)、多工段 MultiSectionRecoveryRatio(0.90)
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
         var anyChange = false;
         foreach (var outsource in outsources)
         {
             // 厂内虚拟发外同样跑状态机：未回收保持「略」，回收达阈值 →「已回收」
+            var ratio = IsMultiSection(outsource) ? multiRatio : singleRatio;
             var totalRecoveredWeight = totalsDict.GetValueOrDefault(outsource.Id, 0m);
             var sendWeight = outsource.SendWeight ?? 0m;
-            var threshold = sendWeight * outsourceRecoveryRatio;
+            var threshold = sendWeight * ratio;
 
             // 发出重量必须 > 0 才可判定完成（否则阈值退化为 0 → 恒真）
             var isCompleted = sendWeight > 0 && totalRecoveredWeight >= threshold;
@@ -1681,10 +2243,10 @@ public class SectionOutsourceService : ISectionOutsourceService
             })
             .FirstOrDefaultAsync();
 
-        var outsourceRecoveryRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var ratio = await GetRecoveryThresholdAsync(outsource);
         var totalRecoveredWeight = totals?.TotalWeight ?? 0m;
         var sendWeight = outsource.SendWeight ?? 0m;
-        var threshold = sendWeight * outsourceRecoveryRatio;
+        var threshold = sendWeight * ratio;
 
         // 发出重量必须 > 0 才可判定完成（否则阈值退化为 0 → 恒真）
         var isCompleted = sendWeight > 0 && totalRecoveredWeight >= threshold;
@@ -1721,12 +2283,23 @@ public class SectionOutsourceService : ISectionOutsourceService
     private static bool IsPicklingSectionName(string? sectionName)
         => sectionName == SectionKeys.Degrease || sectionName == SectionKeys.Pickle;
 
-    /// <summary>按 (单位名 × 工段) 解析档案（大小写不敏感）；未命中返回 null</summary>
+    /// <summary>
+    /// 按 (单位名 × 工段) 解析档案（大小写不敏感）：先精确匹配具体工段，未命中再回退该单位的「全工段」档案；
+    /// 均未命中返回 null。精确优先——同一单位同时有具体工段档案与全工段档案时按具体工段判定。
+    /// </summary>
     private static OutsourceVendorProfile? ResolveProfile(
         List<OutsourceVendorProfile> profiles, string vendorName, string sectionName)
-        => profiles.FirstOrDefault(p =>
-            string.Equals(p.VendorName, vendorName.Trim(), StringComparison.OrdinalIgnoreCase)
+    {
+        var name = vendorName.Trim();
+        var exact = profiles.FirstOrDefault(p =>
+            string.Equals(p.VendorName, name, StringComparison.OrdinalIgnoreCase)
             && string.Equals(p.SectionName, sectionName, StringComparison.OrdinalIgnoreCase));
+        if (exact != null) return exact;
+
+        return profiles.FirstOrDefault(p =>
+            string.Equals(p.VendorName, name, StringComparison.OrdinalIgnoreCase)
+            && OutsourceVendorSections.IsAll(p.SectionName));
+    }
 
     // ========== 按批次查询待回收记录 ==========
 
@@ -1735,9 +2308,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         return await _context.SectionOutsources
             .AsNoTracking()
             .Include(s => s.ProductionBatch)
+            // 回收计量一律按「截止加工工段」：多工段区间在截止工段回收
             .Where(s => s.ProductionBatch.ProductionBatchNo == batchNo
                 && s.Status != SectionOutsourceStatus.Recovered
-                && s.SectionName == sectionName)
+                && s.EndSectionName == sectionName)
             .Select(s => new SectionOutsourceDto
             {
                 Id = s.Id,
@@ -1750,8 +2324,13 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ManufacturingSpec = s.ManufacturingSpec,
                 SectionName = s.SectionName,
                 SequenceNumber = s.SequenceNumber,
+                EndProcessGroupId = s.EndProcessGroupId,
+                EndProcessName = s.EndProcessName,
+                EndSectionName = s.EndSectionName,
+                EndSequenceNumber = s.EndSequenceNumber,
                 OutsourceVendor = s.OutsourceVendor,
                 SendOutDate = s.SendOutDate,
+                OperatorName = s.OperatorName,
                 SendQuantity = s.SendQuantity,
                 SendWeight = s.SendWeight,
                 PricingUnit = s.PricingUnit,
@@ -1792,7 +2371,14 @@ public class SectionOutsourceService : ISectionOutsourceService
         var outsources = await _context.SectionOutsources
             .AsNoTracking()
             .Where(s => !s.IsInternal && s.SendOutDate >= start && s.SendOutDate < end)
-            .Select(s => new { s.OutsourceVendor, s.ProcessName, s.SectionName, s.SendOutDate, s.SendWeight })
+            // 归行：单工段按工段、多工段按「起始 → 截止」区间单独成行（2026-11-20 用户拍板）
+            .Select(s => new
+            {
+                s.OutsourceVendor,
+                s.ProcessGroupId, s.ProcessName, s.SectionName,
+                s.EndProcessGroupId, s.EndProcessName, s.EndSectionName,
+                s.SendOutDate, s.SendWeight
+            })
             .ToListAsync();
 
         // ===== 2. 加载窗口内回收（经导航拿单位/工段/生产模式，排除厂内） =====
@@ -1802,8 +2388,12 @@ public class SectionOutsourceService : ISectionOutsourceService
             .Select(o => new
             {
                 o.SectionOutsource.OutsourceVendor,
+                o.SectionOutsource.ProcessGroupId,
                 o.SectionOutsource.ProcessName,
                 o.SectionOutsource.SectionName,
+                o.SectionOutsource.EndProcessGroupId,
+                o.SectionOutsource.EndProcessName,
+                o.SectionOutsource.EndSectionName,
                 o.RecoveryDate,
                 o.RecoveryWeight,
                 o.UnprocessedWeight
@@ -1814,7 +2404,29 @@ public class SectionOutsourceService : ISectionOutsourceService
         var rows = new Dictionary<string, SectionOutsourceMonthlyRowDto>(StringComparer.OrdinalIgnoreCase);
         var monthValues = () => Enumerable.Range(0, 12).Select(_ => new SectionOutsourceMonthValueDto()).ToList();
 
-        void Accumulate(string vendor, string tab, DateTime date, decimal send, decimal recover, decimal unprocessed)
+        // 归行 Tab：单工段 = 按工段（同生产记录月度表样式）；多工段 = 「起始工段 → 截止工段」区间文本单独成行。
+        // 排序键：单工段取该工段规范序，多工段取「起始工段」规范序。
+        (string? Tab, int SortIndex) ResolveTab(
+            int startPgId, string? startProcessName, string? startSection,
+            int endPgId, string? endProcessName, string? endSection)
+        {
+            var startKey = SectionKeys.ToKey(startSection);
+            var endKey = SectionKeys.ToKey(endSection);
+            var isMulti = startPgId != endPgId
+                || !string.Equals(startKey, endKey, StringComparison.OrdinalIgnoreCase);
+            if (isMulti)
+            {
+                var startCn = SectionKeys.ToChinese(startKey) ?? startKey ?? string.Empty;
+                var endCn = SectionKeys.ToChinese(endKey) ?? endKey ?? string.Empty;
+                var text = $"{startCn} → {endCn}";
+                var startTab = ProductionSummaryHelper.ResolveAllSectionTabName(startProcessName, startSection);
+                return (text, ProductionSummaryHelper.SectionTabIndex(startTab ?? text));
+            }
+            var tab = ProductionSummaryHelper.ResolveAllSectionTabName(endProcessName, endSection);
+            return (tab, tab == null ? int.MaxValue : ProductionSummaryHelper.SectionTabIndex(tab));
+        }
+
+        void Accumulate(string vendor, string tab, int sortIndex, DateTime date, decimal send, decimal recover, decimal unprocessed)
         {
             var key = vendor + "|" + tab;
             if (!rows.TryGetValue(key, out var row))
@@ -1823,6 +2435,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 {
                     OutsourceVendor = vendor,
                     SectionName = tab,
+                    SortIndex = sortIndex,
                     Months = monthValues()
                 };
                 rows[key] = row;
@@ -1833,7 +2446,7 @@ public class SectionOutsourceService : ISectionOutsourceService
             m.Unprocessed += unprocessed;
         }
 
-        void AccumulateNowInProduction(string vendor, string tab, decimal weight)
+        void AccumulateNowInProduction(string vendor, string tab, int sortIndex, decimal weight)
         {
             var key = vendor + "|" + tab;
             if (!rows.TryGetValue(key, out var row))
@@ -1842,6 +2455,7 @@ public class SectionOutsourceService : ISectionOutsourceService
                 {
                     OutsourceVendor = vendor,
                     SectionName = tab,
+                    SortIndex = sortIndex,
                     Months = monthValues()
                 };
                 rows[key] = row;
@@ -1851,23 +2465,31 @@ public class SectionOutsourceService : ISectionOutsourceService
 
         foreach (var o in outsources)
         {
-            var tab = ProductionSummaryHelper.ResolveAllSectionTabName(o.ProcessName, o.SectionName);
+            var (tab, idx) = ResolveTab(o.ProcessGroupId, o.ProcessName, o.SectionName,
+                                        o.EndProcessGroupId, o.EndProcessName, o.EndSectionName);
             if (tab == null) continue;   // 无对应工段行丢弃（同生产记录月度表）
-            Accumulate(o.OutsourceVendor, tab, o.SendOutDate, o.SendWeight ?? 0m, 0m, 0m);
+            Accumulate(o.OutsourceVendor, tab, idx, o.SendOutDate, o.SendWeight ?? 0m, 0m, 0m);
         }
 
         foreach (var o in recoveries)
         {
-            var tab = ProductionSummaryHelper.ResolveAllSectionTabName(o.ProcessName, o.SectionName);
+            var (tab, idx) = ResolveTab(o.ProcessGroupId, o.ProcessName, o.SectionName,
+                                        o.EndProcessGroupId, o.EndProcessName, o.EndSectionName);
             if (tab == null) continue;
-            Accumulate(o.OutsourceVendor, tab, o.RecoveryDate, 0m, o.RecoveryWeight ?? 0m, o.UnprocessedWeight ?? 0m);
+            Accumulate(o.OutsourceVendor, tab, idx, o.RecoveryDate, 0m, o.RecoveryWeight ?? 0m, o.UnprocessedWeight ?? 0m);
         }
 
         // ===== 3.5 「现在产」= 当前未回收的非厂内发出记录发出重量（回收+退回未达发出×OutsourceRecoveryRatio），与发出年度无关 =====
         var nowOutsources = await _context.SectionOutsources
             .AsNoTracking()
             .Where(s => !s.IsInternal && s.SendWeight.HasValue && s.SendWeight.Value > 0)
-            .Select(s => new { s.Id, s.OutsourceVendor, s.ProcessName, s.SectionName, s.SendWeight })
+            .Select(s => new
+            {
+                s.Id, s.OutsourceVendor, s.SendWeight,
+                s.ProcessGroupId, s.ProcessName, s.EndProcessGroupId,
+                s.SectionName, s.EndSectionName,
+                s.EndProcessName
+            })
             .ToListAsync();
         var nowRecoveryTotals = (await _context.OutsourceRecoveries
             .AsNoTracking()
@@ -1879,14 +2501,20 @@ public class SectionOutsourceService : ISectionOutsourceService
             })
             .ToListAsync())
             .ToDictionary(x => x.SectionOutsourceId, x => x.Total);
-        var recoveryRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
         foreach (var o in nowOutsources)
         {
+            // 完成阈值分档：多工段 90%，单工段 95%
+            var isMulti = o.ProcessGroupId != o.EndProcessGroupId
+                || !string.Equals(SectionKeys.ToKey(o.SectionName), SectionKeys.ToKey(o.EndSectionName), StringComparison.OrdinalIgnoreCase);
+            var ratio = isMulti ? multiRatio : singleRatio;
             var recovered = nowRecoveryTotals.GetValueOrDefault(o.Id, 0m);
-            if (o.SendWeight.HasValue && recovered >= o.SendWeight.Value * recoveryRatio) continue;   // 已回收完不计入
-            var tab = ProductionSummaryHelper.ResolveAllSectionTabName(o.ProcessName, o.SectionName);
+            if (o.SendWeight.HasValue && recovered >= o.SendWeight.Value * ratio) continue;   // 已回收完不计入
+            var (tab, idx) = ResolveTab(o.ProcessGroupId, o.ProcessName, o.SectionName,
+                                        o.EndProcessGroupId, o.EndProcessName, o.EndSectionName);
             if (tab == null) continue;
-            AccumulateNowInProduction(o.OutsourceVendor, tab, o.SendWeight ?? 0m);
+            AccumulateNowInProduction(o.OutsourceVendor, tab, idx, o.SendWeight ?? 0m);
         }
 
         // ===== 4. 合计列 + 整行全 0 隐藏 =====
@@ -1904,7 +2532,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         result = result
             .GroupBy(r => r.OutsourceVendor, StringComparer.OrdinalIgnoreCase)
             .OrderByDescending(g => g.Sum(r => r.TotalSend + r.TotalRecover + r.TotalUnprocessed))
-            .SelectMany(g => g.OrderBy(r => ProductionSummaryHelper.SectionTabIndex(r.SectionName)))
+            .SelectMany(g => g.OrderBy(r => r.SortIndex).ThenBy(r => r.SectionName, StringComparer.Ordinal))
             .ToList();
 
         // ===== 6. 末尾「合计」行（各月发/回/退合计 + 三 Total 合计） =====

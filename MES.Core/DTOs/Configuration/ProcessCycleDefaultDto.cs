@@ -17,9 +17,6 @@ public class ProcessCycleDefaultDto
     /// <summary>原料锁定节点的缓冲天数（原全局参数 WorkOrderDays.BufferDays）</summary>
     public int BufferDays { get; set; } = 1;
 
-    /// <summary>成品检验节点的固定天数（原全局参数 WorkOrderDays.InspectionFixedDays）</summary>
-    public int InspectionFixedDays { get; set; } = 1;
-
     /// <summary>备注</summary>
     public string? Remark { get; set; }
 

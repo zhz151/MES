@@ -23,9 +23,9 @@ public class SubcontractReturnItem : BaseEntity
     public int Sequence { get; set; }
 
     /// <summary>
-    /// 加工后物料分类（MaterialType 枚举名）
+    /// 加工后物料分类（MaterialForm 枚举名：荒管/半成品/成品管/圆棒）
     /// </summary>
-    public string MaterialCategory { get; set; } = null!;
+    public MaterialForm MaterialCategory { get; set; }
 
     /// <summary>
     /// 工厂牌号

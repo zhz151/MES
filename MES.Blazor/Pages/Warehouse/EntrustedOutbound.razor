@@ -1,0 +1,429 @@
+@using MES.Core.Enums
+@using MES.Core.DTOs.Materials
+@using MES.Core.Models
+@using MES.Blazor.Helpers
+@using MES.Blazor.Models
+@using MES.Blazor.Services
+@using MES.Blazor.Shared
+@inject EntrustedInventoryService InventoryService
+@inject EntrustedOutboundStateService OutboundState
+@inject NavigationManager Navigation
+@inject ISnackbar Snackbar
+@inject ColumnPrefsService ColumnPrefs
+
+@* 对外加工库 出库录入页（原料区=原料出库 / 成品区=成品交付出库），仿标准仓库 WarehouseOutbound。 *@
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.ExitToApp" Class="mr-2" Color="Color.Warning" />
+                    @ActionText
+                </MudText>
+                <MudText Typo="Typo.body2" Color="Color.Secondary">
+                    库区：<strong>@StageName</strong> ｜ 待出库 @_items.Count 项
+                </MudText>
+            </CardHeaderContent>
+            <CardHeaderActions>
+                <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack">返回</MudButton>
+            </CardHeaderActions>
+        </MudCardHeader>
+
+        <MudCardContent>
+            @if (_items.Count == 0)
+            {
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GoToStock">前往库存列表选择</MudButton>
+            }
+            else
+            {
+                <div class="inbound-table-scroll">
+                    <div class="list-toolbar">
+                        <div class="d-flex align-center">
+                            <ColumnDisplaySelect Columns="_allColumns"
+                                                 OnColumnToggle="OnColumnToggle"
+                                                 OnMoveUp="MoveColumnUp"
+                                                 OnMoveDown="MoveColumnDown" />
+                            <MudButton Variant="Variant.Text" Size="Size.Small"
+                                       Color="Color.Default"
+                                       StartIcon="@Icons.Material.Filled.RestartAlt"
+                                       OnClick="ResetColumnDisplay" Class="ml-2">
+                                重置
+                            </MudButton>
+                        </div>
+                    </div>
+                    <MudTable Items="@_items" Dense="true" Hover="true" Elevation="0" Striped="true" Class="auto-table mb-4">
+                        <HeaderContent>
+                            @foreach (var col in _visibleColumns)
+                            {
+                                <MudTh Style="@($"width:{col.Width}px")">
+                                    @col.Label
+                                    @if (col.IsRequired)
+                                    {
+                                        <span class="required-star">*</span>
+                                    }
+                                </MudTh>
+                            }
+                            <MudTh Style="width:80px;">移除</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="item">
+                            @foreach (var col in _visibleColumns)
+                            {
+                                var _cellAlignClass = IsNumericColumn(col.Key) ? "text-center" : "";
+                                <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
+                            }
+                            <MudTd>
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                                               Color="Color.Error" Title="移除"
+                                               OnClick="() => RemoveItem(item)" />
+                            </MudTd>
+                        </RowTemplate>
+                        <NoRecordsContent>
+                            <MudText Class="d-flex justify-center pa-4" Color="Color.Secondary">暂无待出库批次</MudText>
+                        </NoRecordsContent>
+                    </MudTable>
+                </div>
+
+                <MudText Typo="Typo.body2" Class="font-weight-bold mb-4">
+                    合计@(IsFinished ? "交付" : "出库")：@_items.Sum(i => i.OutboundQuantity) 支 / @DisplayHelper.FormatWeight1(_items.Sum(i => i.OutboundWeight)) kg
+                </MudText>
+
+                @if (!string.IsNullOrEmpty(_errorMessage))
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Error" Class="mb-4">@_errorMessage</MudText>
+                }
+
+                <MudGrid Class="mt-4">
+                    <MudItem xs="12" Class="d-flex justify-end">
+                        <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="GoBack" Class="mr-2">取消</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                                   StartIcon="@Icons.Material.Filled.ExitToApp"
+                                   OnClick="SubmitAsync" Loading="@_isSubmitting"
+                                   Size="Size.Large">
+                            确认@(IsFinished ? "交付" : "出库") (@_items.Count 项)
+                        </MudButton>
+                    </MudItem>
+                </MudGrid>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+@code {
+    [Parameter] public EntrustedInventoryStage Stage { get; set; }
+
+    private bool IsFinished => Stage == EntrustedInventoryStage.Finished;
+    private string StageSeg => IsFinished ? "finished" : "raw";
+    private string StageName => IsFinished ? "对外加工成品区" : "对外加工原料区";
+    private string ActionText => IsFinished ? "成品交付出库" : "原料出库";
+    private string StagePath => $"/warehouse/entrusted-inventory/{StageSeg}";
+
+    // ========== 出库条目模型 ==========
+    private class OutboundItem
+    {
+        public EntrustedInventoryDto Batch { get; init; } = default!;
+        public EntrustedOutboundType OutboundType { get; set; } = EntrustedOutboundType.RawIssue;
+        public int OutboundQuantity { get; set; }
+        public decimal OutboundWeight { get; set; }
+        public string? Remark { get; set; }
+    }
+
+    private List<OutboundItem> _items = new();
+    private string _dateText = DateTime.Today.ToString("yyyy-MM-dd");
+    private bool _isSubmitting;
+    private string _errorMessage = string.Empty;
+
+    // ========== 列定义 ==========
+    private List<ColumnDef> _allColumns = new();
+    private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.Visible).ToList();
+
+    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
+    {
+        "RemainingQuantity", "RemainingWeight"
+    };
+    private static bool IsNumericColumn(string key) => _centerColumnKeys.Contains(key);
+
+    private List<ColumnDef> BuildColumnDefs()
+    {
+        var cols = new List<ColumnDef>
+        {
+            new() { Key = "EntrustedBatchNo", Label = "台账编号", Width = "130" },
+            new() { Key = "FullOrderNo",      Label = "加工单号", Width = "140" },
+            new() { Key = "CustomerName",     Label = "委托客户", Width = "140" },
+        };
+        if (IsFinished)
+            cols.Add(new() { Key = "ProcessingBatchNo", Label = "生产批号", Width = "140" });
+        cols.Add(new() { Key = "OutboundType", Label = "出库类型", Width = "130" });
+        cols.Add(new() { Key = "MaterialForm",   Label = "来料形态", Width = "90" });
+        cols.Add(new() { Key = "StandardGrade",  Label = "标准牌号", Width = "110" });
+        cols.Add(new() { Key = "PlantGrade",     Label = "工厂牌号", Width = "100" });
+        cols.Add(new() { Key = "Specification",  Label = "规格", Width = "120" });
+        cols.Add(new() { Key = "RemainingQuantity", Label = "剩余支数", Width = "90" });
+        cols.Add(new() { Key = "RemainingWeight",   Label = "剩余重量(kg)", Width = "110" });
+        cols.Add(new() { Key = "OutboundDate",     Label = "出库日期", IsRequired = true, Width = "120" });
+        cols.Add(new() { Key = "OutboundQuantity", Label = IsFinished ? "交付支数" : "出库支数", IsRequired = true, Width = "100" });
+        cols.Add(new() { Key = "OutboundWeight",   Label = IsFinished ? "交付重量(kg)" : "出库重量(kg)", IsRequired = true, Width = "110" });
+        cols.Add(new() { Key = "Remark",           Label = "备注", Width = "140" });
+        return cols;
+    }
+
+    private string PrefsKey => $"entrusted_outbound_{StageSeg}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _allColumns = BuildColumnDefs();
+        await LoadColumnPrefsAsync();
+
+        if (OutboundState.SelectedBatches.Count == 0)
+            return;
+
+        _items = OutboundState.SelectedBatches.Select(b => new OutboundItem
+        {
+            Batch = b,
+            OutboundQuantity = b.RemainingQuantity,
+            OutboundWeight = b.RemainingWeight,
+        }).ToList();
+    }
+
+    // ========== 列偏好 ==========
+    private async Task LoadColumnPrefsAsync()
+    {
+        var saved = await ColumnPrefs.LoadAsync("entrusted_outbound", PrefsKey);
+        if (saved.Count == 0) return;
+        foreach (var s in saved)
+        {
+            var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null) match.Visible = s.Visible;
+        }
+        var reordered = new List<ColumnDef>();
+        foreach (var s in saved)
+        {
+            var match = _allColumns.FirstOrDefault(c => c.Key == s.Key);
+            if (match != null && !reordered.Contains(match)) reordered.Add(match);
+        }
+        foreach (var c in _allColumns)
+            if (!reordered.Contains(c)) reordered.Add(c);
+        _allColumns = reordered;
+    }
+
+    private Task OnColumnToggle(ColumnDef col) => ColumnPrefs.SaveAsync("entrusted_outbound", PrefsKey, _allColumns);
+    private Task MoveColumnUp(ColumnDef col) => ColumnPrefs.SaveAsync("entrusted_outbound", PrefsKey, _allColumns);
+    private Task MoveColumnDown(ColumnDef col) => ColumnPrefs.SaveAsync("entrusted_outbound", PrefsKey, _allColumns);
+
+    private async Task ResetColumnDisplay()
+    {
+        _allColumns = BuildColumnDefs();
+        await ColumnPrefs.SaveAsync("entrusted_outbound", PrefsKey, _allColumns);
+    }
+
+    // ========== 单元格渲染 ==========
+    private RenderFragment RenderCell(OutboundItem item, ColumnDef col) => builder =>
+    {
+        var b = item.Batch;
+        switch (col.Key)
+        {
+            case "EntrustedBatchNo":
+                builder.OpenElement(0, "small"); builder.AddContent(1, b.EntrustedBatchNo); builder.CloseElement(); break;
+            case "FullOrderNo":
+                builder.OpenElement(0, "small"); builder.AddContent(1, b.FullOrderNo); builder.CloseElement(); break;
+            case "CustomerName":
+                builder.OpenElement(0, "small"); builder.AddContent(1, b.CustomerName); builder.CloseElement(); break;
+            case "ProcessingBatchNo":
+                builder.OpenElement(0, "small");
+                builder.AddContent(1, string.IsNullOrWhiteSpace(b.ProcessingBatchNo) ? "-" : b.ProcessingBatchNo);
+                builder.CloseElement(); break;
+            case "OutboundType":
+                if (IsFinished)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddContent(1, DisplayHelper.GetEntrustedOutboundTypeText(EntrustedOutboundType.FinishedDeliver));
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.OpenComponent<MudSelect<EntrustedOutboundType>>(0);
+                    builder.AddAttribute(1, "Value", item.OutboundType);
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<EntrustedOutboundType>(this, v => item.OutboundType = v));
+                    builder.AddAttribute(3, "Variant", Variant.Outlined);
+                    builder.AddAttribute(4, "Dense", true);
+                    builder.AddAttribute(5, "Clearable", false);
+                    builder.AddAttribute(6, "Style", "min-width:120px;");
+                    builder.AddAttribute(7, "ChildContent", (RenderFragment)(b2 =>
+                    {
+                        foreach (var v in new[] { EntrustedOutboundType.RawIssue, EntrustedOutboundType.RawReturn })
+                        {
+                            b2.OpenComponent<MudSelectItem<EntrustedOutboundType>>(0);
+                            b2.AddAttribute(1, "Value", v);
+                            b2.AddAttribute(2, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, DisplayHelper.GetEntrustedOutboundTypeText(v))));
+                            b2.CloseComponent();
+                        }
+                    }));
+                    builder.CloseComponent();
+                }
+                break;
+            case "MaterialForm":
+                builder.OpenElement(0, "small"); builder.AddContent(1, DisplayHelper.GetMaterialFormText(b.MaterialForm)); builder.CloseElement(); break;
+            case "StandardGrade":
+                builder.OpenElement(0, "small"); builder.AddContent(1, string.IsNullOrWhiteSpace(b.StandardGrade) ? "-" : b.StandardGrade); builder.CloseElement(); break;
+            case "PlantGrade":
+                builder.OpenElement(0, "small"); builder.AddContent(1, string.IsNullOrWhiteSpace(b.PlantGrade) ? "-" : b.PlantGrade); builder.CloseElement(); break;
+            case "Specification":
+                builder.OpenElement(0, "small"); builder.AddContent(1, b.Specification); builder.CloseElement(); break;
+            case "RemainingQuantity":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", Color.Success);
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, b.RemainingQuantity)));
+                builder.CloseComponent(); break;
+            case "RemainingWeight":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", Color.Success);
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.FormatWeight1(b.RemainingWeight))));
+                builder.CloseComponent(); break;
+            case "OutboundDate":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Variant", Variant.Outlined);
+                builder.AddAttribute(2, "Dense", true);
+                builder.AddAttribute(3, "Placeholder", "yyyy-MM-dd");
+                builder.AddAttribute(4, "Value", _dateText);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => _dateText = v ?? DateTime.Today.ToString("yyyy-MM-dd")));
+                builder.AddAttribute(6, "Style", "min-width:110px;");
+                builder.CloseComponent(); break;
+            case "OutboundQuantity":
+                builder.OpenComponent<MudNumericField<int>>(0);
+                builder.AddAttribute(1, "Min", 0);
+                builder.AddAttribute(2, "Max", b.RemainingQuantity);
+                builder.AddAttribute(3, "Variant", Variant.Outlined);
+                builder.AddAttribute(4, "Dense", true);
+                builder.AddAttribute(5, "HideSpinButtons", true);
+                builder.AddAttribute(6, "Value", item.OutboundQuantity);
+                builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<int>(this, v => item.OutboundQuantity = v));
+                builder.AddAttribute(8, "Style", "min-width:90px;");
+                builder.CloseComponent(); break;
+            case "OutboundWeight":
+                builder.OpenComponent<MudNumericField<decimal>>(0);
+                builder.AddAttribute(1, "Format", "G29");
+                builder.AddAttribute(2, "Min", 0m);
+                builder.AddAttribute(3, "Max", b.RemainingWeight);
+                builder.AddAttribute(4, "Variant", Variant.Outlined);
+                builder.AddAttribute(5, "Dense", true);
+                builder.AddAttribute(6, "HideSpinButtons", true);
+                builder.AddAttribute(7, "Value", item.OutboundWeight);
+                builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<decimal>(this, v => item.OutboundWeight = v));
+                builder.AddAttribute(9, "Style", "min-width:100px;");
+                builder.CloseComponent(); break;
+            case "Remark":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Variant", Variant.Outlined);
+                builder.AddAttribute(2, "Dense", true);
+                builder.AddAttribute(3, "Value", item.Remark);
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.Remark = v));
+                builder.AddAttribute(5, "Style", "min-width:120px;");
+                builder.CloseComponent(); break;
+        }
+    };
+
+    // ========== 行操作 ==========
+    private void RemoveItem(OutboundItem item) => _items.Remove(item);
+
+    // ========== 提交 ==========
+    private async Task SubmitAsync()
+    {
+        _errorMessage = string.Empty;
+
+        var errors = new List<string>();
+        DateTime parsedDate = default;
+        if (string.IsNullOrWhiteSpace(_dateText))
+            errors.Add("出库日期不能为空");
+        else if (!DateTime.TryParse(_dateText, out var tmp))
+            errors.Add("出库日期无效，请按 yyyy-MM-dd 格式输入");
+        else
+            parsedDate = tmp.Date;
+
+        for (var i = 0; i < _items.Count; i++)
+        {
+            var item = _items[i];
+            var no = i + 1;
+            var no2 = item.Batch.EntrustedBatchNo;
+            if (item.OutboundQuantity < 1)
+                errors.Add($"第{no}行（{no2}）：支数必须大于0");
+            if (item.OutboundQuantity > item.Batch.RemainingQuantity)
+                errors.Add($"第{no}行（{no2}）：支数超过剩余量（{item.Batch.RemainingQuantity}）");
+            if (item.OutboundWeight <= 0)
+                errors.Add($"第{no}行（{no2}）：重量必须大于0");
+            if (item.OutboundWeight > item.Batch.RemainingWeight)
+                errors.Add($"第{no}行（{no2}）：重量超过剩余量（{DisplayHelper.FormatWeight1(item.Batch.RemainingWeight)}kg）");
+        }
+
+        if (errors.Count > 0)
+        {
+            _errorMessage = string.Join("；", errors);
+            return;
+        }
+
+        _isSubmitting = true;
+        StateHasChanged();
+
+        var ok = 0;
+        var failMsg = new List<string>();
+        try
+        {
+            foreach (var item in _items)
+            {
+                var remark = string.IsNullOrWhiteSpace(item.Remark) ? null : item.Remark.Trim();
+
+                ApiResponse<EntrustedInventoryDto> result;
+                if (IsFinished)
+                {
+                    result = await InventoryService.CreateFinishedDeliveryAsync(new CreateEntrustedDeliveryRequest
+                    {
+                        EntrustedInventoryBatchId = item.Batch.Id,
+                        OutboundQuantity = item.OutboundQuantity,
+                        OutboundWeight = item.OutboundWeight,
+                        OutboundDate = parsedDate,
+                        Remark = remark,
+                    });
+                }
+                else
+                {
+                    result = await InventoryService.CreateRawIssueAsync(new CreateEntrustedRawIssueRequest
+                    {
+                        EntrustedInventoryBatchId = item.Batch.Id,
+                        OutboundType = item.OutboundType,
+                        OutboundQuantity = item.OutboundQuantity,
+                        OutboundWeight = item.OutboundWeight,
+                        OutboundDate = parsedDate,
+                        Remark = remark,
+                    });
+                }
+
+                if (result.Success) ok++;
+                else failMsg.Add($"{item.Batch.EntrustedBatchNo}：{result.Message}");
+            }
+
+            if (failMsg.Count == 0)
+            {
+                Snackbar.Add($"已{ActionText} {ok} 条", Severity.Success);
+                OutboundState.Clear();
+                Navigation.NavigateTo(StagePath);
+                return;
+            }
+
+            if (ok > 0) Snackbar.Add($"已{ActionText} {ok} 条", Severity.Success);
+            _errorMessage = string.Join("；", failMsg);
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    // ========== 导航 ==========
+    private void GoBack() => Navigation.NavigateTo(StagePath);
+    private void GoToStock() => Navigation.NavigateTo(StagePath);
+}

@@ -86,11 +86,6 @@ public interface IProductionRecordService
     Task<PagedResult<SectionOutsourceDto>> GetAllSectionOutsourcesAsync(QueryParams query);
 
     /// <summary>
-    /// 跨批次查询所有委外回收记录
-    /// </summary>
-    Task<PagedResult<OutsourceRecoveryDto>> GetAllOutsourceRecoveriesAsync(QueryParams query);
-
-    /// <summary>
     /// 获取所有内部生产记录（不含分页，用于 ProductionRecords 页面列表展示）
     /// </summary>
     Task<List<ProductionRecordDto>> GetAllProductionRecordListAsync();
@@ -99,11 +94,6 @@ public interface IProductionRecordService
     /// 获取所有工段委外记录（不含分页，用于 SectionOutsources 页面列表展示）
     /// </summary>
     Task<List<SectionOutsourceDto>> GetAllSectionOutsourceListAsync();
-
-    /// <summary>
-    /// 获取所有委外回收记录（不含分页，用于 OutsourceRecoveries 页面列表展示）
-    /// </summary>
-    Task<List<OutsourceRecoveryDto>> GetAllOutsourceRecoveryListAsync();
 
     /// <summary>
     /// 跨批次查询所有定尺切割明细（平铺：一行 = 一条定尺行 + 父记录执行上下文），

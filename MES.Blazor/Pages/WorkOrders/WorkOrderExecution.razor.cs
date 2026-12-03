@@ -56,8 +56,22 @@ public partial class WorkOrderExecution
         _allColumns.Where(c => c.Visible).ToList();
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化 PageState 失效、新默认立即生效（2026-09-08）
-    private const string ColumnLayoutVersion = "v15";
+    // v16（2026-11-13）：G12「原始投料」在「投料成品支」之后新增「投料预损成支」列
+    // v17（2026-11-13）：G13「实际生产总流转」在「实时成品支」之后新增「实时预损成支」列
+    // v18（2026-11-25）：G4/G5/G6/G7 新增「非生产领用出库」列；「到料-未出库」改名「生产领用-到料未出库」
+    // v19（2026-11-26）：新增 G10「委外制成品-生产侧」、G11「委外制成品-检验侧」两组各 11 列（默认隐藏）
+    // v21（2026-11-26）：G17「成品入库」在「非正规-出库工单比(入)」之后新增「备料出库工单比(入)」列
+    // v22（2026-11-26）：G10「委外制成品-生产侧」在「委外制成比」之后新增「未开卡委外制成比」列（默认隐藏）
+    // v23（2026-11-27）：G10「委外制成品-生产侧」在「委外制成比」与「未开卡委外制成比」之间新增「开卡委外制成比」列（默认隐藏）
+    // v24（2026-12-01）：G18「在产节点待量」由旧 8 个待量列 + 变形生产模式完成列，改为 15 个生产模式待量列（Key=生产模式英文 Key，显示名取 ProcessDefinitions 配置表），删除「变形生产模式完成」列
+    // v25（2026-12-02）：G18「在产节点待量」补「成检（附加成检）」第 16 个生产模式待量列（配置驱动，含成检）
+    // v26（2026-12-02）：G18「在产节点待量」列序按 ProcessDefinitions.DisplayOrder 重排（成检前移至弯管之前）；
+    //                     「关注生产模式」更名 + 与「最大剩余工量(天)」「生产流转性」三列前置、默认隐藏
+    // v27（2026-12-02）：G18「在产节点待量」在「关注生产模式」之前新增「现生产模式」「后生产模式」两列（默认隐藏）
+    private const string ColumnLayoutVersion = "v27";
     private string PageStateStorageKey => $"workorderexecution-{ColumnLayoutVersion}";
+
+    // G18「在产节点待量」16 个生产模式列定义已抽至共享 PendingSectionColumnDefs（工单排程页共用）
 
     private static List<ColumnDef> GetAllColumnDefs()
     {
@@ -92,41 +106,42 @@ public partial class WorkOrderExecution
         var g2 = new List<ColumnDef>
         {
             // 用料计划及执行实况（原「主号-」级列已取消，改按工单独立）
-            new() { Key = "MaterialPlanStatus",      Label = "用料计划状态",    SortKey = "MaterialPlanStatus",      FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "MaterialPlanRate",        Label = "用料计划满足率",  SortKey = "MaterialPlanRate",        FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "MaterialPlanExecutionStatus", Label = "计划执行状态", SortKey = "MaterialPlanExecutionStatus", FilterType = "enum", EnumOptions = DisplayHelper.GetMaterialPlanExecutionStatusOptions(), Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "MaterialPlanProportion",   Label = "用料占比",       SortKey = "MaterialPlanProportion",   Width = "120",                             GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "TheoreticalCutoffDate",    Label = "理论截止投料日",  SortKey = "TheoreticalCutoffDate",   Width = "120", FilterType = "date",        GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "PlanTotalWeight",          Label = "计划-投料总重",      SortKey = "PlanTotalWeight",          FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "PlanOrderedWeight",        Label = "计划-已购量",        SortKey = "PlanOrderedWeight",        FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "UnpurchasedWeight",        Label = "计划-未购量",        SortKey = "UnpurchasedWeight",        FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "CutoffArrivalDate",        Label = "截止到料日",         SortKey = "CutoffArrivalDate",        Width = "120", FilterType = "date",        GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "ArrivedTotalWeight",       Label = "已购-到料",          SortKey = "ArrivedTotalWeight",       FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OrderedPendingWeight",     Label = "已购-未到",          SortKey = "OrderedPendingWeight",     FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "ArrivedPendingOutWeight",  Label = "到料-未出库",        SortKey = "ArrivedPendingOutWeight",  FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OutSelfUnopenedTotalWeight",   Label = "到料出库-未开卡",     SortKey = "OutSelfUnopenedTotalWeight",   FilterType = "number", Width = "130", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OutOtherUnopenedTotalWeight",  Label = "到料出库-未开卡被挪用", SortKey = "OutOtherUnopenedTotalWeight",  FilterType = "number", Width = "150", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OutSelfUsedTotalWeight",       Label = "到料出库-已开卡",     SortKey = "OutSelfUsedTotalWeight",       FilterType = "number", Width = "130", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OutOtherUsedTotalWeight",      Label = "到料出库-开卡被挪用", SortKey = "OutOtherUsedTotalWeight",      FilterType = "number", Width = "150", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OtherInventoryUnopenedWeight", Label = "计划外投料-库料未开卡", SortKey = "OtherInventoryUnopenedWeight", FilterType = "number", Width = "160", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OtherInventoryUsedWeight",     Label = "计划外投料-库料开卡",   SortKey = "OtherInventoryUsedWeight",     FilterType = "number", Width = "150", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "OtherSplitInputWeight",        Label = "计划外投料-批次拆分",   SortKey = "OtherSplitInputWeight",        FilterType = "number", Width = "150", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "PendingInputTotalWeight",      Label = "总量-待投料",         SortKey = "PendingInputTotalWeight",      FilterType = "number", Width = "120", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "TotalBatchInputWeight",        Label = "总量-批次已投料",     SortKey = "TotalBatchInputWeight",        FilterType = "number", Width = "130", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "UnplannedInputRate",           Label = "计划外投料率",        SortKey = "UnplannedInputRate",           FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "DivertedInputRate",            Label = "被挪用投料率",        SortKey = "DivertedInputRate",            FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "EstimatedInputRatio",          Label = "估算投料总比",        SortKey = "EstimatedInputRatio",          FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "EstimatedInputStatus",         Label = "估算用料状态",        SortKey = "EstimatedInputStatus",         FilterType = "enum",   Width = "120", EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "PlanInputConsistency",     Label = "到料实投一致性",  SortKey = "PlanInputConsistency",     FilterType = "enum", EnumOptions = DisplayHelper.GetPlanInputConsistencyOptions(), Width = "140", GroupKey = 4, GroupName = "用料计划及执行实况", HighlightCssClass = " col-header-consistency" },
+            new() { Key = "MaterialPlanStatus",      Label = "用料计划状态",    HeaderLines = new[] { "用料计划", "状态" },      SortKey = "MaterialPlanStatus",      FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "MaterialPlanRate",        Label = "用料计划满足率",  HeaderLines = new[] { "用料计划", "满足率" },    SortKey = "MaterialPlanRate",        FilterType = "number", Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "MaterialPlanExecutionStatus", Label = "计划执行状态", HeaderLines = new[] { "计划执行", "状态" }, SortKey = "MaterialPlanExecutionStatus", FilterType = "enum", EnumOptions = DisplayHelper.GetMaterialPlanExecutionStatusOptions(), Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "MaterialPlanProportion",   Label = "用料占比",       SortKey = "MaterialPlanProportion",   Width = "90",                             GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "TheoreticalCutoffDate",    Label = "理论截止投料日",  HeaderLines = new[] { "理论截止", "投料日" }, SortKey = "TheoreticalCutoffDate",   Width = "110", FilterType = "date",        GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "PlanTotalWeight",          Label = "计划-投料总重",      HeaderLines = new[] { "计划", "投料总重" }, SortKey = "PlanTotalWeight",          FilterType = "number", Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "PlanOrderedWeight",        Label = "计划-已购量",        HeaderLines = new[] { "计划", "已购量" }, SortKey = "PlanOrderedWeight",        FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "UnpurchasedWeight",        Label = "计划-未购量",        HeaderLines = new[] { "计划", "未购量" }, SortKey = "UnpurchasedWeight",        FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "CutoffArrivalDate",        Label = "截止到料日",         SortKey = "CutoffArrivalDate",        Width = "110", FilterType = "date",        GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "ArrivedTotalWeight",       Label = "已购-到料",          HeaderLines = new[] { "已购", "到料" }, SortKey = "ArrivedTotalWeight",       FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OrderedPendingWeight",     Label = "已购-未到",          HeaderLines = new[] { "已购", "未到" }, SortKey = "OrderedPendingWeight",     FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "NonPickOutTotalWeight",     Label = "非生产领用出库",      HeaderLines = new[] { "非生产领用", "出库" }, SortKey = "NonPickOutTotalWeight",     FilterType = "number", Width = "100", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "ArrivedPendingOutWeight",  Label = "生产领用-到料未出库",  HeaderLines = new[] { "生产领用-到料", "未出库" }, SortKey = "ArrivedPendingOutWeight",  FilterType = "number", Width = "110", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OutSelfUnopenedTotalWeight",   Label = "到料出库-未开卡",     HeaderLines = new[] { "到料出库", "未开卡" }, SortKey = "OutSelfUnopenedTotalWeight",   FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OutOtherUnopenedTotalWeight",  Label = "到料出库-未开卡被挪用", HeaderLines = new[] { "到料出库", "未开卡被挪用" }, SortKey = "OutOtherUnopenedTotalWeight",  FilterType = "number", Width = "100", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OutSelfUsedTotalWeight",       Label = "到料出库-已开卡",     HeaderLines = new[] { "到料出库", "已开卡" }, SortKey = "OutSelfUsedTotalWeight",       FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OutOtherUsedTotalWeight",      Label = "到料出库-开卡被挪用", HeaderLines = new[] { "到料出库", "开卡被挪用" }, SortKey = "OutOtherUsedTotalWeight",      FilterType = "number", Width = "100", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OtherInventoryUnopenedWeight", Label = "计划外投料-库料未开卡", HeaderLines = new[] { "计划外投料", "库料未开卡" }, SortKey = "OtherInventoryUnopenedWeight", FilterType = "number", Width = "100", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OtherInventoryUsedWeight",     Label = "计划外投料-库料开卡",   HeaderLines = new[] { "计划外投料", "库料开卡" }, SortKey = "OtherInventoryUsedWeight",     FilterType = "number", Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "OtherSplitInputWeight",        Label = "计划外投料-批次拆分",   HeaderLines = new[] { "计划外投料", "批次拆分" }, SortKey = "OtherSplitInputWeight",        FilterType = "number", Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "PendingInputTotalWeight",      Label = "总量-待投料",         HeaderLines = new[] { "总量", "待投料" }, SortKey = "PendingInputTotalWeight",      FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "TotalBatchInputWeight",        Label = "总量-批次已投料",     HeaderLines = new[] { "总量", "批次已投料" }, SortKey = "TotalBatchInputWeight",        FilterType = "number", Width = "100", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "UnplannedInputRate",           Label = "计划外投料率",        HeaderLines = new[] { "计划外", "投料率" }, SortKey = "UnplannedInputRate",           FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "DivertedInputRate",            Label = "被挪用投料率",        HeaderLines = new[] { "被挪用", "投料率" }, SortKey = "DivertedInputRate",            FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "EstimatedInputRatio",          Label = "估算投料总比",        HeaderLines = new[] { "估算", "投料总比" }, SortKey = "EstimatedInputRatio",          FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "EstimatedInputStatus",         Label = "估算用料状态",        HeaderLines = new[] { "估算用料", "状态" }, SortKey = "EstimatedInputStatus",         FilterType = "enum",   Width = "80", EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), GroupKey = 4, GroupName = "用料计划及执行实况" },
+            new() { Key = "PlanInputConsistency",     Label = "用投料核查",      HeaderLines = new[] { "用投料", "核查" }, SortKey = "PlanInputConsistency",     FilterType = "enum", EnumOptions = DisplayHelper.GetPlanInputConsistencyOptions(), Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况", HighlightCssClass = " col-header-consistency" },
         };
 
         // G16: 次品总量
         var g22 = new List<ColumnDef>
         {
-            new() { Key = "ProcessInspectionDefectQty",    Label = "过程检次品总支",  SortKey = "ProcessInspectionDefectQty",    FilterType = "number", Width = "110", GroupKey = 16, GroupName = "次品总量" },
-            new() { Key = "FinalInspectionDefectQty",      Label = "成检次品总支",    SortKey = "FinalInspectionDefectQty",      FilterType = "number", Width = "110", GroupKey = 16, GroupName = "次品总量" },
-            new() { Key = "ConvertedFinishedDefectQty",    Label = "理算成品总次支",  SortKey = "ConvertedFinishedDefectQty",    FilterType = "number", Width = "110", GroupKey = 16, GroupName = "次品总量" },
-            new() { Key = "ConvertedFinishedDefectWeight", Label = "理算成品总次重",  SortKey = "ConvertedFinishedDefectWeight", FilterType = "number", Width = "110", GroupKey = 16, GroupName = "次品总量" },
+            new() { Key = "ProcessInspectionDefectQty",    Label = "过程检次品总支",  HeaderLines = new[] { "过程检", "次品总支" }, SortKey = "ProcessInspectionDefectQty",    FilterType = "number", Width = "90", GroupKey = 16, GroupName = "次品总量" },
+            new() { Key = "FinalInspectionDefectQty",      Label = "成检次品总支",    HeaderLines = new[] { "成检", "次品总支" }, SortKey = "FinalInspectionDefectQty",      FilterType = "number", Width = "90", GroupKey = 16, GroupName = "次品总量" },
+            new() { Key = "ConvertedFinishedDefectQty",    Label = "实时次成支",      HeaderLines = new[] { "实时", "次成支" }, SortKey = "ConvertedFinishedDefectQty",    FilterType = "number", Width = "70", GroupKey = 16, GroupName = "次品总量" },
+            new() { Key = "ConvertedFinishedDefectWeight", Label = "实时次成重",      HeaderLines = new[] { "实时", "次成重" }, SortKey = "ConvertedFinishedDefectWeight", FilterType = "number", Width = "70", GroupKey = 16, GroupName = "次品总量" },
         };
 
         // G15「返整执行」整组已于 2026-11-02 删除（次品重量全链路不再计算后该组数据失去来源，用户拍板整组移除；
@@ -135,15 +150,16 @@ public partial class WorkOrderExecution
         // G12: 原始投料（原「主号-」级列已取消，保留工单级列）
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "InputStatus",             Label = "工单投料状态",   SortKey = "InputStatus",             FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetFlowStatusOptions(), GroupKey = 12, GroupName = "原始投料" },
-            new() { Key = "InputOutputRatio",        Label = "工单投料比",     SortKey = "InputOutputRatio",        FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
-            new() { Key = "InputStartDate",          Label = "投料起始日",     SortKey = "InputStartDate",          FilterType = "date", Width = "120", GroupKey = 12, GroupName = "原始投料" },
-            new() { Key = "InputEndDate",            Label = "投料截止日",     SortKey = "InputEndDate",            FilterType = "date", Width = "120", GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "InputStatus",             Label = "工单投料状态",   HeaderLines = new[] { "工单投料", "状态" }, SortKey = "InputStatus",             FilterType = "enum", Width = "80", EnumOptions = DisplayHelper.GetFlowStatusOptions(), GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "InputOutputRatio",        Label = "工单投料比",     HeaderLines = new[] { "工单", "投料比" }, SortKey = "InputOutputRatio",        FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "InputStartDate",          Label = "投料起始日",     SortKey = "InputStartDate",          FilterType = "date", Width = "110", GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "InputEndDate",            Label = "投料截止日",     SortKey = "InputEndDate",            FilterType = "date", Width = "110", GroupKey = 12, GroupName = "原始投料" },
             new() { Key = "TotalBatchCount",         Label = "批次数",         SortKey = "TotalBatchCount",         FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
             new() { Key = "InputQuantity",           Label = "总支数",         SortKey = "InputQuantity",           FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
             new() { Key = "InputWeight",             Label = "总重量",         SortKey = "InputWeight",             FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
-            new() { Key = "TheoreticalOutputQty",    Label = "理论成品支",     SortKey = "TheoreticalOutputQty",    FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
-            new() { Key = "TheoreticalOutputWeight", Label = "理论成品重",     SortKey = "TheoreticalOutputWeight", FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "TheoreticalOutputQty",    Label = "投料成品支",     HeaderLines = new[] { "投料", "成品支" }, SortKey = "TheoreticalOutputQty",    FilterType = "number", Width = "70", GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "PreLossOutputQty",        Label = "投料预损成支",   HeaderLines = new[] { "投料", "预损成支" }, SortKey = "PreLossOutputQty",        FilterType = "number", Width = "80", GroupKey = 12, GroupName = "原始投料" },
+            new() { Key = "TheoreticalOutputWeight", Label = "投料成品重",     HeaderLines = new[] { "投料", "成品重" }, SortKey = "TheoreticalOutputWeight", FilterType = "number", Width = "70", GroupKey = 12, GroupName = "原始投料" },
         };
 
         // G13: 实际生产总流转（原「主号-」级列已取消，保留工单级列）
@@ -151,36 +167,49 @@ public partial class WorkOrderExecution
         //   且锁死后 ≡ 总支数/总重量，均属重复值）；其中「流转成品支数/重量」两列迁入本组，置于「未完成批数」之后
         var g7 = new List<ColumnDef>
         {
-            new() { Key = "FlowStatus",             Label = "工单流转状态",   SortKey = "FlowStatus",             FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetFlowStatusOptions(), GroupKey = 13, GroupName = "实际生产总流转" },
-            new() { Key = "FlowOutputRatio",        Label = "工单流转比",     SortKey = "FlowOutputRatio",        FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "FlowStatus",             Label = "工单流转状态",   HeaderLines = new[] { "工单流转", "状态" }, SortKey = "FlowStatus",             FilterType = "enum", Width = "80", EnumOptions = DisplayHelper.GetFlowStatusOptions(), GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "FlowOutputRatio",        Label = "工单流转比",     HeaderLines = new[] { "工单", "流转比" }, SortKey = "FlowOutputRatio",        FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
             new() { Key = "FlowTotalBatchCount",    Label = "总批次数",       SortKey = "FlowTotalBatchCount",    FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
-            new() { Key = "FlowIncompleteBatchCount",Label = "未完成批数",    SortKey = "FlowIncompleteBatchCount",FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
-            new() { Key = "ValidOutputQty",         Label = "流转成品支数",   SortKey = "ValidOutputQty",         FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
-            new() { Key = "ValidOutputWeight",      Label = "流转成品重量",   SortKey = "ValidOutputWeight",      FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
-            new() { Key = "FlowMaxRemainingWorkDays", Label = "最大剩余工量(天)",SortKey = "FlowMaxRemainingWorkDays", FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "FlowIncompleteBatchCount",Label = "未完成批数",    HeaderLines = new[] { "未完成", "批数" }, SortKey = "FlowIncompleteBatchCount",FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "ValidOutputQty",         Label = "实时成品支",     HeaderLines = new[] { "实时", "成品支" }, SortKey = "ValidOutputQty",         FilterType = "number", Width = "70", GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "RealtimePreLossOutputQty", Label = "实时预损成支", HeaderLines = new[] { "实时", "预损成支" }, SortKey = "RealtimePreLossOutputQty", FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "ValidOutputWeight",      Label = "实时成品重",     HeaderLines = new[] { "实时", "成品重" }, SortKey = "ValidOutputWeight",      FilterType = "number", Width = "70", GroupKey = 13, GroupName = "实际生产总流转" },
+            new() { Key = "FlowMaxRemainingWorkDays", Label = "最大剩余工量(天)",HeaderLines = new[] { "最大剩余", "工量(天)" }, SortKey = "FlowMaxRemainingWorkDays", FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
         };
 
-        // G17: 成品入库
+        // G17: 成品入库（订单成品/临界成品正规入库 + 非正规销售出库）
         var g11 = new List<ColumnDef>
         {
-            new() { Key = "OrderWarehousingStatus",  Label = "订单-入库状态",  SortKey = "OrderWarehousingStatus", FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetWarehousingStatusOptions(), Visible = false, GroupKey = 17, GroupName = "成品入库", Level = ColumnLevel.Order },
-            new() { Key = "WoWarehousingStatus",     Label = "工单入库状态",    SortKey = "WoWarehousingStatus",     FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetWarehousingStatusOptions(), GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "WarehousingStartDate",    Label = "入库起始日",    SortKey = "WarehousingStartDate",    FilterType = "date", Width = "120", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "WarehousingEndDate",      Label = "入库截止日",    SortKey = "WarehousingEndDate",      FilterType = "date", Width = "120", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "WarehousingTotalQty",     Label = "入库总支数",    SortKey = "WarehousingTotalQty",     FilterType = "number", Width = "80", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "WarehousingTotalWeight",  Label = "入库总重量",    SortKey = "WarehousingTotalWeight",  FilterType = "number", Width = "80", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderWarehousingStatus",  Label = "订单-入库状态",  HeaderLines = new[] { "订单", "入库状态" }, SortKey = "OrderWarehousingStatus", FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetWarehousingStatusOptions(), Visible = false, GroupKey = 17, GroupName = "成品入库", Level = ColumnLevel.Order },
+            new() { Key = "WoWarehousingStatus",     Label = "工单入库状态",    HeaderLines = new[] { "工单", "入库状态" }, SortKey = "WoWarehousingStatus",     FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetWarehousingStatusOptions(), GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "EffectiveInboundRatio",   Label = "工单成品-有效入库总比", HeaderLines = new[] { "有效入库", "总比" }, SortKey = "EffectiveInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundRatio",    Label = "临界成品入库比",  HeaderLines = new[] { "临界成品", "入库比" }, SortKey = "CriticalInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundStartDate",Label = "临界成品-入库起始日", HeaderLines = new[] { "临界成品", "入库起始日" }, SortKey = "CriticalInboundStartDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundEndDate",  Label = "临界成品-入库截止日", HeaderLines = new[] { "临界成品", "入库截止日" }, SortKey = "CriticalInboundEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundQty",      Label = "临界成品-入库总支数", HeaderLines = new[] { "临界成品", "入库总支数" }, SortKey = "CriticalInboundQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundWeight",   Label = "临界成品-入库总重量", HeaderLines = new[] { "临界成品", "入库总重量" }, SortKey = "CriticalInboundWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundRatio",       Label = "订单成品-正规入库工单比", HeaderLines = new[] { "订单成品", "正规入库比" }, SortKey = "OrderInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundStartDate",   Label = "订单成品-入库起始日", HeaderLines = new[] { "订单成品", "入库起始日" }, SortKey = "OrderInboundStartDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundEndDate",     Label = "订单成品-入库截止日", HeaderLines = new[] { "订单成品", "入库截止日" }, SortKey = "OrderInboundEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundQty",         Label = "订单成品-入库总支数", HeaderLines = new[] { "订单成品", "入库总支数" }, SortKey = "OrderInboundQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundWeight",      Label = "订单成品-入库总重量", HeaderLines = new[] { "订单成品", "入库总重量" }, SortKey = "OrderInboundWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "NonRegularOutRatio",      Label = "非正规-出库工单比(入)", HeaderLines = new[] { "非正规", "出库工单比(入)" }, SortKey = "NonRegularOutRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "StockOutRatio",           Label = "备料出库工单比(入)", HeaderLines = new[] { "备料出库", "工单比(入)" }, SortKey = "StockOutRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "NonRegularOutEndDate",    Label = "非正规-出库截止日", HeaderLines = new[] { "非正规", "出库截止日" }, SortKey = "NonRegularOutEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "NonRegularOutQty",        Label = "非正规-出库总支数", HeaderLines = new[] { "非正规", "出库总支数" }, SortKey = "NonRegularOutQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "NonRegularOutWeight",     Label = "非正规-出库总重量", HeaderLines = new[] { "非正规", "出库总重量" }, SortKey = "NonRegularOutWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
         };
 
         // G3: 实时关注（整体汇整，置于明细之前；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "关注",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "UrgencyLevel",            Label = "计划性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120",                              GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  SortKey = "TotalRemainingWorkDays",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "CapacityWorkDays",         Label = "产能工量(天)",   SortKey = "CapacityWorkDays",     FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "RawMaterialLockRemark",   Label = "原锁备注",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "120",                              GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",           Label = "执行阶段",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "UrgencyLevel",            Label = "紧急性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "90",                              GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "110", GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    HeaderLines = new[] { "交期相差", "天数" }, SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  HeaderLines = new[] { "剩余总工量", "(天)" }, SortKey = "TotalRemainingWorkDays",  FilterType = "number", Width = "90", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "CapacityWorkDays",         Label = "产能工量(天)",   HeaderLines = new[] { "产能工量", "(天)" }, SortKey = "CapacityWorkDays",     FilterType = "number", Width = "90", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "90",                              GroupKey = 3, GroupName = "实时关注" },
         };
 
         // G2: 工单需求调整
@@ -193,88 +222,135 @@ public partial class WorkOrderExecution
             new() { Key = "AdjustmentRemark",       Label = "调整备注",         SortKey = "AdjustmentRemark", FilterType = "string", Width = "120", GroupKey = 2, GroupName = "工单需求调整" },
         };
 
-        // G18: 在产节点待量
+        // G18: 在产节点待量（前 3 列为关注生产模式/最大剩余工量/生产流转性，默认隐藏；
+        // 其后 16 个生产模式待量按 ProcessDefinitions.DisplayOrder 排列，Key=生产模式英文 Key，显示名取配置表，缺省回落内置中文）
         var g14 = new List<ColumnDef>
         {
-            new() { Key = "PendingSectionRoughTube",       Label = "荒管处理待量(kg)",   SortKey = "PendingSectionRoughTube",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionWarehouseFix",    Label = "在制检待量(kg)",     SortKey = "PendingSectionWarehouseFix",    FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection60Roll",          Label = "60冷轧待量(kg)",     SortKey = "PendingSection60Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection50Roll",          Label = "50冷轧待量(kg)",     SortKey = "PendingSection50Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection30Roll",          Label = "30冷轧待量(kg)",     SortKey = "PendingSection30Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSection20Roll",          Label = "20冷轧待量(kg)",     SortKey = "PendingSection20Roll",          FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionThreeRoll",       Label = "三辊冷轧待量(kg)",   SortKey = "PendingSectionThreeRoll",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "PendingSectionDrawBench",       Label = "冷拔待量(kg)",       SortKey = "PendingSectionDrawBench",       FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "DeformedProcessCompleted",      Label = "变形生产模式完成",       SortKey = "DeformedProcessCompleted",      FilterType = "boolean", Width = "100", Visible = false, BoolTrueLabel = "是", BoolFalseLabel = "否", GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "ProductionAttentionProcess",    Label = "生产关注生产模式",       SortKey = "ProductionAttentionProcess",    FilterType = "string", Width = "120", GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "ProductionFlowProperty",        Label = "生产流转性",         SortKey = "ProductionFlowProperty", FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
-            new() { Key = "MaxBatchRemainingWorkDays",   Label = "最大剩余工量(天)", SortKey = "MaxBatchRemainingWorkDays", FilterType = "number", Width = "80",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "CurrentProcess",                Label = "现生产模式",       HeaderLines = new[] { "现", "生产模式" }, SortKey = "CurrentProcess",                FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "NextProcess",                   Label = "后生产模式",       HeaderLines = new[] { "后", "生产模式" }, SortKey = "NextProcess",                   FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "ProductionAttentionProcess",    Label = "关注生产模式",     HeaderLines = new[] { "关注", "生产模式" }, SortKey = "ProductionAttentionProcess",    FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "MaxBatchRemainingWorkDays",     Label = "最大剩余工量(天)", HeaderLines = new[] { "最大剩余", "工量(天)" }, SortKey = "MaxBatchRemainingWorkDays", FilterType = "number", Width = "90",  Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
+            new() { Key = "ProductionFlowProperty",        Label = "生产流转性",       SortKey = "ProductionFlowProperty", FilterType = "string", Width = "100", Visible = false, GroupKey = 18, GroupName = "在产节点待量" },
         };
+        foreach (var (key, defaultName) in PendingSectionColumnDefs.Items)
+        {
+            var name = PendingSectionColumnDefs.ResolveName(key, defaultName);
+            g14.Add(new()
+            {
+                Key = key,
+                Label = $"{name}待量(kg)",
+                HeaderLines = new[] { name, "待量(kg)" },
+                SortKey = key,
+                FilterType = "number",
+                Width = "90",
+                Visible = false,
+                GroupKey = 18,
+                GroupName = "在产节点待量"
+            });
+        }
 
         // G5~G11: 7 种用料计划执行状况
         // G5: 圆棒穿孔
         var g15 = new List<ColumnDef>
         {
-            new() { Key = "PiercingPlanWeight",        Label = "穿孔计划量(kg)",    SortKey = "PiercingPlanWeight",        FilterType = "number", Width = "80",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingSubOutWeight",      Label = "穿孔委外量(kg)",    SortKey = "PiercingSubOutWeight",      FilterType = "number", Width = "80",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingPendingOutsourceWeight", Label = "待委外(kg)",    SortKey = "PiercingPendingOutsourceWeight", FilterType = "number", Width = "90",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingSubStatus",         Label = "穿孔委外状态",      SortKey = "PiercingSubStatus",         FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingSubInWeight",       Label = "穿孔回收量(kg)",    SortKey = "PiercingSubInWeight",       FilterType = "number", Width = "80",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingSubPendingWeight",  Label = "穿孔待回收(kg)",    SortKey = "PiercingSubPendingWeight",  FilterType = "number", Width = "80",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingReturnStatus",      Label = "穿孔回收状态",      SortKey = "PiercingReturnStatus",      FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingOutWeight",         Label = "穿孔出库量(kg)",    SortKey = "PiercingOutWeight",         FilterType = "number", Width = "80",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingPendingOutWeight",  Label = "穿孔计划未出库(kg)", SortKey = "PiercingPendingOutWeight",  FilterType = "number", Width = "90",  GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingOutStatus",         Label = "穿孔出库状态",      SortKey = "PiercingOutStatus",         FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingOutSelfUnopenedWeight",  Label = "穿孔本工单未开卡(kg)", SortKey = "PiercingOutSelfUnopenedWeight",  FilterType = "number", Width = "130", GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingOutOtherUnopenedWeight", Label = "穿孔挪用其它未开卡(kg)", SortKey = "PiercingOutOtherUnopenedWeight", FilterType = "number", Width = "135", GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingOutSelfUsedWeight", Label = "穿孔出库本工单使用(kg)", SortKey = "PiercingOutSelfUsedWeight", FilterType = "number", Width = "125", GroupKey = 5, GroupName = "圆棒穿孔" },
-            new() { Key = "PiercingOutOtherUsedWeight", Label = "穿孔出库挪用其它(kg)", SortKey = "PiercingOutOtherUsedWeight", FilterType = "number", Width = "120", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingPlanWeight",        Label = "穿孔计划量(kg)",    HeaderLines = new[] { "穿孔", "计划量(kg)" }, SortKey = "PiercingPlanWeight",        FilterType = "number", Width = "70",  GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingSubOutWeight",      Label = "穿孔委外量(kg)",    HeaderLines = new[] { "穿孔", "委外量(kg)" }, SortKey = "PiercingSubOutWeight",      FilterType = "number", Width = "70",  GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingPendingOutsourceWeight", Label = "待委外(kg)",    SortKey = "PiercingPendingOutsourceWeight", FilterType = "number", Width = "80",  GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingSubStatus",         Label = "穿孔委外状态",      HeaderLines = new[] { "穿孔委外", "状态" }, SortKey = "PiercingSubStatus",         FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingSubInWeight",       Label = "穿孔回收量(kg)",    HeaderLines = new[] { "穿孔", "回收量(kg)" }, SortKey = "PiercingSubInWeight",       FilterType = "number", Width = "70",  GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingSubPendingWeight",  Label = "穿孔待回收(kg)",    HeaderLines = new[] { "穿孔", "待回收(kg)" }, SortKey = "PiercingSubPendingWeight",  FilterType = "number", Width = "70",  GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingReturnStatus",      Label = "穿孔回收状态",      HeaderLines = new[] { "穿孔回收", "状态" }, SortKey = "PiercingReturnStatus",      FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingOutWeight",         Label = "穿孔出库量(kg)",    HeaderLines = new[] { "穿孔", "出库量(kg)" }, SortKey = "PiercingOutWeight",         FilterType = "number", Width = "70",  GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingNonPickOutWeight",   Label = "穿孔非生产领用出库(kg)", HeaderLines = new[] { "穿孔", "非生产领用出库(kg)" }, SortKey = "PiercingNonPickOutWeight", FilterType = "number", Width = "100", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingPendingOutWeight",  Label = "穿孔生产领用-到料未出库(kg)", HeaderLines = new[] { "穿孔生产领用-到料", "未出库(kg)" }, SortKey = "PiercingPendingOutWeight",  FilterType = "number", Width = "110", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingOutStatus",         Label = "穿孔出库状态",      HeaderLines = new[] { "穿孔出库", "状态" }, SortKey = "PiercingOutStatus",         FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingOutSelfUnopenedWeight",  Label = "穿孔本工单未开卡(kg)", HeaderLines = new[] { "穿孔", "本工单未开卡(kg)" }, SortKey = "PiercingOutSelfUnopenedWeight",  FilterType = "number", Width = "90", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingOutOtherUnopenedWeight", Label = "穿孔挪用其它未开卡(kg)", HeaderLines = new[] { "穿孔", "挪用其它未开卡(kg)" }, SortKey = "PiercingOutOtherUnopenedWeight", FilterType = "number", Width = "100", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingOutSelfUsedWeight", Label = "穿孔出库本工单使用(kg)", HeaderLines = new[] { "穿孔出库", "本工单使用(kg)" }, SortKey = "PiercingOutSelfUsedWeight", FilterType = "number", Width = "95", GroupKey = 5, GroupName = "圆棒穿孔" },
+            new() { Key = "PiercingOutOtherUsedWeight", Label = "穿孔出库挪用其它(kg)", HeaderLines = new[] { "穿孔出库", "挪用其它(kg)" }, SortKey = "PiercingOutOtherUsedWeight", FilterType = "number", Width = "85", GroupKey = 5, GroupName = "圆棒穿孔" },
         };
         // G6: 荒管采购
         var g16 = new List<ColumnDef>
         {
-            new() { Key = "SemiPlanWeight",            Label = "荒管计划量(kg)",    SortKey = "SemiPlanWeight",            FilterType = "number", Width = "80",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOrderWeight",           Label = "荒管采购量(kg)",    SortKey = "SemiOrderWeight",           FilterType = "number", Width = "80",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiPendingPurchaseWeight", Label = "待购量(kg)",        SortKey = "SemiPendingPurchaseWeight", FilterType = "number", Width = "90",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOrderStatus",           Label = "荒管采购状态",      SortKey = "SemiOrderStatus",           FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiInWeight",              Label = "荒管到货量(kg)",    SortKey = "SemiInWeight",              FilterType = "number", Width = "80",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiPendingWeight",         Label = "荒管待货(kg)",      SortKey = "SemiPendingWeight",         FilterType = "number", Width = "80",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiInStatus",              Label = "荒管到货状态",      SortKey = "SemiInStatus",              FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOutWeight",             Label = "荒管出库量(kg)",    SortKey = "SemiOutWeight",             FilterType = "number", Width = "80",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiPendingOutWeight",      Label = "荒管计划未出库(kg)", SortKey = "SemiPendingOutWeight",      FilterType = "number", Width = "90",  GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOutStatus",             Label = "荒管出库状态",      SortKey = "SemiOutStatus",             FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOutSelfUnopenedWeight",  Label = "荒管本工单未开卡(kg)", SortKey = "SemiOutSelfUnopenedWeight",  FilterType = "number", Width = "130", GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOutOtherUnopenedWeight", Label = "荒管挪用其它未开卡(kg)", SortKey = "SemiOutOtherUnopenedWeight", FilterType = "number", Width = "135", GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOutSelfUsedWeight",     Label = "荒管出库本工单使用(kg)", SortKey = "SemiOutSelfUsedWeight",  FilterType = "number", Width = "125", GroupKey = 6, GroupName = "荒管采购" },
-            new() { Key = "SemiOutOtherUsedWeight",    Label = "荒管出库挪用其它(kg)", SortKey = "SemiOutOtherUsedWeight",   FilterType = "number", Width = "120", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiPlanWeight",            Label = "荒管计划量(kg)",    HeaderLines = new[] { "荒管", "计划量(kg)" }, SortKey = "SemiPlanWeight",            FilterType = "number", Width = "70",  GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOrderWeight",           Label = "荒管采购量(kg)",    HeaderLines = new[] { "荒管", "采购量(kg)" }, SortKey = "SemiOrderWeight",           FilterType = "number", Width = "70",  GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiPendingPurchaseWeight", Label = "待购量(kg)",        SortKey = "SemiPendingPurchaseWeight", FilterType = "number", Width = "80",  GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOrderStatus",           Label = "荒管采购状态",      HeaderLines = new[] { "荒管采购", "状态" }, SortKey = "SemiOrderStatus",           FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiInWeight",              Label = "荒管到货量(kg)",    HeaderLines = new[] { "荒管", "到货量(kg)" }, SortKey = "SemiInWeight",              FilterType = "number", Width = "70",  GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiPendingWeight",         Label = "荒管待货(kg)",      HeaderLines = new[] { "荒管", "待货(kg)" }, SortKey = "SemiPendingWeight",         FilterType = "number", Width = "70",  GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiInStatus",              Label = "荒管到货状态",      HeaderLines = new[] { "荒管到货", "状态" }, SortKey = "SemiInStatus",              FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOutWeight",             Label = "荒管出库量(kg)",    HeaderLines = new[] { "荒管", "出库量(kg)" }, SortKey = "SemiOutWeight",             FilterType = "number", Width = "70",  GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiNonPickOutWeight",       Label = "荒管非生产领用出库(kg)", HeaderLines = new[] { "荒管", "非生产领用出库(kg)" }, SortKey = "SemiNonPickOutWeight", FilterType = "number", Width = "100", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiPendingOutWeight",      Label = "荒管生产领用-到料未出库(kg)", HeaderLines = new[] { "荒管生产领用-到料", "未出库(kg)" }, SortKey = "SemiPendingOutWeight",      FilterType = "number", Width = "110", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOutStatus",             Label = "荒管出库状态",      HeaderLines = new[] { "荒管出库", "状态" }, SortKey = "SemiOutStatus",             FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOutSelfUnopenedWeight",  Label = "荒管本工单未开卡(kg)", HeaderLines = new[] { "荒管", "本工单未开卡(kg)" }, SortKey = "SemiOutSelfUnopenedWeight",  FilterType = "number", Width = "90", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOutOtherUnopenedWeight", Label = "荒管挪用其它未开卡(kg)", HeaderLines = new[] { "荒管", "挪用其它未开卡(kg)" }, SortKey = "SemiOutOtherUnopenedWeight", FilterType = "number", Width = "100", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOutSelfUsedWeight",     Label = "荒管出库本工单使用(kg)", HeaderLines = new[] { "荒管出库", "本工单使用(kg)" }, SortKey = "SemiOutSelfUsedWeight",  FilterType = "number", Width = "95", GroupKey = 6, GroupName = "荒管采购" },
+            new() { Key = "SemiOutOtherUsedWeight",    Label = "荒管出库挪用其它(kg)", HeaderLines = new[] { "荒管出库", "挪用其它(kg)" }, SortKey = "SemiOutOtherUsedWeight",   FilterType = "number", Width = "85", GroupKey = 6, GroupName = "荒管采购" },
         };
         // G7: 成品采购
         var g17 = new List<ColumnDef>
         {
-            new() { Key = "FinishPlanWeight",          Label = "成品计划量(kg)",    SortKey = "FinishPlanWeight",          FilterType = "number", Width = "80",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOrderWeight",         Label = "成品采购量(kg)",    SortKey = "FinishOrderWeight",         FilterType = "number", Width = "80",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishPendingPurchaseWeight", Label = "待购量(kg)",      SortKey = "FinishPendingPurchaseWeight", FilterType = "number", Width = "90",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOrderStatus",         Label = "成品采购状态",      SortKey = "FinishOrderStatus",         FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishInWeight",            Label = "成品到货量(kg)",    SortKey = "FinishInWeight",            FilterType = "number", Width = "80",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishPendingWeight",       Label = "成品待货(kg)",      SortKey = "FinishPendingWeight",       FilterType = "number", Width = "80",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishInStatus",            Label = "成品到货状态",      SortKey = "FinishInStatus",            FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOutWeight",           Label = "成品出库量(kg)",    SortKey = "FinishOutWeight",           FilterType = "number", Width = "80",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishPendingOutWeight",    Label = "成品计划未出库(kg)", SortKey = "FinishPendingOutWeight",    FilterType = "number", Width = "90",  GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOutStatus",           Label = "成品出库状态",      SortKey = "FinishOutStatus",           FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "100", GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOutSelfUnopenedWeight",  Label = "成品本工单未开卡(kg)", SortKey = "FinishOutSelfUnopenedWeight",  FilterType = "number", Width = "130", GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOutOtherUnopenedWeight", Label = "成品挪用其它未开卡(kg)", SortKey = "FinishOutOtherUnopenedWeight", FilterType = "number", Width = "135", GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOutSelfUsedWeight",   Label = "成品出库本工单使用(kg)", SortKey = "FinishOutSelfUsedWeight", FilterType = "number", Width = "125", GroupKey = 7, GroupName = "成品采购" },
-            new() { Key = "FinishOutOtherUsedWeight",  Label = "成品出库挪用其它(kg)", SortKey = "FinishOutOtherUsedWeight",  FilterType = "number", Width = "120", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishPlanWeight",          Label = "成品计划量(kg)",    HeaderLines = new[] { "成品", "计划量(kg)" }, SortKey = "FinishPlanWeight",          FilterType = "number", Width = "70",  GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOrderWeight",         Label = "成品采购量(kg)",    HeaderLines = new[] { "成品", "采购量(kg)" }, SortKey = "FinishOrderWeight",         FilterType = "number", Width = "70",  GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishPendingPurchaseWeight", Label = "待购量(kg)",      SortKey = "FinishPendingPurchaseWeight", FilterType = "number", Width = "80",  GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOrderStatus",         Label = "成品采购状态",      HeaderLines = new[] { "成品采购", "状态" }, SortKey = "FinishOrderStatus",         FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishInWeight",            Label = "成品到货量(kg)",    HeaderLines = new[] { "成品", "到货量(kg)" }, SortKey = "FinishInWeight",            FilterType = "number", Width = "70",  GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishPendingWeight",       Label = "成品待货(kg)",      HeaderLines = new[] { "成品", "待货(kg)" }, SortKey = "FinishPendingWeight",       FilterType = "number", Width = "70",  GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishInStatus",            Label = "成品到货状态",      HeaderLines = new[] { "成品到货", "状态" }, SortKey = "FinishInStatus",            FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOutWeight",           Label = "成品出库量(kg)",    HeaderLines = new[] { "成品", "出库量(kg)" }, SortKey = "FinishOutWeight",           FilterType = "number", Width = "70",  GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishNonPickOutWeight",     Label = "成品非生产领用出库(kg)", HeaderLines = new[] { "成品", "非生产领用出库(kg)" }, SortKey = "FinishNonPickOutWeight", FilterType = "number", Width = "100", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishPendingOutWeight",    Label = "成品生产领用-到料未出库(kg)", HeaderLines = new[] { "成品生产领用-到料", "未出库(kg)" }, SortKey = "FinishPendingOutWeight",    FilterType = "number", Width = "110", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOutStatus",           Label = "成品出库状态",      HeaderLines = new[] { "成品出库", "状态" }, SortKey = "FinishOutStatus",           FilterType = "enum", EnumOptions = DisplayHelper.GetPlanExecutionStatusOptions(), Width = "70", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOutSelfUnopenedWeight",  Label = "成品本工单未开卡(kg)", HeaderLines = new[] { "成品", "本工单未开卡(kg)" }, SortKey = "FinishOutSelfUnopenedWeight",  FilterType = "number", Width = "90", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOutOtherUnopenedWeight", Label = "成品挪用其它未开卡(kg)", HeaderLines = new[] { "成品", "挪用其它未开卡(kg)" }, SortKey = "FinishOutOtherUnopenedWeight", FilterType = "number", Width = "100", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOutSelfUsedWeight",   Label = "成品出库本工单使用(kg)", HeaderLines = new[] { "成品出库", "本工单使用(kg)" }, SortKey = "FinishOutSelfUsedWeight", FilterType = "number", Width = "95", GroupKey = 7, GroupName = "成品采购" },
+            new() { Key = "FinishOutOtherUsedWeight",  Label = "成品出库挪用其它(kg)", HeaderLines = new[] { "成品出库", "挪用其它(kg)" }, SortKey = "FinishOutOtherUsedWeight",  FilterType = "number", Width = "85", GroupKey = 7, GroupName = "成品采购" },
         };
         // G8: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分）
         var g18 = new List<ColumnDef>
         {
-            new() { Key = "InventoryOutUnopenedWeight", Label = "库料使用未开卡(kg)",   SortKey = "InventoryOutUnopenedWeight", FilterType = "number", Width = "130", GroupKey = 8, GroupName = "库料使用" },
-            new() { Key = "InventoryOutSelfUsedWeight", Label = "库料使用本工单使用(kg)", SortKey = "InventoryOutSelfUsedWeight", FilterType = "number", Width = "145", GroupKey = 8, GroupName = "库料使用" },
+            new() { Key = "InventoryOutUnopenedWeight", Label = "库料使用未开卡(kg)",   HeaderLines = new[] { "库料使用", "未开卡(kg)" }, SortKey = "InventoryOutUnopenedWeight", FilterType = "number", Width = "90", GroupKey = 8, GroupName = "库料使用" },
+            new() { Key = "InventoryOutSelfUsedWeight", Label = "库料使用本工单使用(kg)", HeaderLines = new[] { "库料使用", "本工单使用(kg)" }, SortKey = "InventoryOutSelfUsedWeight", FilterType = "number", Width = "100", GroupKey = 8, GroupName = "库料使用" },
         };
         // G9: 批号拆分投料
         var g19 = new List<ColumnDef>
         {
-            new() { Key = "SplitInputWeight", Label = "批号拆分投料(kg)", SortKey = "SplitInputWeight", FilterType = "number", Width = "120", GroupKey = 9, GroupName = "批号拆分投料" },
+            new() { Key = "SplitInputWeight", Label = "批号拆分投料(kg)", HeaderLines = new[] { "批号拆分", "投料(kg)" }, SortKey = "SplitInputWeight", FilterType = "number", Width = "80", GroupKey = 9, GroupName = "批号拆分投料" },
+        };
+
+        // G10: 委外制成品-生产侧（仅统计「委外制成类」=生产侧的委外制成品单）
+        var g20 = new List<ColumnDef>
+        {
+            new() { Key = "SubProdMadeRatio",          Label = "委外制成比",   HeaderLines = new[] { "委外", "制成比" }, SortKey = "SubProdMadeRatio",          FilterType = "number", Width = "80",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdOpenedMadeRatio",    Label = "开卡委外制成比", HeaderLines = new[] { "开卡委外", "制成比" }, SortKey = "SubProdOpenedMadeRatio", FilterType = "number", Width = "90", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdUnopenedMadeRatio",   Label = "未开卡委外制成比", HeaderLines = new[] { "未开卡委外", "制成比" }, Width = "90", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdStartDate",          Label = "委外起始日",   SortKey = "SubProdStartDate",          FilterType = "date",   Width = "110", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRequireRecoveryDate",Label = "要求回收日",   SortKey = "SubProdRequireRecoveryDate",FilterType = "date",   Width = "110", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRawQty",             Label = "原料支",       HeaderLines = new[] { "原料", "支" }, SortKey = "SubProdRawQty",        FilterType = "number", Width = "70",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRawWeight",          Label = "原料重(kg)",   HeaderLines = new[] { "原料", "重(kg)" }, SortKey = "SubProdRawWeight",  FilterType = "number", Width = "80",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdTargetQty",          Label = "目标成支",     HeaderLines = new[] { "目标成", "支" }, SortKey = "SubProdTargetQty",     FilterType = "number", Width = "80",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdTargetWeight",       Label = "目标成重(kg)", HeaderLines = new[] { "目标成", "重(kg)" }, SortKey = "SubProdTargetWeight", FilterType = "number", Width = "80", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRecoveryStatus",     Label = "回收状态",     SortKey = "SubProdRecoveryStatus",     FilterType = "enum", EnumOptions = DisplayHelper.GetEnumFilterOptions<SubcontractOrderStatus>(), Width = "90", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRecoveryDeadline",   Label = "回收截止日",   SortKey = "SubProdRecoveryDeadline",   FilterType = "date",   Width = "110", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRecoveredQty",       Label = "回收成支",     HeaderLines = new[] { "回收成", "支" }, SortKey = "SubProdRecoveredQty",  FilterType = "number", Width = "80",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
+            new() { Key = "SubProdRecoveredWeight",    Label = "回收成重(kg)", HeaderLines = new[] { "回收成", "重(kg)" }, SortKey = "SubProdRecoveredWeight", FilterType = "number", Width = "80", GroupKey = 10, GroupName = "委外制成品-生产侧" },
+        };
+
+        // G11: 委外制成品-检验侧（仅统计「委外制成类」=检验侧的委外制成品单）
+        var g21 = new List<ColumnDef>
+        {
+            new() { Key = "SubInspMadeRatio",          Label = "委外制成比",   HeaderLines = new[] { "委外", "制成比" }, SortKey = "SubInspMadeRatio",          FilterType = "number", Width = "80",  GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspStartDate",          Label = "委外起始日",   SortKey = "SubInspStartDate",          FilterType = "date",   Width = "110", GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRequireRecoveryDate",Label = "要求回收日",   SortKey = "SubInspRequireRecoveryDate",FilterType = "date",   Width = "110", GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRawQty",             Label = "原料支",       HeaderLines = new[] { "原料", "支" }, SortKey = "SubInspRawQty",        FilterType = "number", Width = "70",  GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRawWeight",          Label = "原料重(kg)",   HeaderLines = new[] { "原料", "重(kg)" }, SortKey = "SubInspRawWeight",  FilterType = "number", Width = "80",  GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspTargetQty",          Label = "目标成支",     HeaderLines = new[] { "目标成", "支" }, SortKey = "SubInspTargetQty",     FilterType = "number", Width = "80",  GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspTargetWeight",       Label = "目标成重(kg)", HeaderLines = new[] { "目标成", "重(kg)" }, SortKey = "SubInspTargetWeight", FilterType = "number", Width = "80", GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRecoveryStatus",     Label = "回收状态",     SortKey = "SubInspRecoveryStatus",     FilterType = "enum", EnumOptions = DisplayHelper.GetEnumFilterOptions<SubcontractOrderStatus>(), Width = "90", GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRecoveryDeadline",   Label = "回收截止日",   SortKey = "SubInspRecoveryDeadline",   FilterType = "date",   Width = "110", GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRecoveredQty",       Label = "回收成支",     HeaderLines = new[] { "回收成", "支" }, SortKey = "SubInspRecoveredQty",  FilterType = "number", Width = "80",  GroupKey = 11, GroupName = "委外制成品-检验侧" },
+            new() { Key = "SubInspRecoveredWeight",    Label = "回收成重(kg)", HeaderLines = new[] { "回收成", "重(kg)" }, SortKey = "SubInspRecoveredWeight", FilterType = "number", Width = "80", GroupKey = 11, GroupName = "委外制成品-检验侧" },
         };
 
         var all = new List<ColumnDef>();
@@ -288,11 +364,13 @@ public partial class WorkOrderExecution
         all.AddRange(g17);  // 7  成品采购
         all.AddRange(g18);  // 8  库料使用
         all.AddRange(g19);  // 9  批号拆分投料
-        all.AddRange(g3);   // 10 原始投料
-        all.AddRange(g7);   // 11 实际生产总流转
-        all.AddRange(g22);  // 12 次品总量
-        all.AddRange(g11);  // 13 成品入库
-        all.AddRange(g14);  // 14 在产节点待量
+        all.AddRange(g20);  // 10 委外制成品-生产侧
+        all.AddRange(g3);   // 11 原始投料
+        all.AddRange(g7);   // 12 实际生产总流转
+        all.AddRange(g22);  // 13 次品总量
+        all.AddRange(g21);  // 14 委外制成品-检验侧
+        all.AddRange(g11);  // 15 成品入库
+        all.AddRange(g14);  // 17 在产节点待量（16 个生产模式待量 + 生产关注生产模式 + 生产流转性 + 最大剩余工量）
 
         // 默认列显隐：仅「基础数据(G1)」「实时关注(G3)」按现状显示，其余组全部默认隐藏（可经列显隐面板手动开启）
         foreach (var col in all)
@@ -315,30 +393,29 @@ public partial class WorkOrderExecution
         // 支数 (int)
         "TotalItemCount", "TotalQuantity",
         "TotalBatchCount", "InputQuantity",
-        "ValidBatchCount", "ValidInputQuantity",
         "ProcessInspectionDefectQty", "FinalInspectionDefectQty",
         "FlowTotalBatchCount", "FlowIncompleteBatchCount",
-        "WarehousingTotalQty",
+        "CriticalInboundQty", "OrderInboundQty", "NonRegularOutQty",
         // 支数 (decimal in DTO)
-        "ValidOutputQty", "ConvertedFinishedDefectQty", "ConvertedFinishedDefectWeight",
+        "ValidOutputQty", "RealtimePreLossOutputQty", "ConvertedFinishedDefectQty", "ConvertedFinishedDefectWeight",
         // 米数
         "TotalMeters",
         // 重量
         "TotalWeight",
         // G4: 用料计划及执行实况（计划/已购/到料/出库/其它投料/总量）
         "PlanTotalWeight", "PlanOrderedWeight", "UnpurchasedWeight",
-        "ArrivedTotalWeight", "OrderedPendingWeight", "ArrivedPendingOutWeight",
+        "ArrivedTotalWeight", "OrderedPendingWeight", "ArrivedPendingOutWeight", "NonPickOutTotalWeight",
         "OutSelfUnopenedTotalWeight", "OutOtherUnopenedTotalWeight", "OutSelfUsedTotalWeight", "OutOtherUsedTotalWeight",
         "OtherInventoryUnopenedWeight", "OtherInventoryUsedWeight", "OtherSplitInputWeight",
         "PendingInputTotalWeight", "TotalBatchInputWeight",
-        "InputWeight", "TheoreticalOutputQty", "TheoreticalOutputWeight",
-        "ValidInputWeight", "ValidOutputWeight",
-        "WarehousingTotalWeight",
-        // G18: 在产节点待量
-        "PendingSectionRoughTube", "PendingSectionWarehouseFix",
-        "PendingSection60Roll", "PendingSection50Roll",
-        "PendingSection30Roll", "PendingSection20Roll",
-        "PendingSectionThreeRoll", "PendingSectionDrawBench",
+        "InputWeight", "TheoreticalOutputQty", "PreLossOutputQty", "TheoreticalOutputWeight",
+        "ValidOutputWeight",
+        "CriticalInboundWeight", "OrderInboundWeight", "NonRegularOutWeight",
+        // G18: 在产节点待量（16 个生产模式，含成检）
+        "RoughTubeProcessing", "InProcessRepair",
+        "ColdRoll110", "ColdRoll90", "ColdRoll60", "ColdRoll50", "ColdRoll30", "ColdRoll20",
+        "LD50", "ThreeRollColdRoll", "LD15", "ColdDraw",
+        "PipeBending", "PipeCorrugating", "PipeFinning", "AdditionalFinalInspection",
         // G4~G8: 用料计划执行重量
         "PiercingPlanWeight", "PiercingSubOutWeight", "PiercingSubInWeight", "PiercingSubPendingWeight",
         "SemiPlanWeight", "SemiOrderWeight", "SemiInWeight", "SemiPendingWeight",
@@ -346,15 +423,18 @@ public partial class WorkOrderExecution
         // 待委外 / 待购量（计划 − 已下单，不门控）
         "PiercingPendingOutsourceWeight", "SemiPendingPurchaseWeight", "FinishPendingPurchaseWeight",
         // G4~G8 新增: 出库量 / 计划未出库 / 出库四档（本工单未开卡 / 挪用其它未开卡 / 本工单使用 / 挪用其它）
-        "PiercingOutWeight", "PiercingPendingOutWeight",
+        "PiercingOutWeight", "PiercingPendingOutWeight", "PiercingNonPickOutWeight",
         "PiercingOutSelfUnopenedWeight", "PiercingOutOtherUnopenedWeight", "PiercingOutSelfUsedWeight", "PiercingOutOtherUsedWeight",
-        "SemiOutWeight", "SemiPendingOutWeight",
+        "SemiOutWeight", "SemiPendingOutWeight", "SemiNonPickOutWeight",
         "SemiOutSelfUnopenedWeight", "SemiOutOtherUnopenedWeight", "SemiOutSelfUsedWeight", "SemiOutOtherUsedWeight",
-        "FinishOutWeight", "FinishPendingOutWeight",
+        "FinishOutWeight", "FinishPendingOutWeight", "FinishNonPickOutWeight",
         "FinishOutSelfUnopenedWeight", "FinishOutOtherUnopenedWeight", "FinishOutSelfUsedWeight", "FinishOutOtherUsedWeight",
         // G8 库料使用 / G9 批号拆分投料
         "InventoryOutUnopenedWeight", "InventoryOutSelfUsedWeight",
         "SplitInputWeight",
+        // G10/G11 委外制成品（生产侧/检验侧）：原料/目标/回收 支数与重量
+        "SubProdRawQty", "SubProdRawWeight", "SubProdTargetQty", "SubProdTargetWeight", "SubProdRecoveredQty", "SubProdRecoveredWeight",
+        "SubInspRawQty", "SubInspRawWeight", "SubInspTargetQty", "SubInspTargetWeight", "SubInspRecoveredQty", "SubInspRecoveredWeight",
     };
 
     private void ComputePageSums()
@@ -378,20 +458,15 @@ public partial class WorkOrderExecution
                     var sum = _pageItems.Sum(item => (int)(prop.GetValue(item) ?? 0));
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal))
-                {
-                    var sum = _pageItems.Sum(item => (decimal)(prop.GetValue(item) ?? 0m));
-                    _pageSums[col.Key] = ((int)sum).ToString(); // §10.7: 列表页显示为整数
-                }
                 else if (type == typeof(int?))
                 {
                     var sum = _pageItems.Sum(item => (int?)(prop.GetValue(item)) ?? 0);
                     _pageSums[col.Key] = sum.ToString();
                 }
-                else if (type == typeof(decimal?))
+                else if (type == typeof(decimal) || type == typeof(decimal?))
                 {
-                    var sum = _pageItems.Sum(item => (decimal?)(prop.GetValue(item)) ?? 0m);
-                    _pageSums[col.Key] = ((int)sum).ToString(); // §10.7: 列表页显示为整数
+                    // §10.7 列表页显示为整数；页脚 = 当前页每行显示值（逐行向零截断）相加
+                    _pageSums[col.Key] = PageSumHelper.SumTruncatedInt(_pageItems, prop);
                 }
             }
             catch
@@ -551,7 +626,8 @@ public partial class WorkOrderExecution
                 Display = kvp.Key switch
                 {
                     "SectionName" or "CurrentSectionName" or "NextSectionName" or "PendingSectionName" => SectionDisplayHelper.GetSectionNameText(v),
-                    "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "ProductionAttentionProcess" or "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(v),
+                    "ProcessName" or "ProcessGroupName" or "CurrentGroupName" or "NextProcess" or "PendingProcess" or "PlanProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(v),
+                    "ProductionAttentionProcess" or "CurrentProcess" or "NextProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(v),
                     "UrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, v) ?? v,
                     "ProductionFlowProperty" => DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey, v) ?? v,
                     "RawMaterialLockRemark" => DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, v) ?? v,
@@ -783,40 +859,47 @@ public partial class WorkOrderExecution
         "MinLength" or "MaxLength" or "TotalItemCount" or "TotalQuantity" or "TotalMeters" or "TotalWeight" or
         // G4 用料计划及执行实况
         "MaterialPlanRate" or "PlanTotalWeight" or "PlanOrderedWeight" or "UnpurchasedWeight" or "ArrivedTotalWeight" or "OrderedPendingWeight" or
-        "ArrivedPendingOutWeight" or "OutSelfUnopenedTotalWeight" or "OutOtherUnopenedTotalWeight" or "OutSelfUsedTotalWeight" or "OutOtherUsedTotalWeight" or
+        "ArrivedPendingOutWeight" or "NonPickOutTotalWeight" or "OutSelfUnopenedTotalWeight" or "OutOtherUnopenedTotalWeight" or "OutSelfUsedTotalWeight" or "OutOtherUsedTotalWeight" or
         "OtherInventoryUnopenedWeight" or "OtherInventoryUsedWeight" or "OtherSplitInputWeight" or "PendingInputTotalWeight" or "TotalBatchInputWeight" or
         "UnplannedInputRate" or "DivertedInputRate" or "EstimatedInputRatio" or
         // G16 次品总量
         "ProcessInspectionDefectQty" or "FinalInspectionDefectQty" or
         "ConvertedFinishedDefectQty" or "ConvertedFinishedDefectWeight" or
         // G12 原始投料
-        "InputOutputRatio" or "TotalBatchCount" or "InputQuantity" or "InputWeight" or "TheoreticalOutputQty" or "TheoreticalOutputWeight" or
-        // G14 原始投料有效流转（整组已于 2026-11-11 从页面删除，键保留以备读模型字段仍在）
-        "ValidBatchCount" or "ValidInputQuantity" or "ValidInputWeight" or
+        "InputOutputRatio" or "TotalBatchCount" or "InputQuantity" or "InputWeight" or "TheoreticalOutputQty" or "PreLossOutputQty" or "TheoreticalOutputWeight" or
         // G13 实际生产总流转（流转成品支数/重量 2026-11-11 由 G14 迁入）
-        "ValidOutputQty" or "ValidOutputWeight" or
+        "ValidOutputQty" or "RealtimePreLossOutputQty" or "ValidOutputWeight" or
         "FlowOutputRatio" or "FlowTotalBatchCount" or "FlowIncompleteBatchCount" or "FlowMaxRemainingWorkDays" or
         // G17 成品入库
-        "WarehousingTotalQty" or "WarehousingTotalWeight" or
+        "EffectiveInboundRatio" or "CriticalInboundRatio" or "OrderInboundRatio" or "NonRegularOutRatio" or "StockOutRatio" or
+        "CriticalInboundQty" or "OrderInboundQty" or "NonRegularOutQty" or
+        "CriticalInboundWeight" or "OrderInboundWeight" or "NonRegularOutWeight" or
         // G3 实时关注
         "DaysDiffFromDelivery" or "TotalRemainingWorkDays" or "CapacityWorkDays" or
-        // G18 在产节点待量
-        "PendingSectionRoughTube" or "PendingSectionWarehouseFix" or "PendingSection60Roll" or "PendingSection50Roll" or "PendingSection30Roll" or "PendingSection20Roll" or "PendingSectionThreeRoll" or "PendingSectionDrawBench" or "MaxBatchRemainingWorkDays" or
+        // G18 在产节点待量（16 个生产模式，含成检）
+        "RoughTubeProcessing" or "InProcessRepair" or
+        "ColdRoll110" or "ColdRoll90" or "ColdRoll60" or "ColdRoll50" or "ColdRoll30" or "ColdRoll20" or
+        "LD50" or "ThreeRollColdRoll" or "LD15" or "ColdDraw" or
+        "PipeBending" or "PipeCorrugating" or "PipeFinning" or "AdditionalFinalInspection" or
+        "MaxBatchRemainingWorkDays" or
         // G5-G8 各用料计划类别重量
         "PiercingPlanWeight" or "PiercingSubOutWeight" or "PiercingSubInWeight" or "PiercingSubPendingWeight" or
         "SemiPlanWeight" or "SemiOrderWeight" or "SemiInWeight" or "SemiPendingWeight" or
         "FinishPlanWeight" or "FinishOrderWeight" or "FinishInWeight" or "FinishPendingWeight" or
         "PiercingPendingOutsourceWeight" or "SemiPendingPurchaseWeight" or "FinishPendingPurchaseWeight" or
         // G4~G8 新增: 出库量 / 计划未出库 / 出库四档
-        "PiercingOutWeight" or "PiercingPendingOutWeight" or
+        "PiercingOutWeight" or "PiercingPendingOutWeight" or "PiercingNonPickOutWeight" or
         "PiercingOutSelfUnopenedWeight" or "PiercingOutOtherUnopenedWeight" or "PiercingOutSelfUsedWeight" or "PiercingOutOtherUsedWeight" or
-        "SemiOutWeight" or "SemiPendingOutWeight" or
+        "SemiOutWeight" or "SemiPendingOutWeight" or "SemiNonPickOutWeight" or
         "SemiOutSelfUnopenedWeight" or "SemiOutOtherUnopenedWeight" or "SemiOutSelfUsedWeight" or "SemiOutOtherUsedWeight" or
-        "FinishOutWeight" or "FinishPendingOutWeight" or
+        "FinishOutWeight" or "FinishPendingOutWeight" or "FinishNonPickOutWeight" or
         "FinishOutSelfUnopenedWeight" or "FinishOutOtherUnopenedWeight" or "FinishOutSelfUsedWeight" or "FinishOutOtherUsedWeight" or
         // G8 库料使用 / G9 批号拆分投料
         "InventoryOutUnopenedWeight" or "InventoryOutSelfUsedWeight" or
-        "SplitInputWeight" => "text-center",
+        "SplitInputWeight" or
+        // G10/G11 委外制成品（生产侧/检验侧）
+        "SubProdMadeRatio" or "SubProdOpenedMadeRatio" or "SubProdUnopenedMadeRatio" or "SubProdRawQty" or "SubProdRawWeight" or "SubProdTargetQty" or "SubProdTargetWeight" or "SubProdRecoveredQty" or "SubProdRecoveredWeight" or
+        "SubInspMadeRatio" or "SubInspRawQty" or "SubInspRawWeight" or "SubInspTargetQty" or "SubInspTargetWeight" or "SubInspRecoveredQty" or "SubInspRecoveredWeight" => "text-center",
         _ => ""
     };
 
@@ -916,6 +999,7 @@ public partial class WorkOrderExecution
             case "ArrivedTotalWeight":
             case "OrderedPendingWeight":
             case "ArrivedPendingOutWeight":
+            case "NonPickOutTotalWeight":
             case "OutSelfUnopenedTotalWeight":
             case "OutOtherUnopenedTotalWeight":
             case "OutSelfUsedTotalWeight":
@@ -985,6 +1069,7 @@ public partial class WorkOrderExecution
                 break;
             case "PiercingOutWeight":
             case "PiercingPendingOutWeight":
+            case "PiercingNonPickOutWeight":
             case "PiercingOutSelfUnopenedWeight":
             case "PiercingOutOtherUnopenedWeight":
             case "PiercingOutSelfUsedWeight":
@@ -1025,6 +1110,7 @@ public partial class WorkOrderExecution
                 break;
             case "SemiOutWeight":
             case "SemiPendingOutWeight":
+            case "SemiNonPickOutWeight":
             case "SemiOutSelfUnopenedWeight":
             case "SemiOutOtherUnopenedWeight":
             case "SemiOutSelfUsedWeight":
@@ -1065,6 +1151,7 @@ public partial class WorkOrderExecution
                 break;
             case "FinishOutWeight":
             case "FinishPendingOutWeight":
+            case "FinishNonPickOutWeight":
             case "FinishOutSelfUnopenedWeight":
             case "FinishOutOtherUnopenedWeight":
             case "FinishOutSelfUsedWeight":
@@ -1091,6 +1178,98 @@ public partial class WorkOrderExecution
             case "SplitInputWeight":
                 var splitWt = (decimal?)typeof(WorkOrderExecutionSummaryDto).GetProperty(col.Key)?.GetValue(item) ?? 0m;
                 builder.AddContent(0, splitWt != 0 ? ((int)splitWt).ToString() : "-");
+                break;
+
+            // ========== G10: 委外制成品-生产侧 ==========
+            case "SubProdMadeRatio":
+                builder.AddContent(0, item.SubProdMadeRatio.HasValue ? $"{item.SubProdMadeRatio.Value:F1}%" : "-");
+                break;
+            case "SubProdOpenedMadeRatio":
+                builder.AddContent(0, item.SubProdOpenedMadeRatio.HasValue ? $"{item.SubProdOpenedMadeRatio.Value:F1}%" : "-");
+                break;
+            case "SubProdUnopenedMadeRatio":
+                builder.AddContent(0, item.SubProdUnopenedMadeRatio.HasValue ? $"{item.SubProdUnopenedMadeRatio.Value:F1}%" : "-");
+                break;
+            case "SubProdStartDate":
+                builder.AddContent(0, item.SubProdStartDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "SubProdRequireRecoveryDate":
+                builder.AddContent(0, item.SubProdRequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "SubProdRawQty":
+                builder.AddContent(0, item.SubProdRawQty?.ToString() ?? "-");
+                break;
+            case "SubProdRawWeight":
+                builder.AddContent(0, item.SubProdRawWeight.HasValue ? ((int)item.SubProdRawWeight.Value).ToString() : "-");
+                break;
+            case "SubProdTargetQty":
+                builder.AddContent(0, item.SubProdTargetQty?.ToString() ?? "-");
+                break;
+            case "SubProdTargetWeight":
+                builder.AddContent(0, item.SubProdTargetWeight.HasValue ? ((int)item.SubProdTargetWeight.Value).ToString() : "-");
+                break;
+            case "SubProdRecoveryStatus":
+                if (item.SubProdRecoveryStatus.HasValue)
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", DisplayHelper.GetSubcontractOrderStatusColor(item.SubProdRecoveryStatus.Value));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.SubProdRecoveryStatusText)));
+                    builder.CloseComponent();
+                }
+                else builder.AddContent(0, "-");
+                break;
+            case "SubProdRecoveryDeadline":
+                builder.AddContent(0, item.SubProdRecoveryDeadline?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "SubProdRecoveredQty":
+                builder.AddContent(0, item.SubProdRecoveredQty?.ToString() ?? "-");
+                break;
+            case "SubProdRecoveredWeight":
+                builder.AddContent(0, item.SubProdRecoveredWeight.HasValue ? ((int)item.SubProdRecoveredWeight.Value).ToString() : "-");
+                break;
+
+            // ========== G11: 委外制成品-检验侧 ==========
+            case "SubInspMadeRatio":
+                builder.AddContent(0, item.SubInspMadeRatio.HasValue ? $"{item.SubInspMadeRatio.Value:F1}%" : "-");
+                break;
+            case "SubInspStartDate":
+                builder.AddContent(0, item.SubInspStartDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "SubInspRequireRecoveryDate":
+                builder.AddContent(0, item.SubInspRequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "SubInspRawQty":
+                builder.AddContent(0, item.SubInspRawQty?.ToString() ?? "-");
+                break;
+            case "SubInspRawWeight":
+                builder.AddContent(0, item.SubInspRawWeight.HasValue ? ((int)item.SubInspRawWeight.Value).ToString() : "-");
+                break;
+            case "SubInspTargetQty":
+                builder.AddContent(0, item.SubInspTargetQty?.ToString() ?? "-");
+                break;
+            case "SubInspTargetWeight":
+                builder.AddContent(0, item.SubInspTargetWeight.HasValue ? ((int)item.SubInspTargetWeight.Value).ToString() : "-");
+                break;
+            case "SubInspRecoveryStatus":
+                if (item.SubInspRecoveryStatus.HasValue)
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", DisplayHelper.GetSubcontractOrderStatusColor(item.SubInspRecoveryStatus.Value));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.SubInspRecoveryStatusText)));
+                    builder.CloseComponent();
+                }
+                else builder.AddContent(0, "-");
+                break;
+            case "SubInspRecoveryDeadline":
+                builder.AddContent(0, item.SubInspRecoveryDeadline?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "SubInspRecoveredQty":
+                builder.AddContent(0, item.SubInspRecoveredQty?.ToString() ?? "-");
+                break;
+            case "SubInspRecoveredWeight":
+                builder.AddContent(0, item.SubInspRecoveredWeight.HasValue ? ((int)item.SubInspRecoveredWeight.Value).ToString() : "-");
                 break;
 
             case "ProcessInspectionDefectQty":
@@ -1135,6 +1314,9 @@ public partial class WorkOrderExecution
             case "TheoreticalOutputQty":
                 builder.AddContent(0, ((int)item.TheoreticalOutputQty).ToString()); // §10.7
                 break;
+            case "PreLossOutputQty":
+                builder.AddContent(0, ((int)item.PreLossOutputQty).ToString()); // §10.7
+                break;
             case "TheoreticalOutputWeight":
                 builder.AddContent(0, ((int)item.TheoreticalOutputWeight).ToString()); // §10.7
                 break;
@@ -1148,34 +1330,64 @@ public partial class WorkOrderExecution
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.InputStatusText)));
                 builder.CloseComponent();
                 break;
-            case "ValidBatchCount":
-                builder.AddContent(0, item.ValidBatchCount);
-                break;
-            case "ValidInputQuantity":
-                builder.AddContent(0, item.ValidInputQuantity);
-                break;
-            case "ValidInputWeight":
-                builder.AddContent(0, ((int)item.ValidInputWeight).ToString()); // §10.7
-                break;
             case "ValidOutputQty":
                 builder.AddContent(0, ((int)item.ValidOutputQty).ToString()); // §10.7
+                break;
+            case "RealtimePreLossOutputQty":
+                builder.AddContent(0, ((int)item.RealtimePreLossOutputQty).ToString()); // §10.7
                 break;
             case "ValidOutputWeight":
                 builder.AddContent(0, ((int)item.ValidOutputWeight).ToString()); // §10.7
                 break;
 
-            // ========== G16: 成品入库 ==========
-            case "WarehousingStartDate":
-                builder.AddContent(0, item.WarehousingStartDate?.ToString("yyyy-MM-dd") ?? "-");
+            // ========== G17: 成品入库 ==========
+            case "EffectiveInboundRatio":
+                builder.AddContent(0, item.EffectiveInboundRatio.HasValue ? $"{item.EffectiveInboundRatio.Value:F1}%" : "-");
                 break;
-            case "WarehousingEndDate":
-                builder.AddContent(0, item.WarehousingEndDate?.ToString("yyyy-MM-dd") ?? "-");
+            case "CriticalInboundRatio":
+                builder.AddContent(0, item.CriticalInboundRatio.HasValue ? $"{item.CriticalInboundRatio.Value:F1}%" : "-");
                 break;
-            case "WarehousingTotalQty":
-                builder.AddContent(0, item.WarehousingTotalQty > 0 ? item.WarehousingTotalQty.ToString() : "-");
+            case "CriticalInboundStartDate":
+                builder.AddContent(0, item.CriticalInboundStartDate?.ToString("yyyy-MM-dd") ?? "-");
                 break;
-            case "WarehousingTotalWeight":
-                builder.AddContent(0, item.WarehousingTotalWeight > 0 ? ((int)item.WarehousingTotalWeight).ToString() : "-"); // §10.7
+            case "CriticalInboundEndDate":
+                builder.AddContent(0, item.CriticalInboundEndDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "CriticalInboundQty":
+                builder.AddContent(0, item.CriticalInboundQty > 0 ? item.CriticalInboundQty.ToString() : "-");
+                break;
+            case "CriticalInboundWeight":
+                builder.AddContent(0, item.CriticalInboundWeight > 0 ? ((int)item.CriticalInboundWeight).ToString() : "-"); // §10.7
+                break;
+            case "OrderInboundRatio":
+                builder.AddContent(0, item.OrderInboundRatio.HasValue ? $"{item.OrderInboundRatio.Value:F1}%" : "-");
+                break;
+            case "OrderInboundStartDate":
+                builder.AddContent(0, item.OrderInboundStartDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "OrderInboundEndDate":
+                builder.AddContent(0, item.OrderInboundEndDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "OrderInboundQty":
+                builder.AddContent(0, item.OrderInboundQty > 0 ? item.OrderInboundQty.ToString() : "-");
+                break;
+            case "OrderInboundWeight":
+                builder.AddContent(0, item.OrderInboundWeight > 0 ? ((int)item.OrderInboundWeight).ToString() : "-"); // §10.7
+                break;
+            case "NonRegularOutRatio":
+                builder.AddContent(0, item.NonRegularOutRatio.HasValue ? $"{item.NonRegularOutRatio.Value:F1}%" : "-");
+                break;
+            case "StockOutRatio":
+                builder.AddContent(0, item.StockOutRatio.HasValue ? $"{item.StockOutRatio.Value:F1}%" : "-");
+                break;
+            case "NonRegularOutEndDate":
+                builder.AddContent(0, item.NonRegularOutEndDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "NonRegularOutQty":
+                builder.AddContent(0, item.NonRegularOutQty > 0 ? item.NonRegularOutQty.ToString() : "-");
+                break;
+            case "NonRegularOutWeight":
+                builder.AddContent(0, item.NonRegularOutWeight > 0 ? ((int)item.NonRegularOutWeight).ToString() : "-"); // §10.7
                 break;
             case "WoWarehousingStatus":
                 builder.OpenComponent<MudChip>(0);
@@ -1237,36 +1449,22 @@ public partial class WorkOrderExecution
                 builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? "-");
                 break;
 
-            // ========== G18: 在产节点待量 ==========
-            case "PendingSectionRoughTube":
-                builder.AddContent(0, item.PendingSectionRoughTube.HasValue ? ((int)item.PendingSectionRoughTube.Value).ToString() : "-");
+            // ========== G18: 在产节点待量（16 个生产模式，含成检，属性名 = 列 Key） ==========
+            case "RoughTubeProcessing" or "InProcessRepair" or
+                 "ColdRoll110" or "ColdRoll90" or "ColdRoll60" or "ColdRoll50" or "ColdRoll30" or "ColdRoll20" or
+                 "LD50" or "ThreeRollColdRoll" or "LD15" or "ColdDraw" or
+                 "PipeBending" or "PipeCorrugating" or "PipeFinning" or "AdditionalFinalInspection":
+                var pending = typeof(WorkOrderExecutionSummaryDto).GetProperty(col.Key!)?.GetValue(item) as decimal?;
+                builder.AddContent(0, pending.HasValue ? ((int)pending.Value).ToString() : "-");
                 break;
-            case "PendingSectionWarehouseFix":
-                builder.AddContent(0, item.PendingSectionWarehouseFix.HasValue ? ((int)item.PendingSectionWarehouseFix.Value).ToString() : "-");
+            case "CurrentProcess":
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.CurrentProcess));
                 break;
-            case "PendingSection60Roll":
-                builder.AddContent(0, item.PendingSection60Roll.HasValue ? ((int)item.PendingSection60Roll.Value).ToString() : "-");
-                break;
-            case "PendingSection50Roll":
-                builder.AddContent(0, item.PendingSection50Roll.HasValue ? ((int)item.PendingSection50Roll.Value).ToString() : "-");
-                break;
-            case "PendingSection30Roll":
-                builder.AddContent(0, item.PendingSection30Roll.HasValue ? ((int)item.PendingSection30Roll.Value).ToString() : "-");
-                break;
-            case "PendingSection20Roll":
-                builder.AddContent(0, item.PendingSection20Roll.HasValue ? ((int)item.PendingSection20Roll.Value).ToString() : "-");
-                break;
-            case "PendingSectionThreeRoll":
-                builder.AddContent(0, item.PendingSectionThreeRoll.HasValue ? ((int)item.PendingSectionThreeRoll.Value).ToString() : "-");
-                break;
-            case "PendingSectionDrawBench":
-                builder.AddContent(0, item.PendingSectionDrawBench.HasValue ? ((int)item.PendingSectionDrawBench.Value).ToString() : "-");
-                break;
-            case "DeformedProcessCompleted":
-                builder.AddContent(0, item.DeformedProcessCompleted switch { true => "是", false => "否", null => "略" });
+            case "NextProcess":
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.NextProcess));
                 break;
             case "ProductionAttentionProcess":
-                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProductionAttentionProcess ?? "-"));
+                builder.AddContent(0, ProcessDisplayHelper.GetProcessNameTextOrDash(item.ProductionAttentionProcess));
                 break;
             case "MaxBatchRemainingWorkDays":
                 builder.AddContent(0, item.MaxBatchRemainingWorkDays.HasValue ? $"{item.MaxBatchRemainingWorkDays}天" : "-");
@@ -1483,15 +1681,10 @@ public partial class WorkOrderExecution
         _ => Color.Default
     };
 
-    /// <summary>到料实投一致性七档：0=一致(绿) 1=待投(蓝) 2/3=疑问系(橙) 4/5=错误系(红) 6=略(灰)，一眼可区分</summary>
+    /// <summary>用投料核查两档：0=「-」正常(默认灰) 1=疑问(橙)</summary>
     private static Color GetPlanInputConsistencyColor(int consistency) => consistency switch
     {
-        0 => Color.Success,
-        1 => Color.Info,
-        2 => Color.Warning,
-        3 => Color.Warning,
-        4 => Color.Error,
-        5 => Color.Error,
+        1 => Color.Warning,
         _ => Color.Default
     };
 
@@ -1595,7 +1788,6 @@ public partial class WorkOrderExecution
         "IsBatchDelivery" => item.IsBatchDelivery ? "是" : "否",
         "IsPaused" => item.IsPaused ? "是" : "否",
         "IsForceCompleted" => item.IsForceCompleted ? "是" : "否",
-        "DeformedProcessCompleted" => item.DeformedProcessCompleted switch { true => "是", false => "否", null => "略" },
         // ========== 状态 int→中文 ==========
         "MaterialPlanStatus" => item.MaterialPlanStatusText,
         "InputStatus" => item.InputStatusText,
@@ -1623,6 +1815,11 @@ public partial class WorkOrderExecution
         "InputEndDate" => item.InputEndDate?.ToString("yyyy-MM-dd") ?? "-",
         "WarehousingStartDate" => item.WarehousingStartDate?.ToString("yyyy-MM-dd") ?? "-",
         "WarehousingEndDate" => item.WarehousingEndDate?.ToString("yyyy-MM-dd") ?? "-",
+        "CriticalInboundStartDate" => item.CriticalInboundStartDate?.ToString("yyyy-MM-dd") ?? "-",
+        "CriticalInboundEndDate" => item.CriticalInboundEndDate?.ToString("yyyy-MM-dd") ?? "-",
+        "OrderInboundStartDate" => item.OrderInboundStartDate?.ToString("yyyy-MM-dd") ?? "-",
+        "OrderInboundEndDate" => item.OrderInboundEndDate?.ToString("yyyy-MM-dd") ?? "-",
+        "NonRegularOutEndDate" => item.NonRegularOutEndDate?.ToString("yyyy-MM-dd") ?? "-",
         "EstimatedProcessCompletionDate" => item.EstimatedProcessCompletionDate?.ToString("yyyy-MM-dd") ?? "-",
         // ========== 长度 / 比率 ==========
         "MinLength" => item.MinLength?.ToString("G29") ?? "-",
@@ -1633,14 +1830,20 @@ public partial class WorkOrderExecution
         "EstimatedInputRatio" => item.EstimatedInputRatio > 0 ? $"{item.EstimatedInputRatio:F1}%" : "-",
         "FlowOutputRatio" => item.FlowOutputRatio > 0 ? $"{item.FlowOutputRatio:F1}%" : "-",
         "InputOutputRatio" => item.InputOutputRatio > 0 ? $"{item.InputOutputRatio:F1}%" : "-",
+        "EffectiveInboundRatio" => item.EffectiveInboundRatio.HasValue ? $"{item.EffectiveInboundRatio.Value:F1}%" : "-",
+        "CriticalInboundRatio" => item.CriticalInboundRatio.HasValue ? $"{item.CriticalInboundRatio.Value:F1}%" : "-",
+        "OrderInboundRatio" => item.OrderInboundRatio.HasValue ? $"{item.OrderInboundRatio.Value:F1}%" : "-",
+        "NonRegularOutRatio" => item.NonRegularOutRatio.HasValue ? $"{item.NonRegularOutRatio.Value:F1}%" : "-",
+        "StockOutRatio" => item.StockOutRatio.HasValue ? $"{item.StockOutRatio.Value:F1}%" : "-",
         // ========== 整数取整（§10.7 列表页整数） ==========
         "TotalMeters" => ((int)item.TotalMeters).ToString(),
         "TotalWeight" => ((int)item.TotalWeight).ToString(),
         "InputWeight" => ((int)item.InputWeight).ToString(),
         "TheoreticalOutputQty" => ((int)item.TheoreticalOutputQty).ToString(),
+        "PreLossOutputQty" => ((int)item.PreLossOutputQty).ToString(),
         "TheoreticalOutputWeight" => ((int)item.TheoreticalOutputWeight).ToString(),
-        "ValidInputWeight" => ((int)item.ValidInputWeight).ToString(),
         "ValidOutputQty" => ((int)item.ValidOutputQty).ToString(),
+        "RealtimePreLossOutputQty" => ((int)item.RealtimePreLossOutputQty).ToString(),
         "ValidOutputWeight" => ((int)item.ValidOutputWeight).ToString(),
         // ========== 重量（>0 取整，否则 "-"） ==========
         "PlanTotalWeight" => item.PlanTotalWeight > 0 ? ((int)item.PlanTotalWeight).ToString() : "-",
@@ -1649,6 +1852,7 @@ public partial class WorkOrderExecution
         "ArrivedTotalWeight" => item.ArrivedTotalWeight > 0 ? ((int)item.ArrivedTotalWeight).ToString() : "-",
         "OrderedPendingWeight" => item.OrderedPendingWeight > 0 ? ((int)item.OrderedPendingWeight).ToString() : "-",
         "ArrivedPendingOutWeight" => item.ArrivedPendingOutWeight > 0 ? ((int)item.ArrivedPendingOutWeight).ToString() : "-",
+        "NonPickOutTotalWeight" => item.NonPickOutTotalWeight > 0 ? ((int)item.NonPickOutTotalWeight).ToString() : "-",
         "OutSelfUnopenedTotalWeight" => item.OutSelfUnopenedTotalWeight > 0 ? ((int)item.OutSelfUnopenedTotalWeight).ToString() : "-",
         "OutOtherUnopenedTotalWeight" => item.OutOtherUnopenedTotalWeight > 0 ? ((int)item.OutOtherUnopenedTotalWeight).ToString() : "-",
         "OutSelfUsedTotalWeight" => item.OutSelfUsedTotalWeight > 0 ? ((int)item.OutSelfUsedTotalWeight).ToString() : "-",
@@ -1677,18 +1881,21 @@ public partial class WorkOrderExecution
         // G4~G8 新增: 出库量 / 计划未出库 / 出库四档（允许负值，故非零即显示）
         "PiercingOutWeight" => item.PiercingOutWeight != 0 ? ((int)item.PiercingOutWeight).ToString() : "-",
         "PiercingPendingOutWeight" => item.PiercingPendingOutWeight != 0 ? ((int)item.PiercingPendingOutWeight).ToString() : "-",
+        "PiercingNonPickOutWeight" => item.PiercingNonPickOutWeight != 0 ? ((int)item.PiercingNonPickOutWeight).ToString() : "-",
         "PiercingOutSelfUnopenedWeight" => item.PiercingOutSelfUnopenedWeight != 0 ? ((int)item.PiercingOutSelfUnopenedWeight).ToString() : "-",
         "PiercingOutOtherUnopenedWeight" => item.PiercingOutOtherUnopenedWeight != 0 ? ((int)item.PiercingOutOtherUnopenedWeight).ToString() : "-",
         "PiercingOutSelfUsedWeight" => item.PiercingOutSelfUsedWeight != 0 ? ((int)item.PiercingOutSelfUsedWeight).ToString() : "-",
         "PiercingOutOtherUsedWeight" => item.PiercingOutOtherUsedWeight != 0 ? ((int)item.PiercingOutOtherUsedWeight).ToString() : "-",
         "SemiOutWeight" => item.SemiOutWeight != 0 ? ((int)item.SemiOutWeight).ToString() : "-",
         "SemiPendingOutWeight" => item.SemiPendingOutWeight != 0 ? ((int)item.SemiPendingOutWeight).ToString() : "-",
+        "SemiNonPickOutWeight" => item.SemiNonPickOutWeight != 0 ? ((int)item.SemiNonPickOutWeight).ToString() : "-",
         "SemiOutSelfUnopenedWeight" => item.SemiOutSelfUnopenedWeight != 0 ? ((int)item.SemiOutSelfUnopenedWeight).ToString() : "-",
         "SemiOutOtherUnopenedWeight" => item.SemiOutOtherUnopenedWeight != 0 ? ((int)item.SemiOutOtherUnopenedWeight).ToString() : "-",
         "SemiOutSelfUsedWeight" => item.SemiOutSelfUsedWeight != 0 ? ((int)item.SemiOutSelfUsedWeight).ToString() : "-",
         "SemiOutOtherUsedWeight" => item.SemiOutOtherUsedWeight != 0 ? ((int)item.SemiOutOtherUsedWeight).ToString() : "-",
         "FinishOutWeight" => item.FinishOutWeight != 0 ? ((int)item.FinishOutWeight).ToString() : "-",
         "FinishPendingOutWeight" => item.FinishPendingOutWeight != 0 ? ((int)item.FinishPendingOutWeight).ToString() : "-",
+        "FinishNonPickOutWeight" => item.FinishNonPickOutWeight != 0 ? ((int)item.FinishNonPickOutWeight).ToString() : "-",
         "FinishOutSelfUnopenedWeight" => item.FinishOutSelfUnopenedWeight != 0 ? ((int)item.FinishOutSelfUnopenedWeight).ToString() : "-",
         "FinishOutOtherUnopenedWeight" => item.FinishOutOtherUnopenedWeight != 0 ? ((int)item.FinishOutOtherUnopenedWeight).ToString() : "-",
         "FinishOutSelfUsedWeight" => item.FinishOutSelfUsedWeight != 0 ? ((int)item.FinishOutSelfUsedWeight).ToString() : "-",
@@ -1697,7 +1904,35 @@ public partial class WorkOrderExecution
         "InventoryOutUnopenedWeight" => item.InventoryOutUnopenedWeight != 0 ? ((int)item.InventoryOutUnopenedWeight).ToString() : "-",
         "InventoryOutSelfUsedWeight" => item.InventoryOutSelfUsedWeight != 0 ? ((int)item.InventoryOutSelfUsedWeight).ToString() : "-",
         "SplitInputWeight" => item.SplitInputWeight != 0 ? ((int)item.SplitInputWeight).ToString() : "-",
+        // ========== G10/G11: 委外制成品（生产侧/检验侧） ==========
+        "SubProdMadeRatio" => item.SubProdMadeRatio.HasValue ? $"{item.SubProdMadeRatio.Value:F1}%" : "-",
+        "SubProdOpenedMadeRatio" => item.SubProdOpenedMadeRatio.HasValue ? $"{item.SubProdOpenedMadeRatio.Value:F1}%" : "-",
+        "SubProdUnopenedMadeRatio" => item.SubProdUnopenedMadeRatio.HasValue ? $"{item.SubProdUnopenedMadeRatio.Value:F1}%" : "-",
+        "SubProdStartDate" => item.SubProdStartDate?.ToString("yyyy-MM-dd") ?? "-",
+        "SubProdRequireRecoveryDate" => item.SubProdRequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "-",
+        "SubProdRawQty" => item.SubProdRawQty?.ToString() ?? "-",
+        "SubProdRawWeight" => item.SubProdRawWeight.HasValue ? ((int)item.SubProdRawWeight.Value).ToString() : "-",
+        "SubProdTargetQty" => item.SubProdTargetQty?.ToString() ?? "-",
+        "SubProdTargetWeight" => item.SubProdTargetWeight.HasValue ? ((int)item.SubProdTargetWeight.Value).ToString() : "-",
+        "SubProdRecoveryStatus" => item.SubProdRecoveryStatusText ?? "-",
+        "SubProdRecoveryDeadline" => item.SubProdRecoveryDeadline?.ToString("yyyy-MM-dd") ?? "-",
+        "SubProdRecoveredQty" => item.SubProdRecoveredQty?.ToString() ?? "-",
+        "SubProdRecoveredWeight" => item.SubProdRecoveredWeight.HasValue ? ((int)item.SubProdRecoveredWeight.Value).ToString() : "-",
+        "SubInspMadeRatio" => item.SubInspMadeRatio.HasValue ? $"{item.SubInspMadeRatio.Value:F1}%" : "-",
+        "SubInspStartDate" => item.SubInspStartDate?.ToString("yyyy-MM-dd") ?? "-",
+        "SubInspRequireRecoveryDate" => item.SubInspRequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "-",
+        "SubInspRawQty" => item.SubInspRawQty?.ToString() ?? "-",
+        "SubInspRawWeight" => item.SubInspRawWeight.HasValue ? ((int)item.SubInspRawWeight.Value).ToString() : "-",
+        "SubInspTargetQty" => item.SubInspTargetQty?.ToString() ?? "-",
+        "SubInspTargetWeight" => item.SubInspTargetWeight.HasValue ? ((int)item.SubInspTargetWeight.Value).ToString() : "-",
+        "SubInspRecoveryStatus" => item.SubInspRecoveryStatusText ?? "-",
+        "SubInspRecoveryDeadline" => item.SubInspRecoveryDeadline?.ToString("yyyy-MM-dd") ?? "-",
+        "SubInspRecoveredQty" => item.SubInspRecoveredQty?.ToString() ?? "-",
+        "SubInspRecoveredWeight" => item.SubInspRecoveredWeight.HasValue ? ((int)item.SubInspRecoveredWeight.Value).ToString() : "-",
         "WarehousingTotalWeight" => item.WarehousingTotalWeight > 0 ? ((int)item.WarehousingTotalWeight).ToString() : "-",
+        "CriticalInboundWeight" => item.CriticalInboundWeight > 0 ? ((int)item.CriticalInboundWeight).ToString() : "-",
+        "OrderInboundWeight" => item.OrderInboundWeight > 0 ? ((int)item.OrderInboundWeight).ToString() : "-",
+        "NonRegularOutWeight" => item.NonRegularOutWeight > 0 ? ((int)item.NonRegularOutWeight).ToString() : "-",
         // ========== 可空数值 → "-" ==========
         "ProcessInspectionDefectQty" => item.ProcessInspectionDefectQty?.ToString() ?? "-",
         "FinalInspectionDefectQty" => item.FinalInspectionDefectQty?.ToString() ?? "-",
@@ -1710,30 +1945,30 @@ public partial class WorkOrderExecution
         "TotalQuantity" => item.TotalQuantity.ToString(),
         "TotalBatchCount" => item.TotalBatchCount.ToString(),
         "InputQuantity" => item.InputQuantity.ToString(),
-        "ValidBatchCount" => item.ValidBatchCount.ToString(),
-        "ValidInputQuantity" => item.ValidInputQuantity.ToString(),
         "FlowTotalBatchCount" => item.FlowTotalBatchCount.ToString(),
         "FlowIncompleteBatchCount" => item.FlowIncompleteBatchCount.ToString(),
         "WarehousingTotalQty" => item.WarehousingTotalQty > 0 ? item.WarehousingTotalQty.ToString() : "-",
+        "CriticalInboundQty" => item.CriticalInboundQty > 0 ? item.CriticalInboundQty.ToString() : "-",
+        "OrderInboundQty" => item.OrderInboundQty > 0 ? item.OrderInboundQty.ToString() : "-",
+        "NonRegularOutQty" => item.NonRegularOutQty > 0 ? item.NonRegularOutQty.ToString() : "-",
         // ========== 天数 ==========
         "FlowMaxRemainingWorkDays" => item.FlowMaxRemainingWorkDays > 0 ? $"{item.FlowMaxRemainingWorkDays}天" : "-",
         "TotalRemainingWorkDays" => item.TotalRemainingWorkDays.HasValue ? $"{item.TotalRemainingWorkDays}天" : "-",
         "CapacityWorkDays" => item.CapacityWorkDays.HasValue ? $"{item.CapacityWorkDays}天" : "-",
         "DaysDiffFromDelivery" => item.DaysDiffFromDelivery.HasValue ? $"{item.DaysDiffFromDelivery}天" : "-",
         "MaxBatchRemainingWorkDays" => item.MaxBatchRemainingWorkDays.HasValue ? $"{item.MaxBatchRemainingWorkDays}天" : "-",
-        // ========== 在产节点待量 ==========
-        "PendingSectionRoughTube" => item.PendingSectionRoughTube.HasValue ? ((int)item.PendingSectionRoughTube.Value).ToString() : "-",
-        "PendingSectionWarehouseFix" => item.PendingSectionWarehouseFix.HasValue ? ((int)item.PendingSectionWarehouseFix.Value).ToString() : "-",
-        "PendingSection60Roll" => item.PendingSection60Roll.HasValue ? ((int)item.PendingSection60Roll.Value).ToString() : "-",
-        "PendingSection50Roll" => item.PendingSection50Roll.HasValue ? ((int)item.PendingSection50Roll.Value).ToString() : "-",
-        "PendingSection30Roll" => item.PendingSection30Roll.HasValue ? ((int)item.PendingSection30Roll.Value).ToString() : "-",
-        "PendingSection20Roll" => item.PendingSection20Roll.HasValue ? ((int)item.PendingSection20Roll.Value).ToString() : "-",
-        "PendingSectionThreeRoll" => item.PendingSectionThreeRoll.HasValue ? ((int)item.PendingSectionThreeRoll.Value).ToString() : "-",
-        "PendingSectionDrawBench" => item.PendingSectionDrawBench.HasValue ? ((int)item.PendingSectionDrawBench.Value).ToString() : "-",
+        // ========== 在产节点待量（16 个生产模式，含成检，属性名 = 列 Key） ==========
+        "RoughTubeProcessing" or "InProcessRepair" or
+        "ColdRoll110" or "ColdRoll90" or "ColdRoll60" or "ColdRoll50" or "ColdRoll30" or "ColdRoll20" or
+        "LD50" or "ThreeRollColdRoll" or "LD15" or "ColdDraw" or
+        "PipeBending" or "PipeCorrugating" or "PipeFinning" or "AdditionalFinalInspection"
+            => (typeof(WorkOrderExecutionSummaryDto).GetProperty(key)?.GetValue(item) as decimal?) is decimal pv ? ((int)pv).ToString() : "-",
         // ========== 字典 / 生产模式 ==========
         "UrgencyLevel" => string.IsNullOrEmpty(item.UrgencyLevel) ? "-" : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "-"),
         "RawMaterialLockRemark" => DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? "-",
-        "ProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameText(item.ProductionAttentionProcess ?? "-") ?? "",
+        "CurrentProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(item.CurrentProcess),
+        "NextProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(item.NextProcess),
+        "ProductionAttentionProcess" => ProcessDisplayHelper.GetProcessNameTextOrDash(item.ProductionAttentionProcess),
         "ProductionFlowProperty" => string.IsNullOrEmpty(item.ProductionFlowProperty) ? "" : (DictValueDisplayHelper.GetText(DictValueDefaults.ProductionFlowKey, item.ProductionFlowProperty) ?? ""),
         // ========== 文本 ==========
         "WorkOrderNo" => item.WorkOrderNo ?? "",

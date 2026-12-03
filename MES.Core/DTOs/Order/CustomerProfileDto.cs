@@ -56,6 +56,12 @@ public class CustomerProfileDto
     public string? Address { get; set; }
 
     /// <summary>
+    /// 业务类型（销售 / 加工）
+    /// </summary>
+    [JsonConverter(typeof(JsonStringEnumConverter))]
+    public CustomerBusinessType BusinessType { get; set; }
+
+    /// <summary>
     /// 客户状态
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter))]

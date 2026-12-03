@@ -9,6 +9,7 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Shared;
@@ -151,6 +152,7 @@ public partial class Customers
         public string CustomerUnit { get; set; } = string.Empty;
         public string EndCustomer { get; set; } = string.Empty;
         public string CustomerShortName { get; set; } = string.Empty;
+        public CustomerBusinessType BusinessType { get; set; } = CustomerBusinessType.Sales;
         public CustomerStatus Status { get; set; }
         public string? ContactPerson { get; set; }
         public string? ContactPhone { get; set; }
@@ -160,8 +162,8 @@ public partial class Customers
 
     // ========== 列定义 ==========
 
-    // 列偏好版本键：新增「客户简称」列后递增，强制老用户按新默认重新加载（col_prefs_customers_v3）
-    private const string ColumnPrefsVersion = "v3";
+    // 列偏好版本键：调整默认列顺序（客户简称置于客户单位前）后递增，强制老用户按新默认重新加载（col_prefs_customers_v5）
+    private const string ColumnPrefsVersion = "v5";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -270,11 +272,12 @@ public partial class Customers
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // ========== ① 基本信息（默认仅显示：业务员/最终用户/状态；客户编码/客户单位/联系人/电话/地址/备注默认隐藏） ==========
-        new() { Key = "CustomerCode",  Label = "客户编码", SortKey = "customercode",  FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
+        new() { Key = "CustomerCode",  Label = "客户编码", SortKey = "customercode",  FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "Salesman",      Label = "业务员",   SortKey = "salesman",      FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "BusinessType",  Label = "业务类型", SortKey = "businesstype",  FilterType = "enum",   EnumOptions = DisplayHelper.GetEnumFilterOptions<CustomerBusinessType>(), Width = "100", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "customershortname", FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "CustomerUnit",  Label = "客户单位", SortKey = "customerunit",  FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "EndCustomer",   Label = "最终用户", SortKey = "endcustomer",   FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
-        new() { Key = "CustomerShortName", Label = "客户简称", SortKey = "customershortname", FilterType = "string", IsRequired = true, Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "Status",        Label = "状态",     SortKey = "status",        FilterType = "enum",   EnumOptions = DisplayHelper.GetEnumFilterOptions<CustomerStatus>(), Width = "120", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ContactPerson", Label = "联系人",     SortKey = "contactperson", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
         new() { Key = "ContactPhone",  Label = "联系电话",   SortKey = "contactphone",  FilterType = "string", Width = "120", GroupKey = 1, GroupName = "① 基本信息", Visible = false },
@@ -308,22 +311,17 @@ public partial class Customers
             if (!_statFieldMap.TryGetValue(col.Key, out var map)) continue; // 非数值列不合计
             // 区间模式下未激活列置「—」（口径与所选区间不同源，显旧值误导）
             if (!IsTradeColumnActive(col.Key)) { _pageSums[col.Key] = "—"; continue; }
+            // 本页全为加工档案（往来信息不适用）时页脚也显示「—」
+            if (_pageItems.All(i => i.BusinessType == CustomerBusinessType.Processing)) { _pageSums[col.Key] = "—"; continue; }
 
-            var weightProp = props[map.WeightField];
-            var amountProp = props[map.AmountField];
-            var weight = _pageItems.Sum(item => (decimal)(weightProp.GetValue(item) ?? 0m));
-            var amount = _pageItems.Sum(item => (decimal)(amountProp.GetValue(item) ?? 0m));
-
-            if (map.CountField != null)
-            {
-                var countProp = props[map.CountField];
-                var count = _pageItems.Sum(item => (int)(countProp.GetValue(item) ?? 0));
-                _pageSums[col.Key] = BuildStatText(true, count, weight, amount);
-            }
-            else
-            {
-                _pageSums[col.Key] = BuildStatText(false, 0, weight, amount);
-            }
+            // 页脚 = 当前页每行显示值（单/吨/万均取整）逐行相加，与单元格 RenderStatText 口径一致
+            _pageSums[col.Key] = OrderOverviewFormatter.RenderTradeSumText(
+                _pageItems,
+                map.CountField != null ? props[map.CountField] : null,
+                map.WeightField != null ? props[map.WeightField] : null,
+                map.AmountField != null ? props[map.AmountField] : null,
+                withCount: map.CountField != null,
+                showAmount: _showTradeAmount);
         }
     }
 
@@ -642,6 +640,7 @@ public partial class Customers
             CustomerUnit = item.CustomerUnit,
             EndCustomer = item.EndCustomer,
             CustomerShortName = item.CustomerShortName,
+            BusinessType = item.BusinessType,
             Status = item.Status,
             ContactPerson = item.ContactPerson,
             ContactPhone = item.ContactPhone,
@@ -661,7 +660,6 @@ public partial class Customers
         if (!_editCache.TryGetValue(item.Id, out var cache)) return;
 
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(cache.CustomerCode)) errors.Add("客户编码不能为空");
         if (string.IsNullOrWhiteSpace(cache.Salesman)) errors.Add("业务员不能为空");
         if (string.IsNullOrWhiteSpace(cache.CustomerUnit)) errors.Add("客户单位不能为空");
         if (string.IsNullOrWhiteSpace(cache.CustomerShortName)) errors.Add("客户简称不能为空");
@@ -682,6 +680,7 @@ public partial class Customers
                 ContactPerson = cache.ContactPerson,
                 ContactPhone = cache.ContactPhone,
                 Address = cache.Address,
+                BusinessType = cache.BusinessType,
                 Status = cache.Status,
                 Remark = cache.Remark
             };
@@ -695,6 +694,7 @@ public partial class Customers
                 item.CustomerUnit = cache.CustomerUnit;
                 item.EndCustomer = cache.EndCustomer;
                 item.CustomerShortName = cache.CustomerShortName;
+                item.BusinessType = cache.BusinessType;
                 item.Status = cache.Status;
                 item.ContactPerson = cache.ContactPerson;
                 item.ContactPhone = cache.ContactPhone;
@@ -763,8 +763,10 @@ public partial class Customers
         var isEditing = _editingIds.Contains(item.Id);
         var cache = isEditing && _editCache.TryGetValue(item.Id, out var c) ? c : null;
 
-        // 区间模式下未激活的统计列置「—」（口径与所选区间不同源，显旧值误导）
-        if (col.GroupKey == 2 && _statFieldMap.ContainsKey(col.Key) && !IsTradeColumnActive(col.Key))
+        // 区间模式下未激活的统计列置「—」（口径与所选区间不同源，显旧值误导）；
+        // 加工档案不参与销售往来统计，其 ② 往来信息 一律「—」
+        if (col.GroupKey == 2 && _statFieldMap.ContainsKey(col.Key)
+            && (!IsTradeColumnActive(col.Key) || item.BusinessType == CustomerBusinessType.Processing))
         {
             builder.OpenElement(0, "span");
             builder.AddAttribute(1, "style", "color:#9e9e9e");
@@ -787,20 +789,8 @@ public partial class Customers
         switch (col.Key)
         {
             case "CustomerCode":
-                if (isEditing && cache != null)
-                {
-                    builder.OpenComponent<MudTextField<string>>(0);
-                    builder.AddAttribute(1, "Dense", true);
-                    builder.AddAttribute(2, "Variant", Variant.Outlined);
-                    builder.AddAttribute(3, "Value", cache.CustomerCode);
-                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.CustomerCode = v));
-                    builder.AddAttribute(5, "Class", "compact-input");
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, item.CustomerCode);
-                }
+                // 客户编码由系统自动生成（对齐供应商编码），列表内只读不可编辑
+                builder.AddContent(0, item.CustomerCode);
                 break;
             case "Salesman":
                 if (isEditing && cache != null)
@@ -816,6 +806,42 @@ public partial class Customers
                 else
                 {
                     builder.AddContent(0, item.Salesman);
+                }
+                break;
+            case "BusinessType":
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudSelect<string>>(0);
+                    builder.AddAttribute(1, "Value", cache.BusinessType.ToString());
+                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v =>
+                    {
+                        cache.BusinessType = v == CustomerBusinessType.Processing.ToString()
+                            ? CustomerBusinessType.Processing
+                            : CustomerBusinessType.Sales;
+                    }));
+                    builder.AddAttribute(3, "Dense", true);
+                    builder.AddAttribute(4, "Variant", Variant.Outlined);
+                    builder.AddAttribute(5, "Class", "compact-input");
+                    builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                    {
+                        foreach (var opt in DisplayHelper.GetEnumOptions<CustomerBusinessType>())
+                        {
+                            cb.OpenComponent<MudSelectItem<string>>(0);
+                            cb.AddAttribute(1, "Value", opt.Value);
+                            cb.AddAttribute(2, "Text", opt.Display);
+                            cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt.Display)));
+                            cb.CloseComponent();
+                        }
+                    }));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", item.BusinessType == CustomerBusinessType.Sales ? Color.Primary : Color.Secondary);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, EnumHelper.GetDisplayName(item.BusinessType))));
+                    builder.CloseComponent();
                 }
                 break;
             case "CustomerUnit":
@@ -1008,10 +1034,6 @@ public partial class Customers
         return true;
     }
 
-    /// <summary>统计列页内合计文本（同 RenderStatText 数值口径，整单/吨/万 取整）</summary>
-    private string BuildStatText(bool withCount, int count, decimal weightKg, decimal amountYuan)
-        => OrderOverviewFormatter.RenderTradeText(count, weightKg, amountYuan, withCount, _showTradeAmount);
-
     // ========== 打印方法（Mode A 列表打印：按当前可见列——含 ② 往来信息 全部统计列——完整打印选中行） ==========
 
     /// <summary>打印选中客户（按当前可见列渲染列表 PDF，Mode A 前端已准备数据）</summary>
@@ -1061,7 +1083,8 @@ public partial class Customers
     {
         if (col.GroupKey == 2)
         {
-            if (_statFieldMap.ContainsKey(col.Key) && !IsTradeColumnActive(col.Key))
+            if (_statFieldMap.ContainsKey(col.Key)
+                && (!IsTradeColumnActive(col.Key) || item.BusinessType == CustomerBusinessType.Processing))
                 return "—";
             return RenderStatText(item, col.Key) ?? "-";
         }
@@ -1070,6 +1093,7 @@ public partial class Customers
         {
             "CustomerCode" => item.CustomerCode,
             "Salesman" => item.Salesman,
+            "BusinessType" => EnumHelper.GetDisplayName(item.BusinessType),
             "CustomerUnit" => item.CustomerUnit,
             "EndCustomer" => item.EndCustomer,
             "CustomerShortName" => item.CustomerShortName,

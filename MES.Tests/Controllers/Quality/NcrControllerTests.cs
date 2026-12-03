@@ -25,7 +25,7 @@ public class NcrControllerTests : ControllerTestBase
         // Arrange
         var pagedResult = new PagedResult<NcrDto>
         {
-            Items = new List<NcrDto> { new() { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished } },
+            Items = new List<NcrDto> { new() { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialForm.Finished } },
             TotalCount = 1,
             PageIndex = 1,
             PageSize = 20
@@ -60,7 +60,7 @@ public class NcrControllerTests : ControllerTestBase
     public async Task GetById_ReturnsOk()
     {
         // Arrange
-        var dto = new NcrDto { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished };
+        var dto = new NcrDto { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialForm.Finished };
         _serviceMock.Setup(x => x.GetByIdAsync(1)).ReturnsAsync(dto);
 
         // Act
@@ -91,7 +91,7 @@ public class NcrControllerTests : ControllerTestBase
     {
         // Arrange
         var request = new CreateNcrRequest { ProductionBatchNo = "BATCH001" };
-        var dto = new NcrDto { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialType.OrderFinished, Status = NcrStatus.Processing };
+        var dto = new NcrDto { Id = 1, ProductionBatchNo = "BATCH001", PipeCategory = MaterialForm.Finished, Status = NcrStatus.Processing };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(dto);
 
         // Act
@@ -222,7 +222,7 @@ public class NcrControllerTests : ControllerTestBase
         {
             ReportDate = DateTime.Today,
             ProductionBatchNo = "BATCH001",
-            PipeCategory = MaterialType.OrderFinished,
+            PipeCategory = MaterialForm.Finished,
             Status = NcrStatus.Ignored
         };
         _serviceMock.Setup(x => x.CreateAsync(request)).ReturnsAsync(new NcrDto { Id = 1, Status = NcrStatus.Ignored });

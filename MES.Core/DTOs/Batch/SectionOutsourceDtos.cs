@@ -29,14 +29,28 @@ public class SectionOutsourceDto
     public string ProcessName { get; set; } = null!;
     /// <summary>制造规格（从ProcessGroup冗余）</summary>
     public string? ManufacturingSpec { get; set; }
-    /// <summary>委外工段名称</summary>
+    /// <summary>起始加工工段名称（英文 Key；单工段时与 EndSectionName 相同）</summary>
     public string SectionName { get; set; } = null!;
-    /// <summary>执行序号（来自生产模式中该工段的顺序值）</summary>
+    /// <summary>起始加工工段执行序号（来自生产模式中该工段的顺序值）</summary>
     public int SequenceNumber { get; set; }
+    /// <summary>截止加工生产模式ID（单工段时 = ProcessGroupId）</summary>
+    public int EndProcessGroupId { get; set; }
+    /// <summary>截止加工生产模式名称（单工段时 = ProcessName）</summary>
+    public string EndProcessName { get; set; } = null!;
+    /// <summary>截止加工工段名称（英文 Key；回收/统计/扫码回收以此为准；单工段时 = SectionName）</summary>
+    public string EndSectionName { get; set; } = null!;
+    /// <summary>截止加工工段执行序号（单工段时 = SequenceNumber）</summary>
+    public int EndSequenceNumber { get; set; }
+    /// <summary>是否多工段（起始与截止不同；显示层据此决定是否拼接区间文本）</summary>
+    public bool IsMultiSection =>
+        ProcessGroupId != EndProcessGroupId
+        || !string.Equals(SectionName, EndSectionName, StringComparison.OrdinalIgnoreCase);
     /// <summary>委外单位</summary>
     public string OutsourceVendor { get; set; } = null!;
     /// <summary>发出日期</summary>
     public DateTime SendOutDate { get; set; }
+    /// <summary>发出人</summary>
+    public string? OperatorName { get; set; }
     /// <summary>发出数量（支数）</summary>
     public int? SendQuantity { get; set; }
     /// <summary>发出重量(kg)</summary>
@@ -117,6 +131,20 @@ public class CreateSectionOutsourceRequest
     /// <summary>执行序号（0=由系统自动从生产模式解析）</summary>
     public int SequenceNumber { get; set; }
 
+    // ===== 截止加工位置（多工段必填；单工段留空，服务端填 = 起始值）=====
+    // EndSequenceNumber 不由客户端传入，服务端按截止工段在生产模式中的位置推导
+
+    /// <summary>截止加工生产模式ID（单工段留空）</summary>
+    public int? EndProcessGroupId { get; set; }
+
+    /// <summary>截止加工生产模式名称（单工段留空）</summary>
+    [MaxLength(50)]
+    public string? EndProcessName { get; set; }
+
+    /// <summary>截止加工工段名称（单工段留空）</summary>
+    [MaxLength(50)]
+    public string? EndSectionName { get; set; }
+
     /// <summary>
     /// 是否厂内（虚拟发外）。true=可挂任意工段，默认略状态无需回收，OutsourceVendor 填车间名称；false=真正委外
     /// </summary>
@@ -128,6 +156,10 @@ public class CreateSectionOutsourceRequest
 
     [Required(ErrorMessage = "发出日期不能为空")]
     public DateTime SendOutDate { get; set; }
+
+    /// <summary>发出人（留空 = 当前登录用户；扫码发出自动带登录人）</summary>
+    [MaxLength(50)]
+    public string? OperatorName { get; set; }
 
     public int? SendQuantity { get; set; }
     public decimal? SendWeight { get; set; }
@@ -171,6 +203,22 @@ public class UpdateSectionOutsourceRequest
     public int? SendQuantity { get; set; }
     public decimal? SendWeight { get; set; }
 
+    /// <summary>发出日期（留空 = 保持原值；不得晚于该记录最早的回收日期）</summary>
+    public DateTime? SendOutDate { get; set; }
+
+    // ===== 截止加工位置（留空 = 保持原值；EndSequenceNumber 由服务端推导）=====
+
+    /// <summary>截止加工生产模式ID（留空 = 保持原值）</summary>
+    public int? EndProcessGroupId { get; set; }
+
+    /// <summary>截止加工生产模式名称（留空 = 保持原值）</summary>
+    [MaxLength(50)]
+    public string? EndProcessName { get; set; }
+
+    /// <summary>截止加工工段名称（留空 = 保持原值）</summary>
+    [MaxLength(50)]
+    public string? EndSectionName { get; set; }
+
     /// <summary>计价单位（空→保持原值/厂外默认 PerKg）</summary>
     public PricingUnit? PricingUnit { get; set; }
 
@@ -183,8 +231,7 @@ public class UpdateSectionOutsourceRequest
     [MaxLength(100)]
     public string? OutsourceVendor { get; set; }
 
-    [MaxLength(100)]
-    public string? OutsourceSpec { get; set; }
+    // ⚠️ 不提供 OutsourceSpec：委外规格随发出物料确定，编辑时不可修改
 
     public DateTime? ExpectedReturnDate { get; set; }
     public bool? IsUrgent { get; set; }
@@ -215,19 +262,27 @@ public class OutsourceRecoveryDto
     public int? UnprocessedQuantity { get; set; }
     /// <summary>非正常回收重量</summary>
     public decimal? UnprocessedWeight { get; set; }
+    /// <summary>回收人</summary>
+    public string? OperatorName { get; set; }
     public string? Remark { get; set; }
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
 
     // ========== 冗余字段 ==========
+    /// <summary>生产批次 ID（用于跳转批次详情页）</summary>
+    public int ProductionBatchId { get; set; }
     /// <summary>批次号</summary>
     public string? ProductionBatchNo { get; set; }
     /// <summary>委外单位</summary>
     public string? OutsourceVendor { get; set; }
-    /// <summary>生产模式名称</summary>
+    /// <summary>生产模式名称（联表取 SectionOutsource：多工段时取截止生产模式）</summary>
     public string? ProcessName { get; set; }
-    /// <summary>工段名称</summary>
+    /// <summary>工段名称（联表取 SectionOutsource.EndSectionName，即截止加工工段）</summary>
     public string? SectionName { get; set; }
+    /// <summary>起始加工生产模式名称（联表取 SectionOutsource.ProcessName；单工段时 = ProcessName）</summary>
+    public string? StartProcessName { get; set; }
+    /// <summary>起始加工工段名称（联表取 SectionOutsource.SectionName；单工段时 = SectionName）</summary>
+    public string? StartSectionName { get; set; }
 
     /// <summary>委外规格</summary>
     public string? OutsourceSpec { get; set; }
@@ -266,6 +321,10 @@ public class CreateOutsourceRecoveryRequest
     /// <summary>非正常回收重量</summary>
     public decimal? UnprocessedWeight { get; set; }
 
+    /// <summary>回收人</summary>
+    [MaxLength(50)]
+    public string? OperatorName { get; set; }
+
     [MaxLength(500)]
     public string? Remark { get; set; }
 
@@ -286,6 +345,10 @@ public class UpdateOutsourceRecoveryRequest
     public decimal? RecoveryWeight { get; set; }
     public int? UnprocessedQuantity { get; set; }
     public decimal? UnprocessedWeight { get; set; }
+
+    /// <summary>回收人（null=不修改）</summary>
+    [MaxLength(50)]
+    public string? OperatorName { get; set; }
 
     [MaxLength(500)]
     public string? Remark { get; set; }

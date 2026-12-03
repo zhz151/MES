@@ -28,7 +28,7 @@ public class ProductStatusHelperTests
         var groups = Groups(Pg(ProcessKeys.ColdRoll60, 1), Pg(ProcessKeys.ColdDraw, 2));
 
         var result = ProductStatusHelper.Calculate(
-            ProcessKeys.ColdRoll60, Spec, nameof(MaterialType.Finished), groups, Spec);
+            ProcessKeys.ColdRoll60, Spec, OrderMatch.Stock, groups, Spec);
 
         result.Should().Be(ProductStatuses.Finished);
     }
@@ -38,7 +38,7 @@ public class ProductStatusHelperTests
     {
         // 制造规格用小写希腊字母 φ，成品规格用大写 Φ：OrdinalIgnoreCase 应折叠命中
         var result = ProductStatusHelper.Calculate(
-            ProcessKeys.ColdRoll60, "φ57×3", nameof(MaterialType.OrderFinished), new List<ProcessGroup>(), "Φ57×3");
+            ProcessKeys.ColdRoll60, "φ57×3", OrderMatch.Order, new List<ProcessGroup>(), "Φ57×3");
 
         result.Should().Be(ProductStatuses.Finished);
     }
@@ -47,7 +47,7 @@ public class ProductStatusHelperTests
     public void Calculate_规格相等但制造物品非成品_不返回Finished()
     {
         var result = ProductStatusHelper.Calculate(
-            ProcessKeys.ColdRoll60, Spec, nameof(MaterialType.SemiFinished), new List<ProcessGroup>(), Spec);
+            ProcessKeys.ColdRoll60, Spec, null, new List<ProcessGroup>(), Spec);
 
         result.Should().Be(ProductStatuses.InProgress);
     }
@@ -56,7 +56,7 @@ public class ProductStatusHelperTests
     public void Calculate_成品规格非空但制造规格不匹配_不返回Finished()
     {
         var result = ProductStatusHelper.Calculate(
-            ProcessKeys.ColdDraw, "Φ60×3", nameof(MaterialType.Finished), new List<ProcessGroup>(), Spec);
+            ProcessKeys.ColdDraw, "Φ60×3", OrderMatch.Stock, new List<ProcessGroup>(), Spec);
 
         result.Should().Be(ProductStatuses.InProgress);
     }
@@ -66,7 +66,7 @@ public class ProductStatusHelperTests
     {
         // 成品判定必须先于荒管判定：即使生产模式是荒管处理，规格达成品也返回 Finished
         var result = ProductStatusHelper.Calculate(
-            ProcessKeys.RoughTubeProcessing, Spec, nameof(MaterialType.Finished), new List<ProcessGroup>(), Spec);
+            ProcessKeys.RoughTubeProcessing, Spec, OrderMatch.Stock, new List<ProcessGroup>(), Spec);
 
         result.Should().Be(ProductStatuses.Finished);
     }
@@ -77,7 +77,7 @@ public class ProductStatusHelperTests
     public void Calculate_生产模式为荒管处理_返回RoughTube()
     {
         var result = ProductStatusHelper.Calculate(
-            ProcessKeys.RoughTubeProcessing, Spec, nameof(MaterialType.Surplus), new List<ProcessGroup>());
+            ProcessKeys.RoughTubeProcessing, Spec, OrderMatch.Stock, new List<ProcessGroup>());
 
         result.Should().Be(ProductStatuses.RoughTube);
     }
@@ -142,18 +142,14 @@ public class ProductStatusHelperTests
     [Fact]
     public void IsFinishedManufacturingItem_成品类物料_返回True()
     {
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.OrderFinished)).Should().BeTrue();
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.Finished)).Should().BeTrue();
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.CriticalFinished)).Should().BeTrue();
+        ProductStatusHelper.IsFinishedManufacturingItem(OrderMatch.Order).Should().BeTrue();
+        ProductStatusHelper.IsFinishedManufacturingItem(OrderMatch.Stock).Should().BeTrue();
+        ProductStatusHelper.IsFinishedManufacturingItem(OrderMatch.Critical).Should().BeTrue();
     }
 
     [Fact]
-    public void IsFinishedManufacturingItem_非成品类及空白_返回False()
+    public void IsFinishedManufacturingItem_未填制造物品_返回False()
     {
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.Surplus)).Should().BeFalse();
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.SemiFinished)).Should().BeFalse();
-        ProductStatusHelper.IsFinishedManufacturingItem(nameof(MaterialType.RoughTube)).Should().BeFalse();
         ProductStatusHelper.IsFinishedManufacturingItem(null).Should().BeFalse();
-        ProductStatusHelper.IsFinishedManufacturingItem("自定义").Should().BeFalse();
     }
 }

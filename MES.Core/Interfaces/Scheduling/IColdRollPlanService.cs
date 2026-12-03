@@ -14,7 +14,7 @@ public interface IColdRollPlanService
     Task<List<ColdRollPlanRowDto>> GetPlanAsync(string? sectionFilter);
 
     /// <summary>
-    /// 获取冷轧排程汇总（分档与主列表统一：在轧/待轧 各分 总量/特急/急/余量）
+    /// 获取冷轧排程汇总（分档与主列表统一：在轧/待轧 各分 总量/优先急/顺位急/待料急/余量）
     /// </summary>
     /// <param name="sectionFilter">工段筛选：null=全部</param>
     /// <param name="maxDiff">工量差筛选：null=全部(待轧近), 2=近2天, 4=近4天</param>
@@ -27,7 +27,7 @@ public interface IColdRollPlanService
     Task<List<ColdRollMachineEstimateDto>> GetMachineEstimateAsync();
 
     /// <summary>
-    /// 获取冷轧排程建议（半自动）：机台类型组级 特急锁定 → 流转保底 → 产能平衡 三步决策。
+    /// 获取冷轧排程建议（半自动）：机台类型组级 优先急锁定 → 流转保底 → 产能平衡 三步决策。
     /// 只读不写，矛盾（A/A'/B）标注交人；一键采用由前端走既有 save-all 通道回填小表。
     /// </summary>
     Task<List<ColdRollScheduleSuggestionDto>> GetScheduleSuggestionAsync();

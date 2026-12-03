@@ -34,6 +34,14 @@ public class ProcessDefinition : BaseEntity
     public bool IsColdDraw { get; set; }
 
     /// <summary>
+    /// 主工段（SectionKey，如 OuterPolish / ColdRolling / ColdDraw）。
+    /// 「在产节点待量」判定锚点：批次未到达此主工段即为该生产模式待产；到达后按其工段序号判定是否仍待产。
+    /// </summary>
+    [Required]
+    [MaxLength(50)]
+    public string MainSection { get; set; } = string.Empty;
+
+    /// <summary>
     /// 默认工段（JSON 数组字符串，存 SectionKey 列表，如 ["Straighten","CutToLength","Pickle","OuterPolish","OuterSpotGrinding","Inspection"]）。
     /// 计划页新增该生产模式行时自动填充的默认工段；null/空数组表示无默认工段。
     /// </summary>
