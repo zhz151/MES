@@ -93,6 +93,8 @@ public class OutboundQueryParams : QueryParams
     public int? InventoryBatchId { get; set; }
     public int? WarehouseId { get; set; }
     public string? OutboundType { get; set; }
+    /// <summary>目标仓库筛选（仅免检转出记录有值）</summary>
+    public int? TargetWarehouseId { get; set; }
     public DateTime? StartDate { get; set; }
     public DateTime? EndDate { get; set; }
 }

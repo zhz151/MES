@@ -91,6 +91,12 @@ public class CreateInboundRequest
     public List<AdditionalBatchEntryDto>? AdditionalBatchEntries { get; set; }
 
     /// <summary>
+    /// 源免检转出记录 Id（仅「免检转入」确认入库使用，bigint）。
+    /// 有值时服务端强制来源 = 免检转入，并校验目标仓库 / 幂等链接。
+    /// </summary>
+    public long? SourceOutboundRecordId { get; set; }
+
+    /// <summary>
     /// 是否启用定尺切割长度匹配硬校验（仅自动填充第2种「检验入库」按生产批号时由前端置 true）。
     /// true：FG 成品库 + 检验入库 + 订单类成品 + 定尺 + 生产批号非空 + 工单号非空时，
     /// 入库长度必须命中「本工单号」定尺长度集合，否则抛 BusinessException 禁止入库。

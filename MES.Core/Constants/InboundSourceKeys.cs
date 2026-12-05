@@ -3,7 +3,8 @@ namespace MES.Core.Constants;
 /// <summary>
 /// 入库来源英文稳定 Key 常量及双向映射（DictKey=InboundSourceKey）。
 /// <para>
-/// 固定 6 类：外购 / 委外穿孔 / 委外制成品 / 生产 / 检验 / 其它。
+/// 固定 7 类：外购 / 委外穿孔 / 委外制成品 / 生产 / 检验 / 其它 / 免检转入。
+/// 「免检转入」为系统生成来源（2026-12-05），由免检转出记录链接驱动，不参与手工录入。
 /// 「委外穿孔」= 圆棒送外部穿孔（绑委外-穿孔号 WW*）；
 /// 「委外制成品」= 荒管等送外部制造成品（绑委外制成品单 WZ*）。
 /// </para>
@@ -38,10 +39,16 @@ public static class InboundSourceKeys
     /// <summary>其它（手工兜底；不参与来源互斥，在哪张新建页录入就落哪个库）</summary>
     public const string Other = "Other";
 
+    /// <summary>
+    /// 免检转入（2026-12-05）：外来成品待检区 / 备料成品区「免检转出」后在目标仓库确认入库。
+    /// 系统生成来源，必须由转出记录链接驱动，**不出现在手工入库来源下拉**。
+    /// </summary>
+    public const string ExemptTransferIn = "ExemptTransferIn";
+
     /// <summary>全部 Key（有序，与字典 DisplayOrder 一致）</summary>
     public static readonly string[] All =
     [
-        Purchase, Subcontract, SubcontractManufacturing, ProductionInbound, InspectionInbound, Other
+        Purchase, Subcontract, SubcontractManufacturing, ProductionInbound, InspectionInbound, Other, ExemptTransferIn
     ];
 
     public static readonly IReadOnlyDictionary<string, string> KeyToChinese =
@@ -53,6 +60,7 @@ public static class InboundSourceKeys
             [ProductionInbound] = "生产",
             [InspectionInbound] = "检验",
             [Other] = "其它",
+            [ExemptTransferIn] = "免检转入",
         };
 
     public static readonly IReadOnlyDictionary<string, string> ChineseToKey =
@@ -67,6 +75,7 @@ public static class InboundSourceKeys
             ["检验"] = InspectionInbound,
             ["检验入库"] = InspectionInbound,
             ["其它"] = Other,
+            ["免检转入"] = ExemptTransferIn,
         };
 
     private static readonly HashSet<string> KeySet = new(All, StringComparer.Ordinal);
@@ -103,4 +112,11 @@ public static class InboundSourceKeys
     /// </summary>
     public static bool IsProductionBatchBound(string? source)
         => source is ProductionInbound or InspectionInbound;
+
+    /// <summary>
+    /// 是否为系统生成的入库来源（当前仅「免检转入」）。
+    /// 这类来源必须由免检转出记录链接驱动，前端手工来源下拉应过滤掉。
+    /// </summary>
+    public static bool IsSystemGenerated(string? source)
+        => source is ExemptTransferIn;
 }

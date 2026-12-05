@@ -1181,7 +1181,7 @@ public class WorkOrderServiceTests : TestBase
         item.InTransitWeight.Should().BeNull();
     }
 
-    // ==================== 卡片联动拆行伪键（2026-09-17：执行档拆 未购/在途、完善档拆 未完整/已计划/部分采购） ====================
+    // ==================== 卡片联动拆行伪键（2026-12 改版：待投料拆完善单行 + 执行 5 阶段 + 质量补料；成购拆 部分采购/已计划/未购/在途） ====================
 
     [Fact]
     public async Task GetPagedWithPlansAsync_卡片联动_拆行伪键()
@@ -1205,27 +1205,36 @@ public class WorkOrderServiceTests : TestBase
         await SeedWorkOrderListSummaryAsync(ctx, woD!);                              // 未计划
         await SeedWorkOrderListSummaryAsync(ctx, woE!, materialPlanStatus: 1);        // 部分
 
-        // WO-A（执行档）：穿孔 2000−2000（未购 0）、到货 500；成品 300−100（未购 200）、到货 100
-        //   原料未至 = 2300 − 600 = 1700 > 69 → 1700；未购 = 200；在途 = 1700 − 200 − 200 = 1300
-        // WO-B（执行档）：穿孔 1000−0（未购 1000 > 30）；到货 0 → 原料未至 1000、在途 = 1000 − 1000 − 0 = 0
-        // WO-C（完善档 + 现用料计划 = 满足）→ 落「完善·已计划」，需按量出数（未购 100 + 在途 900）
-        // WO-D（完善档 + 现用料计划 = 未计划）→ 落「完善·未完整」
-        // WO-E（完善档 + 现用料计划 = 部分 + 已发生外购）→ 待投料侧落「未完整」、成购侧落「部分采购」
+        // WO-A（执行档）：原料侧 未购 0 / 已购未至 70 / 已至在库 0 / 已出库未开卡 0 / 非计划料 0；
+        //   成购侧 未购 300（计划 300 − 已采购 0，门控通过）/ 已出库未开卡 20。
+        // WO-B（执行档）：原料侧 未购 1000 / 已购未至 0 / 已至在库 80 / 已出库未开卡 90 / 非计划料 60；
+        //   成购侧 未购 0（计划 500 − 已采购 500）/ 已购未至 100 / 已至在库 50。
+        // WO-C / WO-D / WO-E（完善档）→ 均落「完善用料」单行（现用料计划不再拆行）；
+        //   成购 4 阶段**仅统计执行用料档** → C/D/E 不计入成购矩阵。
         ctx.Set<WorkOrderExecutionSummary>().AddRange(
             SeedExecSummary(woA!, s =>
             {
                 s.ScheduleStage = 2;
                 s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
                 s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-                s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 2000m; s.PiercingSubInWeight = 500m;
-                s.FinishPlanWeight = 300m; s.FinishInWeight = 100m;
+                s.PiercingPlanWeight = 2000m; s.PiercingSubOutWeight = 2000m;   // 原料未购 0
+                s.PiercingSubInWeight = 500m;
+                s.PiercingSubPendingWeight = 70m;                               // 计划料已购未至 70
+                s.FinishPlanWeight = 300m; s.FinishInWeight = 100m;             // 成品未购 300（门控通过）
+                s.FinishOutSelfUnopenedWeight = 20m;                            // 成品已出库未开卡 20
             }),
             SeedExecSummary(woB!, s =>
             {
                 s.ScheduleStage = 2;
                 s.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
                 s.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-                s.PiercingPlanWeight = 1000m;
+                s.PiercingPlanWeight = 1000m;                                   // 原料未购 1000
+                s.PiercingPendingOutWeight = 80m;                               // 计划料已至在库 80
+                s.PiercingOutSelfUnopenedWeight = 90m;                          // 计划料已出库未开卡 90
+                s.InventoryOutUnopenedWeight = 60m;                             // 非计划料 60
+                s.FinishPlanWeight = 500m; s.FinishOrderWeight = 500m;          // 成品未购 0
+                s.FinishPendingWeight = 100m;                                   // 成品已购未至 100
+                s.FinishPendingOutWeight = 50m;                                 // 成品已至在库 50
             }),
             SeedExecSummary(woC!, s =>
             {
@@ -1252,58 +1261,87 @@ public class WorkOrderServiceTests : TestBase
 
         var svc = CreateService(ctx);
 
-        // 执行·未购行伪键（待投料侧）→ 仅 WO-B（穿孔计划 1000 全未委外 → 原料侧未购 1000）
-        // ⚠️ WO-A 的缺口**全在成品档**（成品计划 300 未下单 → 成品未购 300）→ 原料侧未购 0，
-        //    2026-09-17 修正后不再列入原料表（其成品缺口由下方 purchaseOnly 侧列出）
-        var unpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent });
-        unpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+        // ===== 待投料矩阵：执行用料 5 阶段（仅执行档 A/B 进入） =====
 
-        // 同伪键的**成购侧**（PurchaseOnly）→ 仅 WO-A（成品未购 300；WO-B 成品计划为 0）
-        var purchaseUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+        // 计划料未购 → 仅 WO-B（穿孔计划 1000 全未委外 → 原料侧未购 1000；WO-A 2000−2000=0）
+        var planUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent });
+        planUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+
+        // 计划料已购未至 → 仅 WO-A（PiercingSubPending 70；WO-B 为 0）
+        var planOrderedPending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, Urgency = UrgencyLevelKeys.APlusUrgent });
+        planOrderedPending.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+
+        // 计划料已至在库 → 仅 WO-B（PiercingPendingOut 80）
+        var planArrivedPendingOut = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, Urgency = UrgencyLevelKeys.APlusUrgent });
+        planArrivedPendingOut.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+
+        // 计划料已出库未开卡 → 仅 WO-B（PiercingOutSelfUnopened 90）
+        var planOutSelfUnopened = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, Urgency = UrgencyLevelKeys.APlusUrgent });
+        planOutSelfUnopened.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+
+        // 非计划料（库料未开卡）→ 仅 WO-B（InventoryOutUnopened 60）
+        var unplanned = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanUnplanned, Urgency = UrgencyLevelKeys.APlusUrgent });
+        unplanned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+
+        // 完善用料（单行，2026-12 改版）→ 粗略补料量 > 0 ⟺ 估算投料总比 < 105%：
+        //   WO-C / WO-D / WO-E 均为完善档且估算投料总比 = 0（本夹具读模型未填流转比/满足率）→ 全部命中；
+        //   ⚠️ WO-A / WO-B 是执行档，行键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
+        var improve = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockRemarkKeys.ImprovePlan });
+        improve.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woC!.Id, woD!.Id, woE!.Id });
+
+        // ===== 成购（外购成品）矩阵：执行用料档 4 阶段（PurchaseOnly；仅 A/B 计入） =====
+
+        // ① 未购（门控）→ 仅 WO-A（成品计划 300 − 已采购 0 = 300；WO-B 500−500=0）
+        var finishUnpurchased = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
             new MaterialPlanLinkFilterDto
             {
-                Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased,
+                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased,
                 Urgency = UrgencyLevelKeys.APlusUrgent,
                 PurchaseOnly = true,
             });
-        purchaseUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
+        finishUnpurchased.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
 
-        // 执行·在途行伪键 → 仅 WO-A（WO-B 在途 = 0）
-        var transit = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ExecutePlanInTransit, Urgency = UrgencyLevelKeys.APlusUrgent });
-        transit.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
-
-        // 完善·未完整（未计划 + 部分）→ WO-D + WO-E（完善档 + 读模型 MaterialPlanStatus = 未计划 / 部分）；
-        // ⚠️ WO-A / WO-B 是执行档，伪键归一后要求 RawMaterialLockRemark = ImprovePlan，不得混入
-        var incomplete = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ImprovePlanIncomplete });
-        incomplete.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woD!.Id, woE!.Id });
-
-        // 完善·已计划（满足 + 超量）→ 仅 WO-C（完善档工单，且原料侧未购 100 + 在途 900 > 0）
-        var planned = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ImprovePlanPlanned });
-        planned.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woC!.Id });
-
-        // 完善·部分采购（成购口径：成品未购 / 成品在途 > 0）→ 仅 WO-E（成品未购 400 + 成品在途 100）
-        var partialPurchase = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+        // ② 已购未至 → 仅 WO-B（FinishPendingWeight 100；WO-A 为 0）
+        var finishOrderedPending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
             new MaterialPlanLinkFilterDto
             {
-                Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase,
+                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending,
+                Urgency = UrgencyLevelKeys.APlusUrgent,
                 PurchaseOnly = true,
             });
-        partialPurchase.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woE!.Id });
+        finishOrderedPending.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
 
-        // 同键但**待投料侧**（该行只在成购矩阵渲染）→ 恒空
-        var partialPurchasePending = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
-            new MaterialPlanLinkFilterDto { Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase });
-        partialPurchasePending.Items.Should().BeEmpty();
+        // ③ 已至在库 → 仅 WO-B（FinishPendingOutWeight 50）
+        var finishArrivedPendingOut = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto
+            {
+                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut,
+                Urgency = UrgencyLevelKeys.APlusUrgent,
+                PurchaseOnly = true,
+            });
+        finishArrivedPendingOut.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woB!.Id });
+
+        // ④ 已出库未开卡 → 仅 WO-A（FinishOutSelfUnopenedWeight 20）
+        var finishOutSelfUnopened = await svc.GetPagedWithPlansAsync(new WorkOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new MaterialPlanLinkFilterDto
+            {
+                Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened,
+                Urgency = UrgencyLevelKeys.APlusUrgent,
+                PurchaseOnly = true,
+            });
+        finishOutSelfUnopened.Items.Select(i => i.Id).Should().BeEquivalentTo(new[] { woA!.Id });
     }
 
     [Fact]
     public void ApplyMaterialPlanLinkFilter_拆行伪键_SQL可翻译()
     {
-        // 回归：拆行伪键（未购 / 在途）附加条件用内联三元做「> 该档计划×3%」判定（禁用 Math.Max —— EF Core 无法翻译），
+        // 回归：拆行伪键附加条件含内联三元（Max(0, …) / 显著门控 / 估算投料总比），禁止 Math.Max —— EF Core 无法翻译；
         // 容差捕获为局部变量（EF 参数化）；ToQueryString 只编译表达式不连库。
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
@@ -1313,16 +1351,14 @@ public class WorkOrderServiceTests : TestBase
         var method = typeof(MES.Services.WorkOrder.WorkOrderService)
             .GetMethod("ApplyMaterialPlanLinkFilter", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
 
-        // ① 需带「显著门槛内联三元」的伪键：待投料侧 未购 / 在途 / 已计划（OR 析取）+
-        //    成购侧 未购（成品未购）/ 已计划 / 部分采购（均含成品未购门槛；成购在途无门槛，单列 ②）
+        // ① 含内联三元（SQL 须出现 CASE）的伪键/行键：
+        //    原料侧 未购（Max 三元）/ 成购侧 未购（门控三元）/ 完善用料·质量补料（估算投料总比三元）
         var caseFilters = new List<MaterialPlanLinkFilterDto>
         {
-            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent },
-            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanInTransit, Urgency = UrgencyLevelKeys.APlusUrgent },
-            new() { Remark = RawMaterialLockMatrixRows.ImprovePlanPlanned, Urgency = UrgencyLevelKeys.APlusUrgent },
-            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
-            new() { Remark = RawMaterialLockMatrixRows.ImprovePlanPlanned, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
-            new() { Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+            new() { Remark = RawMaterialLockRemarkKeys.ImprovePlan, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockRemarkKeys.QualityReplenish, Urgency = UrgencyLevelKeys.APlusUrgent },
         };
 
         foreach (var filter in caseFilters)
@@ -1332,27 +1368,23 @@ public class WorkOrderServiceTests : TestBase
             sql.Should().Contain("CASE", $"行键 {filter.Remark}（成购 = {filter.PurchaseOnly}）的门槛判定须为内联三元");
         }
 
-        // ② 成购·在途行 = 成品已采购 − 成品已到货 > 0（不设显著门槛，同矩阵口径）→ 只须可翻译
-        var purchaseTransitSql = InvokeLinkFilter(method, ctx, new MaterialPlanLinkFilterDto
+        // ② 纯列 / 求和阶段（无门控三元：已购未至 / 已至在库 / 已出库未开卡 / 非计划料）→ 只须可翻译
+        var plainFilters = new List<MaterialPlanLinkFilterDto>
         {
-            Remark = RawMaterialLockMatrixRows.ExecutePlanInTransit, Urgency = UrgencyLevelKeys.APlusUrgent,
-            PurchaseOnly = true,
-        }).ToQueryString();
-        purchaseTransitSql.Should().NotBeNullOrWhiteSpace();
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanUnplanned, Urgency = UrgencyLevelKeys.APlusUrgent },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+            new() { Remark = RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened, Urgency = UrgencyLevelKeys.APlusUrgent, PurchaseOnly = true },
+        };
 
-        // ② 「完善·未完整」无按量门槛（走 CalcPending 侧）→ 只验可翻译
-        var incompleteSql = InvokeLinkFilter(method, ctx, new MaterialPlanLinkFilterDto
+        foreach (var filter in plainFilters)
         {
-            Remark = RawMaterialLockMatrixRows.ImprovePlanIncomplete, Urgency = UrgencyLevelKeys.APlusUrgent,
-        }).ToQueryString();
-        incompleteSql.Should().NotBeNullOrWhiteSpace();
-
-        // ③ 待投料侧「部分采购」行（成购矩阵专用）→ 恒空集，同样须可翻译
-        var partialPendingSql = InvokeLinkFilter(method, ctx, new MaterialPlanLinkFilterDto
-        {
-            Remark = RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, Urgency = UrgencyLevelKeys.APlusUrgent,
-        }).ToQueryString();
-        partialPendingSql.Should().NotBeNullOrWhiteSpace();
+            var sql = InvokeLinkFilter(method, ctx, filter).ToQueryString();
+            sql.Should().NotBeNullOrWhiteSpace($"行键 {filter.Remark}（成购 = {filter.PurchaseOnly}）须可被 EF 翻译");
+        }
     }
 
     /// <summary>反射调用私有静态 <c>ApplyMaterialPlanLinkFilter</c>（仅编译表达式、不连库）</summary>
@@ -1544,7 +1576,7 @@ public class WorkOrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedWithPlansAsync_总料状态筛选_按执行摘要整数值命中()
+    public async Task GetPagedWithPlansAsync_估算用料状态筛选_按执行摘要整数值命中()
     {
         var ctx = CreateDbContext();
         var (_, _, woIdsA) = await SeedConfirmedOrderWithWorkOrdersAsync(ctx);

@@ -18,19 +18,25 @@ namespace MES.Services.Order;
 /// 1) 工单枚举 / 完结判定(ScheduleStage==1) / 原料锁定备注 / 头部签订交货延期等字段：取 WorkOrderExecutionSummary 快照
 ///    （该表需经工单执行页「即时更新」刷新，故属快照口径）；
 /// 1b) 产检执行块（2026-12 由「生产执行 + 成品检验」合并）：
-///    头部 7 项指标取 WorkOrderExecutionSummary 快照（生产关注/投料总批/投料总重/产检成支/产检成重/现次成支/现次成重）；
+///    头部指标取 WorkOrderExecutionSummary 快照（投料总批/投料总重/产检成支/产检成重/现次成支/现次成重，无数据整项不出；
+///    「生产关注」已按用户要求删除）；
 ///    折叠 = 该工单下**非完结**批次按 CurrentGroupName（生产模式 Key）分组，顺序取配置 DisplayOrder、「成检」恒置末，
 ///    未投产（CurrentGroupName 为空）批次单列首折「未产」；不再有在途概念，已完结批次不显示；
 ///    注意头部快照与折叠实时口径会长期分叉（有意为之）；
-/// 2) 工单头的标准牌号/产品标准与整单含项次数：实时 join OrderItem（按 OrderItemIds=Sequence 逗号分隔），规格/长度/交货/支数/重量仍取快照；
-/// 3) 订单成品入库 3 档：实时读 InventoryBatch(成品+合格+带工单号 = 可交付成品；2026-11-16 阶段 6 起
-///    库存只剩三维，原「临界成品」已无法区分、并入此档) + OutboundRecords(OutboundType=SalesOut)，口径同 OrderService 成品数据聚合；
-/// 5) 完结工单补充分支（用户拍板「投料+产出」两维度）：「投料」= Σ 该工单生产批次的工艺卡领料重
-///    InputWeight，排除「委外成检/对外加工」两种生产类型（`Subcontract`/`ExternalProcessing`，不限制造物品），批次自身带订单号+工单号（零 join）；
-///    「产出」全部按仓库实收 —— 余料入库(余料库 WIP 切割余料 Surplus)/次品入库(全库 形态×质量 非合格料：
-///    次品/报废)/备料成品(成品库 FG 备料成品 Finished)，三者经 InventoryBatch.ProductionBatchNo 反查
-///    ProductionBatch 取订单号+工单号后聚合 InitialWeight（这些入库行自身不带订单号）；次品叶另附同叶退货出库量
-///    （成品不合格区 OutboundType=ReturnOut）。
+/// 1c) 委外制成品块（2026-12 拍板，**仅未完结工单**）：生产侧在产检执行上方、检验侧在下方；
+///    取 WorkOrderExecutionSummary 快照 G19/G20（口径同 WorkOrderExecutionService），无该侧委外单不出块；
+/// 2) 工单头的标准牌号/产品标准与整单含项次数：实时 join OrderItem（按 OrderItemIds=Sequence 逗号分隔），
+///   交态附录取 WorkOrder 实时值；规格/长度(最小·最大)/交货/支数/重量/原锁类型仍取快照；
+/// 3) 成品入库块（2026-12 六点拍板，**所有工单实时显示** A~F；2026-12-06 A/B 组均按入库来源拆分）：
+///    A 临界成品（FG 合格成品，OrderMatch 非 Order；同一来源二分：检验入库=来源≠免检转入，免检转入入库=来源=免检转入）/
+///    B 订单成品（检验入库=FG 且来源≠免检转入且 OrderMatch=Order；免检转入入库=FG 且来源=免检转入且 OrderMatch=Order）/
+///    C 备料成品（FG_STOCK 成品合格）/ D 余料（WIP 余料合格，不含次品报废）/
+///    E 次品·报废（形态×质量 8 叶，不限库，来源限生产/检验/委外成品，排除圆棒、无生产批号不计）/
+///    F 已完工但无订单成品/临界成品入库的生产批次（批号在 FG_STOCK=入备料区，否则=失联）；
+///    C/D/E 归属一律按「库存批生产批号 → ProductionBatch 工单号」，QualityStatus=null 不计；
+/// 4) 两处「投料产出」汇总行四标量：「投料量」= Σ 该工单生产批次领料重 InputWeight
+///    （排除 `Subcontract`/`ExternalProcessing`）+ 非批次投料（委外制成品-生产侧实发 + 免检转入入库重）；
+///    「订单成品入库量 Y」= B 检验入库 + B 免检转入入库；「备余次入库量 Z」= C + D + E；仅完结工单计算，退货不扣减。
 /// </summary>
 public class OrderProgressQueryService : IOrderProgressQueryService
 {
@@ -63,20 +69,17 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         var productionInspectionByWorkOrder = await BuildProductionInspectionByWorkOrderAsync(
             rows.Select(r => r.WorkOrderNo));
 
-        // 3. 非正规入库出库源（备料成品区 FG_STOCK / 外来成品待检区 EXTERNAL_FG 直接销售出库），按工单预分桶
-        var nonFormalSalesOut = await BuildNonFormalSalesOutByWorkOrderAsync(salesOrderNo);
-
-        // 3a. 成品入库实时源（FG 合格成品 → 订单成品/临界成品 + 非正规入库 + 出库/库存），按工单预分桶
-        var warehousing = await BuildWarehousingByWorkOrderAsync(salesOrderNo, nonFormalSalesOut);
+        // 3. 成品入库 A~F（A临界 / B订单检验入库+免检转入入库 / C备料成品 / D余料 / E次品报废8叶 / F已完工未入成品），按工单预分桶
+        var finishedGoods = await BuildFinishedGoodsByWorkOrderAsync(salesOrderNo);
 
         // 3b. 完结工单「投料」：该工单生产批次工艺卡的领料重 Σ InputWeight（排除委外成检/对外加工）
         var inputByWorkOrder = await BuildInputByWorkOrderAsync(salesOrderNo);
 
-        // 3c. 完结工单「非批次投料」：委外制成品-生产侧实发重 + 备料成品区直接发货的销售出库（复用 nonFormalSalesOut）
-        var nonBatchInputByWorkOrder = await BuildNonBatchInputByWorkOrderAsync(salesOrderNo, nonFormalSalesOut);
-
-        // 3d. 完结工单「余次备产」：全库（排除订单成品区 FG）有生产批号的入库，按合格/非合格两档
-        var otherInbound = await BuildOtherInboundByWorkOrderAsync(salesOrderNo);
+        // 3c. 完结工单「非批次投料」：委外制成品-生产侧实发重 + 免检转入入库重（两成品区直发已取消，改免检转入，2026-12-06）
+        var exemptTransferByWorkOrder = finishedGoods
+            .Where(kv => kv.Value.ExemptTransferWeight > 0m)
+            .ToDictionary(kv => kv.Key, kv => kv.Value.ExemptTransferWeight, StringComparer.OrdinalIgnoreCase);
+        var nonBatchInputByWorkOrder = await BuildNonBatchInputByWorkOrderAsync(salesOrderNo, exemptTransferByWorkOrder);
 
         // 4. 项次实时源：工单→(标准牌号,产品标准) + 整单去重项次数（WES 快照不含牌号/标准，须 join OrderItem）
         var itemInfo = await BuildOrderItemInfoAsync(salesOrderNo);
@@ -99,7 +102,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             var items = group.ToList();
             var rep = items[0]; // 工单级字段（ScheduleStage/RawMaterialLockRemark/UrgencyLevel/关注生产模式）组内一致
             var completed = rep.ScheduleStage == 1;
-            var specInfo = itemInfo.ByWorkOrder.GetValueOrDefault(group.Key);
+            var specInfo = itemInfo.ByWorkOrder.GetValueOrDefault(group.Key) ?? WorkOrderItemInfo.Empty;
 
             var node = new OrderWorkOrderProgressDto
             {
@@ -108,32 +111,49 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                 UrgencyLevel = MostUrgent(items),
                 StandardGrade = specInfo.StandardGrade,
                 ProductStandard = specInfo.ProductStandard,
+                WallThicknessType = specInfo.WallThicknessType,
+                DeliveryDate = rep.DeliveryDate == default ? null : rep.DeliveryDate,
                 Specification = rep.Specification,
                 LengthStatus = rep.LengthStatus,
+                MinLength = rep.MinLength,
+                MaxLength = rep.MaxLength,
                 DeliveryState = rep.DeliveryState,
+                DeliveryStateAppendix = specInfo.DeliveryStateAppendix,
+                RawMaterialLockRemark = rep.RawMaterialLockRemark,
                 QuantitySum = items.Sum(r => r.TotalQuantity),
                 EstimatedCompletionDate = items.Max(r => r.EstimatedProcessCompletionDate),
                 TotalWeightKg = items.Sum(r => r.TotalWeight),
             };
 
-            // 三块恒显（用户 2026-12 拍板）：每个工单固定展示「原料锁定 + 产检执行 + 工单完成」，完结工单亦三块全出。
-            // 原料锁定：头部 = 原锁类型/原锁缺口/总料状态/总料满足率；折叠 = 已投 / 待投 两组。
+            // 三块恒显（用户 2026-12 拍板）：每个工单固定展示「原料锁定 + 产检执行 + 成品入库」，完结工单亦三块全出。
+            // 原料锁定：头部 = 原锁类型/估算用料状态/估算投料总比；折叠 = 已投 / 待投 / 计划料被挪用 三组。
             node.RawMaterialLock = BuildLockBranch(items, rep.RawMaterialLockRemark, rep.ScheduleStage);
 
-            // 产检执行：头部 7 项工单快照指标恒出；生产模式折叠仅非完结工单构建（完结工单只出头部历史汇总）
+            // 产检执行：头部工单快照指标有值才出；生产模式折叠仅非完结工单构建（完结工单只出头部历史汇总）
             node.ProductionInspection = BuildProductionInspectionBranch(
                 rep, processes, completed ? null : productionInspectionByWorkOrder.GetValueOrDefault(group.Key));
 
-            // 工单完成块：完结工单并入「生产投料 / 余次备产」；订单成品入库（Warehousing）所有工单均挂入（非完结可为部分入库）
+            // 委外制成品（用户 2026-12 拍板）：仅未完结工单显示；生产侧块在「产检执行」上方、检验侧在下方
+            // （块序由前端 BlocksOf 控制）。取 WorkOrderExecutionSummary 快照 G19/G20，无该侧委外单 = null
+            if (!completed)
+            {
+                node.SubcontractProduction = BuildSubcontractBranch(rep, isProductionSide: true);
+                node.SubcontractInspection = BuildSubcontractBranch(rep, isProductionSide: false);
+            }
+
+            // 成品入库块（A~F）：所有工单实时显示（非完结工单可为部分入库）
+            var fg = finishedGoods.GetValueOrDefault(group.Key);
+            node.FinishedGoods = BuildFinishedGoodsBranch(fg);
+
+            // 两处「投料产出」汇总行使的四个标量：仅完结工单计算（非完结保持 0，前端不渲染）
             if (completed)
             {
                 var batchInput = inputByWorkOrder.GetValueOrDefault(group.Key);
-                node.ProductionInput = BuildInputBranch(
-                    batchInput.Weight, batchInput.TypeText, nonBatchInputByWorkOrder.GetValueOrDefault(group.Key));
-                node.OtherInbound = BuildOtherInboundBranch(otherInbound, group.Key);
+                node.InputWeightKg = batchInput.Weight + nonBatchInputByWorkOrder.GetValueOrDefault(group.Key);
+                node.InputTypeText = batchInput.TypeText;
+                node.OrderFinishedInKg = (fg?.OrderWeight ?? 0m) + (fg?.ExemptTransferWeight ?? 0m);
+                node.OtherInboundInKg = (fg?.StockWeight ?? 0m) + (fg?.SurplusWeight ?? 0m) + (fg?.DefectWeight ?? 0m);
             }
-
-            node.Warehousing = BuildWarehousingBranch(warehousing, group.Key);
 
             tree.WorkOrders.Add(node);
         }
@@ -146,22 +166,91 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         return tree;
     }
 
-    // ===================== 订单成品入库（实时） =====================
-    private async Task<Dictionary<string, WarehousingBucket>> BuildWarehousingByWorkOrderAsync(
-        string salesOrderNo, Dictionary<string, (decimal FgStock, decimal ExternalFg)> nonFormalSalesOut)
+    // ===================== 成品入库（A~F，实时） =====================
+
+    /// <summary>
+    /// 成品入库分桶（按工单）。A 临界成品（检验入库+免检转入入库）/ B 订单成品（检验入库+免检转入入库）/
+    /// C 备料成品 / D 余料 / E 次品·报废（形态×质量 8 叶）/ F 已完工未入成品（入备料区/转余料/转次品报废/失联）。
+    /// </summary>
+    private sealed class FinishedGoodsBucket
     {
-        var result = new Dictionary<string, WarehousingBucket>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>A 检验入库：订单成品区（FG）中来源非「免检转入」且 OrderMatch=Critical 的成品批</summary>
+        public decimal CriticalWeight { get; set; }
+        public int CriticalQty { get; set; }
 
-        // 非正规入库：备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）直接销售出库（依据出库反查，未走 FG 正规入库）
-        foreach (var (wo, v) in nonFormalSalesOut)
+        /// <summary>A 免检转入入库：订单成品区（FG）中来源=「免检转入」且 OrderMatch=Critical 的成品批</summary>
+        public decimal CriticalExemptTransferWeight { get; set; }
+        public int CriticalExemptTransferQty { get; set; }
+
+        /// <summary>B 检验入库：订单成品区（FG）中来源非「免检转入」且 OrderMatch=Order 的成品批</summary>
+        public decimal OrderWeight { get; set; }
+        public int OrderQty { get; set; }
+
+        /// <summary>B 免检转入入库：订单成品区（FG）中来源=「免检转入」且 OrderMatch=Order 的成品批</summary>
+        public decimal ExemptTransferWeight { get; set; }
+        public int ExemptTransferQty { get; set; }
+        public decimal StockWeight { get; set; }
+        public int StockQty { get; set; }
+        public decimal SurplusWeight { get; set; }
+        public int SurplusQty { get; set; }
+
+        /// <summary>次品/报废：形态Key|质量Key → (重量, 支数)</summary>
+        public Dictionary<string, (decimal Weight, int Qty)> Defect { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>次品/报废合计重（供 Z 汇总标量）</summary>
+        public decimal DefectWeight => Defect.Values.Sum(v => v.Weight);
+
+        /// <summary>A/B 明细批次名单（主批号+附加批号去重后映射，按生产批号排序，重量留空仅供 tooltip）</summary>
+        public List<LeafBatchItemDto> CriticalBatches { get; } = new();
+        public List<LeafBatchItemDto> CriticalExemptTransferBatches { get; } = new();
+        public List<LeafBatchItemDto> OrderBatches { get; } = new();
+        public List<LeafBatchItemDto> ExemptTransferBatches { get; } = new();
+
+        // 内部去重集合（F 判定同时依赖）
+        public HashSet<string> CriticalBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> CriticalExemptTransferBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> OrderBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public HashSet<string> ExemptTransferBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>已进入备料成品区（FG_STOCK）的生产批号集合（用于 F 分类「入备料区」）</summary>
+        public HashSet<string> StockBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>已进入余料库（WIP · 余料 · 合格，D）的生产批号集合（用于 F 分类，避免误报失联）</summary>
+        public HashSet<string> SurplusBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>已作为次品/报废入库（E）的生产批号集合（用于 F 分类，避免误报失联）</summary>
+        public HashSet<string> DefectBatchNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>F：该工单已完工但未入订单成品/临界成品的生产批次</summary>
+        public List<LeafBatchItemDto> CompletedWithoutOutput { get; } = new();
+    }
+
+    private static FinishedGoodsBucket FgBucket(Dictionary<string, FinishedGoodsBucket> byWorkOrder, string? workOrderNo)
+    {
+        var key = workOrderNo ?? "";
+        if (!byWorkOrder.TryGetValue(key, out var bucket))
         {
-            var nf = v.FgStock + v.ExternalFg;
-            if (nf > 0m)
-                WarehouseBucket(result, wo).NonFormal += nf;
+            bucket = new FinishedGoodsBucket();
+            byWorkOrder[key] = bucket;
         }
+        return bucket;
+    }
 
-        // 2026-11-20：「订单成品入库」只认订单成品区（FG）；外来成品待检区（EXTERNAL_FG）走「非正规入库」。
-        // 订单号已不落库存批，按工单号反查该订单下的工单集合。
+    /// <summary>
+    /// 构建成品入库按工单分桶（用户 2026-12 六点拍板；2026-12-06 A/B 组按入库来源拆分）：
+    /// A 临界成品（FG 判 Critical，检验入库/免检转入入库二分）/
+    /// B 订单成品（检验入库=FG 来源非免检转入；免检转入入库=FG 来源=免检转入；两者均要求 OrderMatch=Order）/
+    /// C 备料成品（FG_STOCK 成品合格）/ D 余料（WIP 余料合格，不含次品报废）/
+    /// E 次品·报废 8 叶（形态×质量，不限库，来源限生产/检验/委外成品，排除圆棒、无生产批号不计）/
+    /// F 已完工但无订单成品/临界成品入库的生产批次，按入库去向分段：FG_STOCK=入备料区 /
+    /// WIP 余料=转余料 / 次品报废=转次品报废 / 其余=失联（真无任何入库记录）。
+    /// 归属一律按「库存批生产批号 → ProductionBatch 工单号」；F 取该工单已完工生产批次。
+    /// </summary>
+    private async Task<Dictionary<string, FinishedGoodsBucket>> BuildFinishedGoodsByWorkOrderAsync(string salesOrderNo)
+    {
+        var result = new Dictionary<string, FinishedGoodsBucket>(StringComparer.OrdinalIgnoreCase);
+
+        // 订单工单集合（含零入库工单，保证 F 能发现「全无产出」的完结批次）
         var orderWorkOrderNos = await _context.WorkOrders.AsNoTracking()
             .Where(w => w.SalesOrderNo == salesOrderNo)
             .Select(w => w.WorkOrderNo)
@@ -169,8 +258,23 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         if (orderWorkOrderNos.Count == 0)
             return result;
 
-        // 2026-11-24：FG 合格成品按 OrderMatchHelper 拆「订单成品 / 临界成品」——
-        // 库存批制造状态+制态附录与工单交货状态+交态附录完全一致=订单成品，否则=临界成品。两叶之和=拆分前的入库合计。
+        foreach (var wo in orderWorkOrderNos)
+            FgBucket(result, wo);
+
+        // 生产批次（全订单）：批号→Id 映射（A/B/F 点击用）+ 已完工状态（F 判定用）
+        var pbRows = await _context.ProductionBatches.AsNoTracking()
+            .Where(b => b.SalesOrderNo == salesOrderNo)
+            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.Status })
+            .ToListAsync();
+        var pbIdByNo = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var pb in pbRows)
+        {
+            if (!string.IsNullOrEmpty(pb.ProductionBatchNo))
+                pbIdByNo.TryAdd(pb.ProductionBatchNo, pb.Id);
+        }
+
+        // A/B：订单成品区（FG）合格成品按 OrderMatchHelper 拆分（非 Order 一律临界）；
+        // Order 的再按入库来源互斥二分：免检转入 = B 免检转入入库，其余 = B 检验入库（2026-12-06）
         var finished = await (from ib in _context.InventoryBatches.AsNoTracking()
                               join w in _context.WorkOrders.AsNoTracking() on ib.WorkOrderNo equals w.WorkOrderNo
                               where ib.WorkOrderNo != null
@@ -180,147 +284,410 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                                   && ib.Warehouse.Code == WarehouseCodes.FinishedGoods
                               select new
                               {
-                                  ib.Id,
                                   ib.WorkOrderNo,
+                                  ib.ProductionBatchNo,
+                                  ib.AdditionalBatchEntries,
                                   ib.ManufacturingStatus,
                                   ib.ManufacturingStatusAppendix,
+                                  ib.InboundSource,
                                   WoDeliveryState = (DeliveryState?)w.DeliveryState,
                                   w.DeliveryStateAppendix,
                                   ib.InitialWeight,
-                                  ib.RemainingWeight,
+                                  ib.InitialQuantity,
                               })
                               .ToListAsync();
 
-        var workOrderByBatchId = new Dictionary<int, string>(finished.Count);
         foreach (var f in finished)
         {
-            var key = f.WorkOrderNo ?? "";
-            workOrderByBatchId[f.Id] = key;
-            var bucket = WarehouseBucket(result, key);
+            var bucket = FgBucket(result, f.WorkOrderNo);
             var manufacturingStatus = EnumHelper.TryParse<DeliveryState>(f.ManufacturingStatus);
             var match = OrderMatchHelper.Resolve(
                 MaterialForm.Finished, f.WorkOrderNo, manufacturingStatus, f.ManufacturingStatusAppendix,
                 f.WoDeliveryState, f.DeliveryStateAppendix);
+            var nos = BatchNosOf(f.ProductionBatchNo, f.AdditionalBatchEntries);
             if (match == OrderMatch.Order)
-                bucket.OrderFinished += f.InitialWeight;
-            else
-                bucket.CriticalFinished += f.InitialWeight;
-            bucket.Stock += f.RemainingWeight;
-        }
-
-        // 成品出库：仅销售出库（SalesOut），按工单聚合
-        if (finished.Count > 0)
-        {
-            var ids = finished.Select(f => f.Id).ToList();
-            var outRows = await _context.OutboundRecords.AsNoTracking()
-                .Where(o => o.OutboundType == OutboundType.SalesOut && ids.Contains(o.InventoryBatchId))
-                .Select(o => new { o.InventoryBatchId, o.OutboundWeight })
-                .ToListAsync();
-
-            foreach (var o in outRows)
             {
-                if (!workOrderByBatchId.TryGetValue(o.InventoryBatchId, out var workOrder))
-                    continue;
-                WarehouseBucket(result, workOrder).Outbound += o.OutboundWeight;
+                // B 订单成品按入库来源互斥二分：免检转入 vs 检验入库
+                if (string.Equals(f.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.OrdinalIgnoreCase))
+                {
+                    bucket.ExemptTransferWeight += f.InitialWeight;
+                    bucket.ExemptTransferQty += f.InitialQuantity;
+                    foreach (var no in nos)
+                        bucket.ExemptTransferBatchNos.Add(no);
+                }
+                else
+                {
+                    bucket.OrderWeight += f.InitialWeight;
+                    bucket.OrderQty += f.InitialQuantity;
+                    foreach (var no in nos)
+                        bucket.OrderBatchNos.Add(no);
+                }
+            }
+            else
+            {
+                // A 临界成品同样按入库来源互斥二分：免检转入 vs 检验入库
+                if (string.Equals(f.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.OrdinalIgnoreCase))
+                {
+                    bucket.CriticalExemptTransferWeight += f.InitialWeight;
+                    bucket.CriticalExemptTransferQty += f.InitialQuantity;
+                    foreach (var no in nos)
+                        bucket.CriticalExemptTransferBatchNos.Add(no);
+                }
+                else
+                {
+                    bucket.CriticalWeight += f.InitialWeight;
+                    bucket.CriticalQty += f.InitialQuantity;
+                    foreach (var no in nos)
+                        bucket.CriticalBatchNos.Add(no);
+                }
             }
         }
 
+        // C/D/E：全库有生产批号的入库行，经生产批号反查工单归属
+        var inbound = await (from ib in _context.InventoryBatches.AsNoTracking()
+                             join pb in _context.ProductionBatches.AsNoTracking() on ib.ProductionBatchNo equals pb.ProductionBatchNo
+                             join wh in _context.Warehouses.AsNoTracking() on ib.WarehouseId equals wh.Id
+                             where ib.ProductionBatchNo != null && pb.SalesOrderNo == salesOrderNo
+                             select new
+                             {
+                                 pb.WorkOrderNo,
+                                 ib.ProductionBatchNo,
+                                 wh.Code,
+                                 ib.MaterialForm,
+                                 ib.QualityStatus,
+                                 ib.InboundSource,
+                                 ib.InitialWeight,
+                                 ib.InitialQuantity,
+                             })
+                             .ToListAsync();
+
+        foreach (var r in inbound)
+        {
+            var bucket = FgBucket(result, r.WorkOrderNo);
+
+            // C 备料成品：备料成品区 · 成品 · 合格
+            if (r.Code == WarehouseCodes.FinishedStock
+                && r.MaterialForm == MaterialForm.Finished
+                && r.QualityStatus == QualityStatus.Qualified)
+            {
+                bucket.StockWeight += r.InitialWeight;
+                bucket.StockQty += r.InitialQuantity;
+                if (!string.IsNullOrEmpty(r.ProductionBatchNo))
+                    bucket.StockBatchNos.Add(r.ProductionBatchNo);
+                continue;
+            }
+
+            // D 余料：余料库 · 余料 · 合格（次品/报废余料归 E，D 不重复计）
+            if (r.Code == WarehouseCodes.WorkInProgress
+                && r.MaterialForm == MaterialForm.Surplus
+                && r.QualityStatus == QualityStatus.Qualified)
+            {
+                bucket.SurplusWeight += r.InitialWeight;
+                bucket.SurplusQty += r.InitialQuantity;
+                if (!string.IsNullOrEmpty(r.ProductionBatchNo))
+                    bucket.SurplusBatchNos.Add(r.ProductionBatchNo);
+                continue;
+            }
+
+            // E 次品/报废：形态×质量 8 叶（不限库，仅生产/检验/委外成品来源，排除圆棒）
+            if (r.QualityStatus is QualityStatus.Defect or QualityStatus.Scrap
+                && IsDefectInboundSource(r.InboundSource)
+                && TryDefectFormKey(r.MaterialForm, out var formKey))
+            {
+                var qualityKey = r.QualityStatus == QualityStatus.Defect ? "Defect" : "Scrap";
+                var key = $"{formKey}|{qualityKey}";
+                var cur = bucket.Defect.GetValueOrDefault(key, (0m, 0));
+                bucket.Defect[key] = (cur.Item1 + r.InitialWeight, cur.Item2 + r.InitialQuantity);
+                if (!string.IsNullOrEmpty(r.ProductionBatchNo))
+                    bucket.DefectBatchNos.Add(r.ProductionBatchNo);
+            }
+        }
+
+        // F：已完工但批号未出现在 A/B 明细 → 按去向分段（入备料区/转余料/转次品报废/失联，见 BuildFinishedGoodsBranch）
+        foreach (var pb in pbRows)
+        {
+            if (pb.Status != BatchStatus.Completed || string.IsNullOrEmpty(pb.ProductionBatchNo))
+                continue;
+
+            var bucket = FgBucket(result, pb.WorkOrderNo);
+            if (bucket.OrderBatchNos.Contains(pb.ProductionBatchNo)
+                || bucket.CriticalBatchNos.Contains(pb.ProductionBatchNo)
+                || bucket.CriticalExemptTransferBatchNos.Contains(pb.ProductionBatchNo)
+                || bucket.ExemptTransferBatchNos.Contains(pb.ProductionBatchNo))
+                continue;
+
+            bucket.CompletedWithoutOutput.Add(new LeafBatchItemDto
+            {
+                BatchId = pb.Id,
+                ProductionBatchNo = pb.ProductionBatchNo,
+                WeightKg = 0m,
+            });
+        }
+
+        // A/B 明细批号 → 名单项（映射生产批次 Id，重量留空）
+        foreach (var bucket in result.Values)
+        {
+            bucket.CriticalBatches.AddRange(BatchItemsFrom(bucket.CriticalBatchNos, pbIdByNo));
+            bucket.CriticalExemptTransferBatches.AddRange(BatchItemsFrom(bucket.CriticalExemptTransferBatchNos, pbIdByNo));
+            bucket.OrderBatches.AddRange(BatchItemsFrom(bucket.OrderBatchNos, pbIdByNo));
+            bucket.ExemptTransferBatches.AddRange(BatchItemsFrom(bucket.ExemptTransferBatchNos, pbIdByNo));
+        }
+
         return result;
     }
-
-    private static ProgressBranchDto? BuildWarehousingBranch(
-        Dictionary<string, WarehousingBucket> byWorkOrder, string workOrderNo)
-    {
-        if (!byWorkOrder.TryGetValue(workOrderNo, out var w))
-            return null;
-
-        var leaves = new List<ProgressLeafDto>();
-        if (w.OrderFinished > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "OrderFinished", Text = "订单成品", WeightKg = w.OrderFinished });
-        if (w.CriticalFinished > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "CriticalFinished", Text = "临界成品", WeightKg = w.CriticalFinished });
-        if (w.NonFormal > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "NonFormalInbound", Text = "非正规入库", WeightKg = w.NonFormal });
-        if (w.Outbound > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "Outbound", Text = "出库", WeightKg = w.Outbound });
-        if (w.Stock > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "Stock", Text = "库存", WeightKg = w.Stock });
-        return leaves.Count > 0
-            ? new ProgressBranchDto { Key = "Warehousing", Title = "订单成品入库", Leaves = leaves }
-            : null;
-    }
-
-    /// <summary>按工单取（无则建）成品入库分桶</summary>
-    private static WarehousingBucket WarehouseBucket(Dictionary<string, WarehousingBucket> byWorkOrder, string workOrderNo)
-    {
-        if (!byWorkOrder.TryGetValue(workOrderNo, out var bucket))
-        {
-            bucket = new WarehousingBucket();
-            byWorkOrder[workOrderNo] = bucket;
-        }
-        return bucket;
-    }
-
-    /// <summary>成品入库分桶（订单成品 / 临界成品 / 非正规入库 / 库存 / 出库）</summary>
-    private sealed class WarehousingBucket
-    {
-        public decimal OrderFinished { get; set; }
-        public decimal CriticalFinished { get; set; }
-        public decimal NonFormal { get; set; }
-        public decimal Stock { get; set; }
-        public decimal Outbound { get; set; }
-    }
-
-    // ===================== 非正规入库出库源（FG_STOCK / EXTERNAL_FG 直接销售出库） =====================
 
     /// <summary>
-    /// 备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）直接销售出库重，按工单聚合（回退库存批工单号）。
-    /// 此类成品未走订单成品区（FG）正规入库流程；同一数据两处消费：
-    /// ① 并入「订单成品入库」的「非正规入库」叶（两库合计）；
-    /// ② 其中备料成品区部分计入「投料」分支的「非批次投料」叶。
+    /// 成品入库分支：单分支 + GroupName 子分组（A 临界成品〔检验入库+免检转入入库〕/ B 订单成品〔同上〕/
+    /// C 备料成品 / D 余料 / E 次品·报废 / F 已完工未入成品）。块 Key=Warehousing（复用现有绿色样式）；
+    /// 所有工单恒出，无数据时返回空分支（前端显示「（无）」）。
     /// </summary>
-    private async Task<Dictionary<string, (decimal FgStock, decimal ExternalFg)>> BuildNonFormalSalesOutByWorkOrderAsync(string salesOrderNo)
+    private static ProgressBranchDto BuildFinishedGoodsBranch(FinishedGoodsBucket? bucket)
     {
-        var rows = await (from o in _context.OutboundRecords.AsNoTracking()
-                          join ib in _context.InventoryBatches.AsNoTracking() on o.InventoryBatchId equals ib.Id
-                          join wh in _context.Warehouses.AsNoTracking() on ib.WarehouseId equals wh.Id
-                          join w in _context.WorkOrders.AsNoTracking() on (o.WorkOrderNo ?? ib.WorkOrderNo) equals w.WorkOrderNo
-                          where o.OutboundType == OutboundType.SalesOut
-                              && (wh.Code == WarehouseCodes.FinishedStock || wh.Code == WarehouseCodes.ExternalFinished)
-                              && ib.MaterialForm == MaterialForm.Finished
-                              && ib.QualityStatus == QualityStatus.Qualified
-                              && w.SalesOrderNo == salesOrderNo
-                          select new { wh.Code, w.WorkOrderNo, o.OutboundWeight })
-                          .ToListAsync();
+        var leaves = new List<ProgressLeafDto>();
 
-        var result = new Dictionary<string, (decimal FgStock, decimal ExternalFg)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var r in rows)
+        if (bucket != null)
         {
-            var cur = result.GetValueOrDefault(r.WorkOrderNo);
-            result[r.WorkOrderNo] = r.Code == WarehouseCodes.FinishedStock
-                ? (cur.FgStock + r.OutboundWeight, cur.ExternalFg)
-                : (cur.FgStock, cur.ExternalFg + r.OutboundWeight);
+            // A 临界成品：检验入库 + 免检转入入库（按入库来源互斥二分）
+            if (bucket.CriticalWeight > 0m || bucket.CriticalQty > 0)
+            {
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "CriticalFinished",
+                    GroupKey = "Critical",
+                    GroupName = "临界成品",
+                    Text = "检验入库",
+                    ValueText = QtyWeightText(bucket.CriticalQty, bucket.CriticalWeight),
+                    BatchCount = bucket.CriticalBatches.Count,
+                    BatchSegments = BatchSegments("批次", bucket.CriticalBatches),
+                });
+            }
+            if (bucket.CriticalExemptTransferWeight > 0m || bucket.CriticalExemptTransferQty > 0)
+            {
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "CriticalExemptTransfer",
+                    GroupKey = "Critical",
+                    GroupName = "临界成品",
+                    Text = "免检转入入库",
+                    ValueText = QtyWeightText(bucket.CriticalExemptTransferQty, bucket.CriticalExemptTransferWeight),
+                    BatchCount = bucket.CriticalExemptTransferBatches.Count,
+                    BatchSegments = BatchSegments("批次", bucket.CriticalExemptTransferBatches),
+                });
+            }
+
+            // B 订单成品：检验入库 + 免检转入入库（按入库来源互斥二分）
+            if (bucket.OrderWeight > 0m || bucket.OrderQty > 0)
+            {
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "OrderFinished",
+                    GroupKey = "Order",
+                    GroupName = "订单成品",
+                    Text = "检验入库",
+                    ValueText = QtyWeightText(bucket.OrderQty, bucket.OrderWeight),
+                    BatchCount = bucket.OrderBatches.Count,
+                    BatchSegments = BatchSegments("批次", bucket.OrderBatches),
+                });
+            }
+            if (bucket.ExemptTransferWeight > 0m || bucket.ExemptTransferQty > 0)
+            {
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "OrderExemptTransfer",
+                    GroupKey = "Order",
+                    GroupName = "订单成品",
+                    Text = "免检转入入库",
+                    ValueText = QtyWeightText(bucket.ExemptTransferQty, bucket.ExemptTransferWeight),
+                    BatchCount = bucket.ExemptTransferBatches.Count,
+                    BatchSegments = BatchSegments("批次", bucket.ExemptTransferBatches),
+                });
+            }
+
+            // C 备料成品
+            if (bucket.StockWeight > 0m || bucket.StockQty > 0)
+            {
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "StockFinished",
+                    GroupKey = "Stock",
+                    GroupName = "备料成品",
+                    Text = "入库量",
+                    ValueText = QtyWeightText(bucket.StockQty, bucket.StockWeight),
+                });
+            }
+
+            // D 余料
+            if (bucket.SurplusWeight > 0m || bucket.SurplusQty > 0)
+            {
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "Surplus",
+                    GroupKey = "Surplus",
+                    GroupName = "余料",
+                    Text = "入库量",
+                    ValueText = QtyWeightText(bucket.SurplusQty, bucket.SurplusWeight),
+                });
+            }
+
+            // E 次品/报废 8 叶（固定序：荒管/半成品/成品/余料 × 次品/报废）
+            foreach (var (formKey, formText) in DefectForms)
+            {
+                foreach (var (qualityKey, qualityText) in DefectQualities)
+                {
+                    var key = $"{formKey}|{qualityKey}";
+                    if (!bucket.Defect.TryGetValue(key, out var v) || (v.Weight <= 0m && v.Qty <= 0))
+                        continue;
+                    leaves.Add(new ProgressLeafDto
+                    {
+                        Key = $"Defect{formKey}{qualityKey}",
+                        GroupKey = "Defect",
+                        GroupName = "次品/报废",
+                        Text = $"{qualityText}{formText}",
+                        ValueText = QtyWeightText(v.Qty, v.Weight),
+                    });
+                }
+            }
+
+            // F 已完工未入成品（按去向分段：入备料区 / 转余料 / 转次品报废 / 失联）
+            if (bucket.CompletedWithoutOutput.Count > 0)
+            {
+                var all = bucket.CompletedWithoutOutput
+                    .OrderBy(b => b.ProductionBatchNo, StringComparer.Ordinal)
+                    .ToList();
+                // 分类优先级：入备料区(C) > 转余料(D) > 转次品报废(E) > 失联（真无任何入库记录）
+                var inStock = new List<LeafBatchItemDto>();
+                var toSurplus = new List<LeafBatchItemDto>();
+                var toDefect = new List<LeafBatchItemDto>();
+                var lost = new List<LeafBatchItemDto>();
+                foreach (var b in all)
+                {
+                    if (bucket.StockBatchNos.Contains(b.ProductionBatchNo)) inStock.Add(b);
+                    else if (bucket.SurplusBatchNos.Contains(b.ProductionBatchNo)) toSurplus.Add(b);
+                    else if (bucket.DefectBatchNos.Contains(b.ProductionBatchNo)) toDefect.Add(b);
+                    else lost.Add(b);
+                }
+                var segments = new List<LeafBatchSegmentDto>();
+                if (inStock.Count > 0) segments.Add(Segment("InStock", "入备料区", inStock));
+                if (toSurplus.Count > 0) segments.Add(Segment("ToSurplus", "转余料", toSurplus));
+                if (toDefect.Count > 0) segments.Add(Segment("ToDefect", "转次品/报废", toDefect));
+                if (lost.Count > 0) segments.Add(Segment("Lost", "失联", lost));
+                leaves.Add(new ProgressLeafDto
+                {
+                    Key = "CompletedWithoutOutput",
+                    GroupKey = "NoOutput",
+                    GroupName = "已完工未入成品",
+                    Text = "批次",
+                    BatchCount = all.Count,
+                    BatchSegments = segments,
+                });
+            }
         }
-        return result;
+
+        return new ProgressBranchDto { Key = "Warehousing", Title = "成品入库", Leaves = leaves };
     }
 
-    // ===================== 完结工单补充（非批次投料：委外制成品-生产侧 + 备料成品直接发货） =====================
+    /// <summary>E 形态×质量 8 叶的固定顺序（形态：荒管/半成品/成品/余料；质量：次品/报废）</summary>
+    private static readonly (string Key, string Text)[] DefectForms =
+    [
+        ("RoughTube", "荒管"),
+        ("SemiFinished", "半成品"),
+        ("Finished", "成品"),
+        ("Surplus", "余料"),
+    ];
+
+    private static readonly (string Key, string Text)[] DefectQualities =
+    [
+        ("Defect", "次品"),
+        ("Scrap", "报废"),
+    ];
+
+    /// <summary>E 次品/报废归属的入库来源：生产 / 检验 / 委外成品</summary>
+    private static bool IsDefectInboundSource(string? source)
+        => source == InboundSourceKeys.ProductionInbound
+            || source == InboundSourceKeys.InspectionInbound
+            || source == InboundSourceKeys.SubcontractManufacturing;
+
+    /// <summary>形态 → E 叶 Key（圆棒不参与，返 false）</summary>
+    private static bool TryDefectFormKey(MaterialForm form, out string key)
+    {
+        key = form switch
+        {
+            MaterialForm.RoughTube => "RoughTube",
+            MaterialForm.SemiFinished => "SemiFinished",
+            MaterialForm.Finished => "Finished",
+            MaterialForm.Surplus => "Surplus",
+            _ => "",
+        };
+        return key.Length > 0;
+    }
+
+    /// <summary>主生产批号 + 附加批号（去重按 Ordinal，保持插入序）</summary>
+    private static IEnumerable<string> BatchNosOf(string? main, string? additional)
+    {
+        if (!string.IsNullOrWhiteSpace(main))
+            yield return main.Trim();
+        foreach (var e in BatchEntryHelper.Parse(additional))
+            if (!string.IsNullOrWhiteSpace(e.ProductionBatchNo))
+                yield return e.ProductionBatchNo.Trim();
+    }
+
+    /// <summary>批号集合 → 名单项（映射生产批次 Id；无映射 BatchId=0，重量留空）</summary>
+    private static List<LeafBatchItemDto> BatchItemsFrom(
+        IEnumerable<string> batchNos, IReadOnlyDictionary<string, int> pbIdByNo)
+        => batchNos
+            .Where(no => !string.IsNullOrWhiteSpace(no))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(no => no, StringComparer.Ordinal)
+            .Select(no => new LeafBatchItemDto
+            {
+                BatchId = pbIdByNo.TryGetValue(no, out var id) ? id : 0,
+                ProductionBatchNo = no,
+                WeightKg = 0m,
+            })
+            .ToList();
+
+    /// <summary>单段批次名单（空集合返空列表，前端不出折叠控件）</summary>
+    private static List<LeafBatchSegmentDto> BatchSegments(string label, List<LeafBatchItemDto> batches)
+        => batches.Count == 0 ? new() : [Segment("Batches", label, batches)];
+
+    /// <summary>批次名单分段（重量合计与批次数由集合推出）</summary>
+    private static LeafBatchSegmentDto Segment(string key, string label, List<LeafBatchItemDto> batches)
+        => new()
+        {
+            Key = key,
+            Label = label,
+            WeightKg = batches.Sum(b => b.WeightKg),
+            BatchCount = batches.Count,
+            Batches = batches,
+        };
+
+    /// <summary>「支 · kg」文本（任一 &gt;0 才出；无数据返 null）</summary>
+    private static string? QtyWeightText(int qty, decimal weight)
+    {
+        var parts = new List<string>(2);
+        if (qty > 0) parts.Add($"{FormatQty(qty)} 支");
+        if (weight > 0m) parts.Add($"{FormatKg(weight)} kg");
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
+    }
+
+    // ===================== 完结工单补充（非批次投料：委外制成品-生产侧 + 免检转入入库） =====================
 
     /// <summary>
     /// 完结工单「非批次投料」取数（用户拍板，两种）：
     /// ① 委外制成品-生产侧：目标规格 ≠ 发出规格的委外制成品单（<see cref="SpecificationComparer.AreEquivalent"/> 返 false），
     ///    取其实发重量 Σ SubcontractManufacturingOut（口径同工单执行 SubProdRawWeight），按委外单工单号归属；
-    /// ② 备料成品直接发货：备料成品区（FG_STOCK）直接销售出库重（复用 <paramref name="nonFormalSalesOut"/> 的 FgStock 部分）。
+    /// ② 免检转入入库：订单成品区（FG）中经「免检转入」进来的成品批重量
+    ///    （原备料成品区/外来成品待检区直接销售出库已取消，2026-12-06）。
     /// </summary>
     private async Task<Dictionary<string, decimal>> BuildNonBatchInputByWorkOrderAsync(
-        string salesOrderNo, Dictionary<string, (decimal FgStock, decimal ExternalFg)> nonFormalSalesOut)
+        string salesOrderNo, IReadOnlyDictionary<string, decimal> exemptTransferByWorkOrder)
     {
         var result = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
 
-        // ② 备料成品直接发货（FG_STOCK SalesOut）
-        foreach (var (wo, v) in nonFormalSalesOut)
-            if (v.FgStock > 0m)
-                result[wo] = result.GetValueOrDefault(wo) + v.FgStock;
+        // ② 免检转入入库重
+        foreach (var (wo, weight) in exemptTransferByWorkOrder)
+            if (weight > 0m)
+                result[wo] = result.GetValueOrDefault(wo) + weight;
 
         // ① 委外制成品-生产侧实发重
         var orderWorkOrderNos = await _context.WorkOrders.AsNoTracking()
@@ -343,10 +710,14 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             return result;
 
         var orderNos = prodSide.Select(o => o.OrderNo).ToList();
+        // 源批在订单成品区（FG）= 已入库临界成品再深加工，不计投料（2026-12-06 用户拍板）
         var outRows = await _context.OutboundRecords.AsNoTracking()
             .Where(r => r.OutboundType == OutboundType.SubcontractManufacturingOut
                 && r.SourceOrderNo != null
-                && orderNos.Contains(r.SourceOrderNo))
+                && orderNos.Contains(r.SourceOrderNo)
+                && !_context.InventoryBatches.Any(src =>
+                       src.Id == r.InventoryBatchId
+                       && src.Warehouse.Code == WarehouseCodes.FinishedGoods))
             .Select(r => new { r.SourceOrderNo, r.OutboundWeight })
             .ToListAsync();
         var outMap = outRows
@@ -379,13 +750,34 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                 && (b.ProductionType == null
                     || (b.ProductionType != ProductionTypeKeys.Subcontract
                         && b.ProductionType != ProductionTypeKeys.ExternalProcessing)))
-            .Select(b => new { b.WorkOrderNo, b.ProductionType, b.InputWeight })
+            .Select(b => new { b.Id, b.WorkOrderNo, b.ProductionType, b.InputWeight })
             .ToListAsync();
+
+        // 已入订单成品区（FG）的临界成品再深加工，其投料不计入「投料量」（2026-12-06 用户拍板）。
+        // 按批次汇总本批次来自 FG 源批的投料重，最终从 InputWeight 中扣除。
+        var fgSourceInputByBatchId = new Dictionary<int, decimal>();
+        foreach (var chunk in rows.Select(r => r.Id).Chunk(1000))
+        {
+            var fgRows = await (
+                from pbi in _context.ProductionBatchInventories.AsNoTracking()
+                join ib in _context.InventoryBatches.AsNoTracking() on pbi.InventoryBatchId equals ib.Id
+                join w in _context.Warehouses.AsNoTracking() on ib.WarehouseId equals w.Id
+                where pbi.SourceType == BatchInputType.Warehouse
+                      && pbi.InventoryBatchId != null
+                      && chunk.Contains(pbi.ProductionBatchId)
+                      && w.Code == WarehouseCodes.FinishedGoods
+                select new { pbi.ProductionBatchId, pbi.InputWeight })
+                .ToListAsync();
+            foreach (var r in fgRows)
+                fgSourceInputByBatchId[r.ProductionBatchId] =
+                    fgSourceInputByBatchId.GetValueOrDefault(r.ProductionBatchId) + r.InputWeight;
+        }
 
         var result = new Dictionary<string, (decimal Weight, string? TypeText)>(StringComparer.OrdinalIgnoreCase);
         foreach (var group in rows.GroupBy(r => r.WorkOrderNo ?? ""))
         {
-            var weight = group.Sum(r => r.InputWeight ?? 0m);
+            var weight = group.Sum(r =>
+                Math.Max(0m, (r.InputWeight ?? 0m) - fgSourceInputByBatchId.GetValueOrDefault(r.Id)));
             var typeText = string.Join("+", group
                 .Select(r => r.ProductionType)
                 .Where(t => t != null)
@@ -402,131 +794,9 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         return result;
     }
 
-    /// <summary>
-    /// 生产投料分支（完结工单）：两叶。
-    /// 叶1「投料」= 生产批次工艺卡领料重（标题后缀该工单涉及的生产类型）；
-    /// 叶2「非批次投料」= 委外制成品-生产侧实发重 + 备料成品区直接发货（用户拍板，无生产批次亦属投料）。
-    /// 两叶均为 0 时不建分支。
-    /// </summary>
-    private static ProgressBranchDto? BuildInputBranch(decimal weight, string? typeText, decimal nonBatchWeight)
-    {
-        var leaves = new List<ProgressLeafDto>();
-        if (weight > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "Input", Text = "投料", WeightKg = weight });
-        if (nonBatchWeight > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "NonBatchInput", Text = "非批次投料", WeightKg = nonBatchWeight });
-
-        return leaves.Count > 0
-            ? new ProgressBranchDto
-            {
-                Key = "ProductionInput",
-                Title = string.IsNullOrEmpty(typeText) ? "生产投料" : $"生产投料[{typeText}]",
-                Leaves = leaves,
-            }
-            : null;
-    }
-
     /// <summary>生产类型 Key → 中文（未知 Key 原样返回）</summary>
     private static string ProductionTypeText(string key)
         => Enum.TryParse<ProductionType>(key, out var parsed) ? EnumHelper.GetDisplayName(parsed) : key;
-
-    // ===================== 完结工单补充（余次备产：全库有生产批号入库，合格/非合格两档） =====================
-
-    /// <summary>余次备产分桶：合格入库重 / 非合格入库重 / 非合格退货出库重</summary>
-    private sealed class OtherInboundBucket
-    {
-        public decimal Qualified { get; set; }
-        public decimal NonQualified { get; set; }
-        public decimal Return { get; set; }
-    }
-
-    /// <summary>
-    /// 完结工单「余次备产」取数（用户拍板）：全库（排除订单成品区 FG）**有生产批号**的入库重，
-    /// 经 InventoryBatch.ProductionBatchNo 反查 ProductionBatch 归属，按工单聚合。
-    /// 「有生产批号」= 真正经过生产检验过程的产出；外来成品待检区（EXTERNAL_FG）无生产批号者天然不计入。
-    /// 按质量状态拆「合格 / 非合格」两档（QualityStatus=合格入合格桶，其余入非合格桶）；
-    /// 非合格桶另归集同批次退货出库重（OutboundType=ReturnOut）。订单成品区（FG）合格成品归「订单成品入库」分支，此处排除避免重复。
-    /// </summary>
-    private async Task<Dictionary<string, OtherInboundBucket>> BuildOtherInboundByWorkOrderAsync(string salesOrderNo)
-    {
-        var rows = await (from ib in _context.InventoryBatches.AsNoTracking()
-                          join pb in _context.ProductionBatches.AsNoTracking() on ib.ProductionBatchNo equals pb.ProductionBatchNo
-                          join wh in _context.Warehouses.AsNoTracking() on ib.WarehouseId equals wh.Id
-                          where ib.ProductionBatchNo != null
-                              && wh.Code != WarehouseCodes.FinishedGoods
-                              && pb.SalesOrderNo == salesOrderNo
-                          select new { ib.Id, pb.WorkOrderNo, ib.QualityStatus, ib.InitialWeight })
-                          .ToListAsync();
-
-        var result = new Dictionary<string, OtherInboundBucket>(StringComparer.OrdinalIgnoreCase);
-        var workOrderByBatchId = new Dictionary<int, (string WorkOrder, bool Qualified)>(rows.Count);
-        foreach (var r in rows)
-        {
-            var workOrder = r.WorkOrderNo ?? "";
-            var qualified = r.QualityStatus == QualityStatus.Qualified;
-            workOrderByBatchId[r.Id] = (workOrder, qualified);
-            var bucket = OtherInboundBucketOf(result, workOrder);
-            if (qualified)
-                bucket.Qualified += r.InitialWeight;
-            else
-                bucket.NonQualified += r.InitialWeight;
-        }
-
-        if (rows.Count > 0)
-        {
-            var ids = rows.Select(r => r.Id).ToList();
-            var outRows = await _context.OutboundRecords.AsNoTracking()
-                .Where(o => o.OutboundType == OutboundType.ReturnOut && ids.Contains(o.InventoryBatchId))
-                .Select(o => new { o.InventoryBatchId, o.OutboundWeight })
-                .ToListAsync();
-
-            foreach (var o in outRows)
-            {
-                if (!workOrderByBatchId.TryGetValue(o.InventoryBatchId, out var owner))
-                    continue;
-                // 退货出库只对非合格档有意义（合格料退货不入非合格叶）
-                if (!owner.Qualified)
-                    OtherInboundBucketOf(result, owner.WorkOrder).Return += o.OutboundWeight;
-            }
-        }
-
-        return result;
-    }
-
-    /// <summary>按工单取（无则建）余次备产分桶</summary>
-    private static OtherInboundBucket OtherInboundBucketOf(
-        Dictionary<string, OtherInboundBucket> byWorkOrder, string workOrderNo)
-    {
-        if (!byWorkOrder.TryGetValue(workOrderNo, out var bucket))
-        {
-            bucket = new OtherInboundBucket();
-            byWorkOrder[workOrderNo] = bucket;
-        }
-        return bucket;
-    }
-
-    /// <summary>余次备产分支：两叶「合格 / 非合格」，非合格叶附退货出库重；两叶均 0 不建分支</summary>
-    private static ProgressBranchDto? BuildOtherInboundBranch(
-        Dictionary<string, OtherInboundBucket> byWorkOrder, string workOrderNo)
-    {
-        if (!byWorkOrder.TryGetValue(workOrderNo, out var b))
-            return null;
-
-        var leaves = new List<ProgressLeafDto>();
-        if (b.Qualified > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "Qualified", Text = "合格", WeightKg = b.Qualified });
-        if (b.NonQualified > 0m || b.Return > 0m)
-            leaves.Add(new ProgressLeafDto
-            {
-                Key = "NonQualified",
-                Text = "非合格",
-                WeightKg = b.NonQualified,
-                ReturnWeightKg = b.Return,
-            });
-        return leaves.Count > 0
-            ? new ProgressBranchDto { Key = "OtherInbound", Title = "余次备产", Leaves = leaves }
-            : null;
-    }
 
     // ===================== 产检执行（头部快照 + 生产模式折叠实时） =====================
 
@@ -565,7 +835,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
     }
 
     /// <summary>
-    /// 产检执行分支：头部 7 项工单快照指标恒出；
+    /// 产检执行分支：头部工单快照指标**有数据才出**（0 / "-" / 空整项不显示）；
     /// 折叠按配置 DisplayOrder 排（「成检」恒置末），未投产批次单列首折「未产」。
     /// <paramref name="activeBatches"/> 为 null/空 = 无折叠（已完结工单只出头部历史汇总）。
     /// </summary>
@@ -579,26 +849,30 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             .GroupBy(p => p.ProcessKey, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-        var header = new List<ProgressHeaderItemDto>
-        {
-            new() { Label = "生产关注", Value = FormatProcessName(rep.ProductionAttentionProcess, nameMap) },
-            new() { Label = "投料总批", Value = $"{rep.TotalBatchCount} 批" },
-            new() { Label = "投料总重", Value = $"{FormatKg(rep.InputWeight)} kg" },
-            new() { Label = "产检成支", Value = $"{FormatQty(rep.ValidOutputQty)} 支" },
-            new() { Label = "产检成重", Value = $"{FormatKg(rep.ValidOutputWeight)} kg" },
-            new()
+        // 头部指标：无数据（0 / "-" / 空）的整项不显示（2026-12 用户拍板；「生产关注」已按用户要求删除）
+        var header = new List<ProgressHeaderItemDto>();
+        if (rep.TotalBatchCount > 0)
+            header.Add(new ProgressHeaderItemDto { Label = "投料总批", Value = $"{rep.TotalBatchCount} 批" });
+        if (rep.InputWeight > 0m)
+            header.Add(new ProgressHeaderItemDto { Label = "投料总重", Value = $"{FormatKg(rep.InputWeight)} kg" });
+        if (rep.ValidOutputQty > 0m)
+            header.Add(new ProgressHeaderItemDto { Label = "产检成支", Value = $"{FormatQty(rep.ValidOutputQty)} 支" });
+        if (rep.ValidOutputWeight > 0m)
+            header.Add(new ProgressHeaderItemDto { Label = "产检成重", Value = $"{FormatKg(rep.ValidOutputWeight)} kg" });
+        if (rep.ConvertedFinishedDefectQty is > 0m)
+            header.Add(new ProgressHeaderItemDto
             {
                 Label = "现次成支",
-                Value = rep.ConvertedFinishedDefectQty.HasValue ? $"{FormatQty(rep.ConvertedFinishedDefectQty.Value)} 支" : "-",
-                Highlight = rep.ConvertedFinishedDefectQty > 0m,
-            },
-            new()
+                Value = $"{FormatQty(rep.ConvertedFinishedDefectQty.Value)} 支",
+                Highlight = true,
+            });
+        if (rep.ConvertedFinishedDefectWeight is > 0m)
+            header.Add(new ProgressHeaderItemDto
             {
                 Label = "现次成重",
-                Value = rep.ConvertedFinishedDefectWeight.HasValue ? $"{FormatKg(rep.ConvertedFinishedDefectWeight.Value)} kg" : "-",
-                Highlight = rep.ConvertedFinishedDefectWeight > 0m,
-            },
-        };
+                Value = $"{FormatKg(rep.ConvertedFinishedDefectWeight.Value)} kg",
+                Highlight = true,
+            });
 
         if (activeBatches is not { Count: > 0 })
             return new ProgressBranchDto { Key = "ProductionInspection", Title = "产检执行", Header = header };
@@ -685,13 +959,82 @@ public class OrderProgressQueryService : IOrderProgressQueryService
     /// <summary>支数文本（整数截断）</summary>
     private static string FormatQty(decimal qty) => decimal.Truncate(qty).ToString("0");
 
+    // ===================== 委外制成品（仅未完结工单；读模型快照 G19 生产侧 / G20 检验侧） =====================
+
+    /// <summary>
+    /// 委外制成品分支（用户 2026-12 拍板）：按侧取 <see cref="WorkOrderExecutionSummary"/> 快照
+    /// （G19 SubProd*=生产侧、G20 SubInsp*=检验侧，聚合口径见 WorkOrderExecutionService）。
+    /// 头部 = 回收状态 / 制成比 / 委外起始 / 要求回收 / 回收截止；
+    /// 叶 = 发出原料 / 目标成品 / 已回收（均「支 · kg」对照）。
+    /// 该侧无委外单（快照字段全空）→ null，前端不出块。
+    /// </summary>
+    private static ProgressBranchDto? BuildSubcontractBranch(WorkOrderExecutionSummary rep, bool isProductionSide)
+    {
+        var rawQty = isProductionSide ? rep.SubProdRawQty : rep.SubInspRawQty;
+        var rawWeight = isProductionSide ? rep.SubProdRawWeight : rep.SubInspRawWeight;
+        var targetQty = isProductionSide ? rep.SubProdTargetQty : rep.SubInspTargetQty;
+        var targetWeight = isProductionSide ? rep.SubProdTargetWeight : rep.SubInspTargetWeight;
+        var recoveredQty = isProductionSide ? rep.SubProdRecoveredQty : rep.SubInspRecoveredQty;
+        var recoveredWeight = isProductionSide ? rep.SubProdRecoveredWeight : rep.SubInspRecoveredWeight;
+        var status = isProductionSide ? rep.SubProdRecoveryStatus : rep.SubInspRecoveryStatus;
+        var madeRatio = isProductionSide ? rep.SubProdMadeRatio : rep.SubInspMadeRatio;
+        var startDate = isProductionSide ? rep.SubProdStartDate : rep.SubInspStartDate;
+        var requireRecoveryDate = isProductionSide ? rep.SubProdRequireRecoveryDate : rep.SubInspRequireRecoveryDate;
+        var recoveryDeadline = isProductionSide ? rep.SubProdRecoveryDeadline : rep.SubInspRecoveryDeadline;
+
+        // 该侧无委外单：Aggregate 根本不写该组，字段全 null
+        if (!status.HasValue
+            && !(rawQty is > 0) && !(rawWeight is > 0m)
+            && !(targetQty is > 0) && !(targetWeight is > 0m))
+            return null;
+
+        var header = new List<ProgressHeaderItemDto>();
+        if (status.HasValue)
+            header.Add(new ProgressHeaderItemDto { Label = "回收状态", Value = EnumHelper.GetDisplayName(status.Value) });
+        if (madeRatio is > 0m)
+            header.Add(new ProgressHeaderItemDto { Label = "制成比", Value = FormatRate(madeRatio.Value) });
+        if (startDate.HasValue)
+            header.Add(new ProgressHeaderItemDto { Label = "委外起始", Value = startDate.Value.ToString("yyyy-MM-dd") });
+        if (requireRecoveryDate.HasValue)
+            header.Add(new ProgressHeaderItemDto { Label = "要求回收", Value = requireRecoveryDate.Value.ToString("yyyy-MM-dd") });
+        if (recoveryDeadline.HasValue)
+            header.Add(new ProgressHeaderItemDto { Label = "回收截止", Value = recoveryDeadline.Value.ToString("yyyy-MM-dd") });
+
+        var leaves = new List<ProgressLeafDto>();
+        AddQtyWeightLeaf(leaves, "Raw", "发出原料", rawQty, rawWeight);
+        AddQtyWeightLeaf(leaves, "Target", "目标成品", targetQty, targetWeight);
+        AddQtyWeightLeaf(leaves, "Recovered", "已回收", recoveredQty, recoveredWeight);
+
+        var key = isProductionSide ? "SubcontractProduction" : "SubcontractInspection";
+        return new ProgressBranchDto
+        {
+            Key = key,
+            Title = isProductionSide ? "委外制成品（生产侧）" : "委外制成品（检验侧）",
+            Header = header,
+            Leaves = leaves,
+        };
+    }
+
+    /// <summary>「支数 · 重量」叶：任一 &gt; 0 才入列（文本走 ValueText，前端替代重量渲染）</summary>
+    private static void AddQtyWeightLeaf(
+        List<ProgressLeafDto> leaves, string key, string text, int? qty, decimal? weight)
+    {
+        var parts = new List<string>(2);
+        if (qty is > 0) parts.Add($"{FormatQty(qty.Value)} 支");
+        if (weight is > 0m) parts.Add($"{FormatKg(weight.Value)} kg");
+        if (parts.Count == 0)
+            return;
+        leaves.Add(new ProgressLeafDto { Key = key, Text = text, ValueText = string.Join(" · ", parts) });
+    }
+
     // ===================== 原料锁定（快照：13 字段「投料执行实况」拆 3 子组 + 原锁类型） =====================
     /// <summary>
     /// 原料锁定分支（2026-12 改版，全部工单恒出）：
-    /// 分支头部内联摘要 = 原锁类型（仅档2且备注为四类之一）+ 原锁缺口（ComputeMissing &gt;0 才出）
-    ///   + 总料状态（恒出，枚举显示名）+ 总料满足率（&gt;0 才出）；
-    /// 叶子两组折叠：已投（已投料总量 / 已投料流转比 / 已投量-非批次 / 已投量-有批次非计划 / 已投量-有批次计划内）/
-    /// 待投（待投料总量 / 待投料流转比 / 待投料-非计划料 / 计划料未购量 / 计划料已购未至 / 计划料已至未投）。
+    /// 分支头部内联摘要 = 原锁类型（仅档2且备注为四类之一）
+    ///   + 估算用料状态（恒出，枚举显示名）+ 估算投料总比（&gt;0 才出）；
+    /// 叶子三组折叠：已投（已投料总量 / 已投料流转比 / 计划料批次投料 / 非计划料批次投料 / 委外未开卡发料 / 免检转入）/
+    /// 待投（待投料总量 / 待投料流转比 / 计划料未购量 / 计划料已购未至 / 计划料已至在库 / 计划料已出库未开卡 / 非计划料）/
+    /// 计划料被挪用（未开卡 / 已开卡，本工单计划内的到料被其它工单领走，既非已投也非待投）。
     /// 其中「总量 / 流转比」四叶由前端作为**组标签后的摘要**展示（不进折叠明细），
     /// 因组内明细叶互相包含（总量 ⊇ 各明细），按叶重求和会重复计重。
     /// 口径与「工单用料页·投料执行实况」同源（<see cref="MaterialPlanExecutionExpressions"/> 编译委托，杜绝两套公式）。
@@ -714,20 +1057,17 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             });
         }
 
-        // 头部 · 原锁缺口（超容差才计，>0 才出）
-        var missingSum = items.Sum(r => ComputeMissing(r));
-        if (missingSum > 0m)
-            header.Add(new ProgressHeaderItemDto { Label = "原锁缺口", Value = $"{FormatKg(missingSum)} kg" });
-
-        // 头部 · 总料状态（恒出）+ 总料满足率（>0 才出）
+        // 头部 · 估算用料状态（恒出）+ 估算投料总比（>0 才出）
+        // ⚠️ 2026-12：名称统一为「估算投料总比 / 估算用料状态」，避免与「用料计划满足率」
+        //   （PlanRateCalculator，成品侧可交付÷需求）同词不同义。
         header.Add(new ProgressHeaderItemDto
         {
-            Label = "总料状态",
+            Label = "估算用料状态",
             Value = EnumHelper.GetDisplayName((MaterialPlanStatus)rep.EstimatedInputStatus),
         });
         var estRatio = MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(rep);
         if (estRatio > 0m)
-            header.Add(new ProgressHeaderItemDto { Label = "总料满足率", Value = FormatRate(estRatio) });
+            header.Add(new ProgressHeaderItemDto { Label = "估算投料总比", Value = FormatRate(estRatio) });
 
         // 重量口径跨行求和（正常每工单一行，求和以防多行静默漏算）
         decimal WeightSum(Func<WorkOrderExecutionSummary, decimal> f) => items.Sum(f);
@@ -739,15 +1079,19 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         var inputFlow = MaterialPlanExecutionExpressions.InputFlowRatioFunc(rep);
         if (inputFlow > 0m)
             leaves.Add(new ProgressLeafDto { Key = "InputFlowRatio", GroupKey = "Input", GroupName = "已投", Text = "已投料流转比", ValueText = FormatRate(inputFlow) });
-        var nonBatch = WeightSum(MaterialPlanExecutionExpressions.NonBatchInputWeightFunc);
-        if (nonBatch > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "NonBatchInput", GroupKey = "Input", GroupName = "已投", Text = "已投量-非批次", WeightKg = nonBatch });
-        var unplannedUsed = WeightSum(MaterialPlanExecutionExpressions.UnplannedUsedWeightFunc);
-        if (unplannedUsed > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "UnplannedUsed", GroupKey = "Input", GroupName = "已投", Text = "已投量-有批次非计划", WeightKg = unplannedUsed });
+        // 明细四档（用户 2026-12 拍板）：计划料批次 → 非计划料批次 → 委外未开卡发料 → 免检转入
         var planInput = WeightSum(MaterialPlanExecutionExpressions.PlanMaterialInputWeightFunc);
         if (planInput > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "PlanMaterialInput", GroupKey = "Input", GroupName = "已投", Text = "已投量-有批次计划内", WeightKg = planInput });
+            leaves.Add(new ProgressLeafDto { Key = "PlanMaterialInput", GroupKey = "Input", GroupName = "已投", Text = "计划料批次投料", WeightKg = planInput });
+        var unplannedUsed = WeightSum(MaterialPlanExecutionExpressions.UnplannedUsedWeightFunc);
+        if (unplannedUsed > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "UnplannedUsed", GroupKey = "Input", GroupName = "已投", Text = "非计划料批次投料", WeightKg = unplannedUsed });
+        var subMfgRaw = WeightSum(x => x.PiercingSubMfgRawWeight + x.SemiSubMfgRawWeight + x.FinishSubMfgRawWeight);
+        if (subMfgRaw > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "SubMfgRawInput", GroupKey = "Input", GroupName = "已投", Text = "委外未开卡发料", WeightKg = subMfgRaw });
+        var exemptTransfer = WeightSum(x => x.OrderExemptTransferWeight);
+        if (exemptTransfer > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "ExemptTransferInput", GroupKey = "Input", GroupName = "已投", Text = "免检转入", WeightKg = exemptTransfer });
 
         // 待投
         var pendingTotal = WeightSum(MaterialPlanExecutionExpressions.PendingInputTotalWeightFunc);
@@ -756,18 +1100,30 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         var pendingFlow = MaterialPlanExecutionExpressions.PendingFlowRatioFunc(rep);
         if (pendingFlow > 0m)
             leaves.Add(new ProgressLeafDto { Key = "PendingFlowRatio", GroupKey = "Pending", GroupName = "待投", Text = "待投料流转比", ValueText = FormatRate(pendingFlow) });
-        var unplannedPending = WeightSum(MaterialPlanExecutionExpressions.UnplannedPendingWeightFunc);
-        if (unplannedPending > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "UnplannedPending", GroupKey = "Pending", GroupName = "待投", Text = "待投料-非计划料", WeightKg = unplannedPending });
+        // 明细按物料流转阶段：未购 → 已购未至 → 已至在库 → 已出库未开卡 → 非计划料
         var planUnpurchased = WeightSum(MaterialPlanExecutionExpressions.PlanUnpurchasedWeightFunc);
         if (planUnpurchased > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "PlanUnpurchased", GroupKey = "Pending", GroupName = "待投", Text = "待投料-计划料未购量", WeightKg = planUnpurchased });
+            leaves.Add(new ProgressLeafDto { Key = "PlanUnpurchased", GroupKey = "Pending", GroupName = "待投", Text = "计划料未购量", WeightKg = planUnpurchased });
         var orderedPending = WeightSum(MaterialPlanExecutionExpressions.OrderedPendingWeightFunc);
         if (orderedPending > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "OrderedPending", GroupKey = "Pending", GroupName = "待投", Text = "待投料-计划料已购未至", WeightKg = orderedPending });
-        var arrivedPending = WeightSum(MaterialPlanExecutionExpressions.ArrivedPendingBatchWeightFunc);
-        if (arrivedPending > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "ArrivedPending", GroupKey = "Pending", GroupName = "待投", Text = "待投料-计划料已至未投", WeightKg = arrivedPending });
+            leaves.Add(new ProgressLeafDto { Key = "OrderedPending", GroupKey = "Pending", GroupName = "待投", Text = "计划料已购未至", WeightKg = orderedPending });
+        var arrivedInStock = WeightSum(MaterialPlanExecutionExpressions.ArrivedPendingOutWeightFunc);
+        if (arrivedInStock > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "PlanArrivedInStock", GroupKey = "Pending", GroupName = "待投", Text = "计划料已至在库", WeightKg = arrivedInStock });
+        var issuedUnopened = WeightSum(MaterialPlanExecutionExpressions.OutSelfUnopenedTotalWeightFunc);
+        if (issuedUnopened > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "PlanIssuedUnopened", GroupKey = "Pending", GroupName = "待投", Text = "计划料已出库未开卡", WeightKg = issuedUnopened });
+        var unplannedPending = WeightSum(MaterialPlanExecutionExpressions.UnplannedPendingWeightFunc);
+        if (unplannedPending > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "UnplannedPending", GroupKey = "Pending", GroupName = "待投", Text = "非计划料", WeightKg = unplannedPending });
+
+        // 计划料被挪用（本工单计划内的到料被其它工单领走，既非本工单已投也非待投）
+        var divertedUnopened = WeightSum(MaterialPlanExecutionExpressions.OutOtherUnopenedTotalWeightFunc);
+        if (divertedUnopened > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "DivertedUnopened", GroupKey = "Diverted", GroupName = "计划料被挪用", Text = "未开卡", WeightKg = divertedUnopened });
+        var divertedOpened = WeightSum(MaterialPlanExecutionExpressions.OutOtherUsedTotalWeightFunc);
+        if (divertedOpened > 0m)
+            leaves.Add(new ProgressLeafDto { Key = "DivertedOpened", GroupKey = "Diverted", GroupName = "计划料被挪用", Text = "已开卡", WeightKg = divertedOpened });
 
         return new ProgressBranchDto { Key = "RawMaterialLock", Title = "原料锁定", Header = header, Leaves = leaves };
     }
@@ -776,32 +1132,20 @@ public class OrderProgressQueryService : IOrderProgressQueryService
     private static string FormatRate(decimal ratio)
         => Math.Round(ratio, 1, MidpointRounding.AwayFromZero).ToString("0.0") + "%";
 
-    private static decimal ComputeMissing(WorkOrderExecutionSummary r)
-    {
-        var plan = r.PiercingPlanWeight + r.SemiPlanWeight + r.FinishPlanWeight;
-        var available = r.PiercingSubInWeight + r.SemiInWeight + r.FinishInWeight;
-
-        var missing = plan - available;
-        if (missing <= 0m)
-            return 0m;
-        // 口径 = WorkOrderExecutionSummaryDto.TotalMissingWeight：缺口 > 计划×3% 或 > 200kg 才计（两忽略条件取且）
-        return MaterialPlanToleranceProvider.IsSignificantGap(missing, plan) ? missing : 0m;
-    }
-
     // ===================== 项次规格信息（实时 join OrderItem） =====================
-    /// <summary>实时取该订单被工单引用的 OrderItem：工单→(标准牌号,产品标准) + 整单去重项次数</summary>
+    /// <summary>实时取该订单被工单引用的 OrderItem：工单→(标准牌号,产品标准)、工单→交态附录 + 整单去重项次数</summary>
     private async Task<OrderItemSpecInfo> BuildOrderItemInfoAsync(string salesOrderNo)
     {
         var salesOrder = await _context.SalesOrders.AsNoTracking()
             .FirstOrDefaultAsync(so => so.OrderNumber == salesOrderNo);
 
         if (salesOrder == null)
-            return new OrderItemSpecInfo(new Dictionary<string, (string? StandardGrade, string? ProductStandard)>(StringComparer.Ordinal), 0);
+            return new OrderItemSpecInfo(new Dictionary<string, WorkOrderItemInfo>(StringComparer.Ordinal), 0);
 
         // 收集该订单下各工单合并的项次 Sequence（逗号分隔，真库实测如 "27,29,30"）
         var woRows = await _context.WorkOrders.AsNoTracking()
             .Where(wo => wo.SalesOrderNo == salesOrderNo)
-            .Select(wo => new { wo.WorkOrderNo, wo.OrderItemIds })
+            .Select(wo => new { wo.WorkOrderNo, wo.OrderItemIds, wo.DeliveryStateAppendix, wo.WallThicknessType })
             .ToListAsync();
 
         var seqSet = new HashSet<int>();
@@ -826,8 +1170,9 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             }
         }
 
-        // 工单取该工单下首个被引用项次的牌号/标准（同工单一般同一规格，取首个即代表）
-        var byWorkOrder = new Dictionary<string, (string? StandardGrade, string? ProductStandard)>(StringComparer.Ordinal);
+        // 工单取该工单下首个被引用项次的牌号/标准（同工单一般同一规格，取首个即代表）；
+        // 交态附录不在执行快照内，随本次工单查询一并带出（实时口径）
+        var byWorkOrder = new Dictionary<string, WorkOrderItemInfo>(StringComparer.Ordinal);
         foreach (var wo in woRows)
         {
             string? grade = null;
@@ -841,15 +1186,23 @@ public class OrderProgressQueryService : IOrderProgressQueryService
                 if (grade != null && standard != null)
                     break;
             }
-            byWorkOrder.TryAdd(wo.WorkOrderNo, (grade, standard));
+            byWorkOrder.TryAdd(wo.WorkOrderNo,
+                new WorkOrderItemInfo(grade, standard, wo.DeliveryStateAppendix, wo.WallThicknessType.ToString()));
         }
 
         return new OrderItemSpecInfo(byWorkOrder, itemsBySeq.Count);
     }
 
-    /// <summary>项次规格信息：工单→牌号/标准 映射 + 整单去重项次数</summary>
+    /// <summary>工单头实时信息：标准牌号 / 产品标准 / 交态附录 / 壁厚类型（均来自 OrderItem 或 WorkOrder 实时口径）</summary>
+    private sealed record WorkOrderItemInfo(
+        string? StandardGrade, string? ProductStandard, string? DeliveryStateAppendix, string? WallThicknessType)
+    {
+        public static readonly WorkOrderItemInfo Empty = new(null, null, null, null);
+    }
+
+    /// <summary>项次规格信息：工单→(牌号/标准/交态附录) 映射 + 整单去重项次数</summary>
     private sealed record OrderItemSpecInfo(
-        Dictionary<string, (string? StandardGrade, string? ProductStandard)> ByWorkOrder,
+        Dictionary<string, WorkOrderItemInfo> ByWorkOrder,
         int ItemCount);
 
     // ===================== 通用 =====================

@@ -1,96 +1,130 @@
 using FluentAssertions;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
-using MES.Core.Enums;
 
 namespace MES.Tests;
 
 /// <summary>
-/// 「原料需求」矩阵行定义测试（2026-09-17 用户决策：完善档拆 未完整 / 已计划 / 部分采购、执行档拆 未购 / 在途）。
+/// 「原料需求」矩阵行定义测试（2026-12 用户决策改版：完善用料/质量补料各单行 + 执行用料 5 阶段 +
+/// 成购（外购成品）对齐原料侧四档流转拆 4 行）。
 /// 单一出口 = <see cref="RawMaterialLockMatrixRows"/>，两个矩阵按子集渲染、弹窗形态由
 /// <see cref="PendingMaterialDialogKindExtensions.Resolve"/> 解析 —— 行键改名/增删时本文件先红。
 /// </summary>
 public class RawMaterialLockMatrixRowsTests
 {
     [Fact]
-    public void SplitRows_全行集6行_行序固定()
+    public void SplitRows_全行集11行_行序固定()
     {
-        RawMaterialLockMatrixRows.SplitRows.Should().HaveCount(6);
+        RawMaterialLockMatrixRows.SplitRows.Should().HaveCount(11);
         RawMaterialLockMatrixRows.SplitRows.Should().ContainInOrder(
-            RawMaterialLockMatrixRows.ImprovePlanIncomplete,
-            RawMaterialLockMatrixRows.ImprovePlanPlanned,
-            RawMaterialLockMatrixRows.ImprovePlanPartialPurchase,
-            RawMaterialLockMatrixRows.ExecutePlanUnpurchased,
-            RawMaterialLockMatrixRows.ExecutePlanInTransit,
-            RawMaterialLockRemarkKeys.QualityReplenish);
+            // 待投料 7 行：完善用料 → 执行 5 阶段 → 质量补料
+            RawMaterialLockRemarkKeys.ImprovePlan,
+            RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased,
+            RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending,
+            RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut,
+            RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened,
+            RawMaterialLockMatrixRows.ExecutePlanUnplanned,
+            RawMaterialLockRemarkKeys.QualityReplenish,
+            // 成购 4 行：未购 → 已购未至 → 已至在库 → 已出库未开卡
+            RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased,
+            RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending,
+            RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut,
+            RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened);
     }
 
     [Fact]
-    public void 两个矩阵子集_待投料5行无部分采购_成购4行部分采购居首()
+    public void 两个矩阵子集_待投料7行_成购4行()
     {
-        // 待投料矩阵：不含「部分采购」（该行只表达外购成品，待投料格恒 0）
-        RawMaterialLockMatrixRows.PendingRows.Should().HaveCount(5);
-        RawMaterialLockMatrixRows.PendingRows.Should().NotContain(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase);
+        RawMaterialLockMatrixRows.PendingRows.Should().HaveCount(7);
+        RawMaterialLockMatrixRows.PendingRows.Should().Equal(
+            RawMaterialLockRemarkKeys.ImprovePlan,
+            RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased,
+            RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending,
+            RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut,
+            RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened,
+            RawMaterialLockMatrixRows.ExecutePlanUnplanned,
+            RawMaterialLockRemarkKeys.QualityReplenish);
 
-        // 成购矩阵：部分采购居首 → 已计划 → 执行·未购 → 执行·在途
+        RawMaterialLockMatrixRows.PurchaseRows.Should().HaveCount(4);
         RawMaterialLockMatrixRows.PurchaseRows.Should().ContainInOrder(
-            RawMaterialLockMatrixRows.ImprovePlanPartialPurchase,
-            RawMaterialLockMatrixRows.ImprovePlanPlanned,
-            RawMaterialLockMatrixRows.ExecutePlanUnpurchased,
-            RawMaterialLockMatrixRows.ExecutePlanInTransit);
+            RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased,
+            RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending,
+            RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut,
+            RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened);
 
         // 两子集均为全行集的子集（前端按下标取值，漏项会 IndexOf 返 -1）
         RawMaterialLockMatrixRows.PendingRows.Should().BeSubsetOf(RawMaterialLockMatrixRows.SplitRows);
         RawMaterialLockMatrixRows.PurchaseRows.Should().BeSubsetOf(RawMaterialLockMatrixRows.SplitRows);
+        // 待投料与成购两组行键互不重叠
+        RawMaterialLockMatrixRows.PendingRows.Should().NotIntersectWith(RawMaterialLockMatrixRows.PurchaseRows);
     }
 
     [Fact]
-    public void Sequence_拆行取6行_非拆行取基础3行()
+    public void Sequence_拆行取11行_非拆行取基础3行()
     {
         RawMaterialLockMatrixRows.Sequence(true).Should().Equal(RawMaterialLockMatrixRows.SplitRows);
         RawMaterialLockMatrixRows.Sequence(false).Should().Equal(RawMaterialLockRemarkKeys.All);
     }
 
     [Fact]
-    public void ToRemarkKey_拆行伪键回落所属档_其余原样()
+    public void IsExecuteStageKey_五阶段键命中_其余不命中()
     {
-        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ImprovePlanIncomplete)
-            .Should().Be(RawMaterialLockRemarkKeys.ImprovePlan);
-        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ImprovePlanPlanned)
-            .Should().Be(RawMaterialLockRemarkKeys.ImprovePlan);
-        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase)
-            .Should().Be(RawMaterialLockRemarkKeys.ImprovePlan);
-        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanUnpurchased)
-            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
-        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanInTransit)
-            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
-        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockRemarkKeys.QualityReplenish)
-            .Should().Be(RawMaterialLockRemarkKeys.QualityReplenish);
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockMatrixRows.ExecutePlanUnplanned).Should().BeTrue();
+
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockRemarkKeys.ImprovePlan).Should().BeFalse();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased).Should().BeFalse();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(RawMaterialLockRemarkKeys.QualityReplenish).Should().BeFalse();
+        RawMaterialLockMatrixRows.IsExecuteStageKey(null).Should().BeFalse();
     }
 
     [Fact]
-    public void ToPlanStatuses_完善档三行互斥且并集等于四档全量()
+    public void IsFinishStageKey_成购四阶段键命中_其余不命中()
     {
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ImprovePlanIncomplete)
-            .Should().BeEquivalentTo(new[] { MaterialPlanStatus.NotPlanned, MaterialPlanStatus.Partial });
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ImprovePlanPlanned)
-            .Should().BeEquivalentTo(new[] { MaterialPlanStatus.Satisfied, MaterialPlanStatus.Excess });
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase)
-            .Should().BeEquivalentTo(new[] { MaterialPlanStatus.Partial });
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut).Should().BeTrue();
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened).Should().BeTrue();
 
-        // 未完整 ∪ 已计划 = 四档全量；「部分采购」是未完整中「部分」子档的成购视角（不参与并集拆分）
-        var incomplete = RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ImprovePlanIncomplete)!;
-        var planned = RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ImprovePlanPlanned)!;
-        incomplete.Should().NotIntersectWith(planned);
-        incomplete.Concat(planned).Should().BeEquivalentTo(Enum.GetValues<MaterialPlanStatus>());
-        // 「部分采购」⊆ 「未完整」
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase)!
-            .Should().BeSubsetOf(incomplete);
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockRemarkKeys.ImprovePlan).Should().BeFalse();
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased).Should().BeFalse();
+        RawMaterialLockMatrixRows.IsFinishStageKey(RawMaterialLockRemarkKeys.QualityReplenish).Should().BeFalse();
+        RawMaterialLockMatrixRows.IsFinishStageKey(null).Should().BeFalse();
+    }
 
-        // 基础行键保持拆行前语义（= 未完整）；执行档两伪键 = 不限
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockRemarkKeys.ImprovePlan).Should().Equal(incomplete);
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ExecutePlanUnpurchased).Should().BeNull();
-        RawMaterialLockMatrixRows.ToPlanStatuses(RawMaterialLockMatrixRows.ExecutePlanInTransit).Should().BeNull();
+    [Fact]
+    public void ToRemarkKey_拆行伪键回落所属档_其余原样()
+    {
+        // 执行 5 阶段伪键 → 执行用料
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanUnplanned)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+
+        // 成购四伪键 → 执行用料
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened)
+            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
+
+        // 真实备注键原样
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockRemarkKeys.ImprovePlan)
+            .Should().Be(RawMaterialLockRemarkKeys.ImprovePlan);
+        RawMaterialLockMatrixRows.ToRemarkKey(RawMaterialLockRemarkKeys.QualityReplenish)
+            .Should().Be(RawMaterialLockRemarkKeys.QualityReplenish);
     }
 
     [Fact]
@@ -99,80 +133,79 @@ public class RawMaterialLockMatrixRowsTests
         var improve = RawMaterialLockMatrixRows.RemarkLabel(RawMaterialLockRemarkKeys.ImprovePlan);
         var execute = RawMaterialLockMatrixRows.RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan);
 
-        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ImprovePlanIncomplete)
-            .Should().Be(improve + "·未完整");
-        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ImprovePlanPlanned)
-            .Should().Be(improve + "·已计划");
-        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase)
-            .Should().Be(improve + "·部分采购");
-        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanUnpurchased)
+        // 执行 5 阶段后缀
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)
+            .Should().Be(execute + "·计划料未购");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending)
+            .Should().Be(execute + "·计划料已购未至");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut)
+            .Should().Be(execute + "·计划料已至在库");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened)
+            .Should().Be(execute + "·计划料已出库未开卡");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanUnplanned)
+            .Should().Be(execute + "·非计划料");
+
+        // 成购四行后缀（对齐原料侧四档流转）
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)
             .Should().Be(execute + "·未购");
-        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanInTransit)
-            .Should().Be(execute + "·在途");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)
+            .Should().Be(execute + "·已购未至");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut)
+            .Should().Be(execute + "·已至在库");
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened)
+            .Should().Be(execute + "·已出库未开卡");
+
+        // 真实备注键 = 备注明文本身
+        RawMaterialLockMatrixRows.ToLabel(RawMaterialLockRemarkKeys.ImprovePlan).Should().Be(improve);
         RawMaterialLockMatrixRows.ToLabel(RawMaterialLockRemarkKeys.QualityReplenish)
             .Should().Be(RawMaterialLockMatrixRows.RemarkLabel(RawMaterialLockRemarkKeys.QualityReplenish));
     }
 
     [Fact]
-    public void ResolveRowKey_拆行时完善档归一未完整_其余原样()
+    public void 弹窗形态解析_行键两矩阵映射正确()
     {
-        // 完善档（未计划 / 部分 / 满足 / 超量）在拆行模式下 1:1 归「未完整」；满足/超量由服务层按量改落「已计划」
-        RawMaterialLockMatrixRows.ResolveRowKey(RawMaterialLockRemarkKeys.ImprovePlan, true)
-            .Should().Be(RawMaterialLockMatrixRows.ImprovePlanIncomplete);
-        // 非拆行模式保持真实备注 Key
-        RawMaterialLockMatrixRows.ResolveRowKey(RawMaterialLockRemarkKeys.ImprovePlan, false)
-            .Should().Be(RawMaterialLockRemarkKeys.ImprovePlan);
-        // 执行档 / 其他档在两种模式下均原样
-        RawMaterialLockMatrixRows.ResolveRowKey(RawMaterialLockRemarkKeys.ExecutePlan, true)
-            .Should().Be(RawMaterialLockRemarkKeys.ExecutePlan);
-        RawMaterialLockMatrixRows.ResolveRowKey(RawMaterialLockRemarkKeys.QualityReplenish, true)
-            .Should().Be(RawMaterialLockRemarkKeys.QualityReplenish);
-        // 未知备注不入矩阵
-        RawMaterialLockMatrixRows.ResolveRowKey(null, true).Should().BeNull();
-        RawMaterialLockMatrixRows.ResolveRowKey("不存在的备注", true).Should().BeNull();
-    }
+        // 完善用料单行 → Improve（与 purchaseOnly 无关）
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.ImprovePlan, false)
+            .Should().Be(PendingMaterialDialogKind.Improve);
 
-    [Fact]
-    public void 弹窗形态解析_六行键两矩阵全覆盖且与行集一致()
-    {
-        // 完善档三行：共同「完善·已计划」形态（用户拍板：成购不另设形态）
+        // 执行 5 阶段 → 各自形态
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, false)
+            .Should().Be(PendingMaterialDialogKind.ExecutePlanUnpurchased);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, false)
+            .Should().Be(PendingMaterialDialogKind.ExecutePlanOrderedPending);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, false)
+            .Should().Be(PendingMaterialDialogKind.ExecutePlanArrivedPendingOut);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, false)
+            .Should().Be(PendingMaterialDialogKind.ExecutePlanOutSelfUnopened);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanUnplanned, false)
+            .Should().Be(PendingMaterialDialogKind.ExecuteUnplanned);
+
+        // 成购四行：成品口径形态（与 purchaseOnly 无关）
         foreach (var purchaseOnly in new[] { false, true })
         {
-            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ImprovePlanPlanned, purchaseOnly)
-                .Should().Be(PendingMaterialDialogKind.ImprovePlanned);
-            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, purchaseOnly)
-                .Should().Be(PendingMaterialDialogKind.ImprovePlanned);
+            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, purchaseOnly)
+                .Should().Be(PendingMaterialDialogKind.PurchaseUnpurchased);
+            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending, purchaseOnly)
+                .Should().Be(PendingMaterialDialogKind.PurchaseOrderedPending);
+            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut, purchaseOnly)
+                .Should().Be(PendingMaterialDialogKind.PurchaseArrivedPendingOut);
+            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened, purchaseOnly)
+                .Should().Be(PendingMaterialDialogKind.PurchaseOutSelfUnopened);
         }
-        // 未完整 → 「完善·未完整」
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ImprovePlanIncomplete, false)
-            .Should().Be(PendingMaterialDialogKind.ImproveIncomplete);
 
-        // 执行档两行按矩阵分流
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanUnpurchased, false)
-            .Should().Be(PendingMaterialDialogKind.ExecuteUnpurchased);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanInTransit, false)
-            .Should().Be(PendingMaterialDialogKind.ExecuteInTransit);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanUnpurchased, true)
-            .Should().Be(PendingMaterialDialogKind.PurchaseUnpurchased);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanInTransit, true)
-            .Should().Be(PendingMaterialDialogKind.PurchaseInTransit);
-
-        // 质量补料：真实备注键 → 专属形态（11 列固定字段集，末列「理论补料量」）
+        // 质量补料：真实备注键 → 专属形态
         PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.QualityReplenish, false)
             .Should().Be(PendingMaterialDialogKind.QualityReplenish);
         PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.QualityReplenish, true)
-            .Should().Be(PendingMaterialDialogKind.QualityReplenish);   // 成购矩阵不渲染该行，形态与 purchaseOnly 无关
+            .Should().Be(PendingMaterialDialogKind.QualityReplenish);
 
-        // 五个可点行的形态互不串位（⚠️ 2026-11-13：「生产返整补足」行已删除）
-        var clickablePendingRows = new[]
-        {
-            RawMaterialLockMatrixRows.ImprovePlanIncomplete,
-            RawMaterialLockMatrixRows.ImprovePlanPlanned,
-            RawMaterialLockMatrixRows.ExecutePlanUnpurchased,
-            RawMaterialLockMatrixRows.ExecutePlanInTransit,
-            RawMaterialLockRemarkKeys.QualityReplenish,
-        };
-        clickablePendingRows.Select(k => PendingMaterialDialogKindExtensions.Resolve(k, false))
+        // 待投料 7 行形态互不串位（完善 + 5 阶段 + 质量补料 = 7 个不同形态）
+        RawMaterialLockMatrixRows.PendingRows
+            .Select(k => PendingMaterialDialogKindExtensions.Resolve(k, false))
+            .Should().OnlyHaveUniqueItems();
+        // 成购 4 行形态互不串位（4 个不同成品形态）
+        RawMaterialLockMatrixRows.PurchaseRows
+            .Select(k => PendingMaterialDialogKindExtensions.Resolve(k, true))
             .Should().OnlyHaveUniqueItems();
     }
 }

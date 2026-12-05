@@ -96,7 +96,8 @@ public partial class OutboundHistory
     // ========== 数值列（数据格居中） ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
-        "OutboundQuantity", "OutboundWeight", "OutboundMeters"
+        "OutboundQuantity", "OutboundWeight", "OutboundMeters",
+        "TransferDiffQuantity", "TransferDiffWeight"
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
@@ -112,6 +113,11 @@ public partial class OutboundHistory
         new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购(委外)号", SortKey = "ReturnSourceInventoryBatchNo", FilterType = "string", Width = "160" },
         new() { Key = "SourceOrderNo",    Label = "委外-委外单号", SortKey = "sourceorderno", FilterType = "string", Width = "120" },
         new() { Key = "TargetCompany",    Label = "目标单位", SortKey = "targetcompany", FilterType = "string", Width = "120" },
+        // 免检转出专用列（2026-12-05）：仅 ExemptTransferOut 行有值
+        new() { Key = "TargetWarehouseName",   Label = "转入仓库",   Width = "100", Visible = false },
+        new() { Key = "TargetInboundBatchNo",  Label = "转入入库号", Width = "120", Visible = false },
+        new() { Key = "TransferDiffQuantity",  Label = "支数差异",   Width = "80",  Visible = false },
+        new() { Key = "TransferDiffWeight",    Label = "重量差异",   Width = "80",  Visible = false },
         new() { Key = "OutboundQuantity", Label = "出库支数", SortKey = "outboundquantity", IsRequired = true, Width = "80" },
         new() { Key = "OutboundWeight",   Label = "出库重量", SortKey = "outboundweight",   IsRequired = true, Width = "80" },
         new() { Key = "OutboundMeters",   Label = "出库米数", SortKey = "outboundmeters",   Width = "80" },
@@ -391,6 +397,7 @@ public partial class OutboundHistory
     private static bool IsReadOnlyField(string key) => key switch
     {
         "InventoryBatchNo" or "SourceOrderNo" or "UsageDestination" or "CreatedBy" or "CreatedTime" or "UpdatedBy" or "UpdatedTime" => true,
+        "TargetWarehouseName" or "TargetInboundBatchNo" or "TransferDiffQuantity" or "TransferDiffWeight" => true,
         _ => false
     };
 
@@ -441,6 +448,22 @@ public partial class OutboundHistory
                 break;
             case "TargetCompany":
                 builder.AddContent(0, item.TargetCompany);
+                break;
+            case "TargetWarehouseName":
+                if (item.OutboundType == OutboundType.ExemptTransferOut && !string.IsNullOrEmpty(item.TargetWarehouseName))
+                    builder.AddContent(0, item.TargetWarehouseName);
+                break;
+            case "TargetInboundBatchNo":
+                if (item.OutboundType == OutboundType.ExemptTransferOut)
+                    builder.AddContent(0, string.IsNullOrEmpty(item.TargetInboundBatchNo) ? "待确认" : item.TargetInboundBatchNo);
+                break;
+            case "TransferDiffQuantity":
+                if (item.OutboundType == OutboundType.ExemptTransferOut && item.TransferDiffQuantity.HasValue)
+                    builder.AddContent(0, item.TransferDiffQuantity.Value);
+                break;
+            case "TransferDiffWeight":
+                if (item.OutboundType == OutboundType.ExemptTransferOut && item.TransferDiffWeight.HasValue)
+                    builder.AddContent(0, ((int)item.TransferDiffWeight.Value).ToString());
                 break;
             case "OutboundQuantity":
                 builder.AddContent(0, item.OutboundQuantity);
@@ -599,6 +622,12 @@ public partial class OutboundHistory
 
     private void StartEdit(OutboundRecordDto item)
     {
+        // 免检转出记录由转出/转入两条记录共同决定，不支持就地编辑（2026-12-05）
+        if (item.OutboundType == OutboundType.ExemptTransferOut)
+        {
+            Snackbar.Add("免检转出记录不支持编辑", Severity.Info);
+            return;
+        }
         _editingRowId = item.Id;
         _editDateStrings[item.Id] = item.OutboundDate.ToString("yyyy-MM-dd");
         _editOutboundTypes[item.Id] = item.OutboundType.ToString();
@@ -813,6 +842,12 @@ public partial class OutboundHistory
 
     private async Task ConfirmDelete(OutboundRecordDto item)
     {
+        // 已关联转入批次的免检转出不得删除（未关联可删，用于撤销转出）（2026-12-05）
+        if (item.OutboundType == OutboundType.ExemptTransferOut && item.TargetInboundBatchId.HasValue)
+        {
+            Snackbar.Add("该免检转出已关联转入入库批次，不能删除", Severity.Warning);
+            return;
+        }
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认",
             new DialogParameters
             {

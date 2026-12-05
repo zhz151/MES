@@ -88,9 +88,11 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     public async Task GetPendingSummaryAsync_普通分支_倍率折算减已投料()
     {
         using var ctx = CreateDbContext();
-        // Total=1000, 成购缺口=200-100=100, base=(1000-100)*1.1=990, pending=990-100(已投)=890
+        // Total=1000, 成购四阶段合计 = 成品未购 200（已购未至/已至在库/已出库未开卡 均为 0）,
+        // base=(1000-100)*1.1=990, pending=990-100(已投)=890
         // 注1：PiercingPlanWeight>0 使其非「单一成品采购」工单（方案 B 待投料排除口径），否则不计入标量
-        // 注2：备注=执行用料，成购口径仅统计 ExecutePlan 工单（2026-09-10）
+        // 注2：备注=执行用料，成购口径仅统计 ExecutePlan 工单（2026-09-10）；2026-12 起成购拆四阶段，
+        //       未购取门控公式 CalcFinishUnpurchasedWeight(200,0)=200
         SeedComputedSummary(ctx, "WO001", e =>
         {
             e.ScheduleStage = 2;
@@ -111,7 +113,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         r.TotalWeight.Should().Be(1000m);
         r.PendingWeight.Should().Be(890m);
         r.PurchaseCount.Should().Be(1);
-        r.PurchaseWeight.Should().Be(100m);
+        r.PurchaseWeight.Should().Be(200m);   // 成购四阶段合计 = 成品未购 200
     }
 
     [Fact]
@@ -216,7 +218,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingOrderDetailsAsync_待投料格_排除单一成品采购_且只保留未计划与部分()
+    public async Task GetPendingOrderDetailsAsync_待投料格_排除单一成品采购_不按用料计划态过滤()
     {
         using var ctx = CreateDbContext();
         // 完善用料档：
@@ -225,7 +227,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         SeedComputedSummary(ctx, "WO002", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 2000m; e.FinishPlanWeight = 2000m; });
         // 计划性不符 → 排除
         SeedComputedSummary(ctx, "WO003", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan; e.UrgencyLevel = UrgencyLevelKeys.BOrder; e.TotalWeight = 3000m; });
-        // 现用料计划 = 满足 → 清单不列入
+        // 现用料计划 = 满足 → 2026-12 起完善用料收敛单行、**不再按用料计划态过滤**，仍列入
         SeedComputedSummary(ctx, "WO004", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 4000m; });
         SeedListSummary(ctx, "WO001", MaterialPlanStatus.Partial, 50m, cutoff: new DateTime(2026, 10, 1));
         SeedListSummary(ctx, "WO002", MaterialPlanStatus.Partial, 50m);
@@ -236,15 +238,16 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         var r = await CreateService(ctx).GetPendingOrderDetailsAsync(
             RawMaterialLockRemarkKeys.ImprovePlan, UrgencyLevelKeys.AUrgent, purchaseOnly: false);
 
-        r.Should().HaveCount(1);
-        var row = r.Single();
-        row.WorkOrderNo.Should().Be("WO001");
+        r.Select(x => x.WorkOrderNo).Should().BeEquivalentTo(new[] { "WO001", "WO004" });
+        var row = r.Single(x => x.WorkOrderNo == "WO001");
         row.MaterialPlanStatus.Should().Be(MaterialPlanStatus.Partial);
         row.DeliveryState.Should().Be(DeliveryState.SolutionAnnealedAndPickled);
         row.LengthStatus.Should().Be(LengthStatus.Fixed);
         row.TheoreticalCutoffDate.Should().Be(new DateTime(2026, 10, 1));
         // 理论缺少量 = 总重量 × 1.1 × (1 − 满足率/100) = 1000 × 1.1 × 0.5
         row.TheoryMissingWeight.Should().Be(550m);
+        // 理论补料量 = 粗略补料量 = 总重 × 1.1 × Max(0, 1.05 − 估算投料总比/100)；本夹具估算比 0 → 1.05
+        row.TheoryReplenishWeight.Should().Be(1000m * 1.1m * 1.05m);
     }
 
     [Fact]
@@ -257,8 +260,9 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         SeedListSummary(ctx, "WO002", MaterialPlanStatus.Partial, 30m, proportion: "荒100%");
         await ctx.SaveChangesAsync();
 
+        // 成购「未购」行（2026-12 起成购拆 4 阶段：未购 / 已购未至 / 已至在库 / 已出库未开卡）
         var r = await CreateService(ctx).GetPendingOrderDetailsAsync(
-            RawMaterialLockRemarkKeys.ExecutePlan, UrgencyLevelKeys.CSlow, purchaseOnly: true);
+            RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, UrgencyLevelKeys.CSlow, purchaseOnly: true);
 
         r.Should().HaveCount(1);
         r.Single().WorkOrderNo.Should().Be("WO001");
@@ -266,24 +270,27 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingOrderDetailsAsync_执行用料档_不再按用料计划状态过滤()
+    public async Task GetPendingOrderDetailsAsync_执行用料五阶段档_不按用料计划状态过滤()
     {
         using var ctx = CreateDbContext();
-        SeedComputedSummary(ctx, "WO001", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 1000m; });
-        SeedComputedSummary(ctx, "WO002", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 2000m; });
+        // 阶段①「计划料未购」：WO001 穿孔 1000 − 500 = 500；WO002 穿孔 2000 − 1000 = 1000
+        SeedComputedSummary(ctx, "WO001", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 1000m; e.PiercingPlanWeight = 1000m; e.PiercingSubOutWeight = 500m; });
+        SeedComputedSummary(ctx, "WO002", e => { e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan; e.UrgencyLevel = UrgencyLevelKeys.AUrgent; e.TotalWeight = 2000m; e.PiercingPlanWeight = 2000m; e.PiercingSubOutWeight = 1000m; });
         SeedListSummary(ctx, "WO001", MaterialPlanStatus.Satisfied, 100m);
         SeedListSummary(ctx, "WO002", MaterialPlanStatus.Excess, 130m);
         await ctx.SaveChangesAsync();
 
         var r = await CreateService(ctx).GetPendingOrderDetailsAsync(
-            RawMaterialLockRemarkKeys.ExecutePlan, UrgencyLevelKeys.AUrgent, purchaseOnly: false);
+            RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, UrgencyLevelKeys.AUrgent, purchaseOnly: false);
 
-        // ⚠️ 真库 ExecutePlan 档 ScheduleStage=2 工单的用料计划态全为 满足/超量 → 若沿用「未计划+部分」过滤会恒空
-        //    （2026-09-17 用户报「执行用料显示无数据」）；「现用料计划」过滤只适用于完善用料档
+        // ⚠️ 执行用料 5 阶段伪键不按用料计划态过滤（同执行档基础口径）
         r.Should().HaveCount(2);
         r.Select(x => x.MaterialPlanStatus)
             .Should().BeEquivalentTo(new[] { MaterialPlanStatus.Satisfied, MaterialPlanStatus.Excess });
         r.Single(x => x.WorkOrderNo == "WO001").TheoryMissingWeight.Should().Be(0m);   // 满足率 100 → 归零
+        // 理论补料量 = 该阶段重量（与矩阵阶段格同源）
+        r.Single(x => x.WorkOrderNo == "WO001").TheoryReplenishWeight.Should().Be(500m);
+        r.Single(x => x.WorkOrderNo == "WO002").TheoryReplenishWeight.Should().Be(1000m);
     }
 
     [Fact]
@@ -345,7 +352,8 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     public async Task GetPendingOrderDetailsAsync_质量补料行_与矩阵格同口径_理论补料量合计等于格重量()
     {
         using var ctx = CreateDbContext();
-        // 质量补料口径：pending = TotalWeight × 1.1 × (1 − 流转比/100)，**不减已投料**
+        // 质量补料口径（2026-12 改版）：粗略补料量 = 总重 × 1.1 × Max(0, 1.05 − 估算投料总比/100)，**不减已投料**
+        // 估算投料总比 = 流转比（本夹具无其它分项）→ WO001 = 50 → 系数 0.55；WO002 = 25 → 系数 0.80
         SeedComputedSummary(ctx, "WO001", e =>
         {
             e.ScheduleStage = 2; e.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
@@ -376,7 +384,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         var rowIndex = Array.IndexOf(RawMaterialLockMatrixRows.SplitRows, RawMaterialLockRemarkKeys.QualityReplenish);
         var row = summary.MatrixRows[rowIndex];
 
-        // 质量补料行**不做**「现用料计划」过滤（ToPlanStatuses 返回 null）→ 与格计数逐单对齐
+        // 质量补料行**不做**「现用料计划」过滤 → 与格计数逐单对齐
         var detail = await svc.GetPendingOrderDetailsAsync(RawMaterialLockRemarkKeys.QualityReplenish, "", false);
 
         row.RowCount.Should().Be(2);
@@ -384,13 +392,13 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         detail.Select(x => x.WorkOrderNo).Should().BeEquivalentTo(new[] { "WO001", "WO002" });
         // 不变式：弹窗「理论补料量」列合计 ≡ 矩阵该行重量
         detail.Sum(x => x.TheoryReplenishWeight).Should().Be(row.RowPendingWeight);
-        detail.Single(x => x.WorkOrderNo == "WO001").TheoryReplenishWeight.Should().Be(550m);   // 1000×1.1×(1−50%)
-        detail.Single(x => x.WorkOrderNo == "WO002").TheoryReplenishWeight.Should().Be(330m);   // 400×1.1×(1−25%)
+        detail.Single(x => x.WorkOrderNo == "WO001").TheoryReplenishWeight.Should().Be(605m);   // 1000×1.1×0.55
+        detail.Single(x => x.WorkOrderNo == "WO002").TheoryReplenishWeight.Should().Be(352m);   // 400×1.1×0.80
     }
 
-    // ========== 完善用料档拆行（2026-09-17：未完整 = 未计划+部分 / 已计划 = 满足+超量 / 部分采购 = 部分【仅成购】） ==========
+    // ========== 完善用料单行（2026-12 改版：待投料收敛 1 行；用料计划态只用于成购「已计划 / 部分采购」分流） ==========
 
-    /// <summary>种一条完善用料工单 + 其用料计划态（拆行分流用）；<paramref name="extra"/> 可补计划量等字段</summary>
+    /// <summary>种一条完善用料工单 + 其用料计划态（成购分流用）；<paramref name="extra"/> 可补计划量等字段</summary>
     private void SeedImprovePlan(AppDbContext ctx, string workOrderNo, decimal totalWeight,
         MaterialPlanStatus planStatus, DateTime? cutoff = null,
         Action<WorkOrderExecutionSummary>? extra = null)
@@ -408,19 +416,19 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_拆行模式_完善档分三行_按量分流与行标签()
+    public async Task GetPendingSummaryAsync_拆行模式_完善用料单行_粗略补料量与成购四行()
     {
         using var ctx = CreateDbContext();
-        SeedImprovePlan(ctx, "WO001", 1000m, MaterialPlanStatus.NotPlanned);   // 未完整（无计划量）
-        SeedImprovePlan(ctx, "WO002", 2000m, MaterialPlanStatus.Partial,        // 未完整 + 部分采购
+        SeedImprovePlan(ctx, "WO001", 1000m, MaterialPlanStatus.NotPlanned);   // 无计划量
+        SeedImprovePlan(ctx, "WO002", 2000m, MaterialPlanStatus.Partial,        // 部分档 + 已发生外购
             extra: e =>
             {
                 e.PiercingPlanWeight = 1500m; e.PiercingSubOutWeight = 1500m;   // 穿孔无缺口
                 e.FinishPlanWeight = 800m; e.FinishOrderWeight = 300m; e.FinishInWeight = 200m;
             });
-        SeedImprovePlan(ctx, "WO003", 3000m, MaterialPlanStatus.Satisfied,      // 已计划（原料型）
+        SeedImprovePlan(ctx, "WO003", 3000m, MaterialPlanStatus.Satisfied,      // 满足（原料型）
             extra: e => { e.PiercingPlanWeight = 1000m; e.PiercingSubOutWeight = 900m; });
-        SeedImprovePlan(ctx, "WO004", 4000m, MaterialPlanStatus.Excess,         // 已计划（外购型）
+        SeedImprovePlan(ctx, "WO004", 4000m, MaterialPlanStatus.Excess,         // 满足（单一成品采购）
             extra: e => { e.FinishPlanWeight = 500m; e.FinishOrderWeight = 400m; });
         await ctx.SaveChangesAsync();
 
@@ -428,65 +436,65 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         var split = await svc.GetPendingSummaryAsync(splitRows: true);
         var basic = await svc.GetPendingSummaryAsync();
 
-        // 行结构：拆行 6 行（含只出现在成购矩阵的「部分采购」）/ 基础 3 行
-        // 行序 = 完善·未完整 → 完善·已计划 → 完善·部分采购 → 执行·未购 → 执行·在途 → 质量补料
-        // ⚠️ 2026-11-13：「生产返整补足」行已删除（返整概念移除）
-        split.MatrixRowLabels.Should().HaveCount(6);
+        // 行结构：拆行 11 行（待投料 7 + 成购 4）/ 基础 3 行
+        split.MatrixRowLabels.Should().HaveCount(11);
         basic.MatrixRowLabels.Should().HaveCount(3);
-        split.MatrixRows.Should().HaveCount(6);
-        split.MatrixRowLabels[0].Should().Be("完善用料·未完整");
-        split.MatrixRowLabels[1].Should().Be("完善用料·已计划");
-        split.MatrixRowLabels[2].Should().Be("完善用料·部分采购");
-        split.MatrixRowLabels[3].Should().Be("执行用料·未购");
-        split.MatrixRowLabels[4].Should().Be("执行用料·在途");
-        split.MatrixRowLabels[5].Should().Be(
-            RawMaterialLockMatrixRows.RemarkLabel(RawMaterialLockRemarkKeys.QualityReplenish));
+        split.MatrixRows.Should().HaveCount(11);
+        // 行标签逐行取自单一出口 ToLabel（防行序 / 后缀漂移）
+        split.MatrixRowLabels.Should().Equal(
+            RawMaterialLockMatrixRows.SplitRows.Select(RawMaterialLockMatrixRows.ToLabel));
 
-        // ① 未完整（未计划 + 部分）：仍取待投料量 CalcPending
-        //    WO001 = 1000×1.1 = 1100；WO002 = (2000 − (800−200))×1.1 = 1540
-        split.MatrixRows[0].RowCount.Should().Be(2);
-        split.MatrixRows[0].RowPendingWeight.Should().Be(1100m + 1540m);
-        split.MatrixRows[0].RowPurchaseCount.Should().Be(0);   // 该行不挂成购
-        split.MatrixRows[0].RowPurchaseWeight.Should().Be(0m);
+        // ① 完善用料（待投料单行）：粗略补料量 = 总重 × 1.1 × Max(0, 1.05 − 估算投料总比/100)
+        //    本夹具读模型未填流转比 / 满足率 → 估算投料总比 = 0 → 系数 1.05：
+        //    WO001 = 1000×1.1×1.05 = 1155；WO002 = 2000×1.1×1.05 = 2310；WO003 = 3000×1.1×1.05 = 3465；
+        //    WO004 是「单一成品采购」（仅成品计划量）→ 剔除待投料行
+        var improveRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockRemarkKeys.ImprovePlan)];
+        improveRow.RowCount.Should().Be(3);
+        improveRow.RowPendingWeight.Should().Be(1155m + 2310m + 3465m);
+        improveRow.RowPurchaseCount.Should().Be(0);   // 成购缺口走「已计划 / 部分采购」两行
+        improveRow.RowPurchaseWeight.Should().Be(0m);
 
-        // ② 已计划（满足 + 超量）：**单行两量之和** —— 待投料格 = 原料侧未购量 + 在途量、成购格 = 成品未购量 + 成品在途量
-        //    WO003（原料型）：原料侧未购 1000−900 = 100（> 3% 门槛）、原料未至 1000 → 在途 900 → 待投料格 1000
-        //    WO004（外购型）：成品未购 500−400 = 100、原料未至 500、成品在途 400−0 = 400 → 在途 Max(0, 500−100−400) = 0
-        //           → 原料侧未购 = 0（缺口全在成品档，2026-09-17 修正后原料表剔除）→ **待投料格 0、不计入本行**；
-        //             成购格 = 100 + 400 = 500（成品缺口由成购矩阵单独表达）
-        split.MatrixRows[1].RowCount.Should().Be(1);
-        split.MatrixRows[1].RowPendingWeight.Should().Be(1000m);
-        split.MatrixRows[1].RowPurchaseCount.Should().Be(1);
-        split.MatrixRows[1].RowPurchaseWeight.Should().Be(500m);
+        // ② 质量补料（待投料单行）：本夹具无该档工单
+        var qualityRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockRemarkKeys.QualityReplenish)];
+        qualityRow.RowCount.Should().Be(0);
+        qualityRow.RowPendingWeight.Should().Be(0m);
 
-        // ③ 部分采购（仅成购）：WO002 成品未购 500 + 成品在途 100 = 600；待投料格恒 0
-        split.MatrixRows[2].RowCount.Should().Be(0);
-        split.MatrixRows[2].RowPendingWeight.Should().Be(0m);
-        split.MatrixRows[2].RowPurchaseCount.Should().Be(1);
-        split.MatrixRows[2].RowPurchaseWeight.Should().Be(600m);
+        // ③ 执行用料 5 阶段：本夹具无执行档工单
+        foreach (var stageKey in RawMaterialLockMatrixRows.SplitRows.Where(RawMaterialLockMatrixRows.IsExecuteStageKey))
+        {
+            var stageRow = split.MatrixRows[Array.IndexOf(RawMaterialLockMatrixRows.SplitRows, stageKey)];
+            stageRow.RowCount.Should().Be(0);
+            stageRow.RowPendingWeight.Should().Be(0m);
+        }
 
-        // ④ 执行档本夹具无数据
-        split.MatrixRows[3].RowCount.Should().Be(0);
-        split.MatrixRows[4].RowCount.Should().Be(0);
+        // ④ 成购（外购成品）4 行：本夹具 4 单均为完善用料档（成购仅统计执行档 ExecutePlan）
+        //    → 未购 / 已购未至 / 已至在库 / 已出库未开卡 四行恒 0（待投料侧亦无该行）
+        foreach (var key in RawMaterialLockMatrixRows.PurchaseRows)
+        {
+            var row = split.MatrixRows[Array.IndexOf(RawMaterialLockMatrixRows.SplitRows, key)];
+            row.RowCount.Should().Be(0);
+            row.RowPendingWeight.Should().Be(0m);
+            row.RowPurchaseCount.Should().Be(0);
+            row.RowPurchaseWeight.Should().Be(0m);
+        }
 
         // ⚠️ 工单级标量与基础模式完全一致（该标量未随拆行改变口径）
         split.PendingWeight.Should().Be(basic.PendingWeight);
         split.TotalWeight.Should().Be(basic.TotalWeight);
-        // ⚠️ 待投料合计 = 未完整 2640（1100 + 1540） + 已计划 1000（WO003；WO004 原料侧未购为 0 已剔除）
-        split.MatrixGrandTotals.PendingWeight.Should().Be(2640m + 1000m);
-        split.MatrixGrandTotals.PurchaseWeight.Should().Be(500m + 600m);
-        // 去重工单数：四单均对矩阵有贡献
-        split.MatrixDistinctOrderCount.Should().Be(4);
+        split.MatrixGrandTotals.PendingWeight.Should().Be(1155m + 2310m + 3465m);
+        split.MatrixGrandTotals.PurchaseWeight.Should().Be(0m);   // 无执行档工单 → 成购 4 行全零
+        // 去重工单数：WO004 为「单一成品采购」→ 待投料行剔除、且无成购行 → 不计入（3 单）
+        split.MatrixDistinctOrderCount.Should().Be(3);
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_拆行模式_执行档拆未购与在途两行_原料表剔除成品档()
+    public async Task GetPendingSummaryAsync_拆行模式_执行档拆五阶段_原料表剔除成品档()
     {
         using var ctx = CreateDbContext();
-        // WO001：三档缺口中仅荒管档越过 3% 门槛（1000 − 900 = 100 > 30）→ 未购 100；
-        //        原料未至 = (1000+1000) − (0+1000) = 1000 > 2000×3% → 1000；
-        //        ⚠️ 成品在途量 = 成品已采购 − 成品到货 = 1000 − 0 = 1000（已下单未到货）；
-        //        在途 = Max(0, 1000 − 100 − 1000) = 0（外购占比大 → 在途被扣空）
+        // WO001：阶段①未购（原料侧）= 荒管 1000 − 900 = 100（不门控）；
+        // 成购「已购未至」= 成品采购待回收 600（挂成购行，不落原料行）
         SeedComputedSummary(ctx, "WO001", e =>
         {
             e.ScheduleStage = 2;
@@ -498,9 +506,9 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.SemiInWeight = 1000m;
             e.FinishPlanWeight = 1000m;
             e.FinishOrderWeight = 1000m;
+            e.FinishPendingWeight = 600m;
         });
-        // WO002：小缺口全被 3% 门槛归零（穿孔 1000 − 999 = 1 ≤ 30）→ 未购 0、只落「在途」行
-        //        原料未至 = 1000 − 0 = 1000 > 30 → 1000；成品在途量 0；在途 = 1000 − 0 − 0 = 1000
+        // WO002：阶段①未购 = 穿孔 1000 − 999 = 1（**不门控**，故 1 也计）；其余阶段无对应量
         SeedComputedSummary(ctx, "WO002", e =>
         {
             e.ScheduleStage = 2;
@@ -510,9 +518,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.PiercingPlanWeight = 1000m;
             e.PiercingSubOutWeight = 999m;
         });
-        // WO003：单一成品采购（其余 6 类计划量全 0）→ 执行档两行**不排除**（成购矩阵仍要它）
-        //        原料未至 = 500 − 0 = 500 > 15 → 500；未购 = 500 − 0 = 500 > 15 → 500；
-        //        成品未购 = 500（挂「未购」行）、成品在途 = 0 → 在途 = Max(0, 500 − 500 − 0) = 0（纯外购工单在途恒 0）
+        // WO003：单一成品采购 → 待投料 5 阶段**排除**；仅成购「未购」行 = 500
         SeedComputedSummary(ctx, "WO003", e =>
         {
             e.ScheduleStage = 2;
@@ -526,31 +532,51 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
         var svc = CreateService(ctx);
         var split = await svc.GetPendingSummaryAsync(splitRows: true);
 
-        var unpurchasedRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanUnpurchased)];
-        var transitRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanInTransit)];
+        var stage1Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)];
+        var finishUnpurchasedRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)];
+        var finishOrderedPendingRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)];
 
-        // 「N 工单」= 该格对应口径的条数：未购行只数**原料侧**未购量 > 0 的工单，在途行只数在途量 > 0 的工单
-        unpurchasedRow.RowCount.Should().Be(1);                       // 仅 WO001(荒管缺口 100)；WO003 缺口全在成品档 → 只落成购矩阵
-        unpurchasedRow.RowPendingWeight.Should().Be(100m);
-        transitRow.RowCount.Should().Be(1);                           // 仅 WO002(1000)；WO001/WO003 扣除外购后归 0
-        transitRow.RowPendingWeight.Should().Be(1000m);
+        // 阶段①「计划料未购」= 穿孔/荒管 Max(0, 计划 − 已下单)，**不门控** → WO001 100 + WO002 1 = 101
+        stage1Row.RowCount.Should().Be(2);
+        stage1Row.RowPendingWeight.Should().Be(101m);
+        // 阶段②~⑤ 本夹具无对应字段 → 0
+        foreach (var stageKey in new[]
+                 {
+                     RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending,
+                     RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut,
+                     RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened,
+                     RawMaterialLockMatrixRows.ExecutePlanUnplanned
+                 })
+        {
+            var row = split.MatrixRows[Array.IndexOf(RawMaterialLockMatrixRows.SplitRows, stageKey)];
+            row.RowCount.Should().Be(0);
+            row.RowPendingWeight.Should().Be(0m);
+        }
 
-        // ⚠️ 在途量 = Max(0, 原料未至 − 三档未购量 − 成品在途量)（逐工单、不设门槛，2026-09-17 用户「排除外购」口径）；
-        //    缺口被扣光时取 0（故「未购 + 在途 + 成品在途」在扣空场景下 > 原料未至，不构成恒等式）
-        (unpurchasedRow.RowPendingWeight + transitRow.RowPendingWeight).Should().Be(100m + 1000m);
+        // 成购（外购成品）4 阶段：未购（WO003 500）/ 已购未至（WO001 600）；已至在库、已出库未开卡恒 0；待投料侧恒 0
+        finishUnpurchasedRow.RowCount.Should().Be(0);
+        finishUnpurchasedRow.RowPendingWeight.Should().Be(0m);
+        finishUnpurchasedRow.RowPurchaseCount.Should().Be(1);
+        finishUnpurchasedRow.RowPurchaseWeight.Should().Be(500m);
+        finishOrderedPendingRow.RowCount.Should().Be(0);
+        finishOrderedPendingRow.RowPendingWeight.Should().Be(0m);
+        finishOrderedPendingRow.RowPurchaseCount.Should().Be(1);
+        finishOrderedPendingRow.RowPurchaseWeight.Should().Be(600m);
+        foreach (var key in new[]
+                 {
+                     RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut,
+                     RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened
+                 })
+        {
+            var row = split.MatrixRows[Array.IndexOf(RawMaterialLockMatrixRows.SplitRows, key)];
+            row.RowPurchaseCount.Should().Be(0);
+            row.RowPurchaseWeight.Should().Be(0m);
+        }
 
-        // 成购（外购成品）拆两行、与执行档两行同键（2026-09-17 用户决策）：
-        //   · 成品未购（成品计划 − 成品已采购）= WO003 500 → 挂「未购」行 1 工单 500kg；
-        //   · 成品在途（成品已采购 − 成品到货）= WO001 1000 → 挂「在途」行 1 工单 1000kg。
-        //   ⚠️ 这两行的成品缺口**只在此处计一次**：待投料矩阵已剔除同值成品档（2026-09-17 修正）。
-        unpurchasedRow.RowPurchaseCount.Should().Be(1);
-        unpurchasedRow.RowPurchaseWeight.Should().Be(500m);
-        transitRow.RowPurchaseCount.Should().Be(1);
-        transitRow.RowPurchaseWeight.Should().Be(1000m);
-
-        // 基础 4 行模式不受影响：执行档仍是单行、量走 CalcPending
+        // 基础 3 行模式不受影响：执行档仍是单行、量走 CalcPending
         var basic = await svc.GetPendingSummaryAsync();
         var basicExecRow = basic.MatrixRows[Array.IndexOf(RawMaterialLockRemarkKeys.All, RawMaterialLockRemarkKeys.ExecutePlan)];
         basicExecRow.RowCount.Should().Be(2);                         // WO001 + WO002（WO003「单一成品采购」被排除）
@@ -562,12 +588,11 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_拆行模式_同一工单落未购与在途两行_去重工单数只计一次()
+    public async Task GetPendingSummaryAsync_拆行模式_同一工单落两阶段行_去重工单数只计一次()
     {
         using var ctx = CreateDbContext();
-        // 单工单：未购量 100（荒管 1000 − 900 = 100 > 1000×3% 门槛）
-        //         且在途 1900（原料未至 2000 − 未购 100 − 成品在途量 0）→ 同时落「未购」「在途」两行
-        // 故格计数之和 = 2，而去重工单数 = 1（2026-09-17 用户决策：卡片顶部按表格口径 + 按工单号去重）
+        // 单工单同时落「阶段①计划料未购」（荒管 1000 − 700 = 300）与「阶段②计划料已购未至」（SemiPendingWeight 800）
+        // 故格计数之和 = 2，而去重工单数 = 1（卡片顶部按表格口径 + 按工单号去重）
         SeedComputedSummary(ctx, "WO001", e =>
         {
             e.ScheduleStage = 2;
@@ -577,39 +602,35 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.PiercingPlanWeight = 1000m;
             e.PiercingSubOutWeight = 1000m;
             e.SemiPlanWeight = 1000m;
-            e.SemiOrderWeight = 900m;
+            e.SemiOrderWeight = 700m;          // 阶段①未购 = 300
+            e.SemiPendingWeight = 800m;        // 阶段②已购未至 = 800
         });
         await ctx.SaveChangesAsync();
 
         var split = await CreateService(ctx).GetPendingSummaryAsync(splitRows: true);
 
-        var unpurchasedRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanUnpurchased)];
-        var transitRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanInTransit)];
-        unpurchasedRow.RowCount.Should().Be(1);              // 执行·未购
-        unpurchasedRow.RowPendingWeight.Should().Be(100m);
-        transitRow.RowCount.Should().Be(1);                  // 执行·在途
-        transitRow.RowPendingWeight.Should().Be(1900m);
+        var stage1Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)];
+        var stage2Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending)];
+        stage1Row.RowCount.Should().Be(1);                   // 阶段①未购
+        stage1Row.RowPendingWeight.Should().Be(300m);
+        stage2Row.RowCount.Should().Be(1);                   // 阶段②已购未至
+        stage2Row.RowPendingWeight.Should().Be(800m);
         split.MatrixGrandTotals.Count.Should().Be(2);             // 格计数之和：同一工单被计两次
         split.MatrixDistinctOrderCount.Should().Be(1);            // 去重工单数：只计一次
-        // 卡片顶部「待投料」取矩阵合计（= 2000），与工单级标量 CalcPending（= 2200，含投料倍率、减已投料）不再同值
-        split.MatrixGrandTotals.PendingWeight.Should().Be(2000m);
+        // 矩阵阶段合计 = 1100；工单级标量 CalcPending 仍按旧口径（= 2200，含投料倍率）
+        split.MatrixGrandTotals.PendingWeight.Should().Be(1100m);
         split.PendingWeight.Should().Be(2200m);
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_在途行扣除未购量与成品在途量()
+    public async Task GetPendingSummaryAsync_原料已购未至与成购成品未购在途_分列不同行()
     {
         using var ctx = CreateDbContext();
-        // 混合工单（非单一成品采购）：原料类未到货 + 成品外购未到货并存
-        //   计划合计 = 穿孔 2000 + 成品 300 = 2300；到货合计 = 穿孔 500 + 成品 100 = 600
-        //   → 原料未至 = 1700 > 2300×3%;
-        //   ⚠️ 未购是**下单口径**（计划 − 已委外/已采购），与到货无关：
-        //      穿孔 2000 − 2000 = 0 不超门槛、荒管 0；成品 300 − 150 = 150 > 300×3% → 三档未购量 = 150
-        //      （**全部落在成品档** → 原料侧未购量 = 150 − 150 = 0，2026-09-17 修正：原料表剔除成品档）；
-        //   成品在途 = 成品已采购 − 成品到货 = 150 − 100 = 50（挂「在途」行）；
-        //   → 在途 = Max(0, 1700 − 150 − 50) = 1500（外购部分被扣除，不与成购矩阵重复计入）
+        // 阶段①未购 = 穿孔 2000 − 2000 = 0、荒管 0；
+        // 阶段②已购未至 = 委外待回收 1500（PiercingSubPendingWeight）；
+        // 成购侧：成品未购 = 300 − 150 = 150（挂成购未购行）、成品已购未至 = 50（挂成购已购未至行）
         SeedComputedSummary(ctx, "WO010", e =>
         {
             e.ScheduleStage = 2;
@@ -618,79 +639,39 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.TotalWeight = 2300m;
             e.PiercingPlanWeight = 2000m;
             e.PiercingSubOutWeight = 2000m;
-            e.PiercingSubInWeight = 500m;
+            e.PiercingSubPendingWeight = 1500m;
             e.FinishPlanWeight = 300m;
             e.FinishOrderWeight = 150m;
             e.FinishInWeight = 100m;
+            e.FinishPendingWeight = 50m;
         });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
         var split = await svc.GetPendingSummaryAsync(splitRows: true);
 
-        var unpurchasedRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanUnpurchased)];
-        var transitRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanInTransit)];
-        unpurchasedRow.RowCount.Should().Be(0);                 // 原料侧未购 0 → 本行（原料表）不计该单
-        unpurchasedRow.RowPendingWeight.Should().Be(0m);
-        transitRow.RowCount.Should().Be(1);
-        transitRow.RowPendingWeight.Should().Be(1500m);         // 在途行 = 1700 − 150 − 50
-        // 成购矩阵拆两行、与执行档两行同键：成品未购 150 挂未购行 / 成品在途 50 挂在途行
-        unpurchasedRow.RowPurchaseCount.Should().Be(1);
-        unpurchasedRow.RowPurchaseWeight.Should().Be(150m);
-        transitRow.RowPurchaseCount.Should().Be(1);
-        transitRow.RowPurchaseWeight.Should().Be(50m);
+        var stage1Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)];
+        var stage2Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending)];
+        var finishUnpurchasedRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)];
+        var finishOrderedPendingRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)];
+
+        stage1Row.RowCount.Should().Be(0);                      // 阶段①未购 0 → 不计该单
+        stage1Row.RowPendingWeight.Should().Be(0m);
+        stage2Row.RowCount.Should().Be(1);                      // 阶段②已购未至 1500
+        stage2Row.RowPendingWeight.Should().Be(1500m);
+        // 成购两行：成品未购 150 / 成品已购未至 50
+        finishUnpurchasedRow.RowPurchaseCount.Should().Be(1);
+        finishUnpurchasedRow.RowPurchaseWeight.Should().Be(150m);
+        finishOrderedPendingRow.RowPurchaseCount.Should().Be(1);
+        finishOrderedPendingRow.RowPurchaseWeight.Should().Be(50m);
     }
 
     [Fact]
-    public async Task GetPendingOrderDetailsAsync_拆行伪键_未完整与已计划互斥且部分采购仅成购侧()
-    {
-        using var ctx = CreateDbContext();
-        SeedImprovePlan(ctx, "WO001", 1000m, MaterialPlanStatus.NotPlanned);
-        SeedImprovePlan(ctx, "WO002", 2000m, MaterialPlanStatus.Partial);
-        SeedImprovePlan(ctx, "WO003", 3000m, MaterialPlanStatus.Satisfied,
-            extra: e => { e.PiercingPlanWeight = 1000m; e.PiercingSubOutWeight = 900m; });
-        SeedImprovePlan(ctx, "WO004", 4000m, MaterialPlanStatus.Excess,
-            extra: e => { e.PiercingPlanWeight = 1000m; e.PiercingSubOutWeight = 900m; });
-        // WO005：「部分」档 + 已发生部分外购 → 待投料侧落「未完整」、成购侧落「部分采购」
-        SeedImprovePlan(ctx, "WO005", 5000m, MaterialPlanStatus.Partial,
-            extra: e =>
-            {
-                e.PiercingPlanWeight = 1000m; e.PiercingSubOutWeight = 1000m;
-                e.FinishPlanWeight = 600m; e.FinishOrderWeight = 200m; e.FinishInWeight = 100m;
-            });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var incomplete = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ImprovePlanIncomplete, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
-        var planned = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ImprovePlanPlanned, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
-        var basic = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockRemarkKeys.ImprovePlan, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
-
-        incomplete.Select(x => x.WorkOrderNo).Should().Equal("WO001", "WO002", "WO005");
-        planned.Select(x => x.WorkOrderNo).Should().Equal("WO003", "WO004");
-        // 两行互斥、并集 = 完善档全量（各单均有计划量 → 已计划行的「未购 + 在途」> 0 成立）
-        incomplete.Select(x => x.WorkOrderNo).Should().NotIntersectWith(planned.Select(x => x.WorkOrderNo));
-        incomplete.Concat(planned).Select(x => x.WorkOrderNo)
-            .Should().BeEquivalentTo("WO001", "WO002", "WO003", "WO004", "WO005");
-
-        // 「部分采购」行 = 「部分」档中已发生外购的工单，**只在成购侧存在**；待投料侧恒空（矩阵不渲染该行）
-        (await svc.GetPendingOrderDetailsAsync(
-                RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, UrgencyLevelKeys.APlusUrgent, purchaseOnly: true))
-            .Select(x => x.WorkOrderNo).Should().Equal("WO005");
-        (await svc.GetPendingOrderDetailsAsync(
-                RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false))
-            .Should().BeEmpty();
-
-        // 基础 ImprovePlan 行键仍保持拆行前语义（= 未完整）
-        basic.Select(x => x.WorkOrderNo).Should().Equal(incomplete.Select(x => x.WorkOrderNo));
-    }
-
-    [Fact]
-    public async Task GetPendingOrderDetailsAsync_下钻量与矩阵格同源_成购拆两行取成品未购与成品在途()
+    public async Task GetPendingOrderDetailsAsync_下钻量与矩阵格同源_成购四阶段取成品各阶段量()
     {
         using var ctx = CreateDbContext();
         // 完善档：理论缺少量 = 总重 × 倍率 × (1 − 用料计划满足率) = 1000 × 1.1 × 1 = 1100
@@ -705,8 +686,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.InputWeight = 100m;
             e.PiercingPlanWeight = 300m;
         });
-        // 执行档·成品未购：成品计划 1000 已采购 0 → 成品未购 1000（越过 200kg 下限）→ 同时构成未购量 1000；
-        //  原料未至 = 1000 − 100 = 900 → 在途 = Max(0, 900 − 1000 − 0) = 0（未购 > 原料未至时在途归 0）
+        // 执行档·成品未购：成品计划 1000 已采购 0 → 成品未购 1000（越过 200kg 下限）→ 落「成购·未购」行
         SeedComputedSummary(ctx, "WO002", e =>
         {
             e.ScheduleStage = 2;
@@ -716,7 +696,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.FinishPlanWeight = 1000m;
             e.FinishInWeight = 100m;
         });
-        // 执行档·成品在途：成品计划 500 = 已采购 500（未购 0）→ 只落「成品在途」= 500 − 200 = 300
+        // 执行档·成品已购未至：成品计划 = 已采购 500（未购 0）→ 采购待回收 300 落「成购·已购未至」行
         SeedComputedSummary(ctx, "WO003", e =>
         {
             e.ScheduleStage = 2;
@@ -726,6 +706,7 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
             e.FinishPlanWeight = 500m;
             e.FinishOrderWeight = 500m;
             e.FinishInWeight = 200m;
+            e.FinishPendingWeight = 300m;
         });
         SeedListSummary(ctx, "WO001", MaterialPlanStatus.NotPlanned, 0m);
         SeedListSummary(ctx, "WO002", MaterialPlanStatus.Satisfied, 0m);
@@ -734,64 +715,54 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
 
         var svc = CreateService(ctx);
 
-        // ① 完善档：弹窗「理论缺少量」列取 TheoryMissingWeight（原「待投料量」列已删，2026-09-17 用户决策）
+        // ① 完善用料（单行）：弹窗「理论缺少量」列取 TheoryMissingWeight（原「待投料量」列已删，2026-09-17 用户决策）
         var pendingRows = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ImprovePlanIncomplete, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
+            RawMaterialLockRemarkKeys.ImprovePlan, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
         pendingRows.Single().TheoryMissingWeight.Should().Be(1100m);
         pendingRows.Single().TotalWeight.Should().Be(1000m);   // 总重列口径不变
 
-        // ② 执行档·未购行（待投料格）：只列**原料侧**未购量 > 0 的工单。
-        //    WO002 是「单一成品采购」，其缺口 1000 全在成品档 → 原料侧未购 0 → 原料表不列（2026-09-17 修正）
+        // ② 执行档·原料未购行（待投料格）：两单均「单一成品采购」→ 原料侧无缺口 → 空清单
         var unpurchasedRows = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ExecutePlanUnpurchased, UrgencyLevelKeys.CSlow, purchaseOnly: false);
+            RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, UrgencyLevelKeys.CSlow, purchaseOnly: false);
         unpurchasedRows.Should().BeEmpty();
 
-        // ③ 执行档·在途行（待投料格）：本夹具两单在途均被扣空 → 空清单
-        var transitRows = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ExecutePlanInTransit, UrgencyLevelKeys.CSlow, purchaseOnly: false);
-        transitRows.Should().BeEmpty();
+        // ③ 执行档·原料已购未至行（待投料格）：本夹具无原料委外/采购待回收 → 空清单
+        var orderedPendingRows = await svc.GetPendingOrderDetailsAsync(
+            RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, UrgencyLevelKeys.CSlow, purchaseOnly: false);
+        orderedPendingRows.Should().BeEmpty();
 
-        // ④ 成购拆两行（外购成品，purchaseOnly：不过滤「现用料计划」、含单一成品采购）
-        var purchaseUnpurchased = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ExecutePlanUnpurchased, UrgencyLevelKeys.CSlow, purchaseOnly: true);
-        purchaseUnpurchased.Select(x => x.WorkOrderNo).Should().Equal("WO002");
-        purchaseUnpurchased.Single().FinishUnpurchasedWeight.Should().Be(1000m);
+        // ④ 成购四阶段（外购成品，purchaseOnly：不过滤「现用料计划」、含单一成品采购）
+        var finishUnpurchased = await svc.GetPendingOrderDetailsAsync(
+            RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, UrgencyLevelKeys.CSlow, purchaseOnly: true);
+        finishUnpurchased.Select(x => x.WorkOrderNo).Should().Equal("WO002");
+        finishUnpurchased.Single().FinishUnpurchasedWeight.Should().Be(1000m);
 
-        var purchaseInTransit = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ExecutePlanInTransit, UrgencyLevelKeys.CSlow, purchaseOnly: true);
-        purchaseInTransit.Select(x => x.WorkOrderNo).Should().Equal("WO003");
-        purchaseInTransit.Single().FinishInTransitWeight.Should().Be(300m);
+        var finishOrderedPending = await svc.GetPendingOrderDetailsAsync(
+            RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending, UrgencyLevelKeys.CSlow, purchaseOnly: true);
+        finishOrderedPending.Select(x => x.WorkOrderNo).Should().Equal("WO003");
+        finishOrderedPending.Single().FinishOrderedPendingWeight.Should().Be(300m);
 
         // ⑤ 与矩阵格同源：格内量 = 清单同名字段之和（弹窗吨位取本档关键量以保证点开前后一致）
         var summary = await svc.GetPendingSummaryAsync(splitRows: true);
-        var unpurchasedRow = summary.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanUnpurchased)];
-        var transitRow = summary.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanInTransit)];
+        var finishUnpurchasedRow = summary.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)];
+        var finishOrderedPendingRow = summary.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)];
 
-        // ⚠️ 待投料未购格 = 原料侧未购之和 = 0（本夹具两单缺口均在成品档，见 ②）；成品缺口只由下一行的成购格表达
-        unpurchasedRow.RowPendingWeight.Should().Be(unpurchasedRows.Sum(x => x.UnpurchasedWeight));
-        unpurchasedRow.RowPendingWeight.Should().Be(0m);
-        unpurchasedRow.RowPurchaseWeight.Should().Be(purchaseUnpurchased.Sum(x => x.FinishUnpurchasedWeight));
-        transitRow.RowPendingWeight.Should().Be(transitRows.Sum(x => x.InTransitWeight));
-        transitRow.RowPurchaseWeight.Should().Be(purchaseInTransit.Sum(x => x.FinishInTransitWeight));
-
-        // 成购两行计数同为 1（WO002 成品未购 / WO003 成品在途）
-        unpurchasedRow.RowPurchaseCount.Should().Be(1);
-        transitRow.RowPurchaseCount.Should().Be(1);
+        // 成购未购行 / 已购未至行：与下钻清单同源同量
+        finishUnpurchasedRow.RowPurchaseCount.Should().Be(1);
+        finishUnpurchasedRow.RowPurchaseWeight.Should().Be(finishUnpurchased.Sum(x => x.FinishUnpurchasedWeight));
+        finishOrderedPendingRow.RowPurchaseCount.Should().Be(1);
+        finishOrderedPendingRow.RowPurchaseWeight.Should().Be(finishOrderedPending.Sum(x => x.FinishOrderedPendingWeight));
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_原料表剔除成品档_两矩阵之和等于原料未至()
+    public async Task GetPendingSummaryAsync_原料五阶段剔除成品档_成品缺口只由成购块表达()
     {
         using var ctx = CreateDbContext();
-        // 混合工单（非单一成品采购）：原料侧缺口与成品缺口并存 →
-        //   穿孔 1000 − 800 = 200（> 1000×3% = 30）→ 原料侧档；
-        //   荒管 500 − 300 = 200（> 500×3% = 15）→ 原料侧档；
-        //   成品 600 − 100 = 500（> 600×3% = 18）→ 成品档（**不属于原料侧**）；
-        //   三档未购量 = 200 + 200 + 500 = 900；成品未购量 = 500 → **原料侧未购量 = 900 − 500 = 400**。
-        //   原料未至 = (1000+500+600) − (0+0+100) = 2000（> 2100×3% = 63）；
-        //   成品在途量 = 成品已采购 100 − 成品到货 100 = 0 → 在途 = Max(0, 2000 − 900 − 0) = 1100。
+        // 混合工单（非单一成品采购）：
+        //   阶段①未购（原料侧）= 穿孔 1000 − 800 = 200 + 荒管 500 − 300 = 200 = 400（不门控；成品档**不属于**原料侧）；
+        //   成购四阶段（成品侧）：未购 = 600 − 100 = 500（挂成购·未购行）；本夹具未置成品在途/在库/已出库量 → 其余 3 行 0
         SeedComputedSummary(ctx, "WO100", e =>
         {
             e.ScheduleStage = 2;
@@ -806,29 +777,34 @@ public class RawMaterialLockPlanAndExecutionServiceTests : TestBase
 
         var svc = CreateService(ctx);
         var split = await svc.GetPendingSummaryAsync(splitRows: true);
-        var unpurchasedRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanUnpurchased)];
-        var transitRow = split.MatrixRows[Array.IndexOf(
-            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanInTransit)];
+        var stage1Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)];
+        var stage2Row = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending)];
+        var purchaseUnpurchasedRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)];
+        var purchaseOrderedPendingRow = split.MatrixRows[Array.IndexOf(
+            RawMaterialLockMatrixRows.SplitRows, RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)];
 
-        // ① 原料表（待投料）：未购行只计**原料侧** 400（成品档 500 已剔除）、在途行 1100 —— 两行之和 = 1500 ≠ 原料未至 2000
-        unpurchasedRow.RowPendingWeight.Should().Be(400m);
-        transitRow.RowPendingWeight.Should().Be(1100m);
-        // ② 成购表同键两行：成品未购 500 / 成品在途 0（本夹具成品已全部下单且已到货）
-        unpurchasedRow.RowPurchaseWeight.Should().Be(500m);
-        transitRow.RowPurchaseWeight.Should().Be(0m);
-        // ③ 守恒：原料侧未购 400 + 在途 1100 + 成品未购 500 + 成品在途 0 ≡ 原料未至 2000
-        (unpurchasedRow.RowPendingWeight + transitRow.RowPendingWeight
-            + unpurchasedRow.RowPurchaseWeight + transitRow.RowPurchaseWeight).Should().Be(2000m);
+        // ① 阶段①「计划料未购」只计**原料侧** 400（成品档 500 由成购块表达）
+        stage1Row.RowCount.Should().Be(1);
+        stage1Row.RowPendingWeight.Should().Be(400m);
+        // ② 阶段②本夹具无「已购未至」字段 → 0
+        stage2Row.RowPendingWeight.Should().Be(0m);
+        // ③ 成购·未购行 = 成品未购 500；成购·已购未至行 = 0（本夹具未置成品在途量）
+        purchaseUnpurchasedRow.RowPurchaseCount.Should().Be(1);
+        purchaseUnpurchasedRow.RowPurchaseWeight.Should().Be(500m);
+        purchaseOrderedPendingRow.RowPurchaseWeight.Should().Be(0m);
 
-        // ④ 下钻与格同源且互斥：原料侧未购行只列该单（其 UnpurchasedWeight = 原料侧 400），成购未购行 = 成品 500
+        // ④ 下钻与格同源且互斥：阶段①只列该单（PlanUnpurchasedWeight = 400），成购·未购行 = 成品 500
         var rawRows = await svc.GetPendingOrderDetailsAsync(
-            RawMaterialLockMatrixRows.ExecutePlanUnpurchased, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
+            RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, UrgencyLevelKeys.APlusUrgent, purchaseOnly: false);
         rawRows.Select(x => x.WorkOrderNo).Should().Equal("WO100");
+        rawRows.Single().PlanUnpurchasedWeight.Should().Be(400m);
         rawRows.Single().UnpurchasedWeight.Should().Be(400m);           // 原料侧（= 三档 900 − 成品档 500）
-        rawRows.Single().FinishUnpurchasedWeight.Should().Be(500m);     // 成品档仍随行带出（供成购弹窗列展示）
+        rawRows.Single().FinishUnpurchasedWeight.Should().Be(500m);     // 成品档仍随行带出（供弹窗列展示）
         (await svc.GetPendingOrderDetailsAsync(
-                RawMaterialLockMatrixRows.ExecutePlanUnpurchased, UrgencyLevelKeys.APlusUrgent, purchaseOnly: true))
+                RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, UrgencyLevelKeys.APlusUrgent, purchaseOnly: true))
             .Single().FinishUnpurchasedWeight.Should().Be(500m);
     }
 }

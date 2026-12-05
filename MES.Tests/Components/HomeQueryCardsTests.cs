@@ -36,13 +36,13 @@ public class HomeQueryCardsTests : TestBase
                 WorkOrderNo = "X01",
                 ScheduleStage = 1,          // 已完结
                 TotalWeightKg = 6000m,
-                Warehousing = new ProgressBranchDto
+                FinishedGoods = new ProgressBranchDto
                 {
                     Key = "Warehousing",
-                    Title = "订单成品入库",
+                    Title = "成品入库",
                     Leaves = new List<ProgressLeafDto>
                     {
-                        new() { Key = "Inbound", Text = "入库", WeightKg = 5900m }
+                        new() { Key = "OrderFinished", Text = "检验入库", ValueText = "590 支 · 5900 kg" }
                     }
                 }
             },
@@ -105,7 +105,7 @@ public class HomeQueryCardsTests : TestBase
 
         // 点开未完结工单：分支与叶子就地出现（证明是就地展开，不是跳转到 /orders/progress）
         cut.FindAll(".op-main-head")[1].Click();
-        // 展开后恒出三大结构块：原料锁定 / 产检执行 / 工单完成
+        // 展开后恒出三大结构块：原料锁定 / 产检执行 / 成品入库
         cut.WaitForAssertion(() => cut.FindAll(".op-stage").Count.Should().Be(3));
         cut.Markup.Should().Contain("产检执行");
         cut.Markup.Should().Contain("在产");

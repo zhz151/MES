@@ -36,16 +36,27 @@ public class OrderThroughputMonthDto
     public decimal InputWeight { get; set; }
 
     /// <summary>
-    /// 临界成品入库（kg，2026-11-24）：订单成品区（FG）中成品合格、但**制造状态/制态附录与工单交货状态/交态附录不一致**
-    /// （或未绑定工单）的入库量。尚非正式交付态，单列与「订单成品入库」并列（先临界、再订单）。
+    /// 临界成品-检验入库（kg）：订单成品区（FG）中成品合格、但**制造状态/制态附录与工单交货状态/交态附录不一致**
+    /// （或未绑定工单），且入库来源 ≠ 免检转入 的入库量。尚非正式交付态。
     /// </summary>
-    public decimal CriticalFinishedWeight { get; set; }
+    public decimal CriticalInboundWeight { get; set; }
 
     /// <summary>
-    /// 订单成品入库（kg，2026-11-24 起仅计正式交付态）：订单成品区（FG）中成品合格、且制造状态/制态附录与工单
-    /// 交货状态/交态附录**完全一致**的入库量。与「临界成品入库」之和即拆分前的合计口径（比率仍按两者之和计算）。
+    /// 临界成品-免检转入入库（kg）：上述临界成品中，入库来源 = 免检转入（<see cref="MES.Core.Constants.InboundSourceKeys.ExemptTransferIn"/>）的部分。
     /// </summary>
-    public decimal OrderFinishedWeight { get; set; }
+    public decimal CriticalExemptTransferWeight { get; set; }
+
+    /// <summary>
+    /// 订单成品-检验入库（kg，仅计正式交付态）：订单成品区（FG）中成品合格、制造状态/制态附录与工单
+    /// 交货状态/交态附录**完全一致**，且入库来源 ≠ 免检转入 的入库量。
+    /// </summary>
+    public decimal OrderInboundWeight { get; set; }
+
+    /// <summary>
+    /// 订单成品-免检转入入库（kg）：上述订单成品中，入库来源 = 免检转入的部分。
+    /// <para>本组四列之和 = 拆分前的「订单成品入库」合计，比率仍按四者之和计算。</para>
+    /// </summary>
+    public decimal OrderExemptTransferWeight { get; set; }
 
     /// <summary>余库料入库（kg）</summary>
     public decimal SurplusWeight { get; set; }
@@ -58,13 +69,6 @@ public class OrderThroughputMonthDto
 
     /// <summary>退货（kg，成品不合格区 ReturnOut 出库量，供核对；已分别从「生产投料」「次品入库」中扣减）</summary>
     public decimal ReturnWeight { get; set; }
-
-    /// <summary>
-    /// 非正规入库（kg，2026-11-24）：备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）直接销售出库量。
-    /// 未经订单成品区正规入库流程，按出库记录工单号（回退库存批工单号）归订单。
-    /// 独立信息列：不并入六项量、不参与比率、不随生产类型范围收窄。
-    /// </summary>
-    public decimal NonFormalInboundWeight { get; set; }
 
     /// <summary>投料产出率（0~1 比率；分母「生产投料净量」≤0 时为 null，前端不渲染该比值）</summary>
     public decimal? InputOutputRate { get; set; }

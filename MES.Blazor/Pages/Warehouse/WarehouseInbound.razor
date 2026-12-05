@@ -6,9 +6,11 @@
 @using MES.Core.Enums
 @using MES.Core.Helpers
 @using MES.Core.DTOs.Warehouse
+@using MES.Core.DTOs.WorkOrder
 @using Microsoft.AspNetCore.Authorization
 @inject WarehouseService WarehouseService
 @inject InventoryService InventoryService
+@inject NotificationService NotificationService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject ColumnPrefsService ColumnPrefs
@@ -66,6 +68,80 @@
         </MudCardHeader>
 
         <MudCardContent>
+            <!-- ============ 成品包装入库待确认提醒（成品包装模块生成） ============ -->
+            @if ((_isFgWarehouse || _isFgStockWarehouse) && _packagingPendingNotices.Any())
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Text" Class="mb-3"
+                          Icon="@Icons.Material.Filled.Inventory">
+                    <div class="d-flex align-center">
+                        <MudText Typo="Typo.subtitle2"><b>成品包装入库待确认（@_packagingPendingNotices.Count）</b></MudText>
+                        <MudSpacer />
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.DoneAll"
+                                   OnClick="DismissPackagingPendingNoticesAsync">全部已读</MudButton>
+                    </div>
+                    <ul class="mt-1 mb-0" style="padding-left:18px;">
+                        @foreach (var n in _packagingPendingNotices)
+                        {
+                            <li><b>@n.Title</b>：@n.Content</li>
+                        }
+                    </ul>
+                </MudAlert>
+            }
+
+            <!-- ============ 待确认免检转入（仅 FG / FG_STOCK） ============ -->
+            @if ((_isFgWarehouse || _isFgStockWarehouse) && _pendingTransfers.Any())
+            {
+                <MudPaper Class="pa-3 mb-3" Elevation="1" Style="border-left:4px solid var(--mud-palette-warning);">
+                    <div class="d-flex align-center mb-2">
+                        <MudIcon Icon="@Icons.Material.Filled.Inbox" Color="Color.Warning" Class="mr-2" />
+                        <MudText Typo="Typo.subtitle1"><b>待确认免检转入（@_pendingTransfers.Count）</b></MudText>
+                        <MudSpacer />
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
+                                   StartIcon="@Icons.Material.Filled.Refresh"
+                                   OnClick="LoadPendingTransfersAsync">刷新</MudButton>
+                    </div>
+                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2 d-block">
+                        来自其它成品库的免检转出，点击「确认转入」带入入库行，核对支数 / 重量 / 库位后提交（来源自动为「免检转入」）。
+                    </MudText>
+                    <MudTable Items="@_pendingTransfers" Dense="true" Hover="true" Elevation="0"
+                              Breakpoint="Breakpoint.None">
+                        <HeaderContent>
+                            <MudTh>转出记录</MudTh>
+                            <MudTh>源仓库</MudTh>
+                            <MudTh>源入库号</MudTh>
+                            <MudTh>工单号</MudTh>
+                            <MudTh>生产批号</MudTh>
+                            <MudTh Class="text-center">支数</MudTh>
+                            <MudTh Class="text-center">重量(kg)</MudTh>
+                            <MudTh>转出日期</MudTh>
+                            <MudTh>操作人</MudTh>
+                            <MudTh>备注</MudTh>
+                            <MudTh Style="width:110px;">操作</MudTh>
+                        </HeaderContent>
+                        <RowTemplate Context="p">
+                            <MudTd>@($"#{p.OutboundRecordId}")</MudTd>
+                            <MudTd>@p.SourceWarehouseName</MudTd>
+                            <MudTd>@p.InventoryBatchNo</MudTd>
+                            <MudTd>@(string.IsNullOrWhiteSpace(p.WorkOrderNo) ? "-" : p.WorkOrderNo)</MudTd>
+                            <MudTd>@p.ProductionBatchNo</MudTd>
+                            <MudTd Class="text-center">@p.OutboundQuantity</MudTd>
+                            <MudTd Class="text-center">@p.OutboundWeight.ToString("G29")</MudTd>
+                            <MudTd>@p.OutboundDate.ToString("yyyy-MM-dd")</MudTd>
+                            <MudTd>@p.CreatedBy</MudTd>
+                            <MudTd>@p.Remark</MudTd>
+                            <MudTd>
+                                <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small"
+                                           StartIcon="@Icons.Material.Filled.CheckCircle"
+                                           OnClick="() => ConfirmPendingTransfer(p)">
+                                    确认转入
+                                </MudButton>
+                            </MudTd>
+                        </RowTemplate>
+                    </MudTable>
+                </MudPaper>
+            }
+
             <!-- ============ 入库明细表 ============ -->
             @if (_rows.Any())
             {
@@ -209,6 +285,12 @@
     // ========== 状态 ==========
     private bool _isSubmitting;
     private string _errorMessage = string.Empty;
+
+    // ========== 待确认免检转入（仅 FG / FG_STOCK）==========
+    private List<PendingExemptTransferDto> _pendingTransfers = new();
+
+    // ========== 成品包装入库待确认提醒（成品包装模块生成，2026-12-05）==========
+    private List<NotificationDto> _packagingPendingNotices = new();
     // ========== 行模型 ==========
 
     private class InboundRowModel
@@ -259,6 +341,12 @@
         /// 允许操作员按实际支数录入（后端按包装量做累计校验）。
         /// </summary>
         public bool QuantityLocked { get; set; } = true;
+
+        /// <summary>
+        /// 源免检转出记录 Id（仅「免检转入」确认行使用，bigint）。
+        /// 有值 = 该行来自待确认免检转入，提交时走单条入库（携带该 Id 完成链接回写）。
+        /// </summary>
+        public long? SourceOutboundRecordId { get; set; }
     }
 
     // ========== 列定义初始化 ==========
@@ -278,9 +366,11 @@
         get
         {
             var allowed = _warehouseDimensionRule?.Sources;
-            var keys = allowed == null
-                ? InboundSourceKeys.All
-                : InboundSourceKeys.All.Where(k => allowed.Contains(k, StringComparer.OrdinalIgnoreCase));
+            // 系统生成来源（免检转入）不出现在手工来源下拉：只能由待确认转出记录驱动（2026-12-05）
+            var keys = (allowed == null
+                    ? InboundSourceKeys.All
+                    : InboundSourceKeys.All.Where(k => allowed.Contains(k, StringComparer.OrdinalIgnoreCase)))
+                .Where(k => !InboundSourceKeys.IsSystemGenerated(k));
 
             return keys
                 .Select(k => (k, DisplayHelper.GetInboundSourceText(k)))
@@ -799,6 +889,13 @@
         await LoadPackagingOptionsAsync();
         await LoadColumnPrefs();
 
+        // 待确认免检转入（仅 FG / FG_STOCK）
+        if (_isFgWarehouse || _isFgStockWarehouse)
+        {
+            await LoadPendingTransfersAsync();
+            await LoadPackagingPendingNoticesAsync();
+        }
+
         // 自动初始化一行空数据
         if (!_rows.Any())
         {
@@ -807,6 +904,93 @@
             _rows.Add(row);
         }
     }
+
+    /// <summary>加载当前目标仓库的待确认免检转入清单。</summary>
+    private async Task LoadPendingTransfersAsync()
+    {
+        if (_warehouseId <= 0 || !(_isFgWarehouse || _isFgStockWarehouse)) return;
+        var resp = await InventoryService.GetPendingExemptTransfersAsync(_warehouseId);
+        _pendingTransfers = resp.Success && resp.Data != null ? resp.Data : new List<PendingExemptTransferDto>();
+    }
+
+    /// <summary>加载本仓库的成品包装入库待确认提醒（每包装记录一条未读通知）。</summary>
+    private async Task LoadPackagingPendingNoticesAsync()
+    {
+        if (_warehouseId <= 0) return;
+        var resp = await NotificationService.GetByTypeAsync("PackagingInboundPending");
+        var all = resp.Success && resp.Data != null ? resp.Data : new List<NotificationDto>();
+        _packagingPendingNotices = all.Where(n => n.TargetId == _warehouseId).ToList();
+    }
+
+    /// <summary>把当前提醒逐条标记为已读并从横幅移除（仅清理提示，不影响库存数据）。</summary>
+    private async Task DismissPackagingPendingNoticesAsync()
+    {
+        foreach (var n in _packagingPendingNotices.ToList())
+            await NotificationService.MarkAsReadAsync(n.Id);
+        _packagingPendingNotices.Clear();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// 确认一条免检转入：把源库存批字段快照带入新建行（来源固定「免检转入」并锁定），
+    /// 操作员可调整支数 / 重量 / 库位后统一提交（走单条入库完成链接回写）。
+    /// </summary>
+    private void ConfirmPendingTransfer(PendingExemptTransferDto p)
+    {
+        // 同一转出记录已在表中 → 不重复带入
+        if (_rows.Any(r => r.SourceOutboundRecordId == p.OutboundRecordId))
+        {
+            Snackbar.Add("该免检转入已在入库明细中，请直接在明细行调整后提交", Severity.Info);
+            return;
+        }
+
+        // 若当前仅有一条全空行，则复用它，避免空行混入提交
+        var row = _rows.Count == 1 && IsBlankRow(_rows[0]) ? _rows[0] : new InboundRowModel();
+
+        row.SourceOutboundRecordId = p.OutboundRecordId;
+        row.InboundSource = InboundSourceKeys.ExemptTransferIn;
+        // 来料单位：外来成品待检区沿用源批次来料单位；备料成品区为本厂生产（2026-12-05）
+        row.SourceName = string.Equals(p.SourceWarehouseCode, WarehouseCodes.FinishedStock, StringComparison.OrdinalIgnoreCase)
+            ? "本厂"
+            : p.SourceName;
+        row.SourceRemark = $"源入库号 {p.InventoryBatchNo}";
+        row.InboundDateStr = DateTime.Today.ToString("yyyy-MM-dd");
+        row.MaterialForm = p.MaterialForm?.ToString();
+        row.QualityStatus = p.QualityStatus?.ToString();
+        row.HeatNo = p.HeatNo;
+        row.PlantGrade = p.PlantGrade;
+        row.Specification = p.Specification;
+        row.ActualSpecification = p.ActualSpecification;
+        row.LengthStatus = p.LengthStatus?.ToString();
+        row.MinLength = p.MinLength;
+        row.MaxLength = p.MaxLength;
+        row.InitialQuantity = p.OutboundQuantity;
+        row.InitialWeight = p.OutboundWeight;
+        row.UnitWeight = p.UnitWeight;
+        row.Meters = p.OutboundMeters;
+        row.ManufacturingStatus = p.ManufacturingStatus?.ToString();
+        row.ManufacturingStatusAppendix = p.ManufacturingStatusAppendix;
+        row.LocationArea = p.LocationArea;
+        row.LocationRack = p.LocationRack;
+        row.WorkOrderNo = p.WorkOrderNo;
+        row.ProductionBatchNo = p.ProductionBatchNo;
+        row.PackagingNo = p.PackagingNo;
+        row.Remark = p.Remark;
+
+        if (!_rows.Contains(row))
+            _rows.Add(row);
+
+        _errorMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private static bool IsBlankRow(InboundRowModel r)
+        => r.SourceOutboundRecordId == null
+           && string.IsNullOrEmpty(r.InboundSource)
+           && string.IsNullOrEmpty(r.PlantGrade)
+           && string.IsNullOrEmpty(r.Specification)
+           && r.InitialQuantity == 0
+           && r.InitialWeight == 0;
 
     private bool _isArrowNavSetup;
 
@@ -1130,6 +1314,13 @@
     {
         // 包装展开行：关键字段只读显示
         if (IsPackagingLocked(row, col.Key))
+        {
+            RenderCell(row, col)(builder);
+            return;
+        }
+
+        // 免检转入行：来源与工单号由源转出记录决定，只读（2026-12-05）
+        if (row.SourceOutboundRecordId.HasValue && col.Key is "InboundSource" or "WorkOrderNo")
         {
             RenderCell(row, col)(builder);
             return;
@@ -1601,6 +1792,19 @@
             return;
         }
 
+        // 免检转入须逐笔确认（携带源转出记录 Id），不能与普通行混在同一批批量入库里（2026-12-05）
+        var transferRows = _rows.Where(r => r.SourceOutboundRecordId.HasValue).ToList();
+        if (transferRows.Count > 0)
+        {
+            if (transferRows.Count != _rows.Count)
+            {
+                _errorMessage = "免检转入须单独确认：请先移除表中的普通入库行，确认完免检转入后再录普通入库。";
+                return;
+            }
+            await SubmitExemptTransfersAsync(transferRows);
+            return;
+        }
+
         _isSubmitting = true;
         StateHasChanged();
 
@@ -1688,6 +1892,88 @@
             else
             {
                 _errorMessage = result.Message ?? "批量入库失败";
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = ErrorMessageHelper.ToChinese(ex);
+        }
+        finally
+        {
+            _isSubmitting = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>
+    /// 逐笔确认免检转入：每行走单条入库（携带 SourceOutboundRecordId），
+    /// 服务端强制来源=免检转入并回写源转出记录的目标入库批。
+    /// </summary>
+    private async Task SubmitExemptTransfersAsync(List<InboundRowModel> rows)
+    {
+        _isSubmitting = true;
+        StateHasChanged();
+        var succeeded = 0;
+        var failed = new List<string>();
+        try
+        {
+            foreach (var r in rows)
+            {
+                var request = new CreateInboundRequest
+                {
+                    WarehouseId = _warehouseId,
+                    SourceOutboundRecordId = r.SourceOutboundRecordId,
+                    InboundSource = InboundSourceKeys.ExemptTransferIn,
+                    SourceName = string.IsNullOrWhiteSpace(r.SourceName) ? "免检转入" : r.SourceName!,
+                    SourceRemark = r.SourceRemark,
+                    InboundDate = ParseDate(r.InboundDateStr) ?? DateTime.Today,
+                    MaterialForm = ParseEnumOrNull<MaterialForm>(r.MaterialForm),
+                    QualityStatus = ParseEnumOrNull<QualityStatus>(r.QualityStatus),
+                    PlantGrade = r.PlantGrade ?? string.Empty,
+                    Specification = r.Specification ?? string.Empty,
+                    HeatNo = r.HeatNo,
+                    ProductionBatchNo = r.ProductionBatchNo,
+                    PackagingNo = r.PackagingNo,
+                    ActualSpecification = r.ActualSpecification,
+                    LengthStatus = !string.IsNullOrEmpty(r.LengthStatus) ? EnumHelper.Parse<LengthStatus>(r.LengthStatus) : null,
+                    MinLength = r.MinLength,
+                    MaxLength = r.MaxLength,
+                    InitialQuantity = r.InitialQuantity,
+                    InitialWeight = r.InitialWeight,
+                    UnitWeight = r.UnitWeight,
+                    Meters = r.Meters,
+                    ManufacturingStatus = !string.IsNullOrEmpty(r.ManufacturingStatus) ? EnumHelper.Parse<DeliveryState>(r.ManufacturingStatus) : null,
+                    ManufacturingStatusAppendix = r.ManufacturingStatusAppendix,
+                    LocationArea = r.LocationArea,
+                    LocationRack = r.LocationRack,
+                    Remark = r.Remark,
+                    WorkOrderNo = r.WorkOrderNo,
+                    SourceOrderNo = r.SourceOrderNo,
+                    SourceOrderSequence = r.SourceOrderSequence,
+                    EnforceCutLengthMatch = false
+                };
+
+                var result = await InventoryService.InboundAsync(request);
+                if (result.Success)
+                    succeeded++;
+                else
+                    failed.Add($"转出记录 #{r.SourceOutboundRecordId}：{result.Message ?? "入库失败"}");
+            }
+
+            if (failed.Count == 0)
+            {
+                Snackbar.Add($"免检转入确认成功，共 {succeeded} 条", Severity.Success);
+                _rows.Clear();
+                var newRow = new InboundRowModel();
+                ApplyWarehouseRowDefaults(newRow);
+                _rows.Add(newRow);
+                await LoadPendingTransfersAsync();
+                _errorMessage = string.Empty;
+            }
+            else
+            {
+                _errorMessage = string.Join("；", failed);
+                await LoadPendingTransfersAsync();
             }
         }
         catch (Exception ex)

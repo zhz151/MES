@@ -33,5 +33,10 @@ public enum OutboundType
     /// <summary>
     /// 其它出库
     /// </summary>
-    OtherOut
+    OtherOut,
+
+    /// <summary>
+    /// 免检转出（外来成品待检区 / 备料成品区 → 订单成品区 / 备料成品区，不经过检验）
+    /// </summary>
+    ExemptTransferOut
 }

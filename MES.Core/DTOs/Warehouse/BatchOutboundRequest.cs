@@ -40,6 +40,11 @@ public class BatchOutboundRequest
     public string? TargetCompany { get; set; }
 
     /// <summary>
+    /// 目标仓库（仅免检转出使用，行级可覆盖，未填时回退到请求级）
+    /// </summary>
+    public int? TargetWarehouseId { get; set; }
+
+    /// <summary>
     /// 出库日期
     /// </summary>
     [Required]
@@ -93,6 +98,11 @@ public class OutboundItemRequest
     public string? ReturnSourceInventoryBatchNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
+
+    /// <summary>
+    /// 目标仓库（仅免检转出使用，行级可覆盖，未填时回退到请求级）
+    /// </summary>
+    public int? TargetWarehouseId { get; set; }
     public string? Remark { get; set; }
 }
 

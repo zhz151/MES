@@ -19,5 +19,8 @@ public partial class OrderProgressTreeDialog
     /// <summary>进度树数据（null = 该订单无工单数据，显示提示行）</summary>
     [Parameter] public OrderProgressTreeDto? Tree { get; set; }
 
+    /// <summary>只渲染该工单（null = 整棵订单树）；「工单执行」页点工单号时传入，弹窗只出该工单的二级卡及其下方内容。</summary>
+    [Parameter] public string? WorkOrderNo { get; set; }
+
     private void Close() => MudDialog.Close();
 }

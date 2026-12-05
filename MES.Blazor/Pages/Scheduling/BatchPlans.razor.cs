@@ -1369,10 +1369,38 @@ public partial class BatchPlans
                 builder.AddContent(0, string.IsNullOrEmpty(item.ManufacturingStatus) ? "-" : DisplayHelper.GetDeliveryStateText(item.ManufacturingStatus));
                 break;
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                // 点工单号 → 弹订单进度树，只出该工单的二级卡及其下方内容
+                if (!string.IsNullOrEmpty(item.WorkOrderNo) && item.WorkOrderNo != WorkOrderNoSentinel.NotWorkOrder)
+                {
+                    builder.OpenElement(0, "a");
+                    builder.AddAttribute(1, "class", "cell-link");
+                    builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                    builder.AddAttribute(3, "onclick",
+                        EventCallback.Factory.Create(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, item.WorkOrderNo)));
+                    builder.AddContent(4, item.WorkOrderNo);
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(0, item.WorkOrderNo);
+                }
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo ?? "-");
+                // 点订单号 → 弹整棵订单进度树
+                if (!string.IsNullOrEmpty(item.SalesOrderNo))
+                {
+                    builder.OpenElement(0, "a");
+                    builder.AddAttribute(1, "class", "cell-link");
+                    builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                    builder.AddAttribute(3, "onclick",
+                        EventCallback.Factory.Create(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, null)));
+                    builder.AddContent(4, item.SalesOrderNo);
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
                 break;
             case "Salesman":
                 builder.AddContent(0, item.Salesman ?? "-");

@@ -77,6 +77,22 @@ public class InventoryService
         }
     }
 
+    /// <summary>
+    /// 单条入库（免检转入确认走此路径：携带 SourceOutboundRecordId）
+    /// </summary>
+    public async Task<ApiResponse<InventoryBatchDto>> InboundAsync(CreateInboundRequest request)
+    {
+        try
+        {
+            var response = await _http.PostAsJsonAsync<CreateInboundRequest, ApiResponse<InventoryBatchDto>>($"{BaseUrl}/inbound", request);
+            return response ?? ApiResponse<InventoryBatchDto>.Fail("入库失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<InventoryBatchDto>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<BatchOutboundResult>> BatchOutboundAsync(BatchOutboundRequest request)
     {
         try
@@ -122,6 +138,23 @@ public class InventoryService
         catch (Exception ex)
         {
             return ApiResponse<PagedResult<OutboundRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
+    /// <summary>
+    /// 待确认的免检转出清单（指定目标仓库，2026-12-05）
+    /// </summary>
+    public async Task<ApiResponse<List<PendingExemptTransferDto>>> GetPendingExemptTransfersAsync(int warehouseId)
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<PendingExemptTransferDto>>>(
+                $"{BaseUrl}/exempt-transfers/pending?warehouseId={warehouseId}");
+            return response ?? ApiResponse<List<PendingExemptTransferDto>>.Fail("获取待确认免检转入失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<PendingExemptTransferDto>>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 

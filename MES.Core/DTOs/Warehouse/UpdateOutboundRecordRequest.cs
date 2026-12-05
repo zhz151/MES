@@ -13,6 +13,7 @@ public class UpdateOutboundRecordRequest
     public string? ReturnSourceInventoryBatchNo { get; set; }
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
+    public int? TargetWarehouseId { get; set; }
     public int? OutboundQuantity { get; set; }
     public decimal? OutboundWeight { get; set; }
     public decimal? OutboundMeters { get; set; }

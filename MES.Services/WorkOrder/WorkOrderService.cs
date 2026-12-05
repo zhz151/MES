@@ -1405,18 +1405,18 @@ public class WorkOrderService : IWorkOrderService
     /// 「待投料量汇总」卡片点击联动筛选（备注/计划性，严格限定 ScheduleStage=2 原料锁定）。
     /// 成购矩阵联动（PurchaseOnly=true）按「包含」口径限定：成品采购计划量 &gt; 0（含单一成品采购）；
     /// 待投料矩阵联动（ExcludeSingleFinishPurchase=true）排除「单一成品采购」工单，与卡片待投料口径同步。
-    /// 拆行伪键（2026-09-17）：卡片改 7 行拆行后「备注」可能是 <see cref="RawMaterialLockMatrixRows"/> 伪键
-    /// （ImprovePlan_Incomplete / ImprovePlan_Planned / ImprovePlan_PartialPurchase /
-    /// ExecutePlan_Unpurchased / ExecutePlan_InTransit）
-    /// → 归一为所属原锁类型 Key，并附加该行的拆行条件；基础 4 行模式传真实备注 Key，行为不变。
-    /// **成购矩阵四行与待投料矩阵同键** → PurchaseOnly 时改按**成品口径**过滤
-    /// （未购行 = 成品未购量 / 在途行 = 成品在途量 / 已计划与部分采购两行 = 两量之和），
-    /// 不叠加待投料的未购量 / 在途量口径（否则两条件互斥、列表与矩阵格数字对不上）。
+    /// 拆行伪键（2026-12 改版）：卡片拆行后「备注」可能是 <see cref="RawMaterialLockMatrixRows"/> 伪键。
+    /// **待投料矩阵 7 行**：
+    /// · 完善用料（<see cref="RawMaterialLockRemarkKeys.ImprovePlan"/>）/ 质量补料（<see cref="RawMaterialLockRemarkKeys.QualityReplenish"/>）
+    ///   → 粗略补料量 &gt; 0 ⟺ 估算投料总比 &lt; 105%（<see cref="MaterialPlanExecutionExpressions.EstimatedInputRatioBelow"/>）；
+    /// · 执行用料 5 阶段伪键 → 各自阶段量 &gt; 0（与矩阵格逐格同源，原料侧 = 穿孔 + 荒管，剔除成品档、不门控）。
+    /// **成购矩阵 4 行**（PurchaseOnly=true，2026-12 用户决策拆 4 阶段）：
+    /// · 未购行 = 成品未购量（门控）/ 已购未至 = `FinishPendingWeight` /
+    ///   已至在库 = `FinishPendingOutWeight` / 已出库未开卡 = `FinishOutSelfUnopenedWeight`（均 &gt; 0）。
+    /// **成购 4 阶段与待投料 5 阶段行键互不重叠** → 各按自身口径过滤，不叠加。
     /// ⚠️ 待投料侧「未购」行取**原料侧**未购量（两档：圆棒穿孔 / 荒管，2026-09-17 修正剔除成品档），
     /// 与 <c>RawMaterialLockPlanAndExecutionService</c> 的矩阵格 / 下钻弹窗三处同源。
-    /// ⚠️ 结构：执行摘要侧条件按行**逐个叠加**在公共条件 <c>execBase</c> 之上（EF 组合为同一 EXISTS 子查询内的 AND）；
-    ///    只有「两量之和 &gt; 0」的两行需 OR 语义 → 用**两次 EXISTS 的析取**表达，
-    ///    以免复制 40 行在途表达式（EF 不翻译表达式复用 / <c>Expression.Invoke</c>）。
+    /// ⚠️ 结构：执行摘要侧条件按行**逐个叠加**在公共条件 <c>execBase</c> 之上（EF 组合为同一 EXISTS 子查询内的 AND）。
     /// ⚠️ private static 以便单测反射调用 + <c>ToQueryString()</c> 验证 SQL 可翻译（无 DB 连接）。
     /// </summary>
     private static IQueryable<WorkOrderListSummary> ApplyMaterialPlanLinkFilter(
@@ -1430,16 +1430,11 @@ public class WorkOrderService : IWorkOrderService
         var linkRemarkKey = string.IsNullOrEmpty(linkFilter.Remark)
             ? null
             : RawMaterialLockMatrixRows.ToRemarkKey(linkFilter.Remark);
-        // 完善档各行的「现用料计划」限定（未完整 = 未计划+部分 / 已计划 = 满足+超量 / 部分采购 = 部分）；其余行 null = 不限
-        // ⚠️ WorkOrderListSummary.MaterialPlanStatus 是 int → 转 int[] 供 EF 翻译为 IN
-        var linkPlanStatuses = string.IsNullOrEmpty(linkFilter.Remark)
-            ? null
-            : RawMaterialLockMatrixRows.ToPlanStatuses(linkFilter.Remark)?.Select(p => (int)p).ToArray();
-        // 按量分流的四行（2026-09-17 用户决策）：执行档两行 + 完善档「已计划」（两量之和）+ 完善档「部分采购」（仅成购）
-        var isUnpurchasedRow = linkFilter.Remark == RawMaterialLockMatrixRows.ExecutePlanUnpurchased;
-        var isInTransitRow = linkFilter.Remark == RawMaterialLockMatrixRows.ExecutePlanInTransit;
-        var isPlannedRow = linkFilter.Remark == RawMaterialLockMatrixRows.ImprovePlanPlanned;
-        var isPartialPurchaseRow = linkFilter.Remark == RawMaterialLockMatrixRows.ImprovePlanPartialPurchase;
+        // 成购（外购成品）4 阶段行（2026-12 用户决策）：未购 / 已购未至 / 已至在库 / 已出库未开卡
+        var isFinishUnpurchasedRow = linkFilter.Remark == RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased;
+        var isFinishOrderedPendingRow = linkFilter.Remark == RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending;
+        var isFinishArrivedPendingOutRow = linkFilter.Remark == RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut;
+        var isFinishOutSelfUnopenedRow = linkFilter.Remark == RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened;
         // 3% 比例容差 + 200kg 绝对下限捕获为局部变量供 SQL 参数化
         // （与 DTO UnpurchasedWeight / TotalMissingWeight 的 MaterialPlanToleranceProvider.IsSignificantGap 同源）
         var linkTol = MaterialPlanToleranceProvider.InputConsistencyTolerance;
@@ -1457,94 +1452,54 @@ public class WorkOrderService : IWorkOrderService
 
         // ② 行条件谓词（各写一处；EF 组合为 EXISTS 子查询内的 AND）
         //    ⚠️ 与 <c>RawMaterialLockPlanAndExecutionService</c> 的私有助手方法逐一对应（矩阵格 / 下钻 / 联动三处同源）
-        //    **原料侧**未购量 = 两档「计划 − 已委外」缺口之和（逐档「> 计划×3% 或 > 200kg」才取值）> 0
-        //    ⚠️ 2026-09-17 口径修正：原含成品档（三档），两矩阵重复计量成品缺口 → 原料表（待投料）未购侧剔除成品档，
-        //       故此处**不再出现成品档**（成品档由 finishUnpurchasedPred 单独表达）。
-        Expression<Func<WorkOrderExecutionSummary, bool>> rawUnpurchasedPred = e => (
-            ((e.PiercingPlanWeight - e.PiercingSubOutWeight > e.PiercingPlanWeight * linkTol)
-                || (e.PiercingPlanWeight - e.PiercingSubOutWeight > linkMinW)
-                ? e.PiercingPlanWeight - e.PiercingSubOutWeight : 0m)
-            + ((e.SemiPlanWeight - e.SemiOrderWeight > e.SemiPlanWeight * linkTol)
-                || (e.SemiPlanWeight - e.SemiOrderWeight > linkMinW)
-                ? e.SemiPlanWeight - e.SemiOrderWeight : 0m)) > 0m;
 
-        // 在途量 = Max(0, 原料未至 − 未购量 − **成品在途量**) > 0（矩阵在途行「排除外购」口径）
-        // ⚠️ 直接展开成纯算术比较（EF 无法翻译 Math.Max/三元辅助函数）；原料未至按「> 计划×3% 或 > 200kg」判一次
-        // ⚠️ 2026-09-17 口径修正：原减「成品采购缺口（计划 − 到货）」把「成品未下单」多扣一次（已含在未购量内）
-        //    → 改减「成品在途量（已采购 − 已到货）」，与 `RawMaterialPendingHelper.CalcInTransitWeight` 同源（共享 Calculator）
-        Expression<Func<WorkOrderExecutionSummary, bool>> inTransitPred = e =>
-            (((e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                       )
-                    - (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                       ))
-                > (e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                       ) * linkTol
-             || ((e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                       )
-                    - (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                       ))
-                > linkMinW)
-            && ((e.PiercingPlanWeight + e.SemiPlanWeight + e.FinishPlanWeight
-                   )
-                - (e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
-                   )
-                - (((e.PiercingPlanWeight - e.PiercingSubOutWeight > e.PiercingPlanWeight * linkTol)
-                        || (e.PiercingPlanWeight - e.PiercingSubOutWeight > linkMinW)
-                        ? e.PiercingPlanWeight - e.PiercingSubOutWeight : 0m)
-                    + ((e.SemiPlanWeight - e.SemiOrderWeight > e.SemiPlanWeight * linkTol)
-                        || (e.SemiPlanWeight - e.SemiOrderWeight > linkMinW)
-                        ? e.SemiPlanWeight - e.SemiOrderWeight : 0m)
-                    + ((e.FinishPlanWeight - e.FinishOrderWeight > e.FinishPlanWeight * linkTol)
-                        || (e.FinishPlanWeight - e.FinishOrderWeight > linkMinW)
-                        ? e.FinishPlanWeight - e.FinishOrderWeight : 0m))
-                - (e.FinishOrderWeight - e.FinishInWeight > 0m
-                    ? e.FinishOrderWeight - e.FinishInWeight : 0m)) > 0m;
-
-        // 成品未购量 = 成品计划 − 成品已采购（显著门控「> 计划×3% 或 > 200kg」）> 0
+        // 成购阶段①未购 = 成品计划 − 成品已采购（显著门控「> 计划×3% 或 > 200kg」）> 0
         Expression<Func<WorkOrderExecutionSummary, bool>> finishUnpurchasedPred = e =>
             ((e.FinishPlanWeight - e.FinishOrderWeight > e.FinishPlanWeight * linkTol)
                 || (e.FinishPlanWeight - e.FinishOrderWeight > linkMinW)
                 ? e.FinishPlanWeight - e.FinishOrderWeight : 0m) > 0m;
 
-        // 成品在途量 = 成品已采购 − 成品已到货 > 0（不设显著门槛，同矩阵口径）
-        Expression<Func<WorkOrderExecutionSummary, bool>> finishInTransitPred =
-            e => e.FinishOrderWeight - e.FinishInWeight > 0m;
-
-        // ③ 执行档两行按行叠加：待投料侧 = 未购量 / 在途量，成购侧 = 成品未购量 / 成品在途量
-        //    （「两量之和」的完善档两行不在此处叠加，见 ④ —— 需要 OR 语义）
+        // ③ 执行档按行叠加：待投料侧 = 5 阶段，成购侧 = 成品 4 阶段
         var execQuery = execBase;
-        if (isUnpurchasedRow)
-            execQuery = execQuery.Where(linkFilter.PurchaseOnly ? finishUnpurchasedPred : rawUnpurchasedPred);
-        else if (isInTransitRow)
-            execQuery = execQuery.Where(linkFilter.PurchaseOnly ? finishInTransitPred : inTransitPred);
+        if (linkFilter.Remark == RawMaterialLockRemarkKeys.ImprovePlan
+            || linkFilter.Remark == RawMaterialLockRemarkKeys.QualityReplenish)
+        {
+            // 完善用料 / 质量补料（待投料单行）：粗略补料量 > 0 ⟺ 估算投料总比 < 105%（不门控）
+            execQuery = execQuery.Where(MaterialPlanExecutionExpressions.EstimatedInputRatioBelow(
+                MaterialPlanEstimateHelper.EstimatedInputUpperFactor * 100m));
+        }
+        else if (RawMaterialLockMatrixRows.IsExecuteStageKey(linkFilter.Remark))
+        {
+            // 执行用料 5 阶段：各自阶段量 > 0（原料侧 = 穿孔 + 荒管，剔除成品档；与矩阵格同源）
+            var stagePred = linkFilter.Remark switch
+            {
+                RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased =>
+                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.RawPlanUnpurchasedWeight),
+                RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending =>
+                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.RawOrderedPendingWeight),
+                RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut =>
+                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.RawArrivedPendingOutWeight),
+                RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened =>
+                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.RawOutSelfUnopenedWeight),
+                _ => // ExecutePlan_Unplanned（非计划料 = 库料未开卡）
+                    MaterialPlanExecutionExpressions.WeightGreaterThanZero(MaterialPlanExecutionExpressions.InventoryUnopenedWeight),
+            };
+            execQuery = execQuery.Where(stagePred);
+        }
+        else if (isFinishUnpurchasedRow)
+            execQuery = execQuery.Where(finishUnpurchasedPred);
+        else if (isFinishOrderedPendingRow)
+            execQuery = execQuery.Where(MaterialPlanExecutionExpressions.WeightGreaterThanZero(
+                MaterialPlanExecutionExpressions.FinishOrderedPendingWeight));
+        else if (isFinishArrivedPendingOutRow)
+            execQuery = execQuery.Where(MaterialPlanExecutionExpressions.WeightGreaterThanZero(
+                MaterialPlanExecutionExpressions.FinishArrivedPendingOutWeight));
+        else if (isFinishOutSelfUnopenedRow)
+            execQuery = execQuery.Where(MaterialPlanExecutionExpressions.WeightGreaterThanZero(
+                MaterialPlanExecutionExpressions.FinishOutSelfUnopenedWeight));
 
         // 主查询：公共条件 + 行条件（AND）命中同一执行摘要行 → 该工单在列
-        var filtered = summaryQuery.Where(s =>
-            execQuery.Any(e => e.WorkOrderId == s.WorkOrderId)
-            && (linkPlanStatuses == null || linkPlanStatuses.Contains(s.MaterialPlanStatus)));
-
-        // ④「两量之和 > 0」的两行：OR 语义用两次 EXISTS 的析取表达（长表达式各只写一处）
-        //    · 完善·已计划 —— 待投料 = 未购量 + 在途量、成购 = 成品未购量 + 成品在途量（同一行键服务两个矩阵）
-        //    · 完善·部分采购 —— 仅成购（成品未购量 + 成品在途量）；其**待投料侧不存在**（矩阵不渲染该行、格值恒 0）
-        if (isPlannedRow && !linkFilter.PurchaseOnly)
-        {
-            filtered = filtered.Where(s =>
-                execBase.Where(rawUnpurchasedPred).Any(e => e.WorkOrderId == s.WorkOrderId)
-                || execBase.Where(inTransitPred).Any(e => e.WorkOrderId == s.WorkOrderId));
-        }
-        else if ((isPlannedRow || isPartialPurchaseRow) && linkFilter.PurchaseOnly)
-        {
-            filtered = filtered.Where(s =>
-                execBase.Where(finishUnpurchasedPred).Any(e => e.WorkOrderId == s.WorkOrderId)
-                || execBase.Where(finishInTransitPred).Any(e => e.WorkOrderId == s.WorkOrderId));
-        }
-        else if (isPartialPurchaseRow)
-        {
-            // 待投料侧「部分采购」行不存在（工单 Id 恒 &gt; 0 → 恒空集），保持「格显示 0 ⟺ 列表无数据」不变式
-            filtered = filtered.Where(s => s.WorkOrderId <= 0);
-        }
-
-        return filtered;
+        return summaryQuery.Where(s => execQuery.Any(e => e.WorkOrderId == s.WorkOrderId));
     }
 
     private async Task<PagedResult<WorkOrderListDto>> GetPagedEnrichedAsync(WorkOrderQueryParams query, MaterialPlanLinkFilterDto? linkFilter = null)
@@ -1658,7 +1613,7 @@ public class WorkOrderService : IWorkOrderService
                                 execSummary.Where(e => e.WorkOrderId == s.WorkOrderId && inputStatusVals.Contains(e.InputStatus)).Any());
                         break;
                     case "EstimatedInputStatus":
-                        // 总料状态（工单用料页「投料执行实况」组，int 4 档，与 WorkOrderExecutionSummary.EstimatedInputStatus 同源）
+                        // 估算用料状态（工单用料页「投料执行实况」组，int 4 档，与 WorkOrderExecutionSummary.EstimatedInputStatus 同源）
                         var estimatedStatusVals = f.Values.Where(v => int.TryParse(v, out _)).Select(int.Parse).ToList();
                         if (estimatedStatusVals.Count > 0)
                             summaryQuery = summaryQuery.Where(s =>
@@ -2075,7 +2030,7 @@ public class WorkOrderService : IWorkOrderService
                 FlowStatus = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (int?)e.FlowStatus).FirstOrDefault(),
                 FlowOutputRatio = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (decimal?)e.FlowOutputRatio).FirstOrDefault(),
                 SubProdMadeRatio = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (decimal?)e.SubProdMadeRatio).FirstOrDefault(),
-                StockOutRatio = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (decimal?)e.StockOutRatio).FirstOrDefault(),
+                OrderExemptTransferRatio = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (decimal?)e.OrderExemptTransferRatio).FirstOrDefault(),
                 PendingInputWeight = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId)
                     .Select(e => (decimal?)(
                         e.PiercingSubInWeight + e.SemiInWeight + e.FinishInWeight
@@ -2151,7 +2106,7 @@ public class WorkOrderService : IWorkOrderService
                 item.FlowOutputRatio = exec.FlowOutputRatio;
                 item.SubProdMadeRatio = exec.SubProdMadeRatio;
                 item.SubProdUnopenedMadeRatio = MaterialPlanExecutionExpressions.SubProdUnopenedMadeRatioFunc(exec);
-                item.StockOutRatio = exec.StockOutRatio;
+                item.OrderExemptTransferRatio = exec.OrderExemptTransferRatio;
                 item.NonBatchInputWeight = MaterialPlanExecutionExpressions.NonBatchInputWeightFunc(exec);
                 item.PendingFlowRatio = MaterialPlanExecutionExpressions.PendingFlowRatioFunc(exec);
                 item.PlanInputConsistency = MaterialPlanExecutionExpressions.PlanInputConsistencyFunc(exec);

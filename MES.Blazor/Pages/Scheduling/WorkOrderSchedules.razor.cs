@@ -895,7 +895,14 @@ public partial class WorkOrderSchedules
         switch (col.Key)
         {
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                // 点工单号 → 弹订单进度树，只出该工单的二级卡及其下方内容
+                builder.OpenElement(0, "a");
+                builder.AddAttribute(1, "class", "cell-link");
+                builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                builder.AddAttribute(3, "onclick",
+                    EventCallback.Factory.Create(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, item.WorkOrderNo)));
+                builder.AddContent(4, item.WorkOrderNo);
+                builder.CloseElement();
                 break;
             case "Salesman":
                 builder.AddContent(0, item.Salesman);
@@ -916,7 +923,14 @@ public partial class WorkOrderSchedules
                 builder.AddContent(0, DisplayHelper.GetSettlementMethodText(item.SettlementMethod));
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                // 点订单号 → 弹整棵订单进度树
+                builder.OpenElement(0, "a");
+                builder.AddAttribute(1, "class", "cell-link");
+                builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                builder.AddAttribute(3, "onclick",
+                    EventCallback.Factory.Create(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, null)));
+                builder.AddContent(4, item.SalesOrderNo);
+                builder.CloseElement();
                 break;
             case "MaterialName":
                 builder.AddContent(0, DisplayHelper.GetPipeManufacturingTypeText(item.MaterialName));

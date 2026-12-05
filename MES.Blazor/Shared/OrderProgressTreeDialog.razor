@@ -12,6 +12,10 @@
             {
                 <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@Tree.SalesOrderNo</MudText>
             }
+            @if (!string.IsNullOrEmpty(WorkOrderNo))
+            {
+                <MudText Typo="Typo.body2" Class="text-hint">工单 @WorkOrderNo</MudText>
+            }
         </div>
     </TitleContent>
     <DialogContent>
@@ -19,10 +23,15 @@
         {
             <MudText Class="text-hint" Style="padding:8px 0;">未找到该订单的工单数据</MudText>
         }
+        else if (!string.IsNullOrEmpty(WorkOrderNo)
+                 && !Tree.WorkOrders.Any(w => string.Equals(w.WorkOrderNo, WorkOrderNo, StringComparison.OrdinalIgnoreCase)))
+        {
+            <MudText Class="text-hint" Style="padding:8px 0;">未找到该工单的进度数据</MudText>
+        }
         else
         {
             <div style="overflow:auto; max-height:68vh;">
-                <OrderProgressTree Tree="Tree" Compact="true" />
+                <OrderProgressTree Tree="Tree" Compact="true" SingleWorkOrderNo="@WorkOrderNo" />
             </div>
         }
     </DialogContent>

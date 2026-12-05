@@ -23,6 +23,9 @@ public class SubcontractFinishedOrderDto
     /// <summary>关联工单号（可选，纯字符串快照）</summary>
     public string? WorkOrderNo { get; set; }
 
+    /// <summary>关联工单所属订单号（按工单号反查 WorkOrder.SalesOrderNo，供「工单进度树」弹窗取数，不落库）</summary>
+    public string? SalesOrderNo { get; set; }
+
     /// <summary>发出形态（MaterialForm 枚举）</summary>
     public MaterialForm OutMaterialForm { get; set; }
 

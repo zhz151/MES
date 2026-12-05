@@ -184,16 +184,16 @@ public class OutboundWriteServiceTests : TestBase
     }
 
     [Fact]
-    public async Task OutboundAsync_外来成品待检区销售出库_归属工单号强制取库存批工单()
+    public async Task OutboundAsync_外来成品待检区销售出库_抛业务异常()
     {
-        // 外来成品待检区（EXTERNAL_FG）入库带工单，销售出库同样锁为库存批自身工单（2026-11-24）
+        // 外来成品待检区（EXTERNAL_FG）只能免检转出至订单成品区/备料成品区，不再允许直接销售出库（2026-12-05）
         var ctx = CreateDbContext();
         await SeedWorkOrderAsync(ctx, "WO-EXT-1", DeliveryState.Bright);
         var (_, batch) = await SeedWarehouseAndBatchAsync(
             ctx, WarehouseCodes.ExternalFinished, "WO-EXT-1", DeliveryState.Bright);
         var svc = CreateService(ctx);
 
-        var result = await svc.OutboundAsync(new CreateOutboundRequest
+        var act = () => svc.OutboundAsync(new CreateOutboundRequest
         {
             InventoryBatchId = batch.Id,
             OutboundType = OutboundType.SalesOut,
@@ -204,20 +204,20 @@ public class OutboundWriteServiceTests : TestBase
             OutboundDate = DateTime.Today
         });
 
-        result.WorkOrderNo.Should().Be("WO-EXT-1");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不允许*销售出库*");
     }
 
     [Fact]
-    public async Task OutboundAsync_备料成品区销售出库_保留手填工单号()
+    public async Task OutboundAsync_备料成品区销售出库_抛业务异常()
     {
-        // 备料成品区（FG_STOCK）库存批无工单，销售出库保留手填，用于指认发货订单
+        // 备料成品区（FG_STOCK）须先免检转出至订单成品区（FG）才能销售出库（2026-12-05）
         var ctx = CreateDbContext();
         await SeedWorkOrderAsync(ctx, "WO-SHIP-9", DeliveryState.Bright);
         var (_, batch) = await SeedWarehouseAndBatchAsync(
             ctx, WarehouseCodes.FinishedStock, null, DeliveryState.Bright);
         var svc = CreateService(ctx);
 
-        var result = await svc.OutboundAsync(new CreateOutboundRequest
+        var act = () => svc.OutboundAsync(new CreateOutboundRequest
         {
             InventoryBatchId = batch.Id,
             OutboundType = OutboundType.SalesOut,
@@ -228,7 +228,7 @@ public class OutboundWriteServiceTests : TestBase
             OutboundDate = DateTime.Today
         });
 
-        result.WorkOrderNo.Should().Be("WO-SHIP-9");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不允许*销售出库*");
     }
 
     [Fact]
@@ -510,5 +510,154 @@ public class OutboundWriteServiceTests : TestBase
         updated!.ReceivedQuantity.Should().Be(10);
         updated.ReceivedWeight.Should().Be(1000m);
         updated.Status.Should().Be(PurchaseOrderStatus.Partial);
+    }
+
+    // ===== 免检转出（2026-12-06 口径）=====
+
+    /// <summary>单独种一个仓库（不附带库存批），用于免检转出的目标仓库。</summary>
+    private static async Task<Warehouse> SeedTargetWarehouseAsync(
+        AppDbContext ctx, string code, string name)
+    {
+        var warehouse = new Warehouse { Code = code, Name = name, SortOrder = 10, IsActive = true };
+        ctx.Warehouses.Add(warehouse);
+        await ctx.SaveChangesAsync();
+        return warehouse;
+    }
+
+    [Fact]
+    public async Task OutboundAsync_免检转出至订单成品区_未填出库工单号_抛业务异常()
+    {
+        // 备料成品区的料本身无归属工单；转入订单成品区必须以手填出库工单号确定归属（2026-12-06）
+        var ctx = CreateDbContext();
+        var (_, batch) = await SeedWarehouseAndBatchAsync(ctx, WarehouseCodes.FinishedStock, null, DeliveryState.Bright);
+        var fg = await SeedTargetWarehouseAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var svc = CreateService(ctx);
+
+        var act = () => svc.OutboundAsync(new CreateOutboundRequest
+        {
+            InventoryBatchId = batch.Id,
+            OutboundType = OutboundType.ExemptTransferOut,
+            TargetWarehouseId = fg.Id,
+            OutboundQuantity = 1,
+            OutboundWeight = 100m,
+            OutboundDate = DateTime.Today
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*必须填写出库工单号*");
+    }
+
+    [Fact]
+    public async Task OutboundAsync_免检转出至订单成品区_手填工单号成功且归属该工单()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkOrderAsync(ctx, "WO-EX-1", DeliveryState.Bright);
+        var (_, batch) = await SeedWarehouseAndBatchAsync(ctx, WarehouseCodes.FinishedStock, null, DeliveryState.Bright);
+        var fg = await SeedTargetWarehouseAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var svc = CreateService(ctx);
+
+        var result = await svc.OutboundAsync(new CreateOutboundRequest
+        {
+            InventoryBatchId = batch.Id,
+            OutboundType = OutboundType.ExemptTransferOut,
+            WorkOrderNo = "WO-EX-1",
+            TargetWarehouseId = fg.Id,
+            OutboundQuantity = 1,
+            OutboundWeight = 100m,
+            OutboundDate = DateTime.Today
+        });
+
+        result.WorkOrderNo.Should().Be("WO-EX-1");
+        result.TargetWarehouseId.Should().Be(fg.Id);
+        var saved = await ctx.OutboundRecords.FindAsync(result.Id);
+        saved!.WorkOrderNo.Should().Be("WO-EX-1");
+        saved.TargetWarehouseId.Should().Be(fg.Id);
+    }
+
+    [Fact]
+    public async Task OutboundAsync_免检转出至备料成品区_无需工单号且工单号为空()
+    {
+        // 转入备料成品区不绑定工单：不要求出库工单号，记录工单号保持为空（目标批由入库侧清空）
+        var ctx = CreateDbContext();
+        var (_, batch) = await SeedWarehouseAndBatchAsync(ctx, WarehouseCodes.ExternalFinished, null, DeliveryState.Bright);
+        var stock = await SeedTargetWarehouseAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
+        var svc = CreateService(ctx);
+
+        var result = await svc.OutboundAsync(new CreateOutboundRequest
+        {
+            InventoryBatchId = batch.Id,
+            OutboundType = OutboundType.ExemptTransferOut,
+            TargetWarehouseId = stock.Id,
+            OutboundQuantity = 1,
+            OutboundWeight = 100m,
+            OutboundDate = DateTime.Today
+        });
+
+        result.WorkOrderNo.Should().BeNull();
+        result.TargetWarehouseId.Should().Be(stock.Id);
+    }
+
+    [Fact]
+    public async Task OutboundAsync_免检转出至订单成品区_库存批非成品_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkOrderAsync(ctx, "WO-EX-2", DeliveryState.Bright);
+        var (warehouse, _) = await SeedWarehouseAndBatchAsync(
+            ctx, WarehouseCodes.ExternalFinished, null, DeliveryState.Bright);
+        // 换成荒管形态的库存批（外来待检区实际只会放成品，此处用于证明后端兜底）
+        var rough = new InventoryBatch
+        {
+            InventoryBatchNo = "INB_ROUGH_EX",
+            InboundSource = InboundSourceKeys.Purchase,
+            SourceName = "测试供应商",
+            MaterialForm = MaterialForm.RoughTube,
+            QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "219*8",
+            ManufacturingStatus = DeliveryState.Bright.ToString(),
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            RemainingQuantity = 10,
+            RemainingWeight = 1000m,
+            WarehouseId = warehouse.Id,
+            InboundDate = DateTime.Today
+        };
+        ctx.InventoryBatches.Add(rough);
+        await ctx.SaveChangesAsync();
+        var fg = await SeedTargetWarehouseAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var svc = CreateService(ctx);
+
+        var act = () => svc.OutboundAsync(new CreateOutboundRequest
+        {
+            InventoryBatchId = rough.Id,
+            OutboundType = OutboundType.ExemptTransferOut,
+            WorkOrderNo = "WO-EX-2",
+            TargetWarehouseId = fg.Id,
+            OutboundQuantity = 1,
+            OutboundWeight = 100m,
+            OutboundDate = DateTime.Today
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*仅适用于成品*");
+    }
+
+    [Fact]
+    public async Task OutboundAsync_免检转出至非成品区_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var (_, batch) = await SeedWarehouseAndBatchAsync(ctx, WarehouseCodes.FinishedStock, null, DeliveryState.Bright);
+        var wip = await SeedTargetWarehouseAsync(ctx, WarehouseCodes.WorkInProgress, "余料库");
+        var svc = CreateService(ctx);
+
+        var act = () => svc.OutboundAsync(new CreateOutboundRequest
+        {
+            InventoryBatchId = batch.Id,
+            OutboundType = OutboundType.ExemptTransferOut,
+            TargetWarehouseId = wip.Id,
+            OutboundQuantity = 1,
+            OutboundWeight = 100m,
+            OutboundDate = DateTime.Today
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*只能是订单成品区或备料成品区*");
     }
 }

@@ -43,5 +43,15 @@ public enum NotificationType
     /// <summary>
     /// 入库制造状态不一致（同生产批号+同制造物品匹配，但制造状态与生产批次不一致）
     /// </summary>
-    InboundMismatchAlert
+    InboundMismatchAlert,
+
+    /// <summary>
+    /// 免检转入待确认（目标仓库收到一笔免检转出，需确认入库）
+    /// </summary>
+    ExemptTransferInPending,
+
+    /// <summary>
+    /// 成品包装入库待确认（成品包装记录需到目标仓库确认入库）
+    /// </summary>
+    PackagingInboundPending
 }

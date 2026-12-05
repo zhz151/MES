@@ -687,48 +687,6 @@ public partial class Batches
     private void ViewDetail(int id) => Navigation.NavigateTo($"/batches/{id}");
     private void GoToEdit(int id) => Navigation.NavigateTo($"/batches/{id}/edit");
 
-    private async Task NavigateToWorkOrder(string workOrderNo)
-    {
-        if (workOrderNo == WorkOrderNoSentinel.NotWorkOrder || string.IsNullOrWhiteSpace(workOrderNo))
-            return;
-
-        try
-        {
-            var result = await WorkOrderService.GetByWorkOrderNoAsync(workOrderNo);
-            if (result.Success && result.Data != null)
-            {
-                Navigation.NavigateTo($"/workorders/{result.Data.Id}");
-            }
-            else
-            {
-                Snackbar.Add($"未找到工单 {workOrderNo}", Severity.Warning);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"跳转失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-        }
-    }
-
-    private async Task NavigateToSalesOrder(string salesOrderNo)
-    {
-        try
-        {
-            var result = await OrderService.GetIdByOrderNumberAsync(salesOrderNo);
-            if (result.Success && result.Data.HasValue)
-            {
-                Navigation.NavigateTo($"/orders/{result.Data.Value}");
-            }
-            else
-            {
-                Snackbar.Add($"未找到订单 {salesOrderNo}", Severity.Warning);
-            }
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"跳转失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-        }
-    }
 
     // ========== 删除 ==========
 
@@ -899,14 +857,16 @@ public partial class Batches
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "WorkOrderNo":
+                // 点工单号 → 弹订单进度树，只出该工单的二级卡及其下方内容（取代原跳转工单详情页）
                 if (!string.IsNullOrEmpty(item.WorkOrderNo) && item.WorkOrderNo != WorkOrderNoSentinel.NotWorkOrder)
                 {
-                    builder.OpenComponent<MudLink>(0);
-                    builder.AddAttribute(1, "Typo", Typo.body2);
-                    builder.AddAttribute(2, "Style", "cursor:pointer; color:#1976d2;");
-                    builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => NavigateToWorkOrder(item.WorkOrderNo)));
-                    builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.WorkOrderNo)));
-                    builder.CloseComponent();
+                    builder.OpenElement(0, "a");
+                    builder.AddAttribute(1, "class", "cell-link");
+                    builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                    builder.AddAttribute(3, "onclick",
+                        EventCallback.Factory.Create(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, item.WorkOrderNo)));
+                    builder.AddContent(4, item.WorkOrderNo);
+                    builder.CloseElement();
                 }
                 else
                 {
@@ -914,14 +874,16 @@ public partial class Batches
                 }
                 break;
             case "SalesOrderNo":
+                // 点订单号 → 弹整棵订单进度树（取代原跳转订单详情页）
                 if (!string.IsNullOrEmpty(item.SalesOrderNo))
                 {
-                    builder.OpenComponent<MudLink>(0);
-                    builder.AddAttribute(1, "Typo", Typo.body2);
-                    builder.AddAttribute(2, "Style", "cursor:pointer; color:#1976d2;");
-                    builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => NavigateToSalesOrder(item.SalesOrderNo)));
-                    builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.SalesOrderNo)));
-                    builder.CloseComponent();
+                    builder.OpenElement(0, "a");
+                    builder.AddAttribute(1, "class", "cell-link");
+                    builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                    builder.AddAttribute(3, "onclick",
+                        EventCallback.Factory.Create(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, null)));
+                    builder.AddContent(4, item.SalesOrderNo);
+                    builder.CloseElement();
                 }
                 else
                 {

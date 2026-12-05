@@ -2882,7 +2882,117 @@ public class WorkOrderExecutionServiceTests : TestBase
             .Should().OnlyContain(s => s.OrderWarehousingStatus == 0);
     }
 
-    private InventoryBatch AddInbound(string batchNo, string workOrderNo, string salesOrderNo, Warehouse warehouse, int qty, decimal weight)
+    [Fact]
+    public async Task RefreshAllAsync_成品入库按订单归属与来源四组二分()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
+        var so = new SalesOrder { OrderNumber = "SOET1", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
+        ctx.SalesOrders.Add(so);
+
+        // 定尺，需求 500 支；工单交货状态 = 固溶酸洗（SolutionAnnealedAndPickled）
+        ctx.WorkOrders.Add(CreateWorkOrder("WOET1", "SOET1", WorkOrderStatus.Confirmed,
+            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 500, totalWeight: 12500m));
+
+        var d1 = new DateTime(2026, 12, 1);
+        // 订单成品-检验入库 400 支（制造状态与工单一致）
+        ctx.InventoryBatches.Add(AddInbound("CKET01", "WOET1", "SOET1", warehouse, 400, 1000m,
+            "OrderFinished", DeliveryState.SolutionAnnealedAndPickled, d1));
+        // 订单成品-免检转入入库 100 支
+        ctx.InventoryBatches.Add(AddInbound("CKET02", "WOET1", "SOET1", warehouse, 100, 250m,
+            InboundSourceKeys.ExemptTransferIn, DeliveryState.SolutionAnnealedAndPickled, d1.AddDays(2)));
+        // 临界成品-检验入库 300 支（制造状态 光亮 Bright ≠ 工单固溶酸洗）
+        ctx.InventoryBatches.Add(AddInbound("CKET03", "WOET1", "SOET1", warehouse, 300, 750m,
+            "OrderFinished", DeliveryState.Bright, d1.AddDays(1)));
+        // 临界成品-免检转入入库 50 支
+        ctx.InventoryBatches.Add(AddInbound("CKET04", "WOET1", "SOET1", warehouse, 50, 120m,
+            InboundSourceKeys.ExemptTransferIn, DeliveryState.Bright, d1.AddDays(3)));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync();
+
+        // 订单成品-检验入库
+        s.OrderInboundQty.Should().Be(400);
+        s.OrderInboundWeight.Should().Be(1000m);
+        s.OrderInboundStartDate.Should().Be(d1);
+        s.OrderInboundEndDate.Should().Be(d1);
+        // 订单成品-免检转入入库
+        s.OrderExemptTransferQty.Should().Be(100);
+        s.OrderExemptTransferWeight.Should().Be(250m);
+        s.OrderExemptTransferStartDate.Should().Be(d1.AddDays(2));
+        s.OrderExemptTransferEndDate.Should().Be(d1.AddDays(2));
+        // 临界成品-检验入库
+        s.CriticalInboundQty.Should().Be(300);
+        s.CriticalInboundWeight.Should().Be(750m);
+        s.CriticalInboundStartDate.Should().Be(d1.AddDays(1));
+        s.CriticalInboundEndDate.Should().Be(d1.AddDays(1));
+        // 临界成品-免检转入入库
+        s.CriticalExemptTransferQty.Should().Be(50);
+        s.CriticalExemptTransferWeight.Should().Be(120m);
+        s.CriticalExemptTransferStartDate.Should().Be(d1.AddDays(3));
+        s.CriticalExemptTransferEndDate.Should().Be(d1.AddDays(3));
+
+        // 有效入库汇总 = 订单检验 + 订单免检（临界不计）
+        s.WarehousingTotalQty.Should().Be(500);
+        s.WarehousingTotalWeight.Should().Be(1250m);
+        s.WarehousingStartDate.Should().Be(d1);
+        s.WarehousingEndDate.Should().Be(d1.AddDays(2));
+        // 定尺 500 支 == 需求 500 → 入库完结(2)
+        s.WoWarehousingStatus.Should().Be(2);
+
+        // 四组比例（分母 = 工单需求 500 支）
+        s.OrderInboundRatio.Should().Be(80.00m);
+        s.OrderExemptTransferRatio.Should().Be(20.00m);
+        s.CriticalInboundRatio.Should().Be(60.00m);
+        s.CriticalExemptTransferRatio.Should().Be(10.00m);
+        s.EffectiveInboundRatio.Should().Be(100.00m);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_免检转入批归属目标工单而非源生产批工单()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var warehouse = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SOET2", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+
+        // 源工单 A 的多余成品入备料成品区（无归属工单），免检转出给目标工单 B。
+        ctx.WorkOrders.Add(CreateWorkOrder("WOA", "SOET2", WorkOrderStatus.Confirmed, mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WOB", "SOET2", WorkOrderStatus.Confirmed, mainNo: "D02"));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("PBA", "WOA", "SOET2", "D01", BatchStatus.Completed));
+
+        // 免检转入 FG：库存批挂目标工单 B，生产批号仍指向源生产批（A）。
+        var ib = AddInbound("CKETX", "WOB", "SOET2", warehouse, 100, 250m,
+            InboundSourceKeys.ExemptTransferIn, DeliveryState.SolutionAnnealedAndPickled, new DateTime(2026, 12, 5));
+        ib.ProductionBatchNo = "PBA";
+        ctx.InventoryBatches.Add(ib);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var a = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WOA");
+        var b = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WOB");
+
+        // 成品归目标工单 B（订单成品·免检转入桶）
+        b.OrderExemptTransferQty.Should().Be(100);
+        b.OrderExemptTransferWeight.Should().Be(250m);
+        b.WarehousingTotalWeight.Should().Be(250m);
+        // 源生产批工单 A 不得计入
+        a.OrderExemptTransferQty.Should().Be(0);
+        a.OrderExemptTransferWeight.Should().Be(0m);
+        a.WarehousingTotalWeight.Should().Be(0m);
+    }
+
+    private InventoryBatch AddInbound(
+        string batchNo, string workOrderNo, string salesOrderNo, Warehouse warehouse, int qty, decimal weight,
+        string inboundSource = "OrderFinished",
+        DeliveryState manufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+        DateTime? inboundDate = null)
     {
         return new InventoryBatch
         {
@@ -2892,12 +3002,12 @@ public class WorkOrderExecutionServiceTests : TestBase
             MaterialForm = MaterialForm.Finished,
             QualityStatus = QualityStatus.Qualified,
             // 制造状态须与 CreateWorkOrder 的 DeliveryState 一致，否则 OrderMatchHelper 判为临界成品
-            ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled),
+            ManufacturingStatus = manufacturingStatus.ToString(),
             PlantGrade = "304",
             Specification = "219*8",
-            InboundSource = "OrderFinished",
+            InboundSource = inboundSource,
             SourceName = "成品入库",
-            InboundDate = DateTime.Today,
+            InboundDate = inboundDate ?? DateTime.Today,
             WorkOrderNo = workOrderNo,
             InitialQuantity = qty,
             InitialWeight = weight,
@@ -3343,6 +3453,48 @@ public class WorkOrderExecutionServiceTests : TestBase
         var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
         s1.InventoryOutUnopenedWeight.Should().Be(0m);
         s1.InventoryOutSelfUsedWeight.Should().Be(0m);
+        // 出库日期仍参与截止到料日
+        s1.CutoffArrivalDate.Should().Be(DateTime.Today);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_G8库料使用_来源批在订单成品区时不计入_含已开卡与未开卡()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        var fg = await SeedWarehouseAsync(ctx, "订单成品区", WarehouseCodes.FinishedGoods);
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        await ctx.SaveChangesAsync();
+
+        // 订单成品区的临界成品批（归属其它工单）→ 即使跨工单领用，也不计「库料使用」
+        var ib = AddInbound("FG001", "WO999", "SO001", fg, 100, 2000m);
+        ctx.InventoryBatches.Add(ib);
+        await ctx.SaveChangesAsync();
+
+        // o1 已开卡 300、o2 未开卡 500，均记 WO001
+        var o1 = AddProductionPick(ib, "FG001", "WO001", 12, 300m);
+        var o2 = AddProductionPick(ib, "FG001", "WO001", 20, 500m);
+        ctx.Set<OutboundRecord>().AddRange(o1, o2);
+        await ctx.SaveChangesAsync();
+
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress);
+        b1.InputType = BatchInputType.Warehouse;
+        ctx.ProductionBatches.Add(b1);
+        await ctx.SaveChangesAsync();
+        ctx.Set<ProductionBatchInventory>().Add(new ProductionBatchInventory
+        {
+            ProductionBatchId = b1.Id, SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = ib.Id, OutboundRecordId = o1.Id, InputQuantity = 12, InputWeight = 300m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var s1 = await ctx.Set<WorkOrderExecutionSummary>().SingleAsync(s => s.WorkOrderNo == "WO001");
+        s1.InventoryOutSelfUsedWeight.Should().Be(0m);   // 已开卡但源批在 FG → 不计
+        s1.InventoryOutUnopenedWeight.Should().Be(0m);   // 未开卡但源批在 FG → 不计
         // 出库日期仍参与截止到料日
         s1.CutoffArrivalDate.Should().Be(DateTime.Today);
     }
@@ -4023,6 +4175,172 @@ public class WorkOrderExecutionServiceTests : TestBase
         // 检验产能 = 20000 / 1000 / 4 = 5 天（委外回厂仍需复检）
         // 合计 7；若不扣委外未回量则为 (5 + 5) = 10（错误高估）
         s.CapacityWorkDays.Should().Be(7);
+    }
+
+    // ==================== G19 委外制成品-生产侧：开卡委外制成比（2026-12-05） ====================
+    // 口径：生产侧委外回厂目标品（入库来源 = SubcontractManufacturing 的回收仓库批）被本厂生产批次领用
+    //      （ProductionBatchInventory 领用行）= 开卡，按领用支 ÷ 工单需求；被挪用给其它工单同样算本工单已开卡。
+    // 未开卡 = 有效委外制成比（回收已结束取实际回收量）− 开卡比，钳制 ≥ 0；估算投料总比只加未开卡部分（防与流转比重复计量）。
+
+    [Fact]
+    public async Task RefreshAllAsync_开卡委外制成比_生产侧回收批被领用_计入开卡且未开卡归零()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+
+        // 生产侧委外单（目标规格 ≠ 发出规格），已完成：计划目标 60 支，实际回收 60 支
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ001", SupplierId = 1, OrderDate = DateTime.Today, WorkOrderNo = "WO001",
+            OutMaterialForm = MaterialForm.Finished, OutSpecification = "219*8", TargetSpecification = "168*5",
+            TargetQuantity = 60, TargetWeight = 1500m, RequiredRecoveryRate = 96.5m,
+            Status = SubcontractOrderStatus.Completed
+        });
+
+        // 回收仓库批：外来成品待检区，入库来源 = 委外制成品
+        var wh = await SeedWarehouseAsync(ctx, "外来成品待检区", WarehouseCodes.ExternalFinished);
+        var recov = new InventoryBatch
+        {
+            InventoryBatchNo = "CK001", WarehouseId = wh.Id, PlantGrade = "304", Specification = "168*5",
+            InboundSource = InboundSourceKeys.SubcontractManufacturing, SourceName = "委外单位",
+            InboundDate = DateTime.Today, SourceOrderNo = "WZ001",
+            InitialQuantity = 60, InitialWeight = 1500m, RemainingQuantity = 0, RemainingWeight = 0m
+        };
+        ctx.InventoryBatches.Add(recov);
+
+        // 本厂生产批次领用该回收批（开卡）
+        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 60);
+        ctx.ProductionBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+
+        ctx.ProductionBatchInventories.Add(new ProductionBatchInventory
+        {
+            ProductionBatchId = batch.Id,
+            SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = recov.Id,
+            InputQuantity = 60,
+            InputWeight = 1500m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
+            .Items.Single(x => x.WorkOrderNo == "WO001");
+        dto.SubProdMadeRatio.Should().Be(60m);        // 计划目标 60 ÷ 工单支数 100
+        dto.SubProdOpenedMadeRatio.Should().Be(60m);  // 领用 60 ÷ 工单支数 100
+        dto.SubProdUnopenedMadeRatio.Should().Be(0m); // 60 − 60 钳制为 0
+        // 估算投料总比只加「未开卡委外」，不再把整个委外制成比再计一次（旧口径会得 120 + 60 = 180）
+        dto.EstimatedInputRatio.Should().Be(dto.FlowOutputRatio);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_开卡委外制成比_检验侧回厂批被领用_不计入生产侧开卡()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+
+        // 检验侧委外单（目标规格 = 发出规格），已完成
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ001", SupplierId = 1, OrderDate = DateTime.Today, WorkOrderNo = "WO001",
+            OutMaterialForm = MaterialForm.Finished, OutSpecification = "219*8", TargetSpecification = "219*8",
+            TargetQuantity = 60, TargetWeight = 1500m, RequiredRecoveryRate = 96.5m,
+            Status = SubcontractOrderStatus.Completed
+        });
+
+        var wh = await SeedWarehouseAsync(ctx, "外来成品待检区", WarehouseCodes.ExternalFinished);
+        var recov = new InventoryBatch
+        {
+            InventoryBatchNo = "CK001", WarehouseId = wh.Id, PlantGrade = "304", Specification = "219*8",
+            InboundSource = InboundSourceKeys.SubcontractManufacturing, SourceName = "委外单位",
+            InboundDate = DateTime.Today, SourceOrderNo = "WZ001",
+            InitialQuantity = 60, InitialWeight = 1500m, RemainingQuantity = 0, RemainingWeight = 0m
+        };
+        ctx.InventoryBatches.Add(recov);
+
+        // 复检开卡：领用该回收批的生产批次（不属于生产侧「投料开卡」）
+        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 60);
+        ctx.ProductionBatches.Add(batch);
+        await ctx.SaveChangesAsync();
+
+        ctx.ProductionBatchInventories.Add(new ProductionBatchInventory
+        {
+            ProductionBatchId = batch.Id,
+            SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = recov.Id,
+            InputQuantity = 60,
+            InputWeight = 1500m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
+            .Items.Single(x => x.WorkOrderNo == "WO001");
+        dto.SubProdMadeRatio.Should().BeNull();          // 无生产侧委外单
+        dto.SubProdOpenedMadeRatio.Should().BeNull();    // 检验侧回厂批领用不计入生产侧开卡
+        dto.SubProdUnopenedMadeRatio.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_开卡委外制成比_回收批被挪用给其它工单_仍算本工单已开卡()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m);
+        ctx.WorkOrders.Add(wo);
+
+        ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
+        {
+            OrderNo = "WZ001", SupplierId = 1, OrderDate = DateTime.Today, WorkOrderNo = "WO001",
+            OutMaterialForm = MaterialForm.Finished, OutSpecification = "219*8", TargetSpecification = "168*5",
+            TargetQuantity = 60, TargetWeight = 1500m, RequiredRecoveryRate = 96.5m,
+            Status = SubcontractOrderStatus.PartialReturned
+        });
+
+        var wh = await SeedWarehouseAsync(ctx, "外来成品待检区", WarehouseCodes.ExternalFinished);
+        var recov = new InventoryBatch
+        {
+            InventoryBatchNo = "CK001", WarehouseId = wh.Id, PlantGrade = "304", Specification = "168*5",
+            InboundSource = InboundSourceKeys.SubcontractManufacturing, SourceName = "委外单位",
+            InboundDate = DateTime.Today, SourceOrderNo = "WZ001",
+            InitialQuantity = 40, InitialWeight = 1000m, RemainingQuantity = 0, RemainingWeight = 0m
+        };
+        ctx.InventoryBatches.Add(recov);
+
+        // 回收批被挪用给其它工单（WO002）投产——仍算本工单（WO001）已开卡
+        var diversionBatch = CreateSatisfiedBatch("B002", "WO002", "SO002", "D02", BatchStatus.InProgress, inputQty: 40);
+        ctx.ProductionBatches.Add(diversionBatch);
+        await ctx.SaveChangesAsync();
+
+        ctx.ProductionBatchInventories.Add(new ProductionBatchInventory
+        {
+            ProductionBatchId = diversionBatch.Id,
+            SourceType = BatchInputType.Warehouse,
+            InventoryBatchId = recov.Id,
+            InputQuantity = 40,
+            InputWeight = 1000m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshAllAsync();
+
+        var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
+            .Items.Single(x => x.WorkOrderNo == "WO001");
+        dto.SubProdMadeRatio.Should().Be(60m);        // 回收未结束 → 计划目标 60 ÷ 100
+        dto.SubProdOpenedMadeRatio.Should().Be(40m);  // 挪用领用 40 ÷ 100 仍算本工单开卡
+        dto.SubProdUnopenedMadeRatio.Should().Be(20m); // 60 − 40
     }
 
     // ==================== 档2 原料锁定：固定时间 4 类口径（2026-11-26） ====================

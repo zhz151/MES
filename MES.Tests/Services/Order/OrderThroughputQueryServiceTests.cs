@@ -141,7 +141,7 @@ public class OrderThroughputQueryServiceTests : TestBase
             UpdatedBy = "u1",
         };
 
-    /// <summary>造一条成品销售出库记录（可带出库工单号；2026-11-24 非正规入库用例）</summary>
+    /// <summary>造一条成品销售出库记录（可带出库工单号；用于验证备料/外来区销售出库不计入报表列）</summary>
     private static OutboundRecord NewSalesOut(long id, int inventoryBatchId, decimal weight, string? workOrderNo = null)
         => new()
         {
@@ -448,8 +448,10 @@ public class OrderThroughputQueryServiceTests : TestBase
         var result = await CreateService(ctx).GetMonthlySummaryAsync(ProductionScopeKeys.All);
 
         var row = result.Months.Should().ContainSingle().Subject;
-        row.OrderFinishedWeight.Should().Be(200m);
-        row.CriticalFinishedWeight.Should().Be(0m);
+        row.OrderInboundWeight.Should().Be(200m);        // 正式交付态 + 检验入库
+        row.OrderExemptTransferWeight.Should().Be(0m);
+        row.CriticalInboundWeight.Should().Be(0m);       // 「全部」口径排除临界成品
+        row.CriticalExemptTransferWeight.Should().Be(0m);
     }
 
     [Fact]
@@ -474,9 +476,11 @@ public class OrderThroughputQueryServiceTests : TestBase
         var result = await CreateService(ctx).GetMonthlySummaryAsync(ProductionScopeKeys.Pure);
 
         var row = result.Months.Should().ContainSingle().Subject;
-        row.OrderFinishedWeight.Should().Be(200m);       // 正式交付态
-        row.CriticalFinishedWeight.Should().Be(300m);    // 临界成品（未达到交付态）
-        // 比率仍按两者之和计算：总产出 500、产出成品比 500/500 = 1
+        row.OrderInboundWeight.Should().Be(200m);            // 正式交付态（检验入库）
+        row.CriticalInboundWeight.Should().Be(300m);         // 临界成品（未达到交付态，检验入库）
+        row.OrderExemptTransferWeight.Should().Be(0m);
+        row.CriticalExemptTransferWeight.Should().Be(0m);
+        // 比率仍按四者之和计算：总产出 500、产出成品比 500/500 = 1
         row.FinishedOutputRate.Should().Be(1m);
     }
 
@@ -679,20 +683,24 @@ public class OrderThroughputQueryServiceTests : TestBase
         details.Should().HaveCount(row.OrderCount);
         details.Should().HaveCount(2);
         details.Sum(d => d.InputWeight).Should().Be(row.InputWeight);
-        details.Sum(d => d.CriticalFinishedWeight).Should().Be(row.CriticalFinishedWeight);
-        details.Sum(d => d.OrderFinishedWeight).Should().Be(row.OrderFinishedWeight);
+        details.Sum(d => d.CriticalInboundWeight).Should().Be(row.CriticalInboundWeight);
+        details.Sum(d => d.CriticalExemptTransferWeight).Should().Be(row.CriticalExemptTransferWeight);
+        details.Sum(d => d.OrderInboundWeight).Should().Be(row.OrderInboundWeight);
+        details.Sum(d => d.OrderExemptTransferWeight).Should().Be(row.OrderExemptTransferWeight);
         details.Sum(d => d.SurplusWeight).Should().Be(row.SurplusWeight);
         details.Sum(d => d.DefectWeight).Should().Be(row.DefectWeight);
         details.Sum(d => d.PreparedWeight).Should().Be(row.PreparedWeight);
         details.Sum(d => d.ReturnWeight).Should().Be(row.ReturnWeight);
-        // 合计比率与行比率同源（同一公式：总产出 ÷ 投料净量、成品合计[临界+订单] ÷ 总产出）
-        var totalOutput = row.CriticalFinishedWeight + row.OrderFinishedWeight + row.SurplusWeight + row.DefectWeight + row.PreparedWeight;
+        // 合计比率与行比率同源（同一公式：总产出 ÷ 投料净量、成品合计[四组入库] ÷ 总产出）
+        var finished = row.CriticalInboundWeight + row.CriticalExemptTransferWeight
+            + row.OrderInboundWeight + row.OrderExemptTransferWeight;
+        var totalOutput = finished + row.SurplusWeight + row.DefectWeight + row.PreparedWeight;
         (totalOutput / row.InputWeight).Should().Be(row.InputOutputRate);
-        ((row.OrderFinishedWeight + row.CriticalFinishedWeight) / totalOutput).Should().Be(row.FinishedOutputRate);
+        (finished / totalOutput).Should().Be(row.FinishedOutputRate);
 
         var a = details.Single(d => d.OrderNumber == OrderA);
         a.InputWeight.Should().Be(950m);        // 1000 - 50
-        a.OrderFinishedWeight.Should().Be(300m);
+        a.OrderInboundWeight.Should().Be(300m);
         a.SurplusWeight.Should().Be(120m);
         a.DefectWeight.Should().Be(10m);        // 60 - 50
         a.PreparedWeight.Should().Be(80m);
@@ -702,56 +710,70 @@ public class OrderThroughputQueryServiceTests : TestBase
     }
 
     /// <summary>
-    /// 非正规入库（2026-11-24）：备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）直接销售出库量单列统计，
-    /// 按出库记录工单号（回退库存批工单号）归订单；订单成品区（FG）正规出库不计入；独立列不并入六项量。
+    /// 成品入库四组二分（2026-12-06）：订单成品区（FG）合格成品按「归属（订单/临界）× 入库来源（检验/免检转入）」
+    /// 四列呈现，与工单执行现况 G17 四组对称口径一致；备料成品区 / 外来成品待检区的销售出库不再计入任何列。
     /// </summary>
     [Fact]
-    public async Task GetMonthlySummaryAsync_非正规入库_仅统计备料与外来库销售出库()
+    public async Task GetMonthlySummaryAsync_成品入库_按归属与入库来源四组二分()
     {
         var ctx = CreateDbContext();
+        var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
         var fgStockWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
         var externalWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.ExternalFinished, "外来成品待检区");
-        var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
 
         ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m, workOrderNo: "WO-A1"));
         ctx.WorkOrders.Add(NewWorkOrder("WO-A1", OrderA));
         ctx.InventoryBatches.AddRange(
-            // 备料成品区批次：库存批无工单，出库记录手填工单号
+            // 归属=订单（制造状态与工单交货状态一致）× 来源=检验入库 / 免检转入入库
+            NewInventoryBatch(fgWh.Id, "IB-O1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 200m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1",
+                manufacturingStatus: MatchedDeliveryStatus),
+            NewInventoryBatch(fgWh.Id, "IB-O2", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ExemptTransferIn, 150m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1",
+                manufacturingStatus: MatchedDeliveryStatus),
+            // 归属=临界（制造状态为空 → 与工单不一致）× 来源=检验入库 / 免检转入入库
+            NewInventoryBatch(fgWh.Id, "IB-C1", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, 120m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1"),
+            NewInventoryBatch(fgWh.Id, "IB-C2", MaterialForm.Finished, QualityStatus.Qualified,
+                InboundSourceKeys.ExemptTransferIn, 80m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1"),
+            // 备料成品区 / 外来成品待检区：非订单成品区，纵有销售出库也不计入任何列
             NewInventoryBatch(fgStockWh.Id, "IB-STOCK", MaterialForm.Finished, QualityStatus.Qualified,
-                InboundSourceKeys.ProductionInbound, 100m, productionBatchNo: "PB-A1"),
-            // 外来成品待检区批次：自带工单，出库记录不带工单时回退库存批工单
+                InboundSourceKeys.ProductionInbound, 90m, productionBatchNo: "PB-A1"),
             NewInventoryBatch(externalWh.Id, "IB-EXT", MaterialForm.Finished, QualityStatus.Qualified,
-                InboundSourceKeys.Other, 80m, workOrderNo: "WO-A1"),
-            // 订单成品区批次：正规出库，不计入非正规（制造状态与工单一致 → 计入「订单成品入库」）
-            NewInventoryBatch(fgWh.Id, "IB-FG", MaterialForm.Finished, QualityStatus.Qualified,
-                InboundSourceKeys.ProductionInbound, 300m, productionBatchNo: "PB-A1", workOrderNo: "WO-A1",
-                manufacturingStatus: MatchedDeliveryStatus));
+                InboundSourceKeys.Other, 60m, workOrderNo: "WO-A1"));
         await ctx.SaveChangesAsync();
 
         var stockId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-STOCK").Id;
         var extId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-EXT").Id;
-        var fgId = ctx.InventoryBatches.Single(b => b.InventoryBatchNo == "IB-FG").Id;
         ctx.OutboundRecords.AddRange(
-            NewSalesOut(1L, stockId, 60m, workOrderNo: "WO-A1"),  // 备料区手填工单
-            NewSalesOut(2L, extId, 40m),                          // 外来区回退库存批工单
-            NewSalesOut(3L, fgId, 200m, workOrderNo: "WO-A1"));   // 订单成品区正规，不计入非正规
+            NewSalesOut(1L, stockId, 60m, workOrderNo: "WO-A1"),
+            NewSalesOut(2L, extId, 40m));
         await ctx.SaveChangesAsync();
 
         var service = CreateService(ctx);
         var row = (await service.GetMonthlySummaryAsync(ProductionScopeKeys.All)).Months
             .Should().ContainSingle().Subject;
 
-        // 非正规入库 = 60（备料）+ 40（外来）= 100；订单成品区 200 不计入
-        row.NonFormalInboundWeight.Should().Be(100m);
-        // 独立列不并入六项量：订单成品入库仍只取订单成品区（FG）入库 300（正式交付态，临界 0）
-        row.OrderFinishedWeight.Should().Be(300m);
-        row.CriticalFinishedWeight.Should().Be(0m);
+        row.OrderInboundWeight.Should().Be(200m);
+        row.OrderExemptTransferWeight.Should().Be(150m);
+        row.CriticalInboundWeight.Should().Be(120m);
+        row.CriticalExemptTransferWeight.Should().Be(80m);
+        // 备料成品区 / 外来成品待检区的入库与销售出库均不改变任何列（四桶之和 = 550）
+        (row.OrderInboundWeight + row.OrderExemptTransferWeight
+            + row.CriticalInboundWeight + row.CriticalExemptTransferWeight).Should().Be(550m);
 
-        // 下钻明细工单级同样落到 WO-A1 的非正规入库
+        // 下钻明细：订单级与工单级同源落到四组
         var order = (await service.GetOrderDetailsAsync(ProductionScopeKeys.All, "2026-03")).Single();
-        order.NonFormalInboundWeight.Should().Be(100m);
-        order.WorkOrders.Single(w => w.WorkOrderNo == "WO-A1").NonFormalInboundWeight.Should().Be(100m);
+        order.OrderInboundWeight.Should().Be(200m);
+        order.OrderExemptTransferWeight.Should().Be(150m);
+        order.CriticalInboundWeight.Should().Be(120m);
+        order.CriticalExemptTransferWeight.Should().Be(80m);
+        var wo = order.WorkOrders.Single(w => w.WorkOrderNo == "WO-A1");
+        wo.OrderInboundWeight.Should().Be(200m);
+        wo.OrderExemptTransferWeight.Should().Be(150m);
+        wo.CriticalInboundWeight.Should().Be(120m);
+        wo.CriticalExemptTransferWeight.Should().Be(80m);
     }
 
     /// <summary>工单级明细：合计恒等于订单级，无工单号的批次归入「（未指定工单）」空键行</summary>
@@ -774,7 +796,10 @@ public class OrderThroughputQueryServiceTests : TestBase
         order.WorkOrders.Should().HaveCount(3);
         order.WorkOrders.Select(m => m.WorkOrderNo).Should().Equal("", "WO-A1", "WO-A2");
         order.WorkOrders.Sum(m => m.InputWeight).Should().Be(order.InputWeight);
-        order.WorkOrders.Sum(m => m.OrderFinishedWeight).Should().Be(order.OrderFinishedWeight);
+        order.WorkOrders.Sum(m => m.OrderInboundWeight).Should().Be(order.OrderInboundWeight);
+        order.WorkOrders.Sum(m => m.OrderExemptTransferWeight).Should().Be(order.OrderExemptTransferWeight);
+        order.WorkOrders.Sum(m => m.CriticalInboundWeight).Should().Be(order.CriticalInboundWeight);
+        order.WorkOrders.Sum(m => m.CriticalExemptTransferWeight).Should().Be(order.CriticalExemptTransferWeight);
         order.WorkOrders.Sum(m => m.SurplusWeight).Should().Be(order.SurplusWeight);
         order.WorkOrders.Sum(m => m.DefectWeight).Should().Be(order.DefectWeight);
         order.WorkOrders.Sum(m => m.PreparedWeight).Should().Be(order.PreparedWeight);

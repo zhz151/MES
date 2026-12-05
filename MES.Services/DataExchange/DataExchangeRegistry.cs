@@ -1018,6 +1018,8 @@ public static class DataExchangeRegistry
             new("退货-原入库号", "ReturnSourceInventoryBatchNo", typeof(string), isRequired: false),
             new("委外-穿孔号", "SourceOrderNo", typeof(string), isRequired: false),
             new("目标单位", "TargetCompany", typeof(string), isRequired: false),
+            // 免检转出目标仓库（2026-12-05）：仅 ExemptTransferOut 行有值；转入批号由确认入库回写，不参与导入导出
+            new("转入仓库", null!) { IsFkColumn = true, FkEntityKey = "Warehouse", FkLookupProperty = "Code", FkTargetProperty = "TargetWarehouseId" },
             new("出库支数", "OutboundQuantity", typeof(int)),
             new("出库重量(kg)", "OutboundWeight", typeof(decimal)),
             new("出库米数(m)", "OutboundMeters", typeof(decimal?), isRequired: false),

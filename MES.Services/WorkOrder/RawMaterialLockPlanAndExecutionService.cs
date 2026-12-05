@@ -60,21 +60,24 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
     /// 原锁「待投料量汇总」：标量 + 待投料矩阵（备注 × 计划性）。
     /// 口径 = 前端 RawMaterialLockPlanAndExecution.RecalculateSummary（2026-08-19 配置化后）：
     /// - PendingCalc 走 ProductionSummaryHelper.CalcPending（质量补料按流转比缺口折算不减已投料，其余减已投料，倍率走 ProcessingDiscount/RawMaterialRatio 默认 1.1）；
-    /// - PurchaseCalc（基础 4 行）= Max(0, 成品计划量 − 成品到货量)；
-    /// - 执行档拆行（拆行模式）两行的量走未购量 / 在途量（同工单页「未购量·在途量」两列口径）；
-    ///   成购亦拆两行，与执行档两行同键（未购行 = 成品未购量、在途行 = 成品在途量）。
+    /// - PurchaseCalc（基础 3 行）= Max(0, 成品计划量 − 成品到货量)；
+    /// - 执行档拆行（拆行模式）各行的量走未购量 / 在途量等阶段口径（同工单页「未购量·在途量」列口径）；
+    ///   成购亦拆四行，与执行档两行同键（未购行 = 成品未购量、在途行 = 成品在途量）。
     /// 全部数值 kg，前端 /1000 转吨 F1。
     /// </summary>
     /// <param name="splitRows">
-    /// true = 报表 Tab3 拆行模式（2026-09-17 用户决策，**仅报表总览 Tab3 与工单用料页卡片使用**）：
-    /// 「完善用料」档按「现用料计划」拆两行（未完整 = 未计划+部分 / 已计划 = 满足+超量），
-    /// 「执行用料」档按「原料未至」分解拆两行（未购 = 未购量 &gt; 0 / 在途 = 在途量 &gt; 0；
-    /// 在途量 = Max(0, 原料未至 − 未购量 − 成品在途量)，**已排除外购**）；
-    /// false（默认）= 基础 4 行，行为与拆行前完全一致（原锁计划页不传此参）。
+    /// true = 拆行模式（2026-12 改版，**报表总览 Tab3 与工单用料页卡片使用**）：
+    /// 待投料 7 行 = 完善用料单行（粗略补料量）+ 执行用料 5 阶段（计划料未购 / 已购未至 / 已至在库 / 已出库未开卡 / 非计划料；
+    /// 原料侧剔除成品档、不门控）+ 质量补料单行（与完善用料同公式）；
+    /// 成购 4 行 = 部分采购 / 已计划 / 未购 / 在途（共 11 行，见 <see cref="RawMaterialLockMatrixRows.SplitRows"/>）。
+    /// false（默认）= 基础 3 行（<see cref="RawMaterialLockRemarkKeys.All"/>，原锁计划页不传此参）。
     /// </param>
     public async Task<RawMaterialLockPendingSummaryDto> GetPendingSummaryAsync(bool splitRows = false)
     {
         // ⚠️ LEFT JOIN 用料计划总览读模型仅为取 MaterialPlanStatus（拆行分流用）；两表 WorkOrderId 均唯一（真库核验 0 重复），不会放大行数
+        // ⚠️ 2026-12 改版：完善用料 / 质量补料的「粗略补料量」需「估算投料总比」，该值**不是落库列**，
+        //    只能由 <see cref="MaterialPlanExecutionExpressions.EstimatedInputRatioFunc"/> 在内存按全实体计算
+        //    → 取整行实体 <c>E</c>（连同 WLS 的用料计划态一并 LEFT JOIN）。
         var summaries = await (from e in _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
                                join s in _context.Set<WorkOrderListSummary>().AsNoTracking()
                                    on e.WorkOrderId equals s.WorkOrderId into g
@@ -82,22 +85,7 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
                                where e.ScheduleStage == 2
                                select new
                                {
-                                   e.WorkOrderId,
-                                   e.TotalWeight,
-                                   e.FinishPlanWeight,
-                                   e.FinishInWeight,
-                                   e.InputWeight,
-                                   e.FlowOutputRatio,
-                                   e.RawMaterialLockRemark,
-                                   e.UrgencyLevel,
-                                   e.PiercingPlanWeight,
-                                   e.SemiPlanWeight,
-                                   // 执行档拆「未购 / 在途」两行（2026-09-17）所需的「委外·采购下单量」与「到货量」
-                                   e.PiercingSubOutWeight,
-                                   e.SemiOrderWeight,
-                                   e.FinishOrderWeight,
-                                   e.PiercingSubInWeight,
-                                   e.SemiInWeight,
+                                   E = e,
                                    // 用料计划态（缺读模型行 = null → 归一「未计划」）
                                    PlanStatus = (int?)s.MaterialPlanStatus,
                                })
@@ -117,31 +105,35 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         var totalOrderCount = 0;
         foreach (var s in summaries)
         {
-            // 成购口径（2026-09-10 用户决策）：成购属「执行用料」子类，仅统计备注=执行用料(ExecutePlan)的工单
-            if (RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
+            var e = s.E;
+            // 成购口径（2026-09-10 用户决策）：成购属「执行用料」子类，仅统计备注=执行用料(ExecutePlan)的工单；
+            // 2026-12 拆 4 阶段（未购 / 已购未至 / 已至在库 / 已出库未开卡）= 与成购矩阵四行合计同源
+            if (RawMaterialLockRemarkKeys.ToKey(e.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
             {
-                purchaseCount += s.FinishPlanWeight > 0 ? 1 : 0;
-                purchaseWeight += Math.Max(0m, s.FinishPlanWeight - s.FinishInWeight);
+                var fWeight = RawMaterialPendingHelper.CalcFinishUnpurchasedWeight(e.FinishPlanWeight, e.FinishOrderWeight)
+                    + e.FinishPendingWeight + e.FinishPendingOutWeight + e.FinishOutSelfUnopenedWeight;
+                if (fWeight > 0m) purchaseCount++;
+                purchaseWeight += fWeight;
             }
 
             // 待投料口径（方案 B）：TotalOrderCount/TotalWeight/PendingWeight 排除「单一成品采购」工单
-            if (RawMaterialPendingHelper.IsSingleFinishPurchase(s.FinishPlanWeight, s.PiercingPlanWeight, s.SemiPlanWeight))
+            if (RawMaterialPendingHelper.IsSingleFinishPurchase(e.FinishPlanWeight, e.PiercingPlanWeight, e.SemiPlanWeight))
                 continue;
 
             totalOrderCount++;
-            totalWeight += s.TotalWeight;
+            totalWeight += e.TotalWeight;
             pendingWeight += ProductionSummaryHelper.CalcPending(
-                s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio);
+                e.TotalWeight, e.FinishPlanWeight, e.FinishInWeight, e.InputWeight, e.FlowOutputRatio, e.RawMaterialLockRemark, rawRatio);
         }
 
-        // 矩阵：行（备注；拆行模式下完善档拆「未完整 / 已计划 / 部分采购」、执行档拆「未购 / 在途」）× 计划性（列排除 EPaused 暂停档）
-        // 待投料（Count/PendingWeight）：「完善·未完整」/ 质量补料 / 返整补足三档取 CalcPending 且排除「单一成品采购」工单（方案 B）；
-        // 按量分流的四行（完善·已计划 + 完善·部分采购 + 执行档两行）取该工单的**原料侧**未购量 / 在途量（或两量之和），**不排除**「单一成品采购」
-        // （其「在途」= 成品已下单未到货，正是该行要表达的口径，且成购矩阵挂同一行必须保留这批工单——与工单页「未购量·在途量」两列同口径）
-        // 成购（PurchaseCount/PurchaseWeight）仅挂上述按量分流的四行，其余行恒为 0；
-        // ⚠️「完善·部分采购」行**只累加成购格**（其待投料侧仍落「完善·未完整」行）
+        // 矩阵：行 × 计划性（列排除 EPaused 暂停档）。
+        // 拆行模式（2026-12 用户决策）：
+        // · 待投料 7 行 = 完善用料（单行，粗略补料量）+ 执行用料 5 阶段（计划料未购 / 已购未至 / 已至在库 / 已出库未开卡 / 非计划料）+ 质量补料（单行）；
+        // · 成购（外购成品）4 行 = 未购 / 已购未至 / 已至在库 / 已出库未开卡（均挂执行档，对齐原料侧四档流转）。
+        // 「单一成品采购」工单排除所有**待投料**行；成购块（执行档 4 阶段）仍含它。
+        // 非拆行模式（原锁计划页）= 基础 3 行，保持旧口径（CalcPending + 执行档基础成购格）。
         var matrix = new Dictionary<string, PendingMatrixCellDto>(StringComparer.Ordinal);
-        // 矩阵涉及工单去重集（卡片顶部「工单总数」口径，2026-09-17 用户决策：按表格口径展示）
+        // 矩阵涉及工单去重集（卡片顶部「工单总数」口径，按表格口径展示）
         // 计入 = 对矩阵任意单元格有贡献的工单（执行档两行的量 / 其余档 CalcPending / 成购行）；
         // ⚠️ 暂停档在矩阵中不可见（列排除 EPaused），故不计入，与 MatrixGrandTotals 的可见范围一致
         var urgencyColumns = UrgencyLevelKeys.All.Where(k => k != UrgencyLevelKeys.EPaused).ToArray();
@@ -149,131 +141,99 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         var matrixOrderIds = new HashSet<int>();
         foreach (var s in summaries)
         {
-            var remarkKey = RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark);
+            var e = s.E;
+            var remarkKey = RawMaterialLockRemarkKeys.ToKey(e.RawMaterialLockRemark);
             if (remarkKey == null) continue;   // 未知备注不入矩阵（原实现落在无所属行的「|计划性」键，行定义中不存在该行）
-            var urgencyKey = UrgencyLevelKeys.ToKey(s.UrgencyLevel) ?? "";
+            var urgencyKey = UrgencyLevelKeys.ToKey(e.UrgencyLevel) ?? "";
             var inMatrixColumns = urgencyColumnSet.Contains(urgencyKey);
-            var planStatus = s.PlanStatus is int ps ? (MaterialPlanStatus)ps : MaterialPlanStatus.NotPlanned;
+            var singleFinish = RawMaterialPendingHelper.IsSingleFinishPurchase(e.FinishPlanWeight, e.PiercingPlanWeight, e.SemiPlanWeight);
 
-            // 按量分流的行（2026-09-17 用户决策）：执行档两行（「原料未至」分解 未购 / 在途）+
-            // 完善档「已计划」单行（取值 = 未购量 + 在途量）+ 完善档「部分采购」（**仅成购矩阵**表达）。
-            // 该批工单「原料未至」的构成与执行档完全同源，且可能含外购成品 → 成购矩阵须同步展示，
-            // 否则「已计划」行会被误读为「全是原料需求」（原单行取 CalcPending 的误导，2026-09-17 用户指出）。
-            var isExecuteRow = splitRows && remarkKey == RawMaterialLockRemarkKeys.ExecutePlan;
-            var isImprovePlannedRow = splitRows
-                && remarkKey == RawMaterialLockRemarkKeys.ImprovePlan
-                && planStatus is MaterialPlanStatus.Satisfied or MaterialPlanStatus.Excess;
-            // 完善档「部分」子档 = 已发生部分采购的工单 → 成购矩阵须有专门展示位（2026-09-17 用户决策：
-            // 「未完整」含 未计划 + 部分，其中真正在外购中体现的只有「部分采购」）；
-            // ⚠️ 其**待投料**侧口径不变，仍落「完善·未完整」行（下方基础逻辑），故本块**不 continue**。
-            var isImprovePartialRow = splitRows
-                && remarkKey == RawMaterialLockRemarkKeys.ImprovePlan
-                && planStatus is MaterialPlanStatus.Partial;
-            if (isExecuteRow || isImprovePlannedRow || isImprovePartialRow)
+            if (!splitRows)
             {
-                // 「原料未至」五分解量（与下钻弹窗 <c>GetPendingOrderDetailsAsync</c> 同源：同一批私有助手方法）
-                var unpurchased = RawMaterialPendingHelper.CalcUnpurchasedWeight(s.PiercingPlanWeight, s.PiercingSubOutWeight,
-                    s.SemiPlanWeight, s.SemiOrderWeight, s.FinishPlanWeight, s.FinishOrderWeight);
-                // 成购两态（成品未购 / 成品在途）
-                var finishUnpurchased = RawMaterialPendingHelper.CalcFinishUnpurchasedWeight(s.FinishPlanWeight, s.FinishOrderWeight);
-                var finishInTransit = RawMaterialPendingHelper.CalcFinishInTransitWeight(s.FinishOrderWeight, s.FinishInWeight);
-                // ⚠️ 原料侧未购量（2026-09-17 修正，用户拍板「原料表剔除成品采购」）：
-                //    未购量 = 圆棒穿孔缺口 + 荒管缺口 + **成品缺口**，其中成品档与成购矩阵的「成品未购量」**同源同值**。
-                //    待投料矩阵（原料表）若仍取全额未购量，会与成购矩阵重复计量同一份成品缺口（两表合计 = 原料未至 + 成品未购量）
-                //    → 原料表未购侧一律取下式；成品档由成购矩阵单独表达。
-                //    修正后不变式：原料侧未购 + 在途 + 成品未购 + 成品在途 ≡ 原料未至（四分解正交，两矩阵之和守恒）。
-                var rawUnpurchased = unpurchased - finishUnpurchased;
-
-                if (isExecuteRow)
+                // ===== 基础 3 行（原锁计划页）——旧口径保持不变 =====
+                var rowKey = remarkKey;
+                var cell = GetMatrixCell(matrix, rowKey, urgencyKey);
+                if (!singleFinish)
                 {
-                    var inTransit = RawMaterialPendingHelper.CalcInTransitWeight(
-                        RawMaterialPendingHelper.CalcPlanWeight(s.PiercingPlanWeight, s.SemiPlanWeight, s.FinishPlanWeight),
-                        RawMaterialPendingHelper.CalcAvailableWeight(s.PiercingSubInWeight, s.SemiInWeight, s.FinishInWeight),
-                        unpurchased, finishInTransit);
-                    // 按量分流：未购量 > 0 落「未购」行、在途量 > 0 落「在途」行。
-                    // ⚠️ 同一工单可同时落两行（两量各自 > 0 时），但重量不重复计——原料侧未购 + 在途 + 成品未购 + 成品在途 ≡ 原料未至（残差定义保证）；
-                    //    「N 工单」为**该格对应口径**的条数（未购行 = 未购量 > 0 的工单数，在途行 = 在途量 > 0 的工单数），故两行条数之和可能 > 该档工单总数。
-                    // ⚠️ 「在途」数值**排除外购（成品在途）**（2026-09-17 用户口径）：成品「已下单未到货」不计入在途，
-                    //    该部分由成购矩阵（外购成品）单独表达，两者互补不重复。
-                    if (rawUnpurchased > 0m)
-                    {
-                        var unpurchasedCell = GetMatrixCell(matrix, RawMaterialLockMatrixRows.ExecutePlanUnpurchased, urgencyKey);
-                        unpurchasedCell.Count++;
-                        unpurchasedCell.PendingWeight += rawUnpurchased;
-                    }
-                    var transitCell = GetMatrixCell(matrix, RawMaterialLockMatrixRows.ExecutePlanInTransit, urgencyKey);
-                    if (inTransit > 0m)
-                    {
-                        transitCell.Count++;
-                        transitCell.PendingWeight += inTransit;
-                    }
-                    // 成购（外购成品）与本组两行同键：成品未购（成品计划 − 成品已采购，显著门控）挂「未购」行、
-                    // 成品在途（已采购未到货）挂「在途」行；含「单一成品采购」。
-                    var purchaseUnpurchasedCell = GetMatrixCell(matrix, RawMaterialLockMatrixRows.ExecutePlanUnpurchased, urgencyKey);
-                    purchaseUnpurchasedCell.PurchaseCount += finishUnpurchased > 0m ? 1 : 0;
-                    purchaseUnpurchasedCell.PurchaseWeight += finishUnpurchased;
-                    transitCell.PurchaseCount += finishInTransit > 0m ? 1 : 0;
-                    transitCell.PurchaseWeight += finishInTransit;
-                    if (inMatrixColumns && (rawUnpurchased > 0m || inTransit > 0m || finishUnpurchased > 0m || finishInTransit > 0m))
-                        matrixOrderIds.Add(s.WorkOrderId);
-                    continue;
+                    cell.Count++;
+                    cell.PendingWeight += ProductionSummaryHelper.CalcPending(
+                        e.TotalWeight, e.FinishPlanWeight, e.FinishInWeight, e.InputWeight, e.FlowOutputRatio, e.RawMaterialLockRemark, rawRatio);
+                    if (inMatrixColumns) matrixOrderIds.Add(e.WorkOrderId);
                 }
-
-                if (isImprovePlannedRow)
+                // 成购仅 ExecutePlan 工单（非拆行模式下矩阵结构保留该行，其余行恒为 0）
+                if (rowKey == RawMaterialLockRemarkKeys.ExecutePlan)
                 {
-                    // 完善档「已计划」**单行两量之和**：待投料格 = 原料侧未购量 + 在途量、成购格 = 成品未购量 + 成品在途量，
-                    // 按量 > 0 计「N 工单」（两量同 > 0 也只计 1 单，与该格「工单数」语义一致）。
-                    // ⚠️ 待投料侧取**原料侧**未购量（同执行档未购行，2026-09-17 修正）→ 两格之和 ≡ 原料未至，不重复计量成品缺口。
-                    var plannedInTransit = RawMaterialPendingHelper.CalcInTransitWeight(
-                        RawMaterialPendingHelper.CalcPlanWeight(s.PiercingPlanWeight, s.SemiPlanWeight, s.FinishPlanWeight),
-                        RawMaterialPendingHelper.CalcAvailableWeight(s.PiercingSubInWeight, s.SemiInWeight, s.FinishInWeight),
-                        unpurchased, finishInTransit);
-                    var pendingTotal = rawUnpurchased + plannedInTransit;
-                    var purchaseTotal = finishUnpurchased + finishInTransit;
-                    var plannedCell = GetMatrixCell(matrix, RawMaterialLockMatrixRows.ImprovePlanPlanned, urgencyKey);
-                    if (pendingTotal > 0m)
-                    {
-                        plannedCell.Count++;
-                        plannedCell.PendingWeight += pendingTotal;
-                    }
-                    if (purchaseTotal > 0m)
-                    {
-                        plannedCell.PurchaseCount++;
-                        plannedCell.PurchaseWeight += purchaseTotal;
-                    }
-                    if (inMatrixColumns && (pendingTotal > 0m || purchaseTotal > 0m))
-                        matrixOrderIds.Add(s.WorkOrderId);
-                    continue;
+                    if (inMatrixColumns && e.FinishPlanWeight > 0) matrixOrderIds.Add(e.WorkOrderId);
+                    cell.PurchaseCount += e.FinishPlanWeight > 0 ? 1 : 0;
+                    cell.PurchaseWeight += Math.Max(0m, e.FinishPlanWeight - e.FinishInWeight);
                 }
+                continue;
+            }
 
-                // 完善档「部分」子档：**只累加成购格**（待投料侧口径不变，继续走下方基础逻辑落「完善·未完整」行）
-                var partialPurchaseTotal = finishUnpurchased + finishInTransit;
-                if (partialPurchaseTotal > 0m)
+            // ===== 拆行模式：待投料 7 行 + 成购 4 行 =====
+            var contributed = false;
+
+            if (remarkKey == RawMaterialLockRemarkKeys.ImprovePlan)
+            {
+                // 待投料格：粗略补料量（估算投料总比 < 105% 时 = 总重 × 倍率 × 缺口），排除「单一成品采购」
+                if (!singleFinish)
                 {
-                    var partialCell = GetMatrixCell(matrix, RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, urgencyKey);
-                    partialCell.PurchaseCount++;
-                    partialCell.PurchaseWeight += partialPurchaseTotal;
-                    if (inMatrixColumns) matrixOrderIds.Add(s.WorkOrderId);
+                    var w = ProductionSummaryHelper.CalcRoughPending(e.TotalWeight, rawRatio,
+                        MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(e));
+                    if (w > 0m)
+                    {
+                        var c = GetMatrixCell(matrix, RawMaterialLockRemarkKeys.ImprovePlan, urgencyKey);
+                        c.Count++;
+                        c.PendingWeight += w;
+                        contributed = true;
+                    }
+                }
+            }
+            else if (remarkKey == RawMaterialLockRemarkKeys.QualityReplenish)
+            {
+                // 待投料格：粗略补料量（同完善用料公式），排除「单一成品采购」
+                if (!singleFinish)
+                {
+                    var w = ProductionSummaryHelper.CalcRoughPending(e.TotalWeight, rawRatio,
+                        MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(e));
+                    if (w > 0m)
+                    {
+                        var c = GetMatrixCell(matrix, RawMaterialLockRemarkKeys.QualityReplenish, urgencyKey);
+                        c.Count++;
+                        c.PendingWeight += w;
+                        contributed = true;
+                    }
+                }
+            }
+            else if (remarkKey == RawMaterialLockRemarkKeys.ExecutePlan)
+            {
+                // 成购（外购成品）4 阶段（含「单一成品采购」，对齐原料侧：未购 → 已购未至 → 已至在库 → 已出库未开卡）
+                // ⚠️ 阶段①未购沿用门控公式（3%+200kg）；余三阶段取读模型实值（不门控），与下钻同源
+                contributed |= AccumulatePurchaseStage(matrix, RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, urgencyKey,
+                    RawMaterialPendingHelper.CalcFinishUnpurchasedWeight(e.FinishPlanWeight, e.FinishOrderWeight));
+                contributed |= AccumulatePurchaseStage(matrix, RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending, urgencyKey,
+                    MaterialPlanExecutionExpressions.FinishOrderedPendingWeightFunc(e));
+                contributed |= AccumulatePurchaseStage(matrix, RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut, urgencyKey,
+                    MaterialPlanExecutionExpressions.FinishArrivedPendingOutWeightFunc(e));
+                contributed |= AccumulatePurchaseStage(matrix, RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened, urgencyKey,
+                    MaterialPlanExecutionExpressions.FinishOutSelfUnopenedWeightFunc(e));
+                // 待投料格：原料侧 5 阶段（穿孔 + 荒管；**剔除成品采购档**，避免与成购块重复计量；不门控），排除「单一成品采购」
+                if (!singleFinish)
+                {
+                    contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, urgencyKey,
+                        MaterialPlanExecutionExpressions.RawPlanUnpurchasedWeightFunc(e));
+                    contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, urgencyKey,
+                        MaterialPlanExecutionExpressions.RawOrderedPendingWeightFunc(e));
+                    contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, urgencyKey,
+                        MaterialPlanExecutionExpressions.RawArrivedPendingOutWeightFunc(e));
+                    contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, urgencyKey,
+                        MaterialPlanExecutionExpressions.RawOutSelfUnopenedWeightFunc(e));
+                    contributed |= AccumulateStage(matrix, RawMaterialLockMatrixRows.ExecutePlanUnplanned, urgencyKey,
+                        MaterialPlanExecutionExpressions.InventoryUnopenedWeightFunc(e));
                 }
             }
 
-            var rowKey = RawMaterialLockMatrixRows.ResolveRowKey(s.RawMaterialLockRemark, splitRows);
-            if (rowKey == null) continue;
-            var cell = GetMatrixCell(matrix, rowKey, urgencyKey);
-            if (!RawMaterialPendingHelper.IsSingleFinishPurchase(s.FinishPlanWeight, s.PiercingPlanWeight, s.SemiPlanWeight))
-            {
-                cell.Count++;
-                cell.PendingWeight += ProductionSummaryHelper.CalcPending(
-                    s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio);
-                if (inMatrixColumns) matrixOrderIds.Add(s.WorkOrderId);
-            }
-            // 成购仅 ExecutePlan 工单（非拆行模式下矩阵结构保留该行，其余行恒为 0）
-            if (rowKey == RawMaterialLockRemarkKeys.ExecutePlan)
-            {
-                if (inMatrixColumns && s.FinishPlanWeight > 0) matrixOrderIds.Add(s.WorkOrderId);
-                cell.PurchaseCount += s.FinishPlanWeight > 0 ? 1 : 0;
-                cell.PurchaseWeight += Math.Max(0m, s.FinishPlanWeight - s.FinishInWeight);
-            }
+            if (inMatrixColumns && contributed) matrixOrderIds.Add(e.WorkOrderId);
         }
 
         var remarkRows = RawMaterialLockMatrixRows.Sequence(splitRows);
@@ -329,54 +289,44 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
     }
 
     /// <summary>
-    /// 「原料需求」矩阵单元格下钻（2026-09-17 用户指定）：该格（字 × 计划性）对应的工单清单。
-    /// 取数口径与矩阵格严格同源：
-    /// - 待投料格（<paramref name="purchaseOnly"/> = false）= ScheduleStage=2 + 备注 + 计划性 + **排除「单一成品采购」**（同 <c>GetPendingSummaryAsync</c> 的 Count/PendingWeight）；
-    /// - 成购格（<paramref name="purchaseOnly"/> = true）= 上述 + **成品采购计划量 &gt; 0**（含单一成品采购，同 PurchaseCount/PurchaseWeight）。
-    /// - 「现用料计划」过滤**按档位区分（2026-09-17 修正）**：
-    ///   · **完善用料** = 用料计划尚未编好 → 未完整行列 未计划/部分、已计划行列 满足/超量、部分采购行列 部分
-    ///     （三行互斥且并集 = 该档全量）；
-    ///   · **执行用料** = 不做状态过滤，该格工单全部列出。
-    ///   ⚠️ 历史教训：曾对两档套用同一过滤 → 真库 ExecutePlan 的 ScheduleStage=2 工单用料计划态**全部为「满足(60)/超量(32)」、零条未计划/部分** → 执行档弹窗恒空（用户报「显示无数据」）。
-    /// - **拆分伪键（2026-09-17）**：<c>remarkKey</c> 亦可为
-    ///   <c>ImprovePlanIncomplete</c>（经 <c>ToRemarkKey</c> + <c>ToPlanStatuses</c> 归一）与四个**按量分流**伪键
-    ///   <c>ImprovePlanPlanned</c> / <c>ImprovePlanPartialPurchase</c> / <c>ExecutePlanUnpurchased</c> / <c>ExecutePlanInTransit</c>
-    ///   （归一为所属档备注 + **按该格对应量 &gt; 0 过滤**：未购行 → 未购量（成购 = 成品未购量）、在途行 → 在途量（成购 = 成品在途量）、
-    ///   已计划行 → 未购量 + 在途量（成购 = 成品未购量 + 成品在途量）、部分采购行 → 仅成购口径同「已计划」）。
-    ///   ⚠️ 四伪键**不排除**「单一成品采购」（其「成品未购 / 成品在途」正是该行要表达的口径，且成购矩阵挂同一行键）。
-    ///   ⚠️「部分采购」行的**待投料侧不存在**（该行只在成购矩阵渲染、格值恒 0）→ 显式返回空清单，
-    ///      保持「格显示 0 ⟺ 下钻无数据」不变式。
-    /// 字段来源：工单标识与基础数据取执行读模型（与矩阵同源），用料计划侧（满足率/用料态/占比/理论截止投料日）取用料计划总览读模型（与「工单用料」页同源）。
-    /// 原料未至的四个分解量（未购量 / 在途量 / 成品未购量 / 成品在途量）由**同一批私有助手方法**算出，与矩阵格逐格一致；
-    /// 弹窗吨位取「本档关键量」（完善·未完整行 = 理论缺少量；完善·已计划 / 部分采购行与执行两行 = 未购量 / 在途量；
-    /// 成购四行 = 成品未购量 / 成品在途量），由前端按列形态选取。
+    /// 「原料需求」矩阵单元格下钻：该格（行 × 计划性）对应的工单清单。
+    /// 取数口径与矩阵格严格同源（2026-12 改版后）：
+    /// - 待投料格（<paramref name="purchaseOnly"/> = false）：ScheduleStage=2 + 备注 + 计划性 + **排除「单一成品采购」**，
+    ///   再按行键过滤——完善/质量 = 粗略补料量 &gt; 0；执行 5 阶段 = 该阶段重量 &gt; 0。
+    /// - 成购格（<paramref name="purchaseOnly"/> = true）：成品采购计划量 &gt; 0（含单一成品采购），
+    ///   按 4 阶段过滤——未购 / 已购未至 / 已至在库 / 已出库未开卡 = 对应成品量 &gt; 0。
+    /// - 行键归一：5 阶段伪键 / 成购 4 阶段伪键经 <c>ToRemarkKey</c> 归到所属档备注。
+    /// 字段来源：工单标识与基础数据取执行读模型（与矩阵同源），用料计划侧（满足率/用料态/占比/理论截止投料日）取用料计划总览读模型。
+    /// 原料未至的四个分解量（未购量 / 在途量 / 成品未购量 / 成品在途量）+ 执行 5 阶段量 + 成品 4 阶段量由**同一批表达式/助手**算出，与矩阵格逐格一致。
     /// </summary>
     public async Task<List<PendingMaterialOrderDto>> GetPendingOrderDetailsAsync(string remarkKey, string urgencyKey, bool purchaseOnly)
     {
         var rawRatioMap = await _configService.GetConfigMapAsync("ProcessingDiscount");
         var rawRatio = rawRatioMap.GetValueOrDefault("RawMaterialRatio", 1.1m);
 
-        // 行键归一：拆行伪键 → 所属档备注 Key + 「现用料计划」限定档（按量分流四伪键 → 不限 / 部分采购 → 仅「部分」）
+        // 行键归一：拆行伪键 → 所属档备注 Key
         var actualRemarkKey = RawMaterialLockMatrixRows.ToRemarkKey(remarkKey);
-        var planStatusFilter = RawMaterialLockMatrixRows.ToPlanStatuses(remarkKey);
-        // 按量分流伪键：执行用料（未购 / 在途）+ 完善档「已计划」（两量之和）+ 完善档「部分采购」（仅成购）
-        var isUnpurchasedRow = string.Equals(remarkKey, RawMaterialLockMatrixRows.ExecutePlanUnpurchased, StringComparison.Ordinal);
-        var isInTransitRow = string.Equals(remarkKey, RawMaterialLockMatrixRows.ExecutePlanInTransit, StringComparison.Ordinal);
-        var isPlannedRow = string.Equals(remarkKey, RawMaterialLockMatrixRows.ImprovePlanPlanned, StringComparison.Ordinal);
-        var isPartialPurchaseRow = string.Equals(
-            remarkKey, RawMaterialLockMatrixRows.ImprovePlanPartialPurchase, StringComparison.Ordinal);
-        // 按量分流行**不排除**「单一成品采购」（其两量正是该行要表达的口径，且成购矩阵挂同一行键）
-        var isQuantitySplitRow = isUnpurchasedRow || isInTransitRow || isPlannedRow || isPartialPurchaseRow;
+
+        // 行键分类
+        var isImproveRow = remarkKey == RawMaterialLockRemarkKeys.ImprovePlan;
+        var isQualityRow = remarkKey == RawMaterialLockRemarkKeys.QualityReplenish;
+        var isStage1 = remarkKey == RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased;
+        var isStage2 = remarkKey == RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending;
+        var isStage3 = remarkKey == RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut;
+        var isStage4 = remarkKey == RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened;
+        var isStage5 = remarkKey == RawMaterialLockMatrixRows.ExecutePlanUnplanned;
+        var isFinishUnpurchasedRow = remarkKey == RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased;
+        var isFinishOrderedPendingRow = remarkKey == RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending;
+        var isFinishArrivedPendingOutRow = remarkKey == RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut;
+        var isFinishOutSelfUnopenedRow = remarkKey == RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened;
 
         var execQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking()
             .Where(e => e.ScheduleStage == 2 && e.RawMaterialLockRemark == actualRemarkKey);
         if (!string.IsNullOrEmpty(urgencyKey))
             execQuery = execQuery.Where(e => e.UrgencyLevel == urgencyKey);
+        // 成购格只列有成品采购计划的工单（其余格在内存按各行口径过滤）
         if (purchaseOnly)
             execQuery = execQuery.Where(e => e.FinishPlanWeight > 0);
-        else if (!isQuantitySplitRow)
-            execQuery = execQuery.Where(e => !(e.FinishPlanWeight > 0
-                && e.PiercingPlanWeight <= 0 && e.SemiPlanWeight <= 0));
 
         var rows = await (from e in execQuery
                           join s in _context.Set<WorkOrderListSummary>().AsNoTracking()
@@ -389,32 +339,53 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
         {
             // 读模型缺行 = 尚无用料计划 → 归「未计划」
             var planStatus = r.s == null ? MaterialPlanStatus.NotPlanned : (MaterialPlanStatus)r.s.MaterialPlanStatus;
-            // 「现用料计划」限定（完善档：未完整 = 未计划/部分，已计划 = 满足/超量；执行档 = null 不过滤）
-            if (planStatusFilter != null && !planStatusFilter.Contains(planStatus))
-                continue;
 
             // 「原料未至」五分解量（与矩阵格同源：同一批助手方法）
             var unpurchased = RawMaterialPendingHelper.CalcUnpurchasedWeight(r.e.PiercingPlanWeight, r.e.PiercingSubOutWeight,
                 r.e.SemiPlanWeight, r.e.SemiOrderWeight, r.e.FinishPlanWeight, r.e.FinishOrderWeight);
             var finishUnpurchased = RawMaterialPendingHelper.CalcFinishUnpurchasedWeight(r.e.FinishPlanWeight, r.e.FinishOrderWeight);
             var finishInTransit = RawMaterialPendingHelper.CalcFinishInTransitWeight(r.e.FinishOrderWeight, r.e.FinishInWeight);
-            // 原料侧未购量 = 未购量 − 成品未购量（成品档由成购矩阵表达，2026-09-17 修正；与矩阵格同口径）
             var rawUnpurchased = unpurchased - finishUnpurchased;
             var inTransit = RawMaterialPendingHelper.CalcInTransitWeight(
                 RawMaterialPendingHelper.CalcPlanWeight(r.e.PiercingPlanWeight, r.e.SemiPlanWeight, r.e.FinishPlanWeight),
                 RawMaterialPendingHelper.CalcAvailableWeight(r.e.PiercingSubInWeight, r.e.SemiInWeight, r.e.FinishInWeight),
                 unpurchased, finishInTransit);
 
-            // 拆行格：只列该格数值 > 0 的工单（与矩阵「N 工单」计数同口径）
-            // ⚠️ 待投料侧「未购」一律取**原料侧**未购量（未购量 − 成品未购量），与矩阵格同口径（2026-09-17 修正）
-            if (isUnpurchasedRow && !(purchaseOnly ? finishUnpurchased > 0m : rawUnpurchased > 0m)) continue;
-            if (isInTransitRow && !(purchaseOnly ? finishInTransit > 0m : inTransit > 0m)) continue;
-            // 完善·已计划（单行两量之和）：待投料侧 = 原料侧未购量 + 在途量、成购侧 = 成品未购量 + 成品在途量
-            if (isPlannedRow && !(purchaseOnly
-                    ? finishUnpurchased + finishInTransit > 0m
-                    : rawUnpurchased + inTransit > 0m)) continue;
-            // 完善·部分采购：仅成购口径（同「已计划」行）；该行待投料侧不存在（矩阵不渲染、格值恒 0）→ 一律不列
-            if (isPartialPurchaseRow && !(purchaseOnly && finishUnpurchased + finishInTransit > 0m)) continue;
+            var singleFinish = RawMaterialPendingHelper.IsSingleFinishPurchase(
+                r.e.FinishPlanWeight, r.e.PiercingPlanWeight, r.e.SemiPlanWeight);
+
+            // 执行 5 阶段 + 粗略补料量（与矩阵格同源表达式）
+            var roughPending = ProductionSummaryHelper.CalcRoughPending(r.e.TotalWeight, rawRatio,
+                MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(r.e));
+            var stageWeight = isStage1 ? MaterialPlanExecutionExpressions.RawPlanUnpurchasedWeightFunc(r.e)
+                : isStage2 ? MaterialPlanExecutionExpressions.RawOrderedPendingWeightFunc(r.e)
+                : isStage3 ? MaterialPlanExecutionExpressions.RawArrivedPendingOutWeightFunc(r.e)
+                : isStage4 ? MaterialPlanExecutionExpressions.RawOutSelfUnopenedWeightFunc(r.e)
+                : isStage5 ? MaterialPlanExecutionExpressions.InventoryUnopenedWeightFunc(r.e)
+                : 0m;
+
+            // 成购（外购成品）4 阶段量（与矩阵格同源表达式）
+            var finishOrderedPending = MaterialPlanExecutionExpressions.FinishOrderedPendingWeightFunc(r.e);
+            var finishArrivedPendingOut = MaterialPlanExecutionExpressions.FinishArrivedPendingOutWeightFunc(r.e);
+            var finishOutSelfUnopened = MaterialPlanExecutionExpressions.FinishOutSelfUnopenedWeightFunc(r.e);
+
+            // 行内过滤（与矩阵格逐格同源）
+            bool include;
+            if (isImproveRow || isQualityRow)
+                include = !singleFinish && roughPending > 0m;
+            else if (isStage1 || isStage2 || isStage3 || isStage4 || isStage5)
+                include = !singleFinish && stageWeight > 0m;
+            else if (isFinishUnpurchasedRow)
+                include = finishUnpurchased > 0m;
+            else if (isFinishOrderedPendingRow)
+                include = finishOrderedPending > 0m;
+            else if (isFinishArrivedPendingOutRow)
+                include = finishArrivedPendingOut > 0m;
+            else if (isFinishOutSelfUnopenedRow)
+                include = finishOutSelfUnopened > 0m;
+            else
+                continue;   // 未知/不可下钻行键 → 空清单
+            if (!include) continue;
 
             var rate = r.s?.MaterialPlanRate ?? 0m;
             var missing = r.e.TotalWeight * rawRatio * (1 - rate / 100m);
@@ -441,14 +412,21 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
                 TheoreticalCutoffDate = r.s?.TheoreticalCutoffDate,
                 MaterialPlanRate = rate,
                 TheoryMissingWeight = missing > 0 ? missing : 0m,
-                // 理论补料量 = 本行**矩阵格同源**待投料量（质量补料行 = 按流转比缺口折算、不减已投料）
-                TheoryReplenishWeight = ProductionSummaryHelper.CalcPending(
-                    r.e.TotalWeight, r.e.FinishPlanWeight, r.e.FinishInWeight, r.e.InputWeight,
-                    r.e.FlowOutputRatio, r.e.RawMaterialLockRemark, rawRatio),
+                // 理论补料量 = 本行矩阵格同源的待投料量：
+                //   完善/质量 = 粗略补料量（CalcRoughPending）；执行 5 阶段 = 该阶段重量
+                TheoryReplenishWeight = (isImproveRow || isQualityRow) ? roughPending : stageWeight,
                 UnpurchasedWeight = rawUnpurchased,
                 InTransitWeight = inTransit,
                 FinishUnpurchasedWeight = finishUnpurchased,
                 FinishInTransitWeight = finishInTransit,
+                FinishOrderedPendingWeight = finishOrderedPending,
+                FinishArrivedPendingOutWeight = finishArrivedPendingOut,
+                FinishOutSelfUnopenedWeight = finishOutSelfUnopened,
+                PlanUnpurchasedWeight = isStage1 ? stageWeight : 0m,
+                PlanOrderedPendingWeight = isStage2 ? stageWeight : 0m,
+                PlanArrivedPendingOutWeight = isStage3 ? stageWeight : 0m,
+                PlanOutSelfUnopenedWeight = isStage4 ? stageWeight : 0m,
+                UnplannedWeight = isStage5 ? stageWeight : 0m,
             });
         }
 
@@ -469,5 +447,33 @@ public class RawMaterialLockPlanAndExecutionService : IRawMaterialLockPlanAndExe
             matrix[key] = cell;
         }
         return cell;
+    }
+
+    /// <summary>
+    /// 执行用料 5 阶段累加：重量 &gt; 0 时该格工单数 +1、待投料重量累加；返回是否计入（贡献判定用）。
+    /// ⚠️ 不门控（3%/200kg 阈值只用于列表列「未购/在途」口径，矩阵阶段格一律按实值拆分）。
+    /// </summary>
+    private static bool AccumulateStage(
+        Dictionary<string, PendingMatrixCellDto> matrix, string rowKey, string urgencyKey, decimal weight)
+    {
+        if (weight <= 0m) return false;
+        var cell = GetMatrixCell(matrix, rowKey, urgencyKey);
+        cell.Count++;
+        cell.PendingWeight += weight;
+        return true;
+    }
+
+    /// <summary>
+    /// 成购（外购成品）4 阶段累加：重量 &gt; 0 时该格工单数 +1、成交重量累加；返回是否计入（贡献判定用）。
+    /// ⚠️ 阶段①未购沿用门控公式（3%+200kg），余三阶段取读模型实值（不设门槛），与下钻同源。
+    /// </summary>
+    private static bool AccumulatePurchaseStage(
+        Dictionary<string, PendingMatrixCellDto> matrix, string rowKey, string urgencyKey, decimal weight)
+    {
+        if (weight <= 0m) return false;
+        var cell = GetMatrixCell(matrix, rowKey, urgencyKey);
+        cell.PurchaseCount++;
+        cell.PurchaseWeight += weight;
+        return true;
     }
 }

@@ -188,7 +188,7 @@ public class WorkOrderListDto
     /// <summary>已投量-有批次非计划（kg）= 库料开卡 + 批次拆分（属「总量-批次已投」的子项）</summary>
     public decimal? UnplannedUsedWeight { get; set; }
 
-    /// <summary>已投量-非批次（kg）= 备料出库重量 StockOutWeight + 未开卡委外制成重。</summary>
+    /// <summary>已投量-非批次（kg）= 订单成品免检转入重量 + 未开卡委外制成重。</summary>
     public decimal? NonBatchInputWeight { get; set; }
 
     /// <summary>
@@ -255,10 +255,10 @@ public class WorkOrderListDto
         ? (FlowOutputRatio ?? 0m) + (NonBatchFlowRatio ?? 0m)
         : (decimal?)null;
 
-    /// <summary>非批次料流转比（%）= 未开卡委外制成比(D) + 备料出库工单比(S)（已投料流转比的非批次分量）</summary>
+    /// <summary>非批次料流转比（%）= 未开卡委外制成比(D) + 订单成品免检转入工单比(S)（已投料流转比的非批次分量）</summary>
     public decimal? NonBatchFlowRatio
-        => (SubProdUnopenedMadeRatio.HasValue || StockOutRatio.HasValue)
-            ? (SubProdUnopenedMadeRatio ?? 0m) + (StockOutRatio ?? 0m)
+        => (SubProdUnopenedMadeRatio.HasValue || OrderExemptTransferRatio.HasValue)
+            ? (SubProdUnopenedMadeRatio ?? 0m) + (OrderExemptTransferRatio ?? 0m)
             : (decimal?)null;
 
     /// <summary>待投料流转比（%）= 估算投料总比 − 已投料流转比，即 剩余计划折算率(R) + 库料未开卡折算率(U)（恒 ≥ 0）。</summary>
@@ -270,8 +270,8 @@ public class WorkOrderListDto
     /// <summary>未开卡委外制成比（D）：WorkOrderExecutionSummary 计算列，非批次料流转比来源①</summary>
     public decimal? SubProdUnopenedMadeRatio { get; set; }
 
-    /// <summary>备料出库工单比（S）：WorkOrderExecutionSummary.StockOutRatio，非批次料流转比来源②</summary>
-    public decimal? StockOutRatio { get; set; }
+    /// <summary>订单成品免检转入工单比（S）：WorkOrderExecutionSummary.OrderExemptTransferRatio，非批次料流转比来源②</summary>
+    public decimal? OrderExemptTransferRatio { get; set; }
 
     /// <summary>
     /// 核查-用投料（0 =「-」正常，1 = 疑问）：总量-待投料 &gt; 0 且（工单流转状态 = 满足/超量 或 工单关注 = 工单完成）。

@@ -6,7 +6,7 @@
 @inject IJSRuntime JS
 
 @* 树本体已抽为 Shared/OrderProgressTree.razor（与首页「订单进度查询」卡共用）：
-   本页只负责取数、页头（打印/返回）与打印样式；Compact=false → 保留原「非完结工单默认展开、完结工单默认折叠」行为。 *@
+   本页只负责取数、页头（打印/返回）与打印样式；Compact=false（已不影响折叠默认值，工单一律默认折叠）。 *@
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <MudCard>
         <MudCardHeader>

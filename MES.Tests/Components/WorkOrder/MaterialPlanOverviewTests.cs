@@ -127,6 +127,7 @@ public class MaterialPlanOverviewTests : IDisposable
         var authHttpClient = new AuthHttpClient(httpClient, _localStorage.Object, fakeNav);
         _ctx.Services.AddSingleton(new WorkOrderService(authHttpClient));
         _ctx.Services.AddSingleton(new MaterialPlanService(authHttpClient));
+        _ctx.Services.AddSingleton(new OrderProgressService(authHttpClient));
         _ctx.Services.AddSingleton(new RawMaterialLockPlanAndExecutionService(authHttpClient));
     }
 
@@ -233,14 +234,9 @@ public class MaterialPlanOverviewTests : IDisposable
         "UnpurchasedWeight", "InTransitWeight",
         // 批七十一 三字段：读模型无列，回查源 WorkOrder 排序
         "StandardGrade", "DeliveryStateAppendix", "WallThicknessType",
-        // 投料执行实况：跨表计算列（后端 GetPagedEnrichedAsync 排序白名单内，无实体属性）
-        // ⚠️ FlowStatus / FlowOutputRatio 是 WorkOrderExecutionSummary 实体属性，无需列此；
-        //    PlanInputConsistency 为计算列（表达式树），NonBatchFlowRatio 为 DTO 计算列（委外制成比+备料出库工单比），必须列此。
-        "PlanUnpurchasedWeight", "OrderedPendingWeight", "ArrivedPendingBatchWeight",
-        "DivertedPlanWeight", "UnplannedUsedWeight", "UnplannedPendingWeight",
-        "PlanMaterialInputWeight", "EstimatedInputRatio", "PlanInputConsistency", "NonBatchFlowRatio",
-        // 2026-11-14 16 列重排新增：已投料总量 / 已投料流转比 / 已投量-非批次 / 待投料总量 / 待投料流转比（均 DTO 计算列，无实体属性）
-        "TotalInputWeight", "InputFlowRatio", "NonBatchInputWeight", "PendingInputTotalWeight", "PendingFlowRatio"
+        // 用料实况（2026-12：16 列精简为 3 列）：跨表计算列（后端 GetPagedEnrichedAsync 排序白名单内）
+        //    PlanInputConsistency 为计算列（表达式树），NonBatchFlowRatio 为 DTO 计算列（未开卡委外制成比+免检转入工单比）。
+        "EstimatedInputRatio", "PlanInputConsistency", "NonBatchFlowRatio"
     };
 
     private static List<ColumnDef> GetColumnDefs()
@@ -251,9 +247,9 @@ public class MaterialPlanOverviewTests : IDisposable
     }
 
     [Theory]
-    [InlineData("总料满足率", "EstimatedInputRatio")]
-    [InlineData("总料状态", "EstimatedInputStatus")]
-    public void Sort_投料执行实况两列_点表头发送排序键(string label, string expectedSortKey)
+    [InlineData("当前用料成品比", "EstimatedInputRatio")]
+    [InlineData("实际用料现况", "EstimatedInputStatus")]
+    public void Sort_用料实况两列_点表头发送排序键(string label, string expectedSortKey)
     {
         var cut = Render();
         cut.WaitForState(() => _captured.PageIndex > 0);
@@ -284,7 +280,7 @@ public class MaterialPlanOverviewTests : IDisposable
     }
 
     [Fact]
-    public void Sort_投料执行实况两列_已配置排序键()
+    public void Sort_用料实况两列_已配置排序键()
     {
         var cols = GetColumnDefs();
         cols.Single(c => c.Key == "EstimatedInputRatio").SortKey.Should().Be("EstimatedInputRatio");

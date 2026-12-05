@@ -127,6 +127,10 @@ public partial class AppDbContext
             // 索引
             entity.HasIndex(e => e.InventoryBatchId).HasDatabaseName("IX_OutboundRecord_InventoryBatchId");
             entity.HasIndex(e => e.OutboundDate).HasDatabaseName("IX_OutboundRecord_OutboundDate");
+            // 待确认免检转入（未关联目标入库批）查询
+            entity.HasIndex(e => e.TargetWarehouseId)
+                .HasDatabaseName("IX_OutboundRecord_TargetPending")
+                .HasFilter("[OutboundType] = 'ExemptTransferOut' AND [TargetInboundBatchId] IS NULL");
 
             entity.HasOne<InventoryBatch>()
                 .WithMany()

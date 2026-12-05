@@ -59,11 +59,11 @@ public static class WarehouseMaterialDimensions
         [WarehouseCodes.FinishedGoods] = new(
             Forms: [MaterialForm.Finished],
             Qualities: [QualityStatus.Qualified],
-            Sources: [InboundSourceKeys.InspectionInbound, InboundSourceKeys.Other]),
+            Sources: [InboundSourceKeys.InspectionInbound, InboundSourceKeys.Other, InboundSourceKeys.ExemptTransferIn]),
         [WarehouseCodes.FinishedStock] = new(
             Forms: [MaterialForm.Finished],
             Qualities: [QualityStatus.Qualified],
-            Sources: [InboundSourceKeys.InspectionInbound, InboundSourceKeys.Other]),
+            Sources: [InboundSourceKeys.InspectionInbound, InboundSourceKeys.Other, InboundSourceKeys.ExemptTransferIn]),
         [WarehouseCodes.WorkInProgress] = new(
             Forms: [MaterialForm.Surplus],
             Qualities: null,

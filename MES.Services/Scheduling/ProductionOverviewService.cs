@@ -88,33 +88,11 @@ public class ProductionOverviewService : IProductionOverviewService
         var rows = new List<OverviewRowDto>();
 
         // ========== 查询基础数据 ==========
+        // ⚠️ 2026-12 改版：行 1「完善用料-原料类」改粗略补料量公式（含「估算投料总比」，非落库列）
+        //    → 需 GET 整行实体按全实体计算 <see cref="MaterialPlanExecutionExpressions.EstimatedInputRatioFunc"/>。
         var summaries = await _context.Set<WorkOrderExecutionSummary>()
             .AsNoTracking()
             .Where(s => s.ScheduleStage >= 2)
-            .Select(s => new
-            {
-                s.DeliveryDate,
-                s.EstimatedProcessCompletionDate,
-                s.TotalWeight,
-                s.FinishPlanWeight,
-                s.FinishInWeight,
-                s.InputWeight,
-                s.FlowOutputRatio,
-                s.RawMaterialLockRemark,
-                s.ScheduleStage,
-                s.WorkOrderNo,
-                // 「完善档未完整 / 已计划」子档分流用（口径 = 报表待投原料矩阵，2026-09-17）
-                s.MaterialPlanStatus,
-                // 「单一成品采购」判定所需（与原锁计划待投料口径同步，2026-09-10）
-                s.PiercingPlanWeight,
-                s.SemiPlanWeight,
-                // 「原料未至」四分解量所需（下单量与到位量，2026-09-17 原料锁定三行对齐报表矩阵）
-                s.PiercingSubOutWeight,
-                s.SemiOrderWeight,
-                s.FinishOrderWeight,
-                s.PiercingSubInWeight,
-                s.SemiInWeight,
-            })
             .ToListAsync();
 
         // ScheduleStage==2（原料锁定）工单：行0 成品在购 / 行1 待投料 与原锁计划同源
@@ -178,13 +156,15 @@ public class ProductionOverviewService : IProductionOverviewService
         var groupsByBatch = processGroups.GroupBy(pg => pg.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // ========== 原料锁定三行（2026-09-17 用户决策：逐行对齐「原料需求」报表「待投原料」矩阵） ==========
-        // 行 1 完善用料-原料类 ≡ 矩阵「完善用料·未完整」格（未计划 + 部分子档）
-        // 行 2 执行用料-原料类 ≡ 矩阵「完善用料·已计划」+「执行用料·未购」+「执行用料·在途」三格之和
+        // ========== 原料锁定三行（2026-12 改版：逐行对齐「原料需求」报表「待投原料」矩阵） ==========
+        // 行 1 完善用料-原料类 ≡ 矩阵「完善用料」单行 = 全部完善用料工单的粗略补料量
+        //      （工单总重 × 投料倍率 × Max(0, 1.05 − 估算投料总比/100)，不门控，排除「单一成品采购」）
+        // 行 2 执行用料-原料类 ≡ 矩阵「执行用料」5 阶段之和（原料侧 = 穿孔 + 荒管，剔除成品档）
+        //      = 原料侧未购量 + 在途量；仅含备注=执行用料的工单（完善档「已计划」已归入行 1，避免重复计量）
         // 行 3 执行用料-成购类 ≡ 成购矩阵四行总量（成品未购量 + 成品在途量）
-        // ⚠️ 口径实现一律走 RawMaterialPendingHelper（与报表矩阵**同一份实现**，杜绝两路径漂移）；
+        // ⚠️ 口径实现一律走 RawMaterialPendingHelper / ProductionSummaryHelper（与报表矩阵**同一份实现**，杜绝两路径漂移）；
         //    「质量补料」档**有意不计入**（2026-09-17 用户拍板；「生产返整补足」已于 2026-11-13 删除）。
-        // 行 1 为**理论待投料量**口径（含投料倍率、扣已投料），行 2/3 为**到货口径缺口分解**（用户已知情接受混基准）。
+        // 行 1 为**理论待投料量**口径（含投料倍率、不门控），行 2/3 为**到货口径缺口分解**（用户已知情接受混基准）。
         var rawRatio = await GetConfigAsync("ProcessingDiscount", "RawMaterialRatio", 1.1m);
         // 待投料口径（方案 B）：排除「单一成品采购」工单（= 纯成购单），与报表待投原料矩阵完全对齐（2026-09-10）
         var pendingEligibleSummaries = stage2Summaries
@@ -214,19 +194,20 @@ public class ProductionOverviewService : IProductionOverviewService
                         FinishGap: finishUnpurchased + finishInTransit);
             });
 
-        // —— 行 1: 完善用料-原料类 = 完善档「未完整」（未计划 + 部分）——
-        var improveIncompleteSummaries = pendingEligibleSummaries
-            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan
-                        && (s.MaterialPlanStatus == (int)MaterialPlanStatus.NotPlanned
-                            || s.MaterialPlanStatus == (int)MaterialPlanStatus.Partial))
+        // —— 行 1: 完善用料-原料类 = 全部完善用料工单的「粗略补料量」（2026-12 改版）——
+        // 公式 = 工单总重 × 投料倍率 × Max(0, 1.05 − 估算投料总比/100)；不门控；排除「单一成品采购」
+        var improveSummaries = pendingEligibleSummaries
+            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan)
             .ToList();
-        var pendingPlanRemaining = improveIncompleteSummaries.Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
+        var pendingPlanRemaining = improveSummaries.Sum(s => ProductionSummaryHelper.CalcRoughPending(
+            s.TotalWeight, rawRatio, MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(s)));
         var row1BucketTons = new List<decimal>();
         foreach (var bucket in buckets)
         {
-            var tons = improveIncompleteSummaries
+            var tons = improveSummaries
                 .Where(s => IsInBucket(s.DeliveryDate, bucket))
-                .Sum(s => ProductionSummaryHelper.CalcPending(s.TotalWeight, s.FinishPlanWeight, s.FinishInWeight, s.InputWeight, s.FlowOutputRatio, s.RawMaterialLockRemark, rawRatio));
+                .Sum(s => ProductionSummaryHelper.CalcRoughPending(
+                    s.TotalWeight, rawRatio, MaterialPlanExecutionExpressions.EstimatedInputRatioFunc(s)));
             row1BucketTons.Add(ConvertToTons(tons));
         }
 
@@ -246,13 +227,11 @@ public class ProductionOverviewService : IProductionOverviewService
             DateBucketTons = row1BucketTons
         });
 
-        // ========== 行 2: 执行用料-原料类 = 矩阵「完善·已计划」+「执行·未购」+「执行·在途」三格之和 ==========
-        // 三格同取「到货口径」分解（原料侧未购量 + 在途量），工单集排除「单一成品采购」（待投料口径）
+        // ========== 行 2: 执行用料-原料类 = 全部执行用料工单的「原料侧未购量 + 在途量」（2026-12 改版） ==========
+        // 即矩阵执行用料 5 阶段（原料侧 = 穿孔 + 荒管，剔除成品档）之和；工单集排除「单一成品采购」（待投料口径）。
+        // ⚠️ 不再含完善档「已计划」——该部分已归入行 1 的粗略补料量，避免重复计量。
         var row2Summaries = pendingEligibleSummaries
-            .Where(s => (RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ImprovePlan
-                         && (s.MaterialPlanStatus == (int)MaterialPlanStatus.Satisfied
-                             || s.MaterialPlanStatus == (int)MaterialPlanStatus.Excess))
-                        || RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
+            .Where(s => RawMaterialLockRemarkKeys.ToKey(s.RawMaterialLockRemark) == RawMaterialLockRemarkKeys.ExecutePlan)
             .ToList();
         var executePlanRemaining = row2Summaries.Sum(s =>
             rawDecompByWoNo[s.WorkOrderNo].RawUnpurchased + rawDecompByWoNo[s.WorkOrderNo].InTransit);

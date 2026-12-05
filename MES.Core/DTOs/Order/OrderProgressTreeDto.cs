@@ -3,17 +3,18 @@ namespace MES.Core.DTOs.Order;
 /// <summary>
 /// 订单进度树 DTO（一级=订单号）。只读树：
 /// 二级=订单号+工单号（含完结工单）；
-/// 三级固定三块（2026-12 拍板，恒显）：原料锁定 / 产检执行 / 工单完成；
-/// 工单完成块内含 生产投料 / 余次备产 / 订单成品入库 三子分支（仅完结工单出投料与余次备产）。
-/// 四级=叶子重量(kg)。零值叶省略、空分支为 null（前端不显示该分支）。
-/// 完结工单口径（2026-11 重构）：
-/// 「投料」= 生产批次工艺卡领料重 Σ InputWeight（排除委外成检/对外加工，不限制造物品）
-///   + 「非批次投料」叶（委外制成品-生产侧实发重 + 备料成品区直接发货的销售出库）；
-/// 「余次备产」= 全库（排除订单成品区 FG）**有生产批号**的入库（有生产批次才是真正经过生产检验过程的产出），
-///   按质量状态拆「合格 / 非合格」两叶，非合格叶附退货出库量；
-/// 「订单成品入库」= 订单成品区（FG）合格成品，按 OrderMatchHelper 拆「订单成品 / 临界成品」，
-///   另加「非正规入库」（备料成品区 FG_STOCK / 外来成品待检区 EXTERNAL_FG 直接销售出库，未走 FG 正规入库）。
-/// 非完结工单的原料锁定取自 WorkOrderExecutionSummary 快照，生产执行/成品检验/成品入库为实时口径
+/// 三级块（2026-12 拍板）：原料锁定 / 产检执行 / 成品入库 三块恒显；
+/// 另在「产检执行」上/下按需各挂一块委外制成品（生产侧在上、检验侧在下，**仅未完结工单**，无该侧委外单则不出）。
+/// 成品入库块（2026-12 六点拍板；2026-12-06 A/B 组均按入库来源拆分）对所有工单实时显示 A~F：
+///   A 临界成品（FG 中判 Critical，不能直接发货、需再加工；检验入库/免检转入入库二分）/
+///   B 订单成品（检验入库=FG 且来源≠免检转入；免检转入入库=FG 且来源=免检转入；两者均需 OrderMatch=Order）/
+///   C 备料成品 / D 余料 / E 次品·报废（形态×质量 8 叶）/ F 已完工未入成品（入备料区·失联）。
+/// 两处「投料产出」汇总行（工单级 / 订单全完结级）改由四个标量在服务端拼装：
+///   投料量 = Σ 生产批次工艺卡领料重 InputWeight（排除委外成检/对外加工）+ 非批次投料
+///          （委外制成品-生产侧实发 + 免检转入入库重）；
+///   订单成品入库量 Y = B 检验入库 + B 免检转入入库；备余次入库量 Z = C + D + E；比率 = (Y+Z)/投料量、Y/(Y+Z)。
+/// 四级=叶子（重量 kg / 非重量文本 ValueText）。零值叶省略、空分支为 null（前端不显示该分支）。
+/// 非完结工单的原料锁定取自 WorkOrderExecutionSummary 快照，产检执行/成品入库为实时口径
 /// （生产执行由 ProductionPendingNodeHelper 实时重算，不再取快照 PendingSection*；叶下另带批次名单，
 /// 重量与名单同源同批）；工单头的标准牌号/产品标准与整单含项次数为 OrderItem 实时口径，其余头部字段取快照。
 /// </summary>
@@ -70,14 +71,35 @@ public class OrderWorkOrderProgressDto
     /// <summary>产品标准（该工单下首个被引用项次的 StandardNo，OrderItem 实时）</summary>
     public string? ProductStandard { get; set; }
 
+    /// <summary>壁厚类型（实时取 WorkOrder，存枚举名，前端经 EnumHelper 转中文）</summary>
+    public string? WallThicknessType { get; set; }
+
+    /// <summary>交货日期（快照，工单级 DeliveryDate）</summary>
+    public DateTime? DeliveryDate { get; set; }
+
     /// <summary>尺寸/规格（快照，工单级代表行）</summary>
     public string? Specification { get; set; }
 
     /// <summary>长度状态（快照，存枚举名，前端经 EnumHelper 转中文）</summary>
     public string? LengthStatus { get; set; }
 
+    /// <summary>最小长度(mm)（快照；多种定尺显示「最小-最大」）</summary>
+    public decimal? MinLength { get; set; }
+
+    /// <summary>最大长度(mm)（快照；定尺显示该值，缺则回退最小长度）</summary>
+    public decimal? MaxLength { get; set; }
+
     /// <summary>交货状态（快照，存枚举名，前端经 EnumHelper 转中文）</summary>
     public string? DeliveryState { get; set; }
+
+    /// <summary>交态附录（实时取 WorkOrder；中文原文，空 = 无附录）</summary>
+    public string? DeliveryStateAppendix { get; set; }
+
+    /// <summary>
+    /// 原锁类型（快照，英文 Key：ImprovePlan/ExecutePlan/QualityReplenish）。
+    /// 仅 ScheduleStage=2（原料锁定档）且为上述三类之一时，前端在「执行阶段」文本后追加「（执行用料）」等。
+    /// </summary>
+    public string? RawMaterialLockRemark { get; set; }
 
     /// <summary>支数 = Σ 工单 TotalQuantity（快照）</summary>
     public int QuantitySum { get; set; }
@@ -96,7 +118,7 @@ public class OrderWorkOrderProgressDto
 
     /// <summary>
     /// 产检执行分支（2026-12 由「生产执行 + 成品检验」合并）：
-    /// 头部 = 生产关注 / 投料总批 / 投料总重 / 产检成支 / 产检成重 / 现次成支 / 现次成重（工单执行读模型快照）；
+    /// 头部 = 投料总批 / 投料总重 / 产检成支 / 产检成重 / 现次成支 / 现次成重（工单执行读模型快照，无数据的整项不出）；
     /// 叶子 = 按生产模式折叠（配置 DisplayOrder 排序，「成检」恒置末；未投产批次单列首折「未产」），
     /// 每折 = 该生产模式下**非完结**批次的批次数与 CurrentValidWeight 合计，展开显示批次名单。
     /// 已完结工单仅出头部（历史汇总数据），无折叠。
@@ -104,27 +126,39 @@ public class OrderWorkOrderProgressDto
     public ProgressBranchDto? ProductionInspection { get; set; }
 
     /// <summary>
-    /// 生产投料分支（仅完结工单）：
-    /// 叶1「投料」= Σ 该工单生产批次 InputWeight（排除委外成检/对外加工）；
-    /// 叶2「非批次投料」= 委外制成品-生产侧实发重 + 备料成品区直接发货的销售出库。
+    /// 委外制成品-生产侧（**仅未完结工单**；目标规格 ≠ 发出规格的 WZ 单）。
+    /// 头部 = 回收状态 / 制成比 / 委外起始 / 要求回收 / 回收截止；
+    /// 叶 = 发出原料 / 目标成品 / 已回收（均「支 · kg」对照）。无该侧委外单 = null（前端不出块）。
     /// </summary>
-    public ProgressBranchDto? ProductionInput { get; set; }
+    public ProgressBranchDto? SubcontractProduction { get; set; }
 
     /// <summary>
-    /// 余次备产分支（仅完结工单）：全库（排除订单成品区 FG）**有生产批号**的入库重，经生产批号反查订单+工单聚合；
-    /// 按质量状态拆「合格 / 非合格」两叶，非合格叶附退货出库量（ReturnOut）。
+    /// 委外制成品-检验侧（**仅未完结工单**；目标规格 = 发出规格的 WZ 单），结构同生产侧。无该侧委外单 = null。
     /// </summary>
-    public ProgressBranchDto? OtherInbound { get; set; }
+    public ProgressBranchDto? SubcontractInspection { get; set; }
 
     /// <summary>
-    /// 订单成品入库分支：「订单成品 / 临界成品」（订单成品区 FG 合格成品按 OrderMatchHelper 拆分）+
-    /// 「非正规入库」（FG_STOCK / EXTERNAL_FG 直接销售出库）+「出库 / 库存」。实时。
+    /// 成品入库分支（所有工单实时显示，A~F 按 GroupName 分组）：
+    /// A 临界成品（检验入库+免检转入入库）/ B 订单成品（检验入库+免检转入入库）/ C 备料成品 / D 余料 / E 次品·报废（形态×质量 8 叶）/
+    /// F 已完工未入成品（折 2 段：入备料区 / 失联）。单分支 + 子分组，块 Key=Warehousing（复用绿色样式）。
     /// </summary>
-    public ProgressBranchDto? Warehousing { get; set; }
+    public ProgressBranchDto? FinishedGoods { get; set; }
+
+    /// <summary>投料量(kg) = Σ 生产批次 InputWeight（排除委外成检/对外加工）+ 非批次投料（委外生产侧实发 + 免检转入入库重）。仅完结工单有值</summary>
+    public decimal InputWeightKg { get; set; }
+
+    /// <summary>投料生产类型文本后缀（如「库料改制」；多类型/无类型为 null）。仅完结工单有值</summary>
+    public string? InputTypeText { get; set; }
+
+    /// <summary>订单成品入库量 Y(kg) = B 检验入库（FG 来源非免检转入）+ B 免检转入入库（FG 来源=免检转入），均需 OrderMatch=Order。仅完结工单有值</summary>
+    public decimal OrderFinishedInKg { get; set; }
+
+    /// <summary>备余次入库量 Z(kg) = C 备料成品 + D 余料 + E 次品·报废（入库累计，不减退货）。仅完结工单有值</summary>
+    public decimal OtherInboundInKg { get; set; }
 }
 
 /// <summary>
-/// 三级：阶段分支（原料锁定/产检执行/工单完成）
+/// 三级：阶段分支（原料锁定 / 委外制成品-生产侧 / 产检执行 / 委外制成品-检验侧 / 成品入库）
 /// </summary>
 public class ProgressBranchDto
 {
@@ -136,7 +170,8 @@ public class ProgressBranchDto
 
     /// <summary>
     /// 分支头部内联摘要（渲染在块标题同一行）：
-    /// 原料锁定 = 原锁类型 / 原锁缺口 / 总料状态 / 总料满足率；产检执行 = 7 项工单级指标。
+    /// 原料锁定 = 原锁类型 / 估算用料状态 / 估算投料总比；产检执行 = 有数据的工单级指标；
+    /// 委外制成品 = 回收状态 / 制成比 / 委外起始 / 要求回收 / 回收截止。
     /// 空集合 = 无头部摘要。
     /// </summary>
     public List<ProgressHeaderItemDto> Header { get; set; } = new();
@@ -187,26 +222,23 @@ public class ProgressLeafDto
     /// <summary>重量(kg)</summary>
     public decimal WeightKg { get; set; }
 
-    /// <summary>叶内批次数（产检执行：该生产模式的在产批次数；0 = 不显示）</summary>
+    /// <summary>叶内批次数（产检执行：该生产模式的在产批次数；成品入库 A/B/F：批次名单条数；0 = 不显示）</summary>
     public int BatchCount { get; set; }
 
-    /// <summary>退货出库量(kg)。仅「余次备产」非合格叶填（非合格批次 ReturnOut 出库，与 WeightKg 同叶对照入库/退货）；其余恒 0 不渲染</summary>
-    public decimal ReturnWeightKg { get; set; }
-
     /// <summary>
-    /// 叶子下的批次名单分段（产检执行叶=单段「在产」）。空集合 = 无名单可展示（前端不渲染折叠控件）。
-    /// 段 WeightKg 恒等于本叶 WeightKg。
+    /// 叶子下的批次名单分段（产检执行叶=单段「在产」；成品入库 A/B=单段批次、F=入备料区/转余料/转次品报废/失联多段）。
+    /// 空集合 = 无名单可展示（前端不渲染折叠控件）。段 WeightKg 恒等于本叶 WeightKg。
     /// </summary>
     public List<LeafBatchSegmentDto> BatchSegments { get; set; } = new();
 }
 
 /// <summary>
-/// 五行：叶子下的批次名单分段。生产执行叶按「在产/在途」两段（固定序，空段不建）；
-/// 成品检验叶单段（Key=Batches，Label=检验档位）。
+/// 五行：叶子下的批次名单分段。产检执行叶单段「在产」；成品入库 F 按「入备料区/转余料/转次品报废/失联」
+/// 多段（固定序，空段不建）；成品入库 A/B 单段。
 /// </summary>
 public class LeafBatchSegmentDto
 {
-    /// <summary>分段英文 Key：InProgress=在产 / InTransit=在途 / Batches=单段</summary>
+    /// <summary>分段英文 Key：InProgress=在产 / InStock=入备料区 / ToSurplus=转余料 / ToDefect=转次品报废 / Lost=失联 / Batches=单段</summary>
     public string Key { get; set; } = null!;
 
     /// <summary>分段中文标签（服务端拼好，前端只做拼接，不做中文判断）</summary>

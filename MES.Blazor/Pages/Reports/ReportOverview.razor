@@ -291,7 +291,7 @@
                                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                             <thead>
                                                 <tr>
-                                                    @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "订单数", "生产投料", "临界成品入库", "订单成品入库", "非正规入库", "余库料入库", "次品入库", "备料成品", "投料产出率", "产出成品比", "退货" })
+                                                    @foreach (var header in new[] { _throughputRangeMode ? "选定范围" : "完成月", "订单数", "生产投料", "临界成品-检验入库", "临界成品-免检转入入库", "订单成品-检验入库", "订单成品-免检转入入库", "余库料入库", "次品入库", "备料成品", "投料产出率", "产出成品比", "退货" })
                                                     {
                                                         <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@header</th>
                                                     }
@@ -301,7 +301,7 @@
                                                 @if (throughputRows.Count == 0)
                                                 {
                                                     <tr>
-                                                        <td colspan="12" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
+                                                        <td colspan="13" style="padding:6px 10px; border:1px solid #e0e0e0; text-align:center;">
                                                             @(_throughputRangeMode ? "该日期区间内暂无完成订单" : "近 12 个月暂无完成订单")
                                                         </td>
                                                     </tr>
@@ -316,9 +316,10 @@
                                                                 title="查看该行订单明细及投料产出"
                                                                 @onclick="@(() => ShowThroughputOrdersAsync(row))">@row.OrderCount</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.InputWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.CriticalFinishedWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderFinishedWeight)</td>
-                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.NonFormalInboundWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.CriticalInboundWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.CriticalExemptTransferWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderInboundWeight)</td>
+                                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.OrderExemptTransferWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.SurplusWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.DefectWeight)</td>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatThroughputWeight(row.PreparedWeight)</td>
@@ -544,8 +545,8 @@
                                                 </tr>
                                             </thead>
                                             <tbody>
-                                                @* 待投料矩阵渲染 6 行（= RawMaterialLockMatrixRows.PendingRows）：
-                                                   ⚠️ 不含「完善·部分采购」——该行只表达外购成品（其待投料格恒 0），只出现在成购矩阵 *@
+                                                @* 待投料矩阵渲染 7 行（= RawMaterialLockMatrixRows.PendingRows）：
+                                                   完善用料 → 执行用料 5 阶段 → 质量补料 *@
                                                 @foreach (var pendingRowIndex in PendingMatrixRowIndices)
                                                 {
                                                     if (pendingRowIndex < 0) continue;
@@ -595,9 +596,8 @@
                                                 </thead>
                                                 <tbody>
                                                     @* 成购渲染四行（= RawMaterialLockMatrixRows.PurchaseRows，其余行恒为 0 不渲染）。
-                                                       ⚠️ 2026-09-17 用户决策：成购由 1 行扩为**四行** ——
-                                                          完善·部分采购（完善档「部分」子档已发生的外购）/ 完善·已计划（两量之和）/
-                                                          执行·未购（成品未购量）/ 执行·在途（成品在途量）。 *@
+                                                       ⚠️ 2026-12 用户决策：成购对齐原料侧四档流转 ——
+                                                          未购 / 已购未至 / 已至在库 / 已出库未开卡。 *@
                                                     @foreach (var purchaseRowIndex in PurchaseMatrixRowIndices)
                                                     {
                                                         if (purchaseRowIndex < 0) continue;

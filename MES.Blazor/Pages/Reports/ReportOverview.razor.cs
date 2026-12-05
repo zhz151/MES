@@ -628,11 +628,17 @@ public partial class ReportOverview
               + "各列为命中订单的全生命周期合计、与完成日不相关——生产投料 = 各批次工艺卡领料重之和，入库列为各批次入库量之和，"
               + "故区间之外发生的投料/入库量也会计入本行。重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。"
               + "生产投料、次品入库已扣退货，退货单列供核对。订单数 = 本口径内有生产批次的订单数（非区间内完成订单总数）。"
-              + "「临界成品入库」= 订单成品区中成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单）的入库量，尚非正式交付态；「订单成品入库」= 与工单完全一致的正式交付态。「非正规入库」= 备料成品区 / 外来成品待检区直接销售出库量（未经订单成品区正规入库），独立列不并入六项量、不参与比率。"
+              + ThroughputFinishedColumnsNote
             : "注：行 = 订单完成月（该订单全部工单最终入库完成日所在月；固定近 12 个月，无完成订单的月不显示）；"
               + "重量 kg 四舍五入取整，比率 0~1（分母 ≤0 显示 —）。生产投料、次品入库已扣退货，退货单列供核对。"
               + "订单数 = 该完成月中在本口径内有生产批次的订单数（非该月完成订单总数）。"
-              + "「临界成品入库」= 订单成品区中成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单）的入库量，尚非正式交付态；「订单成品入库」= 与工单完全一致的正式交付态。「非正规入库」= 备料成品区 / 外来成品待检区直接销售出库量（未经订单成品区正规入库），独立列不并入六项量、不参与比率。";
+              + ThroughputFinishedColumnsNote;
+
+    /// <summary>成品入库四列（归属 × 入库来源）口径说明，两模式共用</summary>
+    private const string ThroughputFinishedColumnsNote =
+        "「临界成品」= 订单成品区中成品合格但制造状态/制态附录与工单交货状态/交态附录不一致（或未绑工单）的入库量，尚非正式交付态；"
+        + "「订单成品」= 与工单完全一致的正式交付态。每类按入库来源二分：入库来源 = 免检转入 → 「免检转入入库」，其余 → 「检验入库」。"
+        + "四列之和 = 原「订单成品入库」合计，比率（产出成品比）按四者之和计算。";
 
     /// <summary>当前口径下由服务端返回的月度行（日期过滤已在服务端完成）</summary>
     private List<OrderThroughputMonthDto> _throughputRows => _throughput?.Months ?? new List<OrderThroughputMonthDto>();
@@ -711,9 +717,8 @@ public partial class ReportOverview
     private RawMaterialLockPendingSummaryDto? _pendingSummary;
 
     /// <summary>
-    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab3 用**拆行版 6 行**
-    /// （完善用料档拆「未完整 = 未计划+部分」/「已计划 = 满足+超量」/「部分采购 = 部分」；
-    ///   执行用料档按量拆「未购 = 未购量 &gt; 0」/「在途 = 在途量 &gt; 0」，2026-09-17 用户决策）；
+    /// 矩阵行 Key（与 MatrixRowLabels 同序）——报表 Tab3 用**拆行版 11 行**（2026-12 改版）
+    /// （待投料 7 行 = 完善用料单行 + 执行用料 5 阶段 + 质量补料；成购 4 行 = 未购/已购未至/已至在库/已出库未开卡）；
     /// ⚠️ 原锁计划页仍为基础 3 行（工单用料计划总览页亦传 splitRows: true）。
     /// ⚠️ 行号 = 本数组下标，两个矩阵各自按行键**子集**渲染（见 <see cref="PendingMatrixRowIndices"/> /
     /// <see cref="PurchaseMatrixRowIndices"/>），**禁止硬编码下标**。
@@ -721,8 +726,7 @@ public partial class ReportOverview
     private static readonly string[] _matrixRemarkKeys = RawMaterialLockMatrixRows.SplitRows;
 
     /// <summary>
-    /// 待投料矩阵渲染的行号（5 行 = <see cref="RawMaterialLockMatrixRows.PendingRows"/> 的行号）。
-    /// ⚠️ 不含「完善·部分采购」（第 3 行）：该行只表达**外购成品**，待投料格恒 0、点击无意义（2026-09-17 用户决策）。
+    /// 待投料矩阵渲染的行号（7 行 = <see cref="RawMaterialLockMatrixRows.PendingRows"/> 的行号）。
     /// </summary>
     private static int[] PendingMatrixRowIndices
         => RawMaterialLockMatrixRows.PendingRows
@@ -743,24 +747,14 @@ public partial class ReportOverview
     }
 
     // ========== Tab3 原料需求单元格下钻（2026-09-17：点击格 → 该格工单清单弹窗） ==========
-    // 可点五行 = 完善档两行（未完整 / 已计划）+ 执行档两行（未购 / 在途）+ **质量补料行**；
-    // 成购矩阵挂执行档两行 → 同两键一并可点。
-    // ⚠️ 「质量补料」行 2026-09-17 接通：其格内数值即 <c>CalcPending</c>（质量补料分支 = 按流转比缺口折算、不减已投料），
-    //    弹窗以「质量补料」形态的**末列「理论补料量」**逐单同源复现 → 列合计 ≡ 格重量（Tab3 单行卡片已删「待投料量」列，
-    //    此处不冲突：「理论补料量」就是该格口径本身）。
-    // ⚠️ 2026-11-13：「生产返整补足」行已删除（返整概念移除），矩阵总行数由 6 → 5。
-    // ⚠️ 与服务端矩阵格同源（GetPendingOrderDetailsAsync）：执行档两行按未购量/在途量 > 0 过滤、
-    //    成购两行按成品未购量/成品在途量 > 0 过滤，均**不排除**「单一成品采购」；质量补料行按格计数同口径。
+    // 2026-12 改版：待投料 7 行**全部可点**（完善用料 / 执行 5 阶段 / 质量补料）；
+    // 成购矩阵 4 行（未购 / 已购未至 / 已至在库 / 已出库未开卡）按 purchaseOnly 口径可点。
+    // ⚠️ 与服务端矩阵格同源（GetPendingOrderDetailsAsync）：待投料行排除「单一成品采购」、成购行包含。
 
-    /// <summary>原料需求矩阵格是否可点（= 该行属完善档两行 / 执行档两行 / 质量补料行，且格内有工单）。
-    /// ⚠️「完善·部分采购」行不在待投料矩阵渲染（<see cref="PendingMatrixRowIndices"/> 已排除）。</summary>
+    /// <summary>原料需求矩阵格是否可点（= 该行属待投料 7 行 = 完善用料 / 执行 5 阶段 / 质量补料，且格内有工单）。</summary>
     private static bool IsPendingCellClickable(int rowIndex, int count)
         => count > 0 && TryGetMatrixRowKey(rowIndex, out var rowKey)
-           && rowKey is RawMaterialLockMatrixRows.ImprovePlanIncomplete
-               or RawMaterialLockMatrixRows.ImprovePlanPlanned
-               or RawMaterialLockMatrixRows.ExecutePlanUnpurchased
-               or RawMaterialLockMatrixRows.ExecutePlanInTransit
-               or RawMaterialLockRemarkKeys.QualityReplenish;
+           && RawMaterialLockMatrixRows.PendingRows.Contains(rowKey);
 
     /// <summary>待投料矩阵格点击（不可点格直接早退，避免满表挂空回调）</summary>
     private Task OnPendingCellClickAsync(int rowIndex, int columnIndex, int count)
@@ -768,7 +762,7 @@ public partial class ReportOverview
             ? ShowPendingOrdersAsync(rowKey, columnIndex, purchaseOnly: false)
             : Task.CompletedTask;
 
-    /// <summary>成购矩阵（外购成品）格点击：未购行 / 在途行两行，口径走 purchaseOnly</summary>
+    /// <summary>成购矩阵（外购成品）格点击：成品 4 阶段行，口径走 purchaseOnly</summary>
     private Task OnPurchaseCellClickAsync(int rowIndex, int columnIndex, int purchaseCount)
         => purchaseCount > 0 && TryGetMatrixRowKey(rowIndex, out var rowKey)
             ? ShowPendingOrdersAsync(rowKey, columnIndex, purchaseOnly: true)
@@ -790,7 +784,7 @@ public partial class ReportOverview
     {
         if (columnIndex < 0 || columnIndex >= _matrixUrgencyKeys.Length) return;
         var urgencyKey = _matrixUrgencyKeys[columnIndex];
-        // ⚠️ 走 RawMaterialLockMatrixRows.ToLabel 而非直接查字典：拆行伪键（ImprovePlan_Incomplete / ImprovePlan_Planned）
+        // ⚠️ 走 RawMaterialLockMatrixRows.ToLabel 而非直接查字典：拆行伪键（ExecutePlan_FinishUnpurchased / ExecutePlan_PlanUnpurchased 等）
         //    在字典中无条目，直接用字典会落到 `?? remarkKey` 显示英文键
         var rowLabel = RawMaterialLockMatrixRows.ToLabel(rowKey);
         var urgencyLabel = DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, urgencyKey) ?? urgencyKey;
@@ -1707,10 +1701,10 @@ public partial class ReportOverview
 
     /// <summary>
     /// 成购矩阵渲染的行号（= <see cref="RawMaterialLockMatrixRows.PurchaseRows"/> 的**四行**：
-    /// 完善·部分采购 → 完善·已计划 → 执行·未购 → 执行·在途），其余各行恒为 0 不渲染
+    /// 未购 → 已购未至 → 已至在库 → 已出库未开卡），其余各行恒为 0 不渲染
     /// （2026-09-10 用户决策，防止误读为「成购横跨多档」；行序由 <c>PurchaseRows</c> 决定，不由全行集行序决定）。
-    /// ⚠️ 2026-09-17 用户决策：成购由 1 行 → **四行** —— 「部分采购」行 = 完善档「部分」子档已发生的外购、
-    ///    已计划行 = 两量之和、执行两行 = 成品未购量 / 成品在途量；服务端累加处同此（<c>GetPendingSummaryAsync</c> 按量分流分支）。
+    /// ⚠️ 2026-12 用户决策：成购对齐原料侧四档流转 = **四行**（成品未购 / 已购未至 / 已至在库 / 已出库未开卡）；
+    ///    已出库未开卡只计生产领用出库 → 「直接销售出库」天然排除。服务端累加处同此（<c>GetPendingSummaryAsync</c> 按量分流分支）。
     /// </summary>
     private static int[] PurchaseMatrixRowIndices
         => RawMaterialLockMatrixRows.PurchaseRows

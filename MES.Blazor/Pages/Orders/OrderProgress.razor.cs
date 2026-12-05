@@ -8,7 +8,7 @@ namespace MES.Blazor.Pages.Orders;
 /// <summary>
 /// 订单进度页 /orders/progress：按 ?salesOrderNo= 取数 + 页头动作（打印 / 返回订单列表）。
 /// 树本体（含折叠与「投料产出」派生）已抽为 <c>Shared/OrderProgressTree.razor</c>，与首页「订单进度查询」卡共用；
-/// 本页传 <c>Compact=false</c>，保留原「非完结工单默认展开、完结工单默认折叠」的行为。
+/// ⚠️ 2026-12 起所有宿主统一「工单节点默认全部折叠」，由用户点开（本页 <c>Compact</c> 已不参与默认折叠判定）。
 /// </summary>
 public partial class OrderProgress
 {

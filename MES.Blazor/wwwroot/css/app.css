@@ -1851,18 +1851,6 @@ td.col-edit-actions { background: #E8EAF6 !important; }
     font-weight: 400;
 }
 
-/* 非计划来源（投料 / 待投）：橙字，无底色 */
-.mp-overview .mp-num.mp-num-warn {
-    color: #E65100;
-    font-weight: 600;
-}
-
-/* 计划料-被挪用：红字（显示为负数） */
-.mp-overview .mp-num.mp-num-loss {
-    color: #C62828;
-    font-weight: 600;
-}
-
 /* 比率：≥100% 绿 / <100% 橙 */
 .mp-overview .mp-num.mp-pct-ok {
     color: #2E7D32;

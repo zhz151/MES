@@ -68,7 +68,9 @@ public partial class WorkOrderExecution
     // v26（2026-12-02）：G18「在产节点待量」列序按 ProcessDefinitions.DisplayOrder 重排（成检前移至弯管之前）；
     //                     「关注生产模式」更名 + 与「最大剩余工量(天)」「生产流转性」三列前置、默认隐藏
     // v27（2026-12-02）：G18「在产节点待量」在「关注生产模式」之前新增「现生产模式」「后生产模式」两列（默认隐藏）
-    private const string ColumnLayoutVersion = "v27";
+    // v28（2026-12-06）：G17「成品入库」改为「临界成品/订单成品 × 检验入库/免检转入入库」四组对称（共 20 列，免检转入的起止日默认隐藏）；
+    //                     删除「非正规出库工单比」「备料出库工单比」「非正规-出库结束日期」「非正规-出库支数」「非正规-出库重量」5 列
+    private const string ColumnLayoutVersion = "v28";
     private string PageStateStorageKey => $"workorderexecution-{ColumnLayoutVersion}";
 
     // G18「在产节点待量」16 个生产模式列定义已抽至共享 PendingSectionColumnDefs（工单排程页共用）
@@ -132,7 +134,7 @@ public partial class WorkOrderExecution
             new() { Key = "DivertedInputRate",            Label = "被挪用投料率",        HeaderLines = new[] { "被挪用", "投料率" }, SortKey = "DivertedInputRate",            FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
             new() { Key = "EstimatedInputRatio",          Label = "估算投料总比",        HeaderLines = new[] { "估算", "投料总比" }, SortKey = "EstimatedInputRatio",          FilterType = "number", Width = "80", GroupKey = 4, GroupName = "用料计划及执行实况" },
             new() { Key = "EstimatedInputStatus",         Label = "估算用料状态",        HeaderLines = new[] { "估算用料", "状态" }, SortKey = "EstimatedInputStatus",         FilterType = "enum",   Width = "80", EnumOptions = DisplayHelper.GetMaterialPlanStatusOptions(), GroupKey = 4, GroupName = "用料计划及执行实况" },
-            new() { Key = "PlanInputConsistency",     Label = "用投料核查",      HeaderLines = new[] { "用投料", "核查" }, SortKey = "PlanInputConsistency",     FilterType = "enum", EnumOptions = DisplayHelper.GetPlanInputConsistencyOptions(), Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况", HighlightCssClass = " col-header-consistency" },
+            new() { Key = "PlanInputConsistency",     Label = "用料执行存疑",    HeaderLines = new[] { "用料执行", "存疑" }, SortKey = "PlanInputConsistency",     FilterType = "enum", EnumOptions = DisplayHelper.GetPlanInputConsistencyOptions(), Width = "90", GroupKey = 4, GroupName = "用料计划及执行实况", HighlightCssClass = " col-header-consistency" },
         };
 
         // G16: 次品总量
@@ -177,27 +179,36 @@ public partial class WorkOrderExecution
             new() { Key = "FlowMaxRemainingWorkDays", Label = "最大剩余工量(天)",HeaderLines = new[] { "最大剩余", "工量(天)" }, SortKey = "FlowMaxRemainingWorkDays", FilterType = "number", Width = "80", GroupKey = 13, GroupName = "实际生产总流转" },
         };
 
-        // G17: 成品入库（订单成品/临界成品正规入库 + 非正规销售出库）
+        // G17: 成品入库（汇总 + 临界成品/订单成品 × 检验入库/免检转入入库 四组对称）
         var g11 = new List<ColumnDef>
         {
             new() { Key = "OrderWarehousingStatus",  Label = "订单-入库状态",  HeaderLines = new[] { "订单", "入库状态" }, SortKey = "OrderWarehousingStatus", FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetWarehousingStatusOptions(), Visible = false, GroupKey = 17, GroupName = "成品入库", Level = ColumnLevel.Order },
             new() { Key = "WoWarehousingStatus",     Label = "工单入库状态",    HeaderLines = new[] { "工单", "入库状态" }, SortKey = "WoWarehousingStatus",     FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetWarehousingStatusOptions(), GroupKey = 17, GroupName = "成品入库" },
             new() { Key = "EffectiveInboundRatio",   Label = "工单成品-有效入库总比", HeaderLines = new[] { "有效入库", "总比" }, SortKey = "EffectiveInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "CriticalInboundRatio",    Label = "临界成品入库比",  HeaderLines = new[] { "临界成品", "入库比" }, SortKey = "CriticalInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "CriticalInboundStartDate",Label = "临界成品-入库起始日", HeaderLines = new[] { "临界成品", "入库起始日" }, SortKey = "CriticalInboundStartDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "CriticalInboundEndDate",  Label = "临界成品-入库截止日", HeaderLines = new[] { "临界成品", "入库截止日" }, SortKey = "CriticalInboundEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "CriticalInboundQty",      Label = "临界成品-入库总支数", HeaderLines = new[] { "临界成品", "入库总支数" }, SortKey = "CriticalInboundQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "CriticalInboundWeight",   Label = "临界成品-入库总重量", HeaderLines = new[] { "临界成品", "入库总重量" }, SortKey = "CriticalInboundWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "OrderInboundRatio",       Label = "订单成品-正规入库工单比", HeaderLines = new[] { "订单成品", "正规入库比" }, SortKey = "OrderInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "OrderInboundStartDate",   Label = "订单成品-入库起始日", HeaderLines = new[] { "订单成品", "入库起始日" }, SortKey = "OrderInboundStartDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "OrderInboundEndDate",     Label = "订单成品-入库截止日", HeaderLines = new[] { "订单成品", "入库截止日" }, SortKey = "OrderInboundEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "OrderInboundQty",         Label = "订单成品-入库总支数", HeaderLines = new[] { "订单成品", "入库总支数" }, SortKey = "OrderInboundQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "OrderInboundWeight",      Label = "订单成品-入库总重量", HeaderLines = new[] { "订单成品", "入库总重量" }, SortKey = "OrderInboundWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "NonRegularOutRatio",      Label = "非正规-出库工单比(入)", HeaderLines = new[] { "非正规", "出库工单比(入)" }, SortKey = "NonRegularOutRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "StockOutRatio",           Label = "备料出库工单比(入)", HeaderLines = new[] { "备料出库", "工单比(入)" }, SortKey = "StockOutRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "NonRegularOutEndDate",    Label = "非正规-出库截止日", HeaderLines = new[] { "非正规", "出库截止日" }, SortKey = "NonRegularOutEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "NonRegularOutQty",        Label = "非正规-出库总支数", HeaderLines = new[] { "非正规", "出库总支数" }, SortKey = "NonRegularOutQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
-            new() { Key = "NonRegularOutWeight",     Label = "非正规-出库总重量", HeaderLines = new[] { "非正规", "出库总重量" }, SortKey = "NonRegularOutWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            // 临界成品-检验入库
+            new() { Key = "CriticalInboundRatio",    Label = "临界成品-检验入库比",  HeaderLines = new[] { "临界成品", "检验入库比" }, SortKey = "CriticalInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundStartDate",Label = "临界成品-检验入库起始日", HeaderLines = new[] { "临界成品", "检验入库起始日" }, SortKey = "CriticalInboundStartDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundEndDate",  Label = "临界成品-检验入库截止日", HeaderLines = new[] { "临界成品", "检验入库截止日" }, SortKey = "CriticalInboundEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundQty",      Label = "临界成品-检验入库总支数", HeaderLines = new[] { "临界成品", "检验入库总支数" }, SortKey = "CriticalInboundQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalInboundWeight",   Label = "临界成品-检验入库总重量", HeaderLines = new[] { "临界成品", "检验入库总重" }, SortKey = "CriticalInboundWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            // 临界成品-免检转入入库（起止日默认隐藏）
+            new() { Key = "CriticalExemptTransferRatio",    Label = "临界成品-免检转入入库比",  HeaderLines = new[] { "临界成品", "免检转入比" }, SortKey = "CriticalExemptTransferRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalExemptTransferStartDate",Label = "临界成品-免检转入入库起始日", HeaderLines = new[] { "临界成品", "免检转入起始日" }, SortKey = "CriticalExemptTransferStartDate", FilterType = "date", Width = "110", Visible = false, GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalExemptTransferEndDate",  Label = "临界成品-免检转入入库截止日", HeaderLines = new[] { "临界成品", "免检转入截止日" }, SortKey = "CriticalExemptTransferEndDate", FilterType = "date", Width = "110", Visible = false, GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalExemptTransferQty",      Label = "临界成品-免检转入入库总支数", HeaderLines = new[] { "临界成品", "免检转入总支数" }, SortKey = "CriticalExemptTransferQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "CriticalExemptTransferWeight",   Label = "临界成品-免检转入入库总重量", HeaderLines = new[] { "临界成品", "免检转入总重" }, SortKey = "CriticalExemptTransferWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            // 订单成品-检验入库
+            new() { Key = "OrderInboundRatio",       Label = "订单成品-检验入库工单比", HeaderLines = new[] { "订单成品", "检验入库比" }, SortKey = "OrderInboundRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundStartDate",   Label = "订单成品-检验入库起始日", HeaderLines = new[] { "订单成品", "检验入库起始日" }, SortKey = "OrderInboundStartDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundEndDate",     Label = "订单成品-检验入库截止日", HeaderLines = new[] { "订单成品", "检验入库截止日" }, SortKey = "OrderInboundEndDate", FilterType = "date", Width = "110", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundQty",         Label = "订单成品-检验入库总支数", HeaderLines = new[] { "订单成品", "检验入库总支数" }, SortKey = "OrderInboundQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderInboundWeight",      Label = "订单成品-检验入库总重量", HeaderLines = new[] { "订单成品", "检验入库总重" }, SortKey = "OrderInboundWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            // 订单成品-免检转入入库（起止日默认隐藏）
+            new() { Key = "OrderExemptTransferRatio",    Label = "订单成品-免检转入入库比",  HeaderLines = new[] { "订单成品", "免检转入比" }, SortKey = "OrderExemptTransferRatio", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderExemptTransferStartDate",Label = "订单成品-免检转入入库起始日", HeaderLines = new[] { "订单成品", "免检转入起始日" }, SortKey = "OrderExemptTransferStartDate", FilterType = "date", Width = "110", Visible = false, GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderExemptTransferEndDate",  Label = "订单成品-免检转入入库截止日", HeaderLines = new[] { "订单成品", "免检转入截止日" }, SortKey = "OrderExemptTransferEndDate", FilterType = "date", Width = "110", Visible = false, GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderExemptTransferQty",      Label = "订单成品-免检转入入库总支数", HeaderLines = new[] { "订单成品", "免检转入总支数" }, SortKey = "OrderExemptTransferQty", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
+            new() { Key = "OrderExemptTransferWeight",   Label = "订单成品-免检转入入库总重量", HeaderLines = new[] { "订单成品", "免检转入总重" }, SortKey = "OrderExemptTransferWeight", FilterType = "number", Width = "90", GroupKey = 17, GroupName = "成品入库" },
         };
 
         // G3: 实时关注（整体汇整，置于明细之前；原「主号-」前缀已取消，改按工单独立）
@@ -395,7 +406,7 @@ public partial class WorkOrderExecution
         "TotalBatchCount", "InputQuantity",
         "ProcessInspectionDefectQty", "FinalInspectionDefectQty",
         "FlowTotalBatchCount", "FlowIncompleteBatchCount",
-        "CriticalInboundQty", "OrderInboundQty", "NonRegularOutQty",
+        "CriticalInboundQty", "CriticalExemptTransferQty", "OrderInboundQty", "OrderExemptTransferQty",
         // 支数 (decimal in DTO)
         "ValidOutputQty", "RealtimePreLossOutputQty", "ConvertedFinishedDefectQty", "ConvertedFinishedDefectWeight",
         // 米数
@@ -410,7 +421,7 @@ public partial class WorkOrderExecution
         "PendingInputTotalWeight", "TotalBatchInputWeight",
         "InputWeight", "TheoreticalOutputQty", "PreLossOutputQty", "TheoreticalOutputWeight",
         "ValidOutputWeight",
-        "CriticalInboundWeight", "OrderInboundWeight", "NonRegularOutWeight",
+        "CriticalInboundWeight", "CriticalExemptTransferWeight", "OrderInboundWeight", "OrderExemptTransferWeight",
         // G18: 在产节点待量（16 个生产模式，含成检）
         "RoughTubeProcessing", "InProcessRepair",
         "ColdRoll110", "ColdRoll90", "ColdRoll60", "ColdRoll50", "ColdRoll30", "ColdRoll20",
@@ -870,10 +881,14 @@ public partial class WorkOrderExecution
         // G13 实际生产总流转（流转成品支数/重量 2026-11-11 由 G14 迁入）
         "ValidOutputQty" or "RealtimePreLossOutputQty" or "ValidOutputWeight" or
         "FlowOutputRatio" or "FlowTotalBatchCount" or "FlowIncompleteBatchCount" or "FlowMaxRemainingWorkDays" or
-        // G17 成品入库
-        "EffectiveInboundRatio" or "CriticalInboundRatio" or "OrderInboundRatio" or "NonRegularOutRatio" or "StockOutRatio" or
-        "CriticalInboundQty" or "OrderInboundQty" or "NonRegularOutQty" or
-        "CriticalInboundWeight" or "OrderInboundWeight" or "NonRegularOutWeight" or
+        // G17 成品入库（临界成品/订单成品 × 检验入库/免检转入入库）
+        "EffectiveInboundRatio" or
+        "CriticalInboundRatio" or "CriticalExemptTransferRatio" or
+        "OrderInboundRatio" or "OrderExemptTransferRatio" or
+        "CriticalInboundQty" or "CriticalExemptTransferQty" or
+        "OrderInboundQty" or "OrderExemptTransferQty" or
+        "CriticalInboundWeight" or "CriticalExemptTransferWeight" or
+        "OrderInboundWeight" or "OrderExemptTransferWeight" or
         // G3 实时关注
         "DaysDiffFromDelivery" or "TotalRemainingWorkDays" or "CapacityWorkDays" or
         // G18 在产节点待量（16 个生产模式，含成检）
@@ -903,12 +918,51 @@ public partial class WorkOrderExecution
         _ => ""
     };
 
+    /// <summary>
+    /// 「工单执行」点订单号 / 工单号 → 就地弹订单进度树（先取数再弹；失败/无数据以 Snackbar 提示）。
+    /// workOrderNo 为空 → 整棵订单树；非空 → 只出该工单的二级卡及其下方内容（默认展开、内部可折叠），不渲染订单头与其它工单。
+    /// </summary>
+    private async Task ShowOrderProgressAsync(string? salesOrderNo, string? workOrderNo)
+    {
+        if (string.IsNullOrWhiteSpace(salesOrderNo))
+        {
+            Snackbar.Add("该行缺少订单号，无法查看进度树", Severity.Warning);
+            return;
+        }
+
+        var resp = await OrderProgressService.GetAsync(salesOrderNo);
+        if (!resp.Success)
+        {
+            Snackbar.Add(string.IsNullOrEmpty(resp.Message) ? "获取订单进度树失败" : resp.Message, Severity.Error);
+            return;
+        }
+        if (resp.Data is null)
+        {
+            Snackbar.Add("未找到该订单的工单数据", Severity.Info);
+            return;
+        }
+
+        var parameters = new DialogParameters
+        {
+            ["Tree"] = resp.Data,
+            ["WorkOrderNo"] = workOrderNo,
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = false, CloseButton = true };
+        await DialogService.ShowAsync<OrderProgressTreeDialog>("订单进度树", parameters, options);
+    }
+
     private RenderFragment RenderCell(WorkOrderExecutionSummaryDto item, ColumnDef col) => builder =>
     {
         switch (col.Key)
         {
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                builder.OpenElement(0, "a");
+                builder.AddAttribute(1, "class", "cell-link");
+                builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                builder.AddAttribute(3, "onclick",
+                    EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowOrderProgressAsync(item.SalesOrderNo, item.WorkOrderNo)));
+                builder.AddContent(4, item.WorkOrderNo);
+                builder.CloseElement();
                 break;
             case "Salesman":
                 builder.AddContent(0, item.Salesman);
@@ -929,7 +983,13 @@ public partial class WorkOrderExecution
                 builder.AddContent(0, DisplayHelper.GetSettlementMethodText(item.SettlementMethod));
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                builder.OpenElement(0, "a");
+                builder.AddAttribute(1, "class", "cell-link");
+                builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                builder.AddAttribute(3, "onclick",
+                    EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowOrderProgressAsync(item.SalesOrderNo, null)));
+                builder.AddContent(4, item.SalesOrderNo);
+                builder.CloseElement();
                 break;
             case "MaterialName":
                 builder.AddContent(0, DisplayHelper.GetPipeManufacturingTypeText(item.MaterialName));
@@ -1359,6 +1419,21 @@ public partial class WorkOrderExecution
             case "CriticalInboundWeight":
                 builder.AddContent(0, item.CriticalInboundWeight > 0 ? ((int)item.CriticalInboundWeight).ToString() : "-"); // §10.7
                 break;
+            case "CriticalExemptTransferRatio":
+                builder.AddContent(0, item.CriticalExemptTransferRatio.HasValue ? $"{item.CriticalExemptTransferRatio.Value:F1}%" : "-");
+                break;
+            case "CriticalExemptTransferStartDate":
+                builder.AddContent(0, item.CriticalExemptTransferStartDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "CriticalExemptTransferEndDate":
+                builder.AddContent(0, item.CriticalExemptTransferEndDate?.ToString("yyyy-MM-dd") ?? "-");
+                break;
+            case "CriticalExemptTransferQty":
+                builder.AddContent(0, item.CriticalExemptTransferQty > 0 ? item.CriticalExemptTransferQty.ToString() : "-");
+                break;
+            case "CriticalExemptTransferWeight":
+                builder.AddContent(0, item.CriticalExemptTransferWeight > 0 ? ((int)item.CriticalExemptTransferWeight).ToString() : "-"); // §10.7
+                break;
             case "OrderInboundRatio":
                 builder.AddContent(0, item.OrderInboundRatio.HasValue ? $"{item.OrderInboundRatio.Value:F1}%" : "-");
                 break;
@@ -1374,20 +1449,20 @@ public partial class WorkOrderExecution
             case "OrderInboundWeight":
                 builder.AddContent(0, item.OrderInboundWeight > 0 ? ((int)item.OrderInboundWeight).ToString() : "-"); // §10.7
                 break;
-            case "NonRegularOutRatio":
-                builder.AddContent(0, item.NonRegularOutRatio.HasValue ? $"{item.NonRegularOutRatio.Value:F1}%" : "-");
+            case "OrderExemptTransferRatio":
+                builder.AddContent(0, item.OrderExemptTransferRatio.HasValue ? $"{item.OrderExemptTransferRatio.Value:F1}%" : "-");
                 break;
-            case "StockOutRatio":
-                builder.AddContent(0, item.StockOutRatio.HasValue ? $"{item.StockOutRatio.Value:F1}%" : "-");
+            case "OrderExemptTransferStartDate":
+                builder.AddContent(0, item.OrderExemptTransferStartDate?.ToString("yyyy-MM-dd") ?? "-");
                 break;
-            case "NonRegularOutEndDate":
-                builder.AddContent(0, item.NonRegularOutEndDate?.ToString("yyyy-MM-dd") ?? "-");
+            case "OrderExemptTransferEndDate":
+                builder.AddContent(0, item.OrderExemptTransferEndDate?.ToString("yyyy-MM-dd") ?? "-");
                 break;
-            case "NonRegularOutQty":
-                builder.AddContent(0, item.NonRegularOutQty > 0 ? item.NonRegularOutQty.ToString() : "-");
+            case "OrderExemptTransferQty":
+                builder.AddContent(0, item.OrderExemptTransferQty > 0 ? item.OrderExemptTransferQty.ToString() : "-");
                 break;
-            case "NonRegularOutWeight":
-                builder.AddContent(0, item.NonRegularOutWeight > 0 ? ((int)item.NonRegularOutWeight).ToString() : "-"); // §10.7
+            case "OrderExemptTransferWeight":
+                builder.AddContent(0, item.OrderExemptTransferWeight > 0 ? ((int)item.OrderExemptTransferWeight).ToString() : "-"); // §10.7
                 break;
             case "WoWarehousingStatus":
                 builder.OpenComponent<MudChip>(0);
@@ -1446,7 +1521,19 @@ public partial class WorkOrderExecution
                 builder.AddContent(0, item.DaysDiffFromDelivery.HasValue ? $"{item.DaysDiffFromDelivery}天" : "-");
                 break;
             case "RawMaterialLockRemark":
-                builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? "-");
+                // 原锁类型：完善用料/执行用料/质量补料 三色 Chip 中性区分
+                if (!string.IsNullOrEmpty(item.RawMaterialLockRemark))
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Size", Size.Small);
+                    builder.AddAttribute(2, "Color", DisplayHelper.GetRawMaterialLockRemarkColor(item.RawMaterialLockRemark));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? item.RawMaterialLockRemark)));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
                 break;
 
             // ========== G18: 在产节点待量（16 个生产模式，含成检，属性名 = 列 Key） ==========
@@ -1817,9 +1904,12 @@ public partial class WorkOrderExecution
         "WarehousingEndDate" => item.WarehousingEndDate?.ToString("yyyy-MM-dd") ?? "-",
         "CriticalInboundStartDate" => item.CriticalInboundStartDate?.ToString("yyyy-MM-dd") ?? "-",
         "CriticalInboundEndDate" => item.CriticalInboundEndDate?.ToString("yyyy-MM-dd") ?? "-",
+        "CriticalExemptTransferStartDate" => item.CriticalExemptTransferStartDate?.ToString("yyyy-MM-dd") ?? "-",
+        "CriticalExemptTransferEndDate" => item.CriticalExemptTransferEndDate?.ToString("yyyy-MM-dd") ?? "-",
         "OrderInboundStartDate" => item.OrderInboundStartDate?.ToString("yyyy-MM-dd") ?? "-",
         "OrderInboundEndDate" => item.OrderInboundEndDate?.ToString("yyyy-MM-dd") ?? "-",
-        "NonRegularOutEndDate" => item.NonRegularOutEndDate?.ToString("yyyy-MM-dd") ?? "-",
+        "OrderExemptTransferStartDate" => item.OrderExemptTransferStartDate?.ToString("yyyy-MM-dd") ?? "-",
+        "OrderExemptTransferEndDate" => item.OrderExemptTransferEndDate?.ToString("yyyy-MM-dd") ?? "-",
         "EstimatedProcessCompletionDate" => item.EstimatedProcessCompletionDate?.ToString("yyyy-MM-dd") ?? "-",
         // ========== 长度 / 比率 ==========
         "MinLength" => item.MinLength?.ToString("G29") ?? "-",
@@ -1832,9 +1922,9 @@ public partial class WorkOrderExecution
         "InputOutputRatio" => item.InputOutputRatio > 0 ? $"{item.InputOutputRatio:F1}%" : "-",
         "EffectiveInboundRatio" => item.EffectiveInboundRatio.HasValue ? $"{item.EffectiveInboundRatio.Value:F1}%" : "-",
         "CriticalInboundRatio" => item.CriticalInboundRatio.HasValue ? $"{item.CriticalInboundRatio.Value:F1}%" : "-",
+        "CriticalExemptTransferRatio" => item.CriticalExemptTransferRatio.HasValue ? $"{item.CriticalExemptTransferRatio.Value:F1}%" : "-",
         "OrderInboundRatio" => item.OrderInboundRatio.HasValue ? $"{item.OrderInboundRatio.Value:F1}%" : "-",
-        "NonRegularOutRatio" => item.NonRegularOutRatio.HasValue ? $"{item.NonRegularOutRatio.Value:F1}%" : "-",
-        "StockOutRatio" => item.StockOutRatio.HasValue ? $"{item.StockOutRatio.Value:F1}%" : "-",
+        "OrderExemptTransferRatio" => item.OrderExemptTransferRatio.HasValue ? $"{item.OrderExemptTransferRatio.Value:F1}%" : "-",
         // ========== 整数取整（§10.7 列表页整数） ==========
         "TotalMeters" => ((int)item.TotalMeters).ToString(),
         "TotalWeight" => ((int)item.TotalWeight).ToString(),
@@ -1931,8 +2021,9 @@ public partial class WorkOrderExecution
         "SubInspRecoveredWeight" => item.SubInspRecoveredWeight.HasValue ? ((int)item.SubInspRecoveredWeight.Value).ToString() : "-",
         "WarehousingTotalWeight" => item.WarehousingTotalWeight > 0 ? ((int)item.WarehousingTotalWeight).ToString() : "-",
         "CriticalInboundWeight" => item.CriticalInboundWeight > 0 ? ((int)item.CriticalInboundWeight).ToString() : "-",
+        "CriticalExemptTransferWeight" => item.CriticalExemptTransferWeight > 0 ? ((int)item.CriticalExemptTransferWeight).ToString() : "-",
         "OrderInboundWeight" => item.OrderInboundWeight > 0 ? ((int)item.OrderInboundWeight).ToString() : "-",
-        "NonRegularOutWeight" => item.NonRegularOutWeight > 0 ? ((int)item.NonRegularOutWeight).ToString() : "-",
+        "OrderExemptTransferWeight" => item.OrderExemptTransferWeight > 0 ? ((int)item.OrderExemptTransferWeight).ToString() : "-",
         // ========== 可空数值 → "-" ==========
         "ProcessInspectionDefectQty" => item.ProcessInspectionDefectQty?.ToString() ?? "-",
         "FinalInspectionDefectQty" => item.FinalInspectionDefectQty?.ToString() ?? "-",
@@ -1949,8 +2040,9 @@ public partial class WorkOrderExecution
         "FlowIncompleteBatchCount" => item.FlowIncompleteBatchCount.ToString(),
         "WarehousingTotalQty" => item.WarehousingTotalQty > 0 ? item.WarehousingTotalQty.ToString() : "-",
         "CriticalInboundQty" => item.CriticalInboundQty > 0 ? item.CriticalInboundQty.ToString() : "-",
+        "CriticalExemptTransferQty" => item.CriticalExemptTransferQty > 0 ? item.CriticalExemptTransferQty.ToString() : "-",
         "OrderInboundQty" => item.OrderInboundQty > 0 ? item.OrderInboundQty.ToString() : "-",
-        "NonRegularOutQty" => item.NonRegularOutQty > 0 ? item.NonRegularOutQty.ToString() : "-",
+        "OrderExemptTransferQty" => item.OrderExemptTransferQty > 0 ? item.OrderExemptTransferQty.ToString() : "-",
         // ========== 天数 ==========
         "FlowMaxRemainingWorkDays" => item.FlowMaxRemainingWorkDays > 0 ? $"{item.FlowMaxRemainingWorkDays}天" : "-",
         "TotalRemainingWorkDays" => item.TotalRemainingWorkDays.HasValue ? $"{item.TotalRemainingWorkDays}天" : "-",

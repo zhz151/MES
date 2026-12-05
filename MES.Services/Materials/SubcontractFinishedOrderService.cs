@@ -474,19 +474,24 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
             .ToList();
 
         var specMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var salesOrderMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (workOrderNos.Count > 0)
         {
             var rows = await _context.WorkOrders.AsNoTracking()
                 .Where(w => workOrderNos.Contains(w.WorkOrderNo))
-                .Select(w => new { w.WorkOrderNo, w.Specification })
+                .Select(w => new { w.WorkOrderNo, w.Specification, w.SalesOrderNo })
                 .ToListAsync();
             foreach (var row in rows)
+            {
                 specMap[row.WorkOrderNo] = row.Specification;
+                salesOrderMap[row.WorkOrderNo] = row.SalesOrderNo;
+            }
         }
 
         foreach (var item in items)
         {
             var woNo = NormalizeWorkOrderNo(item.WorkOrderNo);
+            item.SalesOrderNo = woNo != null && salesOrderMap.TryGetValue(woNo, out var so) ? so : null;
             if (woNo == null || string.Equals(woNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal))
             {
                 item.TargetForm = "-";

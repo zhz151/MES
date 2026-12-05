@@ -25,6 +25,11 @@ public class CreateOutboundRequest
     public string? SourceOrderNo { get; set; }
     public string? TargetCompany { get; set; }
 
+    /// <summary>
+    /// 目标仓库（仅免检转出使用：订单成品区 / 备料成品区；其它出库类型留空）
+    /// </summary>
+    public int? TargetWarehouseId { get; set; }
+
     [Range(1, int.MaxValue, ErrorMessage = "出库支数必须大于0")]
     public int OutboundQuantity { get; set; }
 

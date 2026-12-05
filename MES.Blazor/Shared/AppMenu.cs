@@ -33,13 +33,53 @@ public static class AppMenu
         ] },
 
         // ─── 工单管理（2026-09-15 拍平：原「工单操作 / 工单查询」两个二级分组取消，5 项并列二级）───
+        // 2026-12：菜单改名（需求调整→工单需求调整，查询工单执行→工单执行现况、查询定尺工单→定尺单定尺现况），
+        //          并「工单需求调整」下移至「工单用料」之后（授权/路由均不变）。
         new() { Label = "工单管理", Policy = Roles.Policies.WorkOrderMenu, Children =
         [
             new() { Label = "工单生成", Href = "/workorders" },
-            new() { Label = "需求调整", Href = "/workorders-demand-adjustment" },
             new() { Label = "工单用料", Href = "/material-plan-overview" },
-            new() { Label = "查询工单执行", Href = "/workorder-execution" },
-            new() { Label = "查询定尺工单", Href = "/fixed-length-work-order-view" },
+            new() { Label = "工单需求调整", Href = "/workorders-demand-adjustment" },
+            new() { Label = "工单执行现况", Href = "/workorder-execution" },
+            new() { Label = "定尺单定尺现况", Href = "/fixed-length-work-order-view" },
+        ] },
+
+        // ─── 物料管理（含嵌套子组：圆棒穿孔；2026-12 用户决策：物料管理 + 仓库管理整体上移至「计划排程」之前）───
+        new() { Label = "物料管理", Policy = Roles.Policies.MaterialMenu, Children =
+        [
+            new() { Label = "采购订单", Href = "/purchase-orders" },
+            new() { Label = "圆棒穿孔", Children =
+            [
+                new() { Label = "圆棒穿孔", Href = "/subcontract-orders" },
+                new() { Label = "子项查询", Href = "/subcontract-return-items" },
+            ] },
+            // 2026-11-23：委外制成品（扁平单行，WZ 单号关联出库/回收）
+            new() { Label = "委外制成品", Href = "/materials/finished-orders" },
+            new() { Label = "供应商管理", Href = "/suppliers" },
+        ] },
+
+        // ─── 仓库管理（成品库为三级分组：外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）───
+        new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Children =
+        [
+            new() { Label = "圆棒库", Href = "/warehouse/roundbar" },
+            new() { Label = "荒管库", Href = "/warehouse/raw" },
+            new() { Label = "半成品库", Href = "/warehouse/semi" },
+            new() { Label = "余料库", Href = "/warehouse/wip" },
+            new() { Label = "成品库", Children =
+            [
+                new() { Label = "外来成品待检区", Href = "/warehouse/external_fg" },
+                new() { Label = "订单成品区", Href = "/warehouse/fg" },
+                new() { Label = "备料成品区", Href = "/warehouse/fg_stock" },
+                new() { Label = "成品不合格区", Href = "/warehouse/defect" },
+            ] },
+            // 2026-11-28：对外加工库（客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）
+            new() { Label = "对外加工库", Children =
+            [
+                new() { Label = "对外加工原料区", Href = "/warehouse/entrusted-inventory/raw" },
+                new() { Label = "对外加工成品区", Href = "/warehouse/entrusted-inventory/finished" },
+            ] },
+            new() { Label = "不合格品查询", Href = "/warehouse/nonconforming" },
+            new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
         ] },
 
         // ─── 计划排程 ───
@@ -97,44 +137,6 @@ public static class AppMenu
                 new() { Label = "无损检验报告", Href = "/quality/ndt-reports" },
             ] },
             new() { Label = "质量证明书", Href = "/quality/certificates" },
-        ] },
-
-        // ─── 物料管理（含嵌套子组：圆棒穿孔）───
-        new() { Label = "物料管理", Policy = Roles.Policies.MaterialMenu, Children =
-        [
-            new() { Label = "采购订单", Href = "/purchase-orders" },
-            new() { Label = "圆棒穿孔", Children =
-            [
-                new() { Label = "圆棒穿孔", Href = "/subcontract-orders" },
-                new() { Label = "子项查询", Href = "/subcontract-return-items" },
-            ] },
-            // 2026-11-23：委外制成品（扁平单行，WZ 单号关联出库/回收）
-            new() { Label = "委外制成品", Href = "/materials/finished-orders" },
-            new() { Label = "供应商管理", Href = "/suppliers" },
-        ] },
-
-        // ─── 仓库管理（成品库为三级分组：外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）───
-        new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Children =
-        [
-            new() { Label = "圆棒库", Href = "/warehouse/roundbar" },
-            new() { Label = "荒管库", Href = "/warehouse/raw" },
-            new() { Label = "半成品库", Href = "/warehouse/semi" },
-            new() { Label = "余料库", Href = "/warehouse/wip" },
-            new() { Label = "成品库", Children =
-            [
-                new() { Label = "外来成品待检区", Href = "/warehouse/external_fg" },
-                new() { Label = "订单成品区", Href = "/warehouse/fg" },
-                new() { Label = "备料成品区", Href = "/warehouse/fg_stock" },
-                new() { Label = "成品不合格区", Href = "/warehouse/defect" },
-            ] },
-            // 2026-11-28：对外加工库（客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）
-            new() { Label = "对外加工库", Children =
-            [
-                new() { Label = "对外加工原料区", Href = "/warehouse/entrusted-inventory/raw" },
-                new() { Label = "对外加工成品区", Href = "/warehouse/entrusted-inventory/finished" },
-            ] },
-            new() { Label = "不合格品查询", Href = "/warehouse/nonconforming" },
-            new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
         ] },
 
         // ─── 设备管理 ───

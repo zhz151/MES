@@ -9,6 +9,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Shared
 @using MES.Core.DTOs.Warehouse
+@using MES.Core.Enums
 @inject InventoryService InventoryService
 @inject PageStateService PageState
 @inject WarehouseService WarehouseService
@@ -192,11 +193,15 @@
                         }
                         <MudTd>
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary"
-                                           Size="Size.Small" Title="更改"
+                                           Size="Size.Small"
+                                           Title="@(item.OutboundType == OutboundType.ExemptTransferOut ? "免检转出记录不支持编辑" : "更改")"
+                                           Disabled="@(item.OutboundType == OutboundType.ExemptTransferOut)"
                                            OnClick="() => StartEdit(item)" />
                         <AuthorizeView Roles="@Roles.Policies.WarehouseDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.DeleteForever" Color="Color.Error"
-                                           Size="Size.Small" Title="物理删除"
+                                           Size="Size.Small"
+                                           Title="@(item.OutboundType == OutboundType.ExemptTransferOut && item.TargetInboundBatchId.HasValue ? "已关联转入批次，不能删除" : "物理删除")"
+                                           Disabled="@(item.OutboundType == OutboundType.ExemptTransferOut && item.TargetInboundBatchId.HasValue)"
                                            OnClick="() => ConfirmDelete(item)" />
                         </AuthorizeView>
                         </MudTd>

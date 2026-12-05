@@ -25,6 +25,12 @@ public class SubcontractReturnItemListDto
     public DateTime OrderDate { get; set; }
 
     public string? SourceWorkOrderNo { get; set; }
+
+    /// <summary>
+    /// 来源工单所属订单号（按来源工单号反查 WorkOrder.SalesOrderNo，供「工单进度树」弹窗取数，不落库）
+    /// </summary>
+    public string? SalesOrderNo { get; set; }
+
     public string? PlantGrade { get; set; }
     public string ProcessSpecification { get; set; } = null!;
     public decimal? UnitWeight { get; set; }

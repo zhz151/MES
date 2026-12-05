@@ -10,6 +10,7 @@
 @using MES.Blazor.Shared
 @using Microsoft.AspNetCore.Authorization
 @inject InventoryService InventoryService
+@inject WarehouseService WarehouseService
 @inject OutboundStateService OutboundState
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
@@ -166,6 +167,9 @@
         public bool CandidatesLoaded { get; set; }
         public string? SourceOrderNo { get; set; }
         public string? TargetCompany { get; set; }
+        /// <summary>免检转出目标仓库（仅 FG / FG_STOCK，2026-12-05）</summary>
+        public int? TargetWarehouseId { get; set; }
+        public string? TargetWarehouseName { get; set; }
         public string? Remark { get; set; }
     }
 
@@ -200,6 +204,7 @@
         new() { Key = "ReturnSourceInventoryBatchNo", Label = "退货-原采购(委外)号", Width = "160" },
         new() { Key = "SourceOrderNo",       Label = "委外-委外单号", Width = "120" },
         new() { Key = "TargetCompany",       Label = "目标单位", IsRequired = true, Width = "120" },
+        new() { Key = "TargetWarehouse",     Label = "转入仓库", Width = "140" },
         new() { Key = "Remark",              Label = "备注", Width = "120" },
     };
 
@@ -217,6 +222,10 @@
                 SetNotApplicable("OutboundMeters");
                 break;
         }
+
+        // 免检转出仅外来成品待检区 / 备料成品区可用 → 其余仓库隐藏「转入仓库」列
+        if (!WarehouseAllowedOutboundTypes.IsAllowed(_warehouseCode, OutboundType.ExemptTransferOut))
+            SetNotApplicable("TargetWarehouse");
     }
 
     private static void SetNotApplicable(List<ColumnDef> cols, string key)
@@ -407,7 +416,7 @@
             case "WorkOrderNo":
                 // 生产领料的「本工单」= 入库批工单号（只读）、「非工单」= 空；
                 // 仅「其它工单」需手填，其它出库类型保持可编辑。
-                // 订单成品区 / 外来成品待检区销售出库：归属工单号 = 库存批自身工单，只读（2026-11-24）。
+                // 订单成品区销售出库：归属工单号 = 库存批自身工单，只读（2026-11-24；2026-12-06 收窄至 FG）。
                 if ((item.OutboundType == OutboundType.ProductionPick
                         && item.UsageDestination != OutboundUsageDestination.OtherWorkOrder)
                     || (item.OutboundType == OutboundType.SalesOut && IsSalesWorkOrderLocked))
@@ -472,11 +481,46 @@
                 builder.CloseComponent();
                 break;
             case "TargetCompany":
+                // 免检转出落点为目标仓库，不涉及目标单位（2026-12-05）
+                if (item.OutboundType == OutboundType.ExemptTransferOut)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddContent(1, "-");
+                    builder.CloseElement();
+                    break;
+                }
                 builder.OpenComponent<MudTextField<string>>(0);
                 builder.AddAttribute(1, "Variant", Variant.Outlined);
                 builder.AddAttribute(2, "Dense", true);
                 builder.AddAttribute(3, "Value", item.TargetCompany);
                 builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => item.TargetCompany = v));
+                builder.CloseComponent();
+                break;
+            case "TargetWarehouse":
+                // 免检转出：手工选择目标仓库（订单成品区 FG / 备料成品区 FG_STOCK，2026-12-05）
+                if (item.OutboundType != OutboundType.ExemptTransferOut)
+                {
+                    builder.OpenElement(0, "small");
+                    builder.AddContent(1, "-");
+                    builder.CloseElement();
+                    break;
+                }
+                builder.OpenComponent<MudSelect<int?>>(0);
+                builder.AddAttribute(1, "Variant", Variant.Outlined);
+                builder.AddAttribute(2, "Dense", true);
+                builder.AddAttribute(3, "Value", item.TargetWarehouseId);
+                builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => OnTargetWarehouseChanged(item, v)));
+                builder.AddAttribute(5, "ChildContent", (RenderFragment)(b2 =>
+                {
+                    foreach (var wh in _transferTargets.Where(x => x.Id != item.WarehouseId))
+                    {
+                        b2.OpenComponent<MudSelectItem<int?>>(0);
+                        b2.AddAttribute(1, "Value", (int?)wh.Id);
+                        b2.AddAttribute(2, "Text", wh.Name);
+                        b2.AddAttribute(3, "ChildContent", (RenderFragment)(b3 => b3.AddContent(0, wh.Name)));
+                        b2.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "Remark":
@@ -493,6 +537,40 @@
     /// <summary>出库类型下拉：按当前仓库白名单裁剪（2026-11-27，见 WarehouseAllowedOutboundTypes）。</summary>
     private List<EnumOption> _outboundTypeOptions = new();
     private static readonly List<EnumOption> _usageDestinationOptions = DisplayHelper.GetEnumOptions<OutboundUsageDestination>();
+
+    /// <summary>免检转出目标仓库候选：订单成品区 FG / 备料成品区 FG_STOCK（2026-12-05）</summary>
+    private List<WarehouseDto> _transferTargets = new();
+
+    private static bool IsNoWorkOrder(string? workOrderNo)
+        => string.IsNullOrWhiteSpace(workOrderNo)
+           || string.Equals(workOrderNo.Trim(), WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>免检转出默认目标仓库：有正式工单 → 订单成品区；无工单 → 备料成品区（可手改）。</summary>
+    private int? DefaultTransferTargetId(OutboundItem item)
+    {
+        var code = IsNoWorkOrder(item.BatchWorkOrderNo)
+            ? WarehouseCodes.FinishedStock
+            : WarehouseCodes.FinishedGoods;
+
+        // 目标仓库不能与来源仓库相同：无工单的备料成品批无法转入（只能转订单成品区且需正式工单）
+        if (string.Equals(code, _warehouseCode, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return _transferTargets.FirstOrDefault(w =>
+            string.Equals(w.Code, code, StringComparison.OrdinalIgnoreCase))?.Id;
+    }
+
+    private void OnTargetWarehouseChanged(OutboundItem item, int? value)
+    {
+        item.TargetWarehouseId = value;
+        item.TargetWarehouseName = _transferTargets.FirstOrDefault(w => w.Id == value)?.Name;
+    }
+
+    private void ApplyDefaultTargetWarehouse(OutboundItem item)
+    {
+        item.TargetWarehouseId = DefaultTransferTargetId(item);
+        item.TargetWarehouseName = _transferTargets.FirstOrDefault(w => w.Id == item.TargetWarehouseId)?.Name;
+    }
 
     /// <summary>
     /// 当前仓库的默认出库类型：优先生产领用，其次销售出库，再次委外穿孔/委外制成品/退货/其它（取首个允许者）。
@@ -544,13 +622,25 @@
         // 目标单位随出库类型重设（之后按类型自动带出，用户可再手改；2026-11-24）
         ApplyDefaultTargetCompany(item);
 
+        // 免检转出目标仓库：切到该类型按工单有无带默认值，切走则清空（2026-12-05）
+        if (value == OutboundType.ExemptTransferOut)
+        {
+            if (!item.TargetWarehouseId.HasValue)
+                ApplyDefaultTargetWarehouse(item);
+        }
+        else
+        {
+            item.TargetWarehouseId = null;
+            item.TargetWarehouseName = null;
+        }
+
         if (value != OutboundType.ProductionPick)
         {
             item.UsageDestination = null;
             // 退货出库：切到该类型时按本行入库批溯源原采购/委外单候选
             if (value == OutboundType.ReturnOut)
                 await LoadReturnSourceCandidatesAsync(item);
-            // 销售出库：订单成品区 / 外来成品待检区归属工单号恒取库存批工单（不允许改工单借发，2026-11-24）
+            // 销售出库：订单成品区归属工单号恒取库存批工单（不允许改工单借发，2026-11-24）
             else if (value == OutboundType.SalesOut)
             {
                 if (IsSalesWorkOrderLocked)
@@ -670,20 +760,11 @@
     /// <summary>是否订单成品区（FG）</summary>
     private bool IsFgWarehouse => string.Equals(_warehouseCode, WarehouseCodes.FinishedGoods, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>是否外来成品待检区（EXTERNAL_FG）</summary>
-    private bool IsExternalFinishedWarehouse => string.Equals(_warehouseCode, WarehouseCodes.ExternalFinished, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>是否备料成品区（FG_STOCK）</summary>
-    private bool IsFinishedStockWarehouse => string.Equals(_warehouseCode, WarehouseCodes.FinishedStock, StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>销售出库受「订单成品」约束的三区</summary>
-    private bool IsSalesFinishedWarehouse => IsFgWarehouse || IsExternalFinishedWarehouse || IsFinishedStockWarehouse;
-
-    /// <summary>销售出库归属工单号锁定为库存批自身工单：订单成品区 + 外来成品待检区（备料成品区保留手填，2026-11-24）。</summary>
-    private bool IsSalesWorkOrderLocked => IsFgWarehouse || IsExternalFinishedWarehouse;
-
-    /// <summary>非正规入库区：外来成品待检区 + 备料成品区（销售出库前需二次确认，2026-11-24）。</summary>
-    private bool IsNonFormalSalesWarehouse => IsExternalFinishedWarehouse || IsFinishedStockWarehouse;
+    /// <summary>
+    /// 销售出库归属工单号锁定为库存批自身工单：仅订单成品区（FG）。
+    /// 2026-12-06：FG_STOCK / EXTERNAL_FG 已不允许 SalesOut（白名单剔除），锁定范围随之收窄至 FG。
+    /// </summary>
+    private bool IsSalesWorkOrderLocked => IsFgWarehouse;
 
     private List<OutboundItem> _items = new();
     private string _dateText = DateTime.Today.ToString("yyyy-MM-dd");
@@ -711,6 +792,20 @@
         _outboundTypeOptions = DisplayHelper.GetEnumOptions<OutboundType>()
             .Where(o => allowedOutboundTypes.Contains(Enum.Parse<OutboundType>(o.Value)))
             .ToList();
+
+        // 免检转出目标仓库候选（2026-12-05）
+        if (allowedOutboundTypes.Contains(OutboundType.ExemptTransferOut))
+        {
+            var whResp = await WarehouseService.GetAllAsync();
+            if (whResp.Success && whResp.Data != null)
+            {
+                _transferTargets = whResp.Data
+                    .Where(w => string.Equals(w.Code, WarehouseCodes.FinishedGoods, StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(w.Code, WarehouseCodes.FinishedStock, StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(w => w.SortOrder)
+                    .ToList();
+            }
+        }
 
         // 列定义
         _allColumns = GetAllColumnDefs();
@@ -756,6 +851,11 @@
             if (defaultType == OutboundType.SalesOut)
                 foreach (var item in _items)
                     await AutoFillSalesTargetCompanyAsync(item);
+
+            // 免检转出默认：按库存批有无正式工单带出目标仓库
+            if (defaultType == OutboundType.ExemptTransferOut)
+                foreach (var item in _items)
+                    ApplyDefaultTargetWarehouse(item);
         }
     }
 
@@ -828,18 +928,35 @@
                 errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库重量必须大于0");
             if (item.OutboundWeight > item.RemainingWeight)
                 errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：出库重量超过剩余量({item.RemainingWeight:G29}kg)");
-            if (string.IsNullOrWhiteSpace(item.TargetCompany))
+            // 免检转出不要求目标单位（目标仓库才是落点，2026-12-05）
+            if (item.OutboundType != OutboundType.ExemptTransferOut
+                && string.IsNullOrWhiteSpace(item.TargetCompany))
                 errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：目标单位必填");
+            if (item.OutboundType == OutboundType.ExemptTransferOut)
+            {
+                if (!item.TargetWarehouseId.HasValue)
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：免检转出必须选择「转入仓库」");
+                else
+                {
+                    var target = _transferTargets.FirstOrDefault(w => w.Id == item.TargetWarehouseId);
+                    // 转入订单成品区：出库工单号必填（手填优先；未填时才回落库存批工单）
+                    // 备料成品区无归属工单是常态，转出到订单成品区以手填工单号为准（2026-12-06）
+                    if (target != null
+                        && string.Equals(target.Code, WarehouseCodes.FinishedGoods, StringComparison.OrdinalIgnoreCase)
+                        && IsNoWorkOrder(item.WorkOrderNo)
+                        && IsNoWorkOrder(item.BatchWorkOrderNo))
+                        errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：转入「订单成品区」必须填写出库工单号");
+                }
+            }
             if (item.OutboundType == OutboundType.SalesOut)
             {
                 if (IsSalesWorkOrderLocked && string.IsNullOrWhiteSpace(item.BatchWorkOrderNo))
                 {
-                    var area = IsFgWarehouse ? "订单成品区" : "外来成品待检区";
-                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：{area}销售出库按库存批关联工单归属，当前库存批无关联工单，无法出库");
+                    errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：订单成品区销售出库按库存批关联工单归属，当前库存批无关联工单，无法出库");
                 }
                 else if (string.IsNullOrWhiteSpace(ResolveSubmitWorkOrderNo(item)))
                     errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：销售出库时，出库工单号必填");
-                // 锁定区（订单成品区/外来成品待检区）的成品归属直接由库存批工单推导，临界成品不得销售出库（2026-11-24）
+                // 订单成品区销售出库：成品归属直接由库存批工单推导，临界成品不得销售出库（2026-11-24）
                 else if (IsSalesWorkOrderLocked && item.OrderMatch == OrderMatch.Critical)
                     errors.Add($"第{i + 1}行（{item.InventoryBatchNo}）：库存批为「临界成品」（制造状态/制态附录与工单交货状态/交态附录不一致），不满足订单成品交付条件，不能销售出库");
             }
@@ -877,21 +994,6 @@
             return;
         }
 
-        // 非正规入库区（外来成品待检区 / 备料成品区）销售出库：警示确认后可强制出库（2026-11-24）
-        if (IsNonFormalSalesWarehouse && _items.Any(i => i.OutboundType == OutboundType.SalesOut))
-        {
-            var area = IsExternalFinishedWarehouse ? "外来成品待检区" : "备料成品区";
-            var dialog = await DialogService.ShowAsync<ConfirmDialog>("销售出库确认", new DialogParameters
-            {
-                ["ContentText"] = $"本次销售出库来自「{area}」，未经订单成品区正规入库流程，出库后将按「非正规入库」统计。是否继续出库？",
-                ["ConfirmText"] = "继续出库",
-                ["Color"] = Color.Warning
-            });
-            var dialogResult = await dialog.Result;
-            if (dialogResult is null || dialogResult.Canceled)
-                return;
-        }
-
         var first = _items[0];
 
         _isSubmitting = true;
@@ -907,6 +1009,7 @@
                 ReturnSourceInventoryBatchNo = string.IsNullOrEmpty(first.ReturnSourceInventoryBatchNo) ? null : first.ReturnSourceInventoryBatchNo,
                 SourceOrderNo = string.IsNullOrEmpty(first.SourceOrderNo) ? null : first.SourceOrderNo,
                 TargetCompany = string.IsNullOrEmpty(first.TargetCompany) ? null : first.TargetCompany,
+                TargetWarehouseId = first.OutboundType == OutboundType.ExemptTransferOut ? first.TargetWarehouseId : null,
                 OutboundDate = parsedDate,
                 Remark = string.IsNullOrEmpty(first.Remark) ? null : first.Remark,
                 Items = _items.Select(i => new OutboundItemRequest
@@ -921,6 +1024,7 @@
                     ReturnSourceInventoryBatchNo = string.IsNullOrEmpty(i.ReturnSourceInventoryBatchNo) ? null : i.ReturnSourceInventoryBatchNo,
                     SourceOrderNo = string.IsNullOrEmpty(i.SourceOrderNo) ? null : i.SourceOrderNo,
                     TargetCompany = string.IsNullOrEmpty(i.TargetCompany) ? null : i.TargetCompany,
+                    TargetWarehouseId = i.OutboundType == OutboundType.ExemptTransferOut ? i.TargetWarehouseId : null,
                     Remark = string.IsNullOrEmpty(i.Remark) ? null : i.Remark,
                 }).ToList()
             };
@@ -961,6 +1065,14 @@
         curr.UsageDestination = prev.UsageDestination;
         curr.WorkOrderNo = prev.WorkOrderNo;
         curr.TargetCompany = prev.TargetCompany;
+        // 免检转出目标仓库按本行库存批工单默认推导（不沿用上一行），其余类型清空
+        if (curr.OutboundType == OutboundType.ExemptTransferOut)
+            ApplyDefaultTargetWarehouse(curr);
+        else
+        {
+            curr.TargetWarehouseId = null;
+            curr.TargetWarehouseName = null;
+        }
         curr.Remark = prev.Remark;
         if (curr.OutboundType == OutboundType.ReturnOut)
         {

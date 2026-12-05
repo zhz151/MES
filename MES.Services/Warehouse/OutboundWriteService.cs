@@ -21,6 +21,7 @@ public class OutboundWriteService : IOutboundWriteService
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly ILogger<OutboundWriteService> _logger;
     private readonly IInventorySyncService? _syncService;
+    private readonly INotificationService? _notificationService;
 
     private static readonly Expression<Func<OutboundRecord, OutboundRecordDto>> OutboundToDtoExpr = r => new OutboundRecordDto
     {
@@ -33,6 +34,8 @@ public class OutboundWriteService : IOutboundWriteService
         ReturnSourceInventoryBatchNo = r.ReturnSourceInventoryBatchNo,
         SourceOrderNo = r.SourceOrderNo,
         TargetCompany = r.TargetCompany,
+        TargetWarehouseId = r.TargetWarehouseId,
+        TargetInboundBatchId = r.TargetInboundBatchId,
         OutboundQuantity = r.OutboundQuantity,
         OutboundWeight = r.OutboundWeight,
         OutboundMeters = r.OutboundMeters,
@@ -71,7 +74,8 @@ public class OutboundWriteService : IOutboundWriteService
         => string.Equals(warehouseCode, WarehouseCodes.FinishedStock, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 销售出库受「订单成品」约束的成品三区：订单成品区（FG）/ 备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）。
+    /// 销售出库受「订单成品」约束的仓库（2026-12-05 收窄为仅订单成品区）：
+    /// 外来成品待检区 / 备料成品区已不允许销售出库，历史记录编辑路径仍可能命中，故不删除旧分支判定。
     /// </summary>
     private static bool IsSalesOutFinishedWarehouseCode(string? warehouseCode)
         => IsFgWarehouseCode(warehouseCode)
@@ -109,12 +113,14 @@ public class OutboundWriteService : IOutboundWriteService
         AppDbContext context,
         IWorkOrderExecutionService workOrderExecutionService,
         ILogger<OutboundWriteService> logger,
-        IInventorySyncService? syncService = null)
+        IInventorySyncService? syncService = null,
+        INotificationService? notificationService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
         _syncService = syncService;
+        _notificationService = notificationService;
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -222,10 +228,14 @@ public class OutboundWriteService : IOutboundWriteService
     /// <summary>
     /// 出库类型白名单校验（2026-11-27）：按库存批所属仓库限定可用的出库类型。
     /// 未知仓库不校验。单条 / 批量 / 更新三路径共用。
+    /// <para>2026-12-05：更新路径传 <paramref name="originalType"/>，历史记录类型未变更时跳过白名单
+    /// （外来成品待检区 / 备料成品区的历史销售出库记录仍可编辑，仅禁止新建）。</para>
     /// </summary>
     private static void EnsureOutboundTypeAllowed(
-        string? warehouseCode, OutboundType outboundType, string rowPrefix = "")
+        string? warehouseCode, OutboundType outboundType, string rowPrefix = "",
+        OutboundType? originalType = null)
     {
+        if (originalType.HasValue && originalType.Value == outboundType) return;
         if (string.IsNullOrEmpty(warehouseCode)) return;
         if (WarehouseAllowedOutboundTypes.IsAllowed(warehouseCode, outboundType)) return;
 
@@ -237,7 +247,8 @@ public class OutboundWriteService : IOutboundWriteService
 
     /// <summary>
     /// 出库单一致性校验（2026-11-24，单条 / 批量 / 更新三路径共用）：
-    /// 目标单位必填；销售出库工单号必填；委外两类单号必填且必须真实存在；生产领料的去向与工单号匹配。
+    /// 目标单位必填（免检转出改用「目标仓库」，不校验目标单位）；销售出库工单号必填；
+    /// 委外两类单号必填且必须真实存在；生产领料的去向与工单号匹配。
     /// </summary>
     private async Task ValidateOutboundRulesAsync(
         OutboundType outboundType,
@@ -248,7 +259,7 @@ public class OutboundWriteService : IOutboundWriteService
         string? targetCompany,
         string rowPrefix = "")
     {
-        if (string.IsNullOrWhiteSpace(targetCompany))
+        if (outboundType != OutboundType.ExemptTransferOut && string.IsNullOrWhiteSpace(targetCompany))
             throw new BusinessException($"{rowPrefix}目标单位必填");
 
         // 「非工单」哨兵不是真实工单号，视为未填
@@ -279,6 +290,124 @@ public class OutboundWriteService : IOutboundWriteService
                 throw new BusinessException($"{rowPrefix}领用去向为「其它工单」时，出库工单号必填");
             if (usageDestination == OutboundUsageDestination.SelfWorkOrder && string.IsNullOrWhiteSpace(batchWorkOrderNo))
                 throw new BusinessException($"{rowPrefix}入库批无关联工单，不能选择「本工单」");
+        }
+    }
+
+    /// <summary>免检转出的目标仓库解析结果。</summary>
+    private sealed record ExemptTransferTarget(int WarehouseId, string Name);
+
+    /// <summary>
+    /// 免检转出校验（2026-12-05 建；2026-12-06 口径修正）：
+    /// <para>① 必须指定目标仓库，且只能是订单成品区 / 备料成品区，不能与来源仓库相同；</para>
+    /// <para>② 转入订单成品区（FG）→ 出库工单号必填且真实存在，库存批须为成品、已填制造状态，
+    ///    该工单已设交货状态（按制造状态/制态附录 vs 交货状态/交态附录可判为订单成品或临界成品，两档均允许）；</para>
+    /// <para>③ 转入备料成品区（FG_STOCK）→ 不要求工单号（备料区不绑定工单，目标批工单号由入库存侧清空）。</para>
+    /// 非免检转出返回 null。单条 / 批量两路径共用（更新路径不允许编辑免检转出）。
+    /// <para>来源库存批自身有无工单不作限制：备料成品区 / 外来成品待检区的批本就无归属工单，
+    /// 转出到订单成品区的归属以「出库工单号」为准（用户 2026-12-06 拍板）。</para>
+    /// </summary>
+    private async Task<ExemptTransferTarget?> ValidateAndResolveExemptTransferAsync(
+        OutboundType outboundType,
+        int? targetWarehouseId,
+        string? sourceWarehouseCode,
+        InventoryBatch batch,
+        string? resolvedWorkOrderNo,
+        string rowPrefix = "")
+    {
+        if (outboundType != OutboundType.ExemptTransferOut) return null;
+
+        if (!targetWarehouseId.HasValue)
+            throw new BusinessException($"{rowPrefix}免检转出必须指定目标仓库（订单成品区 / 备料成品区）");
+
+        var target = await _context.Warehouses.AsNoTracking()
+            .Where(w => w.Id == targetWarehouseId.Value)
+            .Select(w => new { w.Id, w.Code, w.Name })
+            .FirstOrDefaultAsync();
+        if (target == null)
+            throw new BusinessException($"{rowPrefix}目标仓库不存在");
+
+        var targetIsFg = IsFgWarehouseCode(target.Code);
+        var targetIsStock = IsFinishedStockWarehouseCode(target.Code);
+        if (!targetIsFg && !targetIsStock)
+            throw new BusinessException($"{rowPrefix}免检转出目标仓库只能是订单成品区或备料成品区");
+
+        if (!string.IsNullOrEmpty(sourceWarehouseCode)
+            && string.Equals(target.Code, sourceWarehouseCode, StringComparison.OrdinalIgnoreCase))
+            throw new BusinessException($"{rowPrefix}目标仓库不能与来源仓库相同");
+
+        // 转入订单成品区：出库工单号必填，且物料须满足该工单的订单成品/临界成品条件
+        if (targetIsFg)
+        {
+            var hasWorkOrder = !string.IsNullOrWhiteSpace(resolvedWorkOrderNo)
+                && !string.Equals(resolvedWorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal);
+            if (!hasWorkOrder)
+                throw new BusinessException($"{rowPrefix}转入订单成品区的免检转出必须填写出库工单号");
+
+            await ValidateExemptTransferFinishedAsync(resolvedWorkOrderNo!, batch, rowPrefix);
+        }
+
+        return new ExemptTransferTarget(target.Id, target.Name ?? string.Empty);
+    }
+
+    /// <summary>
+    /// 免检转出物料与出库工单的成品归属校验（2026-12-06）：
+    /// 物料须为成品、已填制造状态、工单须真实存在。
+    /// 满足即能按「制造状态/制态附录 vs 交货状态/交态附录」判为订单成品（完全一致）
+    /// 或临界成品（部分一致），两档均允许转入订单成品区。
+    /// </summary>
+    private async Task ValidateExemptTransferFinishedAsync(
+        string workOrderNo, InventoryBatch batch, string rowPrefix)
+    {
+        if (batch.MaterialForm != MaterialForm.Finished)
+            throw new BusinessException($"{rowPrefix}免检转出仅适用于成品，当前库存批不是成品");
+
+        var workOrderExists = await _context.WorkOrders.AsNoTracking()
+            .AnyAsync(w => w.WorkOrderNo == workOrderNo);
+        if (!workOrderExists)
+            throw new BusinessException($"{rowPrefix}免检转出出库工单号「{workOrderNo}」不存在");
+
+        if (!EnumHelper.TryParse<DeliveryState>(batch.ManufacturingStatus).HasValue)
+            throw new BusinessException($"{rowPrefix}库存批未填写制造状态，无法判定订单成品/临界成品");
+    }
+
+    /// <summary>
+    /// 免检转出提交后，按目标仓库生成「免检转入待确认」提醒（每仓库一条未读摘要，TargetId=仓库 Id）。
+    /// 提醒仅作入口，权威待确认清单由出库记录查询得出。
+    /// </summary>
+    private async Task TryCreateExemptTransferPendingNotificationsAsync(
+        IReadOnlyCollection<(int TargetWarehouseId, decimal Weight)> transfers)
+    {
+        if (_notificationService == null || transfers.Count == 0) return;
+
+        var targetIds = transfers.Select(t => t.TargetWarehouseId).Distinct().ToList();
+        try
+        {
+            var warehouses = await _context.Warehouses.AsNoTracking()
+                .Where(w => targetIds.Contains(w.Id))
+                .Select(w => new { w.Id, w.Code, w.Name })
+                .ToListAsync();
+
+            foreach (var id in targetIds)
+            {
+                var unreadExists = await _context.Notifications.AsNoTracking()
+                    .AnyAsync(n => n.NotificationType == nameof(NotificationType.ExemptTransferInPending)
+                                   && n.TargetId == id && !n.IsRead);
+                if (unreadExists) continue;
+
+                var rows = transfers.Where(t => t.TargetWarehouseId == id).ToList();
+                var totalWeight = WeightRoundingHelper.Round(rows.Sum(r => r.Weight));
+                var warehouse = warehouses.FirstOrDefault(w => w.Id == id);
+                await _notificationService.CreateAsync(
+                    nameof(NotificationType.ExemptTransferInPending),
+                    "免检转入待确认",
+                    $"{warehouse?.Name ?? "目标仓库"}有 {rows.Count} 笔免检转出待确认入库（合计 {totalWeight:G29}kg）。",
+                    id,
+                    warehouse?.Code);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "免检转入待确认通知创建失败（不影响主流程）");
         }
     }
 
@@ -458,9 +587,14 @@ public class OutboundWriteService : IOutboundWriteService
             // 出库类型白名单校验（2026-11-27）
             EnsureOutboundTypeAllowed(warehouseCode, request.OutboundType);
 
-            // 订单成品区销售出库：归属工单号一律取库存批自身工单，不采信手填（2026-11-24）
+            // 出库工单号：免检转出/销售出库手填优先，未填回落库存批工单（2026-12-06）
             var resolvedWorkOrderNo = ResolveSalesOutWorkOrderNo(
                 request.OutboundType, request.WorkOrderNo ?? batch.WorkOrderNo, batch.WorkOrderNo, warehouseCode);
+
+            // 免检转出：解析目标仓库，转入订单成品区时按出库工单号校验成品归属（2026-12-06）
+            var exemptTarget = await ValidateAndResolveExemptTransferAsync(
+                request.OutboundType, request.TargetWarehouseId, warehouseCode, batch, resolvedWorkOrderNo);
+
             var resolvedUsageDestination = ResolveUsageDestination(
                 request.OutboundType, resolvedWorkOrderNo, batch.WorkOrderNo);
             await ValidateOutboundRulesAsync(
@@ -500,6 +634,7 @@ public class OutboundWriteService : IOutboundWriteService
                 ReturnSourceInventoryBatchNo = request.ReturnSourceInventoryBatchNo,
                 SourceOrderNo = request.SourceOrderNo,
                 TargetCompany = request.TargetCompany,
+                TargetWarehouseId = exemptTarget?.WarehouseId,
                 OutboundQuantity = request.OutboundQuantity,
                 OutboundWeight = request.OutboundWeight,
                 OutboundMeters = request.OutboundMeters,
@@ -519,7 +654,13 @@ public class OutboundWriteService : IOutboundWriteService
             // 委外制成品出库 → 实发量变化 → 重算委外制成品单完成状态（2026-11-23）
             await TrySyncSubcontractManufacturingOrdersAsync(new[] { record });
 
+            // 免检转出 → 目标仓库生成「免检转入待确认」提醒（2026-12-05）
+            if (exemptTarget != null)
+                await TryCreateExemptTransferPendingNotificationsAsync(
+                    new[] { (exemptTarget.WarehouseId, record.OutboundWeight) });
+
             var dto = OutboundToDto(record);
+            dto.TargetWarehouseName = exemptTarget?.Name;
             return dto;
         }
         catch
@@ -548,6 +689,8 @@ public class OutboundWriteService : IOutboundWriteService
             var createdRecords = new List<OutboundRecord>();
             // 退货量上限在批量路径需内存累计（同批未保存的退货记录进不了数据库查询）
             var inBatchReturns = new Dictionary<(string OrderNo, int? Sequence), (decimal Quantity, decimal Weight)>();
+            // 免检转出按目标仓库汇总，提交后生成待确认提醒（2026-12-05）
+            var exemptTransfers = new List<(int TargetWarehouseId, decimal Weight)>();
 
             foreach (var item in request.Items)
             {
@@ -560,10 +703,15 @@ public class OutboundWriteService : IOutboundWriteService
                 EnsureOutboundTypeAllowed(
                     warehouseCodes.GetValueOrDefault(batch.WarehouseId), resolvedOutboundType,
                     $"批次{batch.InventoryBatchNo}：");
-                // 订单成品区销售出库：归属工单号一律取库存批自身工单，不采信手填（2026-11-24）
+                // 出库工单号：免检转出/销售出库手填优先，未填回落库存批工单（2026-12-06）
                 var resolvedWorkOrderNo = ResolveSalesOutWorkOrderNo(
                     resolvedOutboundType, item.WorkOrderNo ?? request.WorkOrderNo ?? batch.WorkOrderNo,
                     batch.WorkOrderNo, warehouseCodes.GetValueOrDefault(batch.WarehouseId),
+                    $"批次{batch.InventoryBatchNo}：");
+                // 免检转出：解析目标仓库，转入订单成品区时按出库工单号校验成品归属（2026-12-06）
+                var exemptTarget = await ValidateAndResolveExemptTransferAsync(
+                    resolvedOutboundType, item.TargetWarehouseId ?? request.TargetWarehouseId,
+                    warehouseCodes.GetValueOrDefault(batch.WarehouseId), batch, resolvedWorkOrderNo,
                     $"批次{batch.InventoryBatchNo}：");
                 var resolvedTargetCompany = item.TargetCompany ?? request.TargetCompany;
                 var resolvedUsageDestination = item.UsageDestination ?? request.UsageDestination
@@ -614,6 +762,7 @@ public class OutboundWriteService : IOutboundWriteService
                     ReturnSourceInventoryBatchNo = item.ReturnSourceInventoryBatchNo ?? request.ReturnSourceInventoryBatchNo,
                     SourceOrderNo = resolvedSourceOrderNo,
                     TargetCompany = resolvedTargetCompany,
+                    TargetWarehouseId = exemptTarget?.WarehouseId,
                     OutboundQuantity = item.OutboundQuantity,
                     OutboundWeight = item.OutboundWeight,
                     OutboundMeters = item.OutboundMeters,
@@ -623,8 +772,11 @@ public class OutboundWriteService : IOutboundWriteService
 
                 _context.OutboundRecords.Add(record);
                 createdRecords.Add(record);
+                if (exemptTarget != null)
+                    exemptTransfers.Add((exemptTarget.WarehouseId, item.OutboundWeight));
 
                 var dto = OutboundToDto(record);
+                dto.TargetWarehouseName = exemptTarget?.Name;
                 results.Add(dto);
             }
 
@@ -644,6 +796,8 @@ public class OutboundWriteService : IOutboundWriteService
             await TrySyncReturnSourceOrdersAsync(createdRecords);
             // 委外制成品出库 → 实发量变化 → 重算委外制成品单完成状态（2026-11-23）
             await TrySyncSubcontractManufacturingOrdersAsync(createdRecords);
+            // 免检转出 → 目标仓库生成「免检转入待确认」提醒（2026-12-05）
+            await TryCreateExemptTransferPendingNotificationsAsync(exemptTransfers);
 
             return new BatchOutboundResult
             {
@@ -669,6 +823,16 @@ public class OutboundWriteService : IOutboundWriteService
 
             if (entity == null)
                 throw new BusinessException("出库记录不存在");
+
+            // 免检转出记录不允许编辑：已确认链路改写会失配，未确认如需调整请删除后重出（2026-12-05）
+            if (entity.OutboundType == OutboundType.ExemptTransferOut)
+                throw new BusinessException("免检转出记录不支持编辑，如需调整请删除后重新出库");
+
+            // 其它类型不能改成免检转出（须走创建路径以生成目标仓库待确认提醒，2026-12-05）
+            if (request.OutboundType.HasValue
+                && request.OutboundType.Value == OutboundType.ExemptTransferOut
+                && entity.OutboundType != OutboundType.ExemptTransferOut)
+                throw new BusinessException("免检转出只能通过出库创建，不能由其它出库类型修改而来");
 
             var oldQty = entity.OutboundQuantity;
             var oldWt = entity.OutboundWeight;
@@ -703,8 +867,8 @@ public class OutboundWriteService : IOutboundWriteService
                 // 订单成品区 / 外来成品待检区销售出库：归属工单号一律取库存批自身工单，不采信手填（2026-11-24）
                 entity.WorkOrderNo = ResolveSalesOutWorkOrderNo(
                     entity.OutboundType, entity.WorkOrderNo, batch.WorkOrderNo, warehouseCode);
-                // 出库类型白名单校验（2026-11-27）
-                EnsureOutboundTypeAllowed(warehouseCode, entity.OutboundType);
+                // 出库类型白名单校验（2026-11-27）；历史记录类型未变更时放行（2026-12-05）
+                EnsureOutboundTypeAllowed(warehouseCode, entity.OutboundType, originalType: oldOutboundType);
             }
 
             // 领用去向：显式传入优先；否则按「出库类型 + 出库工单号 ?= 入库批工单号」重推导
@@ -797,6 +961,10 @@ public class OutboundWriteService : IOutboundWriteService
             .AnyAsync(x => x.OutboundRecordId == id);
         if (referenced)
             throw new BusinessException("该出库记录已被生产批次合并投料领用，不可删除");
+
+        // 免检转出已确认转入 → 删除会破坏目标入库批的来源链路（2026-12-05）；未确认的允许删除（撤销待转入）
+        if (entity.OutboundType == OutboundType.ExemptTransferOut && entity.TargetInboundBatchId.HasValue)
+            throw new BusinessException("该免检转出已确认转入，不可删除；如需调整请先处理目标入库批");
 
         using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 

@@ -984,8 +984,18 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                 .Select(e => new { e.WorkOrderNo, e.ScheduleStage, e.UrgencyLevel, e.RawMaterialLockRemark, e.TheoreticalCutoffDate })
                 .ToListAsync();
             var execMap = execLookup.ToDictionary(e => e.WorkOrderNo, e => e, StringComparer.OrdinalIgnoreCase);
+
+            // 来源工单所属订单号（供列表「来源工单号」列打开工单进度树；工单不存在则留空 → 单元格退化为纯文本）
+            var salesOrderMap = await _context.WorkOrders.AsNoTracking()
+                .Where(w => workOrderNos.Contains(w.WorkOrderNo))
+                .Select(w => new { w.WorkOrderNo, w.SalesOrderNo })
+                .ToDictionaryAsync(w => w.WorkOrderNo, w => w.SalesOrderNo, StringComparer.OrdinalIgnoreCase);
+
             foreach (var item in allItems)
             {
+                if (item.SourceWorkOrderNo != null && salesOrderMap.TryGetValue(item.SourceWorkOrderNo, out var salesOrderNo))
+                    item.SalesOrderNo = salesOrderNo;
+
                 if (item.SourceWorkOrderNo != null && execMap.TryGetValue(item.SourceWorkOrderNo, out var exec))
                 {
                     item.ExecutionScheduleStage = exec.ScheduleStage;

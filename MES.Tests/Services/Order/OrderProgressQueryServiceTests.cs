@@ -53,7 +53,8 @@ public class OrderProgressQueryServiceTests : TestBase
 
     /// <summary>造一条订单成品区存批次（OrderFinished，成品库）</summary>
     private static InventoryBatch NewOrderFinishedBatch(int warehouseId, string batchNo, string workOrderNo,
-        decimal initialWeight, decimal remainingWeight)
+        decimal initialWeight, decimal remainingWeight,
+        string? productionBatchNo = null, string? additionalBatchEntries = null)
         => new()
         {
             InventoryBatchNo = batchNo,
@@ -70,6 +71,8 @@ public class OrderProgressQueryServiceTests : TestBase
             RemainingWeight = remainingWeight,
             InboundDate = new DateTime(2026, 9, 1),
             WorkOrderNo = workOrderNo,
+            ProductionBatchNo = productionBatchNo,
+            AdditionalBatchEntries = additionalBatchEntries,
             CreatedBy = "u1",
         };
 
@@ -244,14 +247,6 @@ public class OrderProgressQueryServiceTests : TestBase
     private static bool HasHeader(ProgressBranchDto? branch, string label)
         => branch?.Header.Any(h => h.Label == label) ?? false;
 
-    private static async Task WithToleranceAsync(decimal tolerance, Func<Task> action)
-    {
-        var original = MaterialPlanToleranceProvider.InputConsistencyTolerance;
-        MaterialPlanToleranceProvider.Apply(tolerance);
-        try { await action(); }
-        finally { MaterialPlanToleranceProvider.Apply(original); }
-    }
-
     // ===================== 工单聚合：生产8节点（实时）/ 总重 / 紧急 =====================
 
     [Fact]
@@ -296,9 +291,11 @@ public class OrderProgressQueryServiceTests : TestBase
         wo1.IsCompleted.Should().BeFalse();
         wo1.TotalWeightKg.Should().Be(1000m); // 本工单 TotalWeight
         wo1.UrgencyLevel.Should().Be(UrgencyLevelKeys.BOrder);
-        wo1.RawMaterialLock.Should().NotBeNull(); // 三块恒显：原料锁定恒出（头部恒带总料状态）
-        HasHeader(wo1.RawMaterialLock, "总料状态").Should().BeTrue();
-        wo1.Warehousing.Should().BeNull();
+        wo1.RawMaterialLock.Should().NotBeNull(); // 三块恒显：原料锁定恒出（头部恒带估算用料状态）
+        HasHeader(wo1.RawMaterialLock, "估算用料状态").Should().BeTrue();
+        wo1.FinishedGoods.Should().NotBeNull(); // 成品入库块恒出（无任何入库 → 空叶）
+        wo1.FinishedGoods!.Leaves.Should().BeEmpty();
+        wo1.InputWeightKg.Should().Be(0m); // 未完结工单不算投料产出标量
         wo1.ProductionInspection.Should().NotBeNull();
         wo1.ProductionInspection!.Leaves.Should().HaveCount(1);
         LeafOf(wo1.ProductionInspection, ProcessKeys.ColdRoll60)!.WeightKg.Should().Be(100m); // 实时：100（快照 999 不被采用）
@@ -313,7 +310,7 @@ public class OrderProgressQueryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetTreeAsync_产检执行_无即时批次_仅出头部七项指标()
+    public async Task GetTreeAsync_产检执行_无即时批次_头部仅出有数据指标()
     {
         var ctx = CreateDbContext();
         var r = NewSummary(1, "G100", stage: 3);
@@ -329,13 +326,34 @@ public class OrderProgressQueryServiceTests : TestBase
 
         var branch = tree!.WorkOrders.Should().ContainSingle().Subject.ProductionInspection!;
         branch.Leaves.Should().BeEmpty();
-        branch.Header.Select(h => h.Label).Should().Equal(
-            "生产关注", "投料总批", "投料总重", "产检成支", "产检成重", "现次成支", "现次成重");
+        // 2026-12：0 / "-" / 空的指标整项不显示；本夹具 生产关注为空、现次成支/重无值 → 只剩 4 项
+        branch.Header.Select(h => h.Label).Should().Equal("投料总批", "投料总重", "产检成支", "产检成重");
         HeaderValue(branch, "投料总批").Should().Be("5 批");
         HeaderValue(branch, "投料总重").Should().Be("1234 kg");
         HeaderValue(branch, "产检成支").Should().Be("20 支");
         HeaderValue(branch, "产检成重").Should().Be("800 kg");
-        HeaderValue(branch, "现次成支").Should().Be("-");
+        HasHeader(branch, "生产关注").Should().BeFalse();
+        HasHeader(branch, "现次成支").Should().BeFalse();
+        HasHeader(branch, "现次成重").Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_产检执行_现次成缺陷有值_头部显示并高亮()
+    {
+        var ctx = CreateDbContext();
+        var r = NewSummary(1, "G100", stage: 3);
+        r.ConvertedFinishedDefectQty = 3m;
+        r.ConvertedFinishedDefectWeight = 75m;
+        ctx.Set<WorkOrderExecutionSummary>().Add(r);
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+
+        var branch = tree!.WorkOrders.Should().ContainSingle().Subject.ProductionInspection!;
+        HeaderValue(branch, "现次成支").Should().Be("3 支");
+        HeaderValue(branch, "现次成重").Should().Be("75 kg");
+        branch.Header.Single(h => h.Label == "现次成支").Highlight.Should().BeTrue();
+        branch.Header.Single(h => h.Label == "现次成重").Highlight.Should().BeTrue();
     }
 
     [Fact]
@@ -412,6 +430,99 @@ public class OrderProgressQueryServiceTests : TestBase
 
         var leaf = LeafOf(tree!.WorkOrders[0].ProductionInspection, ProcessKeys.ColdRoll60)!;
         leaf.BatchSegments.Should().ContainSingle().Which.Key.Should().Be("InProduction");
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_委外制成品_未完结按侧出块_两侧各自聚合()
+    {
+        var ctx = CreateDbContext();
+        var r = NewSummary(1, "G100", stage: 3);
+        // 生产侧（目标规格 ≠ 发出规格）
+        r.SubProdRawQty = 10;
+        r.SubProdRawWeight = 1000m;
+        r.SubProdTargetQty = 8;
+        r.SubProdTargetWeight = 780m;
+        r.SubProdRecoveredQty = 2;
+        r.SubProdRecoveredWeight = 195m;
+        r.SubProdRecoveryStatus = SubcontractOrderStatus.PartialReturned;
+        r.SubProdMadeRatio = 96.5m;
+        r.SubProdStartDate = new DateTime(2026, 10, 1);
+        r.SubProdRequireRecoveryDate = new DateTime(2026, 11, 1);
+        r.SubProdRecoveryDeadline = new DateTime(2026, 10, 20);
+        // 检验侧（目标规格 = 发出规格）
+        r.SubInspRawQty = 4;
+        r.SubInspRawWeight = 400m;
+        r.SubInspTargetQty = 4;
+        r.SubInspTargetWeight = 400m;
+        r.SubInspRecoveredQty = 1;
+        r.SubInspRecoveredWeight = 100m;
+        r.SubInspRecoveryStatus = SubcontractOrderStatus.Sent;
+        ctx.Set<WorkOrderExecutionSummary>().Add(r);
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+
+        var prod = wo.SubcontractProduction!;
+        prod.Key.Should().Be("SubcontractProduction");
+        prod.Title.Should().Be("委外制成品（生产侧）");
+        prod.Header.Select(h => h.Label).Should().Equal("回收状态", "制成比", "委外起始", "要求回收", "回收截止");
+        HeaderValue(prod, "回收状态").Should().Be("部分收回");
+        HeaderValue(prod, "制成比").Should().Be("96.5%");
+        HeaderValue(prod, "委外起始").Should().Be("2026-10-01");
+        HeaderValue(prod, "要求回收").Should().Be("2026-11-01");
+        HeaderValue(prod, "回收截止").Should().Be("2026-10-20");
+        LeafOf(prod, "Raw")!.ValueText.Should().Be("10 支 · 1000 kg");
+        LeafOf(prod, "Target")!.ValueText.Should().Be("8 支 · 780 kg");
+        LeafOf(prod, "Recovered")!.ValueText.Should().Be("2 支 · 195 kg");
+
+        var insp = wo.SubcontractInspection!;
+        insp.Key.Should().Be("SubcontractInspection");
+        insp.Title.Should().Be("委外制成品（检验侧）");
+        HeaderValue(insp, "回收状态").Should().Be("已发出");
+        HeaderValue(insp, "制成比").Should().BeNull();
+        LeafOf(insp, "Raw")!.ValueText.Should().Be("4 支 · 400 kg");
+        LeafOf(insp, "Recovered")!.ValueText.Should().Be("1 支 · 100 kg");
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_委外制成品_完结工单不生块()
+    {
+        var ctx = CreateDbContext();
+        var r = NewSummary(1, "G100", stage: 1);
+        r.SubProdTargetQty = 8;
+        r.SubProdTargetWeight = 780m;
+        r.SubProdRecoveryStatus = SubcontractOrderStatus.Completed;
+        r.SubInspTargetQty = 4;
+        r.SubInspTargetWeight = 400m;
+        r.SubInspRecoveryStatus = SubcontractOrderStatus.Completed;
+        ctx.Set<WorkOrderExecutionSummary>().Add(r);
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+        wo.IsCompleted.Should().BeTrue();
+        wo.SubcontractProduction.Should().BeNull();
+        wo.SubcontractInspection.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_委外制成品_无该侧委外单_该侧为null()
+    {
+        var ctx = CreateDbContext();
+        var r = NewSummary(1, "G100", stage: 3);
+        r.SubProdTargetQty = 8;
+        r.SubProdTargetWeight = 780m;
+        r.SubProdRecoveryStatus = SubcontractOrderStatus.Sent;
+        ctx.Set<WorkOrderExecutionSummary>().Add(r);
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+        wo.SubcontractProduction.Should().NotBeNull();
+        wo.SubcontractInspection.Should().BeNull();
     }
 
     [Fact]
@@ -547,61 +658,47 @@ public class OrderProgressQueryServiceTests : TestBase
     // ===================== 原料锁定（A–D 单叶，按类取现成字段） =====================
 
     [Fact]
-    public async Task GetTreeAsync_原料锁定A质量补料_头部出原锁类型与本单缺口()
+    public async Task GetTreeAsync_原料锁定A质量补料_头部出原锁类型()
     {
-        await WithToleranceAsync(0.03m, async () =>
-        {
-            var ctx = CreateDbContext();
-            var r1 = NewSummary(1, "G100", stage: 2);
-            r1.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
-            r1.SemiPlanWeight = 1000m;   // 计划投料，现可 0 → 缺 1000
-            var r2 = NewSummary(2, "G100", stage: 2);
-            r2.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
-            r2.SemiPlanWeight = 1000m;
-            ctx.Set<WorkOrderExecutionSummary>().AddRange(r1, r2);
-            await ctx.SaveChangesAsync();
+        var ctx = CreateDbContext();
+        var r1 = NewSummary(1, "G100", stage: 2);
+        r1.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
+        var r2 = NewSummary(2, "G100", stage: 2);
+        r2.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(r1, r2);
+        await ctx.SaveChangesAsync();
 
-            var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
 
-            // 两工单各自成节点：原锁类型 + 原锁缺口（本单缺口 1000）均进头部内联摘要
-            tree!.WorkOrders.Select(w => w.WorkOrderNo).Should().Equal("WO-001", "WO-002");
+        // 两工单各自成节点，原锁类型进头部内联摘要
+        tree!.WorkOrders.Select(w => w.WorkOrderNo).Should().Equal("WO-001", "WO-002");
 
-            HeaderValue(tree.WorkOrders[0].RawMaterialLock, "原锁类型").Should().Be("质量补料");
-            HeaderValue(tree.WorkOrders[0].RawMaterialLock, "原锁缺口").Should().Be("1000 kg");
-            HeaderValue(tree.WorkOrders[1].RawMaterialLock, "原锁类型").Should().Be("质量补料");
-            HeaderValue(tree.WorkOrders[1].RawMaterialLock, "原锁缺口").Should().Be("1000 kg");
-        });
+        HeaderValue(tree.WorkOrders[0].RawMaterialLock, "原锁类型").Should().Be("质量补料");
+        HeaderValue(tree.WorkOrders[1].RawMaterialLock, "原锁类型").Should().Be("质量补料");
     }
 
     [Fact]
-    public async Task GetTreeAsync_原料锁定C执行计划与D完善计划_头部出原锁类型与缺口()
+    public async Task GetTreeAsync_原料锁定C执行计划与D完善计划_头部出原锁类型()
     {
-        await WithToleranceAsync(0.03m, async () =>
-        {
-            var ctx = CreateDbContext();
-            var r1 = NewSummary(1, "G100", stage: 2);
-            r1.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
-            r1.SemiPlanWeight = 1500m;   // 缺 1500
-            var r2 = NewSummary(2, "G200", stage: 2);
-            r2.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
-            r2.SemiPlanWeight = 800m;    // 缺 800
-            ctx.Set<WorkOrderExecutionSummary>().AddRange(r1, r2);
-            await ctx.SaveChangesAsync();
+        var ctx = CreateDbContext();
+        var r1 = NewSummary(1, "G100", stage: 2);
+        r1.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
+        var r2 = NewSummary(2, "G200", stage: 2);
+        r2.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(r1, r2);
+        await ctx.SaveChangesAsync();
 
-            var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
 
-            tree!.WorkOrders.Should().HaveCount(2);
-            HeaderValue(tree.WorkOrders[0].RawMaterialLock, "原锁类型").Should().Be("执行用料");
-            HeaderValue(tree.WorkOrders[0].RawMaterialLock, "原锁缺口").Should().Be("1500 kg");
-            HeaderValue(tree.WorkOrders[1].RawMaterialLock, "原锁类型").Should().Be("完善用料");
-            HeaderValue(tree.WorkOrders[1].RawMaterialLock, "原锁缺口").Should().Be("800 kg");
-        });
+        tree!.WorkOrders.Should().HaveCount(2);
+        HeaderValue(tree.WorkOrders[0].RawMaterialLock, "原锁类型").Should().Be("执行用料");
+        HeaderValue(tree.WorkOrders[1].RawMaterialLock, "原锁类型").Should().Be("完善用料");
     }
 
     // ===================== 完结工单（投料：生产批次工艺卡 + 产出：各仓库实收） =====================
 
     [Fact]
-    public async Task GetTreeAsync_完结工单_忽略在产待量与看板_零值快照分支不渲染且成品入库保留()
+    public async Task GetTreeAsync_完结工单_忽略在产待量与看板_零值叶省略且成品入库恒出()
     {
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
@@ -624,25 +721,26 @@ public class OrderProgressQueryServiceTests : TestBase
 
         var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
         wo.IsCompleted.Should().BeTrue();
-        wo.RawMaterialLock.Should().NotBeNull(); // 三块恒显：完结工单亦出原料锁定（头部恒带总料状态）
-        HasHeader(wo.RawMaterialLock, "总料状态").Should().BeTrue();
+        wo.RawMaterialLock.Should().NotBeNull(); // 三块恒显：完结工单亦出原料锁定（头部恒带估算用料状态）
+        HasHeader(wo.RawMaterialLock, "估算用料状态").Should().BeTrue();
         // 完结工单产检执行块仍出头部历史汇总，但不出非完结批次折叠
         wo.ProductionInspection.Should().NotBeNull();
         wo.ProductionInspection!.Leaves.Should().BeEmpty();
 
-        // 完结专属分支零值全部不渲染（无生产批次 → 投料 0；无有生产批号的全库入库 → 余次备产空）
-        wo.ProductionInput.Should().BeNull();
-        wo.OtherInbound.Should().BeNull();
+        // 完结专属标量：无生产批次 → 投料 0；无 C/D/E 入库 → 备余次 0
+        wo.InputWeightKg.Should().Be(0m);
+        wo.InputTypeText.Should().BeNull();
+        wo.OrderFinishedInKg.Should().Be(0m);
+        wo.OtherInboundInKg.Should().Be(0m);
 
-        // 成品库里该批制造状态为空、工单交货状态=固溶酸洗 → OrderMatchHelper 判临界成品
-        wo.Warehousing.Should().NotBeNull();
-        wo.Warehousing!.Leaves.Should().HaveCount(3);
-        LeafOf(wo.Warehousing, "CriticalFinished")!.Text.Should().Be("临界成品");
-        LeafOf(wo.Warehousing, "CriticalFinished")!.WeightKg.Should().Be(1000m);
-        LeafOf(wo.Warehousing, "Stock")!.Text.Should().Be("库存");
-        LeafOf(wo.Warehousing, "Stock")!.WeightKg.Should().Be(700m);
-        LeafOf(wo.Warehousing, "Outbound")!.Text.Should().Be("出库");
-        LeafOf(wo.Warehousing, "Outbound")!.WeightKg.Should().Be(500m); // 300+200 两条 SalesOut 求和
+        // 成品入库块恒出：FG 该批制造状态为空、工单交货状态=固溶酸洗 → OrderMatchHelper 判临界成品（A）
+        wo.FinishedGoods.Should().NotBeNull();
+        wo.FinishedGoods!.Leaves.Should().ContainSingle();
+        var critical = LeafOf(wo.FinishedGoods, "CriticalFinished")!;
+        critical.Text.Should().Be("检验入库");
+        critical.GroupName.Should().Be("临界成品");
+        // 临界成品不计入「订单成品入库量 Y」；销售出库/剩余库存不再单独出叶
+        critical.ValueText.Should().Be("1000 支 · 1000 kg");
     }
 
     [Fact]
@@ -670,44 +768,133 @@ public class OrderProgressQueryServiceTests : TestBase
         var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
         wo.IsCompleted.Should().BeTrue();
 
-        wo.ProductionInput.Should().NotBeNull();
-        wo.ProductionInput!.Title.Should().Be("生产投料[荒管生产+库料改制+外购成检]");
-        var input = LeafOf(wo.ProductionInput, "Input")!;
-        input.Text.Should().Be("投料");
-        input.WeightKg.Should().Be(1500m); // 600+400+300+200
+        // 投料量标量 = 600+400+300+200（委外生产 888 / 对外加工 777 排除）；类型后缀去重按配置序
+        wo.InputWeightKg.Should().Be(1500m);
+        wo.InputTypeText.Should().Be("荒管生产+库料改制+外购成检");
+        wo.OrderFinishedInKg.Should().Be(0m); // 无 A/B 入库
+        wo.OtherInboundInKg.Should().Be(0m);
 
-        // 三块恒显：原料锁定恒出（头部带总料状态）；产检执行仅出头部历史汇总、无折叠
+        // 三块恒显：原料锁定恒出（头部带估算用料状态）；产检执行仅出头部历史汇总、无折叠
         wo.RawMaterialLock.Should().NotBeNull();
-        HasHeader(wo.RawMaterialLock, "总料状态").Should().BeTrue();
+        HasHeader(wo.RawMaterialLock, "估算用料状态").Should().BeTrue();
         wo.ProductionInspection.Should().NotBeNull();
         wo.ProductionInspection!.Leaves.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task GetTreeAsync_完结工单_余次备产按合格非合格两档_全库按生产批号反查工单并排除成品区与无批号行()
+    public async Task GetTreeAsync_完结工单_投料源批在订单成品区时从投料量中扣除()
+    {
+        var ctx = CreateDbContext();
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var raw = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Raw, "荒管库");
+
+        var pb = NewProductionBatch("2609-7001", "WO-001", OrderMatch.Order, ProductionTypeKeys.RoughTube, 1000m);
+        ctx.ProductionBatches.Add(pb);
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        await ctx.SaveChangesAsync();
+
+        // 工艺卡领料 1000：其中 800 来自订单成品区（临界成品再深加工、不计投料），200 来自荒管库（正常投料）
+        var fgBatch = NewInboundBatch(fg.Id, "FG-SRC", MaterialForm.Finished, QualityStatus.Qualified,
+            InboundSourceKeys.ProductionInbound, null, 800m);
+        var rawBatch = NewInboundBatch(raw.Id, "RAW-SRC", MaterialForm.RoughTube, QualityStatus.Qualified,
+            InboundSourceKeys.Purchase, null, 200m);
+        ctx.InventoryBatches.AddRange(fgBatch, rawBatch);
+        await ctx.SaveChangesAsync();
+
+        ctx.Set<ProductionBatchInventory>().AddRange(
+            new ProductionBatchInventory
+            {
+                ProductionBatchId = pb.Id,
+                SourceType = BatchInputType.Warehouse,
+                InventoryBatchId = fgBatch.Id,
+                InputQuantity = 800,
+                InputWeight = 800m,
+            },
+            new ProductionBatchInventory
+            {
+                ProductionBatchId = pb.Id,
+                SourceType = BatchInputType.Warehouse,
+                InventoryBatchId = rawBatch.Id,
+                InputQuantity = 200,
+                InputWeight = 200m,
+            });
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+
+        tree!.WorkOrders.Should().ContainSingle().Which.InputWeightKg.Should().Be(200m);
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_完结工单_委外生产侧发料源批在订单成品区时不计入投料()
+    {
+        var ctx = CreateDbContext();
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        ctx.WorkOrders.Add(NewWorkOrder("WO-001"));
+
+        // 生产侧委外单（目标规格 ≠ 发出规格）实发 888，但源批在订单成品区 → 不计入非批次投料
+        ctx.SubcontractFinishedOrders.Add(new MES.Data.Entities.Materials.SubcontractFinishedOrder
+        {
+            OrderNo = "WZ260101001",
+            WorkOrderNo = "WO-001",
+            OutMaterialForm = MaterialForm.Finished,
+            OutSpecification = "245*10",
+            TargetSpecification = "219*8",
+            TargetWeight = 900m,
+            OrderDate = new DateTime(2026, 9, 1),
+            CreatedBy = "u1",
+        });
+        var fgBatch = NewInboundBatch(fg.Id, "FG-SRC", MaterialForm.Finished, QualityStatus.Qualified,
+            InboundSourceKeys.ProductionInbound, null, 888m);
+        ctx.InventoryBatches.Add(fgBatch);
+        await ctx.SaveChangesAsync();
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            Id = 9204,
+            InventoryBatchId = fgBatch.Id,
+            OutboundType = OutboundType.SubcontractManufacturingOut,
+            SourceOrderNo = "WZ260101001",
+            OutboundQuantity = 888,
+            OutboundWeight = 888m,
+            OutboundDate = new DateTime(2026, 9, 2),
+            CreatedTime = DateTimeOffset.Now,
+            CreatedBy = "u1",
+            UpdatedTime = DateTimeOffset.Now,
+            UpdatedBy = "u1",
+        });
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+
+        tree!.WorkOrders.Should().ContainSingle().Which.InputWeightKg.Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_完结工单_次品报废按形态质量分叶_不限库但排除圆棒与无批号且退货不扣减()
     {
         var ctx = CreateDbContext();
         var raw = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Raw, "荒管库");
         var defect = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Defect, "成品不合格区");
         var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        ctx.WorkOrders.AddRange(NewWorkOrder("WO-001"), NewWorkOrder("WO-002"));
 
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("2609-3001", "WO-001"),
             NewProductionBatch("2609-3002", "WO-002"));
 
-        // 余次备产 = 全库（排除订单成品区 FG）有生产批号的入库，按质量状态拆合格/非合格
+        // E 次品报废：不限库、来源限生产/检验/委外成品，形态∈荒管/半成品/成品/余料
         var d1 = NewInboundBatch(raw.Id, "CK-D1", MaterialForm.RoughTube, QualityStatus.Defect, InboundSourceKeys.ProductionInbound, "2609-3001", 500m);
         var d2 = NewInboundBatch(raw.Id, "CK-D2", MaterialForm.RoughTube, QualityStatus.Defect, InboundSourceKeys.ProductionInbound, "2609-3002", 111m); // 归属另一工单
-        var d3 = NewInboundBatch(defect.Id, "CK-D3", MaterialForm.RoundBar, QualityStatus.Scrap, InboundSourceKeys.ProductionInbound, "2609-3001", 60m);
+        var d3 = NewInboundBatch(defect.Id, "CK-D3", MaterialForm.RoundBar, QualityStatus.Scrap, InboundSourceKeys.ProductionInbound, "2609-3001", 60m); // 圆棒：生产投料从荒管开始 → 不计
         var d4 = NewInboundBatch(defect.Id, "CK-D4", MaterialForm.SemiFinished, QualityStatus.Defect, InboundSourceKeys.ProductionInbound, null, 999m); // 无生产批号：不计
-        var d5 = NewInboundBatch(fg.Id, "CK-B9", MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-3001", 777m); // 订单成品区：走订单成品入库，此处不计
-        ctx.InventoryBatches.AddRange(d1, d2, d3, d4, d5);
+        var d5 = NewInboundBatch(fg.Id, "CK-B9", MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-3001", 777m); // 合格：不进 E
+        var d6 = NewInboundBatch(defect.Id, "CK-D6", MaterialForm.Finished, QualityStatus.Scrap, InboundSourceKeys.Purchase, "2609-3001", 333m); // 采购来源：不计
+        ctx.InventoryBatches.AddRange(d1, d2, d3, d4, d5, d6);
         await ctx.SaveChangesAsync();
 
-        // 退货出库只挂非合格档：d1 退 400；d5（合格料、且在 FG 区）退货出库不计入余次备产
-        ctx.OutboundRecords.AddRange(
-            NewReturnOut(9101, d1.Id, 400m),
-            NewReturnOut(9102, d5.Id, 700m));
+        // 退货出库不参与（用户拍板「只到入库结束」）
+        ctx.OutboundRecords.Add(NewReturnOut(9101, d1.Id, 400m));
         await ctx.SaveChangesAsync();
 
         ctx.Set<WorkOrderExecutionSummary>().AddRange(
@@ -718,24 +905,25 @@ public class OrderProgressQueryServiceTests : TestBase
         var tree = await CreateService(ctx).GetTreeAsync(SO);
 
         var g1 = tree!.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-001").Subject;
-        g1.OtherInbound.Should().NotBeNull();
-        g1.OtherInbound!.Title.Should().Be("余次备产");
-        g1.OtherInbound.Leaves.Should().HaveCount(1); // 仅非合格（无合格入库）
-        var nonq = LeafOf(g1.OtherInbound, "NonQualified")!;
-        nonq.Text.Should().Be("非合格");
-        nonq.WeightKg.Should().Be(560m); // 500 + 60
-        nonq.ReturnWeightKg.Should().Be(400m);
+        var e1 = LeafOf(g1.FinishedGoods, "DefectRoughTubeDefect")!;
+        e1.Text.Should().Be("次品荒管");
+        e1.GroupName.Should().Be("次品/报废");
+        e1.ValueText.Should().Be("500 支 · 500 kg"); // 退货 400 不扣减
+        g1.FinishedGoods!.Leaves.Should().ContainSingle(); // 圆棒/无批号/非生产来源均不成立
+        g1.OtherInboundInKg.Should().Be(500m); // Z 含 E
 
         var g2 = tree.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-002").Subject;
-        LeafOf(g2.OtherInbound!, "NonQualified")!.WeightKg.Should().Be(111m);
+        LeafOf(g2.FinishedGoods, "DefectRoughTubeDefect")!.ValueText.Should().Be("111 支 · 111 kg");
+        g2.OtherInboundInKg.Should().Be(111m);
     }
 
     [Fact]
-    public async Task GetTreeAsync_完结工单_余次备产合格档按生产批号反查订单工单聚合并忽略无批号行()
+    public async Task GetTreeAsync_完结工单_备料成品与余料按生产批号反查归属_无批号不计()
     {
         var ctx = CreateDbContext();
         var wip = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "余料库");
         var fgStock = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
+        ctx.WorkOrders.AddRange(NewWorkOrder("WO-001"), NewWorkOrder("WO-002"));
 
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("2609-0001", "WO-001"),
@@ -743,11 +931,11 @@ public class OrderProgressQueryServiceTests : TestBase
             NewProductionBatch("2609-0003", "WO-002", inputWeight: 800m));
 
         ctx.InventoryBatches.AddRange(
-            // 余料库余料（合格）：同工单两批求和；入库行自身不带订单号，只能靠生产批号反查
+            // D 余料（余料库 · 余料 · 合格）：同工单两批求和；入库行不带工单号，靠生产批号反查
             NewInboundBatch(wip.Id, "CK-S1", MaterialForm.Surplus, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-0001", 300m),
             NewInboundBatch(wip.Id, "CK-S2", MaterialForm.Surplus, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-0002", 200m),
             NewInboundBatch(wip.Id, "CK-S3", MaterialForm.Surplus, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, null, 999m), // 无生产批号：不计
-            // 备料成品区备料成品（合格）：归属另一工单
+            // C 备料成品（备料成品区 · 成品 · 合格）：归属另一工单
             NewInboundBatch(fgStock.Id, "CK-B1", MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-0003", 700m));
 
         var g200 = NewSummary(2, "G200", stage: 1);
@@ -757,35 +945,40 @@ public class OrderProgressQueryServiceTests : TestBase
         var tree = await CreateService(ctx).GetTreeAsync(SO);
 
         var g1 = tree!.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-001").Subject;
-        g1.OtherInbound!.Title.Should().Be("余次备产");
-        var q1 = LeafOf(g1.OtherInbound, "Qualified")!;
-        q1.Text.Should().Be("合格");
-        q1.WeightKg.Should().Be(500m); // 300+200，无批号的 999 不计
-        LeafOf(g1.OtherInbound, "NonQualified").Should().BeNull();
+        var surplus = LeafOf(g1.FinishedGoods, "Surplus")!;
+        surplus.Text.Should().Be("入库量");
+        surplus.GroupName.Should().Be("余料");
+        surplus.ValueText.Should().Be("500 支 · 500 kg"); // 300+200，无批号 999 不计
+        LeafOf(g1.FinishedGoods, "StockFinished").Should().BeNull();
+        g1.OtherInboundInKg.Should().Be(500m); // Z = C + D + E
 
         var g2 = tree.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-002").Subject;
-        LeafOf(g2.OtherInbound, "Qualified")!.WeightKg.Should().Be(700m);
-        g2.ProductionInput!.Title.Should().Be("生产投料"); // 无生产类型 → 无方括号
+        var stock = LeafOf(g2.FinishedGoods, "StockFinished")!;
+        stock.Text.Should().Be("入库量");
+        stock.GroupName.Should().Be("备料成品");
+        stock.ValueText.Should().Be("700 支 · 700 kg");
+        g2.OtherInboundInKg.Should().Be(700m);
+        g2.InputTypeText.Should().BeNull(); // 生产类型为空 → 无「[类型]」后缀
     }
 
     [Fact]
-    public async Task GetTreeAsync_完结工单_非批次投料含委外生产侧与备料成品直接发货_并计入非正规入库()
+    public async Task GetTreeAsync_完结工单_非批次投料含委外生产侧与免检转入入库_并计入订单成品入库量()
     {
         var ctx = CreateDbContext();
-        var fgStock = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
-        var external = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.ExternalFinished, "外来成品待检区");
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
 
-        ctx.WorkOrders.Add(NewWorkOrder("WO-001"));
+        ctx.WorkOrders.Add(NewWorkOrder("WO-001")); // DeliveryState=SolutionAnnealedAndPickled
 
-        // 备料成品区 / 外来成品待检区 直接销售出库（未走订单成品区正规入库）
-        var fs = NewOrderFinishedBatch(fgStock.Id, "FS1", "WO-001", initialWeight: 1000m, remainingWeight: 400m);
-        var ex = NewOrderFinishedBatch(external.Id, "EX1", "WO-001", initialWeight: 500m, remainingWeight: 200m);
-        ctx.InventoryBatches.AddRange(fs, ex);
+        // 免检转入入库：订单成品区、来源=免检转入、制造状态=工单交货状态 → OrderMatch=Order
+        var t1 = NewOrderFinishedBatch(fg.Id, "ET1", "WO-001", initialWeight: 1000m, remainingWeight: 400m);
+        t1.InboundSource = InboundSourceKeys.ExemptTransferIn;
+        t1.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        var t2 = NewOrderFinishedBatch(fg.Id, "ET2", "WO-001", initialWeight: 500m, remainingWeight: 200m);
+        t2.InboundSource = InboundSourceKeys.ExemptTransferIn;
+        t2.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        ctx.InventoryBatches.AddRange(t1, t2);
         await ctx.SaveChangesAsync();
 
-        ctx.OutboundRecords.AddRange(
-            NewSalesOut(9201, fs.Id, 600m),   // 备料成品直接发货：既计入非批次投料，又计入非正规入库
-            NewSalesOut(9202, ex.Id, 200m));  // 外来成品直接发货：仅计入非正规入库
         // 委外制成品-生产侧（目标规格≠发出规格）实发 888
         ctx.OutboundRecords.Add(NewSubMfgOut(9203, "WZ260101001", 888m));
         ctx.SubcontractFinishedOrders.Add(new MES.Data.Entities.Materials.SubcontractFinishedOrder
@@ -805,50 +998,73 @@ public class OrderProgressQueryServiceTests : TestBase
         var tree = await CreateService(ctx).GetTreeAsync(SO);
         var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
 
-        // 非批次投料 = FG_STOCK 直接发货 600 + 委外生产侧 888；无生产批次工艺卡投料
-        var nonBatch = LeafOf(wo.ProductionInput, "NonBatchInput")!;
-        nonBatch.Text.Should().Be("非批次投料");
-        nonBatch.WeightKg.Should().Be(1488m);
-        LeafOf(wo.ProductionInput, "Input").Should().BeNull();
+        // 非批次投料 = 免检转入入库 1500 + 委外生产侧实发 888；无生产批次工艺卡投料
+        wo.InputWeightKg.Should().Be(2388m);
+        wo.InputTypeText.Should().BeNull();
 
-        // 非正规入库 = FG_STOCK 600 + EXTERNAL_FG 200
-        var nf = LeafOf(wo.Warehousing, "NonFormalInbound")!;
-        nf.Text.Should().Be("非正规入库");
-        nf.WeightKg.Should().Be(800m);
+        // 免检转入入库 = 1500（计入订单成品入库量 Y）
+        var nf = LeafOf(wo.FinishedGoods, "OrderExemptTransfer")!;
+        nf.Text.Should().Be("免检转入入库");
+        nf.GroupName.Should().Be("订单成品");
+        nf.ValueText.Should().Be("1500 支 · 1500 kg");
+        wo.OrderFinishedInKg.Should().Be(1500m);
+        wo.OtherInboundInKg.Should().Be(0m);
     }
 
     [Fact]
-    public async Task GetTreeAsync_完结工单_订单成品入库按OrderMatch拆订单成品与临界成品()
+    public async Task GetTreeAsync_完结工单_成品按OrderMatch与入库来源对称拆分_检验入库与免检转入入库()
     {
         var ctx = CreateDbContext();
         var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
-        var fgStock = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
 
         ctx.WorkOrders.Add(NewWorkOrder("WO-001")); // DeliveryState=SolutionAnnealedAndPickled
 
-        // 订单成品：制造状态与工单交货状态一致
+        // 订单成品-检验入库：制造状态与工单一致、来源非免检转入
         var order = NewOrderFinishedBatch(fg.Id, "FG-ORD", "WO-001", initialWeight: 400m, remainingWeight: 400m);
         order.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
-        // 临界成品：制造状态不同
+        // 订单成品-免检转入入库：同状态、来源=免检转入
+        var orderExempt = NewOrderFinishedBatch(fg.Id, "FG-ORD-ET", "WO-001", initialWeight: 100m, remainingWeight: 100m);
+        orderExempt.InboundSource = InboundSourceKeys.ExemptTransferIn;
+        orderExempt.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        // 临界成品-检验入库：制造状态不同
         var critical = NewOrderFinishedBatch(fg.Id, "FG-CRT", "WO-001", initialWeight: 300m, remainingWeight: 200m);
         critical.ManufacturingStatus = nameof(DeliveryState.Bright);
-        // 非正规入库：备料成品区直接发货 100
-        var fs = NewOrderFinishedBatch(fgStock.Id, "FS1", "WO-001", initialWeight: 500m, remainingWeight: 500m);
-        ctx.InventoryBatches.AddRange(order, critical, fs);
-        await ctx.SaveChangesAsync();
-
-        ctx.OutboundRecords.Add(NewSalesOut(9301, fs.Id, 100m));
+        // 临界成品-免检转入入库：制造状态不同 + 来源=免检转入
+        var criticalExempt = NewOrderFinishedBatch(fg.Id, "FG-CRT-ET", "WO-001", initialWeight: 50m, remainingWeight: 50m);
+        criticalExempt.InboundSource = InboundSourceKeys.ExemptTransferIn;
+        criticalExempt.ManufacturingStatus = nameof(DeliveryState.Bright);
+        ctx.InventoryBatches.AddRange(order, orderExempt, critical, criticalExempt);
         ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
         var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
 
-        LeafOf(wo.Warehousing, "OrderFinished")!.WeightKg.Should().Be(400m);
-        LeafOf(wo.Warehousing, "CriticalFinished")!.WeightKg.Should().Be(300m);
-        LeafOf(wo.Warehousing, "NonFormalInbound")!.WeightKg.Should().Be(100m);
-        LeafOf(wo.Warehousing, "Stock")!.WeightKg.Should().Be(600m); // FG 两批剩余合计（订单成品 400 + 临界成品 200）
-        LeafOf(wo.Warehousing, "Outbound").Should().BeNull();        // FG 区无销售出库
+        var orderLeaf = LeafOf(wo.FinishedGoods, "OrderFinished")!;
+        orderLeaf.Text.Should().Be("检验入库");
+        orderLeaf.GroupName.Should().Be("订单成品");
+        orderLeaf.ValueText.Should().Be("400 支 · 400 kg");
+
+        var orderExemptLeaf = LeafOf(wo.FinishedGoods, "OrderExemptTransfer")!;
+        orderExemptLeaf.Text.Should().Be("免检转入入库");
+        orderExemptLeaf.GroupName.Should().Be("订单成品");
+        orderExemptLeaf.ValueText.Should().Be("100 支 · 100 kg");
+
+        var criticalLeaf = LeafOf(wo.FinishedGoods, "CriticalFinished")!;
+        criticalLeaf.Text.Should().Be("检验入库");
+        criticalLeaf.GroupName.Should().Be("临界成品");
+        criticalLeaf.ValueText.Should().Be("300 支 · 300 kg");
+
+        var criticalExemptLeaf = LeafOf(wo.FinishedGoods, "CriticalExemptTransfer")!;
+        criticalExemptLeaf.Text.Should().Be("免检转入入库");
+        criticalExemptLeaf.GroupName.Should().Be("临界成品");
+        criticalExemptLeaf.ValueText.Should().Be("50 支 · 50 kg");
+
+        // 两批判定均未进备料成品（C）
+        LeafOf(wo.FinishedGoods, "StockFinished").Should().BeNull();
+
+        wo.OrderFinishedInKg.Should().Be(500m); // Y = 检验入库 400 + 免检转入 100（临界不计）
+        wo.OtherInboundInKg.Should().Be(0m);
     }
 
     [Fact]
@@ -873,10 +1089,10 @@ public class OrderProgressQueryServiceTests : TestBase
             .Should().Equal("2609-100", "2609-200", "2609-300");
     }
 
-    // ===================== 成品入库（跨批求和 / 0叶省略 / 空分支为 null） =====================
+    // ===================== 成品入库（跨批求和 / 0叶省略 / 无数据为空分支） =====================
 
     [Fact]
-    public async Task GetTreeAsync_成品入库多批求和_零叶省略且空分支为null()
+    public async Task GetTreeAsync_成品入库多批求和_零叶省略_无数据工单为空分支()
     {
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
@@ -893,15 +1109,190 @@ public class OrderProgressQueryServiceTests : TestBase
         var tree = await CreateService(ctx).GetTreeAsync(SO);
 
         var g1 = tree!.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-001").Subject;
-        g1.Warehousing.Should().NotBeNull();
-        g1.Warehousing!.Leaves.Should().HaveCount(2); // 临界成品+库存；无出库 → 出库 0 叶省略
+        g1.FinishedGoods.Should().NotBeNull();
+        g1.FinishedGoods!.Leaves.Should().ContainSingle(); // 仅 A 临界成品（库存/出库叶已删）
         // 两批制造状态为空、工单交货状态=固溶酸洗 → OrderMatchHelper 均判临界成品
-        LeafOf(g1.Warehousing, "CriticalFinished")!.WeightKg.Should().Be(3000m); // 1000+2000 跨批求和
-        LeafOf(g1.Warehousing, "Stock")!.WeightKg.Should().Be(700m);
-        LeafOf(g1.Warehousing, "Outbound").Should().BeNull();
+        LeafOf(g1.FinishedGoods, "CriticalFinished")!.ValueText.Should().Be("3000 支 · 3000 kg"); // 1000+2000 跨批求和
+        g1.OrderFinishedInKg.Should().Be(0m); // 非完结工单不算标量；且临界不计 Y
 
         var g2 = tree.WorkOrders.Should().ContainSingle(w => w.WorkOrderNo == "WO-002").Subject;
-        g2.Warehousing.Should().BeNull(); // 全 0 → 空分支为 null
+        g2.FinishedGoods.Should().NotBeNull(); // 恒出分支
+        g2.FinishedGoods!.Leaves.Should().BeEmpty(); // 全 0 → 零叶全省略
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_成品入库_临界与订单成品明细列生产批号_合并入库按批号去重并映射批次Id()
+    {
+        var ctx = CreateDbContext();
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        ctx.WorkOrders.Add(NewWorkOrder("WO-001"));
+
+        var pbOrder1 = NewProductionBatch("2609-1001", "WO-001");
+        var pbOrder2 = NewProductionBatch("2609-1002", "WO-001");
+        var pbCritical = NewProductionBatch("2609-2001", "WO-001");
+        ctx.ProductionBatches.AddRange(pbOrder1, pbOrder2, pbCritical);
+        await ctx.SaveChangesAsync();
+
+        // 正规：一条主批号 1001 + 附加批号 1002（合并入库）；另一条主批号仍为 1001（重复批号须去重）
+        var order1 = NewOrderFinishedBatch(fg.Id, "FG-A", "WO-001", 300m, 300m,
+            productionBatchNo: "2609-1001", additionalBatchEntries: ",2609-1002:50");
+        order1.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        var order2 = NewOrderFinishedBatch(fg.Id, "FG-B", "WO-001", 200m, 200m, productionBatchNo: "2609-1001");
+        order2.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        // 临界
+        var critical = NewOrderFinishedBatch(fg.Id, "FG-C", "WO-001", 150m, 150m, productionBatchNo: "2609-2001");
+        critical.ManufacturingStatus = nameof(DeliveryState.Bright);
+
+        ctx.InventoryBatches.AddRange(order1, order2, critical);
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+
+        var orderLeaf = LeafOf(wo.FinishedGoods, "OrderFinished")!;
+        orderLeaf.ValueText.Should().Be("500 支 · 500 kg");
+        orderLeaf.BatchCount.Should().Be(2); // 1001 去重 + 1002
+        var orderSeg = orderLeaf.BatchSegments.Should().ContainSingle().Subject;
+        orderSeg.Label.Should().Be("批次");
+        orderSeg.Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-1001", "2609-1002");
+        orderSeg.Batches[0].BatchId.Should().Be(pbOrder1.Id); // 批号映射生产批次 Id（点击弹进度）
+        orderSeg.Batches[1].BatchId.Should().Be(pbOrder2.Id);
+
+        var criticalLeaf = LeafOf(wo.FinishedGoods, "CriticalFinished")!;
+        criticalLeaf.BatchSegments.Should().ContainSingle()
+            .Which.Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-2001");
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_成品入库_次品报废八叶固定序_形态乘质量全组合()
+    {
+        var ctx = CreateDbContext();
+        var defectWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Defect, "成品不合格区");
+        ctx.WorkOrders.Add(NewWorkOrder("WO-001"));
+        ctx.ProductionBatches.Add(NewProductionBatch("2609-5001", "WO-001"));
+        await ctx.SaveChangesAsync();
+
+        // 形态（荒管/半成品/成品/余料）× 质量（次品/报废）共 8 条，来源均为生产入库
+        var combos = new (MaterialForm Form, QualityStatus Quality, decimal Weight)[]
+        {
+            (MaterialForm.RoughTube, QualityStatus.Defect, 10m),
+            (MaterialForm.RoughTube, QualityStatus.Scrap, 20m),
+            (MaterialForm.SemiFinished, QualityStatus.Defect, 30m),
+            (MaterialForm.SemiFinished, QualityStatus.Scrap, 40m),
+            (MaterialForm.Finished, QualityStatus.Defect, 50m),
+            (MaterialForm.Finished, QualityStatus.Scrap, 60m),
+            (MaterialForm.Surplus, QualityStatus.Defect, 70m),
+            (MaterialForm.Surplus, QualityStatus.Scrap, 80m),
+        };
+        var i = 0;
+        foreach (var c in combos)
+        {
+            ctx.InventoryBatches.Add(NewInboundBatch(defectWh.Id, $"CK-E{++i}", c.Form, c.Quality,
+                InboundSourceKeys.ProductionInbound, "2609-5001", c.Weight));
+        }
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+
+        var leaves = wo.FinishedGoods!.Leaves.Where(l => l.GroupKey == "Defect").ToList();
+        leaves.Select(l => l.Text).Should().Equal(
+            "次品荒管", "报废荒管",
+            "次品半成品", "报废半成品",
+            "次品成品", "报废成品",
+            "次品余料", "报废余料");
+        leaves.Select(l => l.ValueText).Should().Equal(
+            "10 支 · 10 kg", "20 支 · 20 kg", "30 支 · 30 kg", "40 支 · 40 kg",
+            "50 支 · 50 kg", "60 支 · 60 kg", "70 支 · 70 kg", "80 支 · 80 kg");
+        wo.OtherInboundInKg.Should().Be(360m); // 10+20+…+80
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_成品入库_F清单_已完工未入订单成品按入备料区与失联两段()
+    {
+        var ctx = CreateDbContext();
+        var fg = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        var fgStock = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
+        ctx.WorkOrders.Add(NewWorkOrder("WO-001"));
+
+        var lost = NewProductionBatch("2609-4001", "WO-001");
+        lost.Status = BatchStatus.Completed;                 // 失联
+        var inStock = NewProductionBatch("2609-4002", "WO-001");
+        inStock.Status = BatchStatus.Completed;               // 入备料区
+        var inProgress = NewProductionBatch("2609-4003", "WO-001"); // 在产：不进 F
+        var withOutput = NewProductionBatch("2609-4004", "WO-001");
+        withOutput.Status = BatchStatus.Completed;            // 已入订单成品：不进 F
+        ctx.ProductionBatches.AddRange(lost, inStock, inProgress, withOutput);
+        await ctx.SaveChangesAsync();
+
+        // 4002 进备料成品区（C），4004 进订单成品区正规入库（B）
+        var fgBatch = NewOrderFinishedBatch(fg.Id, "FG-1", "WO-001", 100m, 100m, productionBatchNo: "2609-4004");
+        fgBatch.ManufacturingStatus = nameof(DeliveryState.SolutionAnnealedAndPickled);
+        ctx.InventoryBatches.AddRange(
+            NewInboundBatch(fgStock.Id, "CK-S1", MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-4002", 300m),
+            fgBatch);
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+
+        var f = LeafOf(wo.FinishedGoods, "CompletedWithoutOutput")!;
+        f.Text.Should().Be("批次");
+        f.GroupName.Should().Be("已完工未入成品");
+        f.BatchCount.Should().Be(2); // 4001 失联 + 4002 入备料区；4003 在产 / 4004 已入成品不计
+        var segs = f.BatchSegments.ToDictionary(s => s.Key);
+        segs["InStock"].Label.Should().Be("入备料区");
+        segs["InStock"].Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-4002");
+        segs["InStock"].Batches[0].BatchId.Should().Be(inStock.Id);
+        segs["Lost"].Label.Should().Be("失联");
+        segs["Lost"].Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-4001");
+
+        // C 备料成品同步计入 Z
+        LeafOf(wo.FinishedGoods, "StockFinished")!.ValueText.Should().Be("300 支 · 300 kg");
+        wo.OtherInboundInKg.Should().Be(300m);
+    }
+
+    [Fact]
+    public async Task GetTreeAsync_成品入库_F清单_完工批次已转余料或次品_不再误报失联()
+    {
+        var ctx = CreateDbContext();
+        var wip = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "余料库");
+        var defectWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "订单成品区");
+        ctx.WorkOrders.Add(NewWorkOrder("WO-001"));
+
+        var toSurplus = NewProductionBatch("2609-4101", "WO-001");
+        toSurplus.Status = BatchStatus.Completed;             // 只在 D 余料出现
+        var toDefect = NewProductionBatch("2609-4102", "WO-001");
+        toDefect.Status = BatchStatus.Completed;              // 只在 E 次品出现
+        var trulyLost = NewProductionBatch("2609-4103", "WO-001");
+        trulyLost.Status = BatchStatus.Completed;             // 无任何入库 → 真失联
+        ctx.ProductionBatches.AddRange(toSurplus, toDefect, trulyLost);
+        await ctx.SaveChangesAsync();
+
+        ctx.InventoryBatches.AddRange(
+            NewInboundBatch(wip.Id, "CK-D1", MaterialForm.Surplus, QualityStatus.Qualified,
+                InboundSourceKeys.ProductionInbound, "2609-4101", 120m),
+            NewInboundBatch(defectWh.Id, "CK-E-4102", MaterialForm.Finished, QualityStatus.Defect,
+                InboundSourceKeys.ProductionInbound, "2609-4102", 30m));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        await ctx.SaveChangesAsync();
+
+        var tree = await CreateService(ctx).GetTreeAsync(SO);
+        var wo = tree!.WorkOrders.Should().ContainSingle().Subject;
+
+        var f = LeafOf(wo.FinishedGoods, "CompletedWithoutOutput")!;
+        f.BatchCount.Should().Be(3);
+        var segs = f.BatchSegments.ToDictionary(s => s.Key);
+        segs["ToSurplus"].Label.Should().Be("转余料");
+        segs["ToSurplus"].Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-4101");
+        segs["ToDefect"].Label.Should().Be("转次品/报废");
+        segs["ToDefect"].Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-4102");
+        segs["Lost"].Label.Should().Be("失联");
+        segs["Lost"].Batches.Select(b => b.ProductionBatchNo).Should().Equal("2609-4103");
+        segs.Should().NotContainKey("InStock");
     }
 
     // ===================== 排序：一律按工单号升序（完结与紧急程度不再参与排序） =====================

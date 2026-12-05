@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
@@ -9,6 +10,7 @@ using MES.Core.Helpers;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Quality;
+using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Quality;
@@ -31,17 +33,23 @@ public class FinishedPackagingService : IFinishedPackagingService
     private readonly IMemoryCache _cache;
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
+    private readonly INotificationService? _notificationService;
+    private readonly ILogger<FinishedPackagingService>? _logger;
 
     public FinishedPackagingService(
         AppDbContext context,
         IMemoryCache cache,
         IAttachmentStorage storage,
-        IProductionRecordService productionRecordService)
+        IProductionRecordService productionRecordService,
+        INotificationService? notificationService = null,
+        ILogger<FinishedPackagingService>? logger = null)
     {
         _context = context;
         _cache = cache;
         _storage = storage;
         _productionRecordService = productionRecordService;
+        _notificationService = notificationService;
+        _logger = logger;
     }
 
     public async Task<FinishedPackagingDto?> GetByIdAsync(int id)
@@ -129,6 +137,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         _context.FinishedPackagingRecords.Add(entity);
         await _context.SaveChangesAsync();
         InvalidateCaches();
+        await TryCreatePackagingInboundNotificationsAsync(new[] { entity });
         await RefreshBatchTrackingAsync(SplitBatchNos(entity.ProductionBatchNo, entity.AdditionalBatchNos));
         return MapToDto(entity);
     }
@@ -163,6 +172,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         _context.FinishedPackagingRecords.AddRange(entities);
         await _context.SaveChangesAsync();
         InvalidateCaches();
+        await TryCreatePackagingInboundNotificationsAsync(entities);
         await RefreshBatchTrackingAsync(entities.SelectMany(e => SplitBatchNos(e.ProductionBatchNo, e.AdditionalBatchNos)));
         return entities.Select(MapToDto).ToList();
     }
@@ -1108,6 +1118,59 @@ public class FinishedPackagingService : IFinishedPackagingService
             if (int.TryParse(part, out var n)) set.Add(n);
 
         return set;
+    }
+
+    /// <summary>
+    /// 成品包装入库待确认通知（2026-12-05）：每包一条，标题带包装编号，接收人为目标仓库编码。
+    /// <para>去向映射：<c>FinishedGoods→FG</c>、<c>FinishedStock→FG_STOCK</c>；
+    /// 对外库落独立台账、不对应仓库，不产生通知。</para>
+    /// <para>通知失败不影响包装记录落库（仅记警告）。</para>
+    /// </summary>
+    private async Task TryCreatePackagingInboundNotificationsAsync(IEnumerable<FinishedPackagingRecord> records)
+    {
+        if (_notificationService == null) return;
+
+        try
+        {
+            var list = records
+                .Where(r => r.PackagingDestination != PackagingDestination.EntrustedFinished)
+                .ToList();
+            if (list.Count == 0) return;
+
+            var warehouses = await _context.Warehouses
+                .AsNoTracking()
+                .Where(w => w.Code == WarehouseCodes.FinishedGoods || w.Code == WarehouseCodes.FinishedStock)
+                .Select(w => new { w.Id, w.Code, w.Name })
+                .ToListAsync();
+
+            foreach (var record in list)
+            {
+                var code = record.PackagingDestination == PackagingDestination.FinishedStock
+                    ? WarehouseCodes.FinishedStock
+                    : WarehouseCodes.FinishedGoods;
+                var warehouse = warehouses.FirstOrDefault(w =>
+                    string.Equals(w.Code, code, StringComparison.OrdinalIgnoreCase));
+                if (warehouse == null) continue;
+
+                var title = $"成品包装入库待确认（{record.PackagingNo}）";
+                var exists = await _context.Notifications.AsNoTracking().AnyAsync(n =>
+                    n.NotificationType == nameof(NotificationType.PackagingInboundPending)
+                    && n.Title == title && !n.IsRead);
+                if (exists) continue;
+
+                var quantityText = record.Quantity is > 0 ? $"{record.Quantity.Value} 支 / " : "";
+                await _notificationService.CreateAsync(
+                    nameof(NotificationType.PackagingInboundPending),
+                    title,
+                    $"生产批号 {record.ProductionBatchNo} 已包装 {quantityText}{record.Weight.ToString("G29")}kg，请到{warehouse.Name}办理入库确认。",
+                    warehouse.Id,
+                    warehouse.Code);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "创建成品包装入库待确认通知失败");
+        }
     }
 
     private void InvalidateCaches()

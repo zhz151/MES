@@ -798,6 +798,31 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         if (warehouse == null)
             throw new BusinessException("仓库不存在");
 
+        // 免检转入确认（2026-12-05）：只能由待确认的免检转出记录发起，来源/工单号以转出记录为准
+        OutboundRecord? exemptSource = null;
+        if (request.SourceOutboundRecordId.HasValue)
+        {
+            exemptSource = await _context.OutboundRecords
+                .FirstOrDefaultAsync(r => r.Id == request.SourceOutboundRecordId.Value);
+            if (exemptSource == null)
+                throw new BusinessException("免检转出记录不存在");
+            if (exemptSource.OutboundType != OutboundType.ExemptTransferOut)
+                throw new BusinessException("源记录不是免检转出");
+            if (exemptSource.TargetWarehouseId != request.WarehouseId)
+                throw new BusinessException("目标仓库与免检转出记录不一致");
+            if (exemptSource.TargetInboundBatchId.HasValue)
+                throw new BusinessException("该免检转出已确认转入，不能重复确认");
+
+            request.InboundSource = InboundSourceKeys.ExemptTransferIn;
+            // 转入订单成品区：归属工单取免检转出记录工单号；
+            // 转入备料成品区：备料区不绑定工单，目标批工单号清空（2026-12-06）
+            request.WorkOrderNo = IsFinishedStockWarehouseCode(warehouse.Code) ? null : exemptSource.WorkOrderNo;
+        }
+        else if (string.Equals(request.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BusinessException("免检转入须由待确认的免检转出记录发起确认，不能直接新建");
+        }
+
         var batchNo = await GenerateBatchNoAsync();
 
         var additionalBatchEntries = BuildAdditionalBatchEntries(
@@ -858,19 +883,24 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         ApplyMaterialDimensions(entity, request.MaterialForm, request.QualityStatus, warehouse.Code);
 
         // 订单成品区：归属工单号不采信手工指定，按包装记录 / 生产批次权威源覆写（2026-11-24）
-        if (IsFgWarehouseCode(warehouse.Code))
+        // 免检转入例外：工单号以源免检转出记录为准（转入备料成品区时源记录工单号为空）
+        if (IsFgWarehouseCode(warehouse.Code) && exemptSource == null)
             entity.WorkOrderNo = await ResolveFgWorkOrderNoAsync(entity.PackagingNo, entity.ProductionBatchNo);
 
         await EnsureOrderFinishedWorkOrderExistsAsync(entity);
 
-        // 「一包一库」：包装编号的入库向必须与目标仓库一致
-        var packagingDestinations = await LoadPackagingDestinationsAsync(new[] { entity.PackagingNo }, warehouse.Code);
-        EnsurePackagingDestinationMatches(entity.PackagingNo, warehouse.Code, packagingDestinations);
+        if (exemptSource == null)
+        {
+            // 「一包一库」：包装编号的入库向必须与目标仓库一致
+            var packagingDestinations = await LoadPackagingDestinationsAsync(new[] { entity.PackagingNo }, warehouse.Code);
+            EnsurePackagingDestinationMatches(entity.PackagingNo, warehouse.Code, packagingDestinations);
 
-        // 包装入库容量：累计入库量不得超过包装量（定尺按长度逐条 + 整包兜底）
-        await EnsurePackagingInboundCapacityAsync(
-            new[] { (entity.PackagingNo, entity.MinLength, entity.MaxLength, entity.InitialQuantity, entity.InitialWeight) },
-            warehouse.Code);
+            // 包装入库容量：累计入库量不得超过包装量（定尺按长度逐条 + 整包兜底）
+            // 免检转入属库间转移，不计入包装入库容量（否则会重复占用包装量）
+            await EnsurePackagingInboundCapacityAsync(
+                new[] { (entity.PackagingNo, entity.MinLength, entity.MaxLength, entity.InitialQuantity, entity.InitialWeight) },
+                warehouse.Code);
+        }
 
         if (sourceFound)
         {
@@ -887,8 +917,34 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         // 定尺切割长度匹配硬校验（仅自动填充第2种「检验入库」按生产批号时启用，长度必须命中工单号定尺集合）
         EnforceCutLengthMatch(request.EnforceCutLengthMatch, warehouse.Code, entity, assoc, lengthMaps);
 
-        _context.InventoryBatches.Add(entity);
-        await _context.SaveChangesAsync();
+        if (exemptSource != null)
+        {
+            // 免检转入确认：入库批与「回写源转出的目标入库批」在同一事务内，且条件更新防重复确认（2026-12-05）
+            using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            try
+            {
+                _context.InventoryBatches.Add(entity);
+                await _context.SaveChangesAsync();
+
+                var linked = await _context.OutboundRecords
+                    .Where(r => r.Id == exemptSource.Id && r.TargetInboundBatchId == null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.TargetInboundBatchId, entity.Id));
+                if (linked != 1)
+                    throw new BusinessException("该免检转出已确认转入，不能重复确认");
+
+                await transaction.CommitAsync();
+            }
+            catch
+            {
+                await transaction.RollbackAsync();
+                throw;
+            }
+        }
+        else
+        {
+            _context.InventoryBatches.Add(entity);
+            await _context.SaveChangesAsync();
+        }
 
         // 订单类成品入库 → 定尺联通视图 G5 成品入库聚合源，主动失效其列表缓存（2026-09-08 缓存新鲜度治理）
         if (IsOrderFinished(entity.MaterialForm, entity.QualityStatus, entity.WorkOrderNo))
@@ -1181,6 +1237,12 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
         if (warehouse == null)
             throw new BusinessException("仓库不存在");
+
+        // 免检转入须逐笔确认（绑定源免检转出记录），不支持批量入库（2026-12-05）
+        if (string.Equals(request.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.OrdinalIgnoreCase)
+            || request.Rows.Any(r => string.Equals(
+                r.InboundSource ?? request.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.OrdinalIgnoreCase)))
+            throw new BusinessException("免检转入须在待确认转出记录中逐笔确认，不支持批量入库");
 
         var results = new List<string>();
         var createdEntities = new List<InventoryBatch>();
@@ -1618,6 +1680,14 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         var workOrderNo = entity.WorkOrderNo;
         // 删除前是否订单类成品（参与定尺联通视图 G5 成品入库聚合），删除后须主动失效（2026-09-08 缓存新鲜度治理）
         var wasAffectsFixedLengthView = IsOrderFinished(entity.MaterialForm, entity.QualityStatus, entity.WorkOrderNo);
+
+        // 本批是「免检转入」确认生成的目标入库批 → 删除后源免检转出回退为「待转入」（2026-12-05）
+        var linkedTransfers = await _context.OutboundRecords
+            .Where(r => r.OutboundType == OutboundType.ExemptTransferOut && r.TargetInboundBatchId == id)
+            .ToListAsync();
+        foreach (var transfer in linkedTransfers)
+            transfer.TargetInboundBatchId = null;
+
         _context.InventoryBatches.Remove(entity);
         await _context.SaveChangesAsync();
 

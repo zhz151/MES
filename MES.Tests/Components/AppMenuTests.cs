@@ -135,13 +135,15 @@ public class AppMenuTests
         wo.Policy.Should().Be(Roles.Policies.WorkOrderMenu);
 
         // 2026-09-15 拍平：原「工单操作 / 工单查询」两个三级分组取消，5 项直接为二级叶子
-        // 2026-11-14：删除「用投料核查」菜单项及其列表页面（核查口径迁入「查询工单执行」列）
+        // 2026-11-14：删除「用投料核查」菜单项及其列表页面（核查口径迁入「工单执行现况」列）
+        // 2026-12：菜单改名（需求调整→工单需求调整 / 查询工单执行→工单执行现况 / 查询定尺工单→定尺单定尺现况），
+        //          且「工单需求调整」下移至「工单用料」之后（授权/路由不变）
         wo.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("工单生成", "/workorders"),
-            ("需求调整", "/workorders-demand-adjustment"),
             ("工单用料", "/material-plan-overview"),
-            ("查询工单执行", "/workorder-execution"),
-            ("查询定尺工单", "/fixed-length-work-order-view"));
+            ("工单需求调整", "/workorders-demand-adjustment"),
+            ("工单执行现况", "/workorder-execution"),
+            ("定尺单定尺现况", "/fixed-length-work-order-view"));
 
         wo.Children.Should().OnlyContain(n => n.IsLeaf);
         // 旧分组名全树（含非叶节点）不得残留
@@ -352,9 +354,10 @@ public class AppMenuTests
     [Fact]
     public void 根级顺序_与电脑版历史一致()
     {
+        // 2026-12：物料管理 + 仓库管理整体上移至「计划排程」之前
         AppMenu.Root.Select(n => n.Label).Should().Equal(
-            "首页", "报表总览", "订单管理", "工单管理", "计划排程", "生产执行", "质量管理",
-            "物料管理", "仓库管理", "设备管理", "产品标准",
+            "首页", "报表总览", "订单管理", "工单管理", "物料管理", "仓库管理", "计划排程", "生产执行", "质量管理",
+            "设备管理", "产品标准",
             "基础资料", "系统参数", "生产参数", "扫码操作", "数据工具", "用户管理", "待定");
     }
 

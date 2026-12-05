@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MES.Core.Constants;
 using MES.Core.DTOs.Order;
+using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Blazor.Helpers;
 using MudBlazor;
@@ -10,13 +11,21 @@ namespace MES.Blazor.Shared;
 /// <summary>
 /// 订单进度树：一级=订单号，二级=订单号+工单号，三级=阶段分支，四级=叶子重量(kg)，
 /// 五级=叶子下的批次名单（默认折叠，点摘要行展开；批号可点击弹「批次执行进度」，见 <see cref="OpenBatchProgressAsync"/>）。
-/// 三级=三大结构块（2026-12 用户拍板，**每工单恒显**）：
-/// 原料锁定（头部=原锁类型/原锁缺口/总料状态/总料满足率，下方 已投 / 待投 两折叠）→
-/// 产检执行（头部=生产关注/投料总批/投料总重/产检成支/产检成重/现次成支/现次成重，
-/// 下方按生产模式折叠，每折「在产 N 批 · X kg」，展开显示批次名单；成检恒置末；完结工单仅出头部）→
-/// 工单完成（生产投料 / 余次备产 / 订单成品入库 三子分支）。
+/// 三级块（2026-12 用户拍板）：原料锁定 / 产检执行 / 成品入库 **每工单恒显**；
+/// 另按需各挂一块委外制成品 —— 生产侧在「产检执行」上方、检验侧在下方，**仅未完结工单**，该侧无委外单不出：
+/// 原料锁定（头部=原锁类型/估算用料状态/估算投料总比，下方 已投 / 待投 / 计划料被挪用 三折叠）→
+/// 委外制成品（生产侧；头部=回收状态/制成比/委外起始/要求回收/回收截止，叶=发出原料/目标成品/已回收）→
+/// 产检执行（头部=有数据的工单级指标，下方按生产模式折叠，每折「在产 N 批 · X kg」，展开显示批次名单；
+/// 成检恒置末；完结工单仅出头部）→
+/// 委外制成品（检验侧，结构同生产侧）→
+/// 成品入库（单分支 + GroupName 子分组，块 Key=Warehousing 复用绿色样式）：
+/// A 临界成品（订单成品区 OrderMatch=Critical，检验入库/免检转入入库二分，叶后带「支 · kg 汇总」+ 生产批次折叠）/
+/// B 订单成品（检验入库=OrderMatch=Order 且来源非免检转入，同上；免检转入入库=来源为免检转入，同上）/
+/// C 备料成品 / D 余料 / E 次品·报废（8 叶：次品|报废 × 荒管|半成品|成品|余料）/
+/// F 已完工未入成品（折叠：入备料区 / 失联）。
 /// 头部信息两行化：订单头=订单号/签订/业务员/客户/交期截止/延期罚款/总重/项次数；
 /// 工单头行1=工单号+规格要素，行2=执行阶段/紧急性/预计完成；二级按工单号升序混排（含完结）。
+/// ⚠️ 2026-12 起工单节点默认全部折叠（所有宿主一致），由用户点开。
 /// 本组件只渲染传进来的 <see cref="Tree"/>，取数与页头（打印/返回）留在使用方。
 /// ⚠️ 宿主三种（均无需各自适配）：① 首页「订单进度查询」卡、② 订单进度页 /orders/progress（均渲染于 MudPaper/MudCard 内）；
 /// ③ 2026-09-16 起亦渲染于 <c>Shared/OrderProgressTreeDialog</c> 弹窗内（报表页下钻卡片「查看进度树」）——
@@ -32,10 +41,22 @@ public partial class OrderProgressTree
     [Parameter] public OrderProgressTreeDto? Tree { get; set; }
 
     /// <summary>
-    /// 紧凑态（首页「订单进度查询」卡）：**全部工单默认折叠**，只出订单头 + 工单汇总行，点工单才展开分支与重量叶。
-    /// false（订单进度页 /orders/progress）＝原行为：非完结工单默认展开、完结工单默认折叠。
+    /// 紧凑态（首页「订单进度查询」卡 / 报表下钻弹窗）。**2026-12 起所有宿主统一：全部工单默认折叠**，
+    /// 由用户自行点开；本参数保留为宿主兼容，不再影响默认折叠态。
     /// </summary>
     [Parameter] public bool Compact { get; set; }
+
+    /// <summary>
+    /// 只渲染该工单（null/空 = 整棵订单树）。用于「工单执行」页点工单号：弹窗只出「该工单的二级卡及其下方内容」
+    /// 并默认展开，**不渲染订单头（一级）与其它工单卡片**，避免整单内容视觉污染；卡片内各分支/叶子仍可自由折叠展开。
+    /// </summary>
+    [Parameter] public string? SingleWorkOrderNo { get; set; }
+
+    /// <summary>要渲染的工单卡片：SingleWorkOrderNo 为空时返回全部，否则只返回该工单。</summary>
+    private IEnumerable<OrderWorkOrderProgressDto> VisibleWorkOrders(OrderProgressTreeDto tree)
+        => string.IsNullOrEmpty(SingleWorkOrderNo)
+            ? tree.WorkOrders
+            : tree.WorkOrders.Where(w => string.Equals(w.WorkOrderNo, SingleWorkOrderNo, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>已折叠工单集合（点击工单标题行切换）</summary>
     private readonly HashSet<string> _collapsedWorkOrders = new(StringComparer.Ordinal);
@@ -46,6 +67,9 @@ public partial class OrderProgressTree
     /// </summary>
     private OrderProgressTreeDto? _collapsedInitializedFor;
 
+    /// <summary>已按哪个 SingleWorkOrderNo 初始化过折叠态（同一 Tree 实例切换目标工单时需重算展开态）。</summary>
+    private string? _collapsedInitializedSingle;
+
     /// <summary>
     /// 已展开的名单叶子集合（空集 = 全部折叠）。用「已展开」而非「已折叠」：
     /// 默认空集即全折叠，换单/重查时清空自动回落折叠态，无需为新叶子预置 key。
@@ -55,15 +79,22 @@ public partial class OrderProgressTree
 
     protected override void OnParametersSet()
     {
-        if (Tree is null || ReferenceEquals(_collapsedInitializedFor, Tree))
+        if (Tree is null)
+            return;
+        if (ReferenceEquals(_collapsedInitializedFor, Tree) && _collapsedInitializedSingle == SingleWorkOrderNo)
             return;
 
         _collapsedInitializedFor = Tree;
+        _collapsedInitializedSingle = SingleWorkOrderNo;
         _collapsedWorkOrders.Clear();
         _expandedLeaves.Clear();
+        // 2026-12 用户拍板：工单节点一律默认折叠，由用户点开；
+        // 例外：仅渲染指定工单（「工单执行」页点工单号）时该卡默认展开，故不进折叠集合。
         foreach (var wo in Tree.WorkOrders)
         {
-            if (Compact || wo.IsCompleted)
+            var expandThis = !string.IsNullOrEmpty(SingleWorkOrderNo)
+                && string.Equals(wo.WorkOrderNo, SingleWorkOrderNo, StringComparison.OrdinalIgnoreCase);
+            if (!expandThis)
                 _collapsedWorkOrders.Add(wo.WorkOrderNo);
         }
     }
@@ -88,9 +119,14 @@ public partial class OrderProgressTree
             _expandedLeaves.Remove(leafKey);
     }
 
-    /// <summary>折叠态摘要：各段「标签 N 批」以「 · 」相连（如「在产 14 批」）</summary>
+    /// <summary>折叠态摘要：各段「标签 N 批」以「 · 」相连（如「在产 14 批」「入备料区 2 批 · 失联 1 批」）</summary>
     private static string LeafSummary(ProgressLeafDto leaf)
-        => string.Join(" · ", leaf.BatchSegments.Select(s => $"{s.Label} {s.BatchCount} 批"));
+        => string.Join(" · ", leaf.BatchSegments.Select(s =>
+            string.IsNullOrEmpty(s.Label) ? $"{s.BatchCount} 批" : $"{s.Label} {s.BatchCount} 批"));
+
+    /// <summary>批次胶囊 tooltip：有重量时「批号 · X kg」，否则仅批号（成品入库明细只列批号）</summary>
+    private static string BatchTooltip(LeafBatchItemDto batch)
+        => batch.WeightKg > 0m ? $"{batch.ProductionBatchNo} · {FmtKg(batch.WeightKg)} kg" : batch.ProductionBatchNo;
 
     /// <summary>产检执行折叠行摘要：「在产 N 批 · X kg」</summary>
     private static string FoldSummary(ProgressLeafDto leaf)
@@ -135,13 +171,23 @@ public partial class OrderProgressTree
 
     /// <summary>
     /// 原料锁定子组摘要：把「已投料总量 / 已投料流转比」（或待投对应两项）显示在组标签后。
-    /// ⚠️ 不再按 WeightKg 求和——组内明细叶互相包含（总量 ⊇ 各明细），求和会重复计重。
+    /// 「计划料被挪用」组无总量叶，改以明细叶（未开卡 + 已开卡，二者互斥不重叠）重量之和
+    /// 内联为「重量 X kg」，无需展开即可看到被挪用总量（页面该值标红区分）。
+    /// ⚠️ 其余组不再按 WeightKg 求和——组内明细叶互相包含（总量 ⊇ 各明细），求和会重复计重。
     /// </summary>
     private static string GroupSummary(OpLeafGroup group)
-        => string.Join(" · ", group.Leaves
+    {
+        if (string.Equals(group.Key, "Diverted", StringComparison.Ordinal))
+        {
+            var weight = group.Leaves.Sum(l => l.WeightKg);
+            return weight > 0m ? $"重量 {FmtKg(weight)} kg" : string.Empty;
+        }
+
+        return string.Join(" · ", group.Leaves
             .Where(l => IsLockSummaryLeaf(l.Key))
             .Select(l => $"{l.Text} {LeafDisplay(l)}".TrimEnd())
             .Where(s => !string.IsNullOrWhiteSpace(s)));
+    }
 
     /// <summary>原料锁定子组（已投 / 待投）</summary>
     private sealed record OpLeafGroup(string Key, string Name, List<ProgressLeafDto> Leaves);
@@ -165,9 +211,11 @@ public partial class OrderProgressTree
     }
 
     /// <summary>
-    /// 三大结构块（用户 2026-12 拍板，固定序、**每工单恒显**）：原料锁定 → 产检执行 → 工单完成。
-    /// 「生产执行」与「成品检验」已合并为「产检执行」；完结内容（生产投料 / 余次备产）并入「工单完成」块；
-    /// 「订单成品入库」所有工单均挂该块（非完结可为部分入库）。
+    /// 结构块（用户 2026-12 拍板，固定序）：原料锁定 → [委外制成品-生产侧] → 产检执行 →
+    /// [委外制成品-检验侧] → 成品入库。三主块**每工单恒显**；两块委外制成品**仅未完结工单**、
+    /// 且该侧有委外单才出（Dto 为 null 即跳过）。
+    /// 「生产执行」与「成品检验」已合并为「产检执行」；「成品入库」块（原「工单完成」）所有工单均挂、
+    /// 非完结工单可为部分入库。
     /// </summary>
     private static IEnumerable<ProgressBlock> BlocksOf(OrderWorkOrderProgressDto workOrder)
     {
@@ -175,16 +223,22 @@ public partial class OrderProgressTree
         yield return new ProgressBlock("RawMaterialLock", workOrder.RawMaterialLock?.Title ?? "原料锁定",
             workOrder.RawMaterialLock is { } lockBranch ? [lockBranch] : []);
 
-        // 2) 产检执行（头部 7 项指标 + 按生产模式折叠；完结工单仅头部）
+        // 2) 委外制成品-生产侧（仅未完结；位于产检执行上方）
+        if (!workOrder.IsCompleted && workOrder.SubcontractProduction is { } prodSub)
+            yield return new ProgressBlock("SubcontractProduction", prodSub.Title, [prodSub]);
+
+        // 3) 产检执行（头部有值指标 + 按生产模式折叠；完结工单仅头部）
         yield return new ProgressBlock("ProductionInspection", workOrder.ProductionInspection?.Title ?? "产检执行",
             workOrder.ProductionInspection is { } pi ? [pi] : []);
 
-        // 3) 工单完成（生产投料 / 余次备产 / 订单成品入库 三子分支）
-        var completion = new List<ProgressBranchDto>();
-        if (workOrder.ProductionInput is { } input) completion.Add(input);
-        if (workOrder.OtherInbound is { } other) completion.Add(other);
-        if (workOrder.Warehousing is { } wh) completion.Add(wh);
-        yield return new ProgressBlock("Completion", "工单完成", completion);
+        // 4) 委外制成品-检验侧（仅未完结；位于产检执行下方）
+        if (!workOrder.IsCompleted && workOrder.SubcontractInspection is { } inspSub)
+            yield return new ProgressBlock("SubcontractInspection", inspSub.Title, [inspSub]);
+
+        // 5) 成品入库（A 临界成品 / B 订单成品检验入库+免检转入入库 / C 备料成品 / D 余料 /
+        //    E 次品·报废 8 叶 / F 已完工未入成品）；单分支 + GroupName 子分组，块 Key=Warehousing 复用绿色样式
+        yield return new ProgressBlock("Warehousing", "成品入库",
+            workOrder.FinishedGoods is { } fg ? [fg] : []);
     }
 
     /// <summary>结构块（块标题 + 其下分支；单分支块直接用其叶/头部，多分支块先出子分支标题）</summary>
@@ -204,93 +258,108 @@ public partial class OrderProgressTree
 
     private static string StageText(int stage) => IntStatusDisplayHelper.GetScheduleStageText(stage);
 
+    /// <summary>
+    /// 执行阶段文本：原料锁定档（ScheduleStage=2）且原锁类型为 Improvement/Execute/QualityReplenish 之一时，
+    /// 追加括注「（执行用料）」等（用户 2026-12 需求）。
+    /// </summary>
+    private static string StageTextWithLock(OrderWorkOrderProgressDto wo)
+    {
+        var stageText = StageText(wo.ScheduleStage);
+        if (wo.ScheduleStage == 2 && RawMaterialLockRemarkKeys.IsKey(wo.RawMaterialLockRemark))
+            return $"{stageText}（{RawMaterialLockRemarkKeys.ToChinese(wo.RawMaterialLockRemark)}）";
+        return stageText;
+    }
+
+    /// <summary>
+    /// 长度数值（仅定尺/多种定尺，用户 2026-12 需求）：定尺取最大长度（缺则最小），多种定尺「最小-最大」；其余返回 null。
+    /// </summary>
+    private static string? LengthValueText(OrderWorkOrderProgressDto wo)
+    {
+        if (string.IsNullOrEmpty(wo.LengthStatus) || !Enum.TryParse<LengthStatus>(wo.LengthStatus, true, out var status))
+            return null;
+
+        switch (status)
+        {
+            case LengthStatus.Fixed:
+                var fixedLen = wo.MaxLength ?? wo.MinLength;
+                return fixedLen.HasValue ? $"{fixedLen.Value.ToString("G29")} mm" : null;
+            case LengthStatus.MultiFixed:
+                if (wo.MinLength.HasValue && wo.MaxLength.HasValue)
+                    return $"{wo.MinLength.Value.ToString("G29")}-{wo.MaxLength.Value.ToString("G29")} mm";
+                var single = wo.MaxLength ?? wo.MinLength;
+                return single.HasValue ? $"{single.Value.ToString("G29")} mm" : null;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>壁厚类型中文（存枚举名字符串；空返回空串，前端按空判断不渲染）</summary>
+    private static string WallThicknessText(string? wallThicknessType)
+        => DisplayHelper.GetWallThicknessTypeText(wallThicknessType);
+
     private static string? UrgencyText(string? key) => UrgencyLevelKeys.ToChinese(key);
 
     /// <summary>
-    /// 「投料产出」汇总分段（用户 2026-09-14 拍板）。口径：
-    /// ① 投料 = 投料叶 + 非批次投料叶 − 退货（退货挂余次备产非合格叶，见 DTO `ReturnWeightKg`）；
-    /// ② 订单成品入库 = 订单成品 + 临界成品 + 非正规入库 三叶合计；
-    /// ③ 余次备产出入库 = 合格 + 非合格 两叶合计**再减退货**；
-    /// ④ 投料产出率 = (订单成品入库 + 余次备产出入库) ÷ 投料；⑤ 产出成品比 = 订单成品入库 ÷ 总产出。
-    /// 三项重量全为 0 → 返回 null（不渲染该行）；分母 ≤ 0 的比率项不渲染。两项比率 Highlight=true（前端高亮）。
+    /// 「投料产出」汇总分段（用户 2026-12 重做；2026-12-06 改免检转入口径）。口径：
+    /// ① 投料量 = 生产批次领料重 + 非批次投料（委外生产侧实发 + 免检转入入库重）；
+    /// ② 订单成品入库量 Y = B 检验入库 + B 免检转入入库；
+    /// ③ 备余次入库量 Z = C 备料成品 + D 余料 + E 次品报废；退货不扣减（用户拍板「只到入库结束」）；
+    /// ④ 投料产出率 = (Y + Z) ÷ 投料量；⑤ 产出成品比 = Y ÷ (Y + Z)。
+    /// 三项全为 0 → 返回 null（不渲染该行）；分母 ≤ 0 的比率项不渲染。两项比率 Highlight=true（前端高亮）。
     /// </summary>
     private static List<OpSummarySegment>? BuildCompletionSummary(
-        string inputLabel, decimal inputNet, decimal orderFinishedIn, decimal otherInbound)
+        string inputLabel, decimal inputWeight, decimal orderFinishedIn, decimal otherInboundIn)
     {
-        if (inputNet <= 0m && orderFinishedIn <= 0m && otherInbound <= 0m)
+        if (inputWeight <= 0m && orderFinishedIn <= 0m && otherInboundIn <= 0m)
             return null;
 
-        var outputTotal = orderFinishedIn + otherInbound;
+        var outputTotal = orderFinishedIn + otherInboundIn;
         var segments = new List<OpSummarySegment>
         {
-            new($"{inputLabel}{FmtKg(inputNet)}kg"),
+            new($"{inputLabel}{FmtKg(inputWeight)}kg"),
             new($"订单成品入库{FmtKg(orderFinishedIn)}kg"),
-            new($"余次备产出入库{FmtKg(otherInbound)}kg"),
+            new($"备余次入库{FmtKg(otherInboundIn)}kg"),
         };
-        if (inputNet > 0m)
-            segments.Add(new($"投料产出率{FormatPercent(outputTotal / inputNet)}", true));
+        if (inputWeight > 0m)
+            segments.Add(new($"投料产出率{FormatPercent(outputTotal / inputWeight)}", true));
         if (outputTotal > 0m)
             segments.Add(new($"产出成品比{FormatPercent(orderFinishedIn / outputTotal)}", true));
 
         return segments;
     }
 
-    /// <summary>工单级「投料产出」汇总（投料项带生产类型后缀，如「生产投料[库料改制]」）</summary>
+    /// <summary>工单级「投料产出」汇总（投料量带生产类型后缀，如「投料量[库料改制]」）</summary>
     private static List<OpSummarySegment>? WorkOrderCompletion(OrderWorkOrderProgressDto workOrder)
     {
-        var (inputNet, orderFinishedIn, otherInbound) = Nets(workOrder);
-        return BuildCompletionSummary(workOrder.ProductionInput?.Title ?? "生产投料", inputNet, orderFinishedIn, otherInbound);
+        var inputLabel = string.IsNullOrEmpty(workOrder.InputTypeText)
+            ? "投料量"
+            : $"投料量[{workOrder.InputTypeText}]";
+        return BuildCompletionSummary(
+            inputLabel, workOrder.InputWeightKg, workOrder.OrderFinishedInKg, workOrder.OtherInboundInKg);
     }
 
     /// <summary>
-    /// 订单级「投料产出」汇总（用户 2026-09-14 拍板）：仅当该订单下工单非空且**全部已完结**时渲染；
-    /// 各工单三项净量直接求和（跨工单聚合，故投料项不加生产类型后缀）。
+    /// 订单级「投料产出」汇总：仅当该订单下工单非空且**全部已完结**时渲染；
+    /// 各工单三项标量直接求和（跨工单聚合，故投料项不加生产类型后缀）。
     /// </summary>
     private List<OpSummarySegment>? OrderCompletion()
     {
         if (Tree?.WorkOrders is not { Count: > 0 } workOrders || !workOrders.All(w => w.IsCompleted))
             return null;
 
-        decimal inputNet = 0m, orderFinishedIn = 0m, otherInbound = 0m;
+        decimal inputWeight = 0m, orderFinishedIn = 0m, otherInboundIn = 0m;
         foreach (var workOrder in workOrders)
         {
-            var (input, finished, other) = Nets(workOrder);
-            inputNet += input;
-            orderFinishedIn += finished;
-            otherInbound += other;
+            inputWeight += workOrder.InputWeightKg;
+            orderFinishedIn += workOrder.OrderFinishedInKg;
+            otherInboundIn += workOrder.OtherInboundInKg;
         }
 
-        return BuildCompletionSummary("生产投料", inputNet, orderFinishedIn, otherInbound);
-    }
-
-    /// <summary>
-    /// 单工单三项净量：投料（投料叶+非批次投料叶−退货）/ 订单成品入库（订单成品+临界成品+非正规入库）/
-    /// 余次备产出入库（合格+非合格两叶合计−退货）。退货取自余次备产非合格叶 `ReturnWeightKg`。
-    /// </summary>
-    private static (decimal InputNet, decimal OrderFinishedIn, decimal OtherInbound) Nets(OrderWorkOrderProgressDto workOrder)
-    {
-        var returnWeight = LeafReturn(workOrder.OtherInbound, "NonQualified");
-
-        var inputNet = LeafWeight(workOrder.ProductionInput, "Input")
-            + LeafWeight(workOrder.ProductionInput, "NonBatchInput") - returnWeight;
-        var orderFinishedIn = LeafWeight(workOrder.Warehousing, "OrderFinished")
-            + LeafWeight(workOrder.Warehousing, "CriticalFinished")
-            + LeafWeight(workOrder.Warehousing, "NonFormalInbound");
-        var otherInbound = LeafWeight(workOrder.OtherInbound, "Qualified")
-            + LeafWeight(workOrder.OtherInbound, "NonQualified") - returnWeight;
-        return (inputNet, orderFinishedIn, otherInbound);
+        return BuildCompletionSummary("投料量", inputWeight, orderFinishedIn, otherInboundIn);
     }
 
     /// <summary>投料产出汇总渲染段（Text=段文本；Highlight=true 时前端高亮，用于两项比率）</summary>
     private sealed record OpSummarySegment(string Text, bool Highlight = false);
-
-    /// <summary>取分支指定 Key 叶的重量（分支或叶不存在按 0）</summary>
-    private static decimal LeafWeight(ProgressBranchDto? branch, string key)
-        => branch?.Leaves.FirstOrDefault(l => l.Key == key)?.WeightKg ?? 0m;
-
-    /// <summary>取分支指定 Key 叶的退货出库量（分支或叶不存在按 0）</summary>
-    private static decimal LeafReturn(ProgressBranchDto? branch, string key)
-        => branch?.Leaves.FirstOrDefault(l => l.Key == key)?.ReturnWeightKg ?? 0m;
 
     /// <summary>比率 → 百分比一位小数（如 0.9 → "90.0%"），四舍五入 AwayFromZero</summary>
     private static string FormatPercent(decimal ratio)

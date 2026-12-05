@@ -9000,6 +9000,12 @@ namespace MES.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int?>("TargetInboundBatchId")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("TargetWarehouseId")
+                        .HasColumnType("int");
+
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -9023,6 +9029,10 @@ namespace MES.Data.Migrations
 
                     b.HasIndex("OutboundDate")
                         .HasDatabaseName("IX_OutboundRecord_OutboundDate");
+
+                    b.HasIndex("TargetWarehouseId")
+                        .HasDatabaseName("IX_OutboundRecord_TargetPending")
+                        .HasFilter("[OutboundType] = 'ExemptTransferOut' AND [TargetInboundBatchId] IS NULL");
 
                     b.ToTable("OutboundRecord", (string)null);
                 });
@@ -9984,6 +9994,25 @@ namespace MES.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedTime")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTime?>("CriticalExemptTransferEndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("CriticalExemptTransferQty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
+                    b.Property<decimal?>("CriticalExemptTransferRatio")
+                        .HasColumnType("decimal(8,2)");
+
+                    b.Property<DateTime?>("CriticalExemptTransferStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("CriticalExemptTransferWeight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(18,3)")
+                        .HasDefaultValue(0m);
+
                     b.Property<DateTime?>("CriticalInboundEndDate")
                         .HasColumnType("datetime2");
 
@@ -10240,18 +10269,21 @@ namespace MES.Data.Migrations
                     b.Property<string>("NextProcess")
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<DateTime?>("NonRegularOutEndDate")
+                    b.Property<DateTime?>("OrderExemptTransferEndDate")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("NonRegularOutQty")
+                    b.Property<int>("OrderExemptTransferQty")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
-                    b.Property<decimal?>("NonRegularOutRatio")
+                    b.Property<decimal?>("OrderExemptTransferRatio")
                         .HasColumnType("decimal(8,2)");
 
-                    b.Property<decimal>("NonRegularOutWeight")
+                    b.Property<DateTime?>("OrderExemptTransferStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal>("OrderExemptTransferWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
@@ -10536,14 +10568,6 @@ namespace MES.Data.Migrations
                         .HasColumnType("int");
 
                     b.Property<decimal>("SplitInputWeight")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18,3)")
-                        .HasDefaultValue(0m);
-
-                    b.Property<decimal?>("StockOutRatio")
-                        .HasColumnType("decimal(8,2)");
-
-                    b.Property<decimal>("StockOutWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);

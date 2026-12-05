@@ -148,23 +148,9 @@ public class MaterialPlanEstimateHelperTests
             piercingPlan: 2000m, piercingSelfUsed: 500m, piercingDiverted: 150m,
             semiPlan: 1000m, semiSelfUsed: 1200m, semiDiverted: 0m,
             finishPlan: 800m, finishSelfUsed: 700m, finishDiverted: 300m,
-            piercingSubMfgRaw: 0m, semiSubMfgRaw: 0m, finishSubMfgRaw: 0m);
+            piercingNonPickOut: 0m, semiNonPickOut: 0m, finishNonPickOut: 0m);
 
         weight.Should().Be(1350m);
-    }
-
-    [Fact]
-    public void ComputeRemainingPlanWeight_扣委外已发原料_委外料从剩余计划排除()
-    {
-        // 2026-11-26「四块口径」：委外已发原料重新从剩余计划扣减，使委外制成品不计入 B。
-        // 荒管档：计划 3896 − 委外已发 3896 = 0（委外制成品改由 D「未开卡委外制成比」单独计入）
-        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
-            piercingPlan: 0m, piercingSelfUsed: 0m, piercingDiverted: 0m,
-            semiPlan: 3896m, semiSelfUsed: 0m, semiDiverted: 0m,
-            finishPlan: 0m, finishSelfUsed: 0m, finishDiverted: 0m,
-            piercingSubMfgRaw: 0m, semiSubMfgRaw: 3896m, finishSubMfgRaw: 0m);
-
-        weight.Should().Be(0m);
     }
 
     [Fact]
@@ -175,9 +161,23 @@ public class MaterialPlanEstimateHelperTests
             piercingPlan: 0m, piercingSelfUsed: 0m, piercingDiverted: 0m,
             semiPlan: 1000m, semiSelfUsed: 0m, semiDiverted: 0m,
             finishPlan: 500m, finishSelfUsed: 0m, finishDiverted: 0m,
-            piercingSubMfgRaw: 0m, semiSubMfgRaw: 0m, finishSubMfgRaw: 0m);
+            piercingNonPickOut: 0m, semiNonPickOut: 0m, finishNonPickOut: 0m);
 
         weight.Should().Be(1500m);
+    }
+
+    [Fact]
+    public void ComputeRemainingPlanWeight_扣非生产领用出库_已离开到料批的量从剩余计划排除()
+    {
+        // 2026-12-05：非生产领用出库全部量从各档剩余计划扣减。
+        // 穿孔 2000 − 已开卡 500 − 非生产出库 300 = 1200；荒管 1000 − 非生产出库 800 = 200；成品 500 − 非生产出库 600 → 归零
+        var weight = MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
+            piercingPlan: 2000m, piercingSelfUsed: 500m, piercingDiverted: 0m,
+            semiPlan: 1000m, semiSelfUsed: 0m, semiDiverted: 0m,
+            finishPlan: 500m, finishSelfUsed: 0m, finishDiverted: 0m,
+            piercingNonPickOut: 300m, semiNonPickOut: 800m, finishNonPickOut: 600m);
+
+        weight.Should().Be(1400m);
     }
 
     [Fact]
@@ -217,9 +217,9 @@ public class MaterialPlanEstimateHelperTests
     }
 
     [Fact]
-    public void ComputeEstimatedInputRatio_已投料含备料出库比()
+    public void ComputeEstimatedInputRatio_已投料含免检转入比()
     {
-        // 已投料 = 工单流转比 60 + 备料出库工单比 4 + 未投计划内 5 + 未投计划外 6 + 未开卡委外制成比 0 = 75
+        // 已投料 = 工单流转比 60 + 订单成品免检转入工单比 4 + 未投计划内 5 + 未投计划外 6 + 未开卡委外制成比 0 = 75
         MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(60m, 4m, 5m, 6m, 0m).Should().Be(75m);
     }
 

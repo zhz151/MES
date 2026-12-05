@@ -97,7 +97,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal PiercingOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal PiercingOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（2026-11-26 仅记录，不参与估算投料比扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
     public decimal PiercingSubMfgRawWeight { get; set; }
 
     // ========== Group 4: 荒管采购计划执行 ==========
@@ -129,7 +129,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal SemiOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal SemiOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（2026-11-26 仅记录，不参与估算投料比扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
     public decimal SemiSubMfgRawWeight { get; set; }
 
     // ========== Group 5: 成品采购计划执行 ==========
@@ -161,7 +161,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal FinishOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal FinishOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（2026-11-26 仅记录，不参与估算投料比扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
     public decimal FinishSubMfgRawWeight { get; set; }
 
     // ========== Group 6: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分） ==========
@@ -299,24 +299,26 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>剩余工量（天）：关联批次中最大 RemainingWorkDays</summary>
     public int FlowMaxRemainingWorkDays { get; set; }
 
-    // ========== Group 15: 成品入库（订单成品/临界成品正规入库 + 非正规出库） ==========
+    // ========== Group 15: 成品入库（订单成品/临界成品 × 检验入库/免检转入入库） ==========
     // 前端显示为 G15：成品入库
-    // 2026-11-26：原「入库起止日/总支数/总重量」4 列改为「有效入库汇总」（订单成品正规入库 + 非正规出库，内部字段，不单列展示）。
+    // 2026-11-26：原「入库起止日/总支数/总重量」4 列改为「有效入库汇总」（内部字段，不单列展示）。
     //   WarehousingEndDate 仍供订单完成日使用（= 有效入库截止日）。
+    // 2026-12-06：订单成品/临界成品各按入库来源二分「检验入库」（来源≠免检转入）/「免检转入入库」（来源=ExemptTransferIn）；
+    //   有效入库汇总 = 订单成品检验入库 + 订单成品免检转入入库（临界成品不计）。
 
-    /// <summary>有效入库起始日 = min(订单成品入库起始日, 非正规出库截止日)</summary>
+    /// <summary>有效入库起始日 = min(订单成品检验入库起始日, 订单成品免检转入入库起始日)</summary>
     public DateTime? WarehousingStartDate { get; set; }
 
-    /// <summary>有效入库截止日 = max(订单成品入库截止日, 非正规出库截止日)；供订单完成日使用</summary>
+    /// <summary>有效入库截止日 = max(订单成品检验入库截止日, 订单成品免检转入入库截止日)；供订单完成日使用</summary>
     public DateTime? WarehousingEndDate { get; set; }
 
-    /// <summary>有效入库总支数 = 订单成品正规入库支数 + 非正规出库支数</summary>
+    /// <summary>有效入库总支数 = 订单成品检验入库支数 + 订单成品免检转入入库支数</summary>
     public int WarehousingTotalQty { get; set; }
 
-    /// <summary>有效入库总重量 = 订单成品正规入库重量 + 非正规出库重量</summary>
+    /// <summary>有效入库总重量 = 订单成品检验入库重量 + 订单成品免检转入入库重量</summary>
     public decimal WarehousingTotalWeight { get; set; }
 
-    /// <summary>工单入库状态(0=无入库 1=入库部分 2=入库完结 3=入库超额)，按有效入库（订单成品+非正规，临界不计）判定</summary>
+    /// <summary>工单入库状态(0=无入库 1=入库部分 2=入库完结 3=入库超额)，按有效入库（订单成品检验入库+免检转入入库，临界不计）判定</summary>
     public int WoWarehousingStatus { get; set; }
 
     /// <summary>订单入库状态(0=无入库 1=入库部分 2=入库完结 3=入库超额)，按工单入库状态上卷</summary>
@@ -325,53 +327,65 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>工单成品-有效入库总比(%) = 有效入库 ÷ 工单需求（定尺按支数、非定尺按重量）</summary>
     public decimal? EffectiveInboundRatio { get; set; }
 
-    /// <summary>临界成品入库比(%) = 临界成品正规入库 ÷ 工单需求</summary>
+    /// <summary>临界成品-检验入库比(%) = 临界成品检验入库（非免检转入）÷ 工单需求</summary>
     public decimal? CriticalInboundRatio { get; set; }
 
-    /// <summary>临界成品-入库起始日（订单成品区 + 成品归属=临界 批）</summary>
+    /// <summary>临界成品-检验入库起始日（订单成品区 + 成品归属=临界 + 入库来源≠免检转入）</summary>
     public DateTime? CriticalInboundStartDate { get; set; }
 
-    /// <summary>临界成品-入库截止日</summary>
+    /// <summary>临界成品-检验入库截止日</summary>
     public DateTime? CriticalInboundEndDate { get; set; }
 
-    /// <summary>临界成品-入库总支数（Σ 初始支数）</summary>
+    /// <summary>临界成品-检验入库总支数（Σ 初始支数）</summary>
     public int CriticalInboundQty { get; set; }
 
-    /// <summary>临界成品-入库总重量（Σ 初始重量）</summary>
+    /// <summary>临界成品-检验入库总重量（Σ 初始重量）</summary>
     public decimal CriticalInboundWeight { get; set; }
 
-    /// <summary>订单成品-正规入库工单比(%) = 订单成品正规入库 ÷ 工单需求</summary>
+    /// <summary>临界成品-免检转入入库比(%) = 临界成品免检转入入库 ÷ 工单需求</summary>
+    public decimal? CriticalExemptTransferRatio { get; set; }
+
+    /// <summary>临界成品-免检转入入库起始日</summary>
+    public DateTime? CriticalExemptTransferStartDate { get; set; }
+
+    /// <summary>临界成品-免检转入入库截止日</summary>
+    public DateTime? CriticalExemptTransferEndDate { get; set; }
+
+    /// <summary>临界成品-免检转入入库总支数（Σ 初始支数）</summary>
+    public int CriticalExemptTransferQty { get; set; }
+
+    /// <summary>临界成品-免检转入入库总重量（Σ 初始重量）</summary>
+    public decimal CriticalExemptTransferWeight { get; set; }
+
+    /// <summary>订单成品-检验入库工单比(%) = 订单成品检验入库（非免检转入）÷ 工单需求</summary>
     public decimal? OrderInboundRatio { get; set; }
 
-    /// <summary>订单成品-入库起始日（订单成品区 + 成品归属=订单 批）</summary>
+    /// <summary>订单成品-检验入库起始日（订单成品区 + 成品归属=订单 + 入库来源≠免检转入）</summary>
     public DateTime? OrderInboundStartDate { get; set; }
 
-    /// <summary>订单成品-入库截止日</summary>
+    /// <summary>订单成品-检验入库截止日</summary>
     public DateTime? OrderInboundEndDate { get; set; }
 
-    /// <summary>订单成品-入库总支数（Σ 初始支数）</summary>
+    /// <summary>订单成品-检验入库总支数（Σ 初始支数）</summary>
     public int OrderInboundQty { get; set; }
 
-    /// <summary>订单成品-入库总重量（Σ 初始重量）</summary>
+    /// <summary>订单成品-检验入库总重量（Σ 初始重量）</summary>
     public decimal OrderInboundWeight { get; set; }
 
-    /// <summary>非正规-出库工单比(%) = 非正规出库 ÷ 工单需求（成品归属=订单的 SalesOut，来自外来成品待检区/备料成品区）</summary>
-    public decimal? NonRegularOutRatio { get; set; }
+    /// <summary>订单成品-免检转入入库工单比(%) = 订单成品免检转入入库 ÷ 工单需求</summary>
+    public decimal? OrderExemptTransferRatio { get; set; }
 
-    /// <summary>非正规-出库截止日 = max(出库日期)</summary>
-    public DateTime? NonRegularOutEndDate { get; set; }
+    /// <summary>订单成品-免检转入入库起始日</summary>
+    public DateTime? OrderExemptTransferStartDate { get; set; }
 
-    /// <summary>非正规-出库总支数（Σ 出库支数）</summary>
-    public int NonRegularOutQty { get; set; }
+    /// <summary>订单成品-免检转入入库截止日</summary>
+    public DateTime? OrderExemptTransferEndDate { get; set; }
 
-    /// <summary>非正规-出库总重量（Σ 出库重量）</summary>
-    public decimal NonRegularOutWeight { get; set; }
+    /// <summary>订单成品-免检转入入库总支数（Σ 初始支数）</summary>
+    public int OrderExemptTransferQty { get; set; }
 
-    /// <summary>备料出库工单比(%) = 仅备料成品区(FinishedStock)的非正规销售出库 ÷ 工单需求（成品归属=订单）</summary>
-    public decimal? StockOutRatio { get; set; }
-
-    /// <summary>备料出库重量(kg) = 仅备料成品区(FinishedStock)的非正规销售出库成品重量合计（与 StockOutRatio 同源，用于「投料执行实况·已投量-非批次」）</summary>
-    public decimal StockOutWeight { get; set; }
+    /// <summary>订单成品-免检转入入库总重量（Σ 初始重量）</summary>
+    public decimal OrderExemptTransferWeight { get; set; }
 
     // ========== Group 16: 实时关注 ==========
     // 前端显示为 G16：实时关注
@@ -450,9 +464,10 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal? SubProdMadeRatio { get; set; }
 
     /// <summary>
-    /// 开卡委外制成比(%) = 仅「委外成检（<c>ProductionType.Subcontract</c>）」目标批次的实时成品产出 ÷ 工单需求，
-    /// 与「工单流转比」<c>FlowOutputRatio</c> 同构口径（定尺族按支数且扣实时预损成支、非定尺按重量）。
-    /// 用作「未开卡委外制成比」的被减数——只减委外回厂开卡部分，不含纯自产产出。
+    /// 开卡委外制成比(%) = 生产侧委外回厂的目标品（入库来源 = 委外制成品 <c>SubcontractManufacturing</c> 的回收仓库批）
+    /// 被本厂生产批次领用（<c>ProductionBatchInventory</c> 领用行）的支/重量 ÷ 工单需求（定尺族按支、非定尺按重）。
+    /// 领用不限工单（被挪用给其它工单投产同样算本工单已开卡）、不限领用批次类型；检验侧不参与。
+    /// 用作「未开卡委外制成比」的被减数——只减委外回厂已开卡部分，不含纯自产产出。
     /// </summary>
     public decimal? SubProdOpenedMadeRatio { get; set; }
 

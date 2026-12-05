@@ -169,6 +169,7 @@ public class InventoryController : ControllerBase
         [FromQuery] int? inventoryBatchId = null,
         [FromQuery] int? warehouseId = null,
         [FromQuery] string? outboundType = null,
+        [FromQuery] int? targetWarehouseId = null,
         [FromQuery] DateTime? startDate = null,
         [FromQuery] DateTime? endDate = null,
         [FromQuery] string? filters = null)
@@ -184,6 +185,7 @@ public class InventoryController : ControllerBase
             InventoryBatchId = inventoryBatchId,
             WarehouseId = warehouseId,
             OutboundType = outboundType,
+            TargetWarehouseId = targetWarehouseId,
             StartDate = startDate,
             EndDate = endDate
         };
@@ -192,6 +194,21 @@ public class InventoryController : ControllerBase
             catch { }
         var result = await _service.GetOutboundRecordsAsync(query);
         return Ok(ApiResponse<PagedResult<OutboundRecordDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 待确认的免检转出清单（指定目标仓库，附源库存批字段快照，2026-12-05）
+    /// </summary>
+    [HttpGet("exempt-transfers/pending")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<List<PendingExemptTransferDto>>>> GetPendingExemptTransfers(
+        [FromQuery] int warehouseId)
+    {
+        if (warehouseId <= 0)
+            return BadRequest(ApiResponse<List<PendingExemptTransferDto>>.Fail("目标仓库不能为空"));
+
+        var result = await _service.GetPendingExemptTransfersAsync(warehouseId);
+        return Ok(ApiResponse<List<PendingExemptTransferDto>>.Ok(result, "查询成功"));
     }
 
     /// <summary>

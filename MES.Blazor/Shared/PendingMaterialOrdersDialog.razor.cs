@@ -24,7 +24,7 @@ public partial class PendingMaterialOrdersDialog
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private ISnackbar Snackbar { get; set; } = default!;
 
-    /// <summary>弹窗标题（同时作为打印标题，如「原料需求 · 完善用料·未完整」）</summary>
+    /// <summary>弹窗标题（同时作为打印标题，如「原料需求 · 完善用料」）</summary>
     [Parameter] public string Title { get; set; } = "工单清单";
 
     /// <summary>口径副标题（如「A+急（100单加急）」）</summary>
@@ -34,7 +34,7 @@ public partial class PendingMaterialOrdersDialog
     [Parameter] public List<PendingMaterialOrderDto> Items { get; set; } = new();
 
     /// <summary>本弹窗的列形态（决定关键量列与吨位口径；由调用方按「行键 + 是否成购」解析）</summary>
-    [Parameter] public PendingMaterialDialogKind Kind { get; set; } = PendingMaterialDialogKind.ImproveIncomplete;
+    [Parameter] public PendingMaterialDialogKind Kind { get; set; } = PendingMaterialDialogKind.Improve;
 
     /// <summary>
     /// 「在途量」类数值点击回调（参数 = 工单号）：宿主弹「在途明细」卡片（同工单用料页列表）。
@@ -52,11 +52,16 @@ public partial class PendingMaterialOrdersDialog
     /// <summary>本档关键量合计（kg）—— 组标题与标题栏的「吨」取该值之和</summary>
     private decimal TotalKeyWeightKg => Items.Sum(KeyWeightOf);
 
-    /// <summary>是否渲染「分类用料占比」列（执行用料 / 成购两行有，完善档与质量补料档无）</summary>
-    private bool HasProportionColumn => Kind is PendingMaterialDialogKind.ExecuteUnpurchased
-        or PendingMaterialDialogKind.ExecuteInTransit
+    /// <summary>是否渲染「分类用料占比」列（执行 5 阶段 / 成购 4 阶段有，完善档与质量补料档无）</summary>
+    private bool HasProportionColumn => Kind is PendingMaterialDialogKind.ExecutePlanUnpurchased
+        or PendingMaterialDialogKind.ExecutePlanOrderedPending
+        or PendingMaterialDialogKind.ExecutePlanArrivedPendingOut
+        or PendingMaterialDialogKind.ExecutePlanOutSelfUnopened
+        or PendingMaterialDialogKind.ExecuteUnplanned
         or PendingMaterialDialogKind.PurchaseUnpurchased
-        or PendingMaterialDialogKind.PurchaseInTransit;
+        or PendingMaterialDialogKind.PurchaseOrderedPending
+        or PendingMaterialDialogKind.PurchaseArrivedPendingOut
+        or PendingMaterialDialogKind.PurchaseOutSelfUnopened;
 
     /// <summary>
     /// 是否渲染「现用料计划」列 —— 仅**质量补料**形态不渲染
@@ -66,33 +71,52 @@ public partial class PendingMaterialOrdersDialog
     private bool ShowMaterialPlanColumn => Kind != PendingMaterialDialogKind.QualityReplenish;
 
     /// <summary>
-    /// 关键量列（一 ~ 三列）：完善·未完整 = 理论缺少量；完善·已计划 = 理论缺少量 + 未购量 + 在途量；执行/成购 = 单列。
+    /// 关键量列（一 ~ 二列）：完善用料 = 理论缺少量 + 理论补料量；执行/成购 = 单列。
     /// ⚠️「未购量」列取 DTO 的**原料侧**未购量（2026-09-17 修正，剔除了成品档）——与待投料矩阵格同口径；
-    ///    成购档的成品缺口另由「成品未购量 / 成品在途量」两列表达，互不重复。
+    ///    成购四阶段另由「成品未购量 / 已购未至 / 已至在库 / 已出库未开卡」单列各自表达，互不重复。
     /// </summary>
     private List<MetricColumn> MetricColumns => Kind switch
     {
-        PendingMaterialDialogKind.ImproveIncomplete =>
+        PendingMaterialDialogKind.Improve =>
         [
             new("理论缺少量(kg)", r => r.TheoryMissingWeight, Clickable: false),
+            new("理论补料量(kg)", r => r.TheoryReplenishWeight, Clickable: false),
         ],
-        PendingMaterialDialogKind.ImprovePlanned =>
+        PendingMaterialDialogKind.ExecutePlanUnpurchased =>
         [
-            new("理论缺少量(kg)", r => r.TheoryMissingWeight, Clickable: false),
-            new("未购量(kg)", r => r.UnpurchasedWeight, Clickable: false),
-            new("在途量(kg)", r => r.InTransitWeight, Clickable: true),
+            new("计划料未购(kg)", r => r.PlanUnpurchasedWeight, Clickable: false),
         ],
-        PendingMaterialDialogKind.ExecuteUnpurchased =>
+        PendingMaterialDialogKind.ExecutePlanOrderedPending =>
         [
-            new("未购量(kg)", r => r.UnpurchasedWeight, Clickable: false),
+            new("计划料已购未至(kg)", r => r.PlanOrderedPendingWeight, Clickable: false),
         ],
-        PendingMaterialDialogKind.ExecuteInTransit =>
+        PendingMaterialDialogKind.ExecutePlanArrivedPendingOut =>
         [
-            new("在途量(kg)", r => r.InTransitWeight, Clickable: true),
+            new("计划料已至在库(kg)", r => r.PlanArrivedPendingOutWeight, Clickable: false),
+        ],
+        PendingMaterialDialogKind.ExecutePlanOutSelfUnopened =>
+        [
+            new("计划料已出库未开卡(kg)", r => r.PlanOutSelfUnopenedWeight, Clickable: false),
+        ],
+        PendingMaterialDialogKind.ExecuteUnplanned =>
+        [
+            new("非计划料(kg)", r => r.UnplannedWeight, Clickable: false),
         ],
         PendingMaterialDialogKind.PurchaseUnpurchased =>
         [
             new("成品未购量(kg)", r => r.FinishUnpurchasedWeight, Clickable: false),
+        ],
+        PendingMaterialDialogKind.PurchaseOrderedPending =>
+        [
+            new("成品已购未至(kg)", r => r.FinishOrderedPendingWeight, Clickable: false),
+        ],
+        PendingMaterialDialogKind.PurchaseArrivedPendingOut =>
+        [
+            new("成品已至在库(kg)", r => r.FinishArrivedPendingOutWeight, Clickable: false),
+        ],
+        PendingMaterialDialogKind.PurchaseOutSelfUnopened =>
+        [
+            new("成品已出库未开卡(kg)", r => r.FinishOutSelfUnopenedWeight, Clickable: false),
         ],
         PendingMaterialDialogKind.QualityReplenish =>
         [
@@ -100,7 +124,7 @@ public partial class PendingMaterialOrdersDialog
         ],
         _ =>
         [
-            new("成品在途量(kg)", r => r.FinishInTransitWeight, Clickable: true),
+            new("理论补料量(kg)", r => r.TheoryReplenishWeight, Clickable: false),
         ],
     };
 
@@ -129,15 +153,25 @@ public partial class PendingMaterialOrdersDialog
             .ToList();
     }
 
-    /// <summary>本档关键量（吨位口径：完善 = 理论缺少量；执行 = 原料侧未购量 / 在途量；成购 = 成品未购量 / 成品在途量；质量补料 = 理论补料量）</summary>
+    /// <summary>
+    /// 本档关键量（吨位口径）—— 与矩阵同格同源：
+    /// 完善用料 = 理论补料量（CalcRoughPending）；执行 5 阶段 = 各自阶段量；
+    /// 成购四阶段 = 未购 / 已购未至 / 已至在库 / 已出库未开卡 各自量；质量补料 = 理论补料量。
+    /// </summary>
     private decimal KeyWeightOf(PendingMaterialOrderDto r) => Kind switch
     {
-        PendingMaterialDialogKind.ImproveIncomplete or PendingMaterialDialogKind.ImprovePlanned => r.TheoryMissingWeight,
-        PendingMaterialDialogKind.ExecuteUnpurchased => r.UnpurchasedWeight,
-        PendingMaterialDialogKind.ExecuteInTransit => r.InTransitWeight,
+        PendingMaterialDialogKind.Improve => r.TheoryReplenishWeight,
+        PendingMaterialDialogKind.ExecutePlanUnpurchased => r.PlanUnpurchasedWeight,
+        PendingMaterialDialogKind.ExecutePlanOrderedPending => r.PlanOrderedPendingWeight,
+        PendingMaterialDialogKind.ExecutePlanArrivedPendingOut => r.PlanArrivedPendingOutWeight,
+        PendingMaterialDialogKind.ExecutePlanOutSelfUnopened => r.PlanOutSelfUnopenedWeight,
+        PendingMaterialDialogKind.ExecuteUnplanned => r.UnplannedWeight,
         PendingMaterialDialogKind.PurchaseUnpurchased => r.FinishUnpurchasedWeight,
+        PendingMaterialDialogKind.PurchaseOrderedPending => r.FinishOrderedPendingWeight,
+        PendingMaterialDialogKind.PurchaseArrivedPendingOut => r.FinishArrivedPendingOutWeight,
+        PendingMaterialDialogKind.PurchaseOutSelfUnopened => r.FinishOutSelfUnopenedWeight,
         PendingMaterialDialogKind.QualityReplenish => r.TheoryReplenishWeight,
-        _ => r.FinishInTransitWeight,
+        _ => r.TheoryReplenishWeight,
     };
 
     /// <summary>「在途量」数值点击 → 交宿主弹「在途明细」（本组件不自持对话框服务）</summary>

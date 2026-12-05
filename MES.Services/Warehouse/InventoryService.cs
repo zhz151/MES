@@ -245,6 +245,8 @@ public class InventoryService : IInventoryService
         ReturnSourceInventoryBatchNo = r.ReturnSourceInventoryBatchNo,
         SourceOrderNo = r.SourceOrderNo,
         TargetCompany = r.TargetCompany,
+        TargetWarehouseId = r.TargetWarehouseId,
+        TargetInboundBatchId = r.TargetInboundBatchId,
         OutboundQuantity = r.OutboundQuantity,
         OutboundWeight = r.OutboundWeight,
         OutboundMeters = r.OutboundMeters,
@@ -701,6 +703,9 @@ public class InventoryService : IInventoryService
                 .Select(b => b.Id)
                 .Contains(r.InventoryBatchId));
 
+        if (query.TargetWarehouseId.HasValue)
+            queryable = queryable.Where(r => r.TargetWarehouseId == query.TargetWarehouseId.Value);
+
         if (!string.IsNullOrEmpty(query.OutboundType) && Enum.TryParse<OutboundType>(query.OutboundType, out var parsedOutType))
             queryable = queryable.Where(r => r.OutboundType == parsedOutType);
 
@@ -826,6 +831,57 @@ public class InventoryService : IInventoryService
                     item.ReturnSourceOrderNo = orderNo;
         }
 
+        // 免检转出展示增强（2026-12-05）：目标仓库名称 + 转入批信息 + 转出/转入差异（只读，不落库）
+        var targetWarehouseIds = items
+            .Where(i => i.TargetWarehouseId.HasValue)
+            .Select(i => i.TargetWarehouseId!.Value)
+            .Distinct()
+            .ToList();
+        var targetWarehouseNameMap = new Dictionary<int, string>();
+        foreach (var chunk in targetWarehouseIds.Chunk(1000))
+        {
+            var warehouses = await _context.Warehouses.AsNoTracking()
+                .Where(w => chunk.Contains(w.Id))
+                .Select(w => new { w.Id, w.Name })
+                .ToListAsync();
+            foreach (var w in warehouses)
+                targetWarehouseNameMap[w.Id] = w.Name;
+        }
+
+        var targetInboundIds = items
+            .Where(i => i.TargetInboundBatchId.HasValue)
+            .Select(i => i.TargetInboundBatchId!.Value)
+            .Distinct()
+            .ToList();
+        var targetInboundMap = new Dictionary<int, (string? No, int Quantity, decimal Weight)>();
+        foreach (var chunk in targetInboundIds.Chunk(1000))
+        {
+            var batches = await _context.InventoryBatches.AsNoTracking()
+                .Where(b => chunk.Contains(b.Id))
+                .Select(b => new { b.Id, b.InventoryBatchNo, b.InitialQuantity, b.InitialWeight })
+                .ToListAsync();
+            foreach (var b in batches)
+                targetInboundMap[b.Id] = (b.InventoryBatchNo, b.InitialQuantity, b.InitialWeight);
+        }
+
+        foreach (var item in items)
+        {
+            if (item.TargetWarehouseId.HasValue
+                && targetWarehouseNameMap.TryGetValue(item.TargetWarehouseId.Value, out var targetName))
+                item.TargetWarehouseName = targetName;
+
+            if (item.TargetInboundBatchId.HasValue
+                && targetInboundMap.TryGetValue(item.TargetInboundBatchId.Value, out var inbound))
+            {
+                item.TargetInboundBatchNo = inbound.No;
+                item.TargetInboundQuantity = inbound.Quantity;
+                item.TargetInboundWeight = inbound.Weight;
+                // 差异 = 转入 − 转出（负值=短收，正值=溢收）
+                item.TransferDiffQuantity = inbound.Quantity - item.OutboundQuantity;
+                item.TransferDiffWeight = inbound.Weight - item.OutboundWeight;
+            }
+        }
+
         return new PagedResult<OutboundRecordDto>
         {
             Items = items,
@@ -833,6 +889,84 @@ public class InventoryService : IInventoryService
             PageIndex = query.PageIndex,
             PageSize = query.PageSize
         };
+    }
+
+    /// <summary>
+    /// 待确认的免检转入清单（2026-12-05）：某目标仓库下「免检转出且尚未回写目标入库批」的记录。
+    /// 附源库存批的字段快照，供入库确认页直接回填。
+    /// </summary>
+    public async Task<List<PendingExemptTransferDto>> GetPendingExemptTransfersAsync(int warehouseId)
+    {
+        var rows = await (from r in _context.OutboundRecords.AsNoTracking()
+                          join b0 in _context.InventoryBatches.AsNoTracking() on r.InventoryBatchId equals b0.Id into gj
+                          from b in gj.DefaultIfEmpty()
+                          where r.OutboundType == OutboundType.ExemptTransferOut
+                                && r.TargetWarehouseId == warehouseId
+                                && r.TargetInboundBatchId == null
+                          orderby r.OutboundDate descending, r.Id descending
+                          select new { r, b })
+            .ToListAsync();
+
+        if (rows.Count == 0) return new List<PendingExemptTransferDto>();
+
+        var warehouseIds = rows.Where(x => x.b != null)
+            .Select(x => x.b!.WarehouseId)
+            .Concat(rows.Select(x => x.r.TargetWarehouseId!.Value))
+            .Distinct()
+            .ToList();
+        var warehouseMap = (await _context.Warehouses.AsNoTracking()
+                .Where(w => warehouseIds.Contains(w.Id))
+                .Select(w => new { w.Id, w.Code, w.Name })
+                .ToListAsync())
+            .ToDictionary(w => w.Id);
+
+        var result = new List<PendingExemptTransferDto>();
+        foreach (var row in rows)
+        {
+            var r = row.r;
+            var b = row.b;
+            warehouseMap.TryGetValue(b?.WarehouseId ?? 0, out var sourceWarehouse);
+            warehouseMap.TryGetValue(r.TargetWarehouseId!.Value, out var targetWarehouse);
+            result.Add(new PendingExemptTransferDto
+            {
+                OutboundRecordId = r.Id,
+                SourceWarehouseId = b?.WarehouseId ?? 0,
+                SourceWarehouseCode = sourceWarehouse?.Code,
+                SourceWarehouseName = sourceWarehouse?.Name,
+                TargetWarehouseId = r.TargetWarehouseId.Value,
+                TargetWarehouseCode = targetWarehouse?.Code,
+                TargetWarehouseName = targetWarehouse?.Name,
+                InventoryBatchId = r.InventoryBatchId,
+                InventoryBatchNo = r.InventoryBatchNo,
+                OutboundQuantity = r.OutboundQuantity,
+                OutboundWeight = r.OutboundWeight,
+                OutboundMeters = r.OutboundMeters,
+                OutboundDate = r.OutboundDate,
+                CreatedBy = r.CreatedBy,
+                CreatedTime = r.CreatedTime,
+                Remark = r.Remark,
+                SourceName = b?.SourceName,
+                PlantGrade = b?.PlantGrade ?? string.Empty,
+                Specification = b?.Specification ?? string.Empty,
+                ActualSpecification = b?.ActualSpecification,
+                MaterialForm = b?.MaterialForm,
+                QualityStatus = b?.QualityStatus,
+                HeatNo = b?.HeatNo,
+                ProductionBatchNo = b?.ProductionBatchNo,
+                PackagingNo = b?.PackagingNo,
+                LengthStatus = EnumHelper.TryParse<LengthStatus>(b?.LengthStatus),
+                MinLength = b?.MinLength,
+                MaxLength = b?.MaxLength,
+                UnitWeight = b?.UnitWeight,
+                ManufacturingStatus = EnumHelper.TryParse<DeliveryState>(b?.ManufacturingStatus),
+                ManufacturingStatusAppendix = b?.ManufacturingStatusAppendix,
+                WorkOrderNo = r.WorkOrderNo,
+                LocationArea = b?.LocationArea,
+                LocationRack = b?.LocationRack
+            });
+        }
+
+        return result;
     }
 
     public async Task<OutboundRecordDto> UpdateOutboundRecordAsync(long id, UpdateOutboundRecordRequest request)
@@ -1316,7 +1450,8 @@ public class InventoryService : IInventoryService
         [InboundSourceKeys.SubcontractManufacturing] = 3,     // 委外制成品
         [InboundSourceKeys.ProductionInbound] = 4,            // 生产
         [InboundSourceKeys.InspectionInbound] = 5,            // 检验
-        [InboundSourceKeys.Other] = 6                         // 其它
+        [InboundSourceKeys.Other] = 6,                        // 其它
+        [InboundSourceKeys.ExemptTransferIn] = 7               // 免检转入
     };
 
     private static readonly Dictionary<string, int> OutboundTypeDisplayOrder = new(StringComparer.OrdinalIgnoreCase)
@@ -1326,7 +1461,8 @@ public class InventoryService : IInventoryService
         [OutboundType.ReturnOut.ToString()] = 3,                       // 退货出库
         [OutboundType.SubcontractOut.ToString()] = 4,                  // 委外穿孔
         [OutboundType.SubcontractManufacturingOut.ToString()] = 5,     // 委外制成品
-        [OutboundType.OtherOut.ToString()] = 6                         // 其它出库
+        [OutboundType.OtherOut.ToString()] = 6,                        // 其它出库
+        [OutboundType.ExemptTransferOut.ToString()] = 7                // 免检转出
     };
 
     /// <summary>

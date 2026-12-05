@@ -30,15 +30,15 @@ public class RawMaterialLockPendingSummaryDto
     public decimal PurchaseWeight { get; set; }
 
     /// <summary>
-    /// 待投原料矩阵行标签（基础 4 行 = RawMaterialLockRemarkKeys 全备注中文；拆行模式 = RawMaterialLockMatrixRows.SplitRows **7 行**）。
-    /// ⚠️ 7 行是全行集，两个矩阵各自按行键子集渲染：待投料矩阵 <c>PendingRows</c>（6 行，无「部分采购」）、成购矩阵 <c>PurchaseRows</c>（4 行）。
+    /// 待投原料矩阵行标签（基础 3 行 = RawMaterialLockRemarkKeys 全备注中文；拆行模式 = RawMaterialLockMatrixRows.SplitRows **11 行**）。
+    /// ⚠️ 11 行是全行集，两个矩阵各自按行键子集渲染：待投料矩阵 <c>PendingRows</c>（7 行，无「部分采购」）、成购矩阵 <c>PurchaseRows</c>（4 行）。
     /// </summary>
     public List<string> MatrixRowLabels { get; set; } = new();
 
     /// <summary>待投原料矩阵列标签（5：UrgencyLevelKeys 排除 EPaused 中文）</summary>
     public List<string> MatrixColumnLabels { get; set; } = new();
 
-    /// <summary>待投原料矩阵行（基础 4 行 / 拆行模式 7 行，与 MatrixRowLabels 同序）</summary>
+    /// <summary>待投原料矩阵行（基础 3 行 / 拆行模式 11 行，与 MatrixRowLabels 同序）</summary>
     public List<PendingMatrixRowDto> MatrixRows { get; set; } = new();
 
     /// <summary>待投原料矩阵 5 列合计（每列一个，与 MatrixColumnLabels 对齐）</summary>

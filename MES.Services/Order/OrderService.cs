@@ -301,11 +301,11 @@ public class OrderService : IOrderService
     /// 获取订单接单·出库及现库存 / 当前负荷 汇总（本年按月：接单量/出库量；当前存量：成品库存(完工/未完工)/订单负荷量(实时)）
     /// 口径：
     /// 1. 接单量 = 本年签订、排除已取消订单的合同重量，按签订月份分布 12 列；单数 = 同源订单数（每单仅一个签订日，年度值=各月之和）
-    /// 2. 出库量 = 本年成品销售出库（OutboundType=SalesOut 且批次 MaterialType=OrderFinished）重量，按出库月份分布 12 列；
+    /// 2. 出库量 = 本年成品销售出库（OutboundType=SalesOut）重量，按出库月份分布 12 列；
     ///    单数 = 该月出库批次所挂销售订单号（InventoryBatch.SalesOrderNo）的去重数（批次未挂订单号则只计重量不计单）；
     ///    年度单数 = 本年去重订单数（⚠️ 非各月之和，同单跨月出库不去重相加会重复计）
     /// 3. 成品库存(完工/未完工) = 所有年份、排除已取消订单的成品库存量（FinishedStockWeight），按执行关注 ScheduleStage==1（工单完成）分档，为当前存量，非月度累计；
-    ///    单数 = 对应分档<b>且有成品入库（FinishedInboundWeight&gt;0）</b>的订单数（2026-09-16 修正：原只按 ScheduleStage 计，会混入无任何成品入库的订单；2026-11-26 口径统一：FinishedInboundWeight=Σ工单有效入库，含非正规销售出库，故判据语义由「曾进 FG」放宽为「有效入库&gt;0」）
+    ///    单数 = 对应分档<b>且有成品入库（FinishedInboundWeight&gt;0）</b>的订单数（2026-09-16 修正：原只按 ScheduleStage 计，会混入无任何成品入库的订单；2026-11-26 口径统一：FinishedInboundWeight=Σ工单有效入库〔订单成品检验入库 + 免检转入入库〕，故判据语义由「曾进 FG」放宽为「有效入库&gt;0」）
     /// 4. 订单负荷量(实时) = 执行关注&lt;&gt;工单完成 的订单合同重量 − 成品库存(未完工)，为当前存量，非月度累计；
     ///    单数 = 未完工订单<b>全量</b>计数（TurnoverOrderCount，不加「已入成品库」条件——尚无成品的在产订单同样占用负荷）
     /// </summary>
@@ -370,7 +370,7 @@ public class OrderService : IOrderService
                 finishedStockCompleted += o.FinishedStockWeight;
                 finishedStockCompletedAmount += stockMoney;
                 // ⚠️ 单数只计「有成品入库」的订单（FinishedInboundWeight>0）：2026-11-26 起 FinishedInboundWeight=Σ工单有效入库
-                //    （含非正规销售出库），判据语义由「曾进 FG」放宽为「有效入库>0」——用户已拍板接受；库存重量口径不变（纯 FG 剩余）
+                //    （订单成品检验入库 + 免检转入入库），判据语义由「曾进 FG」放宽为「有效入库>0」；库存重量口径不变（纯 FG 剩余）
                 if (o.FinishedInboundWeight > 0m) completedOrderCount++;
             }
             else
@@ -1692,16 +1692,15 @@ public class OrderService : IOrderService
 
         // ========== 成品数据聚合（入库/出库/库存） ==========
         // 口径与「工单执行读模型·成品入库」组统一（2026-11-26 用户拍板）：
-        //   成品入库量 = 订单下各工单「有效入库」之和（订单成品正规入库 + 非正规销售出库，临界不计）；
-        //   成品出库量 = FG 正规销售出库 + 非正规销售出库；
-        //   成品库存量 = FG 订单成品批当前剩余（不变）；
-        //   非正规出库同时计入入库量与出库量，在「入库−出库=库存」中相互抵消，库存仍等于 FG 余额。
-        // 入库量/非正规出库量直接取工单执行读模型，避免两处口径漂移。
+        //   成品入库量 = 订单下各工单「有效入库」之和（订单成品检验入库 + 免检转入入库，临界不计）；
+        //   成品出库量 = FG 正规销售出库；
+        //   成品库存量 = FG 订单成品批当前剩余（不变）。
+        // 入库量直接取工单执行读模型，避免两处口径漂移。
         var finishedInboundWeight = executionSummaries.Sum(e => e.WarehousingTotalWeight);
-        var nonRegularOutWeight = executionSummaries.Sum(e => e.NonRegularOutWeight);
 
         // FG 订单成品批（用于 FG 正规销售出库 + FG 库存快照）；
         // 批次归属工单 = 生产批次工单 ?? 入库工单，与工单执行读模型同源（借料场景）。
+        // 2026-12-06 免检转入：备料成品区（无归属工单）转出给目标工单后归目标工单，不再按源生产批工单归集。
         var orderWorkOrderMap = await _context.WorkOrders
             .AsNoTracking()
             .Where(w => w.SalesOrderNo == salesOrder.OrderNumber)
@@ -1719,13 +1718,19 @@ public class OrderService : IOrderService
             where wh.Code == WarehouseCodes.FinishedGoods
                 && ib.MaterialForm == MaterialForm.Finished
                 && ib.QualityStatus == QualityStatus.Qualified
-                && (pb.WorkOrderNo ?? ib.WorkOrderNo) != null
-                && orderWoNos.Contains((pb.WorkOrderNo ?? ib.WorkOrderNo)!)
+                && (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                        ? ib.WorkOrderNo
+                        : (pb.WorkOrderNo ?? ib.WorkOrderNo)) != null
+                && orderWoNos.Contains((ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                        ? ib.WorkOrderNo
+                        : (pb.WorkOrderNo ?? ib.WorkOrderNo))!)
             select new
             {
                 ib.Id,
                 ib.RemainingWeight,
-                AttrWorkOrderNo = (pb.WorkOrderNo ?? ib.WorkOrderNo)!,
+                AttrWorkOrderNo = (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                    ? ib.WorkOrderNo
+                    : (pb.WorkOrderNo ?? ib.WorkOrderNo))!,
                 ib.ManufacturingStatus,
                 ib.ManufacturingStatusAppendix
             })
@@ -1746,7 +1751,7 @@ public class OrderService : IOrderService
 
         var finishedStockWeight = finishedBatches.Sum(x => x.RemainingWeight);
 
-        // 成品出库量 = FG 正规销售出库 + 非正规销售出库
+        // 成品出库量 = FG 正规销售出库
         var finishedFgOutboundWeight = 0m;
         if (finishedBatches.Count > 0)
         {
@@ -1756,7 +1761,7 @@ public class OrderService : IOrderService
                     && finishedBatchIds.Contains(r.InventoryBatchId))
                 .SumAsync(r => r.OutboundWeight);
         }
-        var finishedOutboundWeight = finishedFgOutboundWeight + nonRegularOutWeight;
+        var finishedOutboundWeight = finishedFgOutboundWeight;
 
         // 业务完结：工单完成(1) 且 有有效入库 且 库存清零
         var businessCompleted = scheduleStage == 1 && finishedInboundWeight > 0m && finishedStockWeight == 0m;

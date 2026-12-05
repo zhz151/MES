@@ -454,7 +454,7 @@ public partial class AppDbContext
             entity.Property(e => e.FlowIncompleteBatchCount).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.FlowMaxRemainingWorkDays).IsRequired().HasDefaultValue(0);
 
-            // Group 11: 成品入库（有效入库汇总 + 订单成品/临界成品/非正规 拆分）
+            // Group 11: 成品入库（有效入库汇总 + 订单成品/临界成品 × 检验入库/免检转入入库 拆分）
             entity.Property(e => e.WarehousingStartDate).HasColumnType("datetime2");
             entity.Property(e => e.WarehousingEndDate).HasColumnType("datetime2");
             entity.Property(e => e.WarehousingTotalQty).IsRequired().HasDefaultValue(0);
@@ -463,26 +463,30 @@ public partial class AppDbContext
             entity.Property(e => e.OrderWarehousingStatus).IsRequired().HasDefaultValue(0);
 
             entity.Property(e => e.EffectiveInboundRatio).HasColumnType("decimal(8,2)");
-            // 临界成品
+            // 临界成品-检验入库
             entity.Property(e => e.CriticalInboundRatio).HasColumnType("decimal(8,2)");
             entity.Property(e => e.CriticalInboundStartDate).HasColumnType("datetime2");
             entity.Property(e => e.CriticalInboundEndDate).HasColumnType("datetime2");
             entity.Property(e => e.CriticalInboundQty).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.CriticalInboundWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
-            // 订单成品正规入库
+            // 临界成品-免检转入入库
+            entity.Property(e => e.CriticalExemptTransferRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.CriticalExemptTransferStartDate).HasColumnType("datetime2");
+            entity.Property(e => e.CriticalExemptTransferEndDate).HasColumnType("datetime2");
+            entity.Property(e => e.CriticalExemptTransferQty).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.CriticalExemptTransferWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            // 订单成品-检验入库
             entity.Property(e => e.OrderInboundRatio).HasColumnType("decimal(8,2)");
             entity.Property(e => e.OrderInboundStartDate).HasColumnType("datetime2");
             entity.Property(e => e.OrderInboundEndDate).HasColumnType("datetime2");
             entity.Property(e => e.OrderInboundQty).IsRequired().HasDefaultValue(0);
             entity.Property(e => e.OrderInboundWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
-            // 非正规出库
-            entity.Property(e => e.NonRegularOutRatio).HasColumnType("decimal(8,2)");
-            entity.Property(e => e.NonRegularOutEndDate).HasColumnType("datetime2");
-            entity.Property(e => e.NonRegularOutQty).IsRequired().HasDefaultValue(0);
-            entity.Property(e => e.NonRegularOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
-            // 备料出库（仅备料成品区）
-            entity.Property(e => e.StockOutRatio).HasColumnType("decimal(8,2)");
-            entity.Property(e => e.StockOutWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
+            // 订单成品-免检转入入库
+            entity.Property(e => e.OrderExemptTransferRatio).HasColumnType("decimal(8,2)");
+            entity.Property(e => e.OrderExemptTransferStartDate).HasColumnType("datetime2");
+            entity.Property(e => e.OrderExemptTransferEndDate).HasColumnType("datetime2");
+            entity.Property(e => e.OrderExemptTransferQty).IsRequired().HasDefaultValue(0);
+            entity.Property(e => e.OrderExemptTransferWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
             // G12: 实时关注
             entity.Property(e => e.ScheduleStage).IsRequired().HasDefaultValue(0);

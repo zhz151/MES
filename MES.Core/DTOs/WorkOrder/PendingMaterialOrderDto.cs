@@ -7,7 +7,7 @@ namespace MES.Core.DTOs.WorkOrder;
 /// 字段集与「工单用料」页（用料计划总览）同名字段对齐。
 /// 取数口径与矩阵格完全同源（<c>GetPendingOrderDetailsAsync</c>）：
 /// 待投料格 = 排除「单一成品采购」；成购格 = 成品采购计划量 &gt; 0（含单一成品采购）。
-/// ⚠️ 「现用料计划」按矩阵行键限定（未完整 = 未计划/部分；已计划 = 满足/超量；执行档 = 不限），见 <c>RawMaterialLockMatrixRows</c>。
+/// ⚠️ 成购 4 阶段（未购 / 已购未至 / 已至在库 / 已出库未开卡）见 <c>RawMaterialLockMatrixRows</c>；完善用料 / 执行 5 阶段 / 质量补料不按用料计划态限定。
 /// </summary>
 public class PendingMaterialOrderDto
 {
@@ -68,7 +68,7 @@ public class PendingMaterialOrderDto
 
     /// <summary>
     /// 成品未购量(kg) = 成品计划量 − 成品已采购量（显著门控同三档口径）。
-    /// 口径 = 成购矩阵「成品未购」格。
+    /// 口径 = 成购矩阵「未购」行（阶段①）。
     /// ⚠️ 与三档未购量的成品档**同源同值** → 故「<see cref="UnpurchasedWeight"/> = 三档未购量 − 本值」为精确相减。
     /// 四量满足守恒式：<see cref="UnpurchasedWeight"/> + <see cref="InTransitWeight"/>
     /// + 本值 + <see cref="FinishInTransitWeight"/> ≡ 原料未至。
@@ -77,9 +77,42 @@ public class PendingMaterialOrderDto
 
     /// <summary>
     /// 成品在途量(kg) = Max(0, 成品已采购量 − 成品已到货量)（已下达采购单但未到货）。
-    /// 口径 = 成购矩阵「成品在途」格；真库该量占成品采购缺口的 ≈100%（「成品未下单」几近为 0）。
+    /// 守恒式用值（<see cref="InTransitWeight"/> 扣减项）；成购 4 阶段另以 <see cref="FinishOrderedPendingWeight"/> 表达本量。
     /// </summary>
     public decimal FinishInTransitWeight { get; set; }
+
+    // ===== 成购（外购成品）4 阶段（对齐原料侧未购 → 已购未至 → 已至在库 → 已出库未开卡；2026-12 用户决策）=====
+    // 各字段仅在对应行键下钻时有值，其余形态恒 0；与矩阵「成购·<阶段>」格逐格同源。
+
+    /// <summary>成购阶段②已购未至(kg) = 采购单已下未到货（`FinishPendingWeight`）</summary>
+    public decimal FinishOrderedPendingWeight { get; set; }
+
+    /// <summary>成购阶段③已至在库(kg) = 到料批在库剩余（`FinishPendingOutWeight`）</summary>
+    public decimal FinishArrivedPendingOutWeight { get; set; }
+
+    /// <summary>
+    /// 成购阶段④已出库未开卡(kg) = 本工单生产领用未开卡（`FinishOutSelfUnopenedWeight`）。
+    /// ⚠️ 只计生产领用出库（`OutboundType.ProductionPick`），销售/退货/委外/其它出库不计 → 「直接销售出库」天然排除。
+    /// </summary>
+    public decimal FinishOutSelfUnopenedWeight { get; set; }
+
+    // ===== 执行用料 5 阶段（原料侧 = 穿孔 + 荒管；剔除成品采购档，与成购块互补不重复，2026-12 用户决策）=====
+    // 各字段仅在对应行键下钻时有值，其余形态恒 0；与矩阵「执行用料·<阶段>」格逐格同源。
+
+    /// <summary>阶段①计划料未购(kg) = Max(0, 穿孔计划 − 已委外) + Max(0, 荒管计划 − 已采购)</summary>
+    public decimal PlanUnpurchasedWeight { get; set; }
+
+    /// <summary>阶段②计划料已购未至(kg) = 穿孔委外待回收 + 荒管采购未到货</summary>
+    public decimal PlanOrderedPendingWeight { get; set; }
+
+    /// <summary>阶段③计划料已至在库(kg) = 穿孔到料未出库 + 荒管到料未出库</summary>
+    public decimal PlanArrivedPendingOutWeight { get; set; }
+
+    /// <summary>阶段④计划料已出库未开卡(kg) = 穿孔出库未开卡 + 荒管出库未开卡（本工单）</summary>
+    public decimal PlanOutSelfUnopenedWeight { get; set; }
+
+    /// <summary>阶段⑤非计划料(kg) = 库料未开卡（`InventoryOutUnopenedWeight`）</summary>
+    public decimal UnplannedWeight { get; set; }
 
     /// <summary>执行关注（工单关注档位；此处恒为 2=原料锁定）</summary>
     public int ScheduleStage { get; set; }
@@ -87,7 +120,7 @@ public class PendingMaterialOrderDto
     /// <summary>紧急性（英文 Key；中文由页面侧走字典 DictValueDefaults.UrgencyLevelKey 解析）</summary>
     public string? UrgencyLevel { get; set; }
 
-    /// <summary>现用料计划（工单用料计划状态；取值范围由矩阵行键决定：未完整行 = 未计划/部分，已计划行 = 满足/超量，执行档 = 不限）</summary>
+    /// <summary>现用料计划（工单用料计划状态；矩阵行键不据此限定，仅作展示）</summary>
     public MaterialPlanStatus MaterialPlanStatus { get; set; }
 
     /// <summary>分类用料占比文本：如 "穿105% 荒160% 成20% 库40%"</summary>

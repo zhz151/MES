@@ -18,11 +18,13 @@ namespace MES.Services.Order;
 ///    （绿色 Chip）的同一取值，业务上是真实入库完成时点（WarehousingEndDate = Max(InventoryBatch.InboundDate)）。
 /// 2) 生产投料 = Σ 该订单生产批次工艺卡领料重 InputWeight，按生产类型范围过滤
 ///    （「全部」= 除「对外加工」外的六种生产类型，2026-11-25 起含委外成检）。
-/// 3) 订单成品入库（2026-11-24 拆「临界成品 / 订单成品」两列）：
+/// 3) 成品入库（2026-12-06 起按「归属 × 入库来源」四列呈现，与工单执行现况 G17 四组对称口径一致）：
 ///    - 「全部」口径走 InventoryBatch 自带订单号直取（成品+合格），与订单进度树完全一致；
 ///    - 其余口径（纯生产/单一生产类型）经 InventoryBatch.ProductionBatchNo 反查生产批次后按生产类型过滤。
 ///    - 归属拆分：库存批制造状态+制态附录 vs 工单交货状态+交态附录，**完全一致 = 订单成品**（正式交付态），
-///      否则（不一致或未绑定工单）= 临界成品。两列之和 = 拆分前的「订单成品入库」合计，比率仍按两者之和计算。
+///      否则（不一致或未绑定工单）= 临界成品。
+///    - 来源再二分：<c>InboundSource == ExemptTransferIn</c>（免检转入）= 免检转入入库，其余 = 检验入库。
+///      四列之和 = 拆分前的「订单成品入库」合计，比率仍按四者之和计算。
 /// 4) 余库料入库 / 次品入库 / 备料成品：三类入库行自身不带订单号，一律经 ProductionBatchNo 反查生产批次
 ///    取订单归属，并按生产类型范围过滤。次品入库自 2026-11-17 六库划分起为「全部库房 +
 ///    QualityStatus ∈ {次品, 报废} + 形态非空」（非合格料随形态分散，与订单进度树同口径）。
@@ -79,20 +81,23 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
             if (agg.Input.ContainsKey(order))
                 row.OrderCount++;
             row.InputWeight += OrderSum(agg.Input, order) - returns;
-            row.CriticalFinishedWeight += OrderSum(agg.FinishedCritical, order);
-            row.OrderFinishedWeight += OrderSum(agg.FinishedOrder, order);
+            row.CriticalInboundWeight += OrderSum(agg.CriticalInbound, order);
+            row.CriticalExemptTransferWeight += OrderSum(agg.CriticalExemptTransfer, order);
+            row.OrderInboundWeight += OrderSum(agg.OrderInbound, order);
+            row.OrderExemptTransferWeight += OrderSum(agg.OrderExemptTransfer, order);
             row.SurplusWeight += OrderSum(agg.Surplus, order);
             row.DefectWeight += OrderSum(agg.Defect, order) - returns;
             row.PreparedWeight += OrderSum(agg.Prepared, order);
             row.ReturnWeight += returns;
-            row.NonFormalInboundWeight += OrderSum(agg.NonFormalInbound, order);
         }
 
-        // 比率：投料产出率 = 总产出 ÷ 生产投料净量；产出成品比 = 成品合计（临界 + 订单）÷ 总产出（分母 ≤0 不渲染）
+        // 比率：投料产出率 = 总产出 ÷ 生产投料净量；产出成品比 = 成品合计（四组入库）÷ 总产出（分母 ≤0 不渲染）
         foreach (var row in byMonth.Values)
         {
             (row.InputOutputRate, row.FinishedOutputRate) = ComputeRates(
-                row.InputWeight, row.OrderFinishedWeight + row.CriticalFinishedWeight,
+                row.InputWeight,
+                row.CriticalInboundWeight + row.CriticalExemptTransferWeight
+                    + row.OrderInboundWeight + row.OrderExemptTransferWeight,
                 row.SurplusWeight, row.DefectWeight, row.PreparedWeight);
         }
 
@@ -179,18 +184,21 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
                 ItemCount = head?.ItemCount ?? 0,
 
                 InputWeight = OrderSum(agg.Input, order) - returns,
-                CriticalFinishedWeight = OrderSum(agg.FinishedCritical, order),
-                OrderFinishedWeight = OrderSum(agg.FinishedOrder, order),
+                CriticalInboundWeight = OrderSum(agg.CriticalInbound, order),
+                CriticalExemptTransferWeight = OrderSum(agg.CriticalExemptTransfer, order),
+                OrderInboundWeight = OrderSum(agg.OrderInbound, order),
+                OrderExemptTransferWeight = OrderSum(agg.OrderExemptTransfer, order),
                 SurplusWeight = OrderSum(agg.Surplus, order),
                 DefectWeight = OrderSum(agg.Defect, order) - returns,
                 PreparedWeight = OrderSum(agg.Prepared, order),
                 ReturnWeight = returns,
-                NonFormalInboundWeight = OrderSum(agg.NonFormalInbound, order),
 
                 WorkOrders = BuildWorkOrders(agg, order),
             };
             (dto.InputOutputRate, dto.FinishedOutputRate) = ComputeRates(
-                dto.InputWeight, dto.OrderFinishedWeight + dto.CriticalFinishedWeight,
+                dto.InputWeight,
+                dto.CriticalInboundWeight + dto.CriticalExemptTransferWeight
+                    + dto.OrderInboundWeight + dto.OrderExemptTransferWeight,
                 dto.SurplusWeight, dto.DefectWeight, dto.PreparedWeight);
             rows.Add(dto);
         }
@@ -219,19 +227,22 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
         /// <summary>订单 → 工单 → 生产投料（工单空串 = 无工单号批次）</summary>
         public Dictionary<string, Dictionary<string, decimal>> Input { get; } = NewOrderWorkOrderMap();
 
-        /// <summary>订单成品入库（制造状态/制态附录与工单交货状态/交态附录一致，正式交付态）</summary>
-        public Dictionary<string, Dictionary<string, decimal>> FinishedOrder { get; } = NewOrderWorkOrderMap();
+        /// <summary>订单成品-检验入库（与工单交货状态一致 + 入库来源 ≠ 免检转入）</summary>
+        public Dictionary<string, Dictionary<string, decimal>> OrderInbound { get; } = NewOrderWorkOrderMap();
 
-        /// <summary>临界成品入库（成品合格但制造状态/附录与工单不一致，或未绑定工单；尚非正式交付态）</summary>
-        public Dictionary<string, Dictionary<string, decimal>> FinishedCritical { get; } = NewOrderWorkOrderMap();
+        /// <summary>订单成品-免检转入入库（与工单交货状态一致 + 入库来源 = 免检转入）</summary>
+        public Dictionary<string, Dictionary<string, decimal>> OrderExemptTransfer { get; } = NewOrderWorkOrderMap();
+
+        /// <summary>临界成品-检验入库（成品合格但制造状态/附录与工单不一致，或未绑定工单 + 入库来源 ≠ 免检转入）</summary>
+        public Dictionary<string, Dictionary<string, decimal>> CriticalInbound { get; } = NewOrderWorkOrderMap();
+
+        /// <summary>临界成品-免检转入入库（上述临界成品 + 入库来源 = 免检转入）</summary>
+        public Dictionary<string, Dictionary<string, decimal>> CriticalExemptTransfer { get; } = NewOrderWorkOrderMap();
 
         public Dictionary<string, Dictionary<string, decimal>> Return { get; } = NewOrderWorkOrderMap();
         public Dictionary<string, Dictionary<string, decimal>> Surplus { get; } = NewOrderWorkOrderMap();
         public Dictionary<string, Dictionary<string, decimal>> Defect { get; } = NewOrderWorkOrderMap();
         public Dictionary<string, Dictionary<string, decimal>> Prepared { get; } = NewOrderWorkOrderMap();
-
-        /// <summary>非正规入库（备料成品区 / 外来成品待检区直接销售出库；独立信息列，不并入六项量）</summary>
-        public Dictionary<string, Dictionary<string, decimal>> NonFormalInbound { get; } = NewOrderWorkOrderMap();
     }
 
     /// <summary>
@@ -308,30 +319,45 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
         foreach (var r in inputRows)
             AddTo(agg.Input, r.SalesOrderNo, r.WorkOrderNo, r.Weight);
 
-        // 3) 订单成品入库（「全部」经工单号反查订单号；其余口径按生产批号反查 + 生产类型过滤）
-        //    2026-11-24：拆「临界成品 / 订单成品」两列——取库存批制造状态+制态附录与工单交货状态+交态附录比对，
-        //    完全一致 = 订单成品（正式交付态），否则（不一致或未绑定工单）= 临界成品。两列之和 = 拆分前的合计口径。
+        // 3) 成品入库（「全部」经工单号反查订单号；其余口径按生产批号反查 + 生产类型过滤）
+        //    归属二分：取库存批制造状态+制态附录与工单交货状态+交态附录比对，
+        //    完全一致 = 订单成品（正式交付态），否则（不一致或未绑定工单）= 临界成品。
+        //    来源二分（2026-12-06）：InboundSource = ExemptTransferIn = 免检转入入库，其余 = 检验入库 → 四桶。
+        //    四桶之和 = 拆分前的合计口径，比率仍按四者之和计算。
         //    订单号已不落库存批；两条分支的工单号一律优先取生产批次（借料：A 生产、B 发货）。
+        //    2026-12-06 例外：免检转入批（备料成品区一律无归属工单）归目标工单 B / 订单 Y，
+        //    不按源生产批工单 A 归集，否则会记到 A 的订单。
         // 2026-11-20：「订单成品入库」只认订单成品区（FG）；外来成品待检区（EXTERNAL_FG）本质是原料来料，不计入。
         var finishedRows = includeCriticalFinished
             ? await (from ib in _context.InventoryBatches.AsNoTracking()
                      join pb in _context.ProductionBatches.AsNoTracking() on ib.ProductionBatchNo equals pb.ProductionBatchNo
                      join w in _context.WorkOrders.AsNoTracking()
-                         on (pb.WorkOrderNo ?? ib.WorkOrderNo) equals w.WorkOrderNo into wj
+                         on (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                                 ? ib.WorkOrderNo
+                                 : (pb.WorkOrderNo ?? ib.WorkOrderNo)) equals w.WorkOrderNo into wj
                      from w in wj.DefaultIfEmpty()
-                     where pb.SalesOrderNo != null && orders.Contains(pb.SalesOrderNo)
+                     where (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                             ? w.SalesOrderNo != null && orders.Contains(w.SalesOrderNo)
+                             : pb.SalesOrderNo != null && orders.Contains(pb.SalesOrderNo))
                          && pb.ProductionType != null && types.Contains(pb.ProductionType!)
                          && ib.MaterialForm == MaterialForm.Finished
                          && ib.QualityStatus == QualityStatus.Qualified
                          && ib.Warehouse.Code == WarehouseCodes.FinishedGoods
                      select new
                      {
-                         SalesOrderNo = pb.SalesOrderNo,
-                         MapWorkOrderNo = pb.WorkOrderNo,
-                         ProdWorkOrderNo = pb.WorkOrderNo,
+                         SalesOrderNo = ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                             ? w.SalesOrderNo
+                             : pb.SalesOrderNo,
+                         MapWorkOrderNo = ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                             ? ib.WorkOrderNo
+                             : pb.WorkOrderNo,
+                         ProdWorkOrderNo = ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                             ? ib.WorkOrderNo
+                             : pb.WorkOrderNo,
                          BatchWorkOrderNo = ib.WorkOrderNo,
                          ib.ManufacturingStatus,
                          ib.ManufacturingStatusAppendix,
+                         ib.InboundSource,
                          WoDeliveryState = (DeliveryState?)w.DeliveryState,
                          WoDeliveryAppendix = w.DeliveryStateAppendix,
                          Weight = ib.InitialWeight,
@@ -343,7 +369,9 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
                          on ib.ProductionBatchNo equals pb.ProductionBatchNo into pbs
                      from pb in pbs.DefaultIfEmpty()
                      join w in _context.WorkOrders.AsNoTracking()
-                         on (pb.WorkOrderNo ?? ib.WorkOrderNo) equals w.WorkOrderNo
+                         on (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                                 ? ib.WorkOrderNo
+                                 : (pb.WorkOrderNo ?? ib.WorkOrderNo)) equals w.WorkOrderNo
                      where w.SalesOrderNo != null && orders.Contains(w.SalesOrderNo)
                          // 「全部」口径只计已绑定归属工单（B）的成品；未绑定的临界成品只进「非全部」口径
                          && ib.WorkOrderNo != null
@@ -354,10 +382,13 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
                      {
                          SalesOrderNo = w.SalesOrderNo,
                          MapWorkOrderNo = w.WorkOrderNo,
-                         ProdWorkOrderNo = pb.WorkOrderNo,
+                         ProdWorkOrderNo = ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                             ? ib.WorkOrderNo
+                             : pb.WorkOrderNo,
                          BatchWorkOrderNo = ib.WorkOrderNo,
                          ib.ManufacturingStatus,
                          ib.ManufacturingStatusAppendix,
+                         ib.InboundSource,
                          WoDeliveryState = (DeliveryState?)w.DeliveryState,
                          WoDeliveryAppendix = w.DeliveryStateAppendix,
                          Weight = ib.InitialWeight,
@@ -371,7 +402,15 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
             var match = OrderMatchHelper.Resolve(
                 MaterialForm.Finished, effectiveWo, manufacturingStatus, r.ManufacturingStatusAppendix,
                 r.WoDeliveryState, r.WoDeliveryAppendix);
-            var bucket = match == OrderMatch.Order ? agg.FinishedOrder : agg.FinishedCritical;
+            // 来源二分：免检转入（InboundSource = ExemptTransferIn）单列，其余一律计入「检验入库」
+            var isExemptTransfer = string.Equals(r.InboundSource, InboundSourceKeys.ExemptTransferIn, StringComparison.Ordinal);
+            var bucket = (match == OrderMatch.Order, isExemptTransfer) switch
+            {
+                (true, false) => agg.OrderInbound,
+                (true, true) => agg.OrderExemptTransfer,
+                (false, false) => agg.CriticalInbound,
+                (false, true) => agg.CriticalExemptTransfer,
+            };
             AddTo(bucket, r.SalesOrderNo, r.MapWorkOrderNo, r.Weight);
         }
 
@@ -429,23 +468,6 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
         foreach (var r in returnRows)
             AddTo(agg.Return, r.SalesOrderNo, r.WorkOrderNo, r.OutboundWeight);
 
-        // 6) 非正规入库（2026-11-24）：备料成品区（FG_STOCK）/ 外来成品待检区（EXTERNAL_FG）直接销售出库。
-        //    此类成品未经订单成品区（FG）正规入库流程，按出库记录工单号（回退库存批工单号）归订单后单列统计。
-        //    独立信息列：不并入六项量、不参与比率、不随生产类型范围收窄（外来料可能无生产批次号）。
-        var nonFormalRows = await (from o in _context.OutboundRecords.AsNoTracking()
-                                   join ib in _context.InventoryBatches.AsNoTracking() on o.InventoryBatchId equals ib.Id
-                                   join wh in _context.Warehouses.AsNoTracking() on ib.WarehouseId equals wh.Id
-                                   join w in _context.WorkOrders.AsNoTracking() on (o.WorkOrderNo ?? ib.WorkOrderNo) equals w.WorkOrderNo
-                                   where o.OutboundType == OutboundType.SalesOut
-                                       && (wh.Code == WarehouseCodes.FinishedStock || wh.Code == WarehouseCodes.ExternalFinished)
-                                       && ib.MaterialForm == MaterialForm.Finished
-                                       && ib.QualityStatus == QualityStatus.Qualified
-                                       && w.SalesOrderNo != null && orders.Contains(w.SalesOrderNo)
-                                   select new { SalesOrderNo = w.SalesOrderNo, WorkOrderNo = w.WorkOrderNo, o.OutboundWeight })
-            .ToListAsync();
-        foreach (var r in nonFormalRows)
-            AddTo(agg.NonFormalInbound, r.SalesOrderNo, r.WorkOrderNo, r.OutboundWeight);
-
         return agg;
     }
 
@@ -453,7 +475,7 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
     private static List<OrderThroughputWorkOrderDto> BuildWorkOrders(ScopeAggregate agg, string order)
     {
         var workOrders = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (var map in new[] { agg.Input, agg.FinishedOrder, agg.FinishedCritical, agg.Return, agg.Surplus, agg.Defect, agg.Prepared, agg.NonFormalInbound })
+        foreach (var map in new[] { agg.Input, agg.OrderInbound, agg.OrderExemptTransfer, agg.CriticalInbound, agg.CriticalExemptTransfer, agg.Return, agg.Surplus, agg.Defect, agg.Prepared })
         {
             if (map.TryGetValue(order, out var inner))
             {
@@ -470,23 +492,26 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
             {
                 WorkOrderNo = wo,
                 InputWeight = GetWeight(agg.Input, order, wo) - returns,
-                CriticalFinishedWeight = GetWeight(agg.FinishedCritical, order, wo),
-                OrderFinishedWeight = GetWeight(agg.FinishedOrder, order, wo),
+                CriticalInboundWeight = GetWeight(agg.CriticalInbound, order, wo),
+                CriticalExemptTransferWeight = GetWeight(agg.CriticalExemptTransfer, order, wo),
+                OrderInboundWeight = GetWeight(agg.OrderInbound, order, wo),
+                OrderExemptTransferWeight = GetWeight(agg.OrderExemptTransfer, order, wo),
                 SurplusWeight = GetWeight(agg.Surplus, order, wo),
                 DefectWeight = GetWeight(agg.Defect, order, wo) - returns,
                 PreparedWeight = GetWeight(agg.Prepared, order, wo),
                 ReturnWeight = returns,
-                NonFormalInboundWeight = GetWeight(agg.NonFormalInbound, order, wo),
             };
             (dto.InputOutputRate, dto.FinishedOutputRate) = ComputeRates(
-                dto.InputWeight, dto.OrderFinishedWeight + dto.CriticalFinishedWeight,
+                dto.InputWeight,
+                dto.CriticalInboundWeight + dto.CriticalExemptTransferWeight
+                    + dto.OrderInboundWeight + dto.OrderExemptTransferWeight,
                 dto.SurplusWeight, dto.DefectWeight, dto.PreparedWeight);
             rows.Add(dto);
         }
         return rows;
     }
 
-    /// <summary>两比率（订单级与工单级同一公式，避免两处漂移）：投料产出率 = 总产出 ÷ 生产投料净量；产出成品比 = 订单成品 ÷ 总产出</summary>
+    /// <summary>两比率（订单级与工单级同一公式，避免两处漂移）：投料产出率 = 总产出 ÷ 生产投料净量；产出成品比 = 成品合计（四组入库之和）÷ 总产出</summary>
     private static (decimal? InputOutputRate, decimal? FinishedOutputRate) ComputeRates(
         decimal inputWeight, decimal finishedWeight, decimal surplusWeight, decimal defectWeight, decimal preparedWeight)
     {

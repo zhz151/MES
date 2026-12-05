@@ -1,13 +1,17 @@
 @* 订单进度树（自 Pages/Orders/OrderProgress.razor 抽出，供两处复用，2026-09-14）
-   ① 订单进度页 /orders/progress：整页展示（Compact=false → 非完结工单默认展开、完结工单默认折叠）；
-   ② 首页「订单进度查询」卡：卡内展示（Compact=true → **全部工单默认折叠**，只出订单头 + 工单汇总行，点开看分支）。
+   ① 订单进度页 /orders/progress：整页展示；
+   ② 首页「订单进度查询」卡：卡内展示。
+   ⚠️ 2026-12 起所有宿主统一：**工单节点默认全部折叠**（只出订单头 + 工单汇总行），由用户点开看分支。
    ⚠️ Blazor scoped CSS 不能跨组件：本组件的 64 条 .op-* 规则在同名 OrderProgressTree.razor.css
       （自 Pages/Orders/OrderProgress.razor.css 整文件迁移），别再往页面的 .razor.css 里加。 *@
 @namespace MES.Blazor.Shared
 
 @if (Tree is { } tree)
 {
-    @* ===== 一级：订单号（树根，两行头：订单号 / 签订·业务员·客户·交期·罚款·总重·项次） ===== *@
+    @* ===== 一级：订单号（树根，两行头：订单号 / 签订·业务员·客户·交期·罚款·总重·项次）
+       仅整单视图渲染；SingleWorkOrderNo 有值时只出该工单卡，订单头不渲染（避免视觉污染） ===== *@
+    @if (string.IsNullOrEmpty(SingleWorkOrderNo))
+    {
     <div class="op-root">
         <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Large" Class="op-root-icon" />
         <div class="op-root-meta">
@@ -52,12 +56,13 @@
             }
         </div>
     </div>
+    }
 
     <div class="op-tree">
-        @foreach (var wo in tree.WorkOrders)
+        @foreach (var wo in VisibleWorkOrders(tree))
         {
             @* ===== 二级：订单号+工单号（可折叠节点，两行头：规格要素 / 执行阶段·紧急·预计） ===== *@
-            <div class="op-main-node @(wo.IsCompleted ? "op-main-completed" : "")">
+            <div class="op-main-node op-wo-stage-@wo.ScheduleStage @(wo.IsCompleted ? "op-main-completed" : "")">
                 <div class="op-main-head" @onclick="() => ToggleWorkOrder(wo.WorkOrderNo)">
                     <div class="op-main-line1">
                         <MudIcon Icon="@(IsCollapsed(wo.WorkOrderNo) ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)"
@@ -79,6 +84,10 @@
                         {
                             <span class="op-spec-token">@LengthText(wo.LengthStatus)</span>
                         }
+                        @if (LengthValueText(wo) is { } lengthValue)
+                        {
+                            <span class="op-spec-token">@lengthValue</span>
+                        }
                         @if (wo.QuantitySum > 0)
                         {
                             <span class="op-spec-token">@wo.QuantitySum 支</span>
@@ -91,9 +100,21 @@
                         {
                             <span class="op-spec-token">@DeliveryStateText(wo.DeliveryState)</span>
                         }
+                        @if (!string.IsNullOrEmpty(wo.DeliveryStateAppendix))
+                        {
+                            <span class="op-spec-token">@wo.DeliveryStateAppendix</span>
+                        }
                         @if (!string.IsNullOrEmpty(wo.ProductStandard))
                         {
                             <span class="op-spec-token op-standard">@wo.ProductStandard</span>
+                        }
+                        @if (!string.IsNullOrEmpty(wo.WallThicknessType))
+                        {
+                            <span class="op-spec-token">壁厚 @WallThicknessText(wo.WallThicknessType)</span>
+                        }
+                        @if (wo.DeliveryDate.HasValue)
+                        {
+                            <span class="op-spec-token">交货 @FmtDate(wo.DeliveryDate)</span>
                         }
                     </div>
 
@@ -106,7 +127,7 @@
                         else
                         {
                             <span class="op-l2-lbl">执行阶段：</span>
-                            <span class="op-l2-val @StageTextClass(wo.ScheduleStage)">@StageText(wo.ScheduleStage)</span>
+                            <span class="op-l2-val @StageTextClass(wo.ScheduleStage)">@StageTextWithLock(wo)</span>
                             @if (!string.IsNullOrEmpty(wo.UrgencyLevel))
                             {
                                 <span class="op-l2-lbl">紧急性：</span>
@@ -142,8 +163,9 @@
                 {
                     @foreach (var block in BlocksOf(wo))
                     {
-                        @* ===== 三级：三大结构块（原料锁定 / 产检执行 / 工单完成，恒显） ===== *@
-                        <div class="op-stage">
+                        @* ===== 三级：结构块（原料锁定 / 产检执行 / 成品入库 恒显；
+                               委外制成品-生产侧 在产检执行上方、检验侧在下方，仅未完结且有该侧委外单） ===== *@
+                        <div class="op-stage op-hd-@block.Key">
                             <span class="op-stage-dot op-stage-@block.Key"></span>
                             <span class="op-stage-title op-stage-@block.Key">@block.Title</span>
                             @* 分支头部内联摘要（原料锁定 4 项 / 产检执行 7 项） *@
@@ -170,7 +192,7 @@
                             }
                             else if (block.Key == "RawMaterialLock")
                             {
-                                @* 原料锁定：已投 / 待投 两个折叠子组 *@
+                                @* 原料锁定：已投 / 待投 / 计划料被挪用 折叠子组 *@
                                 @foreach (var group in GroupLeaves(block.Branches[0]))
                                 {
                                     var groupFoldKey = LeafKey(wo.WorkOrderNo, block.Key, $"g|{group.Key}");
@@ -181,7 +203,7 @@
                                         <span class="op-leaf-text">@group.Name</span>
                                         @if (!string.IsNullOrEmpty(groupSummary))
                                         {
-                                            <span class="op-leaf-value op-group-summary">@groupSummary</span>
+                                            <span class="op-leaf-value op-group-summary @(group.Key == "Diverted" ? "op-group-summary-diverted" : null)">@groupSummary</span>
                                         }
                                     </div>
                                     @if (IsLeafExpanded(groupFoldKey))
@@ -223,7 +245,7 @@
                                                 @foreach (var b in FoldBatches(leaf))
                                                 {
                                                     <span class="op-batch-no"
-                                                          title="@($"{b.ProductionBatchNo} · {FmtKg(b.WeightKg)} kg")"
+                                                          title="@BatchTooltip(b)"
                                                           @onclick="() => OpenBatchProgressAsync(b.BatchId, b.ProductionBatchNo)"
                                                           @onclick:stopPropagation="true">@b.ProductionBatchNo</span>
                                                 }
@@ -234,7 +256,7 @@
                             }
                             else
                             {
-                                @* 工单完成：多分支（生产投料 / 余次备产 / 订单成品入库），先出子分支标题 *@
+                                @* 通用分支（目前仅「成品入库」）：多分支时先出子分支标题 *@
                                 @for (var bi = 0; bi < block.Branches.Count; bi++)
                                 {
                                     var branch = block.Branches[bi];
@@ -254,7 +276,7 @@
                                             <div class="op-leaf-group">@leaf.GroupName</div>
                                         }
                                         var leafKey = LeafKey(wo.WorkOrderNo, branch.Key, leaf.Key);
-                                        @* ===== 四级：叶子（ValueText=比率/状态文本优先；否则按重量整数；右=同叶退货出库） ===== *@
+                                        @* ===== 四级：叶子（ValueText=比率/状态/支重文本优先；否则按重量整数；右侧为同叶批号胶囊） ===== *@
                                         <div class="op-leaf-row">
                                             <span class="op-leaf-text">@leaf.Text</span>
                                             @if (!string.IsNullOrEmpty(leaf.ValueText))
@@ -264,10 +286,6 @@
                                             else if (leaf.WeightKg > 0m)
                                             {
                                                 <span class="op-leaf-kg">@FmtKg(leaf.WeightKg) kg</span>
-                                            }
-                                            @if (leaf.ReturnWeightKg > 0m)
-                                            {
-                                                <span class="op-leaf-return">退货 @FmtKg(leaf.ReturnWeightKg) kg</span>
                                             }
                                         </div>
                                         @* ===== 五级：叶子下的批次名单（默认折叠；展开后各段一行批次号胶囊，批号可点击弹批次执行进度） ===== *@
@@ -290,7 +308,7 @@
                                                                     @foreach (var b in seg.Batches)
                                                                     {
                                                                         <span class="op-batch-no"
-                                                                              title="@($"{b.ProductionBatchNo} · {FmtKg(b.WeightKg)} kg")"
+                                                                              title="@BatchTooltip(b)"
                                                                               @onclick="() => OpenBatchProgressAsync(b.BatchId, b.ProductionBatchNo)"
                                                                               @onclick:stopPropagation="true">@b.ProductionBatchNo</span>
                                                                     }

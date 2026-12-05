@@ -12,6 +12,8 @@
 @inject IJSRuntime JS
 @inject PageStateService PageState
 @inject HttpClient Http
+@inject IDialogService DialogService
+@inject OrderProgressService OrderProgressService
 @attribute [Authorize(Roles = Roles.Policies.WorkOrderView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -19,7 +21,7 @@
     <div class="d-flex justify-space-between align-center mb-4">
         <MudText Typo="Typo.h5" Class="font-weight-bold">
             <MudIcon Icon="@Icons.Material.Filled.Assignment" Class="mr-2" Color="Color.Primary" />
-            查询工单执行
+            工单执行现况
         </MudText>
         <div class="d-flex align-center">
             <MudButton Variant="Variant.Filled"

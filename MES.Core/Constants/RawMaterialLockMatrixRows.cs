@@ -1,19 +1,29 @@
-using MES.Core.Enums;
 using MES.Core.Helpers;
 
 namespace MES.Core.Constants;
 
 /// <summary>
-/// 「原料需求」矩阵行定义（2026-09-17 用户决策）：
-/// 拆行模式下，**完善用料**档按「现用料计划」拆三行、**执行用料**档按「原料未至」分解拆两行 ——
-/// · **完善用料**（按「现用料计划」分 未完整（未计划+部分）/ 已计划（满足+超量））：
-///   · <see cref="ImprovePlanIncomplete"/> 未完整 —— 原料格取待投料量（<c>CalcPending</c>），成购格恒 0；
-///   · <see cref="ImprovePlanPlanned"/> 已计划 —— **单行**：原料格 = 未购量 + 在途量、成购格 = 成品未购量 + 成品在途量；
-///   · <see cref="ImprovePlanPartialPurchase"/> 部分采购 —— **仅成购矩阵**的展示位：「未完整」含 未计划 + 部分 两子档，
-///     其中只有「部分」子档可能已发生外购，故其成购格与「已计划」行**同口径**（成品未购量 + 成品在途量）；
-///     待投料矩阵**不渲染**该行（其格值恒 0）。
-/// · **执行用料**（按「原料未至」分解）：未购 = 三档「计划 − 已委外/已采购」缺口之和，
-///   在途 = Max(0, 原料未至 − 未购量 − 成品在途量)（**已排除外购**）；成购矩阵同键两行。
+/// 「原料需求」矩阵行定义（2026-12 用户决策改版）：
+/// 拆行模式下，**完善用料**档收敛为 **1 行**、**质量补料**档 **1 行**（两者取「粗略补料量」），
+/// **执行用料**档按原料侧「待投料流转五阶段」拆 **5 行**：
+/// · **完善用料**（<see cref="RawMaterialLockRemarkKeys.ImprovePlan"/> 直接作行键）：
+///   重量 = 工单总重 × 投料倍率 × Max(0, 1.05 − 估算投料总比/100)（<c>CalcRoughPending</c>，不门控）。
+/// · **质量补料**（<see cref="RawMaterialLockRemarkKeys.QualityReplenish"/>）：同完善用料公式。
+/// · **执行用料**（原料侧 = 穿孔 + 荒管两档，**剔除成品采购档**避免与成购块重复；
+///   5 行 = 计划料未购 → 计划料已购未至 → 计划料已至在库 → 计划料已出库未开卡 → 非计划料）：
+///   · <see cref="ExecutePlanPlanUnpurchased"/> 计划料未购（穿孔/荒管 Max(0, 计划 − 已下单)）；
+///   · <see cref="ExecutePlanPlanOrderedPending"/> 计划料已购未至（穿孔委外待回收 + 荒管采购未到货）；
+///   · <see cref="ExecutePlanPlanArrivedPendingOut"/> 计划料已至在库（穿孔/荒管到料未出库）；
+///   · <see cref="ExecutePlanPlanOutSelfUnopened"/> 计划料已出库未开卡（本工单）；
+///   · <see cref="ExecutePlanUnplanned"/> 非计划料（库料未开卡）。
+/// · **成购（外购成品）块拆 4 行**（2026-12 用户决策，对齐原料侧四档流转：
+///   未购 → 已购未至 → 已至在库 → 已出库未开卡；**仅统计执行用料档**工单）：
+///   · <see cref="ExecutePlanFinishUnpurchased"/> 未购（成品计划 − 成品已采购，3%+200kg 门控）；
+///   · <see cref="ExecutePlanFinishOrderedPending"/> 已购未至（采购单已下未到货）；
+///   · <see cref="ExecutePlanFinishArrivedPendingOut"/> 已至在库（到料批已入库未领用）；
+///   · <see cref="ExecutePlanFinishOutSelfUnopened"/> 已出库未开卡（本工单生产领用未开卡）；
+///      ⚠️ 只计生产领用（<c>OutboundType.ProductionPick</c>），**销售/退货/委外/其它出库一律不计**，
+///      故「直接销售出库」天然被排除，无需额外判断。
 /// 使用方：报表总览 Tab3「原料需求」+ 工单用料计划总览页（<c>/material-plan-overview</c>）卡片；
 /// 原锁计划页（<c>/raw-material-lock</c>）仍用基础 3 行（<see cref="Basic"/>）。
 /// ⚠️ 不得改 <see cref="RawMaterialLockRemarkKeys.All"/>：那是原锁类型三值**状态机**常量
@@ -22,142 +32,141 @@ namespace MES.Core.Constants;
 /// </summary>
 public static class RawMaterialLockMatrixRows
 {
-    /// <summary>完善用料 · 未完整（现用料计划 = 未计划 + 部分）</summary>
-    public const string ImprovePlanIncomplete = "ImprovePlan_Incomplete";
+    // ===== 执行用料 · 原料侧待投料五阶段（2026-12 用户决策）=====
+
+    /// <summary>执行用料 · 计划料未购（穿孔/荒管 Max(0, 计划 − 已下单)）</summary>
+    public const string ExecutePlanPlanUnpurchased = "ExecutePlan_PlanUnpurchased";
+
+    /// <summary>执行用料 · 计划料已购未至（穿孔委外待回收 + 荒管采购未到货）</summary>
+    public const string ExecutePlanPlanOrderedPending = "ExecutePlan_PlanOrderedPending";
+
+    /// <summary>执行用料 · 计划料已至在库（穿孔/荒管到料未出库）</summary>
+    public const string ExecutePlanPlanArrivedPendingOut = "ExecutePlan_PlanArrivedPendingOut";
+
+    /// <summary>执行用料 · 计划料已出库未开卡（本工单）</summary>
+    public const string ExecutePlanPlanOutSelfUnopened = "ExecutePlan_PlanOutSelfUnopened";
+
+    /// <summary>执行用料 · 非计划料（库料未开卡）</summary>
+    public const string ExecutePlanUnplanned = "ExecutePlan_Unplanned";
+
+    // ===== 成购（外购成品）块四阶段行键（2026-12 用户决策：对齐原料侧四档流转）=====
+
+    /// <summary>成购（外购成品）· 未购（成品计划 − 成品已采购，3%+200kg 门控）—— **仅成购矩阵**</summary>
+    public const string ExecutePlanFinishUnpurchased = "ExecutePlan_FinishUnpurchased";
+
+    /// <summary>成购（外购成品）· 已购未至（采购单已下未到货）—— **仅成购矩阵**</summary>
+    public const string ExecutePlanFinishOrderedPending = "ExecutePlan_FinishOrderedPending";
+
+    /// <summary>成购（外购成品）· 已至在库（到料批已入库未领用）—— **仅成购矩阵**</summary>
+    public const string ExecutePlanFinishArrivedPendingOut = "ExecutePlan_FinishArrivedPendingOut";
 
     /// <summary>
-    /// 完善用料 · 已计划（现用料计划 = 满足 + 超量）—— **单行，取值 = 两量之和**：
-    /// 待投料格 = 未购量 + 在途量；成购格 = 成品未购量 + 成品在途量（与执行档两行**同源同门控**）。
+    /// 成购（外购成品）· 已出库未开卡（本工单生产领用未开卡）—— **仅成购矩阵**。
+    /// ⚠️ 只计生产领用出库（<c>OutboundType.ProductionPick</c>），销售/退货/委外/其它出库不计 → 「直接销售出库」天然排除。
     /// </summary>
-    public const string ImprovePlanPlanned = "ImprovePlan_Planned";
-
-    /// <summary>
-    /// 完善用料 · 部分采购（现用料计划 = **部分**）—— **仅成购矩阵**的展示位。
-    /// 「未完整」= 未计划 + 部分，其中未计划档无任何采购（成购格恒 0），只有**部分**子档已发生部分外购，
-    /// 故其成购格 = 成品未购量 + 成品在途量（与「已计划」行同口径）；待投料矩阵不渲染该行。
-    /// </summary>
-    public const string ImprovePlanPartialPurchase = "ImprovePlan_PartialPurchase";
-
-    /// <summary>
-    /// 执行用料 · 未购 —— 待投料格取该工单「未购量 &gt; 0」（三档「计划 − 已委外/已采购」缺口之和，逐档 3% 或 200kg 门槛）；
-    /// 成购矩阵同键行的格取「成品未购量 &gt; 0」（成品计划 − 成品已采购，同门控）。
-    /// </summary>
-    public const string ExecutePlanUnpurchased = "ExecutePlan_Unpurchased";
-
-    /// <summary>
-    /// 执行用料 · 在途 —— 待投料格取该工单「在途量 &gt; 0」（Max(0, 原料未至 − 未购量 − 成品在途量)，**已排除外购**）；
-    /// 成购矩阵同键行的格取「成品在途量 &gt; 0」（成品已采购 − 成品已到货）。
-    /// </summary>
-    public const string ExecutePlanInTransit = "ExecutePlan_InTransit";
+    public const string ExecutePlanFinishOutSelfUnopened = "ExecutePlan_FinishOutSelfUnopened";
 
     /// <summary>拆行标签后缀（拼在备注中文之后）</summary>
-    public const string IncompleteSuffix = "·未完整";
-    public const string PlannedSuffix = "·已计划";
-    public const string PartialPurchaseSuffix = "·部分采购";
-    public const string UnpurchasedSuffix = "·未购";
-    public const string InTransitSuffix = "·在途";
+    public const string PlanUnpurchasedSuffix = "·计划料未购";
+    public const string PlanOrderedPendingSuffix = "·计划料已购未至";
+    public const string PlanArrivedPendingOutSuffix = "·计划料已至在库";
+    public const string PlanOutSelfUnopenedSuffix = "·计划料已出库未开卡";
+    public const string UnplannedSuffix = "·非计划料";
+    public const string FinishUnpurchasedSuffix = "·未购";
+    public const string FinishOrderedPendingSuffix = "·已购未至";
+    public const string FinishArrivedPendingOutSuffix = "·已至在库";
+    public const string FinishOutSelfUnopenedSuffix = "·已出库未开卡";
 
     /// <summary>基础 3 行（行键 = 原锁类型 Key，行序 = <see cref="RawMaterialLockRemarkKeys.All"/>）</summary>
     public static readonly string[] Basic = RawMaterialLockRemarkKeys.All;
 
     /// <summary>
-    /// 拆行模式**全行集 6 行**（= <c>GetPendingSummaryAsync</c> 的矩阵 DTO 行序），行序：
-    /// 完善·未完整 → 完善·已计划 → 完善·部分采购 → 执行·未购 → 执行·在途 → 质量补料。
-    /// ⚠️ 两个矩阵各自按行键**子集**渲染：待投料 = <see cref="PendingRows"/>（5 行，无「部分采购」）、
+    /// 拆行模式**全行集 11 行**（= 待投料 7 行 + 成购 4 行，两组行键互不重叠）。
+    /// ⚠️ 两个矩阵各自按行键**子集**渲染：待投料 = <see cref="PendingRows"/>（7 行）、
     ///    成购 = <see cref="PurchaseRows"/>（4 行）；行号一律由前端按行键 <c>IndexOf</c> 求出，**不得硬编码下标**。
     /// </summary>
     public static readonly string[] SplitRows =
     [
-        ImprovePlanIncomplete,
-        ImprovePlanPlanned,
-        ImprovePlanPartialPurchase,
-        ExecutePlanUnpurchased,
-        ExecutePlanInTransit,
+        // 待投料（7 行）
+        RawMaterialLockRemarkKeys.ImprovePlan,
+        ExecutePlanPlanUnpurchased,
+        ExecutePlanPlanOrderedPending,
+        ExecutePlanPlanArrivedPendingOut,
+        ExecutePlanPlanOutSelfUnopened,
+        ExecutePlanUnplanned,
         RawMaterialLockRemarkKeys.QualityReplenish,
+        // 成购（4 行，对齐原料侧未购 → 已购未至 → 已至在库 → 已出库未开卡）
+        ExecutePlanFinishUnpurchased,
+        ExecutePlanFinishOrderedPending,
+        ExecutePlanFinishArrivedPendingOut,
+        ExecutePlanFinishOutSelfUnopened,
     ];
 
     /// <summary>
-    /// 待投料矩阵渲染行（5 行 = <see cref="SplitRows"/> 去掉「部分采购」——该行只表达外购成品，待投料格恒 0）。
+    /// 待投料矩阵渲染行（7 行）：完善用料 → 执行用料 5 阶段 → 质量补料。
     /// </summary>
     public static readonly string[] PendingRows =
     [
-        ImprovePlanIncomplete,
-        ImprovePlanPlanned,
-        ExecutePlanUnpurchased,
-        ExecutePlanInTransit,
+        RawMaterialLockRemarkKeys.ImprovePlan,
+        ExecutePlanPlanUnpurchased,
+        ExecutePlanPlanOrderedPending,
+        ExecutePlanPlanArrivedPendingOut,
+        ExecutePlanPlanOutSelfUnopened,
+        ExecutePlanUnplanned,
         RawMaterialLockRemarkKeys.QualityReplenish,
     ];
 
     /// <summary>
-    /// 成购（外购成品）矩阵渲染行（4 行），行序由用户指定：「部分采购」居首（完善档已发生的外购先展示），
-    /// 其后 已计划 → 执行·未购 → 执行·在途（后两行与待投料矩阵同键）。
+    /// 成购（外购成品）矩阵渲染行（4 行），行序：未购 → 已购未至 → 已至在库 → 已出库未开卡。
     /// </summary>
     public static readonly string[] PurchaseRows =
     [
-        ImprovePlanPartialPurchase,
-        ImprovePlanPlanned,
-        ExecutePlanUnpurchased,
-        ExecutePlanInTransit,
+        ExecutePlanFinishUnpurchased,
+        ExecutePlanFinishOrderedPending,
+        ExecutePlanFinishArrivedPendingOut,
+        ExecutePlanFinishOutSelfUnopened,
     ];
 
-    /// <summary>矩阵行序（split = true 取 6 行拆行版，否则基础 3 行）</summary>
+    /// <summary>矩阵行序（split = true 取 11 行拆行版，否则基础 3 行）</summary>
     public static string[] Sequence(bool split) => split ? SplitRows : Basic;
+
+    /// <summary>是否执行用料原料侧五阶段伪键（用于服务层/联动按 5 阶段分流）</summary>
+    public static bool IsExecuteStageKey(string? rowKey) => rowKey is
+        ExecutePlanPlanUnpurchased or ExecutePlanPlanOrderedPending or
+        ExecutePlanPlanArrivedPendingOut or ExecutePlanPlanOutSelfUnopened or ExecutePlanUnplanned;
+
+    /// <summary>是否成购（外购成品）四阶段伪键（用于服务层/联动按 4 阶段分流）</summary>
+    public static bool IsFinishStageKey(string? rowKey) => rowKey is
+        ExecutePlanFinishUnpurchased or ExecutePlanFinishOrderedPending or
+        ExecutePlanFinishArrivedPendingOut or ExecutePlanFinishOutSelfUnopened;
 
     /// <summary>行键 → 归属原锁类型 Key（拆行伪键回落到所属档位备注 Key）</summary>
     public static string ToRemarkKey(string rowKey) => rowKey switch
     {
-        ImprovePlanIncomplete or ImprovePlanPlanned or ImprovePlanPartialPurchase
-            => RawMaterialLockRemarkKeys.ImprovePlan,
-        ExecutePlanUnpurchased or ExecutePlanInTransit => RawMaterialLockRemarkKeys.ExecutePlan,
+        ExecutePlanFinishUnpurchased or ExecutePlanFinishOrderedPending or
+        ExecutePlanFinishArrivedPendingOut or ExecutePlanFinishOutSelfUnopened => RawMaterialLockRemarkKeys.ExecutePlan,
+        ExecutePlanPlanUnpurchased or ExecutePlanPlanOrderedPending or
+        ExecutePlanPlanArrivedPendingOut or ExecutePlanPlanOutSelfUnopened or
+        ExecutePlanUnplanned => RawMaterialLockRemarkKeys.ExecutePlan,
         _ => rowKey,
-    };
-
-    /// <summary>
-    /// 行键 → 「现用料计划」限定档（null = 不限，即该行全部工单）。
-    /// ⚠️ 基础行键 <see cref="RawMaterialLockRemarkKeys.ImprovePlan"/> 也返回「未计划 + 部分」——保持拆行前的下钻行为
-    ///    （完善用料的柜务语义 = 去补编计划，故只列计划未编好的工单）。
-    /// ⚠️ 已计划行返回「满足 + 超量」而**不是**「不过滤」：拆行后三行工单集必须互斥且并集 = 该档全量。
-    /// ⚠️「部分采购」行返回 <see cref="MaterialPlanStatus.Partial"/> 单档（它是「未完整」的子档之一）；
-    ///    执行档拆行伪键（未购 / 在途）返回 null：该两行含义已从「待投料量」变为「原料未至分解」，
-    ///    不再适用「现用料计划」过滤（与执行档基础行键 <see cref="RawMaterialLockRemarkKeys.ExecutePlan"/> 同口径）。
-    /// </summary>
-    public static MaterialPlanStatus[]? ToPlanStatuses(string rowKey) => rowKey switch
-    {
-        ImprovePlanIncomplete or RawMaterialLockRemarkKeys.ImprovePlan =>
-            [MaterialPlanStatus.NotPlanned, MaterialPlanStatus.Partial],
-        ImprovePlanPlanned => [MaterialPlanStatus.Satisfied, MaterialPlanStatus.Excess],
-        ImprovePlanPartialPurchase => [MaterialPlanStatus.Partial],
-        _ => null,
     };
 
     /// <summary>行标签（备注中文走显示字典，可被配置覆盖）</summary>
     public static string ToLabel(string rowKey) => rowKey switch
     {
-        ImprovePlanIncomplete => RemarkLabel(RawMaterialLockRemarkKeys.ImprovePlan) + IncompleteSuffix,
-        ImprovePlanPlanned => RemarkLabel(RawMaterialLockRemarkKeys.ImprovePlan) + PlannedSuffix,
-        ImprovePlanPartialPurchase =>
-            RemarkLabel(RawMaterialLockRemarkKeys.ImprovePlan) + PartialPurchaseSuffix,
-        ExecutePlanUnpurchased => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + UnpurchasedSuffix,
-        ExecutePlanInTransit => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + InTransitSuffix,
+        ExecutePlanPlanUnpurchased => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + PlanUnpurchasedSuffix,
+        ExecutePlanPlanOrderedPending => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + PlanOrderedPendingSuffix,
+        ExecutePlanPlanArrivedPendingOut => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + PlanArrivedPendingOutSuffix,
+        ExecutePlanPlanOutSelfUnopened => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + PlanOutSelfUnopenedSuffix,
+        ExecutePlanUnplanned => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + UnplannedSuffix,
+        ExecutePlanFinishUnpurchased => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + FinishUnpurchasedSuffix,
+        ExecutePlanFinishOrderedPending => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + FinishOrderedPendingSuffix,
+        ExecutePlanFinishArrivedPendingOut => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + FinishArrivedPendingOutSuffix,
+        ExecutePlanFinishOutSelfUnopened => RemarkLabel(RawMaterialLockRemarkKeys.ExecutePlan) + FinishOutSelfUnopenedSuffix,
         _ => RemarkLabel(rowKey),
     };
 
     /// <summary>备注明文（<c>DictValueDisplayHelper</c> 出口，与既有 MatrixRowLabels 同源）</summary>
     public static string RemarkLabel(string remarkKey)
         => DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, remarkKey) ?? remarkKey;
-
-    /// <summary>
-    /// 工单 → 矩阵行键（**只承担 1:1 映射的行**）。拆行模式下完善档工单（未计划 / 部分）落
-    /// <see cref="ImprovePlanIncomplete"/>（缺读模型行的工单按「未计划」落此行，与下钻端点缺省口径一致）。
-    /// 非原锁类型（未知值）返回 null。
-    /// ⚠️ 按量分流的行（完善档「已计划」「部分采购」+ 执行档两行）由服务层按量分流（同一工单可落多行），**不走本方法**；
-    ///    「部分采购」行只在**成购**侧按量累加，其待投料侧仍落在 <see cref="ImprovePlanIncomplete"/>。
-    /// </summary>
-    public static string? ResolveRowKey(string? rawMaterialLockRemark, bool splitRows)
-    {
-        var remarkKey = RawMaterialLockRemarkKeys.ToKey(rawMaterialLockRemark);
-        if (remarkKey == null) return null;
-        if (!splitRows || remarkKey != RawMaterialLockRemarkKeys.ImprovePlan) return remarkKey;
-        return ImprovePlanIncomplete;
-    }
 }

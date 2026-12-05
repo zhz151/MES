@@ -126,4 +126,16 @@ public static class ProductionSummaryHelper
             ? Math.Max(0m, baseVal * (1m - flowOutputRatio / 100m))
             : Math.Max(0m, baseVal - inputWeight);
     }
+
+    /// <summary>
+    /// 单工单「粗略补料量」(kg) —— 「完善用料」与「质量补料」统一口径（2026-12 用户决策）：
+    /// = 工单总重 × 投料倍率(rawRatio) × Max(0, <see cref="MaterialPlanEstimateHelper.EstimatedInputUpperFactor"/>(1.05) − 估算投料总比/100)。
+    /// 估算投料总比在调用方按实体现算后传入（EF 路径走 <c>MaterialPlanExecutionExpressions.EstimatedInputRatio</c>，
+    /// 内存路径走 <c>EstimatedInputRatioFunc</c>）；不门控、不做 3%/200kg 判定。
+    /// </summary>
+    public static decimal CalcRoughPending(decimal totalWeight, decimal rawRatio, decimal estimatedInputRatio)
+    {
+        var gap = MaterialPlanEstimateHelper.EstimatedInputUpperFactor - estimatedInputRatio / 100m;
+        return gap > 0m ? totalWeight * rawRatio * gap : 0m;
+    }
 }

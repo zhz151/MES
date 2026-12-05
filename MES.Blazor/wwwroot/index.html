@@ -17,8 +17,8 @@
     <!-- ⚠️ 版本串纪律（2026-09-14）：/css/ 由 nginx 下发 max-age=31536000 immutable，
          内容一改必须同步抬串，否则浏览器一年内不重取（app.css 上次升串在 2026-09-04，之后改过 3 次未抬 → 新样式不下发）。
          MES.Blazor.styles.css（scoped CSS 打包产物，与组件同名不指纹化）同理，改动 .razor.css 后一并抬串。 -->
-    <link href="css/app.css?v=24" rel="stylesheet" />
-    <link href="MES.Blazor.styles.css?v=9" rel="stylesheet" />
+    <link href="css/app.css?v=25" rel="stylesheet" />
+    <link href="MES.Blazor.styles.css?v=11" rel="stylesheet" />
 </head>
 
 <body>
@@ -40,6 +40,7 @@
     <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="js/print.js?v=16"></script>
     <script src="js/table-nav.js?v=16"></script>
+    <script src="js/dialog-drag.js?v=3"></script>
     <script src="js/scanner.js?v=5"></script>
     <script src="js/filter-popup.js"></script>
     <script src="js/attachment.js?v=2"></script>

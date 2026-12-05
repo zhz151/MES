@@ -933,7 +933,8 @@ public class OrderServiceTests : TestBase
     /// 种子一个工单执行状况摘要（成品聚合测试指定 ScheduleStage）
     /// </summary>
     private async Task SeedExecutionSummaryAsync(AppDbContext ctx, int workOrderId,
-        string workOrderNo, string salesOrderNo, int scheduleStage)
+        string workOrderNo, string salesOrderNo, int scheduleStage,
+        decimal warehousingTotalWeight = 0m)
     {
         ctx.Set<WorkOrderExecutionSummaryEntity>().Add(new WorkOrderExecutionSummaryEntity
         {
@@ -950,7 +951,9 @@ public class OrderServiceTests : TestBase
             PlantGrade = "Q345B",
             Specification = "219*8",
             LengthStatus = LengthStatus.Fixed.ToString(),
-            ScheduleStage = scheduleStage
+            ScheduleStage = scheduleStage,
+            // 订单汇总「成品入库量」直接取工单执行读模型的有效入库汇总（2026-11-26 口径）
+            WarehousingTotalWeight = warehousingTotalWeight
         });
         await ctx.SaveChangesAsync();
     }
@@ -991,8 +994,8 @@ public class OrderServiceTests : TestBase
         // 仅 batch1 的销售出库 600kg 计入；batch2（临界）虽有销售出库 500kg 也不计入
         await SeedOutboundRecordAsync(ctx, batch1.Id, OutboundType.SalesOut, 600m);
         await SeedOutboundRecordAsync(ctx, batch2.Id, OutboundType.SalesOut, 500m);
-        // 执行关注=生产执行(3)，业务完结为否
-        await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 3);
+        // 执行关注=生产执行(3)，业务完结为否；有效入库 1000（仅 FG 订单成品，非正规销售出库已取消）
+        await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 3, 1000m);
 
         await svc.RefreshByOrderIdAsync(order.Id);
 
@@ -1016,7 +1019,7 @@ public class OrderServiceTests : TestBase
 
         var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-003", "X02", "01");
         await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
-        await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 1);
+        await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 1, 1000m);
 
         await svc.RefreshByOrderIdAsync(order.Id);
 

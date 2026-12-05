@@ -1565,6 +1565,16 @@ public class DataImportService : IDataImportService
                 meters);
     }
 
+    /// <summary>判断导入行某属性值是否命中给定的英文 Key 或中文显示名（用于拒绝系统生成类型）。</summary>
+    private static bool IsImportValue(EntityDef def, ImportRowData row, string property, params string[] matches)
+    {
+        var col = def.Columns.FirstOrDefault(c => c.Property == property);
+        if (col == null || !row.Values.TryGetValue(col.Header, out var raw) || string.IsNullOrWhiteSpace(raw))
+            return false;
+        var val = raw.Trim();
+        return matches.Any(m => string.Equals(m, val, StringComparison.OrdinalIgnoreCase));
+    }
+
     private async Task<bool> ImportRowAsync(EntityDef def, ImportRowData row,
         Dictionary<string, Dictionary<string, int>> fkCache,
         Dictionary<string, List<long>> outboundCandidates, string? userName,
@@ -1600,6 +1610,15 @@ public class DataImportService : IDataImportService
         }
 
         var isOverwrite = existingEntity != null;
+
+        // 系统生成类型禁止 Excel 手工导入（2026-12-05）：免检转出由仓库转出操作产生，
+        // 免检转入由待确认转出门户确认产生；二者均需与配对记录联动，导入无法保证链接完整性。
+        if (entityType == typeof(MES.Data.Entities.Warehouse.OutboundRecord)
+            && IsImportValue(def, row, "OutboundType", nameof(MES.Core.Enums.OutboundType.ExemptTransferOut), "免检转出"))
+            throw new BusinessException("免检转出由仓库转出操作产生，不支持数据导入");
+        if (entityType == typeof(MES.Data.Entities.Warehouse.InventoryBatch)
+            && IsImportValue(def, row, "InboundSource", InboundSourceKeys.ExemptTransferIn, "免检转入"))
+            throw new BusinessException("免检转入由待确认转出门户确认产生，不支持数据导入");
 
         // 采购单：记下覆盖前的来源工单号（写入后比对，变更即登记供提交前级联库存批次）
         string? oldPurchaseSourceWorkOrderNo = null;

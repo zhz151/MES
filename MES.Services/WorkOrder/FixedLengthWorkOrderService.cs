@@ -259,6 +259,7 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
         // 且最终读取本就按工单交态附录选桶 → 合并为「该工单该长度的成品入库总量」。
         // 2026-11-19 借料：切割/检验/入库一律按生产批次工单（A）归集，保证视图内部自洽；
         // 无生产批次号（外购成品等）回落入库工单号。
+        // 2026-12-06 免检转入：备料成品区（无归属工单）转出给目标工单后归目标工单，不按源生产批工单归集。
         var inboundBatches = await (
                                     from ib in _context.InventoryBatches
                                     join pb in _context.ProductionBatches
@@ -267,10 +268,14 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                                     where ib.MaterialForm == MaterialForm.Finished
                                         && ib.QualityStatus == QualityStatus.Qualified
                                         && ib.MaxLength.HasValue
-                                        && (pb.WorkOrderNo ?? ib.WorkOrderNo) != null
+                                        && (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                                                ? ib.WorkOrderNo
+                                                : (pb.WorkOrderNo ?? ib.WorkOrderNo)) != null
                                     select new
                                     {
-                                        WorkOrderNo = (pb.WorkOrderNo ?? ib.WorkOrderNo),
+                                        WorkOrderNo = (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
+                                            ? ib.WorkOrderNo
+                                            : (pb.WorkOrderNo ?? ib.WorkOrderNo)),
                                         ib.MaxLength,
                                         ib.InitialQuantity,
                                         ib.InboundDate

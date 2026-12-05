@@ -12,7 +12,7 @@ public class WorkOrderExecutionTests : TestBase
 {
     public WorkOrderExecutionTests()
     {
-        RegisterServices(typeof(WorkOrderExecutionService));
+        RegisterServices(typeof(WorkOrderExecutionService), typeof(OrderProgressService));
         ConfigureEmptyResponse("/api/workorder-execution/list");
     }
 
@@ -20,8 +20,8 @@ public class WorkOrderExecutionTests : TestBase
     public void Render_HasTitle()
     {
         var cut = RenderPage<WorkOrderExecution>();
-        // 2026-09-15 页面标题按菜单改名：工单执行状况 → 查询工单执行
-        cut.Markup.Should().Contain("查询工单执行");
+        // 2026-12 页面标题按菜单改名：查询工单执行 → 工单执行现况
+        cut.Markup.Should().Contain("工单执行现况");
     }
 
     [Fact]

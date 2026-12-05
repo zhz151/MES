@@ -139,7 +139,8 @@ public static class EnumHelper
                                 ("ReturnOut", "退货出库"),
                                 ("SubcontractOut", "委外穿孔"),
                                 ("SubcontractManufacturingOut", "委外制成品"),
-                                ("OtherOut", "其它出库"));
+                                ("OtherOut", "其它出库"),
+                                ("ExemptTransferOut", "免检转出"));
 
         Register<OutboundUsageDestination>(("SelfWorkOrder", "本工单"),
                                            ("OtherWorkOrder", "其它工单"),
@@ -162,7 +163,9 @@ public static class EnumHelper
                                     ("OrderChanged", "订单已变更"),
                                     ("WorkOrderChanged", "工单内容已变更"),
                                     ("BatchPlanAutoCompleted", "批次变更自动完成"),
-                                    ("InboundMismatchAlert", "入库状态不一致"));
+                                    ("InboundMismatchAlert", "入库状态不一致"),
+                                    ("ExemptTransferInPending", "免检转入待确认"),
+                                    ("PackagingInboundPending", "成品包装入库待确认"));
 
         Register<BatchStatus>(("None", "未产"),
                                ("InProgress", "在产"),

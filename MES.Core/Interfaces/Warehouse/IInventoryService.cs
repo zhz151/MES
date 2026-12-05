@@ -43,6 +43,11 @@ public interface IInventoryService
     Task<PagedResult<OutboundRecordDto>> GetOutboundRecordsAsync(OutboundQueryParams query);
 
     /// <summary>
+    /// 待确认的免检转入清单（指定目标仓库，附源库存批字段快照，2026-12-05）
+    /// </summary>
+    Task<List<PendingExemptTransferDto>> GetPendingExemptTransfersAsync(int warehouseId);
+
+    /// <summary>
     /// 更新入库批次
     /// </summary>
     Task<InventoryBatchDto> UpdateInventoryBatchAsync(int id, UpdateInventoryBatchRequest request);

@@ -501,6 +501,15 @@ public static class DisplayHelper
         _ => Color.Default
     };
 
+    /// <summary>原锁类型颜色（三类中性色区分：完善用料/执行用料/质量补料，不表达风险强弱）</summary>
+    public static Color GetRawMaterialLockRemarkColor(string? remarkKey) => RawMaterialLockRemarkKeys.ToKey(remarkKey) switch
+    {
+        RawMaterialLockRemarkKeys.ImprovePlan => Color.Primary,      // 完善用料
+        RawMaterialLockRemarkKeys.ExecutePlan => Color.Secondary,    // 执行用料
+        RawMaterialLockRemarkKeys.QualityReplenish => Color.Tertiary, // 质量补料
+        _ => Color.Default
+    };
+
     /// <summary>紧急性颜色（字典 UrgencyLevelKey，全系统统一出口）</summary>
     public static Color GetUrgencyColor(string? urgency) => urgency switch
     {

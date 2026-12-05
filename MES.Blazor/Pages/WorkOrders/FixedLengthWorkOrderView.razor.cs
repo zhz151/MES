@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -20,6 +21,10 @@ namespace MES.Blazor.Pages.WorkOrders;
 /// </summary>
 public partial class FixedLengthWorkOrderView
 {
+    /// <summary>点工单号/订单号 → 就地弹订单进度树</summary>
+    [Inject] private IDialogService DialogService { get; set; } = null!;
+    [Inject] private OrderProgressService OrderProgressService { get; set; } = null!;
+
     private MudTable<FixedLengthWorkOrderListDto>? table;
     private List<FixedLengthWorkOrderListDto> _allItems = new();
     private List<FixedLengthWorkOrderListDto> _filteredItems = new();
@@ -728,13 +733,29 @@ public partial class FixedLengthWorkOrderView
 
     // ========== 单元格渲染 ==========
 
+    /// <summary>点工单号/订单号 → 就地弹订单进度树（复用「工单执行」页同款入口）</summary>
+    private Task ShowOrderProgressAsync(string? salesOrderNo, string? workOrderNo)
+        => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, salesOrderNo, workOrderNo);
+
+    /// <summary>可点击单元格渲染（与「工单执行」页 cell-link 样式一致）</summary>
+    private RenderFragment RenderLinkCell(string? salesOrderNo, string? workOrderNo, string? text) => builder =>
+    {
+        builder.OpenElement(0, "a");
+        builder.AddAttribute(1, "class", "cell-link");
+        builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+        builder.AddAttribute(3, "onclick",
+            EventCallback.Factory.Create<MouseEventArgs>(this, () => ShowOrderProgressAsync(salesOrderNo, workOrderNo)));
+        builder.AddContent(4, text);
+        builder.CloseElement();
+    };
+
     private RenderFragment RenderCell(FixedLengthWorkOrderListDto item, ColumnDef col) => builder =>
     {
         switch (col.Key)
         {
             // G1 基础数据
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                builder.AddContent(0, RenderLinkCell(item.SalesOrderNo, item.WorkOrderNo, item.WorkOrderNo ?? "-"));
                 break;
             case "Length":
                 builder.AddContent(0, item.Length.ToString("G29"));
@@ -755,7 +776,7 @@ public partial class FixedLengthWorkOrderView
                 builder.AddContent(0, item.DeliveryDate.ToString("yyyy-MM-dd"));
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                builder.AddContent(0, RenderLinkCell(item.SalesOrderNo, item.WorkOrderNo, item.SalesOrderNo ?? "-"));
                 break;
             case "DeliveryState":
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryState));

@@ -61,6 +61,18 @@ public class OutboundRecord : IAuditableEntity
     public string? TargetCompany { get; set; }
 
     /// <summary>
+    /// 目标仓库 Id（仅「免检转出」使用：订单成品区 / 备料成品区）。
+    /// 纯标量、不建外键，查询时手工 JOIN Warehouses。
+    /// </summary>
+    public int? TargetWarehouseId { get; set; }
+
+    /// <summary>
+    /// 目标入库批次 Id（确认入库后回写；为 null 且类型为免检转出 = 待确认）。
+    /// 纯标量、不建外键，查询时手工 JOIN InventoryBatches。
+    /// </summary>
+    public int? TargetInboundBatchId { get; set; }
+
+    /// <summary>
     /// 出库支数
     /// </summary>
     public int OutboundQuantity { get; set; }

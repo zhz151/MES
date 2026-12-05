@@ -20,7 +20,7 @@ public class RawMaterialLockPlanAndExecutionService
     }
 
     /// <summary>原锁「待投料量汇总」（标量 + 待投料矩阵，全部数值 kg）</summary>
-    /// <param name="splitRows">true = 拆行模式（完善档拆 未完整/已计划、执行档拆 未购/在途）；报表总览 Tab3 与工单用料计划总览页传 true</param>
+    /// <param name="splitRows">true = 拆行模式（待投料 7 行 = 完善用料单行 + 执行 5 阶段 + 质量补料；成购 4 行 = 未购/已购未至/已至在库/已出库未开卡）；报表总览 Tab3 与工单用料计划总览页传 true</param>
     public async Task<ApiResponse<RawMaterialLockPendingSummaryDto>> GetPendingSummaryAsync(bool splitRows = false)
     {
         try
@@ -35,7 +35,7 @@ public class RawMaterialLockPlanAndExecutionService
     }
 
     /// <summary>「待投料量汇总」矩阵单元格下钻：该格（备注 × 紧急性）对应的工单清单</summary>
-    /// <param name="remarkKey">备注英文 Key（ImprovePlan / ExecutePlan）</param>
+    /// <param name="remarkKey">备注英文 Key（ImprovePlan / ExecutePlan）或拆行伪键（RawMaterialLockMatrixRows）</param>
     /// <param name="urgencyKey">紧急性英文 Key</param>
     /// <param name="purchaseOnly">true = 成购矩阵格</param>
     public async Task<ApiResponse<List<PendingMaterialOrderDto>>> GetPendingOrdersAsync(string remarkKey, string urgencyKey, bool purchaseOnly)

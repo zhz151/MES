@@ -20,8 +20,9 @@ namespace MES.Tests.Services.Scheduling;
 
 /// <summary>
 /// 订单负荷总量（原「负载总览」）测试：行重排（原料锁定-完善用料-原料类/执行用料-原料类/执行用料-成购类/原料锁定汇总/生产工段/生产汇总/成检/成检汇总/整体完工预计）、
-/// 完善用料-原料类与执行用料-原料类 = 原锁计划「待投料量汇总」中 D完善计划（ImprovePlan）/ C执行计划（ExecutePlan）行的合计待投料重量、
-/// 执行用料-成购类 = 仅 ExecutePlan 工单的成购缺口（2026-09-10 收窄口径）、待产量列删除、
+/// 完善用料-原料类 = 全部完善用料工单的粗略补料量（2026-12 改版：工单总重 × 投料倍率 × Max(0, 1.05 − 估算投料总比/100)，不分未计划/已计划）、
+/// 执行用料-原料类 = 执行用料工单的原料侧未购量 + 在途量（2026-12 改版：不再含完善档已计划）、
+/// 执行用料-成购类 = 执行档 + 完善档部分/满足/超量的成品未购量 + 成品在途量、待产量列删除、
 /// 类别汇总行（原料/生产/成检小计）：生产汇总按批次去重（未产+在产），区别于工段行按节点匹配的重复统计。
 /// </summary>
 public class ProductionOverviewServiceTests : TestBase
@@ -268,17 +269,19 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetOverviewAsync_完善档未完整行_仅未计划与部分子档_已计划档不落本行()
+    public async Task GetOverviewAsync_完善用料单行_全部完善档工单粗略补料量_不分未计划与已计划()
     {
         using var ctx = CreateDbContext();
-        // 完善档「未完整」= 未计划(NotPlanned) + 部分(Partial)，两单待投料 = 7800 + 5000 = 12800kg → 13 吨
+        // 2026-12 改版：完善用料收敛为单行 = 工单总重 × 投料倍率 × Max(0, 1.05 − 估算投料总比/100)，不门控；
+        // 夹具各单估算投料总比均为 0 → 系数 1.1 × 1.05 = 1.155
+        // WO-D1 未计划 10000×1.155=11550、WO-D2 部分 5000×1.155=5775、WO-D3 满足 5000×1.155=5775 → 合计 23100kg → 23 吨
         // 注：piercingPlanWeight>0 → 非「单一成品采购」，待投料口径不排除（否则整单不计）
         SeedSummary(ctx, "WO-D1", 2, totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m,
             inputWeight: 1000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m);
         SeedSummary(ctx, "WO-D2", 2, totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m,
             inputWeight: 500m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan,
             configure: s => s.MaterialPlanStatus = (int)MaterialPlanStatus.Partial);
-        // 完善档「已计划」(Satisfied) → **不落本行**（2026-09-17 用户决策：改落「执行用料-原料类」行）
+        // 满足档（原「已计划」）在本行不再单列，与未计划/部分同落「完善用料-原料类」，避免重复计量
         SeedSummary(ctx, "WO-D3", 2, totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m,
             inputWeight: 0m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m,
             configure: s => s.MaterialPlanStatus = (int)MaterialPlanStatus.Satisfied);
@@ -291,7 +294,7 @@ public class ProductionOverviewServiceTests : TestBase
         var result = await svc.GetOverviewAsync();
 
         var row = result.Rows[0];
-        row.PendingPlanTons.Should().Be(13m);          // (7800+5000)/1000=12.8 → 13（WO-D3 待投料 5500kg 不计入）
+        row.PendingPlanTons.Should().Be(23m);           // (11550+5775+5775)/1000=23.1 → 23
         row.TotalRemainingTons.Should().BeNull();       // 待产量（待投料量）已删除
         row.InProcurementTons.Should().BeNull();
     }
@@ -312,11 +315,11 @@ public class ProductionOverviewServiceTests : TestBase
         SeedSummary(ctx, "WO-C3", 2, totalWeight: 5000m, finishPlanWeight: 3000m, finishInWeight: 1000m,
             rawMaterialLockRemark: RawMaterialLockRemarkKeys.ExecutePlan, piercingPlanWeight: 5000m,
             configure: s => { s.PiercingSubOutWeight = 5000m; s.PiercingSubInWeight = 5000m; s.FinishOrderWeight = 3000m; });
-        // WO-D1 完善档「已计划」也落「执行用料-原料类」行：计划 6000 下单 6000 到货 2000 → 原料未至 4000 → 在途 4000
+        // WO-D1 完善档「已计划」在本行（单行）也计入：工单总重 6000 × 1.155 = 6930kg（不门控，不再落「执行用料-原料类」）
         SeedSummary(ctx, "WO-D1", 2, totalWeight: 6000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan,
             piercingPlanWeight: 6000m,
             configure: s => { s.MaterialPlanStatus = (int)MaterialPlanStatus.Satisfied; s.PiercingSubOutWeight = 6000m; s.PiercingSubInWeight = 2000m; });
-        // WO-D2 完善档「未计划」只落行 1：待投料 = (10000−2000)×1.1 − 1000 = 7800kg → 8 吨
+        // WO-D2 完善档「未计划」也落行 1：工单总重 10000 × 1.155 = 11550kg
         SeedSummary(ctx, "WO-D2", 2, totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m,
             inputWeight: 1000m, rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m);
         await ctx.SaveChangesAsync();
@@ -324,11 +327,11 @@ public class ProductionOverviewServiceTests : TestBase
         var svc = CreateService(ctx);
         var result = await svc.GetOverviewAsync();
 
-        // 行 1 完善用料-原料类 = 仅未完整档 WO-D2 = 7800kg → 8 吨
-        result.Rows[0].PendingPlanTons.Should().Be(8m);
-        // 行 2 执行用料-原料类 = 执行档(6000+9000+0) + 已计划档(4000) = 19000kg → 19 吨（数值搬「待落实量」列）
+        // 行 1 完善用料-原料类 = 全部完善档工单粗略补料量 = 6930 + 11550 = 18480kg → 18 吨
+        result.Rows[0].PendingPlanTons.Should().Be(18m);
+        // 行 2 执行用料-原料类 = 仅执行档(6000+9000+0) = 15000kg → 15 吨（完善档已归行 1，不再重复计量）
         result.Rows[1].PendingPlanTons.Should().BeNull();
-        result.Rows[1].InProcurementTons.Should().Be(19m);
+        result.Rows[1].InProcurementTons.Should().Be(15m);
         // 行 3 执行用料-成购类 = 成品未购量 0 + 成品在途量 2000kg → 2 吨（与行 2 互补不重复）
         result.Rows[2].InProcurementTons.Should().Be(2m);
     }
@@ -363,11 +366,11 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_完善计划行日期桶_按D完善计划工单交货日期分布()
     {
         using var ctx = CreateDbContext();
-        // WO-D1：D完善计划，交期今天 → 桶1（7800kg → 8 吨）
+        // WO-D1：D完善计划，交期今天 → 桶1（10000×1.155=11550kg → 12 吨）
         SeedSummary(ctx, "WO-D1", 2, deliveryDate: DateTime.Today,
             totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m, inputWeight: 1000m,
             rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m);
-        // WO-D2：D完善计划，交期 20 天后 → 桶3（16~30 天，5000kg → 5 吨）
+        // WO-D2：D完善计划，交期 20 天后 → 桶3（16~30 天，5000×1.155=5775kg → 6 吨）
         SeedSummary(ctx, "WO-D2", 2, deliveryDate: DateTime.Today.AddDays(20),
             totalWeight: 5000m, finishPlanWeight: 0m, finishInWeight: 0m, inputWeight: 500m,
             rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan);
@@ -382,8 +385,8 @@ public class ProductionOverviewServiceTests : TestBase
         var row = result.Rows[0];
 
         row.DateBucketTons.Count.Should().Be(7);
-        row.DateBucketTons[0].Should().Be(8m);   // 交期截止-今日桶（≤今日）：仅 D 工单 WO-D1，A 质量补料不计入
-        row.DateBucketTons[3].Should().Be(5m);   // 今日+16~+30 桶：WO-D2
+        row.DateBucketTons[0].Should().Be(12m);  // 交期截止-今日桶（≤今日）：仅 D 工单 WO-D1，A 质量补料不计入
+        row.DateBucketTons[3].Should().Be(6m);   // 今日+16~+30 桶：WO-D2
         row.DateBucketTons.Where((_, i) => i is not 0 and not 3).Should().OnlyContain(v => v == 0m);
     }
 
@@ -393,7 +396,7 @@ public class ProductionOverviewServiceTests : TestBase
     public async Task GetOverviewAsync_原料汇总_完善执行计划与在购量及日期桶_等于三明细行合计()
     {
         using var ctx = CreateDbContext();
-        // D完善计划：WO-D1 今日（7800kg → 8 吨）、WO-D2 20 天后（5000kg → 5 吨），合计 13 吨
+        // D完善计划：WO-D1 今日（10000×1.155=11550kg → 12 吨）、WO-D2 20 天后（5000×1.155=5775kg → 6 吨），合计 17 吨
         SeedSummary(ctx, "WO-D1", 2, deliveryDate: DateTime.Today,
             totalWeight: 10000m, finishPlanWeight: 2000m, finishInWeight: 0m, inputWeight: 1000m,
             rawMaterialLockRemark: RawMaterialLockRemarkKeys.ImprovePlan, piercingPlanWeight: 5000m);
@@ -416,8 +419,8 @@ public class ProductionOverviewServiceTests : TestBase
         var raw = result.Rows[3];
 
         raw.IsSummary.Should().BeTrue();
-        // 未编制计划 = 完善用料-原料类 = 13 吨（2026-09-10 用户决策：执行用料-原料类改由「待落实量」列承载）
-        raw.PendingPlanTons.Should().Be(13m);
+        // 未编制计划 = 完善用料-原料类 = 17 吨（2026-09-10 用户决策：执行用料-原料类改由「待落实量」列承载）
+        raw.PendingPlanTons.Should().Be(17m);
         raw.PendingPlanTons.Should().Be(result.Rows[0].PendingPlanTons);
         // 待落实量 = 执行用料-原料类 + 执行用料-成购类 = 6 + 0 = 6 吨（成购仅 ExecutePlan 且有成品计划，本用例无）
         raw.InProcurementTons.Should().Be(6m);
@@ -434,9 +437,9 @@ public class ProductionOverviewServiceTests : TestBase
                 + result.Rows[2].DateBucketTons[i];
             raw.DateBucketTons[i].Should().Be(expected);
         }
-        // 桶内合计校验：桶1（交期截止-今日）= 完善 8；桶4（今日+16~+30）= 完善 5 + 执行 6 = 11
-        raw.DateBucketTons[0].Should().Be(8m);
-        raw.DateBucketTons[3].Should().Be(11m);
+        // 桶内合计校验：桶1（交期截止-今日）= 完善 12；桶4（今日+16~+30）= 完善 6 + 执行 6 = 12
+        raw.DateBucketTons[0].Should().Be(12m);
+        raw.DateBucketTons[3].Should().Be(12m);
     }
 
     [Fact]

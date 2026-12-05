@@ -7,7 +7,7 @@ namespace MES.Tests;
 /// <summary>
 /// 工单执行状况 DTO「未开卡委外制成比」计算口径测试（2026-11-26）。
 /// 有效委外制成比按回收状态二分：未结束用计划目标量、已结束用实际回收量；
-/// 再减「开卡委外制成比」（仅委外成检批次的产出，SubProdOpenedMadeRatio）并钳制 ≥ 0。
+/// 再减「开卡委外制成比」（生产侧委外回厂批被本厂生产批次领用的量，SubProdOpenedMadeRatio）并钳制 ≥ 0。
 /// ⚠️ 被减数是开卡委外制成比而非整体工单流转比——后者含纯自产产出，用它减会导致混合工单低估。
 /// </summary>
 public class WorkOrderExecutionSummaryDtoTests

@@ -1193,6 +1193,35 @@ public class SubcontractOrderServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetReturnItemListAsync_来源工单号_回填所属订单号供进度树链接()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        var order = await SeedOrderWithDateAsync(ctx, sid, $"WW{DateTime.Now:yyMMdd}032", DateTime.Today);
+        order.ReturnItems.Single().SourceWorkOrderNo = "WO-TREE-001";
+        await ctx.SaveChangesAsync();
+
+        ctx.WorkOrders.Add(new MES.Data.Entities.WorkOrder.WorkOrder
+        {
+            WorkOrderNo = "WO-TREE-001",
+            SalesOrderNo = "SO-TREE-001",
+            OrderItemIds = "1",
+            SignDate = DateTime.Today,
+            Salesman = "测试",
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            StandardCode = "GB-TEST",
+            PlantGrade = "304",
+            Specification = "219*8",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetReturnItemListAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+
+        result.Items.Should().ContainSingle().Which.SalesOrderNo.Should().Be("SO-TREE-001");
+    }
+
+    [Fact]
     public async Task GetReturnItemListAsync_工单实时关注_按关注排序_按关注筛选()
     {
         var ctx = CreateDbContext();

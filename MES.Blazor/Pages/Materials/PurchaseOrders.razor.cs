@@ -601,7 +601,21 @@ public partial class PurchaseOrders : IAsyncDisposable
                 builder.CloseComponent();
                 break;
             case "SourceWorkOrderNo":
-                builder.AddContent(0, item.SourceWorkOrderNo);
+                // 来源工单号 → 就地弹「工单进度树」（只出该工单二级卡；缺订单号则退化为纯文本）
+                if (!string.IsNullOrWhiteSpace(item.SourceWorkOrderNo) && !string.IsNullOrWhiteSpace(item.WoSalesOrderNo))
+                {
+                    builder.OpenElement(0, "a");
+                    builder.AddAttribute(1, "class", "cell-link");
+                    builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                    builder.AddAttribute(3, "onclick",
+                        EventCallback.Factory.Create<MouseEventArgs>(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.WoSalesOrderNo, item.SourceWorkOrderNo)));
+                    builder.AddContent(4, item.SourceWorkOrderNo);
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(0, item.SourceWorkOrderNo);
+                }
                 break;
             case "ExecutionScheduleStage":
                 if (item.ExecutionScheduleStage.HasValue)

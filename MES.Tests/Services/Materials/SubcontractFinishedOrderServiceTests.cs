@@ -551,6 +551,23 @@ public class SubcontractFinishedOrderServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetPagedAsync_关联工单_回填所属订单号供进度树链接()
+    {
+        using var ctx = CreateDbContext();
+        var supplier = await SeedSupplierAsync(ctx);
+        var order = NewOrder(supplier.Id, "WZ260101023");
+        order.WorkOrderNo = "D26Z0001:1";
+        ctx.SubcontractFinishedOrders.Add(order);
+        await SeedWorkOrderAsync(ctx, "D26Z0001:1", "Φ108×6");
+
+        var service = CreateService(ctx);
+        var dto = (await service.GetPagedAsync(new SubcontractFinishedOrderQueryParams { PageSize = 20 }))
+            .Items.Should().ContainSingle().Subject;
+
+        dto.SalesOrderNo.Should().Be("SO-D26Z0001:1");
+    }
+
+    [Fact]
     public async Task ExistsByOrderNoAsync_命中与空值()
     {
         using var ctx = CreateDbContext();

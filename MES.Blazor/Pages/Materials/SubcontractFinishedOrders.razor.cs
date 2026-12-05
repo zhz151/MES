@@ -408,7 +408,21 @@ public partial class SubcontractFinishedOrders
                 builder.CloseComponent();
                 break;
             case "WorkOrderNo":
-                builder.AddContent(0, string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo);
+                // 工单号 → 就地弹「工单进度树」（只出该工单二级卡；缺订单号/非工单则退化为纯文本）
+                if (!string.IsNullOrWhiteSpace(item.WorkOrderNo) && !string.IsNullOrWhiteSpace(item.SalesOrderNo))
+                {
+                    builder.OpenElement(0, "a");
+                    builder.AddAttribute(1, "class", "cell-link");
+                    builder.AddAttribute(2, "style", "cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline");
+                    builder.AddAttribute(3, "onclick",
+                        EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs?>(this, () => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, item.SalesOrderNo, item.WorkOrderNo)));
+                    builder.AddContent(4, item.WorkOrderNo);
+                    builder.CloseElement();
+                }
+                else
+                {
+                    builder.AddContent(0, string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo);
+                }
                 break;
             case "SupplierName":
                 builder.AddContent(0, item.SupplierName);
