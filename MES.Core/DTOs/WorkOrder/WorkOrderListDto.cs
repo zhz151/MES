@@ -132,6 +132,17 @@ public class WorkOrderListDto
     public int? ScheduleStage { get; set; }
 
     /// <summary>
+    /// 订单阶段（null=未排, 0=暂停 1=完成 2=原锁 3=在产 4=成检），来自 OrderListSummary
+    /// </summary>
+    public int? OrderScheduleStage { get; set; }
+
+    /// <summary>订单阶段中文显示（未排/暂停/完成/原锁/在产/成检）</summary>
+    public string OrderScheduleStageText => IntStatusDisplayHelper.GetOrderScheduleStageText(OrderScheduleStage);
+
+    /// <summary>订单工单分布（如「2锁3产1检」，零值省略，无工单 → "-"）</summary>
+    public string? OrderWorkOrderDistribution { get; set; }
+
+    /// <summary>
     /// 主号-原锁类型（仅 ScheduleStage=2 原料锁定时有值；四类英文 Key，中文显示走 RawMaterialLockRemarkKeys）
     /// </summary>
     public string? RawMaterialLockRemark { get; set; }

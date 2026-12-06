@@ -513,8 +513,9 @@ public class InventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task InboundAsync_生产批号关联_定尺长度不属本工单号_标识为空()
+    public async Task InboundAsync_生产批号关联_定尺长度不属本工单号_禁止入库()
     {
+        // 2026-12-07：FG 订单成品 + 定尺 + 有工单 → 硬校验，长度不在工单集合直接拒绝
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
         await SeedProductionBatchAsync(ctx, "PB-002", "SO-X01-01", "SO-X01", "X01");
@@ -522,7 +523,7 @@ public class InventoryServiceTests : TestBase
         var maps = BuildLengthMaps(("SO-X01-01", 6500m)); // 本工单号定尺 6500，无 6000
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
-        var result = await svc.InboundAsync(new CreateInboundRequest
+        var act = () => svc.InboundAsync(new CreateInboundRequest
         {
             WarehouseId = wh.Id,
             MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
@@ -541,7 +542,9 @@ public class InventoryServiceTests : TestBase
             InboundDate = DateTime.Today
         });
 
-        result.CutLengthMatchType.Should().BeNull();
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*不在工单号（SO-X01-01）的定尺长度要求内*");
+        (await ctx.InventoryBatches.CountAsync()).Should().Be(0);
     }
 
     [Fact]
@@ -1130,7 +1133,6 @@ public class InventoryServiceTests : TestBase
             MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
-            EnforceCutLengthMatch = true,
             Rows = new List<InboundRow>
             {
                 new() { InitialQuantity = 10, InitialWeight = 1000m, LengthStatus = LengthStatus.Fixed, MinLength = 7000m, MaxLength = 7000m, ProductionBatchNo = "PB-006", WorkOrderNo = "SO-X01-01" }
@@ -1159,7 +1161,6 @@ public class InventoryServiceTests : TestBase
             MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
-            EnforceCutLengthMatch = true,
             Rows = new List<InboundRow>
             {
                 new() { InitialQuantity = 10, InitialWeight = 1000m, LengthStatus = LengthStatus.Fixed, MinLength = 6000m, MaxLength = 6000m, ProductionBatchNo = "PB-007", WorkOrderNo = "SO-X01-01" }
@@ -1172,9 +1173,9 @@ public class InventoryServiceTests : TestBase
     }
 
     [Fact]
-    public async Task BatchInboundAsync_非自动填充_定尺长度不匹配_不核查()
+    public async Task BatchInboundAsync_订单成品定尺_长度不匹配工单集合_无论来源一律禁止()
     {
-        // 用户决策：非自动填充模式不做任何核查（EnforceCutLengthMatch=false → 仅软计算，不阻止）
+        // 2026-12-07：硬校验不再依赖前端开关，FG 订单成品 + 定尺族 + 有工单 → 一律校验
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
         await SeedProductionBatchAsync(ctx, "PB-008", "SO-X01-01", "SO-X01", "X01");
@@ -1182,30 +1183,28 @@ public class InventoryServiceTests : TestBase
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
 
-        var result = await svc.BatchInboundAsync(new BatchInboundRequest
+        var act = () => svc.BatchInboundAsync(new BatchInboundRequest
         {
             WarehouseId = wh.Id,
             InboundSource = InboundSourceKeys.InspectionInbound,
             MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
-            EnforceCutLengthMatch = false,
             Rows = new List<InboundRow>
             {
                 new() { InitialQuantity = 10, InitialWeight = 1000m, LengthStatus = LengthStatus.Fixed, MinLength = 7000m, MaxLength = 7000m, ProductionBatchNo = "PB-008", WorkOrderNo = "SO-X01-01" }
             }
         });
 
-        result.SuccessCount.Should().Be(1); // 不阻止保存
-        var saved = await ctx.InventoryBatches.AsNoTracking().SingleAsync();
-        saved.CutLengthMatchType.Should().BeNull(); // 7000 不在工单号定尺集，软计算为空
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在工单号（SO-X01-01）的定尺长度要求内*");
+        (await ctx.InventoryBatches.CountAsync()).Should().Be(0);
     }
 
     [Fact]
     public async Task BatchInboundAsync_第1种采购_即使长度不匹配_不核查()
     {
-        // 用户决策#2：第1种自动填充（采购/委外按来源单号）不核查定尺长度匹配
         // 2026-11-19 七库模型：外购成品落外来成品待检区（订单成品区已不收外购来源）
+        // 2026-12-07：定尺硬校验仅针对 FG 订单成品区，外来成品待检区（EXTERNAL_FG）不校验
         var ctx = CreateDbContext();
         var wh = await SeedExternalFgWarehouseAsync(ctx);
         await SeedProductionBatchAsync(ctx, "PB-009", "SO-X01-01", "SO-X01", "X01");
@@ -1222,7 +1221,6 @@ public class InventoryServiceTests : TestBase
             MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,
             PlantGrade = "Q345B",
             Specification = "219*8",
-            EnforceCutLengthMatch = true, // 即使前端误传 true，第1种也不核查
             Rows = new List<InboundRow>
             {
                 new() { InitialQuantity = 10, InitialWeight = 1000m, LengthStatus = LengthStatus.Fixed, MinLength = 7000m, MaxLength = 7000m, WorkOrderNo = "SO-X01-01" }

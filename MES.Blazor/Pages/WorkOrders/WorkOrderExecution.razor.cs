@@ -70,7 +70,9 @@ public partial class WorkOrderExecution
     // v27（2026-12-02）：G18「在产节点待量」在「关注生产模式」之前新增「现生产模式」「后生产模式」两列（默认隐藏）
     // v28（2026-12-06）：G17「成品入库」改为「临界成品/订单成品 × 检验入库/免检转入入库」四组对称（共 20 列，免检转入的起止日默认隐藏）；
     //                     删除「非正规出库工单比」「备料出库工单比」「非正规-出库结束日期」「非正规-出库支数」「非正规-出库重量」5 列
-    private const string ColumnLayoutVersion = "v28";
+    // v29（2026-12-07）：G3「实时关注」在「执行阶段」之前新增「订单阶段」（订单级简写 6 档）与「订单工单分布」
+    //                     （锁/产/检/停/完 计数，零值省略）；原「执行阶段」更名「工单执行阶段」
+    private const string ColumnLayoutVersion = "v29";
     private string PageStateStorageKey => $"workorderexecution-{ColumnLayoutVersion}";
 
     // G18「在产节点待量」16 个生产模式列定义已抽至共享 PendingSectionColumnDefs（工单排程页共用）
@@ -214,7 +216,9 @@ public partial class WorkOrderExecution
         // G3: 实时关注（整体汇整，置于明细之前；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "执行阶段",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "OrderScheduleStage",      Label = "订单阶段",           SortKey = "OrderScheduleStage",      FilterType = "enum", Width = "80", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",    HeaderLines = new[] { "订单工单", "分布" }, Width = "150", GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",           Label = "工单执行阶段",       SortKey = "ScheduleStage",           FilterType = "enum", Width = "100", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "UrgencyLevel",            Label = "紧急性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "90",                              GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "110", GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    HeaderLines = new[] { "交期相差", "天数" }, SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
@@ -735,6 +739,10 @@ public partial class WorkOrderExecution
 
     private async Task ToggleSort(string sortKey)
     {
+        // 无 SortKey 的列（如「订单工单分布」纯展示列）不可排序，避免静默兜底到 LastRefreshTime
+        var col = _allColumns.FirstOrDefault(c => c.Key == sortKey);
+        if (col?.SortKey == null) return;
+
         if (sortColumn == sortKey)
             sortDescending = !sortDescending;
         else
@@ -1487,6 +1495,17 @@ public partial class WorkOrderExecution
             case "FlowMaxRemainingWorkDays":
                 builder.AddContent(0, item.FlowMaxRemainingWorkDays > 0 ? $"{item.FlowMaxRemainingWorkDays}天" : "-");
                 break;
+            case "OrderScheduleStage":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", item.OrderScheduleStage.HasValue
+                    ? DisplayHelper.GetScheduleStageColor(item.OrderScheduleStage.Value) : Color.Default);
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.OrderScheduleStageText)));
+                builder.CloseComponent();
+                break;
+            case "OrderWorkOrderDistribution":
+                builder.AddContent(0, item.OrderWorkOrderDistribution ?? "-");
+                break;
             case "ScheduleStage":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);
@@ -1881,6 +1900,8 @@ public partial class WorkOrderExecution
         "FlowStatus" => item.FlowStatusText,
         "WoWarehousingStatus" => item.WoWarehousingStatusText,
         "OrderWarehousingStatus" => item.OrderWarehousingStatusText,
+        "OrderScheduleStage" => item.OrderScheduleStageText,
+        "OrderWorkOrderDistribution" => item.OrderWorkOrderDistribution ?? "-",
         "ScheduleStage" => item.ScheduleStageText,
         "MaterialPlanExecutionStatus" => item.MaterialPlanExecutionStatusText ?? "-",
         "PlanInputConsistency" => item.PlanInputConsistencyText ?? "-",

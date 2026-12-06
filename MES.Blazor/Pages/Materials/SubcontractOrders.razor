@@ -75,7 +75,7 @@
                         <MudText Typo="Typo.body1" Class="font-weight-bold flex-grow-1">工单圆棒穿孔计划执行状态</MudText>
                         <MudChip Size="Size.Small" Color="Color.Error" Class="mr-1">未穿孔 @noneCount</MudChip>
                         <MudChip Size="Size.Small" Color="Color.Warning" Class="mr-1">部分穿孔 @partialCount</MudChip>
-                        <MudChip Size="Size.Small" Color="Color.Error" Class="mr-1">超额穿孔 @overCount</MudChip>
+                        <MudChip Size="Size.Small" Color="Color.Info" Class="mr-1">超额穿孔 @overCount</MudChip>
                         <MudIcon Icon="@(showProcurementStatus ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" Color="Color.Default" />
                     </div>
                     @if (showProcurementStatus)
@@ -105,7 +105,7 @@
                                     <MudTd>@(context.ExecutionRawMaterialLockRemark != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, context.ExecutionRawMaterialLockRemark) ?? "-") : "-")</MudTd>
                                     <MudTd>@(context.ExecutionUrgencyLevel != null ? (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, context.ExecutionUrgencyLevel) ?? "-") : "-")</MudTd>
                                     <MudTd>
-                                        <MudChip Size="Size.Small" Color="@(context.StatusText is "未穿孔" or "超额穿孔" ? Color.Error : Color.Warning)">
+                                        <MudChip Size="Size.Small" Color="@(context.StatusText == "未穿孔" ? Color.Error : context.StatusText == "超额穿孔" ? Color.Info : Color.Warning)">
                                             @context.StatusText
                                         </MudChip>
                                     </MudTd>

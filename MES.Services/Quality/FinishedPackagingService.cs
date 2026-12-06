@@ -131,7 +131,8 @@ public class FinishedPackagingService : IFinishedPackagingService
             new List<HeatNoCheckRow> { new(1, request.HeatNo, request.ProductionBatchNo, request.PlantGrade) },
             snapshots, request.ForceSubmit, withRowNo: false);
 
-        var entity = BuildEntity(request, snapshot, null);
+        var workOrderLengths = await LoadWorkOrderLengthsAsync(new[] { snapshot.WorkOrderNo });
+        var entity = BuildEntity(request, snapshot, null, workOrderLengths);
         entity.PackagingNo = await GeneratePackagingNoAsync(request.PackagingDate);
 
         _context.FinishedPackagingRecords.Add(entity);
@@ -156,9 +157,10 @@ public class FinishedPackagingService : IFinishedPackagingService
             .ToList();
         await EnsureHeatNosValidAsync(checkRows, snapshots, force: false, withRowNo: true);
 
+        var workOrderLengths = await LoadWorkOrderLengthsAsync(snapshots.Values.Select(s => s.WorkOrderNo));
         var entities = requests.Select((r, i) =>
         {
-            try { return BuildEntity(r, RequireSnapshot(snapshots, r.ProductionBatchNo), null); }
+            try { return BuildEntity(r, RequireSnapshot(snapshots, r.ProductionBatchNo), null, workOrderLengths); }
             catch (BusinessException ex) { throw new BusinessException($"第{i + 1}行：{ex.Message}"); }
         }).ToList();
 
@@ -195,7 +197,8 @@ public class FinishedPackagingService : IFinishedPackagingService
             snapshots, request.ForceSubmit, withRowNo: false);
 
         // 复用新建的全部校验与装配逻辑（子表整体替换）
-        var rebuilt = BuildEntity(request, snapshot, entity.Id);
+        var workOrderLengths = await LoadWorkOrderLengthsAsync(new[] { snapshot.WorkOrderNo });
+        var rebuilt = BuildEntity(request, snapshot, entity.Id, workOrderLengths);
 
         // 「一包一库」：已有入库记录的包装不允许改去向，否则库存与去向矛盾
         if (rebuilt.PackagingDestination != entity.PackagingDestination
@@ -362,13 +365,6 @@ public class FinishedPackagingService : IFinishedPackagingService
 
         if (batch == null) return null;
 
-        // OrderItemIds / MaxLength 用于把定尺长度候选收窄到「本工单」的项次
-        var workOrder = await _context.WorkOrders
-            .AsNoTracking()
-            .Where(w => w.WorkOrderNo == batch.WorkOrderNo)
-            .Select(w => new { w.OrderItemIds, w.MaxLength })
-            .FirstOrDefaultAsync();
-
         var items = string.IsNullOrWhiteSpace(batch.SalesOrderNo)
             ? new List<OrderItemRow>()
             : await _context.OrderItems
@@ -413,26 +409,28 @@ public class FinishedPackagingService : IFinishedPackagingService
         // 对外库按整包入库，不跟踪定尺明细 → 不提供长度候选
         if (!isEntrusted && batch.LengthStatus.IsFixedFamily())
         {
-            // 只取本工单相关的项次长度（工单 OrderItemIds 为项次序号集合）
-            var fixedItems = items
-                .Where(i => i.LengthStatus.IsFixedFamily() && i.MaxLength is > 0)
-                .ToList();
-
-            var itemSequences = ParseSequences(workOrder?.OrderItemIds);
-            if (itemSequences.Count > 0)
+            // 有归属工单：候选 = 该工单的定尺长度集合（FixedLengthWorkOrders，即工单对应项次长度），
+            // 不回退订单级项次长度；「非工单」批次无工单集合可依，沿用订单项次中的定尺族长度（2026-12-07）
+            IEnumerable<decimal> lengths;
+            if (IsRealWorkOrderNo(batch.WorkOrderNo))
             {
-                var scoped = fixedItems.Where(i => itemSequences.Contains(i.Sequence)).ToList();
-                if (scoped.Count > 0) fixedItems = scoped;
+                lengths = await _context.FixedLengthWorkOrders
+                    .AsNoTracking()
+                    .Where(f => f.WorkOrderNo == batch.WorkOrderNo)
+                    .Select(f => f.Length)
+                    .ToListAsync();
+            }
+            else
+            {
+                lengths = items
+                    .Where(i => i.LengthStatus.IsFixedFamily() && i.MaxLength is > 0)
+                    .Select(i => i.MaxLength!.Value);
             }
 
-            // 项次匹配不到时回退工单自身定尺长度（「非工单」批次则沿用订单项次结果）
-            if (fixedItems.Count == 0 && workOrder?.MaxLength is > 0)
-                fixedItems = new List<OrderItemRow> { new() { MaxLength = workOrder.MaxLength } };
-
-            dto.LengthOptions = fixedItems
-                .GroupBy(i => i.MaxLength!.Value)
-                .OrderBy(g => g.Key)
-                .Select(g => new FinishedPackagingLengthOptionDto { Length = g.Key })
+            dto.LengthOptions = lengths
+                .Distinct()
+                .OrderBy(x => x)
+                .Select(x => new FinishedPackagingLengthOptionDto { Length = x })
                 .ToList();
         }
 
@@ -605,7 +603,8 @@ public class FinishedPackagingService : IFinishedPackagingService
     /// （主生产批次）强制覆写，只有炉号与实际规格保留请求值 —— 前端只读不构成数据保证。</para>
     /// <para>⚠️ 备料库去向：上述四项允许手改（留空回落批次快照），长度状态仍冻结为批次值。</para>
     /// </summary>
-    private static FinishedPackagingRecord BuildEntity(CreateFinishedPackagingRequest request, BatchSnapshot snapshot, int? updatingId)
+    private static FinishedPackagingRecord BuildEntity(CreateFinishedPackagingRequest request, BatchSnapshot snapshot,
+        int? updatingId, IReadOnlyDictionary<string, HashSet<decimal>> workOrderLengths)
     {
         if (string.IsNullOrWhiteSpace(request.ProductionBatchNo))
             throw new BusinessException("生产批号不能为空");
@@ -679,6 +678,18 @@ public class FinishedPackagingService : IFinishedPackagingService
         if (request.CutLines.Count == 0)
             throw new BusinessException("定尺族必须填写定尺明细");
 
+        // 有归属工单（成品库去向）时，长度必须命中该工单的定尺长度集合；
+        // 备料库 / 对外库不绑定工单，不做该校验（2026-12-07）
+        HashSet<decimal>? workOrderLengthSet = null;
+        if (!isStockDestination && !isEntrusted && IsRealWorkOrderNo(snapshot.WorkOrderNo))
+        {
+            workOrderLengthSet = workOrderLengths.TryGetValue(snapshot.WorkOrderNo!, out var set)
+                ? set
+                : new HashSet<decimal>();
+            if (workOrderLengthSet.Count == 0)
+                throw new BusinessException($"工单({snapshot.WorkOrderNo})无定尺长度明细，不允许填写定尺长度");
+        }
+
         var seq = 0;
         foreach (var line in request.CutLines)
         {
@@ -687,6 +698,9 @@ public class FinishedPackagingService : IFinishedPackagingService
                 throw new BusinessException($"第{seq}行定尺明细：长度必须大于 0");
             if (line.Quantity <= 0)
                 throw new BusinessException($"第{seq}行定尺明细：支数必须大于 0");
+            if (workOrderLengthSet != null && !workOrderLengthSet.Contains(line.Length))
+                throw new BusinessException(
+                    $"第{seq}行定尺明细：长度({line.Length.ToString("G29")}mm)不符合工单({snapshot.WorkOrderNo})的定尺长度");
 
             entity.CutLines.Add(new FinishedPackagingCutLine
             {
@@ -1109,15 +1123,35 @@ public class FinishedPackagingService : IFinishedPackagingService
     }
 
     /// <summary>解析工单 OrderItemIds（逗号分隔的项次序号）</summary>
-    private static HashSet<int> ParseSequences(string? raw)
+    /// <summary>是否有真实归属工单（空 / 「非工单」均视为无工单，不做工单定尺校验）。</summary>
+    private static bool IsRealWorkOrderNo(string? workOrderNo)
+        => !string.IsNullOrWhiteSpace(workOrderNo)
+           && !string.Equals(workOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>批量装载工单的定尺长度集合（键为工单号，OrdinalIgnoreCase）。</summary>
+    private async Task<Dictionary<string, HashSet<decimal>>> LoadWorkOrderLengthsAsync(IEnumerable<string?> workOrderNos)
     {
-        var set = new HashSet<int>();
-        if (string.IsNullOrWhiteSpace(raw)) return set;
+        var result = new Dictionary<string, HashSet<decimal>>(StringComparer.OrdinalIgnoreCase);
+        var nos = workOrderNos
+            .Where(IsRealWorkOrderNo)
+            .Select(n => n!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (nos.Count == 0) return result;
 
-        foreach (var part in raw.Split(new[] { ',', '，', ';', '；' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            if (int.TryParse(part, out var n)) set.Add(n);
+        var rows = await _context.FixedLengthWorkOrders
+            .AsNoTracking()
+            .Where(f => nos.Contains(f.WorkOrderNo))
+            .Select(f => new { f.WorkOrderNo, f.Length })
+            .ToListAsync();
 
-        return set;
+        foreach (var r in rows)
+        {
+            if (!result.TryGetValue(r.WorkOrderNo, out var set))
+                result[r.WorkOrderNo] = set = new HashSet<decimal>();
+            set.Add(r.Length);
+        }
+        return result;
     }
 
     /// <summary>

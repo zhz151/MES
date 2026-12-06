@@ -372,6 +372,38 @@ public class FinishedPackagingServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*第1行定尺明细：支数必须大于 0*");
     }
 
+    [Fact]
+    public async Task CreateAsync_定尺族_长度不在工单集合_抛业务异常()
+    {
+        // 2026-12-07：有真实工单时，明细长度必须命中该工单的定尺长度集合（6000 不在集合内）
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.Fixed, workOrderNo: "WO-1",
+            workOrderFixedLengths: new[] { 6500m });
+        var request = NewRequest(lengthStatus: LengthStatus.Fixed.ToString());
+        request.CutLines.Add(CutLine(6000, 10));
+
+        var act = async () => await CreateService(ctx).CreateAsync(request);
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*不符合工单*的定尺长度*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_定尺族_工单无定尺长度明细_抛业务异常()
+    {
+        // 2026-12-07：有真实工单但该工单无定尺长度行 → 不允许填写定尺长度
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.Fixed, workOrderNo: "WO-1",
+            workOrderFixedLengths: Array.Empty<decimal>());
+        var request = NewRequest(lengthStatus: LengthStatus.Fixed.ToString());
+        request.CutLines.Add(CutLine(6000, 10));
+
+        var act = async () => await CreateService(ctx).CreateAsync(request);
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*无定尺长度明细*");
+    }
+
     // ========== CreateAsync：定尺族支数/米数由子表驱动 ==========
 
     [Fact]
@@ -629,10 +661,12 @@ public class FinishedPackagingServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetBatchFillAsync_定尺族_只取本工单项次长度()
+    public async Task GetBatchFillAsync_定尺族_只取本工单定尺长度()
     {
         var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx, "PB-F", LengthStatus.Fixed, salesOrderNo: "SO-F", workOrderNo: "WO-F");
+        // 工单定尺行只有 6000；订单侧虽有 3000，但候选必须只按工单集合（2026-12-07）
+        await SeedBatchAsync(ctx, "PB-F", LengthStatus.Fixed, salesOrderNo: "SO-F", workOrderNo: "WO-F",
+            workOrderFixedLengths: new[] { 6000m });
         ctx.OrderItems.AddRange(
             NewOrderItem("SO-F", 1, LengthStatus.Fixed, 6000m, 10, density: 7.85m),
             NewOrderItem("SO-F", 2, LengthStatus.Fixed, 6000m, 5, density: 7.85m),
@@ -1065,7 +1099,8 @@ public class FinishedPackagingServiceTests : TestBase
     /// </summary>
     private static async Task SeedBatchAsync(AppDbContext ctx, string batchNo, LengthStatus lengthStatus,
         string? salesOrderNo = null, string? workOrderNo = null, string plantGrade = "工厂牌号B",
-        OrderMatch manufacturingItem = OrderMatch.Order, string? processingOrderNo = null)
+        OrderMatch manufacturingItem = OrderMatch.Order, string? processingOrderNo = null,
+        decimal[]? workOrderFixedLengths = null)
     {
         // 生产批次的工单号/订单号在模型上是必填（非空字符串）
         ctx.ProductionBatches.Add(new ProductionBatch
@@ -1119,6 +1154,27 @@ public class FinishedPackagingServiceTests : TestBase
                 TotalWeight = 1200m,
                 TotalItemCount = 1
             });
+        }
+
+        // 定尺族工单：种下工单定尺长度行（默认 6000 / 3000，测试可按需指定），供成品包装/入库硬校验
+        if (lengthStatus == LengthStatus.Fixed || lengthStatus == LengthStatus.MultiFixed)
+        {
+            var lengths = workOrderFixedLengths ?? new[] { 6000m, 3000m };
+            var woId = await ctx.WorkOrders.Where(w => w.WorkOrderNo == woNo).Select(w => w.Id).FirstOrDefaultAsync();
+            foreach (var len in lengths.Distinct())
+            {
+                if (!await ctx.FixedLengthWorkOrders.AnyAsync(f => f.WorkOrderNo == woNo && f.Length == len))
+                {
+                    ctx.FixedLengthWorkOrders.Add(new FixedLengthWorkOrder
+                    {
+                        WorkOrderId = woId,
+                        WorkOrderNo = woNo,
+                        SalesOrderNo = salesOrderNo ?? "SO-DEFAULT",
+                        Length = len,
+                        PlannedQuantity = 1
+                    });
+                }
+            }
         }
 
         if (!await ctx.FurnaceRegistrations.AnyAsync(f => f.FurnaceNumber == "H-001"))

@@ -127,49 +127,38 @@ public class ProductionRecordService : IProductionRecordService
     /// <summary>
     /// 定尺长度校验纯函数（预取集合版，供批量创建复用避免循环内 N+1 查询）。
     /// <para>
-    /// 2026-11-13：校验模式对齐成品检验 <c>QualityInspectionRecordService.CheckFixedLength</c> ——
-    /// <list type="A">A：属于该批次工单的定尺长度 → 放行；</list>
-    /// <list type="B">B：不属于工单、但属于批次所属订单的定尺长度 → 提醒，可强制提交；</list>
-    /// <list type="C">C：既不属于工单、也不属于订单 → 提醒（前端两次红警），可强制提交。</list>
-    /// 订单明确非定尺（订单下无定尺族项次）→ 硬阻断，不豁免。
-    /// 工单与订单均无定尺明细 → 硬阻断，不豁免。
+    /// 2026-12-07：口径改为「只认工单」——定尺长度必须属于该批次工单的定尺长度集合，
+    /// 订单定尺长度不再作为放行依据（原 B/C 档 + 强制提交已移除）。
+    /// 工单无定尺明细 → 硬阻断；「非工单」批次无可比对源 → 不阻断。
     /// </para>
     /// <para>
     /// 预成切不参与长度校验（预成切只是断切分段，不是正式成品长度）。
-    /// 「非工单」批次既无工单也无订单 → 无可比对源，不阻断（生产记录既有豁免）。
     /// </para>
     /// </summary>
     private static string? ValidateFinishedCutLength(
-        string workOrderNo, string? salesOrderNo, decimal? finishedCutLength, bool isPreCut,
-        HashSet<decimal> workOrderLengths, HashSet<decimal> orderLengths, bool forceSubmit = false)
+        string workOrderNo, decimal? finishedCutLength, bool isPreCut,
+        HashSet<decimal> workOrderLengths)
     {
         if (finishedCutLength == null || finishedCutLength <= 0) return null;
         // 预成切：不做定尺长度归属校验
         if (isPreCut) return null;
 
-        var hasOrder = !string.IsNullOrWhiteSpace(salesOrderNo);
-        // 「非工单」批次既无工单也无订单 → 无可比对源，不阻断
-        if (!hasOrder && string.Equals(workOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
+        // 无真实工单（空 / 「非工单」）→ 无可比对源，不阻断
+        if (string.IsNullOrWhiteSpace(workOrderNo)
+            || string.Equals(workOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
             return null;
 
         var lengthText = finishedCutLength.Value.ToString("G29");
 
-        // 订单明确非定尺 → 硬阻断（不豁免）
-        if (hasOrder && orderLengths.Count == 0)
-            return $"订单({salesOrderNo})非定尺，不允许提交定尺长度({lengthText}mm)";
+        // 工单无定尺明细 → 硬阻断
+        if (workOrderLengths.Count == 0)
+            return $"工单({workOrderNo})无定尺长度明细，不允许提交定尺长度({lengthText}mm)";
 
-        // 工单与订单均无定尺明细 → 硬阻断（不豁免）
-        if (!hasOrder && workOrderLengths.Count == 0)
-            return "工单与订单均无定尺长度明细，不允许提交定尺长度";
+        // 必须属于该工单的定尺长度
+        if (!workOrderLengths.Contains(finishedCutLength.Value))
+            return $"成品切割长度({lengthText}mm)不符合工单({workOrderNo})的定尺长度";
 
-        // A：属于该批次工单 → 放行
-        if (workOrderLengths.Contains(finishedCutLength.Value)) return null;
-
-        // B / C：可强制提交
-        if (forceSubmit) return null;
-        if (orderLengths.Contains(finishedCutLength.Value))
-            return $"成品切割长度({lengthText}mm)不属于该工单({workOrderNo})的定尺长度（属于订单定尺长度），请确认后强制提交";
-        return $"成品切割长度({lengthText}mm)不符合批次所属订单({salesOrderNo})的定尺长度，请确认后强制提交";
+        return null;
     }
 
     /// <summary>
@@ -187,16 +176,15 @@ public class ProductionRecordService : IProductionRecordService
     }
 
     /// <summary>
-    /// 定尺切割明细校验与归一（逐长度行：预成切一致性 + A/B/C 定尺长度归属 + 行内长度唯一）。
+    /// 定尺切割明细校验与归一（逐长度行：预成切一致性 + 定尺长度归属工单 + 行内长度唯一）。
     /// 非「定尺」工段传明细直接拒绝；空集合 = 非定尺记录。
-    /// 2026-11-13：定尺长度校验模式对齐成品检验（硬阻断随逐行校验走，见 <see cref="ValidateFinishedCutLength"/>）。
+    /// 2026-12-07：定尺长度只认工单集合（见 <see cref="ValidateFinishedCutLength"/>）。
     /// 2026-11-06：口径说明（非行为变更）——硬阻断只在本次提交「带了明细」时成立（见下方空集合早退）。
     /// 所以允许先建父记录、再到列表页子表弹窗补录明细，该场景不在此处拦截。
     /// </summary>
     private static List<ProductionRecordCutLine> ValidateAndNormalizeCutLines(
         string sectionName, List<SaveProductionRecordCutLineRequest>? lines,
-        string workOrderNo, string? salesOrderNo,
-        HashSet<decimal> workOrderLengths, HashSet<decimal> orderLengths, bool forceSubmit = false)
+        string workOrderNo, HashSet<decimal> workOrderLengths)
     {
         var result = new List<ProductionRecordCutLine>();
         // 未带明细 = 不校验（定尺父记录允许明细为空，明细由列表页子表弹窗后续补录）
@@ -222,8 +210,7 @@ public class ProductionRecordService : IProductionRecordService
             if (preCutError != null)
                 throw new BusinessException($"第{rowNo}行：{preCutError}");
             var lengthError = ValidateFinishedCutLength(
-                workOrderNo, salesOrderNo, line.FinishedCutLength, isPreCut,
-                workOrderLengths, orderLengths, forceSubmit);
+                workOrderNo, line.FinishedCutLength, isPreCut, workOrderLengths);
             if (lengthError != null)
                 throw new BusinessException($"第{rowNo}行：{lengthError}");
 
@@ -799,16 +786,6 @@ public class ProductionRecordService : IProductionRecordService
                 .GetLengthsByWorkOrderNoAsync(b.WorkOrderNo);
         }
 
-        // 预取：各批次所属订单号（源订单）的定尺长度集合（B/C 档判定用，避免循环内 N+1 查询）
-        var orderFixedLengthSets = new Dictionary<string, HashSet<decimal>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var b in batchLookup.Values)
-        {
-            if (string.IsNullOrWhiteSpace(b.SalesOrderNo)) continue;
-            var key = b.SalesOrderNo.Trim();
-            if (orderFixedLengthSets.ContainsKey(key)) continue;
-            orderFixedLengthSets[key] = await LoadOrderFixedLengthsAsync(b.SalesOrderNo);
-        }
-
         // 预查询：去油/酸洗的委外记录（本厂入缸与委外两种执行形态二选一，禁止并存）
         var outsourcedPicklingKeys = (await _context.SectionOutsources
             .Where(o => allBatchIds.Contains(o.ProductionBatchId)
@@ -960,8 +937,6 @@ public class ProductionRecordService : IProductionRecordService
                 {
                     var woLengths = fixedLengthSets.GetValueOrDefault(
                         batch.WorkOrderNo?.Trim() ?? "", new HashSet<decimal>());
-                    var soLengths = orderFixedLengthSets.GetValueOrDefault(
-                        batch.SalesOrderNo?.Trim() ?? "", new HashSet<decimal>());
                     var seenLengths = new HashSet<decimal>();
                     for (int j = 0; j < request.CutLines.Count; j++)
                     {
@@ -983,8 +958,8 @@ public class ProductionRecordService : IProductionRecordService
                         if (preCutErr != null)
                             requestErrors.Add($"{rowPrefix}第{j + 1}条明细：{preCutErr}");
                         var cutLengthErr = ValidateFinishedCutLength(
-                            batch.WorkOrderNo ?? "", batch.SalesOrderNo, line.FinishedCutLength,
-                            line.IsPreCut == true, woLengths, soLengths, request.ForceSubmit);
+                            batch.WorkOrderNo ?? "", line.FinishedCutLength,
+                            line.IsPreCut == true, woLengths);
                         if (cutLengthErr != null)
                             requestErrors.Add($"{rowPrefix}第{j + 1}条明细：{cutLengthErr}");
                     }
@@ -1221,10 +1196,8 @@ public class ProductionRecordService : IProductionRecordService
                 throw new BusinessException("仅「定尺」工段可填写定尺切割明细");
 
             var lines = ValidateAndNormalizeCutLines(
-                entity.SectionName, request.CutLines, batch?.WorkOrderNo ?? "", batch?.SalesOrderNo,
-                await _fixedLengthWorkOrderService.GetLengthsByWorkOrderNoAsync(batch?.WorkOrderNo ?? ""),
-                await LoadOrderFixedLengthsAsync(batch?.SalesOrderNo),
-                request.ForceSubmit);
+                entity.SectionName, request.CutLines, batch?.WorkOrderNo ?? "",
+                await _fixedLengthWorkOrderService.GetLengthsByWorkOrderNoAsync(batch?.WorkOrderNo ?? ""));
 
             entity.CutLines.Clear();
             foreach (var line in lines)
@@ -1267,7 +1240,7 @@ public class ProductionRecordService : IProductionRecordService
     /// 只传子表时会把它们写成默认值；同时避免误触发重量/实名校验。
     /// </summary>
     public async Task<ProductionRecordDto> UpdateCutLinesAsync(
-        int id, List<SaveProductionRecordCutLineRequest> lines, bool forceSubmit = false)
+        int id, List<SaveProductionRecordCutLineRequest> lines)
     {
         var entity = await _context.ProductionRecords
             .Include(r => r.CutLines)
@@ -1280,10 +1253,8 @@ public class ProductionRecordService : IProductionRecordService
         var batch = await _context.ProductionBatches.FindAsync(entity.ProductionBatchId);
 
         var normalized = ValidateAndNormalizeCutLines(
-            entity.SectionName, lines, batch?.WorkOrderNo ?? "", batch?.SalesOrderNo,
-            await _fixedLengthWorkOrderService.GetLengthsByWorkOrderNoAsync(batch?.WorkOrderNo ?? ""),
-            await LoadOrderFixedLengthsAsync(batch?.SalesOrderNo),
-            forceSubmit);
+            entity.SectionName, lines, batch?.WorkOrderNo ?? "",
+            await _fixedLengthWorkOrderService.GetLengthsByWorkOrderNoAsync(batch?.WorkOrderNo ?? ""));
 
         entity.CutLines.Clear();
         foreach (var line in normalized)
@@ -1312,7 +1283,7 @@ public class ProductionRecordService : IProductionRecordService
     }
 
     /// <summary>
-    /// 取工单定尺长度集合（升序）。前端提交前做定尺切割长度 A 档（属于工单）判定用。
+    /// 取工单定尺长度集合（升序）。前端提交前做定尺长度归属工单判定用。
     /// 空集合 = 工单非定尺或定尺明细缺失。
     /// </summary>
     public async Task<List<decimal>> GetWorkOrderFixedLengthsAsync(string workOrderNo)
@@ -1320,33 +1291,6 @@ public class ProductionRecordService : IProductionRecordService
         if (string.IsNullOrWhiteSpace(workOrderNo)) return new List<decimal>();
         var lengths = await _fixedLengthWorkOrderService.GetLengthsByWorkOrderNoAsync(workOrderNo);
         return lengths.OrderBy(x => x).ToList();
-    }
-
-    /// <summary>
-    /// 取订单定尺长度集合（升序）。前端提交前做定尺切割长度 B 档（属订单不属工单）提醒 / C 档红警判定用。
-    /// 空集合 = 订单非定尺（前端据此判断「订单非定尺」硬阻断）。
-    /// </summary>
-    public async Task<List<decimal>> GetOrderFixedLengthsAsync(string salesOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo)) return new List<decimal>();
-        var lengths = await LoadOrderFixedLengthsAsync(salesOrderNo);
-        return lengths.OrderBy(x => x).ToList();
-    }
-
-    /// <summary>
-    /// 取订单的定尺长度集合：该订单号下所有定尺族项次的 MaxLength 去重。
-    /// ⚠️ <see cref="LengthStatusExtensions.IsFixedFamily"/> 是扩展方法，EF 无法翻译 → 先投影再内存过滤。
-    /// </summary>
-    private async Task<HashSet<decimal>> LoadOrderFixedLengthsAsync(string? salesOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo)) return new HashSet<decimal>();
-        var rows = await _context.OrderItems.AsNoTracking()
-            .Where(i => i.OrderNumber == salesOrderNo && i.MaxLength.HasValue && i.MaxLength.Value > 0)
-            .Select(i => new { i.LengthStatus, i.MaxLength })
-            .ToListAsync();
-        return rows.Where(x => x.LengthStatus.IsFixedFamily())
-            .Select(x => x.MaxLength!.Value)
-            .ToHashSet();
     }
 
     public async Task DeleteProductionRecordAsync(int id)

@@ -1575,15 +1575,16 @@ public class WorkOrderService : IWorkOrderService
         // ① 来自 WorkOrderExecutionSummary：主号-关注/主号-原锁类型/主号-计划性/工单投料状态
         // ② 来自 WorkOrder（批七十一 三字段）：标准牌号/交态附录/壁厚类型
         var execSummary = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
+        var orderSummaries = _context.Set<OrderListSummary>().AsNoTracking();
         var execFilters = query.Filters?
             .Where(f => f.Field is "ScheduleStage" or "RawMaterialLockRemark" or "UrgencyLevel" or "InputStatus"
                 or "EstimatedInputStatus" or "FlowStatus" or "PlanInputConsistency"
-                or "StandardGrade" or "DeliveryStateAppendix" or "WallThicknessType")
+                or "StandardGrade" or "DeliveryStateAppendix" or "WallThicknessType" or "OrderScheduleStage")
             .ToList();
         var remainingFilters = query.Filters?
             .Where(f => f.Field is not ("ScheduleStage" or "RawMaterialLockRemark" or "UrgencyLevel" or "InputStatus"
                 or "EstimatedInputStatus" or "FlowStatus" or "PlanInputConsistency"
-                or "StandardGrade" or "DeliveryStateAppendix" or "WallThicknessType"))
+                or "StandardGrade" or "DeliveryStateAppendix" or "WallThicknessType" or "OrderScheduleStage"))
             .ToList();
         if (execFilters != null)
         {
@@ -1592,6 +1593,23 @@ public class WorkOrderService : IWorkOrderService
                 if (f.Operator != "in" || f.Values == null || f.Values.Count == 0) continue;
                 switch (f.Field)
                 {
+                    case "OrderScheduleStage":
+                        // 订单阶段（跨表：订单号 → OrderListSummary.ScheduleStage）；空串=未排（无订单读模型行）
+                        var orderStageVals = f.Values.Where(v => int.TryParse(v, out _)).Select(int.Parse).ToList();
+                        var includeUnplannedOrder = f.Values.Any(string.IsNullOrWhiteSpace);
+                        if (includeUnplannedOrder && orderStageVals.Count > 0)
+                            summaryQuery = summaryQuery.Where(s =>
+                                !orderSummaries.Any(o => o.OrderNumber == s.SalesOrderNo)
+                                || orderSummaries.Any(o => o.OrderNumber == s.SalesOrderNo
+                                    && o.ScheduleStage != null && orderStageVals.Contains(o.ScheduleStage.Value)));
+                        else if (includeUnplannedOrder)
+                            summaryQuery = summaryQuery.Where(s =>
+                                !orderSummaries.Any(o => o.OrderNumber == s.SalesOrderNo));
+                        else if (orderStageVals.Count > 0)
+                            summaryQuery = summaryQuery.Where(s =>
+                                orderSummaries.Any(o => o.OrderNumber == s.SalesOrderNo
+                                    && o.ScheduleStage != null && orderStageVals.Contains(o.ScheduleStage.Value)));
+                        break;
                     case "ScheduleStage":
                         var ssVals = f.Values.Where(v => int.TryParse(v, out _)).Select(int.Parse).ToList();
                         if (ssVals.Count > 0)
@@ -1701,10 +1719,16 @@ public class WorkOrderService : IWorkOrderService
             or "PendingInputTotalWeight" or "TotalBatchInputWeight" or "PlanMaterialInputWeight" or "EstimatedInputRatio" or "EstimatedInputStatus"
             or "TotalInputWeight" or "InputFlowRatio" or "NonBatchInputWeight" or "PendingFlowRatio"
             or "FlowStatus" or "FlowOutputRatio" or "NonBatchFlowRatio" or "PlanInputConsistency"
-            or "StandardGrade" or "DeliveryStateAppendix" or "WallThicknessType")
+            or "StandardGrade" or "DeliveryStateAppendix" or "WallThicknessType" or "OrderScheduleStage")
         {
             switch (sortBy)
             {
+                case "OrderScheduleStage":
+                    // 订单阶段（跨表：订单号 → OrderListSummary.ScheduleStage）；未排（null）以 99 排最后
+                    summaryQuery = query.IsDescending
+                        ? summaryQuery.OrderByDescending(s => orderSummaries.Where(o => o.OrderNumber == s.SalesOrderNo).Select(o => (int?)o.ScheduleStage).FirstOrDefault() ?? 99)
+                        : summaryQuery.OrderBy(s => orderSummaries.Where(o => o.OrderNumber == s.SalesOrderNo).Select(o => (int?)o.ScheduleStage).FirstOrDefault() ?? 99);
+                    break;
                 case "StandardGrade":
                     summaryQuery = query.IsDescending
                         ? summaryQuery.OrderByDescending(s => workOrders.Where(w => w.Id == s.WorkOrderId).Select(w => w.StandardGrade).FirstOrDefault())
@@ -2022,6 +2046,7 @@ public class WorkOrderService : IWorkOrderService
                 MaterialPlanProportion = s.MaterialPlanProportion,
                 LatestRequiredDate = s.LatestRequiredDate,
                 ScheduleStage = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (int?)e.ScheduleStage).FirstOrDefault(),
+                OrderScheduleStage = orderSummaries.Where(o => o.OrderNumber == s.SalesOrderNo).Select(o => (int?)o.ScheduleStage).FirstOrDefault(),
                 RawMaterialLockRemark = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => e.RawMaterialLockRemark).FirstOrDefault(),
                 UrgencyLevel = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => e.UrgencyLevel).FirstOrDefault(),
                 InputWeight = execSummary.Where(e => e.WorkOrderId == s.WorkOrderId).Select(e => (decimal?)e.InputWeight).FirstOrDefault(),
@@ -2111,6 +2136,14 @@ public class WorkOrderService : IWorkOrderService
                 item.PendingFlowRatio = MaterialPlanExecutionExpressions.PendingFlowRatioFunc(exec);
                 item.PlanInputConsistency = MaterialPlanExecutionExpressions.PlanInputConsistencyFunc(exec);
             }
+        }
+
+        // ===== 订单工单分布（本页涉及的订单一次分组计数回填） =====
+        var orderDistributionMap = await OrderStageDistributionHelper.LoadDistributionMapAsync(_context, items.Select(i => i.SalesOrderNo));
+        foreach (var item in items)
+        {
+            if (orderDistributionMap.TryGetValue(item.SalesOrderNo, out var dist))
+                item.OrderWorkOrderDistribution = dist;
         }
 
         return new PagedResult<WorkOrderListDto>

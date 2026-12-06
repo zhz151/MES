@@ -354,8 +354,7 @@
         public string? WorkOrderNo { get; set; }                                                // 批次所属工单号
         public string? SalesOrderNo { get; set; }                                               // 批次所属源订单号
         public LengthStatus? LengthStatus { get; set; }                                         // 批次长度状态
-        public List<decimal> WorkOrderFixedLengths { get; set; } = new();                        // 该工单的定尺长度集合（A 档）
-        public List<decimal> OrderFixedLengths { get; set; } = new();                            // 该订单的定尺长度集合（B/C 档）
+        public List<decimal> WorkOrderFixedLengths { get; set; } = new();                        // 该工单的定尺长度集合（唯一判定依据）
     }
 
     // ========== 分组标题栏 ==========
@@ -463,9 +462,6 @@
 
     // 工单定尺长度集合缓存（工单号 → 升序长度集合），同一工单多行不重复请求
     private readonly Dictionary<string, List<decimal>> _fixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
-
-    // 订单定尺长度集合缓存（源订单号 → 升序长度集合），同一订单多行不重复请求
-    private readonly Dictionary<string, List<decimal>> _orderFixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>变形三工段：加工支数必填，重量按「坯料称重」或本生产模式理论重量自动填充</summary>
     private static bool IsUnitWeightSection(string? sectionName) =>
@@ -680,37 +676,30 @@
         }).ToList();
 
     /// <summary>
-    /// 定尺明细长度校验（2026-11-13 对齐成品检验口径，仅「定尺」工段）：
+    /// 定尺明细长度校验（2026-12-07 改为只认工单，仅「定尺」工段）：
     /// <para>
     /// 预成切行不校验（预成切只是断切分段，不是正式成品长度）。<br/>
-    /// 非预成切行按 A/B/C 三档：A 属于工单集合 → 放行；B 属订单不属工单 → 提醒（1 次确认）；
-    /// C 都不属 → 红警（2 次确认）。<br/>
-    /// 硬错误（不豁免）：订单非定尺 / 工单与订单均无定尺明细。<br/>
-    /// 「非工单」批次既无工单也无订单 → 无可比对源，不校验（与服务端同口径）。服务端按同一口径复核。
+    /// 非预成切行的成品切割长度必须属于该批次工单的定尺长度集合。<br/>
+    /// 硬错误（不豁免）：工单无定尺明细 / 长度不属于工单。<br/>
+    /// 「非工单」批次（或工单号为空）→ 无可比对源，不校验（与服务端同口径）。服务端按同一口径复核。
     /// </para>
     /// </summary>
-    private static void CollectCutLineLengthIssues(
-        EditRow row, int rowNo, List<string> errors, List<string> warnings, List<string> alerts)
+    private static void CollectCutLineLengthIssues(EditRow row, int rowNo, List<string> errors)
     {
         if (row.SectionName != SectionKeys.CutToLength || row.CutLines.Count == 0) return;
 
-        var hasOrder = !string.IsNullOrWhiteSpace(row.SalesOrderNo);
-        var isNotWorkOrder = string.Equals(row.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase);
-        if (!hasOrder && isNotWorkOrder) return;
+        // 无真实工单（空 / 「非工单」）→ 无可比对源，不校验
+        if (string.IsNullOrWhiteSpace(row.WorkOrderNo)
+            || string.Equals(row.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
+            return;
 
         // 只有「非预成切 + 长度有效」的行参与校验；全是预成切行 → 不做任何校验
         if (!row.CutLines.Any(c => c.IsPreCut != true && c.FinishedCutLength > 0)) return;
 
-        // 硬错误：订单明确非定尺 → 整行拦截
-        if (hasOrder && row.OrderFixedLengths.Count == 0)
+        // 硬错误：工单无定尺明细 → 整行拦截
+        if (row.WorkOrderFixedLengths.Count == 0)
         {
-            errors.Add($"第{rowNo}行定尺明细：订单({row.SalesOrderNo})非定尺，不允许提交定尺长度");
-            return;
-        }
-        // 硬错误：工单与订单均无定尺明细 → 整行拦截
-        if (!hasOrder && row.WorkOrderFixedLengths.Count == 0)
-        {
-            errors.Add($"第{rowNo}行定尺明细：工单与订单均无定尺长度明细，不允许提交定尺长度");
+            errors.Add($"第{rowNo}行定尺明细：工单({row.WorkOrderNo})无定尺长度明细，不允许提交定尺长度");
             return;
         }
 
@@ -719,16 +708,11 @@
             var c = row.CutLines[i];
             if (c.IsPreCut == true || c.FinishedCutLength <= 0) continue;
 
-            // A 档：属于该批次工单 → 放行
+            // 必须属于该批次工单的定尺长度
             if (row.WorkOrderFixedLengths.Contains(c.FinishedCutLength)) continue;
 
             var lengthText = c.FinishedCutLength.ToString("G29");
-            // B 档：属于订单、不属于工单 → 提醒（1 次确认）
-            if (row.OrderFixedLengths.Contains(c.FinishedCutLength))
-                warnings.Add($"第{rowNo}行第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不属于该工单({row.WorkOrderNo})的定尺长度（属于订单定尺长度）");
-            else
-                // C 档：不符合批次所属订单 → 红警（2 次确认）
-                alerts.Add($"第{rowNo}行第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不符合批次所属订单({row.SalesOrderNo})的定尺长度");
+            errors.Add($"第{rowNo}行第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不符合工单({row.WorkOrderNo})的定尺长度");
         }
     }
 
@@ -737,10 +721,6 @@
         _errorMessage = string.Empty;
 
         var errors = new List<string>();
-        // 定尺长度 B 档「提醒型」问题（属于订单但不属于工单）：确认 1 次可强制提交
-        var warnings = new List<string>();
-        // 定尺长度 C 档「红警」问题（不符合订单定尺长度）：确认 2 次可强制提交
-        var alerts = new List<string>();
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
@@ -761,53 +741,13 @@
             if (!DateTime.TryParse(r.ExecDate, out _))
                 errors.Add($"第{i + 1}行：执行日期格式无效（请用 yyyy-MM-dd）");
 
-            CollectCutLineLengthIssues(r, i + 1, errors, warnings, alerts);
+            CollectCutLineLengthIssues(r, i + 1, errors);
         }
 
         if (errors.Any())
         {
             Snackbar.Add(string.Join("；", errors), Severity.Error);
             return;
-        }
-
-        var forceSubmit = false;
-
-        // B 档（定尺长度属于订单但不属于工单）→ 提醒 1 次，确认后强制提交
-        if (warnings.Any())
-        {
-            var dialog = await DialogService.ShowAsync<ConfirmDialog>("定尺长度提醒", new DialogParameters
-            {
-                ["Title"] = "定尺长度提醒",
-                ["ContentText"] = string.Join("；", warnings) + "。是否仍然提交？",
-                ["ConfirmText"] = "仍然提交",
-                ["Color"] = Color.Warning
-            });
-            var dialogResult = await dialog.Result;
-            if (dialogResult.Canceled) return;
-            forceSubmit = true;
-        }
-
-        // C 档（不符合批次所属订单的定尺长度）→ 红警 2 次，均确认后强制提交
-        if (alerts.Any())
-        {
-            var first = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警",
-                ["ContentText"] = string.Join("；", alerts) + "。是否继续？",
-                ["ConfirmText"] = "继续",
-                ["Color"] = Color.Error
-            });
-            if ((await first.Result).Canceled) return;
-
-            var second = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警（再次确认）", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警（再次确认）",
-                ["ContentText"] = string.Join("；", alerts) + "。请再次确认：仍然提交该定尺长度？",
-                ["ConfirmText"] = "确认提交",
-                ["Color"] = Color.Error
-            });
-            if ((await second.Result).Canceled) return;
-            forceSubmit = true;
         }
 
         _isSubmitting = true;
@@ -832,7 +772,6 @@
                 TagNo = r.TagNo,
                 PlantGrade = r.PlantGrade ?? string.Empty,
                 Remark = r.Remark,
-                ForceSubmit = forceSubmit,
             }).ToList();
 
             var result = await ProdRecordService.BatchCreateProductionRecordsAsync(requests);
@@ -883,7 +822,6 @@
             row.SalesOrderNo = null;
             row.LengthStatus = null;
             row.WorkOrderFixedLengths = new();
-            row.OrderFixedLengths = new();
             StateHasChanged();
             return;
         }
@@ -896,7 +834,6 @@
         row.SalesOrderNo = batch.SalesOrderNo;
         row.LengthStatus = batch.LengthStatus;
         row.WorkOrderFixedLengths = await GetFixedLengthsAsync(batch.WorkOrderNo);
-        row.OrderFixedLengths = await GetOrderFixedLengthsAsync(batch.SalesOrderNo);
 
         ResolveProcessGroupAfterBatchChange(row, batch.ProcessGroups);
 
@@ -915,18 +852,6 @@
         var result = await ProdRecordService.GetWorkOrderFixedLengthsAsync(workOrderNo);
         var lengths = result.Success && result.Data != null ? result.Data : new List<decimal>();
         _fixedLengthCache[workOrderNo] = lengths;
-        return lengths;
-    }
-
-    /// <summary>取订单定尺长度集合（空集合 = 订单非定尺），按源订单号缓存</summary>
-    private async Task<List<decimal>> GetOrderFixedLengthsAsync(string? salesOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo)) return new List<decimal>();
-        if (_orderFixedLengthCache.TryGetValue(salesOrderNo, out var cached)) return cached;
-
-        var result = await ProdRecordService.GetOrderFixedLengthsAsync(salesOrderNo);
-        var lengths = result.Success && result.Data != null ? result.Data : new List<decimal>();
-        _orderFixedLengthCache[salesOrderNo] = lengths;
         return lengths;
     }
 

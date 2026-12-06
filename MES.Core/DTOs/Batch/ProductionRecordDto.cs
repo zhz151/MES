@@ -156,12 +156,6 @@ public class CreateProductionRecordRequest
     /// <summary>数据来源：SCAN=扫码登记，MANUAL=手工登记（留空由服务端按 MANUAL 兜底）</summary>
     [MaxLength(10)]
     public string? DataSource { get; set; }
-
-    /// <summary>
-    /// 强制提交（2026-11-06）：勾选后「成品切割长度不属于工单定尺集合」提醒不再阻断。
-    /// 硬校验（格式非法 / 定尺族批次无定尺明细判据失效 / 预成切长度与正式定尺冲突）不受豁免。
-    /// </summary>
-    public bool ForceSubmit { get; set; }
 }
 
 /// <summary>
@@ -199,9 +193,6 @@ public class UpdateProductionRecordRequest
 
     [MaxLength(500)]
     public string? Remark { get; set; }
-
-    /// <summary>强制提交（2026-11-06）：语义同 <see cref="CreateProductionRecordRequest.ForceSubmit"/></summary>
-    public bool ForceSubmit { get; set; }
 }
 
 /// <summary>

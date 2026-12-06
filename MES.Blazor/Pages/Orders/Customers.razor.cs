@@ -53,71 +53,6 @@ public partial class Customers
     private string sortColumn = "CustomerCode";
     private bool sortDescending = true;
 
-    // ========== 双日期区间（2026-09-14；与报表总览「客户往来数据」卡同口径、同规则） ==========
-
-    private string _signDateFrom = "";   // 接单区间-开始（yyyy-MM-dd，空=不限）
-    private string _signDateTo = "";     // 接单区间-结束（yyyy-MM-dd，闭区间含当天）
-    private string _shipDateFrom = "";   // 发货区间-开始（yyyy-MM-dd，空=不限）
-    private string _shipDateTo = "";     // 发货区间-结束（yyyy-MM-dd，闭区间含当天）
-
-    /// <summary>接单区间生效（任一端有值）：仅 `YearOrdering` 列按区间重算，其余列置「—」</summary>
-    private bool SignRangeMode => !string.IsNullOrWhiteSpace(_signDateFrom) || !string.IsNullOrWhiteSpace(_signDateTo);
-
-    /// <summary>发货区间生效（任一端有值）：仅 `ShippedDone`/`ShippedOther` 列按区间重算，其余列置「—」</summary>
-    private bool ShipRangeMode => !string.IsNullOrWhiteSpace(_shipDateFrom) || !string.IsNullOrWhiteSpace(_shipDateTo);
-
-    /// <summary>任一时间区间生效（两区间互相独立、可叠加）：服务端只返回「激活列有数据」的客户行</summary>
-    private bool AnyRangeMode => SignRangeMode || ShipRangeMode;
-
-    /// <summary>
-    /// 当前区间模式下「有数据」的列集合；返回 null 表示未启用任何区间（8 列全部正常展示、不过滤行）。
-    /// 未激活列渲染为「—」防视觉污染——该列口径为自然年/全时段/当前存量，与所选区间不同源。
-    /// ⚠️ 键名与后端 `CustomerService.ActiveStatsColumns` 及本页 `YearOrdering`（带 -ing）约定一致。
-    /// </summary>
-    private HashSet<string>? ActiveTradeColumns()
-    {
-        if (!AnyRangeMode) return null;
-        var set = new HashSet<string>(StringComparer.Ordinal);
-        if (SignRangeMode) set.Add("YearOrdering");
-        if (ShipRangeMode) { set.Add("ShippedDone"); set.Add("ShippedOther"); }
-        return set;
-    }
-
-    /// <summary>该 ② 往来信息统计列在当前区间模式下是否有数据（未启用区间时恒 true）</summary>
-    private bool IsTradeColumnActive(string key) => ActiveTradeColumns()?.Contains(key) ?? true;
-
-    /// <summary>表头动态文本：仅在该维度区间生效时改名（口径已切换，防误导）</summary>
-    private string TradeColumnLabel(ColumnDef col) => col.Key switch
-    {
-        "YearOrdering" => SignRangeMode ? "区间接单" : "本年接单",
-        "ShippedDone" => ShipRangeMode ? "区间已发货(整单)" : "本年已发货(整单)",
-        "ShippedOther" => ShipRangeMode ? "区间已发货(非整单)" : "本年已发货(非整单)",
-        _ => col.Label
-    };
-
-    /// <summary>区间生效时的口径提示条（三分支：仅接单 / 仅发货 / 双区间）</summary>
-    private string RangeHint()
-    {
-        if (SignRangeMode && ShipRangeMode)
-            return "接单 + 发货区间模式：「区间接单」「区间已发货(整单/非整单)」按各自所选日期区间统计；其余列置「—」；只显示所选区间内有数据的客户。";
-        if (SignRangeMode)
-            return "接单区间模式：仅「区间接单」按所选接单日期区间统计；其余列置「—」；只显示该区间内有接单数据的客户。";
-        return "发货区间模式：仅「区间已发货(整单/非整单)」按所选发货日期区间统计；其余列置「—」；只显示该区间内有发货数据的客户。";
-    }
-
-    private static DateTime? ParseRangeDate(string text)
-        => DateTime.TryParseExact(text.Trim(), "yyyy-MM-dd",
-               System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
-            ? d
-            : null;
-
-    /// <summary>应用/清除区间后回到第 1 页重载（区间模式下总条数会变化，须重置页码）</summary>
-    private async Task ApplyRangeAsync()
-    {
-        _resetToFirstPage = true;
-        if (table != null) await table.ReloadServerData();
-    }
-
     // ========== 金额显示开关（2026-09-17：与报表总览「往来数据」卡同款，默认隐藏，本机持久化） ==========
 
     private const string ShowAmountStorageKey = "customers_show_amount";
@@ -309,8 +244,6 @@ public partial class Customers
         {
             if (col.GroupKey != 2) continue;
             if (!_statFieldMap.TryGetValue(col.Key, out var map)) continue; // 非数值列不合计
-            // 区间模式下未激活列置「—」（口径与所选区间不同源，显旧值误导）
-            if (!IsTradeColumnActive(col.Key)) { _pageSums[col.Key] = "—"; continue; }
             // 本页全为加工档案（往来信息不适用）时页脚也显示「—」
             if (_pageItems.All(i => i.BusinessType == CustomerBusinessType.Processing)) { _pageSums[col.Key] = "—"; continue; }
 
@@ -390,12 +323,7 @@ public partial class Customers
                 PageSize = state.PageSize,
                 Keyword = string.IsNullOrWhiteSpace(_searchKeyword) ? null : _searchKeyword,
                 SortBy = string.IsNullOrEmpty(sortBy) ? "customercode" : sortBy,
-                IsDescending = sortDescending,
-                // 双日期区间（互相独立、可叠加）：传了则服务端按区间重算统计并只返回区间内有数据的客户
-                SignDateFrom = ParseRangeDate(_signDateFrom),
-                SignDateTo = ParseRangeDate(_signDateTo),
-                ShipDateFrom = ParseRangeDate(_shipDateFrom),
-                ShipDateTo = ParseRangeDate(_shipDateTo)
+                IsDescending = sortDescending
             };
             if (filtersJson != null)
                 query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filtersJson);
@@ -763,10 +691,9 @@ public partial class Customers
         var isEditing = _editingIds.Contains(item.Id);
         var cache = isEditing && _editCache.TryGetValue(item.Id, out var c) ? c : null;
 
-        // 区间模式下未激活的统计列置「—」（口径与所选区间不同源，显旧值误导）；
         // 加工档案不参与销售往来统计，其 ② 往来信息 一律「—」
         if (col.GroupKey == 2 && _statFieldMap.ContainsKey(col.Key)
-            && (!IsTradeColumnActive(col.Key) || item.BusinessType == CustomerBusinessType.Processing))
+            && item.BusinessType == CustomerBusinessType.Processing)
         {
             builder.OpenElement(0, "span");
             builder.AddAttribute(1, "style", "color:#9e9e9e");
@@ -1074,17 +1001,17 @@ public partial class Customers
         }
     }
 
-    /// <summary>当前可见列 → 打印列定义（Key/Label 对应当前列显隐与顺序；区间模式下的动态表头同步带上）</summary>
+    /// <summary>当前可见列 → 打印列定义（Key/Label 对应当前列显隐与顺序）</summary>
     private List<PrintColumnDef> GetPrintColumnDefs() =>
-        _visibleColumns.Select(c => new PrintColumnDef { Key = c.Key, Label = TradeColumnLabel(c) }).ToList();
+        _visibleColumns.Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList();
 
-    /// <summary>按列取打印显示文本：① 基本信息原样，② 往来信息走统计渲染（吨/万/单），与页面单元格口径一致（含区间模式「—」）</summary>
+    /// <summary>按列取打印显示文本：① 基本信息原样，② 往来信息走统计渲染（吨/万/单），与页面单元格口径一致</summary>
     private string? GetCellDisplayText(CustomerProfileDto item, ColumnDef col)
     {
         if (col.GroupKey == 2)
         {
             if (_statFieldMap.ContainsKey(col.Key)
-                && (!IsTradeColumnActive(col.Key) || item.BusinessType == CustomerBusinessType.Processing))
+                && item.BusinessType == CustomerBusinessType.Processing)
                 return "—";
             return RenderStatText(item, col.Key) ?? "-";
         }

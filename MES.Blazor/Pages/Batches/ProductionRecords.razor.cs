@@ -1402,9 +1402,6 @@ public partial class ProductionRecords
     // 工单定尺长度集合缓存（工单号 → 升序长度集合），同一工单多次编辑不重复请求
     private readonly Dictionary<string, List<decimal>> _fixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
 
-    // 订单定尺长度集合缓存（源订单号 → 升序长度集合），同一订单多次编辑不重复请求
-    private readonly Dictionary<string, List<decimal>> _orderFixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
-
     /// <summary>取工单定尺长度集合（空集合 = 工单非定尺或定尺明细缺失），按工单号缓存</summary>
     private async Task<List<decimal>> GetFixedLengthsAsync(string? workOrderNo)
     {
@@ -1459,56 +1456,17 @@ public partial class ProductionRecords
         var result = await dialog.Result;
         if (result.Canceled || result.Data is not List<SaveProductionRecordCutLineRequest> lines) return;
 
-        // 定尺长度校验（2026-11-13 对齐成品检验口径）：硬错误直接提示；B 档提醒 1 次；C 档红警 2 次
-        var (lengthErrors, lengthWarnings, lengthAlerts) = await CollectCutLineLengthIssuesAsync(item, lines);
+        // 定尺长度校验（2026-12-07 改为只认工单）：不符合工单定尺集合直接阻断
+        var lengthErrors = await CollectCutLineLengthIssuesAsync(item, lines);
         if (lengthErrors.Any())
         {
             Snackbar.Add(string.Join("；", lengthErrors), Severity.Error);
             return;
         }
 
-        var forceSubmit = false;
-        // B 档（属于订单但不属于工单）→ 提醒 1 次，确认后强制提交
-        if (lengthWarnings.Any())
-        {
-            var confirm = await DialogService.ShowAsync<ConfirmDialog>("定尺长度提醒", new DialogParameters
-            {
-                ["Title"] = "定尺长度提醒",
-                ["ContentText"] = string.Join("；", lengthWarnings) + "。是否仍然提交？",
-                ["ConfirmText"] = "仍然提交",
-                ["Color"] = Color.Warning
-            });
-            var confirmResult = await confirm.Result;
-            if (confirmResult.Canceled) return;
-            forceSubmit = true;
-        }
-
-        // C 档（不符合批次所属订单的定尺长度）→ 红警 2 次，均确认后强制提交
-        if (lengthAlerts.Any())
-        {
-            var first = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警",
-                ["ContentText"] = string.Join("；", lengthAlerts) + "。是否继续？",
-                ["ConfirmText"] = "继续",
-                ["Color"] = Color.Error
-            });
-            if ((await first.Result).Canceled) return;
-
-            var second = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警（再次确认）", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警（再次确认）",
-                ["ContentText"] = string.Join("；", lengthAlerts) + "。请再次确认：仍然提交该定尺长度？",
-                ["ConfirmText"] = "确认提交",
-                ["Color"] = Color.Error
-            });
-            if ((await second.Result).Canceled) return;
-            forceSubmit = true;
-        }
-
         try
         {
-            var response = await ProductionRecordService.UpdateCutLinesAsync(item.Id, lines, forceSubmit);
+            var response = await ProductionRecordService.UpdateCutLinesAsync(item.Id, lines);
             if (!response.Success || response.Data == null)
             {
                 Snackbar.Add(response.Message ?? "更新定尺明细失败", Severity.Error);
@@ -1527,71 +1485,46 @@ public partial class ProductionRecords
     }
 
     /// <summary>
-    /// 定尺明细长度校验（2026-11-13 对齐成品检验口径）：
-    /// 预成切行不校验；非预成切行按 A/B/C 三档 —— A 属工单放行、B 属订单不属工单提醒（1 次确认）、
-    /// C 都不属红警（2 次确认）；订单非定尺 / 工单与订单均无明细为硬错误。
-    /// 「非工单」批次既无工单也无订单 → 无可比对源，不校验（与服务端同口径）。
+    /// 定尺明细长度校验（2026-12-07 改为只认工单）：
+    /// 预成切行不校验；非预成切行的成品切割长度必须属于该批次工单的定尺长度集合。
+    /// 工单无定尺明细 / 长度不属于工单 → 硬错误。
+    /// 「非工单」批次（或工单号为空）→ 无可比对源，不校验（与服务端同口径）。
     /// </summary>
-    private async Task<(List<string> Errors, List<string> Warnings, List<string> Alerts)> CollectCutLineLengthIssuesAsync(
+    private async Task<List<string>> CollectCutLineLengthIssuesAsync(
         ProductionRecordDto item, List<SaveProductionRecordCutLineRequest> lines)
     {
         var errors = new List<string>();
-        var warnings = new List<string>();
-        var alerts = new List<string>();
-        if (lines.Count == 0) return (errors, warnings, alerts);
+        if (lines.Count == 0) return errors;
 
-        var hasOrder = !string.IsNullOrWhiteSpace(item.SalesOrderNo);
-        var isNotWorkOrder = string.Equals(item.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase);
-        if (!hasOrder && isNotWorkOrder) return (errors, warnings, alerts);
+        // 无真实工单（空 / 「非工单」）→ 无可比对源，不校验
+        if (string.IsNullOrWhiteSpace(item.WorkOrderNo)
+            || string.Equals(item.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
+            return errors;
 
         // 全是预成切行 → 不做任何校验
-        if (!lines.Any(c => c.IsPreCut != true && c.FinishedCutLength > 0)) return (errors, warnings, alerts);
+        if (!lines.Any(c => c.IsPreCut != true && c.FinishedCutLength > 0)) return errors;
 
         var workOrderLengths = await GetFixedLengthsAsync(item.WorkOrderNo);
-        var orderLengths = await GetOrderFixedLengthsAsync(item.SalesOrderNo);
 
-        // 硬错误：订单明确非定尺
-        if (hasOrder && orderLengths.Count == 0)
+        // 硬错误：工单无定尺明细
+        if (workOrderLengths.Count == 0)
         {
-            errors.Add($"订单({item.SalesOrderNo})非定尺，不允许提交定尺长度");
-            return (errors, warnings, alerts);
-        }
-        // 硬错误：工单与订单均无定尺明细
-        if (!hasOrder && workOrderLengths.Count == 0)
-        {
-            errors.Add("工单与订单均无定尺长度明细，不允许提交定尺长度");
-            return (errors, warnings, alerts);
+            errors.Add($"工单({item.WorkOrderNo})无定尺长度明细，不允许提交定尺长度");
+            return errors;
         }
 
         for (int i = 0; i < lines.Count; i++)
         {
             var c = lines[i];
             if (c.IsPreCut == true || c.FinishedCutLength <= 0) continue;
-            // A 档：属于该批次工单 → 放行
+            // 必须属于该批次工单的定尺长度
             if (workOrderLengths.Contains(c.FinishedCutLength)) continue;
 
             var lengthText = c.FinishedCutLength.ToString("G29");
-            // B 档：属于订单、不属于工单 → 提醒（1 次确认）
-            if (orderLengths.Contains(c.FinishedCutLength))
-                warnings.Add($"第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不属于该工单({item.WorkOrderNo})的定尺长度（属于订单定尺长度）");
-            else
-                // C 档：不符合批次所属订单 → 红警（2 次确认）
-                alerts.Add($"第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不符合批次所属订单({item.SalesOrderNo})的定尺长度");
+            errors.Add($"第{i + 1}条定尺明细：成品切割长度({lengthText}mm)不符合工单({item.WorkOrderNo})的定尺长度");
         }
 
-        return (errors, warnings, alerts);
-    }
-
-    /// <summary>取订单定尺长度集合（空集合 = 订单非定尺），按源订单号缓存</summary>
-    private async Task<List<decimal>> GetOrderFixedLengthsAsync(string? salesOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo)) return new List<decimal>();
-        if (_orderFixedLengthCache.TryGetValue(salesOrderNo, out var cached)) return cached;
-
-        var result = await ProductionRecordService.GetOrderFixedLengthsAsync(salesOrderNo);
-        var lengths = result.Success && result.Data != null ? result.Data : new List<decimal>();
-        _orderFixedLengthCache[salesOrderNo] = lengths;
-        return lengths;
+        return errors;
     }
 
     /// <summary>打开「照片」弹窗（查看 / 补拍 / 删除）；关闭后刷新当前页附件张数</summary>

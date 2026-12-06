@@ -34,6 +34,18 @@ public static class IntStatusDisplayHelper
         _ => fallback ?? ""
     };
 
+    /// <summary>订单执行阶段简写文本（null=未排, 0=暂停 1=完成 2=原锁 3=在产 4=成检）——
+    /// 仅用于工单执行现况「订单阶段」列，与工单级全称区分（2026-12-07）</summary>
+    public static string GetOrderScheduleStageText(int? stage) => stage switch
+    {
+        0 => "暂停",
+        1 => "完成",
+        2 => "原锁",
+        3 => "在产",
+        4 => "成检",
+        _ => "未排"
+    };
+
     /// <summary>计划覆盖档位 5 档文本（0=工单完成 1=原料锁定 2=生产执行 3=成品检验 4=工单暂停）</summary>
     public static string GetPlanScheduleStageText(int? stage) => stage switch
     {
@@ -110,6 +122,17 @@ public static class IntStatusDisplayHelper
         new EnumDisplayOptionDto { Value = "2", DisplayName = "原料锁定" },
         new EnumDisplayOptionDto { Value = "3", DisplayName = "生产执行" },
         new EnumDisplayOptionDto { Value = "4", DisplayName = "成品检验" }
+    };
+
+    /// <summary>订单执行阶段筛选选项（6 档，简写；Value 空串=未排，仅用于「订单阶段」列）</summary>
+    public static List<EnumDisplayOptionDto> GetOrderScheduleStageOptions() => new()
+    {
+        new EnumDisplayOptionDto { Value = "", DisplayName = "未排" },
+        new EnumDisplayOptionDto { Value = "2", DisplayName = "原锁" },
+        new EnumDisplayOptionDto { Value = "3", DisplayName = "在产" },
+        new EnumDisplayOptionDto { Value = "4", DisplayName = "成检" },
+        new EnumDisplayOptionDto { Value = "0", DisplayName = "暂停" },
+        new EnumDisplayOptionDto { Value = "1", DisplayName = "完成" }
     };
 
     /// <summary>计划覆盖档位筛选选项（5 档）</summary>

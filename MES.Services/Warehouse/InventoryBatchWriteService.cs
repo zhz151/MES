@@ -270,16 +270,15 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     }
 
     /// <summary>
-    /// 定尺切割长度匹配硬校验（新建入库路径）。仅自动填充第2种「检验入库」按生产批号时由前端置 EnforceCutLengthMatch=true，
-    /// 且同时满足 FG 成品库 + 订单类成品（排除备料成品 Finished）+ 定尺 + 生产批号非空 + 工单号非空，
-    /// 此时入库长度必须命中该工单号的定尺长度集合，否则抛 BusinessException 禁止入库（采购/委外与手动填写不受影响）。
+    /// 定尺切割长度匹配硬校验（新建/批量入库统一口径，不依赖前端传参）：
+    /// FG 订单成品区 + 订单类成品（成品 + 合格 + 工单号非空）+ 定尺族 + 生产批号非空 + 工单号可解析，
+    /// 入库长度必须命中该工单号的定尺长度集合，否则抛 BusinessException 禁止入库。
+    /// 备料成品（无工单）/ 非 FG 库不校验。
     /// </summary>
-    private static void EnforceCutLengthMatch(bool enforce, string? warehouseCode, InventoryBatch entity,
+    private static void EnforceCutLengthMatch(string? warehouseCode, InventoryBatch entity,
         string? workOrderNo, FixedLengthLengthMaps? lengthMaps, int rowNumber = 0)
     {
-        if (!enforce) return;
         if (!IsFgWarehouseCode(warehouseCode)) return;
-        if (!string.Equals(entity.InboundSource, InboundSourceKeys.InspectionInbound, StringComparison.OrdinalIgnoreCase)) return;
         if (!entity.LengthStatus.IsFixedFamily()) return;
         if (!IsOrderFinished(entity.MaterialForm, entity.QualityStatus, entity.WorkOrderNo)) return;
         if (string.IsNullOrEmpty(entity.ProductionBatchNo) || string.IsNullOrEmpty(entity.WorkOrderNo)) return;
@@ -914,8 +913,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         entity.CutLengthMatchType = ComputeCutLengthMatch(warehouse.Code, entity.MaterialForm, entity.QualityStatus,
             entity.LengthStatus, entity.MinLength, lengthMaps, assoc);
 
-        // 定尺切割长度匹配硬校验（仅自动填充第2种「检验入库」按生产批号时启用，长度必须命中工单号定尺集合）
-        EnforceCutLengthMatch(request.EnforceCutLengthMatch, warehouse.Code, entity, assoc, lengthMaps);
+        // 定尺切割长度匹配硬校验（FG 订单成品 + 定尺族 + 有工单：长度必须命中工单定尺集合）
+        EnforceCutLengthMatch(warehouse.Code, entity, assoc, lengthMaps);
 
         if (exemptSource != null)
         {
@@ -1404,8 +1403,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
                     entity.CutLengthMatchType = ComputeCutLengthMatch(warehouse.Code, entity.MaterialForm, entity.QualityStatus,
                         entity.LengthStatus, entity.MinLength, lengthMaps, rowAssoc);
 
-                    // 定尺切割长度匹配硬校验（仅自动填充第2种「检验入库」按生产批号时启用，长度必须命中工单号定尺集合）
-                    EnforceCutLengthMatch(request.EnforceCutLengthMatch, warehouse.Code, entity, rowAssoc, lengthMaps, rowNumber: i + 1);
+                    // 定尺切割长度匹配硬校验（FG 订单成品 + 定尺族 + 有工单：长度必须命中工单定尺集合）
+                    EnforceCutLengthMatch(warehouse.Code, entity, rowAssoc, lengthMaps, rowNumber: i + 1);
 
                     _context.InventoryBatches.Add(entity);
                     createdEntities.Add(entity);

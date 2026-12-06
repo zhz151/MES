@@ -17,7 +17,7 @@ using MES.Shared.Constants;
 namespace MES.Blazor.Pages.WorkOrders;
 
 /// <summary>
-/// 定尺工单定尺数据（联通视图，列表模式，主号级按长度实时聚合）
+/// 定尺工单定尺数据（联通视图，列表模式，按工单号 + 长度实时聚合）
 /// </summary>
 public partial class FixedLengthWorkOrderView
 {
@@ -33,20 +33,18 @@ public partial class FixedLengthWorkOrderView
     // 打印选中集合
     private HashSet<FixedLengthWorkOrderListDto> _selectedItems = new();
 
-    // B33: 分页汇总（按当前页显示行求和）
-    // 可汇总列：G1 需求支数 / G3 切后支数 / G4 成检支数列 / G5 入库支数列；
-    // G6 主号级聚合已于 2026-10-12（Block 3）取消，各列现为工单级值；此处保持原有「不参与求和」行为不变。
+    // 分页汇总（按当前页显示行求和）
+    // G3 定尺工单盈亏预算 / G4 工单批次定尺为工单级值（同工单多长度行数值一致），参与求和会重复计数 → 不汇总。
     private Dictionary<string, string> _pageSums = new();
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
         // G1 基础数据
         "PlannedQuantity",
-        // G3 成品切割
-        "CutQuantity",
-        // G4 成检数据
-        "ArrivedQuantity", "CutArrivedQuantity", "NonCutArrivedQuantity",
-        "DefectQuantity", "QualifiedQuantity", "QualifiedSurplus",
-        // G5 成品入库
+        // G5 成品定尺
+        "CutQuantity", "CutSurplus",
+        // G6 成品表检数据
+        "ArrivedQuantity", "DefectQuantity", "QualifiedQuantity", "QualifiedSurplus",
+        // G7 成品入库
         "InboundQuantity", "InboundSurplus"
     };
 
@@ -72,7 +70,7 @@ public partial class FixedLengthWorkOrderView
 
     // ========== 列定义 ==========
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化列偏好失效、新默认立即生效（2026-10-16）
-    private const string ColumnPrefsVersion = "v3";
+    private const string ColumnPrefsVersion = "v6";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -82,75 +80,80 @@ public partial class FixedLengthWorkOrderView
     {
         var deliveryStateOptions = DisplayHelper.GetEnumFilterOptions<DeliveryState>();
 
-        // G1: 基础数据
+        // G1: 基础数据（2026-12-06：默认仅显示 工单号/订单号/工厂牌号/规格/长度/需求支数，其余隐藏）
         var g1 = new List<ColumnDef>
         {
             new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "WorkOrderNo",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "Salesman",           Label = "业务员",       SortKey = "Salesman",          FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "CustomerShortName",  Label = "客户简称",     SortKey = "CustomerShortName", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "SignDate",           Label = "订单日期",     SortKey = "SignDate",          Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "DeliveryDate",       Label = "交货日期",     SortKey = "DeliveryDate",      Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "SalesOrderNo",       Label = "订单号",       SortKey = "SalesOrderNo",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "DeliveryState",      Label = "交货状态",     SortKey = "DeliveryState",     FilterType = "enum", Width = "120", EnumOptions = deliveryStateOptions, GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "DeliveryStateAppendix", Label = "交态附录",  SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "StandardGrade",      Label = "标准牌号",     SortKey = "StandardGrade",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "PlantGrade",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "Specification",      Label = "规格",         SortKey = "Specification",     FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "WallThicknessType",  Label = "壁厚类型",     SortKey = "WallThicknessType", FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>(), GroupKey = 1, GroupName = "基础数据", Visible = false },
-            new() { Key = "Length",             Label = "长度(mm)",     SortKey = "Length",            Width = "80",  GroupKey = 1, GroupName = "基础数据" },
-            new() { Key = "PlannedQuantity",    Label = "需求支数",     SortKey = "PlannedQuantity",   Width = "80",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "Salesman",           Label = "业务员",       SortKey = "Salesman",          FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "CustomerShortName",  Label = "客户简称",     SortKey = "CustomerShortName", FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "SignDate",           Label = "订单日期",     SortKey = "SignDate",          Width = "100", GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "DeliveryDate",       Label = "交货日期",     SortKey = "DeliveryDate",      Width = "100", GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "SalesOrderNo",       Label = "订单号",       SortKey = "SalesOrderNo",      FilterType = "string", Width = "110", GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "DeliveryState",      Label = "交货状态",     SortKey = "DeliveryState",     FilterType = "enum", Width = "90",  EnumOptions = deliveryStateOptions, GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "DeliveryStateAppendix", Label = "交态附录",  SortKey = "DeliveryStateAppendix", FilterType = "string", Width = "90", GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "StandardGrade",      Label = "标准牌号",     SortKey = "StandardGrade",     FilterType = "string", Width = "90",  GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "PlantGrade",        FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "Specification",      Label = "规格",         SortKey = "Specification",     FilterType = "string", Width = "80",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "WallThicknessType",  Label = "壁厚类型",     SortKey = "WallThicknessType", FilterType = "enum", Width = "90",  EnumOptions = DisplayHelper.GetEnumFilterOptions<WallThicknessType>(), GroupKey = 1, GroupName = "基础数据", Visible = false },
+            new() { Key = "Length",             Label = "长度(mm)",     SortKey = "Length",            Width = "70",  GroupKey = 1, GroupName = "基础数据" },
+            new() { Key = "PlannedQuantity",    Label = "需求支数",     SortKey = "PlannedQuantity",   Width = "70",  GroupKey = 1, GroupName = "基础数据" },
         };
 
-        // G2: 计划状态
+        // G2: 实时关注（按工单号）
         var g2 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",      Label = "主号-执行阶段",    SortKey = "ScheduleStage",     FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "计划状态", Level = ColumnLevel.MainNo },
-            new() { Key = "UrgencyLevel",       Label = "主号-紧急性",  SortKey = "UrgencyLevel",      FilterType = "string", Width = "120", GroupKey = 2, GroupName = "计划状态", Level = ColumnLevel.MainNo },
+            new() { Key = "OrderScheduleStage", Label = "订单阶段",     SortKey = "OrderScheduleStage", FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
+            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布", Width = "110", GroupKey = 2, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",      Label = "工单执行阶段", SortKey = "ScheduleStage",     FilterType = "enum", Width = "90", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 2, GroupName = "实时关注" },
+            new() { Key = "UrgencyLevel",       Label = "紧急性",       SortKey = "UrgencyLevel",      FilterType = "string", Width = "80", GroupKey = 2, GroupName = "实时关注" },
         };
 
-        // G3: 成品切割执行
+        // G3: 定尺工单盈亏预算（工单级；同一工单多长度行数值一致）
         var g3 = new List<ColumnDef>
         {
-            new() { Key = "CutDeadline",        Label = "切割截止日",   SortKey = "CutDeadline",       Width = "120", GroupKey = 3, GroupName = "成品切割", Visible = false },
-            new() { Key = "CutQuantity",        Label = "切后支数",     SortKey = "CutQuantity",       Width = "80",  GroupKey = 3, GroupName = "成品切割", Visible = false },
+            new() { Key = "TotalRequirement",  Label = "工单需求总支",   HeaderLines = new[] { "工单需求", "总支" },   SortKey = "TotalRequirement",  Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "RealtimeOutputQty", Label = "工单实时成品支", HeaderLines = new[] { "工单实时", "成品支" }, SortKey = "RealtimeOutputQty", Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "RealtimePreLossQty",Label = "工单实时预损支", HeaderLines = new[] { "工单实时", "预损支" }, SortKey = "RealtimePreLossQty",Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "BudgetSurplus",     Label = "预算盈亏支数",   HeaderLines = new[] { "预算盈亏", "支数" },   SortKey = "BudgetSurplus",     Width = "90", GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
+            new() { Key = "BudgetSurplusStatus", Label = "预算盈亏状态", HeaderLines = new[] { "预算盈亏", "状态" },   SortKey = "BudgetSurplusStatus", FilterType = "enum", Width = "90", EnumOptions = new() { new("合理","合理"), new("缺少","缺少"), new("略","略") }, GroupKey = 3, GroupName = "定尺工单盈亏预算", Level = ColumnLevel.MainNo },
         };
 
-        // G4: 成检数据
+        // G4: 工单批次定尺（工单级；同一工单多长度行数值一致）
         var g4 = new List<ColumnDef>
         {
-            new() { Key = "InspectionDeadline", Label = "成检截止日",   SortKey = "InspectionDeadline",Width = "120", GroupKey = 4, GroupName = "成检数据", Visible = false },
-            new() { Key = "ArrivedQuantity",    Label = "到料总支",     SortKey = "ArrivedQuantity",   Width = "80",  GroupKey = 4, GroupName = "成检数据", Visible = false },
-            new() { Key = "CutArrivedQuantity", Label = "定尺到料支",   SortKey = "CutArrivedQuantity",Width = "80",  GroupKey = 4, GroupName = "成检数据", Visible = false },
-            new() { Key = "NonCutArrivedQuantity", Label = "非定尺到料支", SortKey = "NonCutArrivedQuantity", Width = "80", GroupKey = 4, GroupName = "成检数据", Visible = false },
-            new() { Key = "DefectQuantity",     Label = "次品支数",     SortKey = "DefectQuantity",    Width = "80",  GroupKey = 4, GroupName = "成检数据", Visible = false },
-            new() { Key = "QualifiedQuantity",  Label = "合格支数",     SortKey = "QualifiedQuantity", Width = "80",  GroupKey = 4, GroupName = "成检数据", Visible = false },
-            new() { Key = "QualifiedSurplus",   Label = "合格盈缺",     SortKey = "QualifiedSurplus",  Width = "80",  GroupKey = 4, GroupName = "成检数据", Visible = false },
+            new() { Key = "PendingCutBatchCount",    Label = "待定尺批数",     HeaderLines = new[] { "待定尺", "批数" },     SortKey = "PendingCutBatchCount",    Width = "80",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "PendingCutBatchQty",      Label = "待定尺批成支",   HeaderLines = new[] { "待定尺", "批成支" },   SortKey = "PendingCutBatchQty",      Width = "90",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchCount",           Label = "已定尺批数",     HeaderLines = new[] { "已定尺", "批数" },     SortKey = "CutBatchCount",           Width = "80",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchTheoreticalQty",  Label = "已定尺批理论成支", HeaderLines = new[] { "已定尺批", "理论成支" }, SortKey = "CutBatchTheoreticalQty", Width = "90",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchActualQty",       Label = "已定尺批实际成支", HeaderLines = new[] { "已定尺批", "实际成支" }, SortKey = "CutBatchActualQty",      Width = "90",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
+            new() { Key = "CutBatchSurplus",         Label = "实切盈缺",       HeaderLines = new[] { "实切", "盈缺" },       SortKey = "CutBatchSurplus",        Width = "80",  GroupKey = 4, GroupName = "工单批次定尺", Level = ColumnLevel.MainNo },
         };
 
-        // G5: 成品入库
+        // G5: 成品定尺（工单号+长度级；排除预成切）
         var g5 = new List<ColumnDef>
         {
-            new() { Key = "InboundDeadline",  Label = "入库截止日",   SortKey = "InboundDeadline",  Width = "120", GroupKey = 5, GroupName = "成品入库", Visible = false },
-            new() { Key = "InboundQuantity",  Label = "入库支数",     SortKey = "InboundQuantity",  Width = "80",  GroupKey = 5, GroupName = "成品入库", Visible = false },
-            new() { Key = "InboundSurplus",   Label = "入库盈缺",     SortKey = "InboundSurplus",   Width = "80",  GroupKey = 5, GroupName = "成品入库", Visible = false },
-            new() { Key = "InboundDoubt",     Label = "入库存疑",     SortKey = "InboundDoubt",     FilterType = "enum", Width = "90", EnumOptions = new() { new("正常","正常"), new("疑问","疑问") }, GroupKey = 5, GroupName = "成品入库", Visible = false },
+            new() { Key = "CutDeadline",        Label = "切割截止日",   HeaderLines = new[] { "切割", "截止日" }, SortKey = "CutDeadline",       Width = "100", GroupKey = 5, GroupName = "成品定尺" },
+            new() { Key = "CutQuantity",        Label = "切后支数",     HeaderLines = new[] { "切后", "支数" },   SortKey = "CutQuantity",       Width = "70",  GroupKey = 5, GroupName = "成品定尺" },
+            new() { Key = "CutSurplus",         Label = "切后盈缺",     HeaderLines = new[] { "切后", "盈缺" },   SortKey = "CutSurplus",        Width = "80",  GroupKey = 5, GroupName = "成品定尺" },
         };
 
-        // G6: 定尺切割分析（工单级）
+        // G6: 成品表检数据（工单号+长度级；表检工段 且 产类=成品）
         var g6 = new List<ColumnDef>
         {
-            new() { Key = "TotalRequirement", Label = "需求总支", SortKey = "TotalRequirement", Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "TotalInput",       Label = "理论可产支", SortKey = "TotalInput",       Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "NoCutQty",        Label = "免切", SortKey = "NoCutQty",        Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "NeedCutUncutQty", Label = "理论待切", SortKey = "NeedCutUncutQty", Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "CutTheoretical",   Label = "理论已切", SortKey = "CutTheoretical",  Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "CutActual",        Label = "实切支数",  SortKey = "CutActual",       Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "CutRationality",   Label = "切割偏差", SortKey = "CutRationality", FilterType = "enum", Width = "90", EnumOptions = new() { new("正常","正常"), new("异常","异常"), new("略","略") }, GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "EstimatedLossQty",      Label = "预计损耗", SortKey = "EstimatedLossQty",     Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "CurrentInput",     Label = "现有效产支", SortKey = "CurrentInput",   Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "Defect",           Label = "次品支数",  SortKey = "Defect",          Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "TotalSurplus",           Label = "盈亏支数",  SortKey = "TotalSurplus",          Width = "80", GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
-            new() { Key = "TotalSurplusStatus",     Label = "盈亏状态",  SortKey = "TotalSurplusStatus",    FilterType = "enum", Width = "100", EnumOptions = new() { new("合理","合理"), new("缺少","缺少"), new("略","略") }, GroupKey = 6, GroupName = "定尺切割分析", Level = ColumnLevel.MainNo },
+            new() { Key = "InspectionDeadline", Label = "成表检截止日", HeaderLines = new[] { "成表检", "截止日" }, SortKey = "InspectionDeadline", Width = "100", GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "ArrivedQuantity",    Label = "定尺到料支",   HeaderLines = new[] { "定尺", "到料支" },   SortKey = "ArrivedQuantity",    Width = "90",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "QualifiedQuantity",  Label = "合格支数",     HeaderLines = new[] { "合格", "支数" },     SortKey = "QualifiedQuantity",  Width = "70",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "DefectQuantity",     Label = "次品支数",     HeaderLines = new[] { "次品", "支数" },     SortKey = "DefectQuantity",     Width = "70",  GroupKey = 6, GroupName = "成品表检数据" },
+            new() { Key = "QualifiedSurplus",   Label = "合格盈缺",     HeaderLines = new[] { "合格", "盈缺" },     SortKey = "QualifiedSurplus",   Width = "80",  GroupKey = 6, GroupName = "成品表检数据" },
+        };
+
+        // G7: 成品入库（工单号+长度级；2026-12-06 起默认显示）
+        var g7 = new List<ColumnDef>
+        {
+            new() { Key = "InboundDeadline",  Label = "入库截止日",   HeaderLines = new[] { "入库", "截止日" }, SortKey = "InboundDeadline",  Width = "100", GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundQuantity",  Label = "入库支数",     HeaderLines = new[] { "入库", "支数" },   SortKey = "InboundQuantity",  Width = "70",  GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundSurplus",   Label = "入库盈缺",     HeaderLines = new[] { "入库", "盈缺" },   SortKey = "InboundSurplus",   Width = "80",  GroupKey = 7, GroupName = "成品入库" },
+            new() { Key = "InboundDoubt",     Label = "入库存疑",     HeaderLines = new[] { "入库", "存疑" },   SortKey = "InboundDoubt",     FilterType = "enum", Width = "80", EnumOptions = new() { new("正常","正常"), new("疑问","疑问") }, GroupKey = 7, GroupName = "成品入库" },
         };
 
         var all = new List<ColumnDef>();
@@ -160,6 +163,7 @@ public partial class FixedLengthWorkOrderView
         all.AddRange(g4);
         all.AddRange(g5);
         all.AddRange(g6);
+        all.AddRange(g7);
         return all;
     }
 
@@ -320,11 +324,12 @@ public partial class FixedLengthWorkOrderView
         "StandardGrade" => item.StandardGrade,
         "WallThicknessType" => item.WallThicknessType.ToString(),
         "DeliveryState" => item.DeliveryState.ToString(),
+        "OrderScheduleStage" => item.OrderScheduleStage?.ToString() ?? "",
+        "OrderWorkOrderDistribution" => item.OrderWorkOrderDistribution,
         "ScheduleStage" => item.ScheduleStage.ToString(),
         "UrgencyLevel" => item.UrgencyLevel,
         "InboundDoubt" => item.InboundDoubt,
-        "CutRationality" => item.CutRationality,
-        "TotalSurplusStatus" => item.TotalSurplusStatus,
+        "BudgetSurplusStatus" => item.BudgetSurplusStatus,
         _ => null
     };
 
@@ -349,10 +354,11 @@ public partial class FixedLengthWorkOrderView
                 (x.StandardGrade?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (DisplayHelper.GetWallThicknessTypeText(x.WallThicknessType).Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.DeliveryStateDisplay.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (x.OrderScheduleStageText.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (x.OrderWorkOrderDistribution?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
                 (x.ScheduleStageText.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.UrgencyLevel?.Contains(kw, StringComparison.OrdinalIgnoreCase) == true) ||
-                (x.TotalSurplusStatus.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
-                (x.CutRationality.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
+                (x.BudgetSurplusStatus.Contains(kw, StringComparison.OrdinalIgnoreCase)) ||
                 (x.InboundDoubt.Contains(kw, StringComparison.OrdinalIgnoreCase)));
         }
 
@@ -403,33 +409,37 @@ public partial class FixedLengthWorkOrderView
             "DeliveryStateAppendix" => sortDescending ? query.OrderByDescending(x => x.DeliveryStateAppendix) : query.OrderBy(x => x.DeliveryStateAppendix),
             "StandardGrade" => sortDescending ? query.OrderByDescending(x => x.StandardGrade) : query.OrderBy(x => x.StandardGrade),
             "WallThicknessType" => sortDescending ? query.OrderByDescending(x => x.WallThicknessType) : query.OrderBy(x => x.WallThicknessType),
+            "OrderScheduleStage" => sortDescending ? query.OrderByDescending(x => x.OrderScheduleStage ?? 99) : query.OrderBy(x => x.OrderScheduleStage ?? 99),
             "ScheduleStage" => sortDescending ? query.OrderByDescending(x => x.ScheduleStage) : query.OrderBy(x => x.ScheduleStage),
             "UrgencyLevel" => sortDescending ? query.OrderByDescending(x => x.UrgencyLevel) : query.OrderBy(x => x.UrgencyLevel),
+            // G3 定尺工单盈亏预算（工单级）
+            "TotalRequirement" => sortDescending ? query.OrderByDescending(x => x.TotalRequirement) : query.OrderBy(x => x.TotalRequirement),
+            "RealtimeOutputQty" => sortDescending ? query.OrderByDescending(x => x.RealtimeOutputQty) : query.OrderBy(x => x.RealtimeOutputQty),
+            "RealtimePreLossQty" => sortDescending ? query.OrderByDescending(x => x.RealtimePreLossQty) : query.OrderBy(x => x.RealtimePreLossQty),
+            "BudgetSurplus" => sortDescending ? query.OrderByDescending(x => x.BudgetSurplus) : query.OrderBy(x => x.BudgetSurplus),
+            "BudgetSurplusStatus" => sortDescending ? query.OrderByDescending(x => BudgetSurplusStatusRank(x.BudgetSurplusStatus)) : query.OrderBy(x => BudgetSurplusStatusRank(x.BudgetSurplusStatus)),
+            // G4 工单批次定尺（工单级）
+            "PendingCutBatchCount" => sortDescending ? query.OrderByDescending(x => x.PendingCutBatchCount) : query.OrderBy(x => x.PendingCutBatchCount),
+            "PendingCutBatchQty" => sortDescending ? query.OrderByDescending(x => x.PendingCutBatchQty) : query.OrderBy(x => x.PendingCutBatchQty),
+            "CutBatchCount" => sortDescending ? query.OrderByDescending(x => x.CutBatchCount) : query.OrderBy(x => x.CutBatchCount),
+            "CutBatchTheoreticalQty" => sortDescending ? query.OrderByDescending(x => x.CutBatchTheoreticalQty) : query.OrderBy(x => x.CutBatchTheoreticalQty),
+            "CutBatchActualQty" => sortDescending ? query.OrderByDescending(x => x.CutBatchActualQty) : query.OrderBy(x => x.CutBatchActualQty),
+            "CutBatchSurplus" => sortDescending ? query.OrderByDescending(x => x.CutBatchSurplus) : query.OrderBy(x => x.CutBatchSurplus),
+            // G5 成品定尺（工单+长度）
             "CutDeadline" => sortDescending ? query.OrderByDescending(x => x.CutDeadline) : query.OrderBy(x => x.CutDeadline),
             "CutQuantity" => sortDescending ? query.OrderByDescending(x => x.CutQuantity) : query.OrderBy(x => x.CutQuantity),
+            "CutSurplus" => sortDescending ? query.OrderByDescending(x => x.CutSurplus) : query.OrderBy(x => x.CutSurplus),
+            // G6 成品表检数据（工单+长度）
             "InspectionDeadline" => sortDescending ? query.OrderByDescending(x => x.InspectionDeadline) : query.OrderBy(x => x.InspectionDeadline),
             "ArrivedQuantity" => sortDescending ? query.OrderByDescending(x => x.ArrivedQuantity) : query.OrderBy(x => x.ArrivedQuantity),
-            "CutArrivedQuantity" => sortDescending ? query.OrderByDescending(x => x.CutArrivedQuantity) : query.OrderBy(x => x.CutArrivedQuantity),
-            "NonCutArrivedQuantity" => sortDescending ? query.OrderByDescending(x => x.NonCutArrivedQuantity) : query.OrderBy(x => x.NonCutArrivedQuantity),
             "DefectQuantity" => sortDescending ? query.OrderByDescending(x => x.DefectQuantity) : query.OrderBy(x => x.DefectQuantity),
             "QualifiedQuantity" => sortDescending ? query.OrderByDescending(x => x.QualifiedQuantity) : query.OrderBy(x => x.QualifiedQuantity),
             "QualifiedSurplus" => sortDescending ? query.OrderByDescending(x => x.QualifiedSurplus) : query.OrderBy(x => x.QualifiedSurplus),
+            // G7 成品入库（工单+长度）
             "InboundDeadline" => sortDescending ? query.OrderByDescending(x => x.InboundDeadline) : query.OrderBy(x => x.InboundDeadline),
             "InboundQuantity" => sortDescending ? query.OrderByDescending(x => x.InboundQuantity) : query.OrderBy(x => x.InboundQuantity),
             "InboundSurplus" => sortDescending ? query.OrderByDescending(x => x.InboundSurplus) : query.OrderBy(x => x.InboundSurplus),
             "InboundDoubt" => sortDescending ? query.OrderByDescending(x => InboundDoubtRank(x.InboundDoubt)) : query.OrderBy(x => InboundDoubtRank(x.InboundDoubt)),
-            "TotalRequirement" => sortDescending ? query.OrderByDescending(x => x.TotalRequirement) : query.OrderBy(x => x.TotalRequirement),
-            "TotalInput" => sortDescending ? query.OrderByDescending(x => x.TotalInput) : query.OrderBy(x => x.TotalInput),
-            "NoCutQty" => sortDescending ? query.OrderByDescending(x => x.NoCutQty) : query.OrderBy(x => x.NoCutQty),
-            "NeedCutUncutQty" => sortDescending ? query.OrderByDescending(x => x.NeedCutUncutQty) : query.OrderBy(x => x.NeedCutUncutQty),
-            "CutTheoretical" => sortDescending ? query.OrderByDescending(x => x.CutTheoretical) : query.OrderBy(x => x.CutTheoretical),
-            "CutActual" => sortDescending ? query.OrderByDescending(x => x.CutActual) : query.OrderBy(x => x.CutActual),
-            "EstimatedLossQty" => sortDescending ? query.OrderByDescending(x => x.EstimatedLossQty) : query.OrderBy(x => x.EstimatedLossQty),
-            "CurrentInput" => sortDescending ? query.OrderByDescending(x => x.CurrentInput) : query.OrderBy(x => x.CurrentInput),
-            "Defect" => sortDescending ? query.OrderByDescending(x => x.Defect) : query.OrderBy(x => x.Defect),
-            "TotalSurplus" => sortDescending ? query.OrderByDescending(x => x.TotalSurplus) : query.OrderBy(x => x.TotalSurplus),
-            "TotalSurplusStatus" => sortDescending ? query.OrderByDescending(x => SurplusStatusRank(x.TotalSurplusStatus)) : query.OrderBy(x => SurplusStatusRank(x.TotalSurplusStatus)),
-            "CutRationality" => sortDescending ? query.OrderByDescending(x => CutRationalityRank(x.CutRationality)) : query.OrderBy(x => CutRationalityRank(x.CutRationality)),
             _ => sortDescending ? query.OrderByDescending(x => x.WorkOrderNo) : query.OrderBy(x => x.WorkOrderNo)
         };
 
@@ -560,6 +570,7 @@ public partial class FixedLengthWorkOrderView
             4 => "col-g4",
             5 => "col-g5",
             6 => "col-g6",
+            7 => "col-g7",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start";
@@ -576,6 +587,7 @@ public partial class FixedLengthWorkOrderView
             4 => "col-g4-cell",
             5 => "col-g5-cell",
             6 => "col-g6-cell",
+            7 => "col-g7-cell",
             _ => ""
         };
         if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
@@ -586,10 +598,8 @@ public partial class FixedLengthWorkOrderView
 
     private class GroupHeaderInfo
     {
-        public int GroupKey { get; init; }
         public string GroupName { get; init; } = "";
         public int TotalWidth { get; init; }
-        public int ColumnCount { get; init; }
         public string CssClass { get; init; } = "";
     }
 
@@ -598,20 +608,12 @@ public partial class FixedLengthWorkOrderView
         var result = new List<GroupHeaderInfo>();
 
         // 选择列占位（40px），对齐表格最左侧的 checkbox 列
-        result.Add(new GroupHeaderInfo
-        {
-            GroupKey = 0,
-            GroupName = "",
-            TotalWidth = 40,
-            ColumnCount = 0,
-            CssClass = ""
-        });
+        result.Add(new GroupHeaderInfo { TotalWidth = 40 });
 
         int? lastKey = null;
         int totalWidth = 0;
         var groupKey = 0;
         var groupName = "";
-        var count = 0;
 
         foreach (var col in _visibleColumns)
         {
@@ -620,29 +622,23 @@ public partial class FixedLengthWorkOrderView
             {
                 result.Add(new GroupHeaderInfo
                 {
-                    GroupKey = groupKey,
                     GroupName = groupName,
                     TotalWidth = totalWidth,
-                    ColumnCount = count,
                     CssClass = GetHeaderGroupCss(groupKey, true)
                 });
                 totalWidth = 0;
-                count = 0;
             }
             groupKey = gk;
             groupName = col.GroupName ?? "";
             totalWidth += int.TryParse(col.Width, out var w) ? w : 100;
-            count++;
             lastKey = gk;
         }
-        if (count > 0)
+        if (totalWidth > 0)
         {
             result.Add(new GroupHeaderInfo
             {
-                GroupKey = groupKey,
                 GroupName = groupName,
                 TotalWidth = totalWidth,
-                ColumnCount = count,
                 CssClass = GetHeaderGroupCss(groupKey, true)
             });
         }
@@ -797,7 +793,17 @@ public partial class FixedLengthWorkOrderView
                 builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType));
                 break;
 
-            // G2 计划状态
+            // G2 实时关注
+            case "OrderScheduleStage":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", item.OrderScheduleStage.HasValue ? DisplayHelper.GetScheduleStageColor(item.OrderScheduleStage.Value) : Color.Default);
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.OrderScheduleStageText)));
+                builder.CloseComponent();
+                break;
+            case "OrderWorkOrderDistribution":
+                builder.AddContent(0, item.OrderWorkOrderDistribution ?? "-");
+                break;
             case "ScheduleStage":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);
@@ -809,38 +815,76 @@ public partial class FixedLengthWorkOrderView
                 builder.AddContent(0, DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "-");
                 break;
 
-            // G3 成品切割
+            // G3 定尺工单盈亏预算（工单级）
+            case "TotalRequirement":
+                builder.AddContent(0, FormatQuantity(item.TotalRequirement));
+                break;
+            case "RealtimeOutputQty":
+                builder.AddContent(0, FormatQuantity(item.RealtimeOutputQty));
+                break;
+            case "RealtimePreLossQty":
+                builder.AddContent(0, FormatQuantity(item.RealtimePreLossQty));
+                break;
+            case "BudgetSurplus":
+                builder.AddContent(0, FormatSurplus(item.BudgetSurplus));
+                break;
+            case "BudgetSurplusStatus":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", GetSurplusStatusColor(item.BudgetSurplusStatus));
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.BudgetSurplusStatus)));
+                builder.CloseComponent();
+                break;
+
+            // G4 工单批次定尺（工单级）
+            case "PendingCutBatchCount":
+                builder.AddContent(0, FormatQuantity(item.PendingCutBatchCount));
+                break;
+            case "PendingCutBatchQty":
+                builder.AddContent(0, FormatQuantity(item.PendingCutBatchQty));
+                break;
+            case "CutBatchCount":
+                builder.AddContent(0, FormatQuantity(item.CutBatchCount));
+                break;
+            case "CutBatchTheoreticalQty":
+                builder.AddContent(0, FormatQuantity(item.CutBatchTheoreticalQty));
+                break;
+            case "CutBatchActualQty":
+                builder.AddContent(0, FormatQuantity(item.CutBatchActualQty));
+                break;
+            case "CutBatchSurplus":
+                builder.AddContent(0, FormatSurplus(item.CutBatchSurplus));
+                break;
+
+            // G5 成品定尺（工单+长度）
             case "CutDeadline":
                 builder.AddContent(0, item.CutDeadline?.ToString("yyyy-MM-dd") ?? "-");
                 break;
             case "CutQuantity":
                 builder.AddContent(0, FormatQuantity(item.CutQuantity));
                 break;
+            case "CutSurplus":
+                builder.AddContent(0, FormatSurplus(item.CutSurplus));
+                break;
 
-            // G4 成检数据
+            // G6 成品表检数据（工单+长度）
             case "InspectionDeadline":
                 builder.AddContent(0, item.InspectionDeadline?.ToString("yyyy-MM-dd") ?? "-");
                 break;
             case "ArrivedQuantity":
                 builder.AddContent(0, FormatQuantity(item.ArrivedQuantity));
                 break;
-            case "CutArrivedQuantity":
-                builder.AddContent(0, FormatQuantity(item.CutArrivedQuantity));
-                break;
-            case "NonCutArrivedQuantity":
-                builder.AddContent(0, FormatQuantity(item.NonCutArrivedQuantity));
+            case "QualifiedQuantity":
+                builder.AddContent(0, FormatQuantity(item.QualifiedQuantity));
                 break;
             case "DefectQuantity":
                 builder.AddContent(0, FormatQuantity(item.DefectQuantity));
-                break;
-            case "QualifiedQuantity":
-                builder.AddContent(0, FormatQuantity(item.QualifiedQuantity));
                 break;
             case "QualifiedSurplus":
                 builder.AddContent(0, FormatSurplus(item.QualifiedSurplus));
                 break;
 
-            // G5 成品入库
+            // G7 成品入库
             case "InboundDeadline":
                 builder.AddContent(0, item.InboundDeadline?.ToString("yyyy-MM-dd") ?? "-");
                 break;
@@ -857,68 +901,13 @@ public partial class FixedLengthWorkOrderView
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.InboundDoubt)));
                 builder.CloseComponent();
                 break;
-
-            // G6 定尺切割分析
-            case "TotalRequirement":
-                builder.AddContent(0, FormatQuantity(item.TotalRequirement));
-                break;
-            case "TotalInput":
-                builder.AddContent(0, FormatQuantity(item.TotalInput));
-                break;
-            case "NoCutQty":
-                builder.AddContent(0, FormatQuantity(item.NoCutQty));
-                break;
-            case "NeedCutUncutQty":
-                builder.AddContent(0, FormatQuantity(item.NeedCutUncutQty));
-                break;
-            case "CutTheoretical":
-                builder.AddContent(0, FormatQuantity(item.CutTheoretical));
-                break;
-            case "CutActual":
-                builder.AddContent(0, FormatQuantity(item.CutActual));
-                break;
-            case "CutRationality":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", GetCutRationalityColor(item.CutRationality));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.CutRationality)));
-                builder.CloseComponent();
-                break;
-            case "EstimatedLossQty":
-                builder.AddContent(0, FormatQuantity(item.EstimatedLossQty));
-                break;
-            case "CurrentInput":
-                builder.AddContent(0, FormatQuantity(item.CurrentInput));
-                break;
-            case "Defect":
-                builder.AddContent(0, FormatQuantity(item.Defect));
-                break;
-            case "TotalSurplus":
-                builder.AddContent(0, FormatSurplus(item.TotalSurplus));
-                break;
-            case "TotalSurplusStatus":
-                builder.OpenComponent<MudChip>(0);
-                builder.AddAttribute(1, "Size", Size.Small);
-                builder.AddAttribute(2, "Color", GetSurplusStatusColor(item.TotalSurplusStatus));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.TotalSurplusStatus)));
-                builder.CloseComponent();
-                break;
         }
     };
 
     // ========== 显示辅助 ==========
 
-    /// <summary>中文状态列业务排序秩（避免拼音序）：切割偏差 正常→异常→略</summary>
-    private static int CutRationalityRank(string? v) => v switch
-    {
-        "正常" => 0,
-        "异常" => 1,
-        "略" => 2,
-        _ => 3
-    };
-
-    /// <summary>中文状态列业务排序秩（避免拼音序）：盈亏状态 合理→缺少→略</summary>
-    private static int SurplusStatusRank(string? v) => v switch
+    /// <summary>中文状态列业务排序秩（避免拼音序）：预算盈亏状态 合理→缺少→略</summary>
+    private static int BudgetSurplusStatusRank(string? v) => v switch
     {
         "合理" => 0,
         "缺少" => 1,
@@ -935,14 +924,14 @@ public partial class FixedLengthWorkOrderView
     };
 
     /// <summary>
-    /// 关键数值单元格强调样式（2026-09-08）：
-    /// 实切支数=蓝字加粗（实际切割产出）；需求总支 与 现有效产支=琥珀底加粗（供需对比对，同款强调便于并排比较）；其余数值无强调。
+    /// 关键数值单元格强调样式：已定尺批实际成支=蓝字加粗（实际切割产出）；
+    /// 工单需求总支 与 预算盈亏支数=琥珀底加粗（供需对比对，同款强调便于并排比较）；其余数值无强调。
     /// </summary>
     private static string GetValueEmphClass(ColumnDef col) => col.Key switch
     {
-        "CutActual" => "flwo-emph-actual",
+        "CutBatchActualQty" => "flwo-emph-actual",
         "TotalRequirement" => "flwo-emph-compare",
-        "CurrentInput" => "flwo-emph-compare",
+        "BudgetSurplus" => "flwo-emph-compare",
         _ => ""
     };
 
@@ -950,13 +939,12 @@ public partial class FixedLengthWorkOrderView
     private static string GetAlignClass(ColumnDef col) => col.Key switch
     {
         "Length" or "PlannedQuantity" or
-        "CutQuantity" or
-        "ArrivedQuantity" or "CutArrivedQuantity" or "NonCutArrivedQuantity" or
-        "DefectQuantity" or "QualifiedQuantity" or "QualifiedSurplus" or
-        "InboundQuantity" or "InboundSurplus" or
-        "TotalRequirement" or "TotalInput" or "NoCutQty" or
-        "NeedCutUncutQty" or "CutTheoretical" or "CutActual" or
-        "EstimatedLossQty" or "CurrentInput" or "Defect" or "TotalSurplus" => "text-center",
+        "TotalRequirement" or "RealtimeOutputQty" or "RealtimePreLossQty" or "BudgetSurplus" or
+        "PendingCutBatchCount" or "PendingCutBatchQty" or "CutBatchCount" or
+        "CutBatchTheoreticalQty" or "CutBatchActualQty" or "CutBatchSurplus" or
+        "CutQuantity" or "CutSurplus" or
+        "ArrivedQuantity" or "QualifiedQuantity" or "DefectQuantity" or "QualifiedSurplus" or
+        "InboundQuantity" or "InboundSurplus" => "text-center",
         _ => ""
     };
 
@@ -970,14 +958,6 @@ public partial class FixedLengthWorkOrderView
     {
         "合理" => Color.Success,
         "缺少" => Color.Error,
-        "略" => Color.Default,
-        _ => Color.Default
-    };
-
-    private static Color GetCutRationalityColor(string status) => status switch
-    {
-        "正常" => Color.Success,
-        "异常" => Color.Error,
         "略" => Color.Default,
         _ => Color.Default
     };
@@ -1090,9 +1070,10 @@ public partial class FixedLengthWorkOrderView
         // 枚举/状态字段 → 中文显示文本
         "DeliveryState" => item.DeliveryStateDisplay,
         "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
+        "OrderScheduleStage" => item.OrderScheduleStageText,
+        "OrderWorkOrderDistribution" => item.OrderWorkOrderDistribution ?? "",
         "ScheduleStage" => item.ScheduleStageText,
-        "CutRationality" => item.CutRationality,
-        "TotalSurplusStatus" => item.TotalSurplusStatus,
+        "BudgetSurplusStatus" => item.BudgetSurplusStatus,
         "InboundDoubt" => item.InboundDoubt,
         // 其余字段原样输出（TablePrintHelper 自动处理 decimal→G29、DateTime→yyyy-MM-dd 等）
         _ => GetRawPropertyValue(item, key)!
@@ -1115,32 +1096,32 @@ public partial class FixedLengthWorkOrderView
         "StandardGrade" => item.StandardGrade ?? "",
         // G2 计划状态
         "UrgencyLevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "",
-        // G3 成品切割
+        // G3 定尺工单盈亏预算（工单级）
+        "TotalRequirement" => item.TotalRequirement,
+        "RealtimeOutputQty" => item.RealtimeOutputQty,
+        "RealtimePreLossQty" => item.RealtimePreLossQty,
+        "BudgetSurplus" => item.BudgetSurplus,
+        // G4 工单批次定尺（工单级）
+        "PendingCutBatchCount" => item.PendingCutBatchCount,
+        "PendingCutBatchQty" => item.PendingCutBatchQty,
+        "CutBatchCount" => item.CutBatchCount,
+        "CutBatchTheoreticalQty" => item.CutBatchTheoreticalQty,
+        "CutBatchActualQty" => item.CutBatchActualQty,
+        "CutBatchSurplus" => item.CutBatchSurplus,
+        // G5 成品定尺（工单+长度）
         "CutDeadline" => item.CutDeadline,
         "CutQuantity" => item.CutQuantity,
-        // G4 成检数据
+        "CutSurplus" => item.CutSurplus,
+        // G6 成品表检数据（工单+长度）
         "InspectionDeadline" => item.InspectionDeadline,
         "ArrivedQuantity" => item.ArrivedQuantity,
-        "CutArrivedQuantity" => item.CutArrivedQuantity,
-        "NonCutArrivedQuantity" => item.NonCutArrivedQuantity,
-        "DefectQuantity" => item.DefectQuantity,
         "QualifiedQuantity" => item.QualifiedQuantity,
+        "DefectQuantity" => item.DefectQuantity,
         "QualifiedSurplus" => item.QualifiedSurplus,
-        // G5 成品入库
+        // G7 成品入库
         "InboundDeadline" => item.InboundDeadline,
         "InboundQuantity" => item.InboundQuantity,
         "InboundSurplus" => item.InboundSurplus,
-        // G6 定尺切割分析
-        "TotalRequirement" => item.TotalRequirement,
-        "TotalInput" => item.TotalInput,
-        "NoCutQty" => item.NoCutQty,
-        "NeedCutUncutQty" => item.NeedCutUncutQty,
-        "CutTheoretical" => item.CutTheoretical,
-        "CutActual" => item.CutActual,
-        "EstimatedLossQty" => item.EstimatedLossQty,
-        "CurrentInput" => item.CurrentInput,
-        "Defect" => item.Defect,
-        "TotalSurplus" => item.TotalSurplus,
         _ => ""
     };
 

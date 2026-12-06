@@ -109,7 +109,7 @@ public class QualityInspectionRecordServiceTests : TestBase
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001", string lengthStatus = "NonFixed",
         int? currentValidQty = null, int? currentValidWeight = null,
         decimal? productUnitWeight = null, decimal? theoreticalUnitWeight = null,
-        int? theoreticalOutputQty = null)
+        int? theoreticalOutputQty = null, OrderMatch manufacturingItem = OrderMatch.Order)
     {
         var batch = new ProductionBatch
         {
@@ -124,7 +124,7 @@ public class QualityInspectionRecordServiceTests : TestBase
             Specification = "219*8",
             Status = BatchStatus.InProgress,
             ProductionType = "Internal",
-            ManufacturingItem = OrderMatch.Order,
+            ManufacturingItem = manufacturingItem,
             WorkOrderNo = "WO-001",
             SalesOrderNo = "SO-001",
             Salesman = "张三",
@@ -170,38 +170,6 @@ public class QualityInspectionRecordServiceTests : TestBase
         ctx.QualityInspectionRecords.Add(entity);
         await ctx.SaveChangesAsync();
         return entity;
-    }
-
-    /// <summary>
-    /// 为订单种下「定尺」项次（2026-11-13，B/C 档校验用）。
-    /// InMemory 不校验外键，无需先建 SalesOrder；唯一索引 (SalesOrderId, Sequence) 用递增序号避开。
-    /// </summary>
-    private static async Task SeedOrderFixedLengthsAsync(AppDbContext ctx, string orderNumber = "SO-001",
-        params decimal[] lengths)
-    {
-        var seq = 1;
-        foreach (var len in lengths)
-        {
-            ctx.OrderItems.Add(new OrderItem
-            {
-                SalesOrderId = 0,
-                OrderNumber = orderNumber,
-                Sequence = seq++,
-                DeliveryDate = DateTime.Today,
-                SettlementMethod = SettlementMethod.Weighing,
-                PipeManufacturingType = PipeManufacturingType.SeamlessPipe,
-                DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
-                StandardGrade = "304",
-                PlantGrade = "304",
-                Density = 7.93m,
-                OuterDiameter = 89m,
-                WallThickness = 5m,
-                Specification = "89x5",
-                LengthStatus = LengthStatus.Fixed,
-                MaxLength = len
-            });
-        }
-        await ctx.SaveChangesAsync();
     }
 
     /// <summary>种子一个工单（2026-11-13，仅用于推导「定尺」默认值）</summary>
@@ -432,12 +400,11 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_定尺长度_既不属于工单也不属于订单_抛出BusinessException()
+    public async Task CreateAsync_定尺长度不在工单集合_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
         await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m); // 订单定尺族（不含 6000）
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
@@ -452,9 +419,9 @@ public class QualityInspectionRecordServiceTests : TestBase
             FixedLength = "6000"
         });
 
-        // C 档：不符合批次所属订单的定尺长度 → 未强制提交时阻断
+        // 只认工单定尺集合：6000 不在 4000/8000 内 → 硬阻断
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺长度(6000)不符合批次所属订单(SO-001)的定尺长度，请确认后强制提交*");
+            .WithMessage("*定尺长度(6000)不符合工单(WO-001)的定尺长度*");
     }
 
     [Fact]
@@ -463,7 +430,6 @@ public class QualityInspectionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
         await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
@@ -478,19 +444,19 @@ public class QualityInspectionRecordServiceTests : TestBase
             FixedLength = "4000"
         });
 
-        // A 档：属于该批次工单的定尺长度 → 直接放行
+        // 属于该批次工单的定尺长度 → 直接放行
         result.Should().NotBeNull();
         result.IsFixedLength.Should().BeTrue();
         result.FixedLength.Should().Be("4000");
     }
 
     [Fact]
-    public async Task CreateAsync_订单非定尺_不允许提交定尺长度()
+    public async Task CreateAsync_工单无定尺明细_不允许提交定尺长度()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, lengthStatus: "NonFixed");
         await SeedProcessModeAsync(ctx, batch);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 订单下无定尺族项次
+        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 工单无定尺明细
 
         var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
         {
@@ -505,33 +471,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*订单(SO-001)非定尺，不允许提交定尺长度*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_订单非定尺_强制提交也阻断()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, lengthStatus: "NonFixed");
-        await SeedProcessModeAsync(ctx, batch);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock());
-
-        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            Inspector = "张三",
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 20,
-            QualifiedQuantity = 20,
-            IsFixedLength = true,
-            FixedLength = "6000",
-            ForceSubmit = true
-        });
-
-        // 订单非定尺属硬阻断，ForceSubmit 不豁免（Q6）
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*订单(SO-001)非定尺，不允许提交定尺长度*");
+            .WithMessage("*工单(WO-001)无定尺长度明细，不允许提交定尺长度*");
     }
 
     [Fact]
@@ -555,106 +495,6 @@ public class QualityInspectionRecordServiceTests : TestBase
 
         await act.Should().ThrowAsync<BusinessException>()
             .WithMessage("*定尺为「是」，定尺长度不能为空*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_定尺为是未填定尺长度_强制提交也阻断()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedProcessModeAsync(ctx, batch);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            Inspector = "张三",
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 20,
-            QualifiedQuantity = 20,
-            IsFixedLength = true,
-            ForceSubmit = true
-        });
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺为「是」，定尺长度不能为空*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_定尺长度_既不属于工单也不属于订单_强制提交_成功创建()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            Inspector = "张三",
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 20,
-            QualifiedQuantity = 20,
-            IsFixedLength = true,
-            FixedLength = "6000",
-            ForceSubmit = true
-        });
-
-        result.FixedLength.Should().Be("6000");
-    }
-
-    [Fact]
-    public async Task CreateAsync_定尺长度属订单不属工单_未强制提交_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m); // 订单含 6000
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m)); // 工单不含 6000
-
-        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            Inspector = "张三",
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 20,
-            QualifiedQuantity = 20,
-            IsFixedLength = true,
-            FixedLength = "6000"
-        });
-
-        // B 档：属于订单、不属于工单 → 提醒后可强制提交
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺长度(6000)不属于该工单(WO-001)的定尺长度（属于订单定尺长度），请确认后强制提交*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_定尺长度属订单不属工单_强制提交_成功创建()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            Inspector = "张三",
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 20,
-            QualifiedQuantity = 20,
-            IsFixedLength = true,
-            FixedLength = "6000",
-            ForceSubmit = true
-        });
-
-        result.FixedLength.Should().Be("6000");
     }
 
     [Fact]
@@ -692,8 +532,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
         var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName);
-        // 工单 / 订单均给不出 5000，过程检验不做 A/B/C 归属校验 → 仍应保存成功
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m);
+        // 工单定尺集合给不出 5000，过程检验不做归属校验 → 仍应保存成功
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
@@ -826,18 +665,17 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_工单及订单均无定尺长度明细_抛出BusinessException()
+    public async Task CreateAsync_非工单批次_跳过定尺归属校验()
     {
         var ctx = CreateDbContext();
-        // 批次既无源订单、工单也查不到定尺明细 → 判据不可用，硬阻断
+        // 非工单批次无工单定尺可比对 → 跳过归属校验
         var batch = await SeedBatchAsync(ctx, lengthStatus: "MultiFixed");
         await SeedProcessModeAsync(ctx, batch);
-        batch.SalesOrderNo = "";
         batch.WorkOrderNo = WorkOrderNoSentinel.NotWorkOrder;
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx, CreateFixedLengthSvcMock());
 
-        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
         {
             SectionName = nameof(SectionKeys.Inspection),
             InspectionDate = DateTime.Today,
@@ -849,20 +687,19 @@ public class QualityInspectionRecordServiceTests : TestBase
             Inspector = "张三"
         });
 
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*工单与订单均无定尺长度明细，不允许提交定尺长度*");
+        result.FixedLength.Should().Be("6000");
     }
 
     [Fact]
-    public async Task CreateAsync_工单有定尺明细但订单非定尺_仍硬阻断()
+    public async Task CreateAsync_工单长度匹配_订单非定尺_仍放行()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
         await SeedProcessModeAsync(ctx, batch);
-        // 订单下无定尺族项次（⑤ 先于 A/B/C 生效，工单有长度也不放行）
+        // 只认工单：工单定尺集合含 6000，订单侧无定尺项次不影响
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
 
-        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
         {
             SectionName = nameof(SectionKeys.Inspection),
             InspectionDate = DateTime.Today,
@@ -874,8 +711,7 @@ public class QualityInspectionRecordServiceTests : TestBase
             Inspector = "张三"
         });
 
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*订单(SO-001)非定尺，不允许提交定尺长度*");
+        result.FixedLength.Should().Be("6000");
     }
 
     [Fact]
@@ -1060,12 +896,11 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateAsync_定尺长度_既不属于工单也不属于订单_抛出BusinessException()
+    public async Task UpdateAsync_定尺长度不在工单集合_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         await SeedBatchAsync(ctx, lengthStatus: "Fixed");
         await SeedInspectionAsync(ctx);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
@@ -1080,7 +915,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺长度(6000)不符合批次所属订单(SO-001)的定尺长度，请确认后强制提交*");
+            .WithMessage("*定尺长度(6000)不符合工单(WO-001)的定尺长度*");
     }
 
     [Fact]
@@ -1106,82 +941,10 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateAsync_定尺为是未填定尺长度_强制提交也阻断()
+    public async Task UpdateAsync_工单无定尺明细_不允许提交定尺长度()
     {
         var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedInspectionAsync(ctx);
-        var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var act = () => svc.UpdateAsync(id, new UpdateQualityInspectionRecordRequest
-        {
-            InspectionDate = DateTime.Today,
-            Quantity = 10,
-            QualifiedQuantity = 10,
-            DefectTotalQuantity = 0,
-            IsFixedLength = true,
-            ForceSubmit = true
-        });
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺为「是」，定尺长度不能为空*");
-    }
-
-    [Fact]
-    public async Task UpdateAsync_定尺长度不符合订单_强制提交_成功更新()
-    {
-        var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedInspectionAsync(ctx);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var result = await svc.UpdateAsync(id, new UpdateQualityInspectionRecordRequest
-        {
-            InspectionDate = DateTime.Today,
-            Quantity = 10,
-            QualifiedQuantity = 10,
-            DefectTotalQuantity = 0,
-            IsFixedLength = true,
-            FixedLength = "6000",
-            ForceSubmit = true
-        });
-
-        result.FixedLength.Should().Be("6000");
-    }
-
-    [Fact]
-    public async Task UpdateAsync_定尺长度属订单不属工单_未强制提交_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedInspectionAsync(ctx);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
-        var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var act = () => svc.UpdateAsync(id, new UpdateQualityInspectionRecordRequest
-        {
-            InspectionDate = DateTime.Today,
-            Quantity = 10,
-            QualifiedQuantity = 10,
-            DefectTotalQuantity = 0,
-            IsFixedLength = true,
-            FixedLength = "6000"
-        });
-
-        // B 档：属于订单、不属于工单 → 提醒后可强制提交
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺长度(6000)不属于该工单(WO-001)的定尺长度（属于订单定尺长度），请确认后强制提交*");
-    }
-
-    [Fact]
-    public async Task UpdateAsync_订单非定尺_不允许提交定尺长度()
-    {
-        var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx); // 非定尺批次，订单下无定尺族项次
+        await SeedBatchAsync(ctx); // 非定尺批次，工单无定尺明细
         await SeedInspectionAsync(ctx);
         var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
         var svc = CreateService(ctx, CreateFixedLengthSvcMock());
@@ -1197,31 +960,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*订单(SO-001)非定尺，不允许提交定尺长度*");
-    }
-
-    [Fact]
-    public async Task UpdateAsync_订单非定尺_强制提交也阻断()
-    {
-        var ctx = CreateDbContext();
-        await SeedBatchAsync(ctx);
-        await SeedInspectionAsync(ctx);
-        var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock());
-
-        var act = () => svc.UpdateAsync(id, new UpdateQualityInspectionRecordRequest
-        {
-            InspectionDate = DateTime.Today,
-            Quantity = 10,
-            QualifiedQuantity = 10,
-            DefectTotalQuantity = 0,
-            IsFixedLength = true,
-            FixedLength = "6000",
-            ForceSubmit = true
-        });
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*订单(SO-001)非定尺，不允许提交定尺长度*");
+            .WithMessage("*工单(WO-001)无定尺长度明细，不允许提交定尺长度*");
     }
 
     [Fact]
@@ -1229,7 +968,6 @@ public class QualityInspectionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
         var existing = await SeedInspectionAsync(ctx);
         existing.IsFixedLength = true;
         existing.FixedLength = "6000mm"; // 存量历史值（2026-11-06 之前允许带单位）
@@ -1306,7 +1044,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         var id = await ctx.QualityInspectionRecords.Select(f => f.Id).FirstAsync();
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
-        // 5000 既不在工单也不在订单，过程检验不做 A/B/C 归属校验 → 直接保存
+        // 5000 不在工单定尺集合，过程检验不做归属校验 → 直接保存
         var result = await svc.UpdateAsync(id, new UpdateQualityInspectionRecordRequest
         {
             InspectionDate = DateTime.Today,
@@ -1326,7 +1064,6 @@ public class QualityInspectionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
         var existing = await SeedInspectionAsync(ctx);
         existing.IsFixedLength = true;
         existing.FixedLength = "6000";
@@ -1448,7 +1185,6 @@ public class QualityInspectionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH001", "Fixed");
         await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
@@ -1467,7 +1203,6 @@ public class QualityInspectionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH001", "Fixed");
         await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
@@ -1527,12 +1262,11 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task BatchCreateAsync_定尺长度_既不属于工单也不属于订单_抛出BusinessException()
+    public async Task BatchCreateAsync_定尺长度不在工单集合_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH001", "Fixed");
         await SeedProcessModeAsync(ctx, batch); // 正式成检生产模式行
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
@@ -1541,7 +1275,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*第1行：定尺长度(6000)不符合批次所属订单(SO-001)的定尺长度，请确认后强制提交*");
+            .WithMessage("*第1行：定尺长度(6000)不符合工单(WO-001)的定尺长度*");
     }
 
     [Fact]
@@ -1562,12 +1296,12 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task BatchCreateAsync_订单非定尺_不允许提交定尺长度()
+    public async Task BatchCreateAsync_工单无定尺明细_不允许提交定尺长度()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH001", "NonFixed");
         await SeedProcessModeAsync(ctx, batch);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 订单下无定尺族项次
+        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 工单无定尺明细
 
         var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
         {
@@ -1575,25 +1309,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*第1行：订单(SO-001)非定尺，不允许提交定尺长度*");
-    }
-
-    [Fact]
-    public async Task BatchCreateAsync_定尺长度不符合订单_强制提交_成功创建()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, "BATCH001", "Fixed");
-        await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var result = await svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
-        {
-            new() { Inspector = "张三", SectionName = nameof(SectionKeys.Inspection), InspectionDate = DateTime.Today, ProductionBatchNo = "BATCH001", Quantity = 10, QualifiedQuantity = 10, IsFixedLength = true, FixedLength = "6000", ForceSubmit = true }
-        });
-
-        result.Should().HaveCount(1);
-        result[0].FixedLength.Should().Be("6000");
+            .WithMessage("*第1行：工单(WO-001)无定尺长度明细，不允许提交定尺长度*");
     }
 
     [Fact]
@@ -1717,21 +1433,6 @@ public class QualityInspectionRecordServiceTests : TestBase
 
         result.Should().NotBeNull();
         result!.FixedLengths.Should().BeEmpty();
-    }
-
-    [Fact]
-    public async Task LookupBatchAsync_带出订单定尺长度集合_去重升序()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
-        await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 8000m, 4000m, 8000m);
-        var svc = CreateService(ctx);
-
-        var result = await svc.LookupBatchAsync("BATCH001");
-
-        result.Should().NotBeNull();
-        result!.OrderFixedLengths.Should().Equal(4000m, 8000m);
     }
 
     [Fact]
@@ -2101,7 +1802,62 @@ public class QualityInspectionRecordServiceTests : TestBase
 
         contexts["ProductionBatchNo"].Should().BeEmpty();
         contexts["PlantGrade"].Should().BeEmpty();
-        contexts.Should().NotContainKey("ManufacturingItem");
+        // 制造物品（2026-12-06）仅成检行有值 → 无数据时键存在但列表为空
+        contexts["ManufacturingItem"].Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetAllAsync_制造物品筛选_仅作用于成检行()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "BATCH001", manufacturingItem: OrderMatch.Order);
+        await SeedBatchAsync(ctx, "BATCH002", manufacturingItem: OrderMatch.Critical);
+
+        await SeedInspectionAsync(ctx, "BATCH001", processName: null);                  // 成检
+        await SeedInspectionAsync(ctx, "BATCH002", processName: null);                  // 成检
+        await SeedInspectionAsync(ctx, "BATCH002", processName: ProcessKeys.ColdDraw);  // 非成检（同批次临界成品）
+
+        var svc = CreateService(ctx);
+        var query = new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 50,
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "ManufacturingItem", Operator = "in", Values = new List<string> { nameof(OrderMatch.Critical) } }
+            }
+        };
+
+        var result = await svc.GetAllAsync(query);
+
+        result.Items.Should().ContainSingle();
+        result.Items[0].ProductionBatchNo.Should().Be("BATCH002");
+        result.Items[0].ManufacturingItem.Should().Be(OrderMatch.Critical);
+    }
+
+    [Fact]
+    public async Task GetAllAsync_制造物品排序_成检行优先()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "BATCH001", manufacturingItem: OrderMatch.Critical);
+        await SeedBatchAsync(ctx, "BATCH002", manufacturingItem: OrderMatch.Order);
+
+        await SeedInspectionAsync(ctx, "BATCH001", processName: ProcessKeys.ColdDraw); // 非成检
+        await SeedInspectionAsync(ctx, "BATCH002", processName: null);                 // 成检
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetAllAsync(new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 50,
+            SortBy = "manufacturingitem",
+            IsDescending = false
+        });
+
+        result.Items.Should().HaveCount(2);
+        result.Items[0].ProcessName.Should().BeNull();                 // 成检行优先
+        result.Items[0].ManufacturingItem.Should().Be(OrderMatch.Order);
+        result.Items[1].ProcessName.Should().Be(ProcessKeys.ColdDraw);
     }
 
     [Fact]
@@ -2175,12 +1931,11 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_正式成检定尺_长度不属本工单号也不属订单_抛出BusinessException()
+    public async Task CreateAsync_正式成检定尺_长度不属本工单_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, lengthStatus: "Fixed");
         await SeedProcessModeAsync(ctx, batch);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
@@ -2192,11 +1947,11 @@ public class QualityInspectionRecordServiceTests : TestBase
             Quantity = 20,
             QualifiedQuantity = 20,
             IsFixedLength = true,
-            FixedLength = "6000" // 工单与订单定尺集合均不含 → C 档提示
+            FixedLength = "6000" // 工单定尺集合不含 → 硬阻断
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*定尺长度(6000)不符合批次所属订单(SO-001)的定尺长度，请确认后强制提交*");
+            .WithMessage("*定尺长度(6000)不符合工单(WO-001)的定尺长度*");
     }
 
     // ========== 成检量汇总（近日/月度，按检验项目统计，全部成品检验记录合并） ==========

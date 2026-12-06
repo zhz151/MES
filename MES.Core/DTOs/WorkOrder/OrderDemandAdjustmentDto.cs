@@ -45,6 +45,12 @@ public class OrderDemandAdjustmentDto
     public decimal TotalWeight { get; set; }
 
     // ========== G12: 实时关注 ==========
+    /// <summary>订单阶段（null=未排, 0=暂停 1=完成 2=原锁 3=在产 4=成检）</summary>
+    public int? OrderScheduleStage { get; set; }
+
+    /// <summary>订单工单分布（如「2锁3产1检」，零值省略，无工单 → "-"）</summary>
+    public string? OrderWorkOrderDistribution { get; set; }
+
     public int ScheduleStage { get; set; }
     public int? TotalRemainingWorkDays { get; set; }
     public int? CapacityWorkDays { get; set; }
@@ -78,4 +84,5 @@ public class OrderDemandAdjustmentDto
     // ========== 显示文本 ==========
     public string DelayPenaltyText => DelayPenalty ? "是" : "否";
     public string ScheduleStageText => IntStatusDisplayHelper.GetScheduleStageText(ScheduleStage);
+    public string OrderScheduleStageText => IntStatusDisplayHelper.GetOrderScheduleStageText(OrderScheduleStage);
 }

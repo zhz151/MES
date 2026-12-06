@@ -98,6 +98,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var q = _context.Set<WorkOrderExecutionSummary>().AsQueryable();
         // 批七十一 三字段（标准牌号/交态附录/壁厚类型）读模型无列，统一回查源 WorkOrder（Option B：零迁移、恒实时）
         var workOrders = _context.Set<WoEntity>().AsNoTracking();
+        // 订单执行阶段（「订单阶段」列）：按订单号关联订单读模型，与工单级 ScheduleStage 并列（2026-12-07）
+        var orderSummaries = _context.OrderListSummaries.AsNoTracking();
 
         // 签订日期范围筛选
         if (signDateFrom.HasValue)
@@ -149,7 +151,10 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // G3 计算列（计划/可投/缺失总重、用投料核查）为 DTO 计算属性，通用反射筛选覆盖不到，单独表达式筛选
         q = ApplyComputedFilters(q, query.Filters);
 
-        q = ApplySorting(q, workOrders, query.SortBy, query.IsDescending);
+        // 「订单阶段」为跨表计算列，通用筛选/计算筛选均覆盖不到，单独按订单读模型筛选
+        q = ApplyOrderScheduleStageFilter(q, orderSummaries, query.Filters);
+
+        q = ApplySorting(q, workOrders, orderSummaries, query.SortBy, query.IsDescending);
 
         var totalCount = await q.CountAsync();
         var items = await q
@@ -301,6 +306,10 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 OrderExemptTransferEndDate = e.OrderExemptTransferEndDate,
                 OrderExemptTransferQty = e.OrderExemptTransferQty,
                 OrderExemptTransferWeight = e.OrderExemptTransferWeight,
+                OrderScheduleStage = orderSummaries
+                    .Where(s => s.OrderNumber == e.SalesOrderNo)
+                    .Select(s => (int?)s.ScheduleStage)
+                    .FirstOrDefault(),
                 ScheduleStage = e.ScheduleStage,
                 TotalRemainingWorkDays = e.TotalRemainingWorkDays,
                 CapacityWorkDays = e.CapacityWorkDays,
@@ -387,6 +396,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 SubInspRecoveredWeight = e.SubInspRecoveredWeight,
             })
             .ToListAsync();
+
+        // 「订单工单分布」：仅显示列，分页后按本页涉及订单一次性分组回填（不做排序/筛选）
+        await FillOrderWorkOrderDistributionAsync(items);
 
         return new PagedResult<WorkOrderExecutionSummaryDto>
         {
@@ -4714,6 +4726,89 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         return query;
     }
 
+    /// <summary>
+    /// 「订单阶段」筛选：按订单读模型 ScheduleStage 过滤（跨表，通用反射筛选覆盖不到）。
+    /// 空串值 = 未排（无订单读模型行）。
+    /// </summary>
+    internal static IQueryable<WorkOrderExecutionSummary> ApplyOrderScheduleStageFilter(
+        IQueryable<WorkOrderExecutionSummary> query,
+        IQueryable<OrderListSummary> orderSummaries,
+        List<FilterDescriptor>? filters)
+    {
+        var f = filters?.FirstOrDefault(x =>
+            string.Equals(x.Field, "OrderScheduleStage", StringComparison.OrdinalIgnoreCase));
+        if (f?.Values == null || f.Values.Count == 0) return query;
+
+        var vals = ParseIntValues(f.Values);
+        var includeUnplanned = f.Values.Any(string.IsNullOrWhiteSpace);
+
+        if (includeUnplanned && vals.Count > 0)
+        {
+            query = query.Where(x =>
+                !orderSummaries.Any(s => s.OrderNumber == x.SalesOrderNo)
+                || orderSummaries.Any(s => s.OrderNumber == x.SalesOrderNo
+                    && s.ScheduleStage != null && vals.Contains(s.ScheduleStage.Value)));
+        }
+        else if (includeUnplanned)
+        {
+            query = query.Where(x => !orderSummaries.Any(s => s.OrderNumber == x.SalesOrderNo));
+        }
+        else if (vals.Count > 0)
+        {
+            query = query.Where(x =>
+                orderSummaries.Any(s => s.OrderNumber == x.SalesOrderNo
+                    && s.ScheduleStage != null && vals.Contains(s.ScheduleStage.Value)));
+        }
+
+        return query;
+    }
+
+    /// <summary>
+    /// 回填「订单工单分布」：本页涉及订单 → 一次按 (订单号, 工单阶段) 分组计数。
+    /// 固定顺序 锁/产/检/停/完，零值省略，无数据 "-"（与订单阶段同一工单集合，不受列表筛选影响）。
+    /// </summary>
+    private async Task FillOrderWorkOrderDistributionAsync(List<WorkOrderExecutionSummaryDto> items)
+    {
+        if (items.Count == 0) return;
+
+        var orderNos = items
+            .Select(i => i.SalesOrderNo)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (orderNos.Count == 0) return;
+
+        var buckets = await _context.Set<WorkOrderExecutionSummary>()
+            .AsNoTracking()
+            .Where(e => orderNos.Contains(e.SalesOrderNo))
+            .GroupBy(e => new { e.SalesOrderNo, e.ScheduleStage })
+            .Select(g => new { g.Key.SalesOrderNo, g.Key.ScheduleStage, Count = g.Count() })
+            .ToListAsync();
+
+        // SQL Server 排序规则不区分大小写；内存字典仍显式忽略大小写
+        var byOrder = new Dictionary<string, int[]>(StringComparer.OrdinalIgnoreCase);
+        foreach (var b in buckets)
+        {
+            if (b.ScheduleStage < 0 || b.ScheduleStage > 4) continue;
+            if (!byOrder.TryGetValue(b.SalesOrderNo, out var counts))
+            {
+                counts = new int[5]; // 下标=阶段：0暂停 1完成 2原锁 3在产 4成检
+                byOrder[b.SalesOrderNo] = counts;
+            }
+            counts[b.ScheduleStage] = b.Count;
+        }
+
+        foreach (var item in items)
+        {
+            if (string.IsNullOrWhiteSpace(item.SalesOrderNo)) continue;
+            if (byOrder.TryGetValue(item.SalesOrderNo, out var counts))
+                item.OrderWorkOrderDistribution = FormatDistribution(counts);
+        }
+    }
+
+    /// <summary>订单工单分布文本：固定顺序 锁/产/检/停/完，零值省略；全 0 → "-"（统一出口 OrderStageDistributionHelper）</summary>
+    internal static string FormatDistribution(int[] counts) => OrderStageDistributionHelper.FormatDistribution(counts);
+
     private static List<decimal> ParseDecimalValues(List<string> values)
     {
         var list = new List<decimal>();
@@ -4733,6 +4828,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     private static IQueryable<WorkOrderExecutionSummary> ApplySorting(
         IQueryable<WorkOrderExecutionSummary> query,
         IQueryable<WoEntity> workOrders,
+        IQueryable<OrderListSummary> orderSummaries,
         string sortBy,
         bool isDescending)
     {
@@ -4751,6 +4847,13 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("deliverydate", true) => query.OrderByDescending(x => x.DeliveryDate),
             ("salesorderno", false) => query.OrderBy(x => x.SalesOrderNo),
             ("salesorderno", true) => query.OrderByDescending(x => x.SalesOrderNo),
+            // 订单执行阶段（跨表子查询；无订单读模型排最后，哨兵 99 避免 null 排序歧义）
+            ("orderschedulestage", false) => query.OrderBy(x => orderSummaries
+                .Where(s => s.OrderNumber == x.SalesOrderNo)
+                .Select(s => (int?)s.ScheduleStage).FirstOrDefault() ?? 99),
+            ("orderschedulestage", true) => query.OrderByDescending(x => orderSummaries
+                .Where(s => s.OrderNumber == x.SalesOrderNo)
+                .Select(s => (int?)s.ScheduleStage).FirstOrDefault() ?? 99),
             ("plantgrade", false) => query.OrderBy(x => x.PlantGrade),
             ("plantgrade", true) => query.OrderByDescending(x => x.PlantGrade),
             ("specification", false) => query.OrderBy(x => x.Specification),

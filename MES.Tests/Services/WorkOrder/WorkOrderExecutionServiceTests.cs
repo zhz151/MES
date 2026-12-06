@@ -655,6 +655,83 @@ public class WorkOrderExecutionServiceTests : TestBase
         sql.Should().Contain("CASE");
     }
 
+    // ==================== 订单阶段 / 订单工单分布（2026-12-07） ====================
+
+    [Fact]
+    public void FormatDistribution_固定顺序锁产检停完_零值省略()
+    {
+        // 下标=阶段：0暂停 1完成 2原锁 3在产 4成检
+        var counts = new int[5];
+        counts[0] = 1; // 停
+        counts[1] = 2; // 完
+        counts[2] = 3; // 锁
+        counts[3] = 4; // 产
+        counts[4] = 5; // 检
+
+        WorkOrderExecutionService.FormatDistribution(counts).Should().Be("3锁4产5检1停2完");
+    }
+
+    [Fact]
+    public void FormatDistribution_零值省略_全零返回横杠()
+    {
+        var counts = new int[5];
+        counts[2] = 2; // 仅原锁 2
+        WorkOrderExecutionService.FormatDistribution(counts).Should().Be("2锁");
+
+        WorkOrderExecutionService.FormatDistribution(new int[5]).Should().Be("-");
+    }
+
+    [Fact]
+    public void OrderScheduleStage筛选_含未排_SQL可翻译()
+    {
+        // 跨表筛选（订单读模型 ScheduleStage）通用反射筛选覆盖不到 → 独立方法必须可翻译为 SQL。
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
+            .Options;
+        using var ctx = new AppDbContext(options);
+
+        var filters = new List<FilterDescriptor>
+        {
+            // 空串=未排（无订单读模型行）+ 在产(3)
+            new() { Field = "OrderScheduleStage", Operator = "in", Values = new List<string> { "", "3" } }
+        };
+
+        var filtered = WorkOrderExecutionService.ApplyOrderScheduleStageFilter(
+            ctx.WorkOrderExecutionSummaries.AsNoTracking(),
+            ctx.OrderListSummaries.AsNoTracking(),
+            filters);
+
+        var sql = filtered.ToQueryString();
+        sql.Should().NotBeNullOrWhiteSpace();
+        sql.Should().Contain("OrderListSummary");
+    }
+
+    [Fact]
+    public void OrderScheduleStage排序_SQL可翻译()
+    {
+        // 「订单阶段」列排序走 ApplySorting 的跨表子查询分支，必须可翻译为 SQL。
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlServer("Server=.;Database=__TranslationCheck;Trusted_Connection=True;TrustServerCertificate=True;")
+            .Options;
+        using var ctx = new AppDbContext(options);
+
+        var method = typeof(WorkOrderExecutionService)
+            .GetMethod("ApplySorting", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var ordered = (IQueryable<WorkOrderExecutionSummary>)method.Invoke(null, new object[]
+        {
+            ctx.WorkOrderExecutionSummaries.AsNoTracking(),
+            ctx.WorkOrders.AsNoTracking(),
+            ctx.OrderListSummaries.AsNoTracking(),
+            "OrderScheduleStage",
+            false
+        })!;
+
+        var sql = ordered.ToQueryString();
+        sql.Should().NotBeNullOrWhiteSpace();
+        sql.Should().Contain("ORDER BY");
+        sql.Should().Contain("OrderListSummary");
+    }
+
     [Fact]
     public void UnpurchasedWeight_口径为三档Max0计划减已下单_不门控()
     {

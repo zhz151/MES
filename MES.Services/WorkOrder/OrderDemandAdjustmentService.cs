@@ -33,6 +33,7 @@ using MES.Data.Entities.Materials;
 using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Auth;
+using MES.Data.Entities.Order;
 
 using MES.Services.Helpers;
 using MES.Services.Printing;
@@ -60,6 +61,7 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
     {
         var summaryQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
         var urgingQuery = _context.Set<OrderDemandAdjustment>().AsNoTracking();
+        var orderSummaries = _context.Set<OrderListSummary>().AsNoTracking();
 
         // LEFT JOIN: WorkOrderExecutionSummary LEFT JOIN OrderDemandAdjustment
         var q = from e in summaryQuery
@@ -94,6 +96,8 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                     TotalQuantity = e.TotalQuantity,
                     TotalMeters = e.TotalMeters,
                     TotalWeight = e.TotalWeight,
+                    // 订单阶段（跨表：订单号 → OrderListSummary.ScheduleStage；无订单读模型行 → null=未排）
+                    OrderScheduleStage = orderSummaries.Where(o => o.OrderNumber == e.SalesOrderNo).Select(o => (int?)o.ScheduleStage).FirstOrDefault(),
                     ScheduleStage = e.ScheduleStage,
                     TotalRemainingWorkDays = e.TotalRemainingWorkDays,
                     CapacityWorkDays = e.CapacityWorkDays,
@@ -143,8 +147,30 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
                 (x.AdjustmentRemark != null && x.AdjustmentRemark.Contains(kw)));
         }
 
-        // 筛选
-        q = q.ApplyFilters(query.Filters);
+        // 筛选：订单阶段含空值（未排）逻辑需跨表子查询，故先从通用路径剔除、单独处理
+        var orderStageFilter = query.Filters?
+            .FirstOrDefault(f => string.Equals(f.Field, "OrderScheduleStage", StringComparison.OrdinalIgnoreCase));
+        var remainingFilters = query.Filters?
+            .Where(f => !string.Equals(f.Field, "OrderScheduleStage", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        q = q.ApplyFilters(remainingFilters);
+
+        if (orderStageFilter?.Values is { Count: > 0 } orderStageValues)
+        {
+            var orderStageVals = orderStageValues.Where(v => int.TryParse(v, out _)).Select(int.Parse).ToList();
+            var includeUnplanned = orderStageValues.Any(string.IsNullOrWhiteSpace);
+            if (includeUnplanned && orderStageVals.Count > 0)
+                q = q.Where(x =>
+                    !orderSummaries.Any(o => o.OrderNumber == x.SalesOrderNo)
+                    || orderSummaries.Any(o => o.OrderNumber == x.SalesOrderNo
+                        && o.ScheduleStage != null && orderStageVals.Contains(o.ScheduleStage.Value)));
+            else if (includeUnplanned)
+                q = q.Where(x => !orderSummaries.Any(o => o.OrderNumber == x.SalesOrderNo));
+            else if (orderStageVals.Count > 0)
+                q = q.Where(x =>
+                    orderSummaries.Any(o => o.OrderNumber == x.SalesOrderNo
+                        && o.ScheduleStage != null && orderStageVals.Contains(o.ScheduleStage.Value)));
+        }
 
         // 排序
         q = ApplySorting(q, query.SortBy, query.IsDescending);
@@ -154,6 +180,14 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
             .Skip((query.PageIndex - 1) * query.PageSize)
             .Take(query.PageSize)
             .ToListAsync();
+
+        // 订单工单分布（本页涉及的订单一次分组计数回填）
+        var orderDistributionMap = await OrderStageDistributionHelper.LoadDistributionMapAsync(_context, items.Select(i => i.SalesOrderNo));
+        foreach (var item in items)
+        {
+            if (orderDistributionMap.TryGetValue(item.SalesOrderNo, out var dist))
+                item.OrderWorkOrderDistribution = dist;
+        }
 
         return new PagedResult<OrderDemandAdjustmentDto>
         {
@@ -287,6 +321,14 @@ public class OrderDemandAdjustmentService : IOrderDemandAdjustmentService
     private static IQueryable<OrderDemandAdjustmentDto> ApplySorting(
         IQueryable<OrderDemandAdjustmentDto> query, string? sortBy, bool isDescending)
     {
+        if (string.Equals(sortBy, "OrderScheduleStage", StringComparison.OrdinalIgnoreCase))
+        {
+            // 订单阶段：未排（null）以 99 排最后
+            return isDescending
+                ? query.OrderByDescending(x => x.OrderScheduleStage ?? 99)
+                : query.OrderBy(x => x.OrderScheduleStage ?? 99);
+        }
+
         return string.IsNullOrWhiteSpace(sortBy)
             ? query.OrderByDescending(x => x.ScheduleStage)
             : query.ApplySort(sortBy, isDescending);

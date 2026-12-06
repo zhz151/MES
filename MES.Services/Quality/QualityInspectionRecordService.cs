@@ -204,26 +204,23 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     }
 
     /// <summary>
-    /// 定尺长度校验（2026-11-13 新版，新建 / 批量新建 / 列表内联编辑统一口径）。
+    /// 定尺长度校验（2026-12-07 改为只认工单，新建 / 批量新建 / 列表内联编辑统一口径）。
     /// <para>
     /// 「定尺」= 否 → 完全不校验，定尺长度由写入侧清空。<br/>
     /// 「定尺」= 是 → 定尺长度必填（硬阻断，过程检验同样生效）；格式非法硬阻断。
     /// </para>
     /// <para>
-    /// 仅<b>成检</b>生产模式行继续做 A/B/C 归属校验：
-    /// <list type="A">A：属于该批次工单的定尺长度 → 放行；</list>
-    /// <list type="B">B：不属于工单、但属于批次所属订单的定尺长度 → 提醒，可强制提交；</list>
-    /// <list type="C">C：既不属于工单、也不属于订单 → 提醒（前端两次红警），可强制提交。</list>
-    /// 订单明确非定尺（订单下无定尺族项次）→ 硬阻断，不豁免（Q6）。
-    /// 工单与订单均无定尺明细 → 硬阻断，不豁免（Q5）。
+    /// 仅<b>成检</b>生产模式行继续做归属校验：定尺长度必须属于该批次工单的定尺长度集合；
+    /// 工单无定尺明细 → 硬阻断；「非工单」批次无可比对源 → 不阻断。
+    /// 订单定尺长度不再作为放行依据（原 B/C 档 + 强制提交已移除）。
     /// </para>
     /// 返回 null 表示通过，否则返回提示文案（不含行号前缀，由调用方补充）。
     /// </summary>
     private static string? CheckFixedLength(
-        string? workOrderNo, string? salesOrderNo,
+        string? workOrderNo,
         bool isFixedLength, string? fixedLength,
-        HashSet<decimal> workOrderLengths, HashSet<decimal> orderFixedLengths,
-        bool forceSubmit, bool isFinalInspection)
+        HashSet<decimal> workOrderLengths,
+        bool isFinalInspection)
     {
         // ① 定尺 = 否 → 定尺长度不参与任何校验（写入侧统一清空）
         if (!isFixedLength) return null;
@@ -236,43 +233,23 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         var parsed = ParseFixedLength(fixedLength);
         if (parsed == null) return $"定尺长度格式不正确({fixedLength})";
 
-        // ④ 过程检验：不做 A/B/C 归属校验
+        // ④ 过程检验：不做归属校验
         if (!isFinalInspection) return null;
 
-        var hasOrder = !string.IsNullOrWhiteSpace(salesOrderNo);
+        // ⑤ 无真实工单（空 / 「非工单」）→ 无可比对源，不阻断
+        if (string.IsNullOrWhiteSpace(workOrderNo)
+            || string.Equals(workOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
+            return null;
 
-        // ⑤ 订单明确非定尺 → 硬阻断（不豁免）
-        if (hasOrder && orderFixedLengths.Count == 0)
-            return $"订单({salesOrderNo})非定尺，不允许提交定尺长度";
+        // ⑥ 工单无定尺明细 → 硬阻断
+        if (workOrderLengths.Count == 0)
+            return $"工单({workOrderNo})无定尺长度明细，不允许提交定尺长度";
 
-        // ⑥ 工单与订单均无定尺明细 → 硬阻断（不豁免）
-        if (!hasOrder && workOrderLengths.Count == 0)
-            return "工单与订单均无定尺长度明细，不允许提交定尺长度";
+        // ⑦ 必须属于该工单的定尺长度
+        if (!workOrderLengths.Contains(parsed.Value))
+            return $"定尺长度({fixedLength})不符合工单({workOrderNo})的定尺长度";
 
-        // ⑦ A：属于该批次工单 → 放行
-        if (workOrderLengths.Contains(parsed.Value)) return null;
-
-        // ⑧ B / C：可强制提交
-        if (forceSubmit) return null;
-        if (orderFixedLengths.Contains(parsed.Value))
-            return $"定尺长度({fixedLength})不属于该工单({workOrderNo})的定尺长度（属于订单定尺长度），请确认后强制提交";
-        return $"定尺长度({fixedLength})不符合批次所属订单({salesOrderNo})的定尺长度，请确认后强制提交";
-    }
-
-    /// <summary>
-    /// 取订单的定尺长度集合（2026-11-13）：该订单号下所有定尺族项次的 MaxLength 去重。
-    /// ⚠️ <see cref="LengthStatusExtensions.IsFixedFamily"/> 是扩展方法，EF 无法翻译 → 先投影再内存过滤。
-    /// </summary>
-    private async Task<HashSet<decimal>> GetOrderFixedLengthsAsync(string? salesOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(salesOrderNo)) return new HashSet<decimal>();
-        var rows = await _context.OrderItems.AsNoTracking()
-            .Where(i => i.OrderNumber == salesOrderNo && i.MaxLength.HasValue && i.MaxLength.Value > 0)
-            .Select(i => new { i.LengthStatus, i.MaxLength })
-            .ToListAsync();
-        return rows.Where(x => x.LengthStatus.IsFixedFamily())
-            .Select(x => x.MaxLength!.Value)
-            .ToHashSet();
+        return null;
     }
 
     /// <summary>
@@ -347,6 +324,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SequenceNumber = entity.SequenceNumber,
             ManufacturingSpec = entity.ManufacturingSpec,
             ProductStatus = entity.ProductStatus,
+            ManufacturingItem = pb?.ManufacturingItem,
             InspectionDate = entity.InspectionDate,
             ProductionBatchNo = entity.ProductionBatchNo ?? "",
             ProductionBatchId = entity.ProductionBatchId,
@@ -455,6 +433,26 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     case "ProcessName":
                         queryable = queryable.Where(r => r.ProcessName != null && filter.Values.Contains(r.ProcessName));
                         break;
+                    case "ManufacturingItem":
+                    {
+                        // 制造物品（2026-12-06）：仅「成检」生产模式行有意义，非成检行一律不参与筛选
+                        var matchItems = new List<OrderMatch>();
+                        foreach (var v in filter.Values)
+                        {
+                            if (Enum.TryParse<OrderMatch>(v, true, out var m)) matchItems.Add(m);
+                        }
+                        if (matchItems.Count == 0)
+                        {
+                            queryable = queryable.Where(r => false);
+                        }
+                        else
+                        {
+                            queryable = queryable.Where(r =>
+                                (r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection)
+                                && matchItems.Contains(r.ProductionBatch.ManufacturingItem));
+                        }
+                        break;
+                    }
                     default:
                         remainingFilters.Add(filter);
                         break;
@@ -492,6 +490,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 SequenceNumber = r.SequenceNumber,
                 ManufacturingSpec = r.ManufacturingSpec,
                 ProductStatus = r.ProductStatus,
+                ManufacturingItem = pb?.ManufacturingItem,
                 InspectionDate = r.InspectionDate,
                 ProcessGroupId = r.ProcessGroupId,
                 ProcessName = r.ProcessName,
@@ -737,26 +736,20 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 throw new BusinessException(quantityError);
         }
 
-        // 定尺长度校验（2026-11-13 新版口径）：
-        // 「定尺」= 是 → 定尺长度必填（过程检 / 成检一律生效）；仅成检继续做 A/B/C 归属校验；
+        // 定尺长度校验（2026-12-07 改为只认工单）：
+        // 「定尺」= 是 → 定尺长度必填（过程检 / 成检一律生效）；仅成检做归属工单校验；
         // 「定尺」= 否 → 不校验，写入侧清空定尺长度。
         if (request.IsFixedLength)
         {
             HashSet<decimal> workOrderLengths = new();
-            HashSet<decimal> orderFixedLengths = new();
-            if (!isProcessInspection)
-            {
-                if (!string.IsNullOrWhiteSpace(prodBatch.WorkOrderNo))
-                    workOrderLengths = await _fixedLengthWorkOrderService
-                        .GetLengthsByWorkOrderNoAsync(prodBatch.WorkOrderNo);
-                orderFixedLengths = await GetOrderFixedLengthsAsync(prodBatch.SalesOrderNo);
-            }
+            if (!isProcessInspection && !string.IsNullOrWhiteSpace(prodBatch.WorkOrderNo))
+                workOrderLengths = await _fixedLengthWorkOrderService
+                    .GetLengthsByWorkOrderNoAsync(prodBatch.WorkOrderNo);
 
             var fixedLengthError = CheckFixedLength(
-                prodBatch.WorkOrderNo, prodBatch.SalesOrderNo,
+                prodBatch.WorkOrderNo,
                 isFixedLength: true, request.FixedLength,
-                workOrderLengths, orderFixedLengths,
-                request.ForceSubmit, !isProcessInspection);
+                workOrderLengths, !isProcessInspection);
             if (fixedLengthError != null)
                 throw new BusinessException(fixedLengthError);
         }
@@ -861,6 +854,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SequenceNumber = entity.SequenceNumber,
             ManufacturingSpec = entity.ManufacturingSpec,
             ProductStatus = entity.ProductStatus,
+            ManufacturingItem = entity.ProductionBatch?.ManufacturingItem,
             InspectionDate = entity.InspectionDate,
             ProductionBatchNo = entity.ProductionBatchNo ?? "",
             ProductionBatchId = entity.ProductionBatchId,
@@ -959,8 +953,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 throw new BusinessException(quantityError);
         }
 
-        // ④ 定尺长度校验（2026-11-13 新版，与新建 / 批量新建同口径）：
-        //    「定尺」= 是 → 定尺长度必填（过程检 / 成检一律生效）；仅成检继续做 A/B/C 归属校验；
+        // ④ 定尺长度校验（2026-12-07 改为只认工单，与新建 / 批量新建同口径）：
+        //    「定尺」= 是 → 定尺长度必填（过程检 / 成检一律生效）；仅成检做归属工单校验；
         //    「定尺」= 否 → 不校验，定尺长度落空。
         //    存量值先归一（容忍历史 "6000mm"），避免编辑旧记录时被格式校验卡住；新传值原样送校验以照实报格式错误。
         var isFixedLength = request.IsFixedLength ?? entity.IsFixedLength;
@@ -970,20 +964,14 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         if (isFixedLength)
         {
             HashSet<decimal> workOrderLengths = new();
-            HashSet<decimal> orderFixedLengths = new();
-            if (!isProcessInspection)
-            {
-                if (!string.IsNullOrWhiteSpace(batchInfo?.WorkOrderNo))
-                    workOrderLengths = await _fixedLengthWorkOrderService
-                        .GetLengthsByWorkOrderNoAsync(batchInfo.WorkOrderNo);
-                orderFixedLengths = await GetOrderFixedLengthsAsync(batchInfo?.SalesOrderNo);
-            }
+            if (!isProcessInspection && !string.IsNullOrWhiteSpace(batchInfo?.WorkOrderNo))
+                workOrderLengths = await _fixedLengthWorkOrderService
+                    .GetLengthsByWorkOrderNoAsync(batchInfo.WorkOrderNo);
 
             var fixedLengthError = CheckFixedLength(
-                batchInfo?.WorkOrderNo, batchInfo?.SalesOrderNo,
+                batchInfo?.WorkOrderNo,
                 isFixedLength: true, fixedLengthValue,
-                workOrderLengths, orderFixedLengths,
-                request.ForceSubmit, !isProcessInspection);
+                workOrderLengths, !isProcessInspection);
             if (fixedLengthError != null)
                 throw new BusinessException(fixedLengthError);
         }
@@ -1055,6 +1043,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             SequenceNumber = entity.SequenceNumber,
             ManufacturingSpec = entity.ManufacturingSpec,
             ProductStatus = entity.ProductStatus,
+            ManufacturingItem = entity.ProductionBatch?.ManufacturingItem,
             InspectionDate = entity.InspectionDate,
             ProductionBatchNo = entity.ProductionBatchNo ?? "",
             ProductionBatchId = entity.ProductionBatchId,
@@ -1144,16 +1133,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             if (fixedLengthSets.ContainsKey(key)) continue;
             fixedLengthSets[key] = await _fixedLengthWorkOrderService
                 .GetLengthsByWorkOrderNoAsync(b.WorkOrderNo);
-        }
-
-        // 预取：各批次所属订单的定尺长度集合（2026-11-13 新版 A/B/C 校验用，按订单号去重）
-        var orderFixedLengthSets = new Dictionary<string, HashSet<decimal>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var b in batchLookup.Values)
-        {
-            if (string.IsNullOrWhiteSpace(b.SalesOrderNo)) continue;
-            var key = b.SalesOrderNo.Trim();
-            if (orderFixedLengthSets.ContainsKey(key)) continue;
-            orderFixedLengthSets[key] = await GetOrderFixedLengthsAsync(b.SalesOrderNo);
         }
 
         // 预查询：各批次已有的成品检验记录（用于重复校验）
@@ -1352,25 +1331,21 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     errors.Add($"第{i + 1}行：检验重量({request.Weight})不能大于现有效原料重量({maxWeight})");
             }
 
-            // 定尺长度校验（2026-11-13 新版）：「定尺」= 是 → 必填（过程检 / 成检一律生效）；
-            // 仅成检做 A/B/C 归属校验；「定尺」= 否 → 不校验（写入侧清空定尺长度）。
+            // 定尺长度校验（2026-12-07 改为只认工单）：「定尺」= 是 → 必填（过程检 / 成检一律生效）；
+            // 仅成检做归属工单校验；「定尺」= 否 → 不校验（写入侧清空定尺长度）。
             if (request.IsFixedLength)
             {
                 HashSet<decimal> workOrderLengths = new();
-                HashSet<decimal> orderFixedLengths = new();
                 if (!isProcessRow)
                 {
                     workOrderLengths = fixedLengthSets.GetValueOrDefault(
                         batch.WorkOrderNo?.Trim() ?? "", new HashSet<decimal>());
-                    orderFixedLengths = orderFixedLengthSets.GetValueOrDefault(
-                        batch.SalesOrderNo?.Trim() ?? "", new HashSet<decimal>());
                 }
 
                 var fixedLengthErr = CheckFixedLength(
-                    batch.WorkOrderNo, batch.SalesOrderNo,
+                    batch.WorkOrderNo,
                     isFixedLength: true, request.FixedLength,
-                    workOrderLengths, orderFixedLengths,
-                    request.ForceSubmit, !isProcessRow);
+                    workOrderLengths, !isProcessRow);
                 if (fixedLengthErr != null)
                     errors.Add($"第{i + 1}行：{fixedLengthErr}");
             }
@@ -1684,6 +1659,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     r.SequenceNumber,
                     r.ManufacturingSpec,
                     r.ProductStatus,
+                    ManufacturingItem = r.ProductionBatch.ManufacturingItem,
                     r.DefectDescription,
                     r.OuterDiameterRange,
                     r.WallThicknessRange,
@@ -1716,6 +1692,11 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 ["SectionName"] = all.Select(x => x.SectionName ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["ManufacturingSpec"] = all.Select(x => x.ManufacturingSpec ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["ProductStatus"] = all.Select(x => x.ProductStatus ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+                // 制造物品（2026-12-06）：仅「成检」行有意义 → 只取成检行，按枚举值序
+                ["ManufacturingItem"] = all
+                    .Where(x => !IsProcessInspectionRecord(x.ProcessName))
+                    .Select(x => x.ManufacturingItem)
+                    .Distinct().OrderBy(v => v).Select(v => v.ToString()).ToList(),
                 ["IsFixedLength"] = all.Select(x => x.IsFixedLength ? "True" : "False").Distinct().OrderBy(v => v).ToList(),
                 ["DefectDescription"] = all.Select(x => x.DefectDescription ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
                 ["OuterDiameterRange"] = all.Select(x => x.OuterDiameterRange ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
@@ -1765,9 +1746,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             workOrderLengths = await _fixedLengthWorkOrderService
                 .GetLengthsByWorkOrderNoAsync(raw.WorkOrderNo);
 
-        // 该批次所属订单的定尺长度集合 + 「定尺」默认值（2026-11-13）：
+        // 「定尺」默认值（2026-11-13）：
         // 默认值 = 批次所属工单的长度状态是否定尺族（定尺 / 多种定尺）。
-        var orderLengths = await GetOrderFixedLengthsAsync(raw.SalesOrderNo);
         var isFixedLengthDefault = await ResolveDefaultIsFixedLengthAsync(raw.WorkOrderNo);
 
         var batch = new BatchLookupResultDto
@@ -1784,7 +1764,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 ? raw.MinLength.Value.ToString("G29")
                 : null,
             FixedLengths = workOrderLengths?.OrderBy(x => x).ToList() ?? new List<decimal>(),
-            OrderFixedLengths = orderLengths.OrderBy(x => x).ToList(),
             IsFixedLengthDefault = isFixedLengthDefault,
             UnitWeight = raw.UnitWeight
         };
@@ -1990,6 +1969,13 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ("manufacturingspec", true) => queryable.OrderByDescending(r => r.ManufacturingSpec ?? ""),
             ("productstatus", false) => queryable.OrderBy(r => r.ProductStatus ?? ""),
             ("productstatus", true) => queryable.OrderByDescending(r => r.ProductStatus ?? ""),
+            // 制造物品（2026-12-06）：仅成检行有意义 → 成检行整体排在非成检行之前（组内按枚举序）
+            ("manufacturingitem", false) => queryable
+                .OrderBy(r => r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1)
+                .ThenBy(r => r.ProductionBatch.ManufacturingItem),
+            ("manufacturingitem", true) => queryable
+                .OrderByDescending(r => r.ProcessName == null || r.ProcessName == "" || r.ProcessName == ProcessKeys.AdditionalFinalInspection ? 0 : 1)
+                .ThenByDescending(r => r.ProductionBatch.ManufacturingItem),
             ("shift", false) => queryable.OrderBy(r => r.Shift),
             ("shift", true) => queryable.OrderByDescending(r => r.Shift),
             ("equipmentname", false) => queryable.OrderBy(r => r.EquipmentName ?? ""),

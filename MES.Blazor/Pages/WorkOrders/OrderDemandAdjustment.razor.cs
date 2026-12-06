@@ -85,7 +85,7 @@ public partial class OrderDemandAdjustment
         _allColumns.Where(c => c.Visible).ToList();
 
     // 列显隐默认布局版本：调整默认显隐后须递增，使已持久化 PageState 失效、新默认立即生效（2026-09-08）
-    private const string ColumnLayoutVersion = "v4";
+    private const string ColumnLayoutVersion = "v5";
     private string PageStateStorageKey => $"workorders-demand-adjustment-{ColumnLayoutVersion}";
 
     private static List<ColumnDef> GetAllColumnDefs()
@@ -120,7 +120,9 @@ public partial class OrderDemandAdjustment
         // G12: 实时关注（与工单执行状况读模型 G3 对齐：顺序一致；原「主号-」前缀已取消，改按工单独立）
         var g12 = new List<ColumnDef>
         {
-            new() { Key = "ScheduleStage",           Label = "执行阶段",           SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "OrderScheduleStage",      Label = "订单阶段",           SortKey = "OrderScheduleStage",      FilterType = "enum", Width = "100", EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",    Width = "120", GroupKey = 12, GroupName = "实时关注" },
+            new() { Key = "ScheduleStage",           Label = "工单执行阶段",       SortKey = "ScheduleStage",           FilterType = "enum", Width = "120", EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "UrgencyLevel",            Label = "紧急性",         SortKey = "UrgencyLevel",            FilterType = "string", Width = "120",                              GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "120", Visible = false, GroupKey = 12, GroupName = "实时关注" },
             new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 12, GroupName = "实时关注" },
@@ -681,6 +683,16 @@ public partial class OrderDemandAdjustment
             case "TotalWeight":
                 builder.AddContent(0, ((int)item.TotalWeight).ToString());
                 break;
+            case "OrderScheduleStage":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", item.OrderScheduleStage.HasValue ? DisplayHelper.GetScheduleStageColor(item.OrderScheduleStage.Value) : Color.Default);
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.OrderScheduleStageText)));
+                builder.CloseComponent();
+                break;
+            case "OrderWorkOrderDistribution":
+                builder.AddContent(0, item.OrderWorkOrderDistribution ?? "-");
+                break;
             case "ScheduleStage":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);
@@ -877,6 +889,8 @@ public partial class OrderDemandAdjustment
         "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength) ?? "",
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod) ?? "",
         "DelayPenalty" => item.DelayPenaltyText,
+        "OrderScheduleStage" => item.OrderScheduleStageText,
+        "OrderWorkOrderDistribution" => item.OrderWorkOrderDistribution ?? "",
         "ScheduleStage" => item.ScheduleStageText,
         "IsUrging" => item.IsUrging ? "是" : "否",
         "IsBatchDelivery" => item.IsBatchDelivery ? "是" : "否",

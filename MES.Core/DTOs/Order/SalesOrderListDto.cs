@@ -106,9 +106,14 @@ public class SalesOrderListDto
     public int? ScheduleStage { get; set; }
 
     /// <summary>
-    /// 执行关注阶段中文显示
+    /// 订单阶段中文显示（未排/暂停/完成/原锁/在产/成检）
     /// </summary>
-    public string ScheduleStageText => IntStatusDisplayHelper.GetScheduleStageText(ScheduleStage, "未排产");
+    public string ScheduleStageText => IntStatusDisplayHelper.GetOrderScheduleStageText(ScheduleStage);
+
+    /// <summary>
+    /// 订单工单分布（如「2锁3产1检」，按工单阶段分组计数，零值省略，无工单 → "-"）
+    /// </summary>
+    public string? OrderWorkOrderDistribution { get; set; }
 
     /// <summary>
     /// 紧急性（A+急/A急/B顺/C缓/D缓，取最紧急）

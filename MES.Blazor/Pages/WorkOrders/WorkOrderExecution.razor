@@ -163,7 +163,7 @@
                         var _headerClass = GetHeaderGroupCss(col.GroupKey, _isGroupStart) + col.LevelCssClass + col.HighlightCssClass;
                         <MudTh Class="@_headerClass" Style="@($"width: {col.Width}px")">
                             <div class="col-header-cell">
-                                <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
+                                <span @onclick='() => ToggleSort(col.Key)' style="@(col.SortKey != null ? "cursor:pointer" : "cursor:default")" class="th-label">
                                     @if (col.HeaderLines is { Length: > 0 })
                                     {
                                         <span class="th-two-line">

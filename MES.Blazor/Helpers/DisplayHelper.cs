@@ -454,6 +454,12 @@ public static class DisplayHelper
                                  .Select(o => new EnumOption(o.Value, o.DisplayName))
                                  .ToList();
 
+    /// <summary>订单执行阶段筛选选项（6 档，简写：未排/原锁/在产/成检/暂停/完成）</summary>
+    public static List<EnumOption> GetOrderScheduleStageOptions()
+        => IntStatusDisplayHelper.GetOrderScheduleStageOptions()
+                                 .Select(o => new EnumOption(o.Value, o.DisplayName))
+                                 .ToList();
+
     /// <summary>计划覆盖档位筛选选项（5 档）</summary>
     public static List<EnumOption> GetPlanScheduleStageOptions()
         => IntStatusDisplayHelper.GetPlanScheduleStageOptions()

@@ -132,38 +132,9 @@ public class ProductionRecordServiceTests : TestBase
         var batch = await SeedBatchAsync(ctx, batchNo);
         batch.LengthStatus = nameof(LengthStatus.Fixed);
         await ctx.SaveChangesAsync();
-        // 2026-11-13：定尺长度校验对齐成品检验（A/B/C 归属 + 订单非定尺硬阻断）
-        // → 该夹具默认订单侧也具备 4000/8000 定尺项次，使「在集合」用例走 A 档放行。
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
+        // 定尺长度校验只认工单：该夹具默认工单定尺集合 = 4000/8000（由 CreateCutMatchSvcMock 提供）。
         await SeedProcessGroupAsync(ctx, batch.Id);
         return batch;
-    }
-
-    /// <summary>
-    /// 种「订单定尺项次」：每个长度一条 OrderItem（LengthStatus=Fixed），
-    /// 供定尺长度 A/B/C 归属校验的订单侧集合取数（与成品检验同口径）。
-    /// 2026-11-13 新增：批次所属订单无定尺项次会被硬阻断，需要订单侧集合的用例必须显式种入。
-    /// </summary>
-    private static async Task SeedOrderFixedLengthsAsync(
-        AppDbContext ctx, string orderNumber = "SO-001", params decimal[] lengths)
-    {
-        var seq = 1;
-        foreach (var length in lengths)
-        {
-            ctx.OrderItems.Add(new MES.Data.Entities.Order.OrderItem
-            {
-                SalesOrderId = 1,
-                OrderNumber = orderNumber,
-                Sequence = seq++,
-                DeliveryDate = DateTime.Today.AddMonths(1),
-                StandardGrade = "304",
-                PlantGrade = "304",
-                Specification = "219*8",
-                LengthStatus = LengthStatus.Fixed,
-                MaxLength = length
-            });
-        }
-        await ctx.SaveChangesAsync();
     }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
@@ -541,8 +512,7 @@ public class ProductionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
-        // 订单侧有 6000 定尺项次，但该工单没有 → B 档（提醒型，可强制提交）
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
+        // 工单定尺集合 = 4000/8000，提交 6000 → 不符合工单（硬阻断）
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
@@ -559,7 +529,7 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*成品切割长度(6000mm)不属于该工单(WO-001)的定尺长度（属于订单定尺长度），请确认后强制提交*");
+            .WithMessage("*成品切割长度(6000mm)不符合工单(WO-001)的定尺长度*");
     }
 
     [Fact]
@@ -568,7 +538,6 @@ public class ProductionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         var pg = await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
@@ -602,16 +571,15 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-11-13：定尺长度校验对齐成品检验 —— 订单明确非定尺（订单下无定尺族项次）时，
-    /// 提交非预成切定尺长度一律硬阻断，不再是「工单集合为空即跳过」。
+    /// 2026-12-07：定尺长度校验只认「工单」—— 工单无定尺长度明细时硬阻断。
     /// </summary>
     [Fact]
-    public async Task CreateProductionRecordAsync_订单非定尺_抛出BusinessException()
+    public async Task CreateProductionRecordAsync_工单无定尺明细_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 工单无定尺明细 + 订单无定尺项次
+        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 工单无定尺明细
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
@@ -627,37 +595,7 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*订单(SO-001)非定尺*");
-    }
-
-    // ========== 工单与订单均无定尺明细 → 硬阻断（2026-11-13 对齐成品检验）==========
-
-    [Fact]
-    public async Task CreateProductionRecordAsync_工单与订单均无定尺明细_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        batch.LengthStatus = nameof(LengthStatus.Fixed);
-        batch.SalesOrderNo = ""; // 无订单可比对
-        await ctx.SaveChangesAsync();
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 工单、订单均无定尺明细
-
-        var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
-            ProductionBatchNo = "BATCH001",
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.CutToLength,
-            ExecDate = DateTime.Today,
-            CutLines = new List<SaveProductionRecordCutLineRequest>
-            {
-                new() { FinishedCutLength = 6000m, PostCutQuantity = 10 }
-            }
-        });
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*工单与订单均无定尺长度明细*");
+            .WithMessage("*工单(WO-001)无定尺长度明细*");
     }
 
     [Fact]
@@ -690,12 +628,11 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task BatchCreateProductionRecordsAsync_工单与订单均无定尺明细_整批拒绝()
+    public async Task BatchCreateProductionRecordsAsync_工单无定尺明细_整批拒绝()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         batch.LengthStatus = nameof(LengthStatus.Fixed);
-        batch.SalesOrderNo = "";
         await ctx.SaveChangesAsync();
         await SeedProcessGroupAsync(ctx, batch.Id);
         var activeEmployees = new ActiveEmployeeSet();
@@ -723,7 +660,7 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*工单与订单均无定尺长度明细*");
+            .WithMessage("*工单(WO-001)无定尺长度明细*");
     }
 
     [Fact]
@@ -732,8 +669,7 @@ public class ProductionRecordServiceTests : TestBase
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
-        // 订单侧只有 4000/8000 → 6000 既不属于工单也不属于订单 = C 档
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
+        // 工单定尺集合 = 4000/8000，提交 6000 → 不符合工单
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
@@ -759,82 +695,15 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*成品切割长度(6000mm)不符合批次所属订单(SO-001)的定尺长度，请确认后强制提交*");
+            .WithMessage("*成品切割长度(6000mm)不符合工单(WO-001)的定尺长度*");
     }
 
-    // ========== 强制提交（2026-11-06）：非预成切长度不属于工单定尺集合 ==========
-
     [Fact]
-    public async Task CreateProductionRecordAsync_定尺切割长度不在集合_强制提交_成功创建()
+    public async Task UpdateCutLinesAsync_定尺切割长度不在集合_抛出BusinessException()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
-            ProductionBatchNo = "BATCH001",
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.CutToLength,
-            ExecDate = DateTime.Today,
-            ForceSubmit = true,
-            CutLines = new List<SaveProductionRecordCutLineRequest>
-            {
-                new() { FinishedCutLength = 6000m, PostCutQuantity = 10 }
-            }
-        });
-
-        result.Should().NotBeNull();
-        result.CutLines.Should().ContainSingle();
-        result.CutLines[0].FinishedCutLength.Should().Be(6000m);
-    }
-
-    [Fact]
-    public async Task UpdateProductionRecordAsync_定尺切割长度不在集合_强制提交_成功更新()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
-            ProductionBatchNo = "BATCH001",
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.CutToLength,
-            ExecDate = DateTime.Today,
-            CutLines = new List<SaveProductionRecordCutLineRequest>
-            {
-                new() { FinishedCutLength = 4000m, PostCutQuantity = 10 }
-            }
-        });
-
-        var result = await svc.UpdateProductionRecordAsync(created.Id, new UpdateProductionRecordRequest
-        {
-            ExecDate = DateTime.Today,
-            ForceSubmit = true,
-            CutLines = new List<SaveProductionRecordCutLineRequest>
-            {
-                new() { FinishedCutLength = 6000m, PostCutQuantity = 10 }
-            }
-        });
-
-        result.CutLines.Should().ContainSingle();
-        result.CutLines[0].FinishedCutLength.Should().Be(6000m);
-    }
-
-    [Fact]
-    public async Task UpdateCutLinesAsync_定尺切割长度不在集合_未强制_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
@@ -856,43 +725,12 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*成品切割长度(6000mm)不符合批次所属订单(SO-001)的定尺长度，请确认后强制提交*");
-    }
-
-    [Fact]
-    public async Task UpdateCutLinesAsync_定尺切割长度不在集合_强制提交_成功更新()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
-
-        var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
-            ProductionBatchNo = "BATCH001",
-            ProcessName = "60冷轧",
-            ManufacturingSpec = "219*8",
-            SectionName = SectionKeys.CutToLength,
-            ExecDate = DateTime.Today,
-            CutLines = new List<SaveProductionRecordCutLineRequest>
-            {
-                new() { FinishedCutLength = 4000m, PostCutQuantity = 10 }
-            }
-        });
-
-        var result = await svc.UpdateCutLinesAsync(created.Id, new List<SaveProductionRecordCutLineRequest>
-        {
-            new() { FinishedCutLength = 6000m, PostCutQuantity = 10 }
-        }, forceSubmit: true);
-
-        result.CutLines.Should().ContainSingle();
-        result.CutLines[0].FinishedCutLength.Should().Be(6000m);
+            .WithMessage("*成品切割长度(6000mm)不符合工单(WO-001)的定尺长度*");
     }
 
     /// <summary>
     /// 2026-11-13：预成切不参与定尺长度归属校验（预成切只是断切分段，不是正式成品长度），
-    /// 即使长度恰好落在正式定尺集合内也放行。
+    /// 即使长度恰好落在工单定尺集合内也放行。
     /// </summary>
     [Fact]
     public async Task CreateProductionRecordAsync_预成切长度属于定尺集合_成功创建()
@@ -921,12 +759,11 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateProductionRecordAsync_工单与订单均无定尺明细_强制提交仍抛出()
+    public async Task CreateProductionRecordAsync_工单无定尺明细_定尺工段硬阻断()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         batch.LengthStatus = nameof(LengthStatus.Fixed);
-        batch.SalesOrderNo = "";
         await ctx.SaveChangesAsync();
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock());
@@ -938,7 +775,6 @@ public class ProductionRecordServiceTests : TestBase
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.CutToLength,
             ExecDate = DateTime.Today,
-            ForceSubmit = true, // 判据失效兜底不受强制提交豁免
             CutLines = new List<SaveProductionRecordCutLineRequest>
             {
                 new() { FinishedCutLength = 6000m, PostCutQuantity = 10 }
@@ -946,7 +782,7 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*工单与订单均无定尺长度明细*");
+            .WithMessage("*工单(WO-001)无定尺长度明细*");
     }
 
     [Fact]
@@ -1062,9 +898,7 @@ public class ProductionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
+        await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
@@ -1097,9 +931,7 @@ public class ProductionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
+        await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
@@ -1244,9 +1076,7 @@ public class ProductionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 4000m, 8000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
+        await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
@@ -2233,9 +2063,7 @@ public class ProductionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
+        await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
@@ -2287,9 +2115,7 @@ public class ProductionRecordServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        await SeedOrderFixedLengthsAsync(ctx, "SO-001", 6000m);
-        var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
+        await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {

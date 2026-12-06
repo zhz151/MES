@@ -1838,8 +1838,6 @@
                 ActualSpecification = first.ActualSpecification,
                 WorkOrderNo = first.WorkOrderNo,
                 SourceOrderNo = first.SourceOrderNo,
-                // 定尺切割长度匹配硬校验（「检验入库」按生产批号时由后端核查工单定尺长度）
-                EnforceCutLengthMatch = true,
                 // 行级字段（所有可编辑字段按行发送，行值优先于公共值）
                 Rows = _rows.Select(r => new InboundRow
                 {
@@ -1949,8 +1947,7 @@
                     Remark = r.Remark,
                     WorkOrderNo = r.WorkOrderNo,
                     SourceOrderNo = r.SourceOrderNo,
-                    SourceOrderSequence = r.SourceOrderSequence,
-                    EnforceCutLengthMatch = false
+                    SourceOrderSequence = r.SourceOrderSequence
                 };
 
                 var result = await InventoryService.InboundAsync(request);

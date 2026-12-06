@@ -15,7 +15,6 @@
 @inject ColumnPrefsService ColumnPrefs
 @inject EmployeeService EmployeeService
 @inject StandardWorkDayService StandardWorkDayService
-@inject IDialogService DialogService
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -372,11 +371,9 @@
         public List<BatchProcessModeOptionDto> ProcessModes { get; set; } = new();
         /// <summary>
         /// 该批次所属工单的定尺长度集合（选批次后带出，2026-11-06）：
-        /// 集合非空 = 工单为「定尺 / 多种定尺」→ 成检行定尺长度必填；提交前据此做本地提醒校验。
+        /// 集合非空 = 工单为「定尺 / 多种定尺」→ 成检行定尺长度必填；提交前据此做本地校验（唯一判定依据）。
         /// </summary>
         public List<decimal> WorkOrderFixedLengths { get; set; } = new();
-        /// <summary>该批次所属订单的定尺长度集合（选批次后带出，2026-11-13，用于 B/C 档提醒校验）</summary>
-        public List<decimal> OrderFixedLengths { get; set; } = new();
         /// <summary>
         /// 「定尺」默认值底稿（选批次后带出，2026-11-13）：
         /// 批次所属工单的长度状态是否定尺族（定尺 / 多种定尺）。选生产模式时据此决定「成检行默认是」。
@@ -579,7 +576,6 @@
             newRow.ProcessGroupId = source.ProcessGroupId;
             newRow.ProcessModes = source.ProcessModes;
             newRow.WorkOrderFixedLengths = source.WorkOrderFixedLengths;
-            newRow.OrderFixedLengths = source.OrderFixedLengths;
             newRow.BatchIsFixedLength = source.BatchIsFixedLength;
             newRow.IsFixedLength = source.IsFixedLength;
             newRow.ManufacturingSpec = source.ManufacturingSpec;
@@ -619,7 +615,6 @@
         dest.ProcessGroupId = source.ProcessGroupId;
         dest.ProcessModes = source.ProcessModes;
         dest.WorkOrderFixedLengths = source.WorkOrderFixedLengths;
-        dest.OrderFixedLengths = source.OrderFixedLengths;
         dest.BatchIsFixedLength = source.BatchIsFixedLength;
         dest.ManufacturingSpec = source.ManufacturingSpec;
         dest.UnitWeight = source.UnitWeight;
@@ -703,7 +698,6 @@
         row.ManufacturingSpec = null;
         row.ProcessModes = new();
         row.WorkOrderFixedLengths = new();
-        row.OrderFixedLengths = new();
         row.BatchIsFixedLength = false;
         row.ProcessGroupId = null;
         row.UnitWeight = null;
@@ -744,9 +738,8 @@
         row.SourceUnit = lookup.SourceUnit;
         row.FurnaceNo = lookup.FurnaceNo;
         row.PlantGrade = lookup.PlantGrade;
-        // 定尺长度改为纯手工填写（2026-11-06）：不再自动带出，只下发工单/订单定尺长度集合供提交前校验
+        // 定尺长度改为纯手工填写（2026-11-06）：不再自动带出，只下发工单定尺长度集合供提交前校验
         row.WorkOrderFixedLengths = lookup.FixedLengths ?? new();
-        row.OrderFixedLengths = lookup.OrderFixedLengths ?? new();
         row.BatchIsFixedLength = lookup.IsFixedLengthDefault;
         // 生产模式：带出该批次可选生产模式，按检验项目给默认值（表检=过程检验取非成检模式）
         // 单支重由 SetProcessMode 随所选模式带出（2026-11-06：不再用批次级成品单支重）
@@ -774,19 +767,14 @@
     }
 
     /// <summary>
-    /// 定尺长度校验（2026-11-13 新版口径）：
+    /// 定尺长度校验（2026-12-07 改为只认工单）：
     /// ① 定尺 = 否 → 不参与任何校验（写入侧自动清空定尺长度）；
     /// ② 定尺 = 是 → 定尺长度必填（硬错误，过程检同样生效）、格式合法（硬错误）；
-    /// ③ 过程检验到此为止（不做 A/B/C 归属校验）；
-    /// ④ 成检：订单明确非定尺 → 硬错误；工单与订单均无定尺明细 → 硬错误；
-    /// ⑤ A 档 = 属于该批次工单的定尺长度 → 放行；
-    /// ⑥ B 档 = 属于订单定尺长度但不属于工单 → 提醒（1 次确认后可强制提交）；
-    /// ⑦ C 档 = 不符合批次所属订单的定尺长度 → 红警（2 次确认后可强制提交）。
-    /// 服务端按同一口径复核。
+    /// ③ 过程检验到此为止（不做归属校验）；
+    /// ④ 成检：工单无定尺明细 → 硬错误；定尺长度必须属于该批次工单的定尺长度集合。
+    /// 「非工单」批次（或工单号为空）无可比对源 → 不校验。服务端按同一口径复核。
     /// </summary>
-    private static void CollectFixedLengthIssues(
-        EditRow row, int rowNo,
-        List<string> errors, List<string> warnings, List<string> alerts)
+    private static void CollectFixedLengthIssues(EditRow row, int rowNo, List<string> errors)
     {
         if (!row.IsFixedLength) return;
 
@@ -796,7 +784,7 @@
             return;
         }
 
-        // 格式非法一律硬错误：不混进「确认后可强制提交」的提醒
+        // 格式非法一律硬错误
         var parsed = ParseFixedLengthValue(row.FixedLength);
         if (parsed == null)
         {
@@ -806,31 +794,21 @@
 
         if (!IsFinalInspectionRow(row)) return;
 
-        var hasOrder = !string.IsNullOrWhiteSpace(row.SalesOrderNo);
-        if (hasOrder && row.OrderFixedLengths.Count == 0)
+        // 无真实工单（空 / 「非工单」）→ 无可比对源，不校验
+        if (string.IsNullOrWhiteSpace(row.WorkOrderNo)
+            || string.Equals(row.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        if (row.WorkOrderFixedLengths.Count == 0)
         {
-            errors.Add($"第{rowNo}行：订单({row.SalesOrderNo})非定尺，不允许提交定尺长度");
+            errors.Add($"第{rowNo}行：工单({row.WorkOrderNo})无定尺长度明细，不允许提交定尺长度");
             return;
         }
 
-        if (!hasOrder && row.WorkOrderFixedLengths.Count == 0)
-        {
-            errors.Add($"第{rowNo}行：工单与订单均无定尺长度明细，不允许提交定尺长度");
-            return;
-        }
-
-        // A 档：属于该批次工单 → 放行
+        // 必须属于该批次工单的定尺长度
         if (row.WorkOrderFixedLengths.Contains(parsed.Value)) return;
 
-        // B 档：属于订单定尺长度 → 提醒型（确认 1 次可强制提交）
-        if (row.OrderFixedLengths.Contains(parsed.Value))
-        {
-            warnings.Add($"第{rowNo}行：定尺长度({row.FixedLength})不属于该工单({row.WorkOrderNo})的定尺长度（属于订单定尺长度）");
-            return;
-        }
-
-        // C 档：不符合批次所属订单 → 红警（确认 2 次可强制提交）
-        alerts.Add($"第{rowNo}行：定尺长度({row.FixedLength})不符合批次所属订单({row.SalesOrderNo})的定尺长度");
+        errors.Add($"第{rowNo}行：定尺长度({row.FixedLength})不符合工单({row.WorkOrderNo})的定尺长度");
     }
 
     private async Task Submit()
@@ -838,10 +816,6 @@
         _errorMessage = string.Empty;
 
         var errors = new List<string>();
-        // 定尺长度 B 档「提醒型」问题（属于订单但不属于工单）：确认 1 次可强制提交
-        var warnings = new List<string>();
-        // 定尺长度 C 档「红警」问题（不符合订单定尺长度）：确认 2 次可强制提交
-        var alerts = new List<string>();
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
@@ -851,7 +825,7 @@
             {
                 if (!string.IsNullOrEmpty(r.BatchNoError))
                     errors.Add($"第{i + 1}行：{r.BatchNoError}");
-                CollectFixedLengthIssues(r, i + 1, errors, warnings, alerts);
+                CollectFixedLengthIssues(r, i + 1, errors);
             }
             // 生产模式决定「过程检验 / 成品检验」归属，必须显式选定（无「成检」行时服务端也会报错）
             if (!r.ProcessGroupId.HasValue)
@@ -880,46 +854,6 @@
         {
             Snackbar.Add(string.Join("；", errors), Severity.Error);
             return;
-        }
-
-        var forceSubmit = false;
-
-        // B 档（定尺长度属于订单但不属于工单）→ 提醒 1 次，确认后强制提交
-        if (warnings.Any())
-        {
-            var dialog = await DialogService.ShowAsync<ConfirmDialog>("定尺长度提醒", new DialogParameters
-            {
-                ["Title"] = "定尺长度提醒",
-                ["ContentText"] = string.Join("；", warnings) + "。是否仍然提交？",
-                ["ConfirmText"] = "仍然提交",
-                ["Color"] = Color.Warning
-            });
-            var dialogResult = await dialog.Result;
-            if (dialogResult.Canceled) return;
-            forceSubmit = true;
-        }
-
-        // C 档（不符合批次所属订单的定尺长度）→ 红警 2 次，均确认后强制提交
-        if (alerts.Any())
-        {
-            var first = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警",
-                ["ContentText"] = string.Join("；", alerts) + "。是否继续？",
-                ["ConfirmText"] = "继续",
-                ["Color"] = Color.Error
-            });
-            if ((await first.Result).Canceled) return;
-
-            var second = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警（再次确认）", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警（再次确认）",
-                ["ContentText"] = string.Join("；", alerts) + "。请再次确认：仍然提交该定尺长度？",
-                ["ConfirmText"] = "确认提交",
-                ["Color"] = Color.Error
-            });
-            if ((await second.Result).Canceled) return;
-            forceSubmit = true;
         }
 
         _isSubmitting = true;
@@ -956,8 +890,7 @@
                     WallThicknessRange = r.WallThicknessRange,
                     Pressure = r.Pressure,
                     HoldTime = r.HoldTime,
-                    DataSource = DataSourceKeys.Manual,
-                    ForceSubmit = forceSubmit
+                    DataSource = DataSourceKeys.Manual
                 };
             }).ToList();
 

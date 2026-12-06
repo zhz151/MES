@@ -51,20 +51,19 @@ public class ProductionRecordService
     }
 
     /// <summary>仅替换定尺切割明细（列表页子表弹窗专用）</summary>
-    /// <param name="forceSubmit">强制提交（2026-11-06）：非预成切长度不符合工单定尺时不再阻断</param>
     public async Task<ApiResponse<ProductionRecordDto>> UpdateCutLinesAsync(
-        int id, List<SaveProductionRecordCutLineRequest> lines, bool forceSubmit = false)
+        int id, List<SaveProductionRecordCutLineRequest> lines)
     {
         try
         {
-            var url = $"{BaseUrl}/record/{id}/cut-lines?forceSubmit={(forceSubmit ? "true" : "false")}";
+            var url = $"{BaseUrl}/record/{id}/cut-lines";
             return await _http.PutAsJsonAsync<List<SaveProductionRecordCutLineRequest>, ApiResponse<ProductionRecordDto>>(url, lines)
                    ?? ApiResponse<ProductionRecordDto>.Fail("更新失败");
         }
         catch (Exception ex) { return ApiResponse<ProductionRecordDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>取工单定尺长度集合（提交前做定尺切割长度 A 档判定用）</summary>
+    /// <summary>取工单定尺长度集合（提交前做定尺长度归属工单判定用）</summary>
     public async Task<ApiResponse<List<decimal>>> GetWorkOrderFixedLengthsAsync(string workOrderNo)
     {
         try
@@ -72,18 +71,6 @@ public class ProductionRecordService
             var url = $"{BaseUrl}/work-order-fixed-lengths?workOrderNo={Uri.EscapeDataString(workOrderNo ?? "")}";
             return await _http.GetFromJsonAsync<ApiResponse<List<decimal>>>(url)
                    ?? ApiResponse<List<decimal>>.Fail("获取工单定尺长度失败");
-        }
-        catch (Exception ex) { return ApiResponse<List<decimal>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
-    }
-
-    /// <summary>取订单定尺长度集合（提交前做 B 档提醒 / C 档红警判定用）</summary>
-    public async Task<ApiResponse<List<decimal>>> GetOrderFixedLengthsAsync(string salesOrderNo)
-    {
-        try
-        {
-            var url = $"{BaseUrl}/order-fixed-lengths?salesOrderNo={Uri.EscapeDataString(salesOrderNo ?? "")}";
-            return await _http.GetFromJsonAsync<ApiResponse<List<decimal>>>(url)
-                   ?? ApiResponse<List<decimal>>.Fail("获取订单定尺长度失败");
         }
         catch (Exception ex) { return ApiResponse<List<decimal>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }

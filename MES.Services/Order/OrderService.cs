@@ -288,6 +288,14 @@ public class OrderService : IOrderService
             BusinessCompleted = s.BusinessCompleted
         }).ToList();
 
+        // 订单工单分布（本页涉及的订单一次分组计数回填）
+        var distributionMap = await OrderStageDistributionHelper.LoadDistributionMapAsync(_context, items.Select(i => i.OrderNumber));
+        foreach (var item in items)
+        {
+            if (distributionMap.TryGetValue(item.OrderNumber, out var dist))
+                item.OrderWorkOrderDistribution = dist;
+        }
+
         return new PagedResult<SalesOrderListDto>
         {
             Items = items,

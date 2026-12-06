@@ -35,18 +35,12 @@ public interface IProductionRecordService
     /// <summary>
     /// 仅替换定尺切割明细（列表页子表弹窗专用；不触碰父记录其它字段）
     /// </summary>
-    /// <param name="forceSubmit">强制提交（2026-11-06）：非预成切长度不符合工单定尺集合时不再阻断；硬校验不受豁免</param>
-    Task<ProductionRecordDto> UpdateCutLinesAsync(int id, List<SaveProductionRecordCutLineRequest> lines, bool forceSubmit = false);
+    Task<ProductionRecordDto> UpdateCutLinesAsync(int id, List<SaveProductionRecordCutLineRequest> lines);
 
     /// <summary>
-    /// 取工单定尺长度集合（前端提交前做定尺切割长度 A 档判定用；集合为空 = 工单非定尺或定尺明细缺失）
+    /// 取工单定尺长度集合（前端提交前做定尺长度归属工单判定用；集合为空 = 工单非定尺或定尺明细缺失）
     /// </summary>
     Task<List<decimal>> GetWorkOrderFixedLengthsAsync(string workOrderNo);
-
-    /// <summary>
-    /// 取订单定尺长度集合（前端提交前做 B 档提醒 / C 档红警判定用；集合为空 = 订单非定尺）
-    /// </summary>
-    Task<List<decimal>> GetOrderFixedLengthsAsync(string salesOrderNo);
 
     /// <summary>
     /// 删除内部生产记录

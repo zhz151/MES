@@ -50,7 +50,7 @@ public partial class Orders
     // ========== 列定义 ==========
 
     // 列偏好版本键：变更默认显隐/分组后递增，强制老用户按新默认重新加载（col_prefs_orders_v2）
-    private const string ColumnPrefsVersion = "v4";
+    private const string ColumnPrefsVersion = "v5";
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
@@ -172,9 +172,11 @@ public partial class Orders
         new() { Key = "updatedby",   Label = "更新人",   Width = "100", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
         new() { Key = "lastchangedate",Label = "变更日期", SortKey = "lastchangedate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "② 订单确认", Visible = false },
         // ========== ③ 订单执行 ==========
-        new() { Key = "schedulestage",     Label = "执行阶段", SortKey = "schedulestage",     FilterType = "enum", Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
-               EnumOptions = new List<EnumOption> { new("", "未排产") }.Concat(DisplayHelper.GetScheduleStageOptions()).ToList(),
+        new() { Key = "schedulestage",     Label = "订单阶段", SortKey = "schedulestage",     FilterType = "enum", Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
+               EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(),
                DisplayConverter = v => v is SalesOrderListDto d ? d.ScheduleStageText : "-" },
+        new() { Key = "orderworkorderdistribution", Label = "订单工单分布", Width = "120", GroupKey = 3, GroupName = "③ 订单执行",
+               DisplayConverter = v => v is SalesOrderListDto d ? (d.OrderWorkOrderDistribution ?? "-") : "-" },
         new() { Key = "urgencylevel",      Label = "紧急性",   SortKey = "urgencylevel",      FilterType = "string", Width = "80", GroupKey = 3, GroupName = "③ 订单执行" },
         new() { Key = "estimatedcompletiondate", Label = "预计完成", SortKey = "estimatedcompletiondate", FilterType = "date", Width = "100", GroupKey = 3, GroupName = "③ 订单执行" },
         new() { Key = "FinishedInboundWeight",  Label = "成品入库量", SortKey = "finishedinboundweight",  Width = "100", GroupKey = 3, GroupName = "③ 订单执行",
@@ -675,6 +677,9 @@ public partial class Orders
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, order.ScheduleStageText)));
                 builder.CloseComponent();
                 break;
+            case "orderworkorderdistribution":
+                builder.AddContent(0, order.OrderWorkOrderDistribution ?? "-");
+                break;
             case "urgencylevel":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);
@@ -736,6 +741,7 @@ public partial class Orders
         "createdtime" => item.CreatedTime?.LocalDateTime.ToString("yyyy-MM-dd HH:mm"),
         "updatedby" => item.UpdatedBy,
         "schedulestage" => item.ScheduleStage?.ToString(),
+        "orderworkorderdistribution" => item.OrderWorkOrderDistribution,
         "urgencylevel" => item.UrgencyLevel,
         "estimatedcompletiondate" => item.EstimatedCompletionDate?.ToString("yyyy-MM-dd"),
         "FinishedInboundWeight" => DisplayHelper.FormatWeight1(item.FinishedInboundWeight),
@@ -751,6 +757,7 @@ public partial class Orders
         "notech" => item.HasTechnicalRequirement ? "已编辑" : "未编辑",
         "status" => GetStatusText(item.Status),
         "schedulestage" => item.ScheduleStageText,
+        "orderworkorderdistribution" => item.OrderWorkOrderDistribution ?? "-",
         "urgencylevel" => DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel),
         "businesscompleted" => item.BusinessCompletedText,
         _ => GetCellRawValue(item, key)

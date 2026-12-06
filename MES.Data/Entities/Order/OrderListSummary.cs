@@ -55,7 +55,8 @@ public class OrderListSummary : BaseEntity
 
     // ========== 工单执行聚合字段（从 WorkOrderExecutionSummary 聚合） ==========
 
-    /// <summary>执行关注阶段（null=未排产, 0=完成, 1=原料锁定, 2=生产执行, 3=成品检验）</summary>
+    /// <summary>执行关注阶段（null=未排产；0=工单暂停 1=工单完成 2=原料锁定 3=生产执行 4=成品检验，
+    /// 由该订单全部工单归并，优先级 暂停 &gt; 原料锁定 &gt; 生产执行 &gt; 成品检验 &gt; 完成）</summary>
     public int? ScheduleStage { get; set; }
 
     /// <summary>紧急性（A+急/A急/B顺/C缓/D缓，取最紧急）</summary>

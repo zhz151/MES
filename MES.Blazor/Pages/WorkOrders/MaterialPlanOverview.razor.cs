@@ -95,7 +95,7 @@ public partial class MaterialPlanOverview
     // ========== 列定义 ==========
 
     // 列偏好持久化 key（带版本号：列定义变更后自动丢弃旧偏好，强制采用新默认显隐/顺序）
-    private const string ColumnPrefsKey = "materialPlanOverview_v22";
+    private const string ColumnPrefsKey = "materialPlanOverview_v23";
 
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
@@ -148,7 +148,10 @@ public partial class MaterialPlanOverview
         // ========== 3 工单关注及用料实况 ==========
         // 2026-12 精简：原「投料执行实况」组由 16 列收敛为 3 列并并入本组（明细/比率列已删除，完整数据见订单进度树），
         // 仅保留 3 项作操作员提醒：实际用料现况 / 当前用料成品比 / 用料执行存疑。
-        new() { Key = "ScheduleStage",          Label = "执行阶段",          SortKey = "ScheduleStage",          FilterType = "enum", Width = "90",
+        new() { Key = "OrderScheduleStage",     Label = "订单阶段",          SortKey = "OrderScheduleStage",     FilterType = "enum", Width = "80",
+            EnumOptions = DisplayHelper.GetOrderScheduleStageOptions(), GroupKey = 3, GroupName = "工单关注及用料实况" },
+        new() { Key = "OrderWorkOrderDistribution", Label = "订单工单分布",  Width = "110", GroupKey = 3, GroupName = "工单关注及用料实况" },
+        new() { Key = "ScheduleStage",          Label = "工单执行阶段",      SortKey = "ScheduleStage",          FilterType = "enum", Width = "90",
             EnumOptions = DisplayHelper.GetScheduleStageOptions(), GroupKey = 3, GroupName = "工单关注及用料实况" },
         new() { Key = "RawMaterialLockRemark",  Label = "原锁类型",      HeaderLines = new[] { "原锁", "类型" }, SortKey = "RawMaterialLockRemark",  FilterType = "string", Width = "80",
             GroupKey = 3, GroupName = "工单关注及用料实况" },
@@ -845,6 +848,8 @@ public partial class MaterialPlanOverview
         "StandardGrade" => item.StandardGrade,
         "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "TotalItemCount" => item.TotalItemCount.ToString("G29"),
+        "OrderScheduleStage" => item.OrderScheduleStage?.ToString(),
+        "OrderWorkOrderDistribution" => item.OrderWorkOrderDistribution ?? "-",
         "ScheduleStage" => item.ScheduleStage.HasValue ? IntStatusDisplayHelper.GetScheduleStageText(item.ScheduleStage) : "-",
         "UrgencyLevel" => string.IsNullOrEmpty(item.UrgencyLevel) ? "-" : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel) ?? "-"),
         "RawMaterialLockRemark" => DictValueDisplayHelper.GetText(DictValueDefaults.RawMaterialLockRemarkKey, item.RawMaterialLockRemark) ?? "-",
@@ -868,6 +873,8 @@ public partial class MaterialPlanOverview
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
         "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "MaterialPlanStatus" => DisplayHelper.GetMaterialPlanStatusText(item.MaterialPlanStatus),
+        "OrderScheduleStage" => item.OrderScheduleStageText,
+        "OrderWorkOrderDistribution" => item.OrderWorkOrderDistribution ?? "-",
         _ => GetCellRawValue(item, key) ?? ""
     };
 
@@ -1095,6 +1102,16 @@ public partial class MaterialPlanOverview
                 break;
             case "TotalItemCount":
                 builder.AddContent(0, wo.TotalItemCount);
+                break;
+            case "OrderScheduleStage":
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                builder.AddAttribute(2, "Color", wo.OrderScheduleStage.HasValue ? DisplayHelper.GetScheduleStageColor(wo.OrderScheduleStage.Value) : Color.Default);
+                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, wo.OrderScheduleStageText)));
+                builder.CloseComponent();
+                break;
+            case "OrderWorkOrderDistribution":
+                builder.AddContent(0, wo.OrderWorkOrderDistribution ?? "-");
                 break;
             case "ScheduleStage":
                 if (wo.ScheduleStage.HasValue)

@@ -251,6 +251,10 @@ public partial class QualityInspectionRecords
         new() { Key = "ProductStatus",          Label = "产类",       SortKey = "productstatus", FilterType = "enum", Width = "80",
             GroupKey = 2, GroupName = "生产批次",
             EnumOptions = GetProductStatusFilterOptions() },
+        // 制造物品（2026-12-06）：取生产批次实时值，仅「成检」生产模式行显示，其余显示「-」；默认隐藏
+        new() { Key = "ManufacturingItem",      Label = "制造物品",   SortKey = "manufacturingitem", FilterType = "enum", Width = "100", Visible = false,
+            GroupKey = 2, GroupName = "生产批次",
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<OrderMatch>() },
 
         // G3: 检验结果（2026-11-02 删「符合工单长度」「理论合格重量」，合格支数更名「流转支数」）
         // 2026-11-13：新增「定尺」列（bool，定尺=是时定尺长度必填）
@@ -811,12 +815,8 @@ public partial class QualityInspectionRecords
         public string? FixedLength { get; set; }
         /// <summary>所属工单号（定尺长度校验用，2026-11-06）</summary>
         public string? WorkOrderNo { get; set; }
-        /// <summary>所属订单号（定尺长度校验用，2026-11-13）</summary>
-        public string? SalesOrderNo { get; set; }
-        /// <summary>该工单的定尺长度集合（空 = 工单非定尺，2026-11-06）</summary>
+        /// <summary>该工单的定尺长度集合（空 = 工单非定尺，2026-11-06；唯一判定依据）</summary>
         public List<decimal> WorkOrderFixedLengths { get; set; } = new();
-        /// <summary>该批次所属订单的定尺长度集合（2026-11-13，用于 B/C 档提醒校验）</summary>
-        public List<decimal> OrderFixedLengths { get; set; } = new();
         public int? Quantity { get; set; }
         /// <summary>检验重量（kg，允许小数；与后端请求 DTO 一致）</summary>
         public decimal? Weight { get; set; }
@@ -866,9 +866,7 @@ public partial class QualityInspectionRecords
             cache.ProcessModes = lookup.Data.ProcessModes;
             // 定尺长度校验数据源（2026-11-06）：判据 = 该批次所属**工单**的定尺长度集合
             cache.WorkOrderNo = lookup.Data.WorkOrderNo;
-            cache.SalesOrderNo = lookup.Data.SalesOrderNo;
             cache.WorkOrderFixedLengths = lookup.Data.FixedLengths ?? new();
-            cache.OrderFixedLengths = lookup.Data.OrderFixedLengths ?? new();
             // 存量记录未落生产模式：成检记录回填到「成检」行
             // ⚠️ 2026-11-01：「预检」已删除，不再有「无法推断具体行」的分支
             // ⚠️ 2026-11-03：记录类型只看生产模式，表检挂在「成检」行同样属成品检验 → 不再按 SectionName 排除
@@ -896,51 +894,12 @@ public partial class QualityInspectionRecords
             return;
         }
 
-        // 定尺长度校验（2026-11-13 新版口径，与新建页 / 服务端同口径）
-        var forceSubmit = false;
-        var fixedLengthError = CollectFixedLengthIssue(cache, out var fixedLengthWarning, out var fixedLengthAlert);
+        // 定尺长度校验（2026-12-07 改为只认工单，与新建页 / 服务端同口径）
+        var fixedLengthError = CollectFixedLengthIssue(cache);
         if (fixedLengthError != null)
         {
             Snackbar.Add(fixedLengthError, Severity.Error);
             return;
-        }
-        // B 档（属于订单但不属于工单）→ 提醒 1 次
-        if (fixedLengthWarning != null)
-        {
-            var dialog = await DialogService.ShowAsync<ConfirmDialog>("定尺长度提醒", new DialogParameters
-            {
-                ["Title"] = "定尺长度提醒",
-                ["ContentText"] = fixedLengthWarning + "。是否仍然提交？",
-                ["ConfirmText"] = "仍然提交",
-                ["Color"] = Color.Warning
-            });
-            var dialogResult = await dialog.Result;
-            if (dialogResult == null || dialogResult.Canceled) return;
-            forceSubmit = true;
-        }
-        // C 档（不符合批次所属订单）→ 红警 2 次
-        if (fixedLengthAlert != null)
-        {
-            var first = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警",
-                ["ContentText"] = fixedLengthAlert + "。是否继续？",
-                ["ConfirmText"] = "继续",
-                ["Color"] = Color.Error
-            });
-            var firstResult = await first.Result;
-            if (firstResult == null || firstResult.Canceled) return;
-
-            var second = await DialogService.ShowAsync<ConfirmDialog>("定尺长度红警（再次确认）", new DialogParameters
-            {
-                ["Title"] = "定尺长度红警（再次确认）",
-                ["ContentText"] = fixedLengthAlert + "。请再次确认：仍然提交该定尺长度？",
-                ["ConfirmText"] = "确认提交",
-                ["Color"] = Color.Error
-            });
-            var secondResult = await second.Result;
-            if (secondResult == null || secondResult.Canceled) return;
-            forceSubmit = true;
         }
 
         _isSaving = true;
@@ -968,8 +927,7 @@ public partial class QualityInspectionRecords
                 OuterDiameterRange = cache.OuterDiameterRange,
                 WallThicknessRange = cache.WallThicknessRange,
                 Pressure = cache.Pressure,
-                HoldTime = cache.HoldTime,
-                ForceSubmit = forceSubmit
+                HoldTime = cache.HoldTime
             };
 
             var result = await QualityInspectionRecordService.UpdateAsync(item.Id, request);
@@ -1020,23 +978,20 @@ public partial class QualityInspectionRecords
     }
 
     /// <summary>
-    /// 定尺长度校验（2026-11-13 新版口径，与新建页 / 服务端同口径）：
+    /// 定尺长度校验（2026-12-07 改为只认工单，与新建页 / 服务端同口径）：
     /// ① 定尺 = 否 → 不参与任何校验；② 定尺 = 是 → 定尺长度必填 + 格式合法（硬错误，过程检同样生效）；
-    /// ③ 过程检验到此为止（不做 A/B/C 归属校验）；④ 成检：订单非定尺 / 工单与订单均无明细 → 硬错误；
-    /// ⑤ A 档属于工单 → 放行；⑥ B 档属于订单但不属于工单 → 提醒；⑦ C 档不符合订单 → 红警。
-    /// 返回值为硬错误文案（null = 通过），B/C 档文案分别由 <paramref name="warning"/> / <paramref name="alert"/> 输出。
+    /// ③ 过程检验到此为止（不做归属校验）；④ 成检：工单无定尺明细 → 硬错误；
+    /// ⑤ 必须属于该批次工单的定尺长度。「非工单」批次无可比对源 → 不校验。
+    /// 返回硬错误文案（null = 通过）。
     /// </summary>
-    private static string? CollectFixedLengthIssue(EditCache cache, out string? warning, out string? alert)
+    private static string? CollectFixedLengthIssue(EditCache cache)
     {
-        warning = null;
-        alert = null;
-
         if (!cache.IsFixedLength) return null;
 
         if (string.IsNullOrWhiteSpace(cache.FixedLength))
             return "定尺为「是」，定尺长度不能为空";
 
-        // 格式非法一律硬错误：不混进「确认后可强制提交」的提醒
+        // 格式非法一律硬错误
         var parsed = ParseFixedLengthValue(cache.FixedLength);
         if (parsed == null)
             return $"定尺长度格式不正确({cache.FixedLength})";
@@ -1044,26 +999,18 @@ public partial class QualityInspectionRecords
         var mode = cache.ProcessModes.FirstOrDefault(m => m.ProcessGroupId == cache.ProcessGroupId);
         if (mode?.IsFinalInspectionMode != true) return null;
 
-        var hasOrder = !string.IsNullOrWhiteSpace(cache.SalesOrderNo);
-        if (hasOrder && cache.OrderFixedLengths.Count == 0)
-            return $"订单({cache.SalesOrderNo})非定尺，不允许提交定尺长度";
+        // 无真实工单（空 / 「非工单」）→ 无可比对源，不校验
+        if (string.IsNullOrWhiteSpace(cache.WorkOrderNo)
+            || string.Equals(cache.WorkOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
+            return null;
 
-        if (!hasOrder && cache.WorkOrderFixedLengths.Count == 0)
-            return "工单与订单均无定尺长度明细，不允许提交定尺长度";
+        if (cache.WorkOrderFixedLengths.Count == 0)
+            return $"工单({cache.WorkOrderNo})无定尺长度明细，不允许提交定尺长度";
 
-        // A 档：属于该批次工单 → 放行
+        // 必须属于该批次工单的定尺长度
         if (cache.WorkOrderFixedLengths.Contains(parsed.Value)) return null;
 
-        // B 档：属于订单定尺长度 → 提醒 1 次
-        if (cache.OrderFixedLengths.Contains(parsed.Value))
-        {
-            warning = $"定尺长度({cache.FixedLength})不属于该工单({cache.WorkOrderNo})的定尺长度（属于订单定尺长度）";
-            return null;
-        }
-
-        // C 档：不符合批次所属订单 → 红警 2 次
-        alert = $"定尺长度({cache.FixedLength})不符合批次所属订单({cache.SalesOrderNo})的定尺长度";
-        return null;
+        return $"定尺长度({cache.FixedLength})不符合工单({cache.WorkOrderNo})的定尺长度";
     }
 
     /// <summary>
@@ -1452,6 +1399,12 @@ public partial class QualityInspectionRecords
             case "ProductStatus":
                 // 产类：英文 Key → 中文（荒管/在制/成品）；过程/成品检验均有值
                 builder.AddContent(0, ProductStatuses.ToChinese(item.ProductStatus) ?? "");
+                break;
+            case "ManufacturingItem":
+                // 制造物品（2026-12-06）：仅「成检」生产模式行显示（批次实时值），非成检行显示「-」
+                builder.AddContent(0, InspectionModeHelper.IsFinalInspectionMode(item.ProcessName)
+                    ? DisplayHelper.GetOrderMatchText(item.ManufacturingItem)
+                    : "-");
                 break;
             case "IsFixedLength":
                 // 定尺（2026-11-13）：是/否；改为「否」时清空定尺长度

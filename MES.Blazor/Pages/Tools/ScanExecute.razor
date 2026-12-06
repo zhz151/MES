@@ -20,7 +20,6 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
-@inject IDialogService DialogService
 @attribute [Authorize]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -2367,12 +2366,9 @@
 
                 // 成检类型（2026-10-18）：不再由扫码页指定，服务端按到料行 / 生产模式行自动判定
 
-                // 定尺长度校验（2026-11-13，与新建页 / 服务端同口径）：
+                // 定尺长度校验（与新建页 / 服务端同口径，仅以「工单」定尺长度为准）：
                 // 扫码页无「定尺」勾选 —— 填了定尺长度即视为「定尺=是」，未填即「否」（不校验、服务端清空）。
-                // 三级：A 命中工单定尺集合 → 放行；B 属订单不属工单 → 提醒 1 次可强制提交；
-                //      C 不属于订单 → 红警 2 次可强制提交；
-                //      订单非定尺 / 工单与订单均无明细 / 格式非法 → 硬阻断。
-                var forceSubmit = false;
+                // 格式非法 / 工单无定尺明细 / 不符合工单定尺集合 → 硬阻断。
                 if (_batchLookupResult != null && !string.IsNullOrWhiteSpace(_finalInspectionFixedLength))
                 {
                     if (!TryParseFixedLengthValue(_finalInspectionFixedLength!, out var parsedLength))
@@ -2382,66 +2378,27 @@
                     }
 
                     var workOrderNo = _batchLookupResult.WorkOrderNo;
-                    var salesOrderNo = _batchLookupResult.SalesOrderNo;
-                    var workOrderLengths = _batchLookupResult.FixedLengths ?? new List<decimal>();
-                    var orderLengths = _batchLookupResult.OrderFixedLengths ?? new List<decimal>();
-
-                    if (workOrderLengths.Contains(parsedLength))
+                    if (!string.IsNullOrWhiteSpace(workOrderNo)
+                        && !string.Equals(workOrderNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase))
                     {
-                        // A 档：属于该批次工单 → 放行
-                    }
-                    else if (!string.IsNullOrWhiteSpace(salesOrderNo) && orderLengths.Count == 0)
-                    {
-                        Snackbar.Add($"订单({salesOrderNo})非定尺，不允许提交定尺长度", Severity.Error);
-                        return false;
-                    }
-                    else if (string.IsNullOrWhiteSpace(salesOrderNo) && workOrderLengths.Count == 0)
-                    {
-                        Snackbar.Add("工单与订单均无定尺长度明细，不允许提交定尺长度", Severity.Error);
-                        return false;
-                    }
-                    else if (orderLengths.Contains(parsedLength))
-                    {
-                        // B 档：属订单定尺长度但不属工单 → 提醒 1 次
-                        var dialog = await DialogService.ShowAsync<ConfirmDialog>("定尺长度提醒", new DialogParameters
+                        var workOrderLengths = _batchLookupResult.FixedLengths ?? new List<decimal>();
+                        if (workOrderLengths.Count == 0)
                         {
-                            ["Title"] = "定尺长度提醒",
-                            ["ContentText"] = $"定尺长度({_finalInspectionFixedLength})不属于该工单({workOrderNo})的定尺长度（属于订单定尺长度）。是否仍然提交？",
-                            ["ConfirmText"] = "仍然提交",
-                            ["Color"] = Color.Warning
-                        });
-                        var dialogResult = await dialog.Result;
-                        if (dialogResult == null || dialogResult.Canceled) return false;
-                        forceSubmit = true;
-                    }
-                    else
-                    {
-                        // C 档：不符合批次所属订单 → 红警 2 次
-                        var confirmSteps = new[]
-                        {
-                            ("定尺长度红警", $"定尺长度({_finalInspectionFixedLength})不符合批次所属订单({salesOrderNo})的定尺长度。是否继续？", "继续"),
-                            ("定尺长度红警（再次确认）", $"定尺长度({_finalInspectionFixedLength})不符合批次所属订单({salesOrderNo})的定尺长度。请再次确认：仍然提交该定尺长度？", "仍然提交")
-                        };
-                        foreach (var (title, content, confirmText) in confirmSteps)
-                        {
-                            var alertDialog = await DialogService.ShowAsync<ConfirmDialog>(title, new DialogParameters
-                            {
-                                ["Title"] = title,
-                                ["ContentText"] = content,
-                                ["ConfirmText"] = confirmText,
-                                ["Color"] = Color.Error
-                            });
-                            var alertResult = await alertDialog.Result;
-                            if (alertResult == null || alertResult.Canceled) return false;
+                            Snackbar.Add($"工单({workOrderNo})无定尺长度明细，不允许提交定尺长度", Severity.Error);
+                            return false;
                         }
-                        forceSubmit = true;
+                        if (!workOrderLengths.Contains(parsedLength))
+                        {
+                            Snackbar.Add($"定尺长度({_finalInspectionFixedLength})不符合工单({workOrderNo})的定尺长度", Severity.Error);
+                            return false;
+                        }
                     }
                 }
 
                 var request = new CreateQualityInspectionRecordRequest
                 {
                     ProductionBatchNo = _batchGroupResult.ProductionBatchNo,
-                    // 定尺标记（2026-11-13）：扫码成检填了定尺长度即视为「定尺=是」，由服务端按 A/B/C 复核
+                    // 定尺标记：扫码成检填了定尺长度即视为「定尺=是」，由服务端按工单定尺长度复核
                     IsFixedLength = !string.IsNullOrWhiteSpace(_finalInspectionFixedLength),
                     FixedLength = _finalInspectionFixedLength,
                     // 成品检验行以检验工段 Key 作 SectionName（2026-11-04 起直接取工位工段列，记录类型由服务端按生产模式行判定）
@@ -2461,8 +2418,7 @@
                     WallThicknessRange = _finalInspectionWallThicknessRange,
                     Pressure = _finalInspectionPressure,
                     HoldTime = _finalInspectionHoldTime,
-                    DataSource = "SCAN",
-                    ForceSubmit = forceSubmit
+                    DataSource = "SCAN"
                 };
 
                 var response = await InspectionRecordService.CreateAsync(request);

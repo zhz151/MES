@@ -491,6 +491,12 @@ public class WorkOrderExecutionSummaryDto
     public string PlanInputConsistencyText => IntStatusDisplayHelper.GetPlanInputConsistencyText(PlanInputConsistency);
 
     // ========== Group 17: 实时关注 ==========
+    /// <summary>订单执行阶段（OrderListSummary.ScheduleStage，该订单全部工单归并；null=订单读模型缺失）</summary>
+    public int? OrderScheduleStage { get; set; }
+
+    /// <summary>订单工单分布（该订单全部工单按阶段计数，固定顺序 锁/产/检/停/完，零值省略；无数据 "-"）</summary>
+    public string? OrderWorkOrderDistribution { get; set; }
+
     public int ScheduleStage { get; set; }
     public int? TotalRemainingWorkDays { get; set; }
     public int? CapacityWorkDays { get; set; }
@@ -506,6 +512,9 @@ public class WorkOrderExecutionSummaryDto
 
     // ========== Group 17 工单关注文本 ==========
     public string ScheduleStageText => IntStatusDisplayHelper.GetScheduleStageText(ScheduleStage);
+
+    /// <summary>订单执行阶段简写文本（未排/原锁/在产/成检/暂停/完成）</summary>
+    public string OrderScheduleStageText => IntStatusDisplayHelper.GetOrderScheduleStageText(OrderScheduleStage);
 
     // ========== Group 18: 在产节点待量（16 个生产模式，属性名 = 生产模式英文 Key） ==========
     public decimal? RoughTubeProcessing { get; set; }

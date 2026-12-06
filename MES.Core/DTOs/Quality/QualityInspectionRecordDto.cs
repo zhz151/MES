@@ -84,6 +84,12 @@ public class QualityInspectionRecordDto
     /// <summary>产类（荒管/在制/成品，过程检验用）</summary>
     public string? ProductStatus { get; set; }
 
+    /// <summary>
+    /// 制造物品（2026-12-06 新增）：取所属生产批次实时值，**仅「成检」生产模式行有意义**，
+    /// 列表页仅在成检行显示，非成检行前端显示「-」。可空以区分「无批次」。
+    /// </summary>
+    public OrderMatch? ManufacturingItem { get; set; }
+
     /// <summary>检验重量(kg)</summary>
     public decimal? Weight { get; set; }
 
@@ -185,15 +191,9 @@ public class BatchLookupResultDto
 
     /// <summary>
     /// 该批次所属工单的定尺长度集合（2026-11-06）。
-    /// 集合非空 = 工单为「定尺」或「多种定尺」；检验记录新建页据此做本地提醒校验（不再自动带出定尺长度）。
+    /// 集合非空 = 工单为「定尺」或「多种定尺」；检验记录新建页据此做本地校验（不再自动带出定尺长度）。
     /// </summary>
     public List<decimal> FixedLengths { get; set; } = new();
-
-    /// <summary>
-    /// 该批次所属订单的定尺长度集合（2026-11-13）。
-    /// 取 <see cref="MES.Data.Entities.Order.OrderItem"/> 中该订单号下所有定尺族（定尺 / 多种定尺）项次的 MaxLength 去重。
-    /// </summary>
-    public List<decimal> OrderFixedLengths { get; set; } = new();
 
     /// <summary>
     /// 「定尺」字段默认值（2026-11-13）：批次所属工单的长度状态是否定尺族（定尺 / 多种定尺）。
@@ -327,13 +327,6 @@ public class CreateQualityInspectionRecordRequest
     /// </summary>
     [MaxLength(10)]
     public string? DataSource { get; set; }
-
-    /// <summary>
-    /// 强制提交（2026-11-06）：仅跳过定尺长度的「提醒型」校验 ——
-    /// ① 成检且工单为定尺，但所填长度不属于该工单；② 工单非定尺却填写了定尺长度。
-    /// 「成检 + 定尺工单」的定尺长度必填不受此开关影响，仍硬阻断。
-    /// </summary>
-    public bool ForceSubmit { get; set; }
 }
 
 /// <summary>
@@ -392,12 +385,6 @@ public class UpdateQualityInspectionRecordRequest
     public string? WallThicknessRange { get; set; }
     public decimal? Pressure { get; set; }
     public int? HoldTime { get; set; }
-
-    /// <summary>
-    /// 强制提交（2026-11-06 新增）：仅豁免定尺长度的两类**提醒型**校验
-    /// （工单定尺但所填长度不属该工单 / 工单非定尺却填写了定尺长度）；必填缺失与格式非法不豁免。
-    /// </summary>
-    public bool ForceSubmit { get; set; }
 }
 
 /// <summary>

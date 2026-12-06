@@ -810,7 +810,7 @@ public class CustomerServiceTests : TestBase
         dto.TotalOrderAmount.Should().Be(0m);
     }
 
-    // ========== 接单区间模式（SignDateFrom/SignDateTo：仅客户管理使用，2026-09-14） ==========
+    // ========== 接单区间模式（SignDateFrom/SignDateTo：报表总览客户往来卡使用，2026-09-14） ==========
 
     [Fact]
     public async Task GetPagedAsync_接单区间_命中区间_当期桶按区间计数且累计保持全时段()

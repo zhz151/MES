@@ -116,32 +116,20 @@ public class ProductionRecordController : ControllerBase
     [HttpPut("record/{id}/cut-lines")]
     [Authorize(Roles = Roles.Policies.BatchEdit)]
     public async Task<ActionResult<ApiResponse<ProductionRecordDto>>> UpdateCutLines(
-        int id, [FromBody] List<SaveProductionRecordCutLineRequest> lines,
-        [FromQuery] bool forceSubmit = false)
+        int id, [FromBody] List<SaveProductionRecordCutLineRequest> lines)
     {
-        var result = await _service.UpdateCutLinesAsync(id, lines, forceSubmit);
+        var result = await _service.UpdateCutLinesAsync(id, lines);
         return Ok(ApiResponse<ProductionRecordDto>.Ok(result, "更新成功"));
     }
 
     /// <summary>
-    /// 取工单定尺长度集合（前端提交前做定尺切割长度 A 档判定用）
+    /// 取工单定尺长度集合（前端提交前做定尺长度归属工单判定用）
     /// </summary>
     [HttpGet("work-order-fixed-lengths")]
     [Authorize(Roles = Roles.Policies.BatchView)]
     public async Task<ActionResult<ApiResponse<List<decimal>>>> GetWorkOrderFixedLengths([FromQuery] string workOrderNo)
     {
         var result = await _service.GetWorkOrderFixedLengthsAsync(workOrderNo ?? "");
-        return Ok(ApiResponse<List<decimal>>.Ok(result));
-    }
-
-    /// <summary>
-    /// 取订单定尺长度集合（前端提交前做定尺切割长度 B 档提醒 / C 档红警判定用）
-    /// </summary>
-    [HttpGet("order-fixed-lengths")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
-    public async Task<ActionResult<ApiResponse<List<decimal>>>> GetOrderFixedLengths([FromQuery] string salesOrderNo)
-    {
-        var result = await _service.GetOrderFixedLengthsAsync(salesOrderNo ?? "");
         return Ok(ApiResponse<List<decimal>>.Ok(result));
     }
 

@@ -5,11 +5,12 @@ using MES.Core.Constants;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
-using MES.Core.Interfaces.Configuration;
+using MES.Core.Helpers;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.WorkOrder;
+using MES.Services.Helpers;
 using MES.Services.Printing;
 
 namespace MES.Services.WorkOrder;
@@ -28,18 +29,15 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
     private readonly AppDbContext _context;
     private readonly ILogger<FixedLengthWorkOrderService> _logger;
     private readonly IMemoryCache _cache;
-    private readonly IConfigParameterService _configService;
 
     public FixedLengthWorkOrderService(
         AppDbContext context,
         ILogger<FixedLengthWorkOrderService> logger,
-        IMemoryCache cache,
-        IConfigParameterService configService)
+        IMemoryCache cache)
     {
         _context = context;
         _logger = logger;
         _cache = cache;
-        _configService = configService;
     }
 
     public async Task<HashSet<decimal>> GetLengthsByWorkOrderNoAsync(string workOrderNo)
@@ -94,13 +92,10 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
         if (fixedRows.Count == 0)
             return new List<FixedLengthWorkOrderListDto>();
 
-        // 主号切割偏差阈值（配置 FixedLengthCutRatio/CutDeviationRatio 驱动，默认 3.5%；主号汇总数据比批次单批次 5% 更严）
-        var cutDeviationRatio = await GetCutDeviationRatioAsync();
-
         var workOrderNos = fixedRows.Select(f => f.WorkOrderNo)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        // 2. 读模型基础信息（每工单一行，主号下各工单基础信息一致）
+        // 2. 读模型基础信息（每工单一行）
         var summaries = await _context.Set<WorkOrderExecutionSummary>()
             .Where(s => workOrderNos.Contains(s.WorkOrderNo))
             .Select(s => new
@@ -121,14 +116,24 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
             s => s.WorkOrderNo,
             StringComparer.OrdinalIgnoreCase);
 
-        // 2b. 工单三字段（标准牌号/交态附录/壁厚类型）：读模型无列，回查源 WorkOrder（Option B，零迁移、恒实时）
+        // 2b. 工单字段（标准牌号/交态/交态附录/壁厚类型）：读模型无列，回查源 WorkOrder（Option B，零迁移、恒实时）。
+        //     交态供成品表检/成品入库的「临界成品 vs 订单成品」实时推导（2026-12-06）。
         var workOrderFields = await _context.WorkOrders.AsNoTracking()
             .Where(w => workOrderNos.Contains(w.WorkOrderNo))
-            .Select(w => new { w.WorkOrderNo, w.StandardGrade, w.DeliveryStateAppendix, w.WallThicknessType })
+            .Select(w => new { w.WorkOrderNo, w.StandardGrade, w.DeliveryState, w.DeliveryStateAppendix, w.WallThicknessType })
             .ToListAsync();
         var workOrderFieldMap = workOrderFields
             .GroupBy(w => w.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        // 2c. 订单阶段 + 订单工单分布（本页涉及订单，一次批量取回）
+        var salesOrderNos = fixedRows
+            .Select(f => f.SalesOrderNo)
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var orderStageMap = await OrderStageDistributionHelper.LoadOrderStageMapAsync(_context, salesOrderNos);
+        var orderDistributionMap = await OrderStageDistributionHelper.LoadDistributionMapAsync(_context, salesOrderNos);
 
         // 3. 工单级批次（全部批次最小投影，内存过滤出涉及工单）
         var involvedWorkOrderNos = fixedRows
@@ -137,20 +142,52 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         var allBatches = await _context.ProductionBatches
-            .Select(b => new { b.Id, b.WorkOrderNo, b.TheoreticalOutputQty, b.CutRequirement })
+            .Select(b => new
+            {
+                b.Id,
+                b.WorkOrderNo,
+                b.ManufacturingStatus,
+                b.ManufacturingStatusAppendix,
+                b.TheoreticalOutputQty,
+                b.RealtimeTheoreticalOutputQty,
+                b.RealtimePreLossOutputQty,
+                b.ProcessInspectionDefectQty,
+                b.CutRequirement,
+                b.CutExecution,
+                b.CutQuantity
+            })
             .ToListAsync();
         var batchWorkOrderNoMap = new Dictionary<int, string>();
-        var batchCutReqMap = new Dictionary<int, bool>();
+        // 批次成品归属（2026-12-06）：按「批次制造状态 vs 工单交货状态」实时推导，
+        // 供成品表检数据的「临界成品 / 订单成品」二选一（Stock=备料，后续排除）。
+        var batchOrderMatchMap = new Dictionary<int, OrderMatch?>();
         var batchesByWorkOrderNo = new Dictionary<string, List<BatchBrief>>(StringComparer.OrdinalIgnoreCase);
         foreach (var b in allBatches)
         {
             var key = b.WorkOrderNo;
             if (!involvedWorkOrderNos.Contains(key)) continue;
             batchWorkOrderNoMap[b.Id] = key;
-            batchCutReqMap[b.Id] = b.CutRequirement;
+            var woFieldsForMatch = workOrderFieldMap.GetValueOrDefault(key);
+            batchOrderMatchMap[b.Id] = OrderMatchHelper.Resolve(
+                MaterialForm.Finished,
+                key,
+                ParseDeliveryState(b.ManufacturingStatus),
+                b.ManufacturingStatusAppendix,
+                woFieldsForMatch?.DeliveryState,
+                woFieldsForMatch?.DeliveryStateAppendix);
             if (!batchesByWorkOrderNo.TryGetValue(key, out var list))
                 batchesByWorkOrderNo[key] = list = new List<BatchBrief>();
-            list.Add(new BatchBrief { Id = b.Id, TheoreticalOutputQty = b.TheoreticalOutputQty ?? 0 });
+            list.Add(new BatchBrief
+            {
+                Id = b.Id,
+                TheoreticalOutputQty = b.TheoreticalOutputQty ?? 0,
+                RealtimeOutputQty = b.RealtimeTheoreticalOutputQty ?? 0,
+                RealtimePreLossQty = b.RealtimePreLossOutputQty ?? 0,
+                ProcessInspectionDefectQty = b.ProcessInspectionDefectQty ?? 0,
+                CutRequirement = b.CutRequirement,
+                CutExecuted = b.CutExecution == true,
+                CutQuantity = b.CutQuantity ?? 0
+            });
         }
         var batchIds = batchWorkOrderNoMap.Keys.ToList();
 
@@ -175,16 +212,15 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 .ToListAsync());
         }
 
-        // 5. 工单级成检记录（检验项目=表检 + 成检类型=正式成检 + 定尺长度有值）
-        //    2026-10-18：「尺寸」已并入「表检」，原按尺寸聚合恒空，改为表检
+        // 5. 工单级成品表检记录（工段=表检 + 产类=成品 + 定尺长度有值）
+        //    2026-12-06：按「表检工段且表检是成品」收口，不再按生产模式名称限定正式成检
         var inspections = new List<InspectionRecord>();
         foreach (var chunk in Chunk(batchIds, BatchInChunkSize))
         {
             inspections.AddRange(await _context.QualityInspectionRecords
                 .Where(f => chunk.Contains(f.ProductionBatchId)
-                    && f.SectionName == nameof(SectionKeys.Inspection)
-                    // 正式成检（2026-10-18 起由生产模式名称判定）：名称为空或「成检」
-                    && (f.ProcessName == null || f.ProcessName == "" || f.ProcessName == ProcessKeys.AdditionalFinalInspection)
+                    && f.SectionName == SectionKeys.Inspection
+                    && f.ProductStatus == FinishedProductStatus
                     && f.FixedLength != null)
                 .Select(f => new InspectionRecord
                 {
@@ -198,19 +234,16 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 .ToListAsync());
         }
 
-        // 6. 预计算工单级聚合（每工单：长度级切割/成检 + 总现况）
+        // 6. 预计算聚合（长度级：成品定尺/成品表检；工单级：盈亏预算/工单批次定尺）
         var cutAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, LengthCutAgg>>(StringComparer.OrdinalIgnoreCase);
-        var inspAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, LengthInspAgg>>(StringComparer.OrdinalIgnoreCase);
-        var workOrderAggByKey = new Dictionary<string, WorkOrderAgg>(StringComparer.OrdinalIgnoreCase);
+        // 成品表检数据按「临界成品 / 订单成品」分组聚合；组装时同「工单+长度」二选一（有临界只取临界）
+        var criticalInspAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, LengthInspAgg>>(StringComparer.OrdinalIgnoreCase);
+        var orderInspAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, LengthInspAgg>>(StringComparer.OrdinalIgnoreCase);
 
+        // 6a. 成品定尺（按「工单号+长度」聚合切后支数/切割截止日）
         foreach (var rec in cutRecords)
         {
             if (!batchWorkOrderNoMap.TryGetValue(rec.ProductionBatchId, out var key)) continue;
-
-            if (!workOrderAggByKey.TryGetValue(key, out var agg))
-                workOrderAggByKey[key] = agg = new WorkOrderAgg();
-            agg.CutBatchIds.Add(rec.ProductionBatchId);
-            agg.CutActual += rec.PostCutQuantity ?? 0;
 
             var len = rec.FinishedCutLength ?? 0;
             if (!cutAggByWorkOrderNo.TryGetValue(key, out var dict))
@@ -222,24 +255,27 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 cutAgg.CutDeadline = rec.ExecDate;
         }
 
+        // 6b. 成品表检数据（按「工单号+长度」聚合到料/次品/截止日）
+        //     2026-12-06：只统计「临界成品 / 订单成品」，备料成品（Stock）排除；
+        //     同一「工单+长度」若存在临界成品记录，则只取临界成品，否则取订单成品（两者互斥，避免重复计算）。
         foreach (var rec in inspections)
         {
             if (!batchWorkOrderNoMap.TryGetValue(rec.ProductionBatchId, out var key)) continue;
-
-            if (!workOrderAggByKey.TryGetValue(key, out var agg))
-                workOrderAggByKey[key] = agg = new WorkOrderAgg();
-            agg.Defect += rec.DefectQuantity ?? 0;
+            if (!batchOrderMatchMap.TryGetValue(rec.ProductionBatchId, out var match)) continue;
+            var target = match switch
+            {
+                OrderMatch.Critical => criticalInspAggByWorkOrderNo,
+                OrderMatch.Order => orderInspAggByWorkOrderNo,
+                _ => null
+            };
+            if (target is null) continue;
 
             var len = ParseLength(rec.FixedLength) ?? 0;
-            if (!inspAggByWorkOrderNo.TryGetValue(key, out var dict))
-                inspAggByWorkOrderNo[key] = dict = new Dictionary<decimal, LengthInspAgg>();
+            if (!target.TryGetValue(key, out var dict))
+                target[key] = dict = new Dictionary<decimal, LengthInspAgg>();
             if (!dict.TryGetValue(len, out var inspAgg))
                 dict[len] = inspAgg = new LengthInspAgg();
             inspAgg.ArrivedQuantity += rec.Quantity ?? 0;
-            if (batchCutReqMap.TryGetValue(rec.ProductionBatchId, out var isCut) && isCut)
-                inspAgg.CutArrivedQuantity += rec.Quantity ?? 0;
-            else
-                inspAgg.NonCutArrivedQuantity += rec.Quantity ?? 0;
             inspAgg.DefectQuantity += rec.DefectQuantity ?? 0;
             if (rec.InspectionDate != default && (inspAgg.InspectionDeadline == null || rec.InspectionDate > inspAgg.InspectionDeadline))
                 inspAgg.InspectionDeadline = rec.InspectionDate;
@@ -253,19 +289,52 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
             totalRequirementByKey[key] = totalRequirementByKey.GetValueOrDefault(key) + f.PlannedQuantity;
         }
 
+        // 6c. 工单级：定尺工单盈亏预算（实时成品/预损）+ 工单批次定尺（待定尺/已定尺）
+        var batchAggByWorkOrderNo = new Dictionary<string, WorkOrderBatchAgg>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kvp in batchesByWorkOrderNo)
+        {
+            var agg = new WorkOrderBatchAgg();
+            foreach (var b in kvp.Value)
+            {
+                agg.RealtimeOutputQty += b.RealtimeOutputQty;
+                agg.RealtimePreLossQty += b.RealtimePreLossQty;
+
+                if (!b.CutRequirement) continue;
+                // 批次成支理论 = 投料成品支 − 过程检次成支
+                var theoretical = Math.Max(0, b.TheoreticalOutputQty - b.ProcessInspectionDefectQty);
+                if (b.CutExecuted)
+                {
+                    agg.CutBatchCount++;
+                    agg.CutBatchTheoreticalQty += theoretical;
+                    agg.CutBatchActualQty += b.CutQuantity;
+                }
+                else
+                {
+                    agg.PendingCutBatchCount++;
+                    agg.PendingCutBatchQty += theoretical;
+                }
+            }
+            batchAggByWorkOrderNo[kvp.Key] = agg;
+        }
+
         // 6.5 仓库成品入库（工单级聚合：按入库批次工单号归集）
-        var inboundAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, InboundAgg>>(StringComparer.OrdinalIgnoreCase);
-        // 2026-11-16 阶段 6：库存批只剩三维，原「订单成品 / 临界成品」无法区分（同为 成品+合格），
-        // 且最终读取本就按工单交态附录选桶 → 合并为「该工单该长度的成品入库总量」。
+        // 2026-12-06 口径（用户拍板）：
+        //   ① 只统计「订单成品区（FG）」内的入库，备料成品区/外来待分流区/不合格区一律不计；
+        //   ② 区内按「入库批制造状态快照 vs 工单交货状态」实时推导临界成品 / 订单成品；
+        //   ③ 同一「工单+长度」存在临界成品入库则只取临界成品，否则取订单成品（互斥，避免重复计算）。
         // 2026-11-19 借料：切割/检验/入库一律按生产批次工单（A）归集，保证视图内部自洽；
         // 无生产批次号（外购成品等）回落入库工单号。
-        // 2026-12-06 免检转入：备料成品区（无归属工单）转出给目标工单后归目标工单，不按源生产批工单归集。
+        // 2026-12-06 免检转入：转入订单成品区后归目标工单，不按源生产批工单归集。
+        var criticalInboundAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, InboundAgg>>(StringComparer.OrdinalIgnoreCase);
+        var orderInboundAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, InboundAgg>>(StringComparer.OrdinalIgnoreCase);
         var inboundBatches = await (
                                     from ib in _context.InventoryBatches
+                                    join w in _context.Warehouses on ib.WarehouseId equals w.Id
                                     join pb in _context.ProductionBatches
                                         on ib.ProductionBatchNo equals pb.ProductionBatchNo into pbs
                                     from pb in pbs.DefaultIfEmpty()
-                                    where ib.MaterialForm == MaterialForm.Finished
+                                    where w.Code == WarehouseCodes.FinishedGoods
+                                        && ib.MaterialForm == MaterialForm.Finished
                                         && ib.QualityStatus == QualityStatus.Qualified
                                         && ib.MaxLength.HasValue
                                         && (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
@@ -276,6 +345,9 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                                         WorkOrderNo = (ib.InboundSource == InboundSourceKeys.ExemptTransferIn
                                             ? ib.WorkOrderNo
                                             : (pb.WorkOrderNo ?? ib.WorkOrderNo)),
+                                        ib.MaterialForm,
+                                        ib.ManufacturingStatus,
+                                        ib.ManufacturingStatusAppendix,
                                         ib.MaxLength,
                                         ib.InitialQuantity,
                                         ib.InboundDate
@@ -285,9 +357,25 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
         {
             var woKey = ib.WorkOrderNo!;
             if (!involvedWorkOrderNos.Contains(woKey)) continue;
+            var woFieldsForMatch = workOrderFieldMap.GetValueOrDefault(woKey);
+            var match = OrderMatchHelper.Resolve(
+                ib.MaterialForm,
+                woKey,
+                ParseDeliveryState(ib.ManufacturingStatus),
+                ib.ManufacturingStatusAppendix,
+                woFieldsForMatch?.DeliveryState,
+                woFieldsForMatch?.DeliveryStateAppendix);
+            var target = match switch
+            {
+                OrderMatch.Critical => criticalInboundAggByWorkOrderNo,
+                OrderMatch.Order => orderInboundAggByWorkOrderNo,
+                _ => null
+            };
+            if (target is null) continue;
+
             var len = ib.MaxLength!.Value;
-            if (!inboundAggByWorkOrderNo.TryGetValue(woKey, out var inDict))
-                inboundAggByWorkOrderNo[woKey] = inDict = new Dictionary<decimal, InboundAgg>();
+            if (!target.TryGetValue(woKey, out var inDict))
+                target[woKey] = inDict = new Dictionary<decimal, InboundAgg>();
             if (!inDict.TryGetValue(len, out var inAgg))
                 inDict[len] = inAgg = new InboundAgg();
             inAgg.TotalQty += ib.InitialQuantity;
@@ -295,7 +383,7 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 inAgg.LatestDate = ib.InboundDate;
         }
 
-        // 7. 组装明细行（每行 = 工单号 + 长度，切割/成检为该工单该长度聚合）
+        // 7. 组装明细行（每行 = 工单号 + 长度；定尺/表检/入库为该工单该长度聚合，预算/批定尺为工单级）
         var result = new List<FixedLengthWorkOrderListDto>(fixedRows.Count);
         foreach (var f in fixedRows)
         {
@@ -303,9 +391,7 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
 
             var summary = summaryMap.GetValueOrDefault(f.WorkOrderNo);
             var woFields = workOrderFieldMap.GetValueOrDefault(f.WorkOrderNo);
-            var mainAgg = workOrderAggByKey.GetValueOrDefault(woKey);
-            var batches = batchesByWorkOrderNo.GetValueOrDefault(woKey);
-            var cutBatchIds = mainAgg?.CutBatchIds ?? new HashSet<int>();
+            var woAgg = batchAggByWorkOrderNo.GetValueOrDefault(woKey);
 
             var cutQty = 0;
             DateTime? cutDeadline = null;
@@ -316,45 +402,27 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 cutDeadline = cutAgg.CutDeadline;
             }
 
+            // 成品表检数据（工单+长度）：临界成品优先，无临界才取订单成品（互斥）
             var arrQty = 0;
-            var cutArrQty = 0;
-            var nonCutArrQty = 0;
             var defectQty = 0;
             DateTime? inspDeadline = null;
-            if (inspAggByWorkOrderNo.TryGetValue(woKey, out var inspDict)
-                && inspDict.TryGetValue(f.Length, out var inspAgg))
+            if (TryGetLengthAgg(criticalInspAggByWorkOrderNo, woKey, f.Length, out var inspAgg)
+                || TryGetLengthAgg(orderInspAggByWorkOrderNo, woKey, f.Length, out inspAgg))
             {
                 arrQty = inspAgg.ArrivedQuantity;
-                cutArrQty = inspAgg.CutArrivedQuantity;
-                nonCutArrQty = inspAgg.NonCutArrivedQuantity;
                 defectQty = inspAgg.DefectQuantity;
                 inspDeadline = inspAgg.InspectionDeadline;
             }
 
-            // 成品入库（工单+长度 级，与成检口径一致）
-            // 2026-11-16 阶段 6：库存三维已无法区分「订单成品 / 临界成品」，取该工单该长度的入库总量
+            // 成品入库（工单+长度 级）：临界成品优先，无临界才取订单成品（互斥）
             var inboundQty = 0;
             DateTime? inboundDeadline = null;
-            if (inboundAggByWorkOrderNo.TryGetValue(woKey, out var inDict)
-                && inDict.TryGetValue(f.Length, out var inAgg))
+            if (TryGetLengthAgg(criticalInboundAggByWorkOrderNo, woKey, f.Length, out var inAgg)
+                || TryGetLengthAgg(orderInboundAggByWorkOrderNo, woKey, f.Length, out inAgg))
             {
                 inboundQty = inAgg.TotalQty;
                 inboundDeadline = inAgg.LatestDate;
             }
-
-            // 总现况分析（工单级；三档划分：无需切割 + 需切未切 + 切割理论 = 总投料）
-            var totalInput = batches?.Sum(b => b.TheoreticalOutputQty) ?? 0;
-            var noCutQty = batches?
-                .Where(b => batchCutReqMap.TryGetValue(b.Id, out var noCutReq) && !noCutReq)
-                .Sum(b => b.TheoreticalOutputQty) ?? 0;
-            var needCutUncutQty = batches?
-                .Where(b => !cutBatchIds.Contains(b.Id)
-                    && batchCutReqMap.TryGetValue(b.Id, out var needCutReq) && needCutReq)
-                .Sum(b => b.TheoreticalOutputQty) ?? 0;
-            var cutTheoretical = batches?
-                .Where(b => cutBatchIds.Contains(b.Id)
-                    && batchCutReqMap.TryGetValue(b.Id, out var cutReq) && cutReq)
-                .Sum(b => b.TheoreticalOutputQty) ?? 0;
 
             result.Add(new FixedLengthWorkOrderListDto
             {
@@ -374,25 +442,34 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
                 PlantGrade = summary?.PlantGrade ?? string.Empty,
                 Specification = summary?.Specification ?? string.Empty,
                 WallThicknessType = woFields?.WallThicknessType ?? default,
+                OrderScheduleStage = !string.IsNullOrWhiteSpace(f.SalesOrderNo) && orderStageMap.TryGetValue(f.SalesOrderNo!, out var orderStage)
+                    ? orderStage
+                    : null,
+                OrderWorkOrderDistribution = string.IsNullOrWhiteSpace(f.SalesOrderNo)
+                    ? null
+                    : orderDistributionMap.GetValueOrDefault(f.SalesOrderNo!),
                 ScheduleStage = summary?.ScheduleStage ?? 0,
                 UrgencyLevel = summary?.UrgencyLevel,
+                // 定尺工单盈亏预算（工单级）
+                TotalRequirement = totalRequirementByKey.GetValueOrDefault(woKey),
+                RealtimeOutputQty = woAgg?.RealtimeOutputQty ?? 0,
+                RealtimePreLossQty = woAgg?.RealtimePreLossQty ?? 0,
+                // 工单批次定尺（工单级）
+                PendingCutBatchCount = woAgg?.PendingCutBatchCount ?? 0,
+                PendingCutBatchQty = woAgg?.PendingCutBatchQty ?? 0,
+                CutBatchCount = woAgg?.CutBatchCount ?? 0,
+                CutBatchTheoreticalQty = woAgg?.CutBatchTheoreticalQty ?? 0,
+                CutBatchActualQty = woAgg?.CutBatchActualQty ?? 0,
+                // 成品定尺（工单+长度）
                 CutDeadline = cutDeadline,
                 CutQuantity = cutQty,
+                // 成品表检数据（工单+长度）
                 InspectionDeadline = inspDeadline,
                 ArrivedQuantity = arrQty,
-                CutArrivedQuantity = cutArrQty,
-                NonCutArrivedQuantity = nonCutArrQty,
                 DefectQuantity = defectQty,
+                // 成品入库（工单+长度）
                 InboundDeadline = inboundDeadline,
                 InboundQuantity = inboundQty,
-                TotalRequirement = totalRequirementByKey.GetValueOrDefault(woKey),
-                TotalInput = totalInput,
-                NoCutQty = noCutQty,
-                NeedCutUncutQty = needCutUncutQty,
-                CutTheoretical = cutTheoretical,
-                CutActual = mainAgg?.CutActual ?? 0,
-                Defect = mainAgg?.Defect ?? 0,
-                CutDeviationRatio = cutDeviationRatio
             });
         }
 
@@ -404,15 +481,6 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
     {
         var pdfBytes = TablePrintHelper.GeneratePdf(title, items, columns);
         return Task.FromResult(pdfBytes);
-    }
-
-    /// <summary>主号切割偏差判定阈值：读 ConfigParameter 类目 FixedLengthCutRatio 键 CutDeviationRatio，缺行用默认 3.5%（每次全量重组列表时读一次，列表缓存 60s 内不重复查询）</summary>
-    private async Task<decimal> GetCutDeviationRatioAsync()
-    {
-        var map = await _configService.GetConfigMapAsync(FixedLengthCutConfigKeys.Category);
-        return map.TryGetValue(FixedLengthCutConfigKeys.CutDeviationRatioKey, out var v)
-            ? v
-            : FixedLengthCutConfigKeys.CutDeviationRatioDefault;
     }
 
     private static IEnumerable<List<int>> Chunk(IReadOnlyList<int> source, int size)
@@ -436,10 +504,39 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
         return decimal.TryParse(s, out var value) ? value : null;
     }
 
+    /// <summary>解析制造状态/交货状态字符串（空串或非法值返回 null）。</summary>
+    private static DeliveryState? ParseDeliveryState(string? value)
+        => Enum.TryParse<DeliveryState>(value, out var ds) ? ds : null;
+
+    /// <summary>
+    /// 按「工单号+长度」取聚合，返回是否存在该键（临界成品优先、订单成品兜底的二选一用）。
+    /// </summary>
+    private static bool TryGetLengthAgg<T>(
+        Dictionary<string, Dictionary<decimal, T>> source,
+        string workOrderNo,
+        decimal length,
+        out T agg) where T : class
+    {
+        if (source.TryGetValue(workOrderNo, out var dict)
+            && dict.TryGetValue(length, out var found))
+        {
+            agg = found;
+            return true;
+        }
+        agg = null!;
+        return false;
+    }
+
     private sealed class BatchBrief
     {
         public int Id { get; set; }
         public int TheoreticalOutputQty { get; set; }
+        public int RealtimeOutputQty { get; set; }
+        public int RealtimePreLossQty { get; set; }
+        public int ProcessInspectionDefectQty { get; set; }
+        public bool CutRequirement { get; set; }
+        public bool CutExecuted { get; set; }
+        public int CutQuantity { get; set; }
     }
 
     private sealed class LengthCutAgg
@@ -451,20 +548,23 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
     private sealed class LengthInspAgg
     {
         public int ArrivedQuantity { get; set; }
-        public int CutArrivedQuantity { get; set; }
-        public int NonCutArrivedQuantity { get; set; }
         public int DefectQuantity { get; set; }
         public DateTime? InspectionDeadline { get; set; }
     }
 
-    private sealed class WorkOrderAgg
+    /// <summary>工单级批次聚合：盈亏预算（实时成品/预损）+ 批次定尺（待定尺/已定尺）</summary>
+    private sealed class WorkOrderBatchAgg
     {
-        public HashSet<int> CutBatchIds { get; } = new();
-        public int CutActual { get; set; }
-        public int Defect { get; set; }
+        public int RealtimeOutputQty { get; set; }
+        public int RealtimePreLossQty { get; set; }
+        public int PendingCutBatchCount { get; set; }
+        public int PendingCutBatchQty { get; set; }
+        public int CutBatchCount { get; set; }
+        public int CutBatchTheoreticalQty { get; set; }
+        public int CutBatchActualQty { get; set; }
     }
 
-    /// <summary>成品入库聚合（2026-11-16 阶段 6：库存只剩三维，不再区分 U型管/非U型管）</summary>
+    /// <summary>成品入库聚合（订单成品区内按「工单+长度」汇总支数/截止日）</summary>
     private sealed class InboundAgg
     {
         public int TotalQty { get; set; }
