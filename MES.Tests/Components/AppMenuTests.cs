@@ -316,20 +316,20 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 仓库组_半成品库与成品库分组_不合格品查询置于报表上方()
+    public void 仓库组_半成品库与成品库分组_报表置于对外加工库上方()
     {
-        // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组；
-        // 新增「不合格品查询」占位页，位于「物料进出存报表」上方。
-        // 2026-11-28：新增三级「对外加工库」分组（原料区/成品区），位于「成品库」之后。
+        // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组。
+        // 2026-11-28：新增三级「对外加工库」分组（原料区/成品区）。
+        // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」移到「对外加工库」上方。
         var wh = Node("仓库管理");
         wh.IsLeaf.Should().BeFalse();
         wh.Policy.Should().Be(Roles.Policies.WarehouseMenu);
 
         wh.Children.Select(n => n.Label).Should().Equal(
-            "圆棒库", "荒管库", "半成品库", "余料库", "成品库", "对外加工库", "不合格品查询", "物料进出存报表");
+            "圆棒库", "荒管库", "半成品库", "余料库", "成品库", "物料进出存报表", "对外加工库");
 
         wh.Children.Single(n => n.Label == "半成品库").Href.Should().Be("/warehouse/semi");
-        wh.Children.Single(n => n.Label == "不合格品查询").Href.Should().Be("/warehouse/nonconforming");
+        wh.Children.Single(n => n.Label == "物料进出存报表").Href.Should().Be("/warehouse/monthly-stock");
 
         var finished = wh.Children.Single(n => n.Label == "成品库");
         finished.IsLeaf.Should().BeFalse();
@@ -341,7 +341,7 @@ public class AppMenuTests
             ("成品不合格区", "/warehouse/defect"));
         finished.Children.Should().OnlyContain(n => n.Policy == null);      // 叶子不再重复挂档
 
-        // 对外加工库：三级分组紧跟「成品库」，两区共用台账表（按 Stage 过滤）
+        // 对外加工库：三级分组位于「物料进出存报表」之后，两区共用台账表（按 Stage 过滤）
         var entrusted = wh.Children.Single(n => n.Label == "对外加工库");
         entrusted.IsLeaf.Should().BeFalse();
         entrusted.Policy.Should().BeNull();                                 // 组级授权继承 WarehouseMenu

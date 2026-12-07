@@ -17,6 +17,7 @@ namespace MES.Blazor.Helpers;
 /// <para>
 /// 列表页两套默认显隐：入库历史用 <see cref="Apply"/>（剩余三列默认隐藏），
 /// 库存查询用 <see cref="ApplyInventory"/>（剩余支数/重量默认显示）。
+/// 两套列表均默认隐藏「委外序号」「项次」（2026-12-08）。
 /// </para>
 /// </summary>
 public static class WarehouseBatchColumnTemplate
@@ -24,11 +25,11 @@ public static class WarehouseBatchColumnTemplate
     /// <summary>列偏好键：新建入库页（v3 = 荒管/半成品默认隐藏委外序号，旧偏好自动失效）</summary>
     public const string CreatePrefsKey = "inbound_v3";
 
-    /// <summary>列偏好键：入库历史页（v3 = 荒管/半成品默认隐藏委外序号）</summary>
-    public const string ListPrefsKey = "inbound_history_v3";
+    /// <summary>列偏好键：入库历史页（v4 = 列表「项次」「委外序号」默认隐藏）</summary>
+    public const string ListPrefsKey = "inbound_history_v4";
 
-    /// <summary>列偏好键：库存查询页（各仓库首页列表；v3 = 荒管/半成品默认隐藏委外序号）</summary>
-    public const string InventoryPrefsKey = "inventory_v3";
+    /// <summary>列偏好键：库存查询页（各仓库首页列表；v4 = 列表「项次」「委外序号」默认隐藏）</summary>
+    public const string InventoryPrefsKey = "inventory_v4";
 
     /// <summary>新建页入库日期列键（字符串 yyyy-MM-dd 录入）</summary>
     public const string CreateDateKey = "InboundDateStr";
@@ -60,19 +61,22 @@ public static class WarehouseBatchColumnTemplate
     /// <summary>
     /// 入库历史页默认隐藏列（= 库存查询页口径 + 额外隐藏剩余三列）。
     /// 新建页仅按各库口径隐藏（必填列始终显示），不使用本集合。
+    /// 「委外序号」「项次」全库列表默认隐藏（2026-12-08）。
     /// </summary>
     private static readonly HashSet<string> ListDefaultHiddenKeys = new(StringComparer.Ordinal)
     {
-        "RemainingQuantity", "RemainingWeight", "RemainingMeters",
+        "RemainingQuantity", "RemainingWeight", "RemainingMeters", "OrderItemIds", "SourceOrderSequence",
         "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime"
     };
 
     /// <summary>
     /// 库存查询页默认隐藏列（剩余三列在本页是核心信息，默认显示）。
     /// 来源备注 / 生产类型不在此列：各库口径不同，由 <see cref="InventoryHiddenKeysFor"/> 按库判定。
+    /// 「委外序号」「项次」（2026-12-08 用户要求）与审计四列一样，所有仓库默认隐藏。
     /// </summary>
     private static readonly HashSet<string> InventoryDefaultHiddenKeys = new(StringComparer.Ordinal)
     {
+        "OrderItemIds", "SourceOrderSequence",
         "CreatedBy", "CreatedTime", "UpdatedBy", "UpdatedTime"
     };
 

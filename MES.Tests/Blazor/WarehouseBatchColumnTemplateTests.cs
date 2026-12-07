@@ -244,7 +244,7 @@ public class WarehouseBatchColumnTemplateTests
         var roundBar = new[]
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo", "SourceRemark",
-            "WorkOrderNo", "SalesOrderNo", "OrderItemIds",
+            "WorkOrderNo", "SalesOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification", "ManufacturingStatus",
             "HeatNo", "SourceName", "LengthStatus",
             "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
@@ -254,8 +254,8 @@ public class WarehouseBatchColumnTemplateTests
         // 荒管库
         var raw = new[]
         {
-            "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo", "SourceOrderSequence",
-            "ProductionBatchNo", "SourceRemark", "WorkOrderNo", "SalesOrderNo", "OrderItemIds",
+            "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo",
+            "ProductionBatchNo", "SourceRemark", "WorkOrderNo", "SalesOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification", "ManufacturingStatus",
             "HeatNo", "SourceName", "LengthStatus",
             "InitialQuantity", "InitialWeight", "UnitWeight", "Meters",
@@ -265,8 +265,8 @@ public class WarehouseBatchColumnTemplateTests
         // 外来成品待检区
         var externalFinished = new[]
         {
-            "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo", "SourceOrderSequence",
-            "SourceRemark", "WorkOrderNo", "SalesOrderNo", "OrderItemIds", "OrderMatch",
+            "InventoryBatchNo", "InboundDate", "InboundSource", "SourceOrderNo",
+            "SourceRemark", "WorkOrderNo", "SalesOrderNo", "OrderMatch",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification",
             "ManufacturingStatus", "ManufacturingStatusAppendix", "HeatNo", "SourceName", "LengthStatus",
             "MinLength", "MaxLength",
@@ -279,7 +279,7 @@ public class WarehouseBatchColumnTemplateTests
         {
             "InventoryBatchNo", "InboundDate", "InboundSource", "ProductionBatchNo",
             "AdditionalBatchEntries", "PackagingNo", "SourceRemark",
-            "WorkOrderNo", "SalesOrderNo", "OrderItemIds", "OrderMatch",
+            "WorkOrderNo", "SalesOrderNo", "OrderMatch",
             "MaterialForm", "QualityStatus", "PlantGrade", "StandardGrade", "Specification",
             "ActualSpecification", "ManufacturingStatus", "ManufacturingStatusAppendix",
             "HeatNo", "SourceName", "ProductionType", "LengthStatus", "MinLength", "MaxLength",
@@ -343,6 +343,56 @@ public class WarehouseBatchColumnTemplateTests
     }
 
     [Fact]
+    public void Apply_项次在所有仓库列表页均默认隐藏()
+    {
+        // 2026-12-08 用户要求：仓库各列表的「项次」字段默认均隐藏（含入库历史页与库存查询页）。
+        foreach (var wh in new[]
+                 {
+                     WarehouseCodes.RoundBar, WarehouseCodes.Raw, WarehouseCodes.SemiFinished,
+                     WarehouseCodes.ExternalFinished, WarehouseCodes.FinishedGoods,
+                     WarehouseCodes.FinishedStock, WarehouseCodes.WorkInProgress, WarehouseCodes.Defect
+                 })
+        {
+            var history = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
+            WarehouseBatchColumnTemplate.Apply(history, wh, isCreatePage: false);
+            var historyCol = history.First(c => c.Key == "OrderItemIds");
+            historyCol.Visible.Should().BeFalse($"{wh} 入库历史页项次默认隐藏");
+            historyCol.IsApplicable.Should().BeTrue($"{wh} 项次可在「字段」面板中打开");
+
+            var inventory = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
+            WarehouseBatchColumnTemplate.ApplyInventory(inventory, wh);
+            var inventoryCol = inventory.First(c => c.Key == "OrderItemIds");
+            inventoryCol.Visible.Should().BeFalse($"{wh} 库存查询页项次默认隐藏");
+            inventoryCol.IsApplicable.Should().BeTrue($"{wh} 项次可在「字段」面板中打开");
+        }
+    }
+
+    [Fact]
+    public void Apply_委外序号在所有仓库列表页均默认隐藏()
+    {
+        // 2026-12-08 用户要求：仓库各列表的「委外序号」字段默认均隐藏（含入库历史页与库存查询页）。
+        foreach (var wh in new[]
+                 {
+                     WarehouseCodes.RoundBar, WarehouseCodes.Raw, WarehouseCodes.SemiFinished,
+                     WarehouseCodes.ExternalFinished, WarehouseCodes.FinishedGoods,
+                     WarehouseCodes.FinishedStock, WarehouseCodes.WorkInProgress, WarehouseCodes.Defect
+                 })
+        {
+            var history = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
+            WarehouseBatchColumnTemplate.Apply(history, wh, isCreatePage: false);
+            var historyCol = history.First(c => c.Key == "SourceOrderSequence");
+            historyCol.Visible.Should().BeFalse($"{wh} 入库历史页委外序号默认隐藏");
+            historyCol.IsApplicable.Should().BeTrue($"{wh} 委外序号可在「字段」面板中打开");
+
+            var inventory = WarehouseBatchColumnTemplate.Build(isCreatePage: false);
+            WarehouseBatchColumnTemplate.ApplyInventory(inventory, wh);
+            var inventoryCol = inventory.First(c => c.Key == "SourceOrderSequence");
+            inventoryCol.Visible.Should().BeFalse($"{wh} 库存查询页委外序号默认隐藏");
+            inventoryCol.IsApplicable.Should().BeTrue($"{wh} 委外序号可在「字段」面板中打开");
+        }
+    }
+
+    [Fact]
     public void Apply_新建页_八库默认显示列与入库历史口径一致()
     {
         var roundBar = new[]
@@ -355,7 +405,7 @@ public class WarehouseBatchColumnTemplateTests
         };
         var raw = new[]
         {
-            "InboundDateStr", "InboundSource", "SourceOrderNo", "SourceOrderSequence", "ProductionBatchNo",
+            "InboundDateStr", "InboundSource", "SourceOrderNo", "ProductionBatchNo",
             "SourceRemark", "WorkOrderNo",
             "MaterialForm", "QualityStatus", "PlantGrade", "Specification", "ManufacturingStatus",
             "HeatNo", "SourceName", "LengthStatus",
@@ -437,8 +487,14 @@ public class WarehouseBatchColumnTemplateTests
             WarehouseBatchColumnTemplate.Apply(history, wh, isCreatePage: false);
             var historyVisible = history.Where(c => c.Visible).Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
 
+            // 例外：委外序号自 2026-12-08 起列表页全库默认隐藏；但外来成品待检区新建页仍需录入
+            // 委外序号（该库无「来源单号-序号」合并输入），故允许仅新建页默认显示。
+            var createOnlyAllowed = new HashSet<string>(StringComparer.Ordinal) { "SourceOrderSequence" };
+
             foreach (var c in create.Where(c => c.Visible))
             {
+                if (createOnlyAllowed.Contains(c.Key)) continue;
+
                 // 新建页「入库日期」键为 InboundDateStr，列表页为 InboundDate
                 var historyKey = c.Key == "InboundDateStr" ? "InboundDate" : c.Key;
                 historyVisible.Should().Contain(historyKey, $"{wh} 新建页可见列 {c.Key} 在入库历史页也应默认显示");
