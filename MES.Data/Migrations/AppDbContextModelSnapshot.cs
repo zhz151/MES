@@ -10609,9 +10609,6 @@ namespace MES.Data.Migrations
                     b.Property<decimal?>("SubProdMadeRatio")
                         .HasColumnType("decimal(8,2)");
 
-                    b.Property<decimal?>("SubProdOpenedMadeRatio")
-                        .HasColumnType("decimal(8,2)");
-
                     b.Property<int?>("SubProdRawQty")
                         .HasColumnType("int");
 

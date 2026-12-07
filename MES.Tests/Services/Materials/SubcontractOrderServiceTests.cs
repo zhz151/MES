@@ -1403,6 +1403,153 @@ public class SubcontractOrderServiceTests : TestBase
     }
 
     [Fact]
+    public async Task GetPagedAsync_回收形态拆分_圆棒未加工与荒管已回收()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+
+        var order = new SubcontractOrder
+        {
+            OrderNo = $"WW{DateTime.Now:yyMMdd}106",
+            SupplierId = sid,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            Status = SubcontractOrderStatus.Sent,
+            ProcessType = "Piercing",
+            OutMaterialCategory = MaterialForm.RoundBar,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 30,
+            OutWeight = 300m,
+            InQuantity = 30,
+            InWeight = 300m,
+            ReturnDeadline = DateTime.Today.AddDays(60)
+        };
+        order.ReturnItems.Add(new SubcontractReturnItem
+        {
+            Sequence = 1,
+            MaterialCategory = MaterialForm.RoughTube,
+            ProcessSpecification = "219*8",
+            RequiredQuantity = 25,
+            RequiredWeight = 250m
+        });
+        ctx.SubcontractOrders.Add(order);
+        await ctx.SaveChangesAsync();
+
+        // 无序号 + 形态 = 发出形态 → 圆棒未加工退回
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "RET401", InboundSource = "委外", SourceName = "委外供应商",
+            SourceOrderNo = order.OrderNo, SourceOrderSequence = null,
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#", Specification = "150*8",
+            InitialQuantity = 5, InitialWeight = 50m, WarehouseId = 1, InboundDate = DateTime.Today
+        });
+        // 有序号 + 形态 = 加工后形态 → 荒管已回收
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "RET402", InboundSource = "委外", SourceName = "委外供应商",
+            SourceOrderNo = order.OrderNo, SourceOrderSequence = 1,
+            MaterialForm = MaterialForm.RoughTube, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#", Specification = "219*8",
+            InitialQuantity = 25, InitialWeight = 250m, WarehouseId = 1, InboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedAsync(new SubcontractQueryParams { PageIndex = 1, PageSize = 20 });
+
+        result.Items.Should().HaveCount(1);
+        var item = result.Items[0];
+        item.UnprocessedQuantity.Should().Be(5);
+        item.UnprocessedWeight.Should().Be(50m);
+        item.MachinedQuantity.Should().Be(25);
+        item.MachinedWeight.Should().Be(250m);
+        // 不变式：圆棒未加工 + 荒管已回收 = 落库总回收
+        (item.UnprocessedWeight + item.MachinedWeight).Should().Be(item.InWeight!.Value);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_回收形态拆分_单头形态与实际发出批不一致_按实际发出形态计入圆棒未加工()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+
+        var orderNo = $"WW{DateTime.Now:yyMMdd}107";
+        var order = new SubcontractOrder
+        {
+            OrderNo = orderNo,
+            SupplierId = sid,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            Status = SubcontractOrderStatus.PartialReturned,
+            ProcessType = "Piercing",
+            // 单头人工选的荒管，实际发出批为圆棒（真库 WW261207001 同款）
+            OutMaterialCategory = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 100m,
+            InQuantity = 1,
+            InWeight = 10m,
+            ReturnDeadline = DateTime.Today.AddDays(60)
+        };
+        order.ReturnItems.Add(new SubcontractReturnItem
+        {
+            Sequence = 1,
+            MaterialCategory = MaterialForm.RoughTube,
+            ProcessSpecification = "219*8",
+            RequiredQuantity = 10,
+            RequiredWeight = 100m
+        });
+        ctx.SubcontractOrders.Add(order);
+        await ctx.SaveChangesAsync();
+
+        // 实际发出批：圆棒 @ 圆棒库
+        var issued = new InventoryBatch
+        {
+            InventoryBatchNo = "OUT701", InboundSource = "Other", SourceName = "圆棒库",
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#", Specification = "150*8",
+            InitialQuantity = 10, InitialWeight = 100m, WarehouseId = 22, InboundDate = DateTime.Today
+        };
+        ctx.InventoryBatches.Add(issued);
+        await ctx.SaveChangesAsync();
+
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchId = issued.Id,
+            InventoryBatchNo = issued.InventoryBatchNo,
+            OutboundType = OutboundType.SubcontractOut,
+            SourceOrderNo = orderNo,
+            OutboundQuantity = 10,
+            OutboundWeight = 100m,
+            OutboundDate = DateTime.Today
+        });
+        // 未加工退回：无序号 + 形态 = 实际发出形态（圆棒）
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "RET701", InboundSource = "Subcontract", SourceName = "委外供应商",
+            SourceOrderNo = orderNo, SourceOrderSequence = null,
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#", Specification = "150*8",
+            InitialQuantity = 1, InitialWeight = 10m, WarehouseId = 22, InboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPagedAsync(new SubcontractQueryParams { PageIndex = 1, PageSize = 20 });
+
+        var item = result.Items.Should().ContainSingle(i => i.OrderNo == orderNo).Subject;
+        // 未加工退回按实际发出形态（圆棒）识别 → 计入圆棒未加工，而不是荒管已回收
+        item.UnprocessedQuantity.Should().Be(1);
+        item.UnprocessedWeight.Should().Be(10m);
+        item.MachinedQuantity.Should().Be(0);
+        item.MachinedWeight.Should().Be(0m);
+        (item.UnprocessedWeight + item.MachinedWeight).Should().Be(item.InWeight!.Value);
+    }
+
+    [Fact]
     public async Task GetByIdAsync_填充退货量_主表与子项()
     {
         var ctx = CreateDbContext();

@@ -32,6 +32,14 @@ public class SubcontractOrderDto
     public int ReturnQuantity { get; set; }
     /// <summary>退货重量（kg）：退货出库归集到委外单号级</summary>
     public decimal ReturnWeight { get; set; }
+    /// <summary>圆棒未加工（支）：该单回收批中形态 = 发出形态的部分（未加工原料退回，不涉及子项）</summary>
+    public int UnprocessedQuantity { get; set; }
+    /// <summary>圆棒未加工（kg）：同上</summary>
+    public decimal UnprocessedWeight { get; set; }
+    /// <summary>荒管已回收（支）：总回收 − 圆棒未加工</summary>
+    public int MachinedQuantity { get; set; }
+    /// <summary>荒管已回收（kg）：总回收 − 圆棒未加工</summary>
+    public decimal MachinedWeight { get; set; }
     public string? Remark { get; set; }
     /// <summary>计划金额合计（元）= Σ 明细 ProcessTotalAmount（按需求重量估出的落库值，仅作估算基数）</summary>
     public decimal? TotalAmount { get; set; }

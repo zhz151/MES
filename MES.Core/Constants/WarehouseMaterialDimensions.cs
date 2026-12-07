@@ -31,12 +31,13 @@ public static class WarehouseMaterialDimensions
     /// <summary>
     /// 各仓库允许的物料维度。
     /// <para>
-    /// ROUNDBAR：圆棒 + 外购/委外制成品/其它；RAW：荒管 + 来源不限；SEMI：半成品 + 外购/委外制成品/生产/检验/其它；
+    /// ROUNDBAR：圆棒 + 外购/委外穿孔/委外制成品/其它；RAW：荒管 + 来源不限；SEMI：半成品 + 外购/委外制成品/生产/检验/其它；
     /// EXTERNAL_FG：成品管 + 合格 + 外购/委外制成品/其它；FG：成品管 + 合格 + 检验/其它（2026-11-27 启用「其它」）；FG_STOCK：成品管 + 合格 + 检验/其它；
     /// WIP：余料 + 生产/检验/委外制成品/其它；DEFECT：成品管 + 次品/报废 + 检验/生产/委外制成品/其它。
     /// </para>
     /// <para>
     /// 2026-11-27：委外穿孔收窄（半成品库、外来成品待检区禁用）；委外制成品放开（圆棒库、成品不合格区启用）；订单成品区启用「其它」。
+    /// 2026-12-07：委外穿孔放开圆棒库 —— 委外穿孔单的「圆棒未加工退回」（无委外序号、形态=发出形态）入圆棒库。
     /// </para>
     /// </summary>
     public static readonly Dictionary<string, MaterialDimensionRule> WarehouseAllowedDimensions = new(StringComparer.OrdinalIgnoreCase)
@@ -44,7 +45,7 @@ public static class WarehouseMaterialDimensions
         [WarehouseCodes.RoundBar] = new(
             Forms: [MaterialForm.RoundBar],
             Qualities: null,
-            Sources: [InboundSourceKeys.Purchase, InboundSourceKeys.SubcontractManufacturing, InboundSourceKeys.Other]),
+            Sources: [InboundSourceKeys.Purchase, InboundSourceKeys.Subcontract, InboundSourceKeys.SubcontractManufacturing, InboundSourceKeys.Other]),
         [WarehouseCodes.Raw] = new(
             Forms: [MaterialForm.RoughTube],
             Qualities: null),

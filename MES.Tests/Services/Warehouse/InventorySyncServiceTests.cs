@@ -758,6 +758,58 @@ public class InventorySyncServiceTests : TestBase
     }
 
     [Fact]
+    public async Task ValidateSourceOrderAsync_委外无序号_按实际发出批形态返回而非单头字段()
+    {
+        var ctx = CreateDbContext();
+        // 单头误记 RoughTube，实际发出批为圆棒
+        ctx.SubcontractOrders.Add(new SubcontractOrder
+        {
+            OrderNo = "WW261207077",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "Φ108",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        });
+        ctx.InventoryBatches.Add(new InventoryBatch
+        {
+            InventoryBatchNo = "CK-OUT-077",
+            WarehouseId = 22,
+            MaterialForm = MaterialForm.RoundBar,
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            PlantGrade = "45#",
+            Specification = "Φ90"
+        });
+        await ctx.SaveChangesAsync();
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchNo = "CK-OUT-077",
+            OutboundType = OutboundType.SubcontractOut,
+            SourceOrderNo = "WW261207077",
+            OutboundQuantity = 10,
+            OutboundWeight = 1000m,
+            OutboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.ValidateSourceOrderAsync("WW261207077", InboundSourceKeys.Subcontract);
+
+        result.IsValid.Should().BeTrue();
+        result.MaterialCategory.Should().Be(MaterialForm.RoundBar);
+        result.PlantGrade.Should().Be("45#");
+        result.Specification.Should().Be("Φ90");
+    }
+
+    [Fact]
     public async Task ResolveLinkedWorkOrderAsync_委外制成品批次_返回工单号订单号()
     {
         var ctx = CreateDbContext();

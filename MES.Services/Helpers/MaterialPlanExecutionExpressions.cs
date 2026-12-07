@@ -188,7 +188,7 @@ public static class MaterialPlanExecutionExpressions
     /// ⚠️ 2026-12-05：只扣「非生产领用出库」（<c>XxxNonPickOutWeight</c> 全部量）。
     /// 「委外已发原料」(<c>SubcontractManufacturingOut</c>) 本身就是非生产领用出库的一个分支，
     /// 再单独扣 <c>XxxSubMfgRawWeight</c> 会重复扣减，故不扣；它仍用于「已投料」侧
-    /// (<see cref="NonBatchInputWeight"/>) 与 D 项 <see cref="SubProdUnopenedMadeRatio"/>。
+    /// (<see cref="NonBatchInputWeight"/>)（按链去重后计入）。
     /// </summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> RemainingPlanWeight =
         x =>
@@ -209,14 +209,13 @@ public static class MaterialPlanExecutionExpressions
             : 0m;
 
     /// <summary>
-    /// 未开卡委外制成比(%) = 「有效委外制成比」− 开卡委外制成比 <c>SubProdOpenedMadeRatio</c>，钳制 ≥ 0；无委外制成品单 → 0。
-    /// 有效委外制成比按回收状态二分：回收未结束用计划 <c>SubProdMadeRatio</c>（可空→0）；
-    /// 回收已结束（已完成/超量回收）用实际回收量 ÷ 工单需求替换（定尺族按回收成支 ÷ 工单支数，非定尺按回收成重 ÷ 工单总重）。
-    /// ⚠️ 被减数是生产侧委外回厂批被本厂生产批次领用的开卡比（可空→0），不是整个工单流转比（后者含自产，用它减会低估混合工单）。
-    /// 与 <see cref="MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio"/> 逐位同口径。
+    /// 委外制成比(%) 单值 = 生产侧 <c>SubProdMadeRatio</c>，无生产侧取检验侧 <c>SubInspMadeRatio</c>（链源头单），均可空→0。
+    /// 未完成时取计划目标量、完成后取实际回收合格量（已在服务端落库时替换）；单值不求和，避免多单累加超 100%。
+    /// ⚠️ 2026-12-08：删除「未开卡委外制成比(D)」与「开卡委外制成比」——委外增值只经本单值计一次，
+    /// 批次侧「委外制成品为前端」的批次工单流转比已在服务端整批跳过，天然不重复。
     /// </summary>
-    public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> SubProdUnopenedMadeRatio =
-        ComposeSubProdUnopenedMadeRatio();
+    public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> EffectiveSubProdMadeRatio =
+        ComposeEffectiveSubProdMadeRatio();
 
     /// <summary>已投量-非批次（kg）= 订单成品免检转入重量 <c>OrderExemptTransferWeight</c> + 委外制成品已发原料重（三档 <c>XxxSubMfgRawWeight</c> 之和）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> NonBatchInputWeight =
@@ -226,11 +225,11 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> TotalInputWeight =
         Add(Add(OutSelfUsedTotalWeight, UnplannedUsedWeight), NonBatchInputWeight);
 
-    /// <summary>非批次料流转比(%) = 未开卡委外制成比(D) + 订单成品免检转入工单比(S)（已投料流转比的非批次分量）</summary>
+    /// <summary>非批次料流转比(%) = 委外制成比(E) + 订单成品免检转入工单比(S)（已投料流转比的非批次分量）</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> NonBatchFlowRatio =
         ComposeNonBatchFlowRatio();
 
-    /// <summary>已投料流转比(%) = 批次料流转比(工单流转比 F) + 非批次料流转比(D+S)</summary>
+    /// <summary>已投料流转比(%) = 批次料流转比(工单流转比 F) + 非批次料流转比(E+S)</summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> InputFlowRatio =
         ComposeInputFlowRatio();
 
@@ -239,10 +238,10 @@ public static class MaterialPlanExecutionExpressions
         ComposePendingFlowRatio();
 
     /// <summary>
-    /// 估算投料总比(%) = 工单流转比 + 未投料计划内折算率 + 未投料计划外折算率 + 未开卡委外制成比，钳制到 [0, 999]。
+    /// 估算投料总比(%) = 工单流转比 + 未投料计划内折算率 + 未投料计划外折算率 + 委外制成比，钳制到 [0, 999]。
     /// ⚠️ 2026-11-13 第二轮改为「已投料比 + 未投料比」；计划外投料率 / 被挪用投料率仍为独立展示列，不参与本式。
     /// ⚠️ 2026-12-05：B 的剩余计划只扣「非生产领用出库」；委外已发原料是其中分支，不再重复扣 SubMfgRaw。
-    /// D = 未开卡委外制成比单独计入；A 不含委外制成比，回收后开卡经工单流转比计一次，避免重复计量。
+    /// ⚠️ 2026-12-08：委外制成比单值计入；工单流转比已剔除委外前链批次产出，委外增值只计一次。
     /// </summary>
     public static readonly Expression<Func<WorkOrderExecutionSummary, decimal>> EstimatedInputRatio =
         ComposeEstimatedInputRatio();
@@ -279,7 +278,7 @@ public static class MaterialPlanExecutionExpressions
     public static readonly Func<WorkOrderExecutionSummary, decimal> FinishArrivedPendingOutWeightFunc = FinishArrivedPendingOutWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> FinishOutSelfUnopenedWeightFunc = FinishOutSelfUnopenedWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> PlanMaterialInputWeightFunc = OutSelfUsedTotalWeight.Compile();
-    public static readonly Func<WorkOrderExecutionSummary, decimal> SubProdUnopenedMadeRatioFunc = SubProdUnopenedMadeRatio.Compile();
+    public static readonly Func<WorkOrderExecutionSummary, decimal> EffectiveSubProdMadeRatioFunc = EffectiveSubProdMadeRatio.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> NonBatchInputWeightFunc = NonBatchInputWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> TotalInputWeightFunc = TotalInputWeight.Compile();
     public static readonly Func<WorkOrderExecutionSummary, decimal> InputFlowRatioFunc = InputFlowRatio.Compile();
@@ -350,21 +349,15 @@ public static class MaterialPlanExecutionExpressions
     /// 用同一参数实例拼装「估算投料总比」表达式（EF 不支持带局部变量的 BlockExpression，
     /// 故以参数替换方式复用剩余计划 / 计划外 / 委外制成三个子表达式，保持与 DTO 计算属性逐位同口径）。
     /// 公式 = 工单流转比 + 订单成品免检转入工单比(可空→0)
-    ///        + (剩余计划 ÷ 计划总重量 × 满足率，计划总量≤0→0) + 计划外未开卡率 + 未开卡委外制成比。
-    /// ⚠️ 2026-12-05：B 的剩余计划只扣「非生产领用出库」（委外已发原料是其中分支，不再重复扣 SubMfgRaw）；
-    /// 未开卡委外制成品仍由 D 项单独计入。A 仍不含「委外制成比」（回收后开卡经工单流转比计一次）。
+    ///        + 未投料·计划内折算率(R) + 计划外未开卡率 + 委外制成比(E)。
+    /// R 见 <see cref="BuildRemainingPlanRate"/>：定尺族支数口径，非定尺重量口径。
+    /// ⚠️ 2026-12-05：B 的剩余计划只扣「非生产领用出库」（委外已发原料是其中分支，不再重复扣 SubMfgRaw）。
+    /// ⚠️ 2026-12-08：委外制成比单值计入；工单流转比已剔除委外前链批次产出，委外增值只计一次。
     /// </summary>
     public static Expression<Func<WorkOrderExecutionSummary, decimal>> ComposeEstimatedInputRatio()
     {
         var param = Expression.Parameter(typeof(WorkOrderExecutionSummary), "x");
-        var planTotal = ReplaceParameter(PlanTotalWeight, param);
-        var remaining = ReplaceParameter(RemainingPlanWeight, param);
-        var remainingPlanRate = Expression.Condition(
-            Expression.GreaterThan(planTotal, Expression.Constant(0m)),
-            Expression.Multiply(
-                Expression.Divide(remaining, planTotal),
-                Expression.Property(param, nameof(WorkOrderExecutionSummary.MaterialPlanRate))),
-            Expression.Constant(0m));
+        var remainingPlanRate = BuildRemainingPlanRate(param);
         // decimal? → 0m：HasValue ? Value : 0m（禁 Expression.Invoke，EF 无法翻译）
         var exemptTransferRatio = NullableDecimalAsZero(param, nameof(WorkOrderExecutionSummary.OrderExemptTransferRatio));
         var value = Expression.Add(
@@ -375,7 +368,7 @@ public static class MaterialPlanExecutionExpressions
                         exemptTransferRatio),
                     remainingPlanRate),
                 ReplaceParameter(UnopenedPendingRate, param)),
-            ReplaceParameter(SubProdUnopenedMadeRatio, param));
+            ReplaceParameter(EffectiveSubProdMadeRatio, param));
         var body = Expression.Condition(
             Expression.GreaterThan(value, Expression.Constant(999m)),
             Expression.Constant(999m),
@@ -387,44 +380,27 @@ public static class MaterialPlanExecutionExpressions
     }
 
     /// <summary>
-    /// 用同一参数实例拼装「未开卡委外制成比」表达式（EF 可翻译；禁 <c>Math.Max</c> / 模式匹配 / <c>Expression.Invoke</c>）。
-    /// = Max(0, 有效制成比 − 开卡委外制成比)；有效制成比按回收状态二分：回收未结束用计划 <c>SubProdMadeRatio</c>（可空→0），
-    /// 回收已结束用实际回收量 ÷ 工单需求（定尺族按支、非定尺按重）。被减数 <c>SubProdOpenedMadeRatio</c> 可空→0。
-    /// 与 DTO 计算属性逐位同口径。
-    /// </summary>
-    public static Expression<Func<WorkOrderExecutionSummary, decimal>> ComposeSubProdUnopenedMadeRatio()
-    {
-        var param = Expression.Parameter(typeof(WorkOrderExecutionSummary), "x");
-
-        // 有效制成比（madeValueOrZero）
-        var madeValueOrZero = BuildEffectiveMadeRatio(param);
-
-        // Max(0, 有效制成比 − 开卡委外制成比)（被减数可空→0，生产侧回厂批被生产批次领用的量）
-        var diff = Expression.Subtract(
-            madeValueOrZero,
-            NullableDecimalAsZero(param, nameof(WorkOrderExecutionSummary.SubProdOpenedMadeRatio)));
-        var body = Expression.Condition(
-            Expression.GreaterThan(diff, Expression.Constant(0m)),
-            diff,
-            Expression.Constant(0m));
-        return Expression.Lambda<Func<WorkOrderExecutionSummary, decimal>>(body, param);
-    }
-
-    /// <summary>
-    /// 有效制成比(E)：回收已结束 ? (定尺族 ? 回收成支/工单支数×100 : 回收成重/工单总重×100) : 计划制成比（可空→0）。
-    /// 与 <see cref="ComposeSubProdUnopenedMadeRatio"/> 内部同源。
+    /// 委外制成比(%) 单值表达式（EF 可翻译）= 生产侧 <c>SubProdMadeRatio</c>（有值优先），
+    /// 否则检验侧 <c>SubInspMadeRatio</c>；均可空→0。
+    /// 完成态「实际回收量替换计划量」已在服务端落库时写入字段，本表达式不再按回收状态重算（防多单求和超 100%）。
     /// </summary>
     public static Expression<Func<WorkOrderExecutionSummary, decimal>> ComposeEffectiveSubProdMadeRatio()
     {
         var param = Expression.Parameter(typeof(WorkOrderExecutionSummary), "x");
-        return Expression.Lambda<Func<WorkOrderExecutionSummary, decimal>>(BuildEffectiveMadeRatio(param), param);
+        var prodProp = Expression.Property(param, nameof(WorkOrderExecutionSummary.SubProdMadeRatio));
+        var prodHasValue = Expression.Property(prodProp, nameof(Nullable<decimal>.HasValue));
+        var prod = NullableDecimalAsZero(param, nameof(WorkOrderExecutionSummary.SubProdMadeRatio));
+        var insp = NullableDecimalAsZero(param, nameof(WorkOrderExecutionSummary.SubInspMadeRatio));
+        return Expression.Lambda<Func<WorkOrderExecutionSummary, decimal>>(
+            Expression.Condition(prodHasValue, prod, insp), param);
     }
 
     /// <summary>
     /// 已投量-非批次（kg）= 订单成品免检转入重量 <c>OrderExemptTransferWeight</c> + 委外制成品已发原料重（三档之和）。
     /// 免检转入 = 备料成品区/外来成品待分流区的成品免检转入订单成品区，视为直接交付本工单、未经生产批次投料。
-    /// 「未开卡委外制成重」取发出原料实物重（投入口径）：仓库来料有归属工单、以
-    /// <c>SubcontractManufacturingOut</c> 出库生产但不开卡。回收成品再投料开卡的部分**不计**，避免重复投料。
+    /// 委外制成品已发原料重取发出原料实物重（投入口径）：仓库来料有归属工单、以
+    /// <c>SubcontractManufacturingOut</c> 出库生产但不开卡。源批本身是委外回收批的按链去重**不计**，
+    /// 回收成品再投料开卡的部分**不计**，避免重复计量。
     /// </summary>
     public static Expression<Func<WorkOrderExecutionSummary, decimal>> ComposeNonBatchInputWeight()
     {
@@ -439,11 +415,11 @@ public static class MaterialPlanExecutionExpressions
             Expression.Add(exemptTransfer, subMfgRaw), param);
     }
 
-    /// <summary>非批次料流转比(%) = 未开卡委外制成比(D) + 订单成品免检转入工单比(S)（S 可空→0）。</summary>
+    /// <summary>非批次料流转比(%) = 委外制成比(E) + 订单成品免检转入工单比(S)（S 可空→0）。</summary>
     public static Expression<Func<WorkOrderExecutionSummary, decimal>> ComposeNonBatchFlowRatio()
     {
         var param = Expression.Parameter(typeof(WorkOrderExecutionSummary), "x");
-        var d = ReplaceParameter(SubProdUnopenedMadeRatio, param);
+        var d = ReplaceParameter(EffectiveSubProdMadeRatio, param);
         var s = NullableDecimalAsZero(param, nameof(WorkOrderExecutionSummary.OrderExemptTransferRatio));
         return Expression.Lambda<Func<WorkOrderExecutionSummary, decimal>>(Expression.Add(d, s), param);
     }
@@ -461,72 +437,46 @@ public static class MaterialPlanExecutionExpressions
     public static Expression<Func<WorkOrderExecutionSummary, decimal>> ComposePendingFlowRatio()
     {
         var param = Expression.Parameter(typeof(WorkOrderExecutionSummary), "x");
-        var planTotal = ReplaceParameter(PlanTotalWeight, param);
-        var remaining = ReplaceParameter(RemainingPlanWeight, param);
-        var remainingPlanRate = Expression.Condition(
-            Expression.GreaterThan(planTotal, Expression.Constant(0m)),
-            Expression.Multiply(
-                Expression.Divide(remaining, planTotal),
-                Expression.Property(param, nameof(WorkOrderExecutionSummary.MaterialPlanRate))),
-            Expression.Constant(0m));
-        var body = Expression.Add(remainingPlanRate, ReplaceParameter(UnopenedPendingRate, param));
+        var body = Expression.Add(BuildRemainingPlanRate(param), ReplaceParameter(UnopenedPendingRate, param));
         return Expression.Lambda<Func<WorkOrderExecutionSummary, decimal>>(body, param);
     }
 
-    /// <summary>有效制成比(madeValueOrZero)：被 <see cref="ComposeSubProdUnopenedMadeRatio"/> 与 <see cref="ComposeEffectiveSubProdMadeRatio"/> 共用。</summary>
-    private static Expression BuildEffectiveMadeRatio(ParameterExpression param)
+    /// <summary>
+    /// 未投料·计划内折算率(R) 表达式（与 <see cref="MaterialPlanEstimateHelper.ComputeRemainingPlanRate"/> 逐位同口径）：
+    /// 定尺族（<c>LengthStatus ∈ {Fixed, MultiFixed}</c>）= 剩余计划重量 &gt; 0 且 F &lt; 100 时，
+    /// <c>(1 − FlowOutputRatio/100) × MaterialPlanRate</c>，否则 0；
+    /// 非定尺 = <c>剩余计划重量 ÷ 计划总重量 × MaterialPlanRate</c>（计划总量 ≤ 0 → 0）。
+    /// ⚠️ 禁 Math.Max / Expression.Invoke / 模式匹配，一律内联三元与常量字符串比较（EF 可翻译）。
+    /// </summary>
+    private static Expression BuildRemainingPlanRate(ParameterExpression param)
     {
-        // 计划制成比（decimal?）：无值整体记 0
-        var madeRatio = Expression.Property(param, nameof(WorkOrderExecutionSummary.SubProdMadeRatio));
-        var madeHasValue = Expression.Property(madeRatio, nameof(Nullable<decimal>.HasValue));
-        var madeValue = Expression.Property(madeRatio, nameof(Nullable<decimal>.Value));
-
-        // 回收已结束 = 状态 ∈ {已完成, 超量回收}
-        var status = Expression.Property(param, nameof(WorkOrderExecutionSummary.SubProdRecoveryStatus));
-        var recoveryFinished = Expression.OrElse(
-            Expression.Equal(status, Expression.Constant(SubcontractOrderStatus.Completed, typeof(SubcontractOrderStatus?))),
-            Expression.Equal(status, Expression.Constant(SubcontractOrderStatus.OverReceived, typeof(SubcontractOrderStatus?))));
-
-        // 定尺族 = LengthStatus ∈ {Fixed, MultiFixed}
+        var planTotal = ReplaceParameter(PlanTotalWeight, param);
+        var remaining = ReplaceParameter(RemainingPlanWeight, param);
+        var materialPlanRate = Expression.Property(param, nameof(WorkOrderExecutionSummary.MaterialPlanRate));
+        var flowRatio = Expression.Property(param, nameof(WorkOrderExecutionSummary.FlowOutputRatio));
         var lengthStatus = Expression.Property(param, nameof(WorkOrderExecutionSummary.LengthStatus));
-        var fixedFamily = Expression.OrElse(
+
+        var nonFixed = Expression.Condition(
+            Expression.GreaterThan(planTotal, Expression.Constant(0m)),
+            Expression.Multiply(Expression.Divide(remaining, planTotal), materialPlanRate),
+            Expression.Constant(0m));
+
+        var fixedRate = Expression.Condition(
+            Expression.AndAlso(
+                Expression.GreaterThan(remaining, Expression.Constant(0m)),
+                Expression.LessThan(flowRatio, Expression.Constant(100m))),
+            Expression.Multiply(
+                Expression.Subtract(
+                    Expression.Constant(1m),
+                    Expression.Divide(flowRatio, Expression.Constant(100m))),
+                materialPlanRate),
+            Expression.Constant(0m));
+
+        var isFixedFamily = Expression.OrElse(
             Expression.Equal(lengthStatus, Expression.Constant("Fixed")),
             Expression.Equal(lengthStatus, Expression.Constant("MultiFixed")));
 
-        // 定尺实际回收比 = 回收成支 × 100 ÷ 工单支数（工单支数 > 0 且回收支有值）
-        var totalQty = Expression.Property(param, nameof(WorkOrderExecutionSummary.TotalQuantity));
-        var recQty = Expression.Property(param, nameof(WorkOrderExecutionSummary.SubProdRecoveredQty));
-        var recQtyHasValue = Expression.Property(recQty, nameof(Nullable<int>.HasValue));
-        var recQtyValue = Expression.Property(recQty, nameof(Nullable<int>.Value));
-        var fixedEffective = Expression.Condition(
-            Expression.AndAlso(
-                Expression.GreaterThan(totalQty, Expression.Constant(0)),
-                recQtyHasValue),
-            Expression.Divide(
-                Expression.Multiply(Expression.Convert(recQtyValue, typeof(decimal)), Expression.Constant(100m)),
-                Expression.Convert(totalQty, typeof(decimal))),
-            Expression.Constant(0m));
-
-        // 非定尺实际回收比 = 回收成重 ÷ 工单总重 × 100（工单总重 > 0 且回收重有值）
-        var totalWt = Expression.Property(param, nameof(WorkOrderExecutionSummary.TotalWeight));
-        var recWt = Expression.Property(param, nameof(WorkOrderExecutionSummary.SubProdRecoveredWeight));
-        var recWtHasValue = Expression.Property(recWt, nameof(Nullable<decimal>.HasValue));
-        var recWtValue = Expression.Property(recWt, nameof(Nullable<decimal>.Value));
-        var nonFixedEffective = Expression.Condition(
-            Expression.AndAlso(
-                Expression.GreaterThan(totalWt, Expression.Constant(0m)),
-                recWtHasValue),
-            Expression.Divide(
-                Expression.Multiply(recWtValue, Expression.Constant(100m)),
-                totalWt),
-            Expression.Constant(0m));
-
-        // 有效制成比 = 回收已结束 ? (定尺族 ? 支比 : 重比) : 计划制成比
-        var effective = Expression.Condition(
-            recoveryFinished,
-            Expression.Condition(fixedFamily, fixedEffective, nonFixedEffective),
-            madeValue);
-        return Expression.Condition(madeHasValue, effective, Expression.Constant(0m));
+        return Expression.Condition(isFixedFamily, fixedRate, nonFixed);
     }
 
     /// <summary>构造「decimal? 属性 → 有值取 Value、否则取 0m」表达式（EF 可翻译，等价 <c>x.Prop ?? 0m</c>）。</summary>

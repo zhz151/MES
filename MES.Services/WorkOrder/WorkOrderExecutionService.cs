@@ -370,7 +370,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
                 // Group 19 委外制成品-生产侧
                 SubProdMadeRatio = e.SubProdMadeRatio,
-                SubProdOpenedMadeRatio = e.SubProdOpenedMadeRatio,
                 SubProdStartDate = e.SubProdStartDate,
                 SubProdRequireRecoveryDate = e.SubProdRequireRecoveryDate,
                 SubProdRawQty = e.SubProdRawQty,
@@ -474,6 +473,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var batchesByWo = batches
             .GroupBy(b => b.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+        // 批次侧链内批次（投料来源=委外制成品回收批）→ 不参与工单流转比，避免与委外制成比重复计量
+        var chainInnerBatchIds = await LoadChainInnerBatchIdsAsync(workOrderNos);
 
         // 构建客户名称字典（直接从 SalesOrder 快照字段读取）
         var salesOrders = await _context.SalesOrders
@@ -624,7 +626,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             piByWoNo.TryGetValue(wo.WorkOrderNo, out var woPiList);
             var reworkSourceEntries = BuildReworkSourceEntries(woPiList, woFiList);
 
-            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, completeRatio, completeDeviation, completeOverRatio, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, woPiList, woFiList, reworkSourceEntries, pendingNodeDefs);
+            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, completeRatio, completeDeviation, completeOverRatio, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, woPiList, woFiList, reworkSourceEntries, pendingNodeDefs, chainInnerBatchIds);
 
             // G3: 从用料计划总览读预计算值（避免重算 4 张原始计划表）
             if (execSummaryByWoId.TryGetValue(wo.Id, out var listSummary))
@@ -804,7 +806,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         }
 
         // ========== G19/G20: 委外制成品-生产侧/检验侧（按委外制成品单聚合） ==========
-        // ⚠️ 须先于投料聚合（估算投料总比要用 SubProdMadeRatio）与执行关注判定（要用 SubProdRecoveryStatus）。
+        // ⚠️ 须先于投料聚合（估算投料总比要用有效委外制成比）与执行关注判定（要用 SubProdRecoveryStatus）。
         var subcontractOutstandingByWoNo = await FillSubcontractFinishedOrderFieldsAsync(summaries);
 
         // 计算工单级投料量
@@ -840,7 +842,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // ========== G16: 计算执行关注（0=暂停/1=完成/2=原料锁定/3=生产执行/4=成品检验，均工单级） ==========
         // 档3/4 交集判定：批次侧「无活动批次（未产/在产/暂停）」= 已结束；
         //   委外侧「无委外单 / 回收状态=完成或超额」= 已结束；两侧都结束 → 4，否则 → 3（无交集侧按单侧判定）。
-        // ⚠️ 2026-11-26：原料锁定（2）前提追加「已投料比 < 100%」——工单流转比 + 委外制成比 + 免检转入工单比 ≥ 100% 即脱离原料锁定。
+        // ⚠️ 2026-11-26：原料锁定（2）前提追加「已投料比 < 100%」——工单流转比 + 有效委外制成比 + 免检转入工单比 ≥ 100% 即脱离原料锁定。
         var producingByWo = batchesByWo.ToDictionary(
             kv => kv.Key,
             kv => kv.Value.Any(b =>
@@ -852,7 +854,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             var subProdEnded = summary.SubProdRecoveryStatus is null
                 or SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived;
             var effectiveInputRatio = summary.FlowOutputRatio
-                + (ComputeSubProdUnopenedMadeRatio(summary) ?? 0m)
+                + (ComputeEffectiveSubProdMadeRatio(summary) ?? 0m)
                 + (summary.OrderExemptTransferRatio ?? 0m);
             summary.ScheduleStage = summary.IsPaused ? 0
                 : summary.IsForceCompleted ? 1
@@ -1146,6 +1148,9 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .GroupBy(b => b.WorkOrderNo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
+        // 批次侧链内批次（投料来源=委外制成品回收批）→ 不参与工单流转比
+        var chainInnerBatchIds = await LoadChainInnerBatchIdsAsync(allWoNos);
+
         var salesOrders = await _context.SalesOrders
             .AsNoTracking()
             .Where(so => salesOrderNos.Contains(so.OrderNumber))
@@ -1284,7 +1289,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 woBatches,
                 completeRatio, completeDeviation, completeOverRatio, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied,
                 woPiList, woFiList,
-                reworkSourceEntries, pendingNodeDefs);
+                reworkSourceEntries, pendingNodeDefs, chainInnerBatchIds);
 
             // G3: 从用料计划读模型取值
             if (execSummaryByWoId.TryGetValue(wo.Id, out var ls))
@@ -1438,7 +1443,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         }
 
         // G19/G20: 委外制成品-生产侧/检验侧（按委外制成品单聚合）
-        // ⚠️ 须先于投料聚合（估算投料总比要用 SubProdMadeRatio）与执行关注判定（要用 SubProdRecoveryStatus）。
+        // ⚠️ 须先于投料聚合（估算投料总比要用有效委外制成比）与执行关注判定（要用 SubProdRecoveryStatus）。
         var subcontractOutstandingByWoNo = await FillSubcontractFinishedOrderFieldsAsync(summaries);
 
         // 5. 工单级计算（使用全家族数据保证口径正确）
@@ -1474,7 +1479,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // 完成：该工单入库=完结/超额（真正闭环），或该工单 IsForceCompleted（强制完成，与暂停互斥）
         // 档3/4 交集判定：批次侧「无活动批次（未产/在产/临时暂停 Suspended）」= 已结束；
         //   委外侧「无委外单 / 回收状态=完成或超额」= 已结束；两侧都结束 → 4，否则 → 3（无交集侧按单侧判定）。
-        // ⚠️ 2026-11-26：原料锁定（2）前提追加「已投料比 < 100%」——工单流转比 + 委外制成比 + 免检转入工单比 ≥ 100% 即脱离原料锁定。
+        // ⚠️ 2026-11-26：原料锁定（2）前提追加「已投料比 < 100%」——工单流转比 + 有效委外制成比 + 免检转入工单比 ≥ 100% 即脱离原料锁定。
         var producingByWo = batchesByWo.ToDictionary(
             kv => kv.Key,
             kv => kv.Value.Any(b =>
@@ -1486,7 +1491,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             var subProdEnded = summary.SubProdRecoveryStatus is null
                 or SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived;
             var effectiveInputRatio = summary.FlowOutputRatio
-                + (ComputeSubProdUnopenedMadeRatio(summary) ?? 0m)
+                + (ComputeEffectiveSubProdMadeRatio(summary) ?? 0m)
                 + (summary.OrderExemptTransferRatio ?? 0m);
             summary.ScheduleStage = summary.IsPaused ? 0
                 : summary.IsForceCompleted ? 1
@@ -1677,7 +1682,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         List<QualityInspectionRecord>? processInspections = null,
         List<QualityInspectionRecord>? finalInspections = null,
         List<(decimal Weight, decimal UnitWeight)>? reworkSourceEntries = null,
-        IReadOnlyList<ProductionPendingNodeHelper.PendingNodeDef>? pendingNodeDefs = null)
+        IReadOnlyList<ProductionPendingNodeHelper.PendingNodeDef>? pendingNodeDefs = null,
+        HashSet<int>? chainInnerBatchIds = null)
     {
         // Group 1: 直接从工单复制（Salesman 从 SalesOrder 快照字段读取，已由调用方传入）
         var summary = new WorkOrderExecutionSummary
@@ -1806,19 +1812,26 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // 2026-11-13：流转成品取批次「实时成品支/重」，本身不扣次品（次品单列展示）
         // 2026-11-13：定尺族支数口径再扣「实时预损成支」（尚未报工道次的预计损耗），
         //   与「原始投料」组工单投料比（投料成品支 − 投料预损成支）同构；重量口径不变
-        var combinedFlowQty = Math.Max(0, summary.ValidOutputQty + summary.ReworkTheoreticalOutputQty);
-        var combinedFlowWeight = Math.Max(0, summary.ValidOutputWeight + summary.ReworkTheoreticalOutputWeight);
+        // 批次侧工单流转比：投料来源为「委外制成品」（前链）的批次整批统一不计（含其预损与次品折算），
+        // 避免与「委外制成比」重复计量 → 从流转分子与预损中剔除这些批次（展示用 ValidOutput 仍为全量实际）。
+        var flowBatches = chainInnerBatchIds is { Count: > 0 }
+            ? targetBatches.Where(b => !chainInnerBatchIds.Contains(b.Id)).ToList()
+            : targetBatches;
+        var flowOutputQty = flowBatches.Sum(b => (decimal)(b.RealtimeTheoreticalOutputQty ?? 0));
+        var flowOutputWeight = flowBatches.Sum(b => (decimal)(b.RealtimeTheoreticalOutputWeight ?? 0));
+        var flowPreLossQty = flowBatches.Sum(b => (decimal)(b.RealtimePreLossOutputQty ?? 0));
+        var combinedFlowQty = Math.Max(0, flowOutputQty + summary.ReworkTheoreticalOutputQty);
+        var combinedFlowWeight = Math.Max(0, flowOutputWeight + summary.ReworkTheoreticalOutputWeight);
         var flowExceedRate = summary.LengthStatus.IsFixedFamily() ? fixedSatisfied : nonFixedSatisfied;
         var (flowRatio, flowStatus) = ComputeFlowRatioAndStatus(
-            summary.LengthStatus, combinedFlowQty, summary.RealtimePreLossOutputQty,
+            summary.LengthStatus, combinedFlowQty, flowPreLossQty,
             combinedFlowWeight, wo.TotalQuantity, wo.TotalWeight, supplySatisfiedRate, flowExceedRate);
         summary.FlowOutputRatio = flowRatio;
         summary.FlowStatus = flowStatus;
 
-        // 开卡委外制成比（SubProdOpenedMadeRatio）不在此处计算：
-        // 开卡 = 本厂生产批次领用了「生产侧委外回厂」的目标品仓库批（被挪用给其它工单投产同样算开卡），
-        // 需跨工单按 ProductionBatchInventory 领用行汇总，统一在 FillSubcontractFinishedOrderFieldsAsync 中填写。
-        // 原「仅 ProductionType.Subcontract 批次产出」口径已废弃（该类批次是检验侧复检、并非投料开卡）。
+        // 委外制成比（SubProdMadeRatio）单值化：完成态「实际回收合格量替换计划量」在
+        // FillSubcontractFinishedOrderFieldsAsync 中按代表单写入；批次侧「委外制成品为前端」的批次
+        // 工单流转比整批跳过（=0），故本处工单流转比不含委外回厂再产部分，避免与委外制成比重复计量。
 
         // G12: 总批次数 & 未完成批数（制造物品=订单成品的所有批次）
         // 2026-11-13：返整批次集合恒空（生产类型「返整」已于 2026-11-10 移除），故无需再 Concat
@@ -2172,15 +2185,16 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.FinishOutOtherUnopenedWeight + s.FinishOutOtherUsedWeight,
                     s.PiercingNonPickOutWeight, s.SemiNonPickOutWeight, s.FinishNonPickOutWeight);
                 var remainingPlanRate = MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
+                    s.LengthStatus.IsFixedFamily(), s.FlowOutputRatio,
                     planTotalWeight, remainingPlanWeight, s.MaterialPlanRate);
                 var unopenedPendingRate = MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(
                     s.TotalWeight, s.InventoryOutUnopenedWeight);
-                // 未开卡委外制成比：与 DTO / EF 表达式同源（编译委托）
-                var subProdUnopenedMadeRatio = MaterialPlanExecutionExpressions.SubProdUnopenedMadeRatioFunc(s);
+                // 委外制成比（生产侧优先，否则检验侧）：与 DTO / EF 表达式同源（编译委托）
+                var effectiveSubProdMadeRatio = MaterialPlanExecutionExpressions.EffectiveSubProdMadeRatioFunc(s);
 
                 var estimatedRatio = MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(
                     s.FlowOutputRatio, s.OrderExemptTransferRatio ?? 0m,
-                    remainingPlanRate, unopenedPendingRate, subProdUnopenedMadeRatio);
+                    remainingPlanRate, unopenedPendingRate, effectiveSubProdMadeRatio);
 
                 s.EstimatedInputStatus = (int)PlanRateCalculator.EvaluateStatus(
                     estimatedRatio, s.LengthStatus.IsFixedFamily(),
@@ -2258,7 +2272,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         /// <summary>工单号 → 分层 → 非生产领用出库合计(kg)（除 ProductionPick 外的所有出库类型）</summary>
         public Dictionary<string, Dictionary<int, decimal>> NonPickOutByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>工单号 → 分层 → 委外制成品已发原料合计(kg)（OutboundType=SubcontractManufacturingOut，用于已投料侧与未开卡委外制成比）</summary>
+        /// <summary>工单号 → 分层 → 委外制成品已发原料合计(kg)（OutboundType=SubcontractManufacturingOut，用于已投料侧，按链去重后计入）</summary>
         public Dictionary<string, Dictionary<int, decimal>> SubMfgRawByWoNo { get; } = new(StringComparer.OrdinalIgnoreCase);
 
         public decimal GetPendingOut(string woNo, int stream) =>
@@ -2365,7 +2379,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         }
 
-        // ===== 委外制成品已发原料（用户定义「未开卡委外制成重」）=====
+        // ===== 委外制成品已发原料（按链去重后计入已投料侧）=====
         // 放宽：不受到料批白名单限制——发出原料可能来自备料成品区 / 外来成品区等非白名单批。
         // 语义 = 仓库来料有归属工单、以 SubcontractManufacturingOut 出库生产但不开卡；
         // 归属按出库单工单号，按批形态分档（与到料批 stream 同规则）。
@@ -2383,6 +2397,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                           && !_context.InventoryBatches.Any(src =>
                                  src.Id == o.InventoryBatchId
                                  && src.Warehouse.Code == WarehouseCodes.FinishedGoods)
+                          // 链内去重：源批本身是「委外制成品回收批」→ 已在委外制成比计过，不再重复计原料
+                          && ib.InboundSource != InboundSourceKeys.SubcontractManufacturing
                     select new
                     {
                         WorkOrderNo = o.WorkOrderNo!,
@@ -3015,25 +3031,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     }
 
     /// <summary>
-    /// 未开卡委外制成比(%)（委外制成品-生产侧）：
-    /// 有效委外制成比（回收未结束取计划目标量、已结束取实际回收量）− 开卡委外制成比（<c>SubProdOpenedMadeRatio</c>），钳制 ≥ 0。
-    /// 与 DTO 计算属性 <c>WorkOrderExecutionSummaryDto.SubProdUnopenedMadeRatio</c> 同一实现（<see cref="MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio"/>）。
-    /// 用于「已投料比」判定：只计入生产侧委外尚未回厂开卡的部分，避免与本厂流转/自产重复计量。
+    /// 委外制成比(%) 单值（生产侧优先，无生产侧取检验侧；均无 → null）。
+    /// 完成态「实际回收量替换计划量」已在 <see cref="FillSubcontractFinishedOrderFieldsAsync"/> 落库时写入字段，
+    /// 此处只取值，不再按回收状态重算。用于「已投料比」判定与暂停前态推导。
     /// </summary>
-    private static decimal? ComputeSubProdUnopenedMadeRatio(WorkOrderExecutionSummary summary)
-    {
-        if (!summary.SubProdMadeRatio.HasValue) return null;
-        var recoveryFinished = summary.SubProdRecoveryStatus is SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived;
-        return MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
-            summary.LengthStatus.IsFixedFamily(),
-            summary.SubProdMadeRatio,
-            recoveryFinished,
-            summary.SubProdRecoveredQty,
-            summary.TotalQuantity,
-            summary.SubProdRecoveredWeight,
-            summary.TotalWeight,
-            summary.SubProdOpenedMadeRatio ?? 0m);
-    }
+    private static decimal? ComputeEffectiveSubProdMadeRatio(WorkOrderExecutionSummary summary)
+        => summary.SubProdMadeRatio ?? summary.SubInspMadeRatio;
 
     /// <summary>
     /// 暂停工单（档0）的「前态档」（档2/3/4 之一）。
@@ -3045,7 +3048,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var subProdEnded = summary.SubProdRecoveryStatus is null
             or SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived;
         var effectiveInputRatio = summary.FlowOutputRatio
-            + (ComputeSubProdUnopenedMadeRatio(summary) ?? 0m)
+            + (ComputeEffectiveSubProdMadeRatio(summary) ?? 0m)
             + (summary.OrderExemptTransferRatio ?? 0m);
         return (summary.FlowStatus is 0 or 1 && effectiveInputRatio < 100m) ? 2
             : (!hasProducingBatch && subProdEnded) ? 4
@@ -3381,7 +3384,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // Group 19 委外制成品-生产侧
         target.SubProdMadeRatio = source.SubProdMadeRatio;
-        target.SubProdOpenedMadeRatio = source.SubProdOpenedMadeRatio;
         target.SubProdStartDate = source.SubProdStartDate;
         target.SubProdRequireRecoveryDate = source.SubProdRequireRecoveryDate;
         target.SubProdRawQty = source.SubProdRawQty;
@@ -3430,8 +3432,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         foreach (var s in summaries)
         {
             summaryByWoNo[s.WorkOrderNo] = s;
-            // 重置开卡委外制成比：增量刷新时实体会带上次落库值；无生产侧委外单应收敛为 null（下方按领用行重算）
-            s.SubProdOpenedMadeRatio = null;
         }
 
         var workOrderNos = summaryByWoNo.Keys.ToList();
@@ -3505,8 +3505,32 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             if (outstanding > 0) outstandingByWoNo[woNo] = outstanding;
         }
 
-        // 生产侧委外单号（按工单）——供下方「开卡委外制成比」定位回收批
-        var prodOrderNosByWoNo = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        // 链内单：委外单的发出原料来自「委外制成品回收批」（入方批 InboundSource = SubcontractManufacturing）
+        // → 该单属链内后续单；否则为链源头单。「委外制成比」取代表单时检验侧优先取链源头单。
+        var chainInnerOrderNos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        {
+            var sentRows = await _context.OutboundRecords.AsNoTracking()
+                .Where(r => r.OutboundType == OutboundType.SubcontractManufacturingOut
+                            && r.SourceOrderNo != null
+                            && orderNos.Contains(r.SourceOrderNo))
+                .Select(r => new { r.SourceOrderNo, r.InventoryBatchId })
+                .ToListAsync();
+            if (sentRows.Count > 0)
+            {
+                var sourceBatchIds = sentRows.Select(r => r.InventoryBatchId).Distinct().ToList();
+                var recoveryBatchIds = await _context.InventoryBatches.AsNoTracking()
+                    .Where(b => sourceBatchIds.Contains(b.Id)
+                                && b.InboundSource == InboundSourceKeys.SubcontractManufacturing)
+                    .Select(b => b.Id)
+                    .ToListAsync();
+                var recoverySet = recoveryBatchIds.ToHashSet();
+                foreach (var row in sentRows)
+                {
+                    if (row.SourceOrderNo != null && recoverySet.Contains(row.InventoryBatchId))
+                        chainInnerOrderNos.Add(row.SourceOrderNo);
+                }
+            }
+        }
 
         foreach (var (woNo, summary) in summaryByWoNo)
         {
@@ -3522,76 +3546,12 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 // 无法判定（null）→ 不计入任一组
             }
 
-            ApplySubcontractFinishedGroup(summary, prodOrders, outMap, inMap, isProductionSide: true);
-            ApplySubcontractFinishedGroup(summary, inspOrders, outMap, inMap, isProductionSide: false);
-
-            if (prodOrders.Count > 0)
-                prodOrderNosByWoNo[woNo] = prodOrders.Select(o => o.OrderNo).ToList();
-        }
-
-        // ========== 开卡委外制成比（生产侧） ==========
-        // 生产侧委外回厂的目标品（入库来源 = 委外制成品 SubcontractManufacturing 的回收仓库批）
-        // 被本厂生产批次领用（ProductionBatchInventory 领用行）即视为「开卡」，按领用支/重汇总 ÷ 工单需求。
-        // 判定口径（2026-12-05 用户确认）：
-        //   - 只要生产批次领用了该回收仓库批即算开卡，被挪用给其它工单投产同样算本工单已开卡；
-        //   - 不限制领用批次类型（生产侧开卡批次为荒管/半成品）；检验侧委外回厂批不参与（不在生产侧委外单号集内）。
-        if (prodOrderNosByWoNo.Count > 0)
-        {
-            var prodOrderNos = prodOrderNosByWoNo.Values
-                .SelectMany(x => x)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-            // 回收仓库批 → 对应生产侧委外单号（按批 Id 去重）
-            var orderNoByRecoveryBatchId = inRows
-                .Where(x => prodOrderNos.Contains(x.OrderNo)
-                            && string.Equals(x.InboundSource, InboundSourceKeys.SubcontractManufacturing, StringComparison.OrdinalIgnoreCase))
-                .GroupBy(x => x.BatchId)
-                .ToDictionary(g => g.Key, g => g.First().OrderNo);
-
-            var openedByOrderNo = new Dictionary<string, (int Qty, decimal Weight)>(StringComparer.OrdinalIgnoreCase);
-            if (orderNoByRecoveryBatchId.Count > 0)
-            {
-                var recoveryBatchIds = orderNoByRecoveryBatchId.Keys.ToList();
-                var consumedRows = await _context.ProductionBatchInventories.AsNoTracking()
-                    .Where(p => p.InventoryBatchId.HasValue && recoveryBatchIds.Contains(p.InventoryBatchId.Value))
-                    .Select(p => new { p.InventoryBatchId, p.InputQuantity, p.InputWeight })
-                    .ToListAsync();
-
-                foreach (var group in consumedRows.GroupBy(
-                             p => orderNoByRecoveryBatchId[p.InventoryBatchId!.Value],
-                             StringComparer.OrdinalIgnoreCase))
-                {
-                    openedByOrderNo[group.Key] = (group.Sum(p => p.InputQuantity), group.Sum(p => p.InputWeight));
-                }
-            }
-
-            foreach (var (woNo, prodOrderNosOfWo) in prodOrderNosByWoNo)
-            {
-                if (!summaryByWoNo.TryGetValue(woNo, out var summary)) continue;
-
-                var openedQty = 0;
-                var openedWeight = 0m;
-                foreach (var orderNo in prodOrderNosOfWo)
-                {
-                    if (!openedByOrderNo.TryGetValue(orderNo, out var stat)) continue;
-                    openedQty += stat.Qty;
-                    openedWeight += stat.Weight;
-                }
-
-                summary.SubProdOpenedMadeRatio = summary.LengthStatus.IsFixedFamily()
-                    ? (summary.TotalQuantity > 0
-                        ? Math.Round(openedQty * 100m / summary.TotalQuantity, 2)
-                        : null)
-                    : (summary.TotalWeight > 0m
-                        ? Math.Round(openedWeight * 100m / summary.TotalWeight, 2)
-                        : null);
-            }
+            ApplySubcontractFinishedGroup(summary, prodOrders, outMap, inMap, isProductionSide: true, chainInnerOrderNos);
+            ApplySubcontractFinishedGroup(summary, inspOrders, outMap, inMap, isProductionSide: false, chainInnerOrderNos);
         }
 
         return outstandingByWoNo;
     }
-
-    /// <summary>将某一侧的委外制成品单聚合写入读模型对应组（无单则跳过）。</summary>
 
     /// <summary>将某一侧的委外制成品单聚合写入读模型对应组（无单则跳过）。</summary>
     private static void ApplySubcontractFinishedGroup(
@@ -3599,7 +3559,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         List<SubcontractFinishedOrder> orders,
         Dictionary<string, (int Quantity, decimal Weight)> outMap,
         Dictionary<string, (int TargetQty, decimal TargetWeight, DateTime? Deadline)> inMap,
-        bool isProductionSide)
+        bool isProductionSide,
+        HashSet<string> chainInnerOrderNos)
     {
         if (orders.Count == 0) return;
 
@@ -3643,16 +3604,26 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 order.IsForceCompleted ? SubcontractOrderStatus.Completed : order.Status);
         }
 
-        // 制成比：定尺族按支数（目标成支 ÷ 工单支数），否则按重量（目标成重 ÷ 工单总重）
+        // 制成比（单值、取代表单）：未完成取计划目标量，回收完成（含强制完成）取实际回收合格量；
+        // 定尺族按支数、否则按重量，÷ 工单需求。多单链式委外只按代表单计一次，避免求和超 100%。
+        var representative = SelectRepresentativeOrder(orders, isProductionSide, chainInnerOrderNos);
+        var basisQty = representative.TargetQuantity;
+        var basisWeight = representative.TargetWeight;
+        if (IsRecoveryCompleted(representative) && inMap.TryGetValue(representative.OrderNo, out var repIn))
+        {
+            basisQty = repIn.TargetQty;
+            basisWeight = repIn.TargetWeight;
+        }
+
         decimal? madeRatio = null;
         if (summary.LengthStatus.IsFixedFamily())
         {
             if (summary.TotalQuantity > 0)
-                madeRatio = targetQty * 100m / summary.TotalQuantity;
+                madeRatio = basisQty * 100m / summary.TotalQuantity;
         }
         else if (summary.TotalWeight > 0m)
         {
-            madeRatio = targetWeight * 100m / summary.TotalWeight;
+            madeRatio = basisWeight * 100m / summary.TotalWeight;
         }
 
         if (isProductionSide)
@@ -3683,6 +3654,61 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summary.SubInspRecoveredQty = recoveredQty;
             summary.SubInspRecoveredWeight = recoveredWeight;
         }
+    }
+
+    /// <summary>
+    /// 选取「委外制成比」的代表单：生产侧取起始日最早；检验侧优先链源头单（非链内单）中最早，
+    /// 若全部为链内单则退回最早单。避免链式多单求和导致制成比超 100%。
+    /// </summary>
+    private static SubcontractFinishedOrder SelectRepresentativeOrder(
+        List<SubcontractFinishedOrder> orders,
+        bool isProductionSide,
+        HashSet<string> chainInnerOrderNos)
+    {
+        IEnumerable<SubcontractFinishedOrder> candidates = orders;
+        if (!isProductionSide)
+        {
+            var sources = orders.Where(o => !chainInnerOrderNos.Contains(o.OrderNo)).ToList();
+            if (sources.Count > 0) candidates = sources;
+        }
+
+        return candidates
+            .OrderBy(o => o.OrderDate)
+            .ThenBy(o => o.OrderNo, StringComparer.OrdinalIgnoreCase)
+            .First();
+    }
+
+    /// <summary>委外单是否已回收完成（含强制完成），完成态制成比取实际回收合格量。</summary>
+    private static bool IsRecoveryCompleted(SubcontractFinishedOrder order)
+        => order.IsForceCompleted
+           || order.Status == SubcontractOrderStatus.Completed
+           || order.Status == SubcontractOrderStatus.OverReceived;
+
+    /// <summary>
+    /// 批次侧「链内批次」Id 集：投料来源（ProductionBatchInventory）中任一源库存批的
+    /// InboundSource = SubcontractManufacturing（委外制成品回收批）→ 该批次的产出不计入工单流转比。
+    /// </summary>
+    private async Task<HashSet<int>> LoadChainInnerBatchIdsAsync(IReadOnlyCollection<string> workOrderNos)
+    {
+        var result = new HashSet<int>();
+        if (workOrderNos.Count == 0) return result;
+
+        foreach (var chunk in workOrderNos.Chunk(500))
+        {
+            var rows = await (
+                from pbi in _context.ProductionBatchInventories.AsNoTracking()
+                join pb in _context.ProductionBatches.AsNoTracking() on pbi.ProductionBatchId equals pb.Id
+                join ib in _context.InventoryBatches.AsNoTracking() on pbi.InventoryBatchId equals (int?)ib.Id
+                where pb.WorkOrderNo != null
+                      && chunk.Contains(pb.WorkOrderNo!)
+                      && ib.InboundSource == InboundSourceKeys.SubcontractManufacturing
+                select pbi.ProductionBatchId)
+                .Distinct()
+                .ToListAsync();
+            result.UnionWith(rows);
+        }
+
+        return result;
     }
 
     /// <summary>回收批是否落入「外来成品待检区」（= 已回收目标品）。</summary>
@@ -3883,7 +3909,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.OrderExemptTransferRatio,
                     s.OrderExemptTransferWeight,
                     s.SubProdMadeRatio,
-                    s.SubProdOpenedMadeRatio,
+                    s.SubInspMadeRatio,
                     s.SubProdRecoveryStatus,
                     s.SubProdRecoveredQty,
                     s.SubProdRecoveredWeight,
@@ -4209,6 +4235,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     MaterialPlanEstimateHelper.RoundRate(MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(
                         x.FlowOutputRatio, x.OrderExemptTransferRatio ?? 0m,
                         MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
+                            x.LengthStatus.IsFixedFamily(), x.FlowOutputRatio,
                             x.PiercingPlanWeight + x.SemiPlanWeight + x.FinishPlanWeight,
                             MaterialPlanEstimateHelper.ComputeRemainingPlanWeight(
                                 x.PiercingPlanWeight, x.PiercingOutSelfUsedWeight,
@@ -4221,11 +4248,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                             x.MaterialPlanRate),
                         MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(
                             x.TotalWeight, x.InventoryOutUnopenedWeight),
-                        MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
-                            x.LengthStatus.IsFixedFamily(), x.SubProdMadeRatio,
-                            x.SubProdRecoveryStatus is SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived,
-                            x.SubProdRecoveredQty, x.TotalQuantity, x.SubProdRecoveredWeight, x.TotalWeight,
-                            x.SubProdOpenedMadeRatio ?? 0m))))),
+                        (x.SubProdMadeRatio ?? x.SubInspMadeRatio ?? 0m))))),
                 // 估算用料状态走枚举下拉（同 MaterialPlanStatus），不返回 DISTINCT
             };
         }) ?? new Dictionary<string, List<string>>();
@@ -5261,8 +5284,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             // G10 委外制成品-生产侧
             ("subprodmaderatio", false) => query.OrderBy(x => x.SubProdMadeRatio ?? 0),
             ("subprodmaderatio", true) => query.OrderByDescending(x => x.SubProdMadeRatio ?? 0),
-            ("subprodopenedmaderatio", false) => query.OrderBy(x => x.SubProdOpenedMadeRatio ?? 0),
-            ("subprodopenedmaderatio", true) => query.OrderByDescending(x => x.SubProdOpenedMadeRatio ?? 0),
             ("subprodstartdate", false) => query.OrderBy(x => x.SubProdStartDate),
             ("subprodstartdate", true) => query.OrderByDescending(x => x.SubProdStartDate),
             ("subprodrequirerecoverydate", false) => query.OrderBy(x => x.SubProdRequireRecoveryDate),

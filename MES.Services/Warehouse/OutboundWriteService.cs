@@ -21,7 +21,6 @@ public class OutboundWriteService : IOutboundWriteService
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly ILogger<OutboundWriteService> _logger;
     private readonly IInventorySyncService? _syncService;
-    private readonly INotificationService? _notificationService;
 
     private static readonly Expression<Func<OutboundRecord, OutboundRecordDto>> OutboundToDtoExpr = r => new OutboundRecordDto
     {
@@ -113,14 +112,12 @@ public class OutboundWriteService : IOutboundWriteService
         AppDbContext context,
         IWorkOrderExecutionService workOrderExecutionService,
         ILogger<OutboundWriteService> logger,
-        IInventorySyncService? syncService = null,
-        INotificationService? notificationService = null)
+        IInventorySyncService? syncService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
         _syncService = syncService;
-        _notificationService = notificationService;
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -371,47 +368,6 @@ public class OutboundWriteService : IOutboundWriteService
     }
 
     /// <summary>
-    /// 免检转出提交后，按目标仓库生成「免检转入待确认」提醒（每仓库一条未读摘要，TargetId=仓库 Id）。
-    /// 提醒仅作入口，权威待确认清单由出库记录查询得出。
-    /// </summary>
-    private async Task TryCreateExemptTransferPendingNotificationsAsync(
-        IReadOnlyCollection<(int TargetWarehouseId, decimal Weight)> transfers)
-    {
-        if (_notificationService == null || transfers.Count == 0) return;
-
-        var targetIds = transfers.Select(t => t.TargetWarehouseId).Distinct().ToList();
-        try
-        {
-            var warehouses = await _context.Warehouses.AsNoTracking()
-                .Where(w => targetIds.Contains(w.Id))
-                .Select(w => new { w.Id, w.Code, w.Name })
-                .ToListAsync();
-
-            foreach (var id in targetIds)
-            {
-                var unreadExists = await _context.Notifications.AsNoTracking()
-                    .AnyAsync(n => n.NotificationType == nameof(NotificationType.ExemptTransferInPending)
-                                   && n.TargetId == id && !n.IsRead);
-                if (unreadExists) continue;
-
-                var rows = transfers.Where(t => t.TargetWarehouseId == id).ToList();
-                var totalWeight = WeightRoundingHelper.Round(rows.Sum(r => r.Weight));
-                var warehouse = warehouses.FirstOrDefault(w => w.Id == id);
-                await _notificationService.CreateAsync(
-                    nameof(NotificationType.ExemptTransferInPending),
-                    "免检转入待确认",
-                    $"{warehouse?.Name ?? "目标仓库"}有 {rows.Count} 笔免检转出待确认入库（合计 {totalWeight:G29}kg）。",
-                    id,
-                    warehouse?.Code);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "免检转入待确认通知创建失败（不影响主流程）");
-        }
-    }
-
-    /// <summary>
     /// 销售出库「订单成品」校验（2026-11-24）：
     /// 成品三区（订单成品区 / 备料成品区 / 外来成品待检区）销售出库时，库存批的「制造状态 + 制态附录」
     /// 必须与归属工单的「交货状态 + 交态附录」完全一致（成品归属 = 订单成品）；仅部分一致的「临界成品」
@@ -654,11 +610,6 @@ public class OutboundWriteService : IOutboundWriteService
             // 委外制成品出库 → 实发量变化 → 重算委外制成品单完成状态（2026-11-23）
             await TrySyncSubcontractManufacturingOrdersAsync(new[] { record });
 
-            // 免检转出 → 目标仓库生成「免检转入待确认」提醒（2026-12-05）
-            if (exemptTarget != null)
-                await TryCreateExemptTransferPendingNotificationsAsync(
-                    new[] { (exemptTarget.WarehouseId, record.OutboundWeight) });
-
             var dto = OutboundToDto(record);
             dto.TargetWarehouseName = exemptTarget?.Name;
             return dto;
@@ -689,8 +640,6 @@ public class OutboundWriteService : IOutboundWriteService
             var createdRecords = new List<OutboundRecord>();
             // 退货量上限在批量路径需内存累计（同批未保存的退货记录进不了数据库查询）
             var inBatchReturns = new Dictionary<(string OrderNo, int? Sequence), (decimal Quantity, decimal Weight)>();
-            // 免检转出按目标仓库汇总，提交后生成待确认提醒（2026-12-05）
-            var exemptTransfers = new List<(int TargetWarehouseId, decimal Weight)>();
 
             foreach (var item in request.Items)
             {
@@ -772,8 +721,6 @@ public class OutboundWriteService : IOutboundWriteService
 
                 _context.OutboundRecords.Add(record);
                 createdRecords.Add(record);
-                if (exemptTarget != null)
-                    exemptTransfers.Add((exemptTarget.WarehouseId, item.OutboundWeight));
 
                 var dto = OutboundToDto(record);
                 dto.TargetWarehouseName = exemptTarget?.Name;
@@ -796,8 +743,6 @@ public class OutboundWriteService : IOutboundWriteService
             await TrySyncReturnSourceOrdersAsync(createdRecords);
             // 委外制成品出库 → 实发量变化 → 重算委外制成品单完成状态（2026-11-23）
             await TrySyncSubcontractManufacturingOrdersAsync(createdRecords);
-            // 免检转出 → 目标仓库生成「免检转入待确认」提醒（2026-12-05）
-            await TryCreateExemptTransferPendingNotificationsAsync(exemptTransfers);
 
             return new BatchOutboundResult
             {

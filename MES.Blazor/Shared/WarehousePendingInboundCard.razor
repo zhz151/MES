@@ -1,0 +1,87 @@
+@typeparam TItem
+
+<MudPaper Class="pa-2 mb-2" Elevation="1" Style="border-left:4px solid var(--mud-palette-primary);">
+    <div class="d-flex align-center flex-wrap">
+        <MudIconButton Icon="@(_collapsed ? Icons.Material.Filled.ChevronRight : Icons.Material.Filled.ExpandMore)"
+                       Size="Size.Small" Color="Color.Default"
+                       OnClick="ToggleCollapsed" />
+        <MudIcon Icon="@Icon" Color="@Color" Class="mr-2" />
+        <MudText Typo="Typo.subtitle1"><b>@Title</b>（@(Items?.Count() ?? 0)）</MudText>
+        @if (Items == null || !Items.Any())
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="ml-2">暂无未完成记录</MudText>
+        }
+        <MudSpacer />
+        <MudTextField T="string" Value="@_keyword" ValueChanged="OnKeywordChanged"
+                      Label="搜索" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Immediate="true" Style="width:220px;"
+                      Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search"
+                      OnKeyDown="OnKeywordKeyDown" />
+        <MudIconButton Icon="@Icons.Material.Filled.Search" Size="Size.Small"
+                       Class="ml-1" OnClick="@(() => SearchAsync())" Disabled="@Loading" />
+        <MudButton Variant="Variant.Text" Size="Size.Small"
+                   StartIcon="@Icons.Material.Filled.Refresh"
+                   OnClick="@(() => RefreshAsync())" Disabled="@Loading">刷新</MudButton>
+    </div>
+
+    @if (!_collapsed && Items != null && Items.Any())
+    {
+        <MudTable Items="@Items" Dense="true" Hover="true" Elevation="0"
+                  FixedHeader="true" Height="240px"
+                  Breakpoint="Breakpoint.None"
+                  OnRowClick="@((TableRowClickEventArgs<TItem> args) => OnRowClicked(args))">
+            <HeaderContent>
+                @HeaderContent
+            </HeaderContent>
+            <RowTemplate Context="item">
+                @Cells(item)
+            </RowTemplate>
+        </MudTable>
+    }
+</MudPaper>
+
+@code {
+    [Parameter] public string Title { get; set; } = string.Empty;
+    [Parameter] public string Icon { get; set; } = Icons.Material.Filled.Inbox;
+    [Parameter] public Color Color { get; set; } = Color.Primary;
+
+    [Parameter] public IEnumerable<TItem>? Items { get; set; }
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter, EditorRequired] public RenderFragment<TItem> Cells { get; set; } = default!;
+
+    [Parameter] public EventCallback<TItem> OnItemClick { get; set; }
+    [Parameter] public EventCallback<string> OnSearch { get; set; }
+    [Parameter] public EventCallback OnRefresh { get; set; }
+    [Parameter] public bool Loading { get; set; }
+
+    private bool _collapsed = true;
+    private string? _keyword;
+
+    private void ToggleCollapsed() => _collapsed = !_collapsed;
+
+    private void OnKeywordChanged(string? value) => _keyword = value;
+
+    private async Task OnKeywordKeyDown(KeyboardEventArgs e)
+    {
+        if (string.Equals(e.Key, "Enter", StringComparison.Ordinal))
+            await SearchAsync();
+    }
+
+    private async Task SearchAsync()
+    {
+        if (OnSearch.HasDelegate)
+            await OnSearch.InvokeAsync(_keyword);
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (OnRefresh.HasDelegate)
+            await OnRefresh.InvokeAsync();
+    }
+
+    private async Task OnRowClicked(TableRowClickEventArgs<TItem> args)
+    {
+        if (OnItemClick.HasDelegate && args.Item != null)
+            await OnItemClick.InvokeAsync(args.Item);
+    }
+}

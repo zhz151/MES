@@ -872,7 +872,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
         // 来源单硬校验：工单号必须一致 + 物料类型必须与来源单物料类别一致
         var (sourceFound, expectedWorkOrderNo, expectedMaterialCategory) = await ResolveExpectedWorkOrderNoAsync(
-            request.InboundSource, request.SourceOrderNo, request.SourceOrderSequence);
+            request.InboundSource, request.SourceOrderNo, request.SourceOrderSequence, request.MaterialForm);
 
         // 委外制成品：WZ 单号必须真实存在
         await EnsureSubcontractFinishedOrderExistsAsync(request.InboundSource, request.SourceOrderNo);
@@ -1021,9 +1021,11 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     /// 单条路径：查来源单解析期望工单号与物料类别。
     /// 仅「非采购/委外」或来源单号为空时不校验；采购/委外单号一旦填写必须真实存在，
     /// 委外还必须填写序号且明细存在——否则抛 BusinessException（防止乱填来源单号绕过校验）。
+    /// 例外：委外无序号且入库形态 = 单头发出形态 → 「未加工原料退回」（如圆棒退回圆棒库），
+    /// 不涉及子项、不挂工单，跳过工单号/形态校验（2026-12-07）。
     /// </summary>
     private async Task<(bool Found, string? ExpectedWorkOrderNo, MaterialForm? ExpectedMaterialCategory)> ResolveExpectedWorkOrderNoAsync(
-        string? source, string? sourceOrderNo, int? sourceOrderSequence)
+        string? source, string? sourceOrderNo, int? sourceOrderSequence, MaterialForm? actualMaterialForm = null)
     {
         if (!IsSourceOrderBoundInbound(source) || string.IsNullOrWhiteSpace(sourceOrderNo))
             return (false, null, null);
@@ -1041,24 +1043,59 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             return (true, po.SourceWorkOrderNo, po.MaterialCategory);
         }
 
-        // 委外：工单号/物料类别挂在明细行（序号）上，缺序号无法判定 → 必须填写
-        if (!sourceOrderSequence.HasValue)
-            throw new BusinessException($"委外入库必须填写委外序号：来源单「{no}」的工单号与物料类别按序号挂在明细行上");
-
-        var subId = await _context.SubcontractOrders.AsNoTracking()
+        var subHead = await _context.SubcontractOrders.AsNoTracking()
             .Where(o => o.OrderNo == no)
-            .Select(o => (int?)o.Id)
+            .Select(o => new { o.Id, o.OutMaterialCategory })
             .FirstOrDefaultAsync();
-        if (subId == null)
+        if (subHead == null)
             throw new BusinessException($"委外单「{no}」不存在，不能作为入库来源单");
 
+        // 委外：工单号/物料类别挂在明细行（序号）上，缺序号无法判定。
+        // 例外：入库形态 = 该单实际发出批形态 → 未加工原料退回（不涉及子项），跳过校验。
+        // ⚠️ 优先按「出库记录 → 原批 MaterialForm」判定实际发出形态；无出库记录才回落单头字段
+        //    （单头 OutMaterialCategory 为人工选择，可能与实际发出形态不一致，2026-12-07）。
+        if (!sourceOrderSequence.HasValue)
+        {
+            if (actualMaterialForm.HasValue
+                && await IsUnprocessedSubcontractReturnAsync(no, subHead.OutMaterialCategory, actualMaterialForm.Value))
+                return (false, null, null);
+            throw new BusinessException($"委外入库必须填写委外序号：来源单「{no}」的工单号与物料类别按序号挂在明细行上");
+        }
+
         var item = await _context.SubcontractReturnItems.AsNoTracking()
-            .Where(ri => ri.SubcontractOrderId == subId.Value && ri.Sequence == sourceOrderSequence.Value)
+            .Where(ri => ri.SubcontractOrderId == subHead.Id && ri.Sequence == sourceOrderSequence.Value)
             .Select(ri => new { ri.SourceWorkOrderNo, ri.MaterialCategory })
             .FirstOrDefaultAsync();
         if (item == null)
             throw new BusinessException($"委外单「{no}」中不存在序号 {sourceOrderSequence.Value} 的明细");
         return (true, item.SourceWorkOrderNo, item.MaterialCategory);
+    }
+
+    /// <summary>
+    /// 单条路径：「未加工原料退回」判定 —— 入库形态 = 该委外单实际发出批形态。
+    /// 实际发出形态取「委外穿孔出库 → 原批 MaterialForm」；无出库记录时回落单头发出形态。
+    /// （单头字段为人工选择、可能录错，故优先用实际发出批，2026-12-07）
+    /// </summary>
+    private async Task<bool> IsUnprocessedSubcontractReturnAsync(
+        string orderNo, MaterialForm headerOutForm, MaterialForm actualForm)
+    {
+        var outRows = await (
+            from r in _context.OutboundRecords.AsNoTracking()
+            where r.OutboundType == OutboundType.SubcontractOut
+                  && r.SourceOrderNo != null
+                  && r.InventoryBatchNo != null
+            join b in _context.InventoryBatches.AsNoTracking()
+                on r.InventoryBatchNo! equals b.InventoryBatchNo
+            select new { r.SourceOrderNo, b.MaterialForm })
+            .ToListAsync();
+
+        var forms = outRows
+            .Where(x => string.Equals(x.SourceOrderNo, orderNo, StringComparison.OrdinalIgnoreCase))
+            .Select(x => x.MaterialForm)
+            .ToHashSet();
+
+        if (forms.Count == 0) return actualForm == headerOutForm;
+        return forms.Contains(actualForm);
     }
 
     /// <summary>单条路径：来源为「委外制成品」时，WZ 单号必须真实存在（2026-11-23）。</summary>
@@ -1083,6 +1120,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         public HashSet<string> SubcontractNos { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> SubcontractItemKeys { get; } = new(StringComparer.OrdinalIgnoreCase);
         public HashSet<string> SubcontractFinishedNos { get; } = new(StringComparer.OrdinalIgnoreCase);
+        /// <summary>委外单号 → 实际发出批形态集合（出库记录→原批形态；无出库时回落单头；识别「未加工原料退回」）</summary>
+        public Dictionary<string, HashSet<MaterialForm>> SubcontractOutForms { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>批量路径：一次预载「来源单（+序号）→ 期望工单号 + 物料类别」，避免逐行 N+1 查询。</summary>
@@ -1137,7 +1176,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         {
             var subs = await _context.SubcontractOrders.AsNoTracking()
                 .Where(o => subNos.Contains(o.OrderNo))
-                .Select(o => new { o.Id, o.OrderNo })
+                .Select(o => new { o.Id, o.OrderNo, o.OutMaterialCategory })
                 .ToListAsync();
             if (subs.Count > 0)
             {
@@ -1147,9 +1186,30 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
                     .Select(ri => new { ri.SubcontractOrderId, ri.Sequence, ri.SourceWorkOrderNo, ri.MaterialCategory })
                     .ToListAsync();
                 var itemsBySub = subItems.ToLookup(x => x.SubcontractOrderId);
+
+                // 实际发出批形态（委外穿孔出库 → 原批 MaterialForm）；无出库记录时回落单头字段
+                var outFormRows = await (
+                    from r in _context.OutboundRecords.AsNoTracking()
+                    where r.OutboundType == OutboundType.SubcontractOut && r.InventoryBatchNo != null
+                    join b in _context.InventoryBatches.AsNoTracking()
+                        on r.InventoryBatchNo! equals b.InventoryBatchNo
+                    select new { r.SourceOrderNo, b.MaterialForm })
+                    .ToListAsync();
+                var outFormsByNo = outFormRows
+                    .Where(x => x.SourceOrderNo != null)
+                    .GroupBy(x => x.SourceOrderNo!, StringComparer.OrdinalIgnoreCase)
+                    .ToDictionary(
+                        g => g.Key,
+                        g => g.Select(x => x.MaterialForm).ToHashSet(),
+                        StringComparer.OrdinalIgnoreCase);
+
                 foreach (var sub in subs)
                 {
                     lookup.SubcontractNos.Add(sub.OrderNo);
+                    lookup.SubcontractOutForms[sub.OrderNo] =
+                        outFormsByNo.TryGetValue(sub.OrderNo, out var outForms) && outForms.Count > 0
+                            ? outForms
+                            : new HashSet<MaterialForm> { sub.OutMaterialCategory };
                     foreach (var it in itemsBySub[sub.Id])
                     {
                         var key = BuildSourceOrderKey(sub.OrderNo, it.Sequence);
@@ -1170,7 +1230,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     private static (string? WorkOrderNo, MaterialForm? MaterialForm) ResolveExpectedFromLookup(
         SourceOrderLookup lookup,
         string? source, string? sourceOrderNo, int? sourceOrderSequence,
-        string? rowPrefix = null)
+        MaterialForm? actualMaterialForm = null, string? rowPrefix = null)
     {
         if (!IsSourceOrderBoundInbound(source) || string.IsNullOrWhiteSpace(sourceOrderNo)) return default;
 
@@ -1184,15 +1244,37 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             return lookup.Map[BuildSourceOrderKey(no, null)];
         }
 
-        if (!sourceOrderSequence.HasValue)
-            throw new BusinessException($"{prefix}委外入库必须填写委外序号：来源单「{no}」的工单号与物料类别按序号挂在明细行上");
         if (!lookup.SubcontractNos.Contains(no))
             throw new BusinessException($"{prefix}委外单「{no}」不存在，不能作为入库来源单");
+
+        // 未加工原料退回（无序号 + 形态 = 发出形态）：不涉及子项，跳过校验（2026-12-07）
+        if (!sourceOrderSequence.HasValue)
+        {
+            if (IsUnprocessedSubcontractReturn(lookup, source, sourceOrderNo, sourceOrderSequence, actualMaterialForm))
+                return default;
+            throw new BusinessException($"{prefix}委外入库必须填写委外序号：来源单「{no}」的工单号与物料类别按序号挂在明细行上");
+        }
 
         var key = BuildSourceOrderKey(no, sourceOrderSequence);
         if (!lookup.SubcontractItemKeys.Contains(key))
             throw new BusinessException($"{prefix}委外单「{no}」中不存在序号 {sourceOrderSequence.Value} 的明细");
         return lookup.Map[key];
+    }
+
+    /// <summary>
+    /// 未加工原料退回（如委外穿孔单的圆棒退回圆棒库）：委外来源 + 无委外序号 + 入库形态 = 该单实际发出批形态。
+    /// 实际发出形态取「出库记录 → 原批 MaterialForm」，无出库记录回落单头字段（2026-12-07）。
+    /// 此类退回不涉及子项，不挂工单，跳过工单号与形态校验。
+    /// </summary>
+    private static bool IsUnprocessedSubcontractReturn(
+        SourceOrderLookup lookup, string? source, string? sourceOrderNo, int? sourceOrderSequence,
+        MaterialForm? actualMaterialForm)
+    {
+        if (!string.Equals(source, InboundSourceKeys.Subcontract, StringComparison.OrdinalIgnoreCase)) return false;
+        if (string.IsNullOrWhiteSpace(sourceOrderNo) || sourceOrderSequence.HasValue || !actualMaterialForm.HasValue)
+            return false;
+        return lookup.SubcontractOutForms.TryGetValue(sourceOrderNo.Trim(), out var outForms)
+               && outForms.Contains(actualMaterialForm.Value);
     }
 
     /// <summary>批量路径：来源为「委外制成品」时，WZ 单号必须真实存在（2026-11-23）。</summary>
@@ -1211,9 +1293,10 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     private static void EnsureInboundWorkOrderNoMatchesFromLookup(
         SourceOrderLookup lookup,
         string? source, string? sourceOrderNo, int? sourceOrderSequence,
-        string? actualWorkOrderNo, string? rowPrefix = null)
+        string? actualWorkOrderNo, MaterialForm? actualMaterialForm, string? rowPrefix = null)
     {
-        var expected = ResolveExpectedFromLookup(lookup, source, sourceOrderNo, sourceOrderSequence, rowPrefix);
+        if (IsUnprocessedSubcontractReturn(lookup, source, sourceOrderNo, sourceOrderSequence, actualMaterialForm)) return;
+        var expected = ResolveExpectedFromLookup(lookup, source, sourceOrderNo, sourceOrderSequence, actualMaterialForm, rowPrefix);
         if (!IsSourceOrderBoundInbound(source) || string.IsNullOrWhiteSpace(sourceOrderNo)) return;
         EnsureInboundWorkOrderNoMatches(sourceOrderNo!.Trim(), expected.WorkOrderNo, actualWorkOrderNo, rowPrefix);
     }
@@ -1223,7 +1306,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         string? source, string? sourceOrderNo, int? sourceOrderSequence,
         MaterialForm? actualMaterialForm, string? rowPrefix = null)
     {
-        var expected = ResolveExpectedFromLookup(lookup, source, sourceOrderNo, sourceOrderSequence, rowPrefix);
+        if (IsUnprocessedSubcontractReturn(lookup, source, sourceOrderNo, sourceOrderSequence, actualMaterialForm)) return;
+        var expected = ResolveExpectedFromLookup(lookup, source, sourceOrderNo, sourceOrderSequence, actualMaterialForm, rowPrefix);
         if (!IsSourceOrderBoundInbound(source) || string.IsNullOrWhiteSpace(sourceOrderNo)) return;
         EnsureInboundMaterialTypeMatches(sourceOrderNo!.Trim(), expected.MaterialForm, actualMaterialForm, rowPrefix);
     }
@@ -1388,7 +1472,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
                         row.InboundSource ?? request.InboundSource,
                         row.SourceOrderNo ?? request.SourceOrderNo,
                         row.SourceOrderSequence ?? request.SourceOrderSequence,
-                        entity.WorkOrderNo, $"第 {i + 1} 行");
+                        entity.WorkOrderNo, entity.MaterialForm, $"第 {i + 1} 行");
 
                     // 物料类型硬校验：必须与来源单物料类别一致
                     EnsureInboundMaterialTypeMatchesFromLookup(expectedWorkOrderLookup,
@@ -1597,7 +1681,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
         // 来源单硬校验：工单号必须一致 + 物料类型必须与来源单物料类别一致
         var (updSourceFound, updExpectedWorkOrderNo, updExpectedMaterialCategory) = await ResolveExpectedWorkOrderNoAsync(
-            entity.InboundSource, entity.SourceOrderNo, entity.SourceOrderSequence);
+            entity.InboundSource, entity.SourceOrderNo, entity.SourceOrderSequence, entity.MaterialForm);
         if (updSourceFound)
         {
             EnsureInboundWorkOrderNoMatches(entity.SourceOrderNo!, updExpectedWorkOrderNo, entity.WorkOrderNo);

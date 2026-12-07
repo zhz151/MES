@@ -4254,13 +4254,13 @@ public class WorkOrderExecutionServiceTests : TestBase
         s.CapacityWorkDays.Should().Be(7);
     }
 
-    // ==================== G19 委外制成品-生产侧：开卡委外制成比（2026-12-05） ====================
-    // 口径：生产侧委外回厂目标品（入库来源 = SubcontractManufacturing 的回收仓库批）被本厂生产批次领用
-    //      （ProductionBatchInventory 领用行）= 开卡，按领用支 ÷ 工单需求；被挪用给其它工单同样算本工单已开卡。
-    // 未开卡 = 有效委外制成比（回收已结束取实际回收量）− 开卡比，钳制 ≥ 0；估算投料总比只加未开卡部分（防与流转比重复计量）。
+    // ==================== G19 委外制成品：委外制成比单值化（2026-12-08） ====================
+    // 口径：委外制成比（生产侧优先，无生产侧取检验侧链源头代表单）单值化：
+    //      未完成取计划目标量、完成（含强制完成）取实际回收合格量，÷ 工单需求；
+    //      投料来源为委外制成品的生产批次整批不计入工单流转比（防重复计量）。
 
     [Fact]
-    public async Task RefreshAllAsync_开卡委外制成比_生产侧回收批被领用_计入开卡且未开卡归零()
+    public async Task RefreshAllAsync_委外制成比_生产侧回收批被领用_批次流转比剔除且计入制成比()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4308,15 +4308,14 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
             .Items.Single(x => x.WorkOrderNo == "WO001");
-        dto.SubProdMadeRatio.Should().Be(60m);        // 计划目标 60 ÷ 工单支数 100
-        dto.SubProdOpenedMadeRatio.Should().Be(60m);  // 领用 60 ÷ 工单支数 100
-        dto.SubProdUnopenedMadeRatio.Should().Be(0m); // 60 − 60 钳制为 0
-        // 估算投料总比只加「未开卡委外」，不再把整个委外制成比再计一次（旧口径会得 120 + 60 = 180）
-        dto.EstimatedInputRatio.Should().Be(dto.FlowOutputRatio);
+        dto.SubProdMadeRatio.Should().Be(60m);          // 计划目标 60 ÷ 工单支数 100
+        dto.EffectiveSubProdMadeRatio.Should().Be(60m); // 生产侧优先
+        dto.FlowOutputRatio.Should().Be(0m);            // 领用委外回收批的批次整批不计入工单流转比
+        dto.EstimatedInputRatio.Should().Be(60m);       // = 流转比 0 + 委外制成比 60
     }
 
     [Fact]
-    public async Task RefreshAllAsync_开卡委外制成比_检验侧回厂批被领用_不计入生产侧开卡()
+    public async Task RefreshAllAsync_委外制成比_无生产侧单_回退检验侧()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4363,13 +4362,13 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
             .Items.Single(x => x.WorkOrderNo == "WO001");
-        dto.SubProdMadeRatio.Should().BeNull();          // 无生产侧委外单
-        dto.SubProdOpenedMadeRatio.Should().BeNull();    // 检验侧回厂批领用不计入生产侧开卡
-        dto.SubProdUnopenedMadeRatio.Should().BeNull();
+        dto.SubProdMadeRatio.Should().BeNull();      // 无生产侧委外单
+        dto.SubInspMadeRatio.Should().Be(60m);       // 检验侧链源头代表单：计划目标 60 ÷ 100
+        dto.EffectiveSubProdMadeRatio.Should().Be(60m);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_开卡委外制成比_回收批被挪用给其它工单_仍算本工单已开卡()
+    public async Task RefreshAllAsync_委外制成比_回收批被挪用其它工单_计划目标值不变()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4415,9 +4414,7 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var dto = (await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, SortBy = "WorkOrderNo" }))
             .Items.Single(x => x.WorkOrderNo == "WO001");
-        dto.SubProdMadeRatio.Should().Be(60m);        // 回收未结束 → 计划目标 60 ÷ 100
-        dto.SubProdOpenedMadeRatio.Should().Be(40m);  // 挪用领用 40 ÷ 100 仍算本工单开卡
-        dto.SubProdUnopenedMadeRatio.Should().Be(20m); // 60 − 40
+        dto.SubProdMadeRatio.Should().Be(60m); // 回收未结束 → 计划目标 60 ÷ 100
     }
 
     // ==================== 档2 原料锁定：固定时间 4 类口径（2026-11-26） ====================

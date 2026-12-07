@@ -274,6 +274,60 @@ public class SubcontractOrderService : ISubcontractOrderService
             }
         }
 
+        // 回收形态拆分（2026-12-07）：回收批形态 = 委外单「实际发出形态」→ 圆棒未加工（未加工原料退回，不涉及子项）；
+        // 荒管已回收 = 总回收 − 圆棒未加工，保证两列之和与落库总回收一致。
+        // ⚠️ 实际发出形态以「出库记录(SubcontractOut) → 原批 MaterialForm」为准：单头 OutMaterialCategory 为创建页
+        //    人工选择，可能与实际发出不一致（真库 WW261207001 单头记荒管、实际发出批为圆棒 → 未加工退回被误记入荒管已回收）；
+        //    仅在无出库记录可查时回落单头字段。
+        if (orderNos.Count > 0)
+        {
+            var recoveryForms = await _context.InventoryBatches.AsNoTracking()
+                .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
+                .Select(b => new { b.SourceOrderNo, b.MaterialForm, b.InitialQuantity, b.InitialWeight })
+                .ToListAsync();
+            var formsByOrder = recoveryForms
+                .Where(b => !string.IsNullOrWhiteSpace(b.SourceOrderNo))
+                .GroupBy(b => b.SourceOrderNo!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+
+            var issuedRows = await (
+                from r in _context.OutboundRecords.AsNoTracking()
+                where r.OutboundType == OutboundType.SubcontractOut
+                      && r.SourceOrderNo != null
+                      && r.InventoryBatchNo != null
+                      && orderNos.Contains(r.SourceOrderNo)
+                join b in _context.InventoryBatches.AsNoTracking()
+                    on r.InventoryBatchNo! equals b.InventoryBatchNo
+                select new { r.SourceOrderNo, b.MaterialForm })
+                .ToListAsync();
+            var issuedFormsByOrder = issuedRows
+                .Where(x => x.SourceOrderNo != null)
+                .GroupBy(x => x.SourceOrderNo!, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.Select(x => x.MaterialForm).ToHashSet(),
+                    StringComparer.OrdinalIgnoreCase);
+
+            foreach (var item in items)
+            {
+                var unprocessedQty = 0;
+                var unprocessedWgt = 0m;
+                if (formsByOrder.TryGetValue(item.OrderNo, out var batches))
+                {
+                    var issuedForms = issuedFormsByOrder.TryGetValue(item.OrderNo, out var forms) && forms.Count > 0
+                        ? forms
+                        : new HashSet<MaterialForm> { item.OutMaterialCategory };
+                    var unprocessed = batches.Where(b => issuedForms.Contains(b.MaterialForm)).ToList();
+                    unprocessedQty = unprocessed.Sum(b => b.InitialQuantity);
+                    unprocessedWgt = unprocessed.Sum(b => b.InitialWeight);
+                }
+                item.UnprocessedQuantity = unprocessedQty;
+                item.UnprocessedWeight = unprocessedWgt;
+                item.MachinedQuantity = Math.Max(0, (item.InQuantity ?? 0) - unprocessedQty);
+                item.MachinedWeight = Math.Max(0m, (item.InWeight ?? 0m) - unprocessedWgt);
+            }
+        }
+
         return new PagedResult<SubcontractOrderDto>
         {
             Items = items,

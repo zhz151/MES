@@ -18,11 +18,16 @@ public class InventoryController : ControllerBase
 {
     private readonly IInventoryService _service;
     private readonly IPackagingFillQueryService _packagingFillQueryService;
+    private readonly IWarehousePendingInboundService _pendingInboundService;
 
-    public InventoryController(IInventoryService service, IPackagingFillQueryService packagingFillQueryService)
+    public InventoryController(
+        IInventoryService service,
+        IPackagingFillQueryService packagingFillQueryService,
+        IWarehousePendingInboundService pendingInboundService)
     {
         _service = service;
         _packagingFillQueryService = packagingFillQueryService;
+        _pendingInboundService = pendingInboundService;
     }
 
     /// <summary>
@@ -458,5 +463,44 @@ public class InventoryController : ControllerBase
     {
         var result = await _packagingFillQueryService.GetOptionsAsync(keyword, warehouseCode, destination);
         return Ok(ApiResponse<List<PackagingInboundOptionDto>>.Ok(result));
+    }
+
+    /// <summary>
+    /// 未完成待入库采购单（仓库入库页「物料采购」卡片）。
+    /// </summary>
+    [HttpGet("pending-purchases")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<List<PendingPurchaseInboundDto>>>> GetPendingPurchases(
+        [FromQuery] string? warehouseCode = null,
+        [FromQuery] string? keyword = null)
+    {
+        var result = await _pendingInboundService.GetPendingPurchasesAsync(warehouseCode, keyword);
+        return Ok(ApiResponse<List<PendingPurchaseInboundDto>>.Ok(result));
+    }
+
+    /// <summary>
+    /// 未完成待入库委外穿孔子项（仓库入库页「委外穿孔」卡片）。
+    /// </summary>
+    [HttpGet("pending-piercings")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<List<PendingPiercingInboundDto>>>> GetPendingPiercings(
+        [FromQuery] string? warehouseCode = null,
+        [FromQuery] string? keyword = null)
+    {
+        var result = await _pendingInboundService.GetPendingPiercingsAsync(warehouseCode, keyword);
+        return Ok(ApiResponse<List<PendingPiercingInboundDto>>.Ok(result));
+    }
+
+    /// <summary>
+    /// 未完成待入库委外制成品（仓库入库页「委外制成品」卡片）。
+    /// </summary>
+    [HttpGet("pending-subcontract-finished")]
+    [Authorize(Roles = Roles.Policies.WarehouseView)]
+    public async Task<ActionResult<ApiResponse<List<PendingSubcontractFinishedInboundDto>>>> GetPendingSubcontractFinished(
+        [FromQuery] string? warehouseCode = null,
+        [FromQuery] string? keyword = null)
+    {
+        var result = await _pendingInboundService.GetPendingSubcontractFinishedAsync(warehouseCode, keyword);
+        return Ok(ApiResponse<List<PendingSubcontractFinishedInboundDto>>.Ok(result));
     }
 }

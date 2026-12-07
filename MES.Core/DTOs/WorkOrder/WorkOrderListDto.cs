@@ -199,7 +199,7 @@ public class WorkOrderListDto
     /// <summary>已投量-有批次非计划（kg）= 库料开卡 + 批次拆分（属「总量-批次已投」的子项）</summary>
     public decimal? UnplannedUsedWeight { get; set; }
 
-    /// <summary>已投量-非批次（kg）= 订单成品免检转入重量 + 未开卡委外制成重。</summary>
+    /// <summary>已投量-非批次（kg）= 订单成品免检转入重量 + 委外制成品已发原料重（按链去重后计入）。</summary>
     public decimal? NonBatchInputWeight { get; set; }
 
     /// <summary>
@@ -261,25 +261,25 @@ public class WorkOrderListDto
     /// <summary>批次料流转比（%）：WorkOrderExecutionSummary.FlowOutputRatio（工单流转比）</summary>
     public decimal? FlowOutputRatio { get; set; }
 
-    /// <summary>已投料流转比（%）= 批次料流转比(工单流转比 F) + 非批次料流转比(D+S)。</summary>
+    /// <summary>已投料流转比（%）= 批次料流转比(工单流转比 F) + 非批次料流转比(E+S)。</summary>
     public decimal? InputFlowRatio => (FlowOutputRatio.HasValue || NonBatchFlowRatio.HasValue)
         ? (FlowOutputRatio ?? 0m) + (NonBatchFlowRatio ?? 0m)
         : (decimal?)null;
 
-    /// <summary>非批次料流转比（%）= 未开卡委外制成比(D) + 订单成品免检转入工单比(S)（已投料流转比的非批次分量）</summary>
+    /// <summary>非批次料流转比（%）= 有效委外制成比(E) + 订单成品免检转入工单比(S)（已投料流转比的非批次分量）</summary>
     public decimal? NonBatchFlowRatio
-        => (SubProdUnopenedMadeRatio.HasValue || OrderExemptTransferRatio.HasValue)
-            ? (SubProdUnopenedMadeRatio ?? 0m) + (OrderExemptTransferRatio ?? 0m)
+        => (EffectiveSubProdMadeRatio.HasValue || OrderExemptTransferRatio.HasValue)
+            ? (EffectiveSubProdMadeRatio ?? 0m) + (OrderExemptTransferRatio ?? 0m)
             : (decimal?)null;
 
     /// <summary>待投料流转比（%）= 估算投料总比 − 已投料流转比，即 剩余计划折算率(R) + 库料未开卡折算率(U)（恒 ≥ 0）。</summary>
     public decimal? PendingFlowRatio { get; set; }
 
-    /// <summary>委外制成比（WorkOrderExecutionSummary.SubProdMadeRatio，生产侧全量口径；供判定链路复用，不直接展示）</summary>
+    /// <summary>委外制成比（WorkOrderExecutionSummary.SubProdMadeRatio，生产侧代表单单值口径；供判定链路复用，不直接展示）</summary>
     public decimal? SubProdMadeRatio { get; set; }
 
-    /// <summary>未开卡委外制成比（D）：WorkOrderExecutionSummary 计算列，非批次料流转比来源①</summary>
-    public decimal? SubProdUnopenedMadeRatio { get; set; }
+    /// <summary>有效委外制成比（E）：生产侧优先，无生产侧取检验侧（SubProdMadeRatio ?? SubInspMadeRatio），非批次料流转比来源①</summary>
+    public decimal? EffectiveSubProdMadeRatio { get; set; }
 
     /// <summary>订单成品免检转入工单比（S）：WorkOrderExecutionSummary.OrderExemptTransferRatio，非批次料流转比来源②</summary>
     public decimal? OrderExemptTransferRatio { get; set; }

@@ -97,7 +97,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal PiercingOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal PiercingOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal PiercingSubMfgRawWeight { get; set; }
 
     // ========== Group 4: 荒管采购计划执行 ==========
@@ -129,7 +129,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal SemiOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal SemiOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal SemiSubMfgRawWeight { get; set; }
 
     // ========== Group 5: 成品采购计划执行 ==========
@@ -161,7 +161,7 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal FinishOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal FinishOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本工单该档到料批经「委外制成品发出」出库的重量合计（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal FinishSubMfgRawWeight { get; set; }
 
     // ========== Group 6: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分） ==========
@@ -459,17 +459,13 @@ public class WorkOrderExecutionSummary : BaseEntity
     public string? ProductionFlowProperty { get; set; }
 
     // ========== Group 19: 委外制成品-生产侧（仅「委外制成类」= 生产侧的委外制成品单） ==========
-    // 一个工单同侧存在多张委外单时：支/重求和、日期取最早/最晚、状态取最差档
-    /// <summary>委外制成比(%)：定尺族 = Σ目标成支 ÷ 工单支数；否则 = Σ目标成重 ÷ 工单总重</summary>
-    public decimal? SubProdMadeRatio { get; set; }
-
+    // 一个工单同侧存在多张委外单时：支/重求和、日期取最早/最晚、状态取最差档；
+    // 制成比与完成态回收量取「代表单」单值（生产侧取首次、检验侧取链源头），不求和，避免多单累加超 100%。
     /// <summary>
-    /// 开卡委外制成比(%) = 生产侧委外回厂的目标品（入库来源 = 委外制成品 <c>SubcontractManufacturing</c> 的回收仓库批）
-    /// 被本厂生产批次领用（<c>ProductionBatchInventory</c> 领用行）的支/重量 ÷ 工单需求（定尺族按支、非定尺按重）。
-    /// 领用不限工单（被挪用给其它工单投产同样算本工单已开卡）、不限领用批次类型；检验侧不参与。
-    /// 用作「未开卡委外制成比」的被减数——只减委外回厂已开卡部分，不含纯自产产出。
+    /// 委外制成比(%)：定尺族 = 目标成支 ÷ 工单支数；否则 = 目标成重 ÷ 工单总重。
+    /// 未完成时取计划目标量，完成后（已完成/超量回收/强制完成）取实际回收合格量；单值（多单取代表单）。
     /// </summary>
-    public decimal? SubProdOpenedMadeRatio { get; set; }
+    public decimal? SubProdMadeRatio { get; set; }
 
     /// <summary>委外起始日 = 该侧委外单下单日期最早值</summary>
     public DateTime? SubProdStartDate { get; set; }
@@ -502,7 +498,10 @@ public class WorkOrderExecutionSummary : BaseEntity
     public decimal? SubProdRecoveredWeight { get; set; }
 
     // ========== Group 20: 委外制成品-检验侧（仅「委外制成类」= 检验侧的委外制成品单） ==========
-    /// <summary>委外制成比(%)：定尺族 = Σ目标成支 ÷ 工单支数；否则 = Σ目标成重 ÷ 工单总重</summary>
+    /// <summary>
+    /// 委外制成比(%)：定尺族 = 目标成支 ÷ 工单支数；否则 = 目标成重 ÷ 工单总重。
+    /// 未完成时取计划目标量，完成后（已完成/超量回收/强制完成）取实际回收合格量；单值（多单取链源头代表单）。
+    /// </summary>
     public decimal? SubInspMadeRatio { get; set; }
 
     /// <summary>委外起始日 = 该侧委外单下单日期最早值</summary>

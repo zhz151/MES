@@ -13,13 +13,16 @@ public class InventoryControllerTests : ControllerTestBase
 {
     private readonly Mock<IInventoryService> _serviceMock;
     private readonly Mock<IPackagingFillQueryService> _packagingFillQueryMock;
+    private readonly Mock<IWarehousePendingInboundService> _pendingInboundMock;
     private readonly InventoryController _controller;
 
     public InventoryControllerTests()
     {
         _serviceMock = new Mock<IInventoryService>();
         _packagingFillQueryMock = new Mock<IPackagingFillQueryService>();
-        _controller = new InventoryController(_serviceMock.Object, _packagingFillQueryMock.Object);
+        _pendingInboundMock = new Mock<IWarehousePendingInboundService>();
+        _controller = new InventoryController(
+            _serviceMock.Object, _packagingFillQueryMock.Object, _pendingInboundMock.Object);
     }
 
     [Fact]

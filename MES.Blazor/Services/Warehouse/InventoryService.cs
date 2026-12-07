@@ -158,6 +158,39 @@ public class InventoryService
         }
     }
 
+    /// <summary>未完成待入库：物料采购（Open / Partial，余量按重量差；按目标仓库允许形态过滤）</summary>
+    public Task<ApiResponse<List<PendingPurchaseInboundDto>>> GetPendingPurchasesAsync(string? warehouseCode, string? keyword = null)
+        => GetPendingInboundAsync<PendingPurchaseInboundDto>("pending-purchases", warehouseCode, keyword, "获取采购待入库失败");
+
+    /// <summary>未完成待入库：委外穿孔子项（已发出、未完成；按目标仓库允许形态过滤）</summary>
+    public Task<ApiResponse<List<PendingPiercingInboundDto>>> GetPendingPiercingsAsync(string? warehouseCode, string? keyword = null)
+        => GetPendingInboundAsync<PendingPiercingInboundDto>("pending-piercings", warehouseCode, keyword, "获取委外穿孔待入库失败");
+
+    /// <summary>未完成待入库：委外制成品（已发出、未完成）</summary>
+    public Task<ApiResponse<List<PendingSubcontractFinishedInboundDto>>> GetPendingSubcontractFinishedAsync(string? warehouseCode, string? keyword = null)
+        => GetPendingInboundAsync<PendingSubcontractFinishedInboundDto>("pending-subcontract-finished", warehouseCode, keyword, "获取委外制成品待入库失败");
+
+    private async Task<ApiResponse<List<T>>> GetPendingInboundAsync<T>(string action, string? warehouseCode, string? keyword, string failMessage)
+    {
+        try
+        {
+            var query = new List<string>();
+            if (!string.IsNullOrWhiteSpace(warehouseCode))
+                query.Add($"warehouseCode={Uri.EscapeDataString(warehouseCode.Trim())}");
+            if (!string.IsNullOrWhiteSpace(keyword))
+                query.Add($"keyword={Uri.EscapeDataString(keyword.Trim())}");
+            var url = query.Count > 0
+                ? $"{BaseUrl}/{action}?{string.Join("&", query)}"
+                : $"{BaseUrl}/{action}";
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<T>>>(url);
+            return response ?? ApiResponse<List<T>>.Fail(failMessage);
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<List<T>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<InventoryBatchDto>> UpdateInventoryBatchAsync(int id, UpdateInventoryBatchRequest request)
     {
         try

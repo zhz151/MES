@@ -112,7 +112,7 @@ public class WorkOrderExecutionSummaryDto
     public decimal PiercingOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal PiercingOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal PiercingSubMfgRawWeight { get; set; }
 
     // G5: 荒管采购
@@ -140,7 +140,7 @@ public class WorkOrderExecutionSummaryDto
     public decimal SemiOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal SemiOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal SemiSubMfgRawWeight { get; set; }
 
     // G6: 成品采购
@@ -168,7 +168,7 @@ public class WorkOrderExecutionSummaryDto
     public decimal FinishOutSelfUsedWeight { get; set; }
     /// <summary>出库挪用其它(kg)：已开工艺卡，但工艺卡工单号 ≠ 入库批工单号</summary>
     public decimal FinishOutOtherUsedWeight { get; set; }
-    /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入与未开卡委外制成比；不参与剩余计划扣减）</summary>
+    /// <summary>委外制成品已发原料(kg)：本档到料批经「委外制成品发出」出库的重量（用于已投料侧非批次投入，按链去重后计入；不参与剩余计划扣减）</summary>
     public decimal FinishSubMfgRawWeight { get; set; }
 
     // G7: 库料使用（入方视角：本工单从仓库领用的料，仅统计来源入库批不属于本工单的部分）
@@ -447,9 +447,14 @@ public class WorkOrderExecutionSummaryDto
             FinishOutOtherUnopenedWeight + FinishOutOtherUsedWeight,
             PiercingNonPickOutWeight, SemiNonPickOutWeight, FinishNonPickOutWeight);
 
-    /// <summary>未投料·计划内折算率(%) = 剩余计划重量 ÷ 计划总重量 × 用料计划满足率</summary>
+    /// <summary>
+    /// 未投料·计划内折算率(%)。
+    /// 定尺族（2026-12-07 起，支数口径）= (1 − 工单流转比/100) × 用料计划满足率；
+    /// 非定尺 = 剩余计划重量 ÷ 计划总重量 × 用料计划满足率。
+    /// </summary>
     public decimal RemainingPlanRate =>
         MaterialPlanEstimateHelper.ComputeRemainingPlanRate(
+            LengthStatus.IsFixedFamily(), FlowOutputRatio,
             PiercingPlanWeight + SemiPlanWeight + FinishPlanWeight, RemainingPlanWeight, MaterialPlanRate);
 
     /// <summary>未投料·计划外折算率(%) = 库料未开卡重量 × 0.9 ÷ 工单总重量 × 100</summary>
@@ -457,17 +462,16 @@ public class WorkOrderExecutionSummaryDto
         MaterialPlanEstimateHelper.ComputeUnopenedPendingRate(TotalWeight, InventoryOutUnopenedWeight);
 
     /// <summary>
-    /// 估算投料总比(%) = 已投料比（工单流转比 + 订单成品免检转入工单比）+ 未投料计划内折算率 + 未投料计划外折算率
-    /// + 未开卡委外制成比（钳制到 [0, 999]）。
-    /// ⚠️ 2026-11-13 第二轮改为「已投料 + 未投料」口径；计划外投料率 / 被挪用投料率不再参与本式。
-    /// ⚠️ 2026-12-05：B 的剩余计划只扣「非生产领用出库」；委外已发原料是其中分支，
-    /// 不再重复扣 SubMfgRaw。D = 未开卡委外制成比单独计入；A 不含「委外制成比」，
-    /// 回收后开卡经工单流转比计一次，避免重复计量。
+    /// 估算投料总比(%) = 工单流转比(F) + 订单成品免检转入(S) + 未投料计划内折算率(R) + 未投料计划外折算率(U)
+    /// + 有效委外制成比(E)（钳制到 [0, 999]）。
+    /// ⚠️ 2026-12-08（委外制成比单值化）：删除「开卡/未开卡」拆分，E = 生产侧优先、无生产侧取检验侧
+    /// （<see cref="SubProdMadeRatio"/> ?? <see cref="SubInspMadeRatio"/>）；批次侧工单流转比已剔除委外前链批次产出，
+    /// 委外增值只经 E 计一次。
     /// </summary>
     public decimal EstimatedInputRatio =>
         MaterialPlanEstimateHelper.ComputeEstimatedInputRatio(
             FlowOutputRatio, OrderExemptTransferRatio ?? 0m, RemainingPlanRate, UnopenedPendingRate,
-            SubProdUnopenedMadeRatio ?? 0m);
+            EffectiveSubProdMadeRatio ?? 0m);
 
     /// <summary>
     /// 估算用料状态：按「估算投料总比」判定，与「用料计划状态」共用统一口径
@@ -551,43 +555,12 @@ public class WorkOrderExecutionSummaryDto
     public decimal? SubProdMadeRatio { get; set; }
 
     /// <summary>
-    /// 开卡委外制成比(%) = 生产侧委外回厂的目标品（入库来源 = 委外制成品 <c>SubcontractManufacturing</c> 的回收仓库批）
-    /// 被本厂生产批次领用（<c>ProductionBatchInventory</c> 领用行）的支/重量 ÷ 工单需求。
-    /// <para>开卡判定：只要生产批次领用了该回收仓库批即算开卡，被挪用给其它工单投产同样算本工单已开卡；
-    /// 不限制领用批次类型；检验侧委外回厂批不参与（不属于「投料开卡」）。</para>
-    /// 用作 <see cref="SubProdUnopenedMadeRatio"/> 的被减数——只减委外回厂已开卡部分，不含纯自产产出
-    /// （避免混合工单中自产产出被误减导致低估）。由服务端跨工单按领用行汇总后落库。
+    /// 有效委外制成比(%) 单值：生产侧优先，无生产侧取检验侧
+    /// （<see cref="SubProdMadeRatio"/> ?? <see cref="SubInspMadeRatio"/>）。
+    /// 完成态「实际回收合格量替换计划量」已在服务端落库时写入 <see cref="SubProdMadeRatio"/>/<see cref="SubInspMadeRatio"/>，
+    /// 此处只取值。计算属性，不落库、不参与排序筛选。
     /// </summary>
-    public decimal? SubProdOpenedMadeRatio { get; set; }
-
-    /// <summary>
-    /// 未开卡委外制成比(%) = 「有效委外制成比」− 开卡委外制成比 <see cref="SubProdOpenedMadeRatio"/>，钳制 ≥ 0。
-    /// 含义 = 委外制成品中「尚未开卡」的部分（未回收 + 回收未开卡）占工单需求的比值。
-    /// <para>有效委外制成比按回收状态二分：</para>
-    /// <list type="bullet">
-    /// <item>回收未结束（非已完成/超量回收）：用计划 <see cref="SubProdMadeRatio"/>（目标成量 ÷ 工单需求）。</item>
-    /// <item>回收已结束（已完成 <see cref="SubcontractOrderStatus.Completed"/> 或超量回收 <see cref="SubcontractOrderStatus.OverReceived"/>）：
-    ///   用实际回收量 ÷ 工单需求替换（定尺族按回收成支 ÷ 工单支数；非定尺按回收成重 ÷ 工单总重）。</item>
-    /// </list>
-    /// <para>⚠️ 被减数取「开卡委外制成比」（生产侧回厂批被本厂生产批次领用的部分），不是整个工单流转比——后者含纯自产产出，
-    /// 用它减会把自产部分一并减掉、混合工单低估。不免检转入比 <see cref="OrderExemptTransferRatio"/>（成品侧入库，与「开卡」无关）。</para>
-    /// <para>计算属性，不落库、不参与读模型落库与排序筛选。</para>
-    /// </summary>
-    public decimal? SubProdUnopenedMadeRatio
-    {
-        get
-        {
-            if (!SubProdMadeRatio.HasValue)
-                return null;
-
-            // 回收已结束（已完成/超量回收）→ 以实际回收量替代计划目标量
-            var recoveryFinished = SubProdRecoveryStatus is SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived;
-            return MaterialPlanEstimateHelper.ComputeSubProdUnopenedMadeRatio(
-                LengthStatus.IsFixedFamily(), SubProdMadeRatio, recoveryFinished,
-                SubProdRecoveredQty, TotalQuantity, SubProdRecoveredWeight, TotalWeight,
-                SubProdOpenedMadeRatio ?? 0m);
-        }
-    }
+    public decimal? EffectiveSubProdMadeRatio => SubProdMadeRatio ?? SubInspMadeRatio;
     public DateTime? SubProdStartDate { get; set; }
     public DateTime? SubProdRequireRecoveryDate { get; set; }
     public int? SubProdRawQty { get; set; }

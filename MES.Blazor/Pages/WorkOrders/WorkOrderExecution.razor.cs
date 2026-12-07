@@ -61,8 +61,7 @@ public partial class WorkOrderExecution
     // v18（2026-11-25）：G4/G5/G6/G7 新增「非生产领用出库」列；「到料-未出库」改名「生产领用-到料未出库」
     // v19（2026-11-26）：新增 G10「委外制成品-生产侧」、G11「委外制成品-检验侧」两组各 11 列（默认隐藏）
     // v21（2026-11-26）：G17「成品入库」在「非正规-出库工单比(入)」之后新增「备料出库工单比(入)」列
-    // v22（2026-11-26）：G10「委外制成品-生产侧」在「委外制成比」之后新增「未开卡委外制成比」列（默认隐藏）
-    // v23（2026-11-27）：G10「委外制成品-生产侧」在「委外制成比」与「未开卡委外制成比」之间新增「开卡委外制成比」列（默认隐藏）
+    // （v22/v23 曾新增的「未开卡/开卡委外制成比」两列已于 2026-12-08 委外制成比单值化时删除，现仅保留「委外制成比」）
     // v24（2026-12-01）：G18「在产节点待量」由旧 8 个待量列 + 变形生产模式完成列，改为 15 个生产模式待量列（Key=生产模式英文 Key，显示名取 ProcessDefinitions 配置表），删除「变形生产模式完成」列
     // v25（2026-12-02）：G18「在产节点待量」补「成检（附加成检）」第 16 个生产模式待量列（配置驱动，含成检）
     // v26（2026-12-02）：G18「在产节点待量」列序按 ProcessDefinitions.DisplayOrder 重排（成检前移至弯管之前）；
@@ -338,8 +337,6 @@ public partial class WorkOrderExecution
         var g20 = new List<ColumnDef>
         {
             new() { Key = "SubProdMadeRatio",          Label = "委外制成比",   HeaderLines = new[] { "委外", "制成比" }, SortKey = "SubProdMadeRatio",          FilterType = "number", Width = "80",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
-            new() { Key = "SubProdOpenedMadeRatio",    Label = "开卡委外制成比", HeaderLines = new[] { "开卡委外", "制成比" }, SortKey = "SubProdOpenedMadeRatio", FilterType = "number", Width = "90", GroupKey = 10, GroupName = "委外制成品-生产侧" },
-            new() { Key = "SubProdUnopenedMadeRatio",   Label = "未开卡委外制成比", HeaderLines = new[] { "未开卡委外", "制成比" }, Width = "90", GroupKey = 10, GroupName = "委外制成品-生产侧" },
             new() { Key = "SubProdStartDate",          Label = "委外起始日",   SortKey = "SubProdStartDate",          FilterType = "date",   Width = "110", GroupKey = 10, GroupName = "委外制成品-生产侧" },
             new() { Key = "SubProdRequireRecoveryDate",Label = "要求回收日",   SortKey = "SubProdRequireRecoveryDate",FilterType = "date",   Width = "110", GroupKey = 10, GroupName = "委外制成品-生产侧" },
             new() { Key = "SubProdRawQty",             Label = "原料支",       HeaderLines = new[] { "原料", "支" }, SortKey = "SubProdRawQty",        FilterType = "number", Width = "70",  GroupKey = 10, GroupName = "委外制成品-生产侧" },
@@ -921,7 +918,7 @@ public partial class WorkOrderExecution
         "InventoryOutUnopenedWeight" or "InventoryOutSelfUsedWeight" or
         "SplitInputWeight" or
         // G10/G11 委外制成品（生产侧/检验侧）
-        "SubProdMadeRatio" or "SubProdOpenedMadeRatio" or "SubProdUnopenedMadeRatio" or "SubProdRawQty" or "SubProdRawWeight" or "SubProdTargetQty" or "SubProdTargetWeight" or "SubProdRecoveredQty" or "SubProdRecoveredWeight" or
+        "SubProdMadeRatio" or "SubProdRawQty" or "SubProdRawWeight" or "SubProdTargetQty" or "SubProdTargetWeight" or "SubProdRecoveredQty" or "SubProdRecoveredWeight" or
         "SubInspMadeRatio" or "SubInspRawQty" or "SubInspRawWeight" or "SubInspTargetQty" or "SubInspTargetWeight" or "SubInspRecoveredQty" or "SubInspRecoveredWeight" => "text-center",
         _ => ""
     };
@@ -1251,12 +1248,6 @@ public partial class WorkOrderExecution
             // ========== G10: 委外制成品-生产侧 ==========
             case "SubProdMadeRatio":
                 builder.AddContent(0, item.SubProdMadeRatio.HasValue ? $"{item.SubProdMadeRatio.Value:F1}%" : "-");
-                break;
-            case "SubProdOpenedMadeRatio":
-                builder.AddContent(0, item.SubProdOpenedMadeRatio.HasValue ? $"{item.SubProdOpenedMadeRatio.Value:F1}%" : "-");
-                break;
-            case "SubProdUnopenedMadeRatio":
-                builder.AddContent(0, item.SubProdUnopenedMadeRatio.HasValue ? $"{item.SubProdUnopenedMadeRatio.Value:F1}%" : "-");
                 break;
             case "SubProdStartDate":
                 builder.AddContent(0, item.SubProdStartDate?.ToString("yyyy-MM-dd") ?? "-");
@@ -2017,8 +2008,6 @@ public partial class WorkOrderExecution
         "SplitInputWeight" => item.SplitInputWeight != 0 ? ((int)item.SplitInputWeight).ToString() : "-",
         // ========== G10/G11: 委外制成品（生产侧/检验侧） ==========
         "SubProdMadeRatio" => item.SubProdMadeRatio.HasValue ? $"{item.SubProdMadeRatio.Value:F1}%" : "-",
-        "SubProdOpenedMadeRatio" => item.SubProdOpenedMadeRatio.HasValue ? $"{item.SubProdOpenedMadeRatio.Value:F1}%" : "-",
-        "SubProdUnopenedMadeRatio" => item.SubProdUnopenedMadeRatio.HasValue ? $"{item.SubProdUnopenedMadeRatio.Value:F1}%" : "-",
         "SubProdStartDate" => item.SubProdStartDate?.ToString("yyyy-MM-dd") ?? "-",
         "SubProdRequireRecoveryDate" => item.SubProdRequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "-",
         "SubProdRawQty" => item.SubProdRawQty?.ToString() ?? "-",

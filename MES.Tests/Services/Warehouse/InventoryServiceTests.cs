@@ -2127,6 +2127,209 @@ public class InventoryServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*不存在序号 9*");
     }
 
+    // ========== 未加工原料退回（2026-12-07：无序号 + 形态 = 发出形态） ==========
+
+    [Fact]
+    public async Task InboundAsync_委外未加工圆棒退回_无序号_入库成功()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx, "圆棒库", WarehouseCodes.RoundBar);
+        var svc = CreateService(ctx);
+
+        var subOrder = new SubcontractOrder
+        {
+            OrderNo = "WW260822101",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = MaterialForm.RoundBar,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        };
+        ctx.SubcontractOrders.Add(subOrder);
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "150*8",
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            SourceOrderNo = "WW260822101",
+            InitialQuantity = 1,
+            InitialWeight = 100m,
+            InboundDate = DateTime.Today
+        });
+
+        result.Should().NotBeNull();
+        result.InventoryBatchNo.Should().StartWith("CK");
+        var saved = await ctx.InventoryBatches.SingleAsync();
+        saved.SourceOrderSequence.Should().BeNull();
+        saved.WorkOrderNo.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task InboundAsync_委外来源单号不存在_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx, "圆棒库", WarehouseCodes.RoundBar);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "150*8",
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            SourceOrderNo = "WW_NOT_EXIST_001",
+            InitialQuantity = 1,
+            InitialWeight = 100m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*WW_NOT_EXIST_001*不存在*");
+    }
+
+    [Fact]
+    public async Task InboundAsync_委外未加工圆棒退回_单头形态与实际发出批不一致_按发出批形态放行()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx, "圆棒库", WarehouseCodes.RoundBar);
+        var svc = CreateService(ctx);
+
+        // 单头误记 RoughTube（人工选择），实际发出批为圆棒 @圆棒库
+        var subOrder = new SubcontractOrder
+        {
+            OrderNo = "WW261207099",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        };
+        ctx.SubcontractOrders.Add(subOrder);
+        var outBatch = new InventoryBatch
+        {
+            InventoryBatchNo = "CK-OUT-099",
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.RoundBar,
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            PlantGrade = "20#",
+            Specification = "150*8"
+        };
+        ctx.InventoryBatches.Add(outBatch);
+        await ctx.SaveChangesAsync();
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchId = outBatch.Id,
+            InventoryBatchNo = outBatch.InventoryBatchNo,
+            OutboundType = OutboundType.SubcontractOut,
+            SourceOrderNo = "WW261207099",
+            OutboundQuantity = 10,
+            OutboundWeight = 1000m,
+            OutboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.InboundAsync(new CreateInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "150*8",
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            SourceOrderNo = "WW261207099",
+            InitialQuantity = 2,
+            InitialWeight = 200m,
+            InboundDate = DateTime.Today
+        });
+
+        result.Should().NotBeNull();
+        result.InventoryBatchNo.Should().StartWith("CK");
+    }
+
+    [Fact]
+    public async Task BatchInboundAsync_委外未加工圆棒退回_单头形态与实际发出批不一致_按发出批形态放行()
+    {
+        var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx, "圆棒库", WarehouseCodes.RoundBar);
+        var svc = CreateService(ctx);
+
+        var subOrder = new SubcontractOrder
+        {
+            OrderNo = "WW261207098",
+            SupplierId = 1,
+            SupplierName = "委外供应商",
+            OrderDate = DateTime.Today,
+            ProcessType = "Piercing",
+            Status = SubcontractOrderStatus.Sent,
+            OutMaterialCategory = MaterialForm.RoughTube,
+            OutPlantGrade = "20#",
+            OutSpecification = "150*8",
+            OutQuantity = 10,
+            OutWeight = 1000m
+        };
+        ctx.SubcontractOrders.Add(subOrder);
+        var outBatch = new InventoryBatch
+        {
+            InventoryBatchNo = "CK-OUT-098",
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.RoundBar,
+            InitialQuantity = 10,
+            InitialWeight = 1000m,
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            PlantGrade = "20#",
+            Specification = "150*8"
+        };
+        ctx.InventoryBatches.Add(outBatch);
+        await ctx.SaveChangesAsync();
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            InventoryBatchId = outBatch.Id,
+            InventoryBatchNo = outBatch.InventoryBatchNo,
+            OutboundType = OutboundType.SubcontractOut,
+            SourceOrderNo = "WW261207098",
+            OutboundQuantity = 10,
+            OutboundWeight = 1000m,
+            OutboundDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var result = await svc.BatchInboundAsync(new BatchInboundRequest
+        {
+            WarehouseId = wh.Id,
+            MaterialForm = MaterialForm.RoundBar, QualityStatus = QualityStatus.Qualified,
+            PlantGrade = "20#",
+            Specification = "150*8",
+            InboundSource = InboundSourceKeys.Subcontract,
+            SourceName = "委外供应商",
+            SourceOrderNo = "WW261207098",
+            Rows = new List<InboundRow>
+            {
+                new() { InitialQuantity = 2, InitialWeight = 200m }
+            }
+        });
+
+        result.SuccessCount.Should().Be(1);
+    }
+
     // ========== 更新 ==========
 
     [Fact]

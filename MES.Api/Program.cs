@@ -234,6 +234,7 @@ builder.Services.AddScoped<IWarehouseService, WarehouseService>();
 builder.Services.AddScoped<IInventoryService, InventoryService>();
 builder.Services.AddScoped<IInventoryBatchWriteService, InventoryBatchWriteService>();
 builder.Services.AddScoped<IPackagingFillQueryService, PackagingFillQueryService>();
+builder.Services.AddScoped<IWarehousePendingInboundService, WarehousePendingInboundService>();
 builder.Services.AddScoped<IOutboundWriteService, OutboundWriteService>();
 builder.Services.AddScoped<IInventorySyncService, InventorySyncService>();
 builder.Services.AddScoped<ICertificateService, CertificateService>();

@@ -61,7 +61,7 @@ public partial class SubcontractOrders : IAsyncDisposable
     private Dictionary<string, string> _pageSums = new();
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
-        "OutQuantity", "OutWeight", "ActualOutboundWeight", "Returned", "ReturnQuantity", "TotalAmount",
+        "OutQuantity", "OutWeight", "ActualOutboundWeight", "Unprocessed", "Returned", "ReturnQuantity", "TotalAmount",
     };
 
     private string sortColumn = "OrderDate";
@@ -102,8 +102,9 @@ public partial class SubcontractOrders : IAsyncDisposable
         new() { Key = "Status",              Label = "状态",         SortKey = "Status",              FilterType = "enum",     Width = "100",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<SubcontractOrderStatus>() },
         new() { Key = "ActualOutboundWeight",Label = "实发量",                                                                 Width = "90"  },
-        new() { Key = "Returned",            Label = "已回收",                                                                 Width = "130" },
-        new() { Key = "ReturnQuantity",      Label = "已退货",                                                                 Width = "130" },
+        new() { Key = "Unprocessed",         Label = "圆棒未加工",                                                             Width = "130" },
+        new() { Key = "Returned",            Label = "荒管已回收",                                                             Width = "130" },
+        new() { Key = "ReturnQuantity",      Label = "荒管已退货",                                                             Width = "130" },
         new() { Key = "TotalAmount",         Label = "估算金额(元)",                                                           Width = "110" },
         new() { Key = "CreatedBy",           Label = "创建人",     SortKey = "createdby",   FilterType = "string", Width = "100", Visible = false },
         new() { Key = "CreatedTime",         Label = "创建时间",   SortKey = "createdtime",  FilterType = "date",   Width = "130", Visible = false },
@@ -153,12 +154,21 @@ public partial class SubcontractOrders : IAsyncDisposable
 
         foreach (var col in _visibleColumns.Where(c => _summableColumnKeys.Contains(c.Key)))
         {
-            // 特殊处理: "Returned" 列对应 InQuantity/InWeight（镜像单元格「x支/y kg」形）
+            // 特殊处理: "Unprocessed" 列对应 圆棒未加工（镜像单元格「x支/y kg」形）
+            if (col.Key == "Unprocessed")
+            {
+                var qtySum = _pageItems.Sum(item => item.UnprocessedQuantity);
+                var wgtSum = _pageItems.Sum(item => (int)item.UnprocessedWeight);
+                _pageSums[col.Key] = $"{qtySum}支/{wgtSum}kg";
+                continue;
+            }
+
+            // 特殊处理: "Returned" 列对应 Machined（荒管已回收）
             if (col.Key == "Returned")
             {
-                var qtySum = _pageItems.Sum(item => item.InQuantity ?? 0);
+                var qtySum = _pageItems.Sum(item => item.MachinedQuantity);
                 // 单元格重量按 (int) 截断显示，页脚须逐行截断后累加
-                var wgtSum = _pageItems.Sum(item => (int)(item.InWeight ?? 0m));
+                var wgtSum = _pageItems.Sum(item => (int)item.MachinedWeight);
                 _pageSums[col.Key] = $"{qtySum}支/{wgtSum}kg";
                 continue;
             }
@@ -439,7 +449,7 @@ public partial class SubcontractOrders : IAsyncDisposable
     // ========== 数值列居中（数据单元格） ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
-        "OutQuantity", "OutWeight", "RequiredRecoveryRate", "ActualOutboundWeight", "Returned", "ReturnQuantity", "TotalAmount",
+        "OutQuantity", "OutWeight", "RequiredRecoveryRate", "ActualOutboundWeight", "Unprocessed", "Returned", "ReturnQuantity", "TotalAmount",
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
@@ -507,8 +517,11 @@ public partial class SubcontractOrders : IAsyncDisposable
                     ? $"{item.ActualOutboundQuantity.Value}支/{((int)(item.ActualOutboundWeight ?? 0)).ToString()}kg"
                     : "-");
                 break;
+            case "Unprocessed":
+                builder.AddContent(0, $"{item.UnprocessedQuantity}支/{((int)item.UnprocessedWeight).ToString()}kg");
+                break;
             case "Returned":
-                builder.AddContent(0, $"{item.InQuantity?.ToString() ?? "0"}支/{((int)(item.InWeight ?? 0)).ToString()}kg");
+                builder.AddContent(0, $"{item.MachinedQuantity}支/{((int)item.MachinedWeight).ToString()}kg");
                 break;
             case "ReturnQuantity":
                 builder.AddContent(0, $"{item.ReturnQuantity}支/{((int)item.ReturnWeight).ToString()}kg");
@@ -553,7 +566,8 @@ public partial class SubcontractOrders : IAsyncDisposable
         "ActualOutboundWeight" => item.ActualOutboundQuantity.HasValue
             ? $"{item.ActualOutboundQuantity.Value}支/{((int)(item.ActualOutboundWeight ?? 0)).ToString()}kg"
             : "-",
-        "Returned" => $"{item.InQuantity?.ToString() ?? "0"}支/{((int)(item.InWeight ?? 0)).ToString()}kg",
+        "Unprocessed" => $"{item.UnprocessedQuantity}支/{((int)item.UnprocessedWeight).ToString()}kg",
+        "Returned" => $"{item.MachinedQuantity}支/{((int)item.MachinedWeight).ToString()}kg",
         "ReturnQuantity" => $"{item.ReturnQuantity}支/{((int)item.ReturnWeight).ToString()}kg",
         "TotalAmount" => item.EstimatedAmount?.ToString("G29") ?? "-",
         "CreatedBy" => string.IsNullOrEmpty(item.CreatedBy) ? "-" : item.CreatedBy,

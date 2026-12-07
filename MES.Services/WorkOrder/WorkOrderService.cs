@@ -2130,7 +2130,7 @@ public class WorkOrderService : IWorkOrderService
                 item.FlowStatus = exec.FlowStatus;
                 item.FlowOutputRatio = exec.FlowOutputRatio;
                 item.SubProdMadeRatio = exec.SubProdMadeRatio;
-                item.SubProdUnopenedMadeRatio = MaterialPlanExecutionExpressions.SubProdUnopenedMadeRatioFunc(exec);
+                item.EffectiveSubProdMadeRatio = MaterialPlanExecutionExpressions.EffectiveSubProdMadeRatioFunc(exec);
                 item.OrderExemptTransferRatio = exec.OrderExemptTransferRatio;
                 item.NonBatchInputWeight = MaterialPlanExecutionExpressions.NonBatchInputWeightFunc(exec);
                 item.PendingFlowRatio = MaterialPlanExecutionExpressions.PendingFlowRatioFunc(exec);

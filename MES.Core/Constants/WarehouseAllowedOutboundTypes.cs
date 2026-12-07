@@ -19,7 +19,8 @@ public static class WarehouseAllowedOutboundTypes
     /// 仓库 → 允许的出库类型集合。
     /// <para>圆棒库：退货/委外穿孔/委外制成品/其它；</para>
     /// <para>荒管·半成品·余料库：生产领用/退货/委外制成品/其它；</para>
-    /// <para>外来成品待检区：免检转出/生产领用/其它（2026-12-05 移除销售出库）；</para>
+    /// <para>外来成品待检区：免检转出/生产领用/委外制成品/其它（2026-12-05 移除销售出库；
+    /// 2026-12-07 放开委外制成品出库，与该库入库来源含委外制成品对齐）；</para>
     /// <para>订单成品区：销售/委外制成品/其它（销售出库唯一来源）；</para>
     /// <para>备料成品区：免检转出/生产领用/委外制成品/其它（2026-12-05 移除销售出库）；</para>
     /// <para>成品不合格区：生产领用/退货/委外制成品/其它。</para>
@@ -31,7 +32,7 @@ public static class WarehouseAllowedOutboundTypes
             [WarehouseCodes.Raw] = [OutboundType.ProductionPick, OutboundType.ReturnOut, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],
             [WarehouseCodes.SemiFinished] = [OutboundType.ProductionPick, OutboundType.ReturnOut, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],
             [WarehouseCodes.WorkInProgress] = [OutboundType.ProductionPick, OutboundType.ReturnOut, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],
-            [WarehouseCodes.ExternalFinished] = [OutboundType.ExemptTransferOut, OutboundType.ProductionPick, OutboundType.OtherOut],
+            [WarehouseCodes.ExternalFinished] = [OutboundType.ExemptTransferOut, OutboundType.ProductionPick, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],
             [WarehouseCodes.FinishedGoods] = [OutboundType.SalesOut, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],
             [WarehouseCodes.FinishedStock] = [OutboundType.ExemptTransferOut, OutboundType.ProductionPick, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],
             [WarehouseCodes.Defect] = [OutboundType.ProductionPick, OutboundType.ReturnOut, OutboundType.SubcontractManufacturingOut, OutboundType.OtherOut],

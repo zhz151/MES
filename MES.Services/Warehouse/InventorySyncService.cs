@@ -145,9 +145,12 @@ public class InventorySyncService : IInventorySyncService
             }
             else
             {
-                result.MaterialCategory = order.OutMaterialCategory;
-                result.PlantGrade = order.OutPlantGrade;
-                result.Specification = order.OutSpecification;
+                // 未加工原料退回（无序号）：形态/牌号/规格以「实际发出批」为准，
+                // 单头字段为人工选择、可能录错（真库 WW261207001 单头 RoughTube、实际发 RoundBar）。
+                var actualBatch = await ResolveActualOutBatchAsync(order.OrderNo);
+                result.MaterialCategory = actualBatch?.MaterialForm ?? order.OutMaterialCategory;
+                result.PlantGrade = actualBatch?.PlantGrade ?? order.OutPlantGrade;
+                result.Specification = actualBatch?.Specification ?? order.OutSpecification;
                 if (order.SupplierId > 0)
                 {
                     var supplier = await _context.SupplierProfiles
@@ -205,6 +208,27 @@ public class InventorySyncService : IInventorySyncService
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// 取委外单实际发出批（委外穿孔出库 → 原批，按出库日期取最近一条）。
+    /// 用于「未加工原料退回」按实际发出形态带出，避免采信可能录错的单头字段（2026-12-07）。
+    /// </summary>
+    private async Task<InventoryBatch?> ResolveActualOutBatchAsync(string orderNo)
+    {
+        var outRows = await _context.OutboundRecords.AsNoTracking()
+            .Where(r => r.OutboundType == OutboundType.SubcontractOut && r.InventoryBatchNo != null)
+            .Select(r => new { r.SourceOrderNo, r.InventoryBatchNo, r.OutboundDate, r.Id })
+            .ToListAsync();
+        var target = outRows
+            .Where(r => string.Equals(r.SourceOrderNo, orderNo, StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(r => r.OutboundDate)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefault();
+        if (target == null) return null;
+
+        return await _context.InventoryBatches.AsNoTracking()
+            .FirstOrDefaultAsync(b => b.InventoryBatchNo == target.InventoryBatchNo);
     }
 
     public async Task<SourceOrderValidationResult> ValidateProductionBatchAsync(string productionBatchNo)

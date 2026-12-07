@@ -1531,9 +1531,10 @@ public class WorkOrderServiceTests : TestBase
         // 加法闭合：总量-待投计划料 = 计划料-未购量 + 已购未至 + 已至未投 + 附加-计划外待投
         (item.PlanUnpurchasedWeight + item.OrderedPendingWeight + item.ArrivedPendingBatchWeight + item.UnplannedPendingWeight)
             .Should().Be(item.PendingInputTotalWeight);
-        // 估算投料总比 = 已投料（工单流转比 120.5）+ 未投料计划内 + 未投料计划外
-        // 剩余计划 = (2000−8−1−4) + (1000−9−2−5) + (1000−10−3−6) = 3952；计划总重 4000；满足率 80
-        var expectedRatio = 120.5m + 3952m / 4000m * 80m + 11m * 0.9m / item.TotalWeight * 100m;
+        // 估算投料总比 = 已投料（工单流转比 120.5）+ 未投料计划内(R) + 未投料计划外(U)
+        // 定尺族 R = (1 − F/100) × 满足率，仅 F < 100 才有值；此处 F = 120.5 ≥ 100 → R = 0
+        // U = 库料未开卡 11 × 0.9 ÷ 工单总重 × 100
+        var expectedRatio = 120.5m + 11m * 0.9m / item.TotalWeight * 100m;
         item.EstimatedInputRatio.Should().BeApproximately(expectedRatio, 0.0001m);
         item.EstimatedInputStatus.Should().Be(2);
         // 批次料状态 / 流转比与读模型同源

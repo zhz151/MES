@@ -10,7 +10,6 @@
 @using Microsoft.AspNetCore.Authorization
 @inject WarehouseService WarehouseService
 @inject InventoryService InventoryService
-@inject NotificationService NotificationService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject ColumnPrefsService ColumnPrefs
@@ -68,78 +67,210 @@
         </MudCardHeader>
 
         <MudCardContent>
-            <!-- ============ 成品包装入库待确认提醒（成品包装模块生成） ============ -->
-            @if ((_isFgWarehouse || _isFgStockWarehouse) && _packagingPendingNotices.Any())
+            <!-- ============ 待确认免检转入（仅 FG / FG_STOCK，2026-12-07 并入统一卡片） ============ -->
+            @if (HasInboundCard(WarehouseInboundCardRules.ExemptTransferIn))
             {
-                <MudAlert Severity="Severity.Info" Variant="Variant.Text" Class="mb-3"
-                          Icon="@Icons.Material.Filled.Inventory">
-                    <div class="d-flex align-center">
-                        <MudText Typo="Typo.subtitle2"><b>成品包装入库待确认（@_packagingPendingNotices.Count）</b></MudText>
-                        <MudSpacer />
-                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.DoneAll"
-                                   OnClick="DismissPackagingPendingNoticesAsync">全部已读</MudButton>
-                    </div>
-                    <ul class="mt-1 mb-0" style="padding-left:18px;">
-                        @foreach (var n in _packagingPendingNotices)
-                        {
-                            <li><b>@n.Title</b>：@n.Content</li>
-                        }
-                    </ul>
-                </MudAlert>
+                <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-1 d-block">
+                    来自其它成品库的免检转出，点击「确认转入」带入入库行，核对支数 / 重量 / 库位后提交（来源自动为「免检转入」）。
+                </MudText>
+                <WarehousePendingInboundCard TItem="PendingExemptTransferDto"
+                                              Title="待确认免检转入" Icon="@Icons.Material.Filled.Inbox"
+                                              Color="Color.Warning"
+                                              Items="_pendingTransfersFiltered"
+                                              OnSearch="FilterPendingTransfers"
+                                              OnRefresh="@(async () => await LoadPendingTransfersAsync())">
+                    <HeaderContent>
+                        <MudTh>转出记录</MudTh>
+                        <MudTh>源仓库</MudTh>
+                        <MudTh>源入库号</MudTh>
+                        <MudTh>工单号</MudTh>
+                        <MudTh>生产批号</MudTh>
+                        <MudTh Class="text-center">支数</MudTh>
+                        <MudTh Class="text-center">重量(kg)</MudTh>
+                        <MudTh>转出日期</MudTh>
+                        <MudTh>操作人</MudTh>
+                        <MudTh>备注</MudTh>
+                        <MudTh Style="width:110px;">操作</MudTh>
+                    </HeaderContent>
+                    <Cells Context="p">
+                        <MudTd>@($"#{p.OutboundRecordId}")</MudTd>
+                        <MudTd>@p.SourceWarehouseName</MudTd>
+                        <MudTd>@p.InventoryBatchNo</MudTd>
+                        <MudTd>@(string.IsNullOrWhiteSpace(p.WorkOrderNo) ? "-" : p.WorkOrderNo)</MudTd>
+                        <MudTd>@p.ProductionBatchNo</MudTd>
+                        <MudTd Class="text-center">@p.OutboundQuantity</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(p.OutboundWeight)</MudTd>
+                        <MudTd>@p.OutboundDate.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd>@p.CreatedBy</MudTd>
+                        <MudTd>@p.Remark</MudTd>
+                        <MudTd>
+                            <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.CheckCircle"
+                                       OnClick="() => ConfirmPendingTransfer(p)">
+                                确认转入
+                            </MudButton>
+                        </MudTd>
+                    </Cells>
+                </WarehousePendingInboundCard>
             }
 
-            <!-- ============ 待确认免检转入（仅 FG / FG_STOCK） ============ -->
-            @if ((_isFgWarehouse || _isFgStockWarehouse) && _pendingTransfers.Any())
+            <!-- ============ 未完成待入库卡片（按仓库适用类型，2026-12-07） ============ -->
+            @if (HasInboundCard(WarehouseInboundCardRules.Purchase))
             {
-                <MudPaper Class="pa-3 mb-3" Elevation="1" Style="border-left:4px solid var(--mud-palette-warning);">
-                    <div class="d-flex align-center mb-2">
-                        <MudIcon Icon="@Icons.Material.Filled.Inbox" Color="Color.Warning" Class="mr-2" />
-                        <MudText Typo="Typo.subtitle1"><b>待确认免检转入（@_pendingTransfers.Count）</b></MudText>
-                        <MudSpacer />
-                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Default"
-                                   StartIcon="@Icons.Material.Filled.Refresh"
-                                   OnClick="LoadPendingTransfersAsync">刷新</MudButton>
-                    </div>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mb-2 d-block">
-                        来自其它成品库的免检转出，点击「确认转入」带入入库行，核对支数 / 重量 / 库位后提交（来源自动为「免检转入」）。
-                    </MudText>
-                    <MudTable Items="@_pendingTransfers" Dense="true" Hover="true" Elevation="0"
-                              Breakpoint="Breakpoint.None">
-                        <HeaderContent>
-                            <MudTh>转出记录</MudTh>
-                            <MudTh>源仓库</MudTh>
-                            <MudTh>源入库号</MudTh>
-                            <MudTh>工单号</MudTh>
-                            <MudTh>生产批号</MudTh>
-                            <MudTh Class="text-center">支数</MudTh>
-                            <MudTh Class="text-center">重量(kg)</MudTh>
-                            <MudTh>转出日期</MudTh>
-                            <MudTh>操作人</MudTh>
-                            <MudTh>备注</MudTh>
-                            <MudTh Style="width:110px;">操作</MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="p">
-                            <MudTd>@($"#{p.OutboundRecordId}")</MudTd>
-                            <MudTd>@p.SourceWarehouseName</MudTd>
-                            <MudTd>@p.InventoryBatchNo</MudTd>
-                            <MudTd>@(string.IsNullOrWhiteSpace(p.WorkOrderNo) ? "-" : p.WorkOrderNo)</MudTd>
-                            <MudTd>@p.ProductionBatchNo</MudTd>
-                            <MudTd Class="text-center">@p.OutboundQuantity</MudTd>
-                            <MudTd Class="text-center">@p.OutboundWeight.ToString("G29")</MudTd>
-                            <MudTd>@p.OutboundDate.ToString("yyyy-MM-dd")</MudTd>
-                            <MudTd>@p.CreatedBy</MudTd>
-                            <MudTd>@p.Remark</MudTd>
-                            <MudTd>
-                                <MudButton Variant="Variant.Filled" Color="Color.Warning" Size="Size.Small"
-                                           StartIcon="@Icons.Material.Filled.CheckCircle"
-                                           OnClick="() => ConfirmPendingTransfer(p)">
-                                    确认转入
-                                </MudButton>
-                            </MudTd>
-                        </RowTemplate>
-                    </MudTable>
-                </MudPaper>
+                <WarehousePendingInboundCard TItem="PendingPurchaseInboundDto"
+                                              Title="物料采购" Icon="@Icons.Material.Filled.ShoppingCart"
+                                              Color="Color.Primary"
+                                              Items="_pendingPurchases" Loading="_loadingPendingCards"
+                                              OnItemClick="BringInPurchaseAsync"
+                                              OnSearch="keyword => LoadPendingPurchasesAsync(keyword)"
+                                              OnRefresh="@(async () => await LoadPendingPurchasesAsync())">
+                    <HeaderContent>
+                        <MudTh>采购单号</MudTh>
+                        <MudTh>供应商</MudTh>
+                        <MudTh>牌号</MudTh>
+                        <MudTh>规格</MudTh>
+                        <MudTh Class="text-center">数量</MudTh>
+                        <MudTh Class="text-center">重量(kg)</MudTh>
+                        <MudTh Class="text-center">已到重量(kg)</MudTh>
+                        <MudTh Class="text-center">剩余重量(kg)</MudTh>
+                        <MudTh>关联工单</MudTh>
+                        <MudTh>要求到货</MudTh>
+                        <MudTh>状态</MudTh>
+                    </HeaderContent>
+                    <Cells Context="item">
+                        <MudTd>@item.OrderNo</MudTd>
+                        <MudTd>@item.SupplierName</MudTd>
+                        <MudTd>@item.PlantGrade</MudTd>
+                        <MudTd>@item.Specification</MudTd>
+                        <MudTd Class="text-center">@item.Quantity</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.Weight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.ReceivedWeight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.RemainingWeight)</MudTd>
+                        <MudTd>@item.SourceWorkOrderNo</MudTd>
+                        <MudTd>@item.RequiredDate.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd>@PurchaseStatusText(item.Status)</MudTd>
+                    </Cells>
+                </WarehousePendingInboundCard>
+            }
+
+            @if (HasInboundCard(WarehouseInboundCardRules.Piercing))
+            {
+                <WarehousePendingInboundCard TItem="PendingPiercingInboundDto"
+                                              Title="委外穿孔" Icon="@Icons.Material.Filled.CompareArrows"
+                                              Color="Color.Secondary"
+                                              Items="_pendingPiercings" Loading="_loadingPendingCards"
+                                              OnItemClick="BringInPiercingAsync"
+                                              OnSearch="keyword => LoadPendingPiercingsAsync(keyword)"
+                                              OnRefresh="@(async () => await LoadPendingPiercingsAsync())">
+                    <HeaderContent>
+                        <MudTh>委外单号</MudTh>
+                        <MudTh Class="text-center">序号</MudTh>
+                        <MudTh>供应商</MudTh>
+                        <MudTh>牌号</MudTh>
+                        <MudTh>规格</MudTh>
+                        <MudTh Class="text-center">应回支数</MudTh>
+                        <MudTh Class="text-center">应回重量(kg)</MudTh>
+                        <MudTh Class="text-center">已回重量(kg)</MudTh>
+                        <MudTh Class="text-center">剩余重量(kg)</MudTh>
+                        <MudTh>关联工单</MudTh>
+                        <MudTh>回收期限</MudTh>
+                        <MudTh>状态</MudTh>
+                    </HeaderContent>
+                    <Cells Context="item">
+                        <MudTd>@item.OrderNo</MudTd>
+                        <MudTd Class="text-center">@item.Sequence</MudTd>
+                        <MudTd>@item.SupplierName</MudTd>
+                        <MudTd>@item.PlantGrade</MudTd>
+                        <MudTd>@item.ProcessSpecification</MudTd>
+                        <MudTd Class="text-center">@item.RequiredQuantity</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.RequiredWeight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.ReturnedWeight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.RemainingWeight)</MudTd>
+                        <MudTd>@item.SourceWorkOrderNo</MudTd>
+                        <MudTd>@(item.ReturnDeadline?.ToString("yyyy-MM-dd") ?? "-")</MudTd>
+                        <MudTd>@SubcontractStatusText(item.Status)</MudTd>
+                    </Cells>
+                </WarehousePendingInboundCard>
+            }
+
+            @if (HasInboundCard(WarehouseInboundCardRules.SubcontractFinished))
+            {
+                <WarehousePendingInboundCard TItem="PendingSubcontractFinishedInboundDto"
+                                              Title="委外制成品" Icon="@Icons.Material.Filled.PrecisionManufacturing"
+                                              Color="Color.Tertiary"
+                                              Items="_pendingSubcontractFinished" Loading="_loadingPendingCards"
+                                              OnItemClick="BringInSubcontractFinishedAsync"
+                                              OnSearch="keyword => LoadPendingSubcontractFinishedAsync(keyword)"
+                                              OnRefresh="@(async () => await LoadPendingSubcontractFinishedAsync())">
+                    <HeaderContent>
+                        <MudTh>委外制成品单号</MudTh>
+                        <MudTh>供应商</MudTh>
+                        <MudTh>物料</MudTh>
+                        <MudTh>牌号</MudTh>
+                        <MudTh>规格</MudTh>
+                        <MudTh Class="text-center">实发重量(kg)</MudTh>
+                        <MudTh Class="text-center">已回重量(kg)</MudTh>
+                        <MudTh Class="text-center">完成线(kg)</MudTh>
+                        <MudTh Class="text-center">剩余重量(kg)</MudTh>
+                        <MudTh>工单号</MudTh>
+                        <MudTh>要求回收</MudTh>
+                        <MudTh>状态</MudTh>
+                    </HeaderContent>
+                    <Cells Context="item">
+                        <MudTd>@item.OrderNo</MudTd>
+                        <MudTd>@item.SupplierName</MudTd>
+                        <MudTd>@DisplayHelper.GetMaterialFormText(item.OutMaterialForm)</MudTd>
+                        <MudTd>@item.OutPlantGrade</MudTd>
+                        <MudTd>@item.OutSpecification</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.ActualOutWeight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.InWeight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.CompletionLineWeight)</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.RemainingWeight)</MudTd>
+                        <MudTd>@item.WorkOrderNo</MudTd>
+                        <MudTd>@(item.RequireRecoveryDate?.ToString("yyyy-MM-dd") ?? "-")</MudTd>
+                        <MudTd>@SubcontractStatusText(item.Status)</MudTd>
+                    </Cells>
+                </WarehousePendingInboundCard>
+            }
+
+            @if (HasInboundCard(WarehouseInboundCardRules.Packaging))
+            {
+                <WarehousePendingInboundCard TItem="PackagingInboundOptionDto"
+                                              Title="成品包装" Icon="@Icons.Material.Filled.Inventory2"
+                                              Color="Color.Success"
+                                              Items="_packagingCardOptions" Loading="_loadingPendingCards"
+                                              OnItemClick="BringInPackagingAsync"
+                                              OnSearch="keyword => LoadPendingPackagingCardAsync(keyword)"
+                                              OnRefresh="@(async () => await LoadPendingPackagingCardAsync())">
+                    <HeaderContent>
+                        <MudTh>包装编号</MudTh>
+                        <MudTh>生产批号</MudTh>
+                        <MudTh>工单号</MudTh>
+                        <MudTh>牌号</MudTh>
+                        <MudTh>规格</MudTh>
+                        <MudTh>包装日期</MudTh>
+                        <MudTh Class="text-center">支数</MudTh>
+                        <MudTh Class="text-center">重量(kg)</MudTh>
+                        <MudTh Class="text-center">已入支数</MudTh>
+                        <MudTh Class="text-center">已入重量(kg)</MudTh>
+                        <MudTh Class="text-center">剩余支数</MudTh>
+                        <MudTh Class="text-center">剩余重量(kg)</MudTh>
+                    </HeaderContent>
+                    <Cells Context="item">
+                        <MudTd>@item.PackagingNo</MudTd>
+                        <MudTd>@item.ProductionBatchNo</MudTd>
+                        <MudTd>@(string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo)</MudTd>
+                        <MudTd>@item.PlantGrade</MudTd>
+                        <MudTd>@item.Specification</MudTd>
+                        <MudTd>@item.PackagingDate.ToString("yyyy-MM-dd")</MudTd>
+                        <MudTd Class="text-center">@item.Quantity</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.Weight)</MudTd>
+                        <MudTd Class="text-center">@item.InboundQuantity</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.InboundWeight)</MudTd>
+                        <MudTd Class="text-center">@item.RemainingQuantity</MudTd>
+                        <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.RemainingWeight)</MudTd>
+                    </Cells>
+                </WarehousePendingInboundCard>
             }
 
             <!-- ============ 入库明细表 ============ -->
@@ -288,9 +419,17 @@
 
     // ========== 待确认免检转入（仅 FG / FG_STOCK）==========
     private List<PendingExemptTransferDto> _pendingTransfers = new();
+    /// <summary>免检转入卡片当前显示列表（关键字在页面内过滤，接口不支持搜索）</summary>
+    private List<PendingExemptTransferDto> _pendingTransfersFiltered = new();
 
-    // ========== 成品包装入库待确认提醒（成品包装模块生成，2026-12-05）==========
-    private List<NotificationDto> _packagingPendingNotices = new();
+    // ========== 未完成待入库卡片（2026-12-07）==========
+    private IReadOnlyList<string> _inboundCards = Array.Empty<string>();
+    private List<PendingPurchaseInboundDto>? _pendingPurchases;
+    private List<PendingPiercingInboundDto>? _pendingPiercings;
+    private List<PendingSubcontractFinishedInboundDto>? _pendingSubcontractFinished;
+    /// <summary>成品包装卡片列表（与「包装编号」下拉同源；搜索时单独取子集，不回灌下拉）</summary>
+    private List<PackagingInboundOptionDto>? _packagingCardOptions;
+    private bool _loadingPendingCards;
     // ========== 行模型 ==========
 
     private class InboundRowModel
@@ -893,8 +1032,10 @@
         if (_isFgWarehouse || _isFgStockWarehouse)
         {
             await LoadPendingTransfersAsync();
-            await LoadPackagingPendingNoticesAsync();
         }
+
+        // 未完成待入库卡片（按仓库适用类型）
+        await LoadPendingInboundCardsAsync();
 
         // 自动初始化一行空数据
         if (!_rows.Any())
@@ -911,25 +1052,195 @@
         if (_warehouseId <= 0 || !(_isFgWarehouse || _isFgStockWarehouse)) return;
         var resp = await InventoryService.GetPendingExemptTransfersAsync(_warehouseId);
         _pendingTransfers = resp.Success && resp.Data != null ? resp.Data : new List<PendingExemptTransferDto>();
+        _pendingTransfersFiltered = _pendingTransfers;
     }
 
-    /// <summary>加载本仓库的成品包装入库待确认提醒（每包装记录一条未读通知）。</summary>
-    private async Task LoadPackagingPendingNoticesAsync()
+    /// <summary>免检转入卡片关键字过滤（客户端，覆盖源仓库/入库号/工单/生产批号/操作人/备注）。</summary>
+    private void FilterPendingTransfers(string? keyword)
     {
-        if (_warehouseId <= 0) return;
-        var resp = await NotificationService.GetByTypeAsync("PackagingInboundPending");
-        var all = resp.Success && resp.Data != null ? resp.Data : new List<NotificationDto>();
-        _packagingPendingNotices = all.Where(n => n.TargetId == _warehouseId).ToList();
-    }
-
-    /// <summary>把当前提醒逐条标记为已读并从横幅移除（仅清理提示，不影响库存数据）。</summary>
-    private async Task DismissPackagingPendingNoticesAsync()
-    {
-        foreach (var n in _packagingPendingNotices.ToList())
-            await NotificationService.MarkAsReadAsync(n.Id);
-        _packagingPendingNotices.Clear();
+        var kw = keyword?.Trim();
+        if (string.IsNullOrEmpty(kw))
+        {
+            _pendingTransfersFiltered = _pendingTransfers;
+        }
+        else
+        {
+            bool Match(string? s) => !string.IsNullOrEmpty(s) && s.Contains(kw, StringComparison.OrdinalIgnoreCase);
+            _pendingTransfersFiltered = _pendingTransfers
+                .Where(p => Match(p.SourceWarehouseName) || Match(p.InventoryBatchNo)
+                         || Match(p.WorkOrderNo) || Match(p.ProductionBatchNo)
+                         || Match(p.CreatedBy) || Match(p.Remark)
+                         || p.OutboundRecordId.ToString().Contains(kw, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
         StateHasChanged();
     }
+
+    // ========== 未完成待入库卡片（2026-12-07）==========
+
+    /// <summary>该卡片是否对当前仓库适用（单一真源 = WarehouseInboundCardRules）。</summary>
+    private bool HasInboundCard(string card) => _inboundCards.Contains(card);
+
+    /// <summary>按当前仓库适用矩阵加载待入库卡片（采购/穿孔/制成品/包装）。</summary>
+    private async Task LoadPendingInboundCardsAsync()
+    {
+        _inboundCards = WarehouseInboundCardRules.GetApplicableCards(_warehouseCode);
+        await LoadPendingPurchasesAsync();
+        await LoadPendingPiercingsAsync();
+        await LoadPendingSubcontractFinishedAsync();
+
+        // 包装卡片与「包装编号」下拉同源（LoadPackagingOptionsAsync 已在初始化时加载）
+        if (HasInboundCard(WarehouseInboundCardRules.Packaging))
+            _packagingCardOptions = _packagingOptions;
+    }
+
+    /// <summary>包装卡片按关键字取子集（不回灌「包装编号」下拉，避免搜索缩小选项目）。</summary>
+    private async Task LoadPendingPackagingCardAsync(string? keyword = null)
+    {
+        if (!HasInboundCard(WarehouseInboundCardRules.Packaging)) return;
+        _loadingPendingCards = true;
+        try
+        {
+            var resp = await InventoryService.GetPackagingOptionsAsync(keyword, warehouseCode: _warehouseCode);
+            _packagingCardOptions = resp.Success && resp.Data != null ? resp.Data : new();
+        }
+        finally
+        {
+            _loadingPendingCards = false;
+        }
+        StateHasChanged();
+    }
+
+    private async Task LoadPendingPurchasesAsync(string? keyword = null)
+    {
+        if (!HasInboundCard(WarehouseInboundCardRules.Purchase)) return;
+        _loadingPendingCards = true;
+        try
+        {
+            var resp = await InventoryService.GetPendingPurchasesAsync(_warehouseCode, keyword);
+            _pendingPurchases = resp.Success && resp.Data != null ? resp.Data : new();
+        }
+        finally
+        {
+            _loadingPendingCards = false;
+        }
+        StateHasChanged();
+    }
+
+    private async Task LoadPendingPiercingsAsync(string? keyword = null)
+    {
+        if (!HasInboundCard(WarehouseInboundCardRules.Piercing)) return;
+        _loadingPendingCards = true;
+        try
+        {
+            var resp = await InventoryService.GetPendingPiercingsAsync(_warehouseCode, keyword);
+            _pendingPiercings = resp.Success && resp.Data != null ? resp.Data : new();
+        }
+        finally
+        {
+            _loadingPendingCards = false;
+        }
+        StateHasChanged();
+    }
+
+    private async Task LoadPendingSubcontractFinishedAsync(string? keyword = null)
+    {
+        if (!HasInboundCard(WarehouseInboundCardRules.SubcontractFinished)) return;
+        _loadingPendingCards = true;
+        try
+        {
+            var resp = await InventoryService.GetPendingSubcontractFinishedAsync(_warehouseCode, keyword);
+            _pendingSubcontractFinished = resp.Success && resp.Data != null ? resp.Data : new();
+        }
+        finally
+        {
+            _loadingPendingCards = false;
+        }
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// 采购待入库带入：同一采购单可多次带入（按捆分批），卡片行不消耗。
+    /// 支数 / 重量预填未到余量，操作员按实际捆调整后提交。
+    /// </summary>
+    private Task BringInPurchaseAsync(PendingPurchaseInboundDto item)
+        => BringInFromSourceOrderAsync(
+            InboundSourceKeys.Purchase,
+            item.OrderNo,
+            null,
+            Math.Max(0, (item.Quantity ?? 0) - item.ReceivedQuantity),
+            item.RemainingWeight);
+
+    /// <summary>委外穿孔待入库带入（按子项，带委外序号）。</summary>
+    private Task BringInPiercingAsync(PendingPiercingInboundDto item)
+        => BringInFromSourceOrderAsync(
+            InboundSourceKeys.Subcontract,
+            item.OrderNo,
+            item.Sequence,
+            Math.Max(0, (item.RequiredQuantity ?? 0) - item.ReturnedQuantity),
+            item.RemainingWeight);
+
+    /// <summary>委外制成品待入库带入。</summary>
+    private Task BringInSubcontractFinishedAsync(PendingSubcontractFinishedInboundDto item)
+        => BringInFromSourceOrderAsync(
+            InboundSourceKeys.SubcontractManufacturing,
+            item.OrderNo,
+            null,
+            Math.Max(0, item.ActualOutQuantity - item.InQuantity),
+            item.RemainingWeight);
+
+    /// <summary>
+    /// 成品包装待入库带入：按包装记录整体展开（定尺逐长度一行 / 非定尺整包一行），
+    /// 复用「包装编号」下拉同款 <see cref="ApplyPackagingOption"/>，可多次点击、卡片行不消耗。
+    /// </summary>
+    private void BringInPackagingAsync(PackagingInboundOptionDto item)
+    {
+        var row = _rows.Count == 1 && IsBlankRow(_rows[0]) ? _rows[0] : new InboundRowModel();
+        if (!_rows.Contains(row))
+        {
+            ApplyWarehouseRowDefaults(row);
+            _rows.Add(row);
+        }
+        ApplyPackagingOption(row, item.PackagingNo);
+        _errorMessage = string.Empty;
+        StateHasChanged();
+    }
+
+    private async Task BringInFromSourceOrderAsync(
+        string inboundSource, string sourceOrderNo, int? sequence, int quantity, decimal weight)
+    {
+        // 唯一空行则复用，否则新增（与免检转入带入同款）
+        var row = _rows.Count == 1 && IsBlankRow(_rows[0]) ? _rows[0] : new InboundRowModel();
+        if (!_rows.Contains(row))
+        {
+            ApplyWarehouseRowDefaults(row);
+            _rows.Add(row);
+        }
+
+        row.InboundSource = inboundSource;
+        row.SourceOrderNo = sourceOrderNo;
+        row.SourceOrderSequence = sequence;
+        row.InboundDateStr = DateTime.Today.ToString("yyyy-MM-dd");
+        row.InitialQuantity = quantity;
+        row.InitialWeight = weight;
+
+        _errorMessage = string.Empty;
+        StateHasChanged();
+
+        // 按来源单补齐物料分类 / 牌号 / 规格 / 供应商 / 工单号
+        await TriggerAutoFillAsync(row);
+        StateHasChanged();
+    }
+
+    private static string PurchaseStatusText(string? key)
+        => Enum.TryParse<PurchaseOrderStatus>(key, true, out var s)
+            ? DisplayHelper.GetPurchaseOrderStatusText(s)
+            : key ?? "-";
+
+    private static string SubcontractStatusText(string? key)
+        => Enum.TryParse<SubcontractOrderStatus>(key, true, out var s)
+            ? DisplayHelper.GetSubcontractOrderStatusText(s)
+            : key ?? "-";
 
     /// <summary>
     /// 确认一条免检转入：把源库存批字段快照带入新建行（来源固定「免检转入」并锁定），
@@ -1179,7 +1490,7 @@
                 break;
             case "SourceOrderNo":
                 if (!string.IsNullOrEmpty(row.SourceOrderNo))
-                    builder.AddContent(0, row.SourceOrderNo);
+                    builder.AddContent(0, FormatSourceOrderDisplay(row));
                 break;
             case "MinLength":
                 if (row.MinLength.HasValue)
@@ -1482,7 +1793,7 @@
         "LocationRack" => row.LocationRack,
         "Remark" => row.Remark,
         "WorkOrderNo" => row.WorkOrderNo,
-        "SourceOrderNo" => row.SourceOrderNo,
+        "SourceOrderNo" => FormatSourceOrderDisplay(row),
         "ActualSpecification" => row.ActualSpecification,
         "ProductionBatchNo" => row.ProductionBatchNo,
         "AdditionalBatchEntries" => row.AdditionalBatchEntriesText,
@@ -1520,7 +1831,7 @@
             case "LocationRack": row.LocationRack = value; break;
             case "Remark": row.Remark = value; break;
             case "WorkOrderNo": row.WorkOrderNo = value; break;
-            case "SourceOrderNo": row.SourceOrderNo = value; _ = TriggerAutoFillAsync(row); break;
+            case "SourceOrderNo": ApplySourceOrderText(row, value); _ = TriggerAutoFillAsync(row); break;
             case "ActualSpecification": row.ActualSpecification = value; break;
             case "ProductionBatchNo":
                 row.ProductionBatchNo = value;
@@ -1532,6 +1843,49 @@
             case "AdditionalBatchEntries": row.AdditionalBatchEntriesText = value; break;
             case "PackagingNo": ApplyPackagingOption(row, value); break;
         }
+    }
+
+    /// <summary>
+    /// 方案 A（2026-12-07）：委外穿孔行「来源单号」列合并显示「单号-序号」，
+    /// 存储仍是 SourceOrderNo + SourceOrderSequence 两列。
+    /// </summary>
+    private static string? FormatSourceOrderDisplay(InboundRowModel row)
+    {
+        if (string.IsNullOrEmpty(row.SourceOrderNo)) return row.SourceOrderNo;
+        return row.InboundSource == InboundSourceKeys.Subcontract && row.SourceOrderSequence.HasValue
+            ? $"{row.SourceOrderNo}-{row.SourceOrderSequence.Value}"
+            : row.SourceOrderNo;
+    }
+
+    /// <summary>
+    /// 方案 A 录入解析：委外来源下把「单号-序号」拆回两列（容忍全角「－」「—」）。
+    /// 无「-数字」后缀时整串作为单号并清空序号；非委外来源不做拆分。
+    /// </summary>
+    private static void ApplySourceOrderText(InboundRowModel row, string? value)
+    {
+        var text = value?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            row.SourceOrderNo = null;
+            if (row.InboundSource == InboundSourceKeys.Subcontract) row.SourceOrderSequence = null;
+            return;
+        }
+
+        text = text.Replace('－', '-').Replace('—', '-');
+
+        if (row.InboundSource == InboundSourceKeys.Subcontract)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(text, @"^(.*?)-(\d+)$");
+            if (match.Success)
+            {
+                row.SourceOrderNo = match.Groups[1].Value.Trim();
+                row.SourceOrderSequence = int.Parse(match.Groups[2].Value);
+                return;
+            }
+            row.SourceOrderSequence = null;
+        }
+
+        row.SourceOrderNo = text;
     }
 
     /// <summary>该列当前是否不可见（被用户在「字段」面板隐藏）</summary>
@@ -2049,10 +2403,13 @@
             return;
         }
 
-        // 外购：来源单号必填；委外：来源单号+委外序号必填
+        // 外购：来源单号必填；委外：来源单号必填，序号仅「加工后回收」必填 ——
+        // 圆棒未加工退回无序号（2026-12-07），仅当仓库不收圆棒时才要求序号。
         if (row.InboundSource == InboundSourceKeys.Subcontract)
         {
-            if (string.IsNullOrEmpty(row.SourceOrderNo) || !row.SourceOrderSequence.HasValue)
+            if (string.IsNullOrEmpty(row.SourceOrderNo)) return;
+            if (!row.SourceOrderSequence.HasValue
+                && _warehouseDimensionRule?.Forms?.Contains(MaterialForm.RoundBar) != true)
                 return;
         }
         else

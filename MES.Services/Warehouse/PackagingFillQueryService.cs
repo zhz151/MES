@@ -231,12 +231,7 @@ public class PackagingFillQueryService : IPackagingFillQueryService
         return result;
     }
 
-    /// <summary>仓库编码 → 入库向；非成品库（含空值）返回 null，不按去向过滤。</summary>
+    /// <summary>仓库编码 → 入库向；非成品库（含空值）返回 null，不按去向过滤。与入库页卡片共用同一映射。</summary>
     private static PackagingDestination? TryResolveDestination(string? warehouseCode)
-        => warehouseCode?.Trim().ToUpperInvariant() switch
-        {
-            WarehouseCodes.FinishedGoods => PackagingDestination.FinishedGoods,
-            WarehouseCodes.FinishedStock => PackagingDestination.FinishedStock,
-            _ => null
-        };
+        => WarehouseInboundCardRules.TryResolvePackagingDestination(warehouseCode);
 }

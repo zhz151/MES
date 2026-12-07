@@ -505,7 +505,6 @@ public partial class AppDbContext
 
             // Group 19: 委外制成品-生产侧
             entity.Property(e => e.SubProdMadeRatio).HasColumnType("decimal(8,2)");
-            entity.Property(e => e.SubProdOpenedMadeRatio).HasColumnType("decimal(8,2)");
             entity.Property(e => e.SubProdStartDate).HasColumnType("datetime2");
             entity.Property(e => e.SubProdRequireRecoveryDate).HasColumnType("datetime2");
             entity.Property(e => e.SubProdRawWeight).HasColumnType("decimal(18,3)");

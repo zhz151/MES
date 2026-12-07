@@ -21,14 +21,14 @@ namespace MES.Blazor.Helpers;
 /// </summary>
 public static class WarehouseBatchColumnTemplate
 {
-    /// <summary>列偏好键：新建入库页（v2 = 模板改版后重键，旧偏好自动失效）</summary>
-    public const string CreatePrefsKey = "inbound_v2";
+    /// <summary>列偏好键：新建入库页（v3 = 荒管/半成品默认隐藏委外序号，旧偏好自动失效）</summary>
+    public const string CreatePrefsKey = "inbound_v3";
 
-    /// <summary>列偏好键：入库历史页（v2 = 模板改版后重键）</summary>
-    public const string ListPrefsKey = "inbound_history_v2";
+    /// <summary>列偏好键：入库历史页（v3 = 荒管/半成品默认隐藏委外序号）</summary>
+    public const string ListPrefsKey = "inbound_history_v3";
 
-    /// <summary>列偏好键：库存查询页（各仓库首页列表；v2 = 模板改版后重键）</summary>
-    public const string InventoryPrefsKey = "inventory_v2";
+    /// <summary>列偏好键：库存查询页（各仓库首页列表；v3 = 荒管/半成品默认隐藏委外序号）</summary>
+    public const string InventoryPrefsKey = "inventory_v3";
 
     /// <summary>新建页入库日期列键（字符串 yyyy-MM-dd 录入）</summary>
     public const string CreateDateKey = "InboundDateStr";
@@ -368,11 +368,11 @@ public static class WarehouseBatchColumnTemplate
             "StandardGrade", "ActualSpecification", "ManufacturingStatusAppendix",
             "ProductionType", "MinLength", "MaxLength"
         },
-        // 荒管库：无来源工单/附加批号/包装编号/成品归属/标准牌号/实际规格/制态附录/生产类型/最小最大长度
+        // 荒管库：无委外序号（并入「来源单号」单元格显示/输入，2026-12-07）/来源工单/附加批号/包装编号/成品归属/标准牌号/实际规格/制态附录/生产类型/最小最大长度
         // 半成品库：逻辑与荒管库一致（2026-11-23 由荒管库按物料层拆出）
         WarehouseCodes.Raw or WarehouseCodes.SemiFinished => new[]
         {
-            "SourceWorkOrderNo", "AdditionalBatchEntries", "PackagingNo", "OrderMatch",
+            "SourceOrderSequence", "SourceWorkOrderNo", "AdditionalBatchEntries", "PackagingNo", "OrderMatch",
             "StandardGrade", "ActualSpecification", "ManufacturingStatusAppendix",
             "ProductionType", "MinLength", "MaxLength"
         },

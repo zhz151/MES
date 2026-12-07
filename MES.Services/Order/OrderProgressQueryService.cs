@@ -1032,7 +1032,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
     /// 原料锁定分支（2026-12 改版，全部工单恒出）：
     /// 分支头部内联摘要 = 原锁类型（仅档2且备注为四类之一）
     ///   + 估算用料状态（恒出，枚举显示名）+ 估算投料总比（&gt;0 才出）；
-    /// 叶子三组折叠：已投（已投料总量 / 已投料流转比 / 计划料批次投料 / 非计划料批次投料 / 委外未开卡发料 / 免检转入）/
+    /// 叶子三组折叠：已投（已投料总量 / 已投料流转比 / 计划料批次投料 / 非计划料批次投料 / 委外已发原料 / 免检转入）/
     /// 待投（待投料总量 / 待投料流转比 / 计划料未购量 / 计划料已购未至 / 计划料已至在库 / 计划料已出库未开卡 / 非计划料）/
     /// 计划料被挪用（未开卡 / 已开卡，本工单计划内的到料被其它工单领走，既非已投也非待投）。
     /// 其中「总量 / 流转比」四叶由前端作为**组标签后的摘要**展示（不进折叠明细），
@@ -1079,7 +1079,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
         var inputFlow = MaterialPlanExecutionExpressions.InputFlowRatioFunc(rep);
         if (inputFlow > 0m)
             leaves.Add(new ProgressLeafDto { Key = "InputFlowRatio", GroupKey = "Input", GroupName = "已投", Text = "已投料流转比", ValueText = FormatRate(inputFlow) });
-        // 明细四档（用户 2026-12 拍板）：计划料批次 → 非计划料批次 → 委外未开卡发料 → 免检转入
+        // 明细四档（用户 2026-12 拍板）：计划料批次 → 非计划料批次 → 委外已发原料 → 免检转入
         var planInput = WeightSum(MaterialPlanExecutionExpressions.PlanMaterialInputWeightFunc);
         if (planInput > 0m)
             leaves.Add(new ProgressLeafDto { Key = "PlanMaterialInput", GroupKey = "Input", GroupName = "已投", Text = "计划料批次投料", WeightKg = planInput });
@@ -1088,7 +1088,7 @@ public class OrderProgressQueryService : IOrderProgressQueryService
             leaves.Add(new ProgressLeafDto { Key = "UnplannedUsed", GroupKey = "Input", GroupName = "已投", Text = "非计划料批次投料", WeightKg = unplannedUsed });
         var subMfgRaw = WeightSum(x => x.PiercingSubMfgRawWeight + x.SemiSubMfgRawWeight + x.FinishSubMfgRawWeight);
         if (subMfgRaw > 0m)
-            leaves.Add(new ProgressLeafDto { Key = "SubMfgRawInput", GroupKey = "Input", GroupName = "已投", Text = "委外未开卡发料", WeightKg = subMfgRaw });
+            leaves.Add(new ProgressLeafDto { Key = "SubMfgRawInput", GroupKey = "Input", GroupName = "已投", Text = "委外已发原料", WeightKg = subMfgRaw });
         var exemptTransfer = WeightSum(x => x.OrderExemptTransferWeight);
         if (exemptTransfer > 0m)
             leaves.Add(new ProgressLeafDto { Key = "ExemptTransferInput", GroupKey = "Input", GroupName = "已投", Text = "免检转入", WeightKg = exemptTransfer });
