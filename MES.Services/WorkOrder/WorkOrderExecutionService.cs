@@ -886,6 +886,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         // ========== G16: 计算剩余总工量 & 计划性（原主号级聚合已取消，改按工单号独立计算） ==========
         // 加载日产估算配置
         var dailyEstimates = await _dailyOutputService.GetAllAsync();
+        // 加载工作日历（2026-12-09：预计完成日按工作日推进，休息日不计工期）
+        var workCalendar = await WorkCalendarMap.LoadAsync(_context);
 
         // 批次有效产出 = Σ(现有效原料重量 × (1 - 有效生产模式数 × 2.5%))
         // ⚠️ 2026-11-26：拆两口径——
@@ -926,29 +928,59 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 continue;
             }
 
-            // 原料锁定固定时间（档2）：4 类口径（无计划/纯生产/纯外购/混合），检验产能另由 CapacityWorkDays 叠加
+            // 原料锁定固定时间（档2）：4 类口径（无计划/纯生产/纯外购/混合），产检产能另由 CapacityWorkDays 取瓶颈值
             var finishPlansForLock = finishByWoId.TryGetValue(summary.WorkOrderId, out var fpl) ? fpl : null;
+            // 原料最晚到货日 = 圆棒穿孔/荒管采购计划各行 RequiredDate 最晚值（档2 纯生产/混合的原料等待天数）
+            var latestRawArrivalForLock = ComputeLatestRawArrivalDate(
+                piercingByWoId.TryGetValue(summary.WorkOrderId, out var rawPiercing) ? rawPiercing : null,
+                semiByWoId.TryGetValue(summary.WorkOrderId, out var rawSemi) ? rawSemi : null);
 
             // 暂停（档0）按「前态档」（档2/3/4 之一）取值：暂停只冻结推进、不换取值算法
             var timeStage = summary.ScheduleStage == 0
                 ? ComputePrePauseStage(summary, producingByWo.GetValueOrDefault(summary.WorkOrderNo))
                 : summary.ScheduleStage;
 
-            // 工艺剩余总工量（本工单值）
-            summary.TotalRemainingWorkDays = timeStage switch
+            // 工艺剩余总工量（本工单值）：TotalRemainingWorkDays 显示口径保持「自然日等待 + 生产日」直加（页面列不变）
+            // 2026-12-09 工作日历：拆出 ETA 起点（自然日等待锚点）与固定生产日数，预计完成日按工作日推进
+            DateTime etaAnchor;
+            int fixedProductionDays;
+            switch (timeStage)
             {
-                2 => ComputeInputLockFixedDays(summary, finishPlansForLock, defaultProcessCycle, DateTime.Today),  // 原料锁定
-                // 生产执行：厂内批次工艺天数 与 委外制成品剩余天数（要求回收日−今日）并联取大
-                3 => Math.Max(summary.FlowMaxRemainingWorkDays, ComputeSubcontractRecoveryRemainDays(summary)),
-                4 => summary.FlowMaxRemainingWorkDays,   // 成品检验：按剩余检验+包装工段标准天数累加
-                _ => null
-            };
+                case 2:
+                    var lockDays = ComputeInputLockDays(summary, finishPlansForLock, latestRawArrivalForLock, defaultProcessCycle, DateTime.Today);
+                    summary.TotalRemainingWorkDays = lockDays.Total;
+                    etaAnchor = DateTime.Today.AddDays(lockDays.WaitDays);
+                    fixedProductionDays = lockDays.ProductionDays;
+                    break;
+                case 3:
+                {
+                    // 厂内工艺天数按工作日推进；委外要求回收日按自然日锚定 → 两者取较晚者
+                    var flowMax = summary.FlowMaxRemainingWorkDays;
+                    var subRemain = ComputeSubcontractRecoveryRemainDays(summary);
+                    summary.TotalRemainingWorkDays = Math.Max(flowMax, subRemain);
+                    var flowEta = workCalendar.AddWorkDays(DateTime.Today, flowMax);
+                    var subEta = DateTime.Today.AddDays(subRemain);
+                    etaAnchor = flowEta >= subEta ? flowEta : subEta;
+                    fixedProductionDays = 0;
+                    break;
+                }
+                case 4:
+                    summary.TotalRemainingWorkDays = summary.FlowMaxRemainingWorkDays;   // 成品检验：按剩余检验+包装工段标准天数累加
+                    etaAnchor = DateTime.Today;
+                    fixedProductionDays = summary.FlowMaxRemainingWorkDays;
+                    break;
+                default:
+                    summary.TotalRemainingWorkDays = null;
+                    etaAnchor = DateTime.Today;
+                    fixedProductionDays = 0;
+                    break;
+            }
 
-            // 产能工量 = 生产产能 + 检验产能（两段串行相加）
+            // 产检工量 = max(生产产能, 检验产能)（生产与检验为并行资源取瓶颈；纯外购生产产能为0→自然退化为检验产能）
             //   生产产能 = Ceiling(max(0, 总重 − 成品采购 − 已生产产出 − 委外未回量)/生产日产)  外购不生产→排除；已生产=Completed∪成检中
             //   检验产能 = Ceiling(max(0, 总重 − 已放行产出)/成检日产)            外购需复检→含入；已放行=仅Completed
             //   成检日产复用生产日产（按外径查同一张日产估算表）
-            //   档0 暂停按其前态档（2/3/4，均含检验产能）；档2/3/4 生产+检验（档2 原料锁定阶段须预留检能时间；档4 生产已完，产生产能自然为0）
+            //   档0 暂停按其前态档（2/3/4）；档2/3/4 产检取大（档4 生产已完，生产产能自然为0）
             // （2026-11-10 起用料计划不再含「库存使用 / 库料改制」，故不再扣减库存出库重量）
             if (summary.TotalRemainingWorkDays.HasValue && summary.TotalWeight > 0)
             {
@@ -981,21 +1013,21 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                             ? (int)Math.Ceiling(inspectWeight / 1000m / match.DailyOutputTons)
                             : 0;
                         summary.CapacityWorkDays = (timeStage is 2 or 3 or 4)
-                            ? produceDays + inspectDays
+                            ? Math.Max(produceDays, inspectDays)
                             : produceDays;
                     }
                 }
             }
 
-            // 总工量 = 工艺剩余总工量 + 产能工量
-            //   委外待回收（Sent/PartialReturned）已并入档3「工艺剩余总工量」的「要求回收日−今日」，故不再单独叠加委外拖期
-            var totalDays = (summary.TotalRemainingWorkDays ?? 0) + (summary.CapacityWorkDays ?? 0);
+            // 预计完成日 = ETA 起点（自然日等待锚点）→ 按工作日推进「固定生产日 + 产检工量」
+            //   ⚠️ 2026-12-09 工作日历：原「今日 + 总工量（自然日直加）」改为按工作日折算；TotalRemainingWorkDays 显示口径不变
+            //   委外待回收（Sent/PartialReturned）已并入档3的「要求回收日−今日」，不再单独叠加委外拖期
+            var eta = workCalendar.AddWorkDays(etaAnchor, fixedProductionDays + (summary.CapacityWorkDays ?? 0));
+            summary.EstimatedProcessCompletionDate = eta;
+            summary.DaysDiffFromDelivery = (eta.Date - summary.DeliveryDate.Date).Days;
 
-            // 计划性
-            var todayDays = DateOnly.FromDateTime(DateTime.Today).DayNumber;
-            var deliveryDays = DateOnly.FromDateTime(summary.DeliveryDate).DayNumber;
-            var diff = totalDays + todayDays - deliveryDays;
-
+            // 计划性（紧迫度）：按 ETA 与交期的自然日差判定（与旧口径等价：旧 = 今日 + 总工量 − 交期）
+            var diff = summary.DaysDiffFromDelivery;
             summary.UrgencyLevel = diff > urgencyAPlus ? UrgencyLevelKeys.APlusUrgent
                 : diff > urgencyA ? UrgencyLevelKeys.AUrgent
                 : diff > urgencyB ? UrgencyLevelKeys.BOrder
@@ -1005,10 +1037,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             // 暂停工单 → UrgencyLevel 覆盖为"E停"
             if (pausedIds.Contains(summary.WorkOrderId))
                 summary.UrgencyLevel = UrgencyLevelKeys.EPaused;
-
-            // 预计完成日 & 交期相差天数
-            summary.EstimatedProcessCompletionDate = DateTime.Today.AddDays(totalDays);
-            summary.DaysDiffFromDelivery = (summary.EstimatedProcessCompletionDate.Value.Date - summary.DeliveryDate.Date).Days;
         }
 
         // ========== G16: 原锁类型（仅 ScheduleStage=2 原料锁定时计算，工单级判定） ==========
@@ -1516,6 +1544,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // G16: 计算剩余工量 & 计划性（原主号级聚合已取消，改按工单号独立计算）
         var dailyEstimates = await _dailyOutputService.GetAllAsync();
+        // 加载工作日历（2026-12-09：预计完成日按工作日推进，休息日不计工期）
+        var workCalendar = await WorkCalendarMap.LoadAsync(_context);
         // ⚠️ 2026-11-26：拆两口径（与全量路径一致）
         //   已生产产出(produced) = Completed ∪ InFinalInspection → 生产产能扣减
         //   已放行产出(released) = 仅 Completed → 检验产能扣减（未放行量含外购复检）
@@ -1547,25 +1577,55 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         {
             if (summary.ScheduleStage == 1) continue;
 
-            // 原料锁定固定时间（档2）：4 类口径（无计划/纯生产/纯外购/混合），检验产能另由 CapacityWorkDays 叠加
+            // 原料锁定固定时间（档2）：4 类口径（无计划/纯生产/纯外购/混合），产检产能另由 CapacityWorkDays 取瓶颈值
             var finishPlansForLock = finishByWoId.TryGetValue(summary.WorkOrderId, out var fpl) ? fpl : null;
+            // 原料最晚到货日 = 圆棒穿孔/荒管采购计划各行 RequiredDate 最晚值（档2 纯生产/混合的原料等待天数）
+            var latestRawArrivalForLock = ComputeLatestRawArrivalDate(
+                piercingByWoId.TryGetValue(summary.WorkOrderId, out var rawPiercing) ? rawPiercing : null,
+                semiByWoId.TryGetValue(summary.WorkOrderId, out var rawSemi) ? rawSemi : null);
 
             // 暂停（档0）按「前态档」（档2/3/4 之一）取值：暂停只冻结推进、不换取值算法
             var timeStage = summary.ScheduleStage == 0
                 ? ComputePrePauseStage(summary, producingByWo.GetValueOrDefault(summary.WorkOrderNo))
                 : summary.ScheduleStage;
 
-            summary.TotalRemainingWorkDays = timeStage switch
+            // 工艺剩余总工量（显示口径不变）+ ETA 起点/固定生产日数拆分（2026-12-09 工作日历，与全量路径同口径）
+            DateTime etaAnchor;
+            int fixedProductionDays;
+            switch (timeStage)
             {
-                2 => ComputeInputLockFixedDays(summary, finishPlansForLock, defaultProcessCycle, DateTime.Today),  // 原料锁定
-                // 生产执行：厂内批次工艺天数 与 委外制成品剩余天数（要求回收日−今日）并联取大
-                3 => Math.Max(summary.FlowMaxRemainingWorkDays, ComputeSubcontractRecoveryRemainDays(summary)),
-                4 => summary.FlowMaxRemainingWorkDays,   // 成品检验：按剩余检验+包装工段标准天数累加
-                _ => null
-            };
+                case 2:
+                    var lockDays = ComputeInputLockDays(summary, finishPlansForLock, latestRawArrivalForLock, defaultProcessCycle, DateTime.Today);
+                    summary.TotalRemainingWorkDays = lockDays.Total;
+                    etaAnchor = DateTime.Today.AddDays(lockDays.WaitDays);
+                    fixedProductionDays = lockDays.ProductionDays;
+                    break;
+                case 3:
+                {
+                    // 厂内工艺天数按工作日推进；委外要求回收日按自然日锚定 → 两者取较晚者
+                    var flowMax = summary.FlowMaxRemainingWorkDays;
+                    var subRemain = ComputeSubcontractRecoveryRemainDays(summary);
+                    summary.TotalRemainingWorkDays = Math.Max(flowMax, subRemain);
+                    var flowEta = workCalendar.AddWorkDays(DateTime.Today, flowMax);
+                    var subEta = DateTime.Today.AddDays(subRemain);
+                    etaAnchor = flowEta >= subEta ? flowEta : subEta;
+                    fixedProductionDays = 0;
+                    break;
+                }
+                case 4:
+                    summary.TotalRemainingWorkDays = summary.FlowMaxRemainingWorkDays;   // 成品检验：按剩余检验+包装工段标准天数累加
+                    etaAnchor = DateTime.Today;
+                    fixedProductionDays = summary.FlowMaxRemainingWorkDays;
+                    break;
+                default:
+                    summary.TotalRemainingWorkDays = null;
+                    etaAnchor = DateTime.Today;
+                    fixedProductionDays = 0;
+                    break;
+            }
 
-            // 产能工量 = 生产产能 + 检验产能（与全量路径同口径）
-            //   档0 暂停按其前态档（2/3/4，均含检验产能）；档2/3/4 生产+检验（档2 原料锁定阶段须预留检能时间；档4 生产已完，产生产能为0）
+            // 产检工量 = max(生产产能, 检验产能)（与全量路径同口径）
+            //   档0 暂停按其前态档（2/3/4）；档2/3/4 产检取大（档4 生产已完，生产产能自然为0）
             if (summary.TotalRemainingWorkDays.HasValue && summary.TotalWeight > 0)
             {
                 var producedOutput = producedOutputByWoNo.TryGetValue(summary.WorkOrderNo, out var po) ? po : 0m;
@@ -1597,26 +1657,26 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                             ? (int)Math.Ceiling(inspectWeight / 1000m / match.DailyOutputTons)
                             : 0;
                         summary.CapacityWorkDays = (timeStage is 2 or 3 or 4)
-                            ? produceDays + inspectDays
+                            ? Math.Max(produceDays, inspectDays)
                             : produceDays;
                     }
                 }
             }
 
-            // 总工量 = 工艺剩余总工量 + 产能工量
-            //   委外待回收（Sent/PartialReturned）已并入档3「工艺剩余总工量」的「要求回收日−今日」，故不再单独叠加委外拖期
-            var totalDays = (summary.TotalRemainingWorkDays ?? 0) + (summary.CapacityWorkDays ?? 0);
-            var todayDays = DateOnly.FromDateTime(DateTime.Today).DayNumber;
-            var deliveryDays = DateOnly.FromDateTime(summary.DeliveryDate).DayNumber;
-            var diff = totalDays + todayDays - deliveryDays;
+            // 预计完成日 = ETA 起点（自然日等待锚点）→ 按工作日推进「固定生产日 + 产检工量」
+            //   ⚠️ 2026-12-09 工作日历：原「今日 + 总工量（自然日直加）」改为按工作日折算；TotalRemainingWorkDays 显示口径不变
+            var eta = workCalendar.AddWorkDays(etaAnchor, fixedProductionDays + (summary.CapacityWorkDays ?? 0));
+            summary.EstimatedProcessCompletionDate = eta;
+            summary.DaysDiffFromDelivery = (eta.Date - summary.DeliveryDate.Date).Days;
+
+            // 计划性（紧迫度）按 ETA 与交期的自然日差判定（与全量路径同口径）
+            var diff = summary.DaysDiffFromDelivery;
             summary.UrgencyLevel = diff > urgencyAPlus ? UrgencyLevelKeys.APlusUrgent
                 : diff > urgencyA ? UrgencyLevelKeys.AUrgent
                 : diff > urgencyB ? UrgencyLevelKeys.BOrder
                 : diff > urgencyC ? UrgencyLevelKeys.CSlow
                 : UrgencyLevelKeys.DSlow;
             if (pausedIds.Contains(summary.WorkOrderId)) summary.UrgencyLevel = UrgencyLevelKeys.EPaused;
-            summary.EstimatedProcessCompletionDate = DateTime.Today.AddDays(totalDays);
-            summary.DaysDiffFromDelivery = (summary.EstimatedProcessCompletionDate.Value.Date - summary.DeliveryDate.Date).Days;
         }
 
         // G16: 原锁类型（仅 ScheduleStage=2 原料锁定时计算，工单级判定）
@@ -3056,17 +3116,23 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     }
 
     /// <summary>
-    /// 原料锁定固定时间（档2），4 类口径（2026-11-26）：
-    /// (1) 完全无计划 → 默认工艺周期 D；
-    /// (2) 纯生产（有穿孔/荒管计划、无成品采购）→ 工艺周期 ProcessCycle（0 兜底 D）；
-    /// (3) 纯外购（仅成品采购）→ 计划回厂日 − 今日（无回厂日兜底 D）；
-    /// (4) 混合（生产+外购并存）→ max(工艺周期, 计划回厂日 − 今日)。
-    /// 计划回厂日 = 成品采购各行「要求到货日 ?? 计划日」的最晚值。
-    /// ⚠️ 检验产能由 CapacityWorkDays 按档2/3/4 叠加，本方法只出「固定流转」部分，勿再加缓冲天数。
+    /// 原料锁定时间（档2），4 类口径（2026-12-08 修正原料等待；2026-12-09 拆「等待锚点 + 生产日数」）：
+    /// (1) 完全无计划 → (等待 0, 生产 D)；
+    /// (2) 纯生产（有穿孔/荒管计划、无成品采购）→ (原料等待, 工艺周期 ProcessCycle〔0 兜底 D〕)；
+    /// (3) 纯外购（仅成品采购）→ (计划回厂日 − 今日〔无回厂日兜底 0〕, 生产 0)；
+    /// (4) 混合（生产+外购并存）→ 取较长分支：
+    ///     若 原料等待 + 工艺周期 ≥ 成品等待 → (原料等待, 工艺周期)，否则 (成品等待, 生产 0)。
+    /// 原料等待 = 穿孔/荒管采购计划 RequiredDate 最晚值 − 今日（无计划日兜底 0），锚定自然日；
+    /// 计划回厂日 = 成品采购各行「要求到货日 ?? 计划日」的最晚值，锚定自然日；
+    /// 工艺周期（ProcessCycle）为生产日，须按工作日历推进。
+    /// ⚠️ 等待部分按自然日 + 生产部分按工作日，两段合算才能得到正确的预计完成日，
+    ///     故输出拆为 <see cref="WorkDaysBreakdown"/>，`Total` 仍等价于原混合天数（供 TotalRemainingWorkDays 显示）。
+    /// ⚠️ 产检产能由 CapacityWorkDays 按档2/3/4 取瓶颈，本方法只出「固定流转」部分，勿再加缓冲天数。
     /// </summary>
-    private static int ComputeInputLockFixedDays(
+    private static WorkDaysBreakdown ComputeInputLockDays(
         WorkOrderExecutionSummary summary,
         IReadOnlyList<PurchaseFinishedPlan>? finishPlans,
+        DateTime? latestRawArrival,
         int defaultProcessCycle,
         DateTime today)
     {
@@ -3075,36 +3141,69 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // (1) 完全无计划
         if (!hasProductionPlan && !hasFinishPlan)
-            return defaultProcessCycle;
+            return new WorkDaysBreakdown(0, defaultProcessCycle);
 
         var processCycle = summary.ProcessCycle > 0 ? summary.ProcessCycle : defaultProcessCycle;
 
+        // 原料等待天数 = 原料最晚到货日 − 今日（过期归 0，无日归 0）
+        var rawWaitDays = latestRawArrival.HasValue
+            ? Math.Max(0, (latestRawArrival.Value.Date - today.Date).Days)
+            : 0;
+
         // 计划回厂日 = 成品采购各行 (要求到货日 ?? 计划日) 最晚值
-        DateTime? latestArrival = null;
+        DateTime? latestFinishArrival = null;
         if (finishPlans is { Count: > 0 })
         {
             foreach (var p in finishPlans)
             {
                 var d = (p.RequiredDate ?? p.PlanDate).Date;
-                if (latestArrival is null || d > latestArrival.Value)
-                    latestArrival = d;
+                if (latestFinishArrival is null || d > latestFinishArrival.Value)
+                    latestFinishArrival = d;
             }
         }
 
-        var arrivalDays = latestArrival.HasValue
-            ? Math.Max(0, (latestArrival.Value - today.Date).Days)
-            : defaultProcessCycle;
+        // 成品等待天数（无回厂日兜底 0）
+        var finishWaitDays = latestFinishArrival.HasValue
+            ? Math.Max(0, (latestFinishArrival.Value - today.Date).Days)
+            : 0;
 
-        // (2) 纯生产
+        // (2) 纯生产 = 原料等待 + 工艺周期
         if (hasProductionPlan && !hasFinishPlan)
-            return processCycle;
+            return new WorkDaysBreakdown(rawWaitDays, processCycle);
 
-        // (3) 纯外购
+        // (3) 纯外购 = 成品等待（无回厂日兜底 0）
         if (hasFinishPlan && !hasProductionPlan)
-            return arrivalDays;
+            return new WorkDaysBreakdown(finishWaitDays, 0);
 
-        // (4) 混合
-        return Math.Max(processCycle, arrivalDays);
+        // (4) 混合 = 取较长分支（数值比较仅用于选分支，不跨单位相加）
+        if (rawWaitDays + processCycle >= finishWaitDays)
+            return new WorkDaysBreakdown(rawWaitDays, processCycle);
+        return new WorkDaysBreakdown(finishWaitDays, 0);
+    }
+
+    /// <summary>
+    /// 原料最晚到货日 = 圆棒穿孔计划与荒管采购计划各行 RequiredDate 的最晚值（无计划 → null）。
+    /// 用于档2 原料锁定的「原料等待天数」，⚠️ 只取生产侧两条线，勿混入成品采购（成品回厂日另算）。
+    /// </summary>
+    private static DateTime? ComputeLatestRawArrivalDate(
+        IReadOnlyList<RoundBarPiercingPlan>? piercingPlans,
+        IReadOnlyList<PurchaseSemiPlan>? semiPlans)
+    {
+        DateTime? latest = null;
+
+        void Consider(DateTime d)
+        {
+            var day = d.Date;
+            if (latest is null || day > latest.Value)
+                latest = day;
+        }
+
+        if (piercingPlans is { Count: > 0 })
+            foreach (var p in piercingPlans) Consider(p.RequiredDate);
+        if (semiPlans is { Count: > 0 })
+            foreach (var p in semiPlans) Consider(p.RequiredDate);
+
+        return latest;
     }
 
     /// <summary>

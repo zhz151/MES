@@ -3193,7 +3193,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             baseCapacity = s.CapacityWorkDays;
         }
         baseStage.Should().Be(3);
-        baseCapacity.Should().Be(2); // 档3 = 生产 1 + 检验 1
+        baseCapacity.Should().Be(1); // 档3 = max(生产 1, 检验 1)
 
         // 暂停：档0，但前态为档3 → 取值应与档3一致（暂停只冻结推进、不换算法）
         using (var ctx = CreateDbContext())
@@ -3217,7 +3217,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
             s.ScheduleStage.Should().Be(0);                 // 档0 暂停
             s.TotalRemainingWorkDays.Should().Be(baseTrw);  // 前态档3 的固定时间
-            s.CapacityWorkDays.Should().Be(baseCapacity);   // 前态档3 的产能（含检验）= 2
+            s.CapacityWorkDays.Should().Be(baseCapacity);   // 前态档3 的产检工量（取大）= 1
         }
     }
 
@@ -3246,7 +3246,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.ScheduleStage.Should().Be(3);
         s.CapacityWorkDays.Should().NotBeNull();   // 回落最小外径档，产能不再被静默丢弃
-        s.CapacityWorkDays.Should().Be(2);          // 生产 1 + 检验 1（2500kg / 4t = 0.625 → Ceiling=1）
+        s.CapacityWorkDays.Should().Be(1);          // max(生产 1, 检验 1)（2500kg / 4t = 0.625 → Ceiling=1）
         s.EstimatedProcessCompletionDate.Should().NotBeNull();
     }
 
@@ -4133,8 +4133,8 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.SemiPlanWeight.Should().Be(2500m);
-        // 档3 = 生产产能 + 检验产能：ceil(2500/1000/4)=1 天 + ceil(2500/1000/4)=1 天 = 2
-        s.CapacityWorkDays.Should().Be(2);
+        // 档3 = max(生产产能, 检验产能)：ceil(2500/1000/4)=1 与 ceil(2500/1000/4)=1 → 取大 = 1
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
@@ -4174,11 +4174,11 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.FinishPlanWeight.Should().Be(1250m);
-        // 档3 = 生产产能 + 检验产能：
+        // 档3 = max(生产产能, 检验产能)：
         //   生产 = 2500 - 1250(外购) - 0 - 0(外购批次被排除，不重复扣) = 1250 → ceil(1250/1000/4)=1
         //   检验 = 2500 - 0(未放行) = 2500 → ceil(2500/1000/4)=1
-        // 合计 2。若不排除外购批次：生产=2500-1250-1500=-250→0（错误低估）
-        s.CapacityWorkDays.Should().Be(2);
+        // 取大 = 1。若不排除外购批次：生产=2500-1250-1500=-250→0（错误低估）
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
@@ -4208,9 +4208,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshAllAsync();
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
-        // 对外加工批次被排除：生产=ceil(2500/1000/4)=1 + 检验=ceil(2500/1000/4)=1 = 2
+        // 对外加工批次被排除：max(生产 ceil(2500/1000/4)=1, 检验 ceil(2500/1000/4)=1) = 1
         // 若混入 completedOutput：生产/检验重量均 ≤ 0 → CapacityWorkDays=0（错误）
-        s.CapacityWorkDays.Should().Be(2);
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
@@ -4248,10 +4248,35 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.ScheduleStage.Should().Be(3);
-        // 生产产能 = (20000 − 15000委外未回) / 1000 / 4 = 1.25 → 2 天
+        // 生产产能 = (20000 − 15000委外未回) / 1000 / 4 = 1.25 → 2 天（委外未回量不占本厂生产产能）
         // 检验产能 = 20000 / 1000 / 4 = 5 天（委外回厂仍需复检）
-        // 合计 7；若不扣委外未回量则为 (5 + 5) = 10（错误高估）
-        s.CapacityWorkDays.Should().Be(7);
+        // 产检取大 = 5（检验主导；若未扣委外未回量，生产侧会升到 5，与检验持平）
+        s.CapacityWorkDays.Should().Be(5);
+    }
+
+    [Fact]
+    public async Task RefreshAllAsync_产检工量_检验产能主导时取检验值()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 10000m);
+        ctx.WorkOrders.Add(wo);
+        // 成品采购 6000 → 生产剩余 4000（ceil(4/4)=1 天）；未放行 10000（ceil(10/4)=3 天）
+        ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, PlantGrade = "304", Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed, RequiredWeight = 6000m
+        });
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
+        await svc.RefreshAllAsync();
+
+        var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
+        // 产检取大 = max(生产 1, 检验 3) = 3（旧「生产+检验=4」口径已废除）
+        s.CapacityWorkDays.Should().Be(3);
     }
 
     // ==================== G19 委外制成品：委外制成比单值化（2026-12-08） ====================
@@ -4438,12 +4463,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         s.ScheduleStage.Should().Be(2);
         // 完全无计划 → 固定时间 = 默认工艺周期 22
         s.TotalRemainingWorkDays.Should().Be(22);
-        // 档2 已并检能：生产 ceil(2500/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
-        s.CapacityWorkDays.Should().Be(2);
+        // 档2 产检取大：max(生产 ceil(2500/1000/4)=1, 检验 ceil(2500/1000/4)=1) = 1
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_原料锁定档2_纯生产_固定时间取工艺周期()
+    public async Task RefreshAllAsync_原料锁定档2_纯生产_固定时间取原料等待加工艺周期()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4451,7 +4476,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
-        // 荒管采购计划（纯生产）；RequiredDate 远于工艺周期 → 不参与（纯生产只取工艺周期）
+        // 荒管采购计划（纯生产）；RequiredDate = 今日 + 30 → 原料等待 30 天（2026-12-08 起参与固定时间）
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
         {
             WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(30),
@@ -4467,10 +4492,10 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.ScheduleStage.Should().Be(2);
-        // 纯生产 → 固定时间 = 工艺周期 10
-        s.TotalRemainingWorkDays.Should().Be(10);
-        // 生产 ceil(2500/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
-        s.CapacityWorkDays.Should().Be(2);
+        // 纯生产 → 固定时间 = 原料等待 30 + 工艺周期 10 = 40
+        s.TotalRemainingWorkDays.Should().Be(40);
+        // 产检取大：max(生产 ceil(2500/1000/4)=1, 检验 ceil(2500/1000/4)=1) = 1
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
@@ -4498,12 +4523,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         s.ScheduleStage.Should().Be(2);
         // 纯外购 → 固定时间 = 计划回厂日 − 今日 = 5
         s.TotalRemainingWorkDays.Should().Be(5);
-        // 生产 ceil((2500-1000)/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
-        s.CapacityWorkDays.Should().Be(2);
+        // 产检取大：max(生产 ceil((2500-1000)/1000/4)=1, 检验 ceil(2500/1000/4)=1) = 1
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
-    public async Task RefreshAllAsync_原料锁定档2_混合_取工艺周期与回厂日较大者()
+    public async Task RefreshAllAsync_原料锁定档2_混合_取原料等待加工艺周期与回厂日较大者()
     {
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
@@ -4511,7 +4536,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
-        // 混合：荒管计划 + 成品采购，回厂日 15 天 > 工艺周期 10 天 → 取 15
+        // 混合：荒管计划（原料等待 30 天）+ 成品采购（回厂日 15 天），工艺周期 10
+        //   → max(原料等待 30 + 工艺周期 10, 回厂日 15) = 40
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
         {
             WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(30),
@@ -4532,10 +4558,10 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         var s = await ctx.Set<WorkOrderExecutionSummary>().FirstAsync();
         s.ScheduleStage.Should().Be(2);
-        // 混合 → max(工艺周期 10, 回厂日 15) = 15
-        s.TotalRemainingWorkDays.Should().Be(15);
-        // 生产 ceil((2500-1000)/1000/4)=1 + 检验 ceil(2500/1000/4)=1 = 2
-        s.CapacityWorkDays.Should().Be(2);
+        // 混合 → max(原料等待 30 + 工艺周期 10, 回厂日 15) = 40
+        s.TotalRemainingWorkDays.Should().Be(40);
+        // 产检取大：max(生产 ceil((2500-1000)/1000/4)=1, 检验 ceil(2500/1000/4)=1) = 1
+        s.CapacityWorkDays.Should().Be(1);
     }
 
     private static WorkOrderListSummary BuildListSummary(MES.Data.Entities.WorkOrder.WorkOrder wo, int maxCycle)
@@ -4640,8 +4666,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         await svc.RefreshBySalesOrderAsync("SO001");
 
         var row = await ctx.Set<WorkOrderListSummary>().FirstAsync();
-        // 生产执行 = 生产产能 + 检验产能：ceil(2500/1000/4)=1 + ceil(2500/1000/4)=1 = 2
-        row.CapacityWorkDays.Should().Be(2);
+        // 生产执行 = max(生产产能, 检验产能)：ceil(2500/1000/4)=1 与 ceil(2500/1000/4)=1 → 取大 = 1
+        row.CapacityWorkDays.Should().Be(1);
     }
 
     [Fact]
@@ -4707,6 +4733,39 @@ public class WorkOrderExecutionServiceTests : TestBase
         // 无执行读模型行 → 档位默认 0（不计检验产能）；生产剩余 = 2500 - 2500 = 0 → 产能 0
         // 纯外购固定时间 = 计划回厂日 − 今日 = 5 → 截止日 = 交货日 − 5
         row.TheoreticalCutoffDate.Should().Be(row.DeliveryDate.AddDays(-5));
+    }
+
+    [Fact]
+    public async Task RefreshListSummary_理论截止投料日_纯生产_含原料等待()
+    {
+        using var ctx = CreateDbContext();
+        await SeedCustomerAsync(ctx, "测试客户");
+        ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        // 固定交货日（2026-03-01 为周日）使工作日回退结果可确定，避免依赖运行当天星期
+        wo.DeliveryDate = new DateTime(2026, 3, 1);
+        ctx.WorkOrders.Add(wo);
+        // 纯生产：荒管采购计划要求到货日 = 今日 + 5
+        ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
+        {
+            WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredDate = DateTime.Today.AddDays(5),
+            RequiredWeight = 2500m, RequiredPieces = 100, InputMultiple = 1,
+            PlantGrade = "304", RawMaterialSpec = "200*20", StandardCycle = 8
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateListSummaryService(ctx, new List<DailyOutputEstimateDto>
+        {
+            new() { MinOuterDiameter = 18, DailyOutputTons = 4m }
+        });
+        await svc.RefreshBySalesOrderAsync("SO001");
+
+        var row = await ctx.Set<WorkOrderListSummary>().FirstAsync();
+        // 无执行读模型行 → 档位缺失（只计生产产能 ceil(2500/1000/4)=1，不计检验）
+        // 纯生产固定时间 = 原料等待 5（自然日）+ 本行 MaxStandardCycle 8（生产日）；产检工量 1（生产日）
+        // 2026-12-09：截止日先按 9 个工作日回退（跳过 2/22、2/15、2/8 三个周日）落到 2026-02-19，
+        //            再按 5 个自然日回退 → 2026-02-14
+        row.TheoreticalCutoffDate.Should().Be(new DateTime(2026, 2, 14));
     }
 
     [Fact]

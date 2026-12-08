@@ -121,6 +121,19 @@ else
                             </div>
                         </div>
                     }
+                    @if (group.LatestWeighing is { } weighing)
+                    {
+                        <div class="d-flex align-center"
+                             Style="border-radius:4px; margin:2px 0; padding:4px 6px; gap:6px; background:#eef3f8;"
+                             title="@GetWeighingTooltip(weighing)">
+                            <span class="detail-section-icon">⚖</span>
+                            <div class="detail-section-main">
+                                <span class="detail-meta-line">
+                                    称重 @weighing.WeighDate.ToString("MM-dd") · @weighing.Quantity 支 / @DisplayHelper.FormatWeight1(weighing.Weight) kg
+                                </span>
+                            </div>
+                        </div>
+                    }
                 </div>
             </div>
         }
@@ -248,6 +261,19 @@ else
     }
 
     // ========== 工段卡 meta 行 ==========
+
+    /// <summary>坯料称重悬浮说明（称重人只在此处展示，与工段卡 meta 行不显人员的口径一致）</summary>
+    private static string GetWeighingTooltip(BatchWeighingVisualDto w)
+    {
+        var parts = new List<string>
+        {
+            $"称重日期: {w.WeighDate:yyyy-MM-dd}",
+            $"{w.Quantity}支 / {DisplayHelper.FormatWeight1(w.Weight)}kg"
+        };
+        if (!string.IsNullOrWhiteSpace(w.WeighMan))
+            parts.Add($"称重人: {OperatorNameHelper.ToNamesOnly(w.WeighMan)}");
+        return string.Join(" | ", parts);
+    }
 
     private static string FormatWt(decimal? v) => v.HasValue ? DisplayHelper.FormatWeight1(v.Value) : "0";
 

@@ -74,6 +74,22 @@ public partial class AppDbContext
         });
     }
 
+    /// <summary>工作日历（2026-12-09，逐日一行，Date 唯一）</summary>
+    private static void ConfigureWorkCalendarDay(ModelBuilder builder)
+    {
+        builder.Entity<WorkCalendarDay>(entity =>
+        {
+            entity.ToTable("WorkCalendarDays");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Date).IsRequired().HasColumnType("date");
+            entity.Property(e => e.IsWorkday).IsRequired();
+            entity.Property(e => e.Remark).HasMaxLength(200);
+            entity.HasIndex(e => e.Date)
+                .IsUnique()
+                .HasDatabaseName("UK_WCD_Date");
+        });
+    }
+
     /// <summary>附件保留期（2026-11-04 自全局参数 AttachmentRetention 类目拆出，单行配置）</summary>
     private static void ConfigureAttachmentRetentionConfig(ModelBuilder builder)
     {

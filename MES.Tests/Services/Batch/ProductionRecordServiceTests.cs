@@ -3897,6 +3897,90 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
+    /// 2026-12-09：批次详情进度卡的每个生产模式显示「最近一次」坯料称重。
+    /// 同一生产模式跨天多次称重 → 取 WeighDate 最近的一条（同日按 Id 倒序）；各生产模式互不串。
+    /// </summary>
+    [Fact]
+    public async Task GetTrackingVisual_坯料称重_按称重记录的生产模式归组且取最近一次()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-WEIGH-VISUAL");
+        var pg1 = await SeedProcessGroupAsync(ctx, batch.Id); // 冷轧 + 定尺
+        var pg2 = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "30冷拔",
+            ManufacturingSpec = "89*4",
+            ColdDraw = 1
+        };
+        ctx.ProcessGroups.Add(pg2);
+        await ctx.SaveChangesAsync();
+
+        // 归属口径（2026-12-09）：按「坯料称重」页的「生产模式」WeighProcessName 归组，
+        // 而非记录 FK ProcessGroupId（= 下生产模式）。故这两条称重 FK 故意指向 pg2，
+        // 但「生产模式」是 pg1 的「60冷轧」→ 必须显示在 pg1 卡片上。
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg2.Id,
+            WeighProcessName = "60冷轧",
+            WeighProcessSpec = "219*8",
+            ProcessName = "30冷拔",
+            ManufacturingSpec = "89*4",
+            SequenceNumber = 2,
+            Quantity = 10,
+            Weight = 500m,
+            WeighDate = DateTime.Today.AddDays(-3),
+            WeighMan = "张三(YG001)"
+        });
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg2.Id,
+            WeighProcessName = "60冷轧",
+            WeighProcessSpec = "219*8",
+            ProcessName = "30冷拔",
+            ManufacturingSpec = "89*4",
+            SequenceNumber = 2,
+            Quantity = 20,
+            Weight = 1000m,
+            WeighDate = DateTime.Today.AddDays(-1),
+            WeighMan = "李四(YG002)"
+        });
+        // 历史数据 WeighProcessName 为空 → 回退按 ProcessGroupId 归属到 pg2
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg2.Id,
+            ProcessName = "30冷拔",
+            ManufacturingSpec = "89*4",
+            SequenceNumber = 2,
+            Quantity = 12,
+            Weight = 620m,
+            WeighDate = DateTime.Today.AddDays(-2)
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        // 生产模式一：FK 指向 pg2，但「生产模式」= 60冷轧 → 归 pg1；两条取更近的一次
+        var g1 = visual.ProcessGroups.Single(g => g.Id == pg1.Id);
+        g1.LatestWeighing.Should().NotBeNull();
+        g1.LatestWeighing!.Quantity.Should().Be(20);
+        g1.LatestWeighing.Weight.Should().Be(1000m);
+        g1.LatestWeighing.WeighDate.Should().Be(DateTime.Today.AddDays(-1));
+        g1.LatestWeighing.WeighMan.Should().Be("李四(YG002)");
+
+        // 生产模式二：只命中「生产模式为空」的存量记录（按 FK 回退），不被 pg1 的称重污染
+        var g2 = visual.ProcessGroups.Single(g => g.Id == pg2.Id);
+        g2.LatestWeighing.Should().NotBeNull();
+        g2.LatestWeighing!.Quantity.Should().Be(12);
+        g2.LatestWeighing.Weight.Should().Be(620m);
+    }
+
+    /// <summary>
     /// 2026-11-02：存量检验记录 SectionName 存的是老枚举名 VisualInspection，
     /// 而进度卡按工段 Key（Inspection）查格子 —— 归一后「表检」格应被点亮。
     /// 修复前该格恒为 Pending，表现为「有检验记录但进度卡看不到」。

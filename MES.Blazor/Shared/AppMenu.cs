@@ -191,6 +191,7 @@ public static class AppMenu
             new() { Label = "周期-工段天数", Href = "/section-standard-days" },
             new() { Label = "周期-默认天数", Href = "/process-cycle-default" },
             new() { Label = "周期-规格日产预估", Href = "/daily-output-estimates" },
+            new() { Label = "周期-工作日历", Href = "/work-calendar" },
         ] },
 
         // ─── 扫码操作（2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后：本组是

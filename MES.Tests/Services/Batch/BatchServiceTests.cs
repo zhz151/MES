@@ -4025,4 +4025,75 @@ public class BatchServiceTests : TestBase
 
     #endregion
 
+    #region 制造状态 / 制态附录 业务规则（SaveAllAsync）
+
+    /// <summary>
+    /// 回归（2026-12-09 真库批次 2612-0007）：编辑页是整单快照保存，
+    /// 用户把「制态附录」清空为「（无）」并改为「临界成品」时，
+    /// 旧逻辑用「?? 实体原值」把清空值复活成原附录 → 两维被误判为同时相等 → 无法保存。
+    /// 修复后：附录以请求值为准，清空即生效，临界成品只要求「至少一维不等」。
+    /// </summary>
+    [Fact]
+    public async Task SaveAllAsync_临界成品_清空制态附录_视为附录不等_保存成功且落空()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var created = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-SAVE-CRIT",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            SettlementMethod = SettlementMethod.Theoretical,
+            DeliveryState = DeliveryState.Hard,
+            DeliveryStateAppendix = "U型管",
+            ManufacturingStatus = DeliveryState.Hard,
+            ManufacturingStatusAppendix = "U型管",
+            LengthStatus = LengthStatus.NonFixed,
+            TechnicalRequirements = RequirementType.Normal,
+            PlantGrade = "304",
+            Specification = "50×5",
+            SourcePlantGrade = "304",
+            SourceSpecification = "50×5",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+        });
+
+        var rowVersion = (await ctx.ProductionBatches.AsNoTracking()
+            .SingleAsync(b => b.Id == created.Id)).RowVersion;
+
+        // 制造物品改「临界成品」+ 制态附录清空（null），状态仍相等 → 附录不等即合法
+        await svc.SaveAllAsync(created.Id, new SaveBatchRequest
+        {
+            RowVersion = rowVersion,
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Critical,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            DeliveryState = DeliveryState.Hard,
+            DeliveryStateAppendix = "U型管",
+            ManufacturingStatus = DeliveryState.Hard,
+            ManufacturingStatusAppendix = null,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "304",
+            SourceSpecification = "50×5",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+        });
+
+        var saved = await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id);
+        saved.ManufacturingItem.Should().Be(OrderMatch.Critical);
+        saved.ManufacturingStatusAppendix.Should().BeNull();      // 清空必须落库，不能被复活
+        saved.DeliveryStateAppendix.Should().Be("U型管");
+    }
+
+    #endregion
+
 }

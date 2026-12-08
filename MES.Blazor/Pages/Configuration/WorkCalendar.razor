@@ -1,0 +1,138 @@
+@page "/work-calendar"
+@using MES.Blazor.Services
+@using MES.Core.Constants
+@using Microsoft.AspNetCore.Authorization
+@using MES.Core.DTOs.Configuration
+@inject WorkCalendarService WorkCalendarService
+@inject ISnackbar Snackbar
+@attribute [Authorize(Roles = Roles.Policies.ProductionParamView)]
+
+<MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
+    <MudCard>
+        <MudCardHeader>
+            <CardHeaderContent>
+                <MudText Typo="Typo.h5" Class="font-weight-bold">
+                    <MudIcon Icon="@Icons.Material.Filled.EventAvailable" Class="mr-2" Color="Color.Primary" />
+                    周期-工作日历
+                </MudText>
+                <MudText Typo="Typo.body2" Class="text-hint mt-1">
+                    维护每日是否上班：预计完成日、理论截止投料日按工作日推进（休息日不计工期）。
+                    默认周日休息，可逐日点击切换；节假日与调休在此一并维护。
+                </MudText>
+            </CardHeaderContent>
+        </MudCardHeader>
+
+        <MudCardContent>
+            <div class="d-flex align-center flex-wrap mb-3" style="gap:8px;">
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="PrevMonthAsync" Disabled="@_loading" />
+                <MudText Typo="Typo.h6" Class="font-weight-bold" Style="min-width:110px; text-align:center;">@_monthLabel</MudText>
+                <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="NextMonthAsync" Disabled="@_loading" />
+                <MudSpacer />
+                <MudText Typo="Typo.body2" Class="text-hint">工作日 @_workdayCount 天 · 休息日 @_restdayCount 天</MudText>
+                <MudButton Variant="Variant.Outlined"
+                           StartIcon="@Icons.Material.Filled.RestartAlt"
+                           OnClick="ResetDefaultAsync"
+                           Disabled="@(_loading || _saving || !_canEdit)">
+                    恢复默认（周日休息）
+                </MudButton>
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Save"
+                           OnClick="SaveAsync"
+                           Disabled="@(_loading || _saving || !_canEdit || !_dirty)">
+                    保存
+                </MudButton>
+            </div>
+
+            @if (_loading)
+            {
+                <MudProgressLinear Indeterminate="true" />
+            }
+            else if (_days.Count > 0)
+            {
+                <div class="wc-grid">
+                    @foreach (var h in WeekHeaders)
+                    {
+                        <div class="wc-head">@h</div>
+                    }
+                    @for (var i = 0; i < _leadingBlanks; i++)
+                    {
+                        <div class="wc-cell wc-empty"></div>
+                    }
+                    @foreach (var day in _days)
+                    {
+                        <div class="wc-cell @(day.IsWorkday ? "wc-work" : "wc-rest")"
+                             title="@(day.Remark ?? (day.IsWorkday ? "工作日" : "休息日"))"
+                             @onclick="() => ToggleDay(day)">
+                            <div class="wc-date">@day.Date.Day</div>
+                            <div class="wc-state">@(day.IsWorkday ? "工作" : "休息")</div>
+                        </div>
+                    }
+                </div>
+                <MudText Typo="Typo.body2" Class="text-hint mt-3">
+                    提示：保存后系统在后台按新日历重算全部工单的预计完成日与理论截止投料日（稍后自动生效，可继续操作）。
+                </MudText>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2" Class="text-hint">暂无数据</MudText>
+            }
+        </MudCardContent>
+    </MudCard>
+</MudContainer>
+
+<style>
+    .wc-grid {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 6px;
+        max-width: 760px;
+    }
+
+    .wc-head {
+        text-align: center;
+        font-weight: 600;
+        color: #666;
+        padding: 4px 0;
+    }
+
+    .wc-cell {
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        padding: 8px 4px;
+        text-align: center;
+        cursor: pointer;
+        user-select: none;
+        min-height: 52px;
+    }
+
+        .wc-cell:hover {
+            border-color: #1976d2;
+        }
+
+    .wc-work {
+        background: #e8f5e9;
+        border-color: #a5d6a7;
+    }
+
+    .wc-rest {
+        background: #ffebee;
+        border-color: #ef9a9a;
+    }
+
+    .wc-date {
+        font-size: 16px;
+        font-weight: 600;
+    }
+
+    .wc-state {
+        font-size: 12px;
+        color: #666;
+    }
+
+    .wc-empty {
+        background: transparent;
+        border: none;
+        cursor: default;
+    }
+</style>

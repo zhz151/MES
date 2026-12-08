@@ -139,6 +139,28 @@ public class HangfireJobService
         }
     }
 
+    /// <summary>
+    /// 工作日历窗口续期（每月 1 日 04:20）：补齐「今日 −6 个月 ~ 今日 +12 个月」内缺失的自然日，
+    /// 默认规则=周日休息、其余工作；已有记录（含现场手工调整）不覆盖。
+    /// </summary>
+    public async Task TopUpWorkCalendarJob()
+    {
+        _logger.LogInformation("开始执行工作日历窗口续期定时任务");
+
+        try
+        {
+            using var scope = _serviceProvider.CreateScope();
+            var service = scope.ServiceProvider.GetRequiredService<MES.Core.Interfaces.Configuration.IWorkCalendarService>();
+            await service.EnsureWindowAsync();
+            _logger.LogInformation("工作日历窗口续期完成");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "工作日历窗口续期定时任务执行失败");
+            throw;
+        }
+    }
+
     /// <summary>执行单个刷新步骤（独立 scope）并记录成功/失败日志（单步失败不中断后续步骤）</summary>
     private async Task RunStepAsync(string stepName, Func<IServiceProvider, Task> action)
     {

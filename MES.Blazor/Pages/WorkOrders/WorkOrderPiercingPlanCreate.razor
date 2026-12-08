@@ -248,24 +248,24 @@
 
                 <div class="table-container" style="overflow-x:auto; margin-bottom:12px;">
                     <MudTable Breakpoint="Breakpoint.None" Items="@pgItems" Dense="true" Hover="true" Elevation="0" Striped="true"
-                              Class="auto-table compact-table pg-center-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
+                              Class="auto-table compact-table pg-center-table mp-pg-table" Style="border:1px solid var(--mud-palette-lines-default); border-radius:8px; width:max-content;">
                         <HeaderContent>
                             <MudTh Style="min-width:45px;">#</MudTh>
-                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="min-width:120px;">生产模式<span class="required-star">*</span></MudTh> }
-                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="min-width:100px;">制造规格</MudTh> }
-                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="min-width:80px;">外径公差</MudTh> }
-                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="min-width:80px;">壁厚公差</MudTh> }
-                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="min-width:80px;">制造长度</MudTh> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
-                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
-                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">热处理保温</MudTh> }
-                            @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
+                            @if (GetPgCol("ProcessName").Visible) { <MudTh Style="min-width:90px;">生产模式<span class="required-star">*</span></MudTh> }
+                            @if (GetPgCol("ManufacturingSpec").Visible) { <MudTh Style="min-width:80px;">制造规格</MudTh> }
+                            @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTh Style="min-width:70px;">外径公差</MudTh> }
+                            @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTh Style="min-width:70px;">壁厚公差</MudTh> }
+                            @if (GetPgCol("ManufacturingLength").Visible) { <MudTh Style="min-width:70px;">制造长度</MudTh> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:70px;">断切倍率</MudTh> }
+                            @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:70px;">内模规</MudTh> }
+                            @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:80px;">热处理温度</MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:80px;">热处理保温</MudTh> }
+                            @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:100px;">备注</MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
                                 if (GetPgCol(sc.SectionKey).Visible)
                                 {
-                                    <MudTh Style="min-width:60px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
+                                    <MudTh Class="pg-sec-th" Style="min-width:45px;">@SectionDisplayHelper.GetSectionNameText(sc.SectionKey)</MudTh>
                                 }
                             }
                             <MudTh Style="min-width:60px;">操作</MudTh>
@@ -274,7 +274,7 @@
                             <MudTd Style="min-width:45px;">@(pgItems.IndexOf(pg) + 1)</MudTd>
                             @if (GetPgCol("ProcessName").Visible)
                             {
-                                <MudTd Style="min-width:120px;">
+                                <MudTd Style="min-width:90px;">
                                     <MudSelect T="string" Value="@pg.ProcessName"
                                                ValueChanged="@((string v) => { pg.ProcessName = v; ApplyProcessGroupDefaults(pg); })"
                                                Dense="true" Variant="Variant.Outlined" Size="Size.Small"
@@ -299,7 +299,7 @@
                             {
                                 if (GetPgCol(sc.SectionKey).Visible)
                                 {
-                                    <MudTd>
+                                    <MudTd Class="pg-sec-td">
                                         <MudNumericField T="int?"
                                                          Value="@GetSectionValue(pg, sc.SectionKey)"
                                                          ValueChanged="@((int? v) => SetSectionValue(pg, sc.SectionKey, v))"
@@ -333,6 +333,15 @@
         </MudCardContent>
     </MudCard>
 </MudContainer>
+
+@* 本页生产模式表工段列压缩（2026-12-08，与工单用料计划编辑页同口径）：表头竖排 45px，
+   数据格输入框由全局 30px 放宽到 40px；仅作用于本页（mp-pg-table 作用域），不影响批次页。 *@
+<style>
+    .mp-pg-table.compact-table.mud-table .mud-table-cell.pg-sec-td .mud-input input {
+        width: 40px !important;
+        min-width: 0 !important;
+    }
+</style>
 
 @code {
     [Parameter] public int WorkOrderId { get; set; }

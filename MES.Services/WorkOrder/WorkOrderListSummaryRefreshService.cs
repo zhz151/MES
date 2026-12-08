@@ -26,6 +26,7 @@ using MES.Data.Entities.Batch;
 using MES.Data.Entities.Auth;
 using MES.Data.Entities.Configuration;
 using MES.Data.Entities.WorkOrder;
+using MES.Services.Helpers;
 using WoEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 
 namespace MES.Services.WorkOrder;
@@ -334,8 +335,21 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
                 latestFinishArrivalByWo[g.Key] = g.Max(p => (p.RequiredDate ?? p.PlanDate).Date);
             }
 
+            // 原料最晚到货日（圆棒穿孔 + 荒管采购 RequiredDate 最晚值）按工单取最晚值（档2 原料等待用）
+            var latestRawArrivalByWo = new Dictionary<int, DateTime>();
+            foreach (var g in allPiercingPlans.GroupBy(p => p.WorkOrderId))
+            {
+                latestRawArrivalByWo[g.Key] = g.Max(p => p.RequiredDate.Date);
+            }
+            foreach (var g in allSemiPlans.GroupBy(p => p.WorkOrderId))
+            {
+                var d = g.Max(p => p.RequiredDate.Date);
+                if (!latestRawArrivalByWo.TryGetValue(g.Key, out var existing) || d > existing)
+                    latestRawArrivalByWo[g.Key] = d;
+            }
+
             await ComputeWorkOrderLevelFieldsAsync(summaryRows, producedOutputByWoNo, releasedOutputByWoNo,
-                subcontractOutstandingByWoNo, scheduleStageByWoNo, latestFinishArrivalByWo);
+                subcontractOutstandingByWoNo, scheduleStageByWoNo, latestFinishArrivalByWo, latestRawArrivalByWo);
 
             // 7. 全量刷新：删除该订单的所有已有行，重新插入（避免 SetValues 修改主键的 EF Core 异常）
             var existingRows = await _context.Set<WorkOrderListSummary>()
@@ -458,13 +472,17 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
         Dictionary<string, decimal> releasedOutputByWoNo,
         Dictionary<string, decimal> subcontractOutstandingByWoNo,
         Dictionary<string, int> scheduleStageByWoNo,
-        Dictionary<int, DateTime> latestFinishArrivalByWo)
+        Dictionary<int, DateTime> latestFinishArrivalByWo,
+        Dictionary<int, DateTime> latestRawArrivalByWo)
     {
         // 加载默认工艺周期配置（「周期-默认天数」）
         var defaultProcessCycle = (await _processCycleDefaultService.GetAsync()).DefaultProcessCycle;
 
         // 加载日产估算配置
         var dailyEstimates = await _dailyOutputService.GetAllAsync();
+
+        // 加载工作日历（2026-12-09：理论截止投料日按工作日回退）
+        var workCalendar = await WorkCalendarMap.LoadAsync(_context);
 
         foreach (var row in rows)
         {
@@ -485,11 +503,11 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
                 maxCycle = defaultProcessCycle; // 未满足时使用默认工艺周期
             }
 
-            // === 2. 产能工量 ===
+            // === 2. 产检工量 ===
             // 生产产能 = Ceiling(max(0, 工单总重 - 成品采购重 - 已生产产出(已完成∪成品检验中) - 委外未回量) / 生产日产)
             // 检验产能 = Ceiling(max(0, 工单总重 - 已放行产出(仅已完成，含外购)) / 成检日产[复用生产日产])
-            // 档0/2/3/4 内部流转 = 生产产能 + 检验产能（串联近似；档4 生产产能自然为 0）
-            //   档0 暂停按其前态档（2/3/4，均含检验产能），故同样计入检验产能
+            // 档0/2/3/4 内部流转 = max(生产产能, 检验产能)（生产与检验为并行资源取瓶颈；纯外购生产产能为0→退化为检验产能）
+            //   档0 暂停按其前态档（2/3/4），故同样计入检验产能
             var producedOutput = producedOutputByWoNo.TryGetValue(row.WorkOrderNo, out var po) ? po : 0m;
             var releasedOutput = releasedOutputByWoNo.TryGetValue(row.WorkOrderNo, out var ro) ? ro : 0m;
             // 委外未回量不占本厂生产产能（类同外购）；回厂后由「委外成检」批次经 producedOutput 扣减
@@ -526,15 +544,24 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
                         ? (int)Math.Ceiling(produceWeight / 1000m / match.DailyOutputTons) : 0;
                     var inspectDays = inspectWeight > 0
                         ? (int)Math.Ceiling(inspectWeight / 1000m / match.DailyOutputTons) : 0;
-                    capacityDays = (hasStage && stage is 0 or 2 or 3 or 4) ? produceDays + inspectDays : produceDays;
+                    capacityDays = (hasStage && stage is 0 or 2 or 3 or 4) ? Math.Max(produceDays, inspectDays) : produceDays;
                 }
             }
 
-            // 3. 原材料锁定固定时间（4 类口径）+ 产能工量 → 理论截止投料日 = 交货日期 - 固定时间 - 产能工量
-            //    （与执行读模型档2 固定时间同口径；检验产能已按档2/3/4 计入 capacityDays，勿再加缓冲天数）
-            var fixedDays = ComputeInputLockFixedDays(row, latestFinishArrivalByWo, defaultProcessCycle);
-            var totalDays = fixedDays + (capacityDays ?? 0);
-            DateTime? cutoffDate = totalDays > 0 ? row.DeliveryDate.AddDays(-totalDays) : null;
+            // 3. 原材料锁定固定时间（4 类口径）+ 产检工量 → 理论截止投料日 = 交货日期 - 固定时间 - 产检工量
+            //    （与执行读模型档2 固定时间同口径；产检产能已按档2/3/4 取瓶颈计入 capacityDays，勿再加缓冲天数）
+            var latestRawArrival = latestRawArrivalByWo.TryGetValue(row.WorkOrderId, out var rawD)
+                ? rawD : (DateTime?)null;
+            // 固定流转拆「自然日等待 + 生产日数」：生产日数按工作日回退，等待日数按自然日再回退
+            var lockDays = ComputeInputLockDays(row, latestFinishArrivalByWo, latestRawArrival, defaultProcessCycle);
+            var productionDays = lockDays.ProductionDays + (capacityDays ?? 0);
+            DateTime? cutoffDate = null;
+            if (lockDays.Total + (capacityDays ?? 0) > 0)
+            {
+                cutoffDate = workCalendar
+                    .SubtractWorkDays(row.DeliveryDate, productionDays)
+                    .AddDays(-lockDays.WaitDays);
+            }
 
             row.WorkOrderMaxStandardCycle = maxCycle;
             row.CapacityWorkDays = capacityDays;
@@ -543,31 +570,42 @@ public class WorkOrderListSummaryRefreshService : IWorkOrderListSummaryRefreshSe
     }
 
     /// <summary>
-    /// 原料锁定固定时间（4 类口径，2026-11-26）：与执行读模型档2 同口径。
-    /// (1) 完全无计划 → 默认工艺周期 D；(2) 纯生产 → MaxStandardCycle（0 兜底 D）；
-    /// (3) 纯外购 → 计划回厂日 − 今日（无回厂日兜底 D）；(4) 混合 → max(工艺周期, 回厂日 − 今日)。
+    /// 原料锁定时间（4 类口径，2026-12-08 修正原料等待；2026-12-09 拆「等待锚点 + 生产日数」）：与执行读模型档2 同口径。
+    /// (1) 完全无计划 → (等待 0, 生产 D)；(2) 纯生产 → (原料等待, MaxStandardCycle〔0 兜底 D〕)；
+    /// (3) 纯外购 → (计划回厂日 − 今日〔无回厂日兜底 0〕, 生产 0)；(4) 混合 → 取较长分支（同执行读模型）。
+    /// 原料等待 = 穿孔/荒管采购计划 RequiredDate 最晚值 − 今日（无计划日兜底 0）；
     /// 计划回厂日 = 成品采购各行「要求到货日 ?? 计划日」最晚值。
+    /// ⚠️ 等待按自然日、生产按工作日，故拆两段输出；`Total` 等价于原混合天数。
     /// </summary>
-    private static int ComputeInputLockFixedDays(
+    private static WorkDaysBreakdown ComputeInputLockDays(
         WorkOrderListSummary row,
         Dictionary<int, DateTime> latestFinishArrivalByWo,
+        DateTime? latestRawArrival,
         int defaultProcessCycle)
     {
         var hasProductionPlan = (row.PiercingPlanTotalWeight ?? 0) > 0 || (row.SemiPlanTotalWeight ?? 0) > 0;
         var hasFinishPlan = (row.FinishedPlanTotalWeight ?? 0) > 0;
 
         if (!hasProductionPlan && !hasFinishPlan)
-            return defaultProcessCycle;
+            return new WorkDaysBreakdown(0, defaultProcessCycle);
 
         var processCycle = row.MaxStandardCycle > 0 ? row.MaxStandardCycle : defaultProcessCycle;
 
-        var arrivalDays = latestFinishArrivalByWo.TryGetValue(row.WorkOrderId, out var d)
-            ? Math.Max(0, (d.Date - DateTime.Today).Days)
-            : defaultProcessCycle;
+        var rawWaitDays = latestRawArrival.HasValue
+            ? Math.Max(0, (latestRawArrival.Value.Date - DateTime.Today).Days)
+            : 0;
 
-        if (hasProductionPlan && !hasFinishPlan) return processCycle;
-        if (hasFinishPlan && !hasProductionPlan) return arrivalDays;
-        return Math.Max(processCycle, arrivalDays);
+        var finishWaitDays = latestFinishArrivalByWo.TryGetValue(row.WorkOrderId, out var d)
+            ? Math.Max(0, (d.Date - DateTime.Today).Days)
+            : 0;
+
+        if (hasProductionPlan && !hasFinishPlan)
+            return new WorkDaysBreakdown(rawWaitDays, processCycle);
+        if (hasFinishPlan && !hasProductionPlan)
+            return new WorkDaysBreakdown(finishWaitDays, 0);
+        return rawWaitDays + processCycle >= finishWaitDays
+            ? new WorkDaysBreakdown(rawWaitDays, processCycle)
+            : new WorkDaysBreakdown(finishWaitDays, 0);
     }
 
     /// <summary>

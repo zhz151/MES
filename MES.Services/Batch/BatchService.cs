@@ -1426,8 +1426,10 @@ public class BatchService : IBatchService
         // 临界成品：至少一个不等（制造状态≠交货状态 或 制态附录≠交态附录）
         // 备料成品/余库料：不校验
         var effectiveItem = request.ManufacturingItem ?? entity.ManufacturingItem;
-        var effectiveMfgAppendixStr = NormalizeAppendix(request.ManufacturingStatusAppendix ?? entity.ManufacturingStatusAppendix);
-        var effectiveDeliveryAppendixStr = NormalizeAppendix(request.DeliveryStateAppendix ?? entity.DeliveryStateAppendix);
+        // 附录：SaveAllAsync 为整单快照保存，请求值即当前意图，直接以请求值为准（不做 ?? 实体兜底），
+        // 否则用户把附录清空为「（无）」时会被复活成原值，使「临界成品」两维被误判为同时相等。
+        var effectiveMfgAppendixStr = NormalizeAppendix(request.ManufacturingStatusAppendix);
+        var effectiveDeliveryAppendixStr = NormalizeAppendix(request.DeliveryStateAppendix);
         var saveAllStatusEqual = effectiveManufacturingStatus == effectiveDelivery;
         var saveAllAppendixEqual = string.Equals(effectiveMfgAppendixStr, effectiveDeliveryAppendixStr, StringComparison.Ordinal);
         if (!isExternalProcessing && effectiveItem == OrderMatch.Order)
@@ -1518,9 +1520,11 @@ public class BatchService : IBatchService
         entity.SettlementMethod = request.SettlementMethod?.ToString() ?? (isNonWorkOrder ? "" : entity.SettlementMethod);
         entity.StandardCode = request.StandardCode ?? (isNonWorkOrder ? "" : entity.StandardCode);
         entity.DeliveryState = request.DeliveryState?.ToString() ?? (isNonWorkOrder ? "" : entity.DeliveryState);
-        entity.DeliveryStateAppendix = isNonWorkOrder ? request.DeliveryStateAppendix : (request.DeliveryStateAppendix ?? entity.DeliveryStateAppendix);
+        // 附录为可清空字段（「（无）」= null）：本方法为整单快照保存，直接以请求值为准、不做 ?? 实体兜底，
+        // 否则用户清空后会被复活成原值，导致「临界成品」被判为两维同时相等而无法保存。
+        entity.DeliveryStateAppendix = request.DeliveryStateAppendix;
         entity.ManufacturingStatus = request.ManufacturingStatus?.ToString() ?? (isNonWorkOrder ? "" : entity.ManufacturingStatus);
-        entity.ManufacturingStatusAppendix = isNonWorkOrder ? request.ManufacturingStatusAppendix : (request.ManufacturingStatusAppendix ?? entity.ManufacturingStatusAppendix);
+        entity.ManufacturingStatusAppendix = request.ManufacturingStatusAppendix;
         entity.PlantGrade = request.PlantGrade ?? (isNonWorkOrder ? "" : entity.PlantGrade);
         entity.Specification = request.Specification ?? (isNonWorkOrder ? "" : entity.Specification);
         entity.OuterDiameterNegative = request.OuterDiameterNegative ?? (isNonWorkOrder ? default : entity.OuterDiameterNegative);

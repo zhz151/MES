@@ -57,7 +57,7 @@ public static class ProcessCardPrintHelper
                     page.Size(PageSizes.A4.Landscape());
                     page.Margin(12);
                     page.DefaultTextStyle(x => x
-                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.PageFontSize, 9))
+                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.PageFontSize, 10))
                         .FontFamily(GetStyleString(style, ProcessCardStyleKeys.PageFontFamily, "华文仿宋")));
 
                     var displayTitle = string.IsNullOrEmpty(companyName) ? title : $"{companyName} - {title}";
@@ -86,7 +86,7 @@ public static class ProcessCardPrintHelper
                 {
                     inner.AutoItem().Width(60).Height(60).Image(qrBytes);
                     inner.AutoItem().PaddingLeft(6).PaddingRight(6).AlignMiddle().Text(title)
-                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.HeaderFontSize, 20))
+                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.HeaderFontSize, 18))
                         .Bold().FontFamily(GetStyleString(style, ProcessCardStyleKeys.HeaderFontFamily, "SimSun"));
                     // 标题右侧对称二维码
                     inner.AutoItem().Width(60).Height(60).Image(qrBytes);
@@ -94,8 +94,8 @@ public static class ProcessCardPrintHelper
                 // 右侧：生产批号（垂直居中显示）
                 row.RelativeItem().AlignRight().AlignMiddle().Text(t =>
                 {
-                    t.Span("生产批号：").Bold().FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 12));
-                    t.Span(batch.ProductionBatchNo).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 12));
+                    t.Span("生产批号：").Bold().FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 10));
+                    t.Span(batch.ProductionBatchNo).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 10));
                 });
             });
 
@@ -137,7 +137,7 @@ public static class ProcessCardPrintHelper
             var warehouseFields = GetWarehouseFields(batch, visibleCols);
             if (warehouseFields.Count > 0)
             {
-                if (anyBlockRendered) col.Item().PaddingTop(1);
+                if (anyBlockRendered) col.Item().PaddingTop(BlockGap);
                 col.Item().Element(c => ComposeBlockTable(c, "投料信息", warehouseFields, style));
                 anyBlockRendered = true;
             }
@@ -146,7 +146,7 @@ public static class ProcessCardPrintHelper
             var workOrderFields = GetWorkOrderFields(batch, visibleCols);
             if (workOrderFields.Count > 0)
             {
-                if (anyBlockRendered) col.Item().PaddingTop(1);
+                if (anyBlockRendered) col.Item().PaddingTop(BlockGap);
                 col.Item().Element(c => ComposeBlockTable(c, "工单信息", workOrderFields, style));
                 anyBlockRendered = true;
             }
@@ -155,7 +155,7 @@ public static class ProcessCardPrintHelper
             var techReqFields = GetTechRequirementFields(batch, visibleCols);
             if (techReqFields.Count > 0)
             {
-                if (anyBlockRendered) col.Item().PaddingTop(1);
+                if (anyBlockRendered) col.Item().PaddingTop(BlockGap);
                 col.Item().Element(c => ComposeBlockTable(c, "技术要求", techReqFields, style));
                 anyBlockRendered = true;
             }
@@ -164,7 +164,7 @@ public static class ProcessCardPrintHelper
             var pgColumns = GetProcessGroupColumns(visibleCols);
             if (pgColumns.Count > 0 && groups.Count > 0)
             {
-                if (anyBlockRendered) col.Item().PaddingTop(1);
+                if (anyBlockRendered) col.Item().PaddingTop(BlockGap);
                 col.Item().Element(c => ComposeBlockTitle(c, "生产模式", style));
                 col.Item().Element(c => ComposeProcessGroupTable(c, groups, pgColumns, style, processNameMap));
             }
@@ -174,14 +174,13 @@ public static class ProcessCardPrintHelper
 
     // ========== 区块组件 ==========
 
-    /// <summary>独立区块标题（用于生产模式）</summary>
+    /// <summary>独立区块标题（用于生产模式）：白底 + 左侧黑色竖条 + 下框线，与下方表头/数据区分</summary>
     private static void ComposeBlockTitle(IContainer container, string title, IReadOnlyDictionary<string, string>? style)
     {
-        container.Background(Colors.Grey.Lighten4)
-            .Border(0.3f).BorderColor(Colors.Grey.Lighten2)
-            .PaddingVertical(1).PaddingHorizontal(6)
+        container.BorderLeft(BlockTitleBarWidth).BorderBottom(BlockTitleRuleWidth).BorderColor(Colors.Black)
+            .PaddingVertical(1).PaddingLeft(6).PaddingRight(6)
             .Text(title).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BlockTitleFontSize, 10))
-            .Bold().FontColor(Colors.Grey.Darken3);
+            .Bold().FontColor(Colors.Black);
     }
 
     /// <summary>
@@ -214,12 +213,12 @@ public static class ProcessCardPrintHelper
                     // 表头子行
                     foreach (var f in rowItems)
                         tb.Cell().Element(HeaderCellStyle).Text(f.Label)
-                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 8.5f)).Bold().AlignCenter();
+                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f)).Bold().AlignCenter();
 
                     // 数据子行
                     foreach (var f in rowItems)
                         tb.Cell().Element(DataCellStyle).Text(f.Value)
-                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 8.5f)).AlignCenter();
+                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 10f)).AlignCenter();
                 });
             }
         });
@@ -234,8 +233,8 @@ public static class ProcessCardPrintHelper
         // 此时 QuestPDF 直接抛 DocumentLayoutException（conflicting size constraints）致整页打印失败 →
         // 按「可用宽度 ÷ 权重总和 − 内边距」反算最窄列可用宽，必要时同比缩小本表字号（下限 6pt）。
         var narrowest = GetNarrowestColumnContentWidth(columns.Select(c => c.ColumnWeight).ToList());
-        var headerFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 8.5f), narrowest);
-        var cellFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 8.5f), narrowest);
+        var headerFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f), narrowest);
+        var cellFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 10f), narrowest);
 
         container.Table(table =>
         {
@@ -279,6 +278,15 @@ public static class ProcessCardPrintHelper
     /// <summary>生产模式表格单元格左右内边距（pt，单侧）；加宽会挤压窄列可用宽、可能重新触发布局异常</summary>
     private const float ProcessGroupCellPadding = 2f;
 
+    /// <summary>区块标题左侧强调竖条宽度（pt）</summary>
+    private const float BlockTitleBarWidth = 3f;
+
+    /// <summary>区块标题下方分隔线宽度（pt）</summary>
+    private const float BlockTitleRuleWidth = 0.8f;
+
+    /// <summary>区块之间的垂直间距（pt）</summary>
+    private const float BlockGap = 4f;
+
     /// <summary>
     /// 生产模式表格「最窄列」的内容可用宽（pt）：A4 横向页宽 − 左右页边距 − 序号固定列，再按权重总和均分、
     /// 扣除单元格左右内边距。用于判断配置字号是否排得下一个汉字。
@@ -307,9 +315,9 @@ public static class ProcessCardPrintHelper
 
     private static IContainer TitleCellStyle(IContainer container)
     {
-        return container.Background(Colors.Grey.Lighten4)
-            .Border(0.3f).BorderColor(Colors.Grey.Lighten2)
-            .PaddingVertical(1).PaddingHorizontal(6)
+        // 方案 B：白底 + 左侧黑色竖条 + 下框线（区块标题与列名行不再同为浅灰）
+        return container.BorderLeft(BlockTitleBarWidth).BorderBottom(BlockTitleRuleWidth).BorderColor(Colors.Black)
+            .PaddingVertical(1).PaddingLeft(6).PaddingRight(6)
             .AlignMiddle();
     }
 
@@ -322,8 +330,9 @@ public static class ProcessCardPrintHelper
 
     private static IContainer HeaderCellStyle(IContainer container)
     {
+        // 列名行用比标题更浅的一档灰，形成「白底标题条 → 浅灰列名 → 白底数据」三级层次
         return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
-            .Background(Colors.Grey.Lighten4)
+            .Background(Colors.Grey.Lighten3)
             .PaddingVertical(1).PaddingHorizontal(6)
             .AlignMiddle();
     }

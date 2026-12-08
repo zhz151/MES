@@ -222,7 +222,7 @@ public partial class WorkOrderExecution
             new() { Key = "EstimatedProcessCompletionDate",Label = "预计完成日",SortKey = "EstimatedProcessCompletionDate", FilterType = "date", Width = "110", GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "DaysDiffFromDelivery",    Label = "交期相差天数",    HeaderLines = new[] { "交期相差", "天数" }, SortKey = "DaysDiffFromDelivery",  FilterType = "number", Width = "80", Visible = false, GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "TotalRemainingWorkDays",  Label = "剩余总工量(天)",  HeaderLines = new[] { "剩余总工量", "(天)" }, SortKey = "TotalRemainingWorkDays",  FilterType = "number", Width = "90", Visible = false, GroupKey = 3, GroupName = "实时关注" },
-            new() { Key = "CapacityWorkDays",         Label = "产能工量(天)",   HeaderLines = new[] { "产能工量", "(天)" }, SortKey = "CapacityWorkDays",     FilterType = "number", Width = "90", Visible = false, GroupKey = 3, GroupName = "实时关注" },
+            new() { Key = "CapacityWorkDays",         Label = "产检工量(天)",   HeaderLines = new[] { "产检工量", "(天)" }, SortKey = "CapacityWorkDays",     FilterType = "number", Width = "90", Visible = false, GroupKey = 3, GroupName = "实时关注" },
             new() { Key = "RawMaterialLockRemark",   Label = "原锁类型",        SortKey = "RawMaterialLockRemark",   FilterType = "string", Width = "90",                              GroupKey = 3, GroupName = "实时关注" },
         };
 

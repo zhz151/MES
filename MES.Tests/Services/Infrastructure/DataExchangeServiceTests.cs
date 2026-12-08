@@ -69,7 +69,8 @@ public class DataExchangeServiceTests : TestBase
         // 2026-11-17：新增「质量-成品包装」（FinishedPackagingRecord）+「质量-成品包装定尺明细」（FinishedPackagingCutLine）→ 76 → 78
         // 2026-11-23：新增「物料-委外制成品单」（SubcontractFinishedOrder）→ 78 → 79
         // 2026-12-02：冷轧排程重构 —— 删「结构-冷轧机台组」「排程-重点工段日产」→ 79 → 77
-        DataExchangeRegistry.Registry.Should().HaveCount(77);
+        // 2026-12-09：新增「周期-工作日历」（WorkCalendarDay）→ 77 → 78
+        DataExchangeRegistry.Registry.Should().HaveCount(78);
     }
 
     [Fact]
@@ -121,7 +122,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(77); // 2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-坯料称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
+        entities.Should().HaveCount(78); // 2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-坯料称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();

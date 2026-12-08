@@ -212,6 +212,7 @@ builder.Services.AddScoped<IStandardWorkDayService, StandardWorkDayService>();
 // 「周期类」配置（2026-11-04 自「系统参数」拆出，归属「生产参数」菜单）
 builder.Services.AddScoped<ISectionStandardDayService, SectionStandardDayService>();
 builder.Services.AddScoped<IProcessCycleDefaultService, ProcessCycleDefaultService>();
+builder.Services.AddScoped<IWorkCalendarService, WorkCalendarService>();
 builder.Services.AddScoped<IAttachmentRetentionConfigService, AttachmentRetentionConfigService>();
 builder.Services.AddScoped<ISectionNameDisplayService, SectionNameDisplayService>();
 builder.Services.AddScoped<IProcessDefinitionService, ProcessDefinitionService>();
@@ -449,6 +450,13 @@ recurringJobManager.AddOrUpdate<HangfireJobService>(
     "full-project-data-refresh-midnight",
     service => service.FullProjectDataRefreshJob(),
     "55 23 * * *");
+
+// 工作日历窗口续期：每月 1 日 04:20 补齐「今日 +12 个月」内的自然日（默认周日休息），
+// 保证工期按工作日折算的前瞻窗口始终完整；表内已有记录不覆盖用户调整。
+recurringJobManager.AddOrUpdate<HangfireJobService>(
+    "work-calendar-topup",
+    service => service.TopUpWorkCalendarJob(),
+    "20 4 1 * *");
 
 // 开发环境不启用 HTTPS 重定向（API 仅 HTTP 端口时避免预检请求重定向导致 CORS 失败）
 if (app.Environment.IsProduction())

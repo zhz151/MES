@@ -154,6 +154,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<StandardWorkDay> StandardWorkDays { get; set; } = null!;
     public DbSet<SectionStandardDay> SectionStandardDays { get; set; } = null!;
     public DbSet<ProcessCycleDefault> ProcessCycleDefaults { get; set; } = null!;
+    /// <summary>工作日历（2026-12-09）：逐日是否工作日，供工期按工作日折算</summary>
+    public DbSet<WorkCalendarDay> WorkCalendarDays { get; set; } = null!;
     public DbSet<AttachmentRetentionConfig> AttachmentRetentionConfigs { get; set; } = null!;
     public DbSet<ProcessDefinition> ProcessDefinitions { get; set; } = null!;
     public DbSet<EnumDisplayDefinition> EnumDisplayDefinitions { get; set; } = null!;
@@ -283,6 +285,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureStandardWorkDay(builder);
         ConfigureSectionStandardDay(builder);
         ConfigureProcessCycleDefault(builder);
+        ConfigureWorkCalendarDay(builder);
         ConfigureAttachmentRetentionConfig(builder);
         ConfigureProcessDefinition(builder);
         ConfigureEnumDisplayDefinition(builder);

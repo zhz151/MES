@@ -108,6 +108,7 @@ public static class ApiEndpoints
     // 生产参数（2026-11-04 自「系统参数」拆出的周期类配置）
     public const string SectionStandardDay = "api/section-standard-day";
     public const string ProcessCycleDefault = "api/process-cycle-default";
+    public const string WorkCalendar = "api/work-calendar";
     public const string AttachmentRetentionConfig = "api/attachment-retention-config";
     public const string ConfigParameter = "api/config-parameter";
     public const string ProcessCardColumnDefinition = "api/process-card-column-definition";

@@ -1580,6 +1580,14 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
+        // === 工作日历（2026-12-09，「周期-」域参数，逐日一行；无业务键，按 ID 精确覆盖，未带 ID 视为新增） ===
+        ["WorkCalendarDay"] = new EntityDef("周期-工作日历", "周期-工作日历", typeof(MES.Data.Entities.Configuration.WorkCalendarDay), 1, null, new List<ColumnDef>
+        {
+            new("日期", "Date", typeof(DateTime)),
+            new("是否工作日", "IsWorkday", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("备注", "Remark", typeof(string), isRequired: false),
+        }),
+
         // === 附件保留期（2026-11-04 自全局参数 AttachmentRetention 类目拆出，「系统-」域参数，单行） ===
         ["AttachmentRetentionConfig"] = new EntityDef("系统-附件保留期", "系统-附件保留期", typeof(MES.Data.Entities.Configuration.AttachmentRetentionConfig), 1, null, new List<ColumnDef>
         {
@@ -1850,7 +1858,7 @@ public static class DataExchangeRegistry
         "ProcessDefinition", "StandardWorkDay",
         "EnumDisplayDefinition", "DictValueDefinition",
         "ColdRollCapacity", "ColdRollMachineConfig", "SectionParagraphConfig",
-        "SectionStandardDay", "ProcessCycleDefault", "AttachmentRetentionConfig", "DailyOutputEstimate",
+        "SectionStandardDay", "ProcessCycleDefault", "WorkCalendarDay", "AttachmentRetentionConfig", "DailyOutputEstimate",
     };
 
     /// <summary>

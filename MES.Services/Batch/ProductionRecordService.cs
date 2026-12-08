@@ -1498,6 +1498,30 @@ public class ProductionRecordService : IProductionRecordService
         // 2026-11-15：「包装入库」工段的数据源 = 成品包装记录，只取日期，不取支数/重量
         var (earliestPackagingDate, _) = await GetPackagingDatesAsync(currentBatchNo);
 
+        // 3f. 加载坯料称重记录 → 按称重记录的「生产模式」归组，每个生产模式只取最近一次
+        //     归属口径（2026-12-09 用户拍板）：看「坯料称重」页的「生产模式」= WeighProcessName
+        //     （称重时刚完成的模式快照），而不是记录 FK ProcessGroupId（= 下生产模式），两者不同。
+        //     跨天允许多次过磅，取最近一次（WeighDate 降序、同日 Id 降序）；
+        //     同名模式存在多个道次时，WeighProcessSpec 与 ManufacturingSpec 一致者优先。
+        //     历史数据 WeighProcessName 为空 → 回退按 ProcessGroupId 归属，避免称重信息整体消失。
+        var weighings = await _context.BatchWeighings
+            .AsNoTracking()
+            .Where(w => w.ProductionBatchId == batchId)
+            .ToListAsync();
+        var weighingsByModeName = weighings
+            .Where(w => !string.IsNullOrWhiteSpace(w.WeighProcessName))
+            .GroupBy(w => w.WeighProcessName!.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(w => w.WeighDate).ThenByDescending(w => w.Id).ToList(),
+                StringComparer.OrdinalIgnoreCase);
+        var legacyWeighingByGroupId = weighings
+            .Where(w => string.IsNullOrWhiteSpace(w.WeighProcessName))
+            .GroupBy(w => w.ProcessGroupId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.OrderByDescending(w => w.WeighDate).ThenByDescending(w => w.Id).First());
+
         // 4. 构建查询字典
         var recordByKey = allRecords
             .GroupBy(r => (r.ProcessGroupId, r.SectionName))
@@ -1702,6 +1726,32 @@ public class ProductionRecordService : IProductionRecordService
             }
 
             var warehouseInGroup = sections.Count(s => s.SectionName == SectionDefs.Warehouse);
+            BatchWeighing? weighing = null;
+            if (weighingsByModeName.TryGetValue(pg.ProcessName.Trim(), out var modeWeighings))
+            {
+                // 列表已按 WeighDate/Id 降序，规格一致者优先命中 = 该道次最近一次称重
+                weighing = modeWeighings.FirstOrDefault(w =>
+                              string.Equals(w.WeighProcessSpec?.Trim(), pg.ManufacturingSpec?.Trim(),
+                                  StringComparison.OrdinalIgnoreCase))
+                          ?? modeWeighings[0];
+            }
+            else if (legacyWeighingByGroupId.TryGetValue(pg.Id, out var legacyWeighing))
+            {
+                weighing = legacyWeighing;
+            }
+
+            BatchWeighingVisualDto? latestWeighing = null;
+            if (weighing != null)
+            {
+                latestWeighing = new BatchWeighingVisualDto
+                {
+                    Quantity = weighing.Quantity,
+                    Weight = weighing.Weight,
+                    WeighDate = weighing.WeighDate,
+                    WeighMan = weighing.WeighMan
+                };
+            }
+
             processGroupDtos.Add(new ProcessGroupVisualDto
             {
                 Id = pg.Id,
@@ -1710,7 +1760,8 @@ public class ProductionRecordService : IProductionRecordService
                 ManufacturingSpec = pg.ManufacturingSpec,
                 TotalSections = sections.Count - warehouseInGroup,
                 CompletedSections = groupCompleted,
-                Sections = groupSectionDtos
+                Sections = groupSectionDtos,
+                LatestWeighing = latestWeighing
             });
 
             totalSectionCount += sections.Count - warehouseInGroup;

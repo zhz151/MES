@@ -1,7 +1,8 @@
 # MES 前端页面结构参考
 
-> 版本：V357（2026-12-08；生成 2026-08-19）
-> **本次实质变更（V357，2026-12-08）：删除「仓库管理 → 不合格品查询」占位页，菜单顺序调整为「物料进出存报表」位于「对外加工库」之上**（用户拍板）—— 删除 `/warehouse/nonconforming`（`Pages/Warehouse/Nonconforming.razor`）与菜单项，仓库管理二级菜单 8→7 项；顺序：圆棒库 / 荒管库 / 半成品库 / 余料库 / 成品库 / **物料进出存报表** / 对外加工库。**含 `MES.Blazor` → 重发 `web/`（`api/` 零变更）**；零迁移 / 零路由策略新增 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`。
+> 版本：V358（2026-12-09；生成 2026-08-19）
+> **本次实质变更（V358，2026-12-09）：生产参数新增「周期-工作日历」页 `/work-calendar`** —— `Pages/Configuration/WorkCalendar.razor(.cs)`，逐日维护「是否工作日」（月历网格 + 点击切换 + 备注 + 恢复默认），供预计完成日 / 理论截止投料日按工作日折算。调接口 `GET api/work-calendar/month`（`ProductionParamView`）/ `POST api/work-calendar/save`（`ProductionParamEdit`），保存后全量刷新读模型；**「生产参数」菜单 3 → 4 页**（周期-工段天数 / 周期-默认天数 / 周期-规格日产预估 / **周期-工作日历**）。**含 `MES.Blazor` + `MES.Core`/`MES.Services`/`MES.Api`/`MES.Data`（迁移 `20261208164403_AddWorkCalendarDay`，真库已 apply）→ 重发 `api/` + `web/`**；零路由策略新增（复用 `ProductionParam*`）/ 零 CSS / 零 JS / 不抬 `?v=`。
+> **历史变更（V357，2026-12-08）：删除「仓库管理 → 不合格品查询」占位页，菜单顺序调整为「物料进出存报表」位于「对外加工库」之上**（用户拍板）—— 删除 `/warehouse/nonconforming`（`Pages/Warehouse/Nonconforming.razor`）与菜单项，仓库管理二级菜单 8→7 项；顺序：圆棒库 / 荒管库 / 半成品库 / 余料库 / 成品库 / **物料进出存报表** / 对外加工库。**含 `MES.Blazor` → 重发 `web/`（`api/` 零变更）**；零迁移 / 零路由策略新增 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`。
 > 历史变更（V356，2026-12-07）：仓库入库页 `/warehouse/{Code}`（`WarehouseInbound.razor`）新增「未完成待入库」五类卡片 + 来源单号合并输入** —— ① 按仓库适用性显示：物料采购 / 委外穿孔（子项）/ 委外制成品 / 免检转入 / 成品包装，统一泛型容器 `Shared/WarehousePendingInboundCard.razor`（默认展开、卡内固定表头约 5 行滚动、搜索 + 刷新；**(2026-12-07 修正)** 搜索框 `Immediate` 由 `false` 改 `true` —— 原设定下回车时关键字尚未提交（`OnKeyDown` 先于失焦提交），传给宿主的恒为空关键字，表现为「搜索不起作用」，并补 bUnit 回归 `WarehousePendingInboundCardTests`）；行点击带入入库明细，**同一单可多次带入（按捆分批），卡片行不消耗**；采购 / 委外穿孔卡片按**目标仓库允许的物料形态**过滤（如圆棒库只列圆棒采购、荒管库只列荒管），委外制成品暂不按形态过滤。免检转入保留「确认转入」按钮；成品包装点击按包装记录整组展开（定尺逐长度 / 非定尺整包）。② 原「待确认免检转入」独立块与「成品包装待确认」通知横幅一并下线（后端停写通知）。③ 方案 A：荒管库 / 半成品库「来源单号」单元格合并显示 / 输入「单号-序号」，入库仍存两列；「委外序号」列默认隐藏，列偏好键 `inbound_v2` / `inbound_history_v2` / `inventory_v2` → `_v3`。**含 `MES.Core` + `MES.Services` + `MES.Api` + WASM → 重发 `api/` + `web/`**；零迁移 / 零路由 / 零权限新增 / 零 CSS / 零 JS / 不抬 `?v=`；⚠️ 列默认显隐变化 + 新端点 → 新旧必须同包发布。
 > **历史变更（V355，2026-12-07）：订单列表 / 工单用料 / 工单需求调整 / 定尺现况 四页统一「订单阶段 + 订单工单分布」列**（承接 V354 之前的「工单执行状况」页同款改造）—— ① **订单列表** `/orders`：第 ③ 组「订单执行」原「执行阶段」列改名「**订单阶段**」（字段与口径不变，筛选选项 `DisplayHelper.GetOrderScheduleStageOptions` 含空串=未排），其后新增「**订单工单分布**」纯展示列；`SalesOrderListDto.ScheduleStageText` 统一走 `GetOrderScheduleStageText`；列偏好 `ColumnPrefsVersion v4 → v5`。② **工单用料** `/material-plan-overview`「工单关注及用料实况」组 / ③ **工单需求调整** `/workorders-demand-adjustment`「实时关注」组 / ④ **定尺现况** `/fixed-length-work-order-view`（原「计划状态」组更名「实时关注」）：三页均为「原『执行阶段』改名『工单执行阶段』+ 其前新增『订单阶段』『订单工单分布』两列」；列偏好分别 `materialPlanOverview_v22→v23` / `ColumnLayoutVersion v4→v5` / `ColumnPrefsVersion v5→v6`。③ **订单工单分布** = 分页后按订单对 `WorkOrderExecutionSummary.ScheduleStage` 分组计数（`OrderStageDistributionHelper`），固定顺序 锁/产/检/停/完、零值省略、全 0 → `-`；定尺页为纯客户端页，筛选/排序/搜索/打印均在前端完成。**含 `MES.Core` + `MES.Services` + WASM → 重发 `api/` + `web/`**；零迁移 / 零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`；⚠️ 新增列 + JSON 新 key → 新旧必须同包发布。
 > **历史变更（V354，2026-12-07）：生产记录定尺子表 / 检验记录定尺字段的前端校验由「订单侧两档提醒 + 强制提交」收敛为「只认工单定尺集合的硬阻断」** —— ① **生产记录新建页** `/batches/production-records/create`（`ProductionRecordCreate.razor`）定尺子表：原「长度 ∉ 订单定尺集合 → 一次 Warning / 二次 `Color.Error` + 确认后 `forceSubmit=true`」的 A/B/C 三档（V310）删除，改为 `Submit()` 前按 `_workOrderFixedLengthCache`（来源新端点 `GET api/production-record/work-order-fixed-lengths?workOrderNo=`，一次获取）本地硬校验：**非预成切行** 长度 ∉ 本工单定尺集合，**或工单无任何定尺长度明细 → 汇总进 Snackbar 错误、不提交**（无确认放行通道）；「非工单」/ 预成切行不校验。原订单端点 `GET api/production-record/order-fixed-lengths` 已随服务端删除，前端不再调用 `GetOrderFixedLengthsAsync`。② **检验记录新建页**（`QualityInspectionRecordCreate.razor` / `QualityInspectionRecords.razor.cs`）：原「订单自校验三档」+ `ForceSubmit` 置值（V309/V275/V276）删除，改为成检行提交前本地校验「定尺长度 ∈ 本批次工单定尺集合，且工单须有定尺明细」；`BatchLookupResultDto.OrderFixedLengths` 字段消费停止（服务端已删）。③ **扫码成品检验**（`ScanExecute.razor`，V276②）同款两档提醒删除，提交走服务端 `CheckFixedLength` 单一口径、不符即报错。**基准口径见《批次模块详细设计》V5.148 / 《质量管理模块详细设计》V8.77**。**含 `MES.Core` + `MES.Services` + `MES.Api` + WASM → 重发 `api/` + `web/`**；零迁移 / 零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`。
@@ -1001,7 +1002,7 @@
 | 设备扫码 | (独立按钮) | 所有（仅登录） | 1 | 0 |
 | 基础资料 | 基础资料 | BasicDataViewer/Editor/Full + Admin | 2 | 2 |
 | 系统参数 | 系统参数 | ConfigurationViewer/Editor/Full + Admin | 11 | 11 |
-| 生产参数 | 生产参数 | ProductionParamViewer/Editor/Full + Admin | 3 | 2 |
+| 生产参数 | 生产参数 | ProductionParamViewer/Editor/Full + Admin | 4 | 2 |
 | 用户管理 | (Admin按钮) | UserViewer/Editor/Full + Admin | 1 | 0 |
 
 > **计数口径（2026-09-16 对账）**：「页面数」= 归属本上下文、**含 `@page` 路由**的 `.razor` 文件数（**无路由的弹窗不计入**，弹窗在各 §2 页块内以「（无路由）」单独标注；`Login.razor` 为全站登录页、不属任何上下文，未列表内）。「列表页数」= §3 清单中归属该上下文的行数，两列合计与 §3「共 79 个列表页」一致。
@@ -1554,9 +1555,9 @@
 ### 2.10 配置上下文
 
 ```
-路由前缀: /section-paragraph-config-settings, /standard-work-days, /process-definitions, /enum-display-definitions, /dict-value-definitions, /config-parameters, /attachment-retention, /cold-roll-capacities, /cold-roll-machine-configs, /section-standard-days, /process-cycle-default, /daily-output-estimates（⚠️ `/workstations`、`/employees` 两页 2026-09-16 起菜单归「基础资料」，实体与端点仍在配置上下文；⚠️ 2026-11-04 删除 `/standard-work-day-delivery-states`；⚠️ 2026-11-04 「周期类」三页拆出为独立主菜单「生产参数」；⚠️ 2026-11-04 新增 `/attachment-retention`；⚠️ 2026-12-02 删除 `/cold-roll-machine-group-configs`、`/daily-production-capacities` 两页）
+路由前缀: /section-paragraph-config-settings, /standard-work-days, /process-definitions, /enum-display-definitions, /dict-value-definitions, /config-parameters, /attachment-retention, /cold-roll-capacities, /cold-roll-machine-configs, /section-standard-days, /process-cycle-default, /daily-output-estimates, /work-calendar（⚠️ `/workstations`、`/employees` 两页 2026-09-16 起菜单归「基础资料」，实体与端点仍在配置上下文；⚠️ 2026-11-04 删除 `/standard-work-day-delivery-states`；⚠️ 2026-11-04 「周期类」三页拆出为独立主菜单「生产参数」；⚠️ 2026-11-04 新增 `/attachment-retention`；⚠️ 2026-12-02 删除 `/cold-roll-machine-group-configs`、`/daily-production-capacities` 两页；⚠️ 2026-12-09 新增 `/work-calendar`）
 菜单: 系统参数 → [结构-生产模式, 结构-工段, 系统-字典, 系统-枚举, 系统-全局参数, 系统-附件保留期, 排程-冷轧产能档案, 排程-冷轧机台数, 排程-段落日产]（10 页，`ConfigurationViewer/Editor/Full`；2026-12-02 删「结构-冷轧机台组」「排程-重点工段日产」）；
-      生产参数 → [周期-工段天数, 周期-默认天数, 周期-规格日产预估]（3 页，`ProductionParamViewer/Editor/Full`，2026-11-04 新增主菜单，位于「系统参数」之后）；
+      生产参数 → [周期-工段天数, 周期-默认天数, 周期-规格日产预估, 周期-工作日历]（4 页，`ProductionParamViewer/Editor/Full`，2026-11-04 新增主菜单，位于「系统参数」之后；2026-12-09 新增「周期-工作日历」）；
       扫码操作 → [报工扫码, 巡检扫码, 不合格反馈扫码, 设备扫码]（**整组仅登录，2026-09-16 起 4 项全部无 Policy**——工位/员工已迁出；组名 2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后）
 分组依据（2026-11-04）：**结构- / 系统-** = 定型后基本不再改动（仅行政配置）；**排程-** = 依赖计划排程重构，暂冻结；**周期-** = 决定工单基本生产周期、现场可按实际产能调整 → 独立「生产参数」组。
 
@@ -1588,6 +1589,9 @@
 │      （前两项原「全局参数」DefaultValue 类目；后两项 2026-11-04 自 WorkOrderDays 类目并入）│
 │  DailyOutputEstimates.razor         /daily-output-estimates           [周期-规格日产预估｜列表页+内联编辑]│
 │    （自「系统参数」迁入，页面/路由/列偏好均不变）                        │
+│  WorkCalendar.razor                 /work-calendar                   [周期-工作日历｜月历网格+点击切换]│
+│    ※ 2026-12-09 新页；逐日维护「是否工作日」（默认周日休息，可改上班/休息）， │
+│      预计完成日 / 理论截止投料日按工作日折算；保存后全量刷新读模型           │
 │  注: 本组改动直接影响工量/工艺周期计算结果，现场可按实际产能调整           │
 └───────────────────────────────────────────────────────────┘
 ```
@@ -1673,9 +1677,10 @@
 │              2026-11-04 按授权归属拆组 + 四类前缀改名，10 页仅行政定型参数；
 │              同日新增「系统-附件保留期」页 /attachment-retention；
 │              2026-12-02 删「结构-冷轧机台组」「排程-重点工段日产」两页 → 11 → 10 页）
-│ ▸ 生产参数 → 周期-工段天数 / 周期-默认天数 / 周期-规格日产预估
+│ ▸ 生产参数 → 周期-工段天数 / 周期-默认天数 / 周期-规格日产预估 / 周期-工作日历
 │            （**2026-11-04 新增主菜单**，位于「系统参数」之后；档位 ProductionParam*；
-│              定位：决定工单基本生产周期、现场可按实际产能调整）
+│              定位：决定工单基本生产周期、现场可按实际产能调整；
+│              2026-12-09 新增「周期-工作日历」→ 3 → 4 页）
 │ ▸ 扫码操作 → 报工扫码 / 巡检扫码 / 不合格反馈扫码 / 设备扫码
 │              （整组仅登录，4 项均无 Policy；2026-09-16 由「扫码管理」更名并下沉至此）
 │ ▸ 数据工具（单项，置扫码操作之后、用户管理之前）

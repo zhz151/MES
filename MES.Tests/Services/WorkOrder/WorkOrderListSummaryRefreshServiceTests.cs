@@ -143,7 +143,9 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
         var row = await ctx.Set<WorkOrderListSummary>().SingleAsync();
         row.WorkOrderMaxStandardCycle.Should().Be(22); // NotPlanned → 默认工艺周期
         row.CapacityWorkDays.Should().BeNull();      // 无日产估算 → 无法折算
-        row.TheoreticalCutoffDate.Should().Be(new DateTime(2026, 3, 1).AddDays(-22));
+        // 2026-12-09：理论截止投料日改按工作日回退（无日历配置 → 回落周日休息），
+        // 2026-03-01 为周日，回退 22 个工作日（跳过 2/22、2/15、2/8 三个周日）落到 2026-02-04
+        row.TheoreticalCutoffDate.Should().Be(new DateTime(2026, 2, 4));
     }
 
     // ========== 有半成品计划 → 聚合重量/支数 + 满足率 ==========

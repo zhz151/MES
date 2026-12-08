@@ -2314,8 +2314,11 @@
         var effectiveMfgItem = request.ManufacturingItem ?? originalBatch!.ManufacturingItem;
         var effectiveMfgStatus = request.ManufacturingStatus ?? originalBatch!.ManufacturingStatus;
         var effectiveDeliveryState = request.DeliveryState ?? originalBatch!.DeliveryState;
-        var effectiveMfgAppendix = NormalizeAppendix(request.ManufacturingStatusAppendix ?? originalBatch!.ManufacturingStatusAppendix);
-        var effectiveDeliveryAppendix = NormalizeAppendix(request.DeliveryStateAppendix ?? originalBatch!.DeliveryStateAppendix);
+        // 附录：本页为整单快照保存（Prepopulate 已从原批次回填），直接以请求值为准，
+        // 不做「?? 原值」兜底——否则用户把附录清空为「（无）」时会被复活成原值，
+        // 导致「临界成品」两维被误判为同时相等而无法提交。
+        var effectiveMfgAppendix = NormalizeAppendix(request.ManufacturingStatusAppendix);
+        var effectiveDeliveryAppendix = NormalizeAppendix(request.DeliveryStateAppendix);
         var editStatusEqual = effectiveMfgStatus == effectiveDeliveryState;
         var editAppendixEqual = string.Equals(effectiveMfgAppendix, effectiveDeliveryAppendix, StringComparison.Ordinal);
         if (effectiveMfgItem == OrderMatch.Order)

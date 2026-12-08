@@ -157,6 +157,7 @@ builder.Services.AddScoped<ProcessCycleDefaultService>();
 builder.Services.AddScoped<AttachmentRetentionConfigService>();
 builder.Services.AddScoped<ConfigParameterService>();
 builder.Services.AddScoped<DailyOutputEstimateService>();
+builder.Services.AddScoped<WorkCalendarService>();
 builder.Services.AddScoped<WorkstationService>();
 builder.Services.AddScoped<EmployeeService>();
 builder.Services.AddScoped<ProcessDefinitionService>();

@@ -143,7 +143,7 @@ public partial class MaterialPlanOverview
         new() { Key = "LatestRequiredDate",      Label = "要求到货日",    SortKey = "LatestRequiredDate", FilterType = "date", Width = "110", GroupKey = 2, GroupName = "用料计划", Visible = false },
         new() { Key = "TheoreticalCutoffDate",  Label = "理论截止投料日", HeaderLines = new[] { "理论截止", "投料日" }, SortKey = "TheoreticalCutoffDate", FilterType = "date", Width = "110", GroupKey = 2, GroupName = "用料计划" },
         new() { Key = "MaxStandardCycle",       Label = "工单最大工艺周期", HeaderLines = new[] { "工单最大", "工艺周期" }, SortKey = "MaxStandardCycle", Width = "90", GroupKey = 2, GroupName = "用料计划", Visible = false },
-        new() { Key = "CapacityWorkDays",       Label = "产能工量",       SortKey = "CapacityWorkDays", Width = "80", GroupKey = 2, GroupName = "用料计划", Visible = false },
+        new() { Key = "CapacityWorkDays",       Label = "产检工量",       SortKey = "CapacityWorkDays", Width = "80", GroupKey = 2, GroupName = "用料计划", Visible = false },
 
         // ========== 3 工单关注及用料实况 ==========
         // 2026-12 精简：原「投料执行实况」组由 16 列收敛为 3 列并并入本组（明细/比率列已删除，完整数据见订单进度树），

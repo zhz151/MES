@@ -67,6 +67,24 @@ public class ProcessGroupVisualDto
 
     /// <summary>组内工段列表（按执行序号排序）</summary>
     public List<SectionVisualDto> Sections { get; set; } = new();
+
+    /// <summary>该生产模式最近一次的坯料称重（同模式多次称重取最近一次；无记录为 null）</summary>
+    public BatchWeighingVisualDto? LatestWeighing { get; set; }
+}
+
+/// <summary>
+/// 坯料称重可视化摘要（进度卡按生产模式取最近一次）
+/// </summary>
+public class BatchWeighingVisualDto
+{
+    /// <summary>坯料支数（人工点支数）</summary>
+    public int Quantity { get; set; }
+    /// <summary>坯料重量(kg)</summary>
+    public decimal Weight { get; set; }
+    /// <summary>称重日期</summary>
+    public DateTime WeighDate { get; set; }
+    /// <summary>称重人</summary>
+    public string? WeighMan { get; set; }
 }
 
 /// <summary>
