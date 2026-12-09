@@ -34,7 +34,8 @@ public class PurchaseOrderController : ControllerBase
         [FromQuery] DateTime? dateTo = null,
         [FromQuery] DateTime? requiredDateFrom = null,
         [FromQuery] DateTime? requiredDateTo = null,
-        [FromQuery] string? filters = null)
+        [FromQuery] string? filters = null,
+        [FromQuery] string? linkFilter = null)
     {
         if (pageSize > 5000) pageSize = 5000;
         var query = new PurchaseOrderQueryParams
@@ -55,7 +56,13 @@ public class PurchaseOrderController : ControllerBase
             try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
             catch { }
         }
-        var result = await _service.GetPagedAsync(query);
+        PurchaseInProgressLinkFilterDto? linkFilterObj = null;
+        if (!string.IsNullOrEmpty(linkFilter))
+        {
+            try { linkFilterObj = JsonSerializer.Deserialize<PurchaseInProgressLinkFilterDto>(linkFilter, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            catch { }
+        }
+        var result = await _service.GetPagedAsync(query, linkFilterObj);
         return Ok(ApiResponse<PagedResult<PurchaseOrderDto>>.Ok(result, "查询成功"));
     }
 

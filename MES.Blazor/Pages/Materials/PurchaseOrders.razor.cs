@@ -100,6 +100,10 @@ public partial class PurchaseOrders : IAsyncDisposable
     private bool _isLoadingFinishedInProgress;
     private PurchaseInProgressResultDto? _finishedInProgressData;
 
+    // ========== 在购卡片点击联动筛选（2026-12-09） ==========
+    private PurchaseInProgressLinkFilterDto? _inProgressLinkFilter;
+    private string? _inProgressLinkLabel;
+
     private bool _showSemiMonthly;
     private bool _isLoadingSemiMonthly;
     private PurchaseMonthlyResultDto? _semiMonthlyData;
@@ -301,7 +305,8 @@ public partial class PurchaseOrders : IAsyncDisposable
                 },
                 status: null,
                 dateFrom: dateFrom,
-                dateTo: dateTo);
+                dateTo: dateTo,
+                linkFilter: _inProgressLinkFilter);
 
             // 竞态保护：丢弃过期请求结果（搜索/筛选并发时旧请求晚返回不得覆盖新结果）
             if (version != _loadVersion)
@@ -939,6 +944,16 @@ public partial class PurchaseOrders : IAsyncDisposable
                 }
                 catch { }
             }
+            if (savedState.Extras?.ContainsKey("inProgressLinkFilter") == true)
+            {
+                try
+                {
+                    _inProgressLinkFilter = JsonSerializer.Deserialize<PurchaseInProgressLinkFilterDto>(savedState.Extras["inProgressLinkFilter"]);
+                }
+                catch { }
+                if (savedState.Extras.ContainsKey("inProgressLinkLabel"))
+                    _inProgressLinkLabel = savedState.Extras["inProgressLinkLabel"];
+            }
         }
 
         // 状态恢复后重新加载表格数据（首次渲染时 ServerData 可能已用默认值加载）
@@ -1098,18 +1113,16 @@ public partial class PurchaseOrders : IAsyncDisposable
     /// <summary>待购量(kg) 格式化：0 值留空（后端已过滤 PendingWeight&gt;0，仅防边界）</summary>
     private static string FormatPendingWeight(decimal kg) => kg > 0 ? ((int)kg).ToString() : string.Empty;
 
-    /// <summary>在购单元格格式化（t，保留 1 位）：总量&gt;0 显示「总量」，急量&gt;0 追加「[*急量]」（`*` 标红=表内急量数据值）；全 0 留空</summary>
-    private static string FormatInProgressCell(PurchaseInProgressCellDto cell)
-    {
-        var total = cell.TotalWeight / 1000m;
-        if (total <= 0) return string.Empty;
-        var s = total.ToString("F1");
-        var urgent = cell.UrgentWeight / 1000m;
-        return urgent > 0 ? $"{s}[<span style=\"color:#d32f2f;font-weight:700;\">*</span>{urgent.ToString("F1")}]" : s;
-    }
+    /// <summary>在购量(kg) → t 显示（保留 1 位，0 值留空）；2026-12-09「供应商×紧急性」列用</summary>
+    private static string FormatInProgressWeight(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    /// <summary>在购单元格 MarkupString 渲染（急量 `*` 标红需按 HTML 解析）</summary>
-    private static MarkupString RenderInProgressCell(PurchaseInProgressCellDto cell) => new(FormatInProgressCell(cell));
+    /// <summary>紧急性列标题：空键 = 未分级，其余走字典中文（缺省回落固定映射）</summary>
+    private static string GetUrgencyColumnLabel(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return "未分级";
+        return DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, key)
+               ?? (UrgencyLevelKeys.KeyToChinese.TryGetValue(key, out var cn) ? cn : key);
+    }
 
     /// <summary>月度单元格格式化（t，保留 1 位）：「购X/回Y」，0 值留空</summary>
     private static string FormatPurchaseMonthlyCell(decimal buy, decimal ret)
@@ -1217,6 +1230,71 @@ public partial class PurchaseOrders : IAsyncDisposable
     private static Color GetStatusColor(PurchaseOrderStatus status) => DisplayHelper.GetPurchaseOrderStatusColor(status);
     private static string GetStatusText(PurchaseOrderStatus status) => DisplayHelper.GetPurchaseOrderStatusText(status);
 
+    // ========== 在购卡片点击联动筛选（2026-12-09，仿「待投料量汇总」矩阵点击） ==========
+
+    /// <summary>可点击（在购量&gt;0）单元格的指针/配色提示；0 值留空不可点。</summary>
+    private static string InProgressClickStyle(decimal value)
+        => value > 0 ? "cursor:pointer; color:#1565c0;" : "";
+
+    /// <summary>点击在购数据格（供应商×紧急性）：0 值不响应；合计行按「不限供应商」、否则按供应商+紧急性联动。</summary>
+    private async Task OnInProgressCellClick(bool isFinished, string supplier, string urgencyKey, decimal value)
+    {
+        if (value <= 0) return;
+        var supplierFilter = supplier == "合计" ? null : supplier;
+        await ApplyInProgressLinkAsync(isFinished, supplierFilter, urgencyKey);
+    }
+
+    /// <summary>点击在购「合计」列数据格（供应商合计/全部合计）：0 值不响应；只按供应商联动（合计行=全部在购）。</summary>
+    private async Task OnInProgressTotalCellClick(bool isFinished, string supplier, decimal value)
+    {
+        if (value <= 0) return;
+        var supplierFilter = supplier == "合计" ? null : supplier;
+        await ApplyInProgressLinkAsync(isFinished, supplierFilter, null);
+    }
+
+    /// <summary>核心：设置在购联动条件、覆盖现有搜索/日期/列筛选、重载主表。</summary>
+    private async Task ApplyInProgressLinkAsync(bool isFinished, string? supplierName, string? urgencyKey)
+    {
+        var category = isFinished ? "成品在购" : "荒管在购";
+        var parts = new List<string> { category };
+        if (!string.IsNullOrEmpty(supplierName)) parts.Add(supplierName!);
+        if (urgencyKey != null)
+            parts.Add(string.IsNullOrEmpty(urgencyKey)
+                ? "未分级"
+                : (UrgencyLevelKeys.ToChinese(urgencyKey) ?? urgencyKey));
+
+        _inProgressLinkFilter = new PurchaseInProgressLinkFilterDto
+        {
+            IsFinished = isFinished,
+            SupplierName = string.IsNullOrEmpty(supplierName) ? null : supplierName,
+            UrgencyKey = urgencyKey,
+        };
+        _inProgressLinkLabel = string.Join(" · ", parts);
+
+        // 覆盖现有搜索/日期/列筛选，重置到第一页
+        _searchKeyword = string.Empty;
+        _dateFrom = string.Empty;
+        _dateTo = string.Empty;
+        _columnFilters.Clear();
+        _resetToFirstPage = true;
+
+        await SavePageStateAsync();
+        if (table != null) await table.ReloadServerData();
+        StateHasChanged();
+        Snackbar.Add($"已按「{_inProgressLinkLabel}」联动筛选采购订单", Severity.Info);
+    }
+
+    /// <summary>清除在购联动筛选，恢复全量列表。</summary>
+    private async Task ClearInProgressLinkAsync()
+    {
+        _inProgressLinkFilter = null;
+        _inProgressLinkLabel = null;
+        _resetToFirstPage = true;
+        await SavePageStateAsync();
+        if (table != null) await table.ReloadServerData();
+        StateHasChanged();
+    }
+
     // ========== 持久化 ==========
 
     private async Task SavePageStateAsync()
@@ -1226,6 +1304,11 @@ public partial class PurchaseOrders : IAsyncDisposable
             extras["columnFilters"] = JsonSerializer.Serialize(_columnFilters.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()));
         if (!string.IsNullOrEmpty(_dateFrom)) extras["dateFrom"] = _dateFrom;
         if (!string.IsNullOrEmpty(_dateTo)) extras["dateTo"] = _dateTo;
+        if (_inProgressLinkFilter != null)
+        {
+            extras["inProgressLinkFilter"] = JsonSerializer.Serialize(_inProgressLinkFilter);
+            if (!string.IsNullOrEmpty(_inProgressLinkLabel)) extras["inProgressLinkLabel"] = _inProgressLinkLabel!;
+        }
         var state = new PageState
         {
             SortBy = sortColumn,

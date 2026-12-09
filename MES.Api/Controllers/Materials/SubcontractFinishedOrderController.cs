@@ -33,7 +33,8 @@ public class SubcontractFinishedOrderController : ControllerBase
         [FromQuery] string? status = null,
         [FromQuery] DateTime? dateFrom = null,
         [FromQuery] DateTime? dateTo = null,
-        [FromQuery] string? filters = null)
+        [FromQuery] string? filters = null,
+        [FromQuery] string? linkFilter = null)
     {
         if (pageSize > 5000) pageSize = 5000;
         var query = new SubcontractFinishedOrderQueryParams
@@ -52,8 +53,30 @@ public class SubcontractFinishedOrderController : ControllerBase
             try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
             catch { }
         }
-        var result = await _service.GetPagedAsync(query);
+        SubcontractFinishedLinkFilterDto? link = null;
+        if (!string.IsNullOrEmpty(linkFilter))
+        {
+            try { link = JsonSerializer.Deserialize<SubcontractFinishedLinkFilterDto>(linkFilter, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            catch { }
+        }
+        var result = await _service.GetPagedAsync(query, link);
         return Ok(ApiResponse<PagedResult<SubcontractFinishedOrderDto>>.Ok(result, "查询成功"));
+    }
+
+    [HttpGet("in-progress")]
+    [Authorize(Roles = Roles.Policies.MaterialView)]
+    public async Task<ActionResult<ApiResponse<SubcontractFinishedInProgressResultDto>>> GetInProgress()
+    {
+        var result = await _service.GetInProgressAsync();
+        return Ok(ApiResponse<SubcontractFinishedInProgressResultDto>.Ok(result, "查询成功"));
+    }
+
+    [HttpGet("monthly")]
+    [Authorize(Roles = Roles.Policies.MaterialView)]
+    public async Task<ActionResult<ApiResponse<SubcontractFinishedMonthlyResultDto>>> GetMonthly()
+    {
+        var result = await _service.GetMonthlyAsync();
+        return Ok(ApiResponse<SubcontractFinishedMonthlyResultDto>.Ok(result, "查询成功"));
     }
 
     [HttpGet("{id}")]

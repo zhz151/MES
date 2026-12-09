@@ -49,4 +49,22 @@ public class DisplayHelperTests
     {
         DisplayHelper.FormatPersonName(full).Should().Be(expected);
     }
+
+    [Fact]
+    public void FormatTonWithOutsource_总量与其中委外回收组合()
+    {
+        DisplayHelper.FormatTonWithOutsource(60000m, 25000m).Should().Be("60.0(25.0)"); // 总量 + 其中委外
+        DisplayHelper.FormatTonWithOutsource(60000m, 0m).Should().Be("60.0");           // 委外为 0 只显示总量
+        DisplayHelper.FormatTonWithOutsource(3000m, 3000m).Should().Be("3.0(3.0)");     // 全部为委外回收
+        DisplayHelper.FormatTonWithOutsource(0m, 0m).Should().Be("");                   // 总量为 0 显示空
+        DisplayHelper.FormatTonWithOutsource(0m, 5000m).Should().Be("");                // 总量为 0 即使有委外也空
+        DisplayHelper.FormatTonWithOutsource(1000m, 2500m).Should().Be("1.0(2.5)");
+    }
+
+    [Fact]
+    public void FormatTonWithOutsource_保留1位小数并远离零舍入()
+    {
+        DisplayHelper.FormatTonWithOutsource(1250m, 1250m).Should().Be("1.3(1.3)");   // 1.25t 远离零，非银行家
+        DisplayHelper.FormatTonWithOutsource(60050m, 0m).Should().Be("60.1");         // 60.05t → 60.1（远离零）
+    }
 }

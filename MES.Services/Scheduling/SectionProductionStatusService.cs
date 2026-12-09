@@ -113,6 +113,8 @@ public class SectionProductionStatusService : ISectionProductionStatusService
         // CurrentGroupName 为空）仍持有 NextProcess/NextSectionName 下一步待产动作，须计入待产维度，避免汇总低估未产重量。
         var inProdLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
         var pendingLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
+        var inProdCountLookup = new Dictionary<(string Group, string Section, string Status), int>();
+        var pendingCountLookup = new Dictionary<(string Group, string Section, string Status), int>();
         var planFlowInLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
         var planKeyInLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
         var planFlowPendingLookup = new Dictionary<(string Group, string Section, string Status), decimal>();
@@ -145,6 +147,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
                 var status = ProductStatusHelper.Calculate(groupKey, spec, b.ManufacturingItem, b.ProcessGroups, b.Specification);
                 var key = (Group: groupKey, Section: sectionKey, Status: status);
                 inProdLookup[key] = inProdLookup.GetValueOrDefault(key) + weight;
+                inProdCountLookup[key] = inProdCountLookup.GetValueOrDefault(key) + 1;
                 if (planFlowWeight > 0)
                 {
                     planFlowInLookup[key] = planFlowInLookup.GetValueOrDefault(key) + planFlowWeight;
@@ -164,6 +167,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
                 var status = ProductStatusHelper.Calculate(groupKey, spec, b.ManufacturingItem, b.ProcessGroups, b.Specification);
                 var key = (Group: groupKey, Section: sectionKey, Status: status);
                 pendingLookup[key] = pendingLookup.GetValueOrDefault(key) + weight;
+                pendingCountLookup[key] = pendingCountLookup.GetValueOrDefault(key) + 1;
                 if (planFlowWeight > 0)
                 {
                     planFlowPendingLookup[key] = planFlowPendingLookup.GetValueOrDefault(key) + planFlowWeight;
@@ -184,6 +188,13 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             var inProgP = pendingLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.InProgress));
             var finP = pendingLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.Finished));
 
+            var roughInC = inProdCountLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.RoughTube));
+            var inProgInC = inProdCountLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.InProgress));
+            var finInC = inProdCountLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.Finished));
+            var roughPC = pendingCountLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.RoughTube));
+            var inProgPC = pendingCountLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.InProgress));
+            var finPC = pendingCountLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.Finished));
+
             var roughFlow = planFlowInLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.RoughTube)) +
                             planFlowPendingLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.RoughTube));
             var inProgFlow = planFlowInLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.InProgress)) +
@@ -198,15 +209,15 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             var finKey = planKeyInLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.Finished)) +
                          planKeyPendingLookup.GetValueOrDefault((processGroupName, sectionName, ProductStatuses.Finished));
 
-            result.Add(MakeRow(processGroupName, sectionName, ProductStatuses.RoughTube, roughIn, roughP, roughFlow, roughKey));
-            result.Add(MakeRow(processGroupName, sectionName, ProductStatuses.InProgress, inProgIn, inProgP, inProgFlow, inProgKey));
-            result.Add(MakeRow(processGroupName, sectionName, ProductStatuses.Finished, finIn, finP, finFlow, finKey));
+            result.Add(MakeRow(processGroupName, sectionName, ProductStatuses.RoughTube, roughIn, roughP, roughInC, roughPC, roughFlow, roughKey));
+            result.Add(MakeRow(processGroupName, sectionName, ProductStatuses.InProgress, inProgIn, inProgP, inProgInC, inProgPC, inProgFlow, inProgKey));
+            result.Add(MakeRow(processGroupName, sectionName, ProductStatuses.Finished, finIn, finP, finInC, finPC, finFlow, finKey));
         }
 
         return result;
     }
 
-    private static SectionProductionStatusDto MakeRow(string processGroupName, string sectionName, string productStatus, decimal inProduction, decimal pendingProduction, decimal planFlow, decimal planKey)
+    private static SectionProductionStatusDto MakeRow(string processGroupName, string sectionName, string productStatus, decimal inProduction, decimal pendingProduction, int inProductionCount, int pendingProductionCount, decimal planFlow, decimal planKey)
     {
         var total = inProduction + pendingProduction;
         return new SectionProductionStatusDto
@@ -217,6 +228,7 @@ public class SectionProductionStatusService : ISectionProductionStatusService
             InProduction = inProduction > 0 ? inProduction : null,
             PendingProduction = pendingProduction > 0 ? pendingProduction : null,
             Total = total > 0 ? total : null,
+            TotalCount = inProductionCount + pendingProductionCount,
             PlanFlowQuantity = planFlow > 0 ? planFlow : null,
             PlanKeyWeight = planKey > 0 ? planKey : null,
         };

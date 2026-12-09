@@ -20,7 +20,7 @@ public interface ISubcontractOrderService
     Task<PlanDetailDto?> GetPlanDetailAsync(string workOrderNo, string materialCategory);
 
     // ========== 子项执行查询 ==========
-    Task<PagedResult<SubcontractReturnItemListDto>> GetReturnItemListAsync(QueryParams query, string? status = null);
+    Task<PagedResult<SubcontractReturnItemListDto>> GetReturnItemListAsync(QueryParams query, string? status = null, SubcontractPiercingLinkFilterDto? linkFilter = null);
     Task<Dictionary<string, List<string>>> GetReturnItemFilterContextsAsync();
 
     // ========== 圆钢穿孔汇总（按子项聚合） ==========

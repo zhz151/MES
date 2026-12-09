@@ -546,12 +546,14 @@
                                             </thead>
                                             <tbody>
                                                 @* 待投料矩阵渲染 7 行（= RawMaterialLockMatrixRows.PendingRows）：
-                                                   完善用料 → 执行用料 5 阶段 → 质量补料 *@
+                                                   完善用料 → 执行用料 5 阶段 → 质量补料。
+                                                   2026-12-09 用户决策：整行无数据（工单数=0 且重量=0）的行不渲染。 *@
                                                 @foreach (var pendingRowIndex in PendingMatrixRowIndices)
                                                 {
                                                     if (pendingRowIndex < 0) continue;
                                                     var rowIndex = pendingRowIndex;   // ⚠️ @foreach 内取本地副本供 lambda 使用
                                                     var row = _pendingSummary.MatrixRows[rowIndex];
+                                                    if (row.RowCount == 0 && row.RowPendingWeight == 0) continue;   // 零数据行直接隐藏
                                                     <tr>
                                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;">@_pendingSummary.MatrixRowLabels[rowIndex]</td>
                                                         @for (var ci = 0; ci < row.Cells.Count; ci++)
@@ -597,12 +599,14 @@
                                                 <tbody>
                                                     @* 成购渲染四行（= RawMaterialLockMatrixRows.PurchaseRows，其余行恒为 0 不渲染）。
                                                        ⚠️ 2026-12 用户决策：成购对齐原料侧四档流转 ——
-                                                          未购 / 已购未至 / 已至在库 / 已出库未开卡。 *@
+                                                          未购 / 已购未至 / 已至在库 / 已出库未开卡。
+                                                       2026-12-09 用户决策：整行无数据（工单数=0 且重量=0）的行不渲染。 *@
                                                     @foreach (var purchaseRowIndex in PurchaseMatrixRowIndices)
                                                     {
                                                         if (purchaseRowIndex < 0) continue;
                                                         var pri = purchaseRowIndex;   // ⚠️ @foreach 内取本地副本供 lambda 使用
                                                         var row = _pendingSummary.MatrixRows[pri];
+                                                        if (row.RowPurchaseCount == 0 && row.RowPurchaseWeight == 0) continue;   // 零数据行直接隐藏
                                                         <tr>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;">@_pendingSummary.MatrixRowLabels[pri]</td>
                                                             @for (var ci = 0; ci < row.Cells.Count; ci++)
@@ -1301,6 +1305,7 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">工段</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前6日(t)</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前3日(t)</th>
                                             <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">今日(t)</th>
@@ -1312,9 +1317,10 @@
                                             var isTotal = r.SectionName == "合计";
                                             <tr>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last7DaysWeight)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last3DaysWeight)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.TodayWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; @(isTotal ? "background:#eef3fa;" : "")">@(isTotal ? "-" : FormatSummaryProcessDisplay(r.ProcessName))</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(r.Last7DaysWeight, r.Last7DaysOutsourceWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(r.Last3DaysWeight, r.Last3DaysOutsourceWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@DisplayHelper.FormatTonWithOutsource(r.TodayWeight, r.TodayOutsourceWeight)</td>
                                             </tr>
                                         }
                                     </tbody>
@@ -1344,6 +1350,7 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">工段</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                             @foreach (var label in _monthlyLabels)
                                             {
                                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
@@ -1357,23 +1364,28 @@
                                             var isTotal = r.SectionName == "合计";
                                             <tr>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; @(isTotal ? "background:#eef3fa;" : "")">@(isTotal ? "-" : FormatSummaryProcessDisplay(r.ProcessName))</td>
                                                 @for (var m = 0; m < _monthlyLabels.Count; m++)
                                                 {
                                                     var val = m < r.MonthlyWeights.Count ? r.MonthlyWeights[m] : 0m;
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(val)</td>
+                                                    var outVal = m < r.MonthlyOutsourceWeights.Count ? r.MonthlyOutsourceWeights[m] : 0m;
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(val, outVal)</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.MonthlyWeights.Sum())</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@DisplayHelper.FormatTonWithOutsource(r.MonthlyWeights.Sum(), r.MonthlyOutsourceWeights.Sum())</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             }
+                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
+                                注：按「工段+生产模式」组合统计；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量；0 值留空；括号内=其中委外回收量(t)。
+                            </MudText>
                         </MudCardContent>
                     </MudCard>
 
-                    @* 实时委外在产（厂内过滤后，按在产单位×工段二维表） *@
-                    @if (_outsourcePendingData.Sections.Count > 0)
+                    @* 实时委外在产（扁平 3 列：委外单位 / 工段 / 现在产，按工段序，含厂内车间） *@
+                    @if (_outsourcePendingData.Rows.Count > 0)
                     {
                         <MudCard Class="mb-2 summary-card" Elevation="0">
                             <MudCardContent>
@@ -1393,12 +1405,9 @@
                                     <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                         <thead>
                                             <tr>
-                                                <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">在产单位</th>
-                                                @foreach (var s in _outsourcePendingData.Sections)
-                                                {
-                                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@s (t)</th>
-                                                }
-                                                <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
+                                                <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">委外单位</th>
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">工段</th>
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">现在产(t)</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1407,11 +1416,8 @@
                                                 var isTotal = r.OutsourceUnit == "合计";
                                                 <tr>
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.OutsourceUnit</td>
-                                                    @foreach (var s in _outsourcePendingData.Sections)
-                                                    {
-                                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatOutsourceTotal(r.Cells.TryGetValue(s, out var c) ? c : null)</td>
-                                                    }
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatOutsourceTotal(r.TotalCell)</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:@(isTotal ? "700" : "400"); @(isTotal ? "background:#eef3fa;" : "")">@FormatNowInProduction(r.NowInProduction)</td>
                                                 </tr>
                                             }
                                         </tbody>
@@ -1621,7 +1627,7 @@
             </div>
         </MudTabPanel>
 
-        @* ========== Tab5 质量管理：不合格品实时待处理 + 不合格品月度汇总 + 待检批支重汇总 + 近日成检量 + 月度成检量 ========== *@
+        @* ========== Tab5 质量管理：不合格品实时待处理 + 不合格品月度汇总 + 待检批支重汇总 + 近日检验数据 + 月度检验数据 ========== *@
         <MudTabPanel Text="质量管理" Icon="@Icons.Material.Filled.FactCheck">
             <div class="pa-2">
                 @if (_loading[4])
@@ -1826,17 +1832,17 @@
                         </MudCardContent>
                     </MudCard>
 
-                    @* 近日成检量数据（成品检验上下文） *@
+                    @* 近日检验数据（检验记录上下文，按「检验项目+生产模式」统计） *@
                     <MudCard Class="mb-2 summary-card" Elevation="0">
                         <MudCardContent>
                             <div class="d-flex align-center mb-2">
                                 <MudIconButton Icon="@(IsCardCollapsed("quality:recent-inspection") ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ExpandLess)"
                                                Size="Size.Small" Color="@(IsCardCollapsed("quality:recent-inspection") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("quality:recent-inspection"))" Title="展开/折叠" />
-                                <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">近日成检量数据</span></MudText>
+                                <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">近日检验数据</span></MudText>
                                 <div class="ml-auto">
                                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                               StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-recent-inspection", "近日成检量数据"))">打印</MudButton>
+                                               StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-recent-inspection", "近日检验数据"))">打印</MudButton>
                                 </div>
                             </div>
                             @if (!IsCardCollapsed("quality:recent-inspection"))
@@ -1846,6 +1852,7 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">检验项目</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前6日(t)</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前3日(t)</th>
                                             <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">今日(t)</th>
@@ -1854,44 +1861,67 @@
                                     <tbody>
                                         @foreach (var r in _recentInspectionRows)
                                         {
-                                            var isTotal = r.InspectionItem == "合计";
                                             <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.InspectionItem</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last7DaysWeight)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last3DaysWeight)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.TodayWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">@r.InspectionItem</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">@FormatSummaryProcessDisplay(r.ProcessName)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(r.Last7DaysWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(r.Last3DaysWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; background:#fff8e1;">@FormatT(r.TodayWeight)</td>
+                                            </tr>
+                                        }
+                                        @if (_recentInspectionRows.Count > 0)
+                                        {
+                                            <tr>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:700; background:#eef3fa;">合计</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; background:#eef3fa;"></td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(_recentInspectionRows.Sum(r => r.Last7DaysWeight))</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(_recentInspectionRows.Sum(r => r.Last3DaysWeight))</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(_recentInspectionRows.Sum(r => r.TodayWeight))</td>
+                                            </tr>
+                                        }
+                                        else
+                                        {
+                                            <tr>
+                                                <td colspan="5" style="padding:10px; border:1px solid #e0e0e0; text-align:center; color:#9e9e9e;">暂无数据</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按检验项目统计检验重量（成品检验记录 Weight，与成品检验页口径一致）；合计行=各检验项目之和；0 值留空。
+                                注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按「检验项目+生产模式」统计检验重量（成品检验记录与过程检验记录 Weight，与检验记录页口径一致）；合计行=各组合行之和；0 值留空。
                             </MudText>
                             }
                         </MudCardContent>
                     </MudCard>
 
-                    @* 月度成检量数据（成品检验上下文） *@
+                    @* 月度检验数据（检验记录上下文，按「检验项目+生产模式」统计） *@
                     <MudCard Class="mb-2 summary-card" Elevation="0">
                         <MudCardContent>
                             <div class="d-flex align-center mb-2">
                                 <MudIconButton Icon="@(IsCardCollapsed("quality:monthly-inspection") ? Icons.Material.Filled.ExpandMore : Icons.Material.Filled.ExpandLess)"
                                                Size="Size.Small" Color="@(IsCardCollapsed("quality:monthly-inspection") ? Color.Default : Color.Primary)"
                                                OnClick="@(() => ToggleCardAsync("quality:monthly-inspection"))" Title="展开/折叠" />
-                                <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">月度成检量数据</span></MudText>
+                                <MudText Typo="Typo.subtitle2" Class="ml-1"><span class="report-tt report-tt-3">月度检验数据</span></MudText>
                                 <div class="ml-auto">
                                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                               StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-monthly-inspection", "月度成检量数据"))">打印</MudButton>
+                                               StartIcon="@Icons.Material.Filled.Print" OnClick="@(() => PrintTableAsync("#report-monthly-inspection", "月度检验数据"))">打印</MudButton>
                                 </div>
                             </div>
                             @if (!IsCardCollapsed("quality:monthly-inspection"))
                             {
+                            var reportMonthlyTotals = new decimal[12];
+                            foreach (var row in _monthlyInspectionRows)
+                            {
+                                for (var m = 0; m < reportMonthlyTotals.Length; m++)
+                                    reportMonthlyTotals[m] += m < row.MonthlyWeights.Count ? row.MonthlyWeights[m] : 0m;
+                            }
                             <div id="report-monthly-inspection" style="overflow-x:auto;">
                                 <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">检验项目</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                             @foreach (var label in _monthlyInspectionLabels)
                                             {
                                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
@@ -1902,22 +1932,40 @@
                                     <tbody>
                                         @foreach (var r in _monthlyInspectionRows)
                                         {
-                                            var isTotal = r.InspectionItem == "合计";
                                             <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.InspectionItem</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">@r.InspectionItem</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0;">@FormatSummaryProcessDisplay(r.ProcessName)</td>
                                                 @for (var m = 0; m < _monthlyInspectionLabels.Count; m++)
                                                 {
                                                     var val = m < r.MonthlyWeights.Count ? r.MonthlyWeights[m] : 0m;
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(val)</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(val)</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.MonthlyWeights.Sum())</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#fff8e1;">@FormatT(r.MonthlyWeights.Sum())</td>
+                                            </tr>
+                                        }
+                                        @if (_monthlyInspectionRows.Count > 0)
+                                        {
+                                            <tr>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:700; background:#eef3fa;">合计</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; background:#eef3fa;"></td>
+                                                @for (var m = 0; m < _monthlyInspectionLabels.Count; m++)
+                                                {
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(m < reportMonthlyTotals.Length ? reportMonthlyTotals[m] : 0m)</td>
+                                                }
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(reportMonthlyTotals.Sum())</td>
+                                            </tr>
+                                        }
+                                        else
+                                        {
+                                            <tr>
+                                                <td colspan="15" style="padding:10px; border:1px solid #e0e0e0; text-align:center; color:#9e9e9e;">暂无数据</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：按本年度各月份统计；按检验项目统计检验重量（成品检验记录 Weight，与成品检验页口径一致）；末列"合计"=该行 1月~12月之和；0 值留空。
+                                注：按本年度各月份统计；按「检验项目+生产模式」统计检验重量（成品检验记录与过程检验记录 Weight，与检验记录页口径一致）；合计行=各组合行之和；末列"合计"=该行 1月~12月之和；0 值留空。
                             </MudText>
                             }
                         </MudCardContent>

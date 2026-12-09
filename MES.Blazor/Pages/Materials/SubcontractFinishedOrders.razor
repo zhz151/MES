@@ -24,6 +24,14 @@
                 <MudText Typo="Typo.h5" Class="font-weight-bold"><MudIcon Icon="@Icons.Material.Filled.Inventory2" Class="mr-2" Color="Color.Primary" />委外制成品</MudText>
             </CardHeaderContent>
             <CardHeaderActions>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small"
+                           Color="@(_showInProgress ? Color.Primary : Color.Default)"
+                           StartIcon="@(_showInProgress ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                           OnClick="ToggleInProgress">委外制成品未完成</MudButton>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small"
+                           Color="@(_showMonthly ? Color.Primary : Color.Default)"
+                           StartIcon="@(_showMonthly ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                           OnClick="ToggleMonthly">月度委外制成品</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建委外制成品</MudButton>
             </CardHeaderActions>
         </MudCardHeader>
@@ -39,6 +47,144 @@
                     <MudTextField T="string" Label="下单日期至" Value="@_dateTo" ValueChanged="@OnDateToChanged" />
                 </MudItem>
             </MudGrid>
+
+            @* ==================== 委外制成品未完成（委外单位×工单紧急性二维表） ==================== *@
+            @if (_showInProgress)
+            {
+                <MudCard Class="mb-2 summary-card" Elevation="0">
+                    <MudCardContent>
+                        @if (_isLoadingInProgress)
+                        {
+                            <div class="d-flex align-center" style="gap:8px;">
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                <span>委外制成品未完成数据加载中...</span>
+                            </div>
+                        }
+                        else if (_inProgressData == null || _inProgressData.Rows.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="text-hint">暂无委外制成品未完成数据</MudText>
+                        }
+                        else
+                        {
+                            <div class="d-flex justify-space-between align-center mb-2">
+                                <MudText Typo="Typo.subtitle2"><b>委外制成品未完成实时数据</b></MudText>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Print" OnClick="PrintInProgressTable">打印</MudButton>
+                            </div>
+                            <div id="sc-finished-in-progress-table" style="overflow-x:auto;">
+                                <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
+                                    <thead>
+                                        <tr>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">委外单位</th>
+                                            @foreach (var u in _inProgressData.UrgencyLevels)
+                                            {
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@GetFinishedUrgencyLabel(u) (t)</th>
+                                            }
+                                            <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var r in _inProgressData.Rows)
+                                        {
+                                            var isTotal = r.SupplierName == "合计";
+                                            <tr>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                @foreach (var u in _inProgressData.UrgencyLevels)
+                                                {
+                                                    var v = r.UrgencyCells.GetValueOrDefault(u);
+                                                    <td @onclick="() => OnFinishedCellClick(r.SupplierName, u, v)" title="@(v > 0 ? "点击筛选相关委外制成品" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @InProgressClickStyle(v) @(isTotal ? "background:#eef3fa;" : "")">@FormatTon(v)</td>
+                                                }
+                                                <td @onclick="() => OnFinishedTotalCellClick(r.SupplierName, r.TotalWeight)" title="@(r.TotalWeight > 0 ? "点击筛选相关委外制成品" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @InProgressClickStyle(r.TotalWeight) @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatTon(r.TotalWeight)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
+                                注：未完成 = 按（委外单位×工单紧急性）聚合的在外未回量，在外未回 = Max(0, 实发重量 - 已回收重量)；
+                                仅统计未完成委外制成品单（排除已完成/超收/强制完成），0 值留空；「未分级」= 无工单或工单无执行记录；末行「合计」=全部委外单位合计。
+                                点击任一数据值，可按该（委外单位/紧急性）联动筛选下方列表（合计列=按单位、合计行=按紧急性）。
+                            </MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            }
+
+            @* ==================== 月度委外制成品（委外单位×1月~12月二维表） ==================== *@
+            @if (_showMonthly)
+            {
+                <MudCard Class="mb-2 summary-card" Elevation="0">
+                    <MudCardContent>
+                        @if (_isLoadingMonthly)
+                        {
+                            <div class="d-flex align-center" style="gap:8px;">
+                                <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                                <span>月度委外制成品加载中...</span>
+                            </div>
+                        }
+                        else if (_monthlyData == null || _monthlyData.Rows.Count == 0)
+                        {
+                            <MudText Typo="Typo.body2" Class="text-hint">暂无月度委外制成品数据</MudText>
+                        }
+                        else
+                        {
+                            <div class="d-flex justify-space-between align-center mb-2">
+                                <MudText Typo="Typo.subtitle2"><b>月度委外制成品</b></MudText>
+                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.Print" OnClick="PrintMonthlyTable">打印</MudButton>
+                            </div>
+                            <div id="sc-finished-monthly-table" style="overflow-x:auto;">
+                                <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
+                                    <thead>
+                                        <tr>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">委外单位</th>
+                                            @foreach (var label in _monthlyData.MonthLabels)
+                                            {
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
+                                            }
+                                            <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
+                                            <th style="padding:4px 10px; background:#ffe0b2; border:1px solid #e0e0e0; text-align:center;">在外未回(t)</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var r in _monthlyData.Rows)
+                                        {
+                                            var isTotal = r.SupplierName == "合计";
+                                            <tr>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
+                                                @foreach (var mv in r.Months)
+                                                {
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatSendRecoverText(mv.SendWeight, mv.RecoverWeight)</td>
+                                                }
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatSendRecoverText(r.Total.SendWeight, r.Total.RecoverWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#ffe0b2;" : "background:#fff3e0;")">@FormatTon(r.NowInProgress)</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
+                                注：按本年度真实出库/入库日期各月份统计，单元格「发X/回Y」（t），发=该月实际出库重量，回=该月实际入库重量，0 值留空；
+                                末列「合计」=该行 1月~12月发/回各自求和，末行「合计」=全部委外单位各月求和；
+                                「在外未回」=未完成委外制成品单的在外未回量（Max(0, 实发-已回收)），橙底区分。
+                            </MudText>
+                        }
+                    </MudCardContent>
+                </MudCard>
+            }
+
+            @* 未完成卡片点击联动筛选提示条（2026-12-09，仿圆钢在穿孔） *@
+            @if (_finishedLinkFilter != null)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-2" Dense="true">
+                    <div class="d-flex align-center justify-space-between" style="gap: 8px;">
+                        <MudText Class="d-inline">已按「@_finishedLinkLabel」联动筛选委外制成品（共 @_totalCount 条）</MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="ClearFinishedLinkAsync">
+                            清除筛选
+                        </MudButton>
+                    </div>
+                </MudAlert>
+            }
 
             @* 工具栏 *@
             <div class="list-toolbar">

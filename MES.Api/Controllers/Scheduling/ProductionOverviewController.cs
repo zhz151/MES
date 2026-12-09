@@ -19,11 +19,11 @@ public class ProductionOverviewController : ControllerBase
         _service = service;
     }
 
-    [HttpGet("overview")]
+    [HttpGet("inspection-load")]
     [Authorize(Roles = Roles.Policies.SchedulingView)]
-    public async Task<ActionResult<ApiResponse<ProductionOverviewDto>>> GetOverview()
+    public async Task<ActionResult<ApiResponse<ProductionInspectionLoadDto>>> GetInspectionLoad()
     {
-        var result = await _service.GetOverviewAsync();
-        return Ok(ApiResponse<ProductionOverviewDto>.Ok(result));
+        var result = await _service.GetInspectionLoadAsync();
+        return Ok(ApiResponse<ProductionInspectionLoadDto>.Ok(result));
     }
 }

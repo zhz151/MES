@@ -2338,8 +2338,9 @@ public class SectionOutsourceServiceTests : TestBase
         var result = await svc.GetMonthlyOutsourceAsync();
 
         var row = result.Should().ContainSingle(r => r.OutsourceVendor == "委外厂A").Subject;
-        // 多工段不再整段归到截止工段，而是「起始工段 → 截止工段」区间单独成行
-        row.SectionName.Should().Be("冷轧 → 酸洗");
+        // 多工段不再整段归到截止工段，而是「起始工段@生产模式 → 截止工段@生产模式」区间单独成行
+        // （种子：起始 60冷轧/冷轧 → ColdRoll60；截止 ProcessName="酸洗" 非生产模式 → 原样回显）
+        row.SectionName.Should().Be("冷轧@ColdRoll60 → 酸洗@酸洗");
         row.Months[0].Send.Should().Be(1000m);
     }
 }

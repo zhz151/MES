@@ -45,7 +45,7 @@ public class PurchaseOrderControllerTests : ControllerTestBase
             PageIndex = 1,
             PageSize = 20
         };
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>())).ReturnsAsync(pagedResult);
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>())).ReturnsAsync(pagedResult);
 
         // Act
         var result = await _controller.GetPaged();
@@ -60,7 +60,7 @@ public class PurchaseOrderControllerTests : ControllerTestBase
     public async Task GetPaged_LimitsPageSize()
     {
         // Arrange
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
 
         // Act
@@ -68,7 +68,7 @@ public class PurchaseOrderControllerTests : ControllerTestBase
 
         // Assert
         AssertOk<ApiResponse<PagedResult<PurchaseOrderDto>>>(result);
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.PageSize == 5000)), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.PageSize == 5000), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 
     [Fact]
@@ -279,53 +279,53 @@ public class PurchaseOrderControllerTests : ControllerTestBase
     [Fact]
     public async Task GetPaged_PassesKeyword_ToService()
     {
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
         await _controller.GetPaged(keyword: "测试");
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.Keyword == "测试")), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.Keyword == "测试"), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 
     [Fact]
     public async Task GetPaged_PassesSortBy_ToService()
     {
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
         await _controller.GetPaged(sortBy: "OrderNo");
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.SortBy == "OrderNo")), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.SortBy == "OrderNo"), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 
     [Fact]
     public async Task GetPaged_UsesDefaultSortBy_WhenNotProvided()
     {
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
         await _controller.GetPaged();
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.SortBy == "CreatedTime")), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.SortBy == "CreatedTime"), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 
     [Fact]
     public async Task GetPaged_PassesFilters_ToService()
     {
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
         var filtersJson = "[{\"Field\":\"Status\",\"Operator\":\"equals\",\"Value\":\"Open\"}]";
         await _controller.GetPaged(filters: filtersJson);
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.Filters != null && q.Filters.Count > 0)), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.Filters != null && q.Filters.Count > 0), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 
     [Fact]
     public async Task GetPaged_PassesStatus_ToService()
     {
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
         await _controller.GetPaged(status: "Open");
-        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.Status == "Open")), Times.Once);
+        _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q => q.Status == "Open"), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 
     [Fact]
     public async Task GetPaged_PassesDateParams_ToService()
     {
-        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>()))
+        _serviceMock.Setup(x => x.GetPagedAsync(It.IsAny<PurchaseOrderQueryParams>(), It.IsAny<PurchaseInProgressLinkFilterDto?>()))
             .ReturnsAsync(new PagedResult<PurchaseOrderDto> { Items = new List<PurchaseOrderDto>() });
         var dateFrom = new DateTime(2025, 1, 1);
         var dateTo = new DateTime(2025, 12, 31);
@@ -334,6 +334,6 @@ public class PurchaseOrderControllerTests : ControllerTestBase
         await _controller.GetPaged(dateFrom: dateFrom, dateTo: dateTo, requiredDateFrom: requiredFrom, requiredDateTo: requiredTo);
         _serviceMock.Verify(x => x.GetPagedAsync(It.Is<PurchaseOrderQueryParams>(q =>
             q.DateFrom == dateFrom && q.DateTo == dateTo &&
-            q.RequiredDateFrom == requiredFrom && q.RequiredDateTo == requiredTo)), Times.Once);
+            q.RequiredDateFrom == requiredFrom && q.RequiredDateTo == requiredTo), It.IsAny<PurchaseInProgressLinkFilterDto?>()), Times.Once);
     }
 }

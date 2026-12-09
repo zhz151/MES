@@ -146,7 +146,7 @@ public class PurchaseOrderService : IPurchaseOrderService
     private Task<Dictionary<string, (int Quantity, decimal Weight)>> BuildReturnSummaryAsync(IReadOnlyCollection<string> orderNos)
         => PurchaseOrderStatusHelper.GetReturnSummaryByOrderNoAsync(_context, orderNos);
 
-    public async Task<PagedResult<PurchaseOrderDto>> GetPagedAsync(PurchaseOrderQueryParams query)
+    public async Task<PagedResult<PurchaseOrderDto>> GetPagedAsync(PurchaseOrderQueryParams query, PurchaseInProgressLinkFilterDto? linkFilter = null)
     {
         // 实体级查询（MaterialCategory 为字符串，用于 DB 端筛选和排序）
         var entityQuery = from p in _context.PurchaseOrders.AsNoTracking()
@@ -155,6 +155,23 @@ public class PurchaseOrderService : IPurchaseOrderService
                           join e in _context.WorkOrderExecutionSummaries.AsNoTracking() on p.SourceWorkOrderNo equals e.WorkOrderNo into ej
                           from e in ej.DefaultIfEmpty()
                           select new { p, w, e, MaterialCategory = p.MaterialCategory };
+
+        // 在购卡片点击联动筛选（2026-12-09）：先按与单元格同源口径求出命中采购单号，再限定主表
+        if (linkFilter != null)
+        {
+            var orderNos = await GetInProgressOrderNosAsync(linkFilter.IsFinished, linkFilter.SupplierName, linkFilter.UrgencyKey);
+            if (orderNos.Count == 0)
+            {
+                return new PagedResult<PurchaseOrderDto>
+                {
+                    Items = new List<PurchaseOrderDto>(),
+                    TotalCount = 0,
+                    PageIndex = query.PageIndex,
+                    PageSize = query.PageSize
+                };
+            }
+            entityQuery = entityQuery.Where(x => orderNos.Contains(x.p.OrderNo));
+        }
 
         // 关键词筛选（使用实体级字符串字段）
         if (!string.IsNullOrEmpty(query.Keyword))
@@ -1073,6 +1090,57 @@ public class PurchaseOrderService : IPurchaseOrderService
     }
 
     /// <summary>
+    /// 在购卡片点击联动筛选（2026-12-09）：返回与所选「供应商×紧急性」单元格同源的采购单号集合
+    /// —— 状态已下单+部分到货、物料分类匹配、逐单在购量(采购重量+退货量-已到货量) &gt; 0 才计入。
+    /// supplierName/urgencyKey 为 null = 不限该维度；urgencyKey 空串 = 未分级（无来源工单或工单无执行记录）。
+    /// 与 <see cref="GetPurchaseInProgressAsync"/> 单元格口径逐单一致，故联动行集与格值对齐。
+    /// </summary>
+    private async Task<List<string>> GetInProgressOrderNosAsync(bool isFinished, string? supplierName, string? urgencyKey)
+    {
+        var categorySet = GetCategorySet(isFinished);
+        var statuses = new[] { PurchaseOrderStatus.Open, PurchaseOrderStatus.Partial };
+
+        var orders = await _context.PurchaseOrders.AsNoTracking()
+            .Where(p => statuses.Contains(p.Status) && categorySet.Contains(p.MaterialCategory))
+            .Select(p => new { p.OrderNo, p.SupplierName, p.Weight, p.ReceivedWeight, p.SourceWorkOrderNo })
+            .ToListAsync();
+        if (orders.Count == 0)
+            return new List<string>();
+
+        var filterSupplier = string.IsNullOrWhiteSpace(supplierName) ? null : supplierName.Trim();
+        var returnSummary = await BuildReturnSummaryAsync(orders.Select(o => o.OrderNo).ToList());
+        var sourceNos = orders.Select(o => o.SourceWorkOrderNo).Where(n => !string.IsNullOrEmpty(n)).Cast<string>().Distinct().ToList();
+        var execMap = await BuildExecutionMapAsync(sourceNos);
+
+        var result = new List<string>();
+        foreach (var o in orders)
+        {
+            var retW = returnSummary.GetValueOrDefault(o.OrderNo).Weight;
+            var inProgress = o.Weight + retW - o.ReceivedWeight;
+            if (inProgress <= 0)
+                continue;
+
+            var supplier = string.IsNullOrWhiteSpace(o.SupplierName) ? "未填写供应商" : o.SupplierName.Trim();
+            if (filterSupplier != null && !string.Equals(supplier, filterSupplier, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            if (urgencyKey != null)
+            {
+                var key = "";
+                if (!string.IsNullOrEmpty(o.SourceWorkOrderNo))
+                {
+                    var (_, urgency, _) = execMap.GetValueOrDefault(o.SourceWorkOrderNo!);
+                    key = UrgencyLevelKeys.ToKey(urgency) ?? "";
+                }
+                if (!string.Equals(key, urgencyKey, StringComparison.Ordinal))
+                    continue;
+            }
+            result.Add(o.OrderNo);
+        }
+        return result.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    /// <summary>
     /// 在购实时数据（荒管/成品）：状态=已下单+部分到货的采购单，按（供应商×厂内钢种）二维聚合；
     /// 单元格值=采购重量+退货量-已到货量，急量=计划性 A+急/A急 的在购量；含合计行
     /// </summary>
@@ -1093,14 +1161,17 @@ public class PurchaseOrderService : IPurchaseOrderService
         // 2. 退货量（按采购单号）
         var returnSummary = await BuildReturnSummaryAsync(orders.Select(o => o.OrderNo).ToList());
 
-        // 3. 急单（计划性 A+急/A急）：按工单号关联读模型
-        var urgentSet = new HashSet<string>(new[] { UrgencyLevelKeys.APlusUrgent, UrgencyLevelKeys.AUrgent }, StringComparer.OrdinalIgnoreCase);
+        // 3. 急单（计划性 A+急/A急）与紧急性分档：按工单号关联读模型
         var sourceNos = orders.Select(o => o.SourceWorkOrderNo).Where(n => !string.IsNullOrEmpty(n)).Cast<string>().Distinct().ToList();
         var execMap = await BuildExecutionMapAsync(sourceNos);
 
-        // 4. 按（供应商+厂内钢种）聚合：总量=采购重量+退货量-已到货量，急量=急单的总量
+        // 4. 按（供应商+厂内钢种）聚合：总量=采购重量+退货量-已到货量，急量=急单的总量；
+        //    同时按（供应商+紧急性）聚合（采购订单页「供应商×紧急性」视图，空键=未分级）
         var cellMap = new Dictionary<string, Dictionary<string, (decimal Total, decimal Urgent)>>(StringComparer.OrdinalIgnoreCase);
         var totalMap = new Dictionary<string, (decimal Total, decimal Urgent)>(StringComparer.OrdinalIgnoreCase);
+        var urgencyBySupplier = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.OrdinalIgnoreCase);
+        var urgencyTotals = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var hasUnclassified = false;
         foreach (var o in orders)
         {
             var supplier = string.IsNullOrWhiteSpace(o.SupplierName) ? "未填写供应商" : o.SupplierName.Trim();
@@ -1110,12 +1181,14 @@ public class PurchaseOrderService : IPurchaseOrderService
             if (inProgress <= 0)
                 continue; // 已到完/超收，不计在购
 
-            var isUrgent = false;
+            // 紧急性 Key（无来源工单 / 工单无执行记录 / 非法值 → 空 = 未分级）
+            var urgencyKey = "";
             if (!string.IsNullOrEmpty(o.SourceWorkOrderNo))
             {
                 var (_, urgency, _) = execMap.GetValueOrDefault(o.SourceWorkOrderNo!);
-                isUrgent = urgency != null && urgentSet.Contains(urgency);
+                urgencyKey = UrgencyLevelKeys.ToKey(urgency) ?? "";
             }
+            var isUrgent = UrgencyLevelKeys.IsUrgent(urgencyKey);
 
             if (!cellMap.TryGetValue(supplier, out var supplierCells))
             {
@@ -1127,6 +1200,15 @@ public class PurchaseOrderService : IPurchaseOrderService
 
             var (st, su) = totalMap.GetValueOrDefault(supplier);
             totalMap[supplier] = (st + inProgress, su + (isUrgent ? inProgress : 0));
+
+            if (!urgencyBySupplier.TryGetValue(supplier, out var supplierUrgency))
+            {
+                supplierUrgency = new Dictionary<string, decimal>(StringComparer.Ordinal);
+                urgencyBySupplier[supplier] = supplierUrgency;
+            }
+            supplierUrgency[urgencyKey] = supplierUrgency.GetValueOrDefault(urgencyKey) + inProgress;
+            urgencyTotals[urgencyKey] = urgencyTotals.GetValueOrDefault(urgencyKey) + inProgress;
+            if (urgencyKey.Length == 0) hasUnclassified = true;
         }
 
         // 5. 构建二维结果 + 合计行
@@ -1138,6 +1220,10 @@ public class PurchaseOrderService : IPurchaseOrderService
             .ToList();
         result.SteelGrades = steelGrades;
 
+        // 紧急性列：固定六档；仅当存在未分级在购量时末尾追空空键（前端显示「未分级」）
+        result.UrgencyLevels = UrgencyLevelKeys.All.ToList();
+        if (hasUnclassified) result.UrgencyLevels.Add("");
+
         foreach (var kvp in cellMap.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
             var cells = new Dictionary<string, PurchaseInProgressCellDto>(StringComparer.OrdinalIgnoreCase);
@@ -1147,11 +1233,16 @@ public class PurchaseOrderService : IPurchaseOrderService
                 cells[g] = new PurchaseInProgressCellDto { TotalWeight = t, UrgentWeight = u };
             }
             var (gt, gu) = totalMap.GetValueOrDefault(kvp.Key);
+            var supplierUrgency = urgencyBySupplier.GetValueOrDefault(kvp.Key);
             result.Rows.Add(new PurchaseInProgressRowDto
             {
                 SupplierName = kvp.Key,
                 Cells = cells,
-                Total = new PurchaseInProgressCellDto { TotalWeight = gt, UrgentWeight = gu }
+                Total = new PurchaseInProgressCellDto { TotalWeight = gt, UrgentWeight = gu },
+                UrgencyCells = result.UrgencyLevels.ToDictionary(
+                    k => k,
+                    k => supplierUrgency?.GetValueOrDefault(k) ?? 0m,
+                    StringComparer.Ordinal)
             });
         }
 
@@ -1173,7 +1264,11 @@ public class PurchaseOrderService : IPurchaseOrderService
         {
             SupplierName = "合计",
             Cells = gradeTotals,
-            Total = grandTotal
+            Total = grandTotal,
+            UrgencyCells = result.UrgencyLevels.ToDictionary(
+                k => k,
+                k => urgencyTotals.GetValueOrDefault(k),
+                StringComparer.Ordinal)
         });
 
         return result;

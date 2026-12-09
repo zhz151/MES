@@ -26,6 +26,9 @@ public class SectionProductionStatusDto
     /// <summary>工段生产与待产汇总量 = 生产中 + 待产量</summary>
     public decimal? Total { get; set; }
 
+    /// <summary>工段生产与待产汇总批次数 = 生产中批次 + 待产批次（同一批次仅计入其当前/下一位置一次）</summary>
+    public int TotalCount { get; set; }
+
     /// <summary>计划流转量（批次计划中流转=是的现有效原料重量汇总，口径=批次计划 GetAllAsync(null)，单位 kg）</summary>
     public decimal? PlanFlowQuantity { get; set; }
 

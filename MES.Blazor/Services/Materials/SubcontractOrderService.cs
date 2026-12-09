@@ -114,7 +114,7 @@ public class SubcontractOrderService
 
     // ========== 子项执行查询 ==========
 
-    public async Task<ApiResponse<PagedResult<SubcontractReturnItemListDto>>> GetReturnItemListAsync(QueryParams query, string? status = null)
+    public async Task<ApiResponse<PagedResult<SubcontractReturnItemListDto>>> GetReturnItemListAsync(QueryParams query, string? status = null, SubcontractPiercingLinkFilterDto? linkFilter = null)
     {
         try
         {
@@ -122,6 +122,7 @@ public class SubcontractOrderService
             if (!string.IsNullOrEmpty(query.Keyword)) url += $"&keyword={Uri.EscapeDataString(query.Keyword)}";
             if (!string.IsNullOrEmpty(status)) url += $"&status={Uri.EscapeDataString(status)}";
             if (query.Filters is { Count: > 0 }) url += $"&filters={Uri.EscapeDataString(JsonSerializer.Serialize(query.Filters))}";
+            if (linkFilter != null) url += $"&linkFilter={Uri.EscapeDataString(JsonSerializer.Serialize(linkFilter))}";
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<SubcontractReturnItemListDto>>>(url)
                    ?? ApiResponse<PagedResult<SubcontractReturnItemListDto>>.Fail("获取数据失败");
         }

@@ -176,19 +176,23 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 计划排程_四项并列二级_生产执行计划取代批次计划()
+    public void 计划排程_三项并列二级_生产执行计划取代批次计划()
     {
         // 2026-09-15 用户决策：计划排程下「批次计划」更名「生产计划」（避免与一级「生产执行」两处都叫「批次」；
         // 2026-12-03 成检计划并入后「生产计划」再更名「生产执行计划」并删除「成检计划」叶子；
+        // 2026-12-09 删除「订单负荷总量」菜单及其页面；
         // 页面路由 /batch-plans、接口 api/batch-plan/*、实体 BatchPlanSchedule 全部不变）
         var scheduling = Node("计划排程");
         scheduling.IsLeaf.Should().BeFalse();
         scheduling.Policy.Should().Be(Roles.Policies.SchedulingMenu);
         scheduling.Children.Select(n => (n.Label, n.Href)).Should().Equal(
-            ("订单负荷总量", "/plan-overview"),
             ("工单排程", "/scheduling-plans"),
             ("冷轧排程", "/cold-roll-plans"),
             ("生产执行计划", "/batch-plans"));
+
+        // 已删除的「订单负荷总量」不得复活
+        AppMenu.Find("订单负荷总量").Should().BeNull();
+        AppMenu.AllLeaves().Should().NotContain(n => n.Href == "/plan-overview");
 
         // 旧菜单名「批次计划」全树（含非叶节点）不得残留
         AppMenu.Find("批次计划").Should().BeNull();
@@ -301,17 +305,19 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 生产参数组_三项周期配置_现场可配()
+    public void 生产参数组_四项周期配置_现场可配()
     {
         // 2026-11-04 新增一级菜单「生产参数」：决定工单基本生产周期的周期系数类配置，
         // 从「系统参数」拆出以独立授权（ProductionParam* 三档）。
+        // 2026-12 新增「周期-工作日历」(/work-calendar)，故为四项。
         var prod = Node("生产参数");
         prod.IsLeaf.Should().BeFalse();
         prod.Policy.Should().Be(Roles.Policies.ProductionParamView);
         prod.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("周期-工段天数", "/section-standard-days"),
             ("周期-默认天数", "/process-cycle-default"),
-            ("周期-规格日产预估", "/daily-output-estimates"));
+            ("周期-规格日产预估", "/daily-output-estimates"),
+            ("周期-工作日历", "/work-calendar"));
         prod.Children.Should().OnlyContain(n => n.Policy == null);         // 组级授权，叶子不再重复挂档
     }
 
@@ -320,13 +326,13 @@ public class AppMenuTests
     {
         // 2026-11-23：半成品库由荒管库按物料层拆出；四个成品区收纳进三级「成品库」分组。
         // 2026-11-28：新增三级「对外加工库」分组（原料区/成品区）。
-        // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」移到「对外加工库」上方。
+        // 2026-12-08：删除「不合格品查询」占位页；「物料进出存报表」移到「对外加工库」上方，后又上移至「圆棒库」上方。
         var wh = Node("仓库管理");
         wh.IsLeaf.Should().BeFalse();
         wh.Policy.Should().Be(Roles.Policies.WarehouseMenu);
 
         wh.Children.Select(n => n.Label).Should().Equal(
-            "圆棒库", "荒管库", "半成品库", "余料库", "成品库", "物料进出存报表", "对外加工库");
+            "物料进出存报表", "圆棒库", "荒管库", "半成品库", "余料库", "成品库", "对外加工库");
 
         wh.Children.Single(n => n.Label == "半成品库").Href.Should().Be("/warehouse/semi");
         wh.Children.Single(n => n.Label == "物料进出存报表").Href.Should().Be("/warehouse/monthly-stock");

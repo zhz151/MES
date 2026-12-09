@@ -63,6 +63,13 @@ public class SubcontractPiercingInProgressRowDto
 
     /// <summary>合计列</summary>
     public SubcontractPiercingInProgressCellDto Total { get; set; } = new();
+
+    /// <summary>
+    /// 工单紧急性 Key → 在穿孔量(kg)（2026-12-09 子项查询页「委外单位×工单紧急性」视图用）。
+    /// 键 = <see cref="MES.Core.Constants.UrgencyLevelKeys"/> 六档之一；空字符串 = 未分级
+    /// （无来源工单，或工单无执行记录）。各键之和 = <see cref="Total"/>.TotalWeight。
+    /// </summary>
+    public Dictionary<string, decimal> UrgencyCells { get; set; } = new();
 }
 
 /// <summary>
@@ -72,6 +79,12 @@ public class SubcontractPiercingInProgressResultDto
 {
     /// <summary>加工规格动态列（按字典序）</summary>
     public List<string> Specifications { get; set; } = new();
+
+    /// <summary>
+    /// 紧急性动态列：固定六档（A+急/A急/B顺/C缓/D缓/E停），
+    /// 仅当存在未分级在穿孔量时末尾追加空字符串（前端显示「未分级」）。2026-12-09 子项查询页用
+    /// </summary>
+    public List<string> UrgencyLevels { get; set; } = new();
 
     /// <summary>行（含末行"合计"）</summary>
     public List<SubcontractPiercingInProgressRowDto> Rows { get; set; } = new();

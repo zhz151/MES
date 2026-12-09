@@ -91,6 +91,19 @@ public static class DisplayHelper
     public static string FormatWeight1ZeroAsEmpty(decimal? value) => value is > 0 ? FormatWeight1(value.Value) : "";
 
     /// <summary>
+    /// 生产量汇总单元格：总量(t) + 其中委外回收量(t)，如「60.0(25.0)」；
+    /// 总量为 0 显示空；委外回收为 0 时只显示总量。kg 入参、按 t 保留 1 位小数。
+    /// </summary>
+    public static string FormatTonWithOutsource(decimal totalKg, decimal outsourceKg)
+    {
+        if (totalKg <= 0) return "";
+        var total = Math.Round(totalKg / 1000m, 1, MidpointRounding.AwayFromZero).ToString("F1");
+        return outsourceKg > 0
+            ? $"{total}({Math.Round(outsourceKg / 1000m, 1, MidpointRounding.AwayFromZero).ToString("F1")})"
+            : total;
+    }
+
+    /// <summary>
     /// 金额前端收敛：四舍五入保留≤2位小数并去除尾零（单价/总价）
     /// </summary>
     public static string FormatMoney2(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero).ToString("G29");

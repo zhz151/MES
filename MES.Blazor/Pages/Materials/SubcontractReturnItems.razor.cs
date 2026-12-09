@@ -43,6 +43,10 @@ public partial class SubcontractReturnItems : IAsyncDisposable
     private bool _isLoadingPiercingMonthly;
     private SubcontractPiercingMonthlyResultDto? _piercingMonthlyData;
 
+    // ========== 「圆钢在穿孔」卡片点击联动筛选（2026-12-09，仿采购订单「荒管在购」） ==========
+    private SubcontractPiercingLinkFilterDto? _piercingLinkFilter;
+    private string? _piercingLinkLabel;
+
     // ========== 分页汇总 ==========
     private Dictionary<string, string> _pageSums = new();
     private static readonly HashSet<string> _summableColumnKeys = new()
@@ -187,6 +191,13 @@ public partial class SubcontractReturnItems : IAsyncDisposable
                 }
                 catch { _columnFilters = new(); }
             }
+            if (state.Extras?.TryGetValue("piercingLinkFilter", out var lf) == true && !string.IsNullOrEmpty(lf))
+            {
+                try { _piercingLinkFilter = JsonSerializer.Deserialize<SubcontractPiercingLinkFilterDto>(lf); }
+                catch { _piercingLinkFilter = null; }
+            }
+            if (state.Extras?.TryGetValue("piercingLinkLabel", out var llb) == true)
+                _piercingLinkLabel = llb;
         }
 
         // 加载筛选上下文
@@ -305,7 +316,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             Filters = SerializeFilters()
         };
 
-        var resp = await SubcontractService.GetReturnItemListAsync(query, null);
+        var resp = await SubcontractService.GetReturnItemListAsync(query, null, _piercingLinkFilter);
 
         // 竞态保护：丢弃过期请求结果（搜索/筛选并发时旧请求晚返回不得覆盖新结果）
         if (version != _loadVersion)
@@ -422,16 +433,22 @@ public partial class SubcontractReturnItems : IAsyncDisposable
 
     private async Task SaveState()
     {
+        var extras = new Dictionary<string, string>
+        {
+            ["columnFilters"] = JsonSerializer.Serialize(_columnFilters.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()))
+        };
+        if (_piercingLinkFilter != null)
+        {
+            extras["piercingLinkFilter"] = JsonSerializer.Serialize(_piercingLinkFilter);
+            if (!string.IsNullOrEmpty(_piercingLinkLabel)) extras["piercingLinkLabel"] = _piercingLinkLabel!;
+        }
         await PageState.SaveAsync("subcontract_return_items", new PageState
         {
             PageIndex = _currentPage,
             Keyword = _searchKeyword,
             SortBy = sortColumn,
             IsDescending = sortDescending,
-            Extras = new Dictionary<string, string>
-            {
-                ["columnFilters"] = JsonSerializer.Serialize(_columnFilters.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()))
-            }
+            Extras = extras
         });
     }
 
@@ -498,7 +515,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
             var result = await SubcontractService.GetPiercingMonthlyAsync();
             _piercingMonthlyData = result.Success && result.Data != null ? result.Data : null;
         }
-        catch (Exception ex) { Snackbar.Add($"圆钢月度穿孔数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
+        catch (Exception ex) { Snackbar.Add($"圆钢月度委外穿孔加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
         finally { _isLoadingPiercingMonthly = false; StateHasChanged(); }
     }
 
@@ -518,6 +535,75 @@ public partial class SubcontractReturnItems : IAsyncDisposable
         if (send > 0) parts.Add("发" + (send / 1000m).ToString("F1"));
         if (rec > 0) parts.Add("回" + (rec / 1000m).ToString("F1"));
         return string.Join("/", parts);
+    }
+
+    // ========== 「圆钢在穿孔」卡片点击联动筛选（2026-12-09，仿采购订单「荒管在购」） ==========
+
+    /// <summary>紧急性列标题：空键 = 未分级，其余走字典中文（缺省回落固定映射）</summary>
+    private static string GetPiercingUrgencyLabel(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return "未分级";
+        return DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, key)
+               ?? (UrgencyLevelKeys.KeyToChinese.TryGetValue(key, out var cn) ? cn : key);
+    }
+
+    /// <summary>可点击（在穿孔量&gt;0）单元格的指针/配色提示；0 值留空不可点。</summary>
+    private static string InPiercingClickStyle(decimal value)
+        => value > 0 ? "cursor:pointer; color:#1565c0;" : "";
+
+    /// <summary>点击在穿孔数据格（委外单位×紧急性）：0 值不响应；合计行按「不限单位」、否则按单位+紧急性联动。</summary>
+    private async Task OnPiercingCellClick(string supplier, string urgencyKey, decimal value)
+    {
+        if (value <= 0) return;
+        var supplierFilter = supplier == "合计" ? null : supplier;
+        await ApplyPiercingLinkAsync(supplierFilter, urgencyKey);
+    }
+
+    /// <summary>点击在穿孔「合计」列数据格（单位合计/全部合计）：0 值不响应；只按单位联动（合计行=全部在穿孔）。</summary>
+    private async Task OnPiercingTotalCellClick(string supplier, decimal value)
+    {
+        if (value <= 0) return;
+        var supplierFilter = supplier == "合计" ? null : supplier;
+        await ApplyPiercingLinkAsync(supplierFilter, null);
+    }
+
+    /// <summary>核心：设置在穿孔联动条件、覆盖现有搜索/列筛选、重载主表。</summary>
+    private async Task ApplyPiercingLinkAsync(string? supplierName, string? urgencyKey)
+    {
+        var parts = new List<string> { "圆钢在穿孔" };
+        if (!string.IsNullOrEmpty(supplierName)) parts.Add(supplierName!);
+        if (urgencyKey != null)
+            parts.Add(string.IsNullOrEmpty(urgencyKey)
+                ? "未分级"
+                : (UrgencyLevelKeys.ToChinese(urgencyKey) ?? urgencyKey));
+
+        _piercingLinkFilter = new SubcontractPiercingLinkFilterDto
+        {
+            SupplierName = string.IsNullOrEmpty(supplierName) ? null : supplierName,
+            UrgencyKey = urgencyKey,
+        };
+        _piercingLinkLabel = string.Join(" · ", parts);
+
+        // 覆盖现有搜索/列筛选，重置到第一页
+        _searchKeyword = string.Empty;
+        _columnFilters.Clear();
+        _resetToFirstPage = true;
+
+        await SaveState();
+        if (table != null) await table.ReloadServerData();
+        StateHasChanged();
+        Snackbar.Add($"已按「{_piercingLinkLabel}」联动筛选子项", Severity.Info);
+    }
+
+    /// <summary>清除在穿孔联动筛选，恢复全量列表。</summary>
+    private async Task ClearPiercingLinkAsync()
+    {
+        _piercingLinkFilter = null;
+        _piercingLinkLabel = null;
+        _resetToFirstPage = true;
+        await SaveState();
+        if (table != null) await table.ReloadServerData();
+        StateHasChanged();
     }
 
     // ========== 圆钢穿孔汇总打印（前端 printRawHtml 直接打印 DOM 表格） ==========
@@ -540,7 +626,7 @@ public partial class SubcontractReturnItems : IAsyncDisposable
 
     private Task PrintPiercingPendingTable() => PrintTableAsync("#sc-piercing-pending-table", "圆钢待穿孔");
     private Task PrintPiercingInProgressTable() => PrintTableAsync("#sc-piercing-in-progress-table", "圆钢在穿孔");
-    private Task PrintPiercingMonthlyTable() => PrintTableAsync("#sc-piercing-monthly-table", "圆钢月度穿孔数据");
+    private Task PrintPiercingMonthlyTable() => PrintTableAsync("#sc-piercing-monthly-table", "圆钢月度委外穿孔");
 
     private async Task PrintSelected()
     {

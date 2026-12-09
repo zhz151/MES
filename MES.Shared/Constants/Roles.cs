@@ -187,6 +187,8 @@ public static class Roles
         public const string ColdRollMachineConfigDelete = "ConfigurationFull,SchedulingFull,Admin";
         /// <summary>批次计划汇总/月度/委外在产（批次域生产记录+工段委外页 + 排程批次计划页 + 报表总览）</summary>
         public const string BatchPlanSummaryView = "BatchViewer,BatchEditor,BatchFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
+        /// <summary>检验项目汇总（质量域 + 计划排程域 + 报表域并集：批次计划页「近日检验数据」卡与报表总览同源调用）</summary>
+        public const string InspectionSummaryView = "QualityViewer,QualityEditor,QualityFull,SchedulingViewer,SchedulingEditor,SchedulingFull,ReportViewer,ReportEditor,ReportFull,Admin";
     }
 
     public static string[] GetAllRoles()

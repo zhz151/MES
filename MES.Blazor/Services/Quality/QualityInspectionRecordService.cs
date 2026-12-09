@@ -54,7 +54,7 @@ public class QualityInspectionRecordService
         try
         {
             return await _http.GetFromJsonAsync<ApiResponse<List<QualityInspectionRecentSummaryRowDto>>>($"{BaseUrl}/summary")
-                   ?? ApiResponse<List<QualityInspectionRecentSummaryRowDto>>.Fail("获取近日成检量失败");
+                   ?? ApiResponse<List<QualityInspectionRecentSummaryRowDto>>.Fail("获取近日检验数据失败");
         }
         catch (Exception ex) { return ApiResponse<List<QualityInspectionRecentSummaryRowDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
@@ -64,7 +64,7 @@ public class QualityInspectionRecordService
         try
         {
             return await _http.GetFromJsonAsync<ApiResponse<List<QualityInspectionMonthlySummaryRowDto>>>($"{BaseUrl}/monthly-summary")
-                   ?? ApiResponse<List<QualityInspectionMonthlySummaryRowDto>>.Fail("获取月度成检量失败");
+                   ?? ApiResponse<List<QualityInspectionMonthlySummaryRowDto>>.Fail("获取月度检验数据失败");
         }
         catch (Exception ex) { return ApiResponse<List<QualityInspectionMonthlySummaryRowDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }

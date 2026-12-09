@@ -80,6 +80,38 @@ public static class ProductionSummaryHelper
     }
 
     /// <summary>
+    /// 多工段区间行标签（供前端翻译为显示样式）：
+    /// <c>起始工段@起始生产模式 → 截止工段@截止生产模式</c>
+    /// （如 <c>固溶@InProcessRepair → 表检@AdditionalFinalInspection</c>）。
+    /// 生产模式以 <c>@</c> 附于工段后并归一为英文 Key，由前端
+    /// <c>SectionDisplayHelper.GetSummarySectionText</c> 解析后经 <c>ProcessDisplayHelper</c>
+    /// 翻译为配置表显示名（LG60/成检…），最终呈现 <c>固溶(在制检) → 表检(成检)</c>；无生产模式时只显示工段名。
+    /// </summary>
+    public static string BuildRangeTabName(
+        string? startProcessName, string? startSection,
+        string? endProcessName, string? endSection)
+        => RangePart(startProcessName, startSection) + " → " + RangePart(endProcessName, endSection);
+
+    private static string RangePart(string? processName, string? section)
+    {
+        var sectionKey = SectionKeys.ToKey(section);
+        var sectionCn = SectionKeys.ToChinese(sectionKey) ?? section ?? string.Empty;
+        var processTag = NormalizeRangeProcessTag(processName);
+        return string.IsNullOrEmpty(processTag) ? sectionCn : sectionCn + "@" + processTag;
+    }
+
+    /// <summary>
+    /// 区间标签生产模式归一：已知 Key/中文 → 英文 Key；未收录 Key 的「90冷轧」归一 ColdRoll90；其余原样（前端宽松兜底）。
+    /// </summary>
+    private static string? NormalizeRangeProcessTag(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return null;
+        var trimmed = processName.Trim();
+        if (trimmed == "90冷轧") return "ColdRoll90";
+        return ProcessKeys.ToKey(trimmed) ?? trimmed;
+    }
+
+    /// <summary>
     /// 全工段汇总行索引（列排序用：月度委外数据工段列按 SummaryAllSectionTabs 规范序展示，未知 Tab 放末尾）。
     /// </summary>
     public static int SectionTabIndex(string tab)

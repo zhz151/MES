@@ -1,4 +1,3 @@
-using System.Text.Json;
 using MES.Core.Models;
 using MES.Shared.Constants;
 using MES.Core.DTOs.Batch;
@@ -19,19 +18,6 @@ public class BatchPlanService
         _http = http;
     }
 
-    public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts");
-            return response ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败");
-        }
-        catch (Exception ex)
-        {
-            return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex));
-        }
-    }
-
     public async Task<List<BatchPlanSummaryRowDto>> GetSummaryAsync()
     {
         try
@@ -45,32 +31,36 @@ public class BatchPlanService
         }
     }
 
-    public async Task<List<BatchPlanMonthlySummaryRowDto>> GetMonthlySummaryAsync()
-    {
-        try
-        {
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<BatchPlanMonthlySummaryRowDto>>>($"{BaseUrl}/monthly-summary");
-            return response?.Data ?? new List<BatchPlanMonthlySummaryRowDto>();
-        }
-        catch
-        {
-            return new List<BatchPlanMonthlySummaryRowDto>();
-        }
-    }
-
-    public async Task<List<BatchPlanDto>> GetAllAsync(string? sectionTab)
+    public async Task<List<BatchPlanDto>> GetAllByTabsAsync(IReadOnlyCollection<string>? sectionTabs)
     {
         try
         {
             var url = $"{BaseUrl}/all";
-            if (!string.IsNullOrEmpty(sectionTab))
-                url += $"?sectionTab={Uri.EscapeDataString(sectionTab)}";
+            var query = sectionTabs?
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .Select(t => $"sectionTab={Uri.EscapeDataString(t)}")
+                .ToList();
+            if (query is { Count: > 0 })
+                url += "?" + string.Join("&", query);
             var response = await _http.GetFromJsonAsync<ApiResponse<List<BatchPlanDto>>>(url);
             return response?.Data ?? new List<BatchPlanDto>();
         }
         catch
         {
             return new List<BatchPlanDto>();
+        }
+    }
+
+    public async Task<Dictionary<string, int>> GetSectionTabCountsAsync()
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, int>>>($"{BaseUrl}/section-tab-counts");
+            return response?.Data ?? new Dictionary<string, int>();
+        }
+        catch
+        {
+            return new Dictionary<string, int>();
         }
     }
 

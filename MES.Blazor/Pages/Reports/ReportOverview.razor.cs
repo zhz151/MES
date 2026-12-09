@@ -1143,34 +1143,13 @@ public partial class ReportOverview
         var monthlyTask = ProductionSummarySvc.GetMonthlySummaryAsync();
         var outsourcePendingTask = SectionOutsourceSvc.GetPendingSummaryAsync();
         var monthlyOutsourceTask = SectionOutsourceSvc.GetMonthlyOutsourceAsync();
-        var internalVendorsTask = SectionOutsourceSvc.GetInternalVendorsAsync();
-        await Task.WhenAll(summaryTask, monthlyTask, outsourcePendingTask, monthlyOutsourceTask, internalVendorsTask);
+        await Task.WhenAll(summaryTask, monthlyTask, outsourcePendingTask, monthlyOutsourceTask);
 
         _summaryRows = await summaryTask ?? new();
         _monthlyProductionRows = await monthlyTask ?? new();
 
-        // 实时委外在产：复制 SectionOutsources.LoadPendingAsync 厂内过滤 + 空列移除 + 合计重算
-        var internalVendors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var iv = await internalVendorsTask;
-        if (iv.Success && iv.Data != null)
-            internalVendors = new HashSet<string>(iv.Data, StringComparer.OrdinalIgnoreCase);
-        var data = (await outsourcePendingTask).Data ?? new SectionOutsourcePendingDto();
-        var rows = data.Rows.Where(r => r.OutsourceUnit != "合计" && !internalVendors.Contains(r.OutsourceUnit)).ToList();
-        if (rows.Count == 0)
-        {
-            _outsourcePendingData = new SectionOutsourcePendingDto();
-        }
-        else
-        {
-            _outsourcePendingData.Sections = data.Sections.Where(s => rows.Any(r => r.Cells.ContainsKey(s))).ToList();
-            rows.Add(new SectionOutsourcePendingRowDto
-            {
-                OutsourceUnit = "合计",
-                Cells = new(),
-                TotalCell = new SectionOutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
-            });
-            _outsourcePendingData.Rows = rows;
-        }
+        // 实时委外在产：扁平 3 列（委外单位 / 工段 / 现在产），按工段规范序排序，厂内车间由后端单独成行，末行「合计」
+        _outsourcePendingData = (await outsourcePendingTask).Data ?? new SectionOutsourcePendingDto();
 
         var monthlyResult = await monthlyOutsourceTask;
         _monthlyOutsourceRows = monthlyResult.Success && monthlyResult.Data != null ? monthlyResult.Data : new();
@@ -1391,12 +1370,16 @@ public partial class ReportOverview
         }
     }
 
-    // ========== Tab6 质量管理：待检批支重汇总 + 近日成检量 + 月度成检量 ==========
+    // ========== Tab6 质量管理：待检批支重汇总 + 近日检验数据 + 月度检验数据 ==========
 
     private List<FinalInspectionPlanSummaryRowDto> _inspectionPlanSummaryRows = new();
     private List<QualityInspectionRecentSummaryRowDto> _recentInspectionRows = new();
     private List<QualityInspectionMonthlySummaryRowDto> _monthlyInspectionRows = new();
     private List<string> _monthlyInspectionLabels = new();
+
+    /// <summary>生产模式显示名（未登记显示「-」，走配置表映射；与检验记录页口径一致）</summary>
+    private static string FormatSummaryProcessDisplay(string? processName)
+        => string.IsNullOrWhiteSpace(processName) ? "-" : ProcessDisplayHelper.GetProcessNameText(processName);
 
     // ========== NCR：不合格品实时待处理 + 不合格品月度汇总 ==========
     private List<NcrPendingCheckDto> _ncrPendingItems = new();
@@ -1663,13 +1646,6 @@ public partial class ReportOverview
         => count == 0 && quantity == 0 && weight == 0
             ? "-"
             : $"{count}批/{quantity}支/{DisplayHelper.FormatWeight1(weight)}kg";
-
-    // Tab5 实时委外在产单元格（t）：2026-11-04 移除「流转 / 特急」两值（计划属性），仅保留总量
-    private static MarkupString FormatOutsourceTotal(SectionOutsourcePendingCellDto? cell)
-    {
-        if (cell == null || cell.Total <= 0) return new MarkupString("");
-        return new MarkupString((cell.Total / 1000m).ToString("F1"));
-    }
 
     // Tab5 月度委外「发X/回Y[退Z]」（t）
     private static string FormatSendRecoverText3(decimal send, decimal recover, decimal unprocessed)

@@ -2416,9 +2416,9 @@ public class SectionOutsourceService : ISectionOutsourceService
                 || !string.Equals(startKey, endKey, StringComparison.OrdinalIgnoreCase);
             if (isMulti)
             {
-                var startCn = SectionKeys.ToChinese(startKey) ?? startKey ?? string.Empty;
-                var endCn = SectionKeys.ToChinese(endKey) ?? endKey ?? string.Empty;
-                var text = $"{startCn} → {endCn}";
+                // 多工段标签携带起止生产模式 Key（前端翻译为「工段(生产模式) → 工段(生产模式)」）
+                var text = ProductionSummaryHelper.BuildRangeTabName(
+                    startProcessName, startSection, endProcessName, endSection);
                 var startTab = ProductionSummaryHelper.ResolveAllSectionTabName(startProcessName, startSection);
                 return (text, ProductionSummaryHelper.SectionTabIndex(startTab ?? text));
             }

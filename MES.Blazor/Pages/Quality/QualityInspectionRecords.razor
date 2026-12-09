@@ -30,13 +30,13 @@
                            Color="@(_showRecentSummaryCard ? Color.Primary : Color.Default)"
                            StartIcon="@(_showRecentSummaryCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleRecentSummaryCard">
-                    近日成检量数据
+                    近日检验数据
                 </MudButton>
                 <MudButton Variant="Variant.Outlined"
                            Color="@(_showMonthlySummaryCard ? Color.Primary : Color.Default)"
                            StartIcon="@(_showMonthlySummaryCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleMonthlySummaryCard">
-                    月度成检量数据
+                    月度检验数据
                 </MudButton>
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
@@ -48,7 +48,7 @@
         </MudCardHeader>
 
         <MudCardContent>
-            <!-- 产量统计：近日成检量数据（折叠卡片，按检验项目统计） -->
+            <!-- 检验统计：近日检验数据（折叠卡片，按「检验项目+生产模式」统计，平铺行） -->
             @if (_showRecentSummaryCard)
             {
                 <MudCard Class="mb-2 summary-card" Elevation="0">
@@ -57,13 +57,30 @@
                         {
                             <div class="d-flex align-center" style="gap:8px;">
                                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                                <span>近日成检量加载中...</span>
+                                <span>近日检验数据加载中...</span>
                             </div>
                         }
                         else
                         {
+                            var recentRows = GetVisibleRecentRows();
                             <div class="d-flex justify-space-between align-center mb-2">
-                                <MudText Typo="Typo.subtitle2"><b>近日成检量数据</b></MudText>
+                                <div class="d-flex align-center">
+                                    <MudText Typo="Typo.subtitle2"><b>近日检验数据</b></MudText>
+                                    @if (_selectedSummaryItemName != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearSummaryItemFilter())">
+                                            检验项目：@_selectedSummaryItemName
+                                        </MudChip>
+                                    }
+                                    @if (_selectedSummaryProcessName != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                                 OnClose="@(() => ClearSummaryProcessFilter())">
+                                            生产模式：@FormatSummaryProcessDisplay(_selectedSummaryProcessName)
+                                        </MudChip>
+                                    }
+                                </div>
                                 <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Print" OnClick="PrintRecentSummaryTable">
                                     打印
@@ -74,34 +91,55 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">检验项目</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前6日(t)</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前3日(t)</th>
                                             <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">今日(t)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var r in _recentSummaryRows)
+                                        @foreach (var r in recentRows)
                                         {
-                                            var isTotal = r.InspectionItem == "合计";
                                             <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.InspectionItem</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last7DaysWeight)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last3DaysWeight)</td>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.TodayWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetSummaryItemCellStyle(r.InspectionItem)"
+                                                    title="点击筛选该检验项目（含全部生产模式）"
+                                                    @onclick="() => ToggleSummaryItemFilter(r.InspectionItem)">@r.InspectionItem</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetSummaryModeCellStyle(r.ProcessName)"
+                                                    title="点击筛选该生产模式"
+                                                    @onclick="() => ToggleSummaryProcessFilter(r.ProcessName)">@FormatSummaryProcessDisplay(r.ProcessName)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(r.Last7DaysWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(r.Last3DaysWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; background:#fff8e1;">@FormatT(r.TodayWeight)</td>
+                                            </tr>
+                                        }
+                                        @if (recentRows.Count > 0)
+                                        {
+                                            <tr>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:700; background:#eef3fa;">合计</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; background:#eef3fa;"></td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(recentRows.Sum(r => r.Last7DaysWeight))</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(recentRows.Sum(r => r.Last3DaysWeight))</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(recentRows.Sum(r => r.TodayWeight))</td>
+                                            </tr>
+                                        }
+                                        else
+                                        {
+                                            <tr>
+                                                <td colspan="5" style="padding:10px; border:1px solid #e0e0e0; text-align:center; color:#9e9e9e;">暂无数据</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按检验项目统计检验重量（成品检验记录 Weight）；合计行=各检验项目之和；0 值留空。
+                                注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；按「检验项目+生产模式」统计检验重量（成品检验记录与过程检验记录 Weight）；点击检验项目可筛选该项目全部生产模式、点击生产模式可筛选该模式（两卡联动）；合计行=当前展示行之和；0 值留空。
                             </MudText>
                         }
                     </MudCardContent>
                 </MudCard>
             }
 
-            <!-- 产量统计：月度成检量数据（折叠卡片，按本年 1月~12月统计，末列"合计"=该行各月之和） -->
+            <!-- 检验统计：月度检验数据（折叠卡片，按「检验项目+生产模式」统计，平铺行） -->
             @if (_showMonthlySummaryCard)
             {
                 <MudCard Class="mb-2 summary-card" Elevation="0">
@@ -110,13 +148,36 @@
                         {
                             <div class="d-flex align-center" style="gap:8px;">
                                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                                <span>月度成检量加载中...</span>
+                                <span>月度检验数据加载中...</span>
                             </div>
                         }
                         else
                         {
+                            var monthlyRows = GetVisibleMonthlyRows();
+                            var monthlyTotals = new decimal[12];
+                            foreach (var row in monthlyRows)
+                            {
+                                for (var m = 0; m < monthlyTotals.Length; m++)
+                                    monthlyTotals[m] += m < row.MonthlyWeights.Count ? row.MonthlyWeights[m] : 0m;
+                            }
                             <div class="d-flex justify-space-between align-center mb-2">
-                                <MudText Typo="Typo.subtitle2"><b>月度成检量数据</b></MudText>
+                                <div class="d-flex align-center">
+                                    <MudText Typo="Typo.subtitle2"><b>月度检验数据</b></MudText>
+                                    @if (_selectedSummaryItemName != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Secondary" Class="ml-2"
+                                                 OnClose="@(() => ClearSummaryItemFilter())">
+                                            检验项目：@_selectedSummaryItemName
+                                        </MudChip>
+                                    }
+                                    @if (_selectedSummaryProcessName != null)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Class="ml-2"
+                                                 OnClose="@(() => ClearSummaryProcessFilter())">
+                                            生产模式：@FormatSummaryProcessDisplay(_selectedSummaryProcessName)
+                                        </MudChip>
+                                    }
+                                </div>
                                 <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Print" OnClick="PrintMonthlySummaryTable">
                                     打印
@@ -127,6 +188,7 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">检验项目</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                             @foreach (var label in _monthlyLabels)
                                             {
                                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@label</th>
@@ -135,24 +197,46 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach (var r in _monthlySummaryRows)
+                                        @foreach (var r in monthlyRows)
                                         {
-                                            var isTotal = r.InspectionItem == "合计";
                                             <tr>
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.InspectionItem</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetSummaryItemCellStyle(r.InspectionItem)"
+                                                    title="点击筛选该检验项目（含全部生产模式）"
+                                                    @onclick="() => ToggleSummaryItemFilter(r.InspectionItem)">@r.InspectionItem</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetSummaryModeCellStyle(r.ProcessName)"
+                                                    title="点击筛选该生产模式"
+                                                    @onclick="() => ToggleSummaryProcessFilter(r.ProcessName)">@FormatSummaryProcessDisplay(r.ProcessName)</td>
                                                 @for (var m = 0; m < _monthlyLabels.Count; m++)
                                                 {
                                                     var val = m < r.MonthlyWeights.Count ? r.MonthlyWeights[m] : 0m;
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(val)</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(val)</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.MonthlyWeights.Sum())</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#fff8e1;">@FormatT(r.MonthlyWeights.Sum())</td>
+                                            </tr>
+                                        }
+                                        @if (monthlyRows.Count > 0)
+                                        {
+                                            <tr>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:700; background:#eef3fa;">合计</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; background:#eef3fa;"></td>
+                                                @for (var m = 0; m < _monthlyLabels.Count; m++)
+                                                {
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(m < monthlyTotals.Length ? monthlyTotals[m] : 0m)</td>
+                                                }
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(monthlyTotals.Sum())</td>
+                                            </tr>
+                                        }
+                                        else
+                                        {
+                                            <tr>
+                                                <td colspan="15" style="padding:10px; border:1px solid #e0e0e0; text-align:center; color:#9e9e9e;">暂无数据</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：按本年度各月份统计；按检验项目统计检验重量（成品检验记录 Weight）；末列"合计"=该行 1月~12月之和；0 值留空。
+                                注：按本年度各月份统计；按「检验项目+生产模式」统计检验重量（成品检验记录与过程检验记录 Weight）；点击检验项目可筛选该项目全部生产模式、点击生产模式可筛选该模式（两卡联动）；合计行=当前展示行之和；末列"合计"=该行 1月~12月之和；0 值留空。
                             </MudText>
                         }
                     </MudCardContent>

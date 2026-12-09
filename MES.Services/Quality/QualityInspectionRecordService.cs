@@ -38,6 +38,7 @@ using MES.Data.Entities.Materials;
 using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Auth;
+using MES.Data.Entities.Configuration;
 using MES.Data.Entities.Quality;
 using MES.Services.Extensions;
 using MES.Services.Helpers;
@@ -1507,11 +1508,11 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     }
 
     /// <summary>
-    /// 近日成检量汇总（实时查询）：全库成品检验记录按「检验项目」统计前6日/前3日（均不含今日）/今日（实时）检验重量(kg，前端 /1000 显示 t)。
-    /// 行 = 8 个检验项目（InspectionItem 枚举）+ 合计行。
-    /// 统计口径：每条成品检验记录按其检验重量 Weight 计入所属检验项目（过程检验行 SectionName=Inspection（表检工段）不计入）；
-    /// 预成检/正式成检合并统计；前3日 = [今天−3, 今天)、前6日 = [今天−6, 今天)（均不含今日，今日单独实时统计）。
-    /// 整行全 0 的检验项目默认隐藏（防视觉污染），合计行始终保留。
+    /// 近日检验汇总（实时查询）：检验记录按「检验项目 + 生产模式」统计前6日/前3日（均不含今日）/今日（实时）检验重量(kg，前端 /1000 显示 t)。
+    /// 行 = 「检验项目（SectionName 归行）+ 生产模式（ProcessName）」组合；检验项目按路线顺序、同项目内按生产模式配置顺序（DisplayOrder）。
+    /// 统计口径：每条检验记录按其检验重量 Weight 计入所属组合（成品检验 8 项 + 表检/过程检验一并统计）；
+    /// 前3日 = [今天−3, 今天)、前6日 = [今天−6, 今天)（均不含今日，今日单独实时统计）。
+    /// 整行全 0 的组合默认隐藏；「合计」由前端按当前展示行求和（支持按生产模式筛选），后端不返回合计行。
     /// </summary>
     public async Task<List<QualityInspectionRecentSummaryRowDto>> GetRecentSummaryAsync()
     {
@@ -1522,22 +1523,16 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         // ===== 1. 加载 [今天−6, 今天+1) 窗口内检验记录（投影仅取归行所需列） =====
         var inspections = await _context.Set<QualityInspectionRecord>()
             .Where(f => f.InspectionDate >= start && f.InspectionDate < end)
-            .Select(f => new { f.InspectionDate, f.SectionName, f.Weight })
+            .Select(f => new { f.InspectionDate, f.SectionName, f.ProcessName, f.Weight })
             .ToListAsync();
 
-        // ===== 2. 初始化行（8 个检验工段序 + 合计） =====
-        var rows = new List<QualityInspectionRecentSummaryRowDto>();
+        // ===== 2. 按「检验项目 + 生产模式」组合归行 =====
+        var itemOrder = BuildInspectionItemOrder();
+        var itemLabels = InspectionItemDefs.Ordered.ToDictionary(x => x.Key, x => x.Label, StringComparer.OrdinalIgnoreCase);
+        var modeOrder = await LoadProcessOrderMapAsync();
         var rowByKey = new Dictionary<string, QualityInspectionRecentSummaryRowDto>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, label) in InspectionItemDefs.Ordered)
-        {
-            var row = new QualityInspectionRecentSummaryRowDto { InspectionItem = label };
-            rowByKey[key] = row;
-            rows.Add(row);
-        }
-        var totalRow = new QualityInspectionRecentSummaryRowDto { InspectionItem = "合计" };
-        rows.Add(totalRow);
+        var rows = new List<QualityInspectionRecentSummaryRowDto>();
 
-        // 按日期窗口累加：今日=实时（date>=today）；前3日=[今天−3,今天)、前6日=[今天−6,今天)（均不含今日）
         void Accumulate(QualityInspectionRecentSummaryRowDto row, DateTime date, decimal weight)
         {
             if (date >= today) row.TodayWeight += weight;
@@ -1545,34 +1540,41 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             if (date >= today.AddDays(SummaryWindows.Last7DaysStartOffset) && date < today) row.Last7DaysWeight += weight;
         }
 
-        void Add(QualityInspectionRecentSummaryRowDto row, DateTime date, decimal weight)
-        {
-            if (weight <= 0) return;
-            Accumulate(row, date, weight);
-            Accumulate(totalRow, date, weight);
-        }
-
-        // ===== 3. 归行：每条成品检验记录按 SectionName 对应的检验项目计入其检验重量 =====
         foreach (var f in inspections)
         {
             var itemKey = InspectionItemDefs.ToSectionKey(f.SectionName);
-            if (itemKey == null) continue;
-            if (rowByKey.TryGetValue(itemKey, out var row)) Add(row, f.InspectionDate, f.Weight ?? 0m);
+            if (itemKey == null || !itemLabels.TryGetValue(itemKey, out var label)) continue;
+            var weight = f.Weight ?? 0m;
+            if (weight <= 0) continue;
+
+            var mode = f.ProcessName?.Trim() ?? string.Empty;
+            var key = itemKey + "\u0001" + mode.ToUpperInvariant();
+            if (!rowByKey.TryGetValue(key, out var row))
+            {
+                row = new QualityInspectionRecentSummaryRowDto
+                {
+                    InspectionItem = label,
+                    ProcessName = mode,
+                };
+                rowByKey[key] = row;
+                rows.Add(row);
+            }
+            Accumulate(row, f.InspectionDate, weight);
         }
 
-        // 整行全 0 的检验项目默认隐藏（防视觉污染），合计行始终保留
-        rows.RemoveAll(r => r.InspectionItem != "合计"
-            && r.Last7DaysWeight <= 0 && r.Last3DaysWeight <= 0 && r.TodayWeight <= 0);
-
-        return rows;
+        // ===== 3. 排序（检验项目路线顺序 → 生产模式配置顺序 → 模式名兜底）+ 隐藏全 0 组合 =====
+        return rows
+            .Where(r => r.Last7DaysWeight > 0 || r.Last3DaysWeight > 0 || r.TodayWeight > 0)
+            .OrderBy(r => itemOrder.GetValueOrDefault(r.InspectionItem, int.MaxValue))
+            .ThenBy(r => GetProcessOrder(r.ProcessName, modeOrder))
+            .ThenBy(r => r.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
     }
 
     /// <summary>
-    /// 月度成检量汇总（实时查询）：全库成品检验记录按「检验项目」统计本年 1月~12月各月检验重量(kg，前端 /1000 显示 t)。
-    /// 行 = 8 个检验项目（InspectionItem 枚举）+ 合计行，列 = MonthlyWeights 索引 0=1月…11=12月。
-    /// 统计口径与 GetRecentSummaryAsync 一致（每条记录按检验重量 Weight 计入所属检验项目，预成检/正式成检合并），
-    /// 仅日期窗口改为 [本年1月1日, 次年1月1日)。
-    /// 整行全 0 的检验项目默认隐藏（防视觉污染），合计行始终保留。
+    /// 月度检验汇总（实时查询）：检验记录按「检验项目 + 生产模式」统计本年 1月~12月各月检验重量(kg，前端 /1000 显示 t)。
+    /// 行 = 「检验项目 + 生产模式」组合，列 = MonthlyWeights 索引 0=1月…11=12月。
+    /// 统计口径与 GetRecentSummaryAsync 一致，仅日期窗口改为 [本年1月1日, 次年1月1日)；「合计」由前端求和。
     /// </summary>
     public async Task<List<QualityInspectionMonthlySummaryRowDto>> GetMonthlySummaryAsync()
     {
@@ -1583,52 +1585,76 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         // ===== 1. 加载 [本年1月1日, 次年1月1日) 窗口内检验记录 =====
         var inspections = await _context.Set<QualityInspectionRecord>()
             .Where(f => f.InspectionDate >= start && f.InspectionDate < end)
-            .Select(f => new { f.InspectionDate, f.SectionName, f.Weight })
+            .Select(f => new { f.InspectionDate, f.SectionName, f.ProcessName, f.Weight })
             .ToListAsync();
 
-        // ===== 2. 初始化行（8 个检验工段序 + 合计），各月索引 0=1月…11=12月 =====
-        var rows = new List<QualityInspectionMonthlySummaryRowDto>();
+        // ===== 2. 按「检验项目 + 生产模式」组合归行（各月索引 0=1月…11=12月） =====
+        var itemOrder = BuildInspectionItemOrder();
+        var itemLabels = InspectionItemDefs.Ordered.ToDictionary(x => x.Key, x => x.Label, StringComparer.OrdinalIgnoreCase);
+        var modeOrder = await LoadProcessOrderMapAsync();
         var rowByKey = new Dictionary<string, QualityInspectionMonthlySummaryRowDto>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, label) in InspectionItemDefs.Ordered)
-        {
-            var row = new QualityInspectionMonthlySummaryRowDto
-            {
-                InspectionItem = label,
-                MonthlyWeights = Enumerable.Repeat(0m, 12).ToList(),
-            };
-            rowByKey[key] = row;
-            rows.Add(row);
-        }
-        var totalRow = new QualityInspectionMonthlySummaryRowDto
-        {
-            InspectionItem = "合计",
-            MonthlyWeights = Enumerable.Repeat(0m, 12).ToList(),
-        };
-        rows.Add(totalRow);
+        var rows = new List<QualityInspectionMonthlySummaryRowDto>();
 
-        // 按月份索引累加（index = date.Month - 1）
-        void Accumulate(QualityInspectionMonthlySummaryRowDto row, DateTime date, decimal weight)
-            => row.MonthlyWeights[date.Month - 1] += weight;
-
-        void Add(QualityInspectionMonthlySummaryRowDto row, DateTime date, decimal weight)
-        {
-            if (weight <= 0) return;
-            Accumulate(row, date, weight);
-            Accumulate(totalRow, date, weight);
-        }
-
-        // ===== 3. 归行：每条成品检验记录按 SectionName 对应的检验项目计入其检验重量 =====
         foreach (var f in inspections)
         {
             var itemKey = InspectionItemDefs.ToSectionKey(f.SectionName);
-            if (itemKey == null) continue;
-            if (rowByKey.TryGetValue(itemKey, out var row)) Add(row, f.InspectionDate, f.Weight ?? 0m);
+            if (itemKey == null || !itemLabels.TryGetValue(itemKey, out var label)) continue;
+            var weight = f.Weight ?? 0m;
+            if (weight <= 0) continue;
+
+            var mode = f.ProcessName?.Trim() ?? string.Empty;
+            var key = itemKey + "\u0001" + mode.ToUpperInvariant();
+            if (!rowByKey.TryGetValue(key, out var row))
+            {
+                row = new QualityInspectionMonthlySummaryRowDto
+                {
+                    InspectionItem = label,
+                    ProcessName = mode,
+                    MonthlyWeights = Enumerable.Repeat(0m, 12).ToList(),
+                };
+                rowByKey[key] = row;
+                rows.Add(row);
+            }
+            row.MonthlyWeights[f.InspectionDate.Month - 1] += weight;
         }
 
-        // 整行全 0 的检验项目默认隐藏（防视觉污染），合计行始终保留
-        rows.RemoveAll(r => r.InspectionItem != "合计" && r.MonthlyWeights.All(m => m <= 0));
+        // ===== 3. 排序（检验项目路线顺序 → 生产模式配置顺序 → 模式名兜底）+ 隐藏全 0 组合 =====
+        return rows
+            .Where(r => r.MonthlyWeights.Any(m => m > 0))
+            .OrderBy(r => itemOrder.GetValueOrDefault(r.InspectionItem, int.MaxValue))
+            .ThenBy(r => GetProcessOrder(r.ProcessName, modeOrder))
+            .ThenBy(r => r.ProcessName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
 
-        return rows;
+    /// <summary>检验项目路线顺序（中文标签 → 序号，与 InspectionItemDefs.Ordered 同序）</summary>
+    private static Dictionary<string, int> BuildInspectionItemOrder()
+        => InspectionItemDefs.Ordered
+            .Select((x, i) => (x.Label, Index: i))
+            .ToDictionary(x => x.Label, x => x.Index, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>生产模式配置顺序映射（ProcessKey / ProcessName → DisplayOrder）</summary>
+    private async Task<Dictionary<string, int>> LoadProcessOrderMapAsync()
+    {
+        var defs = await _context.Set<ProcessDefinition>()
+            .Select(p => new { p.ProcessKey, p.ProcessName, p.DisplayOrder })
+            .ToListAsync();
+        var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var d in defs)
+        {
+            if (!string.IsNullOrWhiteSpace(d.ProcessKey)) map.TryAdd(d.ProcessKey, d.DisplayOrder);
+            if (!string.IsNullOrWhiteSpace(d.ProcessName)) map.TryAdd(d.ProcessName, d.DisplayOrder);
+        }
+        return map;
+    }
+
+    /// <summary>生产模式排序号：未登记/未知模式排最后</summary>
+    private static int GetProcessOrder(string mode, IReadOnlyDictionary<string, int> map)
+    {
+        if (string.IsNullOrEmpty(mode)) return int.MaxValue;
+        if (map.TryGetValue(mode, out var order)) return order;
+        var key = ProcessKeys.ToKey(mode);
+        return key != null && map.TryGetValue(key, out order) ? order : int.MaxValue;
     }
 
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()

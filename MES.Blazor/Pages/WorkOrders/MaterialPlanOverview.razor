@@ -104,12 +104,14 @@
                                                 </thead>
                                                 <tbody>
                                                     @* 待投料矩阵渲染 7 行（= RawMaterialLockMatrixRows.PendingRows）：
-                                                       完善用料 → 执行用料 5 阶段 → 质量补料 *@
+                                                       完善用料 → 执行用料 5 阶段 → 质量补料。
+                                                       2026-12-09 用户决策：整行无数据（工单数=0 且重量=0）的行不渲染。 *@
                                                     @foreach (var pendingRowIndex in PendingMatrixRowIndices)
                                                     {
                                                         if (pendingRowIndex < 0) continue;
                                                         var riCopy = pendingRowIndex;   // ⚠️ @foreach 内取本地副本供 lambda 使用
                                                         var row = _pendingSummary.MatrixRows[riCopy];
+                                                        if (row.RowCount == 0 && row.RowPendingWeight == 0) continue;   // 零数据行直接隐藏
                                                         var rowClickable = row.RowCount > 0;
                                                         <tr>
                                                             <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;@(rowClickable ? " cursor:pointer;" : "")"
@@ -168,12 +170,14 @@
                                                     <tbody>
                                                         @* 成购渲染四行（= RawMaterialLockMatrixRows.PurchaseRows，2026-12 用户决策）。
                                                            ⚠️ 四行 = 未购 / 已购未至 / 已至在库 / 已出库未开卡，对齐原料侧四档流转，
-                                                              点击按行口径联动（后端 ApplyMaterialPlanLinkFilter 的行条件分支）。 *@
+                                                              点击按行口径联动（后端 ApplyMaterialPlanLinkFilter 的行条件分支）。
+                                                           2026-12-09 用户决策：整行无数据（工单数=0 且重量=0）的行不渲染。 *@
                                                         @foreach (var purchaseRowIndex in PurchaseMatrixRowIndices)
                                                         {
                                                             if (purchaseRowIndex < 0) continue;
                                                             var riCopy = purchaseRowIndex;   // ⚠️ @foreach 内取本地副本供 lambda 使用
                                                             var row = _pendingSummary.MatrixRows[riCopy];
+                                                            if (row.RowPurchaseCount == 0 && row.RowPurchaseWeight == 0) continue;   // 零数据行直接隐藏
                                                             var rowClickable = row.RowPurchaseCount > 0;
                                                             <tr>
                                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;@(rowClickable ? " cursor:pointer;" : "")"

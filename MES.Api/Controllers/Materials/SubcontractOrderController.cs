@@ -130,7 +130,8 @@ public class SubcontractOrderController : ControllerBase
         [FromQuery] string? sortBy = null,
         [FromQuery] bool isDescending = true,
         [FromQuery] string? status = null,
-        [FromQuery] string? filters = null)
+        [FromQuery] string? filters = null,
+        [FromQuery] string? linkFilter = null)
     {
         if (pageSize > 5000) pageSize = 5000;
         var query = new QueryParams
@@ -146,7 +147,13 @@ public class SubcontractOrderController : ControllerBase
             try { query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
             catch { }
         }
-        var result = await _service.GetReturnItemListAsync(query, status);
+        SubcontractPiercingLinkFilterDto? linkFilterObj = null;
+        if (!string.IsNullOrEmpty(linkFilter))
+        {
+            try { linkFilterObj = JsonSerializer.Deserialize<SubcontractPiercingLinkFilterDto>(linkFilter, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }); }
+            catch { }
+        }
+        var result = await _service.GetReturnItemListAsync(query, status, linkFilterObj);
         return Ok(ApiResponse<PagedResult<SubcontractReturnItemListDto>>.Ok(result, "查询成功"));
     }
 

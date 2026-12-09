@@ -5,7 +5,6 @@ using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Interfaces.Scheduling;
 using MES.Shared.Constants;
-using System.Text.Json;
 
 namespace MES.Api.Controllers.Scheduling;
 
@@ -21,39 +20,26 @@ public class BatchPlanController : ControllerBase
         _service = service;
     }
 
-    [HttpGet("list")]
-    [Authorize(Roles = Roles.Policies.SchedulingView)]
-    public async Task<ActionResult<ApiResponse<PagedResult<BatchPlanDto>>>> GetPaged(
-        [FromQuery] int pageIndex = 1,
-        [FromQuery] int pageSize = 20,
-        [FromQuery] string? keyword = null,
-        [FromQuery] string? sortBy = null,
-        [FromQuery] bool isDescending = true,
-        [FromQuery] string? filters = null)
-    {
-        if (pageSize > 5000) pageSize = 5000;
-        var query = new QueryParams
-        {
-            PageIndex = pageIndex,
-            PageSize = pageSize,
-            Keyword = keyword,
-            SortBy = string.IsNullOrEmpty(sortBy) ? "ProductionBatchNo" : sortBy,
-            IsDescending = isDescending
-        };
-        if (!string.IsNullOrEmpty(filters))
-            query.Filters = JsonSerializer.Deserialize<List<FilterDescriptor>>(filters,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        var result = await _service.GetPagedAsync(query);
-        return Ok(ApiResponse<PagedResult<BatchPlanDto>>.Ok(result));
-    }
-
+    /// <summary>
+    /// 全量批次计划。sectionTab 支持多值（重复查询参数，如 ?sectionTab=a&amp;sectionTab=b）取并集；
+    /// 不传或全空 = 全部。
+    /// </summary>
     [HttpGet("all")]
     [Authorize(Roles = Roles.Policies.SchedulingView)]
     public async Task<ActionResult<ApiResponse<List<BatchPlanDto>>>> GetAll(
-        [FromQuery] string? sectionTab = null)
+        [FromQuery] string[]? sectionTab = null)
     {
-        var result = await _service.GetAllAsync(sectionTab);
+        var result = await _service.GetAllByTabsAsync(sectionTab);
         return Ok(ApiResponse<List<BatchPlanDto>>.Ok(result));
+    }
+
+    /// <summary>各工段 Tab 的批次数（键 = Tab Key），供前端隐藏无数据的 Tab 按钮。</summary>
+    [HttpGet("section-tab-counts")]
+    [Authorize(Roles = Roles.Policies.SchedulingView)]
+    public async Task<ActionResult<ApiResponse<Dictionary<string, int>>>> GetSectionTabCounts()
+    {
+        var result = await _service.GetSectionTabCountsAsync();
+        return Ok(ApiResponse<Dictionary<string, int>>.Ok(result));
     }
 
     [HttpGet("summary")]
@@ -62,22 +48,6 @@ public class BatchPlanController : ControllerBase
     {
         var result = await _service.GetSummaryAsync();
         return Ok(ApiResponse<List<BatchPlanSummaryRowDto>>.Ok(result));
-    }
-
-    [HttpGet("monthly-summary")]
-    [Authorize(Roles = Roles.Policies.BatchPlanSummaryView)]
-    public async Task<ActionResult<ApiResponse<List<BatchPlanMonthlySummaryRowDto>>>> GetMonthlySummary()
-    {
-        var result = await _service.GetMonthlySummaryAsync();
-        return Ok(ApiResponse<List<BatchPlanMonthlySummaryRowDto>>.Ok(result));
-    }
-
-    [HttpGet("filter-contexts")]
-    [Authorize(Roles = Roles.Policies.SchedulingView)]
-    public async Task<ActionResult<ApiResponse<Dictionary<string, List<string>>>>> GetFilterContexts()
-    {
-        var result = await _service.GetFilterContextsAsync();
-        return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
     [HttpGet("section-tab-options")]

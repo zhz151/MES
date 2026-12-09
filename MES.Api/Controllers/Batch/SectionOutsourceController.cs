@@ -287,8 +287,8 @@ public class SectionOutsourceController : ControllerBase
     // ========== 汇总 ==========
 
     /// <summary>
-    /// 实时委外在产汇总：按「在产单位 × 工段」二维表统计批次有效投料重量(kg，前端 /1000 显示 t)。
-    /// 数据源仅生产批次表，不依赖计划薄表；行 = 在产单位（合计降序），末尾追加「合计」行。
+    /// 实时委外在产汇总：扁平 3 列（委外单位 / 工段 / 现在产(kg，前端 /1000 显示 t)），按工段规范序排序，含厂内车间，末行「合计」。
+    /// 现在产口径对齐「月度委外数据」：当前未回收的委外发出记录发出重量。
     /// </summary>
     [HttpGet("pending-summary")]
     [Authorize(Roles = Roles.Policies.BatchView)]

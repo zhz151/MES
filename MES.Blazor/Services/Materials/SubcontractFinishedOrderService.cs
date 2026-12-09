@@ -16,7 +16,8 @@ public class SubcontractFinishedOrderService
     public SubcontractFinishedOrderService(AuthHttpClient http) => _http = http;
 
     public async Task<ApiResponse<PagedResult<SubcontractFinishedOrderDto>>> GetPagedAsync(
-        QueryParams query, string? status = null, DateTime? dateFrom = null, DateTime? dateTo = null)
+        QueryParams query, string? status = null, DateTime? dateFrom = null, DateTime? dateTo = null,
+        SubcontractFinishedLinkFilterDto? linkFilter = null)
     {
         try
         {
@@ -26,10 +27,31 @@ public class SubcontractFinishedOrderService
             if (dateFrom.HasValue) url += $"&dateFrom={dateFrom.Value:yyyy-MM-dd}";
             if (dateTo.HasValue) url += $"&dateTo={dateTo.Value:yyyy-MM-dd}";
             if (query.Filters is { Count: > 0 }) url += $"&filters={Uri.EscapeDataString(JsonSerializer.Serialize(query.Filters))}";
+            if (linkFilter != null) url += $"&linkFilter={Uri.EscapeDataString(JsonSerializer.Serialize(linkFilter))}";
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<SubcontractFinishedOrderDto>>>(url)
                    ?? ApiResponse<PagedResult<SubcontractFinishedOrderDto>>.Fail("获取数据失败");
         }
         catch (Exception ex) { return ApiResponse<PagedResult<SubcontractFinishedOrderDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<SubcontractFinishedInProgressResultDto>> GetInProgressAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<SubcontractFinishedInProgressResultDto>>($"{BaseUrl}/in-progress")
+                   ?? ApiResponse<SubcontractFinishedInProgressResultDto>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<SubcontractFinishedInProgressResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<SubcontractFinishedMonthlyResultDto>> GetMonthlyAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<SubcontractFinishedMonthlyResultDto>>($"{BaseUrl}/monthly")
+                   ?? ApiResponse<SubcontractFinishedMonthlyResultDto>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<SubcontractFinishedMonthlyResultDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     public async Task<ApiResponse<SubcontractFinishedOrderDto>> GetByIdAsync(int id)

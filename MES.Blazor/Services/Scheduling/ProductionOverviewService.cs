@@ -5,7 +5,7 @@ using MES.Core.DTOs.Scheduling;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 订单总况前端服务
+/// 产检负荷总览前端服务
 /// </summary>
 public class ProductionOverviewService
 {
@@ -17,16 +17,16 @@ public class ProductionOverviewService
         _http = http;
     }
 
-    public async Task<ApiResponse<ProductionOverviewDto>> GetOverviewAsync()
+    public async Task<ApiResponse<ProductionInspectionLoadDto>> GetInspectionLoadAsync()
     {
         try
         {
-            var response = await _http.GetFromJsonAsync<ApiResponse<ProductionOverviewDto>>($"{BaseUrl}/overview");
-            return response ?? ApiResponse<ProductionOverviewDto>.Fail("获取订单总况失败");
+            var response = await _http.GetFromJsonAsync<ApiResponse<ProductionInspectionLoadDto>>($"{BaseUrl}/inspection-load");
+            return response ?? ApiResponse<ProductionInspectionLoadDto>.Fail("获取产检负荷总览失败");
         }
         catch (Exception ex)
         {
-            return ApiResponse<ProductionOverviewDto>.Fail(ErrorMessageHelper.ToChinese(ex));
+            return ApiResponse<ProductionInspectionLoadDto>.Fail(ErrorMessageHelper.ToChinese(ex));
         }
     }
 }

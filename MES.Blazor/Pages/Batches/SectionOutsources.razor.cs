@@ -1252,7 +1252,6 @@ public partial class SectionOutsources
     private bool _showPendingCard;
     private bool _isLoadingPending;
     private List<SectionOutsourcePendingRowDto> _pendingRows = new();
-    private List<string> _pendingSections = new();
     private bool _showMonthlyCard;
     private bool _isLoadingMonthly;
     private List<SectionOutsourceMonthlyRowDto> _monthlyRows = new();
@@ -1426,38 +1425,9 @@ public partial class SectionOutsources
         StateHasChanged();
         try
         {
-            // 厂内单位集合（IsInternal=true 的委外单位），用于过滤厂内行
-            var internalVendors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var iv = await SectionOutsourceService.GetInternalVendorsAsync();
-            if (iv.Success && iv.Data != null)
-                internalVendors = new HashSet<string>(iv.Data, StringComparer.OrdinalIgnoreCase);
-
+            // 扁平 3 列（委外单位 / 工段 / 现在产），按工段规范序排序，厂内车间由后端单独成行，末行「合计」
             var data = (await SectionOutsourceService.GetPendingSummaryAsync()).Data ?? new SectionOutsourcePendingDto();
-
-            // 厂内行过滤（排除「合计」行，末尾按非厂内行重算合计）
-            var rows = data.Rows
-                .Where(r => r.OutsourceUnit != "合计" && !internalVendors.Contains(r.OutsourceUnit))
-                .ToList();
-
-            // 无任何非厂内行 → 显示空提示
-            if (rows.Count == 0)
-            {
-                _pendingRows = new();
-                _pendingSections = new();
-                return;
-            }
-
-            // 过滤后同步移除全空工段列
-            _pendingSections = data.Sections.Where(s => rows.Any(r => r.Cells.ContainsKey(s))).ToList();
-
-            // ⚠️ 重算「合计」行：仅对保留的非厂内单位求和（原「合计」含厂内重量，直接保留会与各行不勾稽）
-            rows.Add(new SectionOutsourcePendingRowDto
-            {
-                OutsourceUnit = "合计",
-                Cells = new(),
-                TotalCell = new SectionOutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
-            });
-            _pendingRows = rows;
+            _pendingRows = data.Rows;
         }
         catch (Exception ex)
         {
@@ -1469,13 +1439,6 @@ public partial class SectionOutsources
             StateHasChanged();
         }
     }
-
-    /// <summary>委外在产单元格仅总量(t) 格式化：kg /1000 保留 1 位，0 值留空（不显示流转/特急）</summary>
-    private static string FormatTotalOnly(decimal kg)
-        => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
-
-    private static decimal CellTotal(Dictionary<string, SectionOutsourcePendingCellDto> cells, string section)
-        => cells.TryGetValue(section, out var c) ? c.Total : 0m;
 
     /// <summary>打印「实时委外在产」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintPendingTable()

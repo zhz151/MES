@@ -1954,49 +1954,62 @@ public class QualityInspectionRecordServiceTests : TestBase
             .WithMessage("*定尺长度(6000)不符合工单(WO-001)的定尺长度*");
     }
 
-    // ========== 成检量汇总（近日/月度，按检验项目统计，全部成品检验记录合并） ==========
+    // ========== 检验汇总（近日/月度，按「检验项目+生产模式」统计；后端不返回合计行，合计由前端按展示行求和） ==========
 
-    private static QualityInspectionRecentSummaryRowDto Row(List<QualityInspectionRecentSummaryRowDto> rows, string item)
-        => rows.Single(r => r.InspectionItem == item);
+    private static QualityInspectionRecentSummaryRowDto Row(List<QualityInspectionRecentSummaryRowDto> rows, string item, string? processName = null)
+        => rows.Single(r => r.InspectionItem == item && r.ProcessName == (processName ?? string.Empty));
 
-    private static QualityInspectionMonthlySummaryRowDto Row(List<QualityInspectionMonthlySummaryRowDto> rows, string item)
-        => rows.Single(r => r.InspectionItem == item);
+    private static QualityInspectionMonthlySummaryRowDto Row(List<QualityInspectionMonthlySummaryRowDto> rows, string item, string? processName = null)
+        => rows.Single(r => r.InspectionItem == item && r.ProcessName == (processName ?? string.Empty));
 
     [Fact]
-    public async Task GetRecentSummaryAsync_按检验项目聚合_今日前3日前6日_合计_全部合并()
+    public async Task GetRecentSummaryAsync_按检验项目加生产模式聚合_今日前3日前6日()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         var today = DateTime.Today;
         await AddQualityInspectionRecord(ctx, batch, SectionKeys.PMIInspection, today, 1000m, InspectionStage.FormalInspection);         // 今日 PMI 成检
-        await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, today.AddDays(-1), 2000m, null);                      // 昨天 表检（前3日+前6日窗口）
+        await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, today.AddDays(-1), 2000m, null);                      // 昨天 表检（未登记生产模式）
         await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, today.AddDays(-4), 3000m, null);                              // 今天-4 表检（前6日窗口，非前3日）
 
         var svc = CreateService(ctx);
         var rows = await svc.GetRecentSummaryAsync();
 
-        Row(rows, "PMI").TodayWeight.Should().Be(1000m);
+        rows.Count.Should().Be(2, "行 = 检验项目+生产模式组合，后端不再返回合计行");
+        Row(rows, "PMI", FormalProcessName).TodayWeight.Should().Be(1000m);
         Row(rows, "表检").Last3DaysWeight.Should().Be(2000m);
         Row(rows, "表检").Last7DaysWeight.Should().Be(5000m);
-        Row(rows, "合计").TodayWeight.Should().Be(1000m);
-        Row(rows, "合计").Last3DaysWeight.Should().Be(2000m);
-        Row(rows, "合计").Last7DaysWeight.Should().Be(5000m);
+        rows.Should().NotContain(r => r.InspectionItem == "合计");
     }
 
     [Fact]
-    public async Task GetRecentSummaryAsync_整行全0检验项目隐藏_仅保留合计()
+    public async Task GetRecentSummaryAsync_同检验项目多生产模式_拆分为多行()
     {
         var ctx = CreateDbContext();
-        // 无任何成品检验记录 → 全部检验项目行全 0，应默认隐藏，仅保留合计行
+        var batch = await SeedBatchAsync(ctx);
+        var today = DateTime.Today;
+        await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, today, 1000m, InspectionStage.FormalInspection);
+        await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, today, 400m, null);
+
+        var rows = await CreateService(ctx).GetRecentSummaryAsync();
+
+        rows.Count.Should().Be(2);
+        Row(rows, "表检", FormalProcessName).TodayWeight.Should().Be(1000m);
+        Row(rows, "表检").TodayWeight.Should().Be(400m);
+    }
+
+    [Fact]
+    public async Task GetRecentSummaryAsync_无数据_返回空行集()
+    {
+        var ctx = CreateDbContext();
         var svc = CreateService(ctx);
         var rows = await svc.GetRecentSummaryAsync();
 
-        rows.Count.Should().Be(1);
-        rows[0].InspectionItem.Should().Be("合计");
+        rows.Should().BeEmpty("无任何检验记录 → 无组合行，合计行由前端处理");
     }
 
     [Fact]
-    public async Task GetMonthlySummaryAsync_按本年月份聚合_全部合并_合计()
+    public async Task GetMonthlySummaryAsync_按检验项目加生产模式聚合_按月累加()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -2008,23 +2021,36 @@ public class QualityInspectionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
         var rows = await svc.GetMonthlySummaryAsync();
 
-        Row(rows, "PMI").MonthlyWeights[0].Should().Be(1000m);   // 1月
+        rows.Count.Should().Be(2, "行 = 检验项目+生产模式组合，后端不再返回合计行");
+        Row(rows, "PMI", FormalProcessName).MonthlyWeights[0].Should().Be(1000m);   // 1月
         Row(rows, "表检").MonthlyWeights[5].Should().Be(2000m);      // 6月
         Row(rows, "表检").MonthlyWeights[11].Should().Be(3000m);     // 12月
-        Row(rows, "合计").MonthlyWeights[0].Should().Be(1000m);
-        Row(rows, "合计").MonthlyWeights[5].Should().Be(2000m);
-        Row(rows, "合计").MonthlyWeights[11].Should().Be(3000m);
     }
 
     [Fact]
-    public async Task GetMonthlySummaryAsync_整行全0检验项目隐藏_仅保留合计()
+    public async Task GetMonthlySummaryAsync_同检验项目多生产模式_拆分为多行()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var year = DateTime.Today.Year;
+        await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, new DateTime(year, 3, 1), 1000m, InspectionStage.FormalInspection);
+        await AddQualityInspectionRecord(ctx, batch, SectionKeys.Inspection, new DateTime(year, 3, 2), 500m, null);
+
+        var rows = await CreateService(ctx).GetMonthlySummaryAsync();
+
+        rows.Count.Should().Be(2);
+        Row(rows, "表检", FormalProcessName).MonthlyWeights[2].Should().Be(1000m);
+        Row(rows, "表检").MonthlyWeights[2].Should().Be(500m);
+    }
+
+    [Fact]
+    public async Task GetMonthlySummaryAsync_无数据_返回空行集()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
         var rows = await svc.GetMonthlySummaryAsync();
 
-        rows.Count.Should().Be(1);
-        rows[0].InspectionItem.Should().Be("合计");
+        rows.Should().BeEmpty("无任何检验记录 → 无组合行，合计行由前端处理");
     }
 
     private async Task AddQualityInspectionRecord(AppDbContext ctx, ProductionBatch batch, string sectionKey,

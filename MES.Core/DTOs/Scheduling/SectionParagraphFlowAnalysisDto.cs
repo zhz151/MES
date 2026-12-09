@@ -17,6 +17,9 @@ public class SectionParagraphFlowAnalysisDto
     /// <summary>待在产重量（计算值，吨）</summary>
     public decimal? PendingTotal { get; set; }
 
+    /// <summary>待在产批次计数（计算值，与 PendingTotal 同源：生产中 + 待产批次，前端显示为"x批y吨"）</summary>
+    public int PendingBatchCount { get; set; }
+
     /// <summary>日流转设定（可编辑）</summary>
     public decimal? DailyFlowTarget { get; set; }
 
@@ -31,19 +34,4 @@ public class SectionParagraphFlowAnalysisDto
 
     /// <summary>状态判定：偏少/正常/过多（计算值，前端显示名"总况判定"）</summary>
     public string? StatusJudgment { get; set; }
-
-    /// <summary>重点批次计数（来自批次计划，按(待产生产模式, 工段, 产类)匹配段落 3 类规则上卷）</summary>
-    public int KeyBatchCount { get; set; }
-
-    /// <summary>重点批次重量（来自批次计划）</summary>
-    public decimal? KeyBatchWeight { get; set; }
-
-    /// <summary>计划流转量（批次计划中流转=是的重量汇总，吨）</summary>
-    public decimal? PlanFlowQuantity { get; set; }
-
-    /// <summary>计划流转判定：计划流转量 &gt; 日流转设定 → 加速，否则 -</summary>
-    public string? PlanFlowJudgment { get; set; }
-
-    /// <summary>重点批重量（批次计划中流转=是 且 等级=优先急 的重量汇总，吨）</summary>
-    public decimal? PlanKeyWeight { get; set; }
 }

@@ -8,7 +8,9 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Shared.Constants;
+using MES.Core.Constants;
 using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
@@ -30,6 +32,19 @@ public partial class SubcontractFinishedOrders
     private string _searchKeyword = string.Empty;
     private string _dateFrom = string.Empty;
     private string _dateTo = string.Empty;
+
+    // ========== 汇总折叠卡片（懒加载） ==========
+    private bool _showInProgress;
+    private bool _isLoadingInProgress;
+    private SubcontractFinishedInProgressResultDto? _inProgressData;
+
+    private bool _showMonthly;
+    private bool _isLoadingMonthly;
+    private SubcontractFinishedMonthlyResultDto? _monthlyData;
+
+    // ========== 「委外制成品未完成」卡片点击联动筛选 ==========
+    private SubcontractFinishedLinkFilterDto? _finishedLinkFilter;
+    private string? _finishedLinkLabel;
 
     private string sortColumn = "OrderDate";
     private bool sortDescending = true;
@@ -78,6 +93,7 @@ public partial class SubcontractFinishedOrders
         // ===== ① 基本信息 =====
         new() { Key = "OrderNo",              Label = "委外单号",       SortKey = "OrderNo",              FilterType = "string", Width = "160", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "WorkOrderNo",          Label = "工单号",         SortKey = "WorkOrderNo",          FilterType = "string", Width = "150", GroupKey = 1, GroupName = "① 基本信息" },
+        new() { Key = "UrgencyLevel",         Label = "紧急性",                                                               Width = "90",  GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "OrderDate",            Label = "下单日期",       SortKey = "OrderDate",            IsRequired = true,     Width = "110", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "SupplierName",         Label = "委外单位",       SortKey = "SupplierName",         FilterType = "string", IsRequired = true, Width = "150", GroupKey = 1, GroupName = "① 基本信息" },
         new() { Key = "ProcessContent",       Label = "加工内容",       SortKey = "ProcessContent",       FilterType = "string", Width = "140", GroupKey = 1, GroupName = "① 基本信息" },
@@ -138,7 +154,7 @@ public partial class SubcontractFinishedOrders
 
     private async Task OnColumnToggle(ColumnDef col) => await SaveColumnPrefs();
 
-    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("subcontract_finished_orders_v3", null, _allColumns);
+    private async Task SaveColumnPrefs() => await ColumnPrefs.SaveAsync("subcontract_finished_orders_v4", null, _allColumns);
 
     private async Task ResetColumnDisplay()
     {
@@ -229,7 +245,7 @@ public partial class SubcontractFinishedOrders
             DateTime? dateFrom = DateTime.TryParse(_dateFrom, out var dFrom) ? dFrom : null;
             DateTime? dateTo = DateTime.TryParse(_dateTo, out var dTo) ? dTo : null;
 
-            var result = await FinishedService.GetPagedAsync(query, status: null, dateFrom: dateFrom, dateTo: dateTo);
+            var result = await FinishedService.GetPagedAsync(query, status: null, dateFrom: dateFrom, dateTo: dateTo, linkFilter: _finishedLinkFilter);
 
             // 竞态保护：丢弃过期请求结果
             if (version != _loadVersion)
@@ -423,6 +439,12 @@ public partial class SubcontractFinishedOrders
                 {
                     builder.AddContent(0, string.IsNullOrWhiteSpace(item.WorkOrderNo) ? "-" : item.WorkOrderNo);
                 }
+                break;
+            case "UrgencyLevel":
+                builder.AddContent(0, string.IsNullOrWhiteSpace(item.UrgencyLevel)
+                    ? "-"
+                    : (DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, item.UrgencyLevel)
+                       ?? UrgencyLevelKeys.ToChinese(item.UrgencyLevel) ?? "-"));
                 break;
             case "SupplierName":
                 builder.AddContent(0, item.SupplierName);
@@ -704,7 +726,7 @@ public partial class SubcontractFinishedOrders
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("subcontract_finished_orders_v3", null);
+        var saved = await ColumnPrefs.LoadAsync("subcontract_finished_orders_v4", null);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -752,6 +774,13 @@ public partial class SubcontractFinishedOrders
                 }
                 catch { }
             }
+            if (savedState.Extras?.TryGetValue("finishedLinkFilter", out var lf) == true && !string.IsNullOrEmpty(lf))
+            {
+                try { _finishedLinkFilter = JsonSerializer.Deserialize<SubcontractFinishedLinkFilterDto>(lf); }
+                catch { _finishedLinkFilter = null; }
+            }
+            if (savedState.Extras?.TryGetValue("finishedLinkLabel", out var llb) == true)
+                _finishedLinkLabel = llb;
         }
 
         if (savedState != null && table != null)
@@ -801,6 +830,11 @@ public partial class SubcontractFinishedOrders
             extras["columnFilters"] = JsonSerializer.Serialize(_columnFilters.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()));
         if (!string.IsNullOrEmpty(_dateFrom)) extras["dateFrom"] = _dateFrom;
         if (!string.IsNullOrEmpty(_dateTo)) extras["dateTo"] = _dateTo;
+        if (_finishedLinkFilter != null)
+        {
+            extras["finishedLinkFilter"] = JsonSerializer.Serialize(_finishedLinkFilter);
+            if (!string.IsNullOrEmpty(_finishedLinkLabel)) extras["finishedLinkLabel"] = _finishedLinkLabel!;
+        }
         var state = new PageState
         {
             SortBy = sortColumn,
@@ -811,4 +845,149 @@ public partial class SubcontractFinishedOrders
         };
         await PageState.SaveAsync("subcontractfinishedorders", state);
     }
+
+    // ========== 委外制成品汇总折叠卡片（懒加载） ==========
+
+    private async Task ToggleInProgress()
+    {
+        _showInProgress = !_showInProgress;
+        if (_showInProgress && _inProgressData == null) await LoadInProgressAsync();
+    }
+
+    private async Task ToggleMonthly()
+    {
+        _showMonthly = !_showMonthly;
+        if (_showMonthly && _monthlyData == null) await LoadMonthlyAsync();
+    }
+
+    private async Task LoadInProgressAsync()
+    {
+        _isLoadingInProgress = true;
+        StateHasChanged();
+        try
+        {
+            var result = await FinishedService.GetInProgressAsync();
+            _inProgressData = result.Success && result.Data != null ? result.Data : null;
+        }
+        catch (Exception ex) { Snackbar.Add($"委外制成品未完成数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
+        finally { _isLoadingInProgress = false; StateHasChanged(); }
+    }
+
+    private async Task LoadMonthlyAsync()
+    {
+        _isLoadingMonthly = true;
+        StateHasChanged();
+        try
+        {
+            var result = await FinishedService.GetMonthlyAsync();
+            _monthlyData = result.Success && result.Data != null ? result.Data : null;
+        }
+        catch (Exception ex) { Snackbar.Add($"月度委外制成品数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
+        finally { _isLoadingMonthly = false; StateHasChanged(); }
+    }
+
+    // ========== 委外制成品汇总格式化 ==========
+
+    /// <summary>吨(t) 格式化：kg/1000 保留 1 位，0 值留空</summary>
+    private static string FormatTon(decimal kg) => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
+
+    /// <summary>月度单元格格式化：「发X/回Y」（t），0 值留空</summary>
+    private static string FormatSendRecoverText(decimal send, decimal rec)
+    {
+        if (send <= 0 && rec <= 0) return string.Empty;
+        var parts = new List<string>();
+        if (send > 0) parts.Add("发" + (send / 1000m).ToString("F1"));
+        if (rec > 0) parts.Add("回" + (rec / 1000m).ToString("F1"));
+        return string.Join("/", parts);
+    }
+
+    /// <summary>紧急性列标题：空键 = 未分级，其余走字典中文（缺省回落固定映射）</summary>
+    private static string GetFinishedUrgencyLabel(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return "未分级";
+        return DictValueDisplayHelper.GetText(DictValueDefaults.UrgencyLevelKey, key)
+               ?? (UrgencyLevelKeys.KeyToChinese.TryGetValue(key, out var cn) ? cn : key);
+    }
+
+    /// <summary>可点击（未完成量&gt;0）单元格的指针/配色提示；0 值留空不可点。</summary>
+    private static string InProgressClickStyle(decimal value)
+        => value > 0 ? "cursor:pointer; color:#1565c0;" : "";
+
+    // ========== 「委外制成品未完成」卡片点击联动筛选（2026-12-09，仿圆钢在穿孔） ==========
+
+    /// <summary>点击未完成数据格（委外单位×紧急性）：0 值不响应；合计行按「不限单位」、否则按单位+紧急性联动。</summary>
+    private async Task OnFinishedCellClick(string supplier, string urgencyKey, decimal value)
+    {
+        if (value <= 0) return;
+        var supplierFilter = supplier == "合计" ? null : supplier;
+        await ApplyFinishedLinkAsync(supplierFilter, urgencyKey);
+    }
+
+    /// <summary>点击未完成「合计」列数据格（单位合计/全部合计）：0 值不响应；只按单位联动（合计行=全部未完成）。</summary>
+    private async Task OnFinishedTotalCellClick(string supplier, decimal value)
+    {
+        if (value <= 0) return;
+        var supplierFilter = supplier == "合计" ? null : supplier;
+        await ApplyFinishedLinkAsync(supplierFilter, null);
+    }
+
+    /// <summary>核心：设置未完成联动条件、覆盖现有搜索/列筛选、重载主表。</summary>
+    private async Task ApplyFinishedLinkAsync(string? supplierName, string? urgencyKey)
+    {
+        var parts = new List<string> { "委外制成品未完成" };
+        if (!string.IsNullOrEmpty(supplierName)) parts.Add(supplierName!);
+        if (urgencyKey != null)
+            parts.Add(string.IsNullOrEmpty(urgencyKey)
+                ? "未分级"
+                : (UrgencyLevelKeys.ToChinese(urgencyKey) ?? urgencyKey));
+
+        _finishedLinkFilter = new SubcontractFinishedLinkFilterDto
+        {
+            SupplierName = string.IsNullOrEmpty(supplierName) ? null : supplierName,
+            UrgencyKey = urgencyKey,
+        };
+        _finishedLinkLabel = string.Join(" · ", parts);
+
+        // 覆盖现有搜索/列筛选，重置到第一页
+        _searchKeyword = string.Empty;
+        _columnFilters.Clear();
+        _resetToFirstPage = true;
+
+        await SavePageStateAsync();
+        if (table != null) await table.ReloadServerData();
+        StateHasChanged();
+        Snackbar.Add($"已按「{_finishedLinkLabel}」联动筛选委外制成品", Severity.Info);
+    }
+
+    /// <summary>清除未完成联动筛选，恢复全量列表。</summary>
+    private async Task ClearFinishedLinkAsync()
+    {
+        _finishedLinkFilter = null;
+        _finishedLinkLabel = null;
+        _resetToFirstPage = true;
+        await SavePageStateAsync();
+        if (table != null) await table.ReloadServerData();
+        StateHasChanged();
+    }
+
+    // ========== 委外制成品汇总打印（前端 printRawHtml 直接打印 DOM 表格） ==========
+
+    private async Task PrintTableAsync(string tableId, string title)
+    {
+        try
+        {
+            var html = await JS.InvokeAsync<string>("getTableHtml", tableId);
+            if (!string.IsNullOrEmpty(html))
+                await JS.InvokeVoidAsync("printRawHtml", html, title);
+            else
+                Snackbar.Add("未找到可打印的汇总表格", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
+
+    private Task PrintInProgressTable() => PrintTableAsync("#sc-finished-in-progress-table", "委外制成品未完成");
+    private Task PrintMonthlyTable() => PrintTableAsync("#sc-finished-monthly-table", "月度委外制成品");
 }

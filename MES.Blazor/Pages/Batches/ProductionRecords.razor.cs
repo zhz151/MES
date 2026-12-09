@@ -154,6 +154,107 @@ public partial class ProductionRecords
     private bool _isLoadingRecentSummary;
     private bool _isLoadingMonthlySummary;
 
+    /// <summary>汇总卡片当前筛选的工段（两卡共用；null=全部工段）</summary>
+    private string? _selectedSummarySection;
+
+    /// <summary>汇总卡片当前筛选的生产模式（两卡共用；null=全部生产模式）</summary>
+    private string? _selectedSummaryProcess;
+
+    /// <summary>汇总行生产模式显示（Key → 配置表中文；空值显示「-」）。</summary>
+    private static string FormatSummaryProcess(string? processName)
+        => string.IsNullOrWhiteSpace(processName) ? "-" : ProcessDisplayHelper.GetProcessNameText(processName);
+
+    /// <summary>当前筛选下的「近日生产量」可见行（两卡共用筛选；排除后端合计行）</summary>
+    private List<BatchPlanSummaryRowDto> GetVisibleRecentRows()
+        => _recentSummaryRows.Where(r => MatchSummaryFilter(r.SectionName, r.ProcessName)).ToList();
+
+    /// <summary>当前筛选下的「月度生产量」可见行（两卡共用筛选；排除后端合计行）</summary>
+    private List<BatchPlanMonthlySummaryRowDto> GetVisibleMonthlyRows()
+        => _monthlySummaryRows.Where(r => MatchSummaryFilter(r.SectionName, r.ProcessName)).ToList();
+
+    /// <summary>行是否命中「工段 + 生产模式」筛选（排除后端「合计」行）</summary>
+    private bool MatchSummaryFilter(string? sectionName, string? processName)
+    {
+        if (string.Equals(sectionName, "合计", StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedSummarySection != null
+            && !string.Equals(sectionName ?? string.Empty, _selectedSummarySection, StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedSummaryProcess != null
+            && !string.Equals(processName ?? string.Empty, _selectedSummaryProcess, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>点击工段：筛选该工段的全部生产模式（并清掉生产模式筛选），再点取消</summary>
+    private void ToggleSummarySectionFilter(string? sectionName)
+    {
+        var target = sectionName ?? string.Empty;
+        var same = _selectedSummarySection != null
+            && string.Equals(_selectedSummarySection, target, StringComparison.OrdinalIgnoreCase);
+        _selectedSummarySection = same ? null : target;
+        _selectedSummaryProcess = null;
+    }
+
+    /// <summary>清除工段与生产模式筛选（返回全部组合行）</summary>
+    private void ClearSummarySectionFilter()
+    {
+        _selectedSummarySection = null;
+        _selectedSummaryProcess = null;
+    }
+
+    /// <summary>点击生产模式：同一模式再次点击=取消，否则筛选该模式（工段筛选保留，可继续下钻）</summary>
+    private void ToggleSummaryProcessFilter(string? processName)
+    {
+        var target = processName ?? string.Empty;
+        _selectedSummaryProcess = _selectedSummaryProcess != null
+            && string.Equals(_selectedSummaryProcess, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    /// <summary>清除生产模式筛选（保留工段筛选）</summary>
+    private void ClearSummaryProcessFilter() => _selectedSummaryProcess = null;
+
+    /// <summary>数据重载后筛选值已不存在则自动清除，避免卡片恒空</summary>
+    private void ResetSummaryFilterIfNoMatch()
+    {
+        if (_selectedSummarySection != null)
+        {
+            var anySection = _recentSummaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.SectionName ?? string.Empty, _selectedSummarySection, StringComparison.OrdinalIgnoreCase))
+                || _monthlySummaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.SectionName ?? string.Empty, _selectedSummarySection, StringComparison.OrdinalIgnoreCase));
+            if (!anySection) _selectedSummarySection = null;
+        }
+
+        if (_selectedSummaryProcess != null)
+        {
+            var anyProcess = _recentSummaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.ProcessName ?? string.Empty, _selectedSummaryProcess, StringComparison.OrdinalIgnoreCase))
+                || _monthlySummaryRows.Any(r => !string.Equals(r.SectionName, "合计", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(r.ProcessName ?? string.Empty, _selectedSummaryProcess, StringComparison.OrdinalIgnoreCase));
+            if (!anyProcess) _selectedSummaryProcess = null;
+        }
+    }
+
+    /// <summary>工段单元格样式（点击筛选）</summary>
+    private string GetSummarySectionCellStyle(string? sectionName)
+    {
+        var isSelected = _selectedSummarySection != null
+            && string.Equals(_selectedSummarySection, sectionName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    /// <summary>生产模式单元格样式（常态加粗；被筛选的模式加下划线）</summary>
+    private string GetSummaryModeCellStyle(string? processName)
+    {
+        var isSelected = _selectedSummaryProcess != null
+            && string.Equals(_selectedSummaryProcess, processName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:700;";
+    }
+
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
         "Quantity", "Weight",
@@ -713,7 +814,7 @@ public partial class ProductionRecords
 
     // ========== 产量统计加载/打印 ==========
 
-    /// <summary>切换「近日生产量数据」折叠卡片（首次展开时懒加载）</summary>
+    /// <summary>切换「近日生产数据」折叠卡片（首次展开时懒加载）</summary>
     private async Task ToggleRecentSummaryCard()
     {
         _showRecentSummaryCard = !_showRecentSummaryCard;
@@ -721,7 +822,7 @@ public partial class ProductionRecords
             await LoadRecentSummaryAsync();
     }
 
-    /// <summary>切换「月度生产量数据」折叠卡片（首次展开时懒加载）</summary>
+    /// <summary>切换「月度生产数据」折叠卡片（首次展开时懒加载）</summary>
     private async Task ToggleMonthlySummaryCard()
     {
         _showMonthlySummaryCard = !_showMonthlySummaryCard;
@@ -736,10 +837,11 @@ public partial class ProductionRecords
             _isLoadingRecentSummary = true;
             StateHasChanged();
             _recentSummaryRows = await ProductionSummarySvc.GetRecentSummaryAsync();
+            ResetSummaryFilterIfNoMatch();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"近日生产量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            Snackbar.Add($"近日生产数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -758,10 +860,11 @@ public partial class ProductionRecords
             _monthlyLabels = Enumerable.Range(1, 12)
                 .Select(m => new DateTime(DateTime.Today.Year, m, 1).ToString("yyyy-MM"))
                 .ToList();
+            ResetSummaryFilterIfNoMatch();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"月度生产量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            Snackbar.Add($"月度生产数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -770,20 +873,16 @@ public partial class ProductionRecords
         }
     }
 
-    /// <summary>重量(t) 格式化：kg /1000 显示 t（保留 1 位），0 值留空（防视觉污染）</summary>
-    private static string FormatT(decimal kg)
-        => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
-
-    /// <summary>打印「近日生产量数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    /// <summary>打印「近日生产数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintRecentSummaryTable()
     {
         try
         {
             var html = await JS.InvokeAsync<string>("getTableHtml", "#production-records-recent-summary-table");
             if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, "近日生产量数据");
+                await JS.InvokeVoidAsync("printRawHtml", html, "近日生产数据");
             else
-                Snackbar.Add("未找到可打印的近日生产量表格", Severity.Warning);
+                Snackbar.Add("未找到可打印的近日生产数据表格", Severity.Warning);
         }
         catch (Exception ex)
         {
@@ -791,16 +890,16 @@ public partial class ProductionRecords
         }
     }
 
-    /// <summary>打印「月度生产量数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    /// <summary>打印「月度生产数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintMonthlySummaryTable()
     {
         try
         {
             var html = await JS.InvokeAsync<string>("getTableHtml", "#production-records-monthly-summary-table");
             if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, "月度生产量数据");
+                await JS.InvokeVoidAsync("printRawHtml", html, "月度生产数据");
             else
-                Snackbar.Add("未找到可打印的月度生产量表格", Severity.Warning);
+                Snackbar.Add("未找到可打印的月度生产数据表格", Severity.Warning);
         }
         catch (Exception ex)
         {

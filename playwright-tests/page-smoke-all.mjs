@@ -126,7 +126,7 @@ const PAGES = [
   { name: 'ColdRollMachineConfigs',   path: '/cold-roll-machine-configs',     type: 'LIST' },
   // ※ 2026-12-02：ColdRollMachineGroupConfigs 页面已随冷轧排程重构删除
   // ※ 2026-12-03：FinalInspectionPlan 页面已并入生产执行计划后删除
-  { name: 'PlanOverview',             path: '/plan-overview',                 type: 'SPECIAL' },  // 纯看板页，无表格
+  // ※ 2026-12-09：PlanOverview（订单负荷总量）页面已随菜单删除
   // ※ 2026-10-15：RawMaterialLockPlan 页面已删除
   { name: 'WorkOrderSchedules',       path: '/scheduling-plans',              type: 'LIST' },
 

@@ -1,163 +1,143 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.DTOs.Batch;
-using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
-using MES.Services.Extensions;
 
 namespace MES.Services.Batch;
 
 /// <summary>
 /// 实时委外在产汇总查询服务（批次执行上下文）。
-/// 2026-11-04 由计划排程上下文（原 <c>BatchPlanService.GetOutsourcePendingAsync</c>）整体上收：
-/// 数据源 100% 生产批次表，不含任何计划属性（原「流转 / 特急」两值已删除）。
-/// 口径：状态在产(BatchStatus.InProgress)/未产(BatchStatus.None) 且有当前委外单位（CurrentOutsource 非空）的批次，
-/// 取有效投料重量（CurrentValidWeight），按（CurrentOutsource 在产单位, 当前生产模式/当前工段显示名归列）聚合。
-/// 不依赖委外发出/回收（SectionOutsource/OutsourceRecovery），不依赖计划薄表。
+/// 2026-12-09 改版：对齐「月度委外数据」表的「现在产」口径，输出扁平 3 列（委外单位 / 工段 / 现在产），按工段规范序排序。
+/// 口径 = 当前未回收的委外发出记录发出重量（正常回收 + 非正常回收未达发出 × 单工段 95% / 多工段 90% 阈值），
+/// 与发出年度无关的实时存量；<b>含厂内车间</b>（SectionOutsource.IsInternal=true，各车间单独成行）。
+/// 工段归行按生产记录「月度生产量数据」表全工段样式（<see cref="ProductionSummaryHelper.ResolveAllSectionTabName"/>），
+/// 多工段按「起始工段@起始生产模式 → 截止工段@截止生产模式」区间文本单独成行；末行「合计」。
+/// 注：本服务「现在产」与 <c>SectionOutsourceService.GetMonthlyOutsourceAsync</c> 的「现在产」列同源同口径，
+/// 唯一差异为本服务包含厂内（月度表按需求排除厂内）；两处阈值与归行逻辑须保持一致，改动时同步。
 /// </summary>
 public class SectionOutsourcePendingQueryService : ISectionOutsourcePendingQueryService
 {
     private readonly AppDbContext _context;
-    private readonly IProcessDefinitionService _processDefService;
-    private readonly IStandardWorkDayService _standardWorkDayService;
+    private readonly IConfigParameterService _configService;
 
     public SectionOutsourcePendingQueryService(
         AppDbContext context,
-        IProcessDefinitionService processDefService,
-        IStandardWorkDayService standardWorkDayService)
+        IConfigParameterService configService)
     {
         _context = context;
-        _processDefService = processDefService;
-        _standardWorkDayService = standardWorkDayService;
+        _configService = configService;
     }
 
     public async Task<SectionOutsourcePendingDto> GetPendingSummaryAsync()
     {
-        // ===== 0. 列序配置（与生产量汇总/批次计划同源：冷轧冷拔按生产模式，普通按启用工段）=====
-        var (sectionIndex, sectionDisplay, processDisplay, coldRollKeys) = await BuildSectionOrderAsync();
-
-        // ===== 1. 在产/未产 + 有当前委外单位的批次 =====
-        var batches = await _context.ProductionBatches
+        // ===== 1. 有发出重量的委外记录（含厂内），用于「现在产」判定 =====
+        var outsources = await _context.SectionOutsources
             .AsNoTracking()
-            .Where(b => (b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress)
-                        && b.CurrentOutsource != null && b.CurrentOutsource != "")
-            .Select(b => new
+            .Where(s => s.SendWeight.HasValue && s.SendWeight.Value > 0)
+            .Select(s => new
             {
-                b.CurrentOutsource,
-                b.CurrentGroupName,
-                b.CurrentSectionName,
-                b.CurrentValidWeight
+                s.Id, s.OutsourceVendor, s.SendWeight,
+                s.ProcessGroupId, s.ProcessName, s.SectionName,
+                s.EndProcessGroupId, s.EndProcessName, s.EndSectionName
             })
             .ToListAsync();
 
-        // ===== 2. 按（在产单位, 工段列）聚合总量 =====
-        var cells = new Dictionary<(string Unit, string Section), decimal>();
-        foreach (var b in batches)
-        {
-            var tab = ResolveSummaryTabName(b.CurrentGroupName, b.CurrentSectionName, coldRollKeys, processDisplay, sectionDisplay);
-            if (tab == null || !sectionIndex.ContainsKey(tab)) continue; // 无对应工段列（如检验工段无委外）→ 丢弃
-            var weight = (decimal)(b.CurrentValidWeight ?? 0);
-            if (weight <= 0) continue;
-            var key = (b.CurrentOutsource!, tab);
-            cells[key] = cells.TryGetValue(key, out var v) ? v + weight : weight;
-        }
-
-        // ===== 3. 列 = 有数据的工段（配置规范序，未知列放末尾）=====
-        var sections = cells.Keys.Select(c => c.Section)
-            .Distinct(StringComparer.Ordinal)
-            .OrderBy(s => sectionIndex.TryGetValue(s, out var idx) ? idx : int.MaxValue)
-            .ThenBy(s => s, StringComparer.Ordinal)
-            .ToList();
-
-        // ===== 4. 行 = 在产单位（合计降序），每行 TotalCell = 该行总量 =====
-        var rows = cells
-            .GroupBy(c => c.Key.Unit, StringComparer.Ordinal)
-            .Select(g =>
+        // ===== 2. 回收合计（正常 + 非正常）按委外记录归集 =====
+        var recoveryTotals = (await _context.OutsourceRecoveries
+            .AsNoTracking()
+            .GroupBy(r => r.SectionOutsourceId)
+            .Select(g => new
             {
-                var row = new SectionOutsourcePendingRowDto { OutsourceUnit = g.Key };
-                foreach (var kv in g)
-                    row.Cells[kv.Key.Section] = new SectionOutsourcePendingCellDto { Total = kv.Value };
-                row.TotalCell = new SectionOutsourcePendingCellDto { Total = g.Sum(kv => kv.Value) };
-                return row;
+                SectionOutsourceId = g.Key,
+                Total = g.Sum(r => (r.RecoveryWeight ?? 0) + (r.UnprocessedWeight ?? 0))
             })
-            .OrderByDescending(r => r.TotalCell.Total)
-            .ThenBy(r => r.OutsourceUnit, StringComparer.Ordinal)
+            .ToListAsync())
+            .ToDictionary(x => x.SectionOutsourceId, x => x.Total);
+
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
+
+        // ===== 3. 按（委外单位, 工段Tab）聚合「现在产」=====
+        var rows = new Dictionary<string, SectionOutsourcePendingRowDto>(StringComparer.OrdinalIgnoreCase);
+        var sortIndexes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var o in outsources)
+        {
+            var isMulti = o.ProcessGroupId != o.EndProcessGroupId
+                || !string.Equals(SectionKeys.ToKey(o.SectionName), SectionKeys.ToKey(o.EndSectionName), StringComparison.OrdinalIgnoreCase);
+            var ratio = isMulti ? multiRatio : singleRatio;
+            var recovered = recoveryTotals.GetValueOrDefault(o.Id, 0m);
+            var sendWeight = o.SendWeight ?? 0m;
+            if (sendWeight > 0 && recovered >= sendWeight * ratio) continue;   // 已回收完不计入
+
+            var (tab, sortIndex) = ResolveTab(o.ProcessGroupId, o.ProcessName, o.SectionName,
+                                              o.EndProcessGroupId, o.EndProcessName, o.EndSectionName);
+            if (tab == null) continue;
+
+            var key = o.OutsourceVendor + "|" + tab;
+            if (!rows.TryGetValue(key, out var row))
+            {
+                row = new SectionOutsourcePendingRowDto
+                {
+                    OutsourceUnit = o.OutsourceVendor,
+                    SectionName = tab,
+                };
+                rows[key] = row;
+                sortIndexes[key] = sortIndex;
+            }
+            row.NowInProduction += sendWeight;
+        }
+
+        // ===== 4. 排序：按工段规范序（同工段相邻），组内按委外单位 =====
+        var ordered = rows
+            .OrderBy(kv => sortIndexes[kv.Key])
+            .ThenBy(kv => kv.Value.SectionName, StringComparer.Ordinal)
+            .ThenBy(kv => kv.Value.OutsourceUnit, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => kv.Value)
             .ToList();
 
-        // ===== 5. 「合计」行：每列合计 + 行合计 =====
-        var totalRow = new SectionOutsourcePendingRowDto { OutsourceUnit = "合计" };
-        foreach (var s in sections)
+        // ===== 5. 末尾「合计」行 =====
+        ordered.Add(new SectionOutsourcePendingRowDto
         {
-            var cell = new SectionOutsourcePendingCellDto
-            {
-                Total = rows.Sum(r => r.Cells.TryGetValue(s, out var c) ? c.Total : 0m)
-            };
-            totalRow.Cells[s] = cell;
-            totalRow.TotalCell.Total += cell.Total;
-        }
-        rows.Add(totalRow);
+            OutsourceUnit = "合计",
+            SectionName = "合计",
+            NowInProduction = ordered.Sum(r => r.NowInProduction),
+        });
 
-        return new SectionOutsourcePendingDto { Sections = sections, Rows = rows };
+        return new SectionOutsourcePendingDto { Rows = ordered };
     }
 
     /// <summary>
-    /// 配置驱动组装列序映射（配置变更 5 分钟缓存由配置服务内部承担，本方法每次独立构建无实例状态）。
-    /// 冷轧冷拔类 = ProcessDefinitions 启用生产模式；普通工段 = StandardWorkDays 启用工段（扣除冷轧拔/检验项/入库）。
+    /// 工段归行（与月度委外数据完全一致）：单工段 = 按工段（全工段汇总样式）；多工段 = 「起始工段 → 截止工段」区间文本单独成行。
+    /// 排序键：单工段取该工段规范序，多工段取「起始工段」规范序。无对应归行返回 null。
     /// </summary>
-    private async Task<(Dictionary<string, int> Index,
-        IReadOnlyDictionary<string, string> SectionDisplay,
-        IReadOnlyDictionary<string, string> ProcessDisplay,
-        HashSet<string> ColdRollKeys)> BuildSectionOrderAsync()
+    private static (string? Tab, int SortIndex) ResolveTab(
+        int startPgId, string? startProcessName, string? startSection,
+        int endPgId, string? endProcessName, string? endSection)
     {
-        var coldRollOptions = await _processDefService.GetColdRollOrDrawOptionsAsync();
-        var enabledSections = await _standardWorkDayService.GetEnabledSectionsAsync();
-
-        var index = new Dictionary<string, int>(StringComparer.Ordinal);
-        var processDisplay = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var sectionDisplay = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var coldRollKeys = new HashSet<string>(StringComparer.Ordinal);
-
-        var seq = 0;
-        foreach (var o in coldRollOptions)
+        var startKey = SectionKeys.ToKey(startSection);
+        var endKey = SectionKeys.ToKey(endSection);
+        var isMulti = startPgId != endPgId
+            || !string.Equals(startKey, endKey, StringComparison.OrdinalIgnoreCase);
+        if (isMulti)
         {
-            coldRollKeys.Add(o.ProcessKey);
-            processDisplay[o.ProcessKey] = o.ProcessName;
-            index[o.ProcessName] = seq++;
+            // 多工段标签携带起止生产模式 Key（前端翻译为「工段(生产模式) → 工段(生产模式)」）
+            var text = ProductionSummaryHelper.BuildRangeTabName(
+                startProcessName, startSection, endProcessName, endSection);
+            var startTab = ProductionSummaryHelper.ResolveAllSectionTabName(startProcessName, startSection);
+            return (text, ProductionSummaryHelper.SectionTabIndex(startTab ?? text));
         }
-
-        foreach (var s in enabledSections)
-        {
-            if (s.SectionKey == SectionKeys.ColdRolling
-                || s.SectionKey == SectionKeys.ColdDraw
-                || ProcessGroupExtensions.IsInspectionItem(s.SectionKey)
-                || s.SectionKey == SectionKeys.Warehouse
-                || s.SectionKey == SectionKeys.Packing
-                || string.Equals(SectionCategoryHelper.GetCategory(s.Remark), SectionCategoryHelper.PackingWarehouse, StringComparison.Ordinal))
-                continue;
-            sectionDisplay[s.SectionKey] = s.SectionName;
-            index[s.SectionName] = seq++;
-        }
-
-        return (index, sectionDisplay, processDisplay, coldRollKeys);
+        var tab = ProductionSummaryHelper.ResolveAllSectionTabName(endProcessName, endSection);
+        return (tab, tab == null ? int.MaxValue : ProductionSummaryHelper.SectionTabIndex(tab));
     }
 
-    /// <summary>
-    /// 批次 (生产模式, 工段) → 委外在产数据列名：
-    /// 冷轧类按生产模式显示名（配置 ProcessName 优先，兜底规范中文）、普通按工段显示名（配置 SectionName 优先，兜底规范中文）。
-    /// 无对应对照返回 null。
-    /// </summary>
-    private static string? ResolveSummaryTabName(string? processName, string? sectionName,
-        HashSet<string> coldRollKeys,
-        IReadOnlyDictionary<string, string> processDisplay,
-        IReadOnlyDictionary<string, string> sectionDisplay)
+    /// <summary>读取配置值（找不到回落默认值；本方法每次独立查库，无实例缓存）。</summary>
+    private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
     {
-        var pKey = ProcessKeys.ToKey(processName);
-        if (pKey != null && coldRollKeys.Contains(pKey))
-            return processDisplay.TryGetValue(pKey, out var pcn) ? pcn : ProcessKeys.ToChinese(pKey);
-        var sKey = SectionKeys.ToKey(sectionName);
-        if (sKey == null) return null;
-        return sectionDisplay.TryGetValue(sKey, out var scn) ? scn : SectionKeys.ToChinese(sKey) ?? sKey;
+        var map = await _configService.GetConfigMapAsync(category);
+        return map.TryGetValue(key, out var value) ? value : defaultValue;
     }
 }

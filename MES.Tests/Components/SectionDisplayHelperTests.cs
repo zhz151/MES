@@ -27,14 +27,35 @@ public class SectionDisplayHelperTests
         }
     }
 
-    [Fact]
-    public void 汇总行_未改名时显示逐字不变()
+    /// <summary>临时注入生产模式 OverrideMap 并在结束后还原。</summary>
+    private static void WithProcessOverrideMap(Dictionary<string, string>? map, Action action)
     {
-        WithOverrideMap(null, () =>
+        var previous = ProcessDisplayHelper.OverrideMap;
+        try
+        {
+            ProcessDisplayHelper.OverrideMap = map;
+            action();
+        }
+        finally
+        {
+            ProcessDisplayHelper.OverrideMap = previous;
+        }
+    }
+
+    [Fact]
+    public void 汇总行_普通行逐字不变_冷轧行改为工段加生产模式样式()
+    {
+        WithProcessOverrideMap(null, () => WithOverrideMap(null, () =>
         {
             foreach (var tab in ProductionSummaryHelper.SummaryAllSectionTabs)
-                SectionDisplayHelper.GetSummarySectionText(tab).Should().Be(tab);
-        });
+            {
+                var text = SectionDisplayHelper.GetSummarySectionText(tab);
+                if (tab.StartsWith("冷轧-", StringComparison.Ordinal))
+                    text.Should().Be("冷轧(" + tab["冷轧-".Length..] + ")", "冷轧分化行应显示为「工段(生产模式)」");
+                else
+                    text.Should().Be(tab);
+            }
+        }));
     }
 
     [Fact]
@@ -53,16 +74,22 @@ public class SectionDisplayHelperTests
     }
 
     [Fact]
-    public void 冷轧分化行_只替换工段前缀_生产模式后缀不动()
+    public void 冷轧分化行_显示为工段加生产模式()
     {
-        WithOverrideMap(new Dictionary<string, string>(StringComparer.Ordinal)
+        WithProcessOverrideMap(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [ProcessKeys.ColdRoll50] = "LG50",
+            [ProcessKeys.ColdDraw] = "冷拔",
+            [ProcessKeys.ColdRoll90] = "LG90",
+        }, () => WithOverrideMap(new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [SectionKeys.ColdRolling] = "冷轧A",
         }, () =>
         {
-            SectionDisplayHelper.GetSummarySectionText("冷轧-90冷轧").Should().Be("冷轧A-90冷轧");
-            SectionDisplayHelper.GetSummarySectionText("冷轧-冷拔").Should().Be("冷轧A-冷拔");
-        });
+            SectionDisplayHelper.GetSummarySectionText("冷轧-50冷轧").Should().Be("冷轧A(LG50)");
+            SectionDisplayHelper.GetSummarySectionText("冷轧-冷拔").Should().Be("冷轧A(冷拔)");
+            SectionDisplayHelper.GetSummarySectionText("冷轧-90冷轧").Should().Be("冷轧A(LG90)");
+        }));
     }
 
     [Fact]
@@ -104,6 +131,21 @@ public class SectionDisplayHelperTests
         {
             SectionDisplayHelper.GetSummarySectionText("冷轧 → 酸洗").Should().Be("冷轧 → 酸洗");
         });
+    }
+
+    [Fact]
+    public void 多工段区间行_带生产模式时显示工段括注()
+    {
+        WithProcessOverrideMap(new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [ProcessKeys.InProcessRepair] = "在制检",
+            [ProcessKeys.AdditionalFinalInspection] = "成检",
+        }, () => WithOverrideMap(null, () =>
+        {
+            SectionDisplayHelper
+                .GetSummarySectionText("固溶@InProcessRepair → 表检@AdditionalFinalInspection")
+                .Should().Be("固溶(在制检) → 表检(成检)");
+        }));
     }
 
     [Fact]

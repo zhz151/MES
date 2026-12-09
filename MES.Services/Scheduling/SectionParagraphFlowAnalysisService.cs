@@ -4,215 +4,251 @@ using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Interfaces.Scheduling;
 using MES.Data;
-using MES.Data.Entities.Scheduling;
-using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Batch;
+using MES.Services.Extensions;
 using MES.Services.Helpers;
-using MES.Services.Printing;
-using MES.Core.Enums;
 
 namespace MES.Services.Scheduling;
 
 /// <summary>
 /// 生产段落流转量分析服务 — 按生产段落汇总待在产量数据。
 /// 段落由 3 类配置自动生成（冷轧拔=生产模式 / 普通工段=StandardWorkDays〔含 7 个检验项与普通入库〕 / 表检=按 3 产类固定），
-/// 聚合按段落类别直接匹配待在产三维行。
+/// 聚合按段落类别直接匹配待在产三维行；表检 3 行改走流水线解析（以「待执行所在生产模式」判定产类）。
+/// 冷轧互替（如 50↔60 / 20↔30）按「合并产能池」处理：重量/批次数/日产合计相同、两行显示一致。
 /// </summary>
 public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysisService
 {
     private readonly AppDbContext _context;
     private readonly ISectionProductionStatusService _statusService;
     private readonly ISectionParagraphConfigService _paragraphService;
-    private readonly IProcessDefinitionService _processDefService;
 
     public SectionParagraphFlowAnalysisService(
         AppDbContext context,
         ISectionProductionStatusService statusService,
-        ISectionParagraphConfigService paragraphService,
-        IProcessDefinitionService processDefService)
+        ISectionParagraphConfigService paragraphService)
     {
         _context = context;
         _statusService = statusService;
         _paragraphService = paragraphService;
-        _processDefService = processDefService;
     }
 
     public async Task<List<SectionParagraphFlowAnalysisDto>> GetAnalysisAsync()
     {
-        var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
-        // 1. 获取生产工段待在产量数据（(生产模式,工段,产类)三维，含每维度 All 汇总行）
-        var statusData = await _statusService.GetStatusAsync();
-
-        // 2. 从段落配置服务加载段落（内部自动同步 3 类配置展开的期望段落集）+ 冷轧机台组生产模式集合
-        var paragraphs = (await _paragraphService.GetSettingsAsync())
+        // 1. 段落配置（内部先同步 3 类配置展开的期望段落集再返回）
+        var allParagraphs = (await _paragraphService.GetSettingsAsync())
             .OrderBy(p => p.DisplayOrder)
             .ThenBy(p => p.Id)
             .ToList();
 
-        // 3. 逐段落按 3 类规则匹配待在产三维行
-        var results = paragraphs.Select(paragraph =>
-        {
-            decimal pendingTotal = 0;
-            decimal planFlowTotal = 0;
-            decimal planKeyTotal = 0;
+        // 2. 仅显示「日流转设定 + 偏少天数 + 过多天数」三项齐备的行
+        var paragraphs = allParagraphs
+            .Where(p => p.DailyFlowTarget.HasValue && p.LowerLimitDays.HasValue && p.UpperLimitDays.HasValue)
+            .ToList();
+        if (paragraphs.Count == 0)
+            return new List<SectionParagraphFlowAnalysisDto>();
 
+        // 3. 待在产三维现况（(生产模式,工段,产类) → 生产中+待产重量/批次数）
+        var statusData = await _statusService.GetStatusAsync();
+
+        // 4. 逐段落基础聚合（冷轧/普通工段按三维匹配；表检 3 行走流水线解析）
+        var baseAgg = new Dictionary<int, (int Count, decimal WeightKg)>();
+        foreach (var p in paragraphs)
+        {
+            if (p.CategoryType == ParagraphCategoryTypes.Fixed)
+                continue; // 表检 3 行稍后统一走流水线解析
+
+            int count = 0;
+            decimal weightKg = 0m;
             foreach (var match in statusData)
             {
-                if (!MatchesParagraph(paragraph, match.ProcessGroupName, match.SectionName, match.ProductStatus))
+                if (!MatchesParagraph(p, match.ProcessGroupName, match.SectionName, match.ProductStatus))
                     continue;
-                pendingTotal += match.Total ?? 0m;
-                planFlowTotal += match.PlanFlowQuantity ?? 0m;
-                planKeyTotal += match.PlanKeyWeight ?? 0m;
+                count += match.TotalCount;
+                weightKg += match.Total ?? 0m;
+            }
+            baseAgg[p.Id] = (count, weightKg);
+        }
+
+        // 5. 表检 3 行：以批次「下一待执行工段」流水线解析为准（修正原三维「下一工段」跨组错位）
+        var inspectionAgg = paragraphs.Any(p => p.CategoryType == ParagraphCategoryTypes.Fixed)
+            ? await ComputeInspectionPendingAsync()
+            : null;
+
+        // 6. 冷轧合并产能池（有向替代：本模式可被上位模式承担，如 50→60 / 20→30）
+        var substituteEdges = allParagraphs
+            .Where(p => p.CategoryType == ParagraphCategoryTypes.Cold
+                        && !string.IsNullOrEmpty(p.ParagraphKey)
+                        && !string.IsNullOrEmpty(p.SubstituteByMode))
+            .Select(p => (Lower: p.ParagraphKey!, Upper: p.SubstituteByMode!))
+            .ToList();
+        var coldByKey = paragraphs
+            .Where(p => p.CategoryType == ParagraphCategoryTypes.Cold && !string.IsNullOrEmpty(p.ParagraphKey))
+            .GroupBy(p => p.ParagraphKey!, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        // 7. 组装结果（精确吨值 DTO 存值，前端单行显示时取整）
+        var results = new List<SectionParagraphFlowAnalysisDto>(paragraphs.Count);
+        foreach (var p in paragraphs)
+        {
+            int count;
+            decimal weightKg;
+            decimal dailyTarget;
+
+            if (p.CategoryType == ParagraphCategoryTypes.Fixed)
+            {
+                var key = p.ParagraphKey ?? string.Empty;
+                (count, weightKg) = inspectionAgg != null && inspectionAgg.TryGetValue(key, out var ia)
+                    ? ia
+                    : (0, 0m);
+                dailyTarget = p.DailyFlowTarget ?? 0m;
+            }
+            else if (p.CategoryType == ParagraphCategoryTypes.Cold && !string.IsNullOrEmpty(p.ParagraphKey))
+            {
+                // 合并产能池：合计同池已显示行的重量、批次数、日产（两行同值）
+                var poolKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { p.ParagraphKey };
+                foreach (var (lower, upper) in substituteEdges)
+                {
+                    if (string.Equals(p.ParagraphKey, lower, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(p.ParagraphKey, upper, StringComparison.OrdinalIgnoreCase))
+                    {
+                        poolKeys.Add(lower);
+                        poolKeys.Add(upper);
+                    }
+                }
+
+                count = 0;
+                weightKg = 0m;
+                dailyTarget = 0m;
+                foreach (var poolKey in poolKeys)
+                {
+                    if (!coldByKey.TryGetValue(poolKey, out var member))
+                        continue; // 仅已显示行参与池化
+                    var agg = baseAgg[member.Id];
+                    count += agg.Count;
+                    weightKg += agg.WeightKg;
+                    dailyTarget += member.DailyFlowTarget ?? 0m;
+                }
+            }
+            else
+            {
+                var agg = baseAgg[p.Id];
+                count = agg.Count;
+                weightKg = agg.WeightKg;
+                dailyTarget = p.DailyFlowTarget ?? 0m;
             }
 
-            // 精确吨值（DTO 存精确值：前端单行显示时取整、页脚汇总先精确求和再一次取整，消除逐行取整放大）
-            var pendingTonsExact = pendingTotal / 1000m;
-            var planFlowTonsExact = planFlowTotal / 1000m;
-            var planKeyTonsExact = planKeyTotal / 1000m;
-
-            // 取整吨（仅用于非零门控/可持续天数/流转判定，保持既有判定口径；存储仍用精确值）
+            // 精确吨值（DTO 存精确值：前端单行显示时取整、消除逐行取整放大）
+            var pendingTonsExact = weightKg / 1000m;
+            // 取整吨（仅供可持续天数与状态判定，保持既有判定口径）
             var pendingTons = Math.Round(pendingTonsExact, 0);
-            var planFlowTons = Math.Round(planFlowTonsExact, 0);
-            var planKeyTons = Math.Round(planKeyTonsExact, 0);
 
-            var sustainableDays = paragraph.DailyFlowTarget.HasValue && paragraph.DailyFlowTarget.Value > 0
-                ? Math.Round(pendingTons / paragraph.DailyFlowTarget.Value, 1)
+            var sustainableDays = dailyTarget > 0
+                ? Math.Round(pendingTons / dailyTarget, 1)
                 : (decimal?)null;
 
             string? status = null;
-            if (sustainableDays.HasValue && paragraph.LowerLimitDays.HasValue && paragraph.UpperLimitDays.HasValue)
+            if (sustainableDays.HasValue && p.LowerLimitDays.HasValue && p.UpperLimitDays.HasValue)
             {
-                if (sustainableDays.Value < paragraph.LowerLimitDays.Value)
+                if (sustainableDays.Value < p.LowerLimitDays.Value)
                     status = SustainStatusKeys.Insufficient;
-                else if (sustainableDays.Value > paragraph.UpperLimitDays.Value)
+                else if (sustainableDays.Value > p.UpperLimitDays.Value)
                     status = SustainStatusKeys.Excessive;
                 else
                     status = SustainStatusKeys.Normal;
             }
 
-            // 计划流转判定：计划流转量 > 日流转设定 → 加速，否则 -
-            var planFlowJudgment = paragraph.DailyFlowTarget.HasValue && planFlowTons > paragraph.DailyFlowTarget.Value
-                ? PlanFlowJudgmentKeys.Accelerate
-                : PlanFlowJudgmentKeys.NormalDash;
-
-            return new SectionParagraphFlowAnalysisDto
+            results.Add(new SectionParagraphFlowAnalysisDto
             {
-                Id = paragraph.Id,
-                ParagraphName = paragraph.ParagraphName,
-                DisplayOrder = paragraph.DisplayOrder,
+                Id = p.Id,
+                ParagraphName = p.ParagraphName,
+                DisplayOrder = p.DisplayOrder,
                 PendingTotal = pendingTons > 0 ? pendingTonsExact : null,
-                DailyFlowTarget = paragraph.DailyFlowTarget,
+                PendingBatchCount = count,
+                DailyFlowTarget = p.DailyFlowTarget,
                 SustainableDays = sustainableDays,
-                LowerLimitDays = paragraph.LowerLimitDays,
-                UpperLimitDays = paragraph.UpperLimitDays,
+                LowerLimitDays = p.LowerLimitDays,
+                UpperLimitDays = p.UpperLimitDays,
                 StatusJudgment = status,
-                PlanFlowQuantity = planFlowTons > 0 ? planFlowTonsExact : null,
-                PlanFlowJudgment = planFlowJudgment,
-                PlanKeyWeight = planKeyTons > 0 ? planKeyTonsExact : null,
-            };
-        }).ToList();
-
-        // 4. 重点批次统计（按段落汇总批次计划中的重点批次计数和重量，单位：吨）
-        // 与待在产量聚合同源：批次按(待产生产模式,待产工段,批次产类)按 3 类规则匹配 → 上卷到所属段落
-        // 口径：只要不是"已完成"即计入（含成检批次），与段落日报待产量的批次口径一致
-        var batchQuery = _context.ProductionBatches.AsNoTracking()
-            .Where(b => b.Status != BatchStatus.Completed);
-        var summaryQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
-
-        var batchJoin = from b in batchQuery
-                        join s in summaryQuery on b.WorkOrderNo equals s.WorkOrderNo into sj
-                        from s in sj.DefaultIfEmpty()
-                        select new
-                        {
-                            b.Id,
-                            b.CurrentValidWeight,
-                            b.CurrentSectionCompleted,
-                            b.CurrentGroupName,
-                            b.CurrentSectionName,
-                            b.NextProcess,
-                            b.NextSectionName,
-                            b.ManufacturingItem,
-                            b.Specification,
-                            ScheduleStage = s != null ? (int?)s.ScheduleStage : null,
-                            UrgencyLevel = s != null ? s.UrgencyLevel : null,
-                            AttentionProcess = s != null ? s.ProductionAttentionProcess : null,
-                            IsUrging = s != null && s.IsUrging,
-                            IsBatchDelivery = s != null && s.IsBatchDelivery,
-                        };
-
-        var batches = await batchJoin.ToListAsync();
-
-        // 加载批次全部生产模式（供 ProductStatusHelper 按批次粒度算产类）
-        var batchIds = batches.Select(b => b.Id).Distinct().ToList();
-        var processGroups = await _context.Set<ProcessGroup>()
-            .AsNoTracking()
-            .Where(pg => batchIds.Contains(pg.ProductionBatchId))
-            .ToListAsync();
-        var pgByBatch = processGroups
-            .GroupBy(pg => pg.ProductionBatchId)
-            .ToDictionary(g => g.Key, g => g.ToList());
-
-        var keyBatchStats = results.ToDictionary(r => r.Id, _ => (count: 0, weight: 0m));
-
-        foreach (var b in batches)
-        {
-            if (b.ScheduleStage == null) continue;
-
-            var pendingProcess = b.CurrentSectionCompleted == false ? b.CurrentGroupName : b.NextProcess;
-            var pendingSection = b.CurrentSectionCompleted == false ? b.CurrentSectionName : b.NextSectionName;
-            if (string.IsNullOrEmpty(pendingProcess) || string.IsNullOrEmpty(pendingSection))
-                continue;
-
-            var pendingProcessKey = ProcessKeys.ToKey(pendingProcess) ?? pendingProcess;
-            var pendingSectionKey = SectionKeys.ToKey(pendingSection) ?? pendingSection;
-            var attentionProcessKey = ProcessKeys.ToKey(b.AttentionProcess) ?? b.AttentionProcess;
-
-            var uLevel = b.UrgencyLevel ?? "";
-            var isKeyBatch =
-                (b.ScheduleStage == 3 &&
-                 UrgencyLevelKeys.IsUrgent(uLevel) &&
-                 (pendingProcessKey == ProcessKeys.RoughTubeProcessing ||
-                  (attentionProcessKey != null && pendingProcessKey == attentionProcessKey
-                      && (!crKeys.Contains(pendingProcessKey) || pendingSectionKey == SectionKeys.ColdRolling))))
-                ||
-                (b.ScheduleStage == 2 &&
-                 (b.IsUrging || b.IsBatchDelivery) &&
-                 UrgencyLevelKeys.IsUrgent(uLevel) &&
-                 (pendingProcessKey == ProcessKeys.RoughTubeProcessing ||
-                  (attentionProcessKey != null && pendingProcessKey == attentionProcessKey
-                      && (!crKeys.Contains(pendingProcessKey) || pendingSectionKey == SectionKeys.ColdRolling))));
-
-            if (!isKeyBatch) continue;
-
-            // 批次产类：复用 ProductStatusHelper（制造规格=待产生产模式的制造规格，成品规格=批次 Specification）
-            var batchPgList = pgByBatch.TryGetValue(b.Id, out var pgList) ? pgList : new List<ProcessGroup>();
-            var pendingPg = batchPgList
-                .FirstOrDefault(pg => string.Equals(ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName, pendingProcessKey, StringComparison.OrdinalIgnoreCase));
-            var productStatus = ProductStatusHelper.Calculate(
-                pendingProcessKey, pendingPg?.ManufacturingSpec, b.ManufacturingItem, batchPgList, b.Specification);
-
-            var weightTons = (b.CurrentValidWeight ?? 0m) / 1000m;
-
-            // 每个重点批次在同一段落维度下只计一次
-            foreach (var paragraph in paragraphs)
-            {
-                if (!MatchesParagraph(paragraph, pendingProcessKey, pendingSectionKey, productStatus))
-                    continue;
-                var stats = keyBatchStats[paragraph.Id];
-                keyBatchStats[paragraph.Id] = (stats.count + 1, stats.weight + weightTons);
-            }
-        }
-
-        foreach (var r in results)
-        {
-            if (keyBatchStats.TryGetValue(r.Id, out var stats) && stats.count > 0)
-            {
-                r.KeyBatchCount = stats.count;
-                r.KeyBatchWeight = stats.weight > 0 ? stats.weight : null;
-            }
+            });
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// 表检 3 行待在产聚合：逐批次解析「下一待执行工段」，仅当该待执行位置恰为「表检」时计入；
+    /// 产类以「待执行所在生产模式」的制造规格判定（修正原三维数据把下一生产模式与下一工段错配的偏差）。
+    /// 返回 荒管检/在制检/成品检 → (批次数, 重量kg)。
+    /// </summary>
+    private async Task<Dictionary<string, (int Count, decimal WeightKg)>> ComputeInspectionPendingAsync()
+    {
+        var result = new Dictionary<string, (int Count, decimal WeightKg)>(StringComparer.OrdinalIgnoreCase)
+        {
+            [BatchPlanSectionTabs.RoughTubeInspection] = (0, 0m),
+            [BatchPlanSectionTabs.InProcessInspection] = (0, 0m),
+            [BatchPlanSectionTabs.FinishedInspection] = (0, 0m),
+        };
+
+        var batches = await _context.Set<ProductionBatch>()
+            .AsNoTracking()
+            .Where(b => b.Status != BatchStatus.Completed)
+            .Select(b => new
+            {
+                b.Id,
+                b.CurrentValidWeight,
+                b.CurrentGroupName,
+                b.CurrentSectionName,
+                b.CurrentSectionCompleted,
+                b.ManufacturingItem,
+                b.Specification,
+            })
+            .ToListAsync();
+
+        if (batches.Count == 0)
+            return result;
+
+        var batchIds = batches.Select(b => b.Id).ToList();
+        var pgByBatch = (await _context.Set<ProcessGroup>()
+                .AsNoTracking()
+                .Where(pg => batchIds.Contains(pg.ProductionBatchId))
+                .ToListAsync())
+            .GroupBy(pg => pg.ProductionBatchId)
+            .ToDictionary(g => g.Key, g => g.OrderBy(x => x.SequenceNumber).ToList());
+
+        foreach (var b in batches)
+        {
+            var weight = b.CurrentValidWeight ?? 0m;
+            if (weight <= 0m) continue;
+
+            if (!pgByBatch.TryGetValue(b.Id, out var pgs) || pgs.Count == 0)
+                continue;
+
+            var pending = ResolvePendingPosition(pgs, b.CurrentGroupName, b.CurrentSectionName, b.CurrentSectionCompleted);
+            if (pending == null || pending.PipelineDone || !pending.SectionSequence.HasValue)
+                continue;
+
+            // 待执行位置是否恰为「表检」：该组的表检工段序号 == 当前待执行序号
+            var pendingGroup = pending.Group;
+            var inspectionSeq = pendingGroup.GetSectionSequence(SectionKeys.Inspection);
+            if (!inspectionSeq.HasValue || inspectionSeq.Value != pending.SectionSequence.Value)
+                continue;
+
+            // 产类以「待执行所在生产模式」判定
+            var processKey = ProcessKeys.ToKey(pendingGroup.ProcessName) ?? pendingGroup.ProcessName;
+            var productStatus = ProductStatusHelper.Calculate(
+                processKey, pendingGroup.ManufacturingSpec, b.ManufacturingItem, pgs, b.Specification);
+
+            var key = productStatus switch
+            {
+                ProductStatuses.RoughTube => BatchPlanSectionTabs.RoughTubeInspection,
+                ProductStatuses.Finished => BatchPlanSectionTabs.FinishedInspection,
+                _ => BatchPlanSectionTabs.InProcessInspection,
+            };
+            var cur = result[key];
+            result[key] = (cur.Count + 1, cur.WeightKg + weight);
+        }
+
+        return result;
     }
 
     /// <summary>
@@ -246,10 +282,76 @@ public class SectionParagraphFlowAnalysisService : ISectionParagraphFlowAnalysis
         }
     }
 
-    /// <summary>打印选中行（Mode A：前端已准备数据）</summary>
-    public Task<byte[]> PrintFileAsync(string title, List<Dictionary<string, object>> items, List<PrintColumnDef> columns)
+    /// <summary>批次「下一待执行工段」位置：工序组 + 工段序号；流水线走完时 PipelineDone = true</summary>
+    private sealed record PendingPosition(ProcessGroup Group, int? SectionSequence, bool PipelineDone);
+
+    /// <summary>
+    /// 解析批次下一待执行工段：
+    /// 当前工段未完成 → 当前工段；已完成 → 同组内下一工段；同组走完 → 下一工序组的首个工段；
+    /// 未开始任何生产模式 → 流水线首个工序组的首个工段。
+    /// </summary>
+    private static PendingPosition? ResolvePendingPosition(
+        List<ProcessGroup> pgs,
+        string? currentGroupName,
+        string? currentSectionName,
+        bool? currentSectionCompleted)
     {
-        var pdfBytes = TablePrintHelper.GeneratePdf(title, items, columns);
-        return Task.FromResult(pdfBytes);
+        if (pgs.Count == 0) return null;
+
+        if (string.IsNullOrWhiteSpace(currentGroupName))
+            return new PendingPosition(pgs[0], GetMinSectionSequence(pgs[0]), false);
+
+        var currentPg = pgs.FirstOrDefault(pg => IsSameGroupName(pg.ProcessName, currentGroupName));
+        if (currentPg == null)
+            return new PendingPosition(pgs[0], GetMinSectionSequence(pgs[0]), false);
+
+        var curSeq = currentPg.GetSectionSequence(currentSectionName);
+        if (!curSeq.HasValue)
+            return new PendingPosition(currentPg, null, false); // 无法定位当前工段：视为该组内待定
+
+        if (currentSectionCompleted != true)
+            return new PendingPosition(currentPg, curSeq.Value, false);
+
+        var nextSeq = GetNextSectionSequence(currentPg, curSeq.Value);
+        if (nextSeq.HasValue)
+            return new PendingPosition(currentPg, nextSeq.Value, false);
+
+        // 当前工序组已完成 → 进入下一个工序组的首个工段
+        var nextGroup = pgs
+            .Where(pg => pg.SequenceNumber > currentPg.SequenceNumber)
+            .OrderBy(pg => pg.SequenceNumber)
+            .FirstOrDefault();
+        if (nextGroup == null)
+            return new PendingPosition(currentPg, null, true); // 流水线已走完
+
+        return new PendingPosition(nextGroup, GetMinSectionSequence(nextGroup), false);
+    }
+
+    /// <summary>两个工序组名称是否指向同一生产模式（英文 Key / 中文名归一后比对）</summary>
+    private static bool IsSameGroupName(string? a, string? b)
+    {
+        var x = ProcessKeys.ToKey(a) ?? a;
+        if (string.IsNullOrWhiteSpace(x)) return false;
+        var y = ProcessKeys.ToKey(b) ?? b;
+        return string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>工序组内最小的工段序号（首个待执行工段）；无任何工段时返回 null</summary>
+    private static int? GetMinSectionSequence(ProcessGroup pg)
+    {
+        int? min = null;
+        foreach (var s in pg.GetNonEmptySections())
+            if (min == null || s.SequenceNumber < min.Value) min = s.SequenceNumber;
+        return min;
+    }
+
+    /// <summary>工序组内大于指定序号的最小工段序号（下一工段）；无更晚工段时返回 null</summary>
+    private static int? GetNextSectionSequence(ProcessGroup pg, int after)
+    {
+        int? next = null;
+        foreach (var s in pg.GetNonEmptySections())
+            if (s.SequenceNumber > after && (next == null || s.SequenceNumber < next.Value))
+                next = s.SequenceNumber;
+        return next;
     }
 }

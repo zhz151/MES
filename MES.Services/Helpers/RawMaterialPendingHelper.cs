@@ -3,10 +3,8 @@ using MES.Core.Helpers;
 namespace MES.Services.Helpers;
 
 /// <summary>
-/// 「待投原料 / 成购」按量分解计算器（**报表矩阵口径**唯一实现，2026-09-17 抽为共享）。
-/// 两处消费严格同源，故「现订单负荷总量」页三行与「原料需求」报表矩阵格数值恒等：
-/// · <c>RawMaterialLockPlanAndExecutionService</c>（报表 Tab3 待投原料矩阵 + 下钻弹窗）；
-/// · <c>ProductionOverviewService</c>（订单负荷总量页「原料锁定」三行）。
+/// 「待投原料 / 成购」按量分解计算器（**报表矩阵口径**唯一实现，2026-09-17 抽为共享）：
+/// 消费方 <c>RawMaterialLockPlanAndExecutionService</c>（报表 Tab3 待投原料矩阵 + 下钻弹窗）。
 /// ⚠️ 与工单列表页 <c>WorkOrderExecutionSummaryDto.InTransitWeight</c>（get-only 残差 <c>Max(0, 原料未至 − 未购量)</c>，
 ///    **未扣成品在途量**）**有意不一致**，两者勿互改。
 /// 四分解不变式：原料侧未购量 + 在途量 + 成品未购量 + 成品在途量 ≡ 原料未至（两矩阵所有格之和守恒）。

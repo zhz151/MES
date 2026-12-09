@@ -97,7 +97,7 @@ public class QualityInspectionRecordsController : ControllerBase
     /// 近日检验量汇总（按检验项目统计前6日/前3日/今日检验重量）
     /// </summary>
     [HttpGet("summary")]
-    [Authorize(Roles = Roles.Policies.QualityView)]
+    [Authorize(Roles = Roles.Policies.InspectionSummaryView)]
     public async Task<ActionResult<ApiResponse<List<QualityInspectionRecentSummaryRowDto>>>> GetSummary()
     {
         var result = await _service.GetRecentSummaryAsync();
@@ -108,7 +108,7 @@ public class QualityInspectionRecordsController : ControllerBase
     /// 月度检验量汇总（按检验项目统计本年 1月~12月各月检验重量）
     /// </summary>
     [HttpGet("monthly-summary")]
-    [Authorize(Roles = Roles.Policies.QualityView)]
+    [Authorize(Roles = Roles.Policies.InspectionSummaryView)]
     public async Task<ActionResult<ApiResponse<List<QualityInspectionMonthlySummaryRowDto>>>> GetMonthlySummary()
     {
         var result = await _service.GetMonthlySummaryAsync();

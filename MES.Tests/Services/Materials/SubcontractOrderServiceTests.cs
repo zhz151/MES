@@ -1690,6 +1690,30 @@ public class SubcontractOrderServiceTests : TestBase
         return wo;
     }
 
+    /// <summary>为工单补一条工单执行状况读模型（供子项经 SourceWorkOrderNo 关联取紧急性等）</summary>
+    private void SeedExecutionSummary(AppDbContext ctx, MES.Data.Entities.WorkOrder.WorkOrder wo, string urgency)
+    {
+        ctx.WorkOrderExecutionSummaries.Add(new WorkOrderExecutionSummary
+        {
+            WorkOrderId = wo.Id,
+            WorkOrderNo = wo.WorkOrderNo,
+            Salesman = "测试",
+            CustomerShortName = "客户",
+            SignDate = DateTime.Today,
+            DeliveryDate = DateTime.Today.AddMonths(1),
+            SettlementMethod = SettlementMethod.Theoretical.ToString(),
+            SalesOrderNo = wo.SalesOrderNo,
+            MaterialName = "圆钢",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled.ToString(),
+            PlantGrade = "20#",
+            Specification = "219*8",
+            LengthStatus = LengthStatus.Fixed.ToString(),
+            ScheduleStage = 4,
+            UrgencyLevel = urgency,
+            RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan
+        });
+    }
+
     [Fact]
     public async Task GetPiercingPendingAsync_按工单聚合_计划需求减已下委外_含工单关注()
     {
@@ -1817,6 +1841,115 @@ public class SubcontractOrderServiceTests : TestBase
         total.Cells["219*8"].TotalWeight.Should().Be(4000m);
         total.Cells["273*10"].TotalWeight.Should().Be(1500m);
         total.Total.TotalWeight.Should().Be(5500m);
+    }
+
+    [Fact]
+    public async Task GetPiercingInProgressAsync_按委外单位与工单紧急性聚合_合计等于在穿孔总量()
+    {
+        var ctx = CreateDbContext();
+        var wo1 = await SeedWorkOrderAsync(ctx, "WO-URG-1");
+        var wo2 = await SeedWorkOrderAsync(ctx, "WO-URG-2");
+
+        // 供应商A：A+急 1000 + A急 1500（回收 500）+ 未分级 1500
+        var orderA = await SeedOrderForSummaryAsync(ctx, $"WW{DateTime.Now:yyMMdd}251", "委外供应商A", DateTime.Today,
+            (1, "219*8", 1000m, 0m, null, false),
+            (2, "273*10", 2000m, 500m, null, false),
+            (3, "325*12", 1500m, 0m, null, false));
+        orderA.ReturnItems.Single(x => x.Sequence == 1).SourceWorkOrderNo = wo1.WorkOrderNo;
+        orderA.ReturnItems.Single(x => x.Sequence == 2).SourceWorkOrderNo = wo2.WorkOrderNo;
+        // 序号3 无来源工单 → 未分级
+        // 供应商B：A+急 3000
+        var orderB = await SeedOrderForSummaryAsync(ctx, $"WW{DateTime.Now:yyMMdd}252", "委外供应商B", DateTime.Today,
+            (1, "219*8", 3000m, 0m, null, false));
+        orderB.ReturnItems.Single().SourceWorkOrderNo = wo1.WorkOrderNo;
+        await ctx.SaveChangesAsync();
+
+        SeedExecutionSummary(ctx, wo1, UrgencyLevelKeys.APlusUrgent);
+        SeedExecutionSummary(ctx, wo2, UrgencyLevelKeys.AUrgent);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var result = await svc.GetPiercingInProgressAsync();
+
+        // 紧急性列：固定六档 + 存在未分级时末尾追加空键
+        result.UrgencyLevels.Should().Equal(UrgencyLevelKeys.All.Concat(new[] { "" }));
+        // 旧视图（委外单位×加工规格）仍按累加式保留
+        result.Specifications.Should().BeEquivalentTo(new[] { "219*8", "273*10", "325*12" });
+
+        var rowA = result.Rows.Single(x => x.SupplierName == "委外供应商A");
+        rowA.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(1000m);
+        rowA.UrgencyCells[UrgencyLevelKeys.AUrgent].Should().Be(1500m);
+        rowA.UrgencyCells[""].Should().Be(1500m);
+        rowA.UrgencyCells[UrgencyLevelKeys.BOrder].Should().Be(0m);
+        rowA.UrgencyCells.Values.Sum().Should().Be(rowA.Total.TotalWeight);
+        rowA.Total.TotalWeight.Should().Be(4000m);
+
+        var rowB = result.Rows.Single(x => x.SupplierName == "委外供应商B");
+        rowB.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(3000m);
+        rowB.UrgencyCells.Values.Sum().Should().Be(rowB.Total.TotalWeight);
+        rowB.Total.TotalWeight.Should().Be(3000m);
+
+        var total = result.Rows.Single(x => x.SupplierName == "合计");
+        total.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(4000m);
+        total.UrgencyCells[UrgencyLevelKeys.AUrgent].Should().Be(1500m);
+        total.UrgencyCells[""].Should().Be(1500m);
+        total.UrgencyCells.Values.Sum().Should().Be(7000m);
+        total.Total.TotalWeight.Should().Be(7000m);
+    }
+
+    [Fact]
+    public async Task GetReturnItemListAsync_在穿孔联动_按委外单位与紧急性_行集与格值一致()
+    {
+        var ctx = CreateDbContext();
+        var wo1 = await SeedWorkOrderAsync(ctx, "WO-LNK-1");
+        var wo2 = await SeedWorkOrderAsync(ctx, "WO-LNK-2");
+
+        var orderA = await SeedOrderForSummaryAsync(ctx, $"WW{DateTime.Now:yyMMdd}253", "委外供应商A", DateTime.Today,
+            (1, "219*8", 1000m, 0m, null, false),    // A+急 1000
+            (2, "273*10", 2000m, 500m, null, false), // A急 1500
+            (3, "325*12", 1500m, 0m, null, false));  // 未分级 1500
+        orderA.ReturnItems.Single(x => x.Sequence == 1).SourceWorkOrderNo = wo1.WorkOrderNo;
+        orderA.ReturnItems.Single(x => x.Sequence == 2).SourceWorkOrderNo = wo2.WorkOrderNo;
+        var orderB = await SeedOrderForSummaryAsync(ctx, $"WW{DateTime.Now:yyMMdd}254", "委外供应商B", DateTime.Today,
+            (1, "219*8", 3000m, 0m, null, false));   // A+急 3000
+        orderB.ReturnItems.Single().SourceWorkOrderNo = wo1.WorkOrderNo;
+        await ctx.SaveChangesAsync();
+
+        SeedExecutionSummary(ctx, wo1, UrgencyLevelKeys.APlusUrgent);
+        SeedExecutionSummary(ctx, wo2, UrgencyLevelKeys.AUrgent);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var grid = await svc.GetPiercingInProgressAsync();
+        decimal Pending(SubcontractReturnItemListDto i) =>
+            Math.Max(0m, (i.RequiredWeight ?? 0m) - Math.Max(0m, i.ReturnedWeight - i.ReturnWeight));
+
+        // ① 供应商A × A+急 → 仅序号1，Σ在穿 ≡ 格值
+        var aPlus = await svc.GetReturnItemListAsync(new QueryParams { PageIndex = 1, PageSize = 100 }, null,
+            new SubcontractPiercingLinkFilterDto { SupplierName = "委外供应商A", UrgencyKey = UrgencyLevelKeys.APlusUrgent });
+        aPlus.Items.Should().ContainSingle();
+        aPlus.Items.Single().Sequence.Should().Be(1);
+        aPlus.Items.Sum(Pending).Should().Be(
+            grid.Rows.Single(x => x.SupplierName == "委外供应商A").UrgencyCells[UrgencyLevelKeys.APlusUrgent]);
+
+        // ② 供应商A × 未分级（空键） → 仅序号3
+        var unclassified = await svc.GetReturnItemListAsync(new QueryParams { PageIndex = 1, PageSize = 100 }, null,
+            new SubcontractPiercingLinkFilterDto { SupplierName = "委外供应商A", UrgencyKey = "" });
+        unclassified.Items.Should().ContainSingle();
+        unclassified.Items.Single().Sequence.Should().Be(3);
+        unclassified.Items.Sum(Pending).Should().Be(1500m);
+
+        // ③ 供应商维度合计（紧急性不限） → A 全部 3 项
+        var bySupplier = await svc.GetReturnItemListAsync(new QueryParams { PageIndex = 1, PageSize = 100 }, null,
+            new SubcontractPiercingLinkFilterDto { SupplierName = "委外供应商A", UrgencyKey = null });
+        bySupplier.Items.Should().HaveCount(3);
+        bySupplier.Items.Sum(Pending).Should().Be(
+            grid.Rows.Single(x => x.SupplierName == "委外供应商A").Total.TotalWeight);
+
+        // ④ 不限维度 → 全部未完成在穿子项（A 3 + B 1），Σ ≡ 合计行
+        var all = await svc.GetReturnItemListAsync(new QueryParams { PageIndex = 1, PageSize = 100 }, null, null);
+        all.Items.Should().HaveCount(4);
+        all.Items.Sum(Pending).Should().Be(grid.Rows.Single(x => x.SupplierName == "合计").Total.TotalWeight);
     }
 
     [Fact]

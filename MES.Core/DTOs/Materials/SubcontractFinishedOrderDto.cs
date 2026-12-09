@@ -26,6 +26,12 @@ public class SubcontractFinishedOrderDto
     /// <summary>关联工单所属订单号（按工单号反查 WorkOrder.SalesOrderNo，供「工单进度树」弹窗取数，不落库）</summary>
     public string? SalesOrderNo { get; set; }
 
+    /// <summary>
+    /// 工单紧急性 Key（按工单号关联工单执行状况读模型 WorkOrderExecutionSummary.UrgencyLevel，不落库；仅展示用）。
+    /// 无工单/非工单/无执行记录 → null（前端显示「-」）。取值见 <see cref="MES.Core.Constants.UrgencyLevelKeys"/>
+    /// </summary>
+    public string? UrgencyLevel { get; set; }
+
     /// <summary>发出形态（MaterialForm 枚举）</summary>
     public MaterialForm OutMaterialForm { get; set; }
 

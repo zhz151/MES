@@ -928,7 +928,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
     // ========== 子项执行查询 ==========
 
-    public async Task<PagedResult<SubcontractReturnItemListDto>> GetReturnItemListAsync(QueryParams query, string? status = null)
+    public async Task<PagedResult<SubcontractReturnItemListDto>> GetReturnItemListAsync(QueryParams query, string? status = null, SubcontractPiercingLinkFilterDto? linkFilter = null)
     {
         var queryable = _context.SubcontractReturnItems
             .AsNoTracking()
@@ -1058,6 +1058,35 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     item.ExecutionTheoreticalCutoffDate = exec.TheoreticalCutoffDate;
                 }
             }
+        }
+
+        // 在穿孔卡片点击联动筛选（2026-12-09）：与 GetPiercingInProgressAsync 单元格同源
+        // —— 未完成子项、逐子项在穿孔量>0、委外单位与工单紧急性匹配，故联动行集与格值对齐。
+        if (linkFilter != null)
+        {
+            var filterSupplier = string.IsNullOrWhiteSpace(linkFilter.SupplierName) ? null : linkFilter.SupplierName.Trim();
+            allItems = allItems.Where(item =>
+            {
+                if (!IsUnfinished(item))
+                    return false;
+                var pending = Math.Max(0, (item.RequiredWeight ?? 0m) - Math.Max(0, item.ReturnedWeight - item.ReturnWeight));
+                if (pending <= 0)
+                    return false;
+
+                var supplier = string.IsNullOrWhiteSpace(item.SupplierName) ? "未填写单位" : item.SupplierName.Trim();
+                if (filterSupplier != null && !string.Equals(supplier, filterSupplier, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (linkFilter.UrgencyKey != null)
+                {
+                    var key = string.IsNullOrWhiteSpace(item.SourceWorkOrderNo)
+                        ? ""
+                        : (UrgencyLevelKeys.ToKey(item.ExecutionUrgencyLevel) ?? "");
+                    if (!string.Equals(key, linkFilter.UrgencyKey, StringComparison.Ordinal))
+                        return false;
+                }
+                return true;
+            }).ToList();
         }
 
         // 内存筛选 — 支持所有 DTO 属性（包括跨表字段如 OrderNo、ReturnDeadline）
@@ -1384,11 +1413,16 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             .Select(i =>
             {
                 var pending = Math.Max(0, (i.RequiredWeight ?? 0m) - Math.Max(0, i.ReturnedWeight - i.ReturnWeight));
+                // 紧急性 Key（无来源工单 / 工单无执行记录 / 非法值 → 空 = 未分级）
+                var urgencyKey = "";
+                if (!string.IsNullOrWhiteSpace(i.SourceWorkOrderNo))
+                    urgencyKey = UrgencyLevelKeys.ToKey(i.ExecutionUrgencyLevel) ?? "";
                 return new
                 {
                     Supplier = string.IsNullOrWhiteSpace(i.SupplierName) ? "未填写单位" : i.SupplierName.Trim(),
                     Spec = string.IsNullOrWhiteSpace(i.ProcessSpecification) ? "" : i.ProcessSpecification.Trim(),
-                    Pending = pending
+                    Pending = pending,
+                    UrgencyKey = urgencyKey
                 };
             })
             .Where(x => x.Pending > 0)
@@ -1396,7 +1430,12 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         if (unfinished.Count == 0)
         {
             // 无数据时仅保留全 0 合计行，前端仍可渲染表结构
-            result.Rows.Add(new SubcontractPiercingInProgressRowDto { SupplierName = "合计" });
+            result.UrgencyLevels = UrgencyLevelKeys.All.ToList();
+            result.Rows.Add(new SubcontractPiercingInProgressRowDto
+            {
+                SupplierName = "合计",
+                UrgencyCells = result.UrgencyLevels.ToDictionary(k => k, _ => 0m, StringComparer.Ordinal)
+            });
             return result;
         }
 
@@ -1408,6 +1447,9 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
 
         var rowMap = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.OrdinalIgnoreCase);
         var totalMap = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var urgencyBySupplier = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.OrdinalIgnoreCase);
+        var urgencyTotals = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var hasUnclassified = false;
         foreach (var x in unfinished)
         {
             if (!rowMap.TryGetValue(x.Supplier, out var cells))
@@ -1417,18 +1459,37 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
             }
             cells[x.Spec] = cells.GetValueOrDefault(x.Spec) + x.Pending;
             totalMap[x.Supplier] = totalMap.GetValueOrDefault(x.Supplier) + x.Pending;
+
+            // 按（委外单位×紧急性）并列聚合（子项查询页「委外单位×工单紧急性」视图，空键=未分级）
+            if (!urgencyBySupplier.TryGetValue(x.Supplier, out var supplierUrgency))
+            {
+                supplierUrgency = new Dictionary<string, decimal>(StringComparer.Ordinal);
+                urgencyBySupplier[x.Supplier] = supplierUrgency;
+            }
+            supplierUrgency[x.UrgencyKey] = supplierUrgency.GetValueOrDefault(x.UrgencyKey) + x.Pending;
+            urgencyTotals[x.UrgencyKey] = urgencyTotals.GetValueOrDefault(x.UrgencyKey) + x.Pending;
+            if (x.UrgencyKey.Length == 0) hasUnclassified = true;
         }
+
+        // 紧急性列：固定六档；仅当存在未分级在穿孔量时末尾追加空键（前端显示「未分级」）
+        result.UrgencyLevels = UrgencyLevelKeys.All.ToList();
+        if (hasUnclassified) result.UrgencyLevels.Add("");
 
         foreach (var kvp in rowMap.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
         {
             var cells = new Dictionary<string, SubcontractPiercingInProgressCellDto>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in result.Specifications)
                 cells[s] = new SubcontractPiercingInProgressCellDto { TotalWeight = kvp.Value.GetValueOrDefault(s) };
+            var supplierUrgency = urgencyBySupplier.GetValueOrDefault(kvp.Key);
             result.Rows.Add(new SubcontractPiercingInProgressRowDto
             {
                 SupplierName = kvp.Key,
                 Cells = cells,
-                Total = new SubcontractPiercingInProgressCellDto { TotalWeight = totalMap.GetValueOrDefault(kvp.Key) }
+                Total = new SubcontractPiercingInProgressCellDto { TotalWeight = totalMap.GetValueOrDefault(kvp.Key) },
+                UrgencyCells = result.UrgencyLevels.ToDictionary(
+                    k => k,
+                    k => supplierUrgency?.GetValueOrDefault(k) ?? 0m,
+                    StringComparer.Ordinal)
             });
         }
 
@@ -1444,7 +1505,11 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
         {
             SupplierName = "合计",
             Cells = specTotals,
-            Total = new SubcontractPiercingInProgressCellDto { TotalWeight = result.Rows.Sum(r => r.Total.TotalWeight) }
+            Total = new SubcontractPiercingInProgressCellDto { TotalWeight = result.Rows.Sum(r => r.Total.TotalWeight) },
+            UrgencyCells = result.UrgencyLevels.ToDictionary(
+                k => k,
+                k => urgencyTotals.GetValueOrDefault(k),
+                StringComparer.Ordinal)
         });
 
         return result;

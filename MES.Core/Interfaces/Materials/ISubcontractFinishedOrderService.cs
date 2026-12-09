@@ -9,8 +9,15 @@ namespace MES.Core.Interfaces.Materials;
 /// </summary>
 public interface ISubcontractFinishedOrderService
 {
-    Task<PagedResult<SubcontractFinishedOrderDto>> GetPagedAsync(SubcontractFinishedOrderQueryParams query);
+    /// <param name="linkFilter">未完成卡片点击联动筛选（null = 不筛选）</param>
+    Task<PagedResult<SubcontractFinishedOrderDto>> GetPagedAsync(SubcontractFinishedOrderQueryParams query, SubcontractFinishedLinkFilterDto? linkFilter = null);
     Task<SubcontractFinishedOrderDto> GetByIdAsync(int id);
+
+    /// <summary>委外制成品未完成（委外单位×工单紧急性，在外未回 = Max(0, 实发-已回收)）</summary>
+    Task<SubcontractFinishedInProgressResultDto> GetInProgressAsync();
+
+    /// <summary>委外制成品月度（委外单位×1~12月，发/回按真实出库/入库日期）</summary>
+    Task<SubcontractFinishedMonthlyResultDto> GetMonthlyAsync();
     Task<SubcontractFinishedOrderDto> CreateAsync(CreateSubcontractFinishedOrderRequest request);
     Task<SubcontractFinishedOrderDto> UpdateAsync(int id, UpdateSubcontractFinishedOrderRequest request);
     Task DeleteAsync(int id);

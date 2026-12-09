@@ -70,7 +70,7 @@ public class SubcontractFinishedOrderServiceTests : TestBase
         RequireRecoveryDate = DateTime.Today.AddDays(7),
     };
 
-    private static async Task<OutboundRecord> SeedOutboundAsync(AppDbContext ctx, string orderNo, int qty, decimal weight)
+    private static async Task<OutboundRecord> SeedOutboundAsync(AppDbContext ctx, string orderNo, int qty, decimal weight, DateTime? date = null)
     {
         var record = new OutboundRecord
         {
@@ -78,14 +78,14 @@ public class SubcontractFinishedOrderServiceTests : TestBase
             SourceOrderNo = orderNo,
             OutboundQuantity = qty,
             OutboundWeight = weight,
-            OutboundDate = DateTime.Today,
+            OutboundDate = date ?? DateTime.Today,
         };
         ctx.OutboundRecords.Add(record);
         await ctx.SaveChangesAsync();
         return record;
     }
 
-    private static async Task<InventoryBatch> SeedInboundBatchAsync(AppDbContext ctx, int warehouseId, string orderNo, int qty, decimal weight)
+    private static async Task<InventoryBatch> SeedInboundBatchAsync(AppDbContext ctx, int warehouseId, string orderNo, int qty, decimal weight, DateTime? date = null)
     {
         var batch = new InventoryBatch
         {
@@ -95,7 +95,7 @@ public class SubcontractFinishedOrderServiceTests : TestBase
             Specification = "Φ108×6",
             InboundSource = "SubcontractManufacturing",
             SourceName = "委外单位甲",
-            InboundDate = DateTime.Today,
+            InboundDate = date ?? DateTime.Today,
             InitialQuantity = qty,
             InitialWeight = weight,
             RemainingQuantity = qty,
@@ -796,5 +796,176 @@ public class SubcontractFinishedOrderServiceTests : TestBase
         var dto = await CreateService(ctx).GetByIdAsync(entity.Id);
 
         dto.MadeCategory.Should().Be("-");
+    }
+
+    // ========== 汇总卡片：未完成（委外单位×紧急性） / 月度 / 联动筛选 / 紧急性列 ==========
+
+    private static async Task SeedExecutionSummaryAsync(AppDbContext ctx, string workOrderNo, string? urgencyLevel)
+    {
+        ctx.Set<MES.Data.Entities.WorkOrder.WorkOrderExecutionSummary>().Add(new()
+        {
+            WorkOrderNo = workOrderNo,
+            UrgencyLevel = urgencyLevel,
+            Salesman = "测试业务员",
+            CustomerShortName = "测试客户",
+            SalesOrderNo = "SO001",
+            MaterialName = "无缝管",
+            DeliveryState = "Fixed",
+            PlantGrade = "Q345B",
+            Specification = "219*8",
+            LengthStatus = "Fixed",
+            SignDate = DateTime.Today,
+            DeliveryDate = DateTime.Today,
+            SettlementMethod = "电汇",
+            CreatedBy = "u1",
+        });
+        await ctx.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task GetInProgressAsync_按委外单位与紧急性聚合_行内合计守恒()
+    {
+        using var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var supplier = await SeedSupplierAsync(ctx, "委外单位甲");
+
+        // 两单：A+急（1000 实发 / 400 回收 → 在外 600）；A急（800 实发 / 0 回收 → 在外 800）
+        var o1 = NewOrder(supplier.Id, "WZ260101101");
+        o1.WorkOrderNo = "WO-A:1";
+        var o2 = NewOrder(supplier.Id, "WZ260101102");
+        o2.WorkOrderNo = "WO-B:1";
+        ctx.SubcontractFinishedOrders.AddRange(o1, o2);
+        await SeedExecutionSummaryAsync(ctx, "WO-A:1", UrgencyLevelKeys.APlusUrgent);
+        await SeedExecutionSummaryAsync(ctx, "WO-B:1", UrgencyLevelKeys.AUrgent);
+
+        await SeedOutboundAsync(ctx, "WZ260101101", 100, 1000m);
+        await SeedInboundBatchAsync(ctx, wh.Id, "WZ260101101", 40, 400m);
+        await SeedOutboundAsync(ctx, "WZ260101102", 80, 800m);
+
+        var service = CreateService(ctx);
+        var result = await service.GetInProgressAsync();
+
+        result.UrgencyLevels.Should().Equal(UrgencyLevelKeys.All);
+        var supplierRow = result.Rows.Single(r => r.SupplierName == "委外单位甲");
+        supplierRow.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(600m);
+        supplierRow.UrgencyCells[UrgencyLevelKeys.AUrgent].Should().Be(800m);
+        supplierRow.TotalWeight.Should().Be(1400m);
+        // 行内合计守恒：各紧急性格之和 == 行合计
+        supplierRow.UrgencyCells.Values.Sum().Should().Be(supplierRow.TotalWeight);
+
+        var totalRow = result.Rows.Single(r => r.SupplierName == "合计");
+        totalRow.TotalWeight.Should().Be(1400m);
+        totalRow.UrgencyCells.Values.Sum().Should().Be(totalRow.TotalWeight);
+    }
+
+    [Fact]
+    public async Task GetInProgressAsync_排除已完成_且无工单归入未分级列()
+    {
+        using var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var supplier = await SeedSupplierAsync(ctx);
+
+        var done = NewOrder(supplier.Id, "WZ260101103", SubcontractOrderStatus.Completed);
+        done.WorkOrderNo = "WO-D:1";
+        var noWo = NewOrder(supplier.Id, "WZ260101104");   // 无工单号 → 未分级
+        ctx.SubcontractFinishedOrders.AddRange(done, noWo);
+        await SeedExecutionSummaryAsync(ctx, "WO-D:1", UrgencyLevelKeys.BOrder);
+
+        await SeedOutboundAsync(ctx, "WZ260101103", 50, 500m);
+        await SeedInboundBatchAsync(ctx, wh.Id, "WZ260101103", 50, 500m);  // 完成，应排除
+        await SeedOutboundAsync(ctx, "WZ260101104", 30, 300m);             // 在外 300，未分级
+
+        var service = CreateService(ctx);
+        var result = await service.GetInProgressAsync();
+
+        result.UrgencyLevels.Last().Should().Be("");
+        var supplierRow = result.Rows.Single(r => r.SupplierName != "合计");
+        supplierRow.TotalWeight.Should().Be(300m);
+        supplierRow.UrgencyCells[""].Should().Be(300m);
+        supplierRow.UrgencyCells[UrgencyLevelKeys.BOrder].Should().Be(0m);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_联动筛选_与未完成卡片单元格一致()
+    {
+        using var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var supplier = await SeedSupplierAsync(ctx, "委外单位甲");
+
+        var target = NewOrder(supplier.Id, "WZ260101105");
+        target.WorkOrderNo = "WO-T:1";
+        var other = NewOrder(supplier.Id, "WZ260101106");
+        other.WorkOrderNo = "WO-O:1";
+        ctx.SubcontractFinishedOrders.AddRange(target, other);
+        await SeedExecutionSummaryAsync(ctx, "WO-T:1", UrgencyLevelKeys.APlusUrgent);
+        await SeedExecutionSummaryAsync(ctx, "WO-O:1", UrgencyLevelKeys.CSlow);
+
+        await SeedOutboundAsync(ctx, "WZ260101105", 100, 1000m);   // A+ 急在外 1000
+        await SeedOutboundAsync(ctx, "WZ260101106", 80, 800m);     // C缓 在外 800
+
+        var service = CreateService(ctx);
+
+        // 按「A+急」联动：仅命中 WO-T:1 单
+        var byUrgency = await service.GetPagedAsync(
+            new SubcontractFinishedOrderQueryParams { PageSize = 100 },
+            new SubcontractFinishedLinkFilterDto { UrgencyKey = UrgencyLevelKeys.APlusUrgent });
+        byUrgency.TotalCount.Should().Be(1);
+        byUrgency.Items.Single().OrderNo.Should().Be("WZ260101105");
+
+        // 按「委外单位」联动（不限紧急性）：命中两单
+        var bySupplier = await service.GetPagedAsync(
+            new SubcontractFinishedOrderQueryParams { PageSize = 100 },
+            new SubcontractFinishedLinkFilterDto { SupplierName = "委外单位甲" });
+        bySupplier.TotalCount.Should().Be(2);
+        bySupplier.Items.Should().OnlyContain(i =>
+            (i.ActualOutWeight ?? 0m) - (i.InWeight ?? 0m) > 0);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_紧急性列_按工单执行读模型回填()
+    {
+        using var ctx = CreateDbContext();
+        var supplier = await SeedSupplierAsync(ctx);
+        var order = NewOrder(supplier.Id, "WZ260101107");
+        order.WorkOrderNo = "WO-U:1";
+        ctx.SubcontractFinishedOrders.Add(order);
+        await SeedExecutionSummaryAsync(ctx, "WO-U:1", UrgencyLevelKeys.AUrgent);
+
+        var service = CreateService(ctx);
+        var dto = (await service.GetPagedAsync(new SubcontractFinishedOrderQueryParams { PageSize = 20 }))
+            .Items.Single();
+
+        dto.UrgencyLevel.Should().Be(UrgencyLevelKeys.AUrgent);
+    }
+
+    [Fact]
+    public async Task GetMonthlyAsync_按真实出库入库日期分月_在外未回取未完成差额()
+    {
+        using var ctx = CreateDbContext();
+        var wh = await SeedWarehouseAsync(ctx);
+        var supplier = await SeedSupplierAsync(ctx, "委外单位甲");
+        var year = DateTime.Today.Year;
+
+        var order = NewOrder(supplier.Id, "WZ260101108");   // 未完成
+        ctx.SubcontractFinishedOrders.Add(order);
+        await ctx.SaveChangesAsync();
+
+        await SeedOutboundAsync(ctx, "WZ260101108", 100, 1000m, new DateTime(year, 1, 15));
+        await SeedInboundBatchAsync(ctx, wh.Id, "WZ260101108", 40, 400m, new DateTime(year, 2, 10));
+
+        var service = CreateService(ctx);
+        var result = await service.GetMonthlyAsync();
+
+        result.MonthLabels.Should().HaveCount(12);
+        var supplierRow = result.Rows.Single(r => r.SupplierName == "委外单位甲");
+        supplierRow.Months[0].SendWeight.Should().Be(1000m);      // 1 月出库
+        supplierRow.Months[1].RecoverWeight.Should().Be(400m);    // 2 月入库
+        supplierRow.Total.SendWeight.Should().Be(1000m);
+        supplierRow.Total.RecoverWeight.Should().Be(400m);
+        supplierRow.NowInProgress.Should().Be(600m);
+
+        var totalRow = result.Rows.Single(r => r.SupplierName == "合计");
+        totalRow.Total.SendWeight.Should().Be(1000m);
+        totalRow.NowInProgress.Should().Be(600m);
     }
 }

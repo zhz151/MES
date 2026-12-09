@@ -98,10 +98,10 @@ public class BatchPlanServiceTests : TestBase
         });
     }
 
-    // ==================== GetPagedAsync 测试 ====================
+    // ==================== GetAllByTabsAsync 测试 ====================
 
     [Fact]
-    public async Task GetPagedAsync_返回在产和待产批次()
+    public async Task GetAllByTabsAsync_返回在产和待产批次()
     {
         using var ctx = CreateDbContext();
         CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
@@ -110,14 +110,13 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        result.Items.Should().HaveCount(2);
-        result.TotalCount.Should().Be(2);
+        result.Should().HaveCount(2);
     }
 
     [Fact]
-    public async Task GetPagedAsync_工单暂停批次排除()
+    public async Task GetAllByTabsAsync_工单暂停批次排除()
     {
         using var ctx = CreateDbContext();
         CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
@@ -131,14 +130,14 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        result.Items.Should().HaveCount(1);
-        result.Items.Single().ProductionBatchNo.Should().Be("B001");
+        result.Should().HaveCount(1);
+        result.Single().ProductionBatchNo.Should().Be("B001");
     }
 
     [Fact]
-    public async Task GetPagedAsync_计划状态哨兵_非工单为负2_无此工单为负1()
+    public async Task GetAllByTabsAsync_计划状态哨兵_非工单为负2_无此工单为负1()
     {
         using var ctx = CreateDbContext();
         CreateBatch(ctx, "B001", WorkOrderNoSentinel.NotWorkOrder, BatchStatus.InProgress);
@@ -146,91 +145,25 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 非工单=-2（不得与计划覆盖档位 4=工单暂停 冲突）；无此工单=-1
-        result.Items.Single(x => x.ProductionBatchNo == "B001").ScheduleStage.Should().Be(-2);
-        result.Items.Single(x => x.ProductionBatchNo == "B002").ScheduleStage.Should().Be(-1);
+        result.Single(x => x.ProductionBatchNo == "B001").ScheduleStage.Should().Be(-2);
+        result.Single(x => x.ProductionBatchNo == "B002").ScheduleStage.Should().Be(-1);
     }
 
     [Fact]
-    public async Task GetPagedAsync_关键字搜索批次号()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "BATCH001", "WO001");
-        CreateBatch(ctx, "BATCH002", "WO002");
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "BATCH001" });
-
-        result.TotalCount.Should().Be(1);
-        result.Items.Single().ProductionBatchNo.Should().Be("BATCH001");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_关键字搜索工单号()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001");
-        CreateBatch(ctx, "B002", "WO002");
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = "WO002" });
-
-        result.TotalCount.Should().Be(1);
-        result.Items.Single().ProductionBatchNo.Should().Be("B002");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_关键词搜索紧急级别()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001");
-        CreateBatch(ctx, "B002", "WO002");
-        SeedSummary(ctx, "WO001", scheduleStage: 2, urgencyLevel: UrgencyLevelKeys.AUrgent);
-        SeedSummary(ctx, "WO002", scheduleStage: 1, urgencyLevel: UrgencyLevelKeys.BOrder);
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20, Keyword = UrgencyLevelKeys.AUrgent });
-
-        // Should only find B001 (linked to WO001 with A急)
-        result.TotalCount.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_分页正确()
-    {
-        using var ctx = CreateDbContext();
-        for (int i = 1; i <= 5; i++)
-            CreateBatch(ctx, $"B{i:D3}", $"WO{i:D3}");
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var page1 = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 2, SortBy = "ProductionBatchNo", IsDescending = false });
-        var page2 = await svc.GetPagedAsync(new QueryParams { PageIndex = 2, PageSize = 2, SortBy = "ProductionBatchNo", IsDescending = false });
-
-        page1.TotalCount.Should().Be(5);
-        page1.Items.Should().HaveCount(2);
-        page2.Items.Should().HaveCount(2);
-        page1.Items[0].ProductionBatchNo.Should().Be("B001");
-    }
-
-    [Fact]
-    public async Task GetPagedAsync_空表返回空()
+    public async Task GetAllByTabsAsync_空表返回空()
     {
         using var ctx = CreateDbContext();
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        result.TotalCount.Should().Be(0);
-        result.Items.Should().BeEmpty();
+        result.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task GetPagedAsync_关联Summary数据()
+    public async Task GetAllByTabsAsync_关联Summary数据()
     {
         using var ctx = CreateDbContext();
         CreateBatch(ctx, "B001", "WO001");
@@ -238,15 +171,15 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         // summary 5 档(2=原料锁定) 映射为排程 4 档(1)
         item.ScheduleStage.Should().Be(1); // From WorkOrderExecutionSummary
     }
 
     [Fact]
-    public async Task GetPagedAsync_工段筛选冷轧类()
+    public async Task GetAllByTabsAsync_工段筛选冷轧类()
     {
         using var ctx = CreateDbContext();
 
@@ -266,24 +199,16 @@ public class BatchPlanServiceTests : TestBase
 
         await ctx.SaveChangesAsync();
 
-        // 使用 __SectionTab = "60冷轧" 进行工段筛选
+        // 使用多值 Tab 接口按「60冷轧」进行工段筛选
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "__SectionTab", Value = "60冷轧" }
-            }
-        });
+        var result = await svc.GetAllByTabsAsync(new[] { "60冷轧" });
 
-        result.Items.Should().HaveCount(1);
-        result.Items.Single().ProductionBatchNo.Should().Be("B001");
+        result.Should().HaveCount(1);
+        result.Single().ProductionBatchNo.Should().Be("B001");
     }
 
     [Fact]
-    public async Task GetPagedAsync_断切筛选_不误匹配定尺()
+    public async Task GetAllByTabsAsync_断切筛选_不误匹配定尺()
     {
         using var ctx = CreateDbContext();
         // 断切工段批次（英文 Key "OilPipeCut" = 断切）
@@ -297,18 +222,10 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "__SectionTab", Value = "断切" }
-            }
-        });
+        var result = await svc.GetAllByTabsAsync(new[] { "断切" });
 
-        result.Items.Should().HaveCount(1);
-        result.Items.Single().ProductionBatchNo.Should().Be("B001");
+        result.Should().HaveCount(1);
+        result.Single().ProductionBatchNo.Should().Be("B001");
     }
 
     [Fact]
@@ -346,7 +263,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_工段筛选冷轧110_配置驱动新增生产模式()
+    public async Task GetAllByTabsAsync_工段筛选冷轧110_配置驱动新增生产模式()
     {
         using var ctx = CreateDbContext();
         // 110冷轧批次（CurrentGroupName 存英文 Key "ColdRoll110"），冷轧拔工段未完成
@@ -368,66 +285,13 @@ public class BatchPlanServiceTests : TestBase
             CreateProcessDefinitionServiceMock(new[] { "ColdRoll110" }),
             CreateStandardWorkDayServiceMock(),
             new ProductionSummaryQueryService(ctx));
-        var result = await svc.GetPagedAsync(new QueryParams
-        {
-            PageIndex = 1,
-            PageSize = 20,
-            Filters = new List<FilterDescriptor>
-            {
-                new() { Field = "__SectionTab", Value = "ColdRoll110" }
-            }
-        });
+        var result = await svc.GetAllByTabsAsync(new[] { "ColdRoll110" });
 
-        result.Items.Should().HaveCount(1);
-        result.Items.Single().ProductionBatchNo.Should().Be("B001");
+        result.Should().HaveCount(1);
+        result.Single().ProductionBatchNo.Should().Be("B001");
     }
 
-    [Fact]
-    public async Task GetPagedAsync_Extras包含汇总数据()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001", currentValidWeight: 500);
-        CreateBatch(ctx, "B002", "WO002", currentValidWeight: 1500);
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
-
-        result.Extras.Should().ContainKey("batchCount");
-        result.Extras["batchCount"].Should().Be(2);
-        result.Extras.Should().ContainKey("totalWeight");
-        result.Extras["totalWeight"].Should().Be(2000m);
-    }
-
-    // ==================== GetFilterContextsAsync 测试 ====================
-
-    [Fact]
-    public async Task GetFilterContextsAsync_返回正确选项()
-    {
-        using var ctx = CreateDbContext();
-        CreateBatch(ctx, "B001", "WO001");
-        CreateBatch(ctx, "B002", "WO002");
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var result = await svc.GetFilterContextsAsync();
-
-        result.Should().ContainKeys("ProductionBatchNo", "PlantGrade", "WorkOrderNo", "Specification");
-        result["ProductionBatchNo"].Should().BeEquivalentTo(new[] { "B001", "B002" }, options => options.WithStrictOrdering());
-    }
-
-    [Fact]
-    public async Task GetFilterContextsAsync_无数据_返回空()
-    {
-        using var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-        var result = await svc.GetFilterContextsAsync();
-
-        foreach (var kvp in result)
-            kvp.Value.Should().BeEmpty();
-    }
-
-    // ==================== ComputeTargetSequence 测试（英文 Key 匹配） ====================
+    // ==================== ComputeTargetSequence    // ==================== ComputeTargetSequence 测试（英文 Key 匹配） ====================
 
     [Fact]
     public void ComputeTargetSequence_英文Key_正确计算()
@@ -891,10 +755,10 @@ public class BatchPlanServiceTests : TestBase
         dto.ScheduleTierDisplay.Should().Be("带");
     }
 
-    // ==================== 主列表 GetPagedAsync 目标序计算测试 ====================
+    // ==================== 主列表 GetAllByTabsAsync 目标序计算测试 ====================
 
     [Fact]
-    public async Task GetPagedAsync_流转批次_目标序计算()
+    public async Task GetAllByTabsAsync_流转批次_目标序计算()
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001",
@@ -931,9 +795,9 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         item.IsFlow.Should().BeTrue();
         item.FlowTarget.Should().Be(FlowTargetKeys.ColdRoll);
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll60);
@@ -941,7 +805,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层冷轧无排程档位_下层有档位_在下层匹配流转()
+    public async Task GetAllByTabsAsync_本层冷轧无排程档位_下层有档位_在下层匹配流转()
     {
         using var ctx = CreateDbContext();
         // 生产模式：RoughTubeProcessing(67*5.5) → ColdRoll50(38*3.2) → ColdRoll30(25*2.5)
@@ -997,10 +861,10 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 本层无档位不锁死 → 在下层 ColdRoll30 匹配 Partial2 → 待料急批次正确流转
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CurrentCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
         item.NextCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
         item.CR_RollType.Should().Be("Partial2");
@@ -1012,7 +876,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层档位生效_停在生效层()
+    public async Task GetAllByTabsAsync_本层档位生效_停在生效层()
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001",
@@ -1063,9 +927,9 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CR_RollType.Should().Be("Partial2");
         item.IsFlow.Should().BeTrue();
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll50);
@@ -1073,7 +937,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层冷轧拔已轧过_待轧跳下层_下层档位生效流转()
+    public async Task GetAllByTabsAsync_本层冷轧拔已轧过_待轧跳下层_下层档位生效流转()
     {
         using var ctx = CreateDbContext();
         // 生产模式：RoughTubeProcessing(67*5.5) → ColdRoll50(38*3.2) → ColdRoll30(25*2.5)
@@ -1139,10 +1003,10 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 本层冷轧拔已轧过 → 本层档位（Partial2）不参与；待轧跳下层 ColdRoll30 → All 全量 → 流转
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CurrentCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50); // 本层显示仍=当前生产模式
         item.NextCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
         item.CR_RollType.Should().Be("All");
@@ -1158,7 +1022,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层冷轧拔已完工_本层在轧_不在轧匹配本层_转待轧下一冷轧拔层流转()
+    public async Task GetAllByTabsAsync_本层冷轧拔已完工_本层在轧_不在轧匹配本层_转待轧下一冷轧拔层流转()
     {
         using var ctx = CreateDbContext();
         // 生产模式：ColdRoll50(38*3.2, 冷轧拔=1, 酸洗=2) → ColdRoll30(25*2.5, 冷轧拔=2)
@@ -1216,9 +1080,9 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CurrentCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
         // 本层冷轧拔已完工且本层在轧 → 不在轧匹配本层 CompletionType（V5.35）
         item.CR_CompletionType.Should().BeNull();
@@ -1233,7 +1097,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层档位不生效_去锁定跳下层_下层生效流转()
+    public async Task GetAllByTabsAsync_本层档位不生效_去锁定跳下层_下层生效流转()
     {
         using var ctx = CreateDbContext();
         // 生产模式：ColdRoll50(38*3.2, 酸洗=1, 冷轧拔=2) → ColdRoll30(25*2.5, 冷轧拔=2)
@@ -1290,10 +1154,10 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 本层档位(Urgent)不生效 → 跳下层 ColdRoll30 → All 全量命中 → 流转
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CR_RollType.Should().Be("All");                  // 匹配层=下层（本层 Urgent 不生效被覆盖）
         item.IsFlow.Should().BeTrue();
         item.FlowCRType.Should().Be(ProcessKeys.ColdRoll50);  // 显示层=物理本层（V5.33，与实时组一致）
@@ -1309,7 +1173,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层未轧过无档位_下层有档位_流转显示物理本层()
+    public async Task GetAllByTabsAsync_本层未轧过无档位_下层有档位_流转显示物理本层()
     {
         using var ctx = CreateDbContext();
         // 生产模式：ColdRoll50(38*3.2, 酸洗=1, 冷轧拔=2) → ColdRoll30(25*2.5, 冷轧拔=2)
@@ -1356,10 +1220,10 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 本层无档位 → 待轧跳下层 ColdRoll30 匹配 All → 流转；但显示层=「冷轧排程(实时)」物理本层（V5.33）
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CurrentCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
         item.NextCR_ProcessType.Should().Be(ProcessKeys.ColdRoll30);
         item.CR_RollType.Should().Be("All");                  // 匹配层=下层（IsFlow/机台依据）
@@ -1377,7 +1241,7 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPagedAsync_本层非冷轧_变形序完成默认完成_实时取下层的规格()
+    public async Task GetAllByTabsAsync_本层非冷轧_变形序完成默认完成_实时取下层的规格()
     {
         using var ctx = CreateDbContext();
         // 生产模式：RoughTubeProcessing(67*5.5, 检验=2) → ColdRoll50(38*3.2) → ColdRoll30(25*2.5)
@@ -1417,9 +1281,9 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         item.CurrentCR_ProcessType.Should().BeNull(); // 本层（待产生产模式=荒管）非冷轧
         item.NextCR_ProcessType.Should().Be(ProcessKeys.ColdRoll50);
         // 无本层冷轧拔 → 变形序完成默认完成 → 实时组取下层（下一个冷轧拔层）规格
@@ -1433,7 +1297,7 @@ public class BatchPlanServiceTests : TestBase
     // ==================== 重点生产批次（IsKeyBatch）判定测试 ====================
 
     [Fact]
-    public async Task GetPagedAsync_未产批次_重点生产批次纳入()
+    public async Task GetAllByTabsAsync_未产批次_重点生产批次纳入()
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress);
@@ -1453,17 +1317,17 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 未产批次（无当前生产模式）：执行序视为 0，0 < 相应工段序(2，主工段「外抛」) → 重点
-        var item = result.Items.Single();
+        var item = result.Single();
         item.ExecutionSequence.Should().BeNull();
         item.AttentionProcessSectionSequence.Should().Be(2);
         item.IsKeyBatch.Should().BeTrue();
     }
 
     [Fact]
-    public async Task GetPagedAsync_在产冷轧批次_序号比较_重点生产批次()
+    public async Task GetAllByTabsAsync_在产冷轧批次_序号比较_重点生产批次()
     {
         using var ctx = CreateDbContext();
         var batch = CreateBatch(ctx, "B001", "WO001", BatchStatus.InProgress,
@@ -1485,17 +1349,17 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
         // 在产冷轧：执行序 1 < 相应工段序 1+1 → 重点（验证 ExecutionSequence 已提前计算，非变形完成也判定）
-        var item = result.Items.Single();
+        var item = result.Single();
         item.ExecutionSequence.Should().Be(1);
         item.AttentionProcessSectionSequence.Should().Be(1);
         item.IsKeyBatch.Should().BeTrue();
     }
 
     [Fact]
-    public async Task GetPagedAsync_在产冷轧批次_序号不满足_非重点生产批次()
+    public async Task GetAllByTabsAsync_在产冷轧批次_序号不满足_非重点生产批次()
     {
         using var ctx = CreateDbContext();
         // 在产冷轧执行序 2（定尺工段），关注生产模式仍为冷轧60（相应工段序 1）：2 < 1+1 不成立 → 非重点
@@ -1519,16 +1383,16 @@ public class BatchPlanServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         item.ExecutionSequence.Should().Be(2);
         item.AttentionProcessSectionSequence.Should().Be(1);
         item.IsKeyBatch.Should().BeFalse();
     }
 
     [Fact]
-    public async Task GetPagedAsync_重点批次排程未命中_实时重点兜底流转()
+    public async Task GetAllByTabsAsync_重点批次排程未命中_实时重点兜底流转()
     {
         using var ctx = CreateDbContext();
         // 未产荒管批次（无当前生产模式，执行序视为 0）：0 < 相应工段序(2) → 重点
@@ -1552,9 +1416,9 @@ public class BatchPlanServiceTests : TestBase
 
         // 无冷轧排程记录 → 排程未命中（_trigger=None）→ V5.35 实时重点兜底
         var svc = CreateService(ctx);
-        var result = await svc.GetPagedAsync(new QueryParams { PageIndex = 1, PageSize = 20 });
+        var result = await svc.GetAllByTabsAsync(null);
 
-        var item = result.Items.Single();
+        var item = result.Single();
         item.IsKeyBatch.Should().BeTrue();
         item.IsFlow.Should().BeTrue();                    // 重点兜底流转
         // 2026-12-03 兜底分两档：本批次后续已无冷轧/冷拔工段 → 优先急(1)
@@ -1644,8 +1508,14 @@ public class BatchPlanServiceTests : TestBase
     private static BatchPlanSummaryRowDto Row(List<BatchPlanSummaryRowDto> rows, string sectionName)
         => rows.Single(r => r.SectionName == sectionName);
 
+    private static BatchPlanSummaryRowDto Row(List<BatchPlanSummaryRowDto> rows, string sectionName, string? processName)
+        => rows.Single(r => r.SectionName == sectionName && r.ProcessName == processName);
+
     private static BatchPlanMonthlySummaryRowDto Row(List<BatchPlanMonthlySummaryRowDto> rows, string sectionName)
         => rows.Single(r => r.SectionName == sectionName);
+
+    private static BatchPlanMonthlySummaryRowDto Row(List<BatchPlanMonthlySummaryRowDto> rows, string sectionName, string? processName)
+        => rows.Single(r => r.SectionName == sectionName && r.ProcessName == processName);
 
     // —— 夹具 helper：生产记录 / 委外回收 / 去油酸洗完工 / 过程检验（InMemory 不校验外键，FK 用占位 1） ——
 
@@ -1740,37 +1610,37 @@ public class BatchPlanServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetSummaryAsync_冷轧拔按生产模式分化_普通工段按工段名()
+    public async Task GetSummaryAsync_冷轧按生产模式分化_普通工段按工段名()
     {
         using var ctx = CreateDbContext();
         var today = DateTime.Today;
-        await AddRecord(ctx, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, today, 1000m); // 冷轧-60冷轧
-        await AddRecord(ctx, ProcessKeys.ColdRoll50, SectionKeys.ColdRolling, today, 2000m); // 冷轧-50冷轧
+        await AddRecord(ctx, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, today, 1000m); // 冷轧 | 60冷轧
+        await AddRecord(ctx, ProcessKeys.ColdRoll50, SectionKeys.ColdRolling, today, 2000m); // 冷轧 | 50冷轧
         await AddRecord(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.OilPipeCut, today, 3000m); // 断切
 
         var svc = CreateService(ctx);
         var rows = await svc.GetSummaryAsync();
 
-        Row(rows, "冷轧-60冷轧").TodayWeight.Should().Be(1000m);
-        Row(rows, "冷轧-50冷轧").TodayWeight.Should().Be(2000m);
+        Row(rows, "冷轧", ProcessKeys.ColdRoll60).TodayWeight.Should().Be(1000m);
+        Row(rows, "冷轧", ProcessKeys.ColdRoll50).TodayWeight.Should().Be(2000m);
         Row(rows, "断切").TodayWeight.Should().Be(3000m);
         Row(rows, "合计").TodayWeight.Should().Be(6000m);
     }
 
     [Fact]
-    public async Task GetSummaryAsync_冷轧拔按生产模式分化_90冷轧兜底_非冷轧生产模式丢弃()
+    public async Task GetSummaryAsync_冷轧按生产模式分化_90冷轧兜底_非冷轧生产模式丢弃()
     {
         using var ctx = CreateDbContext();
         var today = DateTime.Today;
-        await AddRecord(ctx, ProcessKeys.ColdRoll30, SectionKeys.ColdRolling, today, 500m);   // 冷轧-30冷轧
-        await AddRecord(ctx, "90冷轧", SectionKeys.ColdRolling, today, 700m);                  // 90冷轧（中文，暂未收录 ProcessKeys）
+        await AddRecord(ctx, ProcessKeys.ColdRoll30, SectionKeys.ColdRolling, today, 500m);   // 冷轧 | 30冷轧
+        await AddRecord(ctx, "90冷轧", SectionKeys.ColdRolling, today, 700m);                  // 冷轧 | 90冷轧（中文，暂未收录 ProcessKeys）
         await AddRecord(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.ColdRolling, today, 999m); // 非冷轧生产模式 → 丢弃
 
         var svc = CreateService(ctx);
         var rows = await svc.GetSummaryAsync();
 
-        Row(rows, "冷轧-30冷轧").TodayWeight.Should().Be(500m);
-        Row(rows, "冷轧-90冷轧").TodayWeight.Should().Be(700m);
+        Row(rows, "冷轧", ProcessKeys.ColdRoll30).TodayWeight.Should().Be(500m);
+        Row(rows, "冷轧", "90冷轧").TodayWeight.Should().Be(700m);
         Row(rows, "合计").TodayWeight.Should().Be(1200m);   // 999 丢弃不计入合计
     }
 
@@ -1812,50 +1682,33 @@ public class BatchPlanServiceTests : TestBase
         Row(rows, "合计").TodayWeight.Should().Be(3000m);
     }
 
+    /// <summary>
+    /// 生产量汇总只统计生产工段，检验项（过程检验记录 / 报工登记的检验项）一律不入汇总；
+    /// 「检验-荒管」「检验-在制」两行已随口径收敛删除，检验数据由质量上下文「检验记录」卡覆盖。
+    /// </summary>
     [Fact]
-    public async Task GetSummaryAsync_荒管检在制检用过程检验重量_按产类区分()
+    public async Task GetSummaryAsync_检验项与过程检验数据_不进入生产量汇总()
     {
         using var ctx = CreateDbContext();
         var today = DateTime.Today;
         await AddInspection(ctx, ProductStatuses.RoughTube, today, 1000m);
         await AddInspection(ctx, ProductStatuses.InProgress, today.AddDays(-1), 2000m);
-        await AddInspection(ctx, ProductStatuses.Finished, today, 5000m); // 成品不计入荒管检/在制检
-
-        var svc = CreateService(ctx);
-        var rows = await svc.GetSummaryAsync();
-
-        Row(rows, "检验-荒管").TodayWeight.Should().Be(1000m);
-        Row(rows, "检验-在制").TodayWeight.Should().Be(0m);          // 前1天不在今日
-        Row(rows, "检验-在制").Last3DaysWeight.Should().Be(2000m);
-        Row(rows, "合计").TodayWeight.Should().Be(1000m);
-        Row(rows, "合计").Last3DaysWeight.Should().Be(2000m);     // 前3日不含今日：仅前1天在制检 2000
-    }
-
-    /// <summary>
-    /// 2026-11-02（P3 批次执行同质化）：检验项可经报工登记，其生产记录与过程检验记录
-    /// 走同一出口按产类归「检验-荒管 / 检验-在制」，成品产类不入汇总行；近日与月度两路径同口径。
-    /// </summary>
-    [Fact]
-    public async Task GetSummaryAsync_报工登记的检验项_按产类归检验专行()
-    {
-        using var ctx = CreateDbContext();
-        var today = DateTime.Today;
+        await AddInspection(ctx, ProductStatuses.Finished, today, 5000m);
         await AddRecordWithStatus(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.PMIInspection, today, 700m, ProductStatuses.RoughTube);
         await AddRecordWithStatus(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.Endoscopy, today, 300m, ProductStatuses.InProgress);
         await AddRecordWithStatus(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.EddyCurrent, today, 500m, ProductStatuses.Finished);
+        // 同一批次里混入一条真实生产工段记录，用于确认汇总未被整体清零
+        await AddRecord(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.OilPipeCut, today, 400m);
 
         var svc = CreateService(ctx);
         var rows = await svc.GetSummaryAsync();
 
-        Row(rows, "检验-荒管").TodayWeight.Should().Be(700m);
-        Row(rows, "检验-在制").TodayWeight.Should().Be(300m);
-        Row(rows, "合计").TodayWeight.Should().Be(1000m, "成品产类的检验项不入汇总行");
+        rows.Select(r => r.SectionName).Should().BeEquivalentTo(new[] { "断切", "合计" });
+        Row(rows, "断切").TodayWeight.Should().Be(400m);
+        Row(rows, "合计").TodayWeight.Should().Be(400m, "检验项与过程检验记录不计入生产量汇总");
 
-        var monthly = await svc.GetMonthlySummaryAsync();
-        var monthIdx = DateTime.Today.Month - 1;
-        Row(monthly, "检验-荒管").MonthlyWeights[monthIdx].Should().Be(700m);
-        Row(monthly, "检验-在制").MonthlyWeights[monthIdx].Should().Be(300m);
-        Row(monthly, "合计").MonthlyWeights[monthIdx].Should().Be(1000m, "月度与近日口径一致");
+        var monthly = await new ProductionSummaryQueryService(ctx).GetMonthlySummaryAsync();
+        monthly.Select(r => r.SectionName).Should().BeEquivalentTo(new[] { "断切", "合计" });
     }
 
     [Fact]
@@ -1870,9 +1723,46 @@ public class BatchPlanServiceTests : TestBase
         var svc = CreateService(ctx);
         var rows = await svc.GetSummaryAsync();
 
-        Row(rows, "冷轧-60冷轧").TodayWeight.Should().Be(1000m);
+        Row(rows, "冷轧", ProcessKeys.ColdRoll60).TodayWeight.Should().Be(1000m);
         Row(rows, "断切").TodayWeight.Should().Be(2000m);
         Row(rows, "合计").TodayWeight.Should().Be(3000m);
+    }
+
+    [Fact]
+    public async Task GetSummaryAsync_委外回收子集_各窗口按日累加_未加工量不计()
+    {
+        using var ctx = CreateDbContext();
+        var today = DateTime.Today;
+        // 今日两条委外回收
+        await AddRecovery(ctx, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, today, 1000m, unprocessedWeight: 500m);
+        await AddRecovery(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.OilPipeCut, today, 2000m);
+        // 前3日窗口内（today-2）一条，未加工量 100 不计
+        await AddRecovery(ctx, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, today.AddDays(-2), 400m, unprocessedWeight: 100m);
+        // 仅前6日窗口内（today-5）一条
+        await AddRecovery(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.OilPipeCut, today.AddDays(-5), 600m);
+
+        var svc = CreateService(ctx);
+        var rows = await svc.GetSummaryAsync();
+
+        var coldRoll = Row(rows, "冷轧", ProcessKeys.ColdRoll60);
+        coldRoll.TodayOutsourceWeight.Should().Be(1000m, "今日回收量（子集）");
+        coldRoll.Last3DaysOutsourceWeight.Should().Be(400m, "前3日不含今日，仅计 today-2");
+        coldRoll.Last7DaysOutsourceWeight.Should().Be(400m, "前6日不含今日");
+        coldRoll.TodayWeight.Should().Be(1000m);
+
+        var cut = Row(rows, "断切");
+        cut.TodayOutsourceWeight.Should().Be(2000m);
+        cut.Last3DaysOutsourceWeight.Should().Be(0m);
+        cut.Last7DaysOutsourceWeight.Should().Be(600m);
+
+        var total = Row(rows, "合计");
+        total.TodayOutsourceWeight.Should().Be(3000m);
+        total.Last3DaysOutsourceWeight.Should().Be(400m);
+        total.Last7DaysOutsourceWeight.Should().Be(1000m);
+        // 子集不得超过总量
+        total.TodayOutsourceWeight.Should().BeLessThanOrEqualTo(total.TodayWeight);
+        total.Last3DaysOutsourceWeight.Should().BeLessThanOrEqualTo(total.Last3DaysWeight);
+        total.Last7DaysOutsourceWeight.Should().BeLessThanOrEqualTo(total.Last7DaysWeight);
     }
 
     [Fact]
@@ -1905,36 +1795,60 @@ public class BatchPlanServiceTests : TestBase
         await AddRecord(ctx, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling,
             new DateTime(year, 12, 5), 3000m);                 // 冷轧拔 12月（原60冷轧行）
 
-        var svc = CreateService(ctx);
-        var rows = await svc.GetMonthlySummaryAsync();
+        var rows = await new ProductionSummaryQueryService(ctx).GetMonthlySummaryAsync();
 
         var cut = Row(rows, "断切");
         cut.MonthlyWeights[0].Should().Be(1000m);              // 1月
         cut.MonthlyWeights[5].Should().Be(2000m);              // 6月
         cut.MonthlyWeights[11].Should().Be(0m);                // 12月无断切
-        Row(rows, "冷轧-60冷轧").MonthlyWeights[11].Should().Be(3000m); // 12月
+        Row(rows, "冷轧", ProcessKeys.ColdRoll60).MonthlyWeights[11].Should().Be(3000m); // 12月
         Row(rows, "合计").MonthlyWeights[0].Should().Be(1000m);
         Row(rows, "合计").MonthlyWeights[5].Should().Be(2000m);
         Row(rows, "合计").MonthlyWeights[11].Should().Be(3000m);
     }
 
     [Fact]
-    public async Task GetMonthlySummaryAsync_去油酸洗完工记录与过程检验按月归桶()
+    public async Task GetMonthlySummaryAsync_委外回收子集按月累加_未加工量不计()
+    {
+        using var ctx = CreateDbContext();
+        var year = DateTime.Today.Year;
+        await AddRecord(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.OilPipeCut,
+            new DateTime(year, 6, 10), 2000m);                       // 断切 6月生产记录
+        await AddRecovery(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.OilPipeCut,
+            new DateTime(year, 6, 12), 500m, unprocessedWeight: 300m); // 断切 6月委外回收（未加工量不计）
+        await AddRecovery(ctx, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling,
+            new DateTime(year, 12, 3), 800m);                        // 冷轧拔 12月委外回收
+
+        var rows = await new ProductionSummaryQueryService(ctx).GetMonthlySummaryAsync();
+
+        var cut = Row(rows, "断切");
+        cut.MonthlyWeights[5].Should().Be(2500m);
+        cut.MonthlyOutsourceWeights[5].Should().Be(500m, "其中委外回收量是月总量的子集");
+        cut.MonthlyOutsourceWeights[0].Should().Be(0m);
+
+        Row(rows, "冷轧", ProcessKeys.ColdRoll60).MonthlyOutsourceWeights[11].Should().Be(800m);
+
+        var total = Row(rows, "合计");
+        total.MonthlyOutsourceWeights[5].Should().Be(500m);
+        total.MonthlyOutsourceWeights[11].Should().Be(800m);
+        total.MonthlyOutsourceWeights.Sum().Should().Be(1300m);
+        total.MonthlyOutsourceWeights.Sum().Should().BeLessThanOrEqualTo(total.MonthlyWeights.Sum());
+    }
+
+    [Fact]
+    public async Task GetMonthlySummaryAsync_去油酸洗完工记录按月归桶()
     {
         using var ctx = CreateDbContext();
         var year = DateTime.Today.Year;
         await AddPicklingOut(ctx, SectionKeys.Degrease, new DateTime(year, 2, 1), 1000m);
         await AddPicklingOut(ctx, SectionKeys.Pickle, new DateTime(year, 3, 1), 2000m);
-        await AddInspection(ctx, ProductStatuses.RoughTube, new DateTime(year, 4, 1), 3000m);
 
-        var svc = CreateService(ctx);
-        var rows = await svc.GetMonthlySummaryAsync();
+        var rows = await new ProductionSummaryQueryService(ctx).GetMonthlySummaryAsync();
 
         Row(rows, "去油").MonthlyWeights[1].Should().Be(1000m);   // 2月
         Row(rows, "酸洗").MonthlyWeights[2].Should().Be(2000m);   // 3月
-        Row(rows, "检验-荒管").MonthlyWeights[3].Should().Be(3000m); // 4月
         Row(rows, "合计").MonthlyWeights[1].Should().Be(1000m);
-        Row(rows, "合计").MonthlyWeights[3].Should().Be(3000m);
+        Row(rows, "合计").MonthlyWeights[2].Should().Be(2000m);
     }
 
     [Fact]
@@ -1953,8 +1867,7 @@ public class BatchPlanServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_整行全0工段隐藏_仅保留合计()
     {
         using var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-        var rows = await svc.GetMonthlySummaryAsync();
+        var rows = await new ProductionSummaryQueryService(ctx).GetMonthlySummaryAsync();
 
         rows.Count.Should().Be(1);
         rows[0].SectionName.Should().Be("合计");
@@ -2020,6 +1933,61 @@ public class BatchPlanServiceTests : TestBase
         db.FlowLevel.Should().Be(1);
         db.FlowSection.Should().Be("F");
         db.PlanOuterDiameterSpan.Should().Be("span");
+    }
+
+    // ==================== 工段 Tab 多选并集 / Tab 计数（2026-12-10） ====================
+
+    [Fact]
+    public async Task GetAllByTabsAsync_多选并集_重复选择去重_单值口径不变()
+    {
+        using var ctx = CreateDbContext();
+        // 在产内抛（当前工段未完成）
+        CreateBatch(ctx, "B001", "WO001", currentSectionCompleted: false,
+            currentSectionName: SectionKeys.InnerPolish);
+        // 断切已完成，待产内修磨（下一工段）
+        CreateBatch(ctx, "B002", "WO002", currentSectionCompleted: true,
+            currentSectionName: SectionKeys.OilPipeCut, nextSectionName: SectionKeys.InnerGrinding);
+        // 与两个页签均无关
+        CreateBatch(ctx, "B003", "WO003", currentSectionCompleted: false,
+            currentSectionName: SectionKeys.Packing);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+
+        var union = await svc.GetAllByTabsAsync(new[]
+        {
+            SectionKeys.InnerPolish, SectionKeys.InnerGrinding, SectionKeys.InnerPolish
+        });
+        union.Select(x => x.ProductionBatchNo).Should().BeEquivalentTo(new[] { "B001", "B002" });
+        union.Count.Should().Be(2); // 重复页签不产生重复行
+
+        (await svc.GetAllAsync(SectionKeys.InnerPolish)).Select(x => x.ProductionBatchNo).Should().Equal("B001");
+        (await svc.GetAllAsync(null)).Select(x => x.ProductionBatchNo)
+            .Should().BeEquivalentTo(new[] { "B001", "B002", "B003" });
+    }
+
+    [Fact]
+    public async Task GetSectionTabCountsAsync_按各页签当前批次数_无数据为0()
+    {
+        using var ctx = CreateDbContext();
+        CreateBatch(ctx, "B001", "WO001", currentSectionCompleted: false, currentSectionName: SectionKeys.InnerPolish);
+        CreateBatch(ctx, "B002", "WO002", currentSectionCompleted: false, currentSectionName: SectionKeys.InnerPolish);
+        CreateBatch(ctx, "B003", "WO003", currentSectionCompleted: true,
+            currentSectionName: SectionKeys.OilPipeCut, nextSectionName: SectionKeys.InnerGrinding);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx, CreateStandardWorkDayServiceMock(
+            new SectionInfoDto { SectionKey = SectionKeys.InnerPolish, SectionName = "内抛", DisplayOrder = 1, IsEnabled = true },
+            new SectionInfoDto { SectionKey = SectionKeys.InnerGrinding, SectionName = "内修磨", DisplayOrder = 2, IsEnabled = true },
+            new SectionInfoDto { SectionKey = SectionKeys.OilPipeCut, SectionName = "断切", DisplayOrder = 3, IsEnabled = true }));
+
+        var counts = await svc.GetSectionTabCountsAsync();
+
+        counts[SectionKeys.InnerPolish].Should().Be(2);
+        counts[SectionKeys.InnerGrinding].Should().Be(1);
+        counts[SectionKeys.OilPipeCut].Should().Be(0); // B003 当前断切已完成 → 不计断切
+        counts[BatchPlanSectionTabs.RoughTubeInspection].Should().Be(0);
+        counts[ProcessKeys.ColdRoll60].Should().Be(0);
     }
 
     // ==================== 完工目标（CompletionGoal）与达标判定（2026-12-03 改版） ====================

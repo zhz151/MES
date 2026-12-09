@@ -166,7 +166,7 @@ public partial class QualityInspectionRecords
     // ========== 实时健康校验通知条 ==========
     private QualityInspectionRecordHealthSummaryDto? _healthSummary;
 
-    // ========== 成检量统计（近日/月度成检量数据，折叠卡片，按检验项目统计） ==========
+    // ========== 检验统计（近日/月度检验数据，折叠卡片，按「检验项目+生产模式」统计） ==========
     private bool _showRecentSummaryCard;
     private bool _showMonthlySummaryCard;
     private List<QualityInspectionRecentSummaryRowDto> _recentSummaryRows = new();
@@ -174,6 +174,10 @@ public partial class QualityInspectionRecords
     private List<string> _monthlyLabels = new();
     private bool _isLoadingRecentSummary;
     private bool _isLoadingMonthlySummary;
+    /// <summary>两卡共用的检验项目筛选（null=不筛选）；点击行内检验项目值切换（含全部生产模式）</summary>
+    private string? _selectedSummaryItemName;
+    /// <summary>两卡共用的生产模式筛选（null=不筛选；空串=未登记模式的组合）；点击行内生产模式值切换</summary>
+    private string? _selectedSummaryProcessName;
 
     // B33: 分页汇总
     private Dictionary<string, string> _pageSums = new();
@@ -603,9 +607,9 @@ public partial class QualityInspectionRecords
         await SaveColumnPrefs();
     }
 
-    // ========== 成检量统计（近日/月度成检量数据，折叠卡片，按检验项目统计） ==========
+    // ========== 检验统计（近日/月度检验数据，折叠卡片，按「检验项目+生产模式」统计） ==========
 
-    /// <summary>切换「近日成检量数据」折叠卡片（首次展开时懒加载）</summary>
+    /// <summary>切换「近日检验数据」折叠卡片（首次展开时懒加载）</summary>
     private async Task ToggleRecentSummaryCard()
     {
         _showRecentSummaryCard = !_showRecentSummaryCard;
@@ -613,7 +617,7 @@ public partial class QualityInspectionRecords
             await LoadRecentSummaryAsync();
     }
 
-    /// <summary>切换「月度成检量数据」折叠卡片（首次展开时懒加载）</summary>
+    /// <summary>切换「月度检验数据」折叠卡片（首次展开时懒加载）</summary>
     private async Task ToggleMonthlySummaryCard()
     {
         _showMonthlySummaryCard = !_showMonthlySummaryCard;
@@ -629,10 +633,11 @@ public partial class QualityInspectionRecords
             StateHasChanged();
             var result = await QualityInspectionRecordService.GetRecentSummaryAsync();
             _recentSummaryRows = result.Data ?? new();
+            ResetSummaryFilterIfNoMatch();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"近日成检量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            Snackbar.Add($"近日检验数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -652,10 +657,11 @@ public partial class QualityInspectionRecords
             _monthlyLabels = Enumerable.Range(1, 12)
                 .Select(m => new DateTime(DateTime.Today.Year, m, 1).ToString("yyyy-MM"))
                 .ToList();
+            ResetSummaryFilterIfNoMatch();
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"月度成检量加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            Snackbar.Add($"月度检验数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -664,20 +670,114 @@ public partial class QualityInspectionRecords
         }
     }
 
+    /// <summary>当前筛选下的「近日检验数据」可见行（两卡共用筛选）</summary>
+    private List<QualityInspectionRecentSummaryRowDto> GetVisibleRecentRows()
+        => _recentSummaryRows.Where(r => MatchSummaryFilter(r.InspectionItem, r.ProcessName)).ToList();
+
+    /// <summary>当前筛选下的「月度检验数据」可见行（两卡共用筛选）</summary>
+    private List<QualityInspectionMonthlySummaryRowDto> GetVisibleMonthlyRows()
+        => _monthlySummaryRows.Where(r => MatchSummaryFilter(r.InspectionItem, r.ProcessName)).ToList();
+
+    /// <summary>行是否命中「检验项目 + 生产模式」筛选</summary>
+    private bool MatchSummaryFilter(string? inspectionItem, string? processName)
+    {
+        if (_selectedSummaryItemName != null
+            && !string.Equals(inspectionItem ?? string.Empty, _selectedSummaryItemName, StringComparison.OrdinalIgnoreCase)) return false;
+        if (_selectedSummaryProcessName != null
+            && !string.Equals(processName ?? string.Empty, _selectedSummaryProcessName, StringComparison.OrdinalIgnoreCase)) return false;
+        return true;
+    }
+
+    /// <summary>点击检验项目：筛选该项目的全部生产模式（并清掉生产模式筛选），再点取消</summary>
+    private void ToggleSummaryItemFilter(string? inspectionItem)
+    {
+        var target = inspectionItem ?? string.Empty;
+        var same = _selectedSummaryItemName != null
+            && string.Equals(_selectedSummaryItemName, target, StringComparison.OrdinalIgnoreCase);
+        _selectedSummaryItemName = same ? null : target;
+        _selectedSummaryProcessName = null;
+    }
+
+    /// <summary>清除检验项目与生产模式筛选（返回全部组合行）</summary>
+    private void ClearSummaryItemFilter()
+    {
+        _selectedSummaryItemName = null;
+        _selectedSummaryProcessName = null;
+    }
+
+    /// <summary>点击生产模式值：同一模式再次点击=取消筛选，否则筛选该模式（检验项目筛选保留，可继续下钻）</summary>
+    private void ToggleSummaryProcessFilter(string? processName)
+    {
+        var target = processName ?? string.Empty;
+        _selectedSummaryProcessName = _selectedSummaryProcessName != null
+            && string.Equals(_selectedSummaryProcessName, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    /// <summary>清除生产模式筛选（保留检验项目筛选）</summary>
+    private void ClearSummaryProcessFilter() => _selectedSummaryProcessName = null;
+
+    /// <summary>数据重载后筛选值已不存在则自动清除，避免卡片恒空</summary>
+    private void ResetSummaryFilterIfNoMatch()
+    {
+        if (_selectedSummaryItemName != null)
+        {
+            var anyItem = _recentSummaryRows.Any(r =>
+                    string.Equals(r.InspectionItem ?? string.Empty, _selectedSummaryItemName, StringComparison.OrdinalIgnoreCase))
+                || _monthlySummaryRows.Any(r =>
+                    string.Equals(r.InspectionItem ?? string.Empty, _selectedSummaryItemName, StringComparison.OrdinalIgnoreCase));
+            if (!anyItem) _selectedSummaryItemName = null;
+        }
+
+        if (_selectedSummaryProcessName != null)
+        {
+            var anyProcess = _recentSummaryRows.Any(r =>
+                    string.Equals(r.ProcessName ?? string.Empty, _selectedSummaryProcessName, StringComparison.OrdinalIgnoreCase))
+                || _monthlySummaryRows.Any(r =>
+                    string.Equals(r.ProcessName ?? string.Empty, _selectedSummaryProcessName, StringComparison.OrdinalIgnoreCase));
+            if (!anyProcess) _selectedSummaryProcessName = null;
+        }
+    }
+
+    /// <summary>生产模式显示名（未登记显示「-」，走配置表映射）</summary>
+    private static string FormatSummaryProcessDisplay(string? processName)
+        => string.IsNullOrWhiteSpace(processName) ? "-" : ProcessDisplayHelper.GetProcessNameText(processName);
+
+    /// <summary>检验项目单元格样式（点击筛选，含全部生产模式）</summary>
+    private string GetSummaryItemCellStyle(string? inspectionItem)
+    {
+        var isSelected = _selectedSummaryItemName != null
+            && string.Equals(_selectedSummaryItemName, inspectionItem ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    /// <summary>生产模式单元格样式（常态加粗；被筛选的模式加下划线）</summary>
+    private string GetSummaryModeCellStyle(string? processName)
+    {
+        var isSelected = _selectedSummaryProcessName != null
+            && string.Equals(_selectedSummaryProcessName, processName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:700;";
+    }
+
     /// <summary>重量(t) 格式化：kg /1000 显示 t（保留 1 位），0 值留空（防视觉污染）</summary>
     private static string FormatT(decimal kg)
         => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    /// <summary>打印「近日成检量数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    /// <summary>打印「近日检验数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintRecentSummaryTable()
     {
         try
         {
             var html = await JS.InvokeAsync<string>("getTableHtml", "#final-inspection-recent-summary-table");
             if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, "近日成检量数据");
+                await JS.InvokeVoidAsync("printRawHtml", html, "近日检验数据");
             else
-                Snackbar.Add("未找到可打印的近日成检量表格", Severity.Warning);
+                Snackbar.Add("未找到可打印的近日检验数据表格", Severity.Warning);
         }
         catch (Exception ex)
         {
@@ -685,16 +785,16 @@ public partial class QualityInspectionRecords
         }
     }
 
-    /// <summary>打印「月度成检量数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    /// <summary>打印「月度检验数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintMonthlySummaryTable()
     {
         try
         {
             var html = await JS.InvokeAsync<string>("getTableHtml", "#final-inspection-monthly-summary-table");
             if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, "月度成检量数据");
+                await JS.InvokeVoidAsync("printRawHtml", html, "月度检验数据");
             else
-                Snackbar.Add("未找到可打印的月度成检量表格", Severity.Warning);
+                Snackbar.Add("未找到可打印的月度检验数据表格", Severity.Warning);
         }
         catch (Exception ex)
         {

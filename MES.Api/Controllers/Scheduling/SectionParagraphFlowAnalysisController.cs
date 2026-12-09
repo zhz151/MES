@@ -27,12 +27,4 @@ public class SectionParagraphFlowAnalysisController : ControllerBase
         var result = await _service.GetAnalysisAsync();
         return Ok(ApiResponse<List<SectionParagraphFlowAnalysisDto>>.Ok(result));
     }
-
-    [HttpPost("print-file")]
-    [Authorize(Roles = Roles.Policies.SchedulingView)]
-    public async Task<IActionResult> PrintFile([FromBody] SectionParagraphFlowAnalysisPrintRequest request)
-    {
-        var pdfBytes = await _service.PrintFileAsync(request.Title, request.Items, request.Columns);
-        return File(pdfBytes, "application/pdf", "段落流转分析.pdf");
-    }
 }

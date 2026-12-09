@@ -208,339 +208,110 @@ public class BatchPlanService : IBatchPlanService
         return null;
     }
 
-    public async Task<PagedResult<BatchPlanDto>> GetPagedAsync(QueryParams query)
+    public async Task<List<BatchPlanDto>> GetAllAsync(string? sectionTab)
+        => await GetAllByTabsAsync(string.IsNullOrEmpty(sectionTab) ? null : new[] { sectionTab });
+
+    public async Task<List<BatchPlanDto>> GetAllByTabsAsync(IReadOnlyCollection<string>? sectionTabs)
     {
-        // 预加载冷轧/冷拔类 Key 集合（配置表驱动，替代硬编码 IsColdRollOrDraw）
-        var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
-        // 关注生产模式 → 主工段映射（相应工段序按配置表推导，替代硬编码）
-        var mainSectionMap = await _processDefService.GetMainSectionMapAsync();
-
-        // 口径：只要不是"已完成"即计入（含成检批次），覆盖生产执行计划的全部未完成批次
-        var batchQuery = _context.ProductionBatches.AsNoTracking()
-            .Where(b => b.Status != BatchStatus.Completed);
-
-        var summaryQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
-        var planQuery = _context.Set<WorkOrderPlan>().AsNoTracking();
-        var workOrderQuery = _context.Set<MES.Data.Entities.WorkOrder.WorkOrder>().AsNoTracking();
-
-        // ========== 提取并移除工段筛选（__SectionTab），在实体层应用特殊逻辑 ==========
-        string? sectionTab = null;
-        if (query.Filters != null)
-        {
-            var sf = query.Filters.FirstOrDefault(f => f.Field == "__SectionTab");
-            if (sf != null)
-            {
-                sectionTab = sf.Value;
-                query.Filters.Remove(sf);
-            }
-        }
-        // 中文 Tab 名归一为 Key（生产模式/工段），检验类特殊 Tab 名保持中文
-        sectionTab = NormalizeSectionTab(sectionTab);
-
-        var joined = from b in batchQuery
-                     join wo in workOrderQuery on b.WorkOrderNo equals wo.WorkOrderNo into woj
-                     from wo in woj.DefaultIfEmpty()
-                     join s in summaryQuery on b.WorkOrderNo equals s.WorkOrderNo into sj
-                     from s in sj.DefaultIfEmpty()
-                     join plan in planQuery on s.WorkOrderId equals plan.WorkOrderId into planj
-                     from plan in planj.DefaultIfEmpty()
-                     select new { b, wo, s, plan };
-
-        // 工单暂停（IsPaused）批次排除，不参与批次计划
-        joined = joined.Where(x => x.s == null || !x.s.IsPaused);
-
-        // 关键词搜索
-        if (!string.IsNullOrEmpty(query.Keyword))
-        {
-            var kw = query.Keyword;
-            joined = joined.Where(x =>
-                x.b.ProductionBatchNo.Contains(kw) ||
-                (x.b.TagNo != null && x.b.TagNo.Contains(kw)) ||
-                x.b.PlantGrade.Contains(kw) ||
-                x.b.WorkOrderNo.Contains(kw) ||
-                (x.b.Salesman != null && x.b.Salesman.Contains(kw)) ||
-                x.b.Specification.Contains(kw) ||
-                (x.b.ProductionType != null && x.b.ProductionType.Contains(kw)) ||
-                (x.b.ManufacturingStatus != null && x.b.ManufacturingStatus.Contains(kw)) ||
-                (x.wo != null && x.wo.SalesOrderNo != null && x.wo.SalesOrderNo.Contains(kw)) ||
-                (x.wo != null && x.wo.CustomerShortName != null && x.wo.CustomerShortName.Contains(kw)) ||
-                (x.b.CurrentGroupName != null && x.b.CurrentGroupName.Contains(kw)) ||
-                (x.b.CurrentSectionName != null && x.b.CurrentSectionName.Contains(kw)) ||
-                (x.b.NextProcess != null && x.b.NextProcess.Contains(kw)) ||
-                (x.b.NextSectionName != null && x.b.NextSectionName.Contains(kw)) ||
-                (x.s.UrgencyLevel != null && x.s.UrgencyLevel.Contains(kw)));
-        }
-
-        // ========== 工段筛选（特殊逻辑） ==========
-        if (!string.IsNullOrEmpty(sectionTab))
-        {
-            if (crKeys.Contains(sectionTab))
-            {
-                // 冷轧/冷拔类：在产 = 当前模式=Tab 且当前工段为冷轧/冷拔；待产 = 下一工段为冷轧/冷拔。
-                // 待产需按「下一工段所属生产模式」精确归属（同一工段可能出现在多模式），SQL 不可翻译 → 仅按工段粗过滤，ToList 后内存精过滤。
-                joined = joined.Where(x =>
-                    (x.b.CurrentSectionCompleted == false &&
-                     x.b.CurrentGroupName != null && x.b.CurrentGroupName.Contains(sectionTab) &&
-                     (x.b.CurrentSectionName == SectionKeys.ColdRolling || x.b.CurrentSectionName == SectionKeys.ColdDraw)) ||
-                    (x.b.CurrentSectionCompleted != false &&
-                     (x.b.NextSectionName == SectionKeys.ColdRolling || x.b.NextSectionName == SectionKeys.ColdDraw)));
-            }
-            else if (sectionTab == BatchPlanSectionTabs.RoughTubeInspection
-                     || sectionTab == BatchPlanSectionTabs.InProcessInspection
-                     || sectionTab == BatchPlanSectionTabs.FinishedInspection)
-            {
-                // 表检固定档：只认「表检」工段（其余 7 个检验项已作普通工段页签，不在此重复承接）。
-                // 产类（荒管/在制/成品）需批次全部生产模式内存计算，SQL 不可翻译 →
-                // 此处只粗过滤"待在产执行工段为表检"缩小候选范围，ToList 后按产类精过滤。
-                joined = joined.Where(x =>
-                    (x.b.CurrentSectionCompleted == false && x.b.CurrentSectionName == SectionKeys.Inspection) ||
-                    (x.b.CurrentSectionCompleted != false && x.b.NextSectionName == SectionKeys.Inspection));
-            }
-            else
-            {
-                // 其它：待在产执行工段=Tab名（精确匹配英文 Key / 兼容存量中文，避免 "定尺"→"CutToLength" 子串误匹配 "EndCutting"）
-                var tabKey = sectionTab;
-                var tabCn = SectionKeys.ToChinese(sectionTab);
-                joined = joined.Where(x =>
-                    (x.b.CurrentSectionCompleted == false &&
-                     x.b.CurrentSectionName != null &&
-                     (x.b.CurrentSectionName == tabKey || x.b.CurrentSectionName == tabCn)) ||
-                    (x.b.CurrentSectionCompleted != false &&
-                     x.b.NextSectionName != null &&
-                     (x.b.NextSectionName == tabKey || x.b.NextSectionName == tabCn)));
-            }
-        }
-
-        // 投影到 DTO
-        var q = joined.Select(x => new BatchPlanDto
-        {
-            // Internal
-            BatchId = x.b.Id,
-
-            // G1
-            ProductionBatchNo = x.b.ProductionBatchNo,
-            TagNo = x.b.TagNo,
-            PlantGrade = x.b.PlantGrade,
-            CurrentValidWeight = x.b.CurrentValidWeight,
-
-            // G2
-            WorkOrderNo = x.b.WorkOrderNo,
-            SalesOrderNo = x.wo != null ? x.wo.SalesOrderNo : null,
-            CustomerShortName = x.wo != null ? x.wo.CustomerShortName : null,
-            Salesman = x.b.Salesman,
-            DeliveryDate = x.b.DeliveryDate,
-            DeliveryState = string.IsNullOrEmpty(x.b.DeliveryState) ? null : Enum.Parse<DeliveryState>(x.b.DeliveryState),
-            Specification = x.b.Specification,
-            ManufacturingItem = x.b.ManufacturingItem,
-            ProductionType = x.b.ProductionType,
-            ManufacturingStatus = x.b.ManufacturingStatus,
-            LengthStatus = string.IsNullOrEmpty(x.b.LengthStatus) ? null : Enum.Parse<LengthStatus>(x.b.LengthStatus),
-            MinLength = x.b.MinLength,
-            MaxLength = x.b.MaxLength,
-
-            // G3
-            CurrentExecDate = x.b.CurrentExecDate,
-            CurrentSectionCompleted = x.b.CurrentSectionCompleted,
-            CurrentGroupName = x.b.CurrentGroupName,
-            CurrentSectionName = x.b.CurrentSectionName,
-            CurrentSpec = x.b.CurrentSpec,
-            CurrentEquipmentName = x.b.CurrentEquipmentName,
-            CurrentOutsource = x.b.CurrentOutsource,
-            NextSectionName = x.b.NextSectionName,
-            NextProcess = x.b.NextProcess,
-            CorrespondingSpec = x.b.CorrespondingSpec,
-
-            // G4（COALESCE：工单计划薄表优先，无覆盖则回退系统值）
-            UrgencyLevel = x.plan != null && x.plan.UrgencyLevel != null ? x.plan.UrgencyLevel : (x.s != null ? x.s.UrgencyLevel : null),
-            // G4（COALESCE：工单计划薄表优先，无覆盖则回退系统值；summary 关注状态 5 档映射到排程 4 档：0/1→0 完成、2→1 原料锁定、3→2 生产执行、4→3 成品检验）
-            ScheduleStage = x.plan != null && x.plan.ScheduleStage != null
-                ? x.plan.ScheduleStage.Value
-                : (x.s != null
-                    ? (x.s.ScheduleStage == 0 || x.s.ScheduleStage == 1 ? 0
-                        : x.s.ScheduleStage == 2 ? 1
-                        : x.s.ScheduleStage == 3 ? 2
-                        : x.s.ScheduleStage == 4 ? 3
-                        : x.s.ScheduleStage)
-                    : (x.b.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder ? PlanStageNotWorkOrder : -1)),
-            AttentionProcess = x.plan != null && x.plan.ProductionAttentionProcess != null ? x.plan.ProductionAttentionProcess : (x.s != null ? x.s.ProductionAttentionProcess : null),
-            ProductionFlowProperty = x.plan != null && x.plan.ProductionFlowProperty != null ? x.plan.ProductionFlowProperty : (x.s != null ? x.s.ProductionFlowProperty : (x.b.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder ? ProductionFlowKeys.Skip : ProductionFlowKeys.Doubt)),
-
-            // G6（直接从 WorkOrderExecutionSummary 实体读取，无需额外 JOIN）
-            IsUrging = x.s != null && x.s.IsUrging,
-            IsBatchDelivery = x.s != null && x.s.IsBatchDelivery,
-            IsPaused = x.s != null && x.s.IsPaused,
-            AdjustmentRemark = x.s != null ? x.s.AdjustmentRemark : null,
-        });
-
-        // 通用列筛选
-        q = q.ApplyFilters(query.Filters);
-
-        // 排序
-        q = ApplySorting(q, query.SortBy, query.IsDescending);
-
-        // ========== 计算 Tab 汇总（全量筛选后的聚合，分页前） ==========
-        var aggQuery = q.Select(x => new
-        {
-            x.BatchId,
-            x.CurrentValidWeight,
-            x.ScheduleStage,
-            x.UrgencyLevel,
-            x.AttentionProcess,
-            x.ProductionFlowProperty,
-            x.CurrentSectionCompleted,
-            x.CurrentGroupName,
-            x.CurrentSectionName,
-            x.NextProcess,
-            x.NextSectionName,
-            x.ManufacturingItem,
-            x.Specification,
-            x.IsUrging,
-            x.IsBatchDelivery,
-        });
-        var aggData = await aggQuery.ToListAsync();
-
-        // 表检固定档（荒管/在制/成品）按产类、冷轧拔类按「待产工段所属生产模式」——均需批次全部生产模式内存判定。
-        // SQL 层已按工段粗过滤，此处对全量候选加载生产模式精过滤，保证分页/汇总口径准确。
-        var isInspectionTab = sectionTab == BatchPlanSectionTabs.RoughTubeInspection
-            || sectionTab == BatchPlanSectionTabs.InProcessInspection
-            || sectionTab == BatchPlanSectionTabs.FinishedInspection;
-        var isColdTab = !string.IsNullOrEmpty(sectionTab) && crKeys.Contains(sectionTab);
-        HashSet<int>? sectionFilteredIds = null;
-        if (isInspectionTab || isColdTab)
-        {
-            var expectedStatus = sectionTab == BatchPlanSectionTabs.RoughTubeInspection ? ProductStatuses.RoughTube
-                : sectionTab == BatchPlanSectionTabs.FinishedInspection ? ProductStatuses.Finished
-                : ProductStatuses.InProgress;
-            var candidateIds = aggData.Select(x => x.BatchId).Distinct().ToList();
-            var candidatePgs = await _context.Set<ProcessGroup>()
-                .AsNoTracking()
-                .Where(pg => candidateIds.Contains(pg.ProductionBatchId))
-                .ToListAsync();
-            var candidateLookup = candidatePgs.GroupBy(pg => pg.ProductionBatchId)
-                .ToDictionary(g => g.Key, g => g.ToList());
-            sectionFilteredIds = new HashSet<int>();
-            foreach (var x in aggData)
-            {
-                if (!candidateLookup.TryGetValue(x.BatchId, out var pgs) || pgs.Count == 0) continue;
-
-                if (isInspectionTab)
-                {
-                    var pendingProcess = x.CurrentSectionCompleted == false
-                        ? x.CurrentGroupName
-                        : ResolveOwningModeOfNextSection(pgs, x.CurrentGroupName, x.CurrentSectionName, x.NextSectionName);
-                    if (ComputePendingProductStatus(pendingProcess, x.ManufacturingItem, pgs, x.Specification) == expectedStatus)
-                        sectionFilteredIds.Add(x.BatchId);
-                }
-                else // 冷轧/冷拔：在产已在 SQL 命中当前模式；待产按下一工段所属模式精确归属
-                {
-                    if (x.CurrentSectionCompleted == false)
-                    {
-                        sectionFilteredIds.Add(x.BatchId);
-                    }
-                    else
-                    {
-                        var owningMode = ResolveOwningModeOfNextSection(pgs, x.CurrentGroupName, x.CurrentSectionName, x.NextSectionName);
-                        if (owningMode != null && owningMode.Contains(sectionTab!))
-                            sectionFilteredIds.Add(x.BatchId);
-                    }
-                }
-            }
-            aggData = aggData.Where(x => sectionFilteredIds.Contains(x.BatchId)).ToList();
-        }
-
-        var batchCount = aggData.Count;
-        var totalWeight = aggData.Sum(x => x.CurrentValidWeight ?? 0m);
-
-        var keyBatches = aggData.Where(x =>
-            (x.UrgencyLevel == UrgencyLevelKeys.APlusUrgent || x.UrgencyLevel == UrgencyLevelKeys.AUrgent) &&
-            x.ProductionFlowProperty == ProductionFlowKeys.Normal &&
-            !string.IsNullOrEmpty(x.AttentionProcess)
-        ).ToList();
-        var keyBatchCount = keyBatches.Count;
-        var keyBatchWeight = keyBatches.Sum(x => x.CurrentValidWeight ?? 0m);
-
-        // 分页（荒管检/在制检按产类、冷轧拔按「待产工段所属模式」内存精过滤后仅取匹配批次）
-        var totalCount = aggData.Count;
-        var items = await q
-            .Where(x => sectionFilteredIds == null || sectionFilteredIds.Contains(x.BatchId))
-            .Skip((query.PageIndex - 1) * query.PageSize)
-            .Take(query.PageSize)
-            .ToListAsync();
-
-        // ========== 冷轧排程维度推导 + 小表匹配 ==========
-        if (items.Count > 0)
-        {
-            var batchIds = items.Select(i => i.BatchId).Distinct().ToList();
-
-            // 加载当前页批次的 ProcessGroups
-            var allPgs = await _context.Set<ProcessGroup>()
-                .AsNoTracking()
-                .Where(pg => batchIds.Contains(pg.ProductionBatchId))
-                .OrderBy(pg => pg.ProductionBatchId)
-                .ThenBy(pg => pg.SequenceNumber)
-                .ToListAsync();
-            var pgLookup = allPgs.GroupBy(pg => pg.ProductionBatchId)
-                .ToDictionary(g => g.Key, g => g.ToList());
-
-            // 加载冷轧排程小表（全量，小表只有几百条）
-            var scheduleAll = await _context.ColdRollSpecSchedules
-                .AsNoTracking()
-                .ToListAsync();
-            var scheduleLookup = scheduleAll.ToDictionary(
-                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
-                StringComparer.OrdinalIgnoreCase);
-
-            foreach (var item in items)
-            {
-                // ====== 重点生产批次判定（未产批次也纳入；GetPagedAsync 与 GetAllAsync 共用 ComputeIsKeyBatch，防漂移） ======
-                // 执行序：取当前工段的「全局工位号」（跨生产模式可比较；无生产模式/未产批次保持 null，ComputeIsKeyBatch 内视为 0）
-                pgLookup.TryGetValue(item.BatchId, out var pgs);
-                if (pgs != null)
-                {
-                    var currentPgForSeq = pgs.FirstOrDefault(pg => pg.ProcessName == item.CurrentGroupName);
-                    item.ExecutionSequence = currentPgForSeq == null
-                        ? null
-                        : pgs.BuildGlobalSectionSequenceMap()
-                            .GetGlobalSectionSequence(currentPgForSeq.Id, item.CurrentSectionName);
-                }
-
-                // 相应工段序：根据关注生产模式从 ProcessGroups 推导（未产/无当前生产模式批次同样计算）
-                if (pgs != null && pgs.Count > 0)
-                {
-                    item.AttentionProcessSectionSequence = ComputeAttentionProcessSectionSequence(pgs, item.AttentionProcess, mainSectionMap);
-                }
-                item.IsKeyBatch = ComputeIsKeyBatch(item, crKeys);
-
-                // ====== 冷轧排程维度推导 + 小表匹配（依赖当前生产模式，未产/无生产模式批次不参与） ======
-                if (pgs == null || pgs.Count == 0)
-                    continue;
-
-                // 冷轧排程维度推导 + 小表匹配 + 关注==当前冷轧 + 目标序（共享方法，与薄表 PlanAllAsync 口径一致）
-                ComputeColdRollDimensions(item, pgs, scheduleLookup, crKeys);
-            }
-        }
-
-        return new PagedResult<BatchPlanDto>
-        {
-            Items = items,
-            TotalCount = totalCount,
-            PageIndex = query.PageIndex,
-            PageSize = query.PageSize,
-            Extras = new Dictionary<string, object>
-            {
-                ["batchCount"] = batchCount,
-                ["totalWeight"] = totalWeight,
-                ["keyBatchCount"] = keyBatchCount,
-                ["keyBatchWeight"] = keyBatchWeight,
-            }
-        };
+        var tabs = NormalizeSectionTabs(sectionTabs);
+        var load = await LoadPlanItemsAsync(tabs, deriveDimensions: true);
+        return load.Items;
     }
 
-    public async Task<List<BatchPlanDto>> GetAllAsync(string? sectionTab)
+    public async Task<Dictionary<string, int>> GetSectionTabCountsAsync()
     {
-        // 中文 Tab 名归一为 Key（生产模式/工段），检验类特殊 Tab 名保持中文
-        sectionTab = NormalizeSectionTab(sectionTab);
+        var (tabs, _, _, _, coldRollKeys) = await BuildSectionTabOptionsAsync();
+        // 一次全量取数（与「全部」同量），逐 Tab 内存判定计数——避免每个 Tab 各查一次数据库
+        var load = await LoadPlanItemsAsync(new List<string>(), deriveDimensions: false);
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var tab in tabs)
+        {
+            counts[tab.Key] = load.Items.Count(item =>
+            {
+                load.PgLookup.TryGetValue(item.BatchId, out var pgs);
+                return MatchesSectionTab(item, tab.Key, pgs, coldRollKeys);
+            });
+        }
+        return counts;
+    }
 
+    /// <summary>本次规划加载结果：DTO 行 + 批次生产模式查表（计数端点复用）。</summary>
+    private sealed class PlanLoadResult
+    {
+        public List<BatchPlanDto> Items { get; init; } = new();
+        public Dictionary<int, List<ProcessGroup>> PgLookup { get; init; } = new();
+    }
+
+    /// <summary>多值 Tab 归一：中文→稳定 Key、去空白、忽略大小写去重。</summary>
+    private static List<string> NormalizeSectionTabs(IReadOnlyCollection<string>? sectionTabs)
+    {
+        var result = new List<string>();
+        if (sectionTabs == null) return result;
+        foreach (var raw in sectionTabs)
+        {
+            if (string.IsNullOrWhiteSpace(raw)) continue;
+            var key = NormalizeSectionTab(raw.Trim());
+            if (string.IsNullOrEmpty(key)) continue;
+            if (!result.Contains(key, StringComparer.OrdinalIgnoreCase))
+                result.Add(key);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// 单条批次是否命中指定工段 Tab（与 GetAllAsync 既有筛选口径逐条对齐）：
+    /// 冷轧拔 = 在产（当前工段冷轧/冷拔且当前生产模式归属该 Tab）/ 待产（下一工段所属生产模式归属该 Tab）；
+    /// 表检固定档 = 待在产执行工段为表检且产类匹配；普通工段 = 当前/下一工段精确等于 Key 或中文名。
+    /// </summary>
+    private static bool MatchesSectionTab(BatchPlanDto item, string tab, List<ProcessGroup>? pgs, HashSet<string> coldRollKeys)
+    {
+        // 表检固定档（荒管/在制/成品）：按「待执行生产模式」计算产类
+        if (tab == BatchPlanSectionTabs.RoughTubeInspection
+            || tab == BatchPlanSectionTabs.InProcessInspection
+            || tab == BatchPlanSectionTabs.FinishedInspection)
+        {
+            if (pgs == null || pgs.Count == 0) return false;
+            var onCurrent = item.CurrentSectionCompleted == false;
+            var candidateSection = onCurrent ? item.CurrentSectionName : item.NextSectionName;
+            if (!string.Equals(candidateSection, SectionKeys.Inspection, StringComparison.OrdinalIgnoreCase))
+                return false;
+            var expectedStatus = tab == BatchPlanSectionTabs.RoughTubeInspection ? ProductStatuses.RoughTube
+                : tab == BatchPlanSectionTabs.FinishedInspection ? ProductStatuses.Finished
+                : ProductStatuses.InProgress;
+            var pendingProcess = onCurrent
+                ? item.CurrentGroupName
+                : ResolveOwningModeOfNextSection(pgs, item.CurrentGroupName, item.CurrentSectionName, item.NextSectionName);
+            return ComputePendingProductStatus(pendingProcess, item.ManufacturingItem, pgs, item.Specification) == expectedStatus;
+        }
+
+        // 冷轧/冷拔类：按生产模式归属（与 SQL 分支一致，无生产模式行的批次不计）
+        if (coldRollKeys.Contains(tab))
+        {
+            if (pgs == null || pgs.Count == 0) return false;
+            if (item.CurrentSectionCompleted == false)
+            {
+                var isColdSection = string.Equals(item.CurrentSectionName, SectionKeys.ColdRolling, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(item.CurrentSectionName, SectionKeys.ColdDraw, StringComparison.OrdinalIgnoreCase);
+                return isColdSection && item.CurrentGroupName != null
+                    && item.CurrentGroupName.Contains(tab, StringComparison.OrdinalIgnoreCase);
+            }
+            var owningMode = ResolveOwningModeOfNextSection(pgs, item.CurrentGroupName, item.CurrentSectionName, item.NextSectionName);
+            return owningMode != null && owningMode.Contains(tab, StringComparison.OrdinalIgnoreCase);
+        }
+
+        // 普通工段：当前（未完成）或下一工段精确等于 Tab 的 Key / 中文名
+        var candidate = item.CurrentSectionCompleted == false ? item.CurrentSectionName : item.NextSectionName;
+        if (candidate == null) return false;
+        if (string.Equals(candidate, tab, StringComparison.OrdinalIgnoreCase)) return true;
+        var tabChinese = SectionKeys.ToChinese(tab);
+        return !string.IsNullOrEmpty(tabChinese) && string.Equals(candidate, tabChinese, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 加载批次计划行（SQL 粗过滤 → DTO 投影 → 生产模式内存精过滤），可选执行冷轧排程维度推导。
+    /// </summary>
+    private async Task<PlanLoadResult> LoadPlanItemsAsync(List<string> tabs, bool deriveDimensions)
+    {
         var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
         var mainSectionMap = await _processDefService.GetMainSectionMapAsync();
         // 口径：只要不是"已完成"即计入（含成检批次），覆盖生产执行计划的全部未完成批次
@@ -566,44 +337,48 @@ public class BatchPlanService : IBatchPlanService
         // 工单暂停（IsPaused）批次排除，不参与批次计划
         joined = joined.Where(x => x.s == null || !x.s.IsPaused);
 
-        // ========== 工段筛选 ==========
-        if (!string.IsNullOrEmpty(sectionTab))
+        // ========== 工段筛选（多选并集：SQL 只做粗过滤，精确归属 ToList 后由 MatchesSectionTab 内存判定） ==========
+        if (tabs.Count > 0)
         {
-            if (crKeys.Contains(sectionTab))
+            // 冷轧/冷拔与表检固定档均按工段粗过滤（同一工段可能出现在多生产模式，精确归属需生产模式行）；
+            // 普通工段按 Key/中文名精确 IN 过滤（避免 "定尺"→"CutToLength" 子串误匹配 "EndCutting"）。
+            var currentKeys = new List<string>();
+            var nextKeys = new List<string>();
+            foreach (var tab in tabs)
             {
-                // 冷轧/冷拔类：在产 = 当前模式=Tab 且当前工段为冷轧/冷拔；待产 = 下一工段为冷轧/冷拔。
-                // 待产需按「下一工段所属生产模式」精确归属（同一工段可能出现在多模式），SQL 不可翻译 → 仅按工段粗过滤，ToList 后内存精过滤。
-                joined = joined.Where(x =>
-                    (x.b.CurrentSectionCompleted == false &&
-                     x.b.CurrentGroupName != null && x.b.CurrentGroupName.Contains(sectionTab) &&
-                     (x.b.CurrentSectionName == SectionKeys.ColdRolling || x.b.CurrentSectionName == SectionKeys.ColdDraw)) ||
-                    (x.b.CurrentSectionCompleted != false &&
-                     (x.b.NextSectionName == SectionKeys.ColdRolling || x.b.NextSectionName == SectionKeys.ColdDraw)));
+                if (crKeys.Contains(tab))
+                {
+                    currentKeys.Add(SectionKeys.ColdRolling);
+                    currentKeys.Add(SectionKeys.ColdDraw);
+                    nextKeys.Add(SectionKeys.ColdRolling);
+                    nextKeys.Add(SectionKeys.ColdDraw);
+                }
+                else if (tab == BatchPlanSectionTabs.RoughTubeInspection
+                         || tab == BatchPlanSectionTabs.InProcessInspection
+                         || tab == BatchPlanSectionTabs.FinishedInspection)
+                {
+                    currentKeys.Add(SectionKeys.Inspection);
+                    nextKeys.Add(SectionKeys.Inspection);
+                }
+                else
+                {
+                    currentKeys.Add(tab);
+                    nextKeys.Add(tab);
+                    var tabCn = SectionKeys.ToChinese(tab);
+                    if (!string.IsNullOrEmpty(tabCn) && !string.Equals(tabCn, tab, StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentKeys.Add(tabCn);
+                        nextKeys.Add(tabCn);
+                    }
+                }
             }
-            else if (sectionTab == BatchPlanSectionTabs.RoughTubeInspection
-                     || sectionTab == BatchPlanSectionTabs.InProcessInspection
-                     || sectionTab == BatchPlanSectionTabs.FinishedInspection)
-            {
-                // 表检固定档：只认「表检」工段（其余 7 个检验项已作普通工段页签，不在此重复承接）。
-                // 产类（荒管/在制/成品）需批次全部生产模式内存计算，SQL 不可翻译 →
-                // 此处只粗过滤"待在产执行工段为表检"缩小候选范围，ToList 后按产类精过滤。
-                joined = joined.Where(x =>
-                    (x.b.CurrentSectionCompleted == false && x.b.CurrentSectionName == SectionKeys.Inspection) ||
-                    (x.b.CurrentSectionCompleted != false && x.b.NextSectionName == SectionKeys.Inspection));
-            }
-            else
-            {
-                // 其它：待在产执行工段=Tab名（精确匹配英文 Key / 兼容存量中文，避免 "定尺"→"CutToLength" 子串误匹配 "EndCutting"）
-                var tabKey = sectionTab;
-                var tabCn = SectionKeys.ToChinese(sectionTab);
-                joined = joined.Where(x =>
-                    (x.b.CurrentSectionCompleted == false &&
-                     x.b.CurrentSectionName != null &&
-                     (x.b.CurrentSectionName == tabKey || x.b.CurrentSectionName == tabCn)) ||
-                    (x.b.CurrentSectionCompleted != false &&
-                     x.b.NextSectionName != null &&
-                     (x.b.NextSectionName == tabKey || x.b.NextSectionName == tabCn)));
-            }
+            currentKeys = currentKeys.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            nextKeys = nextKeys.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            joined = joined.Where(x =>
+                (x.b.CurrentSectionCompleted == false &&
+                 x.b.CurrentSectionName != null && currentKeys.Contains(x.b.CurrentSectionName)) ||
+                (x.b.CurrentSectionCompleted != false &&
+                 x.b.NextSectionName != null && nextKeys.Contains(x.b.NextSectionName)));
         }
 
         // 投影到 DTO
@@ -671,8 +446,9 @@ public class BatchPlanService : IBatchPlanService
         });
 
         var items = await q.ToListAsync();
+        var pgLookup = new Dictionary<int, List<ProcessGroup>>();
 
-        // ========== 冷轧排程维度推导 + 小表匹配 ==========
+        // ========== 生产模式内存精过滤 + 冷轧排程维度推导 + 小表匹配 ==========
         if (items.Count > 0)
         {
             var batchIds = items.Select(i => i.BatchId).Distinct().ToList();
@@ -682,78 +458,60 @@ public class BatchPlanService : IBatchPlanService
                 .OrderBy(pg => pg.ProductionBatchId)
                 .ThenBy(pg => pg.SequenceNumber)
                 .ToListAsync();
-            var pgLookup = allPgs.GroupBy(pg => pg.ProductionBatchId)
+            pgLookup = allPgs.GroupBy(pg => pg.ProductionBatchId)
                 .ToDictionary(g => g.Key, g => g.ToList());
 
-            // 表检固定档（荒管/在制/成品）按产类、冷轧拔类按「待产工段所属生产模式」——均需批次全部生产模式内存判定。
-            // 待产所属生产模式不能用 NextProcess（它已是「序号+1 的下一模式」），须按全局工位位置反查。
-            var isInspectionTab = sectionTab == BatchPlanSectionTabs.RoughTubeInspection
-                || sectionTab == BatchPlanSectionTabs.InProcessInspection
-                || sectionTab == BatchPlanSectionTabs.FinishedInspection;
-            var isColdTab = !string.IsNullOrEmpty(sectionTab) && crKeys.Contains(sectionTab);
-            if (isInspectionTab || isColdTab)
+            // 多选并集精过滤：SQL 只做粗过滤，此处按各 Tab 精确口径取并集（同一批次命中多个 Tab 只保留一次）
+            if (tabs.Count > 0)
             {
-                var expectedStatus = sectionTab == BatchPlanSectionTabs.RoughTubeInspection ? ProductStatuses.RoughTube
-                    : sectionTab == BatchPlanSectionTabs.FinishedInspection ? ProductStatuses.Finished
-                    : ProductStatuses.InProgress;
                 items = items.Where(i =>
                 {
-                    if (!pgLookup.TryGetValue(i.BatchId, out var pgs) || pgs.Count == 0)
-                        return false;
-
-                    if (isInspectionTab)
-                    {
-                        var pendingProcess = i.CurrentSectionCompleted == false
-                            ? i.CurrentGroupName
-                            : ResolveOwningModeOfNextSection(pgs, i.CurrentGroupName, i.CurrentSectionName, i.NextSectionName);
-                        return ComputePendingProductStatus(pendingProcess, i.ManufacturingItem, pgs, i.Specification) == expectedStatus;
-                    }
-
-                    // 冷轧/冷拔：在产已在 SQL 命中当前模式；待产按下一工段所属模式精确归属
-                    if (i.CurrentSectionCompleted == false) return true;
-                    var owningMode = ResolveOwningModeOfNextSection(pgs, i.CurrentGroupName, i.CurrentSectionName, i.NextSectionName);
-                    return owningMode != null && owningMode.Contains(sectionTab!);
+                    pgLookup.TryGetValue(i.BatchId, out var itemPgs);
+                    return tabs.Any(t => MatchesSectionTab(i, t, itemPgs, crKeys));
                 }).ToList();
             }
 
-            var scheduleAll = await _context.ColdRollSpecSchedules
-                .AsNoTracking()
-                .ToListAsync();
-            var scheduleLookup = scheduleAll.ToDictionary(
-                s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
-                StringComparer.OrdinalIgnoreCase);
-
-            foreach (var item in items)
+            if (deriveDimensions)
             {
-                // ====== 重点生产批次判定（未产批次也纳入；GetPagedAsync 与 GetAllAsync 共用 ComputeIsKeyBatch，防漂移） ======
-                // 执行序：取当前工段的「全局工位号」（跨生产模式可比较；无生产模式/未产批次保持 null，ComputeIsKeyBatch 内视为 0）
-                pgLookup.TryGetValue(item.BatchId, out var pgs);
-                if (pgs != null)
+                var scheduleAll = await _context.ColdRollSpecSchedules
+                    .AsNoTracking()
+                    .ToListAsync();
+                var scheduleLookup = scheduleAll.ToDictionary(
+                    s => $"{s.ProcessType}|{s.BilletSpec}|{s.RollingSpec}|{s.ProductStatus}",
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var item in items)
                 {
-                    var currentPgForSeq = pgs.FirstOrDefault(pg => pg.ProcessName == item.CurrentGroupName);
-                    item.ExecutionSequence = currentPgForSeq == null
-                        ? null
-                        : pgs.BuildGlobalSectionSequenceMap()
-                            .GetGlobalSectionSequence(currentPgForSeq.Id, item.CurrentSectionName);
+                    // ====== 重点生产批次判定（未产批次也纳入；ComputeIsKeyBatch 统一出口，防漂移） ======
+                    // 执行序：取当前工段的「全局工位号」（跨生产模式可比较；无生产模式/未产批次保持 null，ComputeIsKeyBatch 内视为 0）
+                    pgLookup.TryGetValue(item.BatchId, out var pgs);
+                    if (pgs != null)
+                    {
+                        var currentPgForSeq = pgs.FirstOrDefault(pg => pg.ProcessName == item.CurrentGroupName);
+                        item.ExecutionSequence = currentPgForSeq == null
+                            ? null
+                            : pgs.BuildGlobalSectionSequenceMap()
+                                .GetGlobalSectionSequence(currentPgForSeq.Id, item.CurrentSectionName);
+                    }
+
+                    // 相应工段序：根据关注生产模式从 ProcessGroups 推导（未产/无当前生产模式批次同样计算）
+                    if (pgs != null && pgs.Count > 0)
+                    {
+                        item.AttentionProcessSectionSequence = ComputeAttentionProcessSectionSequence(pgs, item.AttentionProcess, mainSectionMap);
+                    }
+                    item.IsKeyBatch = ComputeIsKeyBatch(item, crKeys);
+
+                    // ====== 冷轧排程维度推导 + 小表匹配（依赖当前生产模式，未产/无生产模式批次不参与） ======
+                    if (pgs == null || pgs.Count == 0)
+                        continue;
+
+                    // 冷轧排程维度推导 + 小表匹配 + 关注==当前冷轧 + 目标序（共享方法，与 G11/薄表 PlanAllAsync 口径一致）
+                    ComputeColdRollDimensions(item, pgs, scheduleLookup, crKeys);
                 }
-
-                // 相应工段序：根据关注生产模式从 ProcessGroups 推导（未产/无当前生产模式批次同样计算）
-                if (pgs != null && pgs.Count > 0)
-                {
-                    item.AttentionProcessSectionSequence = ComputeAttentionProcessSectionSequence(pgs, item.AttentionProcess, mainSectionMap);
-                }
-                item.IsKeyBatch = ComputeIsKeyBatch(item, crKeys);
-
-                // ====== 冷轧排程维度推导 + 小表匹配（依赖当前生产模式，未产/无生产模式批次不参与） ======
-                if (pgs == null || pgs.Count == 0)
-                    continue;
-
-                // 冷轧排程维度推导 + 小表匹配 + 关注==当前冷轧 + 目标序（共享方法，与 G11/薄表 PlanAllAsync 口径一致）
-                ComputeColdRollDimensions(item, pgs, scheduleLookup, crKeys);
             }
         }
 
-        return items;
+        return new PlanLoadResult { Items = items, PgLookup = pgLookup };
     }
 
     /// <summary>
@@ -763,12 +521,6 @@ public class BatchPlanService : IBatchPlanService
     /// </summary>
     public Task<List<BatchPlanSummaryRowDto>> GetSummaryAsync()
         => _productionSummary.GetRecentSummaryAsync();
-
-    /// <summary>
-    /// 月度生产量汇总（实时查询）：已上收至批次执行上下文 <see cref="IProductionSummaryQueryService"/>。
-    /// </summary>
-    public Task<List<BatchPlanMonthlySummaryRowDto>> GetMonthlySummaryAsync()
-        => _productionSummary.GetMonthlySummaryAsync();
 
     /// <summary>
     /// 目标序（全局工位号口径：跨生产模式可比较）。
@@ -812,7 +564,7 @@ public class BatchPlanService : IBatchPlanService
     }
 
     /// <summary>
-    /// 相应工段序：按配置表「生产模式定义」的主工段推导（GetPagedAsync/GetAllAsync/PlanAllAsync 三处共用）。
+    /// 相应工段序：按配置表「生产模式定义」的主工段推导（GetAllAsync/PlanAllAsync 共用）。
     /// 关注生产模式 → 配置表取该模式的主工段（MainSection，SectionKey）→ 在本批次 ProcessGroups 中
     /// 定位该模式的同名行 → 取主工段的「全局工位号」（跨生产模式可比较，与 ExecutionSequence/TargetSequence 同尺度）。
     /// 未配置主工段/批次无该生产模式行/该行无主工段 → null。
@@ -853,7 +605,7 @@ public class BatchPlanService : IBatchPlanService
 
     /// <summary>
     /// 冷轧排程维度推导 + 小表匹配 + 关注==当前冷轧 + 目标序（G11 关联冷轧排程字段填充，Model B，V5.25+）。
-    /// 供 GetPagedAsync/GetAllAsync/PlanAllAsync 三处共用，保证"流转==是"口径一致。
+    /// 供 GetAllAsync/PlanAllAsync 共用，保证"流转==是"口径一致。
     /// 注意：本层冷轧维度不要求执行工段=冷轧拔（与 G11 主显示口径一致）。
     /// </summary>
     internal static void ComputeColdRollDimensions(
@@ -1217,7 +969,7 @@ public class BatchPlanService : IBatchPlanService
         return ProductStatusHelper.Calculate(groupKey, spec, manufacturingItem, pgs, specification);
     }
 
-    /// 重点生产批次判定（G4 工单计划组，GetPagedAsync 与 GetAllAsync 共用，防双路径漂移）：
+    /// 重点生产批次判定（G4 工单计划组，ComputeIsKeyBatch 统一出口，防双路径漂移）：
     /// 前置条件：紧急级别 A+急/A急 + 生产流转性==正常。
     /// 关注生产模式非空 + 执行序缺省时未产批次（无当前生产模式）视为执行序 0（尚未开始执行）纳入比较；
     ///   冷轧类（含三辊冷轧/冷拔）ExecutionSequence &lt; AttentionProcessSectionSequence + 1；
@@ -1243,90 +995,6 @@ public class BatchPlanService : IBatchPlanService
         if (crKeys.Contains(ProcessKeys.ToKey(item.AttentionProcess) ?? item.AttentionProcess))
             return execSeq.Value < item.AttentionProcessSectionSequence.Value + 1;
         return execSeq.Value < item.AttentionProcessSectionSequence.Value;
-    }
-
-    public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
-    {
-        // 口径：只要不是"已完成"即计入（含成检批次），覆盖生产执行计划的全部未完成批次
-        var batchQuery = _context.ProductionBatches.AsNoTracking()
-            .Where(b => b.Status != BatchStatus.Completed);
-
-        var summaryQuery = _context.Set<WorkOrderExecutionSummary>().AsNoTracking();
-        var workOrderQuery = _context.Set<MES.Data.Entities.WorkOrder.WorkOrder>().AsNoTracking();
-
-        var q = from b in batchQuery
-                join wo in workOrderQuery on b.WorkOrderNo equals wo.WorkOrderNo into woj
-                from wo in woj.DefaultIfEmpty()
-                join s in summaryQuery on b.WorkOrderNo equals s.WorkOrderNo into sj
-                from s in sj.DefaultIfEmpty()
-                where s == null || !s.IsPaused // 工单暂停（IsPaused）批次排除，与主列表口径一致
-                select new
-                {
-                    b.ProductionBatchNo,
-                    b.TagNo,
-                    b.PlantGrade,
-                    b.WorkOrderNo,
-                    b.Salesman,
-                    b.DeliveryState,
-                    b.Specification,
-                    b.LengthStatus,
-                    b.ProductionType,
-                    b.ManufacturingItem,
-                    b.ManufacturingStatus,
-                    SalesOrderNo = wo != null ? wo.SalesOrderNo : null,
-                    CustomerShortName = wo != null ? wo.CustomerShortName : null,
-                    b.CurrentGroupName,
-                    b.CurrentSectionName,
-                    b.NextProcess,
-                    b.NextSectionName,
-                    UrgencyLevel = s != null ? s.UrgencyLevel : null,
-                    // 筛选上下文：与主列表一致，summary 关注状态 5 档映射到排程 4 档
-                    ScheduleStage = s != null
-                        ? (s.ScheduleStage == 0 || s.ScheduleStage == 1 ? 0
-                            : s.ScheduleStage == 2 ? 1
-                            : s.ScheduleStage == 3 ? 2
-                            : s.ScheduleStage == 4 ? 3
-                            : s.ScheduleStage)
-                        : (int?)null,
-                    AttentionProcess = s != null ? s.ProductionAttentionProcess : null,
-                    ProductionFlowProperty = s != null ? s.ProductionFlowProperty : (b.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder ? ProductionFlowKeys.Skip : ProductionFlowKeys.Doubt),
-                };
-
-        var all = await q.ToListAsync();
-
-        return new Dictionary<string, List<string>>
-        {
-            ["ProductionBatchNo"] = all.Select(x => x.ProductionBatchNo).Distinct().OrderBy(x => x).ToList(),
-            ["TagNo"] = all.Where(x => x.TagNo != null).Select(x => x.TagNo!).Distinct().OrderBy(x => x).ToList(),
-            ["PlantGrade"] = all.Select(x => x.PlantGrade).Distinct().OrderBy(x => x).ToList(),
-            ["WorkOrderNo"] = all.Select(x => x.WorkOrderNo).Distinct().OrderBy(x => x).ToList(),
-            ["SalesOrderNo"] = all.Where(x => x.SalesOrderNo != null).Select(x => x.SalesOrderNo!).Distinct().OrderBy(x => x).ToList(),
-            ["CustomerShortName"] = all.Where(x => x.CustomerShortName != null).Select(x => x.CustomerShortName!).Distinct().OrderBy(x => x).ToList(),
-            ["Salesman"] = all.Where(x => x.Salesman != null).Select(x => x.Salesman!).Distinct().OrderBy(x => x).ToList(),
-            ["DeliveryState"] = all.Where(x => x.DeliveryState != null).Select(x => x.DeliveryState!).Distinct().OrderBy(x => x).ToList(),
-            ["Specification"] = all.Select(x => x.Specification).Distinct().OrderBy(x => x).ToList(),
-            ["LengthStatus"] = all.Where(x => x.LengthStatus != null).Select(x => x.LengthStatus!).Distinct().OrderBy(x => x).ToList(),
-            ["ProductionType"] = all.Where(x => x.ProductionType != null).Select(x => x.ProductionType!).Distinct().OrderBy(x => x).ToList(),
-            ["ManufacturingItem"] = all.Select(x => x.ManufacturingItem.ToString()).Distinct().OrderBy(x => x).ToList(),
-            ["ManufacturingStatus"] = all.Where(x => x.ManufacturingStatus != null).Select(x => x.ManufacturingStatus!).Distinct().OrderBy(x => x).ToList(),
-            ["CurrentGroupName"] = all.Where(x => x.CurrentGroupName != null).Select(x => x.CurrentGroupName!).Distinct().OrderBy(x => x).ToList(),
-            ["CurrentSectionName"] = all.Where(x => x.CurrentSectionName != null).Select(x => x.CurrentSectionName!).Distinct().OrderBy(x => x).ToList(),
-            ["NextProcess"] = all.Where(x => x.NextProcess != null).Select(x => x.NextProcess!).Distinct().OrderBy(x => x).ToList(),
-            ["NextSectionName"] = all.Where(x => x.NextSectionName != null).Select(x => x.NextSectionName!).Distinct().OrderBy(x => x).ToList(),
-            ["UrgencyLevel"] = all.Where(x => x.UrgencyLevel != null).Select(x => x.UrgencyLevel!).Distinct().OrderBy(x => x).ToList(),
-            ["ScheduleStage"] = all.Select(x => x.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder ? "-2" : (x.ScheduleStage.HasValue ? x.ScheduleStage!.Value.ToString() : null))
-                .Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
-            ["AttentionProcess"] = all.Where(x => x.AttentionProcess != null).Select(x => x.AttentionProcess!).Distinct().OrderBy(x => x).ToList(),
-            ["ProductionFlowProperty"] = all.Where(x => x.ProductionFlowProperty != null).Select(x => x.ProductionFlowProperty!).Distinct().OrderBy(x => x).ToList(),
-        };
-    }
-
-    private static IQueryable<BatchPlanDto> ApplySorting(
-        IQueryable<BatchPlanDto> query, string? sortBy, bool isDescending)
-    {
-        return string.IsNullOrWhiteSpace(sortBy)
-            ? query.OrderByDescending(x => x.ProductionBatchNo)
-            : query.ApplySort(sortBy, isDescending);
     }
 
     /// <summary>打印选中行（Mode A：前端已准备数据）</summary>

@@ -39,7 +39,7 @@
                 <MudButton Variant="Variant.Outlined" Size="Size.Small"
                            Color="@(_showSemiMonthly ? Color.Primary : Color.Default)"
                            StartIcon="@(_showSemiMonthly ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="ToggleSemiMonthly">荒管月度</MudButton>
+                           OnClick="ToggleSemiMonthly">荒管月度采购</MudButton>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small"
                            Color="@(_showFinishedPending ? Color.Primary : Color.Default)"
                            StartIcon="@(_showFinishedPending ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
@@ -51,7 +51,7 @@
                 <MudButton Variant="Variant.Outlined" Size="Size.Small"
                            Color="@(_showFinishedMonthly ? Color.Primary : Color.Default)"
                            StartIcon="@(_showFinishedMonthly ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="ToggleFinishedMonthly">成品月度</MudButton>
+                           OnClick="ToggleFinishedMonthly">成品月度采购</MudButton>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="NavigateToCreate">新建采购单</MudButton>
             </CardHeaderActions>
         </MudCardHeader>
@@ -179,9 +179,9 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">供应商</th>
-                                            @foreach (var g in _semiInProgressData.SteelGrades)
+                                            @foreach (var u in _semiInProgressData.UrgencyLevels)
                                             {
-                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@g (t)</th>
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@GetUrgencyColumnLabel(u) (t)</th>
                                             }
                                             <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
                                         </tr>
@@ -192,19 +192,21 @@
                                             var isTotal = r.SupplierName == "合计";
                                             <tr>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
-                                                @foreach (var g in _semiInProgressData.SteelGrades)
+                                                @foreach (var u in _semiInProgressData.UrgencyLevels)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@RenderInProgressCell(r.Cells.GetValueOrDefault(g) ?? new PurchaseInProgressCellDto())</td>
+                                                    var v = r.UrgencyCells.GetValueOrDefault(u);
+                                                    <td @onclick="() => OnInProgressCellClick(false, r.SupplierName, u, v)" title="@(v > 0 ? "点击筛选相关采购订单" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @InProgressClickStyle(v) @(isTotal ? "background:#eef3fa;" : "")">@FormatInProgressWeight(v)</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@RenderInProgressCell(r.Total)</td>
+                                                <td @onclick="() => OnInProgressTotalCellClick(false, r.SupplierName, r.Total.TotalWeight)" title="@(r.Total.TotalWeight > 0 ? "点击筛选相关采购订单" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @InProgressClickStyle(r.Total.TotalWeight) @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatInProgressWeight(r.Total.TotalWeight)</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：在购 = 状态「已下单」+「部分到货」的采购单，按（供应商×工厂牌号）聚合，数据值 = 采购重量 + 退货量 - 已到货量；
-                                单元格「总量[*急量]」（t），急量 = 工单紧急性 A+急/A急 的在购量，无急量仅显示总量，0 值留空；末行「合计」=全部供应商合计。
+                                注：在购 = 状态「已下单」+「部分到货」的采购单，按（供应商×工单紧急性）聚合，数据值 = 采购重量 + 退货量 - 已到货量（t，保留 1 位，0 值留空）；
+                                「未分级」= 无来源工单或工单无执行记录；末行「合计」=全部供应商合计。
+                                点击任一数据值，可按该（供应商/紧急性）联动筛选下方采购订单列表（合计列=按供应商、合计行=按紧急性）。
                             </MudText>
                         }
                     </MudCardContent>
@@ -360,9 +362,9 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">供应商</th>
-                                            @foreach (var g in _finishedInProgressData.SteelGrades)
+                                            @foreach (var u in _finishedInProgressData.UrgencyLevels)
                                             {
-                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@g (t)</th>
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@GetUrgencyColumnLabel(u) (t)</th>
                                             }
                                             <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
                                         </tr>
@@ -373,19 +375,21 @@
                                             var isTotal = r.SupplierName == "合计";
                                             <tr>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
-                                                @foreach (var g in _finishedInProgressData.SteelGrades)
+                                                @foreach (var u in _finishedInProgressData.UrgencyLevels)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@RenderInProgressCell(r.Cells.GetValueOrDefault(g) ?? new PurchaseInProgressCellDto())</td>
+                                                    var v = r.UrgencyCells.GetValueOrDefault(u);
+                                                    <td @onclick="() => OnInProgressCellClick(true, r.SupplierName, u, v)" title="@(v > 0 ? "点击筛选相关采购订单" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @InProgressClickStyle(v) @(isTotal ? "background:#eef3fa;" : "")">@FormatInProgressWeight(v)</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@RenderInProgressCell(r.Total)</td>
+                                                <td @onclick="() => OnInProgressTotalCellClick(true, r.SupplierName, r.Total.TotalWeight)" title="@(r.Total.TotalWeight > 0 ? "点击筛选相关采购订单" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @InProgressClickStyle(r.Total.TotalWeight) @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatInProgressWeight(r.Total.TotalWeight)</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：在购 = 状态「已下单」+「部分到货」的采购单，按（供应商×工厂牌号）聚合，数据值 = 采购重量 + 退货量 - 已到货量；
-                                单元格「总量[*急量]」（t），急量 = 工单紧急性 A+急/A急 的在购量，无急量仅显示总量，0 值留空；末行「合计」=全部供应商合计。
+                                注：在购 = 状态「已下单」+「部分到货」的采购单，按（供应商×工单紧急性）聚合，数据值 = 采购重量 + 退货量 - 已到货量（t，保留 1 位，0 值留空）；
+                                「未分级」= 无来源工单或工单无执行记录；末行「合计」=全部供应商合计。
+                                点击任一数据值，可按该（供应商/紧急性）联动筛选下方采购订单列表（合计列=按供应商、合计行=按紧急性）。
                             </MudText>
                         }
                     </MudCardContent>
@@ -506,6 +510,19 @@
                         </div>
                     }
                 </MudPaper>
+            }
+
+            @* 在购卡片点击联动筛选提示条（2026-12-09，仿「待投料量汇总」矩阵点击） *@
+            @if (_inProgressLinkFilter != null)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-2" Dense="true">
+                    <div class="d-flex align-center justify-space-between" style="gap: 8px;">
+                        <MudText Class="d-inline">已按「@_inProgressLinkLabel」联动筛选采购订单（共 @_totalCount 条）</MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="ClearInProgressLinkAsync">
+                            清除筛选
+                        </MudButton>
+                    </div>
+                </MudAlert>
             }
 
             <div id="purchase-orders-list-table">

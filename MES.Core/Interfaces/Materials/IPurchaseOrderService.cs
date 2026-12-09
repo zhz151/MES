@@ -6,7 +6,7 @@ namespace MES.Core.Interfaces.Materials;
 
 public interface IPurchaseOrderService
 {
-    Task<PagedResult<PurchaseOrderDto>> GetPagedAsync(PurchaseOrderQueryParams query);
+    Task<PagedResult<PurchaseOrderDto>> GetPagedAsync(PurchaseOrderQueryParams query, PurchaseInProgressLinkFilterDto? linkFilter = null);
     Task<PurchaseOrderDto> GetByIdAsync(int id);
     Task<PurchaseOrderDto> CreateAsync(CreatePurchaseOrderRequest request);
     Task<List<PurchaseOrderDto>> CreateBatchAsync(List<CreatePurchaseOrderRequest> requests);

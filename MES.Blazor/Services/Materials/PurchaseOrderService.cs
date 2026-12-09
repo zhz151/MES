@@ -13,7 +13,7 @@ public class PurchaseOrderService
 
     public PurchaseOrderService(AuthHttpClient http) => _http = http;
 
-    public async Task<ApiResponse<PagedResult<PurchaseOrderDto>>> GetPagedAsync(QueryParams query, string? status = null, DateTime? dateFrom = null, DateTime? dateTo = null, DateTime? requiredDateFrom = null, DateTime? requiredDateTo = null)
+    public async Task<ApiResponse<PagedResult<PurchaseOrderDto>>> GetPagedAsync(QueryParams query, string? status = null, DateTime? dateFrom = null, DateTime? dateTo = null, DateTime? requiredDateFrom = null, DateTime? requiredDateTo = null, PurchaseInProgressLinkFilterDto? linkFilter = null)
     {
         try
         {
@@ -27,6 +27,7 @@ public class PurchaseOrderService
             if (requiredDateFrom.HasValue) url += $"&requiredDateFrom={requiredDateFrom.Value:yyyy-MM-dd}";
             if (requiredDateTo.HasValue) url += $"&requiredDateTo={requiredDateTo.Value:yyyy-MM-dd}";
             if (query.Filters is { Count: > 0 }) url += $"&filters={Uri.EscapeDataString(JsonSerializer.Serialize(query.Filters))}";
+            if (linkFilter != null) url += $"&linkFilter={Uri.EscapeDataString(JsonSerializer.Serialize(linkFilter))}";
             return await _http.GetFromJsonAsync<ApiResponse<PagedResult<PurchaseOrderDto>>>(url)
                    ?? ApiResponse<PagedResult<PurchaseOrderDto>>.Fail("获取数据失败");
         }

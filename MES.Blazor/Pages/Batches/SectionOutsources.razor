@@ -66,7 +66,7 @@
         </MudCardHeader>
 
         <MudCardContent>
-            <!-- 实时委外在产折叠卡片（按在产单位×工段二维表，取消厂内单位，单元格仅总量） -->
+            <!-- 实时委外在产折叠卡片（扁平 3 列：委外单位 / 工段 / 现在产，按工段序，含厂内车间，末行合计） -->
             @if (_showPendingCard)
             {
                 <MudCard Class="mb-2 summary-card" Elevation="0">
@@ -95,12 +95,9 @@
                                 <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                     <thead>
                                         <tr>
-                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">在产单位</th>
-                                            @foreach (var s in _pendingSections)
-                                            {
-                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@s (t)</th>
-                                            }
-                                            <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">委外单位</th>
+                                            <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">工段</th>
+                                            <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">现在产(t)</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -109,19 +106,15 @@
                                             var isTotal = r.OutsourceUnit == "合计";
                                             <tr>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.OutsourceUnit</td>
-                                                @foreach (var s in _pendingSections)
-                                                {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatTotalOnly(CellTotal(r.Cells, s))</td>
-                                                }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatTotalOnly(r.TotalCell.Total)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:@(isTotal ? "700" : "400"); @(isTotal ? "background:#eef3fa;" : "")">@FormatNowInProduction(r.NowInProduction)</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：在产委外 = 状态在产/未产且当前委外单位非空的批次「有效投料重量」，按（在产单位, 当前工段）统计；
-                                已取消「厂内」单位（厂内=委外记录 IsInternal=true 的车间名）；单元格仅显示总量(t)，0 值留空。
+                                注：现在产 = 当前未回收的委外发出记录发出重量，按（委外单位, 工段）实时聚合；含厂内车间（各车间单独成行）。
                             </MudText>
                         }
                     </MudCardContent>

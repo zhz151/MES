@@ -12,7 +12,7 @@ public class SectionOutsourcesTests : TestBase
 {
     public SectionOutsourcesTests()
     {
-        RegisterServices(typeof(SectionOutsourceService), typeof(OutsourceVendorService), typeof(ProductionRecordService));
+        RegisterServices(typeof(SectionOutsourceService), typeof(OutsourceVendorService), typeof(ProductionRecordService), typeof(BatchService));
         ConfigureEmptyResponse("/api/section-outsource/list");
         ConfigureEmptyResponse("/api/section-outsource/recoveries/filter-contexts");
         // 列表行内编辑「委外单位」改从档案 active 下拉（GetActiveAsync）
@@ -46,53 +46,20 @@ public class SectionOutsourcesTests : TestBase
     }
 
     [Fact]
-    public void PendingCard_过滤厂内行_重算合计()
+    public void PendingCard_扁平3列_委外单位工段现在产_含厂内()
     {
-        // 厂内单位集合：一车间
-        ConfigureResponse("/api/section-outsource/internal-vendors", new ApiResponse<List<string>>
-        {
-            Success = true,
-            Code = 200,
-            Data = new List<string> { "一车间" }
-        });
-        // 批次上下文「实时委外在产」：含非厂内「委外厂A」+ 厂内「一车间」+ 原合计 1500
+        // 「实时委外在产」：扁平 3 列（委外单位 / 工段 / 现在产），厂内车间由后端单独成行，末行「合计」
         ConfigureResponse("/api/section-outsource/pending-summary", new ApiResponse<SectionOutsourcePendingDto>
         {
             Success = true,
             Code = 200,
             Data = new SectionOutsourcePendingDto
             {
-                Sections = new List<string> { "冷轧拔-60冷轧", "酸洗" },
                 Rows = new List<SectionOutsourcePendingRowDto>
                 {
-                    new()
-                    {
-                        OutsourceUnit = "委外厂A",
-                        Cells = new Dictionary<string, SectionOutsourcePendingCellDto>
-                        {
-                            ["冷轧拔-60冷轧"] = new() { Total = 1000 }
-                        },
-                        TotalCell = new SectionOutsourcePendingCellDto { Total = 1000 }
-                    },
-                    new()
-                    {
-                        OutsourceUnit = "一车间",
-                        Cells = new Dictionary<string, SectionOutsourcePendingCellDto>
-                        {
-                            ["酸洗"] = new() { Total = 500 }
-                        },
-                        TotalCell = new SectionOutsourcePendingCellDto { Total = 500 }
-                    },
-                    new()
-                    {
-                        OutsourceUnit = "合计",
-                        Cells = new Dictionary<string, SectionOutsourcePendingCellDto>
-                        {
-                            ["冷轧拔-60冷轧"] = new() { Total = 1000 },
-                            ["酸洗"] = new() { Total = 500 }
-                        },
-                        TotalCell = new SectionOutsourcePendingCellDto { Total = 1500 }
-                    }
+                    new() { OutsourceUnit = "委外厂A", SectionName = "冷轧-60冷轧", NowInProduction = 1000m },
+                    new() { OutsourceUnit = "一车间", SectionName = "酸洗", NowInProduction = 500m },
+                    new() { OutsourceUnit = "合计", SectionName = "合计", NowInProduction = 1500m }
                 }
             }
         });
@@ -102,14 +69,17 @@ public class SectionOutsourcesTests : TestBase
 
         cut.WaitForAssertion(() =>
         {
-            // 整页标记（页面其余部分无这些数据）；数值断言用「>x.y<」标签边界精确匹配单元格，
-            // 避免 MudBlazor 图标 SVG path 中的小数坐标子串（如 "1.5"）误命中
-            var pendingTable = cut.Markup;
-            pendingTable.Should().Contain("委外厂A");
-            pendingTable.Should().NotContain("一车间");        // 厂内行已过滤
-            pendingTable.Should().NotContain("酸洗");          // 过滤后全空工段列已移除
-            pendingTable.Should().Contain(">1.0<");            // 重算后合计 = 1000kg → 1.0t（非原 1500）
-            pendingTable.Should().NotContain(">1.5<");         // 若误保留原合计 1500 → 1.5t，必须不存在
+            var headers = cut.FindAll("#section-outsources-pending-table thead th")
+                .Select(h => h.TextContent.Trim()).ToList();
+            headers.Should().Equal("委外单位", "工段", "现在产(t)");
+            var rows = cut.FindAll("#section-outsources-pending-table tbody tr");
+            rows.Count.Should().Be(3);
+            rows[0].TextContent.Should().Contain("委外厂A").And.Contain("冷轧(60冷轧)").And.Contain("1.0");
+            rows[1].TextContent.Should().Contain("一车间").And.Contain("酸洗").And.Contain("0.5");
+            rows[2].TextContent.Should().Contain("合计").And.Contain("1.5");
+            cut.Markup.Should().Contain("委外单位");
+            cut.Markup.Should().Contain("现在产(t)");
+            cut.Markup.Should().NotContain("委外类型");
         });
     }
 

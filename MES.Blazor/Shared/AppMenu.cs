@@ -61,6 +61,7 @@ public static class AppMenu
         // ─── 仓库管理（成品库为三级分组：外来成品待检区 / 订单成品区 / 备料成品区 / 成品不合格区）───
         new() { Label = "仓库管理", Policy = Roles.Policies.WarehouseMenu, Children =
         [
+            new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
             new() { Label = "圆棒库", Href = "/warehouse/roundbar" },
             new() { Label = "荒管库", Href = "/warehouse/raw" },
             new() { Label = "半成品库", Href = "/warehouse/semi" },
@@ -72,7 +73,6 @@ public static class AppMenu
                 new() { Label = "备料成品区", Href = "/warehouse/fg_stock" },
                 new() { Label = "成品不合格区", Href = "/warehouse/defect" },
             ] },
-            new() { Label = "物料进出存报表", Href = "/warehouse/monthly-stock" },
             // 2026-11-28：对外加工库（客户来料 + 本厂加工成品，与自有库存隔离；两区共用一张台账表按 Stage 过滤）
             new() { Label = "对外加工库", Children =
             [
@@ -84,7 +84,6 @@ public static class AppMenu
         // ─── 计划排程 ───
         new() { Label = "计划排程", Policy = Roles.Policies.SchedulingMenu, Children =
         [
-            new() { Label = "订单负荷总量", Href = "/plan-overview" },
             new() { Label = "工单排程", Href = "/scheduling-plans" },
             new() { Label = "冷轧排程", Href = "/cold-roll-plans" },
             new() { Label = "生产执行计划", Href = "/batch-plans" },

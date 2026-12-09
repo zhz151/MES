@@ -13,6 +13,7 @@
 @inject SectionOutsourceService SectionOutsourceSvc
 @inject BatchPlanScheduleService BatchPlanScheduleSvc
 @inject SectionParagraphFlowAnalysisService SectionParagraphFlowAnalysisSvc
+@inject ProductionOverviewService ProductionOverviewSvc
 @inject DictValueDefinitionService DictValueDefinitionService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -22,6 +23,7 @@
 @inject IDialogService DialogService
 @inject OrderProgressService OrderProgressService
 @inject AuthenticationStateProvider AuthProvider
+@inject QualityInspectionRecordService QualityInspectionSvc
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
     <!-- 页面顶部工具栏 -->
@@ -36,7 +38,13 @@
                            Color="@(_showSummaryCard ? Color.Primary : Color.Default)"
                            StartIcon="@(_showSummaryCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleSummaryCard">
-                    近日生产量数据
+                    近日生产数据
+                </MudButton>
+                <MudButton Variant="Variant.Outlined"
+                           Color="@(_showInspectionSummaryCard ? Color.Primary : Color.Default)"
+                           StartIcon="@(_showInspectionSummaryCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                           OnClick="ToggleInspectionSummaryCard">
+                    近日检验数据
                 </MudButton>
                 <MudButton Variant="Variant.Outlined"
                            Color="@(_showOutsourcePendingCard ? Color.Primary : Color.Default)"
@@ -49,6 +57,12 @@
                            StartIcon="@(_showParagraphCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleParagraphCard">
                     段落流转分析
+                </MudButton>
+                <MudButton Variant="Variant.Outlined"
+                           Color="@(_showInspectionLoadCard ? Color.Primary : Color.Default)"
+                           StartIcon="@(_showInspectionLoadCard ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                           OnClick="ToggleInspectionLoadCard">
+                    产检负荷总览
                 </MudButton>
                 <MudButton Variant="Variant.Filled"
                            Color="Color.Primary"
@@ -63,12 +77,13 @@
             </div>
         </div>
 
-        <!-- 工段筛选 Tab（配置驱动：冷轧冷拔生产模式 + 普通工段 + 固定检验，Key=筛选传值、Display=显示名） -->
+        <!-- 工段筛选 Tab（配置驱动：冷轧冷拔生产模式 + 普通工段 + 固定检验，Key=筛选传值、Display=显示名）
+             多选并集：可叠加/取消多个工段；「全部」= 清空选择；无批次数（且未选中）的 Tab 自动隐藏 -->
         <div class="d-flex flex-wrap align-center mb-2" style="gap: 4px 8px;">
             @foreach (var sec in _sectionTabs)
             {
-                var isActive = (sec.Key == "" && _selectedSection == null)
-                    || (sec.Key != "" && _selectedSection == sec.Key);
+                if (!ShouldShowSectionTab(sec)) { continue; }
+                var isActive = sec.Key == "" ? _selectedSections.Count == 0 : _selectedSections.Contains(sec.Key);
                 <MudButton Variant="@(isActive ? Variant.Filled : Variant.Outlined)"
                            Color="@(isActive ? Color.Primary : Color.Default)"
                            Size="Size.Small"
@@ -103,9 +118,13 @@
     </div>
 
     <!-- 跨工段汇总卡片（仿原锁计划，工具栏「汇总」按钮切换显隐） -->
-    @if (_showSummaryCard)
+    @if (_showSummaryCard || _showInspectionSummaryCard)
     {
-        <MudCard Class="mb-2 summary-card" Elevation="0">
+        <!-- 两张独立卡片并排：左「近日生产数据」/ 右「近日检验数据」（各自按钮切换，窄屏自动换行） -->
+        <div class="d-flex flex-wrap mb-2" style="gap:8px; align-items:flex-start;">
+        @if (_showSummaryCard)
+        {
+        <MudCard Class="summary-card" Elevation="0" Style="flex:1 1 420px; min-width:0;">
             <MudCardContent>
                 @if (_isLoadingSummary)
                 {
@@ -115,7 +134,7 @@
                     </div>
                 }
                 <div class="d-flex justify-space-between align-center mb-2">
-                    <MudText Typo="Typo.subtitle2"><b>近日生产量数据</b></MudText>
+                    <MudText Typo="Typo.subtitle2"><b>近日生产数据</b></MudText>
                     <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                StartIcon="@Icons.Material.Filled.Print" OnClick="PrintSummaryTable">
                         打印
@@ -126,6 +145,7 @@
                         <thead>
                             <tr>
                                 <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">工段</th>
+                                <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前6日(t)</th>
                                 <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前3日(t)</th>
                                 <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">今日(t)</th>
@@ -137,22 +157,113 @@
                                 var isTotal = r.SectionName == "合计";
                                 <tr>
                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last7DaysWeight)</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.Last3DaysWeight)</td>
-                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatT(r.TodayWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; @(isTotal ? "background:#eef3fa;" : "")">@(isTotal ? "-" : FormatSummaryProcess(r.ProcessName))</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(r.Last7DaysWeight, r.Last7DaysOutsourceWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@DisplayHelper.FormatTonWithOutsource(r.Last3DaysWeight, r.Last3DaysOutsourceWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@DisplayHelper.FormatTonWithOutsource(r.TodayWeight, r.TodayOutsourceWeight)</td>
                                 </tr>
                             }
                         </tbody>
                     </table>
                 </div>
                 <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                    注：前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量，荒管检/在制检=过程检验检验重量；合计行=各工段之和。
+                    注：按「工段+生产模式」组合统计；前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；一般工段=生产记录+委外回收量，去油/酸洗=完工记录+委外回收量；合计行=当前展示行之和；括号内=其中委外回收量(t)。
                 </MudText>
             </MudCardContent>
         </MudCard>
+        }
+
+        @if (_showInspectionSummaryCard)
+        {
+        <!-- 近日检验数据（置于近日生产数据右侧，复用质量上下文检验汇总，按「检验项目+生产模式」） -->
+        <MudCard Class="summary-card" Elevation="0" Style="flex:1 1 420px; min-width:0;">
+            <MudCardContent>
+                @if (_isLoadingInspectionSummary)
+                {
+                    <div class="d-flex align-center" style="gap:8px;">
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        <span>近日检验数据加载中...</span>
+                    </div>
+                }
+                <div class="d-flex justify-space-between align-center mb-2">
+                    <div class="d-flex align-center" style="gap:8px;">
+                        <MudText Typo="Typo.subtitle2"><b>近日检验数据</b></MudText>
+                        @if (_selectedInspectionItem != null)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Secondary" OnClose="@(() => ClearInspectionItemFilter())">
+                                检验项目：@_selectedInspectionItem
+                            </MudChip>
+                        }
+                        @if (_selectedInspectionProcess != null)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Primary" OnClose="@(() => ClearInspectionProcessFilter())">
+                                生产模式：@FormatSummaryProcess(_selectedInspectionProcess)
+                            </MudChip>
+                        }
+                    </div>
+                    <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Print" OnClick="PrintInspectionSummaryTable">
+                        打印
+                    </MudButton>
+                </div>
+                @{
+                    var inspectionRows = GetVisibleInspectionRows();
+                }
+                <div id="batch-plan-inspection-summary-table" style="overflow-x:auto;">
+                    <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
+                        <thead>
+                            <tr>
+                                <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">检验项目</th>
+                                <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
+                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前6日(t)</th>
+                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">前3日(t)</th>
+                                <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">今日(t)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in inspectionRows)
+                            {
+                                <tr>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetInspectionItemCellStyle(r.InspectionItem)"
+                                        title="点击筛选该检验项目（含全部生产模式）"
+                                        @onclick="() => ToggleInspectionItemFilter(r.InspectionItem)">@r.InspectionItem</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; @GetInspectionProcessCellStyle(r.ProcessName)"
+                                        title="点击筛选该生产模式"
+                                        @onclick="() => ToggleInspectionProcessFilter(r.ProcessName)">@FormatSummaryProcess(r.ProcessName)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(r.Last7DaysWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatT(r.Last3DaysWeight)</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; background:#fff8e1;">@FormatT(r.TodayWeight)</td>
+                                </tr>
+                            }
+                            @if (inspectionRows.Count > 0)
+                            {
+                                <tr>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:700; background:#eef3fa;">合计</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; background:#eef3fa;"></td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(inspectionRows.Sum(r => r.Last7DaysWeight))</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(inspectionRows.Sum(r => r.Last3DaysWeight))</td>
+                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; background:#eef3fa;">@FormatT(inspectionRows.Sum(r => r.TodayWeight))</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                <tr>
+                                    <td colspan="5" style="padding:10px; border:1px solid #e0e0e0; text-align:center; color:#9e9e9e;">暂无数据</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
+                    注：按「检验项目+生产模式」统计检验重量；前6日/前3日均不含今日，今日列为实时数据（浅黄底色）；点击检验项目可筛选该项目全部生产模式、点击生产模式可筛选该模式；合计行=当前展示行之和；0 值留空。
+                </MudText>
+            </MudCardContent>
+        </MudCard>
+        }
+        </div>
     }
 
-    <!-- 实时委外在产折叠卡片（按在产单位×工段二维表，实时查询） -->
+    <!-- 实时委外在产折叠卡片（扁平 3 列：委外单位 / 工段 / 现在产，按工段序，实时查询） -->
     @if (_showOutsourcePendingCard)
     {
         <MudCard Class="mb-2 summary-card" Elevation="0">
@@ -164,7 +275,7 @@
                         <span>实时委外在产加载中...</span>
                     </div>
                 }
-                else if (_outsourcePendingData.Sections.Count == 0)
+                else if (_outsourcePendingData.Rows.Count == 0)
                 {
                     <MudText Typo="Typo.body2" Class="text-hint">暂无在产委外数据</MudText>
                 }
@@ -181,12 +292,9 @@
                         <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                             <thead>
                                 <tr>
-                                    <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">在产单位</th>
-                                    @foreach (var s in _outsourcePendingData.Sections)
-                                    {
-                                        <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@s (t)</th>
-                                    }
-                                    <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
+                                    <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">委外单位</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">工段</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">现在产(t)</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -195,26 +303,22 @@
                                     var isTotal = r.OutsourceUnit == "合计";
                                     <tr>
                                         <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.OutsourceUnit</td>
-                                        @foreach (var s in _outsourcePendingData.Sections)
-                                        {
-                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatOutsourceTotal(r.Cells.TryGetValue(s, out var c) ? c : null)</td>
-                                        }
-                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatOutsourceTotal(r.TotalCell)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@SectionDisplayHelper.GetSummarySectionText(r.SectionName)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:@(isTotal ? "700" : "400"); @(isTotal ? "background:#eef3fa;" : "")">@FormatT(r.NowInProduction)</td>
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     </div>
                     <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                        注：在产委外 = 状态在产/未产且当前委外单位非空的批次「有效投料重量」，按（在产单位, 当前工段）统计；
-                        单元格为该格总量，0 值留空，单位为重量(t)。
+                        注：现在产 = 当前未回收的委外发出记录发出重量，按（委外单位, 工段）实时聚合；含厂内车间（各车间单独成行）。
                     </MudText>
                 }
             </MudCardContent>
         </MudCard>
     }
 
-    <!-- 段落流转分析折叠查询（纯表，无可持续天数字段） -->
+    <!-- 段落流转分析折叠卡片（按生产段落：日流转设定 / 待在产重量 / 可持续天数 / 总况判定） -->
     @if (_showParagraphCard)
     {
         <MudCard Class="mb-2 summary-card" Elevation="0">
@@ -226,6 +330,10 @@
                         <span>段落流转分析加载中...</span>
                     </div>
                 }
+                else if (_paragraphRows.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="text-hint">暂无段落流转数据（需在「排程-段落日产」配置日流转设定与偏少/过多天数）</MudText>
+                }
                 else
                 {
                     <div class="d-flex justify-space-between align-center mb-2">
@@ -235,37 +343,119 @@
                             打印
                         </MudButton>
                     </div>
-                    <MudTable Breakpoint="Breakpoint.None" T="SectionParagraphFlowAnalysisDto" Items="@_paragraphRows"
-                              Dense="true" Hover="true" Elevation="0" Class="auto-table">
-                        <HeaderContent>
-                            <MudTh><div class="col-header-cell"><span class="th-label">生产段落</span></div></MudTh>
-                            <MudTh Class="mud-table-cell--right"><div class="col-header-cell"><span class="th-label">待在产重量</span></div></MudTh>
-                            <MudTh Class="mud-table-cell--center"><div class="col-header-cell"><span class="th-label">总况判定</span></div></MudTh>
-                            <MudTh Class="mud-table-cell--right"><div class="col-header-cell"><span class="th-label">计划重点批流转量</span></div></MudTh>
-                            <MudTh Class="mud-table-cell--center"><div class="col-header-cell"><span class="th-label">计划流转判定</span></div></MudTh>
-                            <MudTh Class="mud-table-cell--right"><div class="col-header-cell"><span class="th-label">优先急批重量</span></div></MudTh>
-                        </HeaderContent>
-                        <RowTemplate Context="item">
-                            <MudTd><span class="font-weight-bold">@item.ParagraphName</span></MudTd>
-                            <MudTd Class="text-center">@RenderInt(item.PendingTotal)</MudTd>
-                            <MudTd Class="mud-table-cell--center">
-                                <MudChip Size="Size.Small" Color="@GetStatusColor(item.StatusJudgment)">@(item.StatusJudgment ?? "-")</MudChip>
-                            </MudTd>
-                            <MudTd Class="text-center">@RenderInt(item.PlanFlowQuantity)</MudTd>
-                            <MudTd Class="mud-table-cell--center">
-                                <MudChip Size="Size.Small" Color="@GetPlanFlowJudgmentColor(item.PlanFlowJudgment)">@(item.PlanFlowJudgment ?? "-")</MudChip>
-                            </MudTd>
-                            <MudTd Class="text-center">@RenderInt(item.PlanKeyWeight)</MudTd>
-                        </RowTemplate>
-                        <FooterContent>
-                            <MudTd Class="col-footer-cell">&nbsp;</MudTd>
-                            <MudTd Class="col-footer-cell col-footer-sum text-center">@RenderInt(_paragraphRows.Sum(x => x.PendingTotal ?? 0m))</MudTd>
-                            <MudTd Class="col-footer-cell">&nbsp;</MudTd>
-                            <MudTd Class="col-footer-cell col-footer-sum text-center">@RenderInt(_paragraphRows.Sum(x => x.PlanFlowQuantity ?? 0m))</MudTd>
-                            <MudTd Class="col-footer-cell">&nbsp;</MudTd>
-                            <MudTd Class="col-footer-cell col-footer-sum text-center">@RenderInt(_paragraphRows.Sum(x => x.PlanKeyWeight ?? 0m))</MudTd>
-                        </FooterContent>
-                    </MudTable>
+                    <div id="batch-plan-paragraph-flow-table" style="overflow-x:auto;">
+                        <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
+                            <thead>
+                                <tr>
+                                    <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产段落</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">日流转设定</th>
+                                    <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">待在产重量</th>
+                                    <th style="padding:4px 10px; background:#eef3fa; border:1px solid #e0e0e0; text-align:center;">可持续天数</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">总况判定</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in _paragraphRows)
+                                {
+                                    <tr>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;">@item.ParagraphName</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatParagraphNum(item.DailyFlowTarget)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatParagraphPending(item.PendingBatchCount, item.PendingTotal)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatParagraphNum(item.SustainableDays)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">
+                                            @if (item.StatusJudgment != null)
+                                            {
+                                                <span style="font-weight:600; color:@GetStatusTextColor(item.StatusJudgment);">@item.StatusJudgment</span>
+                                            }
+                                            else
+                                            {
+                                                <span>-</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
+                        注：行=「排程-段落日产」配置表中「日流转设定 / 偏少天数 / 过多天数」三项均已填写的段落。
+                        待在产重量=生产中+待产批次的合计（N批/吨）；可持续天数=待在产÷日流转设定；总况判定=可持续天数对比偏少/过多天数。
+                        冷轧互替（50↔60、20↔30）按合并产能池计算，两行同值；表检 3 行按批次「下一待执行工段」流水线解析并按所在生产模式的制造规格判定产类。
+                    </MudText>
+                }
+            </MudCardContent>
+        </MudCard>
+    }
+
+    <!-- 产检负荷总览折叠卡片（按生产模式：当前快照 + 6 档紧急性 + 无紧急性 + 主工段待在产 + 累加待在产 + 预产天数） -->
+    @if (_showInspectionLoadCard)
+    {
+        <MudCard Class="mb-2 summary-card" Elevation="0">
+            <MudCardContent>
+                @if (_isLoadingInspectionLoad)
+                {
+                    <div class="d-flex align-center" style="gap:8px;">
+                        <MudProgressCircular Size="Size.Small" Indeterminate="true" />
+                        <span>产检负荷总览加载中...</span>
+                    </div>
+                }
+                else if (_inspectionLoad.Rows.Count == 0)
+                {
+                    <MudText Typo="Typo.body2" Class="text-hint">暂无产检负荷数据</MudText>
+                }
+                else
+                {
+                    <div class="d-flex justify-space-between align-center mb-2">
+                        <MudText Typo="Typo.subtitle2"><b>产检负荷总览</b></MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Print" OnClick="PrintInspectionLoadTable">
+                            打印
+                        </MudButton>
+                    </div>
+                    <div id="batch-plan-inspection-load-table" style="overflow-x:auto;">
+                        <table style="border-collapse: collapse; width: 100%; font-size: 0.8125rem; white-space: nowrap;">
+                            <thead>
+                                <tr>
+                                    <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">生产模式</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">批次/重量</th>
+                                    <th style="padding:4px 10px; background:#fdecea; border:1px solid #e0e0e0; text-align:center;">A+急</th>
+                                    <th style="padding:4px 10px; background:#fdecea; border:1px solid #e0e0e0; text-align:center;">A急</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">B顺</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">C缓</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">D缓</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">E停</th>
+                                    <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">无</th>
+                                    <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">主工段待在产</th>
+                                    <th style="padding:4px 10px; background:#eef3fa; border:1px solid #e0e0e0; text-align:center;">累加待在产</th>
+                                    <th style="padding:4px 10px; background:#eef3fa; border:1px solid #e0e0e0; text-align:center;">预产天数</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var r in _inspectionLoad.Rows)
+                                {
+                                    <tr>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600;">@r.ModeName</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.CurrentBatchCount, r.CurrentWeightKg)</td>
+                                        @foreach (var key in UrgencyLevelKeys.All)
+                                        {
+                                            var cell = GetUrgencyCell(r, key);
+                                            <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(cell?.Count ?? 0, cell?.WeightKg ?? 0m)</td>
+                                        }
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.NoUrgencyCount, r.NoUrgencyWeightKg)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.MainSectionPendingCount, r.MainSectionPendingKg)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center;">@FormatLoadCountWeight(r.CumulativePendingCount, r.CumulativePendingKg)</td>
+                                        <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:600;">@(r.EstDays > 0 ? r.EstDays.ToString() : "-")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
+                        注：行=生产模式配置表启用项（按显示顺序），无当前批次且无待在产的行隐藏。当前快照=批次当前实际执行该生产模式的批次数/重量，紧急性按工单号回查，「无」=未设置紧急性或无对应工单（如「非工单」）；
+                        主工段待在产=批次「下一待执行工段」正好是该生产模式的主工段（工段完成即后移；上一生产模式完成后进入下一模式首工段为主工段时同样计入）；
+                        累加待在产=流水线中该生产模式主工段尚未完成的批次（含尚未到达该模式的批次，成检因此覆盖全部仍需成检的在制批次）；
+                        预产天数=累加待在产÷日产量（50↔60、20↔30 按合并产能池计算，两行同值）。成检行主工段=包装入库。
+                    </MudText>
                 }
             </MudCardContent>
         </MudCard>

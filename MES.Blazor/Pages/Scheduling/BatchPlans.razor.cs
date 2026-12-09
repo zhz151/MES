@@ -11,6 +11,7 @@ using MES.Core.Helpers;
 using MES.Blazor.Services;
 using MES.Core.Models;
 using MES.Core.DTOs.Batch;
+using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
@@ -75,7 +76,10 @@ public partial class BatchPlans
     private bool sortDescending = true;
 
     // ========== 工段筛选（配置驱动 Tab：冷轧冷拔生产模式 + 普通工段 + 固定检验） ==========
-    private string? _selectedSection;
+    // 多选并集：「全部」= 空集合；具体工段可叠加/取消，与「全部」互斥。
+    private readonly HashSet<string> _selectedSections = new(StringComparer.OrdinalIgnoreCase);
+    // 各 Tab 当前批次数（键 = Tab Key），用于隐藏无数据的 Tab 按钮；空字典 = 计数不可用，全部显示
+    private Dictionary<string, int> _sectionTabCounts = new(StringComparer.Ordinal);
     // Tab Key=筛选传值（冷轧=ProcessKey、普通=SectionKey、检验=固定中文）、Display=显示名
     private List<BatchPlanSectionTabDto> _sectionTabs = new()
     {
@@ -84,8 +88,8 @@ public partial class BatchPlans
 
     /// <summary>
     /// 加载配置驱动工段 Tab 选项（后端按 ProcessDefinitions 冷轧冷拔启用生产模式 + StandardWorkDays 启用工段
-    /// 扣除冷轧拔/检验/入库 + 固定荒管检/在制检 组装）；失败降级仅"全部"。
-    /// 同时校验持久化恢复的 _selectedSection 是否悬空（选项被删/禁用 → 置 null 回"全部"）。
+    /// 扣除冷轧拔/表检 + 固定荒管检/在制检/成品检 组装）；失败降级仅"全部"。
+    /// 同时剔除持久化恢复后已悬空的选择（选项被删/禁用）。
     /// </summary>
     private async Task LoadSectionTabOptionsAsync()
     {
@@ -97,8 +101,37 @@ public partial class BatchPlans
         if (options.Count > 0)
             tabs.AddRange(options);
         _sectionTabs = tabs;
-        if (_selectedSection != null && !_sectionTabs.Any(t => t.Key == _selectedSection))
-            _selectedSection = null;
+        var validKeys = new HashSet<string>(_sectionTabs.Select(t => t.Key), StringComparer.OrdinalIgnoreCase);
+        _selectedSections.RemoveWhere(k => !validKeys.Contains(k));
+    }
+
+    /// <summary>
+    /// 刷新各 Tab 批次数（口径与点开该 Tab 的行数完全一致）：用于隐藏无数据的 Tab 按钮。
+    /// 已选中的 Tab 若变为 0 条，则取消选择回退「全部」（不在此处触发数据重载，由调用方随后统一加载）。
+    /// </summary>
+    private async Task LoadSectionTabCountsAsync()
+    {
+        try
+        {
+            _sectionTabCounts = await BatchPlanSvc.GetSectionTabCountsAsync();
+        }
+        catch
+        {
+            _sectionTabCounts = new Dictionary<string, int>();
+        }
+        if (_sectionTabCounts.Count == 0)
+            return; // 计数不可用时全部按钮保留
+        _selectedSections.RemoveWhere(k =>
+            !_sectionTabCounts.TryGetValue(k, out var count) || count <= 0);
+    }
+
+    /// <summary>Tab 按钮是否显示：全部常显；已选中项始终显示（避免选中的 Tab 因归零而消失）；其余按批次数 &gt; 0。</summary>
+    private bool ShouldShowSectionTab(BatchPlanSectionTabDto tab)
+    {
+        if (tab.Key == "") return true;
+        if (_selectedSections.Contains(tab.Key)) return true;
+        if (_sectionTabCounts.Count == 0) return true;
+        return _sectionTabCounts.TryGetValue(tab.Key, out var count) && count > 0;
     }
 
     // ========== Tab 汇总数据 ==========
@@ -113,6 +146,15 @@ public partial class BatchPlans
     private bool _showSummaryCard;
     private bool _isLoadingSummary;
     private List<BatchPlanSummaryRowDto> _summaryRows = new();
+
+    // ========== 近日检验数据卡片（独立卡片，复用质量上下文汇总） ==========
+    private bool _showInspectionSummaryCard;
+    private bool _isLoadingInspectionSummary;
+    private List<QualityInspectionRecentSummaryRowDto> _inspectionSummaryRows = new();
+    /// <summary>检验项目筛选（null=不筛选；含全部生产模式）</summary>
+    private string? _selectedInspectionItem;
+    /// <summary>生产模式筛选（null=不筛选）</summary>
+    private string? _selectedInspectionProcess;
 
     // ========== 实时委外在产折叠卡片（按在产单位×工段二维表，懒加载） ==========
     private bool _showOutsourcePendingCard;
@@ -417,8 +459,18 @@ public partial class BatchPlans
 
     private async Task OnSectionTabChanged(string? section)
     {
-        _selectedSection = section;
+        if (string.IsNullOrEmpty(section))
+        {
+            // 「全部」：清空所有具体工段选择
+            _selectedSections.Clear();
+        }
+        else if (!_selectedSections.Remove(section))
+        {
+            // 未选中 → 叠加；已选中 → 取消
+            _selectedSections.Add(section);
+        }
         _columnFilters.Clear();
+        await SavePageStateAsync();
         await LoadDataAsync();
     }
 
@@ -428,7 +480,7 @@ public partial class BatchPlans
     {
         try
         {
-            _allItems = await BatchPlanSvc.GetAllAsync(_selectedSection);
+            _allItems = await BatchPlanSvc.GetAllByTabsAsync(_selectedSections.Count == 0 ? null : _selectedSections);
             UpdateTabSummary();
             BuildFilterOptionsFromData();
             if (table != null) { ApplyFiltersAndSort(); StateHasChanged(); }
@@ -454,9 +506,13 @@ public partial class BatchPlans
         _tabKeyBatchWeight = keyBatches.Sum(x => x.CurrentValidWeight ?? 0m);
     }
 
-    // ========== 跨工段汇总卡片（仿原锁计划，默认折叠，工具栏「近日生产量数据」按钮切换显隐） ==========
+    // ========== 跨工段汇总卡片（仿原锁计划，默认折叠，工具栏「近日生产数据」按钮切换显隐） ==========
 
     private void ToggleSummaryCard() => _showSummaryCard = !_showSummaryCard;
+
+    // ========== 近日检验数据卡片（独立按钮切换显隐，与生产数据卡并排） ==========
+
+    private void ToggleInspectionSummaryCard() => _showInspectionSummaryCard = !_showInspectionSummaryCard;
 
     private async Task LoadSummaryAsync()
     {
@@ -477,6 +533,100 @@ public partial class BatchPlans
         }
     }
 
+    /// <summary>加载「近日检验数据」卡片（复用质量上下文汇总，按「检验项目+生产模式」）</summary>
+    private async Task LoadInspectionSummaryAsync()
+    {
+        try
+        {
+            _isLoadingInspectionSummary = true;
+            StateHasChanged();
+            var result = await QualityInspectionSvc.GetRecentSummaryAsync();
+            _inspectionSummaryRows = result?.Data ?? new();
+            ResetInspectionFilterIfNoMatch();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"近日检验数据加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            _isLoadingInspectionSummary = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>当前筛选下的「近日检验数据」可见行</summary>
+    private List<QualityInspectionRecentSummaryRowDto> GetVisibleInspectionRows()
+        => _inspectionSummaryRows.Where(r =>
+        {
+            if (_selectedInspectionItem != null
+                && !string.Equals(r.InspectionItem ?? string.Empty, _selectedInspectionItem, StringComparison.OrdinalIgnoreCase)) return false;
+            if (_selectedInspectionProcess != null
+                && !string.Equals(r.ProcessName ?? string.Empty, _selectedInspectionProcess, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }).ToList();
+
+    /// <summary>点击检验项目：筛选该项目全部生产模式（并清掉模式筛选），再点取消</summary>
+    private void ToggleInspectionItemFilter(string? inspectionItem)
+    {
+        var target = inspectionItem ?? string.Empty;
+        var same = _selectedInspectionItem != null
+            && string.Equals(_selectedInspectionItem, target, StringComparison.OrdinalIgnoreCase);
+        _selectedInspectionItem = same ? null : target;
+        _selectedInspectionProcess = null;
+    }
+
+    /// <summary>清除检验项目与生产模式筛选</summary>
+    private void ClearInspectionItemFilter()
+    {
+        _selectedInspectionItem = null;
+        _selectedInspectionProcess = null;
+    }
+
+    /// <summary>点击生产模式：同一模式再次点击=取消，否则筛选该模式（检验项目筛选保留）</summary>
+    private void ToggleInspectionProcessFilter(string? processName)
+    {
+        var target = processName ?? string.Empty;
+        _selectedInspectionProcess = _selectedInspectionProcess != null
+            && string.Equals(_selectedInspectionProcess, target, StringComparison.OrdinalIgnoreCase)
+            ? null
+            : target;
+    }
+
+    /// <summary>清除生产模式筛选（保留检验项目筛选）</summary>
+    private void ClearInspectionProcessFilter() => _selectedInspectionProcess = null;
+
+    /// <summary>数据重载后筛选值已不存在则自动清除</summary>
+    private void ResetInspectionFilterIfNoMatch()
+    {
+        if (_selectedInspectionItem != null
+            && !_inspectionSummaryRows.Any(r => string.Equals(r.InspectionItem ?? string.Empty, _selectedInspectionItem, StringComparison.OrdinalIgnoreCase)))
+            _selectedInspectionItem = null;
+        if (_selectedInspectionProcess != null
+            && !_inspectionSummaryRows.Any(r => string.Equals(r.ProcessName ?? string.Empty, _selectedInspectionProcess, StringComparison.OrdinalIgnoreCase)))
+            _selectedInspectionProcess = null;
+    }
+
+    /// <summary>检验项目单元格样式（点击筛选）</summary>
+    private string GetInspectionItemCellStyle(string? inspectionItem)
+    {
+        var isSelected = _selectedInspectionItem != null
+            && string.Equals(_selectedInspectionItem, inspectionItem ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:600;";
+    }
+
+    /// <summary>生产模式单元格样式（被筛选的模式加下划线）</summary>
+    private string GetInspectionProcessCellStyle(string? processName)
+    {
+        var isSelected = _selectedInspectionProcess != null
+            && string.Equals(_selectedInspectionProcess, processName ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+        return isSelected
+            ? "cursor:pointer;color:#212121;font-weight:700;text-decoration:underline;"
+            : "cursor:pointer;color:#212121;font-weight:700;";
+    }
+
     // ========== 实时委外在产折叠卡片（仿汇总卡片，懒加载） ==========
 
     private async Task ToggleOutsourcePendingCard()
@@ -493,37 +643,9 @@ public partial class BatchPlans
             _isLoadingOutsourcePending = true;
             StateHasChanged();
 
-            // 厂内单位集合（IsInternal=true 的委外单位），实时委外在产只统计真正的外部委外（与委外管理页/报表总览同口径）
-            var internalVendors = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var iv = await SectionOutsourceSvc.GetInternalVendorsAsync();
-            if (iv.Success && iv.Data != null)
-                internalVendors = new HashSet<string>(iv.Data, StringComparer.OrdinalIgnoreCase);
-
-            var data = (await SectionOutsourceSvc.GetPendingSummaryAsync()).Data ?? new SectionOutsourcePendingDto();
-
-            // 厂内行过滤（排除「合计」行，末尾按非厂内行重算合计）
-            var rows = data.Rows
-                .Where(r => r.OutsourceUnit != "合计" && !internalVendors.Contains(r.OutsourceUnit))
-                .ToList();
-
-            if (rows.Count == 0)
-            {
-                _outsourcePendingData = new SectionOutsourcePendingDto();
-                return;
-            }
-
-            // 过滤后同步移除全空工段列
-            var sections = data.Sections.Where(s => rows.Any(r => r.Cells.ContainsKey(s))).ToList();
-
-            // 重算「合计」行：仅对保留的非厂内单位求和
-            rows.Add(new SectionOutsourcePendingRowDto
-            {
-                OutsourceUnit = "合计",
-                Cells = new(),
-                TotalCell = new SectionOutsourcePendingCellDto { Total = rows.Sum(r => r.TotalCell.Total) }
-            });
-
-            _outsourcePendingData = new SectionOutsourcePendingDto { Sections = sections, Rows = rows };
+            // 扁平 3 列（委外单位 / 工段 / 现在产），按工段规范序排序，厂内车间由后端单独成行，末行「合计」
+            _outsourcePendingData = (await SectionOutsourceSvc.GetPendingSummaryAsync()).Data
+                ?? new SectionOutsourcePendingDto();
         }
         catch (Exception ex)
         {
@@ -534,16 +656,6 @@ public partial class BatchPlans
             _isLoadingOutsourcePending = false;
             StateHasChanged();
         }
-    }
-
-    /// <summary>
-    /// 委外在产单元格格式化（前端 /1000 显示 t，保留 1 位，0 值留空）。
-    /// 2026-11-04 移除「流转 / 特急」两值：均属计划属性，核心批次汇总不再依赖计划上下文。
-    /// </summary>
-    private static MarkupString FormatOutsourceTotal(SectionOutsourcePendingCellDto? cell)
-    {
-        if (cell == null || cell.Total <= 0) return new MarkupString("");
-        return new MarkupString((cell.Total / 1000m).ToString("F1"));
     }
 
     // ========== 段落/工段流转分析折叠查询（仿汇总卡片，懒加载） ==========
@@ -579,22 +691,96 @@ public partial class BatchPlans
         }
     }
 
-    // 纯表渲染辅助（与流转分析独立页口径一致）
-    private static string RenderInt(decimal? val) => val.HasValue ? Math.Round(val.Value, 0).ToString() : "-";
+    // ========== 产检负荷总览折叠卡片（按生产模式，懒加载） ==========
+
+    private bool _showInspectionLoadCard;
+    private bool _isLoadingInspectionLoad;
+    private ProductionInspectionLoadDto _inspectionLoad = new();
+
+    private async Task ToggleInspectionLoadCard()
+    {
+        _showInspectionLoadCard = !_showInspectionLoadCard;
+        if (_showInspectionLoadCard && _inspectionLoad.Rows.Count == 0)
+            await LoadInspectionLoadAsync();
+    }
+
+    private async Task LoadInspectionLoadAsync()
+    {
+        try
+        {
+            _isLoadingInspectionLoad = true;
+            StateHasChanged();
+            var result = await ProductionOverviewSvc.GetInspectionLoadAsync();
+            _inspectionLoad = result?.Success == true && result.Data != null
+                ? result.Data
+                : new ProductionInspectionLoadDto();
+            if (result?.Success != true)
+                Snackbar.Add(result?.Message ?? "产检负荷总览加载失败", Severity.Error);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"产检负荷总览加载失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            _isLoadingInspectionLoad = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>取某紧急性档的单元格（无该档返回 null）</summary>
+    private static InspectionLoadUrgencyCellDto? GetUrgencyCell(InspectionLoadRowDto row, string key)
+        => row.UrgencyCells.TryGetValue(key, out var cell) ? cell : null;
+
+    /// <summary>「N批/X.Xt」格式（0 批留空）</summary>
+    private static string FormatLoadCountWeight(int count, decimal kg)
+        => count > 0 ? $"{count}批/{(kg / 1000m).ToString("F1")}t" : string.Empty;
+
+    /// <summary>打印「产检负荷总览」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    private async Task PrintInspectionLoadTable()
+    {
+        try
+        {
+            var html = await JS.InvokeAsync<string>("getTableHtml", "#batch-plan-inspection-load-table");
+            if (!string.IsNullOrEmpty(html))
+                await JS.InvokeVoidAsync("printRawHtml", html, "产检负荷总览");
+            else
+                Snackbar.Add("未找到可打印的产检负荷表格", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
 
     // 近日生产量数据重量(t) 格式化：kg /1000 显示 t（保留 1 位），0 值留空（防视觉污染，与生产记录页口径一致）
     private static string FormatT(decimal kg)
         => kg > 0 ? (kg / 1000m).ToString("F1") : string.Empty;
 
-    private static Color GetStatusColor(string? status) => status switch
-    {
-        SustainStatusKeys.Excessive => Color.Error,
-        SustainStatusKeys.Insufficient => Color.Warning,
-        SustainStatusKeys.Normal => Color.Success,
-        _ => Color.Default
-    };
+    // 汇总行生产模式显示（Key → 配置表中文；空值显示「-」）
+    private static string FormatSummaryProcess(string? processName)
+        => string.IsNullOrWhiteSpace(processName) ? "-" : ProcessDisplayHelper.GetProcessNameText(processName);
 
-    private static Color GetPlanFlowJudgmentColor(string? judgment) => judgment == PlanFlowJudgmentKeys.Accelerate ? Color.Error : Color.Default;
+    // 段落流转分析数值格式化：去尾零显示；空值显示 "-"
+    private static string FormatParagraphNum(decimal? val)
+        => val.HasValue ? val.Value.ToString("0.####") : "-";
+
+    // 段落流转分析「待在产重量」=「N批/Y吨」；计数与吨均为零显示 "-"
+    private static string FormatParagraphPending(int count, decimal? tons)
+    {
+        var t = tons ?? 0m;
+        if (count <= 0 && t <= 0m) return "-";
+        return $"{count}批/{t.ToString("0.#")}吨";
+    }
+
+    // 段落总况判定文字颜色（仿产检负荷总览风格：偏少红 / 过多橙 / 正常绿）
+    private static string GetStatusTextColor(string? status) => status switch
+    {
+        SustainStatusKeys.Insufficient => "#d32f2f",
+        SustainStatusKeys.Excessive => "#ef6c00",
+        SustainStatusKeys.Normal => "#2e7d32",
+        _ => "#424242"
+    };
 
     // ========== 筛选上下文构建（内存数据驱动） ==========
 
@@ -1035,15 +1221,32 @@ public partial class BatchPlans
                 catch { }
             }
 
-            if (savedState.Extras?.ContainsKey("selectedSection") == true)
+            // 工段多选恢复：优先新格式数组，兼容旧格式单值（selectedSection）
+            if (savedState.Extras?.ContainsKey("selectedSections") == true)
             {
-                _selectedSection = savedState.Extras["selectedSection"];
-                if (_selectedSection == "全部") _selectedSection = null;
+                try
+                {
+                    var list = JsonSerializer.Deserialize<List<string>>(savedState.Extras["selectedSections"]);
+                    if (list != null)
+                    {
+                        foreach (var key in list.Where(k => !string.IsNullOrWhiteSpace(k)))
+                            _selectedSections.Add(key);
+                    }
+                }
+                catch { }
+            }
+            else if (savedState.Extras?.ContainsKey("selectedSection") == true)
+            {
+                var legacy = savedState.Extras["selectedSection"];
+                if (!string.IsNullOrEmpty(legacy) && legacy != "全部")
+                    _selectedSections.Add(legacy);
             }
         }
 
-        // 配置驱动工段 Tab 加载（置于 _selectedSection 恢复之后，内部含悬空校验）
+        // 配置驱动工段 Tab 加载（置于选择恢复之后，内部含悬空校验）
         await LoadSectionTabOptionsAsync();
+        // 各 Tab 批次数（决定按钮显隐；已选中的 Tab 归零时回退「全部」）
+        await LoadSectionTabCountsAsync();
 
         // 「生产批号」是否可点开「批次执行进度」弹窗：追踪端点策略为 BatchView，本页页级为 SchedulingView，
         // 两策略不对称 → 按角色降级：无批次查看权限的用户保持纯文本，不出现可点样式。
@@ -1055,6 +1258,7 @@ public partial class BatchPlans
 
         await LoadDataAsync();
         await LoadSummaryAsync();
+        await LoadInspectionSummaryAsync();
     }
 
     // ========== 批次执行进度弹窗 ==========
@@ -1765,6 +1969,7 @@ public partial class BatchPlans
                     await LoadDataAsync();
                     // 暂停影响流转/重点统计 → 同步刷新跨工段汇总卡片
                     await LoadSummaryAsync();
+                    await LoadInspectionSummaryAsync();
                 }));
                 builder.AddAttribute(3, "Color", Color.Warning);
                 builder.AddAttribute(4, "Dense", true);
@@ -1809,13 +2014,16 @@ public partial class BatchPlans
         {
             _isPlanning = true;
             StateHasChanged();
-            var planned = await BatchPlanScheduleSvc.PlanAllAsync(_selectedSection);
+            // 「计划安排」始终作用于全部批次，不受当前 Tab 选中影响
+            var planned = await BatchPlanScheduleSvc.PlanAllAsync(null);
             if (planned)
                 Snackbar.Add("计划安排完成，正在刷新数据...", Severity.Success);
             else
-                Snackbar.Add("当前页签没有可安排的批次（计划安排未更新任何数据）", Severity.Warning);
+                Snackbar.Add("没有可安排的批次（计划安排未更新任何数据）", Severity.Warning);
+            await LoadSectionTabCountsAsync();
             await LoadDataAsync();
             await LoadSummaryAsync();
+            await LoadInspectionSummaryAsync();
         }
         catch (Exception ex)
         {
@@ -1868,7 +2076,8 @@ public partial class BatchPlans
         if (_columnFilters.Count > 0)
             extras["columnFilters"] = JsonSerializer.Serialize(_columnFilters.ToDictionary(kv => kv.Key, kv => kv.Value.ToList()));
 
-        extras["selectedSection"] = _selectedSection ?? "全部";
+        // 工段多选持久化（空数组 = 「全部」）
+        extras["selectedSections"] = JsonSerializer.Serialize(_selectedSections.ToList());
 
         var state = new PageState
         {
@@ -1890,16 +2099,33 @@ public partial class BatchPlans
 
     // ========== 打印 ==========
 
-    /// <summary>打印「近日生产量数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    /// <summary>打印「近日生产数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintSummaryTable()
     {
         try
         {
             var html = await JS.InvokeAsync<string>("getTableHtml", "#batch-plan-summary-table");
             if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, "近日生产量数据");
+                await JS.InvokeVoidAsync("printRawHtml", html, "近日生产数据");
             else
                 Snackbar.Add("未找到可打印的汇总表格", Severity.Warning);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+    }
+
+    /// <summary>打印「近日检验数据」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
+    private async Task PrintInspectionSummaryTable()
+    {
+        try
+        {
+            var html = await JS.InvokeAsync<string>("getTableHtml", "#batch-plan-inspection-summary-table");
+            if (!string.IsNullOrEmpty(html))
+                await JS.InvokeVoidAsync("printRawHtml", html, "近日检验数据");
+            else
+                Snackbar.Add("未找到可打印的近日检验数据表格", Severity.Warning);
         }
         catch (Exception ex)
         {
@@ -1924,39 +2150,16 @@ public partial class BatchPlans
         }
     }
 
-    /// <summary>打印「段落流转分析」折叠查询（后端 QuestPDF，无可持续天数列）</summary>
+    /// <summary>打印「段落流转分析」卡片（前端 printRawHtml 直接打印 DOM 表格）</summary>
     private async Task PrintParagraphAnalysis()
     {
         try
         {
-            var printColumns = new List<PrintColumnDef>
-            {
-                new() { Key = "Paragraph",     Label = "生产段落" },
-                new() { Key = "PendingTotal",  Label = "待在产重量" },
-                new() { Key = "StatusJudgment",Label = "总况判定" },
-                new() { Key = "PlanFlowQuantity",Label = "计划流转量" },
-                new() { Key = "PlanFlowJudgment",Label = "计划流转判定" },
-                new() { Key = "PlanKeyWeight", Label = "优先急批重量" },
-            };
-            var printItems = _paragraphRows.Select(item => new Dictionary<string, object>
-            {
-                ["Paragraph"] = item.ParagraphName,
-                ["PendingTotal"] = RenderInt(item.PendingTotal),
-                ["StatusJudgment"] = item.StatusJudgment ?? "-",
-                ["PlanFlowQuantity"] = RenderInt(item.PlanFlowQuantity),
-                ["PlanFlowJudgment"] = item.PlanFlowJudgment ?? "-",
-                ["PlanKeyWeight"] = RenderInt(item.PlanKeyWeight),
-            }).ToList();
-
-            var request = new SectionParagraphFlowAnalysisPrintRequest
-            {
-                Title = "段落流转分析",
-                Items = printItems,
-                Columns = printColumns
-            };
-            var apiUrl = $"{Http.BaseAddress}{ApiEndpoints.SectionParagraphFlowAnalysis}/print-file";
-            var json = JsonSerializer.Serialize(request);
-            await JS.InvokeVoidAsync("openPdfFromApi", apiUrl, json);
+            var html = await JS.InvokeAsync<string>("getTableHtml", "#batch-plan-paragraph-flow-table");
+            if (!string.IsNullOrEmpty(html))
+                await JS.InvokeVoidAsync("printRawHtml", html, "段落流转分析");
+            else
+                Snackbar.Add("未找到可打印的段落流转表格", Severity.Warning);
         }
         catch (Exception ex)
         {

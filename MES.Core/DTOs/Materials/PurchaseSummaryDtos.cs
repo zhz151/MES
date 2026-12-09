@@ -68,6 +68,13 @@ public class PurchaseInProgressRowDto
 
     /// <summary>合计列</summary>
     public PurchaseInProgressCellDto Total { get; set; } = new();
+
+    /// <summary>
+    /// 紧急性 Key → 在购量(kg)（2026-12-09 采购订单页「供应商×紧急性」视图用）。
+    /// 键 = <see cref="MES.Core.Constants.UrgencyLevelKeys"/> 六档之一；空字符串 = 未分级
+    /// （无来源工单，或工单无执行记录）。各键之和 = <see cref="Total"/>.TotalWeight。
+    /// </summary>
+    public Dictionary<string, decimal> UrgencyCells { get; set; } = new();
 }
 
 /// <summary>
@@ -77,6 +84,12 @@ public class PurchaseInProgressResultDto
 {
     /// <summary>厂内钢种动态列（按字典序）</summary>
     public List<string> SteelGrades { get; set; } = new();
+
+    /// <summary>
+    /// 紧急性动态列：固定六档（A+急/A急/B顺/C缓/D缓/E停），
+    /// 仅当存在未分级在购量时末尾追加空字符串（前端显示「未分级」）。2026-12-09 采购订单页用
+    /// </summary>
+    public List<string> UrgencyLevels { get; set; } = new();
 
     /// <summary>行（含末行"合计"）</summary>
     public List<PurchaseInProgressRowDto> Rows { get; set; } = new();

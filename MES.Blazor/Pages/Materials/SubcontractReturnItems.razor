@@ -39,7 +39,7 @@
                 <MudButton Variant="Variant.Outlined" Size="Size.Small"
                            Color="@(_showPiercingMonthly ? Color.Primary : Color.Default)"
                            StartIcon="@(_showPiercingMonthly ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="TogglePiercingMonthly">圆钢月度穿孔数据</MudButton>
+                           OnClick="TogglePiercingMonthly">圆钢月度委外穿孔</MudButton>
             </CardHeaderActions>
         </MudCardHeader>
         <MudCardContent>
@@ -143,9 +143,9 @@
                                     <thead>
                                         <tr>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">委外单位</th>
-                                            @foreach (var spec in _piercingInProgressData.Specifications)
+                                            @foreach (var u in _piercingInProgressData.UrgencyLevels)
                                             {
-                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@spec (t)</th>
+                                                <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">@GetPiercingUrgencyLabel(u) (t)</th>
                                             }
                                             <th style="padding:4px 10px; background:#fff8e1; border:1px solid #e0e0e0; text-align:center;">合计(t)</th>
                                         </tr>
@@ -156,26 +156,28 @@
                                             var isTotal = r.SupplierName == "合计";
                                             <tr>
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:@(isTotal ? "700" : "600"); @(isTotal ? "background:#eef3fa;" : "")">@r.SupplierName</td>
-                                                @foreach (var spec in _piercingInProgressData.Specifications)
+                                                @foreach (var u in _piercingInProgressData.UrgencyLevels)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @(isTotal ? "background:#eef3fa;" : "")">@FormatTon(r.Cells.GetValueOrDefault(spec)?.TotalWeight ?? 0)</td>
+                                                    var v = r.UrgencyCells.GetValueOrDefault(u);
+                                                    <td @onclick="() => OnPiercingCellClick(r.SupplierName, u, v)" title="@(v > 0 ? "点击筛选相关子项" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; @InPiercingClickStyle(v) @(isTotal ? "background:#eef3fa;" : "")">@FormatTon(v)</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatTon(r.Total.TotalWeight)</td>
+                                                <td @onclick="() => OnPiercingTotalCellClick(r.SupplierName, r.Total.TotalWeight)" title="@(r.Total.TotalWeight > 0 ? "点击筛选相关子项" : null)" style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; font-weight:700; @InPiercingClickStyle(r.Total.TotalWeight) @(isTotal ? "background:#eef3fa;" : "background:#fff8e1;")">@FormatTon(r.Total.TotalWeight)</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：在穿孔 = 按（委外单位×加工规格）聚合的待穿孔量，在穿孔量 = Max(0, 需求重量 - 净回收重量)（净回收 = 回收量 - 退货量）；
-                                仅统计未完成子项，0 值留空；末行「合计」=全部委外单位合计。
+                                注：在穿孔 = 按（委外单位×工单紧急性）聚合的待穿孔量，在穿孔量 = Max(0, 需求重量 - 净回收重量)（净回收 = 回收量 - 退货量）；
+                                仅统计未完成子项，0 值留空；「未分级」= 无来源工单或工单无执行记录；末行「合计」=全部委外单位合计。
+                                点击任一数据值，可按该（委外单位/紧急性）联动筛选下方子项列表（合计列=按单位、合计行=按紧急性）。
                             </MudText>
                         }
                     </MudCardContent>
                 </MudCard>
             }
 
-            @* 圆钢月度穿孔数据（委外单位×1月~12月二维表） *@
+            @* 圆钢月度委外穿孔（委外单位×1月~12月二维表） *@
             @if (_showPiercingMonthly)
             {
                 <MudCard Class="mb-2 summary-card" Elevation="0">
@@ -184,17 +186,17 @@
                         {
                             <div class="d-flex align-center" style="gap:8px;">
                                 <MudProgressCircular Size="Size.Small" Indeterminate="true" />
-                                <span>圆钢月度穿孔数据加载中...</span>
+                                <span>圆钢月度委外穿孔加载中...</span>
                             </div>
                         }
                         else if (_piercingMonthlyData == null || _piercingMonthlyData.Rows.Count == 0)
                         {
-                            <MudText Typo="Typo.body2" Class="text-hint">暂无圆钢月度穿孔数据</MudText>
+                            <MudText Typo="Typo.body2" Class="text-hint">暂无圆钢月度委外穿孔</MudText>
                         }
                         else
                         {
                             <div class="d-flex justify-space-between align-center mb-2">
-                                <MudText Typo="Typo.subtitle2"><b>圆钢月度穿孔数据</b></MudText>
+                                <MudText Typo="Typo.subtitle2"><b>圆钢月度委外穿孔</b></MudText>
                                 <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
                                            StartIcon="@Icons.Material.Filled.Print" OnClick="PrintPiercingMonthlyTable">打印</MudButton>
                             </div>
@@ -236,6 +238,19 @@
                         }
                     </MudCardContent>
                 </MudCard>
+            }
+
+            @* 在穿孔卡片点击联动筛选提示条（2026-12-09，仿采购订单「荒管在购」） *@
+            @if (_piercingLinkFilter != null)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-2" Dense="true">
+                    <div class="d-flex align-center justify-space-between" style="gap: 8px;">
+                        <MudText Class="d-inline">已按「@_piercingLinkLabel」联动筛选子项（共 @_totalCount 条）</MudText>
+                        <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary" OnClick="ClearPiercingLinkAsync">
+                            清除筛选
+                        </MudButton>
+                    </div>
+                </MudAlert>
             }
 
             <div id="return-item-list-table">

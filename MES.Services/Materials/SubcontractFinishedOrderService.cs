@@ -73,7 +73,7 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
         return TextWidthHelper.ToHalfWidth(value)!.Trim();
     }
 
-    public async Task<PagedResult<SubcontractFinishedOrderDto>> GetPagedAsync(SubcontractFinishedOrderQueryParams query)
+    public async Task<PagedResult<SubcontractFinishedOrderDto>> GetPagedAsync(SubcontractFinishedOrderQueryParams query, SubcontractFinishedLinkFilterDto? linkFilter = null)
     {
         var queryable = _context.SubcontractFinishedOrders.AsNoTracking().AsQueryable();
 
@@ -108,6 +108,48 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
 
         queryable = queryable.ApplyFilters(query.Filters);
         queryable = queryable.ApplySort(query.SortBy, query.IsDescending);
+
+        // 未完成卡片点击联动：需派生实发/回收量 + 工单紧急性 → 全量加载后内存筛选再分页（单表数据量极小）
+        if (linkFilter != null)
+        {
+            var allEntities = await queryable.ToListAsync();
+            var allItems = allEntities.Select(ToDto).ToList();
+            await FillDerivedFieldsAsync(allItems);
+
+            var filterSupplier = string.IsNullOrWhiteSpace(linkFilter.SupplierName) ? null : linkFilter.SupplierName.Trim();
+            allItems = allItems.Where(item =>
+            {
+                if (!IsUnfinished(item))
+                    return false;
+                var pending = Math.Max(0m, (item.ActualOutWeight ?? 0m) - (item.InWeight ?? 0m));
+                if (pending <= 0)
+                    return false;
+
+                var supplier = string.IsNullOrWhiteSpace(item.SupplierName) ? "未填写单位" : item.SupplierName.Trim();
+                if (filterSupplier != null && !string.Equals(supplier, filterSupplier, StringComparison.OrdinalIgnoreCase))
+                    return false;
+
+                if (linkFilter.UrgencyKey != null)
+                {
+                    var key = string.IsNullOrWhiteSpace(item.WorkOrderNo)
+                        ? ""
+                        : (UrgencyLevelKeys.ToKey(item.UrgencyLevel) ?? "");
+                    if (!string.Equals(key, linkFilter.UrgencyKey, StringComparison.Ordinal))
+                        return false;
+                }
+                return true;
+            }).ToList();
+
+            var linkedTotal = allItems.Count;
+            var linkedItems = allItems.Skip(query.Skip).Take(query.PageSize).ToList();
+            return new PagedResult<SubcontractFinishedOrderDto>
+            {
+                Items = linkedItems,
+                TotalCount = linkedTotal,
+                PageIndex = query.PageIndex,
+                PageSize = query.PageSize
+            };
+        }
 
         var totalCount = await queryable.CountAsync();
         var entities = await queryable.Skip(query.Skip).Take(query.PageSize).ToListAsync();
@@ -475,6 +517,7 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
 
         var specMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var salesOrderMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var urgencyMap = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         if (workOrderNos.Count > 0)
         {
             var rows = await _context.WorkOrders.AsNoTracking()
@@ -486,12 +529,21 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
                 specMap[row.WorkOrderNo] = row.Specification;
                 salesOrderMap[row.WorkOrderNo] = row.SalesOrderNo;
             }
+
+            // 工单紧急性（工单执行状况读模型；无记录 → null，仅展示用）
+            var execRows = await _context.WorkOrderExecutionSummaries.AsNoTracking()
+                .Where(e => workOrderNos.Contains(e.WorkOrderNo))
+                .Select(e => new { e.WorkOrderNo, e.UrgencyLevel })
+                .ToListAsync();
+            foreach (var row in execRows)
+                urgencyMap[row.WorkOrderNo] = row.UrgencyLevel;
         }
 
         foreach (var item in items)
         {
             var woNo = NormalizeWorkOrderNo(item.WorkOrderNo);
             item.SalesOrderNo = woNo != null && salesOrderMap.TryGetValue(woNo, out var so) ? so : null;
+            item.UrgencyLevel = woNo != null && urgencyMap.TryGetValue(woNo, out var urgency) ? urgency : null;
             if (woNo == null || string.Equals(woNo, WorkOrderNoSentinel.NotWorkOrder, StringComparison.Ordinal))
             {
                 item.TargetForm = "-";
@@ -517,6 +569,213 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
                 _ => "-"
             };
         }
+    }
+
+    /// <summary>
+    /// 未完成单据（排除强制完成 / 已完成）。本模块状态仅 Sent / PartialReturned / Completed，
+    /// OverReceived 一并排除以防未来扩展。
+    /// </summary>
+    private static bool IsUnfinished(SubcontractFinishedOrderDto d)
+        => !d.IsForceCompleted
+           && d.Status is not (SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived);
+
+    /// <summary>委外单位归行名：空 → 「未填写单位」。</summary>
+    private static string SupplierOf(SubcontractFinishedOrderDto d)
+        => string.IsNullOrWhiteSpace(d.SupplierName) ? "未填写单位" : d.SupplierName.Trim();
+
+    /// <summary>在外未回量(kg) = Max(0, 实发重量 - 已回收重量)。</summary>
+    private static decimal PendingWeightOf(SubcontractFinishedOrderDto d)
+        => Math.Max(0m, (d.ActualOutWeight ?? 0m) - (d.InWeight ?? 0m));
+
+    /// <summary>
+    /// 委外制成品未完成（二维：委外单位×工单紧急性）：在外未回量 = Max(0, 实发 - 已回收)，
+    /// 仅统计未完成单据；含合计行。与主表联动筛选同源。
+    /// </summary>
+    public async Task<SubcontractFinishedInProgressResultDto> GetInProgressAsync()
+    {
+        var result = new SubcontractFinishedInProgressResultDto();
+
+        var entities = await _context.SubcontractFinishedOrders.AsNoTracking().ToListAsync();
+        var items = entities.Select(ToDto).ToList();
+        await FillDerivedFieldsAsync(items);
+
+        var unfinished = items
+            .Where(IsUnfinished)
+            .Select(d =>
+            {
+                var pending = PendingWeightOf(d);
+                // 紧急性 Key（无关联工单 / 工单无执行记录 / 非法值 → 空 = 未分级）
+                var urgencyKey = string.IsNullOrWhiteSpace(d.WorkOrderNo)
+                    ? ""
+                    : (UrgencyLevelKeys.ToKey(d.UrgencyLevel) ?? "");
+                return new { Supplier = SupplierOf(d), Pending = pending, UrgencyKey = urgencyKey };
+            })
+            .Where(x => x.Pending > 0)
+            .ToList();
+
+        if (unfinished.Count == 0)
+        {
+            // 无数据时仅保留全 0 合计行，前端仍可渲染表结构
+            result.UrgencyLevels = UrgencyLevelKeys.All.ToList();
+            result.Rows.Add(new SubcontractFinishedInProgressRowDto
+            {
+                SupplierName = "合计",
+                UrgencyCells = result.UrgencyLevels.ToDictionary(k => k, _ => 0m, StringComparer.Ordinal)
+            });
+            return result;
+        }
+
+        var urgencyBySupplier = new Dictionary<string, Dictionary<string, decimal>>(StringComparer.OrdinalIgnoreCase);
+        var totalBySupplier = new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+        var urgencyTotals = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var hasUnclassified = false;
+        foreach (var x in unfinished)
+        {
+            if (!urgencyBySupplier.TryGetValue(x.Supplier, out var supplierUrgency))
+            {
+                supplierUrgency = new Dictionary<string, decimal>(StringComparer.Ordinal);
+                urgencyBySupplier[x.Supplier] = supplierUrgency;
+            }
+            supplierUrgency[x.UrgencyKey] = supplierUrgency.GetValueOrDefault(x.UrgencyKey) + x.Pending;
+            totalBySupplier[x.Supplier] = totalBySupplier.GetValueOrDefault(x.Supplier) + x.Pending;
+            urgencyTotals[x.UrgencyKey] = urgencyTotals.GetValueOrDefault(x.UrgencyKey) + x.Pending;
+            if (x.UrgencyKey.Length == 0) hasUnclassified = true;
+        }
+
+        // 紧急性列：固定六档；仅当存在未分级在外未回量时末尾追加空键（前端显示「未分级」）
+        result.UrgencyLevels = UrgencyLevelKeys.All.ToList();
+        if (hasUnclassified) result.UrgencyLevels.Add("");
+
+        foreach (var kvp in urgencyBySupplier.OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            result.Rows.Add(new SubcontractFinishedInProgressRowDto
+            {
+                SupplierName = kvp.Key,
+                TotalWeight = totalBySupplier.GetValueOrDefault(kvp.Key),
+                UrgencyCells = result.UrgencyLevels.ToDictionary(
+                    k => k,
+                    k => kvp.Value.GetValueOrDefault(k),
+                    StringComparer.Ordinal)
+            });
+        }
+
+        result.Rows.Add(new SubcontractFinishedInProgressRowDto
+        {
+            SupplierName = "合计",
+            TotalWeight = result.Rows.Sum(r => r.TotalWeight),
+            UrgencyCells = result.UrgencyLevels.ToDictionary(
+                k => k,
+                k => urgencyTotals.GetValueOrDefault(k),
+                StringComparer.Ordinal)
+        });
+
+        return result;
+    }
+
+    /// <summary>
+    /// 委外制成品月度（二维：委外单位×1~12月）：发 = 该月真实出库重量（出库日期），回 = 该月真实入库重量（入库日期）；
+    /// 在外未回 = 未完成单据的 Max(0, 实发 - 已回收)（不分月份）；含合计行。发/回仅统计本年度。
+    /// </summary>
+    public async Task<SubcontractFinishedMonthlyResultDto> GetMonthlyAsync()
+    {
+        var result = new SubcontractFinishedMonthlyResultDto();
+        var year = DateTime.Today.Year;
+        var labels = Enumerable.Range(1, 12).Select(m => $"{year}-{m:00}").ToList();
+        result.MonthLabels = labels;
+
+        var entities = await _context.SubcontractFinishedOrders.AsNoTracking().ToListAsync();
+        var dtos = entities.Select(ToDto).ToList();
+        if (dtos.Count == 0)
+        {
+            result.Rows.Add(new SubcontractFinishedMonthlyRowDto
+            {
+                SupplierName = "合计",
+                Months = labels.Select(_ => new SubcontractFinishedMonthlyValueDto()).ToList()
+            });
+            return result;
+        }
+
+        await FillDerivedFieldsAsync(dtos);
+        var dtoByNo = dtos.ToDictionary(d => d.OrderNo, StringComparer.OrdinalIgnoreCase);
+
+        var rowMap = new Dictionary<string, SubcontractFinishedMonthlyRowDto>(StringComparer.OrdinalIgnoreCase);
+        SubcontractFinishedMonthlyRowDto GetRow(string supplier)
+        {
+            if (!rowMap.TryGetValue(supplier, out var row))
+            {
+                row = new SubcontractFinishedMonthlyRowDto
+                {
+                    SupplierName = supplier,
+                    Months = labels.Select(_ => new SubcontractFinishedMonthlyValueDto()).ToList()
+                };
+                rowMap[supplier] = row;
+            }
+            return row;
+        }
+
+        var orderNos = dtos.Select(d => d.OrderNo).ToList();
+
+        // 发：真实出库记录（出库日期分月）
+        var outRows = await _context.OutboundRecords.AsNoTracking()
+            .Where(r => r.OutboundType == OutboundType.SubcontractManufacturingOut
+                        && r.SourceOrderNo != null && orderNos.Contains(r.SourceOrderNo))
+            .Select(r => new { OrderNo = r.SourceOrderNo!, r.OutboundDate, r.OutboundWeight })
+            .ToListAsync();
+        foreach (var r in outRows)
+        {
+            if (r.OutboundDate.Year != year) continue;
+            if (!dtoByNo.TryGetValue(r.OrderNo, out var dto)) continue;
+            var row = GetRow(SupplierOf(dto));
+            var idx = r.OutboundDate.Month - 1;
+            row.Months[idx].SendWeight += r.OutboundWeight;
+            row.Total.SendWeight += r.OutboundWeight;
+        }
+
+        // 回：真实入库批（入库日期分月）
+        var inRows = await _context.InventoryBatches.AsNoTracking()
+            .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
+            .Select(b => new { OrderNo = b.SourceOrderNo!, b.InboundDate, b.InitialWeight })
+            .ToListAsync();
+        foreach (var r in inRows)
+        {
+            if (r.InboundDate.Year != year) continue;
+            if (!dtoByNo.TryGetValue(r.OrderNo, out var dto)) continue;
+            var row = GetRow(SupplierOf(dto));
+            var idx = r.InboundDate.Month - 1;
+            row.Months[idx].RecoverWeight += r.InitialWeight;
+            row.Total.RecoverWeight += r.InitialWeight;
+        }
+
+        // 在外未回 = 未完成单据的 Max(0, 实发 - 已回收)
+        foreach (var dto in dtos)
+        {
+            if (!IsUnfinished(dto)) continue;
+            var pending = PendingWeightOf(dto);
+            if (pending > 0) GetRow(SupplierOf(dto)).NowInProgress += pending;
+        }
+
+        result.Rows = rowMap.Values.OrderBy(x => x.SupplierName, StringComparer.OrdinalIgnoreCase).ToList();
+
+        // 合计行
+        var totalRow = new SubcontractFinishedMonthlyRowDto
+        {
+            SupplierName = "合计",
+            Months = labels.Select(_ => new SubcontractFinishedMonthlyValueDto()).ToList()
+        };
+        foreach (var r in result.Rows)
+        {
+            for (var i = 0; i < labels.Count; i++)
+            {
+                totalRow.Months[i].SendWeight += r.Months[i].SendWeight;
+                totalRow.Months[i].RecoverWeight += r.Months[i].RecoverWeight;
+            }
+            totalRow.Total.SendWeight += r.Total.SendWeight;
+            totalRow.Total.RecoverWeight += r.Total.RecoverWeight;
+            totalRow.NowInProgress += r.NowInProgress;
+        }
+        result.Rows.Add(totalRow);
+
+        return result;
     }
 
     /// <summary>回收批所在仓库是否为「外来成品待检区」（= 已回收目标品）。</summary>

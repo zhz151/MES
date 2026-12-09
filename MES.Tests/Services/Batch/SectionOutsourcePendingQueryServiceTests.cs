@@ -1,8 +1,9 @@
 using FluentAssertions;
+using Moq;
 using MES.Core.Constants;
 using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
 using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -12,167 +13,212 @@ using MES.Tests.Tests;
 namespace MES.Tests;
 
 /// <summary>
-/// 实时委外在产汇总（批次执行上下文）：2026-11-04 由计划排程上下文整体上收后的行为护栏。
-/// 口径：在产/未产批次 + 有当前委外单位，按（在产单位, 工段列）聚合有效投料重量。
+/// 实时委外在产汇总（批次执行上下文）：2026-12-09 改版为扁平 3 列（委外单位 / 工段 / 现在产），按工段规范序排序。
+/// 口径对齐「月度委外数据」现在产列 = 当前未回收的委外发出记录发出重量（单工段 95% / 多工段 90% 阈值），
+/// 含厂内车间（IsInternal=true），末行「合计」。
 /// </summary>
 public class SectionOutsourcePendingQueryServiceTests : TestBase
 {
-    private static SectionOutsourcePendingQueryService CreateService(AppDbContext ctx)
-        => new(ctx, CreateProcessDefinitionServiceMock(), CreateStandardWorkDayServiceMock());
-
     private static SectionOutsourcePendingQueryService CreateService(
-        AppDbContext ctx, IStandardWorkDayService standardWorkDayService)
-        => new(ctx, CreateProcessDefinitionServiceMock(), standardWorkDayService);
-
-    private ProductionBatch CreateBatch(AppDbContext ctx, string batchNo, string workOrderNo,
-        BatchStatus status = BatchStatus.InProgress,
-        string? currentGroupName = null, string? currentSectionName = null,
-        int currentValidWeight = 1000)
+        AppDbContext ctx, Dictionary<string, decimal>? config = null)
     {
-        var batch = new ProductionBatch
+        var configMock = new Mock<IConfigParameterService>();
+        configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
+            .ReturnsAsync(config ?? new Dictionary<string, decimal>());
+        return new SectionOutsourcePendingQueryService(ctx, configMock.Object);
+    }
+
+    /// <summary>创建一条单工段委外发出（起始=截止）。默认非厂内。</summary>
+    private static SectionOutsource SeedOutsource(
+        AppDbContext ctx, string vendor, decimal? sendWeight,
+        string sectionName = SectionKeys.CutToLength, string processName = "RoughTubeProcessing",
+        bool isInternal = false, int processGroupId = 1)
+    {
+        var e = new SectionOutsource
         {
-            ProductionBatchNo = batchNo,
-            Status = status,
-            WorkOrderNo = workOrderNo,
-            SalesOrderNo = "SO001",
-            SignDate = DateTime.Today,
-            Salesman = "业务员",
-            DeliveryDate = DateTime.Today.AddMonths(1),
-            MaterialName = "无缝管",
-            SettlementMethod = "Theoretical",
-            StandardCode = "GB/T 8163",
-            DeliveryState = "SolutionAnnealedAndPickled",
-            LengthStatus = "Fixed",
-            ManufacturingItem = OrderMatch.Order,
-            PlantGrade = "304",
-            Specification = "219*8",
-            TotalQuantity = 100,
-            TotalMeters = 600,
-            TotalWeight = 2500m,
-            TotalItemCount = 1,
-            TechnicalRequirements = "NORMAL",
-            CurrentValidWeight = currentValidWeight,
-            CurrentGroupName = currentGroupName,
-            CurrentSectionName = currentSectionName,
-            RowVersion = new byte[8],
+            ProductionBatchId = 1,
+            ProcessGroupId = processGroupId,
+            ProcessName = processName,
+            SectionName = sectionName,
+            SequenceNumber = 1,
+            EndProcessGroupId = processGroupId,
+            EndProcessName = processName,
+            EndSectionName = sectionName,
+            EndSequenceNumber = 1,
+            OutsourceVendor = vendor,
+            SendOutDate = DateTime.Today,
+            SendQuantity = 1,
+            SendWeight = sendWeight,
+            IsInternal = isInternal,
+            Status = SectionOutsourceStatus.PendingRecovery,
         };
-        ctx.ProductionBatches.Add(batch);
-        return batch;
+        ctx.SectionOutsources.Add(e);
+        return e;
     }
 
-    /// <summary>创建带当前委外单位+有效投料重量的批次（默认在产，需手动 SaveChanges）</summary>
-    private ProductionBatch CreateOutsourceBatch(AppDbContext ctx, string batchNo, string unit,
-        string? groupName, string? sectionName, int validWeight, BatchStatus status = BatchStatus.InProgress)
+    /// <summary>创建一条多工段区间委外发出（起始工段 → 截止工段单独成行）。</summary>
+    private static SectionOutsource SeedMultiOutsource(
+        AppDbContext ctx, string vendor, decimal sendWeight,
+        string startSection, string startProcess, int startPg,
+        string endSection, string endProcess, int endPg)
     {
-        var b = CreateBatch(ctx, batchNo, batchNo, status: status,
-            currentGroupName: groupName, currentSectionName: sectionName, currentValidWeight: validWeight);
-        b.CurrentOutsource = unit;
-        return b;
+        var e = new SectionOutsource
+        {
+            ProductionBatchId = 1,
+            ProcessGroupId = startPg,
+            ProcessName = startProcess,
+            SectionName = startSection,
+            SequenceNumber = 1,
+            EndProcessGroupId = endPg,
+            EndProcessName = endProcess,
+            EndSectionName = endSection,
+            EndSequenceNumber = 1,
+            OutsourceVendor = vendor,
+            SendOutDate = DateTime.Today,
+            SendQuantity = 1,
+            SendWeight = sendWeight,
+            IsInternal = false,
+            Status = SectionOutsourceStatus.PendingRecovery,
+        };
+        ctx.SectionOutsources.Add(e);
+        return e;
     }
+
+    private static void SeedRecovery(AppDbContext ctx, SectionOutsource o, decimal weight)
+        => ctx.OutsourceRecoveries.Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = o.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryWeight = weight,
+            UnprocessedWeight = 0m,
+        });
 
     [Fact]
-    public async Task GetPendingSummaryAsync_按在产单位工段聚合有效投料_无委外不计入_未产也计入()
+    public async Task GetPendingSummaryAsync_按单位工段聚合未回收发出重量_含厂内_末行合计()
     {
         using var ctx = CreateDbContext();
-        // 单位A·断切：两个在产批次有效投料 1000+2000
-        CreateOutsourceBatch(ctx, "B1", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 1000);
-        CreateOutsourceBatch(ctx, "B2", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 2000);
-        // 单位A·酸洗：未产批次 500（未产也计入）
-        CreateOutsourceBatch(ctx, "B3", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.Pickle, 500,
-            status: BatchStatus.None);
-        // 单位B·断切：1500
-        CreateOutsourceBatch(ctx, "B4", "单位B", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 1500);
-        // 无当前委外单位（CurrentOutsource=null）：不计入
-        CreateBatch(ctx, "B5", "WO5", currentGroupName: ProcessKeys.RoughTubeProcessing, currentSectionName: SectionKeys.CutToLength);
+        var a1 = SeedOutsource(ctx, "单位A", 3000m);                       // 定尺，未回收 → 计入
+        var a2 = SeedOutsource(ctx, "单位A", 1500m);                       // 定尺，全额回收 → 不计入
+        SeedOutsource(ctx, "单位A", 500m, SectionKeys.Pickle);            // 酸洗，未回收 → 计入
+        var b1 = SeedOutsource(ctx, "单位B", 2000m);                       // 定尺，部分回收(<95%) → 计入全额
+        SeedOutsource(ctx, "车间", 800m, isInternal: true);               // 厂内车间 → 计入
+        SeedOutsource(ctx, "单位C", null);                                 // 无发出重量 → 不计入
+        await ctx.SaveChangesAsync();
+        SeedRecovery(ctx, a2, 1500m);
+        SeedRecovery(ctx, b1, 1000m);
         await ctx.SaveChangesAsync();
 
-        // 断切/酸洗为普通工段，需配置工段工量天数启用工段才归列
-        var svc = CreateService(ctx, CreateStandardWorkDayServiceMock(
-            new SectionInfoDto { SectionKey = SectionKeys.CutToLength, SectionName = "定尺", DisplayOrder = 1, IsEnabled = true },
-            new SectionInfoDto { SectionKey = SectionKeys.Pickle, SectionName = "酸洗", DisplayOrder = 2, IsEnabled = true }));
-        var dto = await svc.GetPendingSummaryAsync();
+        var dto = await CreateService(ctx).GetPendingSummaryAsync();
 
-        var rowA = dto.Rows.Single(r => r.OutsourceUnit == "单位A");
-        rowA.Cells["定尺"].Total.Should().Be(3000m);             // 1000+2000
-        rowA.Cells["酸洗"].Total.Should().Be(500m);              // 未产批次也计入
-        rowA.TotalCell.Total.Should().Be(3500m);
+        dto.Rows.Count(r => r.OutsourceUnit == "单位A").Should().Be(2);
+        dto.Rows.Single(r => r.OutsourceUnit == "单位A" && r.SectionName == "定尺").NowInProduction.Should().Be(3000m);
+        dto.Rows.Single(r => r.OutsourceUnit == "单位A" && r.SectionName == "酸洗").NowInProduction.Should().Be(500m);
+        dto.Rows.Single(r => r.OutsourceUnit == "单位B").NowInProduction.Should().Be(2000m);
+        dto.Rows.Single(r => r.OutsourceUnit == "车间").NowInProduction.Should().Be(800m);
+        dto.Rows.Should().NotContain(r => r.OutsourceUnit == "单位C");
 
-        var rowB = dto.Rows.Single(r => r.OutsourceUnit == "单位B");
-        rowB.Cells["定尺"].Total.Should().Be(1500m);
-        rowB.TotalCell.Total.Should().Be(1500m);
-
-        // 合计行
         var total = dto.Rows.Single(r => r.OutsourceUnit == "合计");
-        total.Cells["定尺"].Total.Should().Be(4500m);            // 3000+1500
-        total.Cells["酸洗"].Total.Should().Be(500m);
-        total.TotalCell.Total.Should().Be(5000m);
+        total.SectionName.Should().Be("合计");
+        total.NowInProduction.Should().Be(6300m);
+        dto.Rows.Where(r => r.OutsourceUnit != "合计").Sum(r => r.NowInProduction).Should().Be(6300m);
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_冷轧按生产模式分化_内抛内修磨拆分_列配置驱动序()
+    public async Task GetPendingSummaryAsync_按工段规范序排序_同工段内按委外单位()
     {
         using var ctx = CreateDbContext();
-        // 60冷轧：车间一两个在产批次 3000+2000 → 列 60冷轧
-        CreateOutsourceBatch(ctx, "B1", "车间一", ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, 3000);
-        CreateOutsourceBatch(ctx, "B2", "车间一", ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, 2000);
-        // 内抛/内修磨：车间二各一批 → 独立列（不再合并）
-        CreateOutsourceBatch(ctx, "B3", "车间二", ProcessKeys.RoughTubeProcessing, SectionKeys.InnerPolish, 1000);
-        CreateOutsourceBatch(ctx, "B4", "车间二", ProcessKeys.RoughTubeProcessing, SectionKeys.InnerGrinding, 500);
-        // 断切：车间一 400
-        CreateOutsourceBatch(ctx, "B5", "车间一", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 400);
+        // 乱序插入：酸洗先入、定尺后入；定尺下两个单位
+        SeedOutsource(ctx, "单位B", 1000m, SectionKeys.Pickle);
+        SeedOutsource(ctx, "单位B", 1000m, SectionKeys.CutToLength);
+        SeedOutsource(ctx, "单位A", 1000m, SectionKeys.CutToLength);
         await ctx.SaveChangesAsync();
 
-        // 工段工量天数启用工段：断切/内抛/内修磨（配置驱动，普通工段列序按此返回序）
-        var svc = CreateService(ctx, CreateStandardWorkDayServiceMock(
-            new SectionInfoDto { SectionKey = SectionKeys.CutToLength, SectionName = "定尺", DisplayOrder = 1, IsEnabled = true },
-            new SectionInfoDto { SectionKey = SectionKeys.InnerPolish, SectionName = "内抛", DisplayOrder = 2, IsEnabled = true },
-            new SectionInfoDto { SectionKey = SectionKeys.InnerGrinding, SectionName = "内修磨", DisplayOrder = 3, IsEnabled = true }));
-        var dto = await svc.GetPendingSummaryAsync();
+        var dto = await CreateService(ctx).GetPendingSummaryAsync();
 
-        // 配置驱动列序：冷轧生产模式在前，普通工段按启用顺序在后
-        dto.Sections.Should().Equal("60冷轧", "定尺", "内抛", "内修磨");
-        var r1 = dto.Rows.Single(r => r.OutsourceUnit == "车间一");
-        r1.Cells["60冷轧"].Total.Should().Be(5000m);             // 3000+2000
-        r1.Cells["定尺"].Total.Should().Be(400m);
-        r1.TotalCell.Total.Should().Be(5400m);
-        var r2 = dto.Rows.Single(r => r.OutsourceUnit == "车间二");
-        r2.Cells["内抛"].Total.Should().Be(1000m);               // 独立列
-        r2.Cells["内修磨"].Total.Should().Be(500m);
-        r2.TotalCell.Total.Should().Be(1500m);
+        var rows = dto.Rows.Where(r => r.OutsourceUnit != "合计").ToList();
+        // 主序 = 工段规范序（非单位合计/字母序）
+        rows.Select(r => ProductionSummaryHelper.SectionTabIndex(r.SectionName))
+            .Should().BeInAscendingOrder();
+        // 同工段内按委外单位升序
+        rows.Where(r => r.SectionName == "定尺").Select(r => r.OutsourceUnit)
+            .Should().ContainInOrder("单位A", "单位B");
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_完成成检暂停批次不计入()
+    public async Task GetPendingSummaryAsync_冷轧按生产模式分化_内抛内修磨合并()
     {
         using var ctx = CreateDbContext();
-        CreateOutsourceBatch(ctx, "B1", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 1000,
-            status: BatchStatus.Completed);
-        CreateOutsourceBatch(ctx, "B2", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 2000,
-            status: BatchStatus.InFinalInspection);
-        CreateOutsourceBatch(ctx, "B3", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.CutToLength, 3000,
-            status: BatchStatus.Suspended);
+        SeedOutsource(ctx, "车间一", 5000m, SectionKeys.ColdRolling, ProcessKeys.ColdRoll60);
+        SeedOutsource(ctx, "车间一", 1000m, SectionKeys.InnerPolish);
+        SeedOutsource(ctx, "车间一", 500m, SectionKeys.InnerGrinding);
         await ctx.SaveChangesAsync();
 
-        var svc = CreateService(ctx);
-        var dto = await svc.GetPendingSummaryAsync();
+        var dto = await CreateService(ctx).GetPendingSummaryAsync();
 
-        dto.Sections.Should().BeEmpty();
-        dto.Rows.Single(r => r.OutsourceUnit == "合计").TotalCell.Total.Should().Be(0m);
+        dto.Rows.Single(r => r.SectionName == "冷轧-60冷轧").NowInProduction.Should().Be(5000m);
+        dto.Rows.Single(r => r.SectionName == "内抛+内修磨").NowInProduction.Should().Be(1500m);
+        dto.Rows.Count(r => r.OutsourceUnit == "车间一").Should().Be(2);
     }
 
     [Fact]
-    public async Task GetPendingSummaryAsync_当前工段无对应列丢弃_合计恒追加()
+    public async Task GetPendingSummaryAsync_多工段区间_起始到截止单独成行()
     {
         using var ctx = CreateDbContext();
-        // 检验工段无委外归列（8 个检验项一律不产生列）→ ResolveSummaryTabName 归列失败丢弃
-        CreateOutsourceBatch(ctx, "B1", "单位A", ProcessKeys.RoughTubeProcessing, SectionKeys.Inspection, 1000);
+        SeedMultiOutsource(ctx, "二厂", 2000m,
+            SectionKeys.CutToLength, "RoughTubeProcessing", 1,
+            SectionKeys.Pickle, "RoughTubeProcessing", 2);
         await ctx.SaveChangesAsync();
 
-        var svc = CreateService(ctx);
-        var dto = await svc.GetPendingSummaryAsync();
+        var dto = await CreateService(ctx).GetPendingSummaryAsync();
 
-        dto.Sections.Should().BeEmpty();
-        var total = dto.Rows.Single(r => r.OutsourceUnit == "合计");
-        total.TotalCell.Total.Should().Be(0m);
+        var row = dto.Rows.Single(r => r.OutsourceUnit == "二厂");
+        // 区间标签携带起止生产模式 Key（前端翻译为「工段(生产模式) → 工段(生产模式)」）
+        row.SectionName.Should().Be("定尺@RoughTubeProcessing → 酸洗@RoughTubeProcessing");
+        row.NowInProduction.Should().Be(2000m);
+    }
+
+    [Fact]
+    public async Task GetPendingSummaryAsync_完成阈值分档_单工段95_多工段90()
+    {
+        using var ctx = CreateDbContext();
+        // 单工段：回收 940 < 1000×95%=950 → 计入；回收 950 ≥ 950 → 不计入
+        var singleIn = SeedOutsource(ctx, "单A", 1000m);
+        var singleOut = SeedOutsource(ctx, "单B", 1000m);
+        // 多工段：回收 890 < 1000×90%=900 → 计入；回收 900 ≥ 900 → 不计入
+        var multiIn = SeedMultiOutsource(ctx, "多A", 1000m,
+            SectionKeys.CutToLength, "RoughTubeProcessing", 1, SectionKeys.Pickle, "RoughTubeProcessing", 2);
+        var multiOut = SeedMultiOutsource(ctx, "多B", 1000m,
+            SectionKeys.CutToLength, "RoughTubeProcessing", 1, SectionKeys.Pickle, "RoughTubeProcessing", 2);
+        await ctx.SaveChangesAsync();
+        SeedRecovery(ctx, singleIn, 940m);
+        SeedRecovery(ctx, singleOut, 950m);
+        SeedRecovery(ctx, multiIn, 890m);
+        SeedRecovery(ctx, multiOut, 900m);
+        await ctx.SaveChangesAsync();
+
+        var dto = await CreateService(ctx).GetPendingSummaryAsync();
+
+        dto.Rows.Should().Contain(r => r.OutsourceUnit == "单A");
+        dto.Rows.Should().NotContain(r => r.OutsourceUnit == "单B");
+        dto.Rows.Should().Contain(r => r.OutsourceUnit == "多A");
+        dto.Rows.Should().NotContain(r => r.OutsourceUnit == "多B");
+        dto.Rows.Single(r => r.OutsourceUnit == "合计").NowInProduction.Should().Be(2000m);
+    }
+
+    [Fact]
+    public async Task GetPendingSummaryAsync_工段无法归列丢弃_合计恒追加()
+    {
+        using var ctx = CreateDbContext();
+        // 冷轧工段的未知生产模式 → ResolveAllSectionTabName 返回 null → 该条丢弃
+        SeedOutsource(ctx, "单位A", 1000m, SectionKeys.ColdRolling, "UnknownProcess");
+        await ctx.SaveChangesAsync();
+
+        var dto = await CreateService(ctx).GetPendingSummaryAsync();
+
+        dto.Rows.Should().ContainSingle();
+        var total = dto.Rows.Single();
+        total.OutsourceUnit.Should().Be("合计");
+        total.SectionName.Should().Be("合计");
+        total.NowInProduction.Should().Be(0m);
     }
 }

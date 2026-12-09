@@ -1354,7 +1354,7 @@ public class PurchaseOrderServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPurchaseInProgressAsync_供应商钢种二维聚合_急量_合计行()
+    public async Task GetPurchaseInProgressAsync_供应商钢种二维聚合_急量_合计行_紧急性分档()
     {
         var ctx = CreateDbContext();
         var sid = await SeedSupplierAsync(ctx);
@@ -1388,6 +1388,79 @@ public class PurchaseOrderServiceTests : TestBase
         totalRow.Total.UrgentWeight.Should().Be(2000m);
         totalRow.Cells["20#"].TotalWeight.Should().Be(2000m);
         totalRow.Cells["304"].TotalWeight.Should().Be(1500m);
+
+        // 2026-12-09 采购订单页「供应商×紧急性」列：固定六档 + 存在未分级时末尾空键
+        result.UrgencyLevels.Should().Equal(
+            UrgencyLevelKeys.APlusUrgent, UrgencyLevelKeys.AUrgent, UrgencyLevelKeys.BOrder,
+            UrgencyLevelKeys.CSlow, UrgencyLevelKeys.DSlow, UrgencyLevelKeys.EPaused, "");
+        rowA.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(2000m);
+        rowA.UrgencyCells[""].Should().Be(0m);
+        rowB.UrgencyCells[""].Should().Be(1500m); // 无来源工单 → 未分级
+        rowB.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(0m);
+        totalRow.UrgencyCells[UrgencyLevelKeys.APlusUrgent].Should().Be(2000m);
+        totalRow.UrgencyCells[""].Should().Be(1500m);
+        // 不变式：各紧急性列之和 = 合计列
+        result.Rows.Should().OnlyContain(r => r.UrgencyCells.Values.Sum() == r.Total.TotalWeight);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_在购联动_按供应商与紧急性_行集与格值一致()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        // A供应商 / APlusUrgent：Open 3000 已到1000 → 在购2000（唯一匹配）
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK01", 3000m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", "WO-LK-A");
+        // A供应商 / 未分级：Partial 1000 已到200 → 在购800（紧急性不符）
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK02", 1000m, 200m, PurchaseOrderStatus.Partial, MaterialForm.RoughTube, "A供应商", "20#");
+        // B供应商 / APlusUrgent：Open 500 已到0 → 在购500（供应商不符）
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK03", 500m, 0m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "B供应商", "304", "WO-LK-A");
+        // 成品类干扰（同供应商/紧急性）→ 荒管视图应排除
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK04", 900m, 0m, PurchaseOrderStatus.Open, MaterialForm.Finished, "A供应商", "20#", "WO-LK-A");
+        // 已完成干扰 → 排除
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK05", 700m, 700m, PurchaseOrderStatus.Completed, MaterialForm.RoughTube, "A供应商", "20#", "WO-LK-A");
+        await SeedWorkOrderExecutionAsync(ctx, "WO-LK-A", 3, "APlusUrgent", null);
+
+        var svc = CreateService(ctx);
+        var filter = new PurchaseInProgressLinkFilterDto
+        {
+            IsFinished = false,
+            SupplierName = "A供应商",
+            UrgencyKey = UrgencyLevelKeys.APlusUrgent
+        };
+        var result = await svc.GetPagedAsync(new PurchaseOrderQueryParams { PageIndex = 1, PageSize = 20 }, filter);
+
+        var dto = result.Items.Should().ContainSingle().Subject;
+        dto.OrderNo.Should().Be("CGLK01");
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_在购联动_未分级与两维不限_口径()
+    {
+        var ctx = CreateDbContext();
+        var sid = await SeedSupplierAsync(ctx);
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK11", 3000m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "A供应商", "20#", "WO-LK-B");
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK12", 1000m, 200m, PurchaseOrderStatus.Partial, MaterialForm.RoughTube, "A供应商", "20#"); // 未分级
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK13", 500m, 0m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "B供应商", "304", "WO-LK-B");
+        // 超收（在购<=0）→ 排除
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK14", 500m, 1000m, PurchaseOrderStatus.Open, MaterialForm.RoughTube, "B供应商", "304", "WO-LK-B");
+        // 已完成 → 排除
+        await SeedSummaryOrderAsync(ctx, sid, "CGLK15", 900m, 900m, PurchaseOrderStatus.Completed, MaterialForm.RoughTube, "A供应商", "20#");
+        await SeedWorkOrderExecutionAsync(ctx, "WO-LK-B", 3, "APlusUrgent", null);
+
+        var svc = CreateService(ctx);
+
+        // 未分级（空串）：仅 CGLK12
+        var unclassified = await svc.GetPagedAsync(
+            new PurchaseOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new PurchaseInProgressLinkFilterDto { IsFinished = false, SupplierName = null, UrgencyKey = "" });
+        unclassified.Items.Select(x => x.OrderNo).Should().BeEquivalentTo(new[] { "CGLK12" });
+
+        // 两维不限 = 该物料分类全部在购（超收与已完成均排除）
+        var all = await svc.GetPagedAsync(
+            new PurchaseOrderQueryParams { PageIndex = 1, PageSize = 20 },
+            new PurchaseInProgressLinkFilterDto { IsFinished = false, SupplierName = null, UrgencyKey = null });
+        all.Items.Select(x => x.OrderNo).Should().BeEquivalentTo(new[] { "CGLK11", "CGLK12", "CGLK13" });
+        all.TotalCount.Should().Be(3);
     }
 
     [Fact]
