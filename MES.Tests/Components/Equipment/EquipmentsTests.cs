@@ -13,8 +13,14 @@ public class EquipmentsTests : TestBase
 {
     public EquipmentsTests()
     {
-        RegisterServices(typeof(EquipmentService));
+        RegisterServices(typeof(EquipmentService), typeof(StandardWorkDayService), typeof(EmployeeService),
+            typeof(ProcessDefinitionService));
         ConfigureEmptyResponse("/api/equipment/list");
+        ConfigureEmptyResponse("/api/equipment/location-options");
+        ConfigureEmptyResponse("/api/equipment/filter-contexts");
+        ConfigureEmptyResponse("/api/standard-work-day/enabled-sections");
+        ConfigureEmptyResponse("/api/employee/list");
+        ConfigureEmptyResponse("/api/process-definition/enabled-processes");
     }
 
     [Fact]

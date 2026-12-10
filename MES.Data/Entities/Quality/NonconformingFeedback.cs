@@ -4,10 +4,10 @@ using MES.Data.Entities.Batch;
 namespace MES.Data.Entities.Quality;
 
 /// <summary>
-/// 不合格反馈单 — 只登记问题（谁、何时、哪道生产模式工段、多少不合格、什么问题 + 问题照片），
+/// 不合格反馈单（自检反馈）— 只登记问题（谁、何时、哪道生产模式工段、什么问题 + 问题照片），
 /// <b>不带任何处理状态</b>：处置方式与处置闭环全部由质量负责人在「不合格报告（Ncr）」中完成，
 /// 本单是否「已处理」由「是否已生成 Ncr」（<see cref="Ncr.NonconformingFeedbackId"/>）判定。
-/// 记录模式对齐生产记录（批次冗余 + 生产模式/工段 + 数量）。
+/// 记录模式对齐生产记录（批次冗余 + 生产模式/工段）。
 /// </summary>
 public class NonconformingFeedback : BaseEntity
 {
@@ -29,9 +29,9 @@ public class NonconformingFeedback : BaseEntity
     public string? DataSource { get; set; }
 
     /// <summary>
-    /// 来源类型（<see cref="NonconformingFeedbackSourceType"/> 枚举名）：
-    /// ProductionSection=生产工段 / ProcessInspection=过程检验 / FinalInspection=成品检验。
-    /// 决定位置信息取「生产模式+工段」还是「生产模式+检验项目」。
+    /// 来源类型（<see cref="NonconformingFeedbackSourceType"/> 枚举名）。
+    /// 2026-12-10 起本模块只做「生产工段自报」，新数据恒为 ProductionSection；
+    /// 枚举与字段保留以兼容存量与导入导出。
     /// </summary>
     public string SourceType { get; set; } = null!;
 
@@ -68,8 +68,7 @@ public class NonconformingFeedback : BaseEntity
     public string? ManufacturingSpec { get; set; }
 
     /// <summary>
-    /// 工段名称（如"冷轧拔""矫直"，存英文 Key）。
-    /// 生产工段/过程检验来源必填；成品检验来源无工段概念，为 null。
+    /// 工段名称（如"冷轧拔""矫直"，存英文 Key）。自检反馈必填。
     /// </summary>
     public string? SectionName { get; set; }
 
@@ -77,12 +76,6 @@ public class NonconformingFeedback : BaseEntity
     /// 执行序号（来自生产模式中该工段的顺序值）。随 <see cref="SectionName"/> 同空同有。
     /// </summary>
     public int? SequenceNumber { get; set; }
-
-    /// <summary>
-    /// 检验工段 Key（如 <c>Inspection</c>/<c>Ultrasonic</c>）：仅成品检验来源填写，其余来源为 null。
-    /// ⚠️ 2026-11-02 起检验项与生产工段并级，原 <c>InspectionItem</c> 枚举删除，本列存工段英文 Key。
-    /// </summary>
-    public string? InspectionItem { get; set; }
 
     /// <summary>
     /// 产类（荒管/在制/成品，系统自动计算，存英文 Key）
@@ -94,29 +87,7 @@ public class NonconformingFeedback : BaseEntity
     /// </summary>
     public string? PlantGrade { get; set; }
 
-    // ========== G3: 数量信息 ==========
-
-    /// <summary>
-    /// 来料支数（不合格率分母）
-    /// </summary>
-    public int? IncomingQuantity { get; set; }
-
-    /// <summary>
-    /// 来料重量(kg)
-    /// </summary>
-    public decimal? IncomingWeight { get; set; }
-
-    /// <summary>
-    /// 不合格支数
-    /// </summary>
-    public int? DefectQuantity { get; set; }
-
-    /// <summary>
-    /// 不合格重量(kg) = 来料重量 / 来料支数 × 不合格支数，四舍五入取整；可手工修改
-    /// </summary>
-    public int? DefectWeight { get; set; }
-
-    // ========== G4: 问题信息 ==========
+    // ========== G3: 问题信息 ==========
 
     /// <summary>
     /// 问题描述

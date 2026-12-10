@@ -115,7 +115,7 @@ public partial class Ncrs
     // ========== 不合格品实时待处理折叠表（表1） ==========
     private bool _showPendingOverview = false;
 
-    /// <summary>正常提交（来源=不合格反馈，人工上报）</summary>
+    /// <summary>正常提交（来源=自检反馈，人工上报）</summary>
     private List<NcrPendingCheckDto> _pendingNormal => _pendingItems.Where(i => i.Bucket == NcrPendingBucket.NormalSubmitted).ToList();
 
     /// <summary>超阈值遗漏（已有 NCR 的组含「忽略」单，服务端去重后不会列出）</summary>
@@ -745,7 +745,7 @@ public partial class Ncrs
 
     /// <summary>
     /// 反馈部门（= 位置，与 NcrForm 自动填充口径一致）：
-    /// 过程检验 / 不合格反馈 → 工段；成品检验 → 成检项目。
+    /// 过程检验 / 自检反馈 → 工段；成品检验 → 成检项目。
     /// </summary>
     private static string GetPendingReportDepartment(NcrPendingCheckDto item)
     {
@@ -756,7 +756,7 @@ public partial class Ncrs
 
     /// <summary>
     /// 组内流向明细（仅被动「超阈值遗漏」组有值）：如「返整2/入在制库3/让步6」。
-    /// 主动（不合格反馈）无流向概念，返回空串。
+    /// 主动（自检反馈）无流向概念，返回空串。
     /// </summary>
     private static string GetFlowDetailText(NcrPendingCheckDto item)
     {
@@ -778,7 +778,7 @@ public partial class Ncrs
         if (item.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
             || item.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
         {
-            // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则在制
+            // 自检反馈按过程检验口径：圆棒穿孔→荒管，否则在制
             var category = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
                 ? MaterialForm.RoughTube
                 : MaterialForm.SemiFinished;
@@ -948,13 +948,17 @@ public partial class Ncrs
             $"&concessionQty={item.ConcessionQuantity}" +
             $"&concessionRemark={Uri.EscapeDataString(item.ConcessionRemark ?? "")}" +
             $"&groupKey={Uri.EscapeDataString(item.GroupKey ?? "")}";
-        // 来源不合格反馈单：回传 Id，保存 NCR 时写入 NonconformingFeedbackId 完成闭环
+        // 来源自检反馈单：回传 Id，保存 NCR 时写入 NonconformingFeedbackId 完成闭环
         if (item.NonconformingFeedbackId.HasValue)
             url += $"&feedbackId={item.NonconformingFeedbackId.Value}";
         Navigation.NavigateTo(url);
     }
 
     private static string GetSourceTypeText(string sourceType) => EnumHelper.GetDisplayName<NcrPendingSourceType>(sourceType);
+
+    /// <summary>是否自检反馈行（数量列无意义：反馈只登记问题，不再采集支数/重量/占比）</summary>
+    private static bool IsFeedbackSource(NcrPendingCheckDto item)
+        => item.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback);
 
     private static string GetInspectionItemDisplay(string? item, string? sourceType)
     {

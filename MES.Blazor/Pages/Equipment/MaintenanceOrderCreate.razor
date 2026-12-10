@@ -40,7 +40,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.AddCircleOutline" Class="mr-2" Color="Color.Primary" />
-                    新建保养工单
+                    新建保养记录
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -154,11 +154,11 @@
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "MaintOrderNo",   Label = "保养单号" },
-        new() { Key = "Location",       Label = "所在区域", IsRequired = true },
+        new() { Key = "Location",       Label = "区域车间", IsRequired = true },
         new() { Key = "EquipmentName",  Label = "设备名称", IsRequired = true },
         new() { Key = "EquipmentCode",  Label = "设备编号" },
-        new() { Key = "ActualDate",     Label = "实际日期" },
-        new() { Key = "Executor",       Label = "执行人" },
+        new() { Key = "ActualDate",     Label = "保养日期" },
+        new() { Key = "Executor",       Label = "保养人" },
         new() { Key = "ExecutionSummary", Label = "执行简述" },
         new() { Key = "Remark",         Label = "备注" },
     };
@@ -231,8 +231,14 @@
         await LoadEquipmentAsync();
 
         if (!_rows.Any())
-            _rows.Add(new EditRow());
+            _rows.Add(NewRow());
     }
+
+    /// <summary>新增空行：保养日期默认今天（可改）</summary>
+    private static EditRow NewRow() => new()
+    {
+        ActualDate = DateTime.Today.ToString("yyyy-MM-dd")
+    };
 
     private async Task LoadEquipmentAsync()
     {
@@ -249,6 +255,24 @@
         }
     }
 
+    /// <summary>执行人候选：所选设备的「保养负责人」（可多人），并保留当前已选值。</summary>
+    private List<string> GetPersonOptions(int? equipmentId, string? current)
+    {
+        var equip = equipmentId.HasValue ? _allEquipment.FirstOrDefault(e => e.Id == equipmentId.Value) : null;
+        var opts = SplitPersons(equip?.MaintPerson);
+        if (!string.IsNullOrWhiteSpace(current) && !opts.Contains(current, StringComparer.OrdinalIgnoreCase))
+            opts.Add(current);
+        return opts;
+    }
+
+    private static List<string> SplitPersons(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? new List<string>()
+            : text.Split(new[] { '、', ',', '，', ';', '；' },
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!_isArrowNavSetup)
@@ -261,7 +285,7 @@
 
     private void AddRow()
     {
-        _rows.Add(new EditRow());
+        _rows.Add(NewRow());
     }
 
     private void RemoveRow(EditRow row)
@@ -307,7 +331,7 @@
 
             if (result.Success && result.Data != null)
             {
-                Snackbar.Add($"保养工单创建成功，共{result.Data.Count}条", Severity.Success);
+                Snackbar.Add($"保养记录创建成功，共{result.Data.Count}条", Severity.Success);
                 Navigation.NavigateTo("/maintenance-orders");
             }
             else
@@ -378,8 +402,9 @@
                 builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<EquipmentListDto?>(this, v =>
                 {
                     r.EquipmentId = v?.Id;
+                    r.Executor = null;
                 }));
-                builder.AddAttribute(7, "ToStringFunc", new Func<EquipmentListDto?, string?>(e => e?.EquipmentName));
+                builder.AddAttribute(7, "ToStringFunc", new Func<EquipmentListDto?, string?>(e => e?.EquipmentShortName ?? e?.EquipmentName));
                 builder.AddAttribute(8, "ChildContent", (RenderFragment)(cb =>
                 {
                     cb.OpenComponent<MudSelectItem<EquipmentListDto?>>(0);
@@ -409,12 +434,25 @@
                 builder.CloseComponent();
                 break;
             case "Executor":
-                builder.OpenComponent<MudTextField<string>>(0);
+                builder.OpenComponent<MudSelect<string?>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "Value", r.Executor);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.Executor = v));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                {
+                    cb.OpenComponent<MudSelectItem<string?>>(0);
+                    cb.AddAttribute(1, "Value", (string?)null);
+                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "（无）")));
+                    cb.CloseComponent();
+                    foreach (var opt in GetPersonOptions(r.EquipmentId, r.Executor))
+                    {
+                        cb.OpenComponent<MudSelectItem<string?>>(0);
+                        cb.AddAttribute(1, "Value", opt);
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "ExecutionSummary":

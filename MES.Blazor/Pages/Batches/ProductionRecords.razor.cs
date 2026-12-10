@@ -10,6 +10,7 @@ using MES.Core.Models;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
+using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Shared;
 using MES.Core.Constants;
 using MES.Core.Enums;
@@ -61,6 +62,23 @@ public partial class ProductionRecords
     private const string ColumnPrefsVersion = "v7";
 
     [Inject] private EmployeeService EmployeeService { get; set; } = null!;
+    [Inject] private EquipmentService EquipmentService { get; set; } = null!;
+
+    // 设备台账候选（生产设备受控下拉数据源）
+    private List<EquipmentOptionDto> _equipmentOptions = new();
+
+    private async Task LoadEquipmentOptionsAsync()
+    {
+        var resp = await EquipmentService.GetOptionsAsync();
+        _equipmentOptions = resp.Success && resp.Data != null ? resp.Data : new List<EquipmentOptionDto>();
+    }
+
+    /// <summary>生产设备候选：按本行「工段 + 生产模式」从设备台账过滤；无命中仍允许手填</summary>
+    private Task<IEnumerable<string>> SearchEquipmentAsync(ProductionRecordDto item, string? keyword)
+    {
+        var names = EquipmentCandidateHelper.ResolveNames(_equipmentOptions, item.SectionName, item.ProcessName);
+        return Task.FromResult(EquipmentCandidateHelper.Search(names, keyword));
+    }
 
     // 操作人员工下拉（全量启用员工，实名制）
     private List<EmployeeDto> _allEmployees = new();
@@ -755,6 +773,7 @@ public partial class ProductionRecords
     {
         _allColumns = GetAllColumnDefs();
         await LoadOperatorsAsync();
+        await LoadEquipmentOptionsAsync();
         var saved = await ColumnPrefs.LoadAsync("production-records", ColumnPrefsVersion);
         if (saved.Count > 0)
         {
@@ -1045,10 +1064,18 @@ public partial class ProductionRecords
             case "EquipmentName":
                 if (isEditing && cache != null)
                 {
-                    builder.OpenComponent<MudTextField<string>>(0);
-                    builder.AddAttribute(1, "Value", cache.EquipmentName);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.EquipmentName = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
+                    // 生产设备受控下拉：候选按本行「关联工段 + 关联生产模式」从设备台账过滤，无命中仍可手填
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "MaxItems", int.MaxValue);
+                    builder.AddAttribute(7, "Class", "compact-input");
+                    builder.AddAttribute(8, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)(kw => SearchEquipmentAsync(item, kw)));
+                    builder.AddAttribute(9, "Value", cache.EquipmentName);
+                    builder.AddAttribute(10, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.EquipmentName = v));
                     builder.CloseComponent();
                 }
                 else

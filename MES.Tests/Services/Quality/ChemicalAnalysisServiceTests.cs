@@ -19,7 +19,7 @@ namespace MES.Tests.Services;
 public class ChemicalAnalysisServiceTests : TestBase
 {
     private static ChemicalAnalysisService CreateService(AppDbContext ctx)
-        => new(ctx, NullLogger<ChemicalAnalysisService>.Instance, new MemoryCache(new MemoryCacheOptions()));
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
     private static async Task<ChemicalAnalysis> SeedAsync(AppDbContext ctx, DateTime date,
         string furnaceNo = "FUR-1", string analyst = "张三", string grade = "Q345B",

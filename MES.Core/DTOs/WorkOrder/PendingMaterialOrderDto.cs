@@ -34,7 +34,7 @@ public class PendingMaterialOrderDto
     /// <summary>规格</summary>
     public string Specification { get; set; } = null!;
 
-    /// <summary>长度状态（显示需配合 MinLength/MaxLength，见 DisplayHelper.GetWorkOrderLengthStatusText）</summary>
+    /// <summary>长度状态（显示走 DisplayHelper.GetWorkOrderLengthStatusText）</summary>
     public LengthStatus LengthStatus { get; set; }
 
     public decimal? MinLength { get; set; }

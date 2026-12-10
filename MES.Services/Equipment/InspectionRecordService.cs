@@ -62,6 +62,7 @@ public class InspectionRecordService : IInspectionRecordService
             var kw = query.Keyword;
             baseQuery = baseQuery.Where(x =>
                 x.Record.RecordNo.Contains(kw) ||
+                (x.Equipment.EquipmentShortName != null && x.Equipment.EquipmentShortName.Contains(kw)) ||
                 x.Equipment.EquipmentName.Contains(kw) ||
                 x.Equipment.EquipmentCode.Contains(kw) ||
                 x.Equipment.Location.Contains(kw) ||
@@ -78,8 +79,8 @@ public class InspectionRecordService : IInspectionRecordService
         // 故 Equipment 关联字段与 InspectionRecord 全部字段均需手动处理
         if (query.Filters != null)
         {
-            // Equipment 关联字段（EquipmentName/EquipmentCode/Location 来自 Equipment 表）
-            var equipmentFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EquipmentName", "EquipmentCode", "Location" };
+            // Equipment 关联字段（EquipmentName 单独处理：显示设备简写、无简写回退全称）
+            var equipmentFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EquipmentCode", "Location" };
             // InspectionRecord 表自身 string 字段
             var recordStringFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
                 { "RecordNo", "Inspector", "ExecutionSummary", "Remark" };
@@ -93,7 +94,29 @@ public class InspectionRecordService : IInspectionRecordService
                 var op = f.Operator?.ToLowerInvariant() ?? "contains";
                 var handled = false;
 
-                if (equipmentFields.Contains(f.Field))
+                if (f.Field.Equals("EquipmentName", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 设备名称显示设备台账「设备简写」，无简写回退「设备全称」
+                    if (op == "in" && f.Values?.Count > 0)
+                    {
+                        var values = f.Values;
+                        baseQuery = baseQuery.Where(x => values.Contains(x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName));
+                        handled = true;
+                    }
+                    else if (op == "contains" && !string.IsNullOrEmpty(f.Value))
+                    {
+                        var val = f.Value;
+                        baseQuery = baseQuery.Where(x => (x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName).Contains(val));
+                        handled = true;
+                    }
+                    else if (op == "equals" && !string.IsNullOrEmpty(f.Value))
+                    {
+                        var val = f.Value;
+                        baseQuery = baseQuery.Where(x => (x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName) == val);
+                        handled = true;
+                    }
+                }
+                else if (equipmentFields.Contains(f.Field))
                 {
                     if (op == "in" && f.Values?.Count > 0)
                     {
@@ -175,8 +198,8 @@ public class InspectionRecordService : IInspectionRecordService
             ("recordno", false) => baseQuery.OrderBy(x => x.Record.RecordNo),
             ("actualdate", true) => baseQuery.OrderByDescending(x => x.Record.ActualDate),
             ("actualdate", false) => baseQuery.OrderBy(x => x.Record.ActualDate),
-            ("equipmentname", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentName),
-            ("equipmentname", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentName),
+            ("equipmentname", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName),
+            ("equipmentname", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName),
             ("equipmentcode", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentCode),
             ("equipmentcode", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentCode),
             ("location", true) => baseQuery.OrderByDescending(x => x.Equipment.Location),
@@ -199,7 +222,7 @@ public class InspectionRecordService : IInspectionRecordService
                 Id = x.Record.Id,
                 RecordNo = x.Record.RecordNo,
                 EquipmentId = x.Record.EquipmentId,
-                EquipmentName = x.Equipment.EquipmentName,
+                EquipmentName = x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName,
                 EquipmentCode = x.Equipment.EquipmentCode,
                 Location = x.Equipment.Location,
                 ActualDate = x.Record.ActualDate,
@@ -226,7 +249,7 @@ public class InspectionRecordService : IInspectionRecordService
         return new Dictionary<string, List<string>>
         {
             ["RecordNo"] = await records.Select(r => r.RecordNo).Distinct().OrderBy(x => x).ToListAsync(),
-            ["EquipmentName"] = await equipment.Where(e => e.EquipmentName != null).Select(e => e.EquipmentName).Distinct().OrderBy(x => x).ToListAsync(),
+            ["EquipmentName"] = (await equipment.Select(e => e.EquipmentShortName ?? e.EquipmentName).Distinct().OrderBy(x => x).ToListAsync()),
             ["EquipmentCode"] = await equipment.Where(e => e.EquipmentCode != null).Select(e => e.EquipmentCode).Distinct().OrderBy(x => x).ToListAsync(),
             ["Location"] = await equipment.Where(e => e.Location != null).Select(e => e.Location).Distinct().OrderBy(x => x).ToListAsync(),
             ["ActualDate"] = (await records.Where(r => r.ActualDate != null).Select(r => r.ActualDate!.Value.Date).Distinct().OrderBy(x => x).ToListAsync()).Select(d => d.ToString("yyyy-MM-dd")).ToList(),
@@ -270,16 +293,9 @@ public class InspectionRecordService : IInspectionRecordService
         {
             if (!equipment.LastInspectionDate.HasValue || request.ActualDate.Value > equipment.LastInspectionDate.Value)
                 equipment.LastInspectionDate = request.ActualDate.Value;
-            if (equipment.CurrentInspectionStartDate != null)
-            {
-                // 推进到下个周期
-                equipment.CurrentInspectionStartDate = equipment.CurrentInspectionStartDate.Value.AddDays(equipment.InspectionCycleDays);
-            }
         }
 
         await _context.SaveChangesAsync();
-        // 同步更新设备点检状况
-        await EquipmentStatusCalculator.RecalculateInspectionStatusAsync(_context, entity.EquipmentId);
         return await ToDtoAsync(entity);
     }
 
@@ -316,17 +332,11 @@ public class InspectionRecordService : IInspectionRecordService
             {
                 if (!equipment.LastInspectionDate.HasValue || request.ActualDate.Value > equipment.LastInspectionDate.Value)
                     equipment.LastInspectionDate = request.ActualDate.Value;
-                if (equipment.CurrentInspectionStartDate != null)
-                {
-                    equipment.CurrentInspectionStartDate = equipment.CurrentInspectionStartDate.Value.AddDays(equipment.InspectionCycleDays);
-                }
                 equipment.InspectionPerson ??= request.Inspector;
             }
         }
 
         await _context.SaveChangesAsync();
-        // 同步更新设备点检状况
-        await EquipmentStatusCalculator.RecalculateInspectionStatusAsync(_context, entity.EquipmentId);
         return await ToDtoAsync(entity);
     }
 
@@ -348,13 +358,10 @@ public class InspectionRecordService : IInspectionRecordService
                 .AsNoTracking()
                 .Where(r => r.EquipmentId == equipmentId && r.ActualDate != null)
                 .Select(r => (DateTime?)r.ActualDate)
-                .ToListAsync()).Max();
+                .ToListAsync()).DefaultIfEmpty().Max();
             equipment.LastInspectionDate = lastInspectionDate;
             await _context.SaveChangesAsync();
         }
-
-        // 同步更新设备点检状况
-        await EquipmentStatusCalculator.RecalculateInspectionStatusAsync(_context, equipmentId);
     }
 
     public async Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef> columns)
@@ -397,7 +404,7 @@ public class InspectionRecordService : IInspectionRecordService
             Id = entity.Id,
             RecordNo = entity.RecordNo,
             EquipmentId = entity.EquipmentId,
-            EquipmentName = equipment?.EquipmentName ?? "",
+            EquipmentName = equipment?.EquipmentShortName ?? equipment?.EquipmentName ?? "",
             EquipmentCode = equipment?.EquipmentCode,
             Location = equipment?.Location,
             ActualDate = entity.ActualDate,

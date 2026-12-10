@@ -46,11 +46,8 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     private List<string> _specOptions = new();
     private List<string> _sectionOptions = new();
 
-    /// <summary>在产单位/车间 候选（委外单位档案驱动，允许手填）</summary>
+    /// <summary>在产单位/车间 候选（区域车间字典 ∪ 委外单位档案，允许手填）</summary>
     private InspectionPatrolPositionOptionsDto? _positionOptions;
-
-    /// <summary>在产单位为委外单位：置灰「在产设备号/在产操作人」（委外无本厂设备与操作人）</summary>
-    private bool _isOutsourced;
 
     // ========== 巡检明细 ==========
     private readonly List<ItemRow> _items = new();
@@ -91,6 +88,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         _isEditMode = Id > 0;
         await LoadPositionOptionsAsync();
         await LoadEmployeesAsync();
+        await LoadInspectorCandidatesAsync();
         if (_isEditMode)
             await LoadExistingAsync();
         else if (_items.Count == 0)
@@ -123,10 +121,6 @@ public partial class InspectionPatrolForm : IAsyncDisposable
 
         // 存量存档为纯姓名，回填选中项供下拉显示（档案里已无此人则包临时实例，仍能看到原文本）
         _inspectorEmp = ToEmployeeSelection(dto.Inspector);
-        _operatorEmp = ToEmployeeSelection(dto.ProductionOperator);
-
-        // 已有单：仅按存量「在产单位」置灰，不抹掉存量设备号/操作人（存量数据保真）
-        RefreshOutsourcedState(clearWhenOutsourced: false);
 
         foreach (var it in dto.Items)
             _items.Add(new ItemRow { ItemName = it.ItemName, Result = it.Result, Remark = it.Remark });
@@ -175,24 +169,30 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         }
     }
 
-    // ========== 巡检人 / 在产操作人 自动补全（员工档案驱动） ==========
+    // ========== 巡检人 自动补全（员工档案驱动） ==========
 
-    /// <summary>全量启用员工（巡检人与在产操作人共用一份，页面初始化时加载一次）</summary>
+    /// <summary>全量启用员工（巡检人候选兜底 + 存量回填用）</summary>
     private List<EmployeeDto> _employees = new();
 
     /// <summary>巡检人选中项</summary>
     private EmployeeDto? _inspectorEmp;
 
-    /// <summary>在产操作人选中项</summary>
-    private EmployeeDto? _operatorEmp;
-
-    /// <summary>加载全量启用员工（与生产记录/过程检验同款；空筛选自动忽略=不按工段收窄）</summary>
+    /// <summary>加载全量启用员工（巡检人候选兜底 + 存量回填用；空筛选自动忽略=不按工段收窄）</summary>
     private async Task LoadEmployeesAsync()
     {
         var resp = await EmployeeService.GetBySectionAsync(null);
         _employees = resp.Success && resp.Data != null ? resp.Data : new List<EmployeeDto>();
         if (_employees.Count == 0)
             Snackbar.Add("员工档案候选加载失败，请联系管理员检查员工档案", Severity.Warning);
+    }
+
+    /// <summary>巡检人候选（报工职责=巡检的员工；无人配置该职责时回退全量启用员工）</summary>
+    private List<EmployeeDto> _inspectorCandidates = new();
+
+    private async Task LoadInspectorCandidatesAsync()
+    {
+        var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.Patrol);
+        _inspectorCandidates = r.Success && r.Data is { Count: > 0 } ? r.Data : _employees;
     }
 
     /// <summary>下拉显示文本：只显姓名（null 安全）</summary>
@@ -211,17 +211,17 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     }
 
     /// <summary>按姓名/工号内存模糊过滤（空关键字=列全部，上限 50）</summary>
-    private IEnumerable<EmployeeDto> FilterEmployees(string? keyword)
+    private static IEnumerable<EmployeeDto> FilterEmployees(IEnumerable<EmployeeDto> source, string? keyword)
     {
         IEnumerable<EmployeeDto> result;
         if (string.IsNullOrWhiteSpace(keyword))
         {
-            result = _employees;
+            result = source;
         }
         else
         {
             var kw = keyword.Trim();
-            result = _employees.Where(e =>
+            result = source.Where(e =>
                 (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
                 || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
         }
@@ -229,21 +229,12 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     }
 
     private Task<IEnumerable<EmployeeDto>> FilterInspectorAsync(string? keyword)
-        => Task.FromResult(FilterEmployees(keyword));
-
-    private Task<IEnumerable<EmployeeDto>> FilterOperatorAsync(string? keyword)
-        => Task.FromResult(FilterEmployees(keyword));
+        => Task.FromResult(FilterEmployees(_inspectorCandidates, keyword));
 
     private void OnInspectorSelected(EmployeeDto? emp)
     {
         _inspectorEmp = emp;
         if (emp != null) _form.Inspector = emp.Name;
-    }
-
-    private void OnOperatorSelected(EmployeeDto? emp)
-    {
-        _operatorEmp = emp;
-        if (emp != null) _form.ProductionOperator = emp.Name;
     }
 
     /// <summary>巡检人手输通道：文本与当前选中项一致=下拉回填（忽略），否则视为档案外手输并脱离选中态</summary>
@@ -255,16 +246,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         _form.Inspector = text ?? string.Empty;
     }
 
-    /// <summary>在产操作人手输通道：同巡检人</summary>
-    private void OnOperatorTextChanged(string? text)
-    {
-        if (_operatorEmp != null && string.Equals(EmployeeDisplay(_operatorEmp), text, StringComparison.Ordinal))
-            return;
-        _operatorEmp = null;
-        _form.ProductionOperator = string.IsNullOrWhiteSpace(text) ? null : text;
-    }
-
-    // ========== 在产单位候选（委外单位档案驱动，允许手填） ==========
+    // ========== 在产单位候选（区域车间 ∪ 委外单位档案，允许手填） ==========
 
     private static IEnumerable<string> SearchOption(List<string>? options, string? keyword)
     {
@@ -277,32 +259,10 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     private Task<IEnumerable<string>> SearchOptionAsync(List<string>? options, string? keyword)
         => Task.FromResult(SearchOption(options, keyword));
 
-    /// <summary>在产单位/车间 值变更：重算委外标记，委外时清空 在产设备名/在产操作人</summary>
+    /// <summary>在产单位/车间 值变更（允许手填档案外值）</summary>
     private void OnProductionUnitChanged(string? value)
     {
         _form.ProductionUnit = value;
-        RefreshOutsourcedState(clearWhenOutsourced: true);
-    }
-
-    /// <summary>按「是否命中委外单位档案」判定是否委外在产</summary>
-    private bool IsOutsourcedUnit(string? unit)
-        => !string.IsNullOrWhiteSpace(unit)
-           && _positionOptions?.ProductionUnits.Any(
-                  u => string.Equals(u, unit.Trim(), StringComparison.OrdinalIgnoreCase)) == true;
-
-    /// <summary>
-    /// 重算委外标记。clearWhenOutsourced=true 时清空 在产设备号/在产操作人
-    /// （用户改单位、批次带出时用）；false 时只置灰不改数据（加载已有单时用，避免抹掉存量值）。
-    /// </summary>
-    private void RefreshOutsourcedState(bool clearWhenOutsourced)
-    {
-        _isOutsourced = IsOutsourcedUnit(_form.ProductionUnit);
-        if (_isOutsourced && clearWhenOutsourced)
-        {
-            _form.EquipmentName = null;
-            _form.ProductionOperator = null;
-            _operatorEmp = null;
-        }
     }
 
     // ========== 生产批号带出 ==========
@@ -342,12 +302,9 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         _form.WorkOrderNo = response.Data.WorkOrderNo;
         _form.PlantGrade = response.Data.PlantGrade;
 
-        // 批次在产信息带出：委外单位 → 在产单位/车间；厂内在产设备名称 → 在产设备号。带出后仍可手改。
+        // 批次在产信息带出：委外单位 → 在产单位/车间。带出后仍可手改。
         if (!string.IsNullOrWhiteSpace(response.Data.CurrentOutsource))
             _form.ProductionUnit = response.Data.CurrentOutsource;
-        if (!string.IsNullOrWhiteSpace(response.Data.CurrentEquipmentName))
-            _form.EquipmentName = response.Data.CurrentEquipmentName;
-        RefreshOutsourcedState(clearWhenOutsourced: true);
 
         _processGroupOptions = response.Data.ProcessGroups;
 
@@ -577,8 +534,6 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     ManufacturingSpec = _manufacturingSpec,
                     SectionName = _sectionName,
                     ProductionUnit = string.IsNullOrWhiteSpace(_form.ProductionUnit) ? null : _form.ProductionUnit.Trim(),
-                    EquipmentName = string.IsNullOrWhiteSpace(_form.EquipmentName) ? null : _form.EquipmentName.Trim(),
-                    ProductionOperator = string.IsNullOrWhiteSpace(_form.ProductionOperator) ? null : _form.ProductionOperator.Trim(),
                     Items = itemRequests,
                     NeedRectification = _form.NeedRectification,
                     RectificationDescription = _form.RectificationDescription,
@@ -606,8 +561,6 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     ManufacturingSpec = _manufacturingSpec,
                     SectionName = _sectionName,
                     ProductionUnit = string.IsNullOrWhiteSpace(_form.ProductionUnit) ? null : _form.ProductionUnit.Trim(),
-                    EquipmentName = string.IsNullOrWhiteSpace(_form.EquipmentName) ? null : _form.EquipmentName.Trim(),
-                    ProductionOperator = string.IsNullOrWhiteSpace(_form.ProductionOperator) ? null : _form.ProductionOperator.Trim(),
                     Items = itemRequests,
                     NeedRectification = _form.NeedRectification,
                     RectificationDescription = _form.RectificationDescription,

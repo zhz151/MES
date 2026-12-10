@@ -248,7 +248,7 @@ public partial class AppDbContext
             entity.Property(e => e.PositionRemark).HasMaxLength(200);
             entity.Property(e => e.SectionName).HasMaxLength(200);
             entity.Property(e => e.GroupName).HasMaxLength(200);
-            // 过程检验为布尔开关（是否属于该环节操作人），存 bit
+            entity.Property(e => e.ReportDuties).HasMaxLength(200);
             entity.HasIndex(e => e.Code)
                 .IsUnique()
                 .HasDatabaseName("UK_Emp_Code");

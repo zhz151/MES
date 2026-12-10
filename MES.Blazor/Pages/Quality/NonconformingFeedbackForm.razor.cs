@@ -47,21 +47,15 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
     private string? _manufacturingSpec;
     private string? _sectionName;
 
-    /// <summary>来源类型（<see cref="NonconformingFeedbackSourceType"/> 枚举名，库存英文 Key）</summary>
-    private string _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
-
-    /// <summary>检验工段 Key（仅「成品检验」来源必填）</summary>
-    private string? _inspectionItem;
-
-    /// <summary>该批次是否存在「附加成检」生产模式（带出批次后填）——成品检验档据此推导成检类型显示</summary>
-    private bool _hasAdditionalFinalInspection;
+    /// <summary>
+    /// 来源类型（<see cref="NonconformingFeedbackSourceType"/> 枚举名）。
+    /// 2026-12-10 起本模块只做「生产工段自报」，页面不再提供选择，固定传 ProductionSection（字段保留以兼容存量）。
+    /// </summary>
+    private const string SectionSourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
 
     private List<NonconformingFeedbackProcessGroupOption> _processGroupOptions = new();
     private List<string> _specOptions = new();
     private List<string> _sectionOptions = new();
-
-    // 不合格重量：留空自动按支数比计算；用户手改后不再覆盖
-    private bool _defectWeightManual;
 
     // ========== 照片 ==========
     private ElementReference _fileInput;
@@ -111,12 +105,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         _processName = dto.ProcessName;
         _manufacturingSpec = dto.ManufacturingSpec;
         _sectionName = dto.SectionName;
-        _sourceType = string.IsNullOrWhiteSpace(dto.SourceType)
-            ? nameof(NonconformingFeedbackSourceType.ProductionSection)
-            : dto.SourceType;
-        _inspectionItem = dto.InspectionItem;
-        // 已存重量视为手工值，避免重算覆盖
-        _defectWeightManual = dto.DefectWeight.HasValue;
 
         // 存量存档为纯姓名，回填选中项供下拉显示（档案里已无此人则包临时实例，仍能看到原文本）
         _reporterEmp = ToEmployeeSelection(dto.Reporter);
@@ -130,7 +118,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                 _form.WorkOrderNo = lookup.Data.WorkOrderNo;
                 _form.PlantGrade = lookup.Data.PlantGrade;
                 _processGroupOptions = lookup.Data.ProcessGroups;
-                _hasAdditionalFinalInspection = lookup.Data.HasAdditionalFinalInspection;
                 UpdateSpecOptions();
                 UpdateSectionOptions();
             }
@@ -197,18 +184,27 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                ?? new EmployeeDto { Name = name.Trim() };
     }
 
-    /// <summary>按姓名/工号内存模糊过滤（空关键字=列全部，上限 50）</summary>
+    /// <summary>
+    /// 反馈人候选 = 本工段操作者（按表单已选工段过滤员工档案 SectionName 逗号串）。
+    /// 工段未选或该工段无在档员工时回退全量启用员工（软限制，仍允许手输）。
+    /// </summary>
     private Task<IEnumerable<EmployeeDto>> FilterReporterAsync(string? keyword)
     {
-        IEnumerable<EmployeeDto> result;
-        if (string.IsNullOrWhiteSpace(keyword))
+        var source = _employees;
+        if (!string.IsNullOrWhiteSpace(_sectionName))
         {
-            result = _employees;
+            var sec = _sectionName.Trim();
+            var inSection = _employees.Where(e => (e.SectionName ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Any(s => string.Equals(s.Trim(), sec, StringComparison.OrdinalIgnoreCase))).ToList();
+            if (inSection.Count > 0) source = inSection;
         }
-        else
+
+        IEnumerable<EmployeeDto> result = source;
+        if (!string.IsNullOrWhiteSpace(keyword))
         {
             var kw = keyword.Trim();
-            result = _employees.Where(e =>
+            result = source.Where(e =>
                 (e.Name?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false)
                 || (e.Code?.Contains(kw, StringComparison.OrdinalIgnoreCase) ?? false));
         }
@@ -259,7 +255,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
             _processGroupOptions = new();
             _specOptions = new();
             _sectionOptions = new();
-            _hasAdditionalFinalInspection = false;
             return;
         }
 
@@ -267,7 +262,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         _form.WorkOrderNo = response.Data.WorkOrderNo;
         _form.PlantGrade = response.Data.PlantGrade;
         _processGroupOptions = response.Data.ProcessGroups;
-        _hasAdditionalFinalInspection = response.Data.HasAdditionalFinalInspection;
 
         // 保持已选生产模式（若仍存在），否则默认第一道生产模式
         if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
@@ -297,35 +291,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         UpdateSectionOptions();
     }
 
-    /// <summary>切换来源类型：离开「成品检验」时清空检验项目，进入时清空工段，避免残留脏值</summary>
-    private void OnSourceTypeChanged(string? value)
-    {
-        _sourceType = value ?? nameof(NonconformingFeedbackSourceType.ProductionSection);
-        if (IsFinalInspectionSource)
-        {
-            _sectionName = null;
-        }
-        else
-        {
-            _inspectionItem = null;
-            UpdateSectionOptions();
-        }
-    }
-
-    /// <summary>是否「成品检验」来源（位置信息取 生产模式+检验项目，无工段）</summary>
-    private bool IsFinalInspectionSource
-        => _sourceType == nameof(NonconformingFeedbackSourceType.FinalInspection);
-
-    /// <summary>
-    /// 成品检验档「成检类型」推导（只读显示）：成检生产模式=成检；
-    /// 批次存在成检生产模式时其余生产模式无成检类型（显示 "-"）；批次无成检生产模式则全部=成检。
-    /// ⚠️ 2026-11-01：「预检」已删除，非「成检」生产模式一律显示 "-"。
-    /// </summary>
-    private string FinalInspectionStageText
-        => _processName == ProcessKeys.AdditionalFinalInspection
-            ? "成检"
-            : (_hasAdditionalFinalInspection ? "-" : "成检");
-
     /// <summary>按所选生产模式列出可用制造规格</summary>
     private void UpdateSpecOptions()
     {
@@ -354,35 +319,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
             _sectionName = string.Empty;
         if (string.IsNullOrEmpty(_sectionName) && _sectionOptions.Count > 0)
             _sectionName = _sectionOptions[0];
-    }
-
-    // ========== 不合格重量自动计算 ==========
-
-    private void OnIncomingQuantityChanged(int? value) { _form.IncomingQuantity = value; RecalcDefectWeight(); }
-    private void OnIncomingWeightChanged(decimal? value) { _form.IncomingWeight = value; RecalcDefectWeight(); }
-    private void OnDefectQuantityChanged(int? value) { _form.DefectQuantity = value; RecalcDefectWeight(); }
-
-    private void OnDefectWeightChanged(int? value)
-    {
-        _form.DefectWeight = value;
-        // 留空 → 恢复自动计算；手填 → 锁定
-        _defectWeightManual = value.HasValue;
-        if (!value.HasValue) RecalcDefectWeight();
-    }
-
-    /// <summary>不合格重量 = 来料重量 ÷ 来料支数 × 不合格支数，四舍五入取整</summary>
-    private void RecalcDefectWeight()
-    {
-        if (_defectWeightManual) return;
-        if (!_form.IncomingWeight.HasValue || !_form.IncomingQuantity.HasValue || _form.IncomingQuantity.Value <= 0
-            || !_form.DefectQuantity.HasValue || _form.DefectQuantity.Value <= 0)
-        {
-            _form.DefectWeight = null;
-            return;
-        }
-        _form.DefectWeight = (int)Math.Round(
-            _form.IncomingWeight.Value / _form.IncomingQuantity.Value * _form.DefectQuantity.Value,
-            MidpointRounding.AwayFromZero);
     }
 
     // ========== 照片 ==========
@@ -495,14 +431,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(_form.Reporter)) errors.Add("反馈人不能为空");
         if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
         if (string.IsNullOrWhiteSpace(_processName)) errors.Add("生产模式不能为空");
-        if (IsFinalInspectionSource)
-        {
-            if (_inspectionItem == null) errors.Add("检验项目不能为空");
-        }
-        else if (string.IsNullOrWhiteSpace(_sectionName))
-        {
-            errors.Add("工段名称不能为空");
-        }
+        if (string.IsNullOrWhiteSpace(_sectionName)) errors.Add("工段名称不能为空");
 
         if (errors.Count > 0)
         {
@@ -526,13 +455,8 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                     ProductionBatchNo = _batchNo.Trim(),
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
-                    SourceType = _sourceType,
-                    SectionName = IsFinalInspectionSource ? null : _sectionName,
-                    InspectionItem = IsFinalInspectionSource ? _inspectionItem : null,
-                    IncomingQuantity = _form.IncomingQuantity,
-                    IncomingWeight = _form.IncomingWeight,
-                    DefectQuantity = _form.DefectQuantity,
-                    DefectWeight = _form.DefectWeight,
+                    SourceType = SectionSourceType,
+                    SectionName = _sectionName,
                     ProblemDescription = _form.ProblemDescription
                 });
                 if (!result.Success || result.Data == null)
@@ -552,13 +476,8 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                     ProductionBatchNo = _batchNo.Trim(),
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
-                    SourceType = _sourceType,
-                    SectionName = IsFinalInspectionSource ? null : _sectionName,
-                    InspectionItem = IsFinalInspectionSource ? _inspectionItem : null,
-                    IncomingQuantity = _form.IncomingQuantity,
-                    IncomingWeight = _form.IncomingWeight,
-                    DefectQuantity = _form.DefectQuantity,
-                    DefectWeight = _form.DefectWeight,
+                    SourceType = SectionSourceType,
+                    SectionName = _sectionName,
                     ProblemDescription = _form.ProblemDescription
                 });
                 if (!result.Success || result.Data == null)

@@ -1015,7 +1015,7 @@ public partial class WorkOrderExecution
                 builder.AddContent(0, item.Specification);
                 break;
             case "LengthStatus":
-                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength));
+                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus));
                 break;
             case "WallThicknessType":
                 builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType));
@@ -1878,7 +1878,7 @@ public partial class WorkOrderExecution
         "DeliveryStateAppendix" => item.DeliveryStateAppendix ?? "",
         "StandardGrade" => item.StandardGrade ?? "",
         "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType) ?? "",
-        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength) ?? "",
+        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus) ?? "",
         // ========== Bool→中文 ==========
         "DelayPenalty" => item.DelayPenaltyText,
         "IsUrging" => item.IsUrging ? "是" : "否",

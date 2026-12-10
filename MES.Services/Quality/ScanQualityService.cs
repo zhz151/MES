@@ -6,7 +6,7 @@ using MES.Core.Interfaces.Quality;
 namespace MES.Services.Quality;
 
 /// <summary>
-/// 扫码链质量服务 — 「巡检」「不合格反馈」的扫码入口包装。
+/// 扫码链质量服务 — 「巡检」「自检反馈」的扫码入口包装。
 ///
 /// 只做三件事：按登录账号解析实名、固化数据来源为 SCAN、转发到质量模块既有服务，
 /// 避免扫码链污染质量模块的业务逻辑与角色档（质量服务仍受 QualityView/Edit 保护）。
@@ -80,7 +80,7 @@ public class ScanQualityService : IScanQualityService
     public Task<InspectionPatrolPositionOptionsDto> GetPatrolPositionOptionsAsync()
         => _patrolService.GetPositionOptionsAsync();
 
-    // ========== 不合格反馈 ==========
+    // ========== 自检反馈 ==========
 
     public async Task<NonconformingFeedbackDto> CreateFeedbackAsync(CreateNonconformingFeedbackRequest request)
     {

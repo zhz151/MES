@@ -21,6 +21,7 @@ public class BatchWeighingServiceTests : TestBase
 {
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProductionRecordService> _records = new();
+    private readonly Mock<IOperatorNameValidator> _operatorValidator = new();
 
     public BatchWeighingServiceTests()
     {
@@ -37,7 +38,7 @@ public class BatchWeighingServiceTests : TestBase
     }
 
     private BatchWeighingService CreateService(AppDbContext ctx)
-        => new(ctx, _storage.Object, _records.Object, CreateConfigSvc(), NullLogger<BatchWeighingService>.Instance);
+        => new(ctx, _storage.Object, _records.Object, CreateConfigSvc(), _operatorValidator.Object, NullLogger<BatchWeighingService>.Instance);
 
     /// <summary>配置服务 Mock：默认返回空映射（各消费点回落到代码默认值）。</summary>
     private static IConfigParameterService CreateConfigSvc(Dictionary<string, decimal>? map = null)

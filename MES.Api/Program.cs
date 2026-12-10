@@ -302,6 +302,7 @@ builder.Services.AddScoped<IDataFixService, DataFixService>();
 builder.Services.AddScoped<IScanService, ScanService>();
 builder.Services.AddScoped<IQrCodeService, QrCodeService>();
 builder.Services.AddScoped<IWorkstationService, WorkstationService>();
+builder.Services.AddScoped<IWorkshopAreaService, WorkshopAreaService>();
 builder.Services.AddScoped<IEmployeeService, MES.Services.Configuration.EmployeeService>();
 builder.Services.AddScoped<IOperatorNameValidator, OperatorNameValidator>();
 builder.Services.AddScoped<IStandardRegisterService, StandardRegisterService>();
@@ -432,7 +433,7 @@ recurringJobManager.AddOrUpdate<HangfireJobService>(
     "0 2 * * *");  // 每天凌晨2点执行
 
 // 附件过期清理：每天凌晨 3:10 执行（避开 2:00 的通知清理）
-// 保留年限见「系统参数」分类 AttachmentRetention（生产记录/检验记录/巡检默认 1 年，不合格反馈默认 5 年）
+// 保留年限见「系统参数」分类 AttachmentRetention（生产记录/检验记录/巡检默认 1 年，自检反馈默认 5 年）
 recurringJobManager.AddOrUpdate<HangfireJobService>(
     "cleanup-expired-attachments",
     service => service.CleanupExpiredAttachmentsJob(),

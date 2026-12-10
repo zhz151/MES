@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.WorkOrder;
@@ -27,16 +26,13 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
     private const int BatchInChunkSize = 1000;
 
     private readonly AppDbContext _context;
-    private readonly ILogger<FixedLengthWorkOrderService> _logger;
     private readonly IMemoryCache _cache;
 
     public FixedLengthWorkOrderService(
         AppDbContext context,
-        ILogger<FixedLengthWorkOrderService> logger,
         IMemoryCache cache)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
     }
 

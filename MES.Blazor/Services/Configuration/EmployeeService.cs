@@ -39,12 +39,26 @@ public class EmployeeService
             new() { Field = "SectionName", Operator = "equals", Value = sectionName }
         });
 
+    /// <summary>
+    /// 按报工职责获取启用员工（称重/委外经办/巡检等特殊现场报工候选）。
+    /// 职责未配置时返回空集，由调用方回退全员（GetAllActiveAsync）。
+    /// </summary>
+    public async Task<ApiResponse<List<EmployeeDto>>> GetByDutyAsync(string dutyKey)
+        => await GetEnabledEmployeesAsync(new List<FilterDescriptor>
+        {
+            new() { Field = "ReportDuties", Operator = "equals", Value = dutyKey }
+        });
+
+    /// <summary>获取全部启用员工（报工职责未配置时的回退来源）</summary>
+    public async Task<ApiResponse<List<EmployeeDto>>> GetAllActiveAsync()
+        => await GetEnabledEmployeesAsync(new List<FilterDescriptor>(), pageSize: 1000);
+
     /// <summary>按筛选条件获取启用员工，扫码操作人下拉统一入口（空值筛选自动忽略）</summary>
-    private async Task<ApiResponse<List<EmployeeDto>>> GetEnabledEmployeesAsync(List<FilterDescriptor> filters)
+    private async Task<ApiResponse<List<EmployeeDto>>> GetEnabledEmployeesAsync(List<FilterDescriptor> filters, int pageSize = 200)
     {
         try
         {
-            var query = new QueryParams { PageIndex = 1, PageSize = 200, SortBy = "Code" };
+            var query = new QueryParams { PageIndex = 1, PageSize = pageSize, SortBy = "Code" };
             var effective = filters
                 .Where(f => !string.IsNullOrWhiteSpace(f.Value?.ToString()))
                 .ToList();

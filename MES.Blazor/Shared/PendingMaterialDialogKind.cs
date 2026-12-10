@@ -52,13 +52,13 @@ public enum PendingMaterialDialogKind
 public static class PendingMaterialDialogKindExtensions
 {
     /// <summary>
-    /// 解析弹窗形态（待投料 5 阶段键与成购 4 阶段键互不重叠，故 <paramref name="purchaseOnly"/> 不参与分派）：
+    /// 解析弹窗形态（待投料 5 阶段键与成购 4 阶段键互不重叠）：
     /// · 执行用料 5 阶段伪键 → 各自形态；
     /// · 成购 4 阶段伪键 → 成品口径形态；
     /// · 质量补料行键 → 质量补料；
     /// · 完善用料基础行键 / 未知行键 → 完善用料（防御性默认）。
     /// </summary>
-    public static PendingMaterialDialogKind Resolve(string rowKey, bool purchaseOnly)
+    public static PendingMaterialDialogKind Resolve(string rowKey)
     {
         return rowKey switch
         {
@@ -72,7 +72,7 @@ public static class PendingMaterialDialogKindExtensions
             RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending => PendingMaterialDialogKind.PurchaseOrderedPending,
             RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut => PendingMaterialDialogKind.PurchaseArrivedPendingOut,
             RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened => PendingMaterialDialogKind.PurchaseOutSelfUnopened,
-            // 质量补料：真实备注键（非伪键），成购矩阵不渲染该行 → 与 purchaseOnly 无关
+            // 质量补料：真实备注键（非伪键），成购矩阵不渲染该行
             RawMaterialLockRemarkKeys.QualityReplenish => PendingMaterialDialogKind.QualityReplenish,
             _ => PendingMaterialDialogKind.Improve,
         };

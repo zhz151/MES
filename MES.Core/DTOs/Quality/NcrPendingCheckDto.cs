@@ -7,7 +7,7 @@ namespace MES.Core.DTOs.Quality;
 /// <para>
 /// 一行 = 一条<b>待处理检验记录</b>（2026-09-13 起为记录级）：<b>超阈值遗漏</b>行逐条取过程检验 / 成品检验记录，
 /// 该条记录自身的不合格合计（让步放行支 + 各流向支）严格大于绝对支数阈值与占比阈值时列出；
-/// <b>正常提交</b>行来自不合格反馈单（人工上报，不受阈值约束，凡未生成 NCR 即无条件列出）。
+/// <b>正常提交</b>行来自自检反馈单（人工上报，不受阈值约束，凡未生成 NCR 即无条件列出）。
 /// </para>
 /// </summary>
 public class NcrPendingCheckDto
@@ -34,7 +34,7 @@ public class NcrPendingCheckDto
 
     /// <summary>
     /// 来源类型（<see cref="NcrPendingSourceType"/> 枚举名）：
-    /// ProcessInspection=过程检验 / FinalInspection=成品检验 / NonconformingFeedback=不合格反馈
+    /// ProcessInspection=过程检验 / FinalInspection=成品检验 / NonconformingFeedback=自检反馈
     /// </summary>
     public string SourceType { get; set; } = null!;
 

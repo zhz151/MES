@@ -30,7 +30,7 @@ public class OrderProgressQueryServiceTests : TestBase
     }
 
     /// <summary>造一条工单执行快照行（必填字符串默认值齐全）</summary>
-    private static WorkOrderExecutionSummary NewSummary(int woId, string mainNo, int stage)
+    private static WorkOrderExecutionSummary NewSummary(int woId, int stage)
         => new()
         {
             WorkOrderId = woId,
@@ -253,13 +253,13 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_两工单_各成一节点_生产实时重算且各取本单总重与紧急()
     {
         var ctx = CreateDbContext();
-        var r1 = NewSummary(1, "G100", stage: 3);
+        var r1 = NewSummary(1, stage: 3);
         r1.TotalWeight = 1000m;
         r1.PendingSections = new PendingSectionValues { ColdRoll60 = 999m, ColdRoll50 = 999m }; // 快照旧值：应被实时口径忽略
         r1.UrgencyLevel = UrgencyLevelKeys.BOrder;
         r1.LastRefreshTime = new DateTime(2026, 9, 1, 10, 0, 0);
 
-        var r2 = NewSummary(2, "G100", stage: 3);
+        var r2 = NewSummary(2, stage: 3);
         r2.TotalWeight = 2000m;
         r2.PendingSections = new PendingSectionValues { ColdRoll60 = 999m, ColdRoll50 = 999m };
         r2.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
@@ -313,7 +313,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_产检执行_无即时批次_头部仅出有数据指标()
     {
         var ctx = CreateDbContext();
-        var r = NewSummary(1, "G100", stage: 3);
+        var r = NewSummary(1, stage: 3);
         r.TotalBatchCount = 5;
         r.InputWeight = 1234m;
         r.ValidOutputQty = 20m;
@@ -341,7 +341,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_产检执行_现次成缺陷有值_头部显示并高亮()
     {
         var ctx = CreateDbContext();
-        var r = NewSummary(1, "G100", stage: 3);
+        var r = NewSummary(1, stage: 3);
         r.ConvertedFinishedDefectQty = 3m;
         r.ConvertedFinishedDefectWeight = 75m;
         ctx.Set<WorkOrderExecutionSummary>().Add(r);
@@ -360,7 +360,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_产检执行_按当前生产模式折叠_在产含全部非完结批次()
     {
         var ctx = CreateDbContext();
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 3));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
         // 按 CurrentGroupName 归折（2026-12 口径）：B1/B2 当前在荒管处理、B3 当前在 60 冷轧；
         // 在产 = 全部非完结批次（不区分状态是否「在产」，亦不再有「在途」概念）
         ctx.ProductionBatches.AddRange(
@@ -395,7 +395,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_产检执行_完结批次不入折叠_未产批次单列首折_成检恒置末()
     {
         var ctx = CreateDbContext();
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 3));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
         var completed = NewPendingBatch("2609-900", "WO-001", 999m, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false);
         completed.Status = BatchStatus.Completed; // 完工 → 不显示
         ctx.ProductionBatches.AddRange(
@@ -420,7 +420,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_产检执行_单折单段()
     {
         var ctx = CreateDbContext();
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 3));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
         ctx.ProductionBatches.Add(NewPendingBatch("2609-001", "WO-001", 100m,
             ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
             Pg(ProcessKeys.ColdRoll60, 1, coldRollDraw: 1)));
@@ -436,7 +436,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_委外制成品_未完结按侧出块_两侧各自聚合()
     {
         var ctx = CreateDbContext();
-        var r = NewSummary(1, "G100", stage: 3);
+        var r = NewSummary(1, stage: 3);
         // 生产侧（目标规格 ≠ 发出规格）
         r.SubProdRawQty = 10;
         r.SubProdRawWeight = 1000m;
@@ -489,7 +489,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_委外制成品_完结工单不生块()
     {
         var ctx = CreateDbContext();
-        var r = NewSummary(1, "G100", stage: 1);
+        var r = NewSummary(1, stage: 1);
         r.SubProdTargetQty = 8;
         r.SubProdTargetWeight = 780m;
         r.SubProdRecoveryStatus = SubcontractOrderStatus.Completed;
@@ -511,7 +511,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_委外制成品_无该侧委外单_该侧为null()
     {
         var ctx = CreateDbContext();
-        var r = NewSummary(1, "G100", stage: 3);
+        var r = NewSummary(1, stage: 3);
         r.SubProdTargetQty = 8;
         r.SubProdTargetWeight = 780m;
         r.SubProdRecoveryStatus = SubcontractOrderStatus.Sent;
@@ -529,7 +529,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_生产节点_只取本订单工单范围批次()
     {
         var ctx = CreateDbContext();
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 3));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
         // 同订单，但挂在不属于本订单的工单（不在快照行范围内）→ 不计
         var other = NewPendingBatch("2609-900", "WO-999", 777m,
             ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
@@ -556,7 +556,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_空订单号_返回空()
     {
         var ctx = CreateDbContext();
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 3));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync("  ");
@@ -621,7 +621,7 @@ public class OrderProgressQueryServiceTests : TestBase
         });
         await ctx.SaveChangesAsync();
 
-        var r = NewSummary(1, "G100", stage: 3);
+        var r = NewSummary(1, stage: 3);
         r.TotalWeight = 1000m;
         r.TotalQuantity = 100;
         r.Specification = "25*2.5";
@@ -661,9 +661,9 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_原料锁定A质量补料_头部出原锁类型()
     {
         var ctx = CreateDbContext();
-        var r1 = NewSummary(1, "G100", stage: 2);
+        var r1 = NewSummary(1, stage: 2);
         r1.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
-        var r2 = NewSummary(2, "G100", stage: 2);
+        var r2 = NewSummary(2, stage: 2);
         r2.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
         ctx.Set<WorkOrderExecutionSummary>().AddRange(r1, r2);
         await ctx.SaveChangesAsync();
@@ -681,9 +681,9 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_原料锁定C执行计划与D完善计划_头部出原锁类型()
     {
         var ctx = CreateDbContext();
-        var r1 = NewSummary(1, "G100", stage: 2);
+        var r1 = NewSummary(1, stage: 2);
         r1.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ExecutePlan;
-        var r2 = NewSummary(2, "G200", stage: 2);
+        var r2 = NewSummary(2, stage: 2);
         r2.RawMaterialLockRemark = RawMaterialLockRemarkKeys.ImprovePlan;
         ctx.Set<WorkOrderExecutionSummary>().AddRange(r1, r2);
         await ctx.SaveChangesAsync();
@@ -710,7 +710,7 @@ public class OrderProgressQueryServiceTests : TestBase
         ctx.OutboundRecords.AddRange(
             NewSalesOut(9001, batch.Id, weight: 300m),
             NewSalesOut(9002, batch.Id, weight: 200m));
-        var r = NewSummary(1, "G100", stage: 1); // 完结
+        var r = NewSummary(1, stage: 1); // 完结
         r.TotalWeight = 1000m;
         r.PendingSections = new PendingSectionValues { ColdRoll60 = 500m }; // 完结工单亦强制不显示在产
         r.RawMaterialLockRemark = RawMaterialLockRemarkKeys.QualityReplenish;
@@ -758,7 +758,7 @@ public class OrderProgressQueryServiceTests : TestBase
             NewProductionBatch("2609-1006", "WO-001", OrderMatch.Order, ProductionTypeKeys.Subcontract, 888m),   // 委外生产：不计
             NewProductionBatch("2609-1007", "WO-001", OrderMatch.Order, ProductionTypeKeys.ExternalProcessing, 777m)); // 对外加工：不计
 
-        var r = NewSummary(1, "G100", stage: 1); // 完结
+        var r = NewSummary(1, stage: 1); // 完结
         r.InputWeight = 12345m;                  // WES 快照投料：新口径不再采用
         ctx.Set<WorkOrderExecutionSummary>().Add(r);
         await ctx.SaveChangesAsync();
@@ -790,7 +790,7 @@ public class OrderProgressQueryServiceTests : TestBase
 
         var pb = NewProductionBatch("2609-7001", "WO-001", OrderMatch.Order, ProductionTypeKeys.RoughTube, 1000m);
         ctx.ProductionBatches.Add(pb);
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         // 工艺卡领料 1000：其中 800 来自订单成品区（临界成品再深加工、不计投料），200 来自荒管库（正常投料）
@@ -862,7 +862,7 @@ public class OrderProgressQueryServiceTests : TestBase
             UpdatedTime = DateTimeOffset.Now,
             UpdatedBy = "u1",
         });
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -898,8 +898,8 @@ public class OrderProgressQueryServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         ctx.Set<WorkOrderExecutionSummary>().AddRange(
-            NewSummary(1, "G100", stage: 1),
-            NewSummary(2, "G200", stage: 1));
+            NewSummary(1, stage: 1),
+            NewSummary(2, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -938,8 +938,8 @@ public class OrderProgressQueryServiceTests : TestBase
             // C 备料成品（备料成品区 · 成品 · 合格）：归属另一工单
             NewInboundBatch(fgStock.Id, "CK-B1", MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-0003", 700m));
 
-        var g200 = NewSummary(2, "G200", stage: 1);
-        ctx.Set<WorkOrderExecutionSummary>().AddRange(NewSummary(1, "G100", stage: 1), g200);
+        var g200 = NewSummary(2, stage: 1);
+        ctx.Set<WorkOrderExecutionSummary>().AddRange(NewSummary(1, stage: 1), g200);
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -992,7 +992,7 @@ public class OrderProgressQueryServiceTests : TestBase
             OrderDate = new DateTime(2026, 9, 1),
             CreatedBy = "u1",
         });
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1034,7 +1034,7 @@ public class OrderProgressQueryServiceTests : TestBase
         criticalExempt.InboundSource = InboundSourceKeys.ExemptTransferIn;
         criticalExempt.ManufacturingStatus = nameof(DeliveryState.Bright);
         ctx.InventoryBatches.AddRange(order, orderExempt, critical, criticalExempt);
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1071,7 +1071,7 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_批次名单_按生产批号Ordinal稳定序()
     {
         var ctx = CreateDbContext();
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 3));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 3));
         // 插入序打乱，断言输出按生产批号 Ordinal 升序（不依赖 ProcessGroups/GroupBy 组序）
         ctx.ProductionBatches.AddRange(
             NewPendingBatch("2609-300", "WO-001", 1m, ProcessKeys.ColdRoll60, SectionKeys.ColdRolling, false,
@@ -1102,8 +1102,8 @@ public class OrderProgressQueryServiceTests : TestBase
             NewOrderFinishedBatch(wh.Id, "CK102", "WO-001", initialWeight: 2000m, remainingWeight: 0m),
             NewOrderFinishedBatch(wh.Id, "CK201", "WO-002", initialWeight: 0m, remainingWeight: 0m));
         ctx.Set<WorkOrderExecutionSummary>().AddRange(
-            NewSummary(1, "G100", stage: 3),
-            NewSummary(2, "G200", stage: 3));
+            NewSummary(1, stage: 3),
+            NewSummary(2, stage: 3));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1144,7 +1144,7 @@ public class OrderProgressQueryServiceTests : TestBase
         critical.ManufacturingStatus = nameof(DeliveryState.Bright);
 
         ctx.InventoryBatches.AddRange(order1, order2, critical);
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1191,7 +1191,7 @@ public class OrderProgressQueryServiceTests : TestBase
             ctx.InventoryBatches.Add(NewInboundBatch(defectWh.Id, $"CK-E{++i}", c.Form, c.Quality,
                 InboundSourceKeys.ProductionInbound, "2609-5001", c.Weight));
         }
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1233,7 +1233,7 @@ public class OrderProgressQueryServiceTests : TestBase
         ctx.InventoryBatches.AddRange(
             NewInboundBatch(fgStock.Id, "CK-S1", MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.ProductionInbound, "2609-4002", 300m),
             fgBatch);
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1277,7 +1277,7 @@ public class OrderProgressQueryServiceTests : TestBase
                 InboundSourceKeys.ProductionInbound, "2609-4101", 120m),
             NewInboundBatch(defectWh.Id, "CK-E-4102", MaterialForm.Finished, QualityStatus.Defect,
                 InboundSourceKeys.ProductionInbound, "2609-4102", 30m));
-        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, "G100", stage: 1));
+        ctx.Set<WorkOrderExecutionSummary>().Add(NewSummary(1, stage: 1));
         await ctx.SaveChangesAsync();
 
         var tree = await CreateService(ctx).GetTreeAsync(SO);
@@ -1301,11 +1301,11 @@ public class OrderProgressQueryServiceTests : TestBase
     public async Task GetTreeAsync_节点按工单号升序_完结与紧急不再影响序()
     {
         var ctx = CreateDbContext();
-        var active1 = NewSummary(1, "ACTIVE-B", stage: 3);
+        var active1 = NewSummary(1, stage: 3);
         active1.UrgencyLevel = UrgencyLevelKeys.BOrder;
-        var active2 = NewSummary(2, "ACTIVE-A", stage: 3);
+        var active2 = NewSummary(2, stage: 3);
         active2.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
-        var completed = NewSummary(3, "COMPLETED", stage: 1);
+        var completed = NewSummary(3, stage: 1);
         completed.UrgencyLevel = UrgencyLevelKeys.APlusUrgent;
         ctx.Set<WorkOrderExecutionSummary>().AddRange(active1, active2, completed);
         await ctx.SaveChangesAsync();

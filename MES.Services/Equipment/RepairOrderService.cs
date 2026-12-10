@@ -65,17 +65,16 @@ public class RepairOrderService : IRepairOrderService
                 x.Order.RepairOrderNo.Contains(kw) ||
                 x.Order.FaultDescription.Contains(kw) ||
                 x.Order.ReportPerson.Contains(kw) ||
+                (x.Equipment.EquipmentShortName != null && x.Equipment.EquipmentShortName.Contains(kw)) ||
                 x.Equipment.EquipmentName.Contains(kw) ||
                 x.Equipment.EquipmentCode.Contains(kw) ||
                 x.Equipment.Location.Contains(kw) ||
                 (x.Order.RepairPerson != null && x.Order.RepairPerson.Contains(kw)) ||
-                (x.Order.FaultType != null && x.Order.FaultType.Contains(kw)) ||
                 x.Order.Priority.Contains(kw) ||
                 x.Order.RepairStatus.Contains(kw) ||
                 (x.Order.RepairContent != null && x.Order.RepairContent.Contains(kw)) ||
                 (x.Order.SparePartUsed != null && x.Order.SparePartUsed.Contains(kw)) ||
-                (x.Order.RepairCategory != null && x.Order.RepairCategory.Contains(kw)) ||
-                (x.Order.OtherRepairPersons != null && x.Order.OtherRepairPersons.Contains(kw)));
+                (x.Order.RepairCategory != null && x.Order.RepairCategory.Contains(kw)));
         }
 
         if (query.EquipmentId.HasValue)
@@ -98,14 +97,14 @@ public class RepairOrderService : IRepairOrderService
         // 故 Equipment 关联字段与 RepairOrder 全部字段均需手动处理
         if (query.Filters != null)
         {
-            // Equipment 关联字段（EquipmentName/EquipmentCode/EquipmentLocation 来自 Equipment 表）
-            var equipmentFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EquipmentName", "EquipmentCode", "EquipmentLocation" };
+            // Equipment 关联字段（EquipmentName 单独处理：显示设备简写、无简写回退全称）
+            var equipmentFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EquipmentCode", "EquipmentLocation" };
             // RepairOrder 表自身 string 字段（枚举字段 Priority/RepairStatus 实体存枚举英文名）
             var repairStringFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
-                "RepairOrderNo", "FaultDescription", "FaultType", "Priority", "RepairStatus",
+                "RepairOrderNo", "FaultDescription", "Priority", "RepairStatus",
                 "ReportPerson", "RepairPerson", "RepairCategory", "RepairContent",
-                "SparePartUsed", "OtherRepairPersons"
+                "SparePartUsed"
             };
             // RepairOrder 表自身日期字段
             var repairDateFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -117,7 +116,29 @@ public class RepairOrderService : IRepairOrderService
                 var op = f.Operator?.ToLowerInvariant() ?? "contains";
                 var handled = false;
 
-                if (equipmentFields.Contains(f.Field))
+                if (f.Field.Equals("EquipmentName", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 设备名称显示设备台账「设备简写」，无简写回退「设备全称」
+                    if (op == "in" && f.Values?.Count > 0)
+                    {
+                        var values = f.Values;
+                        baseQuery = baseQuery.Where(x => values.Contains(x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName));
+                        handled = true;
+                    }
+                    else if (op == "contains" && !string.IsNullOrEmpty(f.Value))
+                    {
+                        var val = f.Value;
+                        baseQuery = baseQuery.Where(x => (x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName).Contains(val));
+                        handled = true;
+                    }
+                    else if (op == "equals" && !string.IsNullOrEmpty(f.Value))
+                    {
+                        var val = f.Value;
+                        baseQuery = baseQuery.Where(x => (x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName) == val);
+                        handled = true;
+                    }
+                }
+                else if (equipmentFields.Contains(f.Field))
                 {
                     // EquipmentLocation 在匿名类型中对应 Location，需要转换
                     var fieldName = f.Field.Equals("EquipmentLocation", StringComparison.OrdinalIgnoreCase) ? "Location" : f.Field;
@@ -204,16 +225,14 @@ public class RepairOrderService : IRepairOrderService
             ("repairorderno", false) => baseQuery.OrderBy(x => x.Order.RepairOrderNo),
             ("reporttime", true) => baseQuery.OrderByDescending(x => x.Order.ReportTime),
             ("reporttime", false) => baseQuery.OrderBy(x => x.Order.ReportTime),
-            ("equipmentname", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentName),
-            ("equipmentname", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentName),
+            ("equipmentname", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName),
+            ("equipmentname", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName),
             ("equipmentcode", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentCode),
             ("equipmentcode", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentCode),
             ("location", true) => baseQuery.OrderByDescending(x => x.Equipment.Location),
             ("location", false) => baseQuery.OrderBy(x => x.Equipment.Location),
             ("faultdescription", true) => baseQuery.OrderByDescending(x => x.Order.FaultDescription),
             ("faultdescription", false) => baseQuery.OrderBy(x => x.Order.FaultDescription),
-            ("faulttype", true) => baseQuery.OrderByDescending(x => x.Order.FaultType ?? ""),
-            ("faulttype", false) => baseQuery.OrderBy(x => x.Order.FaultType ?? ""),
             ("priority", true) => baseQuery.OrderByDescending(x => x.Order.Priority),
             ("priority", false) => baseQuery.OrderBy(x => x.Order.Priority),
             ("repairstatus", true) => baseQuery.OrderByDescending(x => x.Order.RepairStatus),
@@ -232,8 +251,6 @@ public class RepairOrderService : IRepairOrderService
             ("repaircontent", false) => baseQuery.OrderBy(x => x.Order.RepairContent ?? ""),
             ("sparepartused", true) => baseQuery.OrderByDescending(x => x.Order.SparePartUsed ?? ""),
             ("sparepartused", false) => baseQuery.OrderBy(x => x.Order.SparePartUsed ?? ""),
-            ("otherrepairpersons", true) => baseQuery.OrderByDescending(x => x.Order.OtherRepairPersons ?? ""),
-            ("otherrepairpersons", false) => baseQuery.OrderBy(x => x.Order.OtherRepairPersons ?? ""),
             _ when query.IsDescending => baseQuery.OrderByDescending(x => x.Order.ReportTime),
             _ => baseQuery.OrderBy(x => x.Order.ReportTime)
         };
@@ -246,11 +263,10 @@ public class RepairOrderService : IRepairOrderService
                 Id = x.Order.Id,
                 RepairOrderNo = x.Order.RepairOrderNo,
                 EquipmentId = x.Order.EquipmentId,
-                EquipmentName = x.Equipment.EquipmentName,
+                EquipmentName = x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName,
                 EquipmentCode = x.Equipment.EquipmentCode,
                 EquipmentLocation = x.Equipment.Location,
                 FaultDescription = x.Order.FaultDescription,
-                FaultType = x.Order.FaultType,
                 Priority = Enum.Parse<RepairPriority>(x.Order.Priority),
                 RepairStatus = x.Order.RepairStartTime != null
                     ? (x.Order.RepairEndTime != null ? RepairOrderStatus.Completed : RepairOrderStatus.InProgress)
@@ -262,8 +278,7 @@ public class RepairOrderService : IRepairOrderService
                 RepairStartTime = x.Order.RepairStartTime,
                 RepairEndTime = x.Order.RepairEndTime,
                 RepairContent = x.Order.RepairContent,
-                SparePartUsed = x.Order.SparePartUsed,
-                OtherRepairPersons = x.Order.OtherRepairPersons
+                SparePartUsed = x.Order.SparePartUsed
             })
             .ToListAsync();
 
@@ -281,7 +296,7 @@ public class RepairOrderService : IRepairOrderService
         var entity = await _context.RepairOrders
             .AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == id);
-        if (entity == null) throw new BusinessException("维修工单不存在");
+        if (entity == null) throw new BusinessException("维修记录不存在");
         return await ToDtoAsync(entity);
     }
 
@@ -298,7 +313,6 @@ public class RepairOrderService : IRepairOrderService
             RepairOrderNo = orderNo,
             EquipmentId = request.EquipmentId,
             FaultDescription = request.FaultDescription,
-            FaultType = request.FaultType,
             Priority = request.Priority.ToString(),
             RepairStatus = DeriveRepairStatus(request.RepairStartTime, request.RepairEndTime).ToString(),
             ReportPerson = request.ReportPerson,
@@ -343,10 +357,9 @@ public class RepairOrderService : IRepairOrderService
     {
         var entity = await _context.RepairOrders
             .FirstOrDefaultAsync(r => r.Id == id);
-        if (entity == null) throw new BusinessException("维修工单不存在");
+        if (entity == null) throw new BusinessException("维修记录不存在");
 
         if (request.FaultDescription != null) entity.FaultDescription = request.FaultDescription;
-        if (request.FaultType != null) entity.FaultType = request.FaultType;
         if (request.Priority.HasValue) entity.Priority = request.Priority.Value.ToString();
         if (request.ReportPerson != null) entity.ReportPerson = request.ReportPerson;
         if (request.ReportTime.HasValue) entity.ReportTime = request.ReportTime.Value;
@@ -356,7 +369,6 @@ public class RepairOrderService : IRepairOrderService
         if (request.RepairEndTime.HasValue) entity.RepairEndTime = request.RepairEndTime.Value;
         if (request.RepairContent != null) entity.RepairContent = request.RepairContent;
         if (request.SparePartUsed != null) entity.SparePartUsed = request.SparePartUsed;
-        if (request.OtherRepairPersons != null) entity.OtherRepairPersons = request.OtherRepairPersons;
 
         // 根据字段完整度自动重算状态
         entity.RepairStatus = DeriveRepairStatus(entity.RepairStartTime, entity.RepairEndTime).ToString();
@@ -383,7 +395,7 @@ public class RepairOrderService : IRepairOrderService
     {
         var entity = await _context.RepairOrders
             .FirstOrDefaultAsync(r => r.Id == id);
-        if (entity == null) throw new BusinessException("维修工单不存在");
+        if (entity == null) throw new BusinessException("维修记录不存在");
 
         var equipmentId = entity.EquipmentId;
         _context.RepairOrders.Remove(entity);
@@ -414,7 +426,6 @@ public class RepairOrderService : IRepairOrderService
                     {
                         r.RepairOrderNo,
                         r.FaultDescription,
-                        r.FaultType,
                         r.ReportPerson,
                         r.ReportTime,
                         r.RepairPerson,
@@ -423,7 +434,7 @@ public class RepairOrderService : IRepairOrderService
                         r.RepairEndTime,
                         r.RepairContent,
                         r.SparePartUsed,
-                        r.OtherRepairPersons,
+                        e.EquipmentShortName,
                         e.EquipmentName,
                         e.EquipmentCode,
                         Location = e.Location
@@ -434,11 +445,10 @@ public class RepairOrderService : IRepairOrderService
         return new Dictionary<string, List<string>>
         {
             ["RepairOrderNo"] = all.Select(x => x.RepairOrderNo).Distinct().OrderBy(x => x).ToList(),
-            ["EquipmentName"] = all.Select(x => x.EquipmentName).Distinct().OrderBy(x => x).ToList(),
+            ["EquipmentName"] = all.Select(x => x.EquipmentShortName ?? x.EquipmentName).Distinct().OrderBy(x => x).ToList(),
             ["EquipmentCode"] = all.Select(x => x.EquipmentCode).Distinct().OrderBy(x => x).ToList(),
             ["EquipmentLocation"] = all.Where(x => x.Location != null).Select(x => x.Location!).Distinct().OrderBy(x => x).ToList(),
             ["FaultDescription"] = all.Select(x => x.FaultDescription).Distinct().OrderBy(x => x).ToList(),
-            ["FaultType"] = all.Where(x => x.FaultType != null).Select(x => x.FaultType!).Distinct().OrderBy(x => x).ToList(),
             ["ReportPerson"] = all.Select(x => x.ReportPerson).Distinct().OrderBy(x => x).ToList(),
             ["ReportTime"] = all.Select(x => x.ReportTime.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
             ["RepairPerson"] = all.Where(x => x.RepairPerson != null).Select(x => x.RepairPerson!).Distinct().OrderBy(x => x).ToList(),
@@ -447,7 +457,6 @@ public class RepairOrderService : IRepairOrderService
             ["RepairEndTime"] = all.Where(x => x.RepairEndTime != null).Select(x => x.RepairEndTime!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
             ["RepairContent"] = all.Where(x => x.RepairContent != null).Select(x => x.RepairContent!).Distinct().OrderBy(x => x).ToList(),
             ["SparePartUsed"] = all.Where(x => x.SparePartUsed != null).Select(x => x.SparePartUsed!).Distinct().OrderBy(x => x).ToList(),
-            ["OtherRepairPersons"] = all.Where(x => x.OtherRepairPersons != null).Select(x => x.OtherRepairPersons!).Distinct().OrderBy(x => x).ToList(),
         };
     }
 
@@ -475,11 +484,10 @@ public class RepairOrderService : IRepairOrderService
                         Id = r.Id,
                         RepairOrderNo = r.RepairOrderNo,
                         EquipmentId = r.EquipmentId,
-                        EquipmentName = e.EquipmentName,
+                        EquipmentName = e.EquipmentShortName ?? e.EquipmentName,
                         EquipmentCode = e.EquipmentCode,
                         EquipmentLocation = e.Location,
                         FaultDescription = r.FaultDescription,
-                        FaultType = r.FaultType,
                         Priority = Enum.Parse<RepairPriority>(r.Priority),
                         RepairStatus = r.RepairStartTime != null
                             ? RepairOrderStatus.InProgress
@@ -491,8 +499,7 @@ public class RepairOrderService : IRepairOrderService
                         RepairStartTime = r.RepairStartTime,
                         RepairEndTime = r.RepairEndTime,
                         RepairContent = r.RepairContent,
-                        SparePartUsed = r.SparePartUsed,
-                        OtherRepairPersons = r.OtherRepairPersons
+                        SparePartUsed = r.SparePartUsed
                     };
 
         return await query.ToListAsync();
@@ -502,7 +509,7 @@ public class RepairOrderService : IRepairOrderService
     {
         var entity = await _context.RepairOrders
             .FirstOrDefaultAsync(r => r.Id == id);
-        if (entity == null) throw new BusinessException("维修工单不存在");
+        if (entity == null) throw new BusinessException("维修记录不存在");
         if (entity.RepairStartTime != null) throw new BusinessException("该工单已开始维修");
         if (entity.RepairEndTime != null) throw new BusinessException("该工单已完成维修");
 
@@ -520,7 +527,7 @@ public class RepairOrderService : IRepairOrderService
     {
         var entity = await _context.RepairOrders
             .FirstOrDefaultAsync(r => r.Id == id);
-        if (entity == null) throw new BusinessException("维修工单不存在");
+        if (entity == null) throw new BusinessException("维修记录不存在");
         if (entity.RepairStartTime == null) throw new BusinessException("该工单尚未开始维修，请先开始维修");
         if (entity.RepairEndTime != null) throw new BusinessException("该工单已完成维修");
 
@@ -530,15 +537,16 @@ public class RepairOrderService : IRepairOrderService
         entity.RepairEndTime = DateTime.Now;
         entity.RepairStatus = nameof(RepairOrderStatus.Completed);
 
-        // 多人协作：辅助维修人单独存储（不再合并到 RepairPerson）
-        if (request.OtherRepairPersons is { Count: > 0 })
+        // 维修人（可多人，合并写入 RepairPerson，格式「姓名(工号)、姓名(工号)」）
+        if (request.RepairPersons is { Count: > 0 })
         {
-            var distinct = request.OtherRepairPersons
+            var distinct = request.RepairPersons
                 .Select(p => p.Trim())
                 .Where(p => !string.IsNullOrEmpty(p))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToList();
-            entity.OtherRepairPersons = distinct.Count > 0 ? string.Join(",", distinct) : null;
+            if (distinct.Count > 0)
+                entity.RepairPerson = string.Join("、", distinct);
         }
 
         // 回写设备最近维修日期
@@ -591,11 +599,10 @@ public class RepairOrderService : IRepairOrderService
             Id = entity.Id,
             RepairOrderNo = entity.RepairOrderNo,
             EquipmentId = entity.EquipmentId,
-            EquipmentName = equipment?.EquipmentName ?? "",
+            EquipmentName = equipment?.EquipmentShortName ?? equipment?.EquipmentName ?? "",
             EquipmentCode = equipment?.EquipmentCode,
             EquipmentLocation = equipment?.Location,
             FaultDescription = entity.FaultDescription,
-            FaultType = entity.FaultType,
             Priority = Enum.Parse<RepairPriority>(entity.Priority),
             RepairStatus = DeriveRepairStatus(entity.RepairStartTime, entity.RepairEndTime),
             ReportPerson = entity.ReportPerson,
@@ -605,8 +612,7 @@ public class RepairOrderService : IRepairOrderService
             RepairStartTime = entity.RepairStartTime,
             RepairEndTime = entity.RepairEndTime,
             RepairContent = entity.RepairContent,
-            SparePartUsed = entity.SparePartUsed,
-            OtherRepairPersons = entity.OtherRepairPersons
+            SparePartUsed = entity.SparePartUsed
         };
     }
 }

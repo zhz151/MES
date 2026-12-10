@@ -17,6 +17,7 @@
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @inject HttpClient Http
+@inject EmployeeService EmployeeService
 @attribute [Authorize(Roles = Roles.Policies.BatchView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -170,10 +171,26 @@
                         var _cellClass = GetCellGroupCss(col.GroupKey, _isGroupStart2);
                         <MudTd Class="@($"{_cellClass} {GetAlignClass(col)}")">@RenderCell(item, col)</MudTd>
                     }
-                    <MudTd>
-                        <AuthorizeView Roles="@Roles.Policies.BatchDelete">
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
-                        </AuthorizeView>
+                    <MudTd Style="white-space:nowrap;">
+                        @if (_editingIds.Contains(item.Id))
+                        {
+                            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Save" Color="Color.Success" Size="Size.Small"
+                                               Title="保存" Disabled="@_isSaving" OnClick="() => SaveEdit(item)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Color="Color.Default" Size="Size.Small"
+                                               Title="取消" OnClick="() => CancelEdit(item)" />
+                            </AuthorizeView>
+                        }
+                        else
+                        {
+                            <AuthorizeView Roles="@Roles.Policies.BatchEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Warning" Size="Size.Small"
+                                               Title="编辑" OnClick="() => StartEdit(item)" />
+                            </AuthorizeView>
+                            <AuthorizeView Roles="@Roles.Policies.BatchDelete">
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="() => DeleteItem(item)" />
+                            </AuthorizeView>
+                        }
                     </MudTd>
                 </RowTemplate>
                 <FooterContent>

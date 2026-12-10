@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Components.Rendering
 @using MES.Shared.Constants
 @inject BatchWeighingService BatchWeighingSvc
+@inject EmployeeService EmployeeService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -62,6 +63,17 @@
             <div id="batch-weighing-create-table">
                 @if (_rows.Any())
                 {
+                    <div class="d-flex align-center mb-2" style="gap:12px;">
+                        <MudAutocomplete T="string"
+                                         @bind-Value="_weighManName"
+                                         SearchFunc="SearchWeighManListAsync"
+                                         CoerceValue="true"
+                                         ResetValueOnEmptyText="false"
+                                         Label="称重人"
+                                         Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                         Style="width:200px;" />
+                        <MudText Typo="Typo.caption">默认当前登录用户，可手工修改（应用于本次全部称重记录）</MudText>
+                    </div>
                     <div class="d-flex align-center mb-2">
                         <ColumnDisplaySelect Columns="_allColumns"
                                              OnColumnToggle="OnColumnToggle"
@@ -206,7 +218,6 @@
     {
         // ========== A 组：记录填写 ==========
         new() { Key = "WeighDate",         Label = "称重日期", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
-        new() { Key = "WeighMan",          Label = "称重人",                     GroupKey = 1, GroupName = "记录填写" },
         new() { Key = "ProductionBatchNo", Label = "生产批号", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
         new() { Key = "WeighProcessName",  Label = "生产模式", IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
         new() { Key = "Quantity",          Label = "支数",     IsRequired = true, GroupKey = 1, GroupName = "记录填写" },
@@ -243,7 +254,6 @@
     {
         // A 组：手工填写
         public string WeighDate { get; set; } = DateTime.Today.ToString("yyyy-MM-dd");
-        public string? WeighMan { get; set; }
         public string ProductionBatchNo { get; set; } = string.Empty;
         /// <summary>称重时选定的生产模式（刚完成的那个模式）；服务端据此推导下生产模式</summary>
         public int? WeighProcessGroupId { get; set; }
@@ -262,6 +272,51 @@
         public string? NextProcessName { get; set; }
         public string? NextManufacturingSpec { get; set; }
     }
+
+    // ========== 称重人（表头统一填写，应用于本次全部称重记录） ==========
+
+    /// <summary>本次称重人（默认当前登录用户，可手工修改）</summary>
+    private string? _weighManName;
+    private string? _currentUserName;
+
+    // ========== 称重人候选（报工职责=称重；无人配置该职责时回退全员） ==========
+
+    private List<string> _weighManNames = new();
+
+    private async Task LoadWeighManCandidatesAsync()
+    {
+        var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.Weighing);
+        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : null;
+        if (list == null)
+        {
+            var all = await EmployeeService.GetAllActiveAsync();
+            list = all.Success ? all.Data : null;
+        }
+        _weighManNames = (list ?? new List<EmployeeDto>())
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private Task<IEnumerable<string>> SearchWeighManAsync(string? value, CancellationToken ct)
+    {
+        var term = value?.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+            return Task.FromResult<IEnumerable<string>>(_weighManNames);
+        var filtered = _weighManNames
+            .Where(n => n.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        // 下拉打开时 value 就是当前已保存姓名：精确命中本人一项时仍返回全部候选，便于改选职责内其他人
+        if (filtered.Count == 1 && string.Equals(filtered[0], term, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IEnumerable<string>>(_weighManNames);
+        // 预填值（当前登录用户）可能不在职责候选内：过滤为空时仍展示全部，保证下拉能选到人
+        return Task.FromResult<IEnumerable<string>>(filtered.Count > 0 ? filtered : _weighManNames);
+    }
+
+    /// <summary>供 MudAutocomplete.SearchFunc（单参委托）使用</summary>
+    private Task<IEnumerable<string>> SearchWeighManListAsync(string? value)
+        => SearchWeighManAsync(value, CancellationToken.None);
 
     // ========== 批次联动缓存 ==========
 
@@ -425,6 +480,7 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadWeighManCandidatesAsync();
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync(ColumnPrefsStorageKey, null);
         if (saved.Count > 0)
@@ -452,6 +508,21 @@
 
         if (!_rows.Any())
             _rows.Add(new EditRow());
+
+        // 称重人默认当前登录用户（仅当本身是候选员工才预填，管理员等非员工账号留空）
+        try
+        {
+            var name = await JS.InvokeAsync<string>("eval",
+                "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
+            _currentUserName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+            _weighManName = _currentUserName != null
+                && _weighManNames.Any(n => string.Equals(n, _currentUserName, StringComparison.OrdinalIgnoreCase))
+                ? _currentUserName : null;
+        }
+        catch
+        {
+            _currentUserName = null;
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -479,7 +550,6 @@
         {
             var source = _rows[^1];
             newRow.WeighDate = source.WeighDate;
-            newRow.WeighMan = source.WeighMan;
         }
         _rows.Add(newRow);
     }
@@ -496,7 +566,6 @@
         if (index <= 0) return;
         var source = _rows[index - 1];
         row.WeighDate = source.WeighDate;
-        row.WeighMan = source.WeighMan;
         row.ProductionBatchNo = source.ProductionBatchNo;
         row.WeighProcessGroupId = null;
         ClearDerived(row);
@@ -517,16 +586,6 @@
                 builder.AddAttribute(4, "Placeholder", "yyyy-MM-dd");
                 builder.AddAttribute(5, "Value", r.WeighDate);
                 builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.WeighDate = v));
-                builder.CloseComponent();
-                break;
-            case "WeighMan":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "MaxLength", 50);
-                builder.AddAttribute(5, "Value", r.WeighMan);
-                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.WeighMan = v));
                 builder.CloseComponent();
                 break;
             case "ProductionBatchNo":
@@ -677,7 +736,7 @@
                     Quantity = r.Quantity!.Value,
                     Weight = r.Weight!.Value,
                     WeighDate = DateTime.Parse(r.WeighDate),
-                    WeighMan = r.WeighMan,
+                    WeighMan = string.IsNullOrWhiteSpace(_weighManName) ? null : _weighManName.Trim(),
                     TagNo = r.TagNo,
                     PlantGrade = r.PlantGrade,
                     Remark = r.Remark

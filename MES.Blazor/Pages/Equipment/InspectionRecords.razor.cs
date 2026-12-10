@@ -56,17 +56,19 @@ public partial class InspectionRecords
 
     // ========== 列定义 ==========
 
+    private const string ColumnPrefsVersion = "v2";
+
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "RecordNo",      Label = "记录号",   SortKey = "recordno", FilterType = "string" },
+        new() { Key = "RecordNo",      Label = "点检单号",   SortKey = "recordno", FilterType = "string" },
+        new() { Key = "Location",       Label = "区域车间",   SortKey = "location", FilterType = "string" },
         new() { Key = "EquipmentName", Label = "设备名称",   SortKey = "equipmentname", FilterType = "string" },
         new() { Key = "EquipmentCode", Label = "设备编号",   SortKey = "equipmentcode", FilterType = "string" },
-        new() { Key = "Location",       Label = "所在区域",   SortKey = "location", FilterType = "string" },
-        new() { Key = "ActualDate",    Label = "实际日期",   SortKey = "actualdate", FilterType = "date" },
+        new() { Key = "ActualDate",    Label = "点检日期",   SortKey = "actualdate", FilterType = "date" },
         new() { Key = "Inspector",     Label = "点检人",     SortKey = "inspector", FilterType = "string" },
         new() { Key = "ExecutionSummary", Label = "执行简述", SortKey = "executionsummary", FilterType = "string" },
         new() { Key = "Remark",        Label = "备注", SortKey = "remark", FilterType = "string" },
@@ -249,7 +251,7 @@ public partial class InspectionRecords
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("inspection-records", null, _allColumns);
+        await ColumnPrefs.SaveAsync("inspection-records", ColumnPrefsVersion, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -263,7 +265,7 @@ public partial class InspectionRecords
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("inspection-records", null);
+        var saved = await ColumnPrefs.LoadAsync("inspection-records", ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -373,7 +375,7 @@ public partial class InspectionRecords
             if (DateTime.TryParse(cache.ActualDateText, out var parsedActual))
                 actualDate = parsedActual;
             else
-                errors.Add("实际日期格式无效");
+                errors.Add("点检日期格式无效");
         }
 
         if (errors.Any())

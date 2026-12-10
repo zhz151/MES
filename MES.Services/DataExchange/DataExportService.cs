@@ -1,7 +1,6 @@
 using System.Collections;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using OfficeOpenXml;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
@@ -20,16 +19,14 @@ namespace MES.Services.DataExchange;
 public class DataExportService : IDataExportService
 {
     protected readonly AppDbContext _context;
-    private readonly ILogger<DataExportService> _logger;
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
 
-    public DataExportService(AppDbContext context, ILogger<DataExportService> logger,
+    public DataExportService(AppDbContext context,
         ISectionNameDisplayService sectionNameDisplay,
         IProcessDefinitionService processDefService)
     {
         _context = context;
-        _logger = logger;
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
         ExcelPackage.LicenseContext = LicenseContext.NonCommercial;
@@ -176,6 +173,14 @@ public class DataExportService : IDataExportService
                 {
                     // DisposalMethod 存储为英文 Key（NCR 处置方式字典），导出显示中文（配置表优先，兜底 NcrDisposalKeys）
                     sheet.Cells[row, col + 1].Value = DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, disposalMethod) ?? disposalMethod;
+                }
+                else if (colDef.Property == "ReportDuties" && value is string reportDuties)
+                {
+                    // 报工职责：逗号分隔英文 Key → 逐项中文后按「、」连接（配置表优先，兜底 ReportDutyKeys）
+                    sheet.Cells[row, col + 1].Value = await TranslateKeyListAsync(reportDuties, token =>
+                        Task.FromResult<string?>(
+                            DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, token)
+                            ?? ReportDutyKeys.ToChinese(token)));
                 }
                 else if (def.Type == typeof(MES.Data.Entities.Warehouse.InventoryBatch)
                         && colDef.Property == "AdditionalBatchEntries" && value is string additionalEntries)

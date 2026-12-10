@@ -1,6 +1,7 @@
 @page "/employees"
 @using MES.Blazor.Services
 @using MES.Core.Constants
+@using MES.Core.Helpers
 @using MES.Core.Models
 @using MES.Core.Enums
 @using MES.Blazor.Helpers
@@ -242,7 +243,7 @@
                                            ToStringFunc="@((string v) => SectionDisplayHelper.GetSectionNameText(v))"
                                            Class="compact-input"
                                            PopoverClass="cell-multi-select-popover"
-                                           Label="生产工段（可多选）">
+                                           Label="工段（可多选）">
                                     @foreach (var opt in _sectionOptions)
                                     {
                                         <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
@@ -277,6 +278,31 @@
                             else
                             {
                                 @FormatProcesses(item.GroupName)
+                            }
+                        }
+                        else if (col.Key == "ReportDuties")
+                        {
+                            if (rowEditing && rowCache != null)
+                            {
+                                <MudSelect T="string"
+                                           Dense="true"
+                                           MultiSelection="true"
+                                           Variant="Variant.Outlined"
+                                           SelectedValues="@SplitDuties(rowCache.ReportDuties)"
+                                           SelectedValuesChanged="@(v => rowCache.ReportDuties = string.Join(",", v))"
+                                           ToStringFunc="@((string v) => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, v) ?? v)"
+                                           Class="compact-input"
+                                           PopoverClass="cell-multi-select-popover"
+                                           Label="报工职责（可多选）">
+                                    @foreach (var opt in _dutyOptions)
+                                    {
+                                        <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
+                                    }
+                                </MudSelect>
+                            }
+                            else
+                            {
+                                @FormatDuties(item.ReportDuties)
                             }
                         }
                         else if (col.Key == "IsActive")

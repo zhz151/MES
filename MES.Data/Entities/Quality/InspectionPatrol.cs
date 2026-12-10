@@ -80,19 +80,9 @@ public class InspectionPatrol : BaseEntity
     public string? PlantGrade { get; set; }
 
     /// <summary>
-    /// 在产单位/车间（文本，录入时可选委外单位档案）
+    /// 在产单位/车间（文本，录入时可选「区域车间」∪「委外单位档案」，允许手填）
     /// </summary>
     public string? ProductionUnit { get; set; }
-
-    /// <summary>
-    /// 在产设备名（文本，手工录入，允许留空；不提供设备台账下拉）
-    /// </summary>
-    public string? EquipmentName { get; set; }
-
-    /// <summary>
-    /// 在产操作人（文本，录入时走员工档案实名选择器）
-    /// </summary>
-    public string? ProductionOperator { get; set; }
 
     // ========== G4: 整改闭环（涉及整改为开关，其余仅在「是」时有值） ==========
 

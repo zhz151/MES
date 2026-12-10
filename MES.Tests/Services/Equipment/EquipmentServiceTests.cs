@@ -1,9 +1,11 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Data;
 using MES.Data.Entities;
+using MES.Data.Entities.Equipment;
 using MES.Services.Equipment;
 using EquipmentEntity = MES.Data.Entities.Equipment.Equipment;
 using MES.Tests.Tests;
@@ -449,6 +451,150 @@ public class EquipmentServiceTests : TestBase
         result.Items[0].UsageType.Should().Be(UsageType.Secondary);
     }
 
+    // ========== 点检/保养状态（查询时实时计算，不落库） ==========
+
+    [Fact]
+    public async Task GetPagedAsync_需点检但无点检记录_返回超期()
+    {
+        var ctx = CreateDbContext();
+        ctx.Equipment.Add(new EquipmentEntity
+        {
+            EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区",
+            NeedInspection = true, InspectionCycleDays = 7
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new EquipmentQueryParams());
+
+        result.Items[0].InspectionStatus.Should().Be(EquipmentTaskStatus.Overdue);
+        result.Items[0].LastInspectionDate.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_最近点检日在周期内_返回正常且带出最近日期()
+    {
+        var ctx = CreateDbContext();
+        var e = new EquipmentEntity
+        {
+            EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区",
+            NeedInspection = true, InspectionCycleDays = 7
+        };
+        ctx.Equipment.Add(e);
+        await ctx.SaveChangesAsync();
+        ctx.InspectionRecords.Add(new InspectionRecord
+        {
+            RecordNo = "DJ-001",
+            EquipmentId = e.Id,
+            ActualDate = DateTime.Today.AddDays(-3),
+            Inspector = "张三",
+            ExecutionSummary = "点检"
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new EquipmentQueryParams());
+
+        result.Items[0].InspectionStatus.Should().Be(EquipmentTaskStatus.Normal);
+        result.Items[0].LastInspectionDate.Should().Be(DateTime.Today.AddDays(-3));
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_最近点检日恰等于周期_返回超期()
+    {
+        var ctx = CreateDbContext();
+        var e = new EquipmentEntity
+        {
+            EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区",
+            NeedInspection = true, InspectionCycleDays = 7
+        };
+        ctx.Equipment.Add(e);
+        await ctx.SaveChangesAsync();
+        ctx.InspectionRecords.Add(new InspectionRecord
+        {
+            RecordNo = "DJ-001",
+            EquipmentId = e.Id,
+            ActualDate = DateTime.Today.AddDays(-7),
+            Inspector = "张三",
+            ExecutionSummary = "点检"
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new EquipmentQueryParams());
+
+        result.Items[0].InspectionStatus.Should().Be(EquipmentTaskStatus.Overdue);
+    }
+
+    [Fact]
+    public async Task GetPagedAsync_无需点检_返回不适用()
+    {
+        var ctx = CreateDbContext();
+        ctx.Equipment.Add(new EquipmentEntity
+        {
+            EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区",
+            NeedInspection = false, InspectionCycleDays = 7
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new EquipmentQueryParams());
+
+        result.Items[0].InspectionStatus.Should().Be(EquipmentTaskStatus.NotApplicable);
+    }
+
+    // ========== 区域车间候选 ==========
+
+    [Fact]
+    public async Task GetLocationOptionsAsync_字典项与台账值并集去重()
+    {
+        var ctx = CreateDbContext();
+        ctx.DictValueDefinitions.AddRange(
+            new MES.Data.Entities.Configuration.DictValueDefinition
+            {
+                DictKey = WorkshopAreaKeys.DictKey, Value = "WA001", DisplayName = "一车间",
+                DisplayOrder = 1, IsEnabled = true
+            },
+            new MES.Data.Entities.Configuration.DictValueDefinition
+            {
+                DictKey = WorkshopAreaKeys.DictKey, Value = "WA002", DisplayName = "二车间",
+                DisplayOrder = 2, IsEnabled = false
+            });
+        ctx.Equipment.AddRange(
+            new EquipmentEntity { EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "一车间" },
+            new EquipmentEntity { EquipmentCode = "EQ-002", EquipmentName = "铣床", Location = "三车间" });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetLocationOptionsAsync();
+
+        // 启用字典项「一车间」+ 台账独有值「三车间」；停用项「二车间」不出现
+        result.Should().Contain("一车间").And.Contain("三车间").And.NotContain("二车间");
+        result.Should().OnlyHaveUniqueItems();
+    }
+
+    // ========== 多值字段筛选 ==========
+
+    [Fact]
+    public async Task GetPagedAsync_按关联工段分量筛选_命中逗号串中的单个Key()
+    {
+        var ctx = CreateDbContext();
+        ctx.Equipment.AddRange(
+            new EquipmentEntity { EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区", RelatedSection = "ColdRolling,Annealing" },
+            new EquipmentEntity { EquipmentCode = "EQ-002", EquipmentName = "铣床", Location = "B区", RelatedSection = "Annealing" },
+            new EquipmentEntity { EquipmentCode = "EQ-003", EquipmentName = "钻床", Location = "C区", RelatedSection = "CutToLength" });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetPagedAsync(new EquipmentQueryParams
+        {
+            RelatedSection = "Annealing"
+        });
+
+        result.Items.Should().HaveCount(2);
+        result.Items.Select(i => i.EquipmentCode).Should().BeEquivalentTo(new[] { "EQ-001", "EQ-002" });
+    }
+
     // ========== 筛选上下文 ==========
 
     [Fact]
@@ -481,5 +627,63 @@ public class EquipmentServiceTests : TestBase
         result.Should().ContainKeys("EquipmentCode", "EquipmentName", "ModelNumber", "Location", "RelatedSection");
         foreach (var kvp in result)
             kvp.Value.Should().BeEmpty($"字段 {kvp.Key} 应返回空列表");
+    }
+
+    // ========== 自动设备编码 ==========
+
+    [Fact]
+    public async Task GetNextCodesAsync_无数据_从EQ001开始()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var codes = await svc.GetNextCodesAsync(2);
+
+        codes.Should().Equal("EQ-001", "EQ-002");
+    }
+
+    [Fact]
+    public async Task GetNextCodesAsync_已有流水_取最大序号加一()
+    {
+        var ctx = CreateDbContext();
+        ctx.Equipment.AddRange(
+            new EquipmentEntity { EquipmentCode = "EQ-001", EquipmentName = "车床", Location = "A区" },
+            new EquipmentEntity { EquipmentCode = "EQ-009", EquipmentName = "铣床", Location = "B区" }
+        );
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var codes = await svc.GetNextCodesAsync(3);
+
+        codes.Should().Equal("EQ-010", "EQ-011", "EQ-012");
+    }
+
+    [Fact]
+    public async Task GetNextCodesAsync_忽略非EQ格式编码_不影响流水()
+    {
+        var ctx = CreateDbContext();
+        ctx.Equipment.AddRange(
+            new EquipmentEntity { EquipmentCode = "EQ-005", EquipmentName = "车床", Location = "A区" },
+            new EquipmentEntity { EquipmentCode = "A-100", EquipmentName = "手工编码设备", Location = "B区" },
+            new EquipmentEntity { EquipmentCode = "EQ-ABC", EquipmentName = "非数字后缀", Location = "C区" }
+        );
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var codes = await svc.GetNextCodesAsync(1);
+
+        codes.Should().Equal("EQ-006");
+    }
+
+    [Fact]
+    public async Task GetNextCodesAsync_数量非法_至少返回一条()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var codes = await svc.GetNextCodesAsync(0);
+
+        codes.Should().HaveCount(1);
+        codes[0].Should().Be("EQ-001");
     }
 }

@@ -61,7 +61,6 @@ public class BatchService : IBatchService
     private readonly IConfigParameterService _configService;
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly IOperationLogService _operationLogService;
-    private readonly INotificationService _notificationService;
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
     private readonly IProcessCardColumnDefinitionService _processCardColumnDefinitionService;
@@ -69,7 +68,7 @@ public class BatchService : IBatchService
     private readonly IMemoryCache _cache;
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
 
-    public BatchService(AppDbContext context, ILogger<BatchService> logger, IProductionRecordService productionRecordService, IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService, IOperationLogService operationLogService, INotificationService notificationService, ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService, IProcessCardColumnDefinitionService processCardColumnDefinitionService, IProcessCardStyleDefinitionService processCardStyleDefinitionService, IMemoryCache cache, IWorkOrderListSummaryRefreshService? listSummaryService = null)
+    public BatchService(AppDbContext context, ILogger<BatchService> logger, IProductionRecordService productionRecordService, IConfigParameterService configService, IWorkOrderExecutionService workOrderExecutionService, IOperationLogService operationLogService, ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService, IProcessCardColumnDefinitionService processCardColumnDefinitionService, IProcessCardStyleDefinitionService processCardStyleDefinitionService, IMemoryCache cache, IWorkOrderListSummaryRefreshService? listSummaryService = null)
     {
         _context = context;
         _logger = logger;
@@ -77,7 +76,6 @@ public class BatchService : IBatchService
         _configService = configService;
         _workOrderExecutionService = workOrderExecutionService;
         _operationLogService = operationLogService;
-        _notificationService = notificationService;
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
         _processCardColumnDefinitionService = processCardColumnDefinitionService;
@@ -1277,7 +1275,7 @@ public class BatchService : IBatchService
                 .ToListAsync();
             _context.QualityInspectionRecords.RemoveRange(qualityInspections);
 
-            // 巡检/不合格反馈同样直挂生产模式行（FK NoAction），不手动删除会阻塞级联删除。
+            // 巡检/自检反馈同样直挂生产模式行（FK NoAction），不手动删除会阻塞级联删除。
 
             var inspectionPatrols = await _context.InspectionPatrols
                 .Where(p => processGroupIds.Contains(p.ProcessGroupId))
@@ -1628,7 +1626,7 @@ public class BatchService : IBatchService
                 .ToList();
 
             // 2026-10-18：检验记录（过程检 + 成检合并表）直挂生产模式行（FK NoAction），
-            // 巡检 / 不合格反馈同样直挂生产模式行，必须在删除前纳入引用判定。
+            // 巡检 / 自检反馈同样直挂生产模式行，必须在删除前纳入引用判定。
             var referencedByQualityInspection = await _context.QualityInspectionRecords
                 .Where(f => f.ProcessGroupId.HasValue && oldIds.Contains(f.ProcessGroupId.Value))
                 .Select(f => f.ProcessGroupId!.Value)

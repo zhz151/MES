@@ -13,6 +13,7 @@ using MES.Blazor.Helpers;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Configuration;
+using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Shared.Constants;
@@ -53,6 +54,26 @@ public partial class QualityInspectionRecords
     private bool _resetToFirstPage;
 
     [Inject] private EmployeeService EmployeeService { get; set; } = null!;
+    [Inject] private EquipmentService EquipmentService { get; set; } = null!;
+
+    // 设备台账候选（生产设备受控下拉数据源）
+    private List<EquipmentOptionDto> _equipmentOptions = new();
+
+    private async Task LoadEquipmentOptionsAsync()
+    {
+        var resp = await EquipmentService.GetOptionsAsync();
+        _equipmentOptions = resp.Success && resp.Data != null ? resp.Data : new List<EquipmentOptionDto>();
+    }
+
+    /// <summary>生产设备候选：按本行「检验工段 + 生产模式」从设备台账过滤；无命中仍允许手填</summary>
+    private Task<IEnumerable<string>> SearchEquipmentAsync(QualityInspectionRecordDto item, EditCache cache, string? keyword)
+    {
+        var processName = cache.ProcessModes
+            .FirstOrDefault(p => p.ProcessGroupId == cache.ProcessGroupId)?.ProcessName
+            ?? item.ProcessName;
+        var names = EquipmentCandidateHelper.ResolveNames(_equipmentOptions, item.SectionName, processName);
+        return Task.FromResult(EquipmentCandidateHelper.Search(names, keyword));
+    }
 
     // 操作员员工下拉（全量启用员工，实名制）
     private List<EmployeeDto> _allEmployees = new();
@@ -813,6 +834,7 @@ public partial class QualityInspectionRecords
             .Any(authState.User.IsInRole);
 
         await LoadOperatorsAsync();
+        await LoadEquipmentOptionsAsync();
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync("final-inspection", ColumnPrefsVersion);
         if (saved.Count > 0)
@@ -1580,13 +1602,20 @@ public partial class QualityInspectionRecords
                 }
                 break;
             case "EquipmentName":
-                // 设备名称（2026-11-03 新增）：手工录入文本，与「生产记录」同范式
+                // 生产设备受控下拉：候选按本行「检验工段 + 生产模式」从设备台账过滤，无命中仍可手填
                 if (isEditing && cache != null)
                 {
-                    builder.OpenComponent<MudTextField<string>>(0);
-                    builder.AddAttribute(1, "Value", cache.EquipmentName);
-                    builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.EquipmentName = v));
-                    builder.AddAttribute(3, "Class", "compact-input");
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "MaxItems", int.MaxValue);
+                    builder.AddAttribute(7, "Class", "compact-input");
+                    builder.AddAttribute(8, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)(kw => SearchEquipmentAsync(item, cache, kw)));
+                    builder.AddAttribute(9, "Value", cache.EquipmentName);
+                    builder.AddAttribute(10, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.EquipmentName = v));
                     builder.CloseComponent();
                 }
                 else

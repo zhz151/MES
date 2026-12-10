@@ -23,11 +23,11 @@ public class FixedLengthWorkOrderServiceTests : TestBase
 {
     private static FixedLengthWorkOrderService CreateService(AppDbContext ctx)
     {
-        return new(ctx, NullLogger<FixedLengthWorkOrderService>.Instance, new MemoryCache(new MemoryCacheOptions()));
+        return new(ctx, new MemoryCache(new MemoryCacheOptions()));
     }
 
     private static async Task SeedFixedAsync(AppDbContext ctx, string workOrderNo, string salesOrderNo,
-        string mainNo, decimal length, int plannedQuantity = 10, int workOrderId = 1)
+        decimal length, int plannedQuantity = 10, int workOrderId = 1)
     {
         ctx.FixedLengthWorkOrders.Add(new FixedLengthWorkOrder
         {
@@ -41,7 +41,7 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     }
 
     private static async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string workOrderNo,
-        string salesOrderNo, string mainNo, bool cutRequirement, int theoreticalOutputQty,
+        string salesOrderNo, bool cutRequirement, int theoreticalOutputQty,
         string batchNo = "BATCH",
         int realtimeOutputQty = 0, int realtimePreLossQty = 0, int processInspectionDefectQty = 0,
         bool? cutExecution = null, int? cutQuantity = null, CutDoubtType? cutDoubt = null,
@@ -194,8 +194,8 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     public async Task GetLengthsByWorkOrderNoAsync_命中返回长度集合()
     {
         var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m);
-        await SeedFixedAsync(ctx, "WO-2", "SO-1", "M-1", 8000m);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 6000m);
+        await SeedFixedAsync(ctx, "WO-2", "SO-1", 8000m);
         var svc = CreateService(ctx);
 
         var lengths = await svc.GetLengthsByWorkOrderNoAsync("WO-1");
@@ -209,9 +209,9 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     public async Task GetLengthMapsAsync_构建工单号映射()
     {
         var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m);
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 4000m);
-        await SeedFixedAsync(ctx, "WO-2", "SO-2", "M-2", 8000m);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 6000m);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 4000m);
+        await SeedFixedAsync(ctx, "WO-2", "SO-2", 8000m);
         var svc = CreateService(ctx);
 
         var maps = await svc.GetLengthMapsAsync();
@@ -239,20 +239,20 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     public async Task GetListAsync_长度级成品定尺与工单级盈亏预算批次定尺()
     {
         var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m, plannedQuantity: 10);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 6000m, plannedQuantity: 10);
 
         // 已定尺批：投料成品 100、过程检次成 3 → 理论 97；定尺支数 5 → 实切盈缺 5−97=−92
-        var cutBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        var cutBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: true, 100, "BATCH-CUT",
             realtimeOutputQty: 120, realtimePreLossQty: 4, processInspectionDefectQty: 3,
             cutExecution: true, cutQuantity: 5, cutDoubt: CutDoubtType.QuantityMismatch);
         // 待定尺批：投料成品 40、过程检次成 2 → 理论 38
-        await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: true, 40, "BATCH-PENDING",
             realtimeOutputQty: 30, realtimePreLossQty: 1, processInspectionDefectQty: 2,
             cutExecution: false);
         // 无需定尺批：不计入待定尺/已定尺，但其实时成品/预损仍计入盈亏预算
-        await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: false, 50, "BATCH-NOCUT",
             realtimeOutputQty: 60, realtimePreLossQty: 0);
 
@@ -291,9 +291,9 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     public async Task GetListAsync_多长度_切后支数按长度过滤且批次定尺为工单级共享()
     {
         var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m);
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 4000m);
-        var batch = await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 6000m);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 4000m);
+        var batch = await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: true, 100, cutExecution: true, cutQuantity: 5);
         await SeedCutRecordAsync(ctx, batch.Id, 6000m, 5);
         var svc = CreateService(ctx);
@@ -314,23 +314,23 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     public async Task GetListAsync_成品表检数据_临界成品优先且排除备料成品()
     {
         var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m, plannedQuantity: 10);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 6000m, plannedQuantity: 10);
         await SeedWorkOrderAsync(ctx, "WO-1", DeliveryState.Hard);
 
         // 临界批：制造状态 Bright ≠ 工单交态 Hard
-        var criticalBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        var criticalBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: false, theoreticalOutputQty: 0, batchNo: "B-CRIT",
             manufacturingStatus: "Bright");
         // 订单批：制造状态 Hard = 工单交态 Hard
-        var orderBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        var orderBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: false, theoreticalOutputQty: 0, batchNo: "B-ORDER",
             manufacturingStatus: "Hard");
         await SeedInspectionAsync(ctx, criticalBatch.Id, "6000", 3, 1, new DateTime(2026, 9, 1));
         await SeedInspectionAsync(ctx, orderBatch.Id, "6000", 5, 2, new DateTime(2026, 9, 2));
 
         // 备料成品：定尺工单有行但无工单实体 → 成品归属=Stock → 表检不计入
-        await SeedFixedAsync(ctx, "WO-3", "SO-1", "M-1", 6000m, plannedQuantity: 10);
-        var stockBatch = await SeedBatchAsync(ctx, "WO-3", "SO-1", "M-1",
+        await SeedFixedAsync(ctx, "WO-3", "SO-1", 6000m, plannedQuantity: 10);
+        var stockBatch = await SeedBatchAsync(ctx, "WO-3", "SO-1",
             cutRequirement: false, theoreticalOutputQty: 0, batchNo: "B-STOCK",
             manufacturingStatus: "Hard");
         await SeedInspectionAsync(ctx, stockBatch.Id, "6000", 9, 0, new DateTime(2026, 9, 3));
@@ -353,19 +353,19 @@ public class FixedLengthWorkOrderServiceTests : TestBase
     public async Task GetListAsync_成品入库_只统计订单成品区且临界成品优先()
     {
         var ctx = CreateDbContext();
-        await SeedFixedAsync(ctx, "WO-1", "SO-1", "M-1", 6000m, plannedQuantity: 10);
-        await SeedFixedAsync(ctx, "WO-2", "SO-1", "M-1", 6000m, plannedQuantity: 10);
+        await SeedFixedAsync(ctx, "WO-1", "SO-1", 6000m, plannedQuantity: 10);
+        await SeedFixedAsync(ctx, "WO-2", "SO-1", 6000m, plannedQuantity: 10);
         await SeedWorkOrderAsync(ctx, "WO-1", DeliveryState.Hard);
         await SeedWorkOrderAsync(ctx, "WO-2", DeliveryState.Hard);
 
         // 临界批（制态 Bright ≠ 交态 Hard）与订单批（制态 Hard = 交态 Hard）
-        var criticalBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        var criticalBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: false, theoreticalOutputQty: 0, batchNo: "B-CRIT",
             manufacturingStatus: "Bright");
-        var orderBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1", "M-1",
+        var orderBatch = await SeedBatchAsync(ctx, "WO-1", "SO-1",
             cutRequirement: false, theoreticalOutputQty: 0, batchNo: "B-ORDER",
             manufacturingStatus: "Hard");
-        var orderBatch2 = await SeedBatchAsync(ctx, "WO-2", "SO-1", "M-1",
+        var orderBatch2 = await SeedBatchAsync(ctx, "WO-2", "SO-1",
             cutRequirement: false, theoreticalOutputQty: 0, batchNo: "B-ORDER-2",
             manufacturingStatus: "Hard");
 

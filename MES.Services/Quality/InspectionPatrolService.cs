@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.Exceptions;
@@ -19,32 +18,32 @@ namespace MES.Services.Quality;
 
 /// <summary>
 /// 巡检单服务 — 质量检验的一种类型（过程巡检记录）。
-/// 记录模式对齐不合格反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算；
+/// 记录模式对齐自检反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算；
 /// 巡检明细为一对多子表，整改块以「涉及整改」为开关（未涉及则清空整改三字段）。
 /// </summary>
 public class InspectionPatrolService : IInspectionPatrolService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<InspectionPatrolService> _logger;
     private readonly IMemoryCache _cache;
     private readonly IAttachmentStorage _storage;
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
+    private readonly IOperatorNameValidator _operatorNameValidator;
 
     public InspectionPatrolService(
         AppDbContext context,
-        ILogger<InspectionPatrolService> logger,
         IMemoryCache cache,
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
-        ISectionNameDisplayService sectionNameDisplayService)
+        ISectionNameDisplayService sectionNameDisplayService,
+        IOperatorNameValidator operatorNameValidator)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
         _storage = storage;
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
+        _operatorNameValidator = operatorNameValidator;
     }
 
     public int MaxAttachmentPerType => InspectionPatrolPhotoTypes.MaxPerType;
@@ -72,8 +71,6 @@ public class InspectionPatrolService : IInspectionPatrolService
                 (r.PlantGrade != null && r.PlantGrade.Contains(kw)) ||
                 (r.ProductStatus != null && r.ProductStatus.Contains(kw)) ||
                 (r.ProductionUnit != null && r.ProductionUnit.Contains(kw)) ||
-                (r.EquipmentName != null && r.EquipmentName.Contains(kw)) ||
-                (r.ProductionOperator != null && r.ProductionOperator.Contains(kw)) ||
                 (r.RectificationDescription != null && r.RectificationDescription.Contains(kw)) ||
                 (r.VerificationResult != null && r.VerificationResult.Contains(kw)) ||
                 (r.DataSource != null && r.DataSource.Contains(kw)) ||
@@ -141,6 +138,9 @@ public class InspectionPatrolService : IInspectionPatrolService
         if (string.IsNullOrWhiteSpace(request.Inspector))
             throw new BusinessException("巡检人不能为空");
 
+        // 巡检人：只校验启用员工存在性（不做职责硬校验，允许档案外自由文本）
+        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector);
+
         var batch = await _context.ProductionBatches
             .AsNoTracking()
             .FirstOrDefaultAsync(b => b.ProductionBatchNo == request.ProductionBatchNo)
@@ -171,8 +171,6 @@ public class InspectionPatrolService : IInspectionPatrolService
                 request.ProcessName, request.ManufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification),
             PlantGrade = batch.PlantGrade,
             ProductionUnit = request.ProductionUnit,
-            EquipmentName = request.EquipmentName,
-            ProductionOperator = request.ProductionOperator,
             NeedRectification = request.NeedRectification,
             RectificationDescription = request.NeedRectification ? request.RectificationDescription : null,
             VerificationResult = request.NeedRectification ? request.VerificationResult : null,
@@ -214,6 +212,10 @@ public class InspectionPatrolService : IInspectionPatrolService
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, processName, manufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber ?? 0, sectionName, pgId, processGroups);
 
+        // 巡检人：只校验启用员工存在性（不做职责硬校验）
+        if (!string.IsNullOrWhiteSpace(request.Inspector))
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector);
+
         entity.PatrolDate = request.PatrolDate;
         entity.Inspector = string.IsNullOrWhiteSpace(request.Inspector) ? entity.Inspector : request.Inspector;
         entity.ProductionBatchId = batch.Id;
@@ -228,8 +230,6 @@ public class InspectionPatrolService : IInspectionPatrolService
             processName, manufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification);
         entity.PlantGrade = batch.PlantGrade;
         entity.ProductionUnit = request.ProductionUnit;
-        entity.EquipmentName = request.EquipmentName;
-        entity.ProductionOperator = request.ProductionOperator;
         entity.NeedRectification = request.NeedRectification;
         entity.RectificationDescription = request.NeedRectification ? request.RectificationDescription : null;
         entity.VerificationResult = request.NeedRectification ? request.VerificationResult : null;
@@ -337,8 +337,6 @@ public class InspectionPatrolService : IInspectionPatrolService
                     r.PlantGrade,
                     r.ProductStatus,
                     r.ProductionUnit,
-                    r.EquipmentName,
-                    r.ProductionOperator,
                     r.DataSource,
                     r.PatrolDate
                 })
@@ -355,8 +353,6 @@ public class InspectionPatrolService : IInspectionPatrolService
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
                 ["ProductStatus"] = Distinct(all.Select(x => x.ProductStatus)),
                 ["ProductionUnit"] = Distinct(all.Select(x => x.ProductionUnit)),
-                ["EquipmentName"] = Distinct(all.Select(x => x.EquipmentName)),
-                ["ProductionOperator"] = Distinct(all.Select(x => x.ProductionOperator)),
                 ["DataSource"] = Distinct(all.Select(x => x.DataSource)),
                 ["PatrolDate"] = all.Select(x => x.PatrolDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
@@ -370,7 +366,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         var batch = await _context.ProductionBatches
             .AsNoTracking()
             .Where(b => b.ProductionBatchNo == batchNo)
-            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.PlantGrade, b.CurrentOutsource, b.CurrentEquipmentName })
+            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.PlantGrade, b.CurrentOutsource })
             .FirstOrDefaultAsync();
         if (batch == null) return null;
 
@@ -387,7 +383,6 @@ public class InspectionPatrolService : IInspectionPatrolService
             WorkOrderNo = batch.WorkOrderNo,
             PlantGrade = batch.PlantGrade,
             CurrentOutsource = batch.CurrentOutsource,
-            CurrentEquipmentName = batch.CurrentEquipmentName,
             ProcessGroups = processGroups.Select(pg => new InspectionPatrolProcessGroupOption
             {
                 ProcessGroupId = pg.Id,
@@ -400,13 +395,28 @@ public class InspectionPatrolService : IInspectionPatrolService
 
     public async Task<InspectionPatrolPositionOptionsDto> GetPositionOptionsAsync()
     {
-        var productionUnits = await _context.OutsourceVendorProfiles
+        // 在产单位候选 = 区域车间字典（启用） ∪ 委外单位档案（启用），去重保序：车间在前、档案在后
+        var workshopAreas = await _context.DictValueDefinitions
+            .AsNoTracking()
+            .Where(d => d.DictKey == WorkshopAreaKeys.DictKey && d.IsEnabled)
+            .OrderBy(d => d.DisplayOrder)
+            .ThenBy(d => d.DisplayName)
+            .Select(d => d.DisplayName)
+            .ToListAsync();
+
+        var vendors = await _context.OutsourceVendorProfiles
             .AsNoTracking()
             .Where(v => v.IsActive)
             .Select(v => v.VendorName)
-            .Distinct()
-            .OrderBy(v => v)
             .ToListAsync();
+
+        var productionUnits = new List<string>(workshopAreas.Count + vendors.Count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in workshopAreas.Concat(vendors.OrderBy(v => v, StringComparer.Ordinal)))
+        {
+            if (!string.IsNullOrWhiteSpace(name) && seen.Add(name))
+                productionUnits.Add(name);
+        }
 
         return new InspectionPatrolPositionOptionsDto
         {
@@ -615,8 +625,6 @@ public class InspectionPatrolService : IInspectionPatrolService
         ProductStatus = e.ProductStatus,
         PlantGrade = e.PlantGrade,
         ProductionUnit = e.ProductionUnit,
-        EquipmentName = e.EquipmentName,
-        ProductionOperator = e.ProductionOperator,
         ItemCount = e.Items.Count,
         NeedRectification = e.NeedRectification,
         RectificationDescription = e.RectificationDescription,

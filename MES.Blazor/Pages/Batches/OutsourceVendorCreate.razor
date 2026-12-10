@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Shared.Constants
 @inject OutsourceVendorService OutsourceVendorSvc
+@inject WorkshopAreaService WorkshopAreaSvc
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
@@ -50,12 +51,29 @@
                             <MudText Typo="Typo.body2">@row.Sequence</MudText>
                         </MudTd>
                         <MudTd>
-                            <MudTextField T="string"
-                                          @bind-Value="row.VendorName"
-                                          Dense="true"
-                                          Variant="Variant.Outlined"
-                                          Size="Size.Small"
-                                          MaxLength="100" />
+                            @if (row.IsWorkshop)
+                            {
+                                @* 本厂模式：单位为「区域车间」字典候选，允许手填字典外值 *@
+                                <MudAutocomplete T="string"
+                                                 Value="row.VendorName"
+                                                 ValueChanged="(string v) => row.VendorName = v ?? string.Empty"
+                                                 SearchFunc="@SearchWorkshopAreaAsync"
+                                                 Dense="true"
+                                                 Variant="Variant.Outlined"
+                                                 Size="Size.Small"
+                                                 CoerceValue="true"
+                                                 ResetValueOnEmptyText="false"
+                                                 MaxItems="@int.MaxValue" />
+                            }
+                            else
+                            {
+                                <MudTextField T="string"
+                                              @bind-Value="row.VendorName"
+                                              Dense="true"
+                                              Variant="Variant.Outlined"
+                                              Size="Size.Small"
+                                              MaxLength="100" />
+                            }
                         </MudTd>
                         <MudTd>
                             <MudTextField T="string"
@@ -151,9 +169,38 @@
         public string? Remark { get; set; }
     }
 
-    protected override void OnInitialized()
+    private List<string> _workshopAreaOptions = new();
+
+    protected override async Task OnInitializedAsync()
     {
+        await LoadWorkshopAreaOptionsAsync();
         AddRow();
+    }
+
+    /// <summary>加载「区域车间」候选（本厂模式下 委外单位 列的下拉选项）</summary>
+    private async Task LoadWorkshopAreaOptionsAsync()
+    {
+        try
+        {
+            var result = await WorkshopAreaSvc.GetOptionsAsync();
+            if (result.Success && result.Data != null)
+                _workshopAreaOptions = result.Data;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载区域车间失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+        }
+    }
+
+    /// <summary>本厂车间下拉搜索：空关键字返回全部，否则忽略大小写包含匹配</summary>
+    private Task<IEnumerable<string>> SearchWorkshopAreaAsync(string? keyword)
+    {
+        var list = string.IsNullOrWhiteSpace(keyword)
+            ? _workshopAreaOptions
+            : _workshopAreaOptions
+                .Where(x => x.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        return Task.FromResult<IEnumerable<string>>(list);
     }
 
     private void AddRow()

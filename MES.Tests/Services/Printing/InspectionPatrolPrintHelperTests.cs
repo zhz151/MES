@@ -74,8 +74,6 @@ public class InspectionPatrolPrintHelperTests
         ProductStatus = "WorkInProgress",
         PlantGrade = "304",
         ProductionUnit = "冷轧车间",
-        EquipmentName = "冷轧机-1",
-        ProductionOperator = "李四",
         NeedRectification = needRectification,
         RectificationDescription = needRectification ? "轧辊表面油污，需清理后复检" : null,
         VerificationResult = needRectification ? "已清理，复检合格" : null,

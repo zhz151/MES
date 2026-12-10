@@ -7,7 +7,9 @@ using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
+using MES.Core.Constants;
 using MES.Core.Models;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
@@ -52,6 +54,20 @@ public partial class Equipments
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
+    // 区域车间候选（「区域车间」列的行内下拉便利项；仍允许手填档案外值）
+    private List<string> _workshopAreaOptions = new();
+
+    // 生产模式候选（「关联生产模式」列的行内下拉）
+    private List<ProcessInfoDto> _processOptions = new();
+
+    // 工段候选（「关联工段」列的行内多选）
+    private List<(string Key, string Text)> _sectionOptions = new();
+
+    // 点检/保养负责人候选（员工名单，可多选）
+    private List<string> _personOptions = new();
+
+    private const string ColumnPrefsVersion = "v4";
+
     // ========== 内联编辑 ==========
     private HashSet<int> _editingIds = new();
     private Dictionary<int, EquipmentEditCache> _editCache = new();
@@ -59,6 +75,7 @@ public partial class Equipments
     private class EquipmentEditCache
     {
         public string EquipmentCode { get; set; } = null!;
+        public string? EquipmentShortName { get; set; }
         public string EquipmentName { get; set; } = null!;
         public string? ModelNumber { get; set; }
         public string? TechnicalParams { get; set; }
@@ -67,14 +84,13 @@ public partial class Equipments
         public string? Remark { get; set; }
         public string? Location { get; set; }
         public string? RelatedSection { get; set; }
+        public string? RelatedProcessKey { get; set; }
         public bool NeedInspection { get; set; }
         public string? InspectionPerson { get; set; }
         public int InspectionCycleDays { get; set; }
-        public string? CurrentInspectionStartDateText { get; set; }
         public bool NeedMaintenance { get; set; }
         public string? MaintPerson { get; set; }
         public int MaintCycleDays { get; set; }
-        public string? CurrentMaintStartDateText { get; set; }
         public string? LastRepairDateText { get; set; }
         public LifecycleStatus LifecycleStatus { get; set; }
         public UsageType UsageType { get; set; }
@@ -86,37 +102,132 @@ public partial class Equipments
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
+    // 列分组：1 基础信息 / 2 设备详情 / 3 点检保养要求（行内可编辑） / 4 运行情况（实时只读）
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "EquipmentCode",     Label = "设备编码",   SortKey = "equipmentcode", FilterType = "string", Width = "120", IsRequired = true },
-        new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname", FilterType = "string", Width = "120", IsRequired = true },
-        new() { Key = "ModelNumber",       Label = "型号规格",   SortKey = "modelnumber", FilterType = "string", Width = "120" },
-        new() { Key = "TechnicalParams",   Label = "技术参数",   SortKey = "technicalparams", FilterType = "string", Width = "120" },
-        new() { Key = "Manufacturer",      Label = "制造商",     SortKey = "manufacturer", FilterType = "string", Width = "120" },
-        new() { Key = "InstallationDate",  Label = "安装日期",   SortKey = "installationdate", FilterType = "date", Width = "120" },
-        new() { Key = "Location",          Label = "所在区域",   SortKey = "location", FilterType = "string", Width = "120" },
-        new() { Key = "RelatedSection",    Label = "关联工段",   SortKey = "relatedsection", FilterType = "string", Width = "120" },
-        new() { Key = "LifecycleStatus",   Label = "生命周期",   SortKey = "lifecyclestatus", FilterType = "enum", Width = "120",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<LifecycleStatus>() },
-        new() { Key = "UsageType",         Label = "作用类型",   SortKey = "usagetype", FilterType = "enum", Width = "120",
+        // 组1 基础信息
+        new() { Key = "EquipmentCode",     Label = "设备编码",   SortKey = "equipmentcode", FilterType = "string", Width = "110", IsRequired = true, GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "Location",          Label = "区域车间",   SortKey = "location", FilterType = "string", Width = "140", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "EquipmentShortName",Label = "设备名称",   SortKey = "equipmentshortname", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "RelatedSection",    Label = "关联工段",   SortKey = "relatedsection", FilterType = "string", Width = "180", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "RelatedProcessKey", Label = "关联生产模式", SortKey = "relatedprocesskey", FilterType = "string", Width = "180", GroupKey = 1, GroupName = "基础信息" },
+        new() { Key = "UsageType",         Label = "作用类型",   SortKey = "usagetype", FilterType = "enum", Width = "110", GroupKey = 1, GroupName = "基础信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<UsageType>() },
-        new() { Key = "RunningStatus",     Label = "运行状态", SortKey = "runningstatus", FilterType = "enum", Width = "120",
+        new() { Key = "Remark",            Label = "备注",       SortKey = "remark", FilterType = "string", Width = "160", GroupKey = 1, GroupName = "基础信息" },
+        // 组2 设备详情
+        new() { Key = "EquipmentName",     Label = "设备全称",   SortKey = "equipmentname", FilterType = "string", Width = "150", IsRequired = true, GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "ModelNumber",       Label = "型号规格",   SortKey = "modelnumber", FilterType = "string", Width = "130", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "TechnicalParams",   Label = "技术参数",   SortKey = "technicalparams", FilterType = "string", Width = "170", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "Manufacturer",      Label = "制造商",     SortKey = "manufacturer", FilterType = "string", Width = "130", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "InstallationDate",  Label = "安装日期",   SortKey = "installationdate", FilterType = "date", Width = "120", GroupKey = 2, GroupName = "设备详情" },
+        new() { Key = "LifecycleStatus",   Label = "生命周期",   SortKey = "lifecyclestatus", FilterType = "enum", Width = "110", GroupKey = 2, GroupName = "设备详情",
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<LifecycleStatus>() },
+        // 组3 点检保养要求
+        new() { Key = "NeedInspection",    Label = "需点检",     SortKey = "needinspection", FilterType = "boolean", Width = "70", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "InspectionPerson",  Label = "点检负责人", SortKey = "inspectionperson", FilterType = "string", Width = "190", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "InspectionCycleDays",Label = "点检周期",  SortKey = "inspectioncycledays", Width = "90", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "NeedMaintenance",   Label = "需保养",     SortKey = "needmaintenance", FilterType = "boolean", Width = "70", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "MaintPerson",       Label = "保养负责人", SortKey = "maintperson", FilterType = "string", Width = "190", GroupKey = 3, GroupName = "点检保养要求" },
+        new() { Key = "MaintCycleDays",    Label = "保养周期",   SortKey = "maintcycledays", Width = "90", GroupKey = 3, GroupName = "点检保养要求" },
+        // 组4 运行情况（实时计算，只读）
+        new() { Key = "InspectionStatus",  Label = "点检状况", SortKey = "inspectionstatus", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "运行情况",
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<EquipmentTaskStatus>() },
+        new() { Key = "LastInspectionDate",Label = "最近点检日", SortKey = "lastinspectiondate", Width = "120", GroupKey = 4, GroupName = "运行情况" },
+        new() { Key = "MaintStatus",       Label = "保养状况", SortKey = "maintstatus", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "运行情况",
+            EnumOptions = DisplayHelper.GetEnumFilterOptions<EquipmentTaskStatus>() },
+        new() { Key = "LastMaintDate",     Label = "最近保养日", SortKey = "lastmaintdate", Width = "120", GroupKey = 4, GroupName = "运行情况" },
+        new() { Key = "RunningStatus",     Label = "运行状态", SortKey = "runningstatus", FilterType = "enum", Width = "100", GroupKey = 4, GroupName = "运行情况",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RunningStatus>() },
-        new() { Key = "InspectionStatus",  Label = "点检状况", SortKey = "inspectionstatus", FilterType = "enum", Width = "120",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<EquipmentTaskStatus>() },
-        new() { Key = "NeedInspection",    Label = "需点检",     SortKey = "needinspection", FilterType = "boolean", Width = "60" },
-        new() { Key = "InspectionPerson",  Label = "点检负责人", SortKey = "inspectionperson", FilterType = "string", Width = "120" },
-        new() { Key = "InspectionCycleDays",Label = "点检周期",  SortKey = "inspectioncycledays", Width = "80" },
-        new() { Key = "CurrentInspectionStartDate",Label = "本次点检日起始", SortKey = "currentinspectionstartdate", FilterType = "date", Width = "120" },
-        new() { Key = "MaintStatus",       Label = "保养状况", SortKey = "maintstatus", FilterType = "enum", Width = "120",
-            EnumOptions = DisplayHelper.GetEnumFilterOptions<EquipmentTaskStatus>() },
-        new() { Key = "NeedMaintenance",   Label = "需保养",     SortKey = "needmaintenance", FilterType = "boolean", Width = "60" },
-        new() { Key = "MaintPerson",       Label = "保养负责人", SortKey = "maintperson", FilterType = "string", Width = "120" },
-        new() { Key = "MaintCycleDays",    Label = "保养周期",   SortKey = "maintcycledays", Width = "80" },
-        new() { Key = "CurrentMaintStartDate",Label = "本次保养日起始", SortKey = "currentmaintstartdate", FilterType = "date", Width = "120" },
-        new() { Key = "LastRepairDate",    Label = "最近维修日期", SortKey = "lastrepairdate", FilterType = "date", Width = "120" },
-        new() { Key = "Remark",            Label = "备注",       SortKey = "remark", FilterType = "string", Width = "120" },
+        new() { Key = "LastRepairDate",    Label = "最近维修日期", SortKey = "lastrepairdate", FilterType = "date", Width = "120", GroupKey = 4, GroupName = "运行情况" },
     };
+
+    // ========== 分组表头 ==========
+
+    private const int CheckboxColumnWidth = 40;
+    private const int ActionColumnWidth = 110;
+
+    private class GroupHeaderInfo
+    {
+        public int GroupKey { get; init; }
+        public string GroupName { get; init; } = "";
+        public int TotalWidth { get; init; }
+        public string CssClass { get; init; } = "";
+    }
+
+    /// <summary>按列定义的 GroupKey 连续段聚合出分组表头（首项 40px 占位对齐勾选列）</summary>
+    private List<GroupHeaderInfo> GetGroupHeaders()
+    {
+        var result = new List<GroupHeaderInfo>
+        {
+            new() { GroupKey = 0, GroupName = "", TotalWidth = CheckboxColumnWidth, CssClass = "" }
+        };
+        int? lastKey = null;
+        int totalWidth = 0;
+        var groupKey = 0;
+        var groupName = "";
+        var count = 0;
+
+        foreach (var col in _visibleColumns)
+        {
+            var gk = col.GroupKey ?? 0;
+            if (gk != lastKey && lastKey.HasValue)
+            {
+                result.Add(new GroupHeaderInfo
+                {
+                    GroupKey = groupKey,
+                    GroupName = groupName,
+                    TotalWidth = totalWidth,
+                    CssClass = GetHeaderGroupCss(groupKey, true)
+                });
+                totalWidth = 0;
+                count = 0;
+            }
+            groupKey = gk;
+            groupName = col.GroupName ?? "";
+            totalWidth += int.TryParse(col.Width, out var w) ? w : 90;
+            count++;
+            lastKey = gk;
+        }
+        if (count > 0)
+        {
+            result.Add(new GroupHeaderInfo
+            {
+                GroupKey = groupKey,
+                GroupName = groupName,
+                TotalWidth = totalWidth,
+                CssClass = GetHeaderGroupCss(groupKey, true)
+            });
+        }
+        return result;
+    }
+
+    private static string GetHeaderGroupCss(int? groupKey, bool isGroupStart)
+    {
+        var cls = groupKey switch
+        {
+            1 => "col-g1",
+            2 => "col-g2",
+            3 => "col-g3",
+            4 => "col-g4",
+            _ => ""
+        };
+        if (isGroupStart && groupKey > 1) cls += " col-group-start";
+        return cls;
+    }
+
+    private static string GetCellGroupCss(int? groupKey, bool isGroupStart)
+    {
+        var cls = groupKey switch
+        {
+            1 => "col-g1-cell",
+            2 => "col-g2-cell",
+            3 => "col-g3-cell",
+            4 => "col-g4-cell",
+            _ => ""
+        };
+        if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
+        return cls;
+    }
 
     // ========== 列选择操作 ==========
 
@@ -126,7 +237,7 @@ public partial class Equipments
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("equipment", null, _allColumns);
+        await ColumnPrefs.SaveAsync("equipment", ColumnPrefsVersion, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -290,6 +401,184 @@ public partial class Equipments
                 _filterContextOptions[col.Key] = DisplayHelper.GetBoolFilterOptions(col);
             }
         }
+
+        // 「区域车间」并入区域车间候选（与存量值去重，便于按车间筛选）
+        if (_workshopAreaOptions.Count > 0)
+        {
+            if (!_filterContextOptions.TryGetValue("Location", out var locationOptions) || locationOptions == null)
+                locationOptions = new List<ExcelFilterOption>();
+            foreach (var name in _workshopAreaOptions)
+            {
+                if (!locationOptions.Any(o => string.Equals(o.Value, name, StringComparison.Ordinal)))
+                    locationOptions.Add(new ExcelFilterOption { Value = name, Display = name, Count = 0 });
+            }
+            _filterContextOptions["Location"] = locationOptions;
+        }
+
+        // 「关联生产模式」筛选选项：值仍是 ProcessKey，显示改用生产模式中文名
+        if (_filterContextOptions.TryGetValue("RelatedProcessKey", out var processOptions) && processOptions != null)
+        {
+            foreach (var opt in processOptions)
+                opt.Display = ProcessDisplayHelper.GetProcessNameTextOrDash(opt.Value);
+        }
+
+        // 「关联工段」筛选选项：值仍是工段 Key，显示改用工段中文名
+        if (_filterContextOptions.TryGetValue("RelatedSection", out var sectionOptions) && sectionOptions != null)
+        {
+            foreach (var opt in sectionOptions)
+                opt.Display = SectionDisplayHelper.GetSectionNameText(opt.Value);
+        }
+    }
+
+    // ========== 生产模式候选（设备「关联生产模式」用） ==========
+
+    private async Task LoadProcessOptionsAsync()
+    {
+        var result = await ProcessDefinitionService.GetEnabledProcessesAsync();
+        _processOptions = result.Success && result.Data != null ? result.Data : new List<ProcessInfoDto>();
+    }
+
+    // ========== 区域车间候选（设备「所在区域」用） ==========
+
+    private async Task LoadWorkshopAreaOptionsAsync()
+    {
+        // 候选 = 区域车间字典启用项 ∪ 设备台账现有值（允许手填档案外值）
+        var result = await EquipmentService.GetLocationOptionsAsync();
+        _workshopAreaOptions = result.Success && result.Data != null ? result.Data : new List<string>();
+    }
+
+    // ========== 工段候选（「关联工段」行内多选） ==========
+
+    private async Task LoadSectionOptionsAsync()
+    {
+        try
+        {
+            var r = await StandardWorkDayService.GetEnabledSectionsAsync();
+            if (r.Success && r.Data != null)
+                _sectionOptions = r.Data
+                    .OrderBy(x => x.DisplayOrder)
+                    .Select(x => (x.SectionKey, SectionDisplayHelper.GetSectionNameText(x.SectionKey)))
+                    .ToList();
+            else
+                _sectionOptions = SectionKeys.All.Select(k => (k, SectionDisplayHelper.GetSectionNameText(k))).ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载工段选项失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+            _sectionOptions = SectionKeys.All.Select(k => (k, SectionDisplayHelper.GetSectionNameText(k))).ToList();
+        }
+    }
+
+    // ========== 点检/保养负责人候选（员工名单，可多选） ==========
+
+    private async Task LoadPersonOptionsAsync()
+    {
+        try
+        {
+            var r = await EmployeeService.GetAllActiveAsync();
+            if (r.Success && r.Data != null)
+                _personOptions = r.Data
+                    .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+                    .OrderBy(e => e.Code, StringComparer.OrdinalIgnoreCase)
+                    .Select(e => $"{e.Name}({e.Code})")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载员工名单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+        }
+    }
+
+    private Task<IEnumerable<string>> SearchWorkshopAreaAsync(string? keyword)
+    {
+        if (_workshopAreaOptions.Count == 0)
+            return Task.FromResult<IEnumerable<string>>(Array.Empty<string>());
+        if (string.IsNullOrWhiteSpace(keyword))
+            return Task.FromResult<IEnumerable<string>>(_workshopAreaOptions);
+        var kw = keyword.Trim();
+        return Task.FromResult<IEnumerable<string>>(
+            _workshopAreaOptions.Where(o => o.Contains(kw, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // ========== 多值串辅助（关联工段/生产模式 = 英文 Key 逗号串；负责人 = 「、」拼接） ==========
+
+    private static List<string> SplitKeys(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? new List<string>()
+            : text.Split(new[] { ',', '，', '、', ';', '；' },
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+    private static string? JoinKeys(IEnumerable<string>? values)
+    {
+        var list = values?
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return list == null || list.Count == 0 ? null : string.Join(",", list);
+    }
+
+    private static List<string> SplitPersons(string? text) => SplitKeys(text);
+
+    private static string? JoinPersons(IEnumerable<string>? values)
+    {
+        var list = values?
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return list == null || list.Count == 0 ? null : string.Join("、", list);
+    }
+
+    /// <summary>工段候选：启用工段 + 当前已选（防止历史 Key 在候选里消失而无法取消）</summary>
+    private List<(string Key, string Text)> GetSectionOptions(string? current)
+    {
+        var opts = new List<(string Key, string Text)>(_sectionOptions);
+        foreach (var key in SplitKeys(current))
+        {
+            if (!opts.Any(o => string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase)))
+                opts.Add((key, SectionDisplayHelper.GetSectionNameText(key)));
+        }
+        return opts;
+    }
+
+    /// <summary>生产模式候选：启用生产模式 + 当前已选</summary>
+    private List<ProcessInfoDto> GetProcessOptions(string? current)
+    {
+        var opts = new List<ProcessInfoDto>(_processOptions);
+        foreach (var key in SplitKeys(current))
+        {
+            if (!opts.Any(o => string.Equals(o.ProcessKey, key, StringComparison.OrdinalIgnoreCase)))
+                opts.Add(new ProcessInfoDto { ProcessKey = key, ProcessName = ProcessDisplayHelper.GetProcessNameTextOrDash(key) });
+        }
+        return opts;
+    }
+
+    /// <summary>负责人候选：员工名单 + 当前已选</summary>
+    private List<string> GetPersonOptions(string? current)
+    {
+        var opts = new List<string>(_personOptions);
+        foreach (var p in SplitPersons(current))
+        {
+            if (!opts.Contains(p, StringComparer.OrdinalIgnoreCase))
+                opts.Add(p);
+        }
+        return opts;
+    }
+
+    /// <summary>关联工段多值串 → 中文名（「、」连接）</summary>
+    private static string FormatSectionNames(string? raw)
+    {
+        var parts = SplitKeys(raw);
+        return parts.Count == 0 ? "" : string.Join("、", parts.Select(p => SectionDisplayHelper.GetSectionNameText(p)));
+    }
+
+    /// <summary>关联生产模式多值串 → 中文名（「、」连接）</summary>
+    private static string FormatProcessNames(string? raw)
+    {
+        var parts = SplitKeys(raw);
+        return parts.Count == 0 ? "" : string.Join("、", parts.Select(p => ProcessDisplayHelper.GetProcessNameTextOrDash(p)));
     }
 
     // ========== ExcelFilter 事件 ==========
@@ -331,7 +620,7 @@ public partial class Equipments
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("equipment", null);
+        var saved = await ColumnPrefs.LoadAsync("equipment", ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -378,6 +667,11 @@ public partial class Equipments
         if (savedState != null && table != null)
             await table.ReloadServerData();
 
+        // 先取车间/生产模式/工段/员工候选，再构建筛选上下文（区域车间要并入车间名、生产模式要显示中文）
+        await LoadWorkshopAreaOptionsAsync();
+        await LoadProcessOptionsAsync();
+        await LoadSectionOptionsAsync();
+        await LoadPersonOptionsAsync();
         await LoadFilterContextsAsync();
     }
 
@@ -389,6 +683,9 @@ public partial class Equipments
             if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#equipment-list-table"))
                 _isArrowNavSetup = false;
         }
+
+        // 分组标题栏：测量实际列宽 + 同步滚动
+        await JS.InvokeVoidAsync("initGroupHeaders", "#equipment-list-table");
     }
 
     private void NavigateToCreate() => Navigation.NavigateTo("/equipment/create");
@@ -401,6 +698,7 @@ public partial class Equipments
         _editCache[item.Id] = new EquipmentEditCache
         {
             EquipmentCode = item.EquipmentCode,
+            EquipmentShortName = item.EquipmentShortName,
             EquipmentName = item.EquipmentName,
             ModelNumber = item.ModelNumber,
             TechnicalParams = item.TechnicalParams,
@@ -409,14 +707,13 @@ public partial class Equipments
             Remark = item.Remark,
             Location = item.Location,
             RelatedSection = item.RelatedSection,
+            RelatedProcessKey = item.RelatedProcessKey,
             NeedInspection = item.NeedInspection,
             InspectionPerson = item.InspectionPerson,
             InspectionCycleDays = item.InspectionCycleDays,
-            CurrentInspectionStartDateText = item.CurrentInspectionStartDate?.ToString("yyyy-MM-dd"),
             NeedMaintenance = item.NeedMaintenance,
             MaintPerson = item.MaintPerson,
             MaintCycleDays = item.MaintCycleDays,
-            CurrentMaintStartDateText = item.CurrentMaintStartDate?.ToString("yyyy-MM-dd"),
             LastRepairDateText = item.LastRepairDate?.ToString("yyyy-MM-dd"),
             LifecycleStatus = item.LifecycleStatus,
             UsageType = item.UsageType
@@ -435,11 +732,9 @@ public partial class Equipments
 
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(cache.EquipmentCode)) errors.Add("设备编码不能为空");
-        if (string.IsNullOrWhiteSpace(cache.EquipmentName)) errors.Add("设备名称不能为空");
+        if (string.IsNullOrWhiteSpace(cache.EquipmentName)) errors.Add("设备全称不能为空");
 
         DateTime? installationDate = null;
-        DateTime? inspStartDate = null;
-        DateTime? maintStartDate = null;
 
         if (!string.IsNullOrWhiteSpace(cache.InstallationDateText))
         {
@@ -447,22 +742,6 @@ public partial class Equipments
                 installationDate = parsedInst;
             else
                 errors.Add("安装日期格式无效");
-        }
-
-        if (!string.IsNullOrWhiteSpace(cache.CurrentInspectionStartDateText))
-        {
-            if (DateTime.TryParse(cache.CurrentInspectionStartDateText, out var parsedInsp))
-                inspStartDate = parsedInsp;
-            else
-                errors.Add("本次点检日起始格式无效");
-        }
-
-        if (!string.IsNullOrWhiteSpace(cache.CurrentMaintStartDateText))
-        {
-            if (DateTime.TryParse(cache.CurrentMaintStartDateText, out var parsedMaint))
-                maintStartDate = parsedMaint;
-            else
-                errors.Add("本次保养日起始格式无效");
         }
 
         if (errors.Any())
@@ -476,6 +755,7 @@ public partial class Equipments
             var request = new UpdateEquipmentRequest
             {
                 EquipmentCode = cache.EquipmentCode,
+                EquipmentShortName = cache.EquipmentShortName,
                 EquipmentName = cache.EquipmentName,
                 ModelNumber = cache.ModelNumber,
                 TechnicalParams = cache.TechnicalParams,
@@ -484,14 +764,13 @@ public partial class Equipments
                 Remark = cache.Remark,
                 Location = cache.Location ?? "",
                 RelatedSection = cache.RelatedSection,
+                RelatedProcessKey = cache.RelatedProcessKey,
                 NeedInspection = cache.NeedInspection,
                 InspectionPerson = cache.InspectionPerson,
                 InspectionCycleDays = cache.InspectionCycleDays,
-                CurrentInspectionStartDate = inspStartDate,
                 NeedMaintenance = cache.NeedMaintenance,
                 MaintPerson = cache.MaintPerson,
                 MaintCycleDays = cache.MaintCycleDays,
-                CurrentMaintStartDate = maintStartDate,
                 LifecycleStatus = cache.LifecycleStatus,
                 UsageType = cache.UsageType
             };
@@ -610,7 +889,7 @@ public partial class Equipments
     {
         if (_editingIds.Contains(item.Id) && _editCache.TryGetValue(item.Id, out var cache))
         {
-            RenderEditCell(cache, col)(builder);
+            RenderEditCell(item, cache, col)(builder);
             return;
         }
 
@@ -618,6 +897,9 @@ public partial class Equipments
         {
             case "EquipmentCode":
                 builder.AddContent(0, item.EquipmentCode);
+                break;
+            case "EquipmentShortName":
+                builder.AddContent(0, item.EquipmentShortName);
                 break;
             case "EquipmentName":
                 builder.AddContent(0, item.EquipmentName);
@@ -638,7 +920,10 @@ public partial class Equipments
                 builder.AddContent(0, item.Location);
                 break;
             case "RelatedSection":
-                builder.AddContent(0, item.RelatedSection);
+                builder.AddContent(0, FormatSectionNames(item.RelatedSection));
+                break;
+            case "RelatedProcessKey":
+                builder.AddContent(0, FormatProcessNames(item.RelatedProcessKey));
                 break;
             case "LifecycleStatus":
                 builder.OpenComponent<MudChip>(0);
@@ -673,8 +958,8 @@ public partial class Equipments
             case "InspectionCycleDays":
                 builder.AddContent(0, item.InspectionCycleDays > 0 ? item.InspectionCycleDays.ToString() : "");
                 break;
-            case "CurrentInspectionStartDate":
-                builder.AddContent(0, item.CurrentInspectionStartDate?.ToString("yyyy-MM-dd"));
+            case "LastInspectionDate":
+                builder.AddContent(0, item.LastInspectionDate?.ToString("yyyy-MM-dd"));
                 break;
             case "MaintStatus":
                 builder.OpenComponent<MudChip>(0);
@@ -692,8 +977,8 @@ public partial class Equipments
             case "MaintCycleDays":
                 builder.AddContent(0, item.MaintCycleDays > 0 ? item.MaintCycleDays.ToString() : "");
                 break;
-            case "CurrentMaintStartDate":
-                builder.AddContent(0, item.CurrentMaintStartDate?.ToString("yyyy-MM-dd"));
+            case "LastMaintDate":
+                builder.AddContent(0, item.LastMaintDate?.ToString("yyyy-MM-dd"));
                 break;
             case "LastRepairDate":
                 builder.AddContent(0, item.LastRepairDate?.ToString("yyyy-MM-dd"));
@@ -707,7 +992,7 @@ public partial class Equipments
         }
     };
 
-    private RenderFragment RenderEditCell(EquipmentEditCache cache, ColumnDef col) => builder =>
+    private RenderFragment RenderEditCell(EquipmentListDto item, EquipmentEditCache cache, ColumnDef col) => builder =>
     {
         switch (col.Key)
         {
@@ -718,6 +1003,15 @@ public partial class Equipments
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "Value", cache.EquipmentCode);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.EquipmentCode = v));
+                builder.CloseComponent();
+                break;
+            case "EquipmentShortName":
+                builder.OpenComponent<MudTextField<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "Value", cache.EquipmentShortName);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.EquipmentShortName = v));
                 builder.CloseComponent();
                 break;
             case "EquipmentName":
@@ -767,21 +1061,67 @@ public partial class Equipments
                 builder.CloseComponent();
                 break;
             case "Location":
-                builder.OpenComponent<MudTextField<string>>(0);
+                builder.OpenComponent<MudAutocomplete<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.Location);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Location = v));
+                builder.AddAttribute(4, "CoerceValue", true);
+                builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                builder.AddAttribute(6, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchWorkshopAreaAsync);
+                builder.AddAttribute(7, "Value", cache.Location);
+                builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Location = v));
+                // MudAutocomplete.MaxItems 默认只显示 10 项，区域车间可超过该数 → 放开
+                builder.AddAttribute(9, "MaxItems", int.MaxValue);
                 builder.CloseComponent();
                 break;
             case "RelatedSection":
-                builder.OpenComponent<MudTextField<string>>(0);
+                // 关联工段：多选（勾选多个工段，存英文 Key 逗号串）
+                builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.RelatedSection);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.RelatedSection = v));
+                builder.AddAttribute(4, "MultiSelection", true);
+                builder.AddAttribute(5, "SelectedValues", SplitKeys(cache.RelatedSection));
+                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => cache.RelatedSection = JoinKeys(v)));
+                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(v => SectionDisplayHelper.GetSectionNameText(v)));
+                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
+                builder.AddAttribute(9, "PopoverClass", "cell-multi-select-popover");
+                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
+                {
+                    foreach (var opt in GetSectionOptions(cache.RelatedSection))
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", opt.Key);
+                        cb.AddAttribute(2, "Text", opt.Text);
+                        cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt.Text)));
+                        cb.CloseComponent();
+                    }
+                }));
+                builder.CloseComponent();
+                break;
+            case "RelatedProcessKey":
+                // 关联生产模式：多选（勾选多个生产模式，存英文 Key 逗号串）
+                builder.OpenComponent<MudSelect<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "MultiSelection", true);
+                builder.AddAttribute(5, "SelectedValues", SplitKeys(cache.RelatedProcessKey));
+                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => cache.RelatedProcessKey = JoinKeys(v)));
+                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(v => ProcessDisplayHelper.GetProcessNameTextOrDash(v)));
+                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
+                builder.AddAttribute(9, "PopoverClass", "cell-multi-select-popover");
+                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
+                {
+                    foreach (var p in GetProcessOptions(cache.RelatedProcessKey))
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", p.ProcessKey);
+                        cb.AddAttribute(2, "Text", p.ProcessName);
+                        cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, p.ProcessName)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "LifecycleStatus":
@@ -791,7 +1131,8 @@ public partial class Equipments
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "Value", cache.LifecycleStatus);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<LifecycleStatus>(this, v => cache.LifecycleStatus = v));
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                builder.AddAttribute(6, "PopoverClass", "cell-enum-select-popover");
+                builder.AddAttribute(7, "ChildContent", (RenderFragment)(cb =>
                 {
                     foreach (var opt in DisplayHelper.GetEnumOptions<LifecycleStatus>())
                     {
@@ -811,7 +1152,8 @@ public partial class Equipments
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "Value", cache.UsageType);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<UsageType>(this, v => cache.UsageType = v));
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                builder.AddAttribute(6, "PopoverClass", "cell-enum-select-popover");
+                builder.AddAttribute(7, "ChildContent", (RenderFragment)(cb =>
                 {
                     foreach (var opt in DisplayHelper.GetEnumOptions<UsageType>())
                     {
@@ -827,25 +1169,27 @@ public partial class Equipments
             case "RunningStatus":
             case "InspectionStatus":
             case "MaintStatus":
-                // 状态字段只读显示
-                var statusItem = _pageItems.FirstOrDefault(i => _editCache.ContainsKey(i.Id));
-                if (statusItem != null)
+                // 组4 运行情况：实时只读显示
+                builder.OpenComponent<MudChip>(0);
+                builder.AddAttribute(1, "Size", Size.Small);
+                if (col.Key == "RunningStatus")
                 {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    if (col.Key == "RunningStatus")
-                    {
-                        builder.AddAttribute(2, "Color", DisplayHelper.GetRunningStatusColor(statusItem.RunningStatus));
-                        builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetRunningStatusText(statusItem.RunningStatus))));
-                    }
-                    else
-                    {
-                        var st = col.Key == "InspectionStatus" ? statusItem.InspectionStatus : statusItem.MaintStatus;
-                        builder.AddAttribute(2, "Color", DisplayHelper.GetEquipmentTaskStatusColor(st));
-                        builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetEquipmentTaskStatusText(st))));
-                    }
-                    builder.CloseComponent();
+                    builder.AddAttribute(2, "Color", DisplayHelper.GetRunningStatusColor(item.RunningStatus));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetRunningStatusText(item.RunningStatus))));
                 }
+                else
+                {
+                    var st = col.Key == "InspectionStatus" ? item.InspectionStatus : item.MaintStatus;
+                    builder.AddAttribute(2, "Color", DisplayHelper.GetEquipmentTaskStatusColor(st));
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetEquipmentTaskStatusText(st))));
+                }
+                builder.CloseComponent();
+                break;
+            case "LastInspectionDate":
+                builder.AddContent(0, item.LastInspectionDate?.ToString("yyyy-MM-dd"));
+                break;
+            case "LastMaintDate":
+                builder.AddContent(0, item.LastMaintDate?.ToString("yyyy-MM-dd"));
                 break;
             case "NeedInspection":
                 builder.OpenComponent<MudCheckBox<bool>>(0);
@@ -855,12 +1199,26 @@ public partial class Equipments
                 builder.CloseComponent();
                 break;
             case "InspectionPerson":
-                builder.OpenComponent<MudTextField<string>>(0);
+                builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.InspectionPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.InspectionPerson = v));
+                builder.AddAttribute(4, "MultiSelection", true);
+                builder.AddAttribute(5, "SelectedValues", SplitPersons(cache.InspectionPerson));
+                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => cache.InspectionPerson = JoinPersons(v)));
+                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(s => s));
+                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
+                builder.AddAttribute(9, "PopoverClass", "operator-select-popover");
+                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
+                {
+                    foreach (var opt in GetPersonOptions(cache.InspectionPerson))
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", opt);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "InspectionCycleDays":
@@ -873,16 +1231,6 @@ public partial class Equipments
                 builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => cache.InspectionCycleDays = v ?? 0));
                 builder.CloseComponent();
                 break;
-            case "CurrentInspectionStartDate":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.CurrentInspectionStartDateText);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.CurrentInspectionStartDateText = v));
-                builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd");
-                builder.CloseComponent();
-                break;
             case "NeedMaintenance":
                 builder.OpenComponent<MudCheckBox<bool>>(0);
                 builder.AddAttribute(1, "Dense", true);
@@ -891,12 +1239,26 @@ public partial class Equipments
                 builder.CloseComponent();
                 break;
             case "MaintPerson":
-                builder.OpenComponent<MudTextField<string>>(0);
+                builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.MaintPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.MaintPerson = v));
+                builder.AddAttribute(4, "MultiSelection", true);
+                builder.AddAttribute(5, "SelectedValues", SplitPersons(cache.MaintPerson));
+                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => cache.MaintPerson = JoinPersons(v)));
+                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(s => s));
+                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
+                builder.AddAttribute(9, "PopoverClass", "operator-select-popover");
+                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
+                {
+                    foreach (var opt in GetPersonOptions(cache.MaintPerson))
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", opt);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "MaintCycleDays":
@@ -907,16 +1269,6 @@ public partial class Equipments
                 builder.AddAttribute(4, "HideSpinButtons", true);
                 builder.AddAttribute(5, "Value", cache.MaintCycleDays);
                 builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => cache.MaintCycleDays = v ?? 0));
-                builder.CloseComponent();
-                break;
-            case "CurrentMaintStartDate":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.CurrentMaintStartDateText);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.CurrentMaintStartDateText = v));
-                builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd");
                 builder.CloseComponent();
                 break;
             case "LastRepairDate":

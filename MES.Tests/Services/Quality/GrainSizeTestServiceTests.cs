@@ -18,7 +18,7 @@ namespace MES.Tests.Services;
 public class GrainSizeTestServiceTests : TestBase
 {
     private static GrainSizeTestService CreateService(AppDbContext ctx)
-        => new(ctx, NullLogger<GrainSizeTestService>.Instance, new MemoryCache(new MemoryCacheOptions()));
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
     private static async Task<GrainSizeTest> SeedAsync(AppDbContext ctx, DateTime date, string furnaceNo = "FUR-1",
         string inspector = "张三", string grade = "Q345B", string specification = "219*8",

@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
@@ -47,14 +46,11 @@ namespace MES.Services.StandardRegister;
 public class ChemicalValidationRuleService : IChemicalValidationRuleService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<ChemicalValidationRuleService> _logger;
 
     public ChemicalValidationRuleService(
-        AppDbContext context,
-        ILogger<ChemicalValidationRuleService> logger)
+        AppDbContext context)
     {
         _context = context;
-        _logger = logger;
     }
 
     public async Task<PagedResult<ChemicalValidationRuleDto>> GetAllAsync(QueryParams query)

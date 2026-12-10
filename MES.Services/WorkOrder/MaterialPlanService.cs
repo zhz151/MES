@@ -188,41 +188,6 @@ public class MaterialPlanService : IMaterialPlanService
             throw new BusinessException(message);
     }
 
-    /// <summary>
-    /// 从生产模式请求项提取所有非空工段（供工艺周期内算）
-    /// </summary>
-    private static List<(string SectionName, int Sequence)> BuildProcessGroupSections(List<SavePlanProcessGroupItem> items)
-    {
-        var sections = new List<(string, int)>();
-        foreach (var pg in items)
-        {
-            sections.AddRange(ExtractSections(
-                pg.ColdRolling, pg.OilPipeCut, pg.Degrease, pg.EmulsionWash,
-                pg.UltrasonicWash, pg.ClothPolish, pg.BrightAnnealing, pg.Solution,
-                pg.Straighten, pg.CutToLength, pg.ThicknessMeasure, pg.Pickle,
-                pg.OuterPolish, pg.InnerPolish, pg.InnerGrinding, pg.OuterSpotGrinding,
-                pg.SandBlasting, pg.ShotBlasting, pg.Inspection, pg.WeldingHead,
-                pg.Welding, pg.Lubrication, pg.Packing, pg.Warehouse,
-                pg.Extra1, pg.Extra2,
-                pg.ColdDraw, pg.EndCutting, pg.InspectionSpare1, pg.InspectionSpare2, pg.Chamfering, pg.OtherDeformation,
-                pg.PMIInspection, pg.Endoscopy, pg.HydrostaticPressure,
-                pg.UnderwaterPneumatic, pg.EddyCurrent, pg.Ultrasonic, pg.PortColoring));
-        }
-        return sections;
-    }
-
-    /// <summary>
-    /// 按工单交货状态计算生产模式工艺周期（天）；算不出返回 0
-    /// </summary>
-    private async Task<int> ComputeStandardCycleAsync(int workOrderId, List<SavePlanProcessGroupItem> items)
-    {
-        var workOrder = await _context.WorkOrders.FindAsync(workOrderId);
-        if (workOrder == null) return 0;
-        var sections = BuildProcessGroupSections(items);
-        var dayMap = await _standardWorkDayService.GetStandardDaysMapAsync();
-        return CalculateStandardCycleFromSections(sections, dayMap);
-    }
-
     #endregion
 
     #region 原料采购计划

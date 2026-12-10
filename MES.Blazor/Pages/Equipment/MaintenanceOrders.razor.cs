@@ -54,6 +54,8 @@ public partial class MaintenanceOrders
 
     // ========== 列定义 ==========
 
+    private const string ColumnPrefsVersion = "v2";
+
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -61,11 +63,11 @@ public partial class MaintenanceOrders
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "MaintOrderNo",  Label = "保养单号",   SortKey = "maintorderno", FilterType = "string" },
+        new() { Key = "Location",       Label = "区域车间",   SortKey = "location", FilterType = "string" },
         new() { Key = "EquipmentName", Label = "设备名称",   SortKey = "equipmentname", FilterType = "string" },
         new() { Key = "EquipmentCode", Label = "设备编号",   SortKey = "equipmentcode", FilterType = "string" },
-        new() { Key = "Location",       Label = "所在区域",   SortKey = "location", FilterType = "string" },
-        new() { Key = "ActualDate",    Label = "实际日期",   SortKey = "actualdate", FilterType = "date" },
-        new() { Key = "Executor",      Label = "执行人",     SortKey = "executor", FilterType = "string" },
+        new() { Key = "ActualDate",    Label = "保养日期",   SortKey = "actualdate", FilterType = "date" },
+        new() { Key = "Executor",      Label = "保养人",     SortKey = "executor", FilterType = "string" },
         new() { Key = "ExecutionSummary", Label = "执行简述", SortKey = "executionsummary", FilterType = "string" },
         new() { Key = "Remark",        Label = "备注", SortKey = "remark", FilterType = "string" },
     };
@@ -239,7 +241,7 @@ public partial class MaintenanceOrders
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("maintenance-orders", null, _allColumns);
+        await ColumnPrefs.SaveAsync("maintenance-orders", ColumnPrefsVersion, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -253,7 +255,7 @@ public partial class MaintenanceOrders
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("maintenance-orders", null);
+        var saved = await ColumnPrefs.LoadAsync("maintenance-orders", ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -362,7 +364,7 @@ public partial class MaintenanceOrders
             if (DateTime.TryParse(cache.ActualDateText, out var parsedActual))
                 actualDate = parsedActual;
             else
-                errors.Add("实际日期格式无效");
+                errors.Add("保养日期格式无效");
         }
 
         if (errors.Any())
@@ -407,7 +409,7 @@ public partial class MaintenanceOrders
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除保养工单 \"{item.MaintOrderNo}\" 吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除保养记录 \"{item.MaintOrderNo}\" 吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -563,7 +565,7 @@ public partial class MaintenanceOrders
     {
         if (!selectedIds.Any())
         {
-            Snackbar.Add("请先选择要打印的保养工单", Severity.Warning);
+            Snackbar.Add("请先选择要打印的保养记录", Severity.Warning);
             return;
         }
         try

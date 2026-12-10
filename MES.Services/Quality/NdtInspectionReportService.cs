@@ -1,7 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
@@ -27,7 +26,6 @@ namespace MES.Services.Quality;
 public class NdtInspectionReportService : INdtInspectionReportService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<NdtInspectionReportService> _logger;
     private readonly IMemoryCache _cache;
 
     /// <summary>允许的无损检测类型（<see cref="InspectionItem"/> 枚举名）</summary>
@@ -37,10 +35,9 @@ public class NdtInspectionReportService : INdtInspectionReportService
         nameof(SectionKeys.Ultrasonic),
     };
 
-    public NdtInspectionReportService(AppDbContext context, ILogger<NdtInspectionReportService> logger, IMemoryCache cache)
+    public NdtInspectionReportService(AppDbContext context, IMemoryCache cache)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
     }
 

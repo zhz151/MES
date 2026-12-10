@@ -105,10 +105,10 @@
                         <MudAlert Severity="Severity.Warning" Class="mb-3">@_errorMessage</MudAlert>
                     }
 
-                    @* 待维修工单列表 *@
+                    @* 待维修记录列表 *@
                     @if (_pendingOrders.Count > 0)
                     {
-                        <MudText Typo="Typo.subtitle2" Class="mb-2 font-weight-bold">待维修工单</MudText>
+                        <MudText Typo="Typo.subtitle2" Class="mb-2 font-weight-bold">待维修记录</MudText>
 
                         @foreach (var order in _pendingOrders)
                         {
@@ -123,10 +123,6 @@
                                         else
                                         {
                                             <MudChip Size="Size.Small" Color="Color.Default">待维修</MudChip>
-                                        }
-                                        @if (!string.IsNullOrEmpty(order.FaultType))
-                                        {
-                                            <MudChip Size="Size.Small">@order.FaultType</MudChip>
                                         }
                                     </div>
                                     <MudText Typo="Typo.body2">@order.FaultDescription</MudText>
@@ -170,9 +166,22 @@
                                 完成维修 - @_activeOrder.RepairOrderNo
                             </MudText>
 
-                            <MudText Typo="Typo.body2" Class="mb-2">
-                                维修人：<strong>@_repairPerson</strong>
-                            </MudText>
+                            <MudSelect T="string" SelectedValues="_repairPersons"
+                                       SelectedValuesChanged="OnRepairPersonsChanged"
+                                       MultiSelection="true"
+                                       Label="维修人（可多选）"
+                                       Variant="Variant.Outlined"
+                                       Dense="true"
+                                       Class="mb-2"
+                                       MultiSelectionDelimiter="、"
+                                       PopoverClass="operator-select-popover"
+                                       ToStringFunc="@(s => s)"
+                                       Style="font-size: 0.875rem;">
+                                @foreach (var name in GetRepairPersonOptions())
+                                {
+                                    <MudSelectItem Value="@name">@name</MudSelectItem>
+                                }
+                            </MudSelect>
 
                             @* 维修类别 *@
                             <MudText Typo="Typo.subtitle2" Class="mb-1">维修类别</MudText>
@@ -208,33 +217,6 @@
                                           Class="mb-3"
                                           Style="font-size: 0.875rem;" />
 
-                            @* 其它维修人 *@
-                            <MudText Typo="Typo.subtitle2" Class="mb-1">其它维修人（选填，多人协作时添加）</MudText>
-                            <div class="d-flex align-center mb-2" style="gap: 8px;">
-                                <MudTextField @bind-Value="_otherPersonInput"
-                                              Label="输入姓名"
-                                              Variant="Variant.Outlined"
-                                              Style="flex: 1; font-size: 0.875rem; height: 44px;" />
-                                <MudIconButton Icon="@Icons.Material.Filled.PersonAdd"
-                                               Color="Color.Primary"
-                                               Size="Size.Small"
-                                               OnClick="AddOtherPerson"
-                                               Disabled="string.IsNullOrWhiteSpace(_otherPersonInput)" />
-                            </div>
-                            @if (_otherRepairPersons.Count > 0)
-                            {
-                                <div class="d-flex flex-wrap mb-3" style="gap: 4px;">
-                                    @foreach (var p in _otherRepairPersons)
-                                    {
-                                        <MudChip Size="Size.Small"
-                                                 Color="Color.Tertiary"
-                                                 OnDelete="() => RemoveOtherPerson(p)">
-                                            @p
-                                        </MudChip>
-                                    }
-                                </div>
-                            }
-
                             @* 提交按钮 *@
                             <MudButton Variant="Variant.Filled" Color="Color.Success"
                                        FullWidth="true"
@@ -254,13 +236,13 @@
                         </MudPaper>
                     }
 
-                    @* 如果没有待维修工单 *@
+                    @* 如果没有待维修记录 *@
                     @if (_pendingOrders.Count == 0 && _errorMessage == null)
                     {
                         <MudPaper Class="pa-4 text-center" Elevation="1">
                             <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" Color="Color.Success" Class="mb-2" />
-                            <MudText Typo="Typo.body1">该设备暂无待维修工单</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">所有维修工单均已完成</MudText>
+                            <MudText Typo="Typo.body1">该设备暂无待维修记录</MudText>
+                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">所有维修记录均已完成</MudText>
                         </MudPaper>
                     }
                 </div>
@@ -275,7 +257,7 @@
                     @if (_activeOrder != null)
                     {
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4 text-center">
-                            工单编号：@_activeOrder.RepairOrderNo
+                            维修单号：@_activeOrder.RepairOrderNo
                         </MudText>
                     }
                     <div class="d-flex" style="gap: 8px; width: 100%;">

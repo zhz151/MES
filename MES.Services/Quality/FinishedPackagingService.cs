@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
@@ -8,6 +7,7 @@ using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
 using MES.Core.Interfaces.Batch;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Quality;
 using MES.Core.Interfaces.WorkOrder;
@@ -33,20 +33,27 @@ public class FinishedPackagingService : IFinishedPackagingService
     private readonly IMemoryCache _cache;
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
-    private readonly ILogger<FinishedPackagingService>? _logger;
+    private readonly IOperatorNameValidator? _operatorNameValidator;
 
     public FinishedPackagingService(
         AppDbContext context,
         IMemoryCache cache,
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
-        ILogger<FinishedPackagingService>? logger = null)
+        IOperatorNameValidator? operatorNameValidator = null)
     {
         _context = context;
         _cache = cache;
         _storage = storage;
         _productionRecordService = productionRecordService;
-        _logger = logger;
+        _operatorNameValidator = operatorNameValidator;
+    }
+
+    /// <summary>操作人存在性校验（只校验启用员工存在性，不做职责硬校验；未注入校验器时跳过，便于既有单测）</summary>
+    private async Task EnsureOperatorValidAsync(string? operatorText, string? rowLabel = null)
+    {
+        if (_operatorNameValidator == null || string.IsNullOrWhiteSpace(operatorText)) return;
+        await _operatorNameValidator.EnsureValidOrThrowAsync(operatorText, rowLabel);
     }
 
     public async Task<FinishedPackagingDto?> GetByIdAsync(int id)
@@ -120,6 +127,8 @@ public class FinishedPackagingService : IFinishedPackagingService
 
     public async Task<FinishedPackagingDto> CreateAsync(CreateFinishedPackagingRequest request)
     {
+        await EnsureOperatorValidAsync(request.Operator);
+
         var snapshots = await LoadSnapshotsAsync(new[] { request.ProductionBatchNo });
         var snapshot = RequireSnapshot(snapshots, request.ProductionBatchNo);
 
@@ -129,7 +138,7 @@ public class FinishedPackagingService : IFinishedPackagingService
             snapshots, request.ForceSubmit, withRowNo: false);
 
         var workOrderLengths = await LoadWorkOrderLengthsAsync(new[] { snapshot.WorkOrderNo });
-        var entity = BuildEntity(request, snapshot, null, workOrderLengths);
+        var entity = BuildEntity(request, snapshot, workOrderLengths);
         entity.PackagingNo = await GeneratePackagingNoAsync(request.PackagingDate);
 
         _context.FinishedPackagingRecords.Add(entity);
@@ -142,6 +151,9 @@ public class FinishedPackagingService : IFinishedPackagingService
     public async Task<List<FinishedPackagingDto>> BatchCreateAsync(List<CreateFinishedPackagingRequest> requests)
     {
         if (requests.Count == 0) return new List<FinishedPackagingDto>();
+
+        for (var i = 0; i < requests.Count; i++)
+            await EnsureOperatorValidAsync(requests[i].Operator, $"第{i + 1}行");
 
         var snapshots = await LoadSnapshotsAsync(requests.Select(r => r.ProductionBatchNo));
 
@@ -156,7 +168,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         var workOrderLengths = await LoadWorkOrderLengthsAsync(snapshots.Values.Select(s => s.WorkOrderNo));
         var entities = requests.Select((r, i) =>
         {
-            try { return BuildEntity(r, RequireSnapshot(snapshots, r.ProductionBatchNo), null, workOrderLengths); }
+            try { return BuildEntity(r, RequireSnapshot(snapshots, r.ProductionBatchNo), workOrderLengths); }
             catch (BusinessException ex) { throw new BusinessException($"第{i + 1}行：{ex.Message}"); }
         }).ToList();
 
@@ -184,6 +196,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         // 主生产批号不允许改：一律以库内既有批号为准（批次派生字段全部按此批次重新覆写）
         // 附加批次可变 → 覆盖前保留旧值，刷新批次跟踪时新旧附加批次都要重算
         var oldAdditionalBatchNos = entity.AdditionalBatchNos;
+        await EnsureOperatorValidAsync(request.Operator);
         var snapshots = await LoadSnapshotsAsync(new[] { entity.ProductionBatchNo });
         var snapshot = RequireSnapshot(snapshots, entity.ProductionBatchNo);
 
@@ -193,7 +206,7 @@ public class FinishedPackagingService : IFinishedPackagingService
 
         // 复用新建的全部校验与装配逻辑（子表整体替换）
         var workOrderLengths = await LoadWorkOrderLengthsAsync(new[] { snapshot.WorkOrderNo });
-        var rebuilt = BuildEntity(request, snapshot, entity.Id, workOrderLengths);
+        var rebuilt = BuildEntity(request, snapshot, workOrderLengths);
 
         // 「一包一库」：已有入库记录的包装不允许改去向，否则库存与去向矛盾
         if (rebuilt.PackagingDestination != entity.PackagingDestination
@@ -599,7 +612,7 @@ public class FinishedPackagingService : IFinishedPackagingService
     /// <para>⚠️ 备料库去向：上述四项允许手改（留空回落批次快照），长度状态仍冻结为批次值。</para>
     /// </summary>
     private static FinishedPackagingRecord BuildEntity(CreateFinishedPackagingRequest request, BatchSnapshot snapshot,
-        int? updatingId, IReadOnlyDictionary<string, HashSet<decimal>> workOrderLengths)
+        IReadOnlyDictionary<string, HashSet<decimal>> workOrderLengths)
     {
         if (string.IsNullOrWhiteSpace(request.ProductionBatchNo))
             throw new BusinessException("生产批号不能为空");

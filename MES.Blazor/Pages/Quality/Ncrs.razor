@@ -158,10 +158,10 @@
                             }
 
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：「正常提交」来源为不合格反馈（人工上报），不受阈值约束，凡未生成不合格报告即无条件列出；
+                                注：「正常提交」来源为自检反馈（人工上报），不受阈值约束，凡未生成不合格报告即无条件列出；
                                 「超阈值遗漏」按（过程检验：生产批号×生产模式 / 成品检验：生产批号×成检类型×检验项目）分组，
                                 组内不合格合计（让步放行支 + 各档流向支，其中"流向明细"已展开）同时大于绝对支数阈值与占比阈值时列出一条，让步放行计入合计但不单独成行。
-                                反馈部门=位置（过程检验/不合格反馈取工段，成品检验取成检项目），物料类型按检验来源判定。
+                                反馈部门=位置（过程检验/自检反馈取工段，成品检验取成检项目），物料类型按检验来源判定。
                             </MudText>
                         }
                     </MudCardContent>
@@ -255,7 +255,7 @@
                 </div>
                 @if (_showPending && _pendingItems.Count > 0)
                 {
-                    @* ---- 组1：正常提交（不合格反馈，人工上报） ---- *@
+                    @* ---- 组1：正常提交（自检反馈，人工上报；数量列无意义，显示 "-"） ---- *@
                     <MudText Typo="Typo.body2" Class="font-weight-medium mt-3">待处理批次(正常提交)</MudText>
                     @if (_pendingNormal.Count == 0)
                     {
@@ -292,8 +292,8 @@
                                         </MudChip>
                                     </MudTd>
                                     <MudTd>@GetInspectionItemDisplay(item.InspectionItem, item.SourceType)</MudTd>
-                                    <MudTd>@item.DefectQuantity / @item.TotalQuantity</MudTd>
-                                    <MudTd Class="text-center">@item.Percentage.ToString("F1")%</MudTd>
+                                    <MudTd>@(IsFeedbackSource(item) ? "-" : $"{item.DefectQuantity} / {item.TotalQuantity}")</MudTd>
+                                    <MudTd Class="text-center">@(IsFeedbackSource(item) ? "-" : item.Percentage.ToString("F1") + "%")</MudTd>
                                 </RowTemplate>
                             </MudTable>
                         </div>

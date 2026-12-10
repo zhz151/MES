@@ -29,6 +29,12 @@ public class Employee : BaseEntity
     /// </summary>
     public string? GroupName { get; set; }
 
+    /// <summary>
+    /// 报工职责（存报工职责英文 Key 逗号串，如 "Weighing,OutsourceHandling"）— 用于「工段+生产模式」匹配不适用的
+    /// 特殊现场报工（称重/委外经办/巡检），职责命中的员工既是报工人员也是书面记录的可选人员；空 = 无报工职责。
+    /// </summary>
+    public string? ReportDuties { get; set; }
+
     /// <summary>是否启用</summary>
     public bool IsActive { get; set; } = true;
 }

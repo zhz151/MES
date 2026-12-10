@@ -30,7 +30,7 @@ public static class NcrPrintHelper
 
     /// <summary>
     /// 生成不合格报告 PDF：A4 竖版，每条记录独立成页。
-    /// 照片按 NCR 记录 Id 分组传入（取自关联的不合格反馈单附件；无照片的记录整区省略）。
+    /// 照片按 NCR 记录 Id 分组传入（取自关联的自检反馈单附件；无照片的记录整区省略）。
     /// </summary>
     public static byte[] GeneratePdf(List<NcrDto> entities,
         IReadOnlyDictionary<int, IReadOnlyList<PrintImage>>? imagesByNcr = null)
@@ -114,7 +114,7 @@ public static class NcrPrintHelper
             AppendFieldRow(table, "牌号", n.PlantGrade ?? "", "规格", n.Specification ?? "");
             AppendFieldRow(table, "次品支数", n.DefectiveQuantity?.ToString("G29") ?? "0", "次品重量", n.DefectiveWeight?.ToString("G29") ?? "0");
             AppendFieldSpan(table, "问题描述", n.ProblemDescription ?? "");
-            // 让步放行维度：仅被动来源（过程检验/成品检验超阈值建单）有值；主动（不合格反馈/人工上报）无此概念，不占版面
+            // 让步放行维度：仅被动来源（过程检验/成品检验超阈值建单）有值；主动（自检反馈/人工上报）无此概念，不占版面
             if (!string.IsNullOrEmpty(n.SourceGroupKey) || n.FlowDirection.HasValue)
             {
                 AppendFieldRow(table, "次品流向", GetFlowDirectionText(n.FlowDirection),
@@ -166,7 +166,7 @@ public static class NcrPrintHelper
                     .FontSize(8).FontColor(Colors.Grey.Darken2);
             });
 
-        // 问题照片（取自关联不合格反馈单附件；统一另起第 2 页，无照片则整页省略）
+        // 问题照片（取自关联自检反馈单附件；统一另起第 2 页，无照片则整页省略）
         if (imagesByNcr != null && imagesByNcr.TryGetValue(n.Id, out var images))
             ComposeImages(col, $"编号: NCR-{n.Id:D4}", "问题照片", images);
     }

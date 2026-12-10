@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
@@ -45,7 +45,7 @@ public class FurnaceRegistrationServiceTests : TestBase
     private FurnaceRegistrationService CreateService(AppDbContext ctx)
     {
         var ruleServiceMock = new Moq.Mock<IChemicalValidationRuleService>();
-        return new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<FurnaceRegistrationService>.Instance, ruleServiceMock.Object, new MemoryCache(new MemoryCacheOptions()));
+        return new(ctx, ruleServiceMock.Object, new MemoryCache(new MemoryCacheOptions()));
     }
 
     private async Task SeedFurnaceAsync(AppDbContext ctx, string furnaceNo = "FUR001",

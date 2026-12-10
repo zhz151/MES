@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
@@ -46,13 +45,11 @@ namespace MES.Services.Quality;
 public class GrainSizeTestService : IGrainSizeTestService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<GrainSizeTestService> _logger;
     private readonly IMemoryCache _cache;
 
-    public GrainSizeTestService(AppDbContext context, ILogger<GrainSizeTestService> logger, IMemoryCache cache)
+    public GrainSizeTestService(AppDbContext context, IMemoryCache cache)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
     }
 

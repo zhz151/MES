@@ -512,20 +512,13 @@ public partial class AppDbContext
             entity.Property(e => e.ProcessGroupId).IsRequired();
             entity.Property(e => e.ProcessName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
-            // 工段与执行序号：生产工段/过程检验必填，成品检验来源为空（无工段概念）
+            // 工段与执行序号：自检反馈必填工段
             entity.Property(e => e.SectionName).HasMaxLength(50);
             entity.Property(e => e.SequenceNumber);
-            entity.Property(e => e.InspectionItem).HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.ProductStatus).HasMaxLength(20);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
 
-            // G3: 数量信息
-            entity.Property(e => e.IncomingQuantity);
-            entity.Property(e => e.IncomingWeight).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.DefectQuantity);
-            entity.Property(e => e.DefectWeight);
-
-            // G4: 问题信息
+            // G3: 问题信息
             entity.Property(e => e.ProblemDescription).HasMaxLength(500);
 
             // 导航关系
@@ -616,8 +609,6 @@ public partial class AppDbContext
             entity.Property(e => e.ProductStatus).HasMaxLength(20);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
             entity.Property(e => e.ProductionUnit).HasMaxLength(100);
-            entity.Property(e => e.EquipmentName).HasMaxLength(100);
-            entity.Property(e => e.ProductionOperator).HasMaxLength(200);
 
             // G4: 整改闭环
             entity.Property(e => e.NeedRectification).IsRequired().HasDefaultValue(false);

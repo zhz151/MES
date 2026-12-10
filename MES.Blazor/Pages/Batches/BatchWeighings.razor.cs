@@ -43,18 +43,50 @@ public partial class BatchWeighings
     // ========== 分页汇总 ==========
     private Dictionary<string, string> _pageSums = new();
 
-    private static readonly HashSet<string> _summableColumnKeys = new()
-    {
-        "Quantity", "Weight"
-    };
-
     // ========== ExcelFilter 筛选 ==========
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
+    // 空值筛选哨兵（与 ExcelFilter 组件/后端 QueryableExtensions 约定一致）
+    private const string FilterNull = "__EXCEL_FILTER_NULL__";
+
     // ========== 内联编辑 ==========
     private readonly HashSet<int> _editingIds = new();
     private readonly Dictionary<int, EditCache> _editCache = new();
+
+    // ========== 称重人候选（报工职责=称重；无人配置该职责时回退全员） ==========
+    private List<string> _weighManNames = new();
+
+    private async Task LoadWeighManCandidatesAsync()
+    {
+        var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.Weighing);
+        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : null;
+        if (list == null)
+        {
+            var all = await EmployeeService.GetAllActiveAsync();
+            list = all.Success ? all.Data : null;
+        }
+        _weighManNames = (list ?? new List<MES.Core.DTOs.Configuration.EmployeeDto>())
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private Task<IEnumerable<string>> SearchWeighManAsync(string? value, CancellationToken ct)
+    {
+        var term = value?.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+            return Task.FromResult<IEnumerable<string>>(_weighManNames);
+        var filtered = _weighManNames
+            .Where(n => n.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        // 下拉打开时 value 就是当前已保存姓名：精确命中本人一项时仍返回全部候选，便于改选职责内其他人
+        if (filtered.Count == 1 && string.Equals(filtered[0], term, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IEnumerable<string>>(_weighManNames);
+        // 原值为档案外姓名时过滤为空，仍展示全部候选，保证可重新选人
+        return Task.FromResult<IEnumerable<string>>(filtered.Count > 0 ? filtered : _weighManNames);
+    }
 
     private sealed class EditCache
     {
@@ -182,10 +214,24 @@ public partial class BatchWeighings
     private string? SerializeFilters()
     {
         if (_columnFilters.Count == 0) return null;
-        var descriptors = _columnFilters
-            .Where(kv => kv.Value.Count > 0)
-            .Select(kv => new FilterDescriptor { Field = kv.Key, Operator = "in", Values = kv.Value.ToList() })
-            .ToList();
+        var descriptors = new List<FilterDescriptor>();
+        foreach (var kv in _columnFilters)
+        {
+            if (kv.Value.Count == 0) continue;
+            // 空值哨兵 → IncludeNull=true 生成 OR IS NULL；仅勾选空值时用 isnull 操作符
+            var hasNull = kv.Value.Contains(FilterNull);
+            var actualValues = kv.Value.Where(v => v != FilterNull).ToList();
+            if (hasNull)
+            {
+                descriptors.Add(actualValues.Count > 0
+                    ? new FilterDescriptor { Field = kv.Key, Operator = "in", Values = actualValues, IncludeNull = true }
+                    : new FilterDescriptor { Field = kv.Key, Operator = "isnull", IncludeNull = true });
+            }
+            else
+            {
+                descriptors.Add(new FilterDescriptor { Field = kv.Key, Operator = "in", Values = actualValues });
+            }
+        }
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
     }
 
@@ -198,7 +244,7 @@ public partial class BatchWeighings
         // 后端未提供 filter-contexts 端点：生产批号/工单号/订单号取当前页值兜底，其余列由 ExcelFilter 手工输入
         foreach (var col in _allColumns.Where(c => c.FilterType == "string"))
         {
-            _filterContextOptions[col.Key] = _pageItems
+            var values = _pageItems
                 .Select(i => col.Key switch
                 {
                     "ProductionBatchNo" => i.ProductionBatchNo,
@@ -216,6 +262,24 @@ public partial class BatchWeighings
                 })
                 .Where(v => !string.IsNullOrWhiteSpace(v))
                 .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            // 称重人：职责候选名单 ∪ 当前页值（避免选项随翻页/筛选收缩），并补「空值」项（历史数据多为空）
+            if (col.Key == "WeighMan")
+            {
+                values = values
+                    .Concat(_weighManNames)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(v => v, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+                _filterContextOptions[col.Key] = values
+                    .Select(v => new ExcelFilterOption { Value = v!, Display = v!, Count = 0 })
+                    .Append(new ExcelFilterOption { Value = FilterNull, Display = "空值", Count = 0 })
+                    .ToList();
+                continue;
+            }
+
+            _filterContextOptions[col.Key] = values
                 .Select(v => new ExcelFilterOption
                 {
                     Value = v!,
@@ -400,6 +464,7 @@ public partial class BatchWeighings
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadWeighManCandidatesAsync();
         _allColumns = GetAllColumnDefs();
 
         var saved = await ColumnPrefs.LoadAsync(StorageKey, ColumnPrefsVersion);
@@ -506,12 +571,15 @@ public partial class BatchWeighings
                     builder.CloseComponent();
                     return;
                 case "WeighMan":
-                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
                     builder.AddAttribute(1, "Dense", true);
                     builder.AddAttribute(2, "Variant", Variant.Outlined);
                     builder.AddAttribute(3, "Size", Size.Small);
-                    builder.AddAttribute(4, "Value", cache.WeighMan);
-                    builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.WeighMan = v));
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "SearchFuncWithCancel", (Func<string?, CancellationToken, Task<IEnumerable<string>>>)SearchWeighManAsync);
+                    builder.AddAttribute(7, "Value", cache.WeighMan);
+                    builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.WeighMan = v));
                     builder.CloseComponent();
                     return;
                 case "Remark":

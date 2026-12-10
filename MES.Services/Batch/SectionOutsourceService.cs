@@ -56,10 +56,12 @@ public class SectionOutsourceService : ISectionOutsourceService
     private readonly IMemoryCache _cache;
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
+    private readonly IOperatorNameValidator _operatorNameValidator;
 
     public SectionOutsourceService(AppDbContext context, ILogger<SectionOutsourceService> logger,
         IProductionRecordService productionRecordService, IConfigParameterService configService, IMemoryCache cache,
-        ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService)
+        ISectionNameDisplayService sectionNameDisplay, IProcessDefinitionService processDefService,
+        IOperatorNameValidator operatorNameValidator)
     {
         _context = context;
         _logger = logger;
@@ -68,6 +70,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         _cache = cache;
         _sectionNameDisplay = sectionNameDisplay;
         _processDefService = processDefService;
+        _operatorNameValidator = operatorNameValidator;
     }
 
     private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
@@ -554,6 +557,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         // 委外规格必填 + 发出重量不超过批次领料重量 × 上限比率（与批量入口 BatchCreateAsync 口径一致）
         if (string.IsNullOrWhiteSpace(request.OutsourceSpec))
             throw new BusinessException("委外规格不能为空");
+
+        // 发出人：只校验启用员工存在性（不做职责硬校验）
+        if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
         if (batch.InputWeight.HasValue)
         {
             var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
@@ -807,6 +814,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         var rowRanges = new SectionRangeInfo?[requests.Count];
         // 发出重量上限 = 批次领料重量 × 上限比率（磅差留余量，与坯料称重同口径）
         var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
+        // 发出人存在性校验用（只校验启用员工存在性，不做职责硬校验；预先加载一次避免逐行查库）
+        var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
         for (int i = 0; i < requests.Count; i++)
         {
             var request = requests[i];
@@ -821,6 +830,14 @@ public class SectionOutsourceService : ISectionOutsourceService
             // 2) 委外规格不能为空
             if (string.IsNullOrWhiteSpace(request.OutsourceSpec))
                 requestErrors.Add($"{prefix}委外规格不能为空");
+
+            // 2.1) 发出人必须命中启用员工表（只校验存在性，不做职责硬校验）
+            if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            {
+                var unmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.OperatorName);
+                if (unmatched.Count > 0)
+                    requestErrors.Add($"{prefix}发出人「{string.Join("、", unmatched)}」不在启用员工表中，请选择有效发出人");
+            }
 
             // 3) 委外单位不能为空
             if (string.IsNullOrWhiteSpace(request.OutsourceVendor))
@@ -1113,6 +1130,13 @@ public class SectionOutsourceService : ISectionOutsourceService
         entity.ExpectedReturnDate = request.ExpectedReturnDate ?? entity.ExpectedReturnDate;
         if (request.IsUrgent.HasValue) entity.IsUrgent = request.IsUrgent.Value;
         if (request.Remark != null) entity.Remark = request.Remark;
+
+        // 发出人：只校验启用员工存在性（不做职责硬校验）；null = 不修改
+        if (!string.IsNullOrWhiteSpace(request.OperatorName))
+        {
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
+            entity.OperatorName = request.OperatorName.Trim();
+        }
 
         // ===== 截止加工位置调整（多工段区间）：null = 保持原值；空串 = 回退单工段（截止 = 起始）=====
         if (request.EndProcessGroupId is > 0 || request.EndSectionName != null || request.EndProcessName != null)
@@ -1624,6 +1648,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         if (recoveryErrors.Count > 0)
             throw new BusinessException(string.Join("；", recoveryErrors));
 
+        // 回收人：只校验启用员工存在性（不做职责硬校验）
+        if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
+
         var entity = new OutsourceRecovery
         {
             SectionOutsourceId = request.SectionOutsourceId,
@@ -1695,6 +1723,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         // 批量校验
         var overRatio = await GetConfigAsync("SubcontractThreshold", "SubcontractOverRatio", 1.05m);
         var recoveryErrors = new List<string>();
+        // 回收人存在性校验用（只校验启用员工存在性，不做职责硬校验；预先加载一次避免逐行查库）
+        var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
         // 跟踪本次提交中已累积的回收重量（用于同批次多行累计校验）
         var pendingWeightByOutsource = new Dictionary<int, decimal>();
         for (int i = 0; i < requests.Count; i++)
@@ -1716,6 +1746,14 @@ public class SectionOutsourceService : ISectionOutsourceService
                 r.RecoveryDate.Date == request.RecoveryDate.Date);
             if (dup)
                 recoveryErrors.Add($"{rowPrefix}该委外记录在 {request.RecoveryDate:yyyy-MM-dd} 已存在回收记录，不能重复创建");
+
+            // 2.1) 回收人必须命中启用员工表（只校验存在性，不做职责硬校验）
+            if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            {
+                var unmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.OperatorName);
+                if (unmatched.Count > 0)
+                    recoveryErrors.Add($"{rowPrefix}回收人「{string.Join("、", unmatched)}」不在启用员工表中，请选择有效回收人");
+            }
 
             // 3) 累积本次提交内的重量（正常 + 非正常），供同一委外记录的多行累计校验
             if (request.RecoveryWeight is > 0)
@@ -1807,6 +1845,10 @@ public class SectionOutsourceService : ISectionOutsourceService
             r.RecoveryDate.Date == recoveryDate.Date);
         if (dup)
             throw new BusinessException($"该委外记录在 {recoveryDate:yyyy-MM-dd} 已存在回收记录，不能重复");
+
+        // 回收人：只校验启用员工存在性（不做职责硬校验）
+        if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
 
         entity.RecoveryDate = recoveryDate;
         entity.RecoveryQuantity = request.RecoveryQuantity ?? entity.RecoveryQuantity;

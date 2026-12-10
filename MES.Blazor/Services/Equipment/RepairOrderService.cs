@@ -73,7 +73,7 @@ public class RepairOrderService
         try
         {
             return await _http.GetFromJsonAsync<ApiResponse<List<RepairOrderListDto>>>($"{BaseUrl}/by-equipment/{equipmentId}")
-                   ?? ApiResponse<List<RepairOrderListDto>>.Fail("获取待维修工单失败");
+                   ?? ApiResponse<List<RepairOrderListDto>>.Fail("获取待维修记录失败");
         }
         catch (Exception ex) { return ApiResponse<List<RepairOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }

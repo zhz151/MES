@@ -1809,6 +1809,13 @@ public class DataImportService : IDataImportService
                             ?? NcrDisposalKeys.ToKey(disposalMethod) ?? disposalMethod;
                     }
 
+                    // 特殊处理：员工报工职责 Key 列表 → 英文 Key 逗号串（Excel 中文/顿号连接 → Key；配置表优先，静态兜底）
+                    if (colDef.Property == "ReportDuties" && value is string reportDuties)
+                    {
+                        value = NormalizeKeyList(reportDuties,
+                            t => ResolveDictValueKey(DictValueDefaults.ReportDutyKey, t) ?? ReportDutyKeys.ToKey(t));
+                    }
+
                     // 特殊处理：订单项次取量（米数/合同重量）入库前收敛 1 位小数
                     // （与 OrderService.SetOrderItemFields 写库口径一致，保证 单价×取量=总价 无精度差异）
                     if (def.Type == typeof(OrderItem)

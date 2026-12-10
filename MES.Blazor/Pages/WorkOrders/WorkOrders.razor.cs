@@ -518,7 +518,7 @@ public partial class WorkOrders : IAsyncDisposable
                 builder.AddContent(0, item.Specification);
                 break;
             case "LengthStatus":
-                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength));
+                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus));
                 break;
             case "MinLength":
                 builder.AddContent(0, item.MinLength?.ToString("G29") ?? "-");
@@ -862,7 +862,7 @@ public partial class WorkOrders : IAsyncDisposable
         "PlantGrade" => item.PlantGrade,
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
         "Specification" => item.Specification,
-        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength),
+        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus),
         "MinLength" => item.MinLength?.ToString("G29") ?? "-",
         "MaxLength" => item.MaxLength?.ToString("G29") ?? "-",
         "TotalQuantity" => item.TotalQuantity.ToString(),

@@ -455,7 +455,7 @@ public class NcrService : INcrService
     /// <summary>
     /// 取不合格报告「来源」关联的照片（建单/编辑页生产批号旁的照片入口，只读）。
     /// <para>
-    /// 主动来源（不合格反馈）传 <paramref name="feedbackId"/>；被动来源传 <paramref name="groupKey"/>
+    /// 主动来源（自检反馈）传 <paramref name="feedbackId"/>；被动来源传 <paramref name="groupKey"/>
     /// （格式 <c>{来源类型}|{批次Id}|{生产模式}|{成检类型}|{检验项目}|{检验记录Id}</c>，与 <c>Ncr.SourceGroupKey</c> 同源）。
     /// 被动来源按<b>检验记录 Id</b> 精确定位该条记录的照片；<b>该记录无照片时返回空列表</b>（前端据此不渲染入口）。
     /// </para>
@@ -464,7 +464,7 @@ public class NcrService : INcrService
     {
         var groups = new List<NcrSourcePhotoGroupDto>();
 
-        // 主动来源：不合格反馈单（唯一记录）
+        // 主动来源：自检反馈单（唯一记录）
         if (feedbackId is > 0)
         {
             var feedback = await _context.NonconformingFeedbacks.AsNoTracking()
@@ -752,15 +752,14 @@ public class NcrService : INcrService
                 .ToListAsync(),
             StringComparer.OrdinalIgnoreCase);
 
+        // 2026-12-10 起自检反馈只做生产工段自报，排重键只剩「批次+生产模式」（原成品检验口径按检验项目排重的分支已随列删除）
         var feedbackKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var f in await _context.NonconformingFeedbacks.AsNoTracking()
-                     .Select(f => new { f.ProductionBatchId, f.ProcessName, f.InspectionItem })
+                     .Select(f => new { f.ProductionBatchId, f.ProcessName })
                      .ToListAsync())
         {
             if (!string.IsNullOrEmpty(f.ProcessName))
                 feedbackKeys.Add($"{f.ProductionBatchId}|{f.ProcessName}");
-            if (!string.IsNullOrWhiteSpace(f.InspectionItem))
-                feedbackKeys.Add($"{f.ProductionBatchId}|{f.InspectionItem}");
         }
 
         results.RemoveAll(r =>
@@ -775,7 +774,7 @@ public class NcrService : INcrService
             return feedbackKeys.Contains(dedupKey);
         });
 
-        // ======== 3. 不合格反馈（人工上报）========
+        // ======== 3. 自检反馈（人工上报）========
         // 不受 NcrThreshold 阈值约束：凡尚未生成 NCR 的反馈单一律列为待处理；
         // 是否「已处理」以 Ncr.NonconformingFeedbackId 是否引用该反馈单为准。
         var feedbacks = await _context.NonconformingFeedbacks
@@ -793,17 +792,13 @@ public class NcrService : INcrService
                 f.SectionName,
                 f.ProductionBatchId,
                 f.Reporter,
-                f.IncomingQuantity,
-                f.DefectQuantity,
-                f.DefectWeight,
                 f.ProblemDescription
             })
             .ToListAsync();
 
         foreach (var f in feedbacks)
         {
-            var totalQty = f.IncomingQuantity ?? 0;
-            var defectQty = f.DefectQuantity ?? 0;
+            // 自检反馈不再登记来料/不合格支数与重量（2026-12-10）→ 数量列留空语义：全 0 / 重量 null
             results.Add(new NcrPendingCheckDto
             {
                 ProductionBatchNo = f.ProductionBatchNo,
@@ -821,10 +816,10 @@ public class NcrService : INcrService
                 DefectDescription = f.ProblemDescription,
                 // 流向留空：人工上报不预设流向（无检验记录可带出），处置方式由质量负责人在 NCR 中判定
                 FlowDirection = null,
-                DefectQuantity = defectQty,
-                DefectiveWeight = f.DefectWeight,
-                TotalQuantity = totalQty,
-                Percentage = totalQty > 0 ? Math.Round((decimal)defectQty / totalQty * 100, 1) : 0
+                DefectQuantity = 0,
+                DefectiveWeight = null,
+                TotalQuantity = 0,
+                Percentage = 0
             });
         }
 
@@ -983,7 +978,7 @@ public class NcrService : INcrService
     }
 
     /// <summary>
-    /// 按 NCR 记录 Id 装载关联不合格反馈单的照片（用于单据式打印嵌入）。
+    /// 按 NCR 记录 Id 装载关联自检反馈单的照片（用于单据式打印嵌入）。
     /// 无关联反馈单或反馈单无附件时不含该键；单张读取失败跳过该张，不阻断打印。
     /// </summary>
     private async Task<Dictionary<int, IReadOnlyList<NcrPrintHelper.PrintImage>>> LoadFeedbackImagesAsync(List<NcrDto> entities)

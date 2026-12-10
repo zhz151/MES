@@ -60,7 +60,6 @@ public partial class RepairOrders
     private class RepairEditCache
     {
         public string FaultDescription { get; set; } = "";
-        public string? FaultType { get; set; }
         public RepairPriority Priority { get; set; } = RepairPriority.Normal;
         public string ReportPerson { get; set; } = "";
         public string ReportTimeText { get; set; } = "";
@@ -70,7 +69,6 @@ public partial class RepairOrders
         public string? RepairEndTimeText { get; set; }
         public string? RepairContent { get; set; }
         public string? SparePartUsed { get; set; }
-        public string? OtherRepairPersons { get; set; }
     }
 
     // ========== 列定义 ==========
@@ -79,29 +77,168 @@ public partial class RepairOrders
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
+    private const string ColumnPrefsVersion = "v2";
+
+    // 列分组：1 报修内容 / 2 维修信息
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "RepairOrderNo",    Label = "工单号",     SortKey = "repairorderno", FilterType = "string" },
-        new() { Key = "EquipmentName",    Label = "设备名称",    SortKey = "equipmentname", FilterType = "string" },
-        new() { Key = "EquipmentLocation", Label = "所在区域",   SortKey = "location", FilterType = "string" },
-        new() { Key = "EquipmentCode",    Label = "设备编号",    SortKey = "equipmentcode", FilterType = "string" },
-        new() { Key = "FaultDescription", Label = "故障描述",   SortKey = "faultdescription", FilterType = "string", IsRequired = true },
-        new() { Key = "FaultType",      Label = "故障类型",   SortKey = "faulttype", FilterType = "string" },
-        new() { Key = "Priority",       Label = "优先级",     SortKey = "priority", FilterType = "enum",
+        // 组1 报修内容
+        new() { Key = "RepairOrderNo",    Label = "维修单号",   SortKey = "repairorderno", FilterType = "string", Width = "140", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "EquipmentLocation", Label = "区域车间",   SortKey = "location", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "EquipmentName",    Label = "设备名称",    SortKey = "equipmentname", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "EquipmentCode",    Label = "设备编号",    SortKey = "equipmentcode", FilterType = "string", Width = "110", GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "FaultDescription", Label = "故障描述",   SortKey = "faultdescription", FilterType = "string", Width = "180", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "Priority",       Label = "优先级",     SortKey = "priority", FilterType = "enum", Width = "90", GroupKey = 1, GroupName = "报修内容",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RepairPriority>() },
-        new() { Key = "RepairStatus",   Label = "维修状态", SortKey = "repairstatus", FilterType = "enum",
+        new() { Key = "ReportPerson",   Label = "报修人",     SortKey = "reportperson", FilterType = "string", Width = "100", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "ReportTime",     Label = "报修时间",   SortKey = "reporttime", FilterType = "date", Width = "140", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        // 组2 维修信息
+        new() { Key = "RepairStatus",   Label = "维修状态", SortKey = "repairstatus", FilterType = "enum", Width = "100", GroupKey = 2, GroupName = "维修信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RepairOrderStatus>() },
-        new() { Key = "ReportPerson",   Label = "报修人",     SortKey = "reportperson", FilterType = "string", IsRequired = true },
-        new() { Key = "ReportTime",     Label = "报修时间",   SortKey = "reporttime", FilterType = "date", IsRequired = true },
-        new() { Key = "RepairPerson",   Label = "维修人",     SortKey = "repairperson", FilterType = "string" },
-        new() { Key = "RepairCategory", Label = "维修类别",   SortKey = "repaircategory", FilterType = "enum",
+        new() { Key = "RepairPerson",   Label = "维修人",     SortKey = "repairperson", FilterType = "string", Width = "200", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairCategory", Label = "维修类别",   SortKey = "repaircategory", FilterType = "enum", Width = "100", GroupKey = 2, GroupName = "维修信息",
             EnumOptions = new() { new("厂内维修", "厂内维修"), new("外协维修", "外协维修"), new("换模", "换模") } },
-        new() { Key = "RepairStartTime",Label = "开始时间",   SortKey = "repairstarttime", FilterType = "date" },
-        new() { Key = "RepairEndTime",  Label = "完成时间",   SortKey = "repairendtime", FilterType = "date" },
-        new() { Key = "RepairContent",  Label = "维修内容", SortKey = "repaircontent", FilterType = "string" },
-        new() { Key = "SparePartUsed",  Label = "更换备件", SortKey = "sparepartused", FilterType = "string" },
-        new() { Key = "OtherRepairPersons", Label = "辅助维修人", SortKey = "otherrepairpersons", FilterType = "string" },
+        new() { Key = "RepairStartTime",Label = "开始时间",   SortKey = "repairstarttime", FilterType = "date", Width = "140", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairContent",  Label = "维修内容", SortKey = "repaircontent", FilterType = "string", Width = "180", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "SparePartUsed",  Label = "更换备件", SortKey = "sparepartused", FilterType = "string", Width = "160", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairEndTime",  Label = "完成时间",   SortKey = "repairendtime", FilterType = "date", Width = "140", GroupKey = 2, GroupName = "维修信息" },
     };
+
+    // ========== 分组表头 ==========
+
+    private const int CheckboxColumnWidth = 40;
+    private const int ActionColumnWidth = 110;
+
+    private class GroupHeaderInfo
+    {
+        public int GroupKey { get; init; }
+        public string GroupName { get; init; } = "";
+        public int TotalWidth { get; init; }
+        public string CssClass { get; init; } = "";
+    }
+
+    /// <summary>按列定义的 GroupKey 连续段聚合出分组表头（首项 40px 占位对齐勾选列）</summary>
+    private List<GroupHeaderInfo> GetGroupHeaders()
+    {
+        var result = new List<GroupHeaderInfo>
+        {
+            new() { GroupKey = 0, GroupName = "", TotalWidth = CheckboxColumnWidth, CssClass = "" }
+        };
+        int? lastKey = null;
+        int totalWidth = 0;
+        var groupKey = 0;
+        var groupName = "";
+        var count = 0;
+
+        foreach (var col in _visibleColumns)
+        {
+            var gk = col.GroupKey ?? 0;
+            if (gk != lastKey && lastKey.HasValue)
+            {
+                result.Add(new GroupHeaderInfo
+                {
+                    GroupKey = groupKey,
+                    GroupName = groupName,
+                    TotalWidth = totalWidth,
+                    CssClass = GetHeaderGroupCss(groupKey, true)
+                });
+                totalWidth = 0;
+                count = 0;
+            }
+            groupKey = gk;
+            groupName = col.GroupName ?? "";
+            totalWidth += int.TryParse(col.Width, out var w) ? w : 90;
+            count++;
+            lastKey = gk;
+        }
+        if (count > 0)
+        {
+            result.Add(new GroupHeaderInfo
+            {
+                GroupKey = groupKey,
+                GroupName = groupName,
+                TotalWidth = totalWidth,
+                CssClass = GetHeaderGroupCss(groupKey, true)
+            });
+        }
+        return result;
+    }
+
+    private static string GetHeaderGroupCss(int? groupKey, bool isGroupStart)
+    {
+        var cls = groupKey switch
+        {
+            1 => "col-g1",
+            2 => "col-g2",
+            _ => ""
+        };
+        if (isGroupStart && groupKey > 1) cls += " col-group-start";
+        return cls;
+    }
+
+    private static string GetCellGroupCss(int? groupKey, bool isGroupStart)
+    {
+        var cls = groupKey switch
+        {
+            1 => "col-g1-cell",
+            2 => "col-g2-cell",
+            _ => ""
+        };
+        if (isGroupStart && groupKey > 1) cls += " col-group-start-cell";
+        return cls;
+    }
+
+    // ========== 多值串辅助（维修人 = 「姓名(工号)」以「、」拼接） ==========
+
+    private static List<string> SplitPersons(string? text) =>
+        string.IsNullOrWhiteSpace(text)
+            ? new List<string>()
+            : text.Split(new[] { ',', '，', '、', ';', '；' },
+                    StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+    private static string? JoinPersons(IEnumerable<string>? values)
+    {
+        var list = values?
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return list == null || list.Count == 0 ? null : string.Join("、", list);
+    }
+
+    /// <summary>维修人候选：全员员工名单 + 当前已选</summary>
+    private List<string> GetPersonOptions(string? current)
+    {
+        var opts = new List<string>(_personOptions);
+        foreach (var p in SplitPersons(current))
+        {
+            if (!opts.Contains(p, StringComparer.OrdinalIgnoreCase))
+                opts.Add(p);
+        }
+        return opts;
+    }
+
+    private List<string> _personOptions = new();
+
+    private async Task LoadPersonOptionsAsync()
+    {
+        try
+        {
+            var r = await EmployeeService.GetAllActiveAsync();
+            if (r.Success && r.Data != null)
+                _personOptions = r.Data
+                    .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+                    .OrderBy(e => e.Code, StringComparer.OrdinalIgnoreCase)
+                    .Select(e => $"{e.Name}({e.Code})")
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载员工名单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+        }
+    }
 
     // ========== 服务端数据加载 ==========
 
@@ -286,7 +423,7 @@ public partial class RepairOrders
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("repair-orders", null, _allColumns);
+        await ColumnPrefs.SaveAsync("repair-orders", ColumnPrefsVersion, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -339,9 +476,6 @@ public partial class RepairOrders
             case "FaultDescription":
                 builder.AddContent(0, item.FaultDescription);
                 break;
-            case "FaultType":
-                builder.AddContent(0, item.FaultType);
-                break;
             case "Priority":
                 builder.OpenComponent<MudChip>(0);
                 builder.AddAttribute(1, "Size", Size.Small);
@@ -386,9 +520,6 @@ public partial class RepairOrders
                 break;
             case "SparePartUsed":
                 builder.AddContent(0, item.SparePartUsed);
-                break;
-            case "OtherRepairPersons":
-                builder.AddContent(0, item.OtherRepairPersons);
                 break;
             default:
                 builder.AddContent(0, "");
@@ -438,15 +569,6 @@ public partial class RepairOrders
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.FaultDescription = v));
                 builder.CloseComponent();
                 break;
-            case "FaultType":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.FaultType);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.FaultType = v));
-                builder.CloseComponent();
-                break;
             case "Priority":
                 builder.OpenComponent<MudSelect<RepairPriority>>(0);
                 builder.AddAttribute(1, "Dense", true);
@@ -487,12 +609,27 @@ public partial class RepairOrders
                 builder.CloseComponent();
                 break;
             case "RepairPerson":
-                builder.OpenComponent<MudTextField<string>>(0);
+                // 维修人：多选（勾选多人，存「姓名(工号)」以「、」拼接）
+                builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.RepairPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.RepairPerson = v));
+                builder.AddAttribute(4, "MultiSelection", true);
+                builder.AddAttribute(5, "SelectedValues", SplitPersons(cache.RepairPerson));
+                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => cache.RepairPerson = JoinPersons(v)));
+                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(s => s));
+                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
+                builder.AddAttribute(9, "PopoverClass", "operator-select-popover");
+                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
+                {
+                    foreach (var opt in GetPersonOptions(cache.RepairPerson))
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", opt);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "RepairCategory":
@@ -561,15 +698,6 @@ public partial class RepairOrders
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.SparePartUsed = v));
                 builder.CloseComponent();
                 break;
-            case "OtherRepairPersons":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.OtherRepairPersons);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.OtherRepairPersons = v));
-                builder.CloseComponent();
-                break;
         }
     };
 
@@ -578,7 +706,7 @@ public partial class RepairOrders
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("repair-orders", null);
+        var saved = await ColumnPrefs.LoadAsync("repair-orders", ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -626,8 +754,9 @@ public partial class RepairOrders
         if (savedState != null && table != null)
             await table.ReloadServerData();
 
-        // 加载筛选上下文
+        // 加载筛选上下文 + 维修人候选（全员）
         await LoadFilterContextsAsync();
+        await LoadPersonOptionsAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -638,6 +767,9 @@ public partial class RepairOrders
             if (!await JS.InvokeAsync<bool>("enableTableArrowNav", "#repair-orders-list-table"))
                 _isArrowNavSetup = false;
         }
+
+        // 分组标题栏：测量实际列宽 + 同步滚动
+        await JS.InvokeVoidAsync("initGroupHeaders", "#repair-orders-list-table");
     }
 
     // ========== 导航 ==========
@@ -652,7 +784,6 @@ public partial class RepairOrders
         _editCache[item.Id] = new RepairEditCache
         {
             FaultDescription = item.FaultDescription,
-            FaultType = item.FaultType,
             Priority = item.Priority,
             ReportPerson = item.ReportPerson,
             ReportTimeText = item.ReportTime.ToString("yyyy-MM-dd HH:mm"),
@@ -662,7 +793,6 @@ public partial class RepairOrders
             RepairEndTimeText = item.RepairEndTime?.ToString("yyyy-MM-dd HH:mm"),
             RepairContent = item.RepairContent,
             SparePartUsed = item.SparePartUsed,
-            OtherRepairPersons = item.OtherRepairPersons,
         };
     }
 
@@ -720,7 +850,6 @@ public partial class RepairOrders
             var request = new UpdateRepairOrderRequest
             {
                 FaultDescription = cache.FaultDescription,
-                FaultType = cache.FaultType,
                 Priority = cache.Priority,
                 ReportPerson = cache.ReportPerson,
                 ReportTime = reportTime,
@@ -730,7 +859,6 @@ public partial class RepairOrders
                 RepairEndTime = repairEndTime,
                 RepairContent = cache.RepairContent,
                 SparePartUsed = cache.SparePartUsed,
-                OtherRepairPersons = cache.OtherRepairPersons,
             };
 
             var result = await RepairOrderService.UpdateAsync(id, request);
@@ -759,7 +887,7 @@ public partial class RepairOrders
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除维修工单 \"{item.RepairOrderNo}\" 吗？\n\n删除后数据将不可恢复！",
+            ["ContentText"] = $"确定要删除维修记录 \"{item.RepairOrderNo}\" 吗？\n\n删除后数据将不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });
@@ -802,7 +930,7 @@ public partial class RepairOrders
     {
         if (!selectedIds.Any())
         {
-            Snackbar.Add("请先选择要打印的维修工单", Severity.Warning);
+            Snackbar.Add("请先选择要打印的维修记录", Severity.Warning);
             return;
         }
         try

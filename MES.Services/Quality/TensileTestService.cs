@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
@@ -46,13 +45,11 @@ namespace MES.Services.Quality;
 public class TensileTestService : ITensileTestService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<TensileTestService> _logger;
     private readonly IMemoryCache _cache;
 
-    public TensileTestService(AppDbContext context, ILogger<TensileTestService> logger, IMemoryCache cache)
+    public TensileTestService(AppDbContext context, IMemoryCache cache)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
     }
 

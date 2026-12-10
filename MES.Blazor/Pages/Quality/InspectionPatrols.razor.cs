@@ -37,7 +37,7 @@ public partial class InspectionPatrols
     { "ItemCount", "AttachmentCount" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
-    private const string ColumnPrefsVersion = "v1";
+    private const string ColumnPrefsVersion = "v2";
     private const string PageKey = "quality_inspection_patrol";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -52,8 +52,6 @@ public partial class InspectionPatrols
         new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
         new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "110" },
         new() { Key = "ProductionUnit",     Label = "在产单位/车间", SortKey = "productionunit", FilterType = "string", Width = "120" },
-        new() { Key = "EquipmentName",      Label = "在产设备名",   SortKey = "equipmentname", FilterType = "string", Width = "110" },
-        new() { Key = "ProductionOperator", Label = "在产操作人",   SortKey = "productionoperator", FilterType = "string", Width = "110" },
         new() { Key = "ItemCount",          Label = "巡检项数",     SortKey = "itemcount", Width = "90" },
         new() { Key = "NeedRectification",  Label = "涉及整改",     SortKey = "needrectification", Width = "90" },
         new() { Key = "IsClosed",           Label = "是否闭环",     SortKey = "isclosed", Width = "90" },
@@ -216,8 +214,6 @@ public partial class InspectionPatrols
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
             case "ManufacturingSpec": builder.AddContent(0, item.ManufacturingSpec ?? ""); break;
             case "ProductionUnit": builder.AddContent(0, item.ProductionUnit ?? ""); break;
-            case "EquipmentName": builder.AddContent(0, item.EquipmentName ?? ""); break;
-            case "ProductionOperator": builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.ProductionOperator)); break;
             case "ItemCount":
                 if (item.ItemCount > 0)
                 {

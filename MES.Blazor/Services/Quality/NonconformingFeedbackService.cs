@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 不合格反馈单前端服务 — 含问题照片附件上传/下载/删除
+/// 自检反馈单前端服务 — 含问题照片附件上传/下载/删除
 /// </summary>
 public class NonconformingFeedbackService
 {

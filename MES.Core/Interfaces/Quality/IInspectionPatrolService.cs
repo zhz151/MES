@@ -40,7 +40,7 @@ public interface IInspectionPatrolService
     /// <summary>按生产批号查询批次信息（前端自动带出工单号/牌号/规格/生产模式）</summary>
     Task<InspectionPatrolLookupResultDto?> LookupBatchAsync(string batchNo);
 
-    /// <summary>在产单位·车间候选（委外单位档案驱动，前端下拉用；在产设备名为纯手输无候选，在产操作人走员工档案不经此端点）</summary>
+    /// <summary>在产单位·车间候选（区域车间字典 ∪ 委外单位档案，允许手填档案外值）</summary>
     Task<InspectionPatrolPositionOptionsDto> GetPositionOptionsAsync();
 
     // ---------- 附件 ----------
@@ -78,11 +78,8 @@ public class InspectionPatrolLookupResultDto
     public string? WorkOrderNo { get; set; }
     public string? PlantGrade { get; set; }
 
-    /// <summary>批次当前委外单位（非空 = 委外在产，前端据此置灰 在产设备名/在产操作人）</summary>
+    /// <summary>批次当前委外单位（非空 = 委外在产，前端带出「在产单位/车间」默认值）</summary>
     public string? CurrentOutsource { get; set; }
-
-    /// <summary>批次在产设备名称（厂内在产，前端带出到「在产设备名」）</summary>
-    public string? CurrentEquipmentName { get; set; }
 
     /// <summary>该批次全部生产模式（供前端选 生产模式名称/制造规格/工段名称）</summary>
     public List<InspectionPatrolProcessGroupOption> ProcessGroups { get; set; } = new();
@@ -110,6 +107,6 @@ public class InspectionPatrolProcessGroupOption
 /// </summary>
 public class InspectionPatrolPositionOptionsDto
 {
-    /// <summary>在产单位/车间候选（委外单位档案名称，允许手填档案外值）</summary>
+    /// <summary>在产单位/车间候选（区域车间字典 ∪ 委外单位档案，去重保序，允许手填档案外值）</summary>
     public List<string> ProductionUnits { get; set; } = new();
 }

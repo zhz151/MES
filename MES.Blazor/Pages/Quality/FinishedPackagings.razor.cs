@@ -7,6 +7,7 @@ using MES.Blazor.Components;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Constants;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
@@ -242,6 +243,63 @@ public partial class FinishedPackagings
         if (ss != null && table != null) await table.ReloadServerData();
         await LoadFilterContextsAsync();
         await LoadStatusAppendixOptionsAsync();
+        await LoadOperatorsAsync();
+    }
+
+    // ========== 操作人（包装入库工段，可多选，与新建页同款） ==========
+
+    private List<EmployeeDto> _allEmployees = new();
+    private Dictionary<string, EmployeeDto> _empByDisplay = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task LoadOperatorsAsync()
+    {
+        var resp = await EmployeeService.GetBySectionAsync(null);
+        _allEmployees = resp.Success && resp.Data != null ? resp.Data : new();
+        _empByDisplay = new Dictionary<string, EmployeeDto>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in _allEmployees)
+        {
+            var display = $"{e.Name}({e.Code})";
+            if (!string.IsNullOrEmpty(display)) _empByDisplay.TryAdd(display, e);
+            if (!string.IsNullOrEmpty(e.Name)) _empByDisplay.TryAdd(e.Name, e);
+        }
+    }
+
+    /// <summary>按「姓名(工号)」或纯姓名反查员工；null 安全</summary>
+    private EmployeeDto? ResolveEmp(string? key)
+        => key != null && _empByDisplay.TryGetValue(key, out var emp) ? emp : null;
+
+    /// <summary>操作人候选 = 员工档案「包装入库」工段（SectionKeys.Packing）；已选人员必须并入，否则多选无法取消</summary>
+    private List<EmployeeDto> GetRowOperatorOptions(string? operatorText = null)
+    {
+        var options = _allEmployees
+            .Where(e => OperatorMatchHelper.MatchesSection(e, SectionKeys.Packing))
+            .OrderBy(e => e.Code, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var selected in ParseOperators(operatorText))
+            if (!options.Contains(selected)) options.Add(selected);
+        return options;
+    }
+
+    private List<EmployeeDto> ParseOperators(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return new();
+        var list = new List<EmployeeDto>();
+        foreach (var seg in OperatorNameHelper.Split(text))
+        {
+            var emp = ResolveEmp(seg);
+            if (emp != null && !list.Contains(emp)) list.Add(emp);
+        }
+        return list;
+    }
+
+    /// <summary>员工多选列表 → 「姓名(工号)、」分隔字符串（与后端 OperatorNameHelper.Split 约定一致）</summary>
+    private static string? FormatOperators(IEnumerable<EmployeeDto?> list)
+    {
+        var arr = list.Where(e => e != null)
+            .Select(e => $"{e!.Name}({e!.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return arr.Count == 0 ? null : string.Join("、", arr);
     }
 
     // ========== 内联编辑 ==========
@@ -461,7 +519,11 @@ public partial class FinishedPackagings
                     RenderShift(builder, cache);
                 else builder.AddContent(0, item.Shift.HasValue ? DisplayHelper.GetShiftTypeText(item.Shift.Value) : "");
                 break;
-            case "Operator": RenderStr(builder, isEditing, cache?.Operator, v => { if (cache != null) cache.Operator = v; }, item.Operator); break;
+            case "Operator":
+                if (isEditing && cache != null)
+                    RenderOperatorField(builder, cache);
+                else builder.AddContent(0, item.Operator);
+                break;
             case "ProductionBatchNo": builder.AddContent(0, item.ProductionBatchNo); break; // 主生产批号不可改
             case "AdditionalBatchNos": RenderStr(builder, isEditing, cache?.AdditionalBatchNos, v => { if (cache != null) cache.AdditionalBatchNos = v; }, DisplayAdditionalBatchNos(item)); break;
             case "PackagingDestination":
@@ -570,6 +632,36 @@ public partial class FinishedPackagings
             default: builder.AddContent(0, ""); break;
         }
     };
+
+    /// <summary>
+    /// 操作人多选：MudSelect&lt;EmployeeDto&gt; MultiSelection（一包可多人同时包装）。
+    /// ⚠️ MudBlazor 6.19.1 MudAutocomplete 不支持 MultiSelection（误传会 unboxing 崩溃），故用 MudSelect 原生多选；
+    /// 与 FinishedPackagingCreate 页同款实现。
+    /// </summary>
+    private void RenderOperatorField(RenderTreeBuilder builder, EditCache cache)
+    {
+        builder.OpenComponent<MudSelect<EmployeeDto>>(0);
+        builder.AddAttribute(1, "Value", ParseOperators(cache.Operator).FirstOrDefault());
+        builder.AddAttribute(2, "MultiSelection", true);
+        builder.AddAttribute(3, "Dense", true);
+        builder.AddAttribute(4, "Class", "compact-input");
+        builder.AddAttribute(5, "SelectedValues", ParseOperators(cache.Operator));
+        builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<EmployeeDto>>(this,
+            list => cache.Operator = FormatOperators(list)));
+        builder.AddAttribute(7, "ToStringFunc", (Func<EmployeeDto, string>)(e => e?.Name ?? ""));
+        builder.AddAttribute(8, "ChildContent", (RenderFragment)(b =>
+        {
+            var idx = 9;
+            foreach (var opt in GetRowOperatorOptions(cache.Operator))
+            {
+                b.OpenComponent<MudSelectItem<EmployeeDto>>(idx++);
+                b.AddAttribute(idx++, "Value", opt);
+                b.AddAttribute(idx++, "ChildContent", (RenderFragment)(ic => ic.AddContent(0, $"{opt.Name}({opt.Code})")));
+                b.CloseComponent();
+            }
+        }));
+        builder.CloseComponent();
+    }
 
     private void RenderStr(RenderTreeBuilder builder, bool isEditing, string? cacheVal, Action<string?> setter, string? display)
     {

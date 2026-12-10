@@ -127,7 +127,7 @@ public class InspectionPatrolController : ControllerBase
         return Ok(ApiResponse<InspectionPatrolLookupResultDto?>.Ok(result));
     }
 
-    /// <summary>在产单位·车间 候选（委外单位档案驱动；在产设备名为纯手输、在产操作人走员工档案，均不经此端点）</summary>
+    /// <summary>在产单位·车间 候选（区域车间字典 ∪ 委外单位档案，允许手填）</summary>
     [HttpGet("position-options")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<ActionResult<ApiResponse<InspectionPatrolPositionOptionsDto>>> GetPositionOptions()

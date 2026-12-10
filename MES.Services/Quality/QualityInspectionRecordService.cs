@@ -283,19 +283,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             : null;
     }
 
-    private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
-    {
-        if (string.IsNullOrWhiteSpace(workOrderNo) || workOrderNo == WorkOrderNoSentinel.NotWorkOrder) return;
-        try
-        {
-            await _workOrderExecutionService.RefreshByWorkOrderNosAsync(new List<string> { workOrderNo });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "工单执行状况刷新失败（不影响主流程）: WorkOrderNo={WorkOrderNo}", workOrderNo);
-        }
-    }
-
     private async Task TryRefreshBatchExecutionSummaryAsync(List<string> workOrderNos)
     {
         try

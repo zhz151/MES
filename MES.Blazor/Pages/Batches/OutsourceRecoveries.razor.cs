@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -11,6 +12,7 @@ using MES.Blazor.Shared;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
+using MES.Core.Constants;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Batches;
@@ -52,6 +54,57 @@ public partial class OutsourceRecoveries
     private string sortColumn = "recoverydate";
     private bool sortDescending = true;
 
+    // ========== 内联编辑 ==========
+
+    private readonly HashSet<int> _editingIds = new();
+    private readonly Dictionary<int, EditCache> _editCache = new();
+    private bool _isSaving;
+
+    private class EditCache
+    {
+        public string? RecoveryDateText { get; set; }
+        public int? RecoveryQuantity { get; set; }
+        public decimal? RecoveryWeight { get; set; }
+        public int? UnprocessedQuantity { get; set; }
+        public decimal? UnprocessedWeight { get; set; }
+        public string? OperatorName { get; set; }
+        public string? Remark { get; set; }
+    }
+
+    // 回收人候选（报工职责=委外经办；无人配置该职责时回退全员）
+    private List<string> _operatorNames = new();
+
+    private async Task LoadOperatorCandidatesAsync()
+    {
+        var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.OutsourceHandling);
+        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : null;
+        if (list == null)
+        {
+            var all = await EmployeeService.GetAllActiveAsync();
+            list = all.Success ? all.Data : null;
+        }
+        _operatorNames = (list ?? new List<MES.Core.DTOs.Configuration.EmployeeDto>())
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private Task<IEnumerable<string>> SearchOperatorAsync(string? value)
+    {
+        var term = value?.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+            return Task.FromResult<IEnumerable<string>>(_operatorNames);
+        var filtered = _operatorNames
+            .Where(n => n.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        // 下拉打开时 value 就是当前已保存姓名：精确命中本人一项时仍返回全部候选，便于改选职责内其他人
+        if (filtered.Count == 1 && string.Equals(filtered[0], term, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IEnumerable<string>>(_operatorNames);
+        // 原值为档案外姓名时过滤为空，仍展示全部候选，保证可重新选人
+        return Task.FromResult<IEnumerable<string>>(filtered.Count > 0 ? filtered : _operatorNames);
+    }
+
     // ========== 分页汇总 ==========
     private Dictionary<string, string> _pageSums = new();
 
@@ -65,6 +118,9 @@ public partial class OutsourceRecoveries
     // ========== ExcelFilter 筛选 ==========
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
+
+    // 空值筛选哨兵（与 ExcelFilter 组件/后端 QueryableExtensions 约定一致）
+    private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
     // ========== 列定义 ==========
 
@@ -227,12 +283,19 @@ public partial class OutsourceRecoveries
         foreach (var kvp in _columnFilters)
         {
             if (kvp.Value.Count == 0) continue;
-            descriptors.Add(new FilterDescriptor
+            // 空值哨兵 → IncludeNull=true 生成 OR IS NULL；仅勾选空值时用 isnull 操作符
+            var hasNull = kvp.Value.Contains(FilterNull);
+            var actualValues = kvp.Value.Where(v => v != FilterNull).ToList();
+            if (hasNull)
             {
-                Field = kvp.Key,
-                Operator = "in",
-                Values = kvp.Value.ToList()
-            });
+                descriptors.Add(actualValues.Count > 0
+                    ? new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues, IncludeNull = true }
+                    : new FilterDescriptor { Field = kvp.Key, Operator = "isnull", IncludeNull = true });
+            }
+            else
+            {
+                descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues });
+            }
         }
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
     }
@@ -272,6 +335,15 @@ public partial class OutsourceRecoveries
                 Count = 0
             }).ToList();
         }
+
+        // 人员列补「空值」选项（历史数据多未填写，后端 DISTINCT 会过滤掉 NULL）
+        if (!_filterContextOptions.TryGetValue("OperatorName", out var operatorOptions))
+        {
+            operatorOptions = new List<ExcelFilterOption>();
+            _filterContextOptions["OperatorName"] = operatorOptions;
+        }
+        if (operatorOptions.All(o => o.Value != FilterNull))
+            operatorOptions.Add(new ExcelFilterOption { Value = FilterNull, Display = "空值", Count = 0 });
 
         // 补充枚举列筛选选项（后端不返回枚举列 DISTINCT 值）
         foreach (var col in _allColumns)
@@ -435,6 +507,7 @@ public partial class OutsourceRecoveries
 
         // 加载筛选上下文
         await LoadFilterContextsAsync();
+        await LoadOperatorCandidatesAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -467,6 +540,62 @@ public partial class OutsourceRecoveries
 
     private RenderFragment RenderCell(OutsourceRecoveryDto item, ColumnDef col) => builder =>
     {
+        var isEditing = _editingIds.Contains(item.Id);
+        var cache = isEditing ? _editCache.GetValueOrDefault(item.Id) : null;
+
+        if (isEditing && cache != null)
+        {
+            switch (col.Key)
+            {
+                case "RecoveryDate":
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "Class", "compact-input");
+                    builder.AddAttribute(5, "Placeholder", "yyyy-MM-dd");
+                    builder.AddAttribute(6, "Value", cache.RecoveryDateText);
+                    builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.RecoveryDateText = v));
+                    builder.CloseComponent();
+                    return;
+                case "RecoveryQuantity":
+                    RenderEditIntField(builder, cache.RecoveryQuantity, v => cache.RecoveryQuantity = v);
+                    return;
+                case "RecoveryWeight":
+                    RenderEditDecimalField(builder, cache.RecoveryWeight, v => cache.RecoveryWeight = v);
+                    return;
+                case "UnprocessedQuantity":
+                    RenderEditIntField(builder, cache.UnprocessedQuantity, v => cache.UnprocessedQuantity = v);
+                    return;
+                case "UnprocessedWeight":
+                    RenderEditDecimalField(builder, cache.UnprocessedWeight, v => cache.UnprocessedWeight = v);
+                    return;
+                case "OperatorName":
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "Class", "compact-input");
+                    builder.AddAttribute(7, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchOperatorAsync);
+                    builder.AddAttribute(8, "Value", cache.OperatorName);
+                    builder.AddAttribute(9, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.OperatorName = v));
+                    builder.CloseComponent();
+                    return;
+                case "Remark":
+                    builder.OpenComponent<MudTextField<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "Class", "compact-input");
+                    builder.AddAttribute(5, "Value", cache.Remark);
+                    builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.Remark = v));
+                    builder.CloseComponent();
+                    return;
+            }
+        }
+
         switch (col.Key)
         {
             case "RecoveryDate":
@@ -540,6 +669,100 @@ public partial class OutsourceRecoveries
                 break;
         }
     };
+
+    private void RenderEditIntField(RenderTreeBuilder builder, int? value, Action<int?> onChanged)
+    {
+        builder.OpenComponent<MudNumericField<int?>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "HideSpinButtons", true);
+        builder.AddAttribute(5, "Class", "compact-input");
+        builder.AddAttribute(6, "Value", value);
+        builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<int?>(this, onChanged));
+        builder.CloseComponent();
+    }
+
+    private void RenderEditDecimalField(RenderTreeBuilder builder, decimal? value, Action<decimal?> onChanged)
+    {
+        builder.OpenComponent<MudNumericField<decimal?>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "HideSpinButtons", true);
+        builder.AddAttribute(5, "Format", "G29");
+        builder.AddAttribute(6, "Class", "compact-input");
+        builder.AddAttribute(7, "Value", value);
+        builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, onChanged));
+        builder.CloseComponent();
+    }
+
+    private void StartEdit(OutsourceRecoveryDto item)
+    {
+        _editingIds.Add(item.Id);
+        _editCache[item.Id] = new EditCache
+        {
+            RecoveryDateText = item.RecoveryDate.ToString("yyyy-MM-dd"),
+            RecoveryQuantity = item.RecoveryQuantity,
+            RecoveryWeight = item.RecoveryWeight,
+            UnprocessedQuantity = item.UnprocessedQuantity,
+            UnprocessedWeight = item.UnprocessedWeight,
+            OperatorName = item.OperatorName,
+            Remark = item.Remark
+        };
+        StateHasChanged();
+    }
+
+    private void CancelEdit(OutsourceRecoveryDto item)
+    {
+        _editingIds.Remove(item.Id);
+        _editCache.Remove(item.Id);
+        StateHasChanged();
+    }
+
+    private async Task SaveEdit(OutsourceRecoveryDto item)
+    {
+        var cache = _editCache.GetValueOrDefault(item.Id);
+        if (cache == null) return;
+
+        if (!DateTime.TryParse(cache.RecoveryDateText, out var recoveryDate))
+        {
+            Snackbar.Add("回收日期格式无效（请用 yyyy-MM-dd）", Severity.Error);
+            return;
+        }
+
+        _isSaving = true;
+        try
+        {
+            var result = await SectionOutsourceService.UpdateRecoveryAsync(item.Id, new UpdateOutsourceRecoveryRequest
+            {
+                RecoveryDate = recoveryDate,
+                RecoveryQuantity = cache.RecoveryQuantity,
+                RecoveryWeight = cache.RecoveryWeight,
+                UnprocessedQuantity = cache.UnprocessedQuantity,
+                UnprocessedWeight = cache.UnprocessedWeight,
+                OperatorName = cache.OperatorName,
+                Remark = cache.Remark
+            });
+
+            if (result.Success)
+            {
+                Snackbar.Add("保存成功", Severity.Success);
+                _editingIds.Remove(item.Id);
+                _editCache.Remove(item.Id);
+                if (table != null) await table.ReloadServerData();
+            }
+            else
+            {
+                Snackbar.Add(result.Message, Severity.Error);
+            }
+        }
+        finally
+        {
+            _isSaving = false;
+            StateHasChanged();
+        }
+    }
 
     // ========== 删除 ==========
 

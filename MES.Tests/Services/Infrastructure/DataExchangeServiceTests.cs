@@ -32,8 +32,6 @@ public class DataExchangeServiceTests : TestBase
 {
     private DataExchangeService CreateService(AppDbContext ctx)
     {
-        var loggerMock = new Mock<ILogger<DataExchangeService>>();
-        var exportLoggerMock = new Mock<ILogger<DataExportService>>();
         var importLoggerMock = new Mock<ILogger<DataImportService>>();
         var fixServiceMock = new Mock<IDataFixService>();
         var sectionNameDisplayMock = new Mock<ISectionNameDisplayService>();
@@ -41,9 +39,9 @@ public class DataExchangeServiceTests : TestBase
             .ReturnsAsync((string? v) => SectionKeys.ToChinese(v));
         sectionNameDisplayMock.Setup(x => x.GetSectionNameMapAsync())
             .ReturnsAsync(SectionKeys.KeyToChinese);
-        var exportService = new DataExportService(ctx, exportLoggerMock.Object, sectionNameDisplayMock.Object, CreateProcessDefinitionServiceMock());
+        var exportService = new DataExportService(ctx, sectionNameDisplayMock.Object, CreateProcessDefinitionServiceMock());
         var importService = new DataImportService(ctx, importLoggerMock.Object);
-        return new DataExchangeService(importService, exportService, fixServiceMock.Object, loggerMock.Object);
+        return new DataExchangeService(importService, exportService, fixServiceMock.Object);
     }
 
     // ========== Registry 验证 ==========
@@ -246,7 +244,7 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public void Registry_Ncr_含来源不合格反馈单外键列()
+    public void Registry_Ncr_含来源自检反馈单外键列()
     {
         var def = DataExchangeRegistry.Registry["Ncr"];
         var fkCol = def.Columns.First(c => c.FkEntityKey == "NonconformingFeedback");
@@ -268,7 +266,7 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public void Registry_不合格反馈与巡检_产类标记为IsSystem()
+    public void Registry_自检反馈与巡检_产类标记为IsSystem()
     {
         // 产类由服务端按批次自动计算（非用户录入）→ 仅可导出，导入不得覆盖
         foreach (var key in new[] { "NonconformingFeedback", "InspectionPatrol" })
@@ -812,7 +810,7 @@ public class DataExchangeServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateTestableService(ctx);
 
-        var bytes = CreateTestExcel("设备", new() { "设备编号", "设备名称", "型号规格", "是否需点检", "是否需保养", "生命周期", "作用类型" },
+        var bytes = CreateTestExcel("设备", new() { "设备编号", "设备全称", "型号规格", "是否需点检", "是否需保养", "生命周期", "作用类型" },
             new() { new() { "EQ001", "冷拔机", "LB-100", "是", "是", "在用", "主生产设备" } });
 
         var result = await svc.ImportAsync("Equipment", bytes, "test");
@@ -1121,7 +1119,7 @@ public class DataExchangeServiceTests : TestBase
         DataExchangeValueHelper.ToDisplay("Module", "WorkOrder").Should().Be("工单");
         DataExchangeValueHelper.ToKey("Module", "订单").Should().Be("Order");
 
-        // 不合格反馈「来源检验项目」仍走逗号枚举串翻译（员工成检项目资质字段已于 2026-10-19 删除）
+        // 不合格报告（NCR）「来源检验项目」仍走逗号枚举串翻译（员工成检项目资质字段已于 2026-10-19 删除）
         DataExchangeValueHelper.ToDisplay("SourceInspectionItem", "Ultrasonic,EddyCurrent").Should().Be("超声波,涡流");
         DataExchangeValueHelper.ToKey("SourceInspectionItem", "超声波,涡流").Should().Be("Ultrasonic,EddyCurrent");
 

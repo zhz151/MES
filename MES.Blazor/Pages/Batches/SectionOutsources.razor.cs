@@ -9,6 +9,7 @@ using MES.Blazor.Services;
 using MES.Core.Models;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Batch;
+using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
 using MES.Core.Constants;
@@ -25,6 +26,40 @@ public partial class SectionOutsources
 
     // 启用中的委外单位档案全量（active，小表）：行内编辑委外单位下拉候选（按行工段过滤）
     private List<OutsourceVendorProfileDto> _activeVendors = new();
+
+    // 发出人候选（报工职责=委外经办；无人配置该职责时回退全员）
+    private List<string> _operatorNames = new();
+
+    private async Task LoadOperatorCandidatesAsync()
+    {
+        var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.OutsourceHandling);
+        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : null;
+        if (list == null)
+        {
+            var all = await EmployeeService.GetAllActiveAsync();
+            list = all.Success ? all.Data : null;
+        }
+        _operatorNames = (list ?? new List<EmployeeDto>())
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private Task<IEnumerable<string>> SearchOperatorAsync(string? value)
+    {
+        var term = value?.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+            return Task.FromResult<IEnumerable<string>>(_operatorNames);
+        var filtered = _operatorNames
+            .Where(n => n.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        // 下拉打开时 value 就是当前已保存姓名：精确命中本人一项时仍返回全部候选，便于改选职责内其他人
+        if (filtered.Count == 1 && string.Equals(filtered[0], term, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IEnumerable<string>>(_operatorNames);
+        // 原值为档案外姓名时过滤为空，仍展示全部候选，保证可重新选人
+        return Task.FromResult<IEnumerable<string>>(filtered.Count > 0 ? filtered : _operatorNames);
+    }
 
     // 行内编辑截止区间：按批次懒加载生产模式清单（截止生模/截止工段下拉 + 制造规格派生预览）
     private readonly Dictionary<int, List<ProcessGroupDto>> _batchProcessGroups = new();
@@ -116,6 +151,9 @@ public partial class SectionOutsources
     // ========== ExcelFilter 筛选 ==========
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
+
+    // 空值筛选哨兵（与 ExcelFilter 组件/后端 QueryableExtensions 约定一致）
+    private const string FilterNull = "__EXCEL_FILTER_NULL__";
 
     // ========== 列定义 ==========
 
@@ -309,12 +347,19 @@ public partial class SectionOutsources
         foreach (var kvp in _columnFilters)
         {
             if (kvp.Value.Count == 0) continue;
-            descriptors.Add(new FilterDescriptor
+            // 空值哨兵 → IncludeNull=true 生成 OR IS NULL；仅勾选空值时用 isnull 操作符
+            var hasNull = kvp.Value.Contains(FilterNull);
+            var actualValues = kvp.Value.Where(v => v != FilterNull).ToList();
+            if (hasNull)
             {
-                Field = kvp.Key,
-                Operator = "in",
-                Values = kvp.Value.ToList()
-            });
+                descriptors.Add(actualValues.Count > 0
+                    ? new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues, IncludeNull = true }
+                    : new FilterDescriptor { Field = kvp.Key, Operator = "isnull", IncludeNull = true });
+            }
+            else
+            {
+                descriptors.Add(new FilterDescriptor { Field = kvp.Key, Operator = "in", Values = actualValues });
+            }
         }
         return descriptors.Count > 0 ? JsonSerializer.Serialize(descriptors) : null;
     }
@@ -364,6 +409,15 @@ public partial class SectionOutsources
                 opt.Display = opt.Value == "True" ? "是" : "否";
             }
         }
+
+        // 人员列补「空值」选项（历史数据多未填写，后端 DISTINCT 会过滤掉 NULL）
+        if (!_filterContextOptions.TryGetValue("OperatorName", out var operatorOptions))
+        {
+            operatorOptions = new List<ExcelFilterOption>();
+            _filterContextOptions["OperatorName"] = operatorOptions;
+        }
+        if (operatorOptions.All(o => o.Value != FilterNull))
+            operatorOptions.Add(new ExcelFilterOption { Value = FilterNull, Display = "空值", Count = 0 });
 
         // 补充枚举列筛选选项（后端不返回枚举列 DISTINCT 值）
         foreach (var col in _allColumns)
@@ -479,6 +533,8 @@ public partial class SectionOutsources
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadOperatorCandidatesAsync();
+
         var vendorResult = await OutsourceVendorService.GetActiveAsync();
         if (vendorResult.Success && vendorResult.Data != null)
             _activeVendors = vendorResult.Data;
@@ -582,6 +638,7 @@ public partial class SectionOutsources
         public PricingUnit? PricingUnit { get; set; }
         public decimal? UnitPrice { get; set; }
         public decimal? TotalAmount { get; set; }
+        public string? OperatorName { get; set; }
         public string? Remark { get; set; }
     }
 
@@ -681,7 +738,22 @@ public partial class SectionOutsources
                 break;
 
             case "OperatorName":
-                builder.AddContent(0, item.OperatorName ?? "");
+                if (isEditing && cache != null)
+                {
+                    builder.OpenComponent<MudAutocomplete<string>>(0);
+                    builder.AddAttribute(1, "Dense", true);
+                    builder.AddAttribute(2, "Variant", Variant.Outlined);
+                    builder.AddAttribute(3, "Size", Size.Small);
+                    builder.AddAttribute(4, "CoerceValue", true);
+                    builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                    builder.AddAttribute(6, "Class", "compact-input");
+                    builder.AddAttribute(7, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchOperatorAsync);
+                    builder.AddAttribute(8, "Value", cache.OperatorName);
+                    builder.AddAttribute(9, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.OperatorName = v));
+                    builder.CloseComponent();
+                }
+                else
+                    builder.AddContent(0, item.OperatorName ?? "");
                 break;
 
             case "SendQuantity":
@@ -1144,6 +1216,7 @@ public partial class SectionOutsources
             PricingUnit = item.PricingUnit,
             UnitPrice = item.UnitPrice,
             TotalAmount = item.TotalAmount,
+            OperatorName = item.OperatorName,
             Remark = item.Remark
         };
         SyncEditManufacturingSpec(item, cache);
@@ -1178,6 +1251,7 @@ public partial class SectionOutsources
                 PricingUnit = cache.PricingUnit,
                 UnitPrice = cache.UnitPrice,
                 TotalAmount = cache.TotalAmount,
+                OperatorName = cache.OperatorName,
                 Remark = cache.Remark
             };
 

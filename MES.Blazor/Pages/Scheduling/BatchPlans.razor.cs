@@ -1625,7 +1625,7 @@ public partial class BatchPlans
             case "LengthStatus":
                 // 定尺族分"定尺/多种定尺"两种显示（由工单层枚举值 LengthStatus.MultiFixed 直接承载），沿用工单维度口径
                 builder.AddContent(0, item.LengthStatus.HasValue
-                    ? DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus.Value, item.MinLength, item.MaxLength)
+                    ? DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus.Value)
                     : "-");
                 break;
             case "MinLength":

@@ -37,8 +37,8 @@ public static class EnumHelper
         ["BatchInputType"] = "批次投料类型",
         ["InspectionRequirementStage"] = "技术要求检验项阶段（是=需要·正式成检；-=不要求；⚠️ 2026-10-12 收敛为 2 值，原「预」/「预+终」已删除）",
         ["ReportTemplateType"] = "报工模板类型（决定报工写入哪张表及使用哪个表单模板）",
-        ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/不合格反馈）",
-        ["NonconformingFeedbackSourceType"] = "不合格反馈单来源类型（生产工段/过程检验/成品检验）",
+        ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/自检反馈）",
+        ["NonconformingFeedbackSourceType"] = "自检反馈单来源类型（生产工段/过程检验/成品检验）",
         ["NcrPendingBucket"] = "不合格报告待处理批次分组（正常提交/超阈值遗漏）",
         ["ShiftType"] = "班次",
         ["EquipmentTaskStatus"] = "设备点检/保养状况（物化存储到设备表）",
@@ -287,7 +287,7 @@ public static class EnumHelper
 
         Register<NcrPendingSourceType>(("ProcessInspection", "过程检验"),
                                        ("FinalInspection", "成品检验"),
-                                       ("NonconformingFeedback", "不合格反馈"));
+                                       ("NonconformingFeedback", "自检反馈"));
 
         Register<NonconformingFeedbackSourceType>(("ProductionSection", "生产工段"),
                                                   ("ProcessInspection", "过程检验"),

@@ -242,8 +242,6 @@
         _fields.Add(("制造规格", d.ManufacturingSpec));
         _fields.Add(("产类", string.IsNullOrEmpty(d.ProductStatus) ? null : DisplayHelper.GetProductStatusText(d.ProductStatus)));
         _fields.Add(("在产单位/车间", d.ProductionUnit));
-        _fields.Add(("在产设备名", d.EquipmentName));
-        _fields.Add(("在产操作人", MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(d.ProductionOperator)));
         _fields.Add(("涉及整改", d.NeedRectification ? "是" : "否"));
         _fields.Add(("巡检项数", d.Items.Count.ToString()));
     }

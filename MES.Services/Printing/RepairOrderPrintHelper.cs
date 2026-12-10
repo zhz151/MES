@@ -35,7 +35,6 @@ public static class RepairOrderPrintHelper
                 ["EquipmentCode"] = m.EquipmentCode ?? "",
                 ["EquipmentLocation"] = m.EquipmentLocation ?? "",
                 ["FaultDescription"] = m.FaultDescription ?? "",
-                ["FaultType"] = m.FaultType ?? "",
                 ["Priority"] = EnumHelper.GetDisplayName(m.Priority),
                 ["RepairStatus"] = EnumHelper.GetDisplayName(m.RepairStatus),
                 ["ReportPerson"] = m.ReportPerson ?? "",
@@ -46,11 +45,10 @@ public static class RepairOrderPrintHelper
                 ["RepairContent"] = m.RepairContent ?? "",
                 ["SparePartUsed"] = m.SparePartUsed ?? "",
                 ["RepairCategory"] = m.RepairCategory ?? "",
-                ["OtherRepairPersons"] = m.OtherRepairPersons ?? "",
             };
             return dict;
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("维修工单列表", items, columns);
+        return TablePrintHelper.GeneratePdf("维修记录列表", items, columns);
     }
 }

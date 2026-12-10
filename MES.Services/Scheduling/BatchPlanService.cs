@@ -137,24 +137,6 @@ public class BatchPlanService : IBatchPlanService
         return tabs;
     }
 
-    /// <summary>
-    /// 批次/记录 (生产模式, 工段) → 委外在产数据列名：
-    /// 冷轧类按生产模式显示名（配置 ProcessName 优先，兜底规范中文）、普通按工段显示名（配置 SectionName 优先，
-    /// 兜底规范中文，内抛/内修磨拆分独立）、无对应列返回 null。
-    /// </summary>
-    private static string? ResolveSummaryTabName(string? processName, string? sectionName,
-        HashSet<string> coldRollKeys,
-        IReadOnlyDictionary<string, string> processDisplay,
-        IReadOnlyDictionary<string, string> sectionDisplay)
-    {
-        var pKey = ProcessKeys.ToKey(processName);
-        if (pKey != null && coldRollKeys.Contains(pKey))
-            return processDisplay.TryGetValue(pKey, out var pcn) ? pcn : ProcessKeys.ToChinese(pKey);
-        var sKey = SectionKeys.ToKey(sectionName);
-        if (sKey == null) return null;
-        return sectionDisplay.TryGetValue(sKey, out var scn) ? scn : SectionKeys.ToChinese(sKey) ?? sKey;
-    }
-
     /// <summary>调度工段 Tab 归一：中文 Tab 名 → 稳定 Key（生产模式优先，工段次之）；表检固定档特殊 Tab 名保持中文。</summary>
     internal static string? NormalizeSectionTab(string? sectionTab)
     {

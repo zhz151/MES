@@ -8,7 +8,7 @@ using Xunit;
 namespace MES.Tests.Services.Printing;
 
 /// <summary>
-/// 不合格反馈单打印版式回归（2026-09-12 拍板）：字段页恒为单页，问题照片统一另起第 2 页；
+/// 自检反馈单打印版式回归（2026-09-12 拍板）：字段页恒为单页，问题照片统一另起第 2 页；
 /// 照片单列每页 2 张（290pt），按上限 <see cref="QualityPhotoLimits.PerRecord"/> 张占 2 页；无照片时不产生空白页。
 /// </summary>
 public class NonconformingFeedbackPrintHelperTests
@@ -62,10 +62,6 @@ public class NonconformingFeedbackPrintHelperTests
         PlantGrade = "304",
         ManufacturingSpec = "60*6.2*8000",
         ProductStatus = "WorkInProgress",
-        IncomingQuantity = 20,
-        IncomingWeight = 4250.5m,
-        DefectQuantity = 3,
-        DefectWeight = 640,
         ProblemDescription = "外表面划伤"
     };
 

@@ -22,7 +22,7 @@ namespace MES.Tests;
 public class NdtInspectionReportServiceTests : TestBase
 {
     private static NdtInspectionReportService CreateService(AppDbContext ctx)
-        => new(ctx, NullLogger<NdtInspectionReportService>.Instance, new MemoryCache(new MemoryCacheOptions()));
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()));
 
     private static CreateNdtInspectionReportRequest NewCreate(string type = nameof(SectionKeys.EddyCurrent),
         string batchNo = "BATCH001", string inspector = "张三",

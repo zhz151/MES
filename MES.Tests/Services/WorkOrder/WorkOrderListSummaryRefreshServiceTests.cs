@@ -38,7 +38,7 @@ public class WorkOrderListSummaryRefreshServiceTests : TestBase
     }
 
     private async Task<WoEntity> SeedWorkOrderAsync(AppDbContext ctx, string salesOrderNo = "SO-1",
-        string workOrderNo = "WO-1", string mainNo = "X01", int quantity = 10, decimal weight = 2500m,
+        string workOrderNo = "WO-1", int quantity = 10, decimal weight = 2500m,
         DateTime? deliveryDate = null)
     {
         var wo = new WoEntity

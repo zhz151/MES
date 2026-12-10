@@ -153,9 +153,8 @@ public static class DisplayHelper
     /// 获取工单长度状态中文文本。
     /// 2026-10-12：原由 (Fixed, 最小长度≠最大长度) 前端派生的「定尺（多）」已落库为独立枚举值
     /// <see cref="LengthStatus.MultiFixed"/>（工单创建时自动生成），故此处直接走枚举显示出口。
-    /// 保留 minLength/maxLength 参数仅为兼容既有调用点签名（已无判定作用）。
     /// </summary>
-    public static string GetWorkOrderLengthStatusText(LengthStatus status, decimal? minLength, decimal? maxLength)
+    public static string GetWorkOrderLengthStatusText(LengthStatus status)
         => GetLengthStatusText(status);
 
     /// <summary>获取交货状态中文文本</summary>
@@ -332,11 +331,11 @@ public static class DisplayHelper
     /// <summary>获取不合格流向中文文本（物料实际去向，检验记录带出）</summary>
     public static string GetFlowDirectionText(FlowDirection direction) => EnumHelper.GetDisplayName(direction);
 
-    /// <summary>获取不合格反馈单来源类型中文文本（生产工段/过程检验/成品检验）</summary>
+    /// <summary>获取自检反馈单来源类型中文文本（生产工段/过程检验/成品检验）</summary>
     public static string GetNonconformingFeedbackSourceTypeText(NonconformingFeedbackSourceType sourceType)
         => EnumHelper.GetDisplayName(sourceType);
 
-    /// <summary>获取不合格反馈单来源类型中文文本（字符串重载，兼容 DTO 存枚举名/中文）</summary>
+    /// <summary>获取自检反馈单来源类型中文文本（字符串重载，兼容 DTO 存枚举名/中文）</summary>
     public static string GetNonconformingFeedbackSourceTypeText(string? sourceType)
         => EnumHelper.GetDisplayName<NonconformingFeedbackSourceType>(sourceType);
 

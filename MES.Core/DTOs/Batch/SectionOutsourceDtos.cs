@@ -231,6 +231,10 @@ public class UpdateSectionOutsourceRequest
     [MaxLength(100)]
     public string? OutsourceVendor { get; set; }
 
+    /// <summary>发出人（null = 不修改）</summary>
+    [MaxLength(50)]
+    public string? OperatorName { get; set; }
+
     // ⚠️ 不提供 OutsourceSpec：委外规格随发出物料确定，编辑时不可修改
 
     public DateTime? ExpectedReturnDate { get; set; }

@@ -121,39 +121,14 @@
                     </div>
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
-                    @* 在产单位/车间：委外单位档案候选，允许手填；命中委外单位档案即判定为委外 *@
+                    @* 在产单位/车间：区域车间字典 ∪ 委外单位档案候选，允许手填 *@
                     <MudAutocomplete T="string" Label="在产单位/车间" Value="_form.ProductionUnit"
                                      ValueChanged="OnProductionUnitChanged"
                                      SearchFunc="@(kw => SearchOptionAsync(_positionOptions?.ProductionUnits, kw))"
                                      CoerceValue="true" Clearable="false" MinCharacters="0"
                                      Variant="Variant.Outlined" Dense="true" />
                 </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    @* 在产设备名：纯手动输入、允许留空（不提供设备台账下拉）；委外时置灰 *@
-                    <MudTextField T="string" Label="在产设备名" @bind-Value="_form.EquipmentName"
-                                  Disabled="_isOutsourced"
-                                  Variant="Variant.Outlined" Dense="true" />
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    @* 在产操作人：员工档案下拉（单选，按姓名/工号模糊搜）+ Text/TextChanged 双通道承接档案外手输；委外时置灰 *@
-                    <MudAutocomplete T="EmployeeDto" Label="在产操作人"
-                                     Value="_operatorEmp"
-                                     ValueChanged="@OnOperatorSelected"
-                                     Text="@_form.ProductionOperator"
-                                     TextChanged="@OnOperatorTextChanged"
-                                     SearchFunc="@FilterOperatorAsync"
-                                     ToStringFunc="@EmployeeDisplay"
-                                     Disabled="_isOutsourced"
-                                     Variant="Variant.Outlined" Dense="true" />
-                </MudItem>
             </MudGrid>
-
-            @if (_isOutsourced)
-            {
-                <MudText Typo="Typo.caption" Class="text-secondary mt-2">
-                    在产单位为委外单位，无需填写「在产设备名」与「在产操作人」。
-                </MudText>
-            }
 
             @* ========== G3 巡检明细 ========== *@
             <MudText Typo="Typo.subtitle2" Class="mt-6 mb-2">

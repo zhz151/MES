@@ -123,8 +123,7 @@ public static class InspectionPatrolPrintHelper
                     "工段名称", SectionDisplayText(n.SectionName, sectionNameMap));
                 AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "制造规格", n.ManufacturingSpec ?? "");
                 AppendFieldSpan(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "");
-                AppendFieldRow(table, "在产单位/车间", n.ProductionUnit ?? "", "在产设备名", n.EquipmentName ?? "");
-                AppendFieldSpan(table, "在产操作人", OperatorNameHelper.ToNamesOnly(n.ProductionOperator));
+                AppendFieldSpan(table, "在产单位/车间", n.ProductionUnit ?? "");
             });
 
             // G3 巡检明细

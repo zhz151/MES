@@ -59,6 +59,9 @@ public partial class OutsourceVendors
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
+    // ========== 区域车间候选（本厂模式下的「委外单位」下拉） ==========
+    private List<string> _workshopAreaOptions = new();
+
     // ========== 列定义 ==========
 
     // 列偏好版本键：每次默认显隐/列名变化递增，强制老用户按新默认重新加载（col_prefs_outsource-vendors_v4）
@@ -306,6 +309,32 @@ public partial class OutsourceVendors
         }
     }
 
+    /// <summary>加载「区域车间」候选（本厂模式下 委外单位 列的下拉选项）</summary>
+    private async Task LoadWorkshopAreaOptionsAsync()
+    {
+        try
+        {
+            var result = await WorkshopAreaSvc.GetOptionsAsync();
+            if (result.Success && result.Data != null)
+                _workshopAreaOptions = result.Data;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"加载区域车间失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Warning);
+        }
+    }
+
+    /// <summary>本厂车间下拉搜索：空关键字返回全部，否则忽略大小写包含匹配</summary>
+    private Task<IEnumerable<string>> SearchWorkshopAreaAsync(string? keyword)
+    {
+        var list = string.IsNullOrWhiteSpace(keyword)
+            ? _workshopAreaOptions
+            : _workshopAreaOptions
+                .Where(x => x.Contains(keyword.Trim(), StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        return Task.FromResult<IEnumerable<string>>(list);
+    }
+
     private void BuildFilterContextOptions(Dictionary<string, List<string>> filterContexts)
     {
         _filterContextOptions.Clear();
@@ -536,6 +565,7 @@ public partial class OutsourceVendors
             await table.ReloadServerData();
 
         await LoadFilterContextsAsync();
+        await LoadWorkshopAreaOptionsAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -728,13 +758,32 @@ public partial class OutsourceVendors
             case "VendorName":
                 if (isEditing && cache != null)
                 {
-                    builder.OpenComponent<MudTextField<string>>(0);
-                    builder.AddAttribute(1, "Dense", true);
-                    builder.AddAttribute(2, "Variant", Variant.Outlined);
-                    builder.AddAttribute(3, "Value", cache.VendorName);
-                    builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.VendorName = v ?? ""));
-                    builder.AddAttribute(5, "Class", "compact-input");
-                    builder.CloseComponent();
+                    if (cache.IsWorkshop)
+                    {
+                        // 本厂模式：单位为「区域车间」字典候选，允许手填字典外值
+                        builder.OpenComponent<MudAutocomplete<string>>(0);
+                        builder.AddAttribute(1, "Dense", true);
+                        builder.AddAttribute(2, "Variant", Variant.Outlined);
+                        builder.AddAttribute(3, "CoerceValue", true);
+                        builder.AddAttribute(4, "ResetValueOnEmptyText", false);
+                        builder.AddAttribute(5, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)SearchWorkshopAreaAsync);
+                        builder.AddAttribute(6, "Value", cache.VendorName);
+                        builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.VendorName = v ?? ""));
+                        builder.AddAttribute(8, "Class", "compact-input");
+                        // MudAutocomplete.MaxItems 默认只显示 10 项，区域车间可超过该数 → 放开
+                        builder.AddAttribute(9, "MaxItems", int.MaxValue);
+                        builder.CloseComponent();
+                    }
+                    else
+                    {
+                        builder.OpenComponent<MudTextField<string>>(0);
+                        builder.AddAttribute(1, "Dense", true);
+                        builder.AddAttribute(2, "Variant", Variant.Outlined);
+                        builder.AddAttribute(3, "Value", cache.VendorName);
+                        builder.AddAttribute(4, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.VendorName = v ?? ""));
+                        builder.AddAttribute(5, "Class", "compact-input");
+                        builder.CloseComponent();
+                    }
                 }
                 else
                 {

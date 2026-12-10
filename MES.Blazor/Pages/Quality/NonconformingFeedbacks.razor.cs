@@ -34,12 +34,12 @@ public partial class NonconformingFeedbacks
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    /// <summary>数值列（支数/重量，数据格居中）</summary>
+    /// <summary>数值列（照片张数，数据格居中）</summary>
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "IncomingQuantity", "IncomingWeight", "DefectQuantity", "DefectWeight", "AttachmentCount" };
+    { "AttachmentCount" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
-    private const string ColumnPrefsVersion = "v3";
+    private const string ColumnPrefsVersion = "v4";
     private const string PageKey = "quality_nonconforming_feedback";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -51,14 +51,9 @@ public partial class NonconformingFeedbacks
         new() { Key = "SourceType",         Label = "来源类型",     SortKey = "sourcetype", FilterType = "string", Width = "100" },
         new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
         new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "100" },
-        new() { Key = "InspectionItem",     Label = "检验项目",     SortKey = "inspectionitem", FilterType = "string", Width = "110" },
         new() { Key = "ProductStatus",      Label = "产类",         SortKey = "productstatus", FilterType = "string", Width = "80" },
         new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
         new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "110" },
-        new() { Key = "IncomingQuantity",   Label = "来料支数",     SortKey = "incomingquantity", Width = "90" },
-        new() { Key = "IncomingWeight",     Label = "来料重量(kg)", SortKey = "incomingweight", Width = "110" },
-        new() { Key = "DefectQuantity",     Label = "不合格支数",   SortKey = "defectquantity", Width = "100" },
-        new() { Key = "DefectWeight",       Label = "不合格重量(kg)", SortKey = "defectweight", Width = "110" },
         new() { Key = "ProblemDescription", Label = "问题描述",     SortKey = "problemdescription", FilterType = "string", Width = "220" },
         new() { Key = "AttachmentCount",    Label = "照片",         SortKey = "attachmentcount", Width = "70" },
         new() { Key = "DataSource",         Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "90", Visible = false },
@@ -126,13 +121,12 @@ public partial class NonconformingFeedbacks
         }
     }
 
-    /// <summary>筛选下拉显示值中文化（生产模式/工段/来源类型/检验项目/产类）</summary>
+    /// <summary>筛选下拉显示值中文化（生产模式/工段/来源类型/产类）</summary>
     private static string DisplayFilterValue(string fieldKey, string value) => fieldKey switch
     {
         "ProcessName" => ProcessDisplayHelper.GetProcessNameText(value),
         "SectionName" => SectionDisplayHelper.GetSectionNameText(value),
         "SourceType" => DisplayHelper.GetNonconformingFeedbackSourceTypeText(value),
-        "InspectionItem" => DisplayHelper.GetInspectionItemText(value),
         "ProductStatus" => DisplayHelper.GetProductStatusText(value),
         "DataSource" => MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(value),
         _ => value
@@ -210,9 +204,6 @@ public partial class NonconformingFeedbacks
             case "SourceType": builder.AddContent(0, DisplayHelper.GetNonconformingFeedbackSourceTypeText(item.SourceType)); break;
             case "ProcessName": builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName)); break;
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
-            case "InspectionItem":
-                builder.AddContent(0, string.IsNullOrEmpty(item.InspectionItem) ? "" : DisplayHelper.GetInspectionItemText(item.InspectionItem));
-                break;
             case "ProductStatus":
                 {
                     builder.OpenComponent<MudChip>(0);
@@ -224,10 +215,6 @@ public partial class NonconformingFeedbacks
                 break;
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
             case "ManufacturingSpec": builder.AddContent(0, item.ManufacturingSpec ?? ""); break;
-            case "IncomingQuantity": builder.AddContent(0, item.IncomingQuantity?.ToString() ?? ""); break;
-            case "IncomingWeight": builder.AddContent(0, item.IncomingWeight?.ToString("G29") ?? ""); break;
-            case "DefectQuantity": builder.AddContent(0, item.DefectQuantity?.ToString() ?? ""); break;
-            case "DefectWeight": builder.AddContent(0, item.DefectWeight?.ToString() ?? ""); break;
             case "ProblemDescription": builder.AddContent(0, item.ProblemDescription ?? ""); break;
             case "AttachmentCount":
                 if (item.AttachmentCount > 0)
@@ -273,14 +260,14 @@ public partial class NonconformingFeedbacks
     {
         var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true };
         var parameters = new DialogParameters { ["FeedbackId"] = id };
-        await DialogService.ShowAsync<NonconformingFeedbackViewDialog>("查看不合格反馈", parameters, options);
+        await DialogService.ShowAsync<NonconformingFeedbackViewDialog>("查看自检反馈", parameters, options);
     }
 
     private async Task DeleteItem(NonconformingFeedbackDto item)
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的不合格反馈单吗？\n\n关联的问题照片将一并删除，且数据不可恢复！",
+            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的自检反馈单吗？\n\n关联的问题照片将一并删除，且数据不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });

@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using System.Linq.Expressions;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Warehouse;
@@ -24,7 +23,6 @@ public class InventoryService : IInventoryService
     private readonly IInventoryBatchWriteService _batchWriteService;
     private readonly IOutboundWriteService _outboundWriteService;
     private readonly IInventorySyncService _syncService;
-    private readonly ILogger<InventoryService> _logger;
     private readonly IMemoryCache _cache;
     private readonly IPendingDeliveryQueryService _pendingDeliveryQueryService;
 
@@ -263,7 +261,6 @@ public class InventoryService : IInventoryService
         IInventoryBatchWriteService batchWriteService,
         IOutboundWriteService outboundWriteService,
         IInventorySyncService syncService,
-        ILogger<InventoryService> logger,
         IMemoryCache cache,
         IPendingDeliveryQueryService pendingDeliveryQueryService)
     {
@@ -271,7 +268,6 @@ public class InventoryService : IInventoryService
         _batchWriteService = batchWriteService;
         _outboundWriteService = outboundWriteService;
         _syncService = syncService;
-        _logger = logger;
         _cache = cache;
         _pendingDeliveryQueryService = pendingDeliveryQueryService;
     }

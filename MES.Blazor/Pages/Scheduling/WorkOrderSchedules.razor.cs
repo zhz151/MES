@@ -939,7 +939,7 @@ public partial class WorkOrderSchedules
                 builder.AddContent(0, DisplayHelper.GetDeliveryStateText(item.DeliveryState));
                 break;
             case "LengthStatus":
-                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength));
+                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus));
                 break;
             case "PlantGrade":
                 builder.AddContent(0, item.PlantGrade);

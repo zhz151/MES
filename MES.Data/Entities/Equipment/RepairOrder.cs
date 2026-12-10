@@ -21,11 +21,6 @@ public class RepairOrder : BaseEntity
     public string FaultDescription { get; set; } = string.Empty;
 
     /// <summary>
-    /// 故障类型
-    /// </summary>
-    public string? FaultType { get; set; }
-
-    /// <summary>
     /// 优先级：Normal(普通) / Urgent(紧急) / Emergency(特急)
     /// </summary>
     public string Priority { get; set; } = nameof(MES.Core.Enums.RepairPriority.Normal);
@@ -78,9 +73,4 @@ public class RepairOrder : BaseEntity
     /// 备件更换记录（JSON或简要文字）
     /// </summary>
     public string? SparePartUsed { get; set; }
-
-    /// <summary>
-    /// 辅助维修人（多人协作时补充，逗号分隔）
-    /// </summary>
-    public string? OtherRepairPersons { get; set; }
 }

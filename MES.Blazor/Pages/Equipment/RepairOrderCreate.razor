@@ -7,6 +7,7 @@
 @using Microsoft.AspNetCore.Authorization
 @inject RepairOrderService RepairOrderService
 @inject EquipmentService EquipmentService
+@inject EmployeeService EmployeeService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -148,6 +149,7 @@
     private List<EquipmentOptionDto> _allEquipment = new();
     private List<string> _locations = new();
     private List<EquipmentOptionDto> _filteredEquipment = new();
+    private List<string> _employeeNames = new();
 
     // ========== 列定义 ==========
 
@@ -157,11 +159,10 @@
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Location",         Label = "所在区域", IsRequired = true },
+        new() { Key = "Location",         Label = "区域车间", IsRequired = true },
         new() { Key = "EquipmentName",    Label = "设备名称", IsRequired = true },
         new() { Key = "EquipmentCode",    Label = "设备编号" },
         new() { Key = "FaultDescription", Label = "故障描述", IsRequired = true },
-        new() { Key = "FaultType",        Label = "故障类型" },
         new() { Key = "Priority",         Label = "优先级" },
         new() { Key = "ReportPerson",     Label = "报修人", IsRequired = true },
         new() { Key = "ReportTime",       Label = "报修时间", IsRequired = true },
@@ -198,7 +199,6 @@
         public string? SelectedLocation { get; set; }
         public int? EquipmentId { get; set; }
         public string FaultDescription { get; set; } = string.Empty;
-        public string? FaultType { get; set; }
         public RepairPriority Priority { get; set; } = RepairPriority.Normal;
         public string ReportPerson { get; set; } = string.Empty;
         public string ReportTimeText { get; set; } = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
@@ -232,9 +232,21 @@
         }
 
         await LoadEquipmentAsync();
+        await LoadEmployeesAsync();
 
         if (!_rows.Any())
             _rows.Add(new EditRow());
+    }
+
+    private async Task LoadEmployeesAsync()
+    {
+        var response = await EmployeeService.GetAllActiveAsync();
+        _employeeNames = (response?.Data ?? new())
+            .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+            .Select(e => $"{e.Name}({e.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
     }
 
     private async Task LoadEquipmentAsync()
@@ -243,6 +255,7 @@
         if (response?.Data != null)
         {
             _allEquipment = response.Data;
+            // 区域车间候选 = 设备台账中出现的区域（去重排序），与台账一一对应
             _locations = _allEquipment
                 .Select(e => e.Location)
                 .Where(l => !string.IsNullOrEmpty(l))
@@ -309,7 +322,6 @@
                 {
                     EquipmentId = r.EquipmentId!.Value,
                     FaultDescription = r.FaultDescription,
-                    FaultType = r.FaultType,
                     Priority = r.Priority,
                     ReportPerson = r.ReportPerson,
                     ReportTime = DateTime.Parse(r.ReportTimeText),
@@ -389,7 +401,7 @@
                 {
                     r.EquipmentId = v?.Id;
                 }));
-                builder.AddAttribute(7, "ToStringFunc", new Func<EquipmentOptionDto?, string?>(e => e?.EquipmentName));
+                builder.AddAttribute(7, "ToStringFunc", new Func<EquipmentOptionDto?, string?>(e => e?.EquipmentShortName ?? e?.EquipmentName));
                 builder.AddAttribute(8, "ChildContent", (RenderFragment)(cb =>
                 {
                     cb.OpenComponent<MudSelectItem<EquipmentOptionDto?>>(0);
@@ -417,15 +429,6 @@
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.FaultDescription = v));
                 builder.CloseComponent();
                 break;
-            case "FaultType":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", r.FaultType);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.FaultType = v));
-                builder.CloseComponent();
-                break;
             case "Priority":
                 builder.OpenComponent<MudSelect<RepairPriority>>(0);
                 builder.AddAttribute(1, "Dense", true);
@@ -447,12 +450,25 @@
                 builder.CloseComponent();
                 break;
             case "ReportPerson":
-                builder.OpenComponent<MudTextField<string>>(0);
+                builder.OpenComponent<MudSelect<string>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "Value", r.ReportPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.ReportPerson = v));
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.ReportPerson = v ?? string.Empty));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                {
+                    cb.OpenComponent<MudSelectItem<string>>(0);
+                    cb.AddAttribute(1, "Value", string.Empty);
+                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, "（请选择）")));
+                    cb.CloseComponent();
+                    foreach (var name in _employeeNames)
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", name);
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "ReportTime":

@@ -115,7 +115,7 @@ public class MaintenanceOrderController : ControllerBase
             return BadRequest(ApiResponse<string>.Fail("请求参数无效"));
 
         var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
-        return File(pdfBytes, "application/pdf", "保养工单打印.pdf");
+        return File(pdfBytes, "application/pdf", "保养记录打印.pdf");
     }
 
 }

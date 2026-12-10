@@ -17,7 +17,7 @@ namespace MES.Tests.Services;
 public class ChemicalValidationRuleServiceTests : TestBase
 {
     private ChemicalValidationRuleService CreateService(AppDbContext ctx)
-        => new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<ChemicalValidationRuleService>.Instance);
+        => new(ctx);
 
     private async Task SeedRuleAsync(AppDbContext ctx, string plantGrade = "Q345B",
         string? cMin = "0.10", string? cMax = "0.15")

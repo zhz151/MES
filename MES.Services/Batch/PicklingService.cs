@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
@@ -28,19 +27,17 @@ namespace MES.Services.Batch;
 public class PicklingService : IPicklingService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<PicklingService> _logger;
     private readonly IMemoryCache _cache;
     private readonly IProductionRecordService _productionRecordService;
     private readonly ISectionNameDisplayService _sectionNameDisplay;
     private readonly IProcessDefinitionService _processDefService;
     private readonly IOperatorNameValidator _operatorNameValidator;
 
-    public PicklingService(AppDbContext context, ILogger<PicklingService> logger, IMemoryCache cache,
+    public PicklingService(AppDbContext context, IMemoryCache cache,
         IProductionRecordService productionRecordService, ISectionNameDisplayService sectionNameDisplay,
         IProcessDefinitionService processDefService, IOperatorNameValidator operatorNameValidator)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
         _productionRecordService = productionRecordService;
         _sectionNameDisplay = sectionNameDisplay;

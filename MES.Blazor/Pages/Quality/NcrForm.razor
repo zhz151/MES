@@ -43,7 +43,7 @@
                     @if (_showPending && _pendingItems.Count > 0)
                     {
                         <div style="overflow-x: auto; overflow-y: auto; max-height: 25vh; margin-top: 8px;">
-                            @* 分两组：正常提交（不合格反馈，人工上报）/ 超阈值遗漏（检验数据反查） *@
+                            @* 分两组：正常提交（自检反馈，人工上报）/ 超阈值遗漏（检验数据反查） *@
                             @foreach (var group in PendingGroups)
                             {
                                 <MudText Typo="Typo.body2" Class="font-weight-medium mt-2">
@@ -159,7 +159,7 @@
                                                Title="查看批次执行进度"
                                                OnClick="OpenBatchProgressAsync" />
                             }
-                            @* 来源记录（检验记录/不合格反馈单）已上传照片时，提供只读照片入口 *@
+                            @* 来源记录（检验记录/自检反馈单）已上传照片时，提供只读照片入口 *@
                             @if (_hasSourcePhotos)
                             {
                                 <MudIconButton Icon="@Icons.Material.Filled.PhotoLibrary"
@@ -205,7 +205,7 @@
                         <MudNumericField T="int?" Label="次品重量" @bind-Value="_formData.DefectiveWeight"
                                          HideSpinButtons="true" />
                     </MudItem>
-                    @* 次品流向仅被动来源（过程检验/成品检验）有值；不合格反馈为主动上报，无流向 *@
+                    @* 次品流向仅被动来源（过程检验/成品检验）有值；自检反馈为主动上报，无流向 *@
                     @if (_isPassiveSource)
                     {
                         <MudItem xs="12" sm="6" md="2">
@@ -221,7 +221,7 @@
                                       Lines="2" MaxLines="4" />
                     </MudItem>
                 </MudGrid>
-                @* 让步放行维度（仅被动来源：过程检验/成品检验超阈值；不合格反馈无此概念） *@
+                @* 让步放行维度（仅被动来源：过程检验/成品检验超阈值；自检反馈无此概念） *@
                 @if (_isPassiveSource)
                 {
                     <MudGrid>

@@ -803,7 +803,7 @@ public partial class ReportOverview
             { nameof(PendingMaterialOrdersDialog.ScopeText), urgencyLabel },
             { nameof(PendingMaterialOrdersDialog.Items), resp.Data ?? new List<PendingMaterialOrderDto>() },
             // 列形态（关键量列 + 吨位口径）由行键 × 成购 解析，页面不再自行判断
-            { nameof(PendingMaterialOrdersDialog.Kind), PendingMaterialDialogKindExtensions.Resolve(rowKey, purchaseOnly) },
+            { nameof(PendingMaterialOrdersDialog.Kind), PendingMaterialDialogKindExtensions.Resolve(rowKey) },
             // 「在途量」数值点击 → 弹在途明细（宿主承接，本弹窗不注入对话框服务）
             { nameof(PendingMaterialOrdersDialog.OnViewInTransit),
                 EventCallback.Factory.Create<string>(this, ShowInTransitDetailsAsync) },
@@ -1475,7 +1475,7 @@ public partial class ReportOverview
         if (item.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
             || item.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
         {
-            // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则在制
+            // 自检反馈按过程检验口径：圆棒穿孔→荒管，否则在制
             var category = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
                 ? MaterialForm.RoughTube
                 : MaterialForm.SemiFinished;
@@ -1658,16 +1658,6 @@ public partial class ReportOverview
         return string.Join("/", parts);
     }
     private static string FormatNowInProduction(decimal weight) => weight > 0 ? (weight / 1000m).ToString("F1") : string.Empty;
-
-    // Tab5 段落/工段流转
-    private static string RenderInt(decimal? val) => val.HasValue ? Math.Round(val.Value, 0).ToString() : "-";
-    private static Color GetStatusColor(string? status) => status switch
-    {
-        SustainStatusKeys.Excessive => Color.Error,
-        SustainStatusKeys.Insufficient => Color.Warning,
-        SustainStatusKeys.Normal => Color.Success,
-        _ => Color.Default
-    };
 
     // Tab3 待投料矩阵（工单数 + 待投料吨）——⚠️ 计数口径是「工单数」，故文案显式写「工单」
     private static string FormatMatrixPending(int count, decimal weight)

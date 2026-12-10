@@ -14,7 +14,7 @@ using MudBlazor;
 namespace MES.Blazor.Pages.Tools;
 
 /// <summary>
-/// 扫码链质量报工页 — 「巡检」「不合格反馈」共用（Kind=patrol / feedback）。
+/// 扫码链质量报工页 — 「巡检」「自检反馈」共用（Kind=patrol / feedback）。
 ///
 /// 与扫码报工的差异（用户 2026-09-11 拍板）：<b>不扫工位码、不扫员工码</b>，
 /// 直接扫批次码 → 选「生产模式 + 工段」；操作人 = 当前登录账号（服务端按登录名反查员工姓名）。
@@ -27,7 +27,7 @@ public partial class ScanQuality : IDisposable
     /// <summary>巡检</summary>
     public const string KindPatrol = "patrol";
 
-    /// <summary>不合格反馈</summary>
+    /// <summary>自检反馈</summary>
     public const string KindFeedback = "feedback";
 
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
@@ -37,7 +37,7 @@ public partial class ScanQuality : IDisposable
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
 
-    /// <summary>路由参数：patrol=巡检 / feedback=不合格反馈</summary>
+    /// <summary>路由参数：patrol=巡检 / feedback=自检反馈</summary>
     [Parameter] public string Kind { get; set; } = KindPatrol;
 
     private enum PageStep { ScanBatch, PickPosition, FillForm, Done }
@@ -45,7 +45,7 @@ public partial class ScanQuality : IDisposable
     private PageStep _step = PageStep.ScanBatch;
 
     private bool IsPatrol => !string.Equals(Kind, KindFeedback, StringComparison.OrdinalIgnoreCase);
-    private string PageTitle => IsPatrol ? "巡检扫码" : "不合格反馈扫码";
+    private string PageTitle => IsPatrol ? "巡检扫码" : "自检反馈扫码";
 
     // ========== 扫码 ==========
     private DotNetObjectReference<ScanQuality>? _dotNetRef;
@@ -71,8 +71,6 @@ public partial class ScanQuality : IDisposable
 
     private string _patrolDate = DateTime.Today.ToString("yyyy-MM-dd");
     private string? _productionUnit;
-    private string? _equipmentName;
-    private string? _productionOperator;
     private List<PatrolItemRow> _patrolItems = new();
     private bool _needRectification;
     private string? _rectificationDescription;
@@ -83,38 +81,15 @@ public partial class ScanQuality : IDisposable
     private readonly List<ScanPhotoItem> _patrolPhotos = new();
     private readonly List<ScanPhotoItem> _rectPhotos = new();
 
-    // ========== 不合格反馈状态 ==========
+    // ========== 自检反馈状态 ==========
     private string _reportDate = DateTime.Today.ToString("yyyy-MM-dd");
-    private int? _incomingQuantity;
-    private decimal? _incomingWeight;
-    private int? _defectQuantity;
-    private int? _defectWeight;
     private string? _problemDescription;
     private readonly List<ScanPhotoItem> _feedbackPhotos = new();
 
-    /// <summary>反馈来源类型（生产工段/过程检验/成品检验），决定位置信息取「生产模式+工段」还是「生产模式+检验项目」</summary>
-    private string _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
-
-    /// <summary>检验项目（仅「成品检验」来源必填）</summary>
-    private string? _inspectionItem;
-
-    /// <summary>是否「成品检验」来源</summary>
-    private bool IsFinalInspectionSource
-        => _sourceType == nameof(NonconformingFeedbackSourceType.FinalInspection);
-
     /// <summary>
-    /// 成品检验档「成检类型」推导（只读展示）：成检生产模式=成检；
-    /// 批次存在成检生产模式时其余生产模式无成检类型（显示 "-"）；批次无成检生产模式则全部=成检。
-    /// ⚠️ 2026-11-01：「预检」已删除。
+    /// 来源类型固定「生产工段」：2026-12-10 起本模块只做生产工段自报（字段保留以兼容存量）。
     /// </summary>
-    private string FeedbackStageText
-        => _selectedGroup?.ProcessName == ProcessKeys.AdditionalFinalInspection
-            ? "成检"
-            : (HasAdditionalFinalInspection ? "-" : "成检");
-
-    /// <summary>该批次是否含「附加成检」生产模式</summary>
-    private bool HasAdditionalFinalInspection
-        => _batchGroupResult?.ProcessGroups.Any(g => g.ProcessName == ProcessKeys.AdditionalFinalInspection) == true;
+    private const string FeedbackSourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
 
     // ========== 完成页 ==========
     private string? _doneSummary;
@@ -122,7 +97,7 @@ public partial class ScanQuality : IDisposable
     /// <summary>巡检照片张数上限（按类型，与后端 InspectionPatrolPhotoTypes.MaxPerType 一致）</summary>
     private static int MaxPhotoPerType => InspectionPatrolPhotoTypes.MaxPerType;
 
-    /// <summary>不合格反馈「问题照片」张数上限（按记录，与后端 NonconformingFeedbackService 一致）</summary>
+    /// <summary>自检反馈「问题照片」张数上限（按记录，与后端 NonconformingFeedbackService 一致）</summary>
     private static int MaxPhotoPerRecord => QualityPhotoLimits.PerRecord;
 
     protected override void OnInitialized()
@@ -215,8 +190,6 @@ public partial class ScanQuality : IDisposable
         _batchNo = response.Data.ProductionBatchNo;
         _selectedGroup = null;
         _selectedSection = null;
-        _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
-        _inspectionItem = null;
         _manualInput = null;
 
         // 巡检：预加载在产单位候选（委外单位档案驱动）
@@ -241,22 +214,12 @@ public partial class ScanQuality : IDisposable
         StateHasChanged();
     }
 
-    /// <summary>切换来源类型：离开「成品检验」清空检验项目，进入时清空工段（位置字段随来源互斥）</summary>
-    private void OnSourceTypeChanged(string? value)
-    {
-        _sourceType = value ?? nameof(NonconformingFeedbackSourceType.ProductionSection);
-        if (IsFinalInspectionSource) _selectedSection = null;
-        else _inspectionItem = null;
-        StateHasChanged();
-    }
-
     private async Task ConfirmPositionAsync()
     {
-        var missing = _selectedGroup == null
-            || (IsFinalInspectionSource ? string.IsNullOrWhiteSpace(_inspectionItem) : string.IsNullOrWhiteSpace(_selectedSection));
+        var missing = _selectedGroup == null || string.IsNullOrWhiteSpace(_selectedSection);
         if (missing)
         {
-            Snackbar.Add(IsFinalInspectionSource ? "请选择生产模式与检验项目" : "请选择生产模式与工段", Severity.Warning);
+            Snackbar.Add("请选择生产模式与工段", Severity.Warning);
             return;
         }
 
@@ -341,8 +304,6 @@ public partial class ScanQuality : IDisposable
         _rectifyTarget = null;
         _patrolDate = DateTime.Today.ToString("yyyy-MM-dd");
         _productionUnit = null;
-        _equipmentName = null;
-        _productionOperator = null;
         _needRectification = false;
         _rectificationDescription = null;
         _verificationResult = null;
@@ -380,18 +341,12 @@ public partial class ScanQuality : IDisposable
 
     private void RemovePatrolItemRow(PatrolItemRow row) => _patrolItems.Remove(row);
 
-    // ========== 不合格反馈：初始化 ==========
+    // ========== 自检反馈：初始化 ==========
 
     private void InitFeedbackForm()
     {
         _reportDate = DateTime.Today.ToString("yyyy-MM-dd");
-        _incomingQuantity = null;
-        _incomingWeight = null;
-        _defectQuantity = null;
-        _defectWeight = null;
         _problemDescription = null;
-        _sourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
-        _inspectionItem = null;
         _feedbackPhotos.Clear();
         _errorMessage = null;
     }
@@ -424,15 +379,8 @@ public partial class ScanQuality : IDisposable
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
         if (_selectedGroup == null) errors.Add("生产模式不能为空");
-        // 成品检验来源无工段，改要求检验项目
-        if (IsPatrol || !IsFinalInspectionSource)
-        {
-            if (string.IsNullOrWhiteSpace(_selectedSection)) errors.Add("工段名称不能为空");
-        }
-        else if (string.IsNullOrWhiteSpace(_inspectionItem))
-        {
-            errors.Add("检验项目不能为空");
-        }
+        // 自检反馈只做生产工段自报，工段必填
+        if (string.IsNullOrWhiteSpace(_selectedSection)) errors.Add("工段名称不能为空");
 
         if (IsPatrol)
         {
@@ -447,7 +395,6 @@ public partial class ScanQuality : IDisposable
         else
         {
             if (!DateTime.TryParse(_reportDate, out _)) errors.Add("反馈日期格式无效（请用 yyyy-MM-dd）");
-            if (_defectQuantity == null) errors.Add("不合格支数不能为空");
         }
 
         if (errors.Count == 0) return true;
@@ -499,8 +446,6 @@ public partial class ScanQuality : IDisposable
                 ManufacturingSpec = _selectedGroup.ManufacturingSpec,
                 SectionName = _selectedSection!,
                 ProductionUnit = string.IsNullOrWhiteSpace(_productionUnit) ? null : _productionUnit.Trim(),
-                EquipmentName = string.IsNullOrWhiteSpace(_equipmentName) ? null : _equipmentName.Trim(),
-                ProductionOperator = string.IsNullOrWhiteSpace(_productionOperator) ? null : _productionOperator.Trim(),
                 Items = items,
                 NeedRectification = _needRectification,
                 RectificationDescription = string.IsNullOrWhiteSpace(_rectificationDescription) ? null : _rectificationDescription.Trim(),
@@ -553,13 +498,8 @@ public partial class ScanQuality : IDisposable
             ProcessGroupId = _selectedGroup!.Id,
             ProcessName = _selectedGroup.ProcessName,
             ManufacturingSpec = _selectedGroup.ManufacturingSpec,
-            SourceType = _sourceType,
-            SectionName = IsFinalInspectionSource ? null : _selectedSection,
-            InspectionItem = IsFinalInspectionSource ? _inspectionItem : null,
-            IncomingQuantity = _incomingQuantity,
-            IncomingWeight = _incomingWeight,
-            DefectQuantity = _defectQuantity,
-            DefectWeight = _defectWeight,
+            SourceType = FeedbackSourceType,
+            SectionName = _selectedSection,
             ProblemDescription = string.IsNullOrWhiteSpace(_problemDescription) ? null : _problemDescription.Trim()
         });
         if (!resp.Success || resp.Data == null)
@@ -577,7 +517,7 @@ public partial class ScanQuality : IDisposable
             if (!up.Success) failed++;
         }
 
-        _doneSummary = $"不合格反馈单 FB{resp.Data.Id:D4} 已提交"
+        _doneSummary = $"自检反馈单 FB{resp.Data.Id:D4} 已提交"
                        + (failed > 0 ? $"（{failed} 张照片上传失败）" : "");
         await FinishAsync();
     }

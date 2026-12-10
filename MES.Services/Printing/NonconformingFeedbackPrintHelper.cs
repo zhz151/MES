@@ -9,7 +9,7 @@ using MES.Data.Entities.Quality;
 namespace MES.Services.Printing;
 
 /// <summary>
-/// 不合格反馈单 PDF 打印模板（QuestPDF — 单据/富布局），按反馈单逐条成页，含问题照片原图。
+/// 自检反馈单 PDF 打印模板（QuestPDF — 单据/富布局），按反馈单逐条成页，含问题照片原图。
 /// 生产模式名称/工段名称以配置表映射（ProcessNameMap / SectionNameMap）转中文，缺配置兜底常量规范中文。
 /// </summary>
 public static class NonconformingFeedbackPrintHelper
@@ -54,7 +54,7 @@ public static class NonconformingFeedbackPrintHelper
     {
         container.Column(col =>
         {
-            col.Item().PaddingBottom(5).AlignCenter().Text("不 合 格 反 馈 单")
+            col.Item().PaddingBottom(5).AlignCenter().Text("自 检 反 馈 单")
                 .FontSize(20).Bold().FontColor(Colors.Red.Darken3);
         });
     }
@@ -111,21 +111,11 @@ public static class NonconformingFeedbackPrintHelper
                 AppendFieldRow(table, "生产模式名称", ProcessDisplayText(n.ProcessName, processNameMap),
                     "工段名称", SectionDisplayText(n.SectionName, sectionNameMap));
                 AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "制造规格", n.ManufacturingSpec ?? "");
-                AppendFieldRow(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "",
-                    "检验项目", GetInspectionItemText(n.InspectionItem));
+                AppendFieldSpan(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "");
             });
 
-            // G3 数量信息
-            ComposeSection(col, "G3 数量信息", "1976d2", "e3f2fd", table =>
-            {
-                AppendFieldRow(table, "来料支数", n.IncomingQuantity?.ToString() ?? "",
-                    "来料重量(kg)", n.IncomingWeight?.ToString("G29") ?? "");
-                AppendFieldRow(table, "不合格支数", n.DefectQuantity?.ToString() ?? "",
-                    "不合格重量(kg)", n.DefectWeight?.ToString() ?? "");
-            });
-
-            // G4 问题信息
-            ComposeSection(col, "G4 问题信息", "388e3c", "e8f5e9", table =>
+            // G3 问题信息
+            ComposeSection(col, "G3 问题信息", "388e3c", "e8f5e9", table =>
             {
                 AppendFieldSpan(table, "问题描述", n.ProblemDescription ?? "");
             });
@@ -251,9 +241,4 @@ public static class NonconformingFeedbackPrintHelper
             ? "-"
             : EnumHelper.GetDisplayName<NonconformingFeedbackSourceType>(sourceType);
 
-    /// <summary>检验工段 Key → 中文（空返回 "-"，仅成品检验来源有值）</summary>
-    private static string GetInspectionItemText(string? sectionKey)
-        => string.IsNullOrWhiteSpace(sectionKey)
-            ? "-"
-            : SectionKeys.ToChinese(InspectionItemDefs.ToSectionKey(sectionKey)) ?? "-";
 }

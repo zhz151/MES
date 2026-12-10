@@ -14,6 +14,7 @@ public partial class RepairExecute : IDisposable
 {
     [Inject] private ScanService ScanService { get; set; } = null!;
     [Inject] private RepairOrderService RepairOrderService { get; set; } = null!;
+    [Inject] private EmployeeService EmployeeService { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
@@ -29,7 +30,7 @@ public partial class RepairExecute : IDisposable
     // 设备信息
     private ScanEquipmentResolveResultDto? _equipment;
 
-    // 维修工单
+    // 维修记录
     private List<RepairOrderListDto> _pendingOrders = new();
     private RepairOrderListDto? _activeOrder;
     private string? _errorMessage;
@@ -37,16 +38,20 @@ public partial class RepairExecute : IDisposable
     private string? _successMessage;
     private bool _isProcessing;
 
-    // 维修人
+    // 当前登录人（开始维修时写入）
     private string _repairPerson = string.Empty;
+
+    // 全员候选「姓名(工号)」
+    private List<string> _employeeOptions = new();
 
     // 完成维修表单
     private string? _repairCategory;
     private readonly List<string> _repairCategories = new() { "厂内维修", "外协维修", "换模" };
     private string _repairContent = string.Empty;
     private string _sparePartUsed = string.Empty;
-    private string _otherPersonInput = string.Empty;
-    private List<string> _otherRepairPersons = new();
+
+    // 完成维修时选择的维修人（可多人，合并写入 RepairPerson）
+    private List<string> _repairPersons = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -61,6 +66,8 @@ public partial class RepairExecute : IDisposable
             _repairPerson = string.Empty;
         }
 
+        await LoadEmployeesAsync();
+
         // 支持从查询参数 ?code=xxx 自动解析设备
         var uri = new Uri(Navigation.Uri);
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
@@ -69,6 +76,44 @@ public partial class RepairExecute : IDisposable
         {
             await ResolveCode(code);
         }
+    }
+
+    private async Task LoadEmployeesAsync()
+    {
+        var response = await EmployeeService.GetAllActiveAsync();
+        _employeeOptions = (response?.Data ?? new())
+            .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+            .Select(e => $"{e.Name}({e.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
+        _repairPersons = BuildDefaultRepairPersons();
+    }
+
+    /// <summary>默认维修人 = 当前登录人（按姓名匹配「姓名(工号)」候选）</summary>
+    private List<string> BuildDefaultRepairPersons()
+    {
+        if (string.IsNullOrWhiteSpace(_repairPerson)) return new();
+        var match = _employeeOptions.FirstOrDefault(o => string.Equals(
+            o.Split('(')[0], _repairPerson, StringComparison.OrdinalIgnoreCase));
+        return match != null ? new List<string> { match } : new();
+    }
+
+    /// <summary>下拉候选：全员 + 当前已选值（防已保存值不在启用名单中丢失）</summary>
+    private List<string> GetRepairPersonOptions()
+    {
+        var options = new List<string>(_employeeOptions);
+        foreach (var p in _repairPersons)
+        {
+            if (!options.Contains(p, StringComparer.OrdinalIgnoreCase))
+                options.Add(p);
+        }
+        return options;
+    }
+
+    private void OnRepairPersonsChanged(IEnumerable<string>? values)
+    {
+        _repairPersons = values?.ToList() ?? new List<string>();
     }
 
     private async Task StartCamera()
@@ -148,7 +193,7 @@ public partial class RepairExecute : IDisposable
         var response = await RepairOrderService.GetPendingByEquipmentAsync(_equipment.EquipmentId);
         if (!response.Success || response.Data == null)
         {
-            _errorMessage = response.Message ?? "查询待维修工单失败";
+            _errorMessage = response.Message ?? "查询待维修记录失败";
             _step = RepairExecStep.Review;
             StateHasChanged();
             return;
@@ -173,7 +218,7 @@ public partial class RepairExecute : IDisposable
         _repairCategory = null;
         _repairContent = string.Empty;
         _sparePartUsed = string.Empty;
-        _otherRepairPersons.Clear();
+        _repairPersons = BuildDefaultRepairPersons();
         _submitError = null;
     }
 
@@ -217,16 +262,6 @@ public partial class RepairExecute : IDisposable
         }
     }
 
-    private void AddOtherPerson()
-    {
-        var trimmed = _otherPersonInput.Trim();
-        if (!string.IsNullOrEmpty(trimmed) && !_otherRepairPersons.Contains(trimmed, StringComparer.OrdinalIgnoreCase))
-        {
-            _otherRepairPersons.Add(trimmed);
-        }
-        _otherPersonInput = string.Empty;
-    }
-
     private void ToggleCategory(string category)
     {
         _repairCategory = _repairCategory == category ? null : category;
@@ -247,7 +282,7 @@ public partial class RepairExecute : IDisposable
                 RepairCategory = _repairCategory,
                 RepairContent = _repairContent,
                 SparePartUsed = string.IsNullOrWhiteSpace(_sparePartUsed) ? null : _sparePartUsed,
-                OtherRepairPersons = _otherRepairPersons.Count > 0 ? _otherRepairPersons : null
+                RepairPersons = _repairPersons.Count > 0 ? _repairPersons : null
             };
 
             var response = await RepairOrderService.CompleteRepairAsync(_activeOrder.Id, request);

@@ -49,6 +49,9 @@ public static class DictValueDefaults
     /// <summary>入库来源（InboundSourceKeys，外购/委外/生产/检验/其它）</summary>
     public const string InboundSourceKey = "InboundSourceKey";
 
+    /// <summary>报工职责（ReportDutyKeys，员工特殊现场报工职责：称重/委外经办/巡检 + 设备/化验预留）</summary>
+    public const string ReportDutyKey = "ReportDutyKey";
+
     /// <summary>
     /// 全部字典标识有序列表（配置页下拉/列表用）。
     /// 不含工段/生产模式（由专门配置表管理，见类注释）。
@@ -58,10 +61,10 @@ public static class DictValueDefaults
         UrgencyLevelKey, ProductStatus, ProductionFlowKey, FlowTargetKey,
         ProductionOverviewRowKey, NcrResponsibilityKey,
         RawMaterialLockRemarkKey,
-        NcrDisposalKey, DeliveryStateAppendixKey, InboundSourceKey
+        NcrDisposalKey, DeliveryStateAppendixKey, InboundSourceKey, ReportDutyKey
     ];
 
-    /// <summary>全量：DictKey → Value → DisplayName（工段/生产模式专门表 + 11 个可配置字典全部内置值）</summary>
+    /// <summary>全量：DictKey → Value → DisplayName（工段/生产模式专门表 + 可配置字典全部内置值）</summary>
     public static readonly IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> All =
         new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal)
         {
@@ -77,6 +80,7 @@ public static class DictValueDefaults
             [NcrDisposalKey] = Copy(NcrDisposalKeys.KeyToChinese),
             [DeliveryStateAppendixKey] = Copy(DeliveryStateAppendixKeys.KeyToChinese),
             [InboundSourceKey] = Copy(InboundSourceKeys.KeyToChinese),
+            [ReportDutyKey] = Copy(ReportDutyKeys.KeyToChinese),
         };
 
     private static IReadOnlyDictionary<string, string> Copy(IReadOnlyDictionary<string, string> source)

@@ -67,7 +67,7 @@ public class BatchServiceTests : TestBase
         pccMock ??= CreateProcessCardColumnDefinitionServiceMock();
         var styleMock = CreateProcessCardStyleDefinitionServiceMock();
         listSummaryMock ??= new Mock<IWorkOrderListSummaryRefreshService>();
-        return new BatchService(ctx, loggerMock.Object, prodRecordMock.Object, configMock.Object, workOrderExecMock.Object, new Mock<IOperationLogService>().Object, new Mock<INotificationService>().Object, new Mock<ISectionNameDisplayService>().Object, processDefService ?? CreateProcessDefinitionServiceMock(), pccMock.Object, styleMock.Object, new MemoryCache(new MemoryCacheOptions()), listSummaryMock.Object);
+        return new BatchService(ctx, loggerMock.Object, prodRecordMock.Object, configMock.Object, workOrderExecMock.Object, new Mock<IOperationLogService>().Object, new Mock<ISectionNameDisplayService>().Object, processDefService ?? CreateProcessDefinitionServiceMock(), pccMock.Object, styleMock.Object, new MemoryCache(new MemoryCacheOptions()), listSummaryMock.Object);
     }
 
     /// <summary>工艺卡列布局配置服务 mock：默认返回空配置映射（打印合并时请求列全部走兜底）</summary>
@@ -2808,7 +2808,6 @@ public class BatchServiceTests : TestBase
         string batchNo = "2501-0001",
         string workOrderNo = "WO-001",
         string salesOrderNo = "SO-001",
-        string productionMainNo = "PM-001",
         OrderMatch manufacturingItem = OrderMatch.Order,
         string materialName = "不锈钢管",
         string settlementMethod = "Weighing",

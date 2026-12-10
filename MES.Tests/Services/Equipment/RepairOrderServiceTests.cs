@@ -170,7 +170,6 @@ public class RepairOrderServiceTests : TestBase
         {
             EquipmentId = eq.Id,
             FaultDescription = "设备异响",
-            FaultType = "机械故障",
             ReportPerson = "王五",
             ReportTime = DateTime.Now,
             RepairPerson = "赵六",

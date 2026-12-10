@@ -27,6 +27,7 @@ public class InspectionPatrolServiceTests : TestBase
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProcessDefinitionService> _processDefinitionService = new();
     private readonly Mock<ISectionNameDisplayService> _sectionNameDisplayService = new();
+    private readonly Mock<IOperatorNameValidator> _operatorNameValidator = new();
 
     public InspectionPatrolServiceTests()
     {
@@ -46,9 +47,10 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     private InspectionPatrolService CreateService(AppDbContext ctx)
-        => new(ctx, NullLogger<InspectionPatrolService>.Instance,
+        => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
-            _processDefinitionService.Object, _sectionNameDisplayService.Object);
+            _processDefinitionService.Object, _sectionNameDisplayService.Object,
+            _operatorNameValidator.Object);
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
     {
@@ -109,8 +111,6 @@ public class InspectionPatrolServiceTests : TestBase
             ManufacturingSpec = "168*6",
             SectionName = SectionKeys.Straighten,
             ProductionUnit = "一车间",
-            EquipmentName = "冷轧机1号",
-            ProductionOperator = "操作工甲",
             Items = names.Select(n => new InspectionPatrolItemRequest
             {
                 ItemName = n,
@@ -459,29 +459,25 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task LookupBatchAsync_带出批次在产信息_厂内与委外两态()
+    public async Task LookupBatchAsync_带出批次当前委外单位()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         var svc = CreateService(ctx);
 
-        // 厂内在产：CurrentEquipmentName 有值、CurrentOutsource 为空
-        batch.CurrentEquipmentName = "冷轧机1号";
+        // 厂内在产：CurrentOutsource 为空
         batch.CurrentOutsource = null;
         await ctx.SaveChangesAsync();
 
         var internalHit = await svc.LookupBatchAsync("BATCH001");
-        internalHit!.CurrentEquipmentName.Should().Be("冷轧机1号");
-        internalHit.CurrentOutsource.Should().BeNull();
+        internalHit!.CurrentOutsource.Should().BeNull();
 
-        // 委外在产：CurrentOutsource 有值（前端据此置灰 设备号/操作人）
+        // 委外在产：CurrentOutsource 有值（前端据此带出「在产单位/车间」）
         batch.CurrentOutsource = "一车间";
-        batch.CurrentEquipmentName = null;
         await ctx.SaveChangesAsync();
 
         var outsourceHit = await svc.LookupBatchAsync("BATCH001");
         outsourceHit!.CurrentOutsource.Should().Be("一车间");
-        outsourceHit.CurrentEquipmentName.Should().BeNull();
     }
 
     [Fact]

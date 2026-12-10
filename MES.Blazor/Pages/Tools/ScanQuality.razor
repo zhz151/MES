@@ -117,26 +117,10 @@
             {
                 <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.AccountTree" Color="Color.Primary" Class="mr-1" />
-                    步骤2：@(IsFinalInspectionSource ? "选择生产模式与检验项目" : "选择生产模式与工段")
+                    步骤2：选择生产模式与工段
                 </MudText>
 
                 <MudGrid>
-                    @if (!IsPatrol)
-                    {
-                        @* 来源类型：决定位置信息取「生产模式+工段」还是「生产模式+检验项目」 *@
-                        <MudItem xs="12" sm="6" md="3">
-                            <MudSelect T="string" Label="来源类型 *" Value="_sourceType"
-                                       ValueExpression="@(() => _sourceType)"
-                                       ValueChanged="@OnSourceTypeChanged"
-                                       ToStringFunc="@((string v) => DisplayHelper.GetNonconformingFeedbackSourceTypeText(v))"
-                                       Variant="Variant.Outlined" Dense="true">
-                                @foreach (var opt in DisplayHelper.GetEnumOptions<NonconformingFeedbackSourceType>())
-                                {
-                                    <MudSelectItem T="string" Value="@opt.Value">@opt.Display</MudSelectItem>
-                                }
-                            </MudSelect>
-                        </MudItem>
-                    }
                     <MudItem xs="12" sm="6" md="3">
                         <MudSelect T="ProcessGroupOption" Label="生产模式 *"
                                    Value="_selectedGroup"
@@ -152,47 +136,23 @@
                             }
                         </MudSelect>
                     </MudItem>
-                    @if (IsFinalInspectionSource)
-                    {
-                        @* 成品检验：无工段，位置=生产模式+检验项目；成检类型由「生产模式+批次附加成检」推导，只读 *@
-                        <MudItem xs="12" sm="6" md="3">
-                            <MudSelect T="string" Label="检验项目 *" Value="_inspectionItem"
-                                       ValueExpression="@(() => _inspectionItem)"
-                                       ValueChanged="@(v => _inspectionItem = v)"
-                                       ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? "" : DisplayHelper.GetInspectionItemText(v))"
-                                       Variant="Variant.Outlined" Dense="true">
-                                @foreach (var opt in MES.Core.Constants.InspectionItemDefs.Ordered)
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudSelect T="string" Label="工段名称 *"
+                                   Value="_selectedSection"
+                                   ValueExpression="@(() => _selectedSection)"
+                                   ValueChanged="@(v => _selectedSection = v)"
+                                   ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? "" : SectionDisplayHelper.GetSectionNameText(v))"
+                                   Variant="Variant.Outlined" Dense="true"
+                                   Disabled="@(_selectedGroup == null)">
+                            @if (_selectedGroup != null)
+                            {
+                                foreach (var sec in _selectedGroup.SectionNames)
                                 {
-                                    <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
+                                    <MudSelectItem T="string" Value="@sec">@SectionDisplayHelper.GetSectionNameText(sec)</MudSelectItem>
                                 }
-                            </MudSelect>
-                        </MudItem>
-                        <MudItem xs="12" sm="6" md="3">
-                            <MudTextField T="string" Label="成检类型" Value="@FeedbackStageText" ReadOnly="true"
-                                          HelperText="按生产模式与批次附加成检推导"
-                                          Variant="Variant.Outlined" Dense="true" />
-                        </MudItem>
-                    }
-                    else
-                    {
-                        <MudItem xs="12" sm="6" md="3">
-                            <MudSelect T="string" Label="工段名称 *"
-                                       Value="_selectedSection"
-                                       ValueExpression="@(() => _selectedSection)"
-                                       ValueChanged="@(v => _selectedSection = v)"
-                                       ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? "" : SectionDisplayHelper.GetSectionNameText(v))"
-                                       Variant="Variant.Outlined" Dense="true"
-                                       Disabled="@(_selectedGroup == null)">
-                                @if (_selectedGroup != null)
-                                {
-                                    foreach (var sec in _selectedGroup.SectionNames)
-                                    {
-                                        <MudSelectItem T="string" Value="@sec">@SectionDisplayHelper.GetSectionNameText(sec)</MudSelectItem>
-                                    }
-                                }
-                            </MudSelect>
-                        </MudItem>
-                    }
+                            }
+                        </MudSelect>
+                    </MudItem>
                 </MudGrid>
 
                 <MudGrid Class="mt-4">
@@ -291,14 +251,6 @@
                                         <MudSelectItem T="string" Value="@u">@u</MudSelectItem>
                                     }
                                 </MudSelect>
-                            </MudItem>
-                            <MudItem xs="12" sm="6">
-                                <MudTextField T="string" Label="在产设备名" @bind-Value="_equipmentName"
-                                              Variant="Variant.Outlined" Dense="true" />
-                            </MudItem>
-                            <MudItem xs="12" sm="6">
-                                <MudTextField T="string" Label="在产操作人" @bind-Value="_productionOperator"
-                                              Variant="Variant.Outlined" Dense="true" />
                             </MudItem>
                         </MudGrid>
 
@@ -441,7 +393,7 @@
                 }
                 else
                 {
-                    @* ---------- 不合格反馈 ---------- *@
+                    @* ---------- 自检反馈 ---------- *@
                     <MudGrid Class="mt-2">
                         <MudItem xs="12" sm="6">
                             <MudTextField T="string" Label="反馈日期 *"
@@ -454,31 +406,6 @@
                             <MudTextField T="string" Label="反馈人" Value="_operatorName" ReadOnly="true"
                                           Variant="Variant.Outlined" Dense="true"
                                           HelperText="取当前登录人，不可修改" />
-                        </MudItem>
-                        <MudItem xs="12" sm="6">
-                            <MudNumericField T="int?" Label="来料支数" Value="_incomingQuantity"
-                                             ValueExpression="@(() => _incomingQuantity)"
-                                             ValueChanged="@(v => _incomingQuantity = v)"
-                                             HideSpinButtons="true" Variant="Variant.Outlined" Dense="true" />
-                        </MudItem>
-                        <MudItem xs="12" sm="6">
-                            <MudNumericField T="decimal?" Label="来料重量(kg)" Value="_incomingWeight"
-                                             ValueExpression="@(() => _incomingWeight)"
-                                             ValueChanged="@(v => _incomingWeight = v)"
-                                             HideSpinButtons="true" Format="G29" Variant="Variant.Outlined" Dense="true" />
-                        </MudItem>
-                        <MudItem xs="12" sm="6">
-                            <MudNumericField T="int?" Label="不合格支数 *" Value="_defectQuantity"
-                                             ValueExpression="@(() => _defectQuantity)"
-                                             ValueChanged="@(v => _defectQuantity = v)"
-                                             HideSpinButtons="true" Variant="Variant.Outlined" Dense="true" />
-                        </MudItem>
-                        <MudItem xs="12" sm="6">
-                            <MudNumericField T="int?" Label="不合格重量(kg)" Value="_defectWeight"
-                                             ValueExpression="@(() => _defectWeight)"
-                                             ValueChanged="@(v => _defectWeight = v)"
-                                             HideSpinButtons="true" Variant="Variant.Outlined" Dense="true"
-                                             HelperText="留空按支数比理论计算，可手改" />
                         </MudItem>
                         <MudItem xs="12">
                             <MudTextField T="string" Label="问题描述" @bind-Value="_problemDescription"

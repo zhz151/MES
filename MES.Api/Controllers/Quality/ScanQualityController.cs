@@ -8,7 +8,7 @@ using MES.Core.Models;
 namespace MES.Api.Controllers.Quality;
 
 /// <summary>
-/// 扫码链质量端点 — 「巡检」「不合格反馈」的扫码报工入口。
+/// 扫码链质量端点 — 「巡检」「自检反馈」的扫码报工入口。
 ///
 /// <b>仅需登录（[Authorize]），不带质量角色档</b>：这两类记录本就是生产现场反馈，
 /// 由现场任意登录员工发起；主数据的查看/编辑仍走 api/inspection-patrol、api/nonconforming-feedback 的质量角色档。
@@ -143,7 +143,7 @@ public class ScanQualityController : ControllerBase
         return Ok(ApiResponse.Ok("照片已删除"));
     }
 
-    // ========== 不合格反馈 ==========
+    // ========== 自检反馈 ==========
 
     /// <summary>按生产批号调取批次信息（工单号/工厂牌号/生产模式与工段）</summary>
     [HttpGet("nonconforming-feedback/lookup-batch")]
@@ -155,14 +155,14 @@ public class ScanQualityController : ControllerBase
         return Ok(ApiResponse<NonconformingFeedbackLookupResultDto?>.Ok(result));
     }
 
-    /// <summary>扫码新建不合格反馈单（反馈人 = 当前登录人）</summary>
+    /// <summary>扫码新建自检反馈单（反馈人 = 当前登录人）</summary>
     [HttpPost("nonconforming-feedback")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<NonconformingFeedbackDto>>> CreateFeedback(
         [FromBody] CreateNonconformingFeedbackRequest request)
     {
         var result = await _service.CreateFeedbackAsync(request);
-        return Ok(ApiResponse<NonconformingFeedbackDto>.Ok(result, "不合格反馈已提交"));
+        return Ok(ApiResponse<NonconformingFeedbackDto>.Ok(result, "自检反馈已提交"));
     }
 
     /// <summary>上传问题照片</summary>

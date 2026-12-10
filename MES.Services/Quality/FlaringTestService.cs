@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
@@ -46,13 +45,11 @@ namespace MES.Services.Quality;
 public class FlaringTestService : IFlaringTestService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<FlaringTestService> _logger;
     private readonly IMemoryCache _cache;
 
-    public FlaringTestService(AppDbContext context, ILogger<FlaringTestService> logger, IMemoryCache cache)
+    public FlaringTestService(AppDbContext context, IMemoryCache cache)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
     }
 

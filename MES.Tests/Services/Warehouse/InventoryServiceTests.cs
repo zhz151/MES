@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
@@ -38,7 +38,6 @@ public class InventoryServiceTests : TestBase
     {
         woExecMock ??= new Mock<IWorkOrderExecutionService>();
         var configMock = new Mock<IConfigParameterService>();
-        var loggerMain = new Mock<ILogger<InventoryService>>();
         var loggerBatch = new Mock<ILogger<InventoryBatchWriteService>>();
         var loggerOutbound = new Mock<ILogger<OutboundWriteService>>();
         var loggerSync = new Mock<ILogger<InventorySyncService>>();
@@ -54,7 +53,7 @@ public class InventoryServiceTests : TestBase
             new MemoryCache(new MemoryCacheOptions()),
             new Mock<ISubcontractFinishedOrderService>().Object);
 
-        return new InventoryService(ctx, batchWrite, outboundWrite, syncService, loggerMain.Object, new MemoryCache(new MemoryCacheOptions()), pendingDeliveryMock.Object);
+        return new InventoryService(ctx, batchWrite, outboundWrite, syncService, new MemoryCache(new MemoryCacheOptions()), pendingDeliveryMock.Object);
     }
 
     // ========== 入库 ==========
@@ -366,11 +365,11 @@ public class InventoryServiceTests : TestBase
     private async Task EnsureWorkOrderAsync(AppDbContext ctx, string workOrderNo, string salesOrderNo = "SO-X01")
     {
         if (await ctx.WorkOrders.AnyAsync(w => w.WorkOrderNo == workOrderNo)) return;
-        await SeedWorkOrderAsync(ctx, workOrderNo, salesOrderNo, "X01");
+        await SeedWorkOrderAsync(ctx, workOrderNo, salesOrderNo);
     }
 
     private async Task<ProductionBatch> SeedProductionBatchAsync(AppDbContext ctx, string batchNo,
-        string workOrderNo, string salesOrderNo, string mainNo)
+        string workOrderNo, string salesOrderNo)
     {
         await EnsureWorkOrderAsync(ctx, workOrderNo, salesOrderNo);
         var batch = new ProductionBatch
@@ -407,7 +406,7 @@ public class InventoryServiceTests : TestBase
     }
 
     private async Task<MES.Data.Entities.WorkOrder.WorkOrder> SeedWorkOrderAsync(AppDbContext ctx, string workOrderNo,
-        string salesOrderNo, string mainNo)
+        string salesOrderNo)
     {
         var wo = new MES.Data.Entities.WorkOrder.WorkOrder
         {
@@ -485,7 +484,7 @@ public class InventoryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-001", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-001", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -518,7 +517,7 @@ public class InventoryServiceTests : TestBase
         // 2026-12-07：FG 订单成品 + 定尺 + 有工单 → 硬校验，长度不在工单集合直接拒绝
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-002", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-002", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6500m)); // 本工单号定尺 6500，无 6000
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -553,7 +552,7 @@ public class InventoryServiceTests : TestBase
         // 2026-11-24：订单成品区的归属工单号不采信手工值，一律按生产批次（无包装号时）覆写。
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-003", "SO-X01-02", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-003", "SO-X01-02", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-02", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -587,8 +586,8 @@ public class InventoryServiceTests : TestBase
         // 2026-11-24 借料：生产批号仍属 A 工单，但包装记录快照指定的 B 工单才是本笔入库的归属。
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedWorkOrderAsync(ctx, "WO-PKG", "SO-PKG", "PK");
-        await SeedProductionBatchAsync(ctx, "PB-014", "WO-SRC", "SO-SRC", "SR");
+        await SeedWorkOrderAsync(ctx, "WO-PKG", "SO-PKG");
+        await SeedProductionBatchAsync(ctx, "PB-014", "WO-SRC", "SO-SRC");
         ctx.FinishedPackagingRecords.Add(new FinishedPackagingRecord
         {
             PackagingNo = "P261124-001",
@@ -1024,7 +1023,7 @@ public class InventoryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-NF", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-NF", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1056,7 +1055,7 @@ public class InventoryServiceTests : TestBase
         // 用户强调：核查仅针对成品库(FG)，成品不合格区等其他库房即使有生产批号关联的定尺入库也不核查
         var ctx = CreateDbContext();
         var wh = await SeedDefectWarehouseAsync(ctx); // DEFECT 成品不合格区
-        await SeedProductionBatchAsync(ctx, "PB-004", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-004", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1121,7 +1120,7 @@ public class InventoryServiceTests : TestBase
         // 用户决策#3：新建自动填充第2种（检验入库按生产批号）+ 定尺 → 硬校验禁止保存
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-006", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-006", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1149,7 +1148,7 @@ public class InventoryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-007", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-007", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1178,7 +1177,7 @@ public class InventoryServiceTests : TestBase
         // 2026-12-07：硬校验不再依赖前端开关，FG 订单成品 + 定尺族 + 有工单 → 一律校验
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-008", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-008", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1207,7 +1206,7 @@ public class InventoryServiceTests : TestBase
         // 2026-12-07：定尺硬校验仅针对 FG 订单成品区，外来成品待检区（EXTERNAL_FG）不校验
         var ctx = CreateDbContext();
         var wh = await SeedExternalFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-009", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-009", "SO-X01-01", "SO-X01");
         await SeedPurchaseOrderAsync(ctx, "CG20261118100", "SO-X01-01", MaterialForm.Finished);
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
@@ -1236,7 +1235,7 @@ public class InventoryServiceTests : TestBase
         // 用户决策#1：内联编辑核查条件=生产批次+工单号都非空；长度不在工单号定尺集 → 报错无法保存
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-010", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-010", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1278,7 +1277,7 @@ public class InventoryServiceTests : TestBase
         // 2026-11-24 订单成品区归属工单由生产批次覆写，故先按批次入库、再把生产批号清空构造「批次空」态
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-012", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-012", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1322,7 +1321,7 @@ public class InventoryServiceTests : TestBase
         // 用户决策#1：工单号空 → 符合工单长度=""
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
-        await SeedProductionBatchAsync(ctx, "PB-011", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-011", "SO-X01-01", "SO-X01");
 
         var maps = BuildLengthMaps(("SO-X01-01", 6000m));
         var svc = CreateService(ctx, FixedLenMockWith(maps));
@@ -1362,7 +1361,7 @@ public class InventoryServiceTests : TestBase
         var ctx = CreateDbContext();
         var wh = await SeedFgWarehouseAsync(ctx);
         // 2026-11-24 订单成品区归属工单由生产批次覆写，故先种生产批次来携带工单
-        await SeedProductionBatchAsync(ctx, "PB-013", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-013", "SO-X01-01", "SO-X01");
         var woExecMock = new Mock<IWorkOrderExecutionService>();
         var svc = CreateService(ctx, woExecMock: woExecMock);
 
@@ -1397,7 +1396,7 @@ public class InventoryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var wh = await SeedFgStockWarehouseAsync(ctx); // 备料成品（无工单）归属备料成品区
-        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
+        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002");
         var svc = CreateService(ctx);
 
         // 原批次未关联工单
@@ -1436,7 +1435,7 @@ public class InventoryServiceTests : TestBase
     public async Task ValidateProductionBatchAsync_返回订单号()
     {
         var ctx = CreateDbContext();
-        await SeedProductionBatchAsync(ctx, "PB-021", "SO-X01-01", "SO-X01", "X01");
+        await SeedProductionBatchAsync(ctx, "PB-021", "SO-X01-01", "SO-X01");
         var svc = CreateService(ctx);
 
         var result = await svc.ValidateProductionBatchAsync("PB-021");
@@ -1960,7 +1959,7 @@ public class InventoryServiceTests : TestBase
         var wh = await SeedWarehouseAsync(ctx);
         var svc = CreateService(ctx);
 
-        await SeedProductionBatchAsync(ctx, "2603-412", "D26Z2604073:5", "SO-1", "1");
+        await SeedProductionBatchAsync(ctx, "2603-412", "D26Z2604073:5", "SO-1");
 
         await svc.InboundAsync(new CreateInboundRequest
         {
@@ -2526,8 +2525,8 @@ public class InventoryServiceTests : TestBase
     public async Task UpdateInventoryBatchAsync_附加生产批号新增_新批次完成状态被重判()
     {
         var ctx = CreateDbContext();
-        var mainBatch = await SeedProductionBatchAsync(ctx, "PB-ADDMAIN", "WO-ADDMAIN", "SO-ADDMAIN", "MA");
-        var addedBatch = await SeedProductionBatchAsync(ctx, "PB-ADDSUB", "WO-ADDSUB", "SO-ADDSUB", "MB");
+        var mainBatch = await SeedProductionBatchAsync(ctx, "PB-ADDMAIN", "WO-ADDMAIN", "SO-ADDMAIN");
+        var addedBatch = await SeedProductionBatchAsync(ctx, "PB-ADDSUB", "WO-ADDSUB", "SO-ADDSUB");
         var prMock = new Mock<IProductionRecordService>();
         var svc = CreateService(ctx, prMock: prMock);
         var inbound = await InboundFgForAdditionalTestAsync(ctx, svc, productionBatchNo: mainBatch.ProductionBatchNo);
@@ -2546,8 +2545,8 @@ public class InventoryServiceTests : TestBase
     public async Task UpdateInventoryBatchAsync_附加生产批号清空_旧批次完成状态被重判()
     {
         var ctx = CreateDbContext();
-        var mainBatch = await SeedProductionBatchAsync(ctx, "PB-CLRMAIN", "WO-CLRMAIN", "SO-CLRMAIN", "MC");
-        var oldSubBatch = await SeedProductionBatchAsync(ctx, "PB-CLRSUB", "WO-CLRSUB", "SO-CLRSUB", "MD");
+        var mainBatch = await SeedProductionBatchAsync(ctx, "PB-CLRMAIN", "WO-CLRMAIN", "SO-CLRMAIN");
+        var oldSubBatch = await SeedProductionBatchAsync(ctx, "PB-CLRSUB", "WO-CLRSUB", "SO-CLRSUB");
         var prMock = new Mock<IProductionRecordService>();
         var svc = CreateService(ctx, prMock: prMock);
         var inbound = await InboundFgForAdditionalTestAsync(ctx, svc, productionBatchNo: mainBatch.ProductionBatchNo);
@@ -3207,7 +3206,7 @@ public class InventoryServiceTests : TestBase
     public async Task InboundAsync_按生产批号入库_触发批次完成重判()
     {
         var ctx = CreateDbContext();
-        var batch = await SeedProductionBatchAsync(ctx, "PB-CREATE", "WO-CREATE", "SO-CREATE", "M-CREATE");
+        var batch = await SeedProductionBatchAsync(ctx, "PB-CREATE", "WO-CREATE", "SO-CREATE");
         var wh = await SeedWarehouseAsync(ctx);
         var prMock = new Mock<IProductionRecordService>();
         var svc = CreateService(ctx, prMock: prMock);
@@ -3233,7 +3232,7 @@ public class InventoryServiceTests : TestBase
     public async Task BatchInboundAsync_按生产批号批量入库_触发批次完成重判()
     {
         var ctx = CreateDbContext();
-        var batch = await SeedProductionBatchAsync(ctx, "PB-BCREATE", "WO-BC", "SO-BC", "M-BC");
+        var batch = await SeedProductionBatchAsync(ctx, "PB-BCREATE", "WO-BC", "SO-BC");
         var wh = await SeedWarehouseAsync(ctx);
         var prMock = new Mock<IProductionRecordService>();
         var svc = CreateService(ctx, prMock: prMock);
@@ -3259,7 +3258,7 @@ public class InventoryServiceTests : TestBase
     public async Task HardDeleteInventoryBatch_非完成批次删除最后入库_重算批次跟踪()
     {
         var ctx = CreateDbContext();
-        var batch = await SeedProductionBatchAsync(ctx, "PB-DEL", "WO-DEL", "SO-DEL", "M-DEL");
+        var batch = await SeedProductionBatchAsync(ctx, "PB-DEL", "WO-DEL", "SO-DEL");
         batch.Status = BatchStatus.None; // 非完成：修复前仅 Completed 才触发重算，导致"入库"当前工段残留
         await ctx.SaveChangesAsync();
         var wh = await SeedWarehouseAsync(ctx);
@@ -3291,8 +3290,8 @@ public class InventoryServiceTests : TestBase
     public async Task HardDeleteInventoryBatch_同一入库含主批号与附加批号_删除后两者都重算()
     {
         var ctx = CreateDbContext();
-        var batchMain = await SeedProductionBatchAsync(ctx, "PB-MAIN", "WO-MAIN", "SO-MAIN", "M-MAIN");
-        var batchAdd = await SeedProductionBatchAsync(ctx, "PB-ADD", "WO-ADD", "SO-ADD", "M-ADD");
+        var batchMain = await SeedProductionBatchAsync(ctx, "PB-MAIN", "WO-MAIN", "SO-MAIN");
+        var batchAdd = await SeedProductionBatchAsync(ctx, "PB-ADD", "WO-ADD", "SO-ADD");
         var wh = await SeedFgWarehouseAsync(ctx);
         var inv = new InventoryBatch
         {
@@ -3323,7 +3322,7 @@ public class InventoryServiceTests : TestBase
     public async Task HardDeleteInventoryBatch_主批号为空仅附加批号挂批次_删除后附加批号仍重算()
     {
         var ctx = CreateDbContext();
-        var batchAdd = await SeedProductionBatchAsync(ctx, "PB-ONLY-ADD", "WO-OA", "SO-OA", "M-OA");
+        var batchAdd = await SeedProductionBatchAsync(ctx, "PB-ONLY-ADD", "WO-OA", "SO-OA");
         var wh = await SeedFgWarehouseAsync(ctx);
         var inv = new InventoryBatch
         {
@@ -3757,7 +3756,7 @@ public class InventoryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx);
-        var wo = await SeedWorkOrderAsync(ctx, "WO-1", "SO-1", "X01");
+        var wo = await SeedWorkOrderAsync(ctx, "WO-1", "SO-1");
         wo.StandardGrade = "S30408";
         await ctx.SaveChangesAsync();
         await SeedDerivedBatchAsync(ctx, wh, "CK-1", "WO-1");
@@ -3788,7 +3787,7 @@ public class InventoryServiceTests : TestBase
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx);
         await SeedPurchaseOrderAsync(ctx, "CG-1", "WO-P");
-        await SeedProductionBatchAsync(ctx, "P-1", "WO-B", "SO-B", "X01");
+        await SeedProductionBatchAsync(ctx, "P-1", "WO-B", "SO-B");
         await SeedDerivedBatchAsync(ctx, wh, "CK-P", null, InboundSourceKeys.Purchase, "CG-1", null);
         await SeedDerivedBatchAsync(ctx, wh, "CK-B", null, InboundSourceKeys.ProductionInbound, null, null, "P-1");
         await SeedDerivedBatchAsync(ctx, wh, "CK-N", null, InboundSourceKeys.Other);
@@ -3817,8 +3816,8 @@ public class InventoryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var wh = await SeedWarehouseAsync(ctx);
-        await SeedWorkOrderAsync(ctx, "WO-A", "SO-2", "X01");
-        await SeedWorkOrderAsync(ctx, "WO-B", "SO-1", "X01");
+        await SeedWorkOrderAsync(ctx, "WO-A", "SO-2");
+        await SeedWorkOrderAsync(ctx, "WO-B", "SO-1");
         await SeedPurchaseOrderAsync(ctx, "CG-1", "WO-P2");
         await SeedPurchaseOrderAsync(ctx, "CG-2", "WO-P1");
         await SeedDerivedBatchAsync(ctx, wh, "CK-A", "WO-A", InboundSourceKeys.Purchase, "CG-1", null);

@@ -11,6 +11,7 @@ using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
 using MES.Core.Constants;
+using MES.Core.Helpers;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Configuration;
@@ -44,6 +45,9 @@ public partial class Employees
     // 生产模式下拉选项（从生产模式定义加载启用生产模式，失败降级为预置 ProcessKeys）
     private List<(string Key, string Text)> _processOptions = new();
 
+    // 报工职责下拉选项（从字典配置加载启用职责，失败降级为预置 ReportDutyKeys）
+    private List<(string Key, string Text)> _dutyOptions = new();
+
     // ========== 工段多选辅助（SectionName 存逗号分隔英文 Key 串） ==========
 
     // 逗号串 → 多选列表（编辑态初值）
@@ -73,6 +77,19 @@ public partial class Employees
             ? string.Empty
             : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => ProcessDisplayHelper.GetProcessNameText(s.Trim())));
+
+    // ========== 报工职责多选辅助（ReportDuties 存逗号分隔职责英文 Key 串） ==========
+
+    private static List<string> SplitDuties(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? new List<string>()
+            : value.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim()).ToList();
+
+    private static string FormatDuties(string? value) =>
+        string.IsNullOrWhiteSpace(value)
+            ? string.Empty
+            : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, s.Trim()) ?? s.Trim()));
 
     // ========== 选择/打印 ==========
     private HashSet<int> selectedIds = new();
@@ -131,8 +148,9 @@ public partial class Employees
     {
         new() { Key = "Code",          Label = "工号",         SortKey = "code",           FilterType = "string", IsRequired = true },
         new() { Key = "Name",          Label = "姓名",         SortKey = "name",           FilterType = "string", IsRequired = true },
-        new() { Key = "SectionName",   Label = "生产工段",     SortKey = "sectionname",    FilterType = "string" },
+        new() { Key = "SectionName",   Label = "工段",         SortKey = "sectionname",    FilterType = "string" },
         new() { Key = "GroupName",     Label = "生产模式",       SortKey = "groupname",      FilterType = "string" },
+        new() { Key = "ReportDuties",  Label = "报工职责",     SortKey = "reportduties",   FilterType = "string" },
         new() { Key = "IsActive",      Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
         new() { Key = "Department",    Label = "岗位类别",     SortKey = "department",     FilterType = "string" },
         new() { Key = "Position",      Label = "岗位",         SortKey = "position",       FilterType = "string" },
@@ -283,6 +301,7 @@ public partial class Employees
                 {
                     "SectionName" => SectionDisplayHelper.GetSectionNameText(v),
                     "GroupName" => FormatProcesses(v),
+                    "ReportDuties" => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, v) ?? v,
                     "IsActive" => v == "True" ? "启用" : "停用",
                     _ => v
                 },
@@ -309,7 +328,7 @@ public partial class Employees
     }
 
     // 版本化列偏好 key：列顺序/默认显隐调整后，已保存过 localStorage 的用户也能看到新默认
-    private const string ColumnPrefsVersion = "v6";
+    private const string ColumnPrefsVersion = "v7";
 
     private async Task SaveColumnPrefs()
     {
@@ -366,10 +385,21 @@ public partial class Employees
             _processOptions = ProcessKeys.All.Select(k => (k, ProcessKeys.ToChinese(k) ?? k)).ToList();
     }
 
+    // 加载报工职责下拉（字典配置优先，失败降级为预置 ReportDutyKeys）
+    private async Task LoadDutyOptionsAsync()
+    {
+        var r = await DictValueDefinitionService.GetEnabledValuesAsync(DictValueDefaults.ReportDutyKey);
+        if (r.Success && r.Data is { Count: > 0 })
+            _dutyOptions = r.Data.Select(x => (x.Value, x.DisplayName)).ToList();
+        else
+            _dutyOptions = ReportDutyKeys.All.Select(k => (k, ReportDutyKeys.ToChinese(k) ?? k)).ToList();
+    }
+
     protected override async Task OnInitializedAsync()
     {
         await LoadSectionOptionsAsync();
         await LoadProcessOptionsAsync();
+        await LoadDutyOptionsAsync();
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync("employees", ColumnPrefsVersion);
         if (saved.Count > 0)
@@ -478,6 +508,7 @@ public partial class Employees
         public string? PositionRemark { get; set; }
         public string? SectionName { get; set; }
         public string? GroupName { get; set; }
+        public string? ReportDuties { get; set; }
         public bool IsActive { get; set; } = true;
     }
 
@@ -495,6 +526,7 @@ public partial class Employees
             PositionRemark = item.PositionRemark,
             SectionName = item.SectionName,
             GroupName = item.GroupName,
+            ReportDuties = item.ReportDuties,
             IsActive = item.IsActive
         };
     }
@@ -535,6 +567,7 @@ public partial class Employees
                 PositionRemark = cache.PositionRemark,
                 SectionName = cache.SectionName,
                 GroupName = cache.GroupName,
+                ReportDuties = cache.ReportDuties,
                 IsActive = cache.IsActive
             };
 

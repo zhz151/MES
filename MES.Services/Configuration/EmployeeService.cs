@@ -103,6 +103,7 @@ public class EmployeeService : IEmployeeService
                 PositionRemark = e.PositionRemark,
                 SectionName = e.SectionName,
                 GroupName = e.GroupName,
+                ReportDuties = e.ReportDuties,
                 IsActive = e.IsActive
             })
             .ToListAsync();
@@ -117,12 +118,13 @@ public class EmployeeService : IEmployeeService
     }
 
     /// <summary>
-    /// 逗号分隔列表字段：SectionName（生产工段）/ GroupName（生产模式，可多生产模式）
+    /// 逗号分隔列表字段：SectionName（工段）/ GroupName（生产模式）/ ReportDuties（报工职责）
     /// </summary>
     private static readonly string[] CommaListFields =
     {
         nameof(Employee.SectionName),
-        nameof(Employee.GroupName)
+        nameof(Employee.GroupName),
+        nameof(Employee.ReportDuties)
     };
 
     /// <summary>
@@ -213,6 +215,7 @@ public class EmployeeService : IEmployeeService
                 PositionRemark = e.PositionRemark,
                 SectionName = e.SectionName,
                 GroupName = e.GroupName,
+                ReportDuties = e.ReportDuties,
                 IsActive = e.IsActive
             })
             .FirstOrDefaultAsync();
@@ -242,6 +245,7 @@ public class EmployeeService : IEmployeeService
             entity.PositionRemark = dto.PositionRemark;
             entity.SectionName = dto.SectionName;
             entity.GroupName = dto.GroupName;
+            entity.ReportDuties = dto.ReportDuties;
             entity.IsActive = dto.IsActive;
         }
         else
@@ -256,6 +260,7 @@ public class EmployeeService : IEmployeeService
                 PositionRemark = dto.PositionRemark,
                 SectionName = dto.SectionName,
                 GroupName = dto.GroupName,
+                ReportDuties = dto.ReportDuties,
                 IsActive = dto.IsActive
             };
             _context.Employees.Add(entity);
@@ -347,7 +352,7 @@ public class EmployeeService : IEmployeeService
     {
         var rows = await _context.Employees
             .AsNoTracking()
-            .Select(e => new { e.Code, e.Name, e.Department, e.Position, e.PositionRemark, e.SectionName, e.GroupName })
+            .Select(e => new { e.Code, e.Name, e.Department, e.Position, e.PositionRemark, e.SectionName, e.GroupName, e.ReportDuties })
             .ToListAsync();
 
         // 工段选项 = 26 标准工段 + 存量工段片段中非标准值（员工工段为逗号串多工段）
@@ -377,6 +382,19 @@ public class EmployeeService : IEmployeeService
             .OrderBy(v => v)
             .ToList();
 
+        // 报工职责选项 = 标准 8 职责 Key + 存量非标片段（员工报工职责为逗号串）
+        var dutyValues = rows.Select(r => r.ReportDuties)
+            .Where(v => !string.IsNullOrEmpty(v))
+            .SelectMany(v => v!.Split(',', StringSplitOptions.RemoveEmptyEntries))
+            .Select(s => s.Trim())
+            .Where(s => s.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        var dutyOptions = ReportDutyKeys.All
+            .Concat(dutyValues.Where(v => !ReportDutyKeys.All.Contains(v, StringComparer.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(v => v)
+            .ToList();
+
         // 岗位选项 = 存量去重值
         var positionOptions = Distinct(rows.Select(r => r.Position));
 
@@ -391,6 +409,7 @@ public class EmployeeService : IEmployeeService
             ["Name"] = Distinct(rows.Select(r => r.Name)),
             ["SectionName"] = sectionOptions,
             ["GroupName"] = processOptions,
+            ["ReportDuties"] = dutyOptions,
             ["IsActive"] = new List<string> { "True", "False" },
             ["PositionRemark"] = Distinct(rows.Select(r => r.PositionRemark))
         };

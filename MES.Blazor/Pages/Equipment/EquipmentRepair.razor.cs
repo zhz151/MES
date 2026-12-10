@@ -14,6 +14,7 @@ public partial class EquipmentRepair : IDisposable
 {
     [Inject] private ScanService ScanService { get; set; } = null!;
     [Inject] private RepairOrderService RepairOrderService { get; set; } = null!;
+    [Inject] private EmployeeService EmployeeService { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
 
@@ -30,18 +31,13 @@ public partial class EquipmentRepair : IDisposable
 
     // 报修单
     private string _reportPerson = string.Empty;
-    private string? _selectedFaultType;
     private string _faultDescription = string.Empty;
     private string? _repairOrderNo;
     private string? _submitError;
     private bool _submitting;
 
-    // 故障类型列表
-    private static readonly string[] _faultTypes =
-    [
-        "机械故障", "电气故障", "液压故障",
-        "气动故障", "仪表故障", "其它"
-    ];
+    // 全员名单（报修人下拉）
+    private List<string> _employeeNames = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -56,6 +52,8 @@ public partial class EquipmentRepair : IDisposable
             _reportPerson = string.Empty;
         }
 
+        await LoadEmployeesAsync();
+
         // 支持从查询参数 ?code=xxx 自动解析设备
         var uri = new Uri(Navigation.Uri);
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
@@ -63,6 +61,30 @@ public partial class EquipmentRepair : IDisposable
         if (!string.IsNullOrWhiteSpace(code))
         {
             await ResolveCode(code);
+        }
+    }
+
+    private async Task LoadEmployeesAsync()
+    {
+        var response = await EmployeeService.GetAllActiveAsync();
+        _employeeNames = (response?.Data ?? new())
+            .Where(e => !string.IsNullOrWhiteSpace(e.Name))
+            .Select(e => $"{e.Name}({e.Code})")
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n)
+            .ToList();
+
+        // 当前登录人（localStorage 里是纯姓名）映射成「姓名(工号)」候选；
+        // 不在员工名单中则原样保留为可选项，避免下拉显示为空
+        if (!string.IsNullOrWhiteSpace(_reportPerson)
+            && !_employeeNames.Contains(_reportPerson, StringComparer.OrdinalIgnoreCase))
+        {
+            var match = _employeeNames.FirstOrDefault(o => string.Equals(
+                o.Split('(')[0], _reportPerson, StringComparison.OrdinalIgnoreCase));
+            if (match != null)
+                _reportPerson = match;
+            else
+                _employeeNames.Add(_reportPerson);
         }
     }
 
@@ -130,21 +152,15 @@ public partial class EquipmentRepair : IDisposable
         }
 
         _equipment = response.Data;
-        _selectedFaultType = null;
         _faultDescription = string.Empty;
         _submitError = null;
         _step = RepairStep.Form;
         StateHasChanged();
     }
 
-    private void SelectFaultType(string faultType)
-    {
-        _selectedFaultType = faultType;
-    }
-
     private async Task SubmitRepair()
     {
-        if (_equipment == null || string.IsNullOrEmpty(_selectedFaultType)) return;
+        if (_equipment == null || string.IsNullOrWhiteSpace(_faultDescription) || string.IsNullOrWhiteSpace(_reportPerson)) return;
 
         _submitting = true;
         _submitError = null;
@@ -155,10 +171,7 @@ public partial class EquipmentRepair : IDisposable
             var request = new CreateRepairOrderRequest
             {
                 EquipmentId = _equipment.EquipmentId,
-                FaultType = _selectedFaultType,
-                FaultDescription = string.IsNullOrWhiteSpace(_faultDescription)
-                    ? _selectedFaultType
-                    : $"{_selectedFaultType}：{_faultDescription}",
+                FaultDescription = _faultDescription,
                 ReportPerson = _reportPerson,
                 ReportTime = DateTime.Now,
                 Priority = RepairPriority.Normal,

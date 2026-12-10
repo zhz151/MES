@@ -101,18 +101,20 @@ public static class AppMenu
             new() { Label = "工艺卡打印", Href = "/process-card-print" },
         ] },
 
-        // ─── 质量管理（含三级子组：不合格处置、炉号/化学、理化检测）───
+        // ─── 质量管理（含三级子组：巡检与自检、炉号/化学、理化检测）───
         new() { Label = "质量管理", Policy = Roles.Policies.QualityMenu, Children =
         [
-            new() { Label = "巡检", Href = "/quality/inspection-patrol" },
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
             // 2026-11-15：成品包装记录（一条记录 = 一包）
             new() { Label = "成品包装", Href = "/quality/finished-packaging" },
-            new() { Label = "不合格处置", Children =
+            // 2026-12-10：巡检与自检合并为一级子组（原「不合格反馈」更名「自检反馈」）
+            new() { Label = "巡检与自检", Children =
             [
-                new() { Label = "不合格反馈", Href = "/quality/nonconforming-feedback" },
-                new() { Label = "不合格报告", Href = "/quality/ncr" },
+                new() { Label = "巡检", Href = "/quality/inspection-patrol" },
+                new() { Label = "自检", Href = "/quality/nonconforming-feedback" },
             ] },
+            // 2026-12-10：不合格报告平铺至质量管理（原「不合格处置」分组取消）
+            new() { Label = "不合格报告", Href = "/quality/ncr" },
             new() { Label = "炉号/化学", Children =
             [
                 new() { Label = "炉号登记", Href = "/quality/furnace" },
@@ -141,8 +143,8 @@ public static class AppMenu
         new() { Label = "设备管理", Policy = Roles.Policies.EquipmentView, Children =
         [
             new() { Label = "设备台账", Href = "/equipment" },
-            new() { Label = "维修工单", Href = "/repair-orders" },
-            new() { Label = "保养工单", Href = "/maintenance-orders" },
+            new() { Label = "维修记录", Href = "/repair-orders" },
+            new() { Label = "保养记录", Href = "/maintenance-orders" },
             new() { Label = "点检记录", Href = "/inspection-records" },
         ] },
 
@@ -166,6 +168,7 @@ public static class AppMenu
         [
             new() { Label = "工位管理", Href = "/workstations" },
             new() { Label = "员工管理", Href = "/employees" },
+            new() { Label = "区域车间", Href = "/workshop-areas" },
         ] },
 
         // ─── 系统参数（2026-09-16 由「参数表」更名；角色代码 Configuration* 不改）
@@ -200,7 +203,7 @@ public static class AppMenu
         [
             new() { Label = "报工扫码", Href = "/mobile-report" },
             new() { Label = "巡检扫码", Href = "/mobile-quality/patrol" },
-            new() { Label = "不合格反馈扫码", Href = "/mobile-quality/feedback" },
+            new() { Label = "自检反馈扫码", Href = "/mobile-quality/feedback" },
             new() { Label = "设备扫码", Href = "/equipment-scan" },
         ] },
 

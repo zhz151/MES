@@ -19,7 +19,7 @@ namespace MES.Services.Infrastructure;
 ///   <item><c>ProductionRecordYears</c>：生产记录照片保留年数（默认 1）</item>
 ///   <item><c>QualityInspectionYears</c>：检验记录照片保留年数（默认 1）</item>
 ///   <item><c>InspectionPatrolYears</c>：巡检/整改验证照片保留年数（默认 1）</item>
-///   <item><c>NonconformingFeedbackYears</c>：不合格反馈照片保留年数（默认 5）</item>
+///   <item><c>NonconformingFeedbackYears</c>：自检反馈照片保留年数（默认 5）</item>
 ///   <item><c>BatchWeighingYears</c>：坯料称重照片保留年数（默认 1）</item>
 ///   <item><c>BatchSize</c>：每批删除行数（默认 200）</item>
 /// </list>
@@ -139,7 +139,7 @@ public class AttachmentRetentionService : IAttachmentRetentionService
         }
         else
         {
-            _logger.LogWarning("不合格反馈照片保留年数为 {Years}（≤0），跳过该表", feedbackYears);
+            _logger.LogWarning("自检反馈照片保留年数为 {Years}（≤0），跳过该表", feedbackYears);
         }
 
         if (weighingYears > 0)

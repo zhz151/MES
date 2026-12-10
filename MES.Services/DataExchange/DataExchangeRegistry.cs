@@ -87,29 +87,27 @@ public static class DataExchangeRegistry
         ["Equipment"] = new EntityDef("设备-设备台账", "设备-设备台账", typeof(Data.Entities.Equipment.Equipment), 1, "EquipmentCode", new List<ColumnDef>
         {
             new("设备编号", "EquipmentCode"),
-            new("设备名称", "EquipmentName"),
+            new("设备名称", "EquipmentShortName", typeof(string), isRequired: false),
+            new("设备全称", "EquipmentName"),
             new("型号规格", "ModelNumber", typeof(string), isRequired: false),
             new("技术参数", "TechnicalParams", typeof(string), isRequired: false),
             new("制造商", "Manufacturer", typeof(string), isRequired: false),
             new("安装日期", "InstallationDate", typeof(DateTime?), isRequired: false),
-            new("所在区域", "Location", typeof(string), isRequired: false),
+            new("区域车间", "Location", typeof(string), isRequired: false),
             new("关联工段", "RelatedSection", typeof(string), isRequired: false),
+            new("关联生产模式", "RelatedProcessKey", typeof(string), isRequired: false),
             new("是否需点检", "NeedInspection", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("点检负责人", "InspectionPerson", typeof(string), isRequired: false),
             new("点检周期(天)", "InspectionCycleDays", typeof(int), isRequired: false),
-            new("本次点检日起始", "CurrentInspectionStartDate", typeof(DateTime?), isRequired: false),
             new("是否需保养", "NeedMaintenance", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("保养负责人", "MaintPerson", typeof(string), isRequired: false),
             new("保养周期(天)", "MaintCycleDays", typeof(int), isRequired: false),
-            new("本次保养日起始", "CurrentMaintStartDate", typeof(DateTime?), isRequired: false),
             new("最近维修日期", "LastRepairDate", typeof(DateTime?), isRequired: false),
             new("最近点检日期", "LastInspectionDate", typeof(DateTime?), isRequired: false, isSystem: true),
             new("最近保养日期", "LastMaintDate", typeof(DateTime?), isRequired: false, isSystem: true),
             new("生命周期", "LifecycleStatus", typeof(Core.Enums.LifecycleStatus), isEnum: true),
             new("作用类型", "UsageType", typeof(Core.Enums.UsageType), isEnum: true),
             new("运行状态", "RunningStatus", typeof(Core.Enums.RunningStatus), isEnum: true, isSystem: true),
-            new("点检状况", "InspectionStatus", typeof(Core.Enums.EquipmentTaskStatus), isEnum: true, isSystem: true),
-            new("保养状况", "MaintStatus", typeof(Core.Enums.EquipmentTaskStatus), isEnum: true, isSystem: true),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
@@ -124,12 +122,11 @@ public static class DataExchangeRegistry
         }),
 
         // === 设备上下文（依赖设备台账） ===
-        ["RepairOrder"] = new EntityDef("设备-维修工单", "设备-维修工单", typeof(Data.Entities.Equipment.RepairOrder), 2, "RepairOrderNo", new List<ColumnDef>
+        ["RepairOrder"] = new EntityDef("设备-维修记录", "设备-维修记录", typeof(Data.Entities.Equipment.RepairOrder), 2, "RepairOrderNo", new List<ColumnDef>
         {
-            new("工单编号", "RepairOrderNo", isSystem: true),
+            new("维修单号", "RepairOrderNo", isSystem: true),
             new("设备编号", null!) { IsFkColumn = true, FkEntityKey = "Equipment", FkLookupProperty = "EquipmentCode", FkTargetProperty = "EquipmentId" },
             new("故障描述", "FaultDescription"),
-            new("故障类型", "FaultType", typeof(string), isRequired: false),
             new("优先级", "Priority", typeof(Core.Enums.RepairPriority), isEnum: true),
             new("维修状态", "RepairStatus", typeof(Core.Enums.RepairOrderStatus), isEnum: true),
             new("报修人", "ReportPerson"),
@@ -140,14 +137,13 @@ public static class DataExchangeRegistry
             new("维修内容", "RepairContent", typeof(string), isRequired: false),
             new("备件更换", "SparePartUsed", typeof(string), isRequired: false),
             new("维修类别", "RepairCategory", typeof(string), isRequired: false),
-            new("辅助维修人", "OtherRepairPersons", typeof(string), isRequired: false),
         }),
 
-        ["MaintenanceOrder"] = new EntityDef("设备-保养工单", "设备-保养工单", typeof(Data.Entities.Equipment.MaintenanceOrder), 2, "MaintOrderNo", new List<ColumnDef>
+        ["MaintenanceOrder"] = new EntityDef("设备-保养记录", "设备-保养记录", typeof(Data.Entities.Equipment.MaintenanceOrder), 2, "MaintOrderNo", new List<ColumnDef>
         {
-            new("工单编号", "MaintOrderNo", isSystem: true),
+            new("保养单号", "MaintOrderNo", isSystem: true),
             new("设备编号", null!) { IsFkColumn = true, FkEntityKey = "Equipment", FkLookupProperty = "EquipmentCode", FkTargetProperty = "EquipmentId" },
-            new("实际日期", "ActualDate", typeof(DateTime?), isRequired: false),
+            new("保养日期", "ActualDate", typeof(DateTime?), isRequired: false),
             new("执行人", "Executor", typeof(string), isRequired: false),
             new("执行简述", "ExecutionSummary", typeof(string), isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
@@ -155,9 +151,9 @@ public static class DataExchangeRegistry
 
         ["InspectionRecord"] = new EntityDef("设备-点检记录", "设备-点检记录", typeof(Data.Entities.Equipment.InspectionRecord), 2, "RecordNo", new List<ColumnDef>
         {
-            new("记录编号", "RecordNo", isSystem: true),
+            new("点检单号", "RecordNo", isSystem: true),
             new("设备编号", null!) { IsFkColumn = true, FkEntityKey = "Equipment", FkLookupProperty = "EquipmentCode", FkTargetProperty = "EquipmentId" },
-            new("实际日期", "ActualDate", typeof(DateTime?), isRequired: false),
+            new("点检日期", "ActualDate", typeof(DateTime?), isRequired: false),
             new("点检人", "Inspector", typeof(string), isRequired: false),
             new("执行简述", "ExecutionSummary", typeof(string), isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
@@ -1179,7 +1175,7 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        // === NCR 不合格品报告（来源不合格反馈单为可空外键）===
+        // === NCR 不合格品报告（来源自检反馈单为可空外键）===
         ["Ncr"] = new EntityDef("质量-不合格报告", "质量-不合格报告", typeof(MES.Data.Entities.Quality.Ncr), 1, null, new List<ColumnDef>
         {
             // G1: 问题反馈
@@ -1196,7 +1192,7 @@ public static class DataExchangeRegistry
             new("让步放行支数", "ConcessionQuantity", typeof(int?), isRequired: false),
             new("让步放行重量", "ConcessionWeight", typeof(int?), isRequired: false),
             new("让步说明", "ConcessionRemark", typeof(string), isRequired: false),
-            // 来源不合格反馈单（闭环溯源：Ncr.NonconformingFeedbackId ↔ NonconformingFeedback.Id）
+            // 来源自检反馈单（闭环溯源：Ncr.NonconformingFeedbackId ↔ NonconformingFeedback.Id）
             new("来源反馈单ID", null!) { IsFkColumn = true, FkEntityKey = "NonconformingFeedback", FkLookupProperty = "Id", FkTargetProperty = "NonconformingFeedbackId" },
             new("来源待处理组键", "SourceGroupKey", typeof(string), isRequired: false),
             new("次品流向", "FlowDirection", typeof(MES.Core.Enums.FlowDirection?), isEnum: true, isRequired: false),
@@ -1386,6 +1382,7 @@ public static class DataExchangeRegistry
             new("岗位备注", "PositionRemark", typeof(string), isRequired: false),
             new("生产模式", "GroupName", typeof(string), isRequired: false),
             new("工段", "SectionName", typeof(string), isRequired: false),
+            new("报工职责", "ReportDuties", typeof(string), isRequired: false),
             new("是否启用", "IsActive", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
         }),
 
@@ -1596,7 +1593,7 @@ public static class DataExchangeRegistry
             new("生产记录照片(年)", "ProductionRecordYears", typeof(int)),
             new("检验记录照片(年)", "QualityInspectionYears", typeof(int)),
             new("巡检照片(年)", "InspectionPatrolYears", typeof(int)),
-            new("不合格反馈照片(年)", "NonconformingFeedbackYears", typeof(int)),
+            new("自检反馈照片(年)", "NonconformingFeedbackYears", typeof(int)),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
@@ -1695,8 +1692,8 @@ public static class DataExchangeRegistry
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
-        // 质量上下文：不合格反馈单（无自然业务键，覆盖导入按 ID 匹配）
-        ["NonconformingFeedback"] = new EntityDef("质量-不合格反馈", "质量-不合格反馈", typeof(MES.Data.Entities.Quality.NonconformingFeedback), 9, null, new List<ColumnDef>
+        // 质量上下文：自检反馈单（无自然业务键，覆盖导入按 ID 匹配）
+        ["NonconformingFeedback"] = new EntityDef("质量-自检反馈", "质量-自检反馈", typeof(MES.Data.Entities.Quality.NonconformingFeedback), 9, null, new List<ColumnDef>
         {
             new("反馈日期", "ReportDate", typeof(DateTime)),
             new("反馈人", "Reporter"),
@@ -1708,14 +1705,9 @@ public static class DataExchangeRegistry
             new("制造规格", "ManufacturingSpec", typeof(string), isRequired: false),
             new("工段名称", "SectionName", typeof(string), isRequired: false),
             new("执行序号", "SequenceNumber", typeof(int?), isRequired: false),
-            new("检验项目", "InspectionItem", typeof(string), isRequired: false),
             // 产类由服务端按批次自动计算（非用户录入）→ 仅导出，导入不可覆盖
             new("产类", "ProductStatus", typeof(string), isRequired: false, isSystem: true),
             new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
-            new("来料支数", "IncomingQuantity", typeof(int?), isRequired: false),
-            new("来料重量(kg)", "IncomingWeight", typeof(decimal?), isRequired: false),
-            new("不合格支数", "DefectQuantity", typeof(int?), isRequired: false),
-            new("不合格重量(kg)", "DefectWeight", typeof(int?), isRequired: false),
             new("问题描述", "ProblemDescription", typeof(string), isRequired: false),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
@@ -1736,8 +1728,6 @@ public static class DataExchangeRegistry
             new("产类", "ProductStatus", typeof(string), isRequired: false, isSystem: true),
             new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
             new("在产单位车间", "ProductionUnit", typeof(string), isRequired: false),
-            new("在产设备名", "EquipmentName", typeof(string), isRequired: false),
-            new("在产操作人", "ProductionOperator", typeof(string), isRequired: false),
             new("涉及整改", "NeedRectification", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("整改内容", "RectificationDescription", typeof(string), isRequired: false),
             new("验证结果", "VerificationResult", typeof(string), isRequired: false),

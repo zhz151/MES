@@ -40,6 +40,7 @@ public class BatchWeighingService : IBatchWeighingService
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
     private readonly IConfigParameterService _configService;
+    private readonly IOperatorNameValidator _operatorNameValidator;
     private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new();
     private readonly ILogger<BatchWeighingService> _logger;
 
@@ -48,12 +49,14 @@ public class BatchWeighingService : IBatchWeighingService
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
         IConfigParameterService configService,
+        IOperatorNameValidator operatorNameValidator,
         ILogger<BatchWeighingService> logger)
     {
         _context = context;
         _storage = storage;
         _productionRecordService = productionRecordService;
         _configService = configService;
+        _operatorNameValidator = operatorNameValidator;
         _logger = logger;
     }
 
@@ -400,6 +403,20 @@ public class BatchWeighingService : IBatchWeighingService
                 continue;
             }
 
+            // 称重人：只校验启用员工存在性（不做职责硬校验，允许档案外自由文本）
+            if (!string.IsNullOrWhiteSpace(item.WeighMan))
+            {
+                try
+                {
+                    await _operatorNameValidator.EnsureValidOrThrowAsync(item.WeighMan, $"第{rowNo}行");
+                }
+                catch (BusinessException ex)
+                {
+                    errors.Add(ex.Message);
+                    continue;
+                }
+            }
+
             if (item.Quantity <= 0)
             {
                 errors.Add($"第{rowNo}行：坯料支数必须大于 0");
@@ -528,6 +545,10 @@ public class BatchWeighingService : IBatchWeighingService
         if (sameDayExists)
             throw new BusinessException(
                 $"该批次在进入生产模式「{entity.ProcessName}」前、{weighDate:yyyy-MM-dd} 已有称重记录，同一天不能重复");
+
+        // 称重人：只校验启用员工存在性（不做职责硬校验）
+        if (!string.IsNullOrWhiteSpace(request.WeighMan))
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.WeighMan);
 
         entity.Quantity = request.Quantity;
         entity.Weight = request.Weight;

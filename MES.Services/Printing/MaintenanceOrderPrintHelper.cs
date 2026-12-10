@@ -41,6 +41,6 @@ public static class MaintenanceOrderPrintHelper
             return dict;
         }).ToList();
 
-        return TablePrintHelper.GeneratePdf("保养工单列表", items, columns);
+        return TablePrintHelper.GeneratePdf("保养记录列表", items, columns);
     }
 }

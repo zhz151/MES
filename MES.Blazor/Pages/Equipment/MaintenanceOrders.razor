@@ -22,7 +22,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.MiscellaneousServices" Class="mr-2" Color="Color.Primary" />
-                    保养工单
+                    保养记录
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -40,7 +40,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工单号/设备/执行人"
+                                  Label="模糊搜索 - 保养单号/设备/执行人"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"

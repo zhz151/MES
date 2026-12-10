@@ -597,7 +597,7 @@ public static class DbInitializer
                 new() { Category = "ProcessingDiscount", CategoryDisplay = "批次-加工损耗率", Context = "批次", ParamKey = "RawMaterialRatio", ParamValue = 1.1m, Remark = "原料换算系数" },
 
                 // ===== WorkOrderDays 工单天数 =====
-                // ⚠️ 2026-11-04：BufferDays 已并入「周期-默认天数」配置表（ProcessCycleDefaults）；InspectionFixedDays 已废弃删除。
+                // ⚠️ 2026-11-04：BufferDays / InspectionFixedDays 两键已并入「周期-默认天数」配置表单行（ProcessCycleDefaults），此处不再保留。
 
                 // ===== UrgencyThreshold 紧急程度阈值 =====
                 new() { Category = "UrgencyThreshold", CategoryDisplay = "工单-紧急度阈值", Context = "工单", ParamKey = "APlus", ParamValue = 0m, Remark = "A+急阈值(天)" },

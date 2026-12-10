@@ -66,6 +66,28 @@ public class EquipmentService
         catch (Exception ex) { return ApiResponse<List<EquipmentOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    /// <summary>取下一个可用的设备编码（EQ-### 连续流水），供新建页自动填入</summary>
+    public async Task<ApiResponse<List<string>>> GetNextCodesAsync(int count = 1)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<string>>>($"{BaseUrl}/next-codes?count={count}")
+                   ?? ApiResponse<List<string>>.Fail("获取设备编码失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<string>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>区域车间候选（字典启用项 ∪ 设备台账现有值），允许手填档案外值</summary>
+    public async Task<ApiResponse<List<string>>> GetLocationOptionsAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<string>>>($"{BaseUrl}/location-options")
+                   ?? ApiResponse<List<string>>.Fail("获取区域车间选项失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<string>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<EquipmentDetailDto>> CreateAsync(CreateEquipmentRequest request)
     {
         try

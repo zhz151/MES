@@ -83,37 +83,35 @@ public class AppMenuTests
         // 炉号/化学 子组仍在
         quality.Children.Should().ContainSingle(n => n.Label == "炉号/化学" && !n.IsLeaf);
 
-        // 不合格处置（2026-09-13 收为三级子组）：反馈上报 → 报告判定 是同一条闭环的两端
-        var nonconforming = quality.Children.Single(n => n.Label == "不合格处置");
-        nonconforming.IsLeaf.Should().BeFalse();
+        // 巡检与自检（2026-12-10 合并为一级子组）：同一条现场自报链上的两个页面
+        var patrolAndSelf = quality.Children.Single(n => n.Label == "巡检与自检");
+        patrolAndSelf.IsLeaf.Should().BeFalse();
         // 子组自身不设 Policy → 有效策略仍回退到「质量管理」的 QualityMenu，权限零变更
-        nonconforming.Policy.Should().BeNull();
-        nonconforming.Children.Select(n => (n.Label, n.Href)).Should().Equal(
-            ("不合格反馈", "/quality/nonconforming-feedback"),
-            ("不合格报告", "/quality/ncr"));
+        patrolAndSelf.Policy.Should().BeNull();
+        patrolAndSelf.Children.Select(n => (n.Label, n.Href)).Should().Equal(
+            ("巡检", "/quality/inspection-patrol"),
+            ("自检", "/quality/nonconforming-feedback"));
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/nonconforming-feedback").Should().Be(1);
+        AppMenu.AllLeaves().Count(n => n.Href == "/quality/inspection-patrol").Should().Be(1);
+
+        // 不合格报告（2026-12-10）：原「不合格处置」子组取消，平铺至「质量管理」
+        quality.Children.Should().ContainSingle(n => n.Label == "不合格报告" && n.Href == "/quality/ncr");
+        quality.Children.Should().NotContain(n => n.Label == "不合格处置");
 
         // 2026-11-12：「成检追踪」菜单与页面列表整体删除（读模型一并下线）
         quality.Children.Should().NotContain(n => n.Label == "成检追踪");
         AppMenu.AllLeaves().Should().NotContain(n => n.Href == "/quality/process-tracking");
 
-        // 位置：排在「检验记录」之后（检验动作在前，异常处置在后）
-        var nonconformingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "不合格处置").i;
-        var inspectionRecordIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "检验记录").i;
-        nonconformingIndex.Should().BeGreaterThan(inspectionRecordIndex);
-
-        // 巡检（2026-09-11 新增）：质量管理首项，位于「检验记录」之前
-        quality.Children.Should().ContainSingle(n => n.Label == "巡检" && n.Href == "/quality/inspection-patrol");
-        var patrolIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "巡检").i;
+        // 顺序：检验记录 → 成品包装 → 巡检与自检 → 不合格报告
         var recordIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "检验记录").i;
-        patrolIndex.Should().BeLessThan(recordIndex);
-        AppMenu.AllLeaves().Count(n => n.Href == "/quality/inspection-patrol").Should().Be(1);
-
-        // 成品包装（2026-11-15 新增）：紧随「检验记录」之后
+        var finishedPackagingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "成品包装").i;
+        var patrolAndSelfIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "巡检与自检").i;
+        var ncrIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "不合格报告").i;
         quality.Children.Should().ContainSingle(n => n.Label == "成品包装" && n.Href == "/quality/finished-packaging");
         AppMenu.AllLeaves().Count(n => n.Href == "/quality/finished-packaging").Should().Be(1);
-        var finishedPackagingIndex = quality.Children.Select((n, i) => (n, i)).First(x => x.n.Label == "成品包装").i;
         finishedPackagingIndex.Should().Be(recordIndex + 1);
+        patrolAndSelfIndex.Should().Be(finishedPackagingIndex + 1);
+        ncrIndex.Should().Be(patrolAndSelfIndex + 1);
 
         // 无损检验报告（2026-11-01 新增）：紧随「理化检测」之后、位于「质量证明书」之前
         var ndt = quality.Children.Single(n => n.Label == "无损检验");
@@ -239,9 +237,9 @@ public class AppMenuTests
         scan.Children.Should().Contain(n => n.Label == "报工扫码" && n.Href == "/mobile-report" && n.Policy == null);
         scan.Children.Should().Contain(n => n.Label == "设备扫码" && n.Href == "/equipment-scan" && n.Policy == null);
 
-        // 巡检 / 不合格反馈扫码（2026-09-11 新增）：生产现场反馈，仅需登录不带质量角色档
+        // 巡检 / 自检反馈扫码（2026-09-11 新增）：生产现场反馈，仅需登录不带质量角色档
         scan.Children.Should().Contain(n => n.Label == "巡检扫码" && n.Href == "/mobile-quality/patrol" && n.Policy == null);
-        scan.Children.Should().Contain(n => n.Label == "不合格反馈扫码" && n.Href == "/mobile-quality/feedback" && n.Policy == null);
+        scan.Children.Should().Contain(n => n.Label == "自检反馈扫码" && n.Href == "/mobile-quality/feedback" && n.Policy == null);
 
         // 2026-09-16：工位/员工管理已迁至「基础资料」组；本组回归纯扫码入口，4 项全部仅需登录
         scan.Children.Should().HaveCount(4);
@@ -250,20 +248,21 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 基础资料组_两项_工位与员工()
+    public void 基础资料组_三项_工位员工与区域车间()
     {
         // 2026-09-16 用户决策：新建一级菜单「基础资料」，工位/员工档案自「扫码操作」迁入；
         // 定位为「可持续维护的主数据」（与倾向定型后不再改动的「系统参数」分工）。
-        // 2026-11-02：工资结算上下文整体移除，组内仅保留工位/员工档案两项。
+        // 2026-11-02：工资结算上下文整体移除；2026-12-10：新增「区域车间」字典（巡检/设备台账/委外本厂车间共用）。
         var basic = Node("基础资料");
         basic.IsLeaf.Should().BeFalse();
         basic.Policy.Should().Be(Roles.Policies.BasicDataView);
         basic.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("工位管理", "/workstations"),
-            ("员工管理", "/employees"));
+            ("员工管理", "/employees"),
+            ("区域车间", "/workshop-areas"));
 
-        // 全树唯一性：2 项不得在其它组重复出现
-        foreach (var href in new[] { "/workstations", "/employees" })
+        // 全树唯一性：3 项不得在其它组重复出现
+        foreach (var href in new[] { "/workstations", "/employees", "/workshop-areas" })
             AppMenu.AllLeaves().Count(n => n.Href == href).Should().Be(1);
 
         // 位置：紧邻「系统参数」之前（同为系统维护类，基础资料在前）

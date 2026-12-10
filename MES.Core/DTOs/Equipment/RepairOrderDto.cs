@@ -14,7 +14,6 @@ public class RepairOrderListDto
     public string? EquipmentCode { get; set; }
     public string? EquipmentLocation { get; set; }
     public string FaultDescription { get; set; } = null!;
-    public string? FaultType { get; set; }
     public RepairPriority Priority { get; set; }
     public RepairOrderStatus RepairStatus { get; set; } // 动态计算
     public string ReportPerson { get; set; } = null!;
@@ -25,7 +24,6 @@ public class RepairOrderListDto
     public DateTime? RepairEndTime { get; set; }
     public string? RepairContent { get; set; }
     public string? SparePartUsed { get; set; }
-    public string? OtherRepairPersons { get; set; }
 }
 
 /// <summary>
@@ -35,7 +33,6 @@ public class CreateRepairOrderRequest
 {
     public int EquipmentId { get; set; }
     public string FaultDescription { get; set; } = null!;
-    public string? FaultType { get; set; }
     public RepairPriority Priority { get; set; } = RepairPriority.Normal;
     public string ReportPerson { get; set; } = null!;
     public DateTime ReportTime { get; set; }
@@ -45,7 +42,6 @@ public class CreateRepairOrderRequest
     public DateTime? RepairEndTime { get; set; }
     public string? RepairContent { get; set; }
     public string? SparePartUsed { get; set; }
-    public string? OtherRepairPersons { get; set; }
 }
 
 /// <summary>
@@ -54,7 +50,6 @@ public class CreateRepairOrderRequest
 public class UpdateRepairOrderRequest
 {
     public string? FaultDescription { get; set; }
-    public string? FaultType { get; set; }
     public RepairPriority? Priority { get; set; }
     public string? ReportPerson { get; set; }
     public DateTime? ReportTime { get; set; }
@@ -64,7 +59,6 @@ public class UpdateRepairOrderRequest
     public DateTime? RepairEndTime { get; set; }
     public string? RepairContent { get; set; }
     public string? SparePartUsed { get; set; }
-    public string? OtherRepairPersons { get; set; }
 }
 
 /// <summary>
@@ -90,8 +84,8 @@ public class CompleteRepairRequest
     /// <summary>使用备件</summary>
     public string? SparePartUsed { get; set; }
 
-    /// <summary>其它维修人（多人协作时补充）</summary>
-    public List<string>? OtherRepairPersons { get; set; }
+    /// <summary>维修人（可多人，合并写入 RepairPerson）</summary>
+    public List<string>? RepairPersons { get; set; }
 }
 
 /// <summary>

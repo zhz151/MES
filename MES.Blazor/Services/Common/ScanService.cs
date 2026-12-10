@@ -88,7 +88,7 @@ public class ScanService
     }
 
     // ======================================================================
-    // 扫码链质量（巡检 / 不合格反馈）— 走 api/scan-quality 仅登录端点
+    // 扫码链质量（巡检 / 自检反馈）— 走 api/scan-quality 仅登录端点
     // ======================================================================
 
     private const string QualityUrl = ApiEndpoints.ScanQuality;
@@ -224,7 +224,7 @@ public class ScanService
         catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    // ---------- 不合格反馈 ----------
+    // ---------- 自检反馈 ----------
 
     /// <summary>按生产批号调取批次信息（生产模式/工段下拉）</summary>
     public async Task<ApiResponse<NonconformingFeedbackLookupResultDto?>> LookupFeedbackBatchAsync(string batchNo)
@@ -238,7 +238,7 @@ public class ScanService
         catch (Exception ex) { return ApiResponse<NonconformingFeedbackLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>扫码新建不合格反馈单</summary>
+    /// <summary>扫码新建自检反馈单</summary>
     public async Task<ApiResponse<NonconformingFeedbackDto>> CreateFeedbackAsync(CreateNonconformingFeedbackRequest request)
     {
         try

@@ -19,7 +19,7 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services;
 
 /// <summary>
-/// 不合格反馈单服务测试：CRUD、重量理论计算、批次带出、附件上限与磁盘联动。
+/// 自检反馈单服务测试：CRUD、工段归一化、批次带出、附件上限与磁盘联动。
 /// </summary>
 public class NonconformingFeedbackServiceTests : TestBase
 {
@@ -45,7 +45,7 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     private NonconformingFeedbackService CreateService(AppDbContext ctx)
-        => new(ctx, NullLogger<NonconformingFeedbackService>.Instance,
+        => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
             _processDefinitionService.Object, _sectionNameDisplayService.Object);
 
@@ -94,8 +94,7 @@ public class NonconformingFeedbackServiceTests : TestBase
         return pg;
     }
 
-    private static CreateNonconformingFeedbackRequest CreateRequest(
-        int? defectWeight = null, int incomingQty = 100, decimal incomingWeight = 1000m, int defectQty = 10)
+    private static CreateNonconformingFeedbackRequest CreateRequest()
         => new()
         {
             ReportDate = DateTime.Today,
@@ -105,10 +104,6 @@ public class NonconformingFeedbackServiceTests : TestBase
             ManufacturingSpec = "168*6",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             SectionName = SectionKeys.Straighten,
-            IncomingQuantity = incomingQty,
-            IncomingWeight = incomingWeight,
-            DefectQuantity = defectQty,
-            DefectWeight = defectWeight,
             ProblemDescription = "表面划伤"
         };
 
@@ -218,45 +213,18 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_留空不合格重量_按支数比理论计算()
+    public async Task CreateAsync_工段名称前后空白_归一化后保留()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
-
-        // 1000kg / 100 支 × 10 支 = 100
-        var dto = await svc.CreateAsync(CreateRequest(defectWeight: null));
-
-        dto.DefectWeight.Should().Be(100);
-    }
-
-    [Fact]
-    public async Task CreateAsync_手填不合格重量_优先于理论值()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-
-        var dto = await svc.CreateAsync(CreateRequest(defectWeight: 77));
-
-        dto.DefectWeight.Should().Be(77);
-    }
-
-    [Fact]
-    public async Task CreateAsync_缺来料数据_不合格重量为空()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest(defectWeight: null);
-        req.IncomingQuantity = null;
+        var req = CreateRequest();
+        req.SectionName = $"  {SectionKeys.Straighten}  ";
 
         var dto = await svc.CreateAsync(req);
 
-        dto.DefectWeight.Should().BeNull();
+        dto.SectionName.Should().Be(SectionKeys.Straighten);
     }
 
     // ========== 来源类型分支 ==========
@@ -292,7 +260,7 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_过程检验来源_不需检验项目_保留工段()
+    public async Task CreateAsync_过程检验来源_保留工段与序号()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -306,54 +274,16 @@ public class NonconformingFeedbackServiceTests : TestBase
         dto.SourceType.Should().Be(nameof(NonconformingFeedbackSourceType.ProcessInspection));
         dto.SectionName.Should().Be(SectionKeys.Straighten);
         dto.SequenceNumber.Should().Be(2);
-        dto.InspectionItem.Should().BeNull();
     }
 
     [Fact]
-    public async Task CreateAsync_成品检验来源_清空工段与序号_保留检验项目()
+    public async Task CreateAsync_缺工段_抛业务异常()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
         var req = CreateRequest();
-        req.SourceType = nameof(NonconformingFeedbackSourceType.FinalInspection);
-        req.InspectionItem = SectionKeys.PMIInspection;
-        // 前端即使带上工段也要被来源归一化清掉（成品检验无工段概念）
-
-        var dto = await svc.CreateAsync(req);
-
-        dto.SourceType.Should().Be(nameof(NonconformingFeedbackSourceType.FinalInspection));
-        dto.SectionName.Should().BeNull();
-        dto.SequenceNumber.Should().BeNull();
-        dto.InspectionItem.Should().Be(SectionKeys.PMIInspection);
-    }
-
-    [Fact]
-    public async Task CreateAsync_成品检验来源_缺检验项目_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.SourceType = nameof(NonconformingFeedbackSourceType.FinalInspection);
-        req.InspectionItem = null;
-
-        var act = () => svc.CreateAsync(req);
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*检验项目*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_非成品检验来源_缺工段_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.SourceType = nameof(NonconformingFeedbackSourceType.ProcessInspection);
         req.SectionName = null;
 
         var act = () => svc.CreateAsync(req);
@@ -403,13 +333,13 @@ public class NonconformingFeedbackServiceTests : TestBase
     // ========== UpdateAsync / DeleteAsync ==========
 
     [Fact]
-    public async Task UpdateAsync_重新计算理论重量()
+    public async Task UpdateAsync_更新反馈人与问题描述()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest(defectWeight: null)); // 100
+        var created = await svc.CreateAsync(CreateRequest());
 
         var updated = await svc.UpdateAsync(created.Id, new UpdateNonconformingFeedbackRequest
         {
@@ -420,15 +350,10 @@ public class NonconformingFeedbackServiceTests : TestBase
             ManufacturingSpec = "168*6",
             SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             SectionName = SectionKeys.Straighten,
-            IncomingQuantity = 50,
-            IncomingWeight = 1000m,
-            DefectQuantity = 10,
-            DefectWeight = null,    // 留空 → 1000/50×10 = 200
             ProblemDescription = "改描述"
         });
 
         updated.Reporter.Should().Be("王五");
-        updated.DefectWeight.Should().Be(200);
         updated.ProblemDescription.Should().Be("改描述");
     }
 
@@ -444,7 +369,7 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     [Fact]
-    public async Task UpdateAsync_来源改为成品检验_清空工段并写入检验项目()
+    public async Task UpdateAsync_缺工段_抛业务异常()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -452,23 +377,18 @@ public class NonconformingFeedbackServiceTests : TestBase
         var svc = CreateService(ctx);
         var created = await svc.CreateAsync(CreateRequest());
 
-        var updated = await svc.UpdateAsync(created.Id, new UpdateNonconformingFeedbackRequest
+        var act = () => svc.UpdateAsync(created.Id, new UpdateNonconformingFeedbackRequest
         {
             ReportDate = DateTime.Today,
             Reporter = "李四",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
-            SourceType = nameof(NonconformingFeedbackSourceType.FinalInspection),
-            SectionName = SectionKeys.Straighten,   // 带工段也要被归一化清空
-            InspectionItem = SectionKeys.EddyCurrent,
-            DefectQuantity = 10
+            SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
+            SectionName = null
         });
 
-        updated.SourceType.Should().Be(nameof(NonconformingFeedbackSourceType.FinalInspection));
-        updated.SectionName.Should().BeNull();
-        updated.SequenceNumber.Should().BeNull();
-        updated.InspectionItem.Should().Be(SectionKeys.EddyCurrent);
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*工段*");
     }
 
     [Fact]

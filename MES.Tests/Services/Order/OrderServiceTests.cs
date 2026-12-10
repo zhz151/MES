@@ -822,7 +822,7 @@ public class OrderServiceTests : TestBase
     /// 种子一个工单（直接构造实体，仅用于成品聚合测试）
     /// </summary>
     private async Task<WorkOrderEntity> SeedWorkOrderForFinishedAsync(AppDbContext ctx,
-        string salesOrderNo, string workOrderNo, string mainNo = "X01", string subNo = "01")
+        string salesOrderNo, string workOrderNo)
     {
         var wo = new WorkOrderEntity
         {
@@ -971,7 +971,7 @@ public class OrderServiceTests : TestBase
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
-        var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-001", "X01", "01");
+        var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-001");
         // 订单成品：FG 仓库 + 成品 + 合格 + 制造状态/制态附录与工单交货一致 → 计入
         var batch1 = await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 1000m, 400m);
         // 临界成品：制造状态与工单交货状态不一致 → 不计入（2026-11-25 用户拍板）
@@ -988,7 +988,7 @@ public class OrderServiceTests : TestBase
         // 在制半成品批次不计入成品
         await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.SemiFinished, QualityStatus.Qualified, 5000m, 5000m);
         // 其他订单的工单成品批次不计入
-        await SeedWorkOrderForFinishedAsync(ctx, "OTHER-ORDER", "WO-FG-002", "X01", "02");
+        await SeedWorkOrderForFinishedAsync(ctx, "OTHER-ORDER", "WO-FG-002");
         await SeedFinishedInventoryBatchAsync(ctx, "WO-FG-002", MaterialForm.Finished, QualityStatus.Qualified, 8000m, 8000m);
 
         // 仅 batch1 的销售出库 600kg 计入；batch2（临界）虽有销售出库 500kg 也不计入
@@ -1017,7 +1017,7 @@ public class OrderServiceTests : TestBase
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
-        var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-003", "X02", "01");
+        var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-003");
         await SeedFinishedInventoryBatchAsync(ctx, wo.WorkOrderNo, MaterialForm.Finished, QualityStatus.Qualified, 1000m, 0m);
         await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 1, 1000m);
 
@@ -1040,7 +1040,7 @@ public class OrderServiceTests : TestBase
 
         var order = await svc.CreateAsync(CreateSampleOrderRequest(cust.Id, gm.StandardGrade));
 
-        var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-004", "X03", "01");
+        var wo = await SeedWorkOrderForFinishedAsync(ctx, order.OrderNumber, "WO-FG-004");
         await SeedExecutionSummaryAsync(ctx, wo.Id, wo.WorkOrderNo, order.OrderNumber, 1);
 
         await svc.RefreshByOrderIdAsync(order.Id);

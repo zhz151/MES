@@ -7,7 +7,9 @@
 @using MES.Core.Enums
 @using MES.Core.Helpers
 @using MES.Core.DTOs.Batch
+@using MES.Core.DTOs.Configuration
 @inject SectionOutsourceService SectionOutsourceService
+@inject EmployeeService EmployeeService
 @inject BatchService BatchService
 @inject BatchWeighingService BatchWeighingService
 @inject OutsourceVendorService OutsourceVendorService
@@ -63,11 +65,14 @@
                 @if (_rows.Any())
                 {
                     <div class="d-flex align-center mb-2" style="gap:12px;">
-                        <MudTextField T="string"
-                                      @bind-Value="_issueOperatorName"
-                                      Label="发出人"
-                                      Variant="Variant.Outlined" Size="Size.Small" Dense="true"
-                                      Style="width:200px;" />
+                        <MudAutocomplete T="string"
+                                         @bind-Value="_issueOperatorName"
+                                         SearchFunc="SearchIssueOperatorAsync"
+                                         CoerceValue="true"
+                                         ResetValueOnEmptyText="false"
+                                         Label="发出人"
+                                         Variant="Variant.Outlined" Size="Size.Small" Dense="true"
+                                         Style="width:200px;" />
                         <MudText Typo="Typo.caption">默认当前登录用户，可手工修改（应用于本次全部委外记录）</MudText>
                     </div>
                     <div class="d-flex align-center mb-2">
@@ -690,15 +695,54 @@
     /// <summary>截止生产模式名称（提交时随请求发送；服务端亦会按 Id 解析）</summary>
     private string? GetRowEndProcessName(EditRow r) => FindRowProcessGroup(r, r.EndProcessGroupId)?.ProcessName;
 
+    // ========== 发出人候选（报工职责=委外经办；无人配置该职责时回退全员） ==========
+
+    private List<string> _operatorNames = new();
+
+    private async Task LoadOperatorCandidatesAsync()
+    {
+        var r = await EmployeeService.GetByDutyAsync(ReportDutyKeys.OutsourceHandling);
+        var list = r.Success && r.Data is { Count: > 0 } ? r.Data : null;
+        if (list == null)
+        {
+            var all = await EmployeeService.GetAllActiveAsync();
+            list = all.Success ? all.Data : null;
+        }
+        _operatorNames = (list ?? new List<EmployeeDto>())
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private Task<IEnumerable<string>> SearchIssueOperatorAsync(string? value)
+    {
+        var term = value?.Trim();
+        if (string.IsNullOrWhiteSpace(term))
+            return Task.FromResult<IEnumerable<string>>(_operatorNames);
+        var filtered = _operatorNames
+            .Where(n => n.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        // 下拉打开时 value 就是当前已保存姓名：精确命中本人一项时仍返回全部候选，便于改选职责内其他人
+        if (filtered.Count == 1 && string.Equals(filtered[0], term, StringComparison.OrdinalIgnoreCase))
+            return Task.FromResult<IEnumerable<string>>(_operatorNames);
+        // 预填值（当前登录用户）可能不在职责候选内：过滤为空时仍展示全部，保证下拉能选到人
+        return Task.FromResult<IEnumerable<string>>(filtered.Count > 0 ? filtered : _operatorNames);
+    }
+
     protected override async Task OnInitializedAsync()
     {
+        await LoadOperatorCandidatesAsync();
         // 补录称重的称重人 = 当前记录创建人
         try
         {
             var name = await JS.InvokeAsync<string>("eval",
                 "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
             _currentUserName = string.IsNullOrWhiteSpace(name) ? null : name.Trim();
-            _issueOperatorName = _currentUserName;
+            // 仅当登录用户本身是候选员工时才预填（管理员等非员工账号留空，避免提交时被存在性校验拦下）
+            _issueOperatorName = _currentUserName != null
+                && _operatorNames.Any(n => string.Equals(n, _currentUserName, StringComparison.OrdinalIgnoreCase))
+                ? _currentUserName : null;
         }
         catch
         {

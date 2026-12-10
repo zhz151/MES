@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
@@ -49,18 +48,15 @@ namespace MES.Services.Quality;
 public class FurnaceRegistrationService : IFurnaceRegistrationService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<FurnaceRegistrationService> _logger;
     private readonly IChemicalValidationRuleService _chemicalValidationRuleService;
     private readonly IMemoryCache _cache;
 
     public FurnaceRegistrationService(
         AppDbContext context,
-        ILogger<FurnaceRegistrationService> logger,
         IChemicalValidationRuleService chemicalValidationRuleService,
         IMemoryCache cache)
     {
         _context = context;
-        _logger = logger;
         _chemicalValidationRuleService = chemicalValidationRuleService;
         _cache = cache;
     }

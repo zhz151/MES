@@ -8,7 +8,7 @@ using MES.Shared.Constants;
 namespace MES.Api.Controllers.Quality;
 
 /// <summary>
-/// 不合格反馈单控制器 — 只登记问题（含问题照片），处置由不合格报告决定
+/// 自检反馈单控制器 — 只登记问题（含问题照片），处置由不合格报告决定
 /// </summary>
 [Route("api/nonconforming-feedback")]
 [ApiController]
@@ -65,7 +65,7 @@ public class NonconformingFeedbackController : ControllerBase
     {
         var result = await _service.GetByIdAsync(id);
         if (result == null)
-            return NotFound(ApiResponse<NonconformingFeedbackDto>.Fail("不合格反馈单不存在"));
+            return NotFound(ApiResponse<NonconformingFeedbackDto>.Fail("自检反馈单不存在"));
         return Ok(ApiResponse<NonconformingFeedbackDto>.Ok(result));
     }
 
@@ -164,12 +164,12 @@ public class NonconformingFeedbackController : ControllerBase
 
     // ========== 打印 ==========
 
-    /// <summary>打印单条不合格反馈单（生成 PDF，含问题照片）</summary>
+    /// <summary>打印单条自检反馈单（生成 PDF，含问题照片）</summary>
     [HttpPost("{id}/print-file")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<IActionResult> PrintFile(int id)
     {
         var pdf = await _service.GetPrintPdfAsync(id);
-        return File(pdf, "application/pdf", $"不合格反馈单_FB{id:D4}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
+        return File(pdf, "application/pdf", $"自检反馈单_FB{id:D4}_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
     }
 }

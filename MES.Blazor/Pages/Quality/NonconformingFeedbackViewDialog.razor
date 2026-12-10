@@ -1,4 +1,4 @@
-@* 不合格反馈单查看弹窗：只读全字段 + 问题照片（点缩略图放大）+ 单条 PDF 打印。
+@* 自检反馈单查看弹窗：只读全字段 + 问题照片（点缩略图放大）+ 单条 PDF 打印。
    只读动作，列表页 QualityView 用户即可打开；编辑入口由列表页单独按 QualityEdit 门控。 *@
 @using MES.Blazor.Helpers
 @using MES.Blazor.Services
@@ -14,7 +14,7 @@
     <TitleContent>
         <div class="d-flex align-center flex-wrap" style="gap:6px;">
             <MudIcon Icon="@Icons.Material.Filled.ReportProblem" Size="Size.Small" Color="Color.Primary" />
-            <MudText Typo="Typo.h6">不合格反馈单</MudText>
+            <MudText Typo="Typo.h6">自检反馈单</MudText>
             @if (_dto != null)
             {
                 <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@_dto.ProductionBatchNo</MudText>
@@ -95,7 +95,7 @@
 @code {
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
-    /// <summary>不合格反馈单主键</summary>
+    /// <summary>自检反馈单主键</summary>
     [Parameter] public int FeedbackId { get; set; }
 
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
@@ -148,7 +148,7 @@
         _isLoading = false;
     }
 
-    /// <summary>只读字段（顺序对齐录入页：来源类型 → 生产模式名称 → 工段名称/检验项目 → 工厂牌号 → 制造规格）</summary>
+    /// <summary>只读字段（顺序对齐录入页：来源类型 → 生产模式名称 → 工段名称 → 工厂牌号 → 制造规格）</summary>
     private void BuildFields(NonconformingFeedbackDto d)
     {
         _fields.Clear();
@@ -159,20 +159,15 @@
         _fields.Add(("来源类型", DisplayHelper.GetNonconformingFeedbackSourceTypeText(d.SourceType)));
         _fields.Add(("生产模式", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
         _fields.Add(("工段名称", SectionDisplayHelper.GetSectionNameText(d.SectionName)));
-        _fields.Add(("检验项目", string.IsNullOrEmpty(d.InspectionItem) ? null : DisplayHelper.GetInspectionItemText(d.InspectionItem)));
         _fields.Add(("工厂牌号", d.PlantGrade));
         _fields.Add(("制造规格", d.ManufacturingSpec));
         _fields.Add(("产类", string.IsNullOrEmpty(d.ProductStatus) ? null : DisplayHelper.GetProductStatusText(d.ProductStatus)));
-        _fields.Add(("来料支数", d.IncomingQuantity?.ToString()));
-        _fields.Add(("来料重量(kg)", d.IncomingWeight?.ToString("G29")));
-        _fields.Add(("不合格支数", d.DefectQuantity?.ToString()));
-        _fields.Add(("不合格重量(kg)", d.DefectWeight?.ToString()));
         _fields.Add(("数据来源", MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(d.DataSource)));
     }
 
     private void ZoomPhoto(ViewPhoto photo) => _zoomUrl = photo.PreviewUrl;
 
-    /// <summary>打印单条不合格反馈单（服务端 QuestPDF 出 PDF，含问题照片）</summary>
+    /// <summary>打印单条自检反馈单（服务端 QuestPDF 出 PDF，含问题照片）</summary>
     private async Task PrintAsync()
     {
         try

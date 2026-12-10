@@ -624,9 +624,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
             // G15 次品总量：过程检/成检次品聚合（仅订单成品批次）
             piByWoNo.TryGetValue(wo.WorkOrderNo, out var woPiList);
-            var reworkSourceEntries = BuildReworkSourceEntries(woPiList, woFiList);
 
-            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, completeRatio, completeDeviation, completeOverRatio, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, woPiList, woFiList, reworkSourceEntries, pendingNodeDefs, chainInnerBatchIds);
+            var summary = ComputeSummary(wo, customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "", customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "", woBatches, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied, woPiList, woFiList, pendingNodeDefs, chainInnerBatchIds);
 
             // G3: 从用料计划总览读预计算值（避免重算 4 张原始计划表）
             if (execSummaryByWoId.TryGetValue(wo.Id, out var listSummary))
@@ -1309,15 +1308,14 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
             // G15 次品总量：过程检/成检次品聚合（仅订单成品批次）
             piByWoNo.TryGetValue(wo.WorkOrderNo, out var woPiList);
-            var reworkSourceEntries = BuildReworkSourceEntries(woPiList, woFiList);
 
             var summary = ComputeSummary(wo,
                 customerShortNameByWo.TryGetValue(wo.Id, out var csn) ? csn : "",
                 customerSalesmanByWo.TryGetValue(wo.Id, out var sm) ? sm : "",
                 woBatches,
-                completeRatio, completeDeviation, completeOverRatio, supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied,
+                supplySatisfiedRate, fixedSatisfied, nonFixedSatisfied,
                 woPiList, woFiList,
-                reworkSourceEntries, pendingNodeDefs, chainInnerBatchIds);
+                pendingNodeDefs, chainInnerBatchIds);
 
             // G3: 从用料计划读模型取值
             if (execSummaryByWoId.TryGetValue(wo.Id, out var ls))
@@ -1733,15 +1731,11 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         string customerShortName,
         string salesman,
         List<ProductionBatch> batches,
-        decimal completeRatio = 0m,
-        decimal completeDeviation = 0m,
-        decimal completeOverRatio = 1.05m,
         decimal supplySatisfiedRate = 0m,
         decimal fixedSatisfied = 110m,
         decimal nonFixedSatisfied = 112m,
         List<QualityInspectionRecord>? processInspections = null,
         List<QualityInspectionRecord>? finalInspections = null,
-        List<(decimal Weight, decimal UnitWeight)>? reworkSourceEntries = null,
         IReadOnlyList<ProductionPendingNodeHelper.PendingNodeDef>? pendingNodeDefs = null,
         HashSet<int>? chainInnerBatchIds = null)
     {
@@ -1835,20 +1829,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         summary.RealtimePreLossOutputQty = targetBatches.Sum(b => (decimal)(b.RealtimePreLossOutputQty ?? 0));
         summary.ValidOutputWeight = targetBatches.Sum(b => (decimal)(b.RealtimeTheoreticalOutputWeight ?? 0));
 
-        // 理论返整可产成支 = Σ(每条返整记录重量 ÷ 该记录原批次单支重)
-        // 原批次单支重：统一按批次「理论单支重」（无论定尺）；理论单支重缺失时兜底按「领料重量 ÷ (领料支数 × 制成倍数)」估算；
-        // 单支重仍缺失的返整记录不贡献可产成支（但返整量合计照常计入）
-        if (reworkSourceEntries is { Count: > 0 })
-        {
-            var produceQty = reworkSourceEntries.Sum(e => e.Weight / e.UnitWeight);
-            summary.ReworkTheoreticalProduceQty = produceQty > 0
-                ? (int)Math.Round(produceQty, 0, MidpointRounding.AwayFromZero)
-                : null;
-        }
-        else
-        {
-            summary.ReworkTheoreticalProduceQty = null;
-        }
+        // 理论返整可产成支恒为空：检验记录「返整重量」列已于 2026-11-02 删除，无数据来源
+        summary.ReworkTheoreticalProduceQty = null;
 
         // 是否必返整（ReworkInputConsistency）由工单级计算在 ComputeWorkOrderInputAggregation 统一判定，此处不设置
 
@@ -2078,18 +2060,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             : estimatedInputStatus >= 2
                 ? RawMaterialLockRemarkKeys.ExecutePlan
                 : RawMaterialLockRemarkKeys.ImprovePlan;
-
-    /// <summary>
-    /// 构建返整可产成支明细。
-    /// <para>
-    /// ⚠️ 2026-11-02：检验记录「返整重量」列已删除（不合格口径收敛为单值、次品重量不再计算），
-    /// 返整可产成支明细已无数据来源 → 恒返回空集（参数保留以兼容 ComputeSummary 入参口径）。
-    /// </para>
-    /// </summary>
-    private static List<(decimal Weight, decimal UnitWeight)> BuildReworkSourceEntries(
-        List<QualityInspectionRecord>? processInspections,
-        List<QualityInspectionRecord>? finalInspections)
-        => new();
 
     /// <summary>
     /// 是否为外购/库存投料批次：其重量已由成品采购计划扣减（产能工量主公式），

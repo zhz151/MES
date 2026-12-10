@@ -54,12 +54,6 @@ public class InspectionPatrolDto
     /// <summary>在产单位/车间</summary>
     public string? ProductionUnit { get; set; }
 
-    /// <summary>在产设备名（手工录入，可留空）</summary>
-    public string? EquipmentName { get; set; }
-
-    /// <summary>在产操作人</summary>
-    public string? ProductionOperator { get; set; }
-
     // ---------- G3: 巡检明细 ----------
 
     /// <summary>巡检明细（巡检项 / 巡检结果 / 备注）</summary>
@@ -202,12 +196,6 @@ public class CreateInspectionPatrolRequest
     [MaxLength(100)]
     public string? ProductionUnit { get; set; }
 
-    [MaxLength(100)]
-    public string? EquipmentName { get; set; }
-
-    [MaxLength(200)]
-    public string? ProductionOperator { get; set; }
-
     /// <summary>巡检明细（至少一条，整组提交）</summary>
     public List<InspectionPatrolItemRequest> Items { get; set; } = new();
 
@@ -255,12 +243,6 @@ public class UpdateInspectionPatrolRequest
 
     [MaxLength(100)]
     public string? ProductionUnit { get; set; }
-
-    [MaxLength(100)]
-    public string? EquipmentName { get; set; }
-
-    [MaxLength(200)]
-    public string? ProductionOperator { get; set; }
 
     /// <summary>巡检明细（整组替换；传空列表则清空）</summary>
     public List<InspectionPatrolItemRequest> Items { get; set; } = new();

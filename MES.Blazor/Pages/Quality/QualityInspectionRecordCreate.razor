@@ -6,9 +6,11 @@
 @using MES.Blazor.Shared
 @using MES.Core.DTOs.Quality
 @using MES.Core.DTOs.Configuration
+@using MES.Core.DTOs.Equipment
 @using MES.Core.Constants
 @using MES.Core.Helpers
 @inject QualityInspectionRecordService QualityInspectionRecordService
+@inject EquipmentService EquipmentService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -489,6 +491,24 @@
     /// <summary>检验项目下拉（Key 存储 + 中文显示；参数表启停驱动，失败降级为 8 项预置超集）</summary>
     private List<(string Key, string Text)> _inspectionItemOptions = new();
 
+    // 设备台账候选（生产设备受控下拉的数据源）
+    private List<EquipmentOptionDto> _equipmentOptions = new();
+
+    private async Task LoadEquipmentOptionsAsync()
+    {
+        var resp = await EquipmentService.GetOptionsAsync();
+        _equipmentOptions = resp.Success && resp.Data != null ? resp.Data : new List<EquipmentOptionDto>();
+    }
+
+    /// <summary>生产设备候选：按本行「检验工段 + 生产模式」从设备台账过滤；无命中仍允许手填</summary>
+    private Task<IEnumerable<string>> SearchEquipmentAsync(EditRow row, string? keyword)
+    {
+        var processName = row.ProcessModes
+            .FirstOrDefault(p => p.ProcessGroupId == row.ProcessGroupId)?.ProcessName;
+        var names = EquipmentCandidateHelper.ResolveNames(_equipmentOptions, row.InspectionItem, processName);
+        return Task.FromResult(EquipmentCandidateHelper.Search(names, keyword));
+    }
+
     private static readonly List<(ShiftType Value, string Text)> _shiftOptions =
         Enum.GetValues<ShiftType>().Select(v => (v, DisplayHelper.GetShiftTypeText(v))).ToList();
 
@@ -515,6 +535,7 @@
     {
         _allColumns = GetAllColumnDefs();
         await LoadOperatorsAsync();
+        await LoadEquipmentOptionsAsync();
         await LoadInspectionItemOptionsAsync();
         var saved = await ColumnPrefs.LoadAsync("inspection-record-create", ColumnPrefsVersion);
         if (saved.Count > 0)
@@ -1207,6 +1228,22 @@
                         b.CloseComponent();
                     }
                 }));
+                builder.CloseComponent();
+                break;
+            case "EquipmentName":
+                // 生产设备受控下拉：候选来自设备台账，按本行「检验工段 + 生产模式」过滤；
+                // 无命中/档案外设备仍允许手填。显示设备名称、存名称。
+                builder.OpenComponent<MudAutocomplete<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "CoerceValue", true);
+                builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+                builder.AddAttribute(6, "MaxItems", int.MaxValue);
+                builder.AddAttribute(7, "Class", "compact-input");
+                builder.AddAttribute(8, "SearchFunc", (Func<string?, Task<IEnumerable<string>>>)(kw => SearchEquipmentAsync(r, kw)));
+                builder.AddAttribute(9, "Value", r.EquipmentName);
+                builder.AddAttribute(10, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.EquipmentName = v));
                 builder.CloseComponent();
                 break;
             default:

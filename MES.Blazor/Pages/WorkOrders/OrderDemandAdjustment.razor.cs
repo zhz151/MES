@@ -660,7 +660,7 @@ public partial class OrderDemandAdjustment
                 builder.AddContent(0, item.Specification);
                 break;
             case "LengthStatus":
-                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength));
+                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus));
                 break;
             case "WallThicknessType":
                 builder.AddContent(0, DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType));
@@ -886,7 +886,7 @@ public partial class OrderDemandAdjustment
         "DeliveryStateAppendix" => item.DeliveryStateAppendix ?? "",
         "StandardGrade" => item.StandardGrade ?? "",
         "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType) ?? "",
-        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength) ?? "",
+        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus) ?? "",
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod) ?? "",
         "DelayPenalty" => item.DelayPenaltyText,
         "OrderScheduleStage" => item.OrderScheduleStageText,

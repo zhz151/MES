@@ -838,7 +838,7 @@ public partial class MaterialPlanOverview
         "PlantGrade" => item.PlantGrade,
         "Specification" => item.Specification,
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
-        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength),
+        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus),
         "MaxLength" => item.MaxLength?.ToString("G29"),
         "MinLength" => item.MinLength?.ToString("G29"),
         "TotalQuantity" => item.TotalQuantity.ToString("G29"),
@@ -869,7 +869,7 @@ public partial class MaterialPlanOverview
         "DelayPenalty" => DisplayHelper.GetYesNoText(item.DelayPenalty),
         "SettlementMethod" => DisplayHelper.GetSettlementMethodText(item.SettlementMethod),
         "MaterialName" => DisplayHelper.GetPipeManufacturingTypeText(item.PipeManufacturingType),
-        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus, item.MinLength, item.MaxLength),
+        "LengthStatus" => DisplayHelper.GetWorkOrderLengthStatusText(item.LengthStatus),
         "DeliveryState" => DisplayHelper.GetDeliveryStateText(item.DeliveryState),
         "WallThicknessType" => DisplayHelper.GetWallThicknessTypeText(item.WallThicknessType),
         "MaterialPlanStatus" => DisplayHelper.GetMaterialPlanStatusText(item.MaterialPlanStatus),
@@ -1074,7 +1074,7 @@ public partial class MaterialPlanOverview
                 builder.AddContent(0, DisplayHelper.GetPipeManufacturingTypeText(wo.PipeManufacturingType));
                 break;
             case "LengthStatus":
-                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(wo.LengthStatus, wo.MinLength, wo.MaxLength));
+                builder.AddContent(0, DisplayHelper.GetWorkOrderLengthStatusText(wo.LengthStatus));
                 break;
             case "MaxLength":
                 builder.AddContent(0, wo.MaxLength?.ToString("G29") ?? "-");

@@ -14,6 +14,7 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
 
             entity.Property(e => e.EquipmentCode).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.EquipmentShortName).HasMaxLength(100);
             entity.Property(e => e.EquipmentName).IsRequired().HasMaxLength(200);
             entity.Property(e => e.ModelNumber).HasMaxLength(100);
             entity.Property(e => e.TechnicalParams).HasMaxLength(500);
@@ -21,21 +22,22 @@ public partial class AppDbContext
             entity.Property(e => e.InstallationDate).HasColumnType("date");
             entity.Property(e => e.Remark).HasMaxLength(500);
             entity.Property(e => e.Location).IsRequired().HasMaxLength(100);
-            entity.Property(e => e.RelatedSection).HasMaxLength(100);
+            // 关联工段/关联生产模式支持多选（英文 Key 逗号串）
+            entity.Property(e => e.RelatedSection).HasMaxLength(400);
+            entity.Property(e => e.RelatedProcessKey).HasMaxLength(200);
 
             // 点检参数
             entity.Property(e => e.NeedInspection).IsRequired().HasDefaultValue(false);
-            entity.Property(e => e.InspectionPerson).HasMaxLength(50);
+            // 负责人支持多选（「姓名(工号)、姓名(工号)」），50 → 200
+            entity.Property(e => e.InspectionPerson).HasMaxLength(200);
             entity.Property(e => e.InspectionCycleDays).IsRequired().HasDefaultValue(7);
             entity.Property(e => e.LastInspectionDate).HasColumnType("date");
-            entity.Property(e => e.CurrentInspectionStartDate).HasColumnType("date");
 
             // 保养参数
             entity.Property(e => e.NeedMaintenance).IsRequired().HasDefaultValue(false);
-            entity.Property(e => e.MaintPerson).HasMaxLength(50);
+            entity.Property(e => e.MaintPerson).HasMaxLength(200);
             entity.Property(e => e.MaintCycleDays).IsRequired().HasDefaultValue(30);
             entity.Property(e => e.LastMaintDate).HasColumnType("date");
-            entity.Property(e => e.CurrentMaintStartDate).HasColumnType("date");
             entity.Property(e => e.LastRepairDate).HasColumnType("date");
 
             // 状态字段
@@ -50,12 +52,7 @@ public partial class AppDbContext
             entity.Property(e => e.RunningStatus)
                 .IsRequired().HasConversion<string>().HasMaxLength(20)
                 .HasDefaultValue(nameof(MES.Core.Enums.RunningStatus.Normal));
-            entity.Property(e => e.InspectionStatus)
-                .IsRequired().HasConversion<string>().HasMaxLength(20)
-                .HasDefaultValue(nameof(MES.Core.Enums.EquipmentTaskStatus.NotApplicable));
-            entity.Property(e => e.MaintStatus)
-                .IsRequired().HasConversion<string>().HasMaxLength(20)
-                .HasDefaultValue(nameof(MES.Core.Enums.EquipmentTaskStatus.NotApplicable));
+            // 点检状况 / 保养状况不落库，查询时实时计算
 
             // 索引
             entity.HasIndex(e => e.EquipmentCode).IsUnique().HasDatabaseName("UK_Equipment_Code");
@@ -63,6 +60,7 @@ public partial class AppDbContext
             entity.HasIndex(e => e.LifecycleStatus).HasDatabaseName("IX_Equipment_LifecycleStatus");
             entity.HasIndex(e => e.Location).HasDatabaseName("IX_Equipment_Location");
             entity.HasIndex(e => e.RelatedSection).HasDatabaseName("IX_Equipment_RelatedSection");
+            entity.HasIndex(e => e.RelatedProcessKey).HasDatabaseName("IX_Equipment_RelatedProcessKey");
             entity.HasIndex(e => e.NeedInspection).HasDatabaseName("IX_Equipment_NeedInspection");
             entity.HasIndex(e => e.NeedMaintenance).HasDatabaseName("IX_Equipment_NeedMaintenance");
         });
@@ -77,7 +75,6 @@ public partial class AppDbContext
             entity.Property(e => e.RepairOrderNo).IsRequired().HasMaxLength(50);
             entity.Property(e => e.EquipmentId).IsRequired();
             entity.Property(e => e.FaultDescription).IsRequired().HasMaxLength(500);
-            entity.Property(e => e.FaultType).HasMaxLength(50);
             entity.Property(e => e.Priority).IsRequired().HasMaxLength(20).HasDefaultValue(nameof(MES.Core.Enums.RepairPriority.Normal));
             entity.Property(e => e.RepairStatus)
                 .IsRequired().HasConversion<string>().HasMaxLength(20)
@@ -86,7 +83,7 @@ public partial class AppDbContext
             entity.Property(e => e.ReportPerson).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ReportTime).IsRequired().HasColumnType("datetime2");
 
-            entity.Property(e => e.RepairPerson).HasMaxLength(50);
+            entity.Property(e => e.RepairPerson).HasMaxLength(200);
             entity.Property(e => e.RepairStartTime).HasColumnType("datetime2");
             entity.Property(e => e.RepairEndTime).HasColumnType("datetime2");
             entity.Property(e => e.RepairContent).HasMaxLength(1000);

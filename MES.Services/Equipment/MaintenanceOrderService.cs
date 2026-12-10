@@ -62,6 +62,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
             var kw = query.Keyword;
             baseQuery = baseQuery.Where(x =>
                 x.Order.MaintOrderNo.Contains(kw) ||
+                (x.Equipment.EquipmentShortName != null && x.Equipment.EquipmentShortName.Contains(kw)) ||
                 x.Equipment.EquipmentName.Contains(kw) ||
                 x.Equipment.EquipmentCode.Contains(kw) ||
                 x.Equipment.Location.Contains(kw) ||
@@ -78,8 +79,8 @@ public class MaintenanceOrderService : IMaintenanceOrderService
         // 故 Equipment 关联字段与 MaintenanceOrder 全部字段均需手动处理
         if (query.Filters != null)
         {
-            // Equipment 关联字段（EquipmentName/EquipmentCode/Location 来自 Equipment 表）
-            var equipmentFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EquipmentName", "EquipmentCode", "Location" };
+            // Equipment 关联字段（EquipmentName 单独处理：显示设备简写、无简写回退全称）
+            var equipmentFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "EquipmentCode", "Location" };
             // MaintenanceOrder 表自身 string 字段
             var orderStringFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
                 { "MaintOrderNo", "Executor", "ExecutionSummary", "Remark" };
@@ -93,7 +94,29 @@ public class MaintenanceOrderService : IMaintenanceOrderService
                 var op = f.Operator?.ToLowerInvariant() ?? "contains";
                 var handled = false;
 
-                if (equipmentFields.Contains(f.Field))
+                if (f.Field.Equals("EquipmentName", StringComparison.OrdinalIgnoreCase))
+                {
+                    // 设备名称显示设备台账「设备简写」，无简写回退「设备全称」
+                    if (op == "in" && f.Values?.Count > 0)
+                    {
+                        var values = f.Values;
+                        baseQuery = baseQuery.Where(x => values.Contains(x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName));
+                        handled = true;
+                    }
+                    else if (op == "contains" && !string.IsNullOrEmpty(f.Value))
+                    {
+                        var val = f.Value;
+                        baseQuery = baseQuery.Where(x => (x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName).Contains(val));
+                        handled = true;
+                    }
+                    else if (op == "equals" && !string.IsNullOrEmpty(f.Value))
+                    {
+                        var val = f.Value;
+                        baseQuery = baseQuery.Where(x => (x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName) == val);
+                        handled = true;
+                    }
+                }
+                else if (equipmentFields.Contains(f.Field))
                 {
                     if (op == "in" && f.Values?.Count > 0)
                     {
@@ -175,8 +198,8 @@ public class MaintenanceOrderService : IMaintenanceOrderService
             ("maintorderno", false) => baseQuery.OrderBy(x => x.Order.MaintOrderNo),
             ("actualdate", true) => baseQuery.OrderByDescending(x => x.Order.ActualDate),
             ("actualdate", false) => baseQuery.OrderBy(x => x.Order.ActualDate),
-            ("equipmentname", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentName),
-            ("equipmentname", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentName),
+            ("equipmentname", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName),
+            ("equipmentname", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName),
             ("equipmentcode", true) => baseQuery.OrderByDescending(x => x.Equipment.EquipmentCode),
             ("equipmentcode", false) => baseQuery.OrderBy(x => x.Equipment.EquipmentCode),
             ("location", true) => baseQuery.OrderByDescending(x => x.Equipment.Location),
@@ -199,7 +222,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
                 Id = x.Order.Id,
                 MaintOrderNo = x.Order.MaintOrderNo,
                 EquipmentId = x.Order.EquipmentId,
-                EquipmentName = x.Equipment.EquipmentName,
+                EquipmentName = x.Equipment.EquipmentShortName ?? x.Equipment.EquipmentName,
                 EquipmentCode = x.Equipment.EquipmentCode,
                 Location = x.Equipment.Location,
                 ActualDate = x.Order.ActualDate,
@@ -223,7 +246,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
         var entity = await _context.MaintenanceOrders
             .AsNoTracking()
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (entity == null) throw new BusinessException("保养工单不存在");
+        if (entity == null) throw new BusinessException("保养记录不存在");
         return await ToDtoAsync(entity);
     }
 
@@ -252,15 +275,9 @@ public class MaintenanceOrderService : IMaintenanceOrderService
         {
             if (!equipment.LastMaintDate.HasValue || request.ActualDate.Value > equipment.LastMaintDate.Value)
                 equipment.LastMaintDate = request.ActualDate.Value;
-            if (equipment.CurrentMaintStartDate != null)
-            {
-                equipment.CurrentMaintStartDate = equipment.CurrentMaintStartDate.Value.AddDays(equipment.MaintCycleDays);
-            }
         }
 
         await _context.SaveChangesAsync();
-        // 同步更新设备保养状况
-        await EquipmentStatusCalculator.RecalculateMaintStatusAsync(_context, entity.EquipmentId);
         return await ToDtoAsync(entity);
     }
 
@@ -281,7 +298,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
     {
         var entity = await _context.MaintenanceOrders
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (entity == null) throw new BusinessException("保养工单不存在");
+        if (entity == null) throw new BusinessException("保养记录不存在");
 
         entity.ActualDate = request.ActualDate ?? entity.ActualDate;
         if (request.Executor != null) entity.Executor = request.Executor;
@@ -297,17 +314,11 @@ public class MaintenanceOrderService : IMaintenanceOrderService
             {
                 if (!equipment.LastMaintDate.HasValue || request.ActualDate.Value > equipment.LastMaintDate.Value)
                     equipment.LastMaintDate = request.ActualDate.Value;
-                if (equipment.CurrentMaintStartDate != null)
-                {
-                    equipment.CurrentMaintStartDate = equipment.CurrentMaintStartDate.Value.AddDays(equipment.MaintCycleDays);
-                }
                 equipment.MaintPerson ??= request.Executor;
             }
         }
 
         await _context.SaveChangesAsync();
-        // 同步更新设备保养状况
-        await EquipmentStatusCalculator.RecalculateMaintStatusAsync(_context, entity.EquipmentId);
         return await ToDtoAsync(entity);
     }
 
@@ -315,7 +326,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
     {
         var entity = await _context.MaintenanceOrders
             .FirstOrDefaultAsync(m => m.Id == id);
-        if (entity == null) throw new BusinessException("保养工单不存在");
+        if (entity == null) throw new BusinessException("保养记录不存在");
 
         var equipmentId = entity.EquipmentId;
         _context.MaintenanceOrders.Remove(entity);
@@ -329,13 +340,10 @@ public class MaintenanceOrderService : IMaintenanceOrderService
                 .AsNoTracking()
                 .Where(m => m.EquipmentId == equipmentId && m.ActualDate != null)
                 .Select(m => (DateTime?)m.ActualDate)
-                .ToListAsync()).Max();
+                .ToListAsync()).DefaultIfEmpty().Max();
             equipment.LastMaintDate = lastMaintDate;
             await _context.SaveChangesAsync();
         }
-
-        // 同步更新设备保养状况
-        await EquipmentStatusCalculator.RecalculateMaintStatusAsync(_context, equipmentId);
     }
 
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
@@ -349,6 +357,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
                         m.Executor,
                         m.ExecutionSummary,
                         m.Remark,
+                        e.EquipmentShortName,
                         e.EquipmentName,
                         e.EquipmentCode,
                         e.Location
@@ -359,7 +368,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
         return new Dictionary<string, List<string>>
         {
             ["MaintOrderNo"] = all.Select(x => x.MaintOrderNo).Distinct().OrderBy(x => x).ToList(),
-            ["EquipmentName"] = all.Select(x => x.EquipmentName).Distinct().OrderBy(x => x).ToList(),
+            ["EquipmentName"] = all.Select(x => x.EquipmentShortName ?? x.EquipmentName).Distinct().OrderBy(x => x).ToList(),
             ["EquipmentCode"] = all.Select(x => x.EquipmentCode).Distinct().OrderBy(x => x).ToList(),
             ["Location"] = all.Where(x => x.Location != null).Select(x => x.Location!).Distinct().OrderBy(x => x).ToList(),
             ["ActualDate"] = all.Where(x => x.ActualDate != null).Select(x => x.ActualDate!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
@@ -409,7 +418,7 @@ public class MaintenanceOrderService : IMaintenanceOrderService
             Id = entity.Id,
             MaintOrderNo = entity.MaintOrderNo,
             EquipmentId = entity.EquipmentId,
-            EquipmentName = equipment?.EquipmentName ?? "",
+            EquipmentName = equipment?.EquipmentShortName ?? equipment?.EquipmentName ?? "",
             EquipmentCode = equipment?.EquipmentCode,
             Location = equipment?.Location,
             ActualDate = entity.ActualDate,

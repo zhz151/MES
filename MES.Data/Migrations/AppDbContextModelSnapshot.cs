@@ -2175,6 +2175,10 @@ namespace MES.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("ReportDuties")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("SectionName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
@@ -2758,12 +2762,6 @@ namespace MES.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedTime")
                         .HasColumnType("datetimeoffset");
 
-                    b.Property<DateTime?>("CurrentInspectionStartDate")
-                        .HasColumnType("date");
-
-                    b.Property<DateTime?>("CurrentMaintStartDate")
-                        .HasColumnType("date");
-
                     b.Property<string>("EquipmentCode")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -2774,21 +2772,18 @@ namespace MES.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("EquipmentShortName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<int>("InspectionCycleDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(7);
 
                     b.Property<string>("InspectionPerson")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("InspectionStatus")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasDefaultValue("NotApplicable");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime?>("InstallationDate")
                         .HasColumnType("date");
@@ -2820,15 +2815,8 @@ namespace MES.Data.Migrations
                         .HasDefaultValue(30);
 
                     b.Property<string>("MaintPerson")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("MaintStatus")
-                        .IsRequired()
-                        .ValueGeneratedOnAdd()
-                        .HasMaxLength(20)
-                        .HasColumnType("nvarchar(20)")
-                        .HasDefaultValue("NotApplicable");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("Manufacturer")
                         .HasMaxLength(200)
@@ -2848,9 +2836,13 @@ namespace MES.Data.Migrations
                         .HasColumnType("bit")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("RelatedProcessKey")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
                     b.Property<string>("RelatedSection")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
+                        .HasMaxLength(400)
+                        .HasColumnType("nvarchar(400)");
 
                     b.Property<string>("Remark")
                         .HasMaxLength(500)
@@ -2902,6 +2894,9 @@ namespace MES.Data.Migrations
 
                     b.HasIndex("NeedMaintenance")
                         .HasDatabaseName("IX_Equipment_NeedMaintenance");
+
+                    b.HasIndex("RelatedProcessKey")
+                        .HasDatabaseName("IX_Equipment_RelatedProcessKey");
 
                     b.HasIndex("RelatedSection")
                         .HasDatabaseName("IX_Equipment_RelatedSection");
@@ -3051,13 +3046,6 @@ namespace MES.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
-                    b.Property<string>("FaultType")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("OtherRepairPersons")
-                        .HasColumnType("nvarchar(max)");
-
                     b.Property<string>("Priority")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -3081,8 +3069,8 @@ namespace MES.Data.Migrations
                         .HasColumnType("nvarchar(50)");
 
                     b.Property<string>("RepairPerson")
-                        .HasMaxLength(50)
-                        .HasColumnType("nvarchar(50)");
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<DateTime?>("RepairStartTime")
                         .HasColumnType("datetime2");
@@ -6167,10 +6155,6 @@ namespace MES.Data.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
 
-                    b.Property<string>("EquipmentName")
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
                     b.Property<string>("Inspector")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -6216,10 +6200,6 @@ namespace MES.Data.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
-
-                    b.Property<string>("ProductionOperator")
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("ProductionUnit")
                         .HasMaxLength(100)
@@ -6928,22 +6908,6 @@ namespace MES.Data.Migrations
                     b.Property<string>("DataSource")
                         .HasMaxLength(10)
                         .HasColumnType("nvarchar(10)");
-
-                    b.Property<int?>("DefectQuantity")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("DefectWeight")
-                        .HasColumnType("int");
-
-                    b.Property<int?>("IncomingQuantity")
-                        .HasColumnType("int");
-
-                    b.Property<decimal?>("IncomingWeight")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<string>("InspectionItem")
-                        .HasMaxLength(30)
-                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("ManufacturingSpec")
                         .HasMaxLength(100)

@@ -1,4 +1,4 @@
-﻿using FluentAssertions;
+using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
@@ -37,7 +37,7 @@ public class PicklingServiceTests : TestBase
     private PicklingService CreateService(AppDbContext ctx)
     {
         var prMock = new Mock<Core.Interfaces.Batch.IProductionRecordService>();
-        return new(ctx, Microsoft.Extensions.Logging.Abstractions.NullLogger<PicklingService>.Instance, new MemoryCache(new MemoryCacheOptions()), prMock.Object, Mock.Of<Core.Interfaces.Configuration.ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock(), Mock.Of<IOperatorNameValidator>());
+        return new(ctx, new MemoryCache(new MemoryCacheOptions()), prMock.Object, Mock.Of<Core.Interfaces.Configuration.ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock(), Mock.Of<IOperatorNameValidator>());
     }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")

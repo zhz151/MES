@@ -461,7 +461,7 @@ public class InventorySyncServiceTests : TestBase
         var order = await SeedPurchaseOrderAsync(ctx, "CG_SAME001", PurchaseOrderStatus.Open, quantity: 100);
         order.SourceWorkOrderNo = "D26Z1104002-X01-01";
         await ctx.SaveChangesAsync();
-        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
+        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002");
 
         await SeedInboundBatchAsync(ctx, "CK260209075", "CG_SAME001", null,
             workOrderNo: "D26Z1104002-X01-01", warehouseId: 1);
@@ -499,7 +499,7 @@ public class InventorySyncServiceTests : TestBase
         //   ⇒ 属于「来源单未关联工单」，不是「已取消」（避免误报）
         var ctx = CreateDbContext();
         await SeedPurchaseOrderAsync(ctx, "CG_NOTLINK001", PurchaseOrderStatus.Open, quantity: 100);
-        await SeedWorkOrderAsync(ctx, "WO-STILL-EXISTS-01", "SO2604002", "X01");
+        await SeedWorkOrderAsync(ctx, "WO-STILL-EXISTS-01", "SO2604002");
 
         await SeedInboundBatchAsync(ctx, "CK260209079", "CG_NOTLINK001", null,
             workOrderNo: "WO-STILL-EXISTS-01", warehouseId: 1);
@@ -598,7 +598,7 @@ public class InventorySyncServiceTests : TestBase
 
     // ========== 关联工单即时解析（入库更正页点击「关联工单=是」按来源匹配回填） ==========
 
-    private async Task<WorkOrderEntity> SeedWorkOrderAsync(AppDbContext ctx, string workOrderNo, string salesOrderNo, string mainNo)
+    private async Task<WorkOrderEntity> SeedWorkOrderAsync(AppDbContext ctx, string workOrderNo, string salesOrderNo)
     {
         var wo = new WorkOrderEntity
         {
@@ -625,7 +625,7 @@ public class InventorySyncServiceTests : TestBase
         var order = await SeedPurchaseOrderAsync(ctx, "CG_RESOLVE001", PurchaseOrderStatus.Open, quantity: 100);
         order.SourceWorkOrderNo = "D26Z1104002-X01-01";
         await ctx.SaveChangesAsync();
-        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
+        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002");
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209100", "CG_RESOLVE001", null, workOrderNo: "", warehouseId: 1);
         batch.InboundSource = InboundSourceKeys.Purchase;
@@ -669,7 +669,7 @@ public class InventorySyncServiceTests : TestBase
             SourceWorkOrderNo = "D26Z1104002-X01-01"
         });
         await ctx.SaveChangesAsync();
-        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
+        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002");
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209101", "WW_RESOLVE001", sourceOrderSequence: 1,
             workOrderNo: "", warehouseId: 1);
@@ -829,7 +829,7 @@ public class InventorySyncServiceTests : TestBase
             Status = SubcontractOrderStatus.Sent
         });
         await ctx.SaveChangesAsync();
-        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002", "X01");
+        await SeedWorkOrderAsync(ctx, "D26Z1104002-X01-01", "SO2604002");
 
         var batch = await SeedInboundBatchAsync(ctx, "CK260209102", "WZ_RESOLVE001", null,
             workOrderNo: "", warehouseId: 1);

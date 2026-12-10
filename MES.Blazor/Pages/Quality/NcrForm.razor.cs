@@ -51,7 +51,7 @@ public partial class NcrForm
     /// <summary>来源待处理记录定位键（被动来源带出，保存时写入 Ncr.SourceGroupKey 供待处理列表去重、照片入口定位）</summary>
     [SupplyParameterFromQuery] public string? groupKey { get; set; }
 
-    /// <summary>来源不合格反馈单 Id（待处理列表的「不合格反馈」行带入，保存时写入 Ncr 完成闭环）</summary>
+    /// <summary>来源自检反馈单 Id（待处理列表的「自检反馈」行带入，保存时写入 Ncr 完成闭环）</summary>
     [SupplyParameterFromQuery] public int? feedbackId { get; set; }
 
     private MudForm? form;
@@ -66,7 +66,7 @@ public partial class NcrForm
     /// <summary>是否有权查看批次执行进度（Policies.BatchView 为逗号分隔多角色串，须逐个 IsInRole）</summary>
     private bool _canViewBatchProgress;
 
-    /// <summary>来源记录（检验记录/不合格反馈单）是否已上传照片（有则显示照片入口，无则忽略）</summary>
+    /// <summary>来源记录（检验记录/自检反馈单）是否已上传照片（有则显示照片入口，无则忽略）</summary>
     private bool _hasSourcePhotos;
 
     // 责任类别字典下拉：初始预置内置 5 项中文（避免依赖异步字典导致的英文/空白空窗），异步字典加载成功后覆盖为完整配置（含自定义项）
@@ -99,7 +99,7 @@ public partial class NcrForm
 
     /// <summary>
     /// 被动来源（过程检验/成品检验超阈值建单）：G1 额外显示「次品流向 + 让步支数/重量/说明」。
-    /// 主动（不合格反馈，人工上报）无让步放行概念，隐藏这 4 个字段。
+    /// 主动（自检反馈，人工上报）无让步放行概念，隐藏这 4 个字段。
     /// </summary>
     private bool _isPassiveSource;
 
@@ -178,11 +178,11 @@ public partial class NcrForm
                 _formData.FlowDirection = fd;
             }
 
-            // 被动来源（过程检验/成品检验）= 超阈值建单，主动（不合格反馈）= 人工上报
+            // 被动来源（过程检验/成品检验）= 超阈值建单，主动（自检反馈）= 人工上报
             _isPassiveSource = !string.IsNullOrEmpty(sourceType)
                 && sourceType != nameof(NcrPendingSourceType.NonconformingFeedback);
 
-            // 反馈部门 = 位置：成品检验取成检项目，其余（过程检验/不合格反馈）取工段
+            // 反馈部门 = 位置：成品检验取成检项目，其余（过程检验/自检反馈）取工段
             _formData.ReportDepartment = sourceType == nameof(NcrPendingSourceType.FinalInspection)
                 ? GetInspectionItemDisplay(inspectionItem, sourceType)
                 : SectionDisplayHelper.GetSectionNameText(sectionName);
@@ -200,14 +200,14 @@ public partial class NcrForm
             // 来源待处理组定位键（被动来源带出，保存后同组不再重复列出）
             _formData.SourceGroupKey = groupKey ?? "";
 
-            // 来源不合格反馈单（仅「不合格反馈」来源有值）：保存时写入 Ncr.NonconformingFeedbackId
+            // 来源自检反馈单（仅「自检反馈」来源有值）：保存时写入 Ncr.NonconformingFeedbackId
             _formData.NonconformingFeedbackId = feedbackId;
 
             // 钢管类别
             if (sourceType == nameof(NcrPendingSourceType.ProcessInspection)
                 || sourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
             {
-                // 不合格反馈按过程检验口径：圆棒穿孔→荒管，否则半成品
+                // 自检反馈按过程检验口径：圆棒穿孔→荒管，否则半成品
                 _formData.PipeCategory = string.Equals(processName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
                     ? MaterialForm.RoughTube
                     : MaterialForm.SemiFinished;
@@ -274,7 +274,7 @@ public partial class NcrForm
             // 来源待处理组定位键（保存后同组不再重复列出）
             _formData.SourceGroupKey = item.GroupKey ?? "";
 
-            // 来源不合格反馈单（保存时写入 Ncr.NonconformingFeedbackId 完成闭环）
+            // 来源自检反馈单（保存时写入 Ncr.NonconformingFeedbackId 完成闭环）
             _formData.NonconformingFeedbackId = item.NonconformingFeedbackId;
 
             // 钢管类别
@@ -342,7 +342,7 @@ public partial class NcrForm
         _formData.ConcessionWeight = dto.ConcessionWeight;
         _formData.ConcessionRemark = dto.ConcessionRemark;
         _formData.SourceGroupKey = dto.SourceGroupKey;
-        // 来源不合格反馈单（主动来源）：供「来源照片」入口定位该反馈单的问题照片
+        // 来源自检反馈单（主动来源）：供「来源照片」入口定位该反馈单的问题照片
         _formData.NonconformingFeedbackId = dto.NonconformingFeedbackId;
         _isPassiveSource = !string.IsNullOrEmpty(dto.SourceGroupKey) || dto.FlowDirection.HasValue;
 
@@ -454,7 +454,7 @@ public partial class NcrForm
     }
 
     /// <summary>
-    /// 判定是否显示「来源照片」入口：按来源定位键（过程检验/成品检验）或来源不合格反馈单查询，
+    /// 判定是否显示「来源照片」入口：按来源定位键（过程检验/成品检验）或来源自检反馈单查询，
     /// 有照片才显示入口；未拍照/未上传则不显示（忽略）。
     /// </summary>
     private async Task RefreshSourcePhotoEntryAsync()
@@ -778,7 +778,7 @@ public partial class NcrForm
         _formData.ActionVerifyDate = ParseDate(_actionVerifyDate);
         _formData.PersonCompleteDate = ParseDate(_personCompleteDate);
 
-        // 主动（不合格反馈/人工上报）无让步放行概念，字段未渲染即视为不填
+        // 主动（自检反馈/人工上报）无让步放行概念，字段未渲染即视为不填
         if (!_isPassiveSource)
         {
             _formData.FlowDirection = null;
@@ -816,7 +816,7 @@ public partial class NcrForm
 
     private void TogglePendingChecks() => _showPending = !_showPending;
 
-    /// <summary>待处理选择器分两组：正常提交（不合格反馈）/ 超阈值遗漏（检验数据反查）</summary>
+    /// <summary>待处理选择器分两组：正常提交（自检反馈）/ 超阈值遗漏（检验数据反查）</summary>
     private List<(string Title, List<NcrPendingCheckDto> Items)> PendingGroups => new()
     {
         ("待处理批次(正常提交)", _pendingItems.Where(i => i.Bucket == NcrPendingBucket.NormalSubmitted).ToList()),

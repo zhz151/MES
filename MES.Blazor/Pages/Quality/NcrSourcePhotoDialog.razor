@@ -1,5 +1,5 @@
 @* NCR 建单/编辑页「生产批号」旁的来源照片弹窗（只读）：
-   按来源定位（过程检验/成品检验传 GroupKey；不合格反馈传 FeedbackId）取该来源记录已上传的照片。
+   按来源定位（过程检验/成品检验传 GroupKey；自检反馈传 FeedbackId）取该来源记录已上传的照片。
    无照片时不显示入口（由 NcrForm 先查询判定），本弹窗只查看、点击缩略图放大。 *@
 @using MES.Blazor.Services
 @using MES.Core.DTOs.Quality
@@ -74,7 +74,7 @@
     /// <summary>来源待处理组定位键（过程检验/成品检验来源必传，同 Ncr.SourceGroupKey）</summary>
     [Parameter] public string? GroupKey { get; set; }
 
-    /// <summary>来源不合格反馈单 Id（不合格反馈来源传，优先于 GroupKey）</summary>
+    /// <summary>来源自检反馈单 Id（自检反馈来源传，优先于 GroupKey）</summary>
     [Parameter] public int? FeedbackId { get; set; }
 
     /// <summary>生产批号（仅标题展示用）</summary>
@@ -139,7 +139,7 @@
         _isLoading = false;
     }
 
-    /// <summary>分组标题：「来源类型 · 日期 · 检验员」（不合格反馈来源无检验员）</summary>
+    /// <summary>分组标题：「来源类型 · 日期 · 检验员」（自检反馈来源无检验员）</summary>
     private static string BuildGroupTitle(NcrSourcePhotoGroupDto group)
     {
         var parts = new List<string> { EnumHelper.GetDisplayName<NcrPendingSourceType>(group.Kind) };

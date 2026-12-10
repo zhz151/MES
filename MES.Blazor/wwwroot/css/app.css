@@ -321,6 +321,19 @@ input[type="number"]::-webkit-outer-spin-button {
     word-break: break-word !important;
 }
 
+/* 设备台账行内编辑：单选枚举（生命周期/作用类型）弹层窄导致选项文字被截断 */
+.cell-enum-select-popover {
+    min-width: 200px !important;
+}
+.cell-enum-select-popover .mud-list-item {
+    min-height: 32px !important;
+    padding-top: 1px !important;
+    padding-bottom: 1px !important;
+}
+.cell-enum-select-popover .mud-list-item-text {
+    white-space: nowrap !important;
+}
+
 /* 操作工/检验员多选输入框：突破 compact-input 130px 上限，加宽让多人姓名可见；压缩姓名与边框/箭头间距 */
 .operator-input.compact-input {
     max-width: 190px !important;

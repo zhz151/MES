@@ -1059,7 +1059,7 @@ public class EntrustedInventoryServiceTests : TestBase
     // ==================== 出库记录更正 / 删除 ====================
 
     private static async Task<EntrustedInventoryDto> SeedFinishedWithDeliveryAsync(
-        EntrustedInventoryService service, AppDbContext ctx,
+        EntrustedInventoryService service,
         decimal deliverQty, decimal deliverWeight)
     {
         var finished = await service.CreateFinishedInboundAsync(new CreateEntrustedFinishedInboundRequest
@@ -1091,7 +1091,7 @@ public class EntrustedInventoryServiceTests : TestBase
         await SeedOrderLineAsync(ctx, customer.Id, "客户甲", incomingWeight: 100m, incomingQty: 100, rate: 98m);
         var service = CreateService(ctx);
 
-        var finished = await SeedFinishedWithDeliveryAsync(service, ctx, deliverQty: 10, deliverWeight: 100m);
+        var finished = await SeedFinishedWithDeliveryAsync(service, deliverQty: 10, deliverWeight: 100m);
         var record = await ctx.EntrustedOutboundRecords.SingleAsync();
 
         // 改小到 50kg：结余 = 0 + 100 − 50 = 50
@@ -1119,7 +1119,7 @@ public class EntrustedInventoryServiceTests : TestBase
         await SeedOrderLineAsync(ctx, customer.Id, "客户甲");
         var service = CreateService(ctx);
 
-        await SeedFinishedWithDeliveryAsync(service, ctx, deliverQty: 5, deliverWeight: 50m);
+        await SeedFinishedWithDeliveryAsync(service, deliverQty: 5, deliverWeight: 50m);
         var record = await ctx.EntrustedOutboundRecords.SingleAsync();
 
         // 结余 50 + 原出库 50 = 可用 100；改到 150 超结余
@@ -1141,7 +1141,7 @@ public class EntrustedInventoryServiceTests : TestBase
         await SeedOrderLineAsync(ctx, customer.Id, "客户甲", incomingWeight: 100m, incomingQty: 100, rate: 98m);
         var service = CreateService(ctx);
 
-        var finished = await SeedFinishedWithDeliveryAsync(service, ctx, deliverQty: 10, deliverWeight: 100m);
+        var finished = await SeedFinishedWithDeliveryAsync(service, deliverQty: 10, deliverWeight: 100m);
         var record = await ctx.EntrustedOutboundRecords.SingleAsync();
 
         await service.DeleteOutboundAsync(record.Id);

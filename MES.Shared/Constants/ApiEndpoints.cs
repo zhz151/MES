@@ -118,6 +118,7 @@ public static class ApiEndpoints
     public const string DailyOutputEstimate = "api/daily-output-estimate";
     public const string SectionParagraphConfigSettings = "api/section-paragraph-config-settings";
     public const string Workstation = "api/workstation";
+    public const string WorkshopArea = "api/workshop-area";
     public const string Employee = "api/employee";
 
     // ===== StandardRegister 标准号 =====

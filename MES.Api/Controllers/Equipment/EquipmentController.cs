@@ -87,6 +87,29 @@ public class EquipmentController : ControllerBase
         return Ok(ApiResponse<List<EquipmentOptionDto>>.Ok(result, "查询成功"));
     }
 
+    /// <summary>
+    /// 取下一个可用的设备编码（EQ-### 连续流水），供「新建设备」页自动填入。
+    /// 授权与新建一致（EquipmentEdit），避免无编辑权限的账号探测编码。
+    /// </summary>
+    [HttpGet("next-codes")]
+    [Authorize(Roles = Roles.Policies.EquipmentEdit)]
+    public async Task<ActionResult<ApiResponse<List<string>>>> GetNextCodes([FromQuery] int count = 1)
+    {
+        var result = await _service.GetNextCodesAsync(count);
+        return Ok(ApiResponse<List<string>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 区域车间候选（区域车间字典 ∪ 设备台账现有值），供新建页/列表页行内下拉。
+    /// </summary>
+    [HttpGet("location-options")]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
+    public async Task<ActionResult<ApiResponse<List<string>>>> GetLocationOptions()
+    {
+        var result = await _service.GetLocationOptionsAsync();
+        return Ok(ApiResponse<List<string>>.Ok(result, "查询成功"));
+    }
+
     [HttpGet("{id}")]
     [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<ActionResult<ApiResponse<EquipmentDetailDto>>> GetById(int id)

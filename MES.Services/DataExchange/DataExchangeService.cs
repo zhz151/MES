@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Logging;
 using MES.Core.Interfaces.DataExchange;
 using MES.Core.Models;
 using MES.Data;
@@ -13,18 +12,15 @@ public class DataExchangeService : IDataExchangeService
     private readonly IDataImportService _importService;
     private readonly IDataExportService _exportService;
     private readonly IDataFixService _fixService;
-    private readonly ILogger<DataExchangeService> _logger;
 
     public DataExchangeService(
         IDataImportService importService,
         IDataExportService exportService,
-        IDataFixService fixService,
-        ILogger<DataExchangeService> logger)
+        IDataFixService fixService)
     {
         _importService = importService;
         _exportService = exportService;
         _fixService = fixService;
-        _logger = logger;
     }
 
     public Task<List<EntityInfo>> GetEntitiesAsync()

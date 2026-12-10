@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.Enums;
@@ -20,13 +19,13 @@ using MES.Services.Printing;
 namespace MES.Services.Quality;
 
 /// <summary>
-/// 不合格反馈单服务 — 只登记问题（含问题照片），处置由质量负责人在不合格报告中决定。
+/// 自检反馈单服务 — 只登记问题（含问题照片），处置由质量负责人在不合格报告中决定。
 /// 记录模式对齐生产记录：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算。
+/// 2026-12-10 起只做「生产工段自报」，不再登记来料/不合格支数、重量与检验项目。
 /// </summary>
 public class NonconformingFeedbackService : INonconformingFeedbackService
 {
     private readonly AppDbContext _context;
-    private readonly ILogger<NonconformingFeedbackService> _logger;
     private readonly IMemoryCache _cache;
     private readonly IAttachmentStorage _storage;
     private readonly IProcessDefinitionService _processDefinitionService;
@@ -37,14 +36,12 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
 
     public NonconformingFeedbackService(
         AppDbContext context,
-        ILogger<NonconformingFeedbackService> logger,
         IMemoryCache cache,
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
         ISectionNameDisplayService sectionNameDisplayService)
     {
         _context = context;
-        _logger = logger;
         _cache = cache;
         _storage = storage;
         _processDefinitionService = processDefinitionService;
@@ -136,7 +133,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             .ToListAsync();
 
         var sourceType = ParseSourceType(request.SourceType);
-        var (sectionName, inspectionItem) = NormalizeLocation(sourceType, request.SectionName, request.InspectionItem);
+        var sectionName = NormalizeSection(sourceType, request.SectionName);
 
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, request.ProcessName, request.ManufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber, sectionName, pgId, processGroups);
@@ -155,14 +152,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             ManufacturingSpec = request.ManufacturingSpec,
             SectionName = sectionName,
             SequenceNumber = seqNum,
-            InspectionItem = inspectionItem,
             ProductStatus = ProductStatusHelper.Calculate(
                 request.ProcessName, request.ManufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification),
             PlantGrade = batch.PlantGrade,
-            IncomingQuantity = request.IncomingQuantity,
-            IncomingWeight = request.IncomingWeight,
-            DefectQuantity = request.DefectQuantity,
-            DefectWeight = ComputeDefectWeight(request.IncomingWeight, request.IncomingQuantity, request.DefectQuantity, request.DefectWeight),
             ProblemDescription = request.ProblemDescription
         };
 
@@ -170,13 +162,13 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         await _context.SaveChangesAsync();
         InvalidateFilterContexts();
 
-        return await GetByIdAsync(entity.Id) ?? throw new BusinessException("不合格反馈单创建后读取失败");
+        return await GetByIdAsync(entity.Id) ?? throw new BusinessException("自检反馈单创建后读取失败");
     }
 
     public async Task<NonconformingFeedbackDto> UpdateAsync(int id, UpdateNonconformingFeedbackRequest request)
     {
         var entity = await _context.NonconformingFeedbacks.FindAsync(id)
-            ?? throw new BusinessException("不合格反馈单不存在");
+            ?? throw new BusinessException("自检反馈单不存在");
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
@@ -191,9 +183,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var processName = request.ProcessName ?? entity.ProcessName;
         var manufacturingSpec = request.ManufacturingSpec ?? entity.ManufacturingSpec;
 
-        // 来源随全量提交覆盖：位置信息按来源分档归一化（成品检验档清空工段、必填检验项目）
+        // 自检反馈只做生产工段自报：只校验工段
         var sourceType = ParseSourceType(request.SourceType);
-        var (sectionName, inspectionItem) = NormalizeLocation(sourceType, request.SectionName, request.InspectionItem);
+        var sectionName = NormalizeSection(sourceType, request.SectionName);
 
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, processName, manufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber, sectionName, pgId, processGroups);
@@ -209,20 +201,15 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         entity.ManufacturingSpec = manufacturingSpec;
         entity.SectionName = sectionName;
         entity.SequenceNumber = seqNum;
-        entity.InspectionItem = inspectionItem;
         entity.ProductStatus = ProductStatusHelper.Calculate(
             processName, manufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification);
         entity.PlantGrade = batch.PlantGrade;
-        entity.IncomingQuantity = request.IncomingQuantity;
-        entity.IncomingWeight = request.IncomingWeight;
-        entity.DefectQuantity = request.DefectQuantity;
-        entity.DefectWeight = ComputeDefectWeight(request.IncomingWeight, request.IncomingQuantity, request.DefectQuantity, request.DefectWeight);
         entity.ProblemDescription = request.ProblemDescription;
 
         await _context.SaveChangesAsync();
         InvalidateFilterContexts();
 
-        return await GetByIdAsync(entity.Id) ?? throw new BusinessException("不合格反馈单更新后读取失败");
+        return await GetByIdAsync(entity.Id) ?? throw new BusinessException("自检反馈单更新后读取失败");
     }
 
     public async Task DeleteAsync(int id)
@@ -230,7 +217,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var entity = await _context.NonconformingFeedbacks
             .Include(r => r.Attachments)
             .FirstOrDefaultAsync(r => r.Id == id)
-            ?? throw new BusinessException("不合格反馈单不存在");
+            ?? throw new BusinessException("自检反馈单不存在");
 
         // 先删磁盘文件（失败仅告警不阻断），再删主记录（附件行级联删除）
         foreach (var att in entity.Attachments)
@@ -259,7 +246,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                     r.ProcessName,
                     r.SourceType,
                     r.SectionName,
-                    r.InspectionItem,
                     r.ManufacturingSpec,
                     r.PlantGrade,
                     r.ProductStatus,
@@ -276,7 +262,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 ["ProcessName"] = Distinct(all.Select(x => x.ProcessName)),
                 ["SourceType"] = Distinct(all.Select(x => x.SourceType)),
                 ["SectionName"] = Distinct(all.Select(x => x.SectionName)),
-                ["InspectionItem"] = Distinct(all.Select(x => x.InspectionItem?.ToString())),
                 ["ManufacturingSpec"] = Distinct(all.Select(x => x.ManufacturingSpec)),
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
                 ["ProductStatus"] = Distinct(all.Select(x => x.ProductStatus)),
@@ -347,7 +332,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         int feedbackId, Stream content, string fileName, string contentType)
     {
         var exists = await _context.NonconformingFeedbacks.AnyAsync(r => r.Id == feedbackId);
-        if (!exists) throw new BusinessException("不合格反馈单不存在");
+        if (!exists) throw new BusinessException("自检反馈单不存在");
 
         var count = await _context.NonconformingFeedbackAttachments.CountAsync(a => a.FeedbackId == feedbackId);
         if (count >= MaxAttachments)
@@ -428,7 +413,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             .AsNoTracking()
             .Include(r => r.Attachments)
             .FirstOrDefaultAsync(r => r.Id == feedbackId)
-            ?? throw new BusinessException("不合格反馈单不存在");
+            ?? throw new BusinessException("自检反馈单不存在");
 
         var images = new List<NonconformingFeedbackPrintHelper.PrintImage>();
         foreach (var att in entity.Attachments.OrderBy(a => a.SortOrder).ThenBy(a => a.Id))
@@ -478,23 +463,14 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     }
 
     /// <summary>
-    /// 按来源分档归一化位置信息：
-    /// 成品检验档无工段概念（清空工段/执行序号）、必须选择检验工段 Key；
-    /// 生产工段与过程检验档必须选择工段、检验工段 Key 置空。
+    /// 归一化工段：自检反馈只做生产工段自报，工段必填。
     /// </summary>
-    private static (string? SectionName, string? InspectionItem) NormalizeLocation(
-        NonconformingFeedbackSourceType sourceType, string? sectionName, string? inspectionItem)
+    private static string NormalizeSection(
+        NonconformingFeedbackSourceType sourceType, string? sectionName)
     {
-        if (sourceType == NonconformingFeedbackSourceType.FinalInspection)
-        {
-            if (string.IsNullOrWhiteSpace(inspectionItem))
-                throw new BusinessException("成品检验来源须选择检验项目");
-            return (null, inspectionItem.Trim());
-        }
-
         if (string.IsNullOrWhiteSpace(sectionName))
             throw new BusinessException($"{EnumHelper.GetDisplayName(sourceType)}来源须选择工段");
-        return (sectionName.Trim(), null);
+        return sectionName.Trim();
     }
 
     /// <summary>
@@ -509,18 +485,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var pg = processGroups.FirstOrDefault(p => p.Id == processGroupId);
         var aligned = pg?.GetSectionSequence(sectionName);
         return aligned ?? requested;
-    }
-
-    /// <summary>
-    /// 不合格重量：留空则按 来料重量 ÷ 来料支数 × 不合格支数 四舍五入取整；手填值优先。
-    /// </summary>
-    private static int? ComputeDefectWeight(decimal? incomingWeight, int? incomingQuantity, int? defectQuantity, int? manual)
-    {
-        if (manual.HasValue) return manual;
-        if (!incomingWeight.HasValue || !incomingQuantity.HasValue || incomingQuantity.Value <= 0
-            || !defectQuantity.HasValue || defectQuantity.Value <= 0)
-            return null;
-        return (int)Math.Round(incomingWeight.Value / incomingQuantity.Value * defectQuantity.Value, MidpointRounding.AwayFromZero);
     }
 
     private static IQueryable<NonconformingFeedback> ApplySorting(
@@ -542,13 +506,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         ManufacturingSpec = e.ManufacturingSpec,
         SectionName = e.SectionName,
         SequenceNumber = e.SequenceNumber,
-        InspectionItem = e.InspectionItem,
         ProductStatus = e.ProductStatus,
         PlantGrade = e.PlantGrade,
-        IncomingQuantity = e.IncomingQuantity,
-        IncomingWeight = e.IncomingWeight,
-        DefectQuantity = e.DefectQuantity,
-        DefectWeight = e.DefectWeight,
         ProblemDescription = e.ProblemDescription,
         AttachmentCount = e.Attachments.Count,
         CreatedTime = e.CreatedTime,

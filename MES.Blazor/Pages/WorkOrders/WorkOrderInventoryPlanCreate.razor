@@ -337,7 +337,7 @@
             ("成品规格", workOrder?.Specification ?? "-"),
             ("外径公差", workOrder == null ? "-" : DisplayHelper.FormatTolerance(workOrder.OuterDiameterNegative, workOrder.OuterDiameterPositive)),
             ("壁厚公差", workOrder == null ? "-" : DisplayHelper.FormatTolerance(workOrder.WallThicknessNegative, workOrder.WallThicknessPositive)),
-            ("长度状态", workOrder == null ? "-" : DisplayHelper.GetWorkOrderLengthStatusText(workOrder.LengthStatus, workOrder.MinLength, workOrder.MaxLength)),
+            ("长度状态", workOrder == null ? "-" : DisplayHelper.GetWorkOrderLengthStatusText(workOrder.LengthStatus)),
             ("最小长度", workOrder == null ? "-" : DisplayHelper.FormatNullableDecimal(workOrder.MinLength) + " mm"),
             ("最大长度", workOrder == null ? "-" : DisplayHelper.FormatNullableDecimal(workOrder.MaxLength) + " mm"),
             ("交货状态", workOrder == null ? "-" : DisplayHelper.GetDeliveryStateText(workOrder.DeliveryState)),

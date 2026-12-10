@@ -60,7 +60,7 @@ public class HangfireJobService
     /// <summary>
     /// 附件过期清理定时任务（每天凌晨 3:10）
     /// 按「系统参数 → AttachmentRetention」配置的保留年限，分批删除过期附件（数据库记录 + 磁盘文件）：
-    /// 生产记录照片 / 检验记录照片 / 巡检（含整改验证）照片默认 1 年，不合格反馈照片默认 5 年。
+    /// 生产记录照片 / 检验记录照片 / 巡检（含整改验证）照片默认 1 年，自检反馈照片默认 5 年。
     /// </summary>
     public async Task CleanupExpiredAttachmentsJob()
     {
@@ -80,7 +80,7 @@ public class HangfireJobService
 
             _logger.LogInformation(
                 "附件过期清理完成：生产记录 {Production} 条/{ProductionBytes} 字节，检验记录 {Quality} 条/{QualityBytes} 字节，" +
-                "巡检 {Patrol} 条/{PatrolBytes} 字节，不合格反馈 {Feedback} 条/{FeedbackBytes} 字节；" +
+                "巡检 {Patrol} 条/{PatrolBytes} 字节，自检反馈 {Feedback} 条/{FeedbackBytes} 字节；" +
                 "合计 {Total} 条/{TotalBytes} 字节，文件删除失败 {Failures} 次",
                 result.ProductionRecordDeleted, result.ProductionRecordBytes,
                 result.QualityInspectionDeleted, result.QualityInspectionBytes,

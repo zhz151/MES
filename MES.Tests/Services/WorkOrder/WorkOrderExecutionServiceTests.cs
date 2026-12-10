@@ -94,9 +94,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_无关键字_返回全部()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01");
-        SeedSummary(ctx, "WO002", "SO002", "D02");
-        SeedSummary(ctx, "WO003", "SO003", "D03");
+        SeedSummary(ctx, "WO001", "SO001");
+        SeedSummary(ctx, "WO002", "SO002");
+        SeedSummary(ctx, "WO003", "SO003");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -117,8 +117,8 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_关键字匹配工单号()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01");
-        SeedSummary(ctx, "WO002", "SO002", "D02");
+        SeedSummary(ctx, "WO001", "SO001");
+        SeedSummary(ctx, "WO002", "SO002");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -137,8 +137,8 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_关键字匹配客户简称()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01", customerName: "测试客户A");
-        SeedSummary(ctx, "WO002", "SO002", "D02", customerName: "测试客户B");
+        SeedSummary(ctx, "WO001", "SO001", customerName: "测试客户A");
+        SeedSummary(ctx, "WO002", "SO002", customerName: "测试客户B");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -157,8 +157,8 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_关键字匹配规格()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01", specification: "219*8");
-        SeedSummary(ctx, "WO002", "SO002", "D02", specification: "273*10");
+        SeedSummary(ctx, "WO001", "SO001", specification: "219*8");
+        SeedSummary(ctx, "WO002", "SO002", specification: "273*10");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -177,8 +177,8 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_关键字匹配用料占比()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01", materialPlanProportion: "穿105% 荒60% 成20% 库40%");
-        SeedSummary(ctx, "WO002", "SO002", "D02");
+        SeedSummary(ctx, "WO001", "SO001", materialPlanProportion: "穿105% 荒60% 成20% 库40%");
+        SeedSummary(ctx, "WO002", "SO002");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -197,9 +197,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_排序按工单号升序()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO003", "SO001", "D01");
-        SeedSummary(ctx, "WO001", "SO002", "D02");
-        SeedSummary(ctx, "WO002", "SO003", "D03");
+        SeedSummary(ctx, "WO003", "SO001");
+        SeedSummary(ctx, "WO001", "SO002");
+        SeedSummary(ctx, "WO002", "SO003");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -218,9 +218,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_排序按工单号降序()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO003", "SO001", "D01");
-        SeedSummary(ctx, "WO001", "SO002", "D02");
-        SeedSummary(ctx, "WO002", "SO003", "D03");
+        SeedSummary(ctx, "WO003", "SO001");
+        SeedSummary(ctx, "WO001", "SO002");
+        SeedSummary(ctx, "WO002", "SO003");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -239,9 +239,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_排序按总重量()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01", totalWeight: 1000m);
-        SeedSummary(ctx, "WO002", "SO002", "D02", totalWeight: 3000m);
-        SeedSummary(ctx, "WO003", "SO003", "D03", totalWeight: 2000m);
+        SeedSummary(ctx, "WO001", "SO001", totalWeight: 1000m);
+        SeedSummary(ctx, "WO002", "SO002", totalWeight: 3000m);
+        SeedSummary(ctx, "WO003", "SO003", totalWeight: 2000m);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -306,8 +306,8 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_关键字无匹配_返回空()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01");
-        SeedSummary(ctx, "WO002", "SO002", "D02");
+        SeedSummary(ctx, "WO001", "SO001");
+        SeedSummary(ctx, "WO002", "SO002");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -326,9 +326,9 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetPagedAsync_排序按投料成品比()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01", ratio: 50m);
-        SeedSummary(ctx, "WO002", "SO002", "D02", ratio: 30m);
-        SeedSummary(ctx, "WO003", "SO003", "D03", ratio: 80m);
+        SeedSummary(ctx, "WO001", "SO001", ratio: 50m);
+        SeedSummary(ctx, "WO002", "SO002", ratio: 30m);
+        SeedSummary(ctx, "WO003", "SO003", ratio: 80m);
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -995,7 +995,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01");
+            salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -1031,7 +1031,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1105,7 +1105,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1208,7 +1208,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1276,7 +1276,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1340,7 +1340,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1412,7 +1412,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 300, totalWeight: 7500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1520,7 +1520,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.NonFixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.NonFixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1588,7 +1588,7 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         // 关键：非定尺工单按重量下单 → totalQty = 0
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.NonFixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.NonFixed,
             totalQty: 0, totalWeight: 1000m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1657,7 +1657,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1723,7 +1723,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed,
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed,
             totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -1822,7 +1822,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01");
+            salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -1901,7 +1901,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO-SDS", "SO-SDS", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01");
+            salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -1984,8 +1984,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         var so2 = new SalesOrder { OrderNumber = "SO002", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.AddRange(so1, so2);
 
-        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01");
-        var wo2 = CreateWorkOrder("WO002", "SO002", WorkOrderStatus.Confirmed, salesman: "业务员B", mainNo: "D02");
+        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
+        var wo2 = CreateWorkOrder("WO002", "SO002", WorkOrderStatus.Confirmed, salesman: "业务员B");
         ctx.WorkOrders.AddRange(wo1, wo2);
         await ctx.SaveChangesAsync();
 
@@ -2008,7 +2008,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
 
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01");
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2050,7 +2050,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var cust = await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01");
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2092,10 +2092,10 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         // 同一主号(D01)下的两个工单
         var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", subNo: "C01",
+            salesman: "业务员A",
             lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         var wo2 = CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", subNo: "C02",
+            salesman: "业务员A",
             lengthStatus: LengthStatus.Fixed, totalQty: 200, totalWeight: 5000m);
         ctx.WorkOrders.AddRange(wo1, wo2);
         await ctx.SaveChangesAsync();
@@ -2242,7 +2242,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01",
+            salesman: "业务员A",
             lengthStatus: LengthStatus.NonFixed, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
@@ -2316,8 +2316,8 @@ public class WorkOrderExecutionServiceTests : TestBase
     public async Task GetFilterContextsAsync_返回正确选项()
     {
         using var ctx = CreateDbContext();
-        SeedSummary(ctx, "WO001", "SO001", "D01", salesman: "张三", materialName: "无缝管", deliveryState: "固溶酸洗", plantGrade: "304", specification: "219*8", lengthStatus: "Fixed");
-        SeedSummary(ctx, "WO002", "SO002", "D02", salesman: "李四", materialName: "焊管", deliveryState: "退火", plantGrade: "Q345B", specification: "273*10", lengthStatus: "Unlimited");
+        SeedSummary(ctx, "WO001", "SO001", salesman: "张三", materialName: "无缝管", deliveryState: "固溶酸洗", plantGrade: "304", specification: "219*8", lengthStatus: "Fixed");
+        SeedSummary(ctx, "WO002", "SO002", salesman: "李四", materialName: "焊管", deliveryState: "退火", plantGrade: "Q345B", specification: "273*10", lengthStatus: "Unlimited");
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2356,8 +2356,6 @@ public class WorkOrderExecutionServiceTests : TestBase
     private void SeedSummary(AppDbContext ctx,
         string workOrderNo,
         string salesOrderNo,
-        string mainNo,
-        string? subNo = null,
         string customerName = "",
         string specification = "",
         decimal totalWeight = 0,
@@ -2397,8 +2395,6 @@ public class WorkOrderExecutionServiceTests : TestBase
         string salesOrderNo,
         WorkOrderStatus status,
         string salesman = "",
-        string mainNo = "D01",
-        string? subNo = null,
         LengthStatus lengthStatus = LengthStatus.Fixed,
         int totalQty = 100,
         decimal totalWeight = 2500m)
@@ -2440,7 +2436,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var cust = await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2520,7 +2516,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var cust = await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01");
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2559,7 +2555,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var cust = await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2608,7 +2604,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         var cust = await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01");
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2632,8 +2628,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
         // 两个工单：WO001 需求50（正常产出 49）、WO002 需求50（仅有非订单成品批次，无目标批次）
-        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 50, totalWeight: 1250m);
-        var wo2 = CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 50, totalWeight: 1250m);
+        var wo1 = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 50, totalWeight: 1250m);
+        var wo2 = CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 50, totalWeight: 1250m);
         ctx.WorkOrders.AddRange(wo1, wo2);
         await ctx.SaveChangesAsync();
 
@@ -2709,7 +2705,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2786,7 +2782,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2835,7 +2831,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01");
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A");
         ctx.WorkOrders.Add(wo);
         await ctx.SaveChangesAsync();
 
@@ -2861,20 +2857,20 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         // D01~D04 定尺（需求支数100）、D05~D06 非定尺（需求重量2500）
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO003", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D03", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO004", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D04", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO005", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D05", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO006", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D06", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO003", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO004", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO005", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO006", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2500m));
 
         // D01 入库100=需求 → 完结(2)；D02 入库120>需求 → 超额(3)；D03 入库50<需求 → 部分(1)；D04 无入库 → 0
-        ctx.InventoryBatches.Add(AddInbound("CK001", "WO001", "SO001", warehouse, 100, 2500m));
-        ctx.InventoryBatches.Add(AddInbound("CK002", "WO002", "SO001", warehouse, 120, 3000m));
-        ctx.InventoryBatches.Add(AddInbound("CK003", "WO003", "SO001", warehouse, 50, 1250m));
+        ctx.InventoryBatches.Add(AddInbound("CK001", "WO001", warehouse, 100, 2500m));
+        ctx.InventoryBatches.Add(AddInbound("CK002", "WO002", warehouse, 120, 3000m));
+        ctx.InventoryBatches.Add(AddInbound("CK003", "WO003", warehouse, 50, 1250m));
         // D05 非定尺入库重2450（≥2500×0.95=2375 且 ≥2500−100=2400）→ 完结(2)；D06 入库重2000（<2375）→ 部分(1)
-        ctx.InventoryBatches.Add(AddInbound("CK005", "WO005", "SO001", warehouse, 98, 2450m));
-        ctx.InventoryBatches.Add(AddInbound("CK006", "WO006", "SO001", warehouse, 80, 2000m));
+        ctx.InventoryBatches.Add(AddInbound("CK005", "WO005", warehouse, 98, 2450m));
+        ctx.InventoryBatches.Add(AddInbound("CK006", "WO006", warehouse, 80, 2000m));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2901,10 +2897,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(so);
 
         // 非定尺，需求重 2000：WO010 入库2050（102.5%，在 95%~105% 区间内）→ 完结(2)；WO011 入库2120（106% > 105%）→ 超额(3)
-        ctx.WorkOrders.Add(CreateWorkOrder("WO010", "SO105", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D10", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2000m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO011", "SO105", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D11", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2000m));
-        ctx.InventoryBatches.Add(AddInbound("CK501", "WO010", "SO105", warehouse, 100, 2050m));
-        ctx.InventoryBatches.Add(AddInbound("CK502", "WO011", "SO105", warehouse, 100, 2120m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO010", "SO105", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2000m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO011", "SO105", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.NonFixed, totalQty: 100, totalWeight: 2000m));
+        ctx.InventoryBatches.Add(AddInbound("CK501", "WO010", warehouse, 100, 2050m));
+        ctx.InventoryBatches.Add(AddInbound("CK502", "WO011", warehouse, 100, 2120m));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2930,19 +2926,19 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.AddRange(so100, so200, so300);
 
         // SO100：D01 完结(2) + D02 超额(3) → 订单2
-        ctx.WorkOrders.Add(CreateWorkOrder("WO100A", "SO100", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO100B", "SO100", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02", totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO100A", "SO100", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO100B", "SO100", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m));
         // SO200：D01 完结(2) + D02 部分(1) → 订单1
-        ctx.WorkOrders.Add(CreateWorkOrder("WO200A", "SO200", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO200B", "SO200", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02", totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO200A", "SO200", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO200B", "SO200", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m));
         // SO300：两主号均无入库 → 订单0
-        ctx.WorkOrders.Add(CreateWorkOrder("WO300A", "SO300", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO300B", "SO300", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02", totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO300A", "SO300", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO300B", "SO300", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m));
 
-        ctx.InventoryBatches.Add(AddInbound("CK101", "WO100A", "SO100", warehouse, 100, 2500m)); // D01 完结
-        ctx.InventoryBatches.Add(AddInbound("CK102", "WO100B", "SO100", warehouse, 120, 3000m)); // D02 超额
-        ctx.InventoryBatches.Add(AddInbound("CK201", "WO200A", "SO200", warehouse, 100, 2500m)); // D01 完结
-        ctx.InventoryBatches.Add(AddInbound("CK202", "WO200B", "SO200", warehouse, 50, 1250m));   // D02 部分
+        ctx.InventoryBatches.Add(AddInbound("CK101", "WO100A", warehouse, 100, 2500m)); // D01 完结
+        ctx.InventoryBatches.Add(AddInbound("CK102", "WO100B", warehouse, 120, 3000m)); // D02 超额
+        ctx.InventoryBatches.Add(AddInbound("CK201", "WO200A", warehouse, 100, 2500m)); // D01 完结
+        ctx.InventoryBatches.Add(AddInbound("CK202", "WO200B", warehouse, 50, 1250m));   // D02 部分
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -2970,20 +2966,20 @@ public class WorkOrderExecutionServiceTests : TestBase
 
         // 定尺，需求 500 支；工单交货状态 = 固溶酸洗（SolutionAnnealedAndPickled）
         ctx.WorkOrders.Add(CreateWorkOrder("WOET1", "SOET1", WorkOrderStatus.Confirmed,
-            salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 500, totalWeight: 12500m));
+            salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 500, totalWeight: 12500m));
 
         var d1 = new DateTime(2026, 12, 1);
         // 订单成品-检验入库 400 支（制造状态与工单一致）
-        ctx.InventoryBatches.Add(AddInbound("CKET01", "WOET1", "SOET1", warehouse, 400, 1000m,
+        ctx.InventoryBatches.Add(AddInbound("CKET01", "WOET1", warehouse, 400, 1000m,
             "OrderFinished", DeliveryState.SolutionAnnealedAndPickled, d1));
         // 订单成品-免检转入入库 100 支
-        ctx.InventoryBatches.Add(AddInbound("CKET02", "WOET1", "SOET1", warehouse, 100, 250m,
+        ctx.InventoryBatches.Add(AddInbound("CKET02", "WOET1", warehouse, 100, 250m,
             InboundSourceKeys.ExemptTransferIn, DeliveryState.SolutionAnnealedAndPickled, d1.AddDays(2)));
         // 临界成品-检验入库 300 支（制造状态 光亮 Bright ≠ 工单固溶酸洗）
-        ctx.InventoryBatches.Add(AddInbound("CKET03", "WOET1", "SOET1", warehouse, 300, 750m,
+        ctx.InventoryBatches.Add(AddInbound("CKET03", "WOET1", warehouse, 300, 750m,
             "OrderFinished", DeliveryState.Bright, d1.AddDays(1)));
         // 临界成品-免检转入入库 50 支
-        ctx.InventoryBatches.Add(AddInbound("CKET04", "WOET1", "SOET1", warehouse, 50, 120m,
+        ctx.InventoryBatches.Add(AddInbound("CKET04", "WOET1", warehouse, 50, 120m,
             InboundSourceKeys.ExemptTransferIn, DeliveryState.Bright, d1.AddDays(3)));
         await ctx.SaveChangesAsync();
 
@@ -3038,12 +3034,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SOET2", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
 
         // 源工单 A 的多余成品入备料成品区（无归属工单），免检转出给目标工单 B。
-        ctx.WorkOrders.Add(CreateWorkOrder("WOA", "SOET2", WorkOrderStatus.Confirmed, mainNo: "D01"));
-        ctx.WorkOrders.Add(CreateWorkOrder("WOB", "SOET2", WorkOrderStatus.Confirmed, mainNo: "D02"));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("PBA", "WOA", "SOET2", "D01", BatchStatus.Completed));
+        ctx.WorkOrders.Add(CreateWorkOrder("WOA", "SOET2", WorkOrderStatus.Confirmed));
+        ctx.WorkOrders.Add(CreateWorkOrder("WOB", "SOET2", WorkOrderStatus.Confirmed));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("PBA", "WOA", "SOET2", BatchStatus.Completed));
 
         // 免检转入 FG：库存批挂目标工单 B，生产批号仍指向源生产批（A）。
-        var ib = AddInbound("CKETX", "WOB", "SOET2", warehouse, 100, 250m,
+        var ib = AddInbound("CKETX", "WOB", warehouse, 100, 250m,
             InboundSourceKeys.ExemptTransferIn, DeliveryState.SolutionAnnealedAndPickled, new DateTime(2026, 12, 5));
         ib.ProductionBatchNo = "PBA";
         ctx.InventoryBatches.Add(ib);
@@ -3066,7 +3062,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     private InventoryBatch AddInbound(
-        string batchNo, string workOrderNo, string salesOrderNo, Warehouse warehouse, int qty, decimal weight,
+        string batchNo, string workOrderNo, Warehouse warehouse, int qty, decimal weight,
         string inboundSource = "OrderFinished",
         DeliveryState manufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
         DateTime? inboundDate = null)
@@ -3096,7 +3092,7 @@ public class WorkOrderExecutionServiceTests : TestBase
 
     /// <summary>构造"满足"批次（2026-11-13 起合格率取消）：实时成品支 = CurrentValidQty×ProductionRatio = inputQty×2；
     /// 默认 inputQty=51 → 102 ≥ 工单需求 100 → FlowStatus=2</summary>
-    private ProductionBatch CreateSatisfiedBatch(string batchNo, string workOrderNo, string salesOrderNo, string mainNo, BatchStatus status, int inputQty = 51)
+    private ProductionBatch CreateSatisfiedBatch(string batchNo, string workOrderNo, string salesOrderNo, BatchStatus status, int inputQty = 51)
     {
         return new ProductionBatch
         {
@@ -3146,9 +3142,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         // 工单需求调整：工单暂停（联动连带保证同主号未完结工单一致）
         ctx.Set<OrderDemandAdjustment>().Add(new OrderDemandAdjustment { WorkOrderId = wo.Id, IsUrging = false, IsBatchDelivery = false, IsPaused = true });
         await ctx.SaveChangesAsync();
@@ -3174,14 +3170,14 @@ public class WorkOrderExecutionServiceTests : TestBase
         {
             await SeedCustomerAsync(ctx, "测试客户");
             ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-            var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+            var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
             ctx.WorkOrders.Add(wo);
             ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
             {
                 WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
                 InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
             });
-            ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+            ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
             await ctx.SaveChangesAsync();
 
             var svc = CreateService(ctx, daily);
@@ -3200,14 +3196,14 @@ public class WorkOrderExecutionServiceTests : TestBase
         {
             await SeedCustomerAsync(ctx, "测试客户");
             ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-            var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+            var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
             ctx.WorkOrders.Add(wo);
             ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
             {
                 WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
                 InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
             });
-            ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+            ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
             ctx.Set<OrderDemandAdjustment>().Add(new OrderDemandAdjustment { WorkOrderId = wo.Id, IsUrging = false, IsBatchDelivery = false, IsPaused = true });
             await ctx.SaveChangesAsync();
 
@@ -3230,14 +3226,14 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
         {
             WorkOrderId = wo.Id, PlanDate = DateTime.Today, RequiredPieces = 100, RequiredWeight = 2500m,
             InputMultiple = 1, PlantGrade = "304", RawMaterialSpec = "219*8", RequiredDate = DateTime.Today
         });
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx, daily);
@@ -3258,11 +3254,11 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedWarehouseAsync(ctx, "成品仓库", WarehouseCodes.FinishedGoods);
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         // 完整入库 100 支 → 主号入库=完结(2)，真正闭环
         var warehouse = await ctx.Warehouses.FirstAsync();
-        ctx.InventoryBatches.Add(AddInbound("CK001", "WO001", "SO001", warehouse, 100, 2500m));
+        ctx.InventoryBatches.Add(AddInbound("CK001", "WO001", warehouse, 100, 2500m));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3280,10 +3276,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 批次在产：无强制完成时应判档3生产执行，强制完成 → 档1工单完成
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         // 工单需求调整：强制完成（主号级，与暂停互斥）
         ctx.Set<OrderDemandAdjustment>().Add(new OrderDemandAdjustment { WorkOrderId = wo.Id, IsForceCompleted = true });
         await ctx.SaveChangesAsync();
@@ -3303,9 +3299,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
         // 投料不足：10*2*0.98=19.6→20 → 有效流转=20% → 主号状态不满足
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 10));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3324,8 +3320,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3343,9 +3339,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
         // 批次已完成（无未产/在产/暂停批次）→ 成品检验档
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.Completed));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.Completed));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3364,10 +3360,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
         // 同主号 D01 下两个工单：WO001 在产、WO002 已完成
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B002", "WO002", "SO001", "D01", BatchStatus.Completed));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B002", "WO002", "SO001", BatchStatus.Completed));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3388,10 +3384,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
         // 同主号 D01 下两个工单，批次均已完成 → 两工单各自档4（成品检验）
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.Completed));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B002", "WO002", "SO001", "D01", BatchStatus.Completed));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.Completed));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B002", "WO002", "SO001", BatchStatus.Completed));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3411,9 +3407,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
         // 批次处于成检中（InFinalInspection）→ 档4，流转性应为 Normal（正常成检流程，非疑问）
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InFinalInspection));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InFinalInspection));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3431,9 +3427,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", lengthStatus: LengthStatus.Fixed, totalQty: 100, totalWeight: 2500m));
         // 批次全部完成 → 档4 且无未完成 → 流转性 Skip（无关注）
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.Completed));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.Completed));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -3454,12 +3450,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         var so = new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" };
         ctx.SalesOrders.Add(so);
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
 
         // 入库批 CK001 归属 WO001
-        var ib = AddInbound("CK001", "WO001", "SO001", warehouse, 100, 2500m);
+        var ib = AddInbound("CK001", "WO001", warehouse, 100, 2500m);
         ctx.InventoryBatches.Add(ib);
         await ctx.SaveChangesAsync();
 
@@ -3470,9 +3466,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.Set<OutboundRecord>().AddRange(o1, o2, o3);
         await ctx.SaveChangesAsync();
 
-        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress);
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
         b1.InputType = BatchInputType.Warehouse;
-        var b2 = CreateSatisfiedBatch("B002", "WO002", "SO001", "D02", BatchStatus.InProgress);
+        var b2 = CreateSatisfiedBatch("B002", "WO002", "SO001", BatchStatus.InProgress);
         b2.InputType = BatchInputType.Warehouse;
         ctx.ProductionBatches.AddRange(b1, b2);
         await ctx.SaveChangesAsync();
@@ -3513,10 +3509,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
 
-        var ib = AddInbound("CK001", "WO001", "SO001", warehouse, 100, 2500m);
+        var ib = AddInbound("CK001", "WO001", warehouse, 100, 2500m);
         ctx.InventoryBatches.Add(ib);
         await ctx.SaveChangesAsync();
 
@@ -3541,11 +3537,11 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var fg = await SeedWarehouseAsync(ctx, "订单成品区", WarehouseCodes.FinishedGoods);
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
 
         // 订单成品区的临界成品批（归属其它工单）→ 即使跨工单领用，也不计「库料使用」
-        var ib = AddInbound("FG001", "WO999", "SO001", fg, 100, 2000m);
+        var ib = AddInbound("FG001", "WO999", fg, 100, 2000m);
         ctx.InventoryBatches.Add(ib);
         await ctx.SaveChangesAsync();
 
@@ -3555,7 +3551,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.Set<OutboundRecord>().AddRange(o1, o2);
         await ctx.SaveChangesAsync();
 
-        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress);
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
         b1.InputType = BatchInputType.Warehouse;
         ctx.ProductionBatches.Add(b1);
         await ctx.SaveChangesAsync();
@@ -3582,13 +3578,13 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
 
-        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress);
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
         b1.InputType = BatchInputType.SplitFromNumber;
-        var b2 = CreateSatisfiedBatch("B002", "WO002", "SO001", "D02", BatchStatus.InProgress);
+        var b2 = CreateSatisfiedBatch("B002", "WO002", "SO001", BatchStatus.InProgress);
         b2.InputType = BatchInputType.Warehouse;
         ctx.ProductionBatches.AddRange(b1, b2);
         await ctx.SaveChangesAsync();
@@ -3623,12 +3619,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 
         // 荒管采购入库批（物料=荒管、来源=外购）归属 WO001
-        var ib = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
+        var ib = CreateArrivalInbound("CK001", "WO001", warehouse,
             MaterialForm.SemiFinished, QualityStatus.Qualified, 
             InboundSourceKeys.Purchase, 100, 1000m);
         ctx.InventoryBatches.Add(ib);
@@ -3648,9 +3644,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         // 前两张已开卡（本工单 / 挪用其它）；第三张未开卡
-        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress);
+        var b1 = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress);
         b1.InputType = BatchInputType.Warehouse;
-        var b2 = CreateSatisfiedBatch("B002", "WO002", "SO001", "D02", BatchStatus.InProgress);
+        var b2 = CreateSatisfiedBatch("B002", "WO002", "SO001", BatchStatus.InProgress);
         b2.InputType = BatchInputType.Warehouse;
         ctx.ProductionBatches.AddRange(b1, b2);
         await ctx.SaveChangesAsync();
@@ -3692,11 +3688,11 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 
-        var ib = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
+        var ib = CreateArrivalInbound("CK001", "WO001", warehouse,
             MaterialForm.SemiFinished, QualityStatus.Qualified, 
             InboundSourceKeys.Purchase, 100, 1000m);
         ctx.InventoryBatches.Add(ib);
@@ -3711,8 +3707,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         // 两张出库单合计 1000（历史数据未建立出库单关联）
         ctx.Set<OutboundRecord>().Add(AddProductionPick(ib, "CK001", "WO001", 12, 300m));
         ctx.Set<OutboundRecord>().Add(AddProductionPick(ib, "CK001", "WO002", 28, 700m));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B002", "WO002", "SO001", "D02", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B002", "WO002", "SO001", BatchStatus.InProgress));
         // 旧数据直接写批次投料重量（OutboundRecordId 为空）：300 / 100
         await ctx.SaveChangesAsync();
         var b1 = await ctx.ProductionBatches.FirstAsync(b => b.ProductionBatchNo == "B001");
@@ -3751,12 +3747,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 
         // 圆棒委外回收入库批（物料=圆棒、来源=委外）
-        var ib = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
+        var ib = CreateArrivalInbound("CK001", "WO001", warehouse,
             MaterialForm.RoughTube, QualityStatus.Qualified, 
             InboundSourceKeys.Subcontract, 40, 400m);
         ctx.InventoryBatches.Add(ib);
@@ -3790,8 +3786,8 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D02"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
         var wo2 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO002");
@@ -3809,7 +3805,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         // 批当前归属 WO002（入库时曾属 WO001、后改归属）；历史出库单工单号仍是 WO001
-        var ib = CreateArrivalInbound("CK001", "WO002", "SO001", warehouse,
+        var ib = CreateArrivalInbound("CK001", "WO002", warehouse,
             MaterialForm.SemiFinished, QualityStatus.Qualified,
             InboundSourceKeys.Purchase, 12, 300m);
         ctx.InventoryBatches.Add(ib);
@@ -3841,7 +3837,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         await SeedCustomerAsync(ctx, "测试客户");
         var warehouse = await SeedWarehouseAsync(ctx, "原料仓库");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 
@@ -3860,15 +3856,15 @@ public class WorkOrderExecutionServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         // ① 荒管批已被「委外制成品」整批出库（原口径残留 3920 幽灵未出库）
-        var ibSub = CreateArrivalInbound("CK001", "WO001", "SO001", warehouse,
+        var ibSub = CreateArrivalInbound("CK001", "WO001", warehouse,
             MaterialForm.RoughTube, QualityStatus.Qualified, InboundSourceKeys.Purchase, 10, 3920m);
         ibSub.RemainingQuantity = 0; ibSub.RemainingWeight = 0m;
         // ② 荒管批生产领用 600，在库剩 400
-        var ibSemi = CreateArrivalInbound("CK002", "WO001", "SO001", warehouse,
+        var ibSemi = CreateArrivalInbound("CK002", "WO001", warehouse,
             MaterialForm.SemiFinished, QualityStatus.Qualified, InboundSourceKeys.Purchase, 10, 1000m);
         ibSemi.RemainingQuantity = 4; ibSemi.RemainingWeight = 400m;
         // ③ 成品批已被「销售出库」整批出库（原口径残留 665）
-        var ibFinish = CreateArrivalInbound("CK003", "WO001", "SO001", warehouse,
+        var ibFinish = CreateArrivalInbound("CK003", "WO001", warehouse,
             MaterialForm.Finished, QualityStatus.Qualified, InboundSourceKeys.Purchase, 5, 665m);
         ibFinish.RemainingQuantity = 0; ibFinish.RemainingWeight = 0m;
         ctx.InventoryBatches.AddRange(ibSub, ibSemi, ibFinish);
@@ -3918,7 +3914,7 @@ public class WorkOrderExecutionServiceTests : TestBase
     }
 
     /// <summary>构造 G4~G6 到料入库批（物料二维 / 入库来源可指定）</summary>
-    private InventoryBatch CreateArrivalInbound(string batchNo, string workOrderNo, string salesOrderNo,
+    private InventoryBatch CreateArrivalInbound(string batchNo, string workOrderNo,
         Warehouse warehouse, MaterialForm form, QualityStatus quality,
         string inboundSource, int qty, decimal weight)
     {
@@ -3977,12 +3973,12 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
-        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO002", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         // WO001 已越过主工段（当前在「矫直」序号 2 > 主工段「冷轧」序号 1）→ 60冷轧不再待产（关注生产模式=null）
         // WO002 仍在主工段「冷轧」（序号 1 == 主工段序号 1，且未完成）→ 关注 60冷轧
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, "ColdRoll60", SectionKeys.Straighten, 5, null));
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B002", "WO002", "D01", BatchStatus.InProgress, "ColdRoll60", "ColdRolling", 2, null));
+        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", BatchStatus.InProgress, "ColdRoll60", SectionKeys.Straighten, 5, null));
+        ctx.ProductionBatches.Add(CreateDeformedBatch("B002", "WO002", BatchStatus.InProgress, "ColdRoll60", "ColdRolling", 2, null));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -4005,13 +4001,13 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
 
         // 批次 A：剩余工量小（5 天），当前 60冷轧(seq1)，后=冷拔(seq2)
-        var bA = CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, ProcessKeys.ColdRoll60, "ColdRolling", 5, null);
+        var bA = CreateDeformedBatch("B001", "WO001", BatchStatus.InProgress, ProcessKeys.ColdRoll60, "ColdRolling", 5, null);
         bA.ProcessGroups.Add(new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 2 });
         // 批次 B：剩余工量大（10 天），当前 冷拔(seq2)，后=成检(seq3)
-        var bB = CreateDeformedBatch("B002", "WO001", "D01", BatchStatus.InProgress, ProcessKeys.ColdDraw, "ColdDrawing", 10, null);
+        var bB = CreateDeformedBatch("B002", "WO001", BatchStatus.InProgress, ProcessKeys.ColdDraw, "ColdDrawing", 10, null);
         bB.ProcessGroups.Add(new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 2 });
         bB.ProcessGroups.Add(new() { ProcessName = ProcessKeys.AdditionalFinalInspection, SequenceNumber = 3 });
         ctx.ProductionBatches.AddRange(bA, bB);
@@ -4032,10 +4028,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
 
         // 未产批次（CurrentGroupName 为空）：现=null，后=序号最小的第一个生产模式（60冷轧 seq1）
-        var b = CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.None, null, null, 8, null);
+        var b = CreateDeformedBatch("B001", "WO001", BatchStatus.None, null, null, 8, null);
         b.ProcessGroups.Add(new() { ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 2 });
         ctx.ProductionBatches.Add(b);
         await ctx.SaveChangesAsync();
@@ -4054,9 +4050,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
 
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.Completed, ProcessKeys.ColdRoll60, "ColdRolling", 0, true));
+        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", BatchStatus.Completed, ProcessKeys.ColdRoll60, "ColdRolling", 0, true));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -4075,7 +4071,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 外购：成品采购计划覆盖全部重量
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
@@ -4087,7 +4083,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             LengthStatus = LengthStatus.Fixed,
             RequiredWeight = 2500m
         });
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx, new List<DailyOutputEstimateDto>
@@ -4108,7 +4104,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 内部生产：荒管采购计划
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
@@ -4122,7 +4118,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             RawMaterialSpec = "219*8",
             RequiredDate = DateTime.Today
         });
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx, new List<DailyOutputEstimateDto>
@@ -4143,7 +4139,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 外购成品采购计划覆盖一半重量，剩余一半需内部生产
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
@@ -4156,9 +4152,9 @@ public class WorkOrderExecutionServiceTests : TestBase
             RequiredWeight = 1250m
         });
         // 内部在制批次（未完成，不计入 completedOutput，仅保证主号有活动批次）
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         // 外购批次已完成（OutsourcedPurchased）：其重量已由成品采购计划覆盖，不得再经 completedOutput 重复扣减
-        var outsourced = CreateSatisfiedBatch("B002", "WO001", "SO001", "D01", BatchStatus.Completed);
+        var outsourced = CreateSatisfiedBatch("B002", "WO001", "SO001", BatchStatus.Completed);
         outsourced.ProductionType = "OutsourcedPurchased";
         outsourced.CurrentValidWeight = 1500;
         outsourced.InputWeight = 1500;
@@ -4187,13 +4183,13 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 本厂在制批次（保证档3）
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         // 对外加工批次：即便被错误地挂到同一工单号下，读模型防御过滤也必须将其排除。
         // 若混入，已生产/已放行产出 = 9999 > 总重 2500 → CapacityWorkDays 被错误压成 0。
-        var ext = CreateSatisfiedBatch("BE001", "WO001", "SO001", "D01", BatchStatus.Completed);
+        var ext = CreateSatisfiedBatch("BE001", "WO001", "SO001", BatchStatus.Completed);
         ext.ProductionType = ProductionTypeKeys.ExternalProcessing;
         ext.CurrentValidWeight = 9999;
         ext.InputWeight = 9999;
@@ -4219,10 +4215,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 20000m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 20000m);
         ctx.WorkOrders.Add(wo);
         // 在产批次（保证档3，且未成检 → 不计已生产产出）
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         // 委外制成品单：目标成重 15000kg 尚未回厂。未回部分不占本厂生产产能（类同外购）。
         ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
         {
@@ -4260,7 +4256,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 10000m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 10000m);
         ctx.WorkOrders.Add(wo);
         // 成品采购 6000 → 生产剩余 4000（ceil(4/4)=1 天）；未放行 10000（ceil(10/4)=3 天）
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
@@ -4268,7 +4264,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             WorkOrderId = wo.Id, PlanDate = DateTime.Today, PlantGrade = "304", Specification = "219*8",
             LengthStatus = LengthStatus.Fixed, RequiredWeight = 6000m
         });
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
@@ -4290,7 +4286,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
 
         // 生产侧委外单（目标规格 ≠ 发出规格），已完成：计划目标 60 支，实际回收 60 支
@@ -4314,7 +4310,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.InventoryBatches.Add(recov);
 
         // 本厂生产批次领用该回收批（开卡）
-        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 60);
+        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 60);
         ctx.ProductionBatches.Add(batch);
         await ctx.SaveChangesAsync();
 
@@ -4345,7 +4341,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
 
         // 检验侧委外单（目标规格 = 发出规格），已完成
@@ -4368,7 +4364,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.InventoryBatches.Add(recov);
 
         // 复检开卡：领用该回收批的生产批次（不属于生产侧「投料开卡」）
-        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 60);
+        var batch = CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 60);
         ctx.ProductionBatches.Add(batch);
         await ctx.SaveChangesAsync();
 
@@ -4398,7 +4394,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalQty: 100, totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalQty: 100, totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
 
         ctx.SubcontractFinishedOrders.Add(new SubcontractFinishedOrder
@@ -4420,7 +4416,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ctx.InventoryBatches.Add(recov);
 
         // 回收批被挪用给其它工单（WO002）投产——仍算本工单（WO001）已开卡
-        var diversionBatch = CreateSatisfiedBatch("B002", "WO002", "SO002", "D02", BatchStatus.InProgress, inputQty: 40);
+        var diversionBatch = CreateSatisfiedBatch("B002", "WO002", "SO002", BatchStatus.InProgress, inputQty: 40);
         ctx.ProductionBatches.Add(diversionBatch);
         await ctx.SaveChangesAsync();
 
@@ -4450,10 +4446,10 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 投料不足（10/100）→ 档2 原料锁定
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 10));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx, new List<DailyOutputEstimateDto> { new() { MinOuterDiameter = 18, DailyOutputTons = 4m } });
@@ -4473,9 +4469,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 10));
         // 荒管采购计划（纯生产）；RequiredDate = 今日 + 30 → 原料等待 30 天（2026-12-08 起参与固定时间）
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
         {
@@ -4504,9 +4500,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 10));
         // 纯外购：仅成品采购计划，要求到货日 = 今日 + 5
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
         {
@@ -4533,9 +4529,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
-        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", "D01", BatchStatus.InProgress, inputQty: 10));
+        ctx.ProductionBatches.Add(CreateSatisfiedBatch("B001", "WO001", "SO001", BatchStatus.InProgress, inputQty: 10));
         // 混合：荒管计划（原料等待 30 天）+ 成品采购（回厂日 15 天），工艺周期 10
         //   → max(原料等待 30 + 工艺周期 10, 回厂日 15) = 40
         ctx.PurchaseSemiPlans.Add(new PurchaseSemiPlan
@@ -4610,17 +4606,17 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 库存投料批次（Inventory 已完成）：被排除不计 completedOutput → 剩余重量=主号总重量=2500（本应高估 1 天）
-        var stock = CreateSatisfiedBatch("B002", "WO001", "SO001", "D01", BatchStatus.Completed);
+        var stock = CreateSatisfiedBatch("B002", "WO001", "SO001", BatchStatus.Completed);
         stock.ProductionType = "Inventory";
         stock.CurrentValidWeight = 1500;
         stock.InputWeight = 1500;
         stock.ProcessGroups = new List<ProcessGroup>();
         ctx.ProductionBatches.Add(stock);
         // 执行读模型标记该主号「工单完成」（ScheduleStage=1）
-        SeedSummary(ctx, "WO001", "SO001", "D01", specification: "219*8", totalWeight: 2500m);
+        SeedSummary(ctx, "WO001", "SO001", specification: "219*8", totalWeight: 2500m);
         await ctx.SaveChangesAsync();
         var es = ctx.Set<WorkOrderExecutionSummary>().Single();
         es.ScheduleStage = 1;
@@ -4643,17 +4639,17 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 库存投料批次（Inventory 已完成）：排除后剩余重量=2500
-        var stock = CreateSatisfiedBatch("B002", "WO001", "SO001", "D01", BatchStatus.Completed);
+        var stock = CreateSatisfiedBatch("B002", "WO001", "SO001", BatchStatus.Completed);
         stock.ProductionType = "Inventory";
         stock.CurrentValidWeight = 1500;
         stock.InputWeight = 1500;
         stock.ProcessGroups = new List<ProcessGroup>();
         ctx.ProductionBatches.Add(stock);
         // 执行读模型标记该主号「生产执行」（ScheduleStage=3）→ 不影响产能工量公式
-        SeedSummary(ctx, "WO001", "SO001", "D01", specification: "219*8", totalWeight: 2500m);
+        SeedSummary(ctx, "WO001", "SO001", specification: "219*8", totalWeight: 2500m);
         await ctx.SaveChangesAsync();
         var es = ctx.Set<WorkOrderExecutionSummary>().Single();
         es.ScheduleStage = 3;
@@ -4676,7 +4672,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 成品采购计划覆盖全部重量 → 剩余重量=0
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
@@ -4689,7 +4685,7 @@ public class WorkOrderExecutionServiceTests : TestBase
             RequiredWeight = 2500m
         });
         // 执行读模型标记该主号「生产执行」（ScheduleStage=3）→ 非档1，剩余≤0 时产能工量=0（显示「0天」）
-        SeedSummary(ctx, "WO001", "SO001", "D01", specification: "219*8", totalWeight: 2500m);
+        SeedSummary(ctx, "WO001", "SO001", specification: "219*8", totalWeight: 2500m);
         await ctx.SaveChangesAsync();
         var es = ctx.Set<WorkOrderExecutionSummary>().Single();
         es.ScheduleStage = 3;
@@ -4712,7 +4708,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         ctx.WorkOrders.Add(wo);
         // 纯外购：成品采购计划要求到货日 = 今日 + 5
         ctx.PurchaseFinishedPlans.Add(new PurchaseFinishedPlan
@@ -4741,7 +4737,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01", totalWeight: 2500m);
+        var wo = CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", totalWeight: 2500m);
         // 固定交货日（2026-03-01 为周日）使工作日回退结果可确定，避免依赖运行当天星期
         wo.DeliveryDate = new DateTime(2026, 3, 1);
         ctx.WorkOrders.Add(wo);
@@ -4774,9 +4770,9 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         // 在产批次：当前在 60冷轧·冷轧拔（目标工段）且未完成 → 60冷轧待量 = 1000
-        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", "D01", BatchStatus.InProgress, "ColdRoll60", "ColdRolling", 3, null));
+        ctx.ProductionBatches.Add(CreateDeformedBatch("B001", "WO001", BatchStatus.InProgress, "ColdRoll60", "ColdRolling", 3, null));
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
@@ -4815,7 +4811,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         ps.ColdRoll60.Should().Be(1000m); // 具体值示意（防 Exp 两侧同错）
     }
 
-    private ProductionBatch CreateDeformedBatch(string batchNo, string workOrderNo, string mainNo, BatchStatus status,
+    private ProductionBatch CreateDeformedBatch(string batchNo, string workOrderNo, BatchStatus status,
         string? currentGroupName, string? currentSectionName, int remainingWorkDays, bool? currentSectionCompleted)
     {
         return new ProductionBatch
@@ -5004,7 +5000,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 
@@ -5041,7 +5037,7 @@ public class WorkOrderExecutionServiceTests : TestBase
         using var ctx = CreateDbContext();
         await SeedCustomerAsync(ctx, "测试客户");
         ctx.SalesOrders.Add(new SalesOrder { OrderNumber = "SO001", SignDate = DateTime.Today, Status = SalesOrderStatus.Confirmed, RowVersion = new byte[8], CustomerShortName = "测试客户", Salesman = "测试业务员" });
-        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A", mainNo: "D01"));
+        ctx.WorkOrders.Add(CreateWorkOrder("WO001", "SO001", WorkOrderStatus.Confirmed, salesman: "业务员A"));
         await ctx.SaveChangesAsync();
         var wo1 = await ctx.WorkOrders.FirstAsync(w => w.WorkOrderNo == "WO001");
 

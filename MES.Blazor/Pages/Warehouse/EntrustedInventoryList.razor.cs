@@ -390,8 +390,6 @@ public partial class EntrustedInventoryList
     }
 
     // ===================== 入库历史：更正 / 删除 =====================
-    private bool IsEditing(int id) => _editingId == id;
-
     private void StartEdit(EntrustedInventoryDto item)
     {
         _editingId = item.Id;

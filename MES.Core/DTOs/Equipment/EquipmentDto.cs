@@ -10,6 +10,7 @@ public class EquipmentListDto
 {
     public int Id { get; set; }
     public string EquipmentCode { get; set; } = null!;
+    public string? EquipmentShortName { get; set; }
     public string EquipmentName { get; set; } = null!;
     public string? ModelNumber { get; set; }
     public string? TechnicalParams { get; set; }
@@ -18,22 +19,21 @@ public class EquipmentListDto
     public string? Remark { get; set; }
     public string Location { get; set; } = string.Empty;
     public string? RelatedSection { get; set; }
+    public string? RelatedProcessKey { get; set; }
 
     // 点检
     public bool NeedInspection { get; set; }
     public string? InspectionPerson { get; set; }
     public int InspectionCycleDays { get; set; }
     public DateTime? LastInspectionDate { get; set; }
-    public DateTime? CurrentInspectionStartDate { get; set; }
-    public EquipmentTaskStatus InspectionStatus { get; set; }  // 物化存储
+    public EquipmentTaskStatus InspectionStatus { get; set; }  // 查询时实时计算
 
     // 保养
     public bool NeedMaintenance { get; set; }
     public string? MaintPerson { get; set; }
     public int MaintCycleDays { get; set; }
     public DateTime? LastMaintDate { get; set; }
-    public DateTime? CurrentMaintStartDate { get; set; }
-    public EquipmentTaskStatus MaintStatus { get; set; }  // 物化存储
+    public EquipmentTaskStatus MaintStatus { get; set; }  // 查询时实时计算
 
     // 维修
     public DateTime? LastRepairDate { get; set; }
@@ -57,18 +57,25 @@ public class EquipmentDetailDto : EquipmentListDto
 /// <summary>
 /// 设备下拉选项 DTO（精简字段）。
 ///
-/// 用途：维修工单建单页的设备选择（<c>GET api/equipment/options</c>，仅需登录）。
+/// 用途：维修工单建单页的设备选择（<c>GET api/equipment/options</c>，仅需登录）；
+/// 以及生产记录 / 检验记录的「生产设备」受控下拉（按「关联工段 + 关联生产模式」过滤）。
 /// 存在理由：「设备维修」域自 2026-09-16 起整域仅需登录，而全字段台账
 /// <c>GET api/equipment/all</c> 仍受 EquipmentView 控制 → 建单页若直连 all，
 /// 现场岗会 403 静默失效（下拉空白、无报错）。
-/// ⚠️ 只放「选设备」必需的 4 个字段，勿顺手加字段把它变成台账副本。
+/// ⚠️ 只放「选设备 + 按工段/生产模式过滤」必需的字段，勿顺手加字段把它变成台账副本。
 /// </summary>
 public class EquipmentOptionDto
 {
     public int Id { get; set; }
     public string EquipmentCode { get; set; } = null!;
+    /// <summary>设备简写（下拉显示优先，空则回退 EquipmentName）</summary>
+    public string? EquipmentShortName { get; set; }
     public string EquipmentName { get; set; } = null!;
     public string Location { get; set; } = string.Empty;
+    /// <summary>关联工段（英文 Key 逗号分隔串；空 = 不关联任何工段）</summary>
+    public string? RelatedSection { get; set; }
+    /// <summary>关联生产模式（英文 Key 逗号分隔串；空 = 适用于全部生产模式）</summary>
+    public string? RelatedProcessKey { get; set; }
 }
 
 /// <summary>
@@ -77,6 +84,7 @@ public class EquipmentOptionDto
 public class CreateEquipmentRequest
 {
     public string EquipmentCode { get; set; } = null!;
+    public string? EquipmentShortName { get; set; }
     public string EquipmentName { get; set; } = null!;
     public string? ModelNumber { get; set; }
     public string? TechnicalParams { get; set; }
@@ -85,18 +93,17 @@ public class CreateEquipmentRequest
     public string? Remark { get; set; }
     public string Location { get; set; } = string.Empty;
     public string? RelatedSection { get; set; }
+    public string? RelatedProcessKey { get; set; }
 
     // 点检
     public bool NeedInspection { get; set; }
     public string? InspectionPerson { get; set; }
     public int InspectionCycleDays { get; set; } = 7;
-    public DateTime? CurrentInspectionStartDate { get; set; }
 
     // 保养
     public bool NeedMaintenance { get; set; }
     public string? MaintPerson { get; set; }
     public int MaintCycleDays { get; set; } = 30;
-    public DateTime? CurrentMaintStartDate { get; set; }
 
     // 状态
     public LifecycleStatus LifecycleStatus { get; set; } = LifecycleStatus.Active;
@@ -109,6 +116,7 @@ public class CreateEquipmentRequest
 public class UpdateEquipmentRequest
 {
     public string EquipmentCode { get; set; } = null!;
+    public string? EquipmentShortName { get; set; }
     public string EquipmentName { get; set; } = null!;
     public string? ModelNumber { get; set; }
     public string? TechnicalParams { get; set; }
@@ -117,18 +125,17 @@ public class UpdateEquipmentRequest
     public string? Remark { get; set; }
     public string Location { get; set; } = string.Empty;
     public string? RelatedSection { get; set; }
+    public string? RelatedProcessKey { get; set; }
 
     // 点检
     public bool NeedInspection { get; set; }
     public string? InspectionPerson { get; set; }
     public int InspectionCycleDays { get; set; } = 7;
-    public DateTime? CurrentInspectionStartDate { get; set; }
 
     // 保养
     public bool NeedMaintenance { get; set; }
     public string? MaintPerson { get; set; }
     public int MaintCycleDays { get; set; } = 30;
-    public DateTime? CurrentMaintStartDate { get; set; }
 
     // 状态（不含点检/保养/运行状态）
     public LifecycleStatus LifecycleStatus { get; set; }

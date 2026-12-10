@@ -111,7 +111,7 @@ public class InspectionPatrolService
         catch (Exception ex) { return ApiResponse<InspectionPatrolLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>在产单位/在产设备号/在产操作人 候选（档案驱动）</summary>
+    /// <summary>在产单位·车间 候选（区域车间字典 ∪ 委外单位档案）</summary>
     public async Task<ApiResponse<InspectionPatrolPositionOptionsDto>> GetPositionOptionsAsync()
     {
         try

@@ -28,7 +28,7 @@ public class OrderDemandAdjustmentServiceTests : TestBase
         return new OrderDemandAdjustmentService(ctx, woMock.Object, new MemoryCache(new MemoryCacheOptions()));
     }
 
-    private void SeedWorkOrder(AppDbContext ctx, int id, string workOrderNo, string salesOrderNo = "SO001", string productionMainNo = "D01")
+    private void SeedWorkOrder(AppDbContext ctx, int id, string workOrderNo, string salesOrderNo = "SO001")
     {
         ctx.Set<MES.Data.Entities.WorkOrder.WorkOrder>().Add(new MES.Data.Entities.WorkOrder.WorkOrder
         {

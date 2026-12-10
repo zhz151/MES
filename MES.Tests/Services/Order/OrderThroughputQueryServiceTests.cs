@@ -28,7 +28,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     private static OrderThroughputQueryService CreateService(AppDbContext ctx) => new(ctx);
 
     /// <summary>造一条工单执行快照行（订单月归属只取 SalesOrderNo / ScheduleStage / WarehousingEndDate）</summary>
-    private static WorkOrderExecutionSummary NewSummary(string orderNo, string mainNo, int stage,
+    private static WorkOrderExecutionSummary NewSummary(string orderNo, int stage,
         DateTime? warehousingEndDate, int woId = 1)
         => new()
         {
@@ -196,10 +196,10 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // SO-A 两个主号均完成 → 完成日取最大值 2026-01-20
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 1, 15), woId: 1),
-            NewSummary(OrderA, "G101", stage: 1, new DateTime(2026, 1, 20), woId: 2),
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 1, 15), woId: 1),
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 1, 20), woId: 2),
             // SO-B 单工单完成 2026-02-10
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 2, 10), woId: 3));
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 2, 10), woId: 3));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m),
             NewProductionBatch("PB-A2", OrderA, ProductionTypeKeys.RoughTube, 500m),
@@ -224,8 +224,8 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // SO-A 两个主号：一个完成、一个仍在生产（档 3）→ 归并后档位=3，整单不计入
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 1, 15), woId: 1),
-            NewSummary(OrderA, "G101", stage: 3, null, woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 1, 15), woId: 1),
+            NewSummary(OrderA, stage: 3, null, woId: 2));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         await ctx.SaveChangesAsync();
 
@@ -240,9 +240,9 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         var windowStart = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-11);
         // SO-A 完成日早于 12 个月窗口 → 隐藏
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, windowStart.AddDays(-1)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, windowStart.AddDays(-1)));
         // SO-B 未完成（档 4 成检）→ 不产生行
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderB, "G200", stage: 4, null, woId: 2));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderB, stage: 4, null, woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.RoughTube, 800m));
@@ -261,9 +261,9 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // 三个完成日：2026-03-20 / 2026-04-02 / 2026-06-28，均落入 [2026-03-15, 2026-06-20]
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 20), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 4, 2), woId: 2),
-            NewSummary("SO-C", "G300", stage: 1, new DateTime(2026, 6, 28), woId: 3));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 20), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 4, 2), woId: 2),
+            NewSummary("SO-C", stage: 1, new DateTime(2026, 6, 28), woId: 3));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.RoughTube, 200m),
@@ -286,10 +286,10 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // 边界四例：起日前一天 / 起日当天（含）/ 止日当天（含）/ 止日后一天
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary("SO-BEFORE", "G100", stage: 1, new DateTime(2026, 3, 14), woId: 1),
-            NewSummary("SO-ON-FROM", "G200", stage: 1, new DateTime(2026, 3, 15), woId: 2),
-            NewSummary("SO-ON-TO", "G300", stage: 1, new DateTime(2026, 4, 10), woId: 3),
-            NewSummary("SO-AFTER", "G400", stage: 1, new DateTime(2026, 4, 11), woId: 4));
+            NewSummary("SO-BEFORE", stage: 1, new DateTime(2026, 3, 14), woId: 1),
+            NewSummary("SO-ON-FROM", stage: 1, new DateTime(2026, 3, 15), woId: 2),
+            NewSummary("SO-ON-TO", stage: 1, new DateTime(2026, 4, 10), woId: 3),
+            NewSummary("SO-AFTER", stage: 1, new DateTime(2026, 4, 11), woId: 4));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-1", "SO-BEFORE", ProductionTypeKeys.RoughTube, 1m),
             NewProductionBatch("PB-2", "SO-ON-FROM", ProductionTypeKeys.RoughTube, 10m),
@@ -314,8 +314,8 @@ public class OrderThroughputQueryServiceTests : TestBase
         var thisMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 5);
         var lastMonth = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1).AddMonths(-1).AddDays(4);
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, lastMonth, woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, thisMonth, woId: 2));
+            NewSummary(OrderA, stage: 1, lastMonth, woId: 1),
+            NewSummary(OrderB, stage: 1, thisMonth, woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.RoughTube, 200m));
@@ -334,7 +334,7 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // 完成日远早于默认 12 个月窗口（3 年前）
         var oldDone = new DateTime(DateTime.Today.Year - 3, 5, 12);
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, oldDone));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, oldDone));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 700m));
         await ctx.SaveChangesAsync();
 
@@ -356,8 +356,8 @@ public class OrderThroughputQueryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2020, 1, 10), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2030, 1, 10), woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2020, 1, 10), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2030, 1, 10), woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.RoughTube, 200m));
@@ -382,7 +382,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_日期区间_起晚于止返回空行()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m));
         await ctx.SaveChangesAsync();
 
@@ -400,7 +400,7 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // 2026-11-17 六库划分：非合格料随形态分散（荒管次品留荒管库），次品入库不再只看成品不合格区
         var rawWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.Raw, "荒管库");
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-X", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         var defectBatch = NewInventoryBatch(rawWh.Id, "IB-D1", MaterialForm.RoughTube, QualityStatus.Defect,
             InboundSourceKeys.ProductionInbound, 200m, productionBatchNo: "PB-X");
@@ -431,7 +431,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "成品库");
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 4, 1)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 4, 1)));
         // 2026-11-19 借料：生产统计按生产批次工单（A）归集，故生产批次工单须与入库批工单一致
         ctx.ProductionBatches.Add(NewProductionBatch("PB-U", OrderA, ProductionTypeKeys.InProcess, 500m, workOrderNo: "WO-F1"));
         ctx.WorkOrders.Add(NewWorkOrder("WO-F1", OrderA));
@@ -459,7 +459,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         var fgWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedGoods, "成品库");
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 4, 1)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 4, 1)));
         // 2026-11-19 借料：生产统计按生产批次工单（A）归集，故生产批次工单须与入库批工单一致
         ctx.ProductionBatches.Add(NewProductionBatch("PB-U", OrderA, ProductionTypeKeys.InProcess, 500m, workOrderNo: "WO-F1"));
         ctx.WorkOrders.Add(NewWorkOrder("WO-F1", OrderA));
@@ -492,7 +492,7 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         var wipWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.WorkInProgress, "余料库");
         var fgStockWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 5, 8)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 5, 8)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-R", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         ctx.InventoryBatches.AddRange(
             NewInventoryBatch(wipWh.Id, "IB-S1", MaterialForm.Surplus, QualityStatus.Qualified,
@@ -517,7 +517,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_口径切换_合计档与单一生产类型档分别取数()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 6, 1)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 6, 1)));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-S1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-S2", OrderA, ProductionTypeKeys.OutsourcedPurchased, 900m),
@@ -540,7 +540,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_未知口径_归一为全部并回带回口径Key()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 6, 1)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 6, 1)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-S1", OrderA, ProductionTypeKeys.RoughTube, 100m));
         await ctx.SaveChangesAsync();
 
@@ -557,8 +557,8 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // 同一完成月（2026-06）两个订单：SO-A 有荒管批次，SO-B 只有外购批次
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 6, 3), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 6, 8), woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 6, 3), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 6, 8), woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.OutsourcedPurchased, 900m));
@@ -585,8 +585,8 @@ public class OrderThroughputQueryServiceTests : TestBase
         var ctx = CreateDbContext();
         // SO-A 完成月有荒管批次；SO-B 完成月只有对外加工批次（不在任何报表口径内）
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 6, 3), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 7, 8), woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 6, 3), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 7, 8), woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 100m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.ExternalProcessing, 500m));
@@ -611,7 +611,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_分母为零_比率返回null不渲染()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 7, 1)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 7, 1)));
         // 投料重为空 → 生产投料净量 0，且无任何产出 → 两比率均为 null
         ctx.ProductionBatches.Add(NewProductionBatch("PB-N", OrderA, ProductionTypeKeys.RoughTube, null));
         await ctx.SaveChangesAsync();
@@ -628,7 +628,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetMonthlySummaryAsync_无完成订单_直接返回空行为不查询明细()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 0, null));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 0, null));
         await ctx.SaveChangesAsync();
 
         var result = await CreateService(ctx).GetMonthlySummaryAsync(ProductionScopeKeys.All);
@@ -651,8 +651,8 @@ public class OrderThroughputQueryServiceTests : TestBase
 
         // SO-A / SO-B 同月完成（2026-03）
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 3, 20), woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 3, 20), woId: 2));
         ctx.ProductionBatches.AddRange(
             // 2026-11-19 借料：生产统计按生产批次工单（A）归集，故生产批次工单须与入库批工单一致
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m, workOrderNo: "WO-A1"),
@@ -721,7 +721,7 @@ public class OrderThroughputQueryServiceTests : TestBase
         var fgStockWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.FinishedStock, "备料成品区");
         var externalWh = await SeedWarehouseWithCodeAsync(ctx, WarehouseCodes.ExternalFinished, "外来成品待检区");
 
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m, workOrderNo: "WO-A1"));
         ctx.WorkOrders.Add(NewWorkOrder("WO-A1", OrderA));
         ctx.InventoryBatches.AddRange(
@@ -781,7 +781,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetOrderDetailsAsync_工单明细_合计等于订单级且含未指定工单行()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m, workOrderNo: "WO-A1"),
             NewProductionBatch("PB-A2", OrderA, ProductionTypeKeys.RoughTube, 500m, workOrderNo: "WO-A2"),
@@ -812,7 +812,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetOrderDetailsAsync_订单头字段_取自订单列表读模型()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         ctx.OrderListSummaries.Add(NewOrderListSummary(11, OrderA, new DateTime(2025, 12, 20),
             customerShortName: "终端客户乙", hasDelayPenalty: true, totalContractWeight: 8888, itemCount: 7,
@@ -837,7 +837,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetOrderDetailsAsync_读模型缺行_头字段留省不阻断()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         await ctx.SaveChangesAsync();
 
@@ -855,8 +855,8 @@ public class OrderThroughputQueryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 1, 15), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 2, 20), woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 1, 15), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 2, 20), woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.RoughTube, 2000m));
@@ -877,7 +877,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetOrderDetailsAsync_默认模式_月份不符或为空返回空()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5)));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5)));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         await ctx.SaveChangesAsync();
 
@@ -895,8 +895,8 @@ public class OrderThroughputQueryServiceTests : TestBase
     {
         var ctx = CreateDbContext();
         ctx.WorkOrderExecutionSummaries.AddRange(
-            NewSummary(OrderA, "G100", stage: 1, new DateTime(2026, 3, 5), woId: 1),
-            NewSummary(OrderB, "G200", stage: 1, new DateTime(2026, 3, 20), woId: 2));
+            NewSummary(OrderA, stage: 1, new DateTime(2026, 3, 5), woId: 1),
+            NewSummary(OrderB, stage: 1, new DateTime(2026, 3, 20), woId: 2));
         ctx.ProductionBatches.AddRange(
             NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m),
             NewProductionBatch("PB-B1", OrderB, ProductionTypeKeys.OutsourcedPurchased, 2000m));
@@ -920,7 +920,7 @@ public class OrderThroughputQueryServiceTests : TestBase
     public async Task GetOrderDetailsAsync_无完成订单_返回空列表()
     {
         var ctx = CreateDbContext();
-        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, "G100", stage: 3, null));
+        ctx.WorkOrderExecutionSummaries.Add(NewSummary(OrderA, stage: 3, null));
         ctx.ProductionBatches.Add(NewProductionBatch("PB-A1", OrderA, ProductionTypeKeys.RoughTube, 1000m));
         await ctx.SaveChangesAsync();
 

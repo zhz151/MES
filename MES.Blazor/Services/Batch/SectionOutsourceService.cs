@@ -145,6 +145,16 @@ public class SectionOutsourceService
         catch (Exception ex) { return ApiResponse<List<OutsourceRecoveryDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<OutsourceRecoveryDto>> UpdateRecoveryAsync(int id, UpdateOutsourceRecoveryRequest request)
+    {
+        try
+        {
+            return await _http.PutAsJsonAsync<UpdateOutsourceRecoveryRequest, ApiResponse<OutsourceRecoveryDto>>($"{BaseUrl}/recovery/{id}", request)
+                   ?? ApiResponse<OutsourceRecoveryDto>.Fail("更新回收失败");
+        }
+        catch (Exception ex) { return ApiResponse<OutsourceRecoveryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<object>> DeleteRecoveryAsync(int id)
     {
         try

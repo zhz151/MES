@@ -11,7 +11,12 @@ public class Equipment : BaseEntity
     public string EquipmentCode { get; set; } = string.Empty;
 
     /// <summary>
-    /// 设备名称
+    /// 设备简写
+    /// </summary>
+    public string? EquipmentShortName { get; set; }
+
+    /// <summary>
+    /// 设备全称（原「设备名称」）
     /// </summary>
     public string EquipmentName { get; set; } = string.Empty;
 
@@ -50,6 +55,11 @@ public class Equipment : BaseEntity
     /// </summary>
     public string? RelatedSection { get; set; }
 
+    /// <summary>
+    /// 关联生产模式（存 ProcessDefinitions.ProcessKey，显示走生产模式中文名）
+    /// </summary>
+    public string? RelatedProcessKey { get; set; }
+
     // ========== 点检参数 ==========
 
     /// <summary>
@@ -71,11 +81,6 @@ public class Equipment : BaseEntity
     /// 最近点检日期
     /// </summary>
     public DateTime? LastInspectionDate { get; set; }
-
-    /// <summary>
-    /// 本次点检日起始
-    /// </summary>
-    public DateTime? CurrentInspectionStartDate { get; set; }
 
     // ========== 保养参数 ==========
 
@@ -99,30 +104,17 @@ public class Equipment : BaseEntity
     /// </summary>
     public DateTime? LastMaintDate { get; set; }
 
-    /// <summary>
-    /// 本次保养日起始
-    /// </summary>
-    public DateTime? CurrentMaintStartDate { get; set; }
-
     /// <summary>最近维修日期（从RepairOrder取最近RepairEndTime）</summary>
     public DateTime? LastRepairDate { get; set; }
 
-    // ========== 物化状态字段（由 RepairOrder/InspectionRecord/MaintenanceOrder 写操作同步更新） ==========
+    // ========== 物化状态字段（由 RepairOrder 写操作同步更新） ==========
 
     /// <summary>
     /// 运行状态：Normal(正常) / Pending(待维修) / InProgress(维修中)
     /// </summary>
     public string RunningStatus { get; set; } = nameof(MES.Core.Enums.RunningStatus.Normal);
 
-    /// <summary>
-    /// 点检状况：NotApplicable(不适用) / Pending(待执行) / Normal(正常) / Overdue(逾期)
-    /// </summary>
-    public string InspectionStatus { get; set; } = nameof(MES.Core.Enums.EquipmentTaskStatus.NotApplicable);
-
-    /// <summary>
-    /// 保养状况：NotApplicable(不适用) / Pending(待执行) / Normal(正常) / Overdue(逾期)
-    /// </summary>
-    public string MaintStatus { get; set; } = nameof(MES.Core.Enums.EquipmentTaskStatus.NotApplicable);
+    // 点检状况 / 保养状况改为查询时实时计算（依赖「今天」会随时间过期，不落库）
 
     // ========== 状态字段（存储） ==========
 

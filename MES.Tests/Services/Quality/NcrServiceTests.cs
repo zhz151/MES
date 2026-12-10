@@ -542,7 +542,7 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetSourcePhotosAsync_不合格反馈_返回反馈单照片()
+    public async Task GetSourcePhotosAsync_自检反馈_返回反馈单照片()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -555,8 +555,7 @@ public class NcrServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "冷拔",
-            SectionName = SectionKeys.ColdRolling,
-            DefectQuantity = 3
+            SectionName = SectionKeys.ColdRolling
         };
         ctx.NonconformingFeedbacks.Add(feedback);
         await ctx.SaveChangesAsync();
@@ -806,7 +805,7 @@ public class NcrServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPendingChecksAsync_不合格反馈_未生成NCR_无条件列出()
+    public async Task GetPendingChecksAsync_自检反馈_未生成NCR_无条件列出()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -825,10 +824,6 @@ public class NcrServiceTests : TestBase
             SectionName = SectionKeys.Straighten,
             SequenceNumber = 1,
             PlantGrade = "304",
-            IncomingQuantity = 100,
-            IncomingWeight = 1000m,
-            DefectQuantity = 10,
-            DefectWeight = 100,
             ProblemDescription = "表面划伤"
         });
         await ctx.SaveChangesAsync();
@@ -836,47 +831,21 @@ public class NcrServiceTests : TestBase
 
         var result = await svc.GetPendingChecksAsync();
 
-        // 人工上报不受阈值约束：即便不合格支数远低于阈值也必须列出
+        // 自检反馈不受阈值约束：凡未生成 NCR 的反馈单一律列出
         var item = result.Should().ContainSingle(r =>
             r.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback)).Which;
         item.ProductionBatchNo.Should().Be("BATCH001");
         item.FlowDirection.Should().BeNull();           // 流向留空（人工上报无检验记录带出）
-        item.DefectQuantity.Should().Be(10);
-        item.TotalQuantity.Should().Be(100);            // 分母 = 来料支数
-        item.Percentage.Should().Be(10m);               // 10 / 100
+        // 2026-12-10 起自检反馈不再采集支数/重量/占比 → 数量列全 0、重量 null
+        item.DefectQuantity.Should().Be(0);
+        item.DefectiveWeight.Should().BeNull();
+        item.TotalQuantity.Should().Be(0);
+        item.Percentage.Should().Be(0m);
         item.NonconformingFeedbackId.Should().NotBeNull();
     }
 
     [Fact]
-    public async Task GetPendingChecksAsync_不合格反馈_来料支数为空_占比为0()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        ctx.NonconformingFeedbacks.Add(new NonconformingFeedback
-        {
-            ReportDate = DateTime.Today,
-            Reporter = "李四",
-            SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
-            ProductionBatchId = batch.Id,
-            ProductionBatchNo = "BATCH001",
-            ProcessGroupId = 1,
-            ProcessName = "60冷轧",
-            SectionName = SectionKeys.Straighten,
-            DefectQuantity = 3
-        });
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var result = await svc.GetPendingChecksAsync();
-
-        var item = result.Should().ContainSingle(r =>
-            r.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback)).Which;
-        item.TotalQuantity.Should().Be(0);
-        item.Percentage.Should().Be(0m);
-    }
-
-    [Fact]
-    public async Task GetPendingChecksAsync_不合格反馈_已生成NCR_不再列出()
+    public async Task GetPendingChecksAsync_自检反馈_已生成NCR_不再列出()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -889,8 +858,7 @@ public class NcrServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "60冷轧",
-            SectionName = SectionKeys.Straighten,
-            DefectQuantity = 10
+            SectionName = SectionKeys.Straighten
         };
         ctx.NonconformingFeedbacks.Add(feedback);
         await ctx.SaveChangesAsync();
@@ -1046,8 +1014,7 @@ public class NcrServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "冷拔",
-            SectionName = SectionKeys.ColdRolling,
-            DefectQuantity = 3
+            SectionName = SectionKeys.ColdRolling
         });
         await ctx.SaveChangesAsync();
         var svc = CreateService(ctx);
@@ -1073,8 +1040,7 @@ public class NcrServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = 1,
             ProcessName = "冷拔",
-            SectionName = SectionKeys.ColdRolling,
-            DefectQuantity = 3
+            SectionName = SectionKeys.ColdRolling
         };
         ctx.NonconformingFeedbacks.Add(feedback);
         await ctx.SaveChangesAsync();
@@ -1311,7 +1277,7 @@ public class NcrServiceTests : TestBase
         row.TotalWeight.Should().Be(100);
     }
 
-    // ========== 单据式打印（含关联不合格反馈照片） ==========
+    // ========== 单据式打印（含关联自检反馈照片） ==========
 
     /// <summary>1×1 PNG（最小合法图片，用于验证照片嵌入渲染路径）</summary>
     private const string TinyPngBase64 =

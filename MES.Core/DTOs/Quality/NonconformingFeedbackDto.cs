@@ -50,30 +50,13 @@ public class NonconformingFeedbackDto
     /// <summary>执行序号（随工段同空同有）</summary>
     public int? SequenceNumber { get; set; }
 
-    /// <summary>检验项目（仅成品检验来源有值，其余来源为空）</summary>
-    public string? InspectionItem { get; set; }
-
     /// <summary>产类（英文 Key，系统自动计算）</summary>
     public string? ProductStatus { get; set; }
 
     /// <summary>工厂牌号</summary>
     public string? PlantGrade { get; set; }
 
-    // ---------- G3: 数量信息 ----------
-
-    /// <summary>来料支数</summary>
-    public int? IncomingQuantity { get; set; }
-
-    /// <summary>来料重量(kg)</summary>
-    public decimal? IncomingWeight { get; set; }
-
-    /// <summary>不合格支数</summary>
-    public int? DefectQuantity { get; set; }
-
-    /// <summary>不合格重量(kg)</summary>
-    public int? DefectWeight { get; set; }
-
-    // ---------- G4: 问题信息 ----------
+    // ---------- G3: 问题信息 ----------
 
     /// <summary>问题描述</summary>
     public string? ProblemDescription { get; set; }
@@ -150,24 +133,12 @@ public class CreateNonconformingFeedbackRequest
     [MaxLength(100)]
     public string? ManufacturingSpec { get; set; }
 
-    /// <summary>工段名称（生产工段/过程检验档必填；成品检验档忽略）</summary>
+    /// <summary>工段名称（必填）</summary>
     [MaxLength(50)]
     public string? SectionName { get; set; }
 
     /// <summary>执行序号（传0或留空则由服务端从生产模式解析）</summary>
     public int? SequenceNumber { get; set; }
-
-    /// <summary>检验项目（成品检验档必填；其余档忽略）</summary>
-    public string? InspectionItem { get; set; }
-
-    public int? IncomingQuantity { get; set; }
-
-    public decimal? IncomingWeight { get; set; }
-
-    public int? DefectQuantity { get; set; }
-
-    /// <summary>不合格重量（留空则由服务端按支数比理论计算）</summary>
-    public int? DefectWeight { get; set; }
 
     [MaxLength(500)]
     public string? ProblemDescription { get; set; }
@@ -204,23 +175,11 @@ public class UpdateNonconformingFeedbackRequest
     [MaxLength(100)]
     public string? ManufacturingSpec { get; set; }
 
-    /// <summary>工段名称（生产工段/过程检验档必填；成品检验档忽略并清空）</summary>
+    /// <summary>工段名称（必填）</summary>
     [MaxLength(50)]
     public string? SectionName { get; set; }
 
     public int? SequenceNumber { get; set; }
-
-    /// <summary>检验项目（成品检验档必填；其余档忽略并清空）</summary>
-    public string? InspectionItem { get; set; }
-
-    public int? IncomingQuantity { get; set; }
-
-    public decimal? IncomingWeight { get; set; }
-
-    public int? DefectQuantity { get; set; }
-
-    /// <summary>不合格重量（留空则由服务端按支数比理论计算）</summary>
-    public int? DefectWeight { get; set; }
 
     [MaxLength(500)]
     public string? ProblemDescription { get; set; }

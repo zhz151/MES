@@ -164,48 +164,43 @@ public class RawMaterialLockMatrixRowsTests
     [Fact]
     public void 弹窗形态解析_行键两矩阵映射正确()
     {
-        // 完善用料单行 → Improve（与 purchaseOnly 无关）
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.ImprovePlan, false)
+        // 完善用料单行 → Improve
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.ImprovePlan)
             .Should().Be(PendingMaterialDialogKind.Improve);
 
         // 执行 5 阶段 → 各自形态
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased, false)
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanUnpurchased)
             .Should().Be(PendingMaterialDialogKind.ExecutePlanUnpurchased);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending, false)
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanOrderedPending)
             .Should().Be(PendingMaterialDialogKind.ExecutePlanOrderedPending);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut, false)
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanArrivedPendingOut)
             .Should().Be(PendingMaterialDialogKind.ExecutePlanArrivedPendingOut);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened, false)
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanPlanOutSelfUnopened)
             .Should().Be(PendingMaterialDialogKind.ExecutePlanOutSelfUnopened);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanUnplanned, false)
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanUnplanned)
             .Should().Be(PendingMaterialDialogKind.ExecuteUnplanned);
 
-        // 成购四行：成品口径形态（与 purchaseOnly 无关）
-        foreach (var purchaseOnly in new[] { false, true })
-        {
-            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased, purchaseOnly)
-                .Should().Be(PendingMaterialDialogKind.PurchaseUnpurchased);
-            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending, purchaseOnly)
-                .Should().Be(PendingMaterialDialogKind.PurchaseOrderedPending);
-            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut, purchaseOnly)
-                .Should().Be(PendingMaterialDialogKind.PurchaseArrivedPendingOut);
-            PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened, purchaseOnly)
-                .Should().Be(PendingMaterialDialogKind.PurchaseOutSelfUnopened);
-        }
+        // 成购四行：成品口径形态
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishUnpurchased)
+            .Should().Be(PendingMaterialDialogKind.PurchaseUnpurchased);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishOrderedPending)
+            .Should().Be(PendingMaterialDialogKind.PurchaseOrderedPending);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishArrivedPendingOut)
+            .Should().Be(PendingMaterialDialogKind.PurchaseArrivedPendingOut);
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockMatrixRows.ExecutePlanFinishOutSelfUnopened)
+            .Should().Be(PendingMaterialDialogKind.PurchaseOutSelfUnopened);
 
         // 质量补料：真实备注键 → 专属形态
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.QualityReplenish, false)
-            .Should().Be(PendingMaterialDialogKind.QualityReplenish);
-        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.QualityReplenish, true)
+        PendingMaterialDialogKindExtensions.Resolve(RawMaterialLockRemarkKeys.QualityReplenish)
             .Should().Be(PendingMaterialDialogKind.QualityReplenish);
 
         // 待投料 7 行形态互不串位（完善 + 5 阶段 + 质量补料 = 7 个不同形态）
         RawMaterialLockMatrixRows.PendingRows
-            .Select(k => PendingMaterialDialogKindExtensions.Resolve(k, false))
+            .Select(PendingMaterialDialogKindExtensions.Resolve)
             .Should().OnlyHaveUniqueItems();
         // 成购 4 行形态互不串位（4 个不同成品形态）
         RawMaterialLockMatrixRows.PurchaseRows
-            .Select(k => PendingMaterialDialogKindExtensions.Resolve(k, true))
+            .Select(PendingMaterialDialogKindExtensions.Resolve)
             .Should().OnlyHaveUniqueItems();
     }
 }
