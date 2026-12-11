@@ -237,12 +237,11 @@ public class AppMenuTests
         scan.Children.Should().Contain(n => n.Label == "报工扫码" && n.Href == "/mobile-report" && n.Policy == null);
         scan.Children.Should().Contain(n => n.Label == "设备扫码" && n.Href == "/equipment-scan" && n.Policy == null);
 
-        // 巡检 / 自检反馈扫码（2026-09-11 新增）：生产现场反馈，仅需登录不带质量角色档
-        scan.Children.Should().Contain(n => n.Label == "巡检扫码" && n.Href == "/mobile-quality/patrol" && n.Policy == null);
-        scan.Children.Should().Contain(n => n.Label == "自检反馈扫码" && n.Href == "/mobile-quality/feedback" && n.Policy == null);
+        // 2026-12-11：巡检/自检统一并入「报工扫码」，原「巡检扫码」「自检反馈扫码」页下线
+        scan.Children.Should().NotContain(n => n.Href == "/mobile-quality/patrol" || n.Href == "/mobile-quality/feedback");
 
-        // 2026-09-16：工位/员工管理已迁至「基础资料」组；本组回归纯扫码入口，4 项全部仅需登录
-        scan.Children.Should().HaveCount(4);
+        // 2026-09-16：工位/员工管理已迁至「基础资料」组；本组回归纯扫码入口，2 项全部仅需登录
+        scan.Children.Should().HaveCount(2);
         scan.Children.Should().OnlyContain(n => n.Policy == null && n.IsLeaf);
         scan.Children.Should().NotContain(n => n.Href == "/workstations" || n.Href == "/employees");
     }

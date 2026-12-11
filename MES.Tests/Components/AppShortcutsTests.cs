@@ -66,13 +66,14 @@ public class AppShortcutsTests
     }
 
     [Fact]
-    public void 常用入口_仅扫码组三项无角色策略()
+    public void 常用入口_仅扫码组无角色策略()
     {
-        // 与扫码组一致：三项扫码入口仅需登录（Policy=null），其余入口必须带策略以便按角色过滤。
+        // 与扫码组一致：扫码入口仅需登录（Policy=null），其余入口必须带策略以便按角色过滤。
         // 注意：该断言是「扫码组不挂档」这一拍板的护栏 —— 若把扫码入口改挂 ScanView 档，
         // 侧栏菜单仍仅需登录，首页就会比菜单窄（该有的看不到）。
+        // 2026-12-11：巡检/自检并入「报工扫码」，仅剩一项无策略入口。
         var loginOnly = AppShortcuts.Items.Where(i => i.Policy is null).Select(i => i.Href).ToList();
-        loginOnly.Should().BeEquivalentTo(new[] { "/mobile-report", "/mobile-quality/patrol", "/mobile-quality/feedback" });
+        loginOnly.Should().BeEquivalentTo(new[] { "/mobile-report" });
     }
 
     [Fact]

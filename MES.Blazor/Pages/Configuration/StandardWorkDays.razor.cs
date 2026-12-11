@@ -1,13 +1,10 @@
-using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using MudBlazor;
-using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.Models;
 using MES.Core.DTOs.Configuration;
-using System.Text.Json;
 
 namespace MES.Blazor.Pages.Configuration;
 
@@ -273,7 +270,7 @@ public partial class StandardWorkDays
                 // 反查不到（自定义名且无预置 Key）时阻止保存，避免产生无 Key 行
                 if (string.IsNullOrWhiteSpace(sectionKey))
                 {
-                    Snackbar.Add($"工段名\"{cache.SectionName}\"不在预置 32 生产工段中，无法自动映射稳定 Key；请改用预置工段名，或复用\"备用1/备用2\"槽位改名", Severity.Warning);
+                    Snackbar.Add($"工段名\"{cache.SectionName}\"不在预置 32 生产工段中，无法自动映射稳定 Key；请改用预置工段名，或复用\"备用1/烘烤\"槽位改名", Severity.Warning);
                     return;
                 }
             }

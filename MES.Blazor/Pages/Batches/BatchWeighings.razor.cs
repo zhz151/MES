@@ -11,12 +11,11 @@ using MES.Core.Constants;
 using MES.Core.DTOs.Batch;
 using MES.Core.Models;
 using System.Text.Json;
-using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Batches;
 
 /// <summary>
-/// 坯料称重（中途检后、下个生产模式变形前的人工点支数 + 整包称重）
+/// 坯料称重（表检后、下个生产模式变形前的人工点支数 + 整包称重）
 /// </summary>
 public partial class BatchWeighings
 {

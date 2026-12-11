@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Configuration;
@@ -82,9 +80,9 @@ public class WorkshopAreaService : IWorkshopAreaService
     {
         var name = dto.Name?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(name))
-            throw new BusinessException("车间/区域名称不能为空");
+            throw new BusinessException("区域车间不能为空");
         if (name.Length > 50)
-            throw new BusinessException("车间/区域名称不能超过 50 个字符");
+            throw new BusinessException("区域车间不能超过 50 个字符");
 
         var remark = string.IsNullOrWhiteSpace(dto.Remark) ? null : dto.Remark.Trim();
         if (remark != null && remark.Length > 200)
@@ -94,7 +92,7 @@ public class WorkshopAreaService : IWorkshopAreaService
         var duplicated = await _context.DictValueDefinitions.AnyAsync(d =>
             d.DictKey == WorkshopAreaKeys.DictKey && d.Id != dto.Id && d.DisplayName == name);
         if (duplicated)
-            throw new BusinessException($"车间/区域「{name}」已存在");
+            throw new BusinessException($"区域车间「{name}」已存在");
 
         if (dto.Id > 0)
         {

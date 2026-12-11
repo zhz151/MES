@@ -4,6 +4,7 @@ using MES.Core.Models;
 using MES.Shared.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Infrastructure;
 using System.Text.Json;
 
 namespace MES.Api.Controllers.Configuration;
@@ -14,10 +15,12 @@ namespace MES.Api.Controllers.Configuration;
 public class EmployeeController : ControllerBase
 {
     private readonly IEmployeeService _employeeService;
+    private readonly ICurrentUser _currentUser;
 
-    public EmployeeController(IEmployeeService employeeService)
+    public EmployeeController(IEmployeeService employeeService, ICurrentUser currentUser)
     {
         _employeeService = employeeService;
+        _currentUser = currentUser;
     }
 
     /// <summary>
@@ -53,6 +56,19 @@ public class EmployeeController : ControllerBase
     {
         var result = await _employeeService.GetFilterContextsAsync();
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 当前登录账号对应的员工档案（扫码默认操作人，用户名=工号）。
+    /// 找不到档案时 Data=null（管理员代录等场景），由前端回退登录名。
+    /// </summary>
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<EmployeeDto?>>> GetCurrentEmployee()
+    {
+        var loginName = _currentUser.GetUserName();
+        var result = string.IsNullOrWhiteSpace(loginName) ? null : await _employeeService.GetByCodeAsync(loginName);
+        return Ok(ApiResponse<EmployeeDto?>.Ok(result));
     }
 
     /// <summary>

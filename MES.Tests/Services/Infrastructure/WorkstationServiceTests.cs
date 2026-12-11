@@ -4,11 +4,9 @@ using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Configuration;
 using MES.Services.Configuration;
 using MES.Tests.Tests;
-using MES.Data.Entities.Batch;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Enums;
 
@@ -31,7 +29,7 @@ public class WorkstationServiceTests : TestBase
             Code = code,
             Name = "测试工位",
             SectionName = sectionName,
-            ReportType = ReportTemplateType.PicklingInRecord.ToString(),
+            ReportType = ReportTemplateType.PicklingInOut.ToString(),
             IsActive = isActive
         };
         ctx.Workstations.Add(ws);
@@ -146,7 +144,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS001",
             Name = "酸洗工位",
             SectionName = SectionKeys.Pickle,
-            ReportType = ReportTemplateType.PicklingInRecord
+            ReportType = ReportTemplateType.PicklingInOut
         });
 
         result.Should().BeTrue();
@@ -168,7 +166,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS001",
             Name = "更新名称",
             SectionName = SectionKeys.Degrease,
-            ReportType = ReportTemplateType.PicklingInRecord,
+            ReportType = ReportTemplateType.PicklingInOut,
             IsActive = true
         });
 
@@ -190,7 +188,7 @@ public class WorkstationServiceTests : TestBase
             Id = 999,
             Code = "WS001",
             SectionName = SectionKeys.Pickle,
-            ReportType = ReportTemplateType.PicklingInRecord
+            ReportType = ReportTemplateType.PicklingInOut
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*不存在*");
@@ -222,7 +220,7 @@ public class WorkstationServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*不存在*");
     }
 
-    // ========== 检验项并入工段列（2026-11-04） ==========
+    // ========== 检验项并入工段列（2026-11-04）；2026-12-11 起 6 类型模型 ==========
 
     [Fact]
     public async Task SaveAsync_成品检验_工段列存检验项_保存并投影()
@@ -235,7 +233,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS-FINAL",
             Name = "成品检验工位",
             SectionName = SectionKeys.Inspection,
-            ReportType = ReportTemplateType.FinalInspection
+            ReportType = ReportTemplateType.ProductionRecord
         });
 
         result.Should().BeTrue();
@@ -249,38 +247,39 @@ public class WorkstationServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_成品检验_未绑定检验项_抛出BusinessException()
+    public async Task SaveAsync_普通报工_非标准工段值_抛出BusinessException()
     {
+        // 2026-12-11：普通报工绑定工段/检验项，取值必须落在 SectionKeys 键空间内
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
         var act = () => svc.SaveAsync(new WorkstationDto
         {
             Code = "WS-FINAL",
-            Name = "成品检验工位",
-            SectionName = null,
-            ReportType = ReportTemplateType.FinalInspection
+            Name = "普通报工工位",
+            SectionName = "任意段",
+            ReportType = ReportTemplateType.ProductionRecord
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*检验项目*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不合法*");
     }
 
     [Fact]
-    public async Task SaveAsync_成品检验_填生产工段_抛出BusinessException()
+    public async Task SaveAsync_入缸完工_填检验项_抛出BusinessException()
     {
-        // 成品检验工位的工段列只能取 8 项检验项，生产工段（如酸洗）不合法
+        // 入缸完工工位必须绑定生产工段，不能选择检验项
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
         var act = () => svc.SaveAsync(new WorkstationDto
         {
-            Code = "WS-FINAL",
-            Name = "成品检验工位",
-            SectionName = SectionKeys.Pickle,
-            ReportType = ReportTemplateType.FinalInspection
+            Code = "WS-PICK-ITEM",
+            Name = "入缸工位",
+            SectionName = SectionKeys.Inspection,
+            ReportType = ReportTemplateType.PicklingInOut
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*检验项目*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不能选择检验项*");
     }
 
     [Fact]
@@ -295,7 +294,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS-FINAL-LEGACY",
             Name = "成品检验工位",
             SectionName = "VisualInspection",
-            ReportType = ReportTemplateType.FinalInspection
+            ReportType = ReportTemplateType.ProductionRecord
         });
 
         result.Should().BeTrue();
@@ -314,7 +313,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS-PICKLE",
             Name = "酸洗工位",
             SectionName = SectionKeys.Pickle,
-            ReportType = ReportTemplateType.PicklingInRecord
+            ReportType = ReportTemplateType.ProductionRecord
         });
 
         result.Should().BeTrue();
@@ -322,7 +321,7 @@ public class WorkstationServiceTests : TestBase
         saved.SectionName.Should().Be(SectionKeys.Pickle);
     }
 
-    // ========== 工段全类型必填（检验项并入后无例外） ==========
+    // ========== 普通报工/入缸完工 工段必填 ==========
 
     [Fact]
     public async Task SaveAsync_普通生产_无工段_抛出BusinessException()
@@ -353,7 +352,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS-PROC-NOSEC",
             Name = "过程检验工位",
             SectionName = null,
-            ReportType = ReportTemplateType.ProcessInspection
+            ReportType = ReportTemplateType.ProductionRecord
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*工段*");
@@ -370,13 +369,13 @@ public class WorkstationServiceTests : TestBase
             Code = "WS-IN-NOSEC",
             Name = "入缸工位",
             SectionName = null,
-            ReportType = ReportTemplateType.PicklingInRecord
+            ReportType = ReportTemplateType.PicklingInOut
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*工段*");
     }
 
-    // ========== 过程检验（工段固定「表检」） ==========
+    // ========== 过程检验（工段「表检」，统一走普通报工） ==========
 
     [Fact]
     public async Task SaveAsync_过程检验_绑定表检工段_可保存()
@@ -389,7 +388,7 @@ public class WorkstationServiceTests : TestBase
             Code = "WS-PROC",
             Name = "过程检验工位",
             SectionName = SectionKeys.Inspection,
-            ReportType = ReportTemplateType.ProcessInspection
+            ReportType = ReportTemplateType.ProductionRecord
         });
 
         result.Should().BeTrue();
@@ -399,20 +398,23 @@ public class WorkstationServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_过程检验_非表检工段_抛出BusinessException()
+    public async Task SaveAsync_委外收发_不绑定工段_工段置空()
     {
+        // 2026-12-11：委外收发/坯料称重/巡检/自检不绑定工段，保存时强制置空
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
-        var act = () => svc.SaveAsync(new WorkstationDto
+        var result = await svc.SaveAsync(new WorkstationDto
         {
-            Code = "WS-PROC-BADSEC",
-            Name = "过程检验工位",
+            Code = "WS-SUBCON",
+            Name = "委外收发工位",
             SectionName = SectionKeys.Pickle,
-            ReportType = ReportTemplateType.ProcessInspection
+            ReportType = ReportTemplateType.SubcontractInOut
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*「表检」*");
+        result.Should().BeTrue();
+        var saved = await ctx.Workstations.FirstAsync();
+        saved.SectionName.Should().BeNull();
     }
 
     // ========== GetFilterContextsAsync（列头筛选上下文） ==========

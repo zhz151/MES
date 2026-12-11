@@ -45,18 +45,14 @@ const LIST_PAGES = [
   { url: '/batches',            name: '批次列表',         module: 'Batches', hasPrint: true, hasSearch: true },
   { url: '/section-outsources', name: '工序外协',         module: 'Batches', hasPrint: true, hasSearch: true },
   { url: '/production-records', name: '生产记录',         module: 'Batches', hasPrint: false, hasSearch: true },
-  { url: '/pickling-in-records',name: '酸洗入记录',       module: 'Batches', hasPrint: false, hasSearch: true },
-  { url: '/pickling-out-records',name: '酸洗出记录',      module: 'Batches', hasPrint: false, hasSearch: true },
   { url: '/outsource-recoveries',name: '外协回收',        module: 'Batches', hasPrint: false, hasSearch: true },
   { url: '/process-card-print', name: '工艺卡打印',       module: 'Batches', hasPrint: true, hasSearch: true },
 
   // ---- 质量管理 ----
   { url: '/quality/ncr',        name: 'NCR 不合格品',    module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/final-inspection', name: '成品检验',  module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/process-inspection', name: '过程检验',module: 'Quality', hasPrint: true, hasSearch: true },
+  { url: '/quality/inspection-records', name: '质量检验记录', module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/furnace',    name: '炉批号登记',       module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/certificates', name: '质量证明书',     module: 'Quality', hasPrint: true, hasSearch: true },
-  { url: '/quality/process-tracking', name: '质量过程追溯', module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/tensile-test', name: '拉伸试验',       module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/hardness-test', name: '硬度试验',      module: 'Quality', hasPrint: true, hasSearch: true },
   { url: '/quality/grain-size-test', name: '晶粒度试验',  module: 'Quality', hasPrint: true, hasSearch: true },
@@ -68,7 +64,6 @@ const LIST_PAGES = [
   { url: '/quality/chemical-analysis', name: '化学分析',  module: 'Quality', hasPrint: true, hasSearch: true },
 
   // ---- 物料管理 ----
-  { url: '/materials',          name: '物料列表',         module: 'Materials', hasPrint: true, hasSearch: true },
   { url: '/purchase-orders',    name: '采购订单',         module: 'Materials', hasPrint: true, hasSearch: true },
   { url: '/subcontract-orders', name: '委外订单',         module: 'Materials', hasPrint: true, hasSearch: true },
   { url: '/suppliers',          name: '供应商管理',       module: 'Materials', hasPrint: true, hasSearch: true },

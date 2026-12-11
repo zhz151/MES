@@ -33,7 +33,6 @@ const CONTROLLERS = [
   { name: 'Employee',                      route: 'api/employee',                      listPath: 'list' },
   { name: 'Workstation',                   route: 'api/workstation',                   listPath: 'list' },
   { name: 'DailyOutputEstimate',           route: 'api/daily-output-estimate',         listPath: 'list' },
-  { name: 'DailyProductionCapacity',       route: 'api/daily-production-capacity',     listPath: 'list' },
   { name: 'StandardWorkDay',               route: 'api/standard-work-day',              listPath: 'list' },
   { name: 'ProcessDefinition',             route: 'api/process-definition',                  listPath: 'list' },
   { name: 'DictValueDefinition',           route: 'api/dict-value-definition',                listPath: 'list',  fcPath: 'filter-contexts' },
@@ -64,10 +63,9 @@ const CONTROLLERS = [
   { name: 'Customer',                      route: 'api/customer',             listPath: 'list',      fcPath: 'filter-contexts' },
   // ProductRequirement 无独立列表端点（嵌套在 Order 下）
 
-  // ========== Quality (16 controllers, all 有 fc) ==========
+  // ========== Quality (13 controllers, all 有 fc) ==========
   { name: 'Certificate',                   route: 'api/certificate',          listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'ChemicalAnalysis',              route: 'api/chemical-analysis',    listPath: 'all',       fcPath: 'filter-contexts' },
-  { name: 'FinalInspection',               route: 'api/final-inspection',     listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'FlaringTest',                   route: 'api/flaring-test',         listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'FlatteningTest',                route: 'api/flattening-test',      listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'FurnaceRegistration',           route: 'api/furnace-registration', listPath: 'all',      fcPath: 'filter-contexts' },
@@ -77,8 +75,7 @@ const CONTROLLERS = [
   { name: 'MetallographicTest',            route: 'api/metallographic-test',  listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'Ncr',                           route: 'api/ncr',                  listPath: 'all',       fcPath: 'filter-contexts' },
   { name: 'PittingCorrosionTest',          route: 'api/pitting-corrosion-test', listPath: 'all',     fcPath: 'filter-contexts' },
-  { name: 'ProcessInspection',             route: 'api/process-inspection',   listPath: 'all',       fcPath: 'filter-contexts' },
-  { name: 'QualityProcessTracking',        route: 'api/quality-process-tracking', listPath: 'list',  fcPath: 'filter-contexts' },
+  { name: 'QualityInspectionRecord',       route: 'api/quality-inspection-record', listPath: 'all',   fcPath: 'filter-contexts' },
   { name: 'TensileTest',                   route: 'api/tensile-test',         listPath: 'all',       fcPath: 'filter-contexts' },
 
   // ========== Scheduling (11 controllers, 3 有标准列表) ==========
@@ -131,8 +128,12 @@ const SORT_KEYS = {
     'deliverystart', 'totalcontractweight', 'schedulestage'],
 
   // --- Hand-rolled: ProductionRecordService ---
-  'ProductionRecord': ['batchno', 'processname', 'sectionname', 'sequencenumber',
-    'equipmentname', 'operator', 'shift', 'quantity', 'weight', 'plantgrade', 'datasource'],
+  'ProductionRecord': ['execdate', 'productionbatchno', 'workorderno', 'salesorderno',
+    'processname', 'manufacturingspec', 'sectionname', 'sequencenumber',
+    'equipmentname', 'operator', 'shift', 'quantity', 'weight', 'productstatus',
+    'tagno', 'plantgrade', 'remark', 'uncutremainderremark', 'createdtime', 'updatedtime',
+    'outtankstatus', 'completeddate', 'completedoperator', 'completedshift',
+    'completedremark', 'datasource', 'completeddatasource'],
 
   // --- Hand-rolled: WorkOrderExecutionService ---
   'WorkOrderExecution': ['workorderno', 'salesman', 'customershortname', 'plantgrade',
@@ -140,11 +141,11 @@ const SORT_KEYS = {
     'deliverystate', 'materialplanrate', 'schedulestage', 'urgencylevel'],
 
   // --- Hand-rolled: InventoryService ---
-  'Inventory': ['batchno', 'materialtype', 'inbounddate', 'remainingweight',
+  'Inventory': ['inventorybatchno', 'materialform', 'inbounddate', 'remainingweight',
     'plantgrade', 'specification', 'heatno', 'remainingquantity'],
 
   // --- Hand-rolled: InventoryOutbound ---
-  'InventoryOutbound': ['batchno', 'outbounddate', 'outboundtype', 'outboundquantity',
+  'InventoryOutbound': ['inventorybatchno', 'outbounddate', 'outboundtype', 'outboundquantity',
     'outboundweight', 'outboundmeters', 'targetcompany'],
 
   // --- Hand-rolled: CertificateService ---
@@ -161,7 +162,6 @@ const SORT_KEYS = {
   'Employee': ['createdtime'],
   'Workstation': ['createdtime'],
   'DailyOutputEstimate': ['createdtime'],
-  'DailyProductionCapacity': ['createdtime'],
   'StandardWorkDay': ['createdtime'],
   'ProcessDefinition': ['createdtime'],
   'DictValueDefinition': ['createdtime'],
@@ -180,7 +180,6 @@ const SORT_KEYS = {
   'SubcontractOrder': ['createdtime'],
   'Customer': ['createdtime'],
   'ChemicalAnalysis': ['createdtime'],
-  'FinalInspection': ['createdtime'],
   'FlaringTest': ['createdtime'],
   'FlatteningTest': ['createdtime'],
   'FurnaceRegistration': ['createdtime'],
@@ -190,8 +189,7 @@ const SORT_KEYS = {
   'MetallographicTest': ['createdtime'],
   'Ncr': ['createdtime'],
   'PittingCorrosionTest': ['createdtime'],
-  'ProcessInspection': ['createdtime'],
-  'QualityProcessTracking': ['createdtime'],
+  'QualityInspectionRecord': ['createdtime'],
   'TensileTest': ['createdtime'],
   'BatchPlan': ['createdtime'],
   'WorkOrderSchedule': ['createdtime'],

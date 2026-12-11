@@ -1,42 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Auth;
-using MES.Core.Helpers;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Infrastructure;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.DataExchange;
-using MES.Core.Interfaces.Equipment;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.Order;
-using MES.Core.Interfaces.StandardRegister;
-using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Warehouse;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Constants;
 using MES.Data;
-using MES.Data.Entities;
-using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Quality;
-using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Order;
-using MES.Data.Entities.Materials;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Auth;
 using MES.Data.Entities.Batch;
-using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
 
 namespace MES.Services.Infrastructure;
@@ -76,7 +42,7 @@ public class ScanService : IScanService
         var group = groups.FirstOrDefault(pg => pg.Id == processGroupId)
             ?? throw new BusinessException($"未找到生产模式（ID={processGroupId}）");
 
-        // 产类预判（英文 Key）：扫码切割参数按此分流显示（成品→成切参数、荒管→平头数）
+        // 产类预判（英文 Key）：随解析结果返回供展示；扫码页已不再据此分流切割参数（定尺明细对所有产类开放）
         var productStatus = ProductStatusHelper.Calculate(
             group.ProcessName, group.ManufacturingSpec, batch.ManufacturingItem, groups, batch.Specification);
 

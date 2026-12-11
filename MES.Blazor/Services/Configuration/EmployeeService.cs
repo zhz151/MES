@@ -76,6 +76,17 @@ public class EmployeeService
         }
     }
 
+    /// <summary>当前登录账号对应的员工档案（扫码默认操作人；找不到档案时 Data=null）</summary>
+    public async Task<ApiResponse<EmployeeDto?>> GetMeAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<EmployeeDto?>>($"{BaseUrl}/me")
+                   ?? ApiResponse<EmployeeDto?>.Fail("请求失败");
+        }
+        catch (Exception ex) { return ApiResponse<EmployeeDto?>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<EmployeeDto>> GetByCodeAsync(string code)
     {
         try

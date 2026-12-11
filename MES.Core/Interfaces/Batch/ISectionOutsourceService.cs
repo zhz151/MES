@@ -91,9 +91,10 @@ public interface ISectionOutsourceService
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 
     /// <summary>
-    /// 根据批次号和工段名查询待回收（PendingRecovery）的委外记录
+    /// 根据批次号和工段名查询待回收（PendingRecovery）的委外记录。
+    /// sectionName 为 null/空时不过滤工段，返回该批次全部待回收记录（2026-12-11 委外收发工位不绑定工段）。
     /// </summary>
-    Task<List<SectionOutsourceDto>> GetPendingByBatchAsync(string batchNo, string sectionName);
+    Task<List<SectionOutsourceDto>> GetPendingByBatchAsync(string batchNo, string? sectionName);
 
     // ========== 汇总 ==========
 

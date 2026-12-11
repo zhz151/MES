@@ -8,11 +8,11 @@
  *   4. API 生成工单 (POST /api/workorder/generate)
  *   5. API 创建批次 (POST /api/batch)
  *   6. API 获取生产模式 (GET /api/batch/{id}/records)
- *   7. API 创建过程检验 (POST /api/process-inspection/batch)
+ *   7. API 创建检验记录 (POST /api/quality-inspection-record/batch)
  *   8. Playwright 验证订单列表 (/orders)
  *   9. Playwright 验证工单列表 (/workorders)
  *   10. Playwright 验证批次列表 (/batches)
- *   11. Playwright 验证过程检验列表 (/quality/process-inspection)
+ *   11. Playwright 验证检验记录列表 (/quality/inspection-records)
  *   12. 清理
  *
  * 使用: node playwright-tests/tc50-order-workorder-batch-quality.mjs
@@ -265,39 +265,37 @@ async function main() {
   p(`${pgOk ? '✓' : '✗'} (${pgOk ? '有生产模式' : '无'})\n`);
   steps.push({ step: '获取生产模式', pass: pgOk });
 
-  // ---- 7. 创建过程检验 ----
-  p('  7. 创建过程检验... ');
+  // ---- 7. 创建检验记录（过程检验/表检）----
+  p('  7. 创建检验记录... ');
   let piIds = [];
   if (batchId) {
-    // 需要 batchNo，先查批次详情
+    // 需要生产批号，先查批次详情
     const batchDetailRes = await api('GET', `${API_URL}/api/batch/${batchId}`);
-    const batchNo = batchDetailRes.body?.data?.batchNo || `TAG-${suffix}`;
+    const batchNo = batchDetailRes.body?.data?.productionBatchNo || `TAG-${suffix}`;
 
-    const piRes = await api('POST', `${API_URL}/api/process-inspection/batch`, [
+    const piRes = await api('POST', `${API_URL}/api/quality-inspection-record/batch`, [
       {
-        batchNo,
-        processName: '冷轧',
+        productionBatchNo: batchNo,
+        processGroupId,
+        sectionName: 'Inspection',          // 表检（过程检验）
         manufacturingSpec: '50x3.0',
-        sectionName: '冷轧工段',
         inspectionDate: '2026-07-16T00:00:00',
         inspector: '质检员',
-        shift: '白班',
+        shift: 'DayShift',
         quantity: 100,
         weight: 2000.0,
-        inspectionItem: '外观检查',
         qualifiedQuantity: 98,
-        qualifiedWeight: 4900.0,
-        defectScrapQuantity: 2,
+        defectTotalQuantity: 2,
       },
     ]);
     const piData = piRes.body?.data || [];
     piIds = piData.map(d => d.id).filter(id => id > 0);
     if (!piRes.ok && piRes.body) console.log(`\n     [debug] pi: ${JSON.stringify(piRes.body).substring(0, 300)}`);
     p(`${piRes.ok && piIds.length > 0 ? '✓' : '✗'} (${piIds.length} 条, HTTP ${piRes.status})\n`);
-    steps.push({ step: '创建过程检验', pass: piRes.ok && piIds.length > 0 });
+    steps.push({ step: '创建检验记录', pass: piRes.ok && piIds.length > 0 });
   } else {
     p('— (无批次，跳过)\n');
-    steps.push({ step: '创建过程检验', pass: false });
+    steps.push({ step: '创建检验记录', pass: false });
   }
 
   // ---- 8-11. Playwright 验证 ----
@@ -325,12 +323,12 @@ async function main() {
     p(`${batchListOk ? '✓' : '✗'}\n`);
     steps.push({ step: '批次列表验证', pass: batchListOk });
 
-    // 11. 验证过程检验列表
-    p('  11. 页面验证: 过程检验列表... ');
-    // 使用 '冷轧' 作为搜索词，因为过程检验列表应该显示工序名
-    const piListOk = await checkPageContains(page, '/quality/process-inspection', '冷轧');
+    // 11. 验证检验记录列表
+    p('  11. 页面验证: 检验记录列表... ');
+    // 使用批次号作为搜索词，验证刚创建的检验记录能在列表中出现
+    const piListOk = await checkPageContains(page, '/quality/inspection-records', `TAG-${suffix}`);
     p(`${piListOk ? '✓' : '✗'}\n`);
-    steps.push({ step: '过程检验验证', pass: piListOk });
+    steps.push({ step: '检验记录验证', pass: piListOk });
 
     await browser.close();
   } catch (e) {
@@ -341,9 +339,9 @@ async function main() {
   p('  12. 清理... ');
   let cleanOk = true;
 
-  // 删过程检验
+  // 删检验记录
   for (const piId of piIds) {
-    const del = await api('DELETE', `${API_URL}/api/process-inspection/${piId}`);
+    const del = await api('DELETE', `${API_URL}/api/quality-inspection-record/${piId}`);
     if (!del.ok) cleanOk = false;
   }
   // 删批次

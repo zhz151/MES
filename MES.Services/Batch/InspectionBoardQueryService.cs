@@ -1,15 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Batch;
-using MES.Core.Enums;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Batch;
 using MES.Data;
-using MES.Data.Entities.Batch;
-using MES.Data.Entities.Order;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.WorkOrder;
-using MES.Data.Entities.Warehouse;
 using MES.Services.Helpers;
 
 namespace MES.Services.Batch;
@@ -98,7 +92,7 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
 
     public async Task<List<FinalInspectionPlanDto>> GetKanbanAsync()
     {
-        // === 1. FinalInspections 最大检验日期（按「批次+成检类型」）===
+        // === 1. QualityInspectionRecords 最大检验日期（按「批次+成检类型」）===
         // ⚠️ ProcessModeToType 是 C# 私有方法，IQueryable 内 GroupBy 键表达式无法翻译成 SQL（真库会抛 500，InMemory 测不出）
         // 必须先取原始行 ToList 后再内存归一化分组；非「成检」生产模式的行归一为 null（不参与成检类型匹配）
         var inspectionRows = await _context.QualityInspectionRecords
@@ -219,7 +213,7 @@ public class InspectionBoardQueryService : IInspectionBoardQueryService
             }
         }
 
-        // === 7. FinalInspections 全量（顶层加载，供两档判定 + 各项检验日期/数量填充复用）===
+        // === 7. QualityInspectionRecords 全量（顶层加载，供两档判定 + 各项检验日期/数量填充复用）===
         var allInspections = await _context.QualityInspectionRecords
             .AsNoTracking()
             .Where(InspectionRecordFilters.Final)

@@ -1,5 +1,4 @@
 using MES.Core.Enums;
-using MES.Core.Helpers;
 
 namespace MES.Core.DTOs.Batch;
 
@@ -100,7 +99,7 @@ public class SectionVisualDto
     public SectionStatus Status { get; set; } = SectionStatus.Pending;
 
     // ===== 若有生产记录 =====
-    /// <summary>主执行日期：生产=最近报工日、去油酸洗=入缸日、委外=发出日、过程检验=检验日、成品检验(成检到料)=到料日、入库=入库日</summary>
+    /// <summary>主执行日期：生产=最近报工日、去油酸洗=入缸日、委外=发出日、检验（过程/成品）=检验日、入库=入库日</summary>
     public DateTime? ExecDate { get; set; }
     public string? EquipmentName { get; set; }
     public int? Quantity { get; set; }

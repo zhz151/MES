@@ -26,19 +26,18 @@ const APPLYFILTER_SERVICES = new Set([
   'BatchService', 'ProductionRecordService', 'SectionOutsourceService', 'PicklingService',
   // Configuration
   'ConfigParameterService', 'EmployeeService', 'WorkstationService', 'DailyOutputEstimateService',
-  'DailyProductionCapacityService', 'StandardWorkDayService',
+  'StandardWorkDayService',
   // Equipment
   'EquipmentService', 'InspectionRecordService', 'MaintenanceOrderService', 'RepairOrderService',
   // Materials
-  'MaterialService', 'SupplierService', 'PurchaseOrderService', 'SubcontractOrderService',
+  'SupplierService', 'PurchaseOrderService', 'SubcontractOrderService',
   // Orders
   'OrderService', 'CustomerService',
   // Quality
-  'ChemicalAnalysisService', 'FlaringTestService', 'FlatteningTestService', 'FinalInspectionService',
+  'ChemicalAnalysisService', 'FlaringTestService', 'FlatteningTestService',
   'FurnaceRegistrationService', 'GrainSizeTestService', 'HardnessTestService',
   'IntergranularCorrosionTestService', 'MetallographicTestService', 'NcrService',
-  'PittingCorrosionTestService', 'ProcessInspectionService', 'TensileTestService',
-  'QualityProcessTrackingService',
+  'PittingCorrosionTestService', 'QualityInspectionRecordService', 'TensileTestService',
   // Scheduling
   // ※ 2026-10-15：RawMaterialLockPlanAndExecutionService 列表页已删除（仅余待投料量汇总两端点、不走筛选管道）
   'BatchPlanService', 'WorkOrderScheduleService',
@@ -63,8 +62,6 @@ const NO_APPLYFILTER_SERVICES = new Set([
 const PAGE_SERVICE_MAP = {
   // Batch
   'Batches': 'BatchService',
-  'PicklingInRecords': 'PicklingService',
-  'PicklingOutRecords': 'PicklingService',
   'OutsourceRecoveries': 'SectionOutsourceService',
   'SectionOutsources': 'SectionOutsourceService',
   'ProductionRecords': 'ProductionRecordService',
@@ -73,7 +70,6 @@ const PAGE_SERVICE_MAP = {
   'Employees': 'EmployeeService',
   'Workstations': 'WorkstationService',
   'DailyOutputEstimates': 'DailyOutputEstimateService',
-  'DailyProductionCapacities': 'DailyProductionCapacityService',
   'StandardWorkDays': 'StandardWorkDayService',
   // Equipment
   'Equipments': 'EquipmentService',
@@ -81,7 +77,6 @@ const PAGE_SERVICE_MAP = {
   'MaintenanceOrders': 'MaintenanceOrderService',
   'RepairOrders': 'RepairOrderService',
   // Materials
-  'Materials': 'MaterialService',
   'Suppliers': 'SupplierService',
   'PurchaseOrders': 'PurchaseOrderService',
   'SubcontractOrders': 'SubcontractOrderService',
@@ -91,7 +86,6 @@ const PAGE_SERVICE_MAP = {
   // Quality
   'ChemicalAnalyses': 'ChemicalAnalysisService',
   'Certificates': 'CertificateService',  // 唯一不用 ApplyFilters
-  'FinalInspections': 'FinalInspectionService',
   'FlaringTests': 'FlaringTestService',
   'FlatteningTests': 'FlatteningTestService',
   'FurnaceRegistrations': 'FurnaceRegistrationService',
@@ -101,8 +95,7 @@ const PAGE_SERVICE_MAP = {
   'MetallographicTests': 'MetallographicTestService',
   'Ncrs': 'NcrService',
   'PittingCorrosionTests': 'PittingCorrosionTestService',
-  'ProcessInspections': 'ProcessInspectionService',
-  'QualityProcessTracking': 'QualityProcessTrackingService',
+  'QualityInspectionRecords': 'QualityInspectionRecordService',
   'TensileTests': 'TensileTestService',
   // Scheduling
   'BatchPlans': 'BatchPlanService',

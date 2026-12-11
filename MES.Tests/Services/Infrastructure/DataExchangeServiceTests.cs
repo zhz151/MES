@@ -9,7 +9,6 @@ using MES.Core.Helpers;
 using MES.Core.Constants;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Services.DataExchange;
 using MES.Tests.Tests;
 using MES.Data.Entities.Batch;
@@ -20,7 +19,6 @@ using MES.Data.Entities.Quality;
 using MES.Data.Entities.StandardRegister;
 using MES.Data.Entities.Warehouse;
 using MES.Core.Interfaces.DataExchange;
-using Moq;
 using OfficeOpenXml;
 
 namespace MES.Tests.Services;
@@ -966,7 +964,6 @@ public class DataExchangeServiceTests : TestBase
         {
             Code = "W001",
             Name = "1号抛光",
-            EquipmentName = "抛光机",
             SectionName = SectionKeys.OuterPolish, // 存储为英文 Key
             ReportType = "ProductionRecord",
             IsActive = true,
@@ -978,9 +975,9 @@ public class DataExchangeServiceTests : TestBase
 
         using var package = new ExcelPackage(new MemoryStream(bytes));
         var sheet = package.Workbook.Worksheets[0];
-        // 表头：ID/工位编码/工位名称/设备名称/工段/检验项/报工模板类型/是否启用 → 第 5 列（ID 为系统列前置）
-        sheet.Cells[1, 5].Value.Should().Be("工段/检验项");
-        sheet.Cells[2, 5].Value.Should().Be("外抛", "SectionName 存储 Key，导出应转显示中文");
+        // 表头：ID/工位编码/工位名称/工段·检验项/报工模板类型/是否启用 → 第 4 列（ID 为系统列前置）
+        sheet.Cells[1, 4].Value.Should().Be("工段/检验项");
+        sheet.Cells[2, 4].Value.Should().Be("外抛", "SectionName 存储 Key，导出应转显示中文");
         sheet.Cells[2, 2].Value.Should().Be("W001");
     }
 
@@ -990,8 +987,8 @@ public class DataExchangeServiceTests : TestBase
         var ctx = CreateDbContext();
         var svc = CreateTestableService(ctx);
 
-        var bytes = CreateTestExcel("配置-工位管理", new() { "工位编码", "工位名称", "设备名称", "工段/检验项", "报工模板类型", "是否启用" },
-            new() { new() { "W001", "1号抛光", "抛光机", "外抛光", "ProductionRecord", "是" } });
+        var bytes = CreateTestExcel("配置-工位管理", new() { "工位编码", "工位名称", "工段/检验项", "报工模板类型", "是否启用" },
+            new() { new() { "W001", "1号抛光", "外抛光", "ProductionRecord", "是" } });
 
         var result = await svc.ImportAsync("Workstation", bytes, "test");
 

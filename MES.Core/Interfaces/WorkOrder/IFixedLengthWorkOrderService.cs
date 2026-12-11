@@ -25,7 +25,7 @@ public interface IFixedLengthWorkOrderService
 
     /// <summary>
     /// 使定尺列表缓存（CacheKeys.FixedLengthWorkOrderList，5 分钟绝对过期）主动失效。
-    /// 该列表实时聚合 ProductionRecords(定尺成品)/FinalInspections(正式尺寸成检)/InventoryBatches(入库)/WorkOrders 等数据源，
+    /// 该列表实时聚合 ProductionRecords(定尺成品)/QualityInspectionRecords(正式尺寸成检)/InventoryBatches(入库)/WorkOrders 等数据源，
     /// 各数据源写路径（保存/删除/重建）必须调用本方法，否则 TTL 窗口内回看页面仍为旧数据。
     /// </summary>
     void InvalidateCaches();

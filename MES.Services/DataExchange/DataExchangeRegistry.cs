@@ -1,12 +1,5 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Threading.Tasks;
-using MES.Core.Interfaces.DataExchange;
 using MES.Core.Constants;
-using MES.Core.Enums;
 using MES.Data.Entities.Materials;
-using MES.Data.Entities.Warehouse;
 
 namespace MES.Services.DataExchange;
 
@@ -1366,9 +1359,9 @@ public static class DataExchangeRegistry
         {
             new("工位编码", "Code"),
             new("工位名称", "Name", typeof(string), isRequired: false),
-            new("设备名称", "EquipmentName", typeof(string), isRequired: false),
-            // 2026-11-04 起检验项并入工段列（成品检验工位此列存检验项 Key），原「成品检验项目」独立列已删除
-            new("工段/检验项", "SectionName", typeof(string), isRequired: true),
+            // 2026-12-11 起设备移至扫码阶段选择，工位不再存设备名称；
+            // 工段/检验项仅「普通报工」「入缸完工」必填，由 Service 按报工类型校验
+            new("工段/检验项", "SectionName", typeof(string), isRequired: false),
             new("报工模板类型", "ReportType", typeof(Core.Enums.ReportTemplateType), isEnum: true, isRequired: true),
             new("是否启用", "IsActive", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
         }),

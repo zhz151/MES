@@ -1,9 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
-using Moq;
 using MES.Api.Controllers.Configuration;
 using MES.Core.Models;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Infrastructure;
 
 namespace MES.Tests.Controllers;
 
@@ -15,7 +15,7 @@ public class EmployeeControllerTests : ControllerTestBase
     public EmployeeControllerTests()
     {
         _serviceMock = new Mock<IEmployeeService>();
-        _controller = new EmployeeController(_serviceMock.Object);
+        _controller = new EmployeeController(_serviceMock.Object, new Mock<ICurrentUser>().Object);
     }
 
     [Fact]

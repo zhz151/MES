@@ -36,7 +36,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 名称/备注"
+                                  Label="模糊搜索 - 区域车间/备注"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -115,7 +115,7 @@
                                               ValueChanged="@(v => rowCache.Name = v)"
                                               Class="compact-input"
                                               Required="true"
-                                              Label="名称" />
+                                              Label="区域车间" />
                             }
                             else
                             {

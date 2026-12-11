@@ -1,8 +1,6 @@
-using System.Text.Json;
 using MES.Shared.Constants;
 using MES.Core.Models;
 using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Shared;
 
 namespace MES.Blazor.Services;
 
@@ -168,13 +166,15 @@ public class SectionOutsourceService
     // ========== 按批次查询待回收记录 ==========
 
     /// <summary>
-    /// 根据批次号和工段名查询待回收的委外记录
+    /// 根据批次号和工段名查询待回收的委外记录（2026-12-11 委外收发工位不绑定工段，sectionName 可为 null 表示全部待回收）
     /// </summary>
-    public async Task<ApiResponse<List<SectionOutsourceDto>>> GetPendingByBatchAsync(string batchNo, string sectionName)
+    public async Task<ApiResponse<List<SectionOutsourceDto>>> GetPendingByBatchAsync(string batchNo, string? sectionName)
     {
         try
         {
-            var url = $"{BaseUrl}/pending-by-batch?batchNo={Uri.EscapeDataString(batchNo)}&sectionName={Uri.EscapeDataString(sectionName)}";
+            var url = $"{BaseUrl}/pending-by-batch?batchNo={Uri.EscapeDataString(batchNo)}";
+            if (!string.IsNullOrEmpty(sectionName))
+                url += $"&sectionName={Uri.EscapeDataString(sectionName)}";
             return await _http.GetFromJsonAsync<ApiResponse<List<SectionOutsourceDto>>>(url)
                    ?? ApiResponse<List<SectionOutsourceDto>>.Fail("获取数据失败");
         }

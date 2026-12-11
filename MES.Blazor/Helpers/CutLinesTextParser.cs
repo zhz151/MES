@@ -5,7 +5,7 @@ namespace MES.Blazor.Helpers;
 
 /// <summary>
 /// 「定尺明细」文本解析：`长度×支数`，多条用「、，,;；」分隔；预成切条目后缀 `(预)`。
-/// 仅「定尺」工段可填写；长度须 &gt; 0、支数须 ≥ 0，同一批长度不可重复。
+/// 仅「定尺」工段可填写；长度须 &gt; 0、切后支数须 &gt; 0，同一批长度不可重复。
 /// 供生产记录批量录入页与扫码报工页共用。
 /// </summary>
 public static class CutLinesTextParser
@@ -48,9 +48,9 @@ public static class CutLinesTextParser
                 error = $"定尺明细「{raw}」的长度无效";
                 return false;
             }
-            if (!int.TryParse(parts[1], out var qty) || qty < 0)
+            if (!int.TryParse(parts[1], out var qty) || qty <= 0)
             {
-                error = $"定尺明细「{raw}」的支数无效";
+                error = $"定尺明细「{raw}」的切后支数必须大于 0";
                 return false;
             }
             if (!lengths.Add(length))

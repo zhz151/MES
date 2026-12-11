@@ -37,6 +37,7 @@ public static class SectionKeys
     public const string Packing = "Packing";
     public const string Warehouse = "Warehouse";
     public const string Extra1 = "Extra1";
+    /// <summary>烘烤（原「备用2」槽位，2026-12-11 转用；Key 与物理列名不变）</summary>
     public const string Extra2 = "Extra2";
 
     // ========== 6 个「库内自定义工段」英文 Key 常量（2026-09-27 由配置表提升为一等工段） ==========

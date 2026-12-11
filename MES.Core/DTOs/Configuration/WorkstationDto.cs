@@ -10,10 +10,10 @@ public class WorkstationDto
     public int Id { get; set; }
     public string Code { get; set; } = null!;
     public string? Name { get; set; }
-    public string? EquipmentName { get; set; }
     /// <summary>
-    /// 工段英文 Key。2026-11-04 起检验项并入本字段：
-    /// 成品检验工位存检验项 Key（如 Ultrasonic），过程检验工位固定「表检」Inspection。
+    /// 工段/检验项英文 Key（2026-12-11 起）：
+    /// 普通报工工位存生产工段 Key 或 8 个检验项 Key（如 Ultrasonic / Inspection 表检）；
+    /// 入缸完工工位存生产工段 Key；委外收发/坯料称重/巡检/自检不绑定工段，恒为 null。
     /// </summary>
     public string? SectionName { get; set; }
     public ReportTemplateType ReportType { get; set; }

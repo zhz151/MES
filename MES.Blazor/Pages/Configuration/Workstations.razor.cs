@@ -33,6 +33,9 @@ public partial class Workstations
 
     // 工段下拉选项（从参数表加载启用工段，失败降级为 SectionKeys 标准键空间）
     private List<(string Key, string Text)> _sectionOptions = new();
+    // 普通报工 = 生产工段 + 8 个检验项；入缸完工 = 仅生产工段
+    private List<(string Key, string Text)> _productionRecordSectionOptions = new();
+    private List<(string Key, string Text)> _picklingSectionOptions = new();
 
     // 排序状态
     private string sortColumn = "Code";
@@ -58,22 +61,19 @@ public partial class Workstations
         StateHasChanged();
     }
 
-    /// <summary>
-    /// 成品检验工位——2026-11-04 起检验项并入工段列，此列取检验项 Key（8 项之一）；
-    /// 过程检验固定「表检」，其余类型取生产工段。与后端 WorkstationService.SaveAsync 校验口径一致
-    /// </summary>
-    private static bool IsInspectionWorkstation(ReportTemplateType? reportType)
-        => reportType == ReportTemplateType.FinalInspection;
+    /// <summary>只有普通报工与入缸完工绑定工段/检验项，其余 4 类型（委外收发/坯料称重/巡检/自检）不绑定</summary>
+    private static bool RequiresSection(ReportTemplateType? reportType)
+        => reportType is ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut;
 
     /// <summary>
-    /// 切换报工模板类型：成品检验 ↔ 其余类型的「工段/检验项」取值域不同（检验项 vs 生产工段），
-    /// 跨界切换时清空重选；切到过程检验直接落唯一合法值「表检」
+    /// 切换报工模板类型：不绑定工段的类型清空；入缸完工不接受检验项。
     /// </summary>
     private static void OnReportTypeChanged(EditCache cache, ReportTemplateType? value)
     {
-        if (value == ReportTemplateType.ProcessInspection)
-            cache.SectionName = SectionKeys.Inspection;
-        else if (IsInspectionWorkstation(cache.ReportType) != IsInspectionWorkstation(value))
+        if (!RequiresSection(value))
+            cache.SectionName = null;
+        else if (value == ReportTemplateType.PicklingInOut
+                 && InspectionItemDefs.IsInspectionItemField(cache.SectionName))
             cache.SectionName = null;
 
         cache.ReportType = value;
@@ -115,7 +115,7 @@ public partial class Workstations
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // 默认列顺序=用户定稿：工位名称 工位编码* 报工模板类型 工段/检验项 启用 设备名称
+    // 默认列顺序=用户定稿：工位名称 工位编码* 报工模板类型 工段/检验项 启用
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "Name",           Label = "工位名称",     SortKey = "name",           FilterType = "string" },
@@ -123,7 +123,6 @@ public partial class Workstations
         new() { Key = "ReportType",     Label = "报工模板类型", SortKey = "reporttype",     FilterType = "string" },
         new() { Key = "SectionName",    Label = "工段/检验项",  SortKey = "sectionname",    FilterType = "string" },
         new() { Key = "IsActive",       Label = "启用",         SortKey = "isactive",       FilterType = "boolean" },
-        new() { Key = "EquipmentName",  Label = "设备名称",     SortKey = "equipmentname",  FilterType = "string" },
     };
 
     // ========== 服务端数据加载 ==========
@@ -297,8 +296,8 @@ public partial class Workstations
     }
 
     // 版本化列偏好 key：列顺序/默认显隐调整后，已保存过 localStorage 的用户也能看到新默认
-    // v3（2026-11-04）：删除「成检项目」列（并入工段列），旧偏好中该键自动失效
-    private const string ColumnPrefsVersion = "v3";
+    // v4（2026-12-11）：删除「设备名称」列（设备改扫码时选择）
+    private const string ColumnPrefsVersion = "v4";
 
     private async Task SaveColumnPrefs()
     {
@@ -328,10 +327,21 @@ public partial class Workstations
     private async Task LoadSectionOptionsAsync()
     {
         var r = await StandardWorkDayService.GetEnabledSectionsAsync();
-        if (r.Success && r.Data != null)
-            _sectionOptions = r.Data.Select(x => (x.SectionKey, SectionDisplayHelper.GetSectionNameText(x.SectionKey))).ToList();
-        else
-            _sectionOptions = SectionKeys.All.Select(k => (k, SectionDisplayHelper.GetSectionNameText(k))).ToList();
+        _sectionOptions = r.Success && r.Data != null
+            ? r.Data.Select(x => (x.SectionKey, SectionDisplayHelper.GetSectionNameText(x.SectionKey))).ToList()
+            : SectionKeys.All.Select(k => (k, SectionDisplayHelper.GetSectionNameText(k))).ToList();
+
+        _picklingSectionOptions = _sectionOptions
+            .Where(x => !InspectionItemDefs.IsInspectionItemField(x.Key))
+            .ToList();
+
+        var productionRecord = new List<(string Key, string Text)>(_sectionOptions);
+        foreach (var item in InspectionItemDefs.Ordered)
+        {
+            if (!productionRecord.Any(x => string.Equals(x.Key, item.Key, StringComparison.OrdinalIgnoreCase)))
+                productionRecord.Add((item.Key, item.Label));
+        }
+        _productionRecordSectionOptions = productionRecord;
     }
 
     protected override async Task OnInitializedAsync()
@@ -439,7 +449,6 @@ public partial class Workstations
     {
         public string Code { get; set; } = string.Empty;
         public string? Name { get; set; }
-        public string? EquipmentName { get; set; }
         public string? SectionName { get; set; }
         public ReportTemplateType? ReportType { get; set; }
         public bool IsActive { get; set; } = true;
@@ -454,11 +463,7 @@ public partial class Workstations
         {
             Code = item.Code,
             Name = item.Name,
-            EquipmentName = item.EquipmentName,
-            // 过程检验工位只有「表检」一个合法工段，编辑态直接落定（避免历史脏值无法在只读格中修正）
-            SectionName = item.ReportType == ReportTemplateType.ProcessInspection
-                ? SectionKeys.Inspection
-                : item.SectionName,
+            SectionName = item.SectionName,
             ReportType = item.ReportType,
             IsActive = item.IsActive
         };
@@ -483,9 +488,9 @@ public partial class Workstations
         var errors = new List<string>();
         if (string.IsNullOrWhiteSpace(cache.Code)) errors.Add("工位编码不能为空");
         if (cache.ReportType == null) errors.Add("报工模板类型不能为空");
-        else if (IsInspectionWorkstation(cache.ReportType) && !InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("成品检验工位必须在「工段/检验项」中选择检验项目");
-        else if (cache.ReportType == ReportTemplateType.ProcessInspection && cache.SectionName != SectionKeys.Inspection) errors.Add("过程检验工位必须绑定「表检」工段");
-        else if (string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段不能为空");
+        else if (RequiresSection(cache.ReportType) && string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段/检验项不能为空");
+        else if (cache.ReportType == ReportTemplateType.PicklingInOut
+                 && InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("入缸完工工位必须绑定生产工段");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSaving = true;
@@ -498,7 +503,6 @@ public partial class Workstations
                 Id = IsNewItem(item.Id) ? 0 : item.Id,
                 Code = cache.Code,
                 Name = cache.Name,
-                EquipmentName = cache.EquipmentName,
                 SectionName = cache.SectionName,
                 ReportType = cache.ReportType!.Value,
                 IsActive = cache.IsActive

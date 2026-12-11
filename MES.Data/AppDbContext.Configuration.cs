@@ -1,6 +1,5 @@
 // Auto-generated partial class for Configuration entity configurations
 using Microsoft.EntityFrameworkCore;
-using MES.Core.Enums;
 using MES.Data.Entities.Configuration;
 
 namespace MES.Data;
@@ -280,8 +279,7 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
             entity.Property(e => e.Code).IsRequired().HasMaxLength(50);
             entity.Property(e => e.Name).HasMaxLength(100);
-            entity.Property(e => e.EquipmentName).HasMaxLength(100);
-            // 工段列同时承载检验项 Key（2026-11-04 起），统一 50 长度；必填由 Service 按报工类型校验
+            // 工段列同时承载检验项 Key（2026-12-11 起），统一 50 长度；必填由 Service 按报工类型校验
             entity.Property(e => e.SectionName).HasMaxLength(50);
             entity.Property(e => e.ReportType).IsRequired().HasMaxLength(50);
             entity.HasIndex(e => e.Code)

@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using MES.Blazor.Components;
 using MES.Blazor.Models;
@@ -41,7 +40,7 @@ public partial class WorkshopAreas
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
-        new() { Key = "Name",      Label = "名称", SortKey = "name",      FilterType = "string", IsRequired = true },
+        new() { Key = "Name",      Label = "区域车间", SortKey = "name",      FilterType = "string", IsRequired = true },
         new() { Key = "Remark",    Label = "备注", SortKey = "remark",    FilterType = "string" },
         new() { Key = "IsEnabled", Label = "启用", SortKey = "isenabled", FilterType = "boolean" },
     };
@@ -342,8 +341,8 @@ public partial class WorkshopAreas
         if (!_editCache.TryGetValue(item.Id, out var cache)) return;
 
         var errors = new List<string>();
-        if (string.IsNullOrWhiteSpace(cache.Name)) errors.Add("名称不能为空");
-        else if (cache.Name.Trim().Length > 50) errors.Add("名称不能超过 50 个字符");
+        if (string.IsNullOrWhiteSpace(cache.Name)) errors.Add("区域车间不能为空");
+        else if (cache.Name.Trim().Length > 50) errors.Add("区域车间不能超过 50 个字符");
         if (!string.IsNullOrWhiteSpace(cache.Remark) && cache.Remark.Trim().Length > 200)
             errors.Add("备注不能超过 200 个字符");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
@@ -397,7 +396,7 @@ public partial class WorkshopAreas
 
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除车间/区域 \"{item.Name}\" 吗？",
+            ["ContentText"] = $"确定要删除区域车间 \"{item.Name}\" 吗？",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });

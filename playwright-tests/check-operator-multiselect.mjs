@@ -2,9 +2,9 @@
  * 操作工多选 MudSelect<EmployeeDto> MultiSelection 验证
  *
  * 验证点：
- *  1. 6 个操作工页面加载无 WASM unboxing 崩溃（no idea on how to unbox）
+ *  1. 3 个操作工页面加载无 WASM unboxing 崩溃（no idea on how to unbox）
  *  2. 操作工列 MudSelect 下拉渲染成功（.mud-select-input 存在）
- *  3. FinalInspectionCreate 详细交互：点开下拉无崩溃 → 勾选员工 → 显示只显姓名（无 工号）
+ *  3. QualityInspectionRecordCreate 详细交互：点开下拉无崩溃 → 勾选员工 → 显示只显姓名（无 工号）
  *
  * 使用: node playwright-tests/check-operator-multiselect.mjs
  * 前提: MES.Blazor http://localhost:5000, MES.Api http://localhost:7000
@@ -17,8 +17,7 @@ const BASE = 'http://localhost:5000';
 const PAGES = [
   { name: 'ProductionRecordCreate',   path: '/production-records/create' },
   { name: 'ProductionRecords',        path: '/production-records' },
-  { name: 'ProcessInspectionCreate',  path: '/quality/process-inspection/create' },
-  { name: 'FinalInspectionCreate',    path: '/quality/final-inspection/create' },
+  { name: 'QualityInspectionRecordCreate', path: '/quality/inspection-records/create' },
 ];
 
 async function getToken() {
@@ -56,7 +55,7 @@ await injectAuth(page, token);
 
 let pass = 0, fail = 0;
 
-console.log('=== 1. 六页面冒烟（无 unboxing 崩溃）===');
+console.log('=== 1. 三页面冒烟（无 unboxing 崩溃）===');
 for (const p of PAGES) {
   try {
     await page.goto(BASE + p.path, { waitUntil: 'networkidle', timeout: 60000 });
@@ -73,9 +72,9 @@ for (const p of PAGES) {
   }
 }
 
-console.log('\n=== 2. FinalInspectionCreate 详细交互 ===');
+console.log('\n=== 2. QualityInspectionRecordCreate 详细交互 ===');
 try {
-  await page.goto(BASE + '/quality/final-inspection/create', { waitUntil: 'networkidle', timeout: 60000 });
+  await page.goto(BASE + '/quality/inspection-records/create', { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForTimeout(5000);
 
   // 通过表头定位「操作工/检验员」列 index（页面含检验项目/班次等多个 MudSelect 列）
@@ -83,7 +82,7 @@ try {
     const ths = document.querySelectorAll('.edit-table th, table th');
     for (let i = 0; i < ths.length; i++) {
       const t = (ths[i].textContent || '');
-      if (t.includes('操作员')) return i;
+      if (t.includes('检验员')) return i;
     }
     return -1;
   });
@@ -141,7 +140,7 @@ try {
   await page.screenshot({ path: 'playwright-tests/op-multiselect-final.png', fullPage: false });
   console.log('  截图已保存: playwright-tests/op-multiselect-final.png');
 } catch (e) {
-  console.log(`  ✗ FinalInspectionCreate 交互失败: ${e.message}`);
+  console.log(`  ✗ QualityInspectionRecordCreate 交互失败: ${e.message}`);
   fail++;
 }
 

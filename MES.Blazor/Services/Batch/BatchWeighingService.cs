@@ -6,7 +6,7 @@ using MES.Shared.Constants;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 坯料称重前端服务（中途检后、下个变形生产模式前的人工点支数 + 整包称重）
+/// 坯料称重前端服务（表检后、下个变形生产模式前的人工点支数 + 整包称重）
 /// </summary>
 public class BatchWeighingService
 {

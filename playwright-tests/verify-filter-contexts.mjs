@@ -23,13 +23,12 @@ const KNOWN_FILTER_CONTEXT_ENDPOINTS = new Set([
   // 标准路径: GET filter-contexts
   'Batch', 'Pickling', 'ProductionRecord', 'SectionOutsource',
   'Equipment', 'InspectionRecord', 'MaintenanceOrder', 'RepairOrder',
-  'Material', 'PurchaseOrder', 'SubcontractOrder', 'Supplier',
+  'PurchaseOrder', 'SubcontractOrder', 'Supplier',
   'Customer', 'Order',
-  'Certificate', 'ChemicalAnalysis', 'FinalInspection', 'FlaringTest',
+  'Certificate', 'ChemicalAnalysis', 'FlaringTest',
   'FlatteningTest', 'FurnaceRegistration', 'GrainSizeTest', 'HardnessTest',
   'IntergranularCorrosionTest', 'MetallographicTest',
-  'Ncr', 'PittingCorrosionTest', 'ProcessInspection', 'TensileTest',
-  'QualityProcessTracking',
+  'Ncr', 'PittingCorrosionTest', 'QualityInspectionRecord', 'TensileTest',
   'BatchPlan', 'WorkOrderSchedule',
   'StandardRegister', 'ChemicalComposition', 'ChemicalValidationRule',
   'GradeChemicalComposition', 'GradeMapping', 'GradePhysicalProperty',
@@ -48,7 +47,7 @@ const KNOWN_FILTER_CONTEXT_ENDPOINTS = new Set([
 // 没有 filter-contexts 端点的 Controller（有列表但没有筛选上下文）
 const NO_FILTER_CONTEXT_CONTROLLERS = new Set([
   'ConfigParameter', 'Employee', 'Workstation', 'DailyOutputEstimate',
-  'DailyProductionCapacity', 'StandardWorkDay',
+  'StandardWorkDay',
   'ProductRequirement',
   'ColdRollPlan',
   // ※ 2026-10-15：RawMaterialLockPlanAndExecution 列表页已删除（仅保留 pending-summary / pending-orders）
@@ -61,8 +60,6 @@ const NO_FILTER_CONTEXT_CONTROLLERS = new Set([
 const PAGE_CONTROLLER_MAP = {
   // Batch
   'Batches': { controller: 'Batch', filterContextEndpoint: true },
-  'PicklingInRecords': { controller: 'Pickling', filterContextEndpoint: true },
-  'PicklingOutRecords': { controller: 'Pickling', filterContextEndpoint: 'PicklingOutRecord' },
   'OutsourceRecoveries': { controller: 'SectionOutsource', filterContextEndpoint: 'SectionOutsourceRecovery' },
   'SectionOutsources': { controller: 'SectionOutsource', filterContextEndpoint: true },
   'ProductionRecords': { controller: 'ProductionRecord', filterContextEndpoint: true },
@@ -72,7 +69,6 @@ const PAGE_CONTROLLER_MAP = {
   'Employees': { controller: 'Employee', filterContextEndpoint: false },
   'Workstations': { controller: 'Workstation', filterContextEndpoint: false },
   'DailyOutputEstimates': { controller: 'DailyOutputEstimate', filterContextEndpoint: false },
-  'DailyProductionCapacities': { controller: 'DailyProductionCapacity', filterContextEndpoint: false },
   'StandardWorkDays': { controller: 'StandardWorkDay', filterContextEndpoint: false },
   // Equipment
   'Equipments': { controller: 'Equipment', filterContextEndpoint: true },
@@ -80,7 +76,6 @@ const PAGE_CONTROLLER_MAP = {
   'MaintenanceOrders': { controller: 'MaintenanceOrder', filterContextEndpoint: true },
   'RepairOrders': { controller: 'RepairOrder', filterContextEndpoint: true },
   // Materials
-  'Materials': { controller: 'Material', filterContextEndpoint: true },
   'Suppliers': { controller: 'Supplier', filterContextEndpoint: true },
   'PurchaseOrders': { controller: 'PurchaseOrder', filterContextEndpoint: true },
   'SubcontractOrders': { controller: 'SubcontractOrder', filterContextEndpoint: true },
@@ -90,7 +85,6 @@ const PAGE_CONTROLLER_MAP = {
   // Quality
   'ChemicalAnalyses': { controller: 'ChemicalAnalysis', filterContextEndpoint: true },
   'Certificates': { controller: 'Certificate', filterContextEndpoint: true },
-  'FinalInspections': { controller: 'FinalInspection', filterContextEndpoint: true },
   'FlaringTests': { controller: 'FlaringTest', filterContextEndpoint: true },
   'FlatteningTests': { controller: 'FlatteningTest', filterContextEndpoint: true },
   'FurnaceRegistrations': { controller: 'FurnaceRegistration', filterContextEndpoint: true },
@@ -100,8 +94,7 @@ const PAGE_CONTROLLER_MAP = {
   'MetallographicTests': { controller: 'MetallographicTest', filterContextEndpoint: true },
   'Ncrs': { controller: 'Ncr', filterContextEndpoint: true },
   'PittingCorrosionTests': { controller: 'PittingCorrosionTest', filterContextEndpoint: true },
-  'ProcessInspections': { controller: 'ProcessInspection', filterContextEndpoint: true },
-  'QualityProcessTracking': { controller: 'QualityProcessTracking', filterContextEndpoint: true },
+  'QualityInspectionRecords': { controller: 'QualityInspectionRecord', filterContextEndpoint: true },
   'TensileTests': { controller: 'TensileTest', filterContextEndpoint: true },
   // Scheduling
   'BatchPlans': { controller: 'BatchPlan', filterContextEndpoint: true },

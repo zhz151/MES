@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Moq;
 using MES.Api.Controllers.Configuration;
 using MES.Core.Constants;
 using MES.Core.Models;
@@ -61,7 +60,7 @@ public class WorkstationControllerTests : ControllerTestBase
     public async Task GetByCode_ReturnsOk()
     {
         // Arrange
-        var dto = new WorkstationDto { Code = "WS001", SectionName = SectionKeys.Pickle, ReportType = ReportTemplateType.PicklingInRecord };
+        var dto = new WorkstationDto { Code = "WS001", SectionName = SectionKeys.Pickle, ReportType = ReportTemplateType.PicklingInOut };
         _serviceMock.Setup(x => x.GetByCodeAsync("WS001")).ReturnsAsync(dto);
 
         // Act
@@ -102,7 +101,7 @@ public class WorkstationControllerTests : ControllerTestBase
     public async Task Save_ReturnsOk()
     {
         // Arrange
-        var dto = new WorkstationDto { Code = "WS001", SectionName = SectionKeys.Pickle, ReportType = ReportTemplateType.PicklingInRecord };
+        var dto = new WorkstationDto { Code = "WS001", SectionName = SectionKeys.Pickle, ReportType = ReportTemplateType.PicklingInOut };
         _serviceMock.Setup(x => x.SaveAsync(dto)).ReturnsAsync(true);
 
         // Act

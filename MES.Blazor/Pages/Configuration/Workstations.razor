@@ -40,7 +40,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 工位编码/名称/设备/工段/模板类型"
+                                  Label="模糊搜索 - 工位编码/名称/工段/模板类型"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -188,71 +188,55 @@
                                 @DisplayHelper.GetReportTypeText(item.ReportType)
                             }
                         }
-                        else if (col.Key == "EquipmentName")
-                        {
-                            if (rowEditing && rowCache != null)
-                            {
-                                <MudTextField T="string"
-                                              Dense="true"
-                                              Variant="Variant.Outlined"
-                                              Value="@rowCache.EquipmentName"
-                                              ValueChanged="@(v => rowCache.EquipmentName = v)"
-                                              Class="compact-input"
-                                              Label="设备名称" />
-                            }
-                            else
-                            {
-                                @item.EquipmentName
-                            }
-                        }
                         else if (col.Key == "SectionName")
                         {
                             if (rowEditing && rowCache != null)
                             {
-                                @* 2026-11-04：检验项并入本列——成品检验取 8 项检验项，过程检验固定「表检」，其余取生产工段 *@
-                                if (IsInspectionWorkstation(rowCache.ReportType))
+                                @* 2026-12-11：普通报工=生产工段或检验项；入缸完工=生产工段；其余类型不绑定工段 *@
+                                if (rowCache.ReportType == ReportTemplateType.ProductionRecord)
                                 {
                                     <MudSelect T="string"
                                                Dense="true"
                                                Variant="Variant.Outlined"
                                                Value="@rowCache.SectionName"
                                                ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => rowCache.SectionName = v))"
-                                               ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? string.Empty : DisplayHelper.GetInspectionItemText(v))"
+                                               ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? string.Empty : SectionDisplayHelper.GetSectionNameText(v))"
                                                Class="compact-input"
-                                               Label="检验项目">
+                                               Label="工段/检验项">
                                         <MudSelectItem T="string" Value="@((string?)null)">请选择</MudSelectItem>
-                                        @foreach (var opt in InspectionItemDefs.Ordered)
+                                        @foreach (var opt in _productionRecordSectionOptions)
                                         {
-                                            <MudSelectItem T="string" Value="@opt.Key">@opt.Label</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@opt.Key">@opt.Text</MudSelectItem>
                                         }
                                     </MudSelect>
                                 }
-                                else if (rowCache.ReportType == ReportTemplateType.ProcessInspection)
+                                else if (rowCache.ReportType == ReportTemplateType.PicklingInOut)
                                 {
-                                    <MudText Typo="Typo.body2" Class="d-flex align-center" Style="height:40px;">
-                                        @SectionDisplayHelper.GetSectionNameText(SectionKeys.Inspection)
-                                    </MudText>
-                                }
-                                else
-                                {
-                                    <MudSelect T="string?"
+                                    <MudSelect T="string"
                                                Dense="true"
                                                Variant="Variant.Outlined"
                                                Value="@rowCache.SectionName"
-                                               ValueChanged="@(v => rowCache.SectionName = v)"
+                                               ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => rowCache.SectionName = v))"
+                                               ToStringFunc="@((string? v) => string.IsNullOrEmpty(v) ? string.Empty : SectionDisplayHelper.GetSectionNameText(v))"
                                                Class="compact-input"
                                                Label="工段">
-                                        <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
-                                        @foreach (var opt in _sectionOptions)
+                                        <MudSelectItem T="string" Value="@((string?)null)">请选择</MudSelectItem>
+                                        @foreach (var opt in _picklingSectionOptions)
                                         {
-                                            <MudSelectItem Value="@opt.Key">@opt.Text</MudSelectItem>
+                                            <MudSelectItem T="string" Value="@opt.Key">@opt.Text</MudSelectItem>
                                         }
                                     </MudSelect>
+                                }
+                                else
+                                {
+                                    <MudText Typo="Typo.body2" Class="d-flex align-center" Style="height:40px;">
+                                        —
+                                    </MudText>
                                 }
                             }
                             else
                             {
-                                @SectionDisplayHelper.GetSectionNameText(item.SectionName)
+                                @(string.IsNullOrEmpty(item.SectionName) ? "—" : SectionDisplayHelper.GetSectionNameText(item.SectionName))
                             }
                         }
                         else if (col.Key == "IsActive")

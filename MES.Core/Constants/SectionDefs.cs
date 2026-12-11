@@ -51,7 +51,11 @@ public static class SectionDefs
     public const string Packing = "包装";
     public const string Warehouse = "入库";
     public const string Extra1 = "备用1";
-    public const string Extra2 = "备用2";
+    /// <summary>
+    /// 烘烤（原「备用2」槽位，2026-12-11 按业务要求转用）。
+    /// ⚠️ 内部稳定 Key 仍为 <c>Extra2</c>，3 张工序组表的物理列名/实体属性名一律不变。
+    /// </summary>
+    public const string Extra2 = "烘烤";
 
     // ========== 6 个「库内自定义工段」名称常量（2026-09-27 由配置表 StandardWorkDays 提升为一等工段） ==========
     // 中文名取自配置表 SectionName（严禁改名，否则与库内配置表显示名脱钩）；
@@ -171,6 +175,7 @@ public static class SectionDefs
         ["水下气压"] = UnderwaterPneumatic, // 「气压」的旧名
         ["PMI检验"] = PMIInspection,        // 「PMI」的旧名
         ["其它变形"] = OtherDeformation,     // 「其他变形」的旧名
+        ["备用2"] = Extra2,                // 「烘烤」的旧名（原备用槽位，兼容历史数据/旧模板输入）
         ["喷印"] = InspectionSpare1,        // 「备用3」槽位的旧名
         ["色标"] = InspectionSpare2,        // 「备用4」槽位的旧名
     };

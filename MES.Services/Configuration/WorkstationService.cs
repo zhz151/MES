@@ -1,35 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Auth;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Infrastructure;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.DataExchange;
-using MES.Core.Interfaces.Equipment;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.Order;
-using MES.Core.Interfaces.StandardRegister;
-using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Warehouse;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Configuration;
-using MES.Core.Enums;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.Configuration;
 
@@ -60,7 +35,6 @@ public class WorkstationService : IWorkstationService
                 queryable = queryable.Where(w =>
                     w.Code.Contains(keyword) ||
                     (w.Name != null && w.Name.Contains(keyword)) ||
-                    (w.EquipmentName != null && w.EquipmentName.Contains(keyword)) ||
                     (w.SectionName != null && w.SectionName.Contains(keyword)) ||
                     (w.ReportType != null && w.ReportType.Contains(keyword)));
             }
@@ -84,7 +58,6 @@ public class WorkstationService : IWorkstationService
                 w.Id,
                 w.Code,
                 w.Name,
-                w.EquipmentName,
                 w.SectionName,
                 w.ReportType,
                 w.IsActive
@@ -96,7 +69,6 @@ public class WorkstationService : IWorkstationService
             Id = w.Id,
             Code = w.Code,
             Name = w.Name,
-            EquipmentName = w.EquipmentName,
             SectionName = w.SectionName,
             ReportType = Enum.Parse<ReportTemplateType>(w.ReportType),
             IsActive = w.IsActive
@@ -120,7 +92,6 @@ public class WorkstationService : IWorkstationService
                 ws.Id,
                 ws.Code,
                 ws.Name,
-                ws.EquipmentName,
                 ws.SectionName,
                 ws.ReportType,
                 ws.IsActive
@@ -134,7 +105,6 @@ public class WorkstationService : IWorkstationService
             Id = entity.Id,
             Code = entity.Code,
             Name = entity.Name,
-            EquipmentName = entity.EquipmentName,
             SectionName = entity.SectionName,
             ReportType = Enum.Parse<ReportTemplateType>(entity.ReportType),
             IsActive = entity.IsActive
@@ -143,27 +113,25 @@ public class WorkstationService : IWorkstationService
 
     public async Task<bool> SaveAsync(WorkstationDto dto)
     {
-        // 2026-11-04 检验项并入工段列：先归一历史值（枚举名 VisualInspection → 工段 Key Inspection、大小写容错），
-        // 再按报工类型校验取值域 —— 工段列是全类型的唯一必填字段，不再有「成检工段选填」例外。
+        // 2026-12-11：6 类型模型 —— 普通报工绑定工段或检验项、入缸完工绑定生产工段，
+        // 委外收发/坯料称重/巡检/自检不绑定工段（扫码时现场选择）。
         dto.SectionName = InspectionItemDefs.ToSectionKey(dto.SectionName);
 
-        if (dto.ReportType == ReportTemplateType.FinalInspection)
+        if (dto.ReportType is ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut)
         {
-            // 成品检验工位：工段列存检验项 Key（扫码按此过滤操作人并决定记录的检验项）
-            if (!InspectionItemDefs.IsInspectionItemField(dto.SectionName))
-                throw new BusinessException("成品检验工位必须绑定检验项目，请在「工段」中选择检验项目");
+            if (string.IsNullOrWhiteSpace(dto.SectionName) || !SectionKeys.IsKey(dto.SectionName))
+            {
+                // 非法值多为手输/历史中文；取配置表显示名以便识别在库自定义工段（如 EndCutting=切头尾）
+                var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+                throw new BusinessException($"工段必须是标准工段，当前值「{SectionDisplayText(dto.SectionName, sectionNameMap)}」不合法，请从工段下拉选择");
+            }
+
+            if (dto.ReportType == ReportTemplateType.PicklingInOut && InspectionItemDefs.IsInspectionItemField(dto.SectionName))
+                throw new BusinessException("入缸完工工位必须绑定生产工段，不能选择检验项");
         }
-        else if (dto.ReportType == ReportTemplateType.ProcessInspection)
+        else
         {
-            // 过程检验工位：固定「表检」（扫码过程检验按工段「表检」写记录）
-            if (dto.SectionName != SectionKeys.Inspection)
-                throw new BusinessException("过程检验工位必须绑定「表检」工段，请在生产工段中选择「表检」");
-        }
-        else if (!SectionKeys.IsKey(dto.SectionName))
-        {
-            // 非法值多为手输/历史中文；取配置表显示名以便识别在库自定义工段（如 EndCutting=切头尾）
-            var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
-            throw new BusinessException($"工段必须是标准工段，当前值「{SectionDisplayText(dto.SectionName, sectionNameMap)}」不合法，请从工段下拉选择");
+            dto.SectionName = null;
         }
 
         if (dto.Id > 0)
@@ -177,7 +145,6 @@ public class WorkstationService : IWorkstationService
 
             entity.Code = dto.Code;
             entity.Name = dto.Name;
-            entity.EquipmentName = dto.EquipmentName;
             entity.SectionName = dto.SectionName;
             entity.ReportType = dto.ReportType.ToString();
             entity.IsActive = dto.IsActive;
@@ -189,7 +156,6 @@ public class WorkstationService : IWorkstationService
             {
                 Code = dto.Code,
                 Name = dto.Name,
-                EquipmentName = dto.EquipmentName,
                 SectionName = dto.SectionName,
                 ReportType = dto.ReportType.ToString(),
                 IsActive = dto.IsActive
@@ -223,7 +189,7 @@ public class WorkstationService : IWorkstationService
     {
         var rows = await _context.Workstations
             .AsNoTracking()
-            .Select(w => new { w.Name, w.Code, w.EquipmentName, w.SectionName })
+            .Select(w => new { w.Name, w.Code, w.SectionName })
             .ToListAsync();
 
         // 工段选项 = 标准工段 + 存量非标准值补充（历史手输/中文等非法存量仍可筛出以便修正）
@@ -243,8 +209,7 @@ public class WorkstationService : IWorkstationService
             ["Code"] = Distinct(rows.Select(r => r.Code)),
             ["ReportType"] = Enum.GetValues<ReportTemplateType>().Select(e => e.ToString()).ToList(),
             ["SectionName"] = sectionOptions,
-            ["IsActive"] = new List<string> { "True", "False" },
-            ["EquipmentName"] = Distinct(rows.Select(r => r.EquipmentName))
+            ["IsActive"] = new List<string> { "True", "False" }
         };
     }
 

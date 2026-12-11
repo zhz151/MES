@@ -2,8 +2,8 @@
  * 操作工/检验员多选：列宽加大 + 下拉面板压缩 验证
  *
  * 验证点：
- *  1. 6 个页面渲染无 unboxing 崩溃，且操作工 MudSelect 带 operator-input class
- *  2. 编辑页操作工列宽已加大（ProductionRecordCreate 160px / FinalInspectionCreate 130px）
+ *  1. 3 个页面渲染无 unboxing 崩溃，且操作工 MudSelect 带 operator-input class
+ *  2. 编辑页操作工列宽已加大（ProductionRecordCreate 160px / QualityInspectionRecordCreate 130px）
  *  3. 列表页 ProductionRecords 操作人列宽 160px
  *  4. 操作工输入框 max-width 突破 compact-input 130px → 190px
  *  5. 下拉面板：勾选框与姓名间距 margin-right≈2px、选项行高 min-height≈32px（压缩生效）
@@ -20,8 +20,7 @@ const BASE = 'http://localhost:5000';
 const PAGES = [
   { name: 'ProductionRecordCreate',   path: '/production-records/create', colLabel: '操作工' },
   { name: 'ProductionRecords',        path: '/production-records', colLabel: '操作人' },
-  { name: 'ProcessInspectionCreate',  path: '/quality/process-inspection/create', colLabel: '检验员' },
-  { name: 'FinalInspectionCreate',    path: '/quality/final-inspection/create', colLabel: '操作员' },
+  { name: 'QualityInspectionRecordCreate', path: '/quality/inspection-records/create', colLabel: '检验员' },
 ];
 
 async function getToken() {
@@ -59,7 +58,7 @@ await injectAuth(page, token);
 let pass = 0, fail = 0;
 const ok = (cond, msg) => { console.log(`  ${cond ? '✓' : '✗'} ${msg}`); cond ? pass++ : fail++; };
 
-console.log('=== 1. 六页面冒烟 + operator-input class ===');
+console.log('=== 1. 三页面冒烟 + operator-input class ===');
 for (const p of PAGES) {
   try {
     await page.goto(BASE + p.path, { waitUntil: 'networkidle', timeout: 60000 });
@@ -89,14 +88,14 @@ try {
   });
   ok(wProd && wProd.w >= 150, `ProductionRecordCreate 操作工列宽=${wProd?.w.toFixed(0)}px (style=${wProd?.style})`);
 
-  await page.goto(BASE + '/quality/final-inspection/create', { waitUntil: 'networkidle', timeout: 60000 });
+  await page.goto(BASE + '/quality/inspection-records/create', { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForTimeout(5000);
-  const wFinal = await page.evaluate(() => {
+  const wInsp = await page.evaluate(() => {
     const ths = document.querySelectorAll('table th');
-    for (const th of ths) if ((th.textContent || '').includes('操作员')) return th.getBoundingClientRect().width;
+    for (const th of ths) if ((th.textContent || '').includes('检验员')) return th.getBoundingClientRect().width;
     return 0;
   });
-  ok(wFinal >= 120, `FinalInspectionCreate 操作员列宽=${wFinal.toFixed(0)}px`);
+  ok(wInsp >= 120, `QualityInspectionRecordCreate 检验员列宽=${wInsp.toFixed(0)}px`);
 } catch (e) {
   ok(false, `列宽验证: ${e.message}`);
 }
@@ -115,13 +114,13 @@ try {
   ok(false, `列表页列宽验证: ${e.message}`);
 }
 
-console.log('\n=== 4. 操作工输入框 max-width + 下拉面板压缩（FinalInspectionCreate）===');
+console.log('\n=== 4. 操作工输入框 max-width + 下拉面板压缩（QualityInspectionRecordCreate）===');
 try {
-  await page.goto(BASE + '/quality/final-inspection/create', { waitUntil: 'networkidle', timeout: 60000 });
+  await page.goto(BASE + '/quality/inspection-records/create', { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForTimeout(5000);
   const colIdx = await page.evaluate(() => {
     const ths = document.querySelectorAll('table th');
-    for (let i = 0; i < ths.length; i++) if ((ths[i].textContent || '').includes('操作员')) return i;
+    for (let i = 0; i < ths.length; i++) if ((ths[i].textContent || '').includes('检验员')) return i;
     return -1;
   });
   if (colIdx < 0) throw new Error('未找到操作员列');

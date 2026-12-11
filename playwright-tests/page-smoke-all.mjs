@@ -47,7 +47,6 @@ const PAGES = [
   { name: 'Employees',                   path: '/employees',                        type: 'LIST' },
   { name: 'Workstations',                path: '/workstations',                     type: 'LIST' },
   { name: 'DailyOutputEstimates',        path: '/daily-output-estimates',           type: 'LIST' },
-  { name: 'DailyProductionCapacities',   path: '/daily-production-capacities',      type: 'LIST' },
   { name: 'StandardWorkDays',            path: '/standard-work-days',               type: 'LIST' },
   { name: 'DictValueDefinitions',        path: '/dict-value-definitions',           type: 'LIST' },
   { name: 'EnumDisplayDefinitions',      path: '/enum-display-definitions',         type: 'LIST' },
@@ -93,8 +92,6 @@ const PAGES = [
   { name: 'CertificateDetail',             path: '/quality/certificates/1',               type: 'PARAM' },
   { name: 'ChemicalAnalyses',              path: '/quality/chemical-analysis',            type: 'LIST' },
   { name: 'ChemicalAnalysisCreate',        path: '/quality/chemical-analysis/create',     type: 'CREATE' },
-  { name: 'FinalInspections',              path: '/quality/final-inspection',             type: 'LIST' },
-  { name: 'FinalInspectionCreate',         path: '/quality/final-inspection/create',      type: 'CREATE' },
   { name: 'FlaringTests',                  path: '/quality/flaring-test',                 type: 'LIST' },
   { name: 'FlaringTestCreate',             path: '/quality/flaring-test/create',          type: 'CREATE' },
   { name: 'FlatteningTests',               path: '/quality/flattening-test',              type: 'LIST' },
@@ -113,9 +110,8 @@ const PAGES = [
   { name: 'NcrForm',                       path: '/quality/ncr/create',                   type: 'CREATE' },
   { name: 'PittingCorrosionTests',         path: '/quality/pitting-corrosion-test',       type: 'LIST' },
   { name: 'PittingCorrosionTestCreate',    path: '/quality/pitting-corrosion-test/create',type: 'CREATE' },
-  { name: 'ProcessInspections',            path: '/quality/process-inspection',           type: 'LIST' },
-  { name: 'ProcessInspectionCreate',       path: '/quality/process-inspection/create',    type: 'CREATE' },
-  { name: 'QualityProcessTracking',        path: '/quality/process-tracking',             type: 'LIST' },
+  { name: 'QualityInspectionRecords',      path: '/quality/inspection-records',           type: 'LIST' },
+  { name: 'QualityInspectionRecordCreate', path: '/quality/inspection-records/create',    type: 'CREATE' },
   { name: 'TensileTests',                  path: '/quality/tensile-test',                 type: 'LIST' },
   { name: 'TensileTestCreate',             path: '/quality/tensile-test/create',          type: 'CREATE' },
 
@@ -194,7 +190,7 @@ const TC22_EXEMPT = new Set([
 ]);
 const TC23_EXEMPT = new Set([
   'Users',                        // 用户管理页无打印功能（预期）
-  'ConfigParameters', 'DailyOutputEstimates', 'DailyProductionCapacities',
+  'ConfigParameters', 'DailyOutputEstimates',
   'StandardWorkDays', 'DictValueDefinitions',
   'EnumDisplayDefinitions', 'ProcessDefinitions', 'SectionParagraphConfigSettings',
   'ColdRollCapacities', 'ColdRollMachineConfigs', 'ColdRollMachineGroupConfigs', // 配置页无打印（预期）

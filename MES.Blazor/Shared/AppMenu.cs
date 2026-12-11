@@ -202,8 +202,6 @@ public static class AppMenu
         new() { Label = "扫码操作", Children =
         [
             new() { Label = "报工扫码", Href = "/mobile-report" },
-            new() { Label = "巡检扫码", Href = "/mobile-quality/patrol" },
-            new() { Label = "自检反馈扫码", Href = "/mobile-quality/feedback" },
             new() { Label = "设备扫码", Href = "/equipment-scan" },
         ] },
 

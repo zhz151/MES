@@ -1,7 +1,9 @@
 # MES 前端页面结构参考
 
-> 版本：V382（2026-12-11；生成 2026-08-19）
-> **本次实质变更（V382，2026-12-11）：生产记录 / 检验记录「生产设备」受控下拉 + 巡检删除「在产设备名 / 在产操作人」** —— ① **生产记录与检验记录**（`ProductionRecords` / `QualityInspectionRecords` 列表内联编辑 + 两页新建页）「生产设备 / 设备名称」由自由文本改 `MudAutocomplete<string>` 受控下拉（**可空、允许手填**）：候选来自 `GET api/equipment/options`（仅需登录），前端 `EquipmentCandidateHelper` 按「关联工段 + 关联生产模式」过滤 —— **关联工段必须包含当前工段（空串不等于通配）**；**关联生产模式为空 = 该设备适用于全部生产模式**；当前生产模式为空 = 不做模式过滤；显示与存值均为 `EquipmentShortName ?? EquipmentName`（**零新增 DB 字段**，仍写 `QualityInspectionRecord.EquipmentName` / `ProductionRecord.EquipmentName`）。**生产记录侧细节见《批次模块详细设计》**。② **巡检**（`InspectionPatrols` 列表 + `InspectionPatrolForm` 新建/编辑）**「在产设备名」「在产操作人」两字段（实体 + DTO）全链路删除**：列表 18 → **16 列、默认显 16 → 14 列**、`ColumnPrefsVersion` **v1 → v2**（`quality_inspection_patrol`）；搜索/排序/查看弹窗/打印模板/数据工具同步移除；③ **巡检「在产单位 / 车间」候选 = 区域车间字典 ∪ 委外单位档案**（`position-options`），`MudAutocomplete` 保留手填。**含 `MES.Core` / `MES.Services` / `MES.Data`（迁移 `20261210183609_DropInspectionPatrolEquipmentAndOperator` 已 apply 真库）/ `MES.Api` / WASM → 重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`；定向 `InspectionPatrolServiceTests|InspectionPatrolPrintHelperTests` **42 过**、`DataExchangeServiceTests|EquipmentServiceTests` **265 过**。
+> 版本：V384（2026-12-11；生成 2026-08-19）
+> **本次实质变更（V384，2026-12-11）：报工扫码「定尺明细」与生产记录新建页对齐** —— ① 定尺明细输入框**取消「成品产类」限制**（原额外要求 `ProductStatus=Finished`），凡普通报工且工段=定尺即可录入，与 `ProductionRecordCreate` 及服务端 `ValidateAndNormalizeCutLines` 同口径；② `CutLinesTextParser` 切后支数**必须 > 0**（原允许 0，提交会被服务端拒绝）；③ `ProductionRecordCutLinesEditDialog` 提示语同步「切后支数必填且大于 0」。**纯 WASM；零后端 / 零迁移 / 零端点 / 零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`**；详见 `08_扫码执行设计.md` V4.21。
+> **历史实质变更（V383，2026-12-11）：巡检 / 自检反馈扫码页下线，并入「报工扫码」+ 工位报工类型改 6 类** —— ① **删除** `MES.Blazor/Pages/Tools/ScanQuality.razor` + `.razor.cs`（路由 `/mobile-quality/{Kind}` 两个入口一并失效）；`Shared/AppMenu.cs` 扫码操作组 **4 → 2 项**（报工扫码 `/mobile-report`、设备扫码 `/equipment-scan`），首页「常用入口」删除「巡检扫码」「自检反馈扫码」两项（**11 → 9 条**）。② **报工扫码页**（`Pages/Tools/ScanExecute.razor`）重写为 6 类报工类型（普通报工 / 入缸完工 / 委外收发 / 坯料称重 / 巡检 / 自检）+ 「常设集」流程（扫工位 → 选动作/人员 → 扫批次循环 → 填表），设备改为扫批次后按工段/生产模式选择；巡检 / 自检反馈表单为其中的分支（闭环定位、整改窄口径、操作人覆写语义不变）。③ **工位页**「报工模板类型」6 值（`ProductionRecord` / `PicklingInOut` / `SubcontractInOut` / `BilletWeighing` / `Patrol` / `SelfInspection`），「设备名称」列与「检验项」列已删除（`SectionName` 为唯一工段/检验项字段）。④ **后端零改动**：`api/scan-quality/*` 端点与 `ScanQualityService` 原样保留。**纯 WASM + 文档；零后端 dll / 零迁移（本模块）/ 零端点 / 零权限 / 零路由新增 / 零 CSS / 零 JS / 不抬 `?v=`**。
+> **历史实质变更（V382，2026-12-11）：生产记录 / 检验记录「生产设备」受控下拉 + 巡检删除「在产设备名 / 在产操作人」** —— ① **生产记录与检验记录**（`ProductionRecords` / `QualityInspectionRecords` 列表内联编辑 + 两页新建页）「生产设备 / 设备名称」由自由文本改 `MudAutocomplete<string>` 受控下拉（**可空、允许手填**）：候选来自 `GET api/equipment/options`（仅需登录），前端 `EquipmentCandidateHelper` 按「关联工段 + 关联生产模式」过滤 —— **关联工段必须包含当前工段（空串不等于通配）**；**关联生产模式为空 = 该设备适用于全部生产模式**；当前生产模式为空 = 不做模式过滤；显示与存值均为 `EquipmentShortName ?? EquipmentName`（**零新增 DB 字段**，仍写 `QualityInspectionRecord.EquipmentName` / `ProductionRecord.EquipmentName`）。**生产记录侧细节见《批次模块详细设计》**。② **巡检**（`InspectionPatrols` 列表 + `InspectionPatrolForm` 新建/编辑）**「在产设备名」「在产操作人」两字段（实体 + DTO）全链路删除**：列表 18 → **16 列、默认显 16 → 14 列**、`ColumnPrefsVersion` **v1 → v2**（`quality_inspection_patrol`）；搜索/排序/查看弹窗/打印模板/数据工具同步移除；③ **巡检「在产单位 / 车间」候选 = 区域车间字典 ∪ 委外单位档案**（`position-options`），`MudAutocomplete` 保留手填。**含 `MES.Core` / `MES.Services` / `MES.Data`（迁移 `20261210183609_DropInspectionPatrolEquipmentAndOperator` 已 apply 真库）/ `MES.Api` / WASM → 重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`；定向 `InspectionPatrolServiceTests|InspectionPatrolPrintHelperTests` **42 过**、`DataExchangeServiceTests|EquipmentServiceTests` **265 过**。
 > **历史实质变更（V381，2026-12-11）：三记录页列序/分组 + 维修人合并多选** —— ① **点检记录**列表与新建页默认列序统一为 **点检单号/区域车间/设备名称/设备编号/点检日期/点检人/执行简述/备注**（区域车间由末位提到第 2 位）；**保养记录**同序，末位「执行人」显示名改为 **「保养人」**（字段 `Executor` 不变）；两页新建页首行与「添加行」的**日期默认今天**（仍可改）。② **维修记录列表首次引入分组表头**（照设备台账范式）：组 1「报修内容」维修单号/区域车间/设备名称/设备编号/故障描述/优先级/报修人/报修时间；组 2「维修信息」维修状态/维修人/维修类别/开始时间/维修内容/更换备件/完成时间；工具栏 `.list-toolbar` 外提 + `col-group-header-bar` + `initGroupHeaders`。③ **「辅助维修人」彻底删除**（实体 `OtherRepairPersons` + DTO + Service + 打印 + 数据工具 + 列表列 + 扫码页；迁移 `20261210170039_RemoveOtherRepairPersonsAndWidenRepairPerson` 真库已 apply）。④ **维修人改多选**（合并原辅助维修人语义）：`RepairPerson` 列宽 `nvarchar(50)`→`nvarchar(200)`，列表内联编辑与扫码维修页均为全员「姓名(工号)」`MudSelect MultiSelection`，服务端去重后以「、」拼接写入；`CompleteRepairRequest.OtherRepairPersons` → `RepairPersons`（未提供则保留开始维修时写入值）；扫码页默认带出当前登录人。⑤ **设备台账**列表与新建页「区域车间」前移至「设备名称」之前。列偏好版本各抬档：`inspection-records`/`maintenance-orders`/`repair-orders` → **v2**、`equipment`/`equipment-create` → **v4**。**含 `MES.Core`/`MES.Services`/`MES.Data`/`MES.Api`/WASM → 重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`。
 > **历史实质变更（V380，2026-12-11）：设备上下文五项显示口径调整** —— ① **菜单/页头/打印/数据工具**：「维修工单」「保养工单」正名「**维修记录**」「**保养记录**」（路由 `/repair-orders`、`/maintenance-orders`、类名、实体/表名不动）；② **三记录列表与新建页「设备名称」** 取设备台账「设备简写」列（`EquipmentShortName`，为空回退 `EquipmentName`）；设备台账两页该列显示名同步由「设备简写」改为「**设备名称**」（`EquipmentName` 列仍为「设备全称」）；③ **列标签正名**：三记录「所在区域」→「**区域车间**」；点检记录「记录号」→「**点检单号**」、「实际日期」→「**点检日期**」；保养记录「实际日期」→「**保养日期**」；维修记录「工单号」→「**维修单号**」；④ **点检/保养新建页执行人改下拉**（候选＝所选设备的 `InspectionPerson` / `MaintPerson` 多人串，可手输）；⑤ **维修记录删除「故障类型」列**（实体+DTO，迁移 `20261210155732_DropRepairOrderFaultType` 真库已 apply）；扫码报修/扫码维修页 报修人/维修人/辅助维修人 为「全员」下拉。**含 `MES.Core`/`MES.Services`/`MES.Data`/`MES.Api`/WASM → 重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`；定向维修/保养/点检与数据工具测试已同步。
 > **历史实质变更（V379，2026-12-10）：设备台账列表两处 UI 修正（纯前端）** —— ① **分组标题栏紧贴列头上方**：原工具栏写在 `<MudTable>` 的 `<ToolBarContent>` 内、渲染在分组栏与列头之间，隔出一行 → 参照「成品包装」`FinishedPackagings.razor` 范式把工具栏外提为 `.list-toolbar`（列选择+重置 ｜ 打印选中/打印二维码/共N条），分组栏紧随其后，表格 `Class` 由 `mt-4 …` 改 `mt-0 …`，删 `<ToolBarContent>` 整段；② **行内编辑下拉弹层加宽**：原弹层宽度跟随窄单元格锚点（工段/生产模式 180、负责人 190、枚举 110）导致选项文字被截断甚至「看不到可选项」→ `RelatedSection`/`RelatedProcessKey` 加 `PopoverClass="cell-multi-select-popover"`（340–480px）、`LifecycleStatus`/`UsageType` 加 `PopoverClass="cell-enum-select-popover"`（新增，200px）、`InspectionPerson`/`MaintPerson` 原无效类 `equipment-person-popover` 改既有 `operator-select-popover`（260px）；`Location` 为 `MudAutocomplete`（6.19.1 无 `PopoverClass`）未改。`app.css` 新增 `.cell-enum-select-popover` 三条规则并**抬串 `?v=25→26`**（nginx `/css/` immutable 一年）。**仅 WASM + `app.css` → 重发 `web/`（`api/` 零变更）**；零迁移 / 零权限 / 零路由 / 零 JS；定向 `EquipmentsTests` 5 过。
@@ -1021,7 +1023,6 @@
 | 报表系统 | 报表总览 | ReportViewer/Editor/Full + Admin | 1 | 0 |
 | 数据工具 | (独立按钮) | DataToolViewer/Editor/Full + Admin | 1 | 0 |
 | 报工扫码 | (独立按钮) | 所有（仅登录） | 1 | 0 |
-| 巡检/自检反馈扫码 | (独立按钮) | 所有（仅登录） | 1 | 0 |
 | 设备扫码 | (独立按钮) | 所有（仅登录） | 1 | 0 |
 | 基础资料 | 基础资料 | BasicDataViewer/Editor/Full + Admin | 2 | 2 |
 | 系统参数 | 系统参数 | ConfigurationViewer/Editor/Full + Admin | 11 | 11 |
@@ -1586,7 +1587,7 @@
 路由前缀: /section-paragraph-config-settings, /standard-work-days, /process-definitions, /enum-display-definitions, /dict-value-definitions, /config-parameters, /attachment-retention, /cold-roll-capacities, /cold-roll-machine-configs, /section-standard-days, /process-cycle-default, /daily-output-estimates, /work-calendar（⚠️ `/workstations`、`/employees` 两页 2026-09-16 起菜单归「基础资料」，实体与端点仍在配置上下文；⚠️ 2026-11-04 删除 `/standard-work-day-delivery-states`；⚠️ 2026-11-04 「周期类」三页拆出为独立主菜单「生产参数」；⚠️ 2026-11-04 新增 `/attachment-retention`；⚠️ 2026-12-02 删除 `/cold-roll-machine-group-configs`、`/daily-production-capacities` 两页；⚠️ 2026-12-09 新增 `/work-calendar`）
 菜单: 系统参数 → [结构-生产模式, 结构-工段, 系统-字典, 系统-枚举, 系统-全局参数, 系统-附件保留期, 排程-冷轧产能档案, 排程-冷轧机台数, 排程-段落日产]（10 页，`ConfigurationViewer/Editor/Full`；2026-12-02 删「结构-冷轧机台组」「排程-重点工段日产」）；
       生产参数 → [周期-工段天数, 周期-默认天数, 周期-规格日产预估, 周期-工作日历]（4 页，`ProductionParamViewer/Editor/Full`，2026-11-04 新增主菜单，位于「系统参数」之后；2026-12-09 新增「周期-工作日历」）；
-      扫码操作 → [报工扫码, 巡检扫码, 自检反馈扫码, 设备扫码]（**整组仅登录，2026-09-16 起 4 项全部无 Policy**——工位/员工已迁出；组名 2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后）
+      扫码操作 → [报工扫码（含巡检 / 自检反馈）, 设备扫码]（**整组仅登录，两项均无 Policy**——工位/员工已迁出；2026-12-11 起原「巡检扫码」「自检反馈扫码」并入报工扫码 → 4 项收敛为 2 项；组名 2026-09-16 由「扫码管理」更名并下沉至「系统参数」之后）
 分组依据（2026-11-04）：**结构- / 系统-** = 定型后基本不再改动（仅行政配置）；**排程-** = 依赖计划排程重构，暂冻结；**周期-** = 决定工单基本生产周期、现场可按实际产能调整 → 独立「生产参数」组。
 
 ┌─ 系统参数（ConfigurationViewer/Editor/Full）────────────────┐
@@ -1657,8 +1658,7 @@
 │  Index.razor               /                  [首页看板+入口]│
 │  Login.razor               /login             [登录页]       │
 │  DataExchange.razor        /data-exchange     [数据工具]     │
-│  ScanExecute.razor         /mobile-report     [报工扫码]     │
-│  ScanQuality.razor         /mobile-quality/{Kind} [巡检 / 自检反馈扫码]│
+│  ScanExecute.razor         /mobile-report     [报工扫码：普通/入缸/委外/称重/巡检/自检 6 类]│
 │  EquipmentRepair.razor     /equipment-repair  [扫码报修]     │
 │  RepairExecute.razor       /repair-execute    [扫码维修]     │
 │  EquipmentScan.razor       /equipment-scan    [设备扫码入口]   │
@@ -1712,8 +1712,9 @@
 │            （**2026-11-04 新增主菜单**，位于「系统参数」之后；档位 ProductionParam*；
 │              定位：决定工单基本生产周期、现场可按实际产能调整；
 │              2026-12-09 新增「周期-工作日历」→ 3 → 4 页）
-│ ▸ 扫码操作 → 报工扫码 / 巡检扫码 / 自检反馈扫码 / 设备扫码
-│              （整组仅登录，4 项均无 Policy；2026-09-16 由「扫码管理」更名并下沉至此）
+│ ▸ 扫码操作 → 报工扫码 / 设备扫码
+│              （整组仅登录，两项均无 Policy；2026-09-16 由「扫码管理」更名并下沉至此；
+│               2026-12-11 起巡检 / 自检反馈并入报工扫码 → 4 项收敛为 2 项）
 │ ▸ 数据工具（单项，置扫码操作之后、用户管理之前）
 │ 用户管理
 │ ▸ 待定 → 订单在库成品（根级末尾；Policy=Roles.Admin 仅管理员可见）

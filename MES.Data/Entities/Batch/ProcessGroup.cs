@@ -200,7 +200,7 @@ public class ProcessGroup : BaseEntity
     public int? Extra1 { get; set; }
 
     /// <summary>
-    /// 备用2（预留工段槽位）
+    /// 烘烤（原「备用2」槽位，2026-12-11 转用；物理列名/属性名保持 Extra2）
     /// </summary>
     public int? Extra2 { get; set; }
 

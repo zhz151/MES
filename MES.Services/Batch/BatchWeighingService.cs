@@ -1,12 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
-using MES.Core.DTOs.Batch;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Quality;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -18,7 +13,7 @@ namespace MES.Services.Batch;
 /// <summary>
 /// 坯料称重服务
 /// <para>
-/// 物理口径：中途检完成后、下个生产模式开始变形前，对坯料人工点支数 + 整包称重。
+/// 物理口径：表检（过程检验）完成后、下个生产模式开始变形前，对坯料人工点支数 + 整包称重。
 /// 称重时用户选定「刚完成的生产模式」（快照 <c>WeighProcessName</c>/<c>WeighProcessSpec</c>），
 /// 服务端推导其后第一个含变形工段的生产模式作为「下生产模式」，记录挂在下生产模式上
 /// （<c>ProcessGroupId</c> 保持原义，生产记录页「加工重量自动填充」链路零改动）。

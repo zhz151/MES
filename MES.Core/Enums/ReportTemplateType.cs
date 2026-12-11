@@ -1,22 +1,25 @@
 namespace MES.Core.Enums;
 
 /// <summary>
-/// 报工模板类型（决定报工写入哪张表以及使用哪个表单模板）
+/// 报工模板类型（决定报工写入哪张表以及使用哪个表单模板）。
+/// <para>
+/// 2026-12-11 由 7 值合并为 6 值：入缸/出缸完工合并为 <see cref="PicklingInOut"/>（扫码时选动作），
+/// 工段委外/委外回收合并为 <see cref="SubcontractInOut"/>（扫码时选动作）；
+/// 过程检验/成品检验并入 <see cref="ProductionRecord"/>，检验项由工位「工段/检验项」列表达。
+/// </para>
 /// </summary>
 public enum ReportTemplateType
 {
-    /// <summary>普通报工</summary>
+    /// <summary>普通报工（含生产过程检验与成品检验，按工位绑定的工段/检验项区分）</summary>
     ProductionRecord,
-    /// <summary>入缸</summary>
-    PicklingInRecord,
-    /// <summary>出缸完工</summary>
-    PicklingOutRecord,
-    /// <summary>工段委外</summary>
-    SectionOutsource,
-    /// <summary>委外回收</summary>
-    OutsourceRecovery,
-    /// <summary>过程检验</summary>
-    ProcessInspection,
-    /// <summary>成品检验</summary>
-    FinalInspection
+    /// <summary>入缸完工（扫一次码，手机上选入缸或完工）</summary>
+    PicklingInOut,
+    /// <summary>委外收发（扫一次码，手机上选发出或回收）</summary>
+    SubcontractInOut,
+    /// <summary>坯料称重</summary>
+    BilletWeighing,
+    /// <summary>巡检</summary>
+    Patrol,
+    /// <summary>自检</summary>
+    SelfInspection
 }

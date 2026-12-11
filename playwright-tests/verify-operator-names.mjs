@@ -9,10 +9,7 @@ const BASE = 'http://localhost:5000';
 
 const PAGES = [
   { name: '生产记录',  path: '/production-records',            label: '操作人' },
-  { name: '酸洗入',    path: '/pickling-in-records',           label: '操作人' },
-  { name: '酸洗出',    path: '/pickling-out-records',          label: '操作人' },
-  { name: '过程检验',  path: '/quality/process-inspection',    label: '检验员' },
-  { name: '成检',      path: '/quality/final-inspection',      label: '操作员' },
+  { name: '检验记录',  path: '/quality/inspection-records',    label: '检验员' },
   { name: '设备检验',  path: '/inspection-records',            label: '点检人' },
 ];
 

@@ -38,15 +38,15 @@ public sealed class AppShortcut
 /// 2. Policy 必须等于该项在菜单树中的**有效策略**（叶子自身 Policy，未设则继承所属分组的 Policy）。
 ///    例：/orders 叶子自身无 Policy，有效策略是其分组「订单管理」的 OrderMenu。
 ///    —— 首页入口与侧栏菜单可见性必须严格一致：既不能比菜单宽（越权暴露），也不能比菜单窄（该有的看不到）；
-/// 3. Policy 为 null 表示仅需登录（当前为扫码组三项：「报工扫码」「巡检扫码」「自检反馈扫码」，
-///    该组整体不挂档、仅需登录，与侧栏菜单一致）；
+/// 3. Policy 为 null 表示仅需登录（当前为扫码组「报工扫码」一项，该组整体不挂档、仅需登录，
+///    与侧栏菜单一致；巡检/自检已并入「报工扫码」统一入口）；
 /// 4. 渲染侧按 Policy 过滤 → 各角色只看到自己相关的入口，无需按角色维护多份清单。
 /// </summary>
 public static class AppShortcuts
 {
     /// <summary>
     /// 顺序按业务主线排列（报表 → 订单 → 计划 → 质量 → 库存 → 扫码），不严格照抄菜单树顺序，
-    /// 扫码组三项（报工/巡检/自检反馈）相邻排列，便于现场操作员快速定位；
+    /// 扫码组「报工扫码」置于末尾，便于现场操作员快速定位；
     /// 但每条仍必须是菜单叶子的忠实投影；新增/删除请同步 AppShortcutsTests 断言。
     /// 注意：此处用**分组门控**（XxxMenu，不含 Report 角色），与侧栏菜单完全一致 —— 报表角色本就不该从首页直进数据域页面。
     /// </summary>
@@ -60,7 +60,5 @@ public static class AppShortcuts
         new() { Label = "荒管库", Href = "/warehouse/raw", Policy = Roles.Policies.WarehouseMenu, Icon = Icons.Material.Filled.Inventory2, Accent = "#6D4C41" },
         new() { Label = "订单成品区", Href = "/warehouse/fg", Policy = Roles.Policies.WarehouseMenu, Icon = Icons.Material.Filled.Warehouse, Accent = "#2E7D32" },
         new() { Label = "报工扫码", Href = "/mobile-report", Icon = Icons.Material.Filled.QrCodeScanner, Accent = "#F57C00" },
-        new() { Label = "巡检扫码", Href = "/mobile-quality/patrol", Icon = Icons.Material.Filled.Checklist, Accent = "#00695C" },
-        new() { Label = "自检反馈扫码", Href = "/mobile-quality/feedback", Icon = Icons.Material.Filled.ReportProblem, Accent = "#AD1457" },
     ];
 }

@@ -1,18 +1,9 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
-using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Auth;
-using MES.Data.Entities.Batch;
 using MES.Data.Entities.Configuration;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Materials;
 using MES.Data.Entities.Order;
-using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Quality;
-using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.WorkOrder;
 using MES.Shared.Constants;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -308,26 +299,27 @@ public static class DbInitializer
             (SectionDefs.EmulsionWash,       nameof(SectionDefs.EmulsionWash),       4,  true,  0.5,  null),
             (SectionDefs.UltrasonicWash,     nameof(SectionDefs.UltrasonicWash),     5,  true,  0.5,  null),
             (SectionDefs.ClothPolish,        nameof(SectionDefs.ClothPolish),        6,  true,  1,    null),
-            (SectionDefs.BrightAnnealing,    nameof(SectionDefs.BrightAnnealing),    7,  true,  0.5,  null),
-            (SectionDefs.Solution,           nameof(SectionDefs.Solution),           8,  true,  1,    null),
-            (SectionDefs.Straighten,         nameof(SectionDefs.Straighten),         9,  true,  0.5,  null),
-            (SectionDefs.CutToLength,        nameof(SectionDefs.CutToLength),        10, true,  0.5,  null),
-            (SectionDefs.ThicknessMeasure,   nameof(SectionDefs.ThicknessMeasure),   11, true,  1,    null),
-            (SectionDefs.Pickle,             nameof(SectionDefs.Pickle),             12, true,  1,    null),
-            (SectionDefs.OuterPolish,        nameof(SectionDefs.OuterPolish),        13, true,  0.5,  null),
-            (SectionDefs.InnerPolish,        nameof(SectionDefs.InnerPolish),        14, true,  1,    null),
-            (SectionDefs.InnerGrinding,      nameof(SectionDefs.InnerGrinding),      15, true,  0.5,  null),
-            (SectionDefs.OuterSpotGrinding,  nameof(SectionDefs.OuterSpotGrinding),  16, true,  0.5,  null),
-            (SectionDefs.SandBlasting,       nameof(SectionDefs.SandBlasting),       17, true,  1,    null),
-            (SectionDefs.ShotBlasting,       nameof(SectionDefs.ShotBlasting),       18, true,  0.5,  null),
-            (SectionDefs.Inspection,         nameof(SectionDefs.Inspection),         19, true,  0.5,  "表检"),
-            (SectionDefs.WeldingHead,        nameof(SectionDefs.WeldingHead),        20, true,  0.5,  null),
-            (SectionDefs.Welding,            nameof(SectionDefs.Welding),            21, true,  0.5,  null),
-            (SectionDefs.Lubrication,        nameof(SectionDefs.Lubrication),        22, true,  1,    null),
-            (SectionDefs.Packing,            nameof(SectionDefs.Packing),            23, true,  0.5,  null),
-            (SectionDefs.Warehouse,          nameof(SectionDefs.Warehouse),          24, true,  2,    null),
-            (SectionDefs.Extra1,             nameof(SectionDefs.Extra1),             25, false, 0.5,  null),
-            (SectionDefs.Extra2,             nameof(SectionDefs.Extra2),             26, false, 0.5,  null),
+            // 2026-12-11：原「备用2」槽位转用为「烘烤」，顺序紧随「清洁」、默认隐藏
+            (SectionDefs.Extra2,             nameof(SectionDefs.Extra2),             7,  false, 0.5,  "1生产"),
+            (SectionDefs.BrightAnnealing,    nameof(SectionDefs.BrightAnnealing),    8,  true,  0.5,  null),
+            (SectionDefs.Solution,           nameof(SectionDefs.Solution),           9,  true,  1,    null),
+            (SectionDefs.Straighten,         nameof(SectionDefs.Straighten),         10, true,  0.5,  null),
+            (SectionDefs.CutToLength,        nameof(SectionDefs.CutToLength),        11, true,  0.5,  null),
+            (SectionDefs.ThicknessMeasure,   nameof(SectionDefs.ThicknessMeasure),   12, true,  1,    null),
+            (SectionDefs.Pickle,             nameof(SectionDefs.Pickle),             13, true,  1,    null),
+            (SectionDefs.OuterPolish,        nameof(SectionDefs.OuterPolish),        14, true,  0.5,  null),
+            (SectionDefs.InnerPolish,        nameof(SectionDefs.InnerPolish),        15, true,  1,    null),
+            (SectionDefs.InnerGrinding,      nameof(SectionDefs.InnerGrinding),      16, true,  0.5,  null),
+            (SectionDefs.OuterSpotGrinding,  nameof(SectionDefs.OuterSpotGrinding),  17, true,  0.5,  null),
+            (SectionDefs.SandBlasting,       nameof(SectionDefs.SandBlasting),       18, true,  1,    null),
+            (SectionDefs.ShotBlasting,       nameof(SectionDefs.ShotBlasting),       19, true,  0.5,  null),
+            (SectionDefs.Inspection,         nameof(SectionDefs.Inspection),         20, true,  0.5,  "表检"),
+            (SectionDefs.WeldingHead,        nameof(SectionDefs.WeldingHead),        21, true,  0.5,  null),
+            (SectionDefs.Welding,            nameof(SectionDefs.Welding),            22, true,  0.5,  null),
+            (SectionDefs.Lubrication,        nameof(SectionDefs.Lubrication),        23, true,  1,    null),
+            (SectionDefs.Packing,            nameof(SectionDefs.Packing),            24, true,  0.5,  null),
+            (SectionDefs.Warehouse,          nameof(SectionDefs.Warehouse),          25, true,  2,    null),
+            (SectionDefs.Extra1,             nameof(SectionDefs.Extra1),             26, false, 0.5,  null),
             // 6 个库内自定义工段（2026-09-27 提升为一等工段；天数/备注取自真库现存行）
             // ⚠️ 2026-10-14：原「弯管/打波/打翅」三工段已转为生产模式，此处由「其它变形」占位
             (SectionDefs.ColdDraw,           nameof(SectionDefs.ColdDraw),            27, true,  1,    "1生产常规"),
