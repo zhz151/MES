@@ -3,7 +3,6 @@ using MES.Core.Enums;
 using MES.Data.Entities.Batch;
 using MES.Services.Printing;
 using QuestPDF.Infrastructure;
-using Xunit;
 
 namespace MES.Tests;
 

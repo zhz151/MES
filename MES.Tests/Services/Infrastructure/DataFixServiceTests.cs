@@ -4,7 +4,6 @@ using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Services.DataFix;
 using MES.Tests.Tests;
 using MES.Data.Entities.Batch;
@@ -15,7 +14,6 @@ using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Materials;
 using MES.Core.Interfaces.WorkOrder;
-using Moq;
 
 namespace MES.Tests.Services;
 

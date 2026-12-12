@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Moq;
 using MES.Api.Controllers.Quality;
 using MES.Core.Models;
 using MES.Core.DTOs.Quality;

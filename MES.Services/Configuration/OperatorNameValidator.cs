@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Configuration;
 using MES.Data;
 
 namespace MES.Services.Configuration;

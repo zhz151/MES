@@ -2,7 +2,7 @@ namespace MES.Core.Constants;
 
 /// <summary>
 /// 产类英文稳定 Key 常量及双向映射。存储层与后端匹配一律使用英文 Key（如 "Finished"），
-/// 显示层使用中文（荒管/在制/成品）。由 <see cref="MES.Services.Helpers.ProductStatusHelper.Calculate"/>
+/// 显示层使用中文（荒管/在制/成品）。由 <c>MES.Services.Helpers.ProductStatusHelper.Calculate</c>
 /// 计算产生，属固定三值状态机（枚举化，非配置字典）。
 /// </summary>
 public static class ProductStatuses

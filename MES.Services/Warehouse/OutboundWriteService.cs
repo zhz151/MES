@@ -3,14 +3,9 @@ using Microsoft.Extensions.Logging;
 using System.Data;
 using System.Linq.Expressions;
 using MES.Core.Constants;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.WorkOrder;
-using MES.Core.Interfaces.Warehouse;
 using MES.Data;
-using MES.Data.Entities.Materials;
 using MES.Data.Entities.Warehouse;
 
 namespace MES.Services.Warehouse;

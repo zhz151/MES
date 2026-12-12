@@ -1,11 +1,9 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Moq;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Services.Equipment;
 using MES.Tests.Tests;
 using MES.Data.Entities.Equipment;

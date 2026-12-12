@@ -6,7 +6,6 @@ using MES.Core.Models;
 using MES.Shared.Constants;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.Interfaces.WorkOrder;
 

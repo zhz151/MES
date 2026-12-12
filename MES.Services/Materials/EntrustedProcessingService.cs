@@ -1,10 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Shared;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Materials;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Materials;

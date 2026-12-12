@@ -1,8 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.Enums;
-using MES.Core.Interfaces.Warehouse;
 using MES.Data;
 
 namespace MES.Services.Warehouse;

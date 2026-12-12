@@ -1,5 +1,4 @@
 using MES.Core.DTOs.Order;
-using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Warehouse;
 
 namespace MES.Core.Interfaces.Warehouse;

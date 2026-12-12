@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
 
 namespace MES.Services.Helpers;

@@ -1,13 +1,11 @@
 using FluentAssertions;
 using MES.Core.Constants;
-using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.WorkOrder;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests.Services;
 

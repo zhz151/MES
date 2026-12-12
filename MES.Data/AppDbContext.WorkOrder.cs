@@ -3,8 +3,6 @@ using Microsoft.EntityFrameworkCore;
 using MES.Data.Entities.WorkOrder;
 using MES.Core.Enums;
 using MES.Data.Entities.Materials;
-using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Order;
 
 namespace MES.Data;
 

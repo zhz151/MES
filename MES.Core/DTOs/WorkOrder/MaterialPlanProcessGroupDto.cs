@@ -1,4 +1,3 @@
-using MES.Core.DTOs.Batch;
 namespace MES.Core.DTOs.WorkOrder;
 
 /// <summary>

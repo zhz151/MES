@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Moq;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
@@ -10,9 +9,7 @@ using MES.Tests.Tests;
 
 
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace MES.Tests.Services.WorkOrder;
 

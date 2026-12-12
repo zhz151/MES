@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
-using Moq;
 using MES.Api.Controllers.DataExchange;
 using MES.Core.Models;
 using MES.Core.Interfaces.DataExchange;

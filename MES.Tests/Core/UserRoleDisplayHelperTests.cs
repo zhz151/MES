@@ -1,6 +1,5 @@
 using FluentAssertions;
 using MES.Blazor.Helpers;
-using Xunit;
 
 namespace MES.Tests;
 

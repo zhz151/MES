@@ -17,7 +17,6 @@ using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.Warehouse;
 using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Infrastructure;
-using MES.Core.Enums;
 
 namespace MES.Data;
 

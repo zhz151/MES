@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Configuration;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Configuration;
 

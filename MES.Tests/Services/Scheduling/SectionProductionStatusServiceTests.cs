@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Scheduling;
@@ -7,11 +6,9 @@ using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Scheduling;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Batch;
 using MES.Services.Scheduling;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests.Services.Scheduling;
 

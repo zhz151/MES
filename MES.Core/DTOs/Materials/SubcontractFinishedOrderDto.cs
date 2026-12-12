@@ -134,12 +134,12 @@ public class SubcontractFinishedOrderDto
 
     /// <summary>
     /// 目标形态（纯计算，不落库）：委外工单为空/「非工单」/查不到工单/工单规格为空 → "-"；
-    /// 目标规格 == 工单规格 → "成品"；<> → "半成品"。
+    /// 目标规格 == 工单规格 → "成品"；≠ → "半成品"。
     /// </summary>
     public string? TargetForm { get; set; }
 
     /// <summary>
-    /// 委外制成类（纯计算，不落库）：目标规格 == 本单发出规格 → "检验侧"；<> → "生产侧"；无法判定 → "-"。
+    /// 委外制成类（纯计算，不落库）：目标规格 == 本单发出规格 → "检验侧"；≠ → "生产侧"；无法判定 → "-"。
     /// </summary>
     public string? MadeCategory { get; set; }
 

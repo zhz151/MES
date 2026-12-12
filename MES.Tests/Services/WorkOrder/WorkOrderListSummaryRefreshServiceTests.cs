@@ -1,7 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
-using Moq;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Enums;
 using MES.Core.Interfaces.Configuration;

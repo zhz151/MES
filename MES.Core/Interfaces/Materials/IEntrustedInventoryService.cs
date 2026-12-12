@@ -1,5 +1,4 @@
 using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.Models;
 

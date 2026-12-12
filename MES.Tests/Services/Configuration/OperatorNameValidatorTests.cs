@@ -4,7 +4,6 @@ using MES.Data;
 using MES.Data.Entities.Configuration;
 using MES.Services.Configuration;
 using MES.Tests.Tests;
-using Xunit;
 
 namespace MES.Tests.Services.Configuration;
 

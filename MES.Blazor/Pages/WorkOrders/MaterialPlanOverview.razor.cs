@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -11,7 +10,6 @@ using MES.Core.Enums;
 using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Core.Models;
-using MES.Blazor.Shared;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;

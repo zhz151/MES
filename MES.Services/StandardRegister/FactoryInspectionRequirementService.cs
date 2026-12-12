@@ -1,13 +1,9 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Shared;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.StandardRegister;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.StandardRegister;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.StandardRegister;
 

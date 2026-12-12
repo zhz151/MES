@@ -8,7 +8,6 @@ using MES.Data.Entities.Batch;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Scheduling;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests.Services.Scheduling;
 

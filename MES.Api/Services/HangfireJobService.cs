@@ -4,7 +4,6 @@ using MES.Data;
 using MES.Core.Constants;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Order;
-using MES.Core.Interfaces.Quality;
 using MES.Core.Interfaces.WorkOrder;
 using Microsoft.EntityFrameworkCore;
 

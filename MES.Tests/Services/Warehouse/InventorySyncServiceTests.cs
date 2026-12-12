@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Enums;
@@ -14,7 +13,6 @@ using MES.Data.Entities.Warehouse;
 using WorkOrderEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 using MES.Services.Warehouse;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests.Services;
 

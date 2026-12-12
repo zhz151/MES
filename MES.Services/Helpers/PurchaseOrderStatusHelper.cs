@@ -1,8 +1,6 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.Enums;
 using MES.Data;
 using MES.Data.Entities.Materials;
-using MES.Data.Entities.Warehouse;
 
 namespace MES.Services.Helpers;
 

@@ -4,7 +4,7 @@ using MES.Core.Constants;
 
 /// <summary>
 /// 生产工段待产量现况 DTO — 按(生产模式, 工段, 产类)三维汇总各批次的有效原料重量。
-/// 产类由 <see cref="MES.Services.Helpers.ProductStatusHelper.Calculate"/> 逐批次判定。
+/// 产类由 <c>MES.Services.Helpers.ProductStatusHelper.Calculate</c> 逐批次判定。
 /// </summary>
 public class SectionProductionStatusDto
 {

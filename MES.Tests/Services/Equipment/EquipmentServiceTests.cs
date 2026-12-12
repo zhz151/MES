@@ -4,7 +4,6 @@ using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Equipment;
 using MES.Services.Equipment;
 using EquipmentEntity = MES.Data.Entities.Equipment.Equipment;

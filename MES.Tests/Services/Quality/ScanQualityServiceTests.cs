@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Moq;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Quality;
 using MES.Core.Interfaces.Configuration;

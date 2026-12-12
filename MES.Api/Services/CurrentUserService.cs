@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using MES.Core.Interfaces.Infrastructure;
 

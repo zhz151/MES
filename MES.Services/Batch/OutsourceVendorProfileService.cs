@@ -1,16 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Shared;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Batch;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.Batch;
 

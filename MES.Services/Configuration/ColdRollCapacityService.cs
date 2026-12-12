@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Configuration;

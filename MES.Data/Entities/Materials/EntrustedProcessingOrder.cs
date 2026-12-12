@@ -9,7 +9,7 @@ namespace MES.Data.Entities.Materials;
 /// 以 <see cref="Sequence"/>（项次）区分；对外「加工单号」= <c>{OrderNo}-{Sequence:D2}</c>。
 /// 不走工单、直接生产；委托客户取「业务类型=加工」的客户档案。
 /// 来料（<c>Incoming*</c>）为客户交来待加工的物料；交付（<c>Delivery*</c>）为本厂加工后的目标产出。
-/// 仓库联动与完成判定本期暂缓，<see cref="Status"/> 创建即「已登记」。
+/// 仓库联动与完成判定本期暂缓，<c>Status</c> 创建即「已登记」。
 /// </para>
 /// </summary>
 public class EntrustedProcessingOrder : BaseEntity

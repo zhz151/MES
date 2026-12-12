@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using MES.Core.Constants;
 using MES.Core.DTOs.Materials;
 using MES.Core.Enums;
@@ -13,7 +12,6 @@ using MES.Data.Entities.Order;
 using MES.Data.Entities.StandardRegister;
 using MES.Services.Materials;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests;
 

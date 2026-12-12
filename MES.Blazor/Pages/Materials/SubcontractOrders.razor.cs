@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
@@ -15,7 +14,6 @@ using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
-using Microsoft.AspNetCore.Components.Rendering;
 
 namespace MES.Blazor.Pages.Materials;
 

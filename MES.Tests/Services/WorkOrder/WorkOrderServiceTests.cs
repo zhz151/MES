@@ -1,11 +1,7 @@
 using System.Linq.Expressions;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Materials;
 using MES.Core.DTOs.Order;
 using MES.Core.DTOs.WorkOrder;
 using MES.Core.DTOs.Shared;
@@ -16,7 +12,6 @@ using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Models;
 using MES.Core.Constants;
-using MES.Data.Entities;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Materials;
 using MES.Data.Entities.Warehouse;
@@ -26,7 +21,6 @@ using MES.Services.WorkOrder;
 using MES.Services.Order;
 using MES.Tests.Tests;
 using MES.Data;
-using Moq;
 using QuestPDF.Infrastructure;
 
 namespace MES.Tests.Services;

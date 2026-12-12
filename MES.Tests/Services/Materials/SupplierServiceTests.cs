@@ -1,16 +1,7 @@
 ﻿using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Infrastructure;
 using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Services.Materials;
@@ -18,11 +9,9 @@ using MES.Tests.Tests;
 
 
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Materials;
 using MES.Data.Entities.Warehouse;
 using MES.Core.Enums;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace MES.Tests.Services;
 

@@ -1,6 +1,3 @@
-
-using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.StandardRegister;
 using FactoryInspectionRequirementDto = MES.Core.DTOs.StandardRegister.FactoryInspectionRequirementDto;
 namespace MES.Services.Printing;
 

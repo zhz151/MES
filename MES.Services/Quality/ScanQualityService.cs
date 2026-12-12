@@ -1,8 +1,3 @@
-using MES.Core.DTOs.Quality;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Quality;
-
 namespace MES.Services.Quality;
 
 /// <summary>

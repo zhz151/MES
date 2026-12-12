@@ -1,12 +1,4 @@
 using MES.Core.Constants;
-using MES.Data.Entities.WorkOrder;
-using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Quality;
-using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Order;
-using MES.Data.Entities.Materials;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Auth;
 using MES.Data.Entities.Batch;
 
 namespace MES.Services.Extensions;

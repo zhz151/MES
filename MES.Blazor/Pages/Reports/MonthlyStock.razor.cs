@@ -1,12 +1,8 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Helpers;
 using MES.Core.DTOs.Warehouse;
-using MES.Core.Enums;
-using MES.Blazor.Services;
-using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Reports;
 

@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
@@ -16,15 +15,10 @@ using MES.Core.Interfaces.Infrastructure;
 using MES.Services.WorkOrder;
 using MES.Services.Order;
 using MES.Tests.Tests;
-using Moq;
 
 
 using MES.Data;
-using MES.Data.Entities;
-using MES.Data.Entities.Batch;
-using MES.Data.Entities.WorkOrder;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.StandardRegister;
 
 namespace MES.Tests.Services;
 

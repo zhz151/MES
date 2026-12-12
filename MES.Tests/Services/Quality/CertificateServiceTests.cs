@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Quality;
@@ -10,7 +9,6 @@ using MES.Data;
 using MES.Data.Entities.Quality;
 using MES.Services.Quality;
 using MES.Tests.Tests;
-using Moq;
 using QuestPDF.Infrastructure;
 
 namespace MES.Tests.Services.Quality;

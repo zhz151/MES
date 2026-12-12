@@ -1,7 +1,4 @@
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging.Abstractions;
 using MES.Core.Constants;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;

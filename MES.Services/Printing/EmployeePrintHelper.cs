@@ -1,6 +1,4 @@
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Shared;
 
 namespace MES.Services.Printing;
 

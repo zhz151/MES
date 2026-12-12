@@ -10,7 +10,6 @@ using MES.Blazor.Services;
 using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Models;
-using MES.Blazor.Shared;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;

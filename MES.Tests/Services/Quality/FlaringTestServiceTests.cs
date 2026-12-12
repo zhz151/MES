@@ -1,7 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging.Abstractions;
 using MES.Core.DTOs.Quality;
 using MES.Core.Exceptions;
 using MES.Core.Models;

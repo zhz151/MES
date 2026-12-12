@@ -1,6 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Infrastructure;
-using MES.Core.Interfaces.Infrastructure;
 using MES.Data;
 using MES.Data.Entities.Infrastructure;
 

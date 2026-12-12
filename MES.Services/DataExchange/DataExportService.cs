@@ -4,8 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using OfficeOpenXml;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.DataExchange;
 using MES.Data;
 using MES.Data.Entities.Order;
 using MES.Data.Entities.Batch;

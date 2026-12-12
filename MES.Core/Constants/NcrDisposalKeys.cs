@@ -8,7 +8,7 @@ namespace MES.Core.Constants;
 /// （DictKey=NcrDisposalKey）改名）。
 /// 属可扩展配置字典：用户在配置表可新增处置方式（Key 固定、Name 可改）。
 /// 内置 5 档沿用原 DisposalMethod 枚举名，存量 NCR 数据零迁移。
-/// 与<see cref="FlowDirection"/>（流向，枚举 5 档，由检验记录带出）是两个不同概念：
+/// 与<see cref="MES.Core.Enums.FlowDirection"/>（流向，枚举 5 档，由检验记录带出）是两个不同概念：
 /// 流向 = 物料实际去向；处置方式 = 质量负责人判定的处置措施，含「让步放行」「返工」（操作前预先判定）
 /// 与更细的「入次品库(修正改制/报废)」，比流向多 3 档。
 /// </summary>

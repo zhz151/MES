@@ -1,6 +1,5 @@
 // 文件路径: MES.Api/Health/DatabaseHealthCheck.cs
 
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using MES.Data;
 

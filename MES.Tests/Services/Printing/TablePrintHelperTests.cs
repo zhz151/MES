@@ -3,7 +3,6 @@ using FluentAssertions;
 using MES.Core.DTOs.Shared;
 using MES.Services.Printing;
 using QuestPDF.Infrastructure;
-using Xunit;
 
 namespace MES.Tests.Services.Printing;
 

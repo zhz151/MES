@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Interfaces.Scheduling;
 using MES.Data;

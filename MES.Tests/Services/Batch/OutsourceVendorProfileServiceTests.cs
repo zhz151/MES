@@ -1,15 +1,10 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging;
-using Moq;
 using MES.Core.Constants;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;

@@ -1,7 +1,6 @@
 using FluentAssertions;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Helpers;
-using Xunit;
 
 namespace MES.Tests;
 

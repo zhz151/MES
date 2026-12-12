@@ -1,48 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Auth;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Infrastructure;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Scheduling;
-using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
-using MES.Core.Enums;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.DataExchange;
-using MES.Core.Interfaces.Equipment;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.Order;
-using MES.Core.Interfaces.StandardRegister;
-using MES.Core.Interfaces.Quality;
 using MES.Core.Interfaces.Scheduling;
-using MES.Core.Interfaces.Warehouse;
-using MES.Core.Interfaces.WorkOrder;
-using MES.Core.Helpers;
-using MES.Core.Models;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.WorkOrder;
-using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Quality;
-using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Order;
-using MES.Data.Entities.Materials;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Auth;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Scheduling;
 using MES.Services.Extensions;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.Scheduling;
 
@@ -951,7 +916,7 @@ public class BatchPlanService : IBatchPlanService
         return ProductStatusHelper.Calculate(groupKey, spec, manufacturingItem, pgs, specification);
     }
 
-    /// 重点生产批次判定（G4 工单计划组，ComputeIsKeyBatch 统一出口，防双路径漂移）：
+    /// <summary>重点生产批次判定（G4 工单计划组，ComputeIsKeyBatch 统一出口，防双路径漂移）：
     /// 前置条件：紧急级别 A+急/A急 + 生产流转性==正常。
     /// 关注生产模式非空 + 执行序缺省时未产批次（无当前生产模式）视为执行序 0（尚未开始执行）纳入比较；
     ///   冷轧类（含三辊冷轧/冷拔）ExecutionSequence &lt; AttentionProcessSectionSequence + 1；

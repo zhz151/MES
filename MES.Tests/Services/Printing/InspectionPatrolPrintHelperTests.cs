@@ -4,7 +4,6 @@ using MES.Core.Enums;
 using MES.Data.Entities.Quality;
 using MES.Services.Printing;
 using QuestPDF.Infrastructure;
-using Xunit;
 
 namespace MES.Tests.Services.Printing;
 

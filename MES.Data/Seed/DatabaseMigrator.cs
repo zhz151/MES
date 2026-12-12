@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Data;
 
 namespace MES.Data.Seed;
 

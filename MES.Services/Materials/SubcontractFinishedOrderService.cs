@@ -1,18 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Shared;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Materials;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.Materials;
 

@@ -3,7 +3,6 @@ using MES.Core.DTOs.Order;
 using MES.Core.Enums;
 using MES.Services.Printing;
 using QuestPDF.Infrastructure;
-using Xunit;
 
 namespace MES.Tests.Services.Printing;
 

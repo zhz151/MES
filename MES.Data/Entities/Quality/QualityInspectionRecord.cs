@@ -8,9 +8,9 @@ namespace MES.Data.Entities.Quality;
 /// 检验记录 — 过程检验与成品检验合并后的统一记录表（2026-10-18）。
 /// <para>
 /// 合并口径：
-/// 1) 原 <see cref="ProcessInspection"/> 行：<see cref="SectionName"/> = 生产工段键（如「表检」Inspection；
+/// 1) 原 <c>ProcessInspection</c> 行：<see cref="SectionName"/> = 生产工段键（如「表检」Inspection；
 ///    2026-11-01 起原「中途检」InterProcessInspection 已并入该工段）；
-/// 2) 原 <see cref="FinalInspection"/> 行：<see cref="SectionName"/> = 检验工段 Key（如 HydrostaticPressure），
+/// 2) 原 <c>FinalInspection</c> 行：<see cref="SectionName"/> = 检验工段 Key（如 HydrostaticPressure），
 ///    **不再保留 InspectionItem 列**，检验项一律由 SectionName 承载
 ///    （⚠️ 2026-11-02 起 InspectionItem 枚举已删除，检验项与生产工段并级，存量枚举名由
 ///    <see cref="MES.Core.Constants.InspectionItemDefs.ToSectionKey"/> 归一）；

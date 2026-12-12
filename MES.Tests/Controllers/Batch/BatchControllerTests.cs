@@ -1,12 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Moq;
 using MES.Api.Controllers.Batch;
 using MES.Core.Models;
 using MES.Core.Exceptions;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Infrastructure;
-using MES.Core.DTOs.Shared;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Enums;

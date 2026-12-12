@@ -1,5 +1,4 @@
 using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Shared;
 using MES.Core.Models;
 
 namespace MES.Core.Interfaces.Configuration;

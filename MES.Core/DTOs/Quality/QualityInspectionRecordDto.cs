@@ -9,7 +9,7 @@ namespace MES.Core.DTOs.Quality;
 /// 检验记录 DTO。
 /// <para>
 /// 2026-11-02 起检验项与生产工段并级：<see cref="SectionName"/> 一律存检验工段 Key
-/// （表检 = <see cref="SectionKeys.Inspection"/>；其余如 HydrostaticPressure / EddyCurrent …），
+/// （表检 = <see cref="MES.Core.Constants.SectionKeys.Inspection"/>；其余如 HydrostaticPressure / EddyCurrent …），
 /// 过程检验与成品检验不再有双语义。存量枚举名由
 /// <see cref="MES.Core.Constants.InspectionItemDefs.ToSectionKey"/> 归一。
 /// </para>
@@ -245,7 +245,7 @@ public class BatchProcessModeOptionDto
 public class CreateQualityInspectionRecordRequest
 {
     /// <summary>
-    /// 检验项 / 工段 Key（如 <see cref="SectionKeys.Inspection"/> / HydrostaticPressure / EddyCurrent …）。
+    /// 检验项 / 工段 Key（如 <see cref="MES.Core.Constants.SectionKeys.Inspection"/> / HydrostaticPressure / EddyCurrent …）。
     /// ⚠️ 2026-11-03 起**只表达检验项目**，与「过程检验 / 成品检验」归属无关 ——
     /// 归属由 <see cref="ProcessGroupId"/> 所选生产模式决定。
     /// </summary>

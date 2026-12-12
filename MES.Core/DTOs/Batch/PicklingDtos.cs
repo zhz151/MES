@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
-using MES.Core.Helpers;
 namespace MES.Core.DTOs.Batch;
 
 // ========== 入缸记录（PicklingInRecord）==========

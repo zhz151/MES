@@ -6,7 +6,6 @@ using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Materials;
 using MES.Data.Entities.Warehouse;
 using MES.Services.Materials;

@@ -1,39 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.DTOs.Auth;
-using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Infrastructure;
-using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.StandardRegister;
-using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
-using MES.Core.Enums;
-using MES.Core.Helpers;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.DataExchange;
-using MES.Core.Interfaces.Equipment;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Materials;
-using MES.Core.Interfaces.Order;
-using MES.Core.Interfaces.StandardRegister;
-using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.Warehouse;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
-using MES.Data.Entities;
-using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.Quality;
-using MES.Data.Entities.StandardRegister;
-using MES.Data.Entities.Order;
-using MES.Data.Entities.Materials;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Batch;
-using MES.Data.Entities.Auth;
 using MES.Data.Entities.WorkOrder;
 using MES.Core.Exceptions;
 using System.Linq.Expressions;
@@ -404,7 +370,7 @@ public class MaterialPlanProcessGroupService : IMaterialPlanProcessGroupService
 
     /// <summary>
     /// 从生产模式工段数据计算工艺周期天数（不查 StandardProcessCycle）
-    /// 返回计算值，<=0 时返回 3 作为默认值
+    /// 返回计算值，&lt;=0 时返回 3 作为默认值
     /// </summary>
     private async Task<int> CalculateStandardCycleAsync(int planType, int planId, List<SavePlanProcessGroupItem> items)
     {

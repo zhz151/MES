@@ -1,18 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using MES.Core.DTOs.Order;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.Enums;
 using MES.Core.Constants;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Materials;
 using MES.Services.Helpers;
-using MES.Core.Interfaces.Warehouse;
-using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
-using MES.Data.Entities.Materials;
-using MES.Data.Entities.Batch;
 using MES.Data.Entities.Warehouse;
 using Microsoft.Extensions.Caching.Memory;
 

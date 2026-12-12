@@ -1,13 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
-using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities;
-using MES.Data.Entities.Batch;
 using MES.Data.Entities.Configuration;
-using MES.Data.Entities.Equipment;
-using MES.Data.Entities.Quality;
 
 namespace MES.Services.Infrastructure;
 

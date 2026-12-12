@@ -4,7 +4,6 @@ using MES.Core.Constants;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Enums;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Scheduling;
 using MES.Data.Entities.WorkOrder;

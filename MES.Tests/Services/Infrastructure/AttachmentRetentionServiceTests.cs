@@ -9,7 +9,6 @@ using MES.Data.Entities.Batch;
 using MES.Data.Entities.Equipment;
 using MES.Services.Infrastructure;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests;
 

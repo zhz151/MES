@@ -1,7 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
-using Moq;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.Enums;

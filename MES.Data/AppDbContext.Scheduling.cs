@@ -1,7 +1,6 @@
 // Auto-generated partial class for Scheduling entity configurations
 using Microsoft.EntityFrameworkCore;
 using MES.Data.Entities.Scheduling;
-using MES.Core.Enums;
 using MES.Data.Entities.Configuration;
 
 namespace MES.Data;

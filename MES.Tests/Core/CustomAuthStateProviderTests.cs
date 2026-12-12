@@ -4,8 +4,6 @@ using System.Text.Json;
 using Blazored.LocalStorage;
 using FluentAssertions;
 using MES.Blazor.Services;
-using Moq;
-using Xunit;
 
 namespace MES.Tests;
 

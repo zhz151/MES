@@ -1,7 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Infrastructure;
 
 namespace MES.Services.Infrastructure;
 

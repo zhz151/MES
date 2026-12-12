@@ -1,6 +1,3 @@
-using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Shared;
-
 namespace MES.Services.Printing;
 
 public static class NdtInspectionReportPrintHelper

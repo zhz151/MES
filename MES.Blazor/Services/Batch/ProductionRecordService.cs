@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using MES.Shared.Constants;
 using MES.Core.Models;
 using MES.Core.DTOs.Batch;
-using MES.Core.DTOs.Shared;
 
 namespace MES.Blazor.Services;
 

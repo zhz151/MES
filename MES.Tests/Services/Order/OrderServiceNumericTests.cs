@@ -1,9 +1,7 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
-using MES.Core.Constants;
 using MES.Core.DTOs.Order;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
@@ -12,10 +10,8 @@ using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Order;
 using MES.Core.Interfaces.WorkOrder;
 using MES.Data;
-using MES.Data.Entities.Order;
 using MES.Services.Order;
 using MES.Tests.Tests;
-using Moq;
 using OrderListSummaryEntity = MES.Data.Entities.Order.OrderListSummary;
 
 namespace MES.Tests.Services;

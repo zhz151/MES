@@ -1,14 +1,10 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
-using MES.Core.DTOs.Order;
-using MES.Core.Enums;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Order;
 using MES.Core.Models;
 using MES.Data;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.Order;
 

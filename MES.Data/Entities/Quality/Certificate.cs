@@ -1,5 +1,3 @@
-using MES.Data.Entities.Quality;
-
 namespace MES.Data.Entities.Quality;
 
 /// <summary>

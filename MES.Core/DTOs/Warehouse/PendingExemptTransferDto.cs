@@ -5,7 +5,7 @@ namespace MES.Core.DTOs.Warehouse;
 /// <summary>
 /// 待确认的免检转入（= 已转出但目标仓库尚未确认入库的免检转出记录）。
 /// <para>
-/// 状态真源：<c>OutboundRecord.OutboundType = ExemptTransferOut && TargetInboundBatchId IS NULL</c>。
+/// 状态真源：<c>OutboundRecord.OutboundType = ExemptTransferOut &amp;&amp; TargetInboundBatchId IS NULL</c>。
 /// 通知只作提醒，不作状态判据。
 /// </para>
 /// </summary>

@@ -3,7 +3,6 @@ using MES.Data.Entities.Order;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
 using MES.Tests.Tests;
-using Xunit;
 
 namespace MES.Tests;
 

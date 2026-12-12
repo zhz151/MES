@@ -1,5 +1,4 @@
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
 using MES.Core.DTOs.StandardRegister;
 using MES.Core.Exceptions;
 using MES.Core.Models;

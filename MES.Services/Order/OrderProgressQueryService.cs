@@ -1,13 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Order;
-using MES.Core.Enums;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Configuration;
-using MES.Core.Interfaces.Order;
 using MES.Data;
-using MES.Data.Entities.Batch;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
 

@@ -2,9 +2,7 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using MES.Core.Constants;
-using MES.Core.Enums;
 using MES.Core.Helpers;
-using MES.Core.DTOs.Quality;
 
 namespace MES.Services.Printing;
 

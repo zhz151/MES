@@ -1,7 +1,5 @@
 using FluentAssertions;
-using Moq;
 using MES.Core.Constants;
-using MES.Core.DTOs.Batch;
 using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Core.Interfaces.Configuration;

@@ -1,6 +1,3 @@
-using MES.Core.Enums;
-using MES.Core.Helpers;
-
 namespace MES.Core.DTOs.Materials;
 
 /// <summary>

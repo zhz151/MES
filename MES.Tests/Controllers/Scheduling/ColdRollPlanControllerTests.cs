@@ -1,8 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
-using Moq;
 using MES.Api.Controllers.Scheduling;
-using MES.Tests.Tests;
 using MES.Core.DTOs.Scheduling;
 using MES.Core.Interfaces.Scheduling;
 

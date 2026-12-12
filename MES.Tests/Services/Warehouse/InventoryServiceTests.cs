@@ -7,7 +7,6 @@ using MES.Core.DTOs.WorkOrder;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.WorkOrder;
-using MES.Core.Interfaces.Quality;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Materials;
@@ -16,16 +15,13 @@ using MES.Core.Interfaces.Warehouse;
 using MES.Core.Models;
 using MES.Services.Warehouse;
 using MES.Tests.Tests;
-using Moq;
 
 
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Materials;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.Warehouse;
-using Microsoft.Extensions.Caching.Memory;
 
 namespace MES.Tests.Services;
 

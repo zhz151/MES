@@ -1,6 +1,4 @@
 using MES.Core.Constants;
-using MES.Core.DTOs.Configuration;
-using MES.Core.Enums;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Extensions;

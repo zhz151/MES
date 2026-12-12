@@ -1,6 +1,5 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
@@ -16,7 +15,6 @@ using MES.Data.Entities.Quality;
 using MES.Data.Entities.WorkOrder;
 using MES.Services.Quality;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests;
 

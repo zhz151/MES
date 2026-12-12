@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Moq;
 using MES.Api.Controllers.Batch;
 using MES.Core.Constants;
 using MES.Core.Models;

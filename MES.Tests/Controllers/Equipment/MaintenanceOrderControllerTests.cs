@@ -1,10 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
-using Moq;
 using MES.Api.Controllers.Equipment;
 using MES.Core.Models;
 using MES.Core.DTOs.Equipment;
-using MES.Core.DTOs.Shared;
 using MES.Core.Interfaces.Equipment;
 
 namespace MES.Tests.Controllers;

@@ -10,7 +10,6 @@ using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Services.Batch;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests;
 

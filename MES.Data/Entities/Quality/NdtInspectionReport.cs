@@ -5,7 +5,7 @@ namespace MES.Data.Entities.Quality;
 /// <summary>
 /// 无损检验报告（2026-11-01）。
 /// <para>
-/// 无损检测（涡流 <see cref="SectionKeys.EddyCurrent"/> / 超声波 <see cref="SectionKeys.Ultrasonic"/>）
+/// 无损检测（涡流 <see cref="MES.Core.Constants.SectionKeys.EddyCurrent"/> / 超声波 <see cref="MES.Core.Constants.SectionKeys.Ultrasonic"/>）
 /// 分两笔账：
 /// 1) 流水账 = <see cref="QualityInspectionRecord"/>（只记检验项目、日期、检验员、支数、重量、合格/不合格去向）；
 /// 2) 报告 = 本表（记载 14 项 NDT 技术参数）。
@@ -32,7 +32,7 @@ public class NdtInspectionReport : BaseEntity
     public ShiftType? Shift { get; set; }
 
     /// <summary>
-    /// 检验类型（检验工段英文 Key，见 <see cref="SectionKeys"/>）。
+    /// 检验类型（检验工段英文 Key，见 <see cref="MES.Core.Constants.SectionKeys"/>）。
     /// 仅允许 EddyCurrent（涡流）/ Ultrasonic（超声波），服务层校验。
     /// ⚠️ 2026-11-02 起原 <c>InspectionItem</c> 枚举删除，本列直接存工段 Key。
     /// </summary>

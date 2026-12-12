@@ -1,6 +1,3 @@
-using MES.Core.DTOs.Configuration;
-using MES.Core.DTOs.Shared;
-
 namespace MES.Services.Printing;
 
 public static class WorkstationPrintHelper

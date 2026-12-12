@@ -3,7 +3,6 @@ using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Materials;
-using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
 
 namespace MES.Blazor.Services;

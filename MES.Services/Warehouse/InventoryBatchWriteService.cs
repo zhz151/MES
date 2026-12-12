@@ -1,22 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using System.Data;
-using MES.Core.DTOs.Warehouse;
-using MES.Core.DTOs.WorkOrder;
 using MES.Core.Helpers;
 using MES.Core.Constants;
-using MES.Core.DTOs.Batch;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Quality;
-using MES.Core.Interfaces.WorkOrder;
-using MES.Core.Interfaces.Warehouse;
 using MES.Data;
-using MES.Data.Entities;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Warehouse;
-using MES.Data.Entities.WorkOrder;
 using MES.Services.Helpers;
 using WoEntity = MES.Data.Entities.WorkOrder.WorkOrder;
 

@@ -9,7 +9,6 @@ using MES.Core.Enums;
 using MES.Core.Constants;
 using MES.Core.Helpers;
 using MES.Blazor.Services;
-using MES.Core.Models;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Scheduling;

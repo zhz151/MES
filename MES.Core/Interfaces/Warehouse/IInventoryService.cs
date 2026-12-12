@@ -2,7 +2,6 @@ using MES.Core.Models;
 
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.Order;
-using MES.Core.DTOs.Batch;
 namespace MES.Core.Interfaces.Warehouse;
 
 public interface IInventoryService

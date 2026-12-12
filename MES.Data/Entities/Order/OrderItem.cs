@@ -1,6 +1,5 @@
 // 文件路径: MES.Data/Entities/OrderItem.cs
 using MES.Core.Enums;
-using System.ComponentModel.DataAnnotations.Schema;
 
 namespace MES.Data.Entities.Order;
 

@@ -1,9 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Batch;
 using MES.Core.Helpers;
-using MES.Core.Interfaces.Batch;
-using MES.Core.Interfaces.Configuration;
 using MES.Data;
 
 namespace MES.Services.Batch;

@@ -11,7 +11,7 @@ public static class CodeGenerator
     /// <summary>
     /// 生成下一个可用编码
     /// </summary>
-    /// <param name="existingCodes">已存在的编码查询（IQueryable<string>）</param>
+    /// <param name="existingCodes">已存在的编码查询（IQueryable&lt;string&gt;）</param>
     /// <param name="prefix">编码前缀，如 "MA"、"SU"</param>
     /// <returns>下一个可用编码，如 "MA0042"</returns>
     public static async Task<string> GenerateNextAsync(IQueryable<string> existingCodes, string prefix)

@@ -1,5 +1,3 @@
-using MES.Core.Enums;
-
 namespace MES.Data.Entities.WorkOrder;
 
 /// <summary>

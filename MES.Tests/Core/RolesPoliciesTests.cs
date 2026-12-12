@@ -1,7 +1,6 @@
 using System.Reflection;
 using FluentAssertions;
 using MES.Shared.Constants;
-using Xunit;
 
 namespace MES.Tests;
 

@@ -6,7 +6,6 @@ using MES.Data;
 using MES.Data.Entities.Quality;
 using MES.Services.Quality;
 using MES.Tests.Tests;
-using Moq;
 
 namespace MES.Tests;
 

@@ -1,4 +1,3 @@
-using MES.Core.Interfaces.Infrastructure;
 using MES.Services.Helpers;
 
 namespace MES.Services.Infrastructure;

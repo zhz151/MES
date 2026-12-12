@@ -2,17 +2,11 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
-using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Shared;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Helpers;
-using MES.Core.Interfaces.Quality;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Quality;
 using MES.Services.Helpers;
-using MES.Services.Printing;
 
 namespace MES.Services.Quality;
 
@@ -28,7 +22,7 @@ public class NdtInspectionReportService : INdtInspectionReportService
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
 
-    /// <summary>允许的无损检测类型（<see cref="InspectionItem"/> 枚举名）</summary>
+    /// <summary>允许的无损检测类型（检验工段 Key，见 <see cref="SectionKeys"/>）</summary>
     private static readonly string[] AllowedTypes =
     {
         nameof(SectionKeys.EddyCurrent),

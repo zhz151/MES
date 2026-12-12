@@ -17,7 +17,7 @@ public class EnumWrapperGuardTests
 
     /// <summary>
     /// 非可空枚举包装器 getter 模式验证：
-    /// string → Enum.Parse<T>(string) → T
+    /// string → <c>Enum.Parse&lt;T&gt;(string)</c> → T
     /// request.ProductionType == "RoughTube" → formProductionType == ProductionType.RoughTube
     /// </summary>
     [Theory]
@@ -83,7 +83,7 @@ public class EnumWrapperGuardTests
     #region 可空枚举包装器模式（formMaterialName / formSettlementMethod / 等）
 
     /// <summary>
-    /// 可空枚举包装器 getter 模式：string → Enum.Parse<T?>(string) → T?
+    /// 可空枚举包装器 getter 模式：string → <c>Enum.Parse&lt;T?&gt;(string)</c> → T?
     /// 非空字符串应正确解析
     /// </summary>
     [Theory]

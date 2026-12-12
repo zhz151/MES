@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using Moq;
 using MES.Api.Controllers.Quality;
 using MES.Core.Enums;
 using MES.Core.Models;

@@ -1,6 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Authorization;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -10,10 +8,8 @@ using MES.Core.DTOs.Order;
 using MES.Core.Enums;
 using MES.Core.Models;
 using MES.Blazor.Helpers;
-using MES.Blazor.Shared;
 using MES.Core.DTOs.Shared;
 using MES.Core.Helpers;
-using MES.Core.Constants;
 using System.Text.Json;
 using MES.Shared.Constants;
 

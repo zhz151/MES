@@ -1,7 +1,6 @@
 using FluentAssertions;
 using MES.Core.Constants;
 using MES.Core.Enums;
-using MES.Core.Helpers;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Order;

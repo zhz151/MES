@@ -1,4 +1,3 @@
-using Moq;
 using MES.Api.Controllers.Quality;
 using MES.Core.Interfaces.Quality;
 using MES.Core.Models;

@@ -1,10 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
-using MES.Core.DTOs.Quality;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Interfaces.Infrastructure;
-using MES.Core.Interfaces.Quality;
 using MES.Data;
 using MES.Data.Entities.Quality;
 
