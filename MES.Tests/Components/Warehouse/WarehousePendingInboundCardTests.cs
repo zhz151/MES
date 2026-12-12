@@ -28,7 +28,7 @@ public class WarehousePendingInboundCardTests : TestBase
             .Add(p => p.Title, "物料采购")
             .Add(p => p.Items, new List<PendingPurchaseInboundDto>())
             .Add(p => p.Cells, cells)
-            .Add(p => p.OnSearch, (string? kw) =>
+            .Add(p => p.OnSearch, (string kw) =>
             {
                 capture.Calls++;
                 capture.Keyword = kw;
