@@ -134,9 +134,19 @@ public abstract class TestBase : IDisposable
     /// <summary>
     /// Fake HttpMessageHandler，支持按路径前缀匹配返回 JSON
     /// </summary>
+    public class CapturedHttpRequest
+    {
+        public string Method { get; init; } = "";
+        public string Path { get; init; } = "";
+        public string Body { get; init; } = "";
+    }
+
     public class FakeHttpMessageHandler : HttpMessageHandler
     {
         private readonly Dictionary<string, (object? Response, string Method)> _routes = new();
+
+        /// <summary>按调用顺序记录所有请求（含方法/路径/正文），供断言「保存时到底发了什么」</summary>
+        public List<CapturedHttpRequest> CapturedRequests { get; } = new();
 
         public void Configure(string pathPrefix, object response, string method = "GET")
         {
@@ -148,16 +158,18 @@ public abstract class TestBase : IDisposable
             Configure(pathPrefix, new { }, method);
         }
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken ct)
         {
             var path = request.RequestUri?.AbsolutePath?.ToLowerInvariant() ?? "";
             var method = request.Method.ToString().ToUpperInvariant();
+            var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(ct);
+            CapturedRequests.Add(new CapturedHttpRequest { Method = method, Path = path, Body = body });
 
             // 精确匹配
             if (_routes.TryGetValue(Key(path, method), out var route))
             {
-                return Task.FromResult(MakeResponse(route.Response));
+                return MakeResponse(route.Response);
             }
 
             // 前缀匹配
@@ -169,12 +181,12 @@ public abstract class TestBase : IDisposable
 
                 if (routeMethod == method && path.StartsWith(routePath))
                 {
-                    return Task.FromResult(MakeResponse(kvp.Value.Response));
+                    return MakeResponse(kvp.Value.Response);
                 }
             }
 
             // 默认 404
-            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NotFound));
+            return new HttpResponseMessage(System.Net.HttpStatusCode.NotFound);
         }
 
         private static HttpResponseMessage MakeResponse(object? data)

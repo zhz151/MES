@@ -8,8 +8,10 @@
 @inject NcrService NcrService
 @inject QualityInspectionRecordService InspectionRecordService
 @inject NonconformingFeedbackService FeedbackService
+@inject InspectionPatrolService PatrolService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
 @implements IAsyncDisposable
 
 <MudDialog>
@@ -47,7 +49,8 @@
                 <div class="d-flex flex-wrap align-center" Style="gap:12px;">
                     @foreach (var photo in group.Photos)
                     {
-                        <div class="attachment-thumb view-thumb" @onclick="() => ZoomPhoto(photo)">
+                        <div class="attachment-thumb view-thumb" title="点击放大查看"
+                             @onclick="() => ZoomPhotoAsync(photo)">
                             <img src="@photo.PreviewUrl" alt="@photo.FileName" />
                         </div>
                     }
@@ -60,14 +63,6 @@
     </DialogActions>
 </MudDialog>
 
-@if (!string.IsNullOrEmpty(_zoomUrl))
-{
-    <div style="position:fixed; inset:0; z-index:1400; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; cursor:zoom-out;"
-         @onclick="() => _zoomUrl = null">
-        <img src="@_zoomUrl" alt="照片大图" style="max-width:95vw; max-height:95vh; object-fit:contain;" />
-    </div>
-}
-
 @code {
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
@@ -77,13 +72,15 @@
     /// <summary>来源自检反馈单 Id（自检反馈来源传，优先于 GroupKey）</summary>
     [Parameter] public int? FeedbackId { get; set; }
 
+    /// <summary>来源巡检单 Id（巡检来源传，优先于 GroupKey）</summary>
+    [Parameter] public int? PatrolId { get; set; }
+
     /// <summary>生产批号（仅标题展示用）</summary>
     [Parameter] public string? ProductionBatchNo { get; set; }
 
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
 
     private bool _isLoading = true;
-    private string? _zoomUrl;
 
     private readonly List<ViewGroup> _groups = new();
 
@@ -101,7 +98,7 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var response = await NcrService.GetSourcePhotosAsync(GroupKey, FeedbackId);
+        var response = await NcrService.GetSourcePhotosAsync(GroupKey, FeedbackId, PatrolId);
         if (!response.Success || response.Data == null)
         {
             Snackbar.Add($"获取来源照片失败: {response.Message}", Severity.Error);
@@ -155,10 +152,27 @@
         nameof(NcrPendingSourceType.ProcessInspection) or nameof(NcrPendingSourceType.FinalInspection)
             => await InspectionRecordService.GetAttachmentBytesAsync(recordId, attachmentId),
         nameof(NcrPendingSourceType.NonconformingFeedback) => await FeedbackService.GetAttachmentBytesAsync(recordId, attachmentId),
+        nameof(NcrPendingSourceType.InspectionPatrol) => await PatrolService.GetAttachmentBytesAsync(recordId, attachmentId),
         _ => null
     };
 
-    private void ZoomPhoto(ViewPhoto photo) => _zoomUrl = photo.PreviewUrl;
+    /// <summary>打开通用查看器（100% 原始尺寸，可缩放拖动）</summary>
+    private async Task ZoomPhotoAsync(ViewPhoto photo)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoViewerDialog.Url), photo.PreviewUrl },
+            { nameof(PhotoViewerDialog.FileName), photo.FileName }
+        };
+        var options = new DialogOptions
+        {
+            FullScreen = true,
+            NoHeader = true,
+            CloseButton = false,
+            CloseOnEscapeKey = true
+        };
+        await DialogService.ShowAsync<PhotoViewerDialog>("查看照片", parameters, options);
+    }
 
     private void Close() => MudDialog.Close();
 

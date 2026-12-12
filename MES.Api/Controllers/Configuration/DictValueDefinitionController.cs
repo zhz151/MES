@@ -73,6 +73,15 @@ public class DictValueDefinitionController : ControllerBase
         return Ok(ApiResponse<int>.Ok(result));
     }
 
+    /// <summary>字典值被业务数据引用的条数（删除前校验，>0 禁止删除）</summary>
+    [HttpGet("usage")]
+    [Authorize(Roles = Roles.Policies.ConfigurationEdit)]
+    public async Task<ActionResult<ApiResponse<int>>> GetUsage([FromQuery] string? key, [FromQuery] string? value)
+    {
+        var result = await _service.GetUsageCountAsync(key ?? string.Empty, value ?? string.Empty);
+        return Ok(ApiResponse<int>.Ok(result));
+    }
+
     [HttpGet("{id}")]
     [Authorize(Roles = Roles.Policies.ConfigurationView)]
     public async Task<ActionResult<ApiResponse<DictValueDefinitionDto>>> GetById(int id)

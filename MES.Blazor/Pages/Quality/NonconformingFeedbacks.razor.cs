@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using MudBlazor;
 using MES.Blazor.Components;
 using MES.Blazor.Helpers;
@@ -7,9 +6,7 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Quality;
-using MES.Core.Enums;
 using MES.Core.Models;
-using MES.Shared.Constants;
 using System.Text.Json;
 
 namespace MES.Blazor.Pages.Quality;
@@ -39,7 +36,7 @@ public partial class NonconformingFeedbacks
     { "AttachmentCount" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
-    private const string ColumnPrefsVersion = "v4";
+    private const string ColumnPrefsVersion = "v6";
     private const string PageKey = "quality_nonconforming_feedback";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -48,13 +45,12 @@ public partial class NonconformingFeedbacks
         new() { Key = "Reporter",           Label = "反馈人",       SortKey = "reporter", FilterType = "string", Width = "90" },
         new() { Key = "ProductionBatchNo",            Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "110" },
         new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "110" },
-        new() { Key = "SourceType",         Label = "来源类型",     SortKey = "sourcetype", FilterType = "string", Width = "100" },
         new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
         new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "100" },
-        new() { Key = "ProductStatus",      Label = "产类",         SortKey = "productstatus", FilterType = "string", Width = "80" },
         new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
         new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "110" },
         new() { Key = "ProblemDescription", Label = "问题描述",     SortKey = "problemdescription", FilterType = "string", Width = "220" },
+        new() { Key = "OnSiteAction",       Label = "现场处理",     SortKey = "onsiteaction", Width = "180" },
         new() { Key = "AttachmentCount",    Label = "照片",         SortKey = "attachmentcount", Width = "70" },
         new() { Key = "DataSource",         Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "90", Visible = false },
         new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime", Width = "140", Visible = false },
@@ -121,13 +117,11 @@ public partial class NonconformingFeedbacks
         }
     }
 
-    /// <summary>筛选下拉显示值中文化（生产模式/工段/来源类型/产类）</summary>
+    /// <summary>筛选下拉显示值中文化（生产模式/工段）</summary>
     private static string DisplayFilterValue(string fieldKey, string value) => fieldKey switch
     {
         "ProcessName" => ProcessDisplayHelper.GetProcessNameText(value),
         "SectionName" => SectionDisplayHelper.GetSectionNameText(value),
-        "SourceType" => DisplayHelper.GetNonconformingFeedbackSourceTypeText(value),
-        "ProductStatus" => DisplayHelper.GetProductStatusText(value),
         "DataSource" => MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(value),
         _ => value
     };
@@ -201,21 +195,12 @@ public partial class NonconformingFeedbacks
             case "Reporter": builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Reporter)); break;
             case "ProductionBatchNo": builder.AddContent(0, item.ProductionBatchNo); break;
             case "WorkOrderNo": builder.AddContent(0, item.WorkOrderNo ?? ""); break;
-            case "SourceType": builder.AddContent(0, DisplayHelper.GetNonconformingFeedbackSourceTypeText(item.SourceType)); break;
             case "ProcessName": builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName)); break;
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
-            case "ProductStatus":
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", DisplayHelper.GetProductStatusColor(item.ProductStatus));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, DisplayHelper.GetProductStatusText(item.ProductStatus))));
-                    builder.CloseComponent();
-                }
-                break;
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
             case "ManufacturingSpec": builder.AddContent(0, item.ManufacturingSpec ?? ""); break;
             case "ProblemDescription": builder.AddContent(0, item.ProblemDescription ?? ""); break;
+            case "OnSiteAction": builder.AddContent(0, item.OnSiteAction ?? ""); break;
             case "AttachmentCount":
                 if (item.AttachmentCount > 0)
                 {

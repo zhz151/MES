@@ -10,7 +10,7 @@ namespace MES.Blazor.Pages.Configuration;
 
 /// <summary>
 /// 系统-附件保留期（2026-11-04 自全局参数 AttachmentRetention 类目拆出，归属「系统参数」菜单）。
-/// 单行配置：清理开关 / 批大小 / 生产记录·检验记录·巡检·自检反馈·坯料称重 五类照片保留年数。
+/// 单行配置：清理开关 / 批大小 / 生产记录·检验记录·巡检·自检反馈·坯料称重·维修记录 六类照片保留年数。
 /// </summary>
 public partial class AttachmentRetentionConfig
 {
@@ -69,6 +69,7 @@ public partial class AttachmentRetentionConfig
         CheckYears(errors, _formData.InspectionPatrolYears, "巡检照片");
         CheckYears(errors, _formData.NonconformingFeedbackYears, "自检反馈照片");
         CheckYears(errors, _formData.BatchWeighingYears, "坯料称重照片");
+        CheckYears(errors, _formData.RepairOrderYears, "维修记录照片");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _saving = true;

@@ -2,14 +2,16 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using MES.Core.Constants;
+using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Data.Entities.Quality;
 
 namespace MES.Services.Printing;
 
 /// <summary>
-/// 巡检单 PDF 打印模板（QuestPDF — 单据/富布局），按巡检单逐条成页，含巡检照片与整改验证照片原图。
-/// 整改块仅当「涉及整改」为是时渲染；生产模式名称/工段名称以配置表映射转中文，缺配置兜底常量规范中文。
+/// 巡检单 PDF 打印模板（QuestPDF — 单据/富布局），按巡检单逐条成页，含巡检照片原图。
+/// 2026-12-11 重构：巡检内容描述 + 结果判定 + 现场处理 + 上报，取消明细子表与整改闭环。
+/// 生产模式名称/工段名称以配置表映射转中文，缺配置兜底常量规范中文。
 /// </summary>
 public static class InspectionPatrolPrintHelper
 {
@@ -31,9 +33,7 @@ public static class InspectionPatrolPrintHelper
 
     public static byte[] GeneratePdf(
         InspectionPatrol entity,
-        IReadOnlyList<InspectionPatrolItem> items,
         IReadOnlyList<PrintImage> patrolImages,
-        IReadOnlyList<PrintImage> rectificationImages,
         IReadOnlyDictionary<string, string>? processNameMap = null,
         IReadOnlyDictionary<string, string>? sectionNameMap = null)
     {
@@ -47,7 +47,7 @@ public static class InspectionPatrolPrintHelper
 
                 page.Header().Element(ComposeDocHeader);
                 page.Content().Element(c => ComposeContent(
-                    c, entity, items, patrolImages, rectificationImages, processNameMap, sectionNameMap));
+                    c, entity, patrolImages, processNameMap, sectionNameMap));
                 page.Footer().Element(ComposeDocFooter);
             });
         }).GeneratePdf();
@@ -86,24 +86,22 @@ public static class InspectionPatrolPrintHelper
     private static void ComposeContent(
         IContainer container,
         InspectionPatrol n,
-        IReadOnlyList<InspectionPatrolItem> items,
         IReadOnlyList<PrintImage> patrolImages,
-        IReadOnlyList<PrintImage> rectificationImages,
         IReadOnlyDictionary<string, string>? processNameMap,
         IReadOnlyDictionary<string, string>? sectionNameMap)
     {
         container.Column(col =>
         {
-            // 单号 + 闭环状态
+            var isFail = n.ResultJudgment == InspectionResultJudgment.Fail;
+
+            // 单号 + 结果判定
             col.Item().PaddingTop(6).Row(row =>
             {
                 row.RelativeItem().AlignLeft().Text($"编号: XJ-{n.Id:D4}").FontSize(11).Bold();
                 row.RelativeItem().AlignRight()
-                    .Text(n.NeedRectification ? (n.IsClosed ? "整改已闭环" : "整改未闭环") : "无需整改")
+                    .Text(isFail ? "结果判定：不合格" : "结果判定：合格")
                     .FontSize(11).Bold()
-                    .FontColor(n.NeedRectification
-                        ? (n.IsClosed ? Colors.Green.Darken2 : Colors.Orange.Darken2)
-                        : Colors.Grey.Darken2);
+                    .FontColor(isFail ? Colors.Red.Darken2 : Colors.Green.Darken2);
             });
 
             // G1 巡检信息
@@ -112,7 +110,7 @@ public static class InspectionPatrolPrintHelper
                 AppendFieldRow(table, "巡检日期", n.PatrolDate.ToString("yyyy-MM-dd"),
                     "巡检人", OperatorNameHelper.ToNamesOnly(n.Inspector));
                 AppendFieldRow(table, "数据来源", StringEnumDisplayHelper.GetDataSourceText(n.DataSource),
-                    "涉及整改", n.NeedRectification ? "是" : "否");
+                    "上报", isFail ? (n.NeedReportToNcr ? "是" : "否") : "—");
             });
 
             // G2 位置信息
@@ -122,23 +120,16 @@ public static class InspectionPatrolPrintHelper
                 AppendFieldRow(table, "生产模式名称", ProcessDisplayText(n.ProcessName, processNameMap),
                     "工段名称", SectionDisplayText(n.SectionName, sectionNameMap));
                 AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "制造规格", n.ManufacturingSpec ?? "");
-                AppendFieldSpan(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "");
                 AppendFieldSpan(table, "在产单位/车间", n.ProductionUnit ?? "");
             });
 
-            // G3 巡检明细
-            ComposeItemTable(col, items);
-
-            // G4 整改闭环（仅涉及整改时）
-            if (n.NeedRectification)
+            // G3 巡检结果
+            ComposeSection(col, "G3 巡检结果", "c62828", "ffebee", table =>
             {
-                ComposeSection(col, "G4 整改闭环", "c62828", "ffebee", table =>
-                {
-                    AppendFieldSpan(table, "整改内容描述", n.RectificationDescription ?? "");
-                    AppendFieldSpan(table, "验证结果", n.VerificationResult ?? "");
-                    AppendFieldRow(table, "是否闭环", n.IsClosed ? "是" : "否", "", "");
-                });
-            }
+                AppendFieldSpan(table, "巡检内容描述", n.InspectionContent);
+                AppendFieldSpan(table, "现场处理", n.OnSiteAction ?? "");
+                AppendFieldSpan(table, "结果判定", EnumHelper.GetDisplayName<InspectionResultJudgment>(n.ResultJudgment));
+            });
 
             // 审计（留在字段页末尾）
             col.Item().PaddingTop(10).PaddingBottom(4)
@@ -148,58 +139,21 @@ public static class InspectionPatrolPrintHelper
                         .FontSize(8).FontColor(Colors.Grey.Darken2);
                 });
 
-            // 照片（统一另起第 2 页；巡检照片 / 整改验证照片 合并为同一张连续表格）
-            ComposePhotoPage(col, $"编号: XJ-{n.Id:D4}", patrolImages,
-                n.NeedRectification ? rectificationImages : Array.Empty<PrintImage>());
-        });
-    }
-
-    /// <summary>巡检明细表（序号 / 巡检项 / 巡检结果 / 备注），无明细时整区省略</summary>
-    private static void ComposeItemTable(ColumnDescriptor col, IReadOnlyList<InspectionPatrolItem> items)
-    {
-        if (items.Count == 0) return;
-
-        ComposeSectionTitle(col, $"G3 巡检明细（{items.Count} 项）", "2e7d32", "e8f5e9");
-
-        col.Item().Table(table =>
-        {
-            table.ColumnsDefinition(c =>
-            {
-                c.ConstantColumn(40);
-                c.RelativeColumn(3);
-                c.RelativeColumn(3);
-                c.RelativeColumn(3);
-            });
-
-            table.Cell().Element(HeaderCellStyle).Text("序号").FontSize(9);
-            table.Cell().Element(HeaderCellStyle).Text("巡检项").FontSize(9);
-            table.Cell().Element(HeaderCellStyle).Text("巡检结果").FontSize(9);
-            table.Cell().Element(HeaderCellStyle).Text("备注").FontSize(9);
-
-            for (var i = 0; i < items.Count; i++)
-            {
-                var it = items[i];
-                table.Cell().Element(CellStyle).Text((i + 1).ToString()).FontSize(9);
-                table.Cell().Element(CellStyle).Text(it.ItemName).FontSize(9);
-                table.Cell().Element(CellStyle).Text(it.Result ?? "").FontSize(9);
-                table.Cell().Element(CellStyle).Text(it.Remark ?? "").FontSize(9);
-            }
+            // 照片（统一另起第 2 页）
+            ComposePhotoPage(col, $"编号: XJ-{n.Id:D4}", patrolImages);
         });
     }
 
     /// <summary>
     /// 照片页：强制另起一页，页首归属行（编号 + 「照片（N 张）」）。
-    /// 巡检照片与整改验证照片合并为同一张连续表格（区内以组标题行区分），照片单列铺排、每页 2 张超出自动续页；
-    /// 两个区均无照片时整页省略（不产生空白页）。
+    /// 照片单列铺排、每页 2 张超出自动续页；无照片时整页省略（不产生空白页）。
     /// </summary>
     private static void ComposePhotoPage(
         ColumnDescriptor col,
         string ownerLabel,
-        IReadOnlyList<PrintImage> patrolImages,
-        IReadOnlyList<PrintImage> rectificationImages)
+        IReadOnlyList<PrintImage> patrolImages)
     {
-        var total = patrolImages.Count + rectificationImages.Count;
-        if (total == 0) return;
+        if (patrolImages.Count == 0) return;
 
         col.Item().PageBreak();
 
@@ -209,7 +163,7 @@ public static class InspectionPatrolPrintHelper
             .Row(row =>
             {
                 row.RelativeItem().Text(ownerLabel).FontSize(11).Bold();
-                row.RelativeItem().AlignRight().Text($"照片（{total} 张）")
+                row.RelativeItem().AlignRight().Text($"照片（{patrolImages.Count} 张）")
                     .FontSize(9).FontColor(Colors.Grey.Darken2);
             });
 
@@ -217,23 +171,12 @@ public static class InspectionPatrolPrintHelper
         {
             table.ColumnsDefinition(c => c.RelativeColumn());
 
-            // 巡检照片区
-            if (patrolImages.Count > 0)
-            {
-                AppendImageGroupHeader(table, $"巡检照片（{patrolImages.Count} 张）");
-                AppendImageCells(table, patrolImages);
-            }
-
-            // 整改验证照片区（仅涉及整改时传入）
-            if (rectificationImages.Count > 0)
-            {
-                AppendImageGroupHeader(table, $"整改验证照片（{rectificationImages.Count} 张）");
-                AppendImageCells(table, rectificationImages);
-            }
+            AppendImageGroupHeader(table, $"巡检照片（{patrolImages.Count} 张）");
+            AppendImageCells(table, patrolImages);
         });
     }
 
-    /// <summary>照片组标题行（用于同一张连续表格内分区）</summary>
+    /// <summary>照片组标题行</summary>
     private static void AppendImageGroupHeader(TableDescriptor table, string title)
     {
         table.Cell().Element(HeaderCellStyle).Text(title).FontSize(9);

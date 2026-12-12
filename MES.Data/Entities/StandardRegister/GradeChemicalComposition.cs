@@ -55,4 +55,7 @@ public class GradeChemicalComposition : BaseEntity
 
     /// <summary>钨(W)含量范围</summary>
     public string? Tungsten { get; set; }
+
+    /// <summary>钒(V)含量范围</summary>
+    public string? Vanadium { get; set; }
 }

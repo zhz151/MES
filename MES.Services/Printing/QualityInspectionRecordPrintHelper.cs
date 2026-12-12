@@ -1,7 +1,4 @@
 using MES.Core.Constants;
-using MES.Core.DTOs.Shared;
-using MES.Core.DTOs.Quality;
-using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Data.Entities.Quality;
 using MES.Services.Helpers;

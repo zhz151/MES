@@ -42,4 +42,10 @@ public interface IDictValueDefinitionService
 
     /// <summary>列筛选上下文：可筛列的 DISTINCT 值（DictKey/Value/DisplayName/IsEnabled/Remark），供前端 ExcelFilter 下拉加载</summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
+
+    /// <summary>
+    /// 查询字典值被业务数据引用的条数（删除前校验，禁止删除在用项）。
+    /// 当前支持 NcrDisposalKey（处置方式多值逗号串精确拆分匹配）与 NcrResponsibilityKey（责任类别单值匹配）。
+    /// </summary>
+    Task<int> GetUsageCountAsync(string dictKey, string value);
 }

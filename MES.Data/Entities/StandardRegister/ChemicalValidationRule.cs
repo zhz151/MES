@@ -68,6 +68,10 @@ public class ChemicalValidationRule : BaseEntity
     public string? WMin { get; set; }
     /// <summary>W最大值</summary>
     public string? WMax { get; set; }
+    /// <summary>V最小值</summary>
+    public string? VMin { get; set; }
+    /// <summary>V最大值</summary>
+    public string? VMax { get; set; }
     /// <summary>PREN腐蚀当量最小值</summary>
     public string? PRENMin { get; set; }
 }

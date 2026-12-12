@@ -12,6 +12,7 @@ using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -50,15 +51,18 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
     private readonly AppDbContext _context;
     private readonly IChemicalValidationRuleService _chemicalValidationRuleService;
     private readonly IMemoryCache _cache;
+    private readonly IQualityTestAttachmentService _attachments;
 
     public FurnaceRegistrationService(
         AppDbContext context,
         IChemicalValidationRuleService chemicalValidationRuleService,
-        IMemoryCache cache)
+        IMemoryCache cache,
+        IQualityTestAttachmentService attachments)
     {
         _context = context;
         _chemicalValidationRuleService = chemicalValidationRuleService;
         _cache = cache;
+        _attachments = attachments;
     }
 
     public async Task<FurnaceRegistrationDto?> GetByIdAsync(int id)
@@ -97,6 +101,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Iron = r.Iron,
             Aluminum = r.Aluminum,
             Tungsten = r.Tungsten,
+            Vanadium = r.Vanadium,
             PREN = r.PREN,
             Remark = r.Remark,
             CreatedTime = r.CreatedTime,
@@ -141,7 +146,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
                 r.RegisteredGrade, r.RelatedPlantGrade, r.FurnaceNumber, r.Specification,
                 r.Quantity, r.Weight, r.Carbon, r.Silicon, r.Manganese, r.Phosphorus, r.Sulfur,
                 r.Nickel, r.Chromium, r.Molybdenum, r.Copper, r.Nitrogen, r.Niobium, r.Titanium,
-                r.Iron, r.Aluminum, r.Tungsten, r.PREN, r.Remark, r.CreatedTime, r.UpdatedTime
+                r.Iron, r.Aluminum, r.Tungsten, r.Vanadium, r.PREN, r.Remark, r.CreatedTime, r.UpdatedTime
             })
             .ToListAsync();
 
@@ -172,6 +177,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Iron = r.Iron,
             Aluminum = r.Aluminum,
             Tungsten = r.Tungsten,
+            Vanadium = r.Vanadium,
             PREN = r.PREN,
             Remark = r.Remark,
             CreatedTime = r.CreatedTime,
@@ -228,6 +234,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Iron = r.Iron,
             Aluminum = r.Aluminum,
             Tungsten = r.Tungsten,
+            Vanadium = r.Vanadium,
             PREN = r.PREN,
             Remark = r.Remark
         }).ToList();
@@ -262,6 +269,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Iron = e.Iron,
             Aluminum = e.Aluminum,
             Tungsten = e.Tungsten,
+            Vanadium = e.Vanadium,
             PREN = e.PREN,
             Remark = e.Remark,
             CreatedTime = e.CreatedTime,
@@ -301,6 +309,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Iron = request.Iron,
             Aluminum = request.Aluminum,
             Tungsten = request.Tungsten,
+            Vanadium = request.Vanadium,
             PREN = request.PREN,
             Remark = request.Remark,
         };
@@ -332,6 +341,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         entity.Iron = request.Iron ?? entity.Iron;
         entity.Aluminum = request.Aluminum ?? entity.Aluminum;
         entity.Tungsten = request.Tungsten ?? entity.Tungsten;
+        entity.Vanadium = request.Vanadium ?? entity.Vanadium;
         // 使用验证阶段自动计算的 PREN 值（Cr + 3.3*Mo + 16*N）
         entity.PREN = singleRequest.PREN ?? entity.PREN;
         entity.Remark = request.Remark ?? entity.Remark;
@@ -365,6 +375,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
             Iron = entity.Iron,
             Aluminum = entity.Aluminum,
             Tungsten = entity.Tungsten,
+            Vanadium = entity.Vanadium,
             PREN = entity.PREN,
             Remark = entity.Remark,
             CreatedTime = entity.CreatedTime,
@@ -379,6 +390,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
 
         _context.FurnaceRegistrations.Remove(entity);
         await _context.SaveChangesAsync();
+        await _attachments.DeleteAllForRecordAsync(QualityTestType.FurnaceRegistration, id);
     }
 
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
@@ -464,6 +476,7 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
         ValidateElement(errors, prefix, "Fe", request.Iron, rule.FeMin, rule.FeMax, carbon);
         ValidateElement(errors, prefix, "Al", request.Aluminum, rule.AlMin, rule.AlMax, carbon);
         ValidateElement(errors, prefix, "W", request.Tungsten, rule.WMin, rule.WMax, carbon);
+        ValidateElement(errors, prefix, "V", request.Vanadium, rule.VMin, rule.VMax, carbon);
 
         // PREN 自动计算与验证：PREN = Cr + 3.3*Mo + 16*N
         var calculatedPren = CalculatePREN(request.Chromium, request.Molybdenum, request.Nitrogen);

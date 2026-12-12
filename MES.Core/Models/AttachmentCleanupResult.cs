@@ -20,10 +20,10 @@ public class AttachmentCleanupResult
     /// <summary>检验记录照片释放字节数</summary>
     public long QualityInspectionBytes { get; set; }
 
-    /// <summary>不合格反馈照片删除条数</summary>
+    /// <summary>自检反馈照片删除条数</summary>
     public int NonconformingFeedbackDeleted { get; set; }
 
-    /// <summary>不合格反馈照片释放字节数</summary>
+    /// <summary>自检反馈照片释放字节数</summary>
     public long NonconformingFeedbackBytes { get; set; }
 
     /// <summary>巡检（含整改验证）照片删除条数</summary>
@@ -38,6 +38,18 @@ public class AttachmentCleanupResult
     /// <summary>坯料称重照片释放字节数</summary>
     public long BatchWeighingBytes { get; set; }
 
+    /// <summary>维修记录照片删除条数</summary>
+    public int RepairOrderDeleted { get; set; }
+
+    /// <summary>维修记录照片释放字节数</summary>
+    public long RepairOrderBytes { get; set; }
+
+    /// <summary>理化检验 / 炉号登记照片删除条数</summary>
+    public int QualityTestDeleted { get; set; }
+
+    /// <summary>理化检验 / 炉号登记照片释放字节数</summary>
+    public long QualityTestBytes { get; set; }
+
     /// <summary>文件删除失败次数（文件删除失败不阻断，只记日志）</summary>
     public int FileDeleteFailures { get; set; }
 
@@ -45,11 +57,11 @@ public class AttachmentCleanupResult
     public int TotalDeleted =>
         ProductionRecordDeleted + QualityInspectionDeleted
         + NonconformingFeedbackDeleted + InspectionPatrolDeleted
-        + BatchWeighingDeleted;
+        + BatchWeighingDeleted + RepairOrderDeleted + QualityTestDeleted;
 
     /// <summary>合计释放字节数</summary>
     public long TotalBytes =>
         ProductionRecordBytes + QualityInspectionBytes
         + NonconformingFeedbackBytes + InspectionPatrolBytes
-        + BatchWeighingBytes;
+        + BatchWeighingBytes + RepairOrderBytes + QualityTestBytes;
 }

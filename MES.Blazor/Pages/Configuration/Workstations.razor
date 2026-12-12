@@ -192,7 +192,7 @@
                         {
                             if (rowEditing && rowCache != null)
                             {
-                                @* 2026-12-11：普通报工=生产工段或检验项；入缸完工=生产工段；其余类型不绑定工段 *@
+                                @* 2026-12-11：普通报工=生产工段或检验项；入缸完工/成品包装=生产工段；其余类型不绑定工段 *@
                                 if (rowCache.ReportType == ReportTemplateType.ProductionRecord)
                                 {
                                     <MudSelect T="string"
@@ -210,7 +210,8 @@
                                         }
                                     </MudSelect>
                                 }
-                                else if (rowCache.ReportType == ReportTemplateType.PicklingInOut)
+                                else if (rowCache.ReportType == ReportTemplateType.PicklingInOut
+                                         || rowCache.ReportType == ReportTemplateType.FinishedPackaging)
                                 {
                                     <MudSelect T="string"
                                                Dense="true"

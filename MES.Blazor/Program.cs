@@ -90,6 +90,7 @@ builder.Services.AddScoped<InspectionBoardService>();
 // ========== 质量上下文 ==========
 builder.Services.AddScoped<FurnaceRegistrationService>();
 builder.Services.AddScoped<QualityInspectionRecordService>();
+builder.Services.AddScoped<QualityTestAttachmentService>();
 builder.Services.AddScoped<ChemicalAnalysisService>();
 builder.Services.AddScoped<HardnessTestService>();
 builder.Services.AddScoped<FinishedPackagingService>();

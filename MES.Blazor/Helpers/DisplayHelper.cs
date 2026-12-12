@@ -331,16 +331,17 @@ public static class DisplayHelper
     /// <summary>获取不合格流向中文文本（物料实际去向，检验记录带出）</summary>
     public static string GetFlowDirectionText(FlowDirection direction) => EnumHelper.GetDisplayName(direction);
 
-    /// <summary>获取自检反馈单来源类型中文文本（生产工段/过程检验/成品检验）</summary>
-    public static string GetNonconformingFeedbackSourceTypeText(NonconformingFeedbackSourceType sourceType)
-        => EnumHelper.GetDisplayName(sourceType);
-
-    /// <summary>获取自检反馈单来源类型中文文本（字符串重载，兼容 DTO 存枚举名/中文）</summary>
-    public static string GetNonconformingFeedbackSourceTypeText(string? sourceType)
-        => EnumHelper.GetDisplayName<NonconformingFeedbackSourceType>(sourceType);
-
-    /// <summary>获取处置方式中文文本（字典 NcrDisposalKey，可扩展档位；配置表优先，静态兜底）</summary>
-    public static string GetDisposalText(string? disposal) => DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, disposal) ?? "";
+    /// <summary>
+    /// 获取处置方式中文文本（字典 NcrDisposalKey，可扩展档位；配置表优先，静态兜底）。
+    /// 多选逗号分隔逐项转中文、以「、」拼接。
+    /// </summary>
+    public static string GetDisposalText(string? disposal)
+    {
+        if (string.IsNullOrWhiteSpace(disposal)) return "";
+        return string.Join("、", disposal
+            .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, k) ?? k));
+    }
 
     /// <summary>获取NCR状态中文文本</summary>
     public static string GetNcrStatusText(NcrStatus status) => EnumHelper.GetDisplayName(status);
@@ -768,17 +769,6 @@ public static class DisplayHelper
             RepairOrderStatus.Pending => Color.Warning,
             RepairOrderStatus.InProgress => Color.Info,
             RepairOrderStatus.Completed => Color.Success,
-            _ => Color.Default
-        };
-    }
-
-    /// <summary>获取维修类别颜色</summary>
-    public static Color GetRepairCategoryColor(string? category)
-    {
-        return category switch
-        {
-            "换模" => Color.Primary,
-            "外协维修" => Color.Warning,
             _ => Color.Default
         };
     }

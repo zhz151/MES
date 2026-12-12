@@ -23,8 +23,7 @@ public static class DataExchangeValueHelper
             "DataSource" or "CompletedDataSource" => value is "SCAN" or "MANUAL" ? StringEnumDisplayHelper.GetDataSourceText(value) : null,
             "ProcessType" => value switch { "Piercing" => "穿孔", _ => null },
             "Module" => value switch { "Order" => "订单", "Batch" => "批次", "WorkOrder" => "工单", _ => null },
-            "SourceInspectionItem" => ConvertInspectionItems(value, toKey: false),
-            // 2026-11-02：检验项与生产工段并级，工位/无损检验/不合格反馈的检验项列存工段英文 Key
+            // 2026-11-02：检验项与生产工段并级，工位/无损检验/自检反馈的检验项列存工段英文 Key
             "InspectionItem" => ConvertInspectionItems(value, toKey: false),
             "InspectionType" => ConvertInspectionItems(value, toKey: false),
             "CompletionType" => ConvertColdRollScheduleType(value, toKey: false),
@@ -42,7 +41,6 @@ public static class DataExchangeValueHelper
             "DataSource" or "CompletedDataSource" => value switch { "扫码" => "SCAN", "手动" => "MANUAL", _ => null },
             "ProcessType" => value switch { "穿孔" => "Piercing", _ => null },
             "Module" => value switch { "订单" => "Order", "批次" => "Batch", "工单" => "WorkOrder", _ => null },
-            "SourceInspectionItem" => ConvertInspectionItems(value, toKey: true),
             "InspectionItem" => ConvertInspectionItems(value, toKey: true),
             "InspectionType" => ConvertInspectionItems(value, toKey: true),
             "CompletionType" => ConvertColdRollScheduleType(value, toKey: true),

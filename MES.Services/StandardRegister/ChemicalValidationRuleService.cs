@@ -94,6 +94,8 @@ public class ChemicalValidationRuleService : IChemicalValidationRuleService
                 (r.AlMax != null && r.AlMax.Contains(kw)) ||
                 (r.WMin != null && r.WMin.Contains(kw)) ||
                 (r.WMax != null && r.WMax.Contains(kw)) ||
+                (r.VMin != null && r.VMin.Contains(kw)) ||
+                (r.VMax != null && r.VMax.Contains(kw)) ||
                 (r.PRENMin != null && r.PRENMin.Contains(kw)));
         }
 
@@ -165,6 +167,8 @@ public class ChemicalValidationRuleService : IChemicalValidationRuleService
             AlMax = r.AlMax,
             WMin = r.WMin,
             WMax = r.WMax,
+            VMin = r.VMin,
+            VMax = r.VMax,
             PRENMin = r.PRENMin,
         }).ToList();
 
@@ -195,6 +199,7 @@ public class ChemicalValidationRuleService : IChemicalValidationRuleService
         entity.FeMin = request.FeMin ?? entity.FeMin; entity.FeMax = request.FeMax ?? entity.FeMax;
         entity.AlMin = request.AlMin ?? entity.AlMin; entity.AlMax = request.AlMax ?? entity.AlMax;
         entity.WMin = request.WMin ?? entity.WMin; entity.WMax = request.WMax ?? entity.WMax;
+        entity.VMin = request.VMin ?? entity.VMin; entity.VMax = request.VMax ?? entity.VMax;
         entity.PRENMin = request.PRENMin ?? entity.PRENMin;
 
         await _context.SaveChangesAsync();
@@ -257,6 +262,8 @@ public class ChemicalValidationRuleService : IChemicalValidationRuleService
                 r.AlMax,
                 r.WMin,
                 r.WMax,
+                r.VMin,
+                r.VMax,
                 r.PRENMin
             })
             .ToListAsync();
@@ -294,6 +301,8 @@ public class ChemicalValidationRuleService : IChemicalValidationRuleService
             ["AlMax"] = all.Select(x => x.AlMax ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
             ["WMin"] = all.Select(x => x.WMin ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
             ["WMax"] = all.Select(x => x.WMax ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+            ["VMin"] = all.Select(x => x.VMin ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+            ["VMax"] = all.Select(x => x.VMax ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
             ["PRENMin"] = all.Select(x => x.PRENMin ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList()
         };
     }
@@ -341,6 +350,8 @@ public class ChemicalValidationRuleService : IChemicalValidationRuleService
         AlMax = r.AlMax,
         WMin = r.WMin,
         WMax = r.WMax,
+        VMin = r.VMin,
+        VMax = r.VMax,
         PRENMin = r.PRENMin,
         CreatedTime = r.CreatedTime,
         UpdatedTime = r.UpdatedTime

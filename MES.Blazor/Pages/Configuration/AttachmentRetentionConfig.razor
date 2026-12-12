@@ -104,6 +104,28 @@
                                          Variant="Variant.Outlined"
                                          Disabled="@(!_canEdit)" />
                     </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="维修记录照片（年）"
+                                         Value="_formData.RepairOrderYears"
+                                         ValueChanged="@(v => _formData.RepairOrderYears = v)"
+                                         ValueExpression="@(() => _formData.RepairOrderYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
+                    <MudItem xs="12" md="3">
+                        <MudNumericField T="int"
+                                         Label="理化检验/炉号登记照片（年）"
+                                         Value="_formData.QualityTestYears"
+                                         ValueChanged="@(v => _formData.QualityTestYears = v)"
+                                         ValueExpression="@(() => _formData.QualityTestYears)"
+                                         HideSpinButtons="true"
+                                         Min="0" Max="50"
+                                         Variant="Variant.Outlined"
+                                         Disabled="@(!_canEdit)" />
+                    </MudItem>
                     <MudItem xs="12" md="6">
                         <MudTextField T="string"
                                       Label="备注"

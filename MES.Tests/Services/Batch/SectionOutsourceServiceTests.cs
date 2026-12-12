@@ -24,15 +24,20 @@ namespace MES.Tests.Services;
 /// </summary>
 public class SectionOutsourceServiceTests : TestBase
 {
-    private static SectionOutsourceService CreateService(AppDbContext ctx)
+    private static SectionOutsourceService CreateService(
+        AppDbContext ctx, Mock<IOperatorNameValidator>? validatorMock = null)
     {
         var loggerMock = new Mock<ILogger<SectionOutsourceService>>();
         var prodRecSvcMock = new Mock<IProductionRecordService>();
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
-        var validatorMock = new Mock<IOperatorNameValidator>();
-        validatorMock.Setup(x => x.LoadActiveAsync()).ReturnsAsync(new MES.Core.Helpers.ActiveEmployeeSet());
+        validatorMock ??= new Mock<IOperatorNameValidator>();
+        // 默认启用员工表含「张三」，供各创建用例的责任人实名校验通过
+        var activeSet = new MES.Core.Helpers.ActiveEmployeeSet();
+        activeSet.Names.Add("张三");
+        activeSet.ByCode["YG001"] = "张三";
+        validatorMock.Setup(x => x.LoadActiveAsync()).ReturnsAsync(activeSet);
         return new SectionOutsourceService(ctx, loggerMock.Object, prodRecSvcMock.Object, configMock.Object, new MemoryCache(new MemoryCacheOptions()), Mock.Of<ISectionNameDisplayService>(), CreateProcessDefinitionServiceMock(), validatorMock.Object);
     }
 
@@ -205,6 +210,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -219,6 +225,120 @@ public class SectionOutsourceServiceTests : TestBase
         result.Should().NotBeNull();
         result.OutsourceVendor.Should().Be("委外厂A");
         result.SendQuantity.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task CreateAsync_发出人为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*发出人不能为空*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_发出人不在启用员工表_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        var validatorMock = new Mock<IOperatorNameValidator>();
+        validatorMock
+            .Setup(x => x.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
+            .ThrowsAsync(new BusinessException("发出人「李四」不在启用员工表中，请选择有效发出人"));
+        var svc = CreateService(ctx, validatorMock);
+
+        var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
+        {
+            OperatorName = "李四",
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendWeight = 1000m,
+            OutsourceSpec = "φ219×8"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在启用员工表*");
+    }
+
+    [Fact]
+    public async Task CreateRecoveryAsync_回收人为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var outsource = await SeedOutsourceAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryWeight = 500m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*回收人不能为空*");
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_发出人为空_汇总报错()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        });
+        await ctx.SaveChangesAsync();
+        await SeedVendorProfileAsync(ctx, vendor: "委外厂A", section: SectionKeys.ColdRolling);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.BatchCreateAsync(new List<CreateSectionOutsourceRequest>
+        {
+            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
+                SectionName = SectionKeys.ColdRolling, OutsourceVendor = "委外厂A", OutsourceSpec = "φ219×8",
+                SendWeight = 1000m, SendOutDate = DateTime.Today }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*发出人不能为空*");
     }
 
     [Fact]
@@ -292,6 +412,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = startPg.Id,
             ProcessName = "60冷轧",
@@ -332,6 +453,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -367,6 +489,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -390,6 +513,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "NONEXISTENT",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -426,10 +550,10 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.BatchCreateAsync(new List<CreateSectionOutsourceRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
+            new() { OperatorName = "张三", ProductionBatchNo ="BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
                 SectionName = SectionKeys.ColdRolling, OutsourceVendor = "委外厂A", OutsourceSpec = "219*8",
                 SendWeight = 1000m, SendOutDate = DateTime.Today },
-            new() { ProductionBatchNo = "BATCH002", ProcessName = "酸洗", ManufacturingSpec = "219*8",
+            new() { OperatorName = "张三", ProductionBatchNo ="BATCH002", ProcessName = "酸洗", ManufacturingSpec = "219*8",
                 SectionName = SectionKeys.Pickle, OutsourceVendor = "委外厂B", OutsourceSpec = "219*8",
                 SendWeight = 1000m, SendOutDate = DateTime.Today }
         });
@@ -702,6 +826,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryQuantity = 8,
@@ -1117,6 +1242,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1159,6 +1285,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1203,6 +1330,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 同工段分包给委外厂B：唯一键含委外单位，应放行
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1243,6 +1371,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1265,6 +1394,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1291,6 +1421,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 500 × 105% = 525，超出 0.5 即拒绝
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1318,6 +1449,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 500 × 105% = 525，恰好等于上限应通过（磅差余量口径）
         var created = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1341,6 +1473,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today
         });
@@ -1358,6 +1491,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryWeight = 1200m
@@ -1377,6 +1511,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 表面带油 + 磅差：回收 1050 = 发出重量 × 105%，边界值放行
         var result = await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryWeight = 1050m
@@ -1395,6 +1530,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryWeight = 1050.01m
@@ -1418,6 +1554,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1448,6 +1585,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1484,7 +1622,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.BatchCreateAsync(new List<CreateSectionOutsourceRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
+            new() { OperatorName = "张三", ProductionBatchNo ="BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
                 SectionName = SectionKeys.Pickle, OutsourceVendor = "一车间",
                 OutsourceSpec = "219*8", SendWeight = 1000m, SendOutDate = DateTime.Today }
         });
@@ -1505,7 +1643,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.BatchCreateAsync(new List<CreateSectionOutsourceRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
+            new() { OperatorName = "张三", ProductionBatchNo ="BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
                 SectionName = SectionKeys.ColdRolling, OutsourceVendor = "一车间",
                 OutsourceSpec = "219*8", SendWeight = 1000m, SendOutDate = DateTime.Today }
         });
@@ -1526,6 +1664,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 2026-11-03（C1）：厂内虚拟发外允许登记回收，仅作进度证据、不计价；状态机照跑
         var result = await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryWeight = 1000m
@@ -1546,6 +1685,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryWeight = 500m
@@ -1565,7 +1705,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.BatchCreateRecoveriesAsync(new List<CreateOutsourceRecoveryRequest>
         {
-            new() { SectionOutsourceId = outsource.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 1000m }
+            new() { OperatorName = "张三", SectionOutsourceId =outsource.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 1000m }
         });
 
         result.Should().ContainSingle();
@@ -1591,7 +1731,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 已回收 600；本次正常 300 + 非正常 200 = 500 → 合计 1100 > 1000，必须拦截
         var act = () => svc.BatchCreateRecoveriesAsync(new List<CreateOutsourceRecoveryRequest>
         {
-            new() { SectionOutsourceId = outsource.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 300m, UnprocessedWeight = 200m }
+            new() { OperatorName = "张三", SectionOutsourceId =outsource.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 300m, UnprocessedWeight = 200m }
         });
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*不能大于发出重量*");
@@ -1710,6 +1850,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1746,6 +1887,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "酸洗",
             ManufacturingSpec = "219*8",
@@ -1772,6 +1914,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1801,6 +1944,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1825,6 +1969,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -2170,6 +2315,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var result = await svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = pg1.Id,
             ProcessName = "60冷轧",
@@ -2204,6 +2350,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 起始=酸洗（全局 2）、截止=冷轧拔（全局 1）→ 逆序
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = pg2.Id,
             ProcessName = "酸洗",
@@ -2253,6 +2400,7 @@ public class SectionOutsourceServiceTests : TestBase
         // 新单：单工段冷轧拔（落在既有区间内、单位不同 → 非重复，但区间相交）
         var act = () => svc.CreateAsync(new CreateSectionOutsourceRequest
         {
+            OperatorName = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = pg1.Id,
             ProcessName = "60冷轧",
@@ -2278,6 +2426,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryQuantity = 9,
@@ -2298,6 +2447,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         await svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryQuantity = 9,
@@ -2318,6 +2468,7 @@ public class SectionOutsourceServiceTests : TestBase
 
         var act = () => svc.CreateRecoveryAsync(new CreateOutsourceRecoveryRequest
         {
+            OperatorName = "张三",
             SectionOutsourceId = outsource.Id,
             RecoveryDate = DateTime.Today,
             RecoveryWeight = 1100m

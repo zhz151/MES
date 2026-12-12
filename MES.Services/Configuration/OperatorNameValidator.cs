@@ -34,14 +34,14 @@ public class OperatorNameValidator : IOperatorNameValidator
         return set;
     }
 
-    public async Task EnsureValidOrThrowAsync(string? operatorText, string? rowLabel = null)
+    public async Task EnsureValidOrThrowAsync(string? operatorText, string? rowLabel = null, string roleLabel = "操作人")
     {
         var active = await LoadActiveAsync();
         var unmatched = OperatorNameHelper.FindUnmatched(active, operatorText);
         if (unmatched.Count > 0)
         {
             var prefix = string.IsNullOrEmpty(rowLabel) ? "" : $"{rowLabel}：";
-            throw new BusinessException($"{prefix}操作人「{string.Join("、", unmatched)}」不在启用员工表中，请选择有效操作人");
+            throw new BusinessException($"{prefix}{roleLabel}「{string.Join("、", unmatched)}」不在启用员工表中，请选择有效{roleLabel}");
         }
     }
 }

@@ -217,8 +217,9 @@ public class IntStatusDisplayHelperTests
     [Fact]
     public void SalesOrderListDto_ScheduleStageText_走Helper()
     {
+        // 订单列表页自 2026-12-07 起用「订单阶段」简写（原锁/在产/成检），与工单级全称区分
         var dto = new SalesOrderListDto { ScheduleStage = 2 };
-        dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetScheduleStageText(2));
+        dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetOrderScheduleStageText(2));
     }
 
     [Fact]

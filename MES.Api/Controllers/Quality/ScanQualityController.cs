@@ -95,19 +95,9 @@ public class ScanQualityController : ControllerBase
         return Ok(ApiResponse<InspectionPatrolDto>.Ok(result, "巡检单已提交"));
     }
 
-    /// <summary>扫码整改回填（整改人 = 当前登录人；不动巡检明细）</summary>
-    [HttpPost("inspection-patrol/{id:int}/rectify")]
-    [Authorize]
-    public async Task<ActionResult<ApiResponse<InspectionPatrolDto>>> RectifyPatrol(
-        int id, [FromBody] InspectionPatrolRectifyRequest request)
-    {
-        var result = await _service.RectifyPatrolAsync(id, request);
-        return Ok(ApiResponse<InspectionPatrolDto>.Ok(result, "整改回填成功"));
-    }
-
     // ---------- 巡检照片 ----------
 
-    /// <summary>上传巡检照片（photoType: Patrol=巡检照片 / Rectification=整改验证照片）</summary>
+    /// <summary>上传巡检照片（photoType: Patrol=巡检照片）</summary>
     [HttpPost("inspection-patrol/{id:int}/attachments")]
     [Authorize]
     [RequestSizeLimit(20 * 1024 * 1024)]

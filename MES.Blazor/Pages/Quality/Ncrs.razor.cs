@@ -50,7 +50,8 @@ public partial class Ncrs
     private bool allSelected => _pageItems.Count > 0 && _pageItems.All(i => selectedIds.Contains(i.Id));
 
     private List<PrintColumnDef> GetPrintColumnDefs() =>
-        _allColumns.Where(c => c.IsApplicable && c.Visible).Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList();
+        _allColumns.Where(c => c.IsApplicable && c.Visible && c.Key != "Photos")
+            .Select(c => new PrintColumnDef { Key = c.Key, Label = c.Label }).ToList();
 
     private async Task PrintSelected()
     {
@@ -74,7 +75,8 @@ public partial class Ncrs
         {
             // 列过多时各列被压缩到单字符放不下的宽度 → QuestPDF 布局冲突；A4 可显示列数上限 35 列（与后端 TablePrintHelper.MaxPrintColumns 同步），超限提前拦截并页面内警示
             const int MaxPrintColumns = 35;
-            var visible = _visibleColumns;
+            // 「照片」为交互列（按钮），不参与列表 PDF 打印
+            var visible = _visibleColumns.Where(c => c.Key != "Photos").ToList();
             if (visible.Count > MaxPrintColumns)
             {
                 Snackbar.Add($"当前可见列过多（{visible.Count} 列，打印上限 {MaxPrintColumns} 列），请通过列显隐精简后再打印", Severity.Warning);
@@ -112,9 +114,6 @@ public partial class Ncrs
     private List<NcrPendingCheckDto> _pendingItems = new();
     private bool _showPending = false;
 
-    // ========== 不合格品实时待处理折叠表（表1） ==========
-    private bool _showPendingOverview = false;
-
     /// <summary>正常提交（来源=自检反馈，人工上报）</summary>
     private List<NcrPendingCheckDto> _pendingNormal => _pendingItems.Where(i => i.Bucket == NcrPendingBucket.NormalSubmitted).ToList();
 
@@ -126,6 +125,7 @@ public partial class Ncrs
     private bool _isLoadingMonthly = false;
     private NcrMonthlySummaryDto? _monthlySummary;
     private List<NcrMonthlyRowDto> _monthlyRows = new();
+    private List<int> _monthlySourceRowspans = new();
     private List<int> _monthlyCategoryRowspans = new();
     private List<int> _monthlyDeptRowspans = new();
 
@@ -159,43 +159,42 @@ public partial class Ncrs
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    // ========== 数值列（次品支数/次品重量/让步支数/让步重量，数据格居中） ==========
+    // ========== 数值列（次品支数/次品重量，数据格居中） ==========
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "DefectiveQuantity", "DefectiveWeight", "ConcessionQuantity", "ConcessionWeight" };
+    { "DefectiveQuantity", "DefectiveWeight" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // B33: 分页汇总
     private Dictionary<string, string> _pageSums = new();
     private static readonly HashSet<string> _summableColumnKeys = new()
     {
-        "DefectiveQuantity", "DefectiveWeight", "ConcessionQuantity", "ConcessionWeight"
+        "DefectiveQuantity", "DefectiveWeight"
     };
 
     // 扩展常量
     private const string PageType = "ncrs";
 
     // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_ncrs_v1）
-    // v2（2026-09-12）：G1 新增让步支数/让步重量/让步说明三列，「流向」更名「次品流向」，
-    // 旧持久化会把新列追加到末尾、拆散 G1 分组 → 版本号 +1 重置为默认列序
-    private const string ColumnPrefsVersion = "v2";
+    // v2（2026-09-12）：G1 新增让步支数/让步重量/让步说明三列，「流向」更名「次品流向」
+    // v3（2026-12-11）：G1 改版 —— 新增 来源/工段/现场处理，删 反馈部门/物料类型/次品流向/让步三列
+    // v4（2026-12-12）：删除 操作日期/追责完结/结果判定 三列，来源→来源类型等列名调整
+    // v5（2026-12-12）：G2/G4 各新增「确认人」列，G1/G2/G4 列顺序按新建页对齐，完结日期去前缀
+    // v6（2026-12-12）：G1「问题描述」后新增「照片」列（来源记录照片只读查看）
+    private const string ColumnPrefsVersion = "v6";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         // G1: 问题反馈
-        new() { Key = "ReportDate",          Label = "反馈日期",    SortKey = "reportdate",       FilterType = "date",   Width = "100",
+        new() { Key = "SourceType",           Label = "来源类型",    SortKey = "sourcetype",        FilterType = "enum",   Width = "90",
+               GroupKey = 1, GroupName = "G1 问题反馈",
+               EnumOptions = DisplayHelper.GetEnumFilterOptions<NcrPendingSourceType>() },
+        new() { Key = "ReportDate",           Label = "反馈日期",    SortKey = "reportdate",        FilterType = "date",   Width = "100",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "ReportDepartment",     Label = "反馈部门",    SortKey = "reportdepartment",  FilterType = "string", Width = "100",
+        new() { Key = "SectionName",          Label = "工段",        SortKey = "sectionname",       FilterType = "string", Width = "100",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "Reporter",             Label = "反馈人",      SortKey = "reporter",          FilterType = "string", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "PipeCategory",         Label = "物料类型",    SortKey = "pipecategory",      FilterType = "enum",   Width = "100",
-               GroupKey = 1, GroupName = "G1 问题反馈",
-               EnumOptions = new List<EnumOption>
-               {
-                   new("TubeBlank", "荒管"), new("SemiFinished", "半成品"), new("SurplusInventory", "余库料"),
-                   new("CriticalFinished", "临界成品"), new("PreparedFinished", "备料成品"), new("OrderFinished", "订单成品"),
-               } },
-        new() { Key = "ProductionBatchNo",              Label = "生产批号",    SortKey = "productionbatchno",           FilterType = "string", Width = "120",
+        new() { Key = "ProductionBatchNo",    Label = "生产批号",    SortKey = "productionbatchno", FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "WorkOrderNo",          Label = "工单号",      SortKey = "workorderno",       FilterType = "string", Width = "120",
                GroupKey = 1, GroupName = "G1 问题反馈" },
@@ -203,31 +202,26 @@ public partial class Ncrs
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "Specification",        Label = "规格",        SortKey = "specification",     FilterType = "string", Width = "100",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "DefectiveQuantity",    Label = "次品支数",  SortKey = "defectivequantity",                       Width = "80",
+        new() { Key = "DefectiveQuantity",    Label = "次品支数",    SortKey = "defectivequantity", Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "DefectiveWeight",      Label = "次品重量",  SortKey = "defectiveweight",                        Width = "80",
+        new() { Key = "DefectiveWeight",      Label = "次品重量",    SortKey = "defectiveweight",   Width = "80",
                GroupKey = 1, GroupName = "G1 问题反馈" },
         new() { Key = "ProblemDescription",   Label = "问题描述",    SortKey = "problemdescription",FilterType = "string", Width = "150",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "FlowDirection",        Label = "次品流向",    SortKey = "flowdirection",      FilterType = "enum",   Width = "90",
-               GroupKey = 1, GroupName = "G1 问题反馈",
-               EnumOptions = DisplayHelper.GetEnumFilterOptions<FlowDirection>() },
-        new() { Key = "ConcessionQuantity",   Label = "让步支数",  SortKey = "concessionquantity",                       Width = "80",
+        // 来源照片（只读查看）：无排序、无筛选；张数 > 0 时渲染查看入口
+        new() { Key = "Photos",               Label = "照片",        Width = "70",
                GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "ConcessionWeight",     Label = "让步重量",  SortKey = "concessionweight",                         Width = "80",
-               GroupKey = 1, GroupName = "G1 问题反馈" },
-        new() { Key = "ConcessionRemark",     Label = "让步说明",    SortKey = "concessionremark",   FilterType = "string", Width = "150",
+        new() { Key = "OnSiteAction",         Label = "现场处理",    SortKey = "onsiteaction",      FilterType = "string", Width = "150",
                GroupKey = 1, GroupName = "G1 问题反馈" },
 
         // G2: 不合格品处置
         new() { Key = "DisposalMethod",       Label = "处置方式",    SortKey = "disposalmethod",     FilterType = "string", Width = "120",
                GroupKey = 2, GroupName = "G2 不合格品处置" },
-        new() { Key = "DisposalIsCompleted",  Label = "处置完结",    SortKey = "disposaliscompleted", FilterType = "boolean", Width = "70",
-               GroupKey = 2, GroupName = "G2 不合格品处置",
-               BoolTrueLabel = "是", BoolFalseLabel = "否" },
-        new() { Key = "DisposalCompleteDate", Label = "处置完结日期",SortKey = "disposalcompletedate", FilterType = "date",  Width = "100",
-               GroupKey = 2, GroupName = "G2 不合格品处置" },
         new() { Key = "DisposalRemark",       Label = "处置备注",    SortKey = "disposalremark",       FilterType = "string", Width = "120",
+               GroupKey = 2, GroupName = "G2 不合格品处置" },
+        new() { Key = "DisposalConfirmer",    Label = "确认人",      SortKey = "disposalconfirmer",    FilterType = "string", Width = "80",
+               GroupKey = 2, GroupName = "G2 不合格品处置" },
+        new() { Key = "DisposalCompleteDate", Label = "完结日期",    SortKey = "disposalcompletedate", FilterType = "date",  Width = "100",
                GroupKey = 2, GroupName = "G2 不合格品处置" },
 
         // G3: 原因分析
@@ -236,34 +230,31 @@ public partial class Ncrs
                EnumOptions = DisplayHelper.GetEnumFilterOptions<SeverityLevel>() },
         new() { Key = "RootCauseAnalysis",    Label = "原因分析",    SortKey = "rootcauseanalysis",   FilterType = "string", Width = "150",
                GroupKey = 3, GroupName = "G3 原因分析" },
-        new() { Key = "AnalysisConfirmer",    Label = "分析确认人",  SortKey = "analysisconfirmer",   FilterType = "string", Width = "100",
+        new() { Key = "AnalysisConfirmer",    Label = "分析人",      SortKey = "analysisconfirmer",   FilterType = "string", Width = "100",
                GroupKey = 3, GroupName = "G3 原因分析" },
-        new() { Key = "AnalysisConfirmDate",  Label = "确认日期",    SortKey = "analysisconfirmdate", FilterType = "date",   Width = "100",
+        new() { Key = "AnalysisConfirmDate",  Label = "分析日期",    SortKey = "analysisconfirmdate", FilterType = "date",   Width = "100",
                GroupKey = 3, GroupName = "G3 原因分析" },
 
         // G4: 责任人及处理
         new() { Key = "ResponsibilityCategory", Label = "责任类别",  SortKey = "responsibilitycategory", FilterType = "string", Width = "110",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "ResponsibleDept",      Label = "责任部门",    SortKey = "responsibledept",     FilterType = "string", Width = "120",
+        new() { Key = "ResponsibleDept",      Label = "责任单位/工段",SortKey = "responsibledept",    FilterType = "string", Width = "120",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
         new() { Key = "ResponsiblePerson",    Label = "责任人",      SortKey = "responsibleperson",   FilterType = "string", Width = "80",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "OperationDate",        Label = "操作日期",    SortKey = "operationdate",       FilterType = "date",   Width = "100",
+        new() { Key = "PersonDisposition",    Label = "处理措施",    SortKey = "persondisposition",   FilterType = "string", Width = "120",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "PersonDisposition",    Label = "责任人处理",  SortKey = "persondisposition",   FilterType = "string", Width = "120",
+        new() { Key = "PersonConfirmer",      Label = "确认人",      SortKey = "personconfirmer",     FilterType = "string", Width = "80",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "PersonCompleteDate",   Label = "追责完结日期",SortKey = "personcompletedate",  FilterType = "date",   Width = "100",
+        new() { Key = "PersonCompleteDate",   Label = "完结日期",    SortKey = "personcompletedate",  FilterType = "date",   Width = "100",
                GroupKey = 4, GroupName = "G4 责任人及处理" },
-        new() { Key = "PersonIsCompleted",    Label = "追责完结",    SortKey = "personiscompleted",   FilterType = "boolean", Width = "70",
-               GroupKey = 4, GroupName = "G4 责任人及处理",
-               BoolTrueLabel = "是", BoolFalseLabel = "否" },
 
         // G5: 纠正预防措施及结果验证
         new() { Key = "CorrectiveAction",     Label = "纠正预防措施",SortKey = "correctiveaction",    FilterType = "string", Width = "150",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "ActionPlanner",        Label = "计划人",      SortKey = "actionplanner",       FilterType = "string", Width = "80",
+        new() { Key = "ActionPlanner",        Label = "制定人",      SortKey = "actionplanner",       FilterType = "string", Width = "80",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
-        new() { Key = "ActionPlanDate",       Label = "计划日期",    SortKey = "actionplandate",      FilterType = "date",   Width = "100",
+        new() { Key = "ActionPlanDate",       Label = "制定日期",    SortKey = "actionplandate",      FilterType = "date",   Width = "100",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
         new() { Key = "ActionVerifier",       Label = "验证人",      SortKey = "actionverifier",      FilterType = "string", Width = "80",
                GroupKey = 5, GroupName = "G5 纠正预防措施" },
@@ -272,8 +263,6 @@ public partial class Ncrs
         new() { Key = "VerifyResult",         Label = "验证结论",    SortKey = "verifyresult",        FilterType = "enum",   Width = "100",
                GroupKey = 5, GroupName = "G5 纠正预防措施",
                EnumOptions = DisplayHelper.GetEnumFilterOptions<VerifyResult>() },
-        new() { Key = "ActionResult",         Label = "结果判定",    SortKey = "actionresult",        FilterType = "string", Width = "120",
-               GroupKey = 5, GroupName = "G5 纠正预防措施" },
 
         // 状态
         new() { Key = "Status",               Label = "状态",        SortKey = "status",              FilterType = "enum",   Width = "80",
@@ -466,6 +455,8 @@ public partial class Ncrs
 
     private async Task ToggleSort(string sortKey)
     {
+        // 交互列（如「照片」）无 SortKey → 不可排序
+        if (_allColumns.FirstOrDefault(c => c.Key == sortKey)?.SortKey == null) return;
         if (sortColumn == sortKey)
             sortDescending = !sortDescending;
         else
@@ -607,6 +598,21 @@ public partial class Ncrs
         Navigation.NavigateTo($"/batches/{productionBatchId}");
     }
 
+    /// <summary>打开来源照片只读弹窗（列表「照片」列）</summary>
+    private async Task OpenSourcePhotosAsync(NcrDto item)
+    {
+        if (item.SourcePhotoCount <= 0) return;
+        var parameters = new DialogParameters
+        {
+            { nameof(NcrSourcePhotoDialog.GroupKey), item.SourceGroupKey },
+            { nameof(NcrSourcePhotoDialog.FeedbackId), item.NonconformingFeedbackId },
+            { nameof(NcrSourcePhotoDialog.PatrolId), item.InspectionPatrolId },
+            { nameof(NcrSourcePhotoDialog.ProductionBatchNo), item.ProductionBatchNo }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Large, CloseOnEscapeKey = true };
+        await DialogService.ShowAsync<NcrSourcePhotoDialog>("来源照片", parameters, options);
+    }
+
     private async Task DeleteItem(int id)
     {
         var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认删除",
@@ -739,81 +745,6 @@ public partial class Ncrs
 
     private void TogglePendingChecks() => _showPending = !_showPending;
 
-    // ========== 不合格品实时待处理折叠表（表1） ==========
-
-    private void TogglePendingOverview() => _showPendingOverview = !_showPendingOverview;
-
-    /// <summary>
-    /// 反馈部门（= 位置，与 NcrForm 自动填充口径一致）：
-    /// 过程检验 / 自检反馈 → 工段；成品检验 → 成检项目。
-    /// </summary>
-    private static string GetPendingReportDepartment(NcrPendingCheckDto item)
-    {
-        if (item.SourceType == nameof(NcrPendingSourceType.FinalInspection))
-            return GetInspectionItemDisplay(item.InspectionItem, item.SourceType);
-        return SectionDisplayHelper.GetSectionNameText(item.SectionName);
-    }
-
-    /// <summary>
-    /// 组内流向明细（仅被动「超阈值遗漏」组有值）：如「返整2/入在制库3/让步6」。
-    /// 主动（自检反馈）无流向概念，返回空串。
-    /// </summary>
-    private static string GetFlowDetailText(NcrPendingCheckDto item)
-    {
-        if (item.Bucket != NcrPendingBucket.OverageMissing) return "";
-        var parts = new List<string>();
-        if (item.ReworkQuantity > 0) parts.Add($"{DisplayHelper.GetFlowDirectionText(FlowDirection.Rework)}{item.ReworkQuantity}");
-        if (item.InProcessWarehouseQuantity > 0) parts.Add($"{DisplayHelper.GetFlowDirectionText(FlowDirection.InProcessWarehouse)}{item.InProcessWarehouseQuantity}");
-        if (item.FinishedWarehouseQuantity > 0) parts.Add($"{DisplayHelper.GetFlowDirectionText(FlowDirection.FinishedWarehouse)}{item.FinishedWarehouseQuantity}");
-        if (item.ScrapQuantity > 0) parts.Add($"{DisplayHelper.GetFlowDirectionText(FlowDirection.Scrap)}{item.ScrapQuantity}");
-        if (item.ReturnQuantity > 0) parts.Add($"{DisplayHelper.GetFlowDirectionText(FlowDirection.Return)}{item.ReturnQuantity}");
-        if (item.ConcessionQuantity > 0) parts.Add($"让步{item.ConcessionQuantity}");
-        return string.Join("/", parts);
-    }
-
-
-    /// <summary>物料类型（过程检验按生产模式名判荒管/在制；成品检验按物料名解析，与 NcrForm 口径一致）</summary>
-    private static string GetPendingPipeCategoryText(NcrPendingCheckDto item)
-    {
-        if (item.SourceType == nameof(NcrPendingSourceType.ProcessInspection)
-            || item.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
-        {
-            // 自检反馈按过程检验口径：圆棒穿孔→荒管，否则在制
-            var category = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                ? MaterialForm.RoughTube
-                : MaterialForm.SemiFinished;
-            return DisplayHelper.GetMaterialFormText(category);
-        }
-        if (item.SourceType == nameof(NcrPendingSourceType.FinalInspection))
-        {
-            var category = string.IsNullOrEmpty(item.MaterialName)
-                ? MaterialForm.SemiFinished
-                : (Enum.TryParse<MaterialForm>(item.MaterialName, true, out var mt) ? mt : MaterialForm.SemiFinished);
-            return DisplayHelper.GetMaterialFormText(category);
-        }
-        return "";
-    }
-
-    private Task PrintPendingNormalTable() => PrintPendingTable("#ncrs-pending-normal-table", "不合格品实时待处理(正常提交)");
-
-    private Task PrintPendingOverageTable() => PrintPendingTable("#ncrs-pending-overage-table", "不合格品实时待处理(超阈值遗漏)");
-
-    private async Task PrintPendingTable(string selector, string title)
-    {
-        try
-        {
-            var html = await JS.InvokeAsync<string>("getTableHtml", selector);
-            if (!string.IsNullOrEmpty(html))
-                await JS.InvokeVoidAsync("printRawHtml", html, title);
-            else
-                Snackbar.Add("未找到可打印的汇总表格", Severity.Warning);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"打印失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-        }
-    }
-
     // ========== 不合格品月度汇总折叠表（表2） ==========
 
     private void ToggleMonthlySummary()
@@ -857,38 +788,53 @@ public partial class Ncrs
     }
 
     /// <summary>
-    /// 计算月度汇总二级合并 rowspan（后端已按 责任类别→责任部门→处置方式 排序，同组相邻）。
-    /// 责任类别 rowspan 合并 + 责任部门 rowspan 合并（首行非 0）。
+    /// 计算月度汇总三级合并 rowspan（后端已按 来源类型→责任类别→责任单位/工段→处置方式 排序，同组相邻）。
+    /// 来源类型 / 责任类别 / 责任单位/工段 逐级合并（首行非 0）。
     /// </summary>
     private void ComputeMonthlyRowspans()
     {
+        _monthlySourceRowspans = new List<int>(new int[_monthlyRows.Count]);
         _monthlyCategoryRowspans = new List<int>(new int[_monthlyRows.Count]);
         _monthlyDeptRowspans = new List<int>(new int[_monthlyRows.Count]);
 
         var i = 0;
         while (i < _monthlyRows.Count)
         {
-            var category = _monthlyRows[i].ResponsibilityCategory;
-            var catCount = 1;
-            while (i + catCount < _monthlyRows.Count
-                   && string.Equals(_monthlyRows[i + catCount].ResponsibilityCategory, category, StringComparison.Ordinal))
-                catCount++;
-            _monthlyCategoryRowspans[i] = catCount;
+            var source = _monthlyRows[i].SourceType;
+            var srcCount = 1;
+            while (i + srcCount < _monthlyRows.Count
+                   && string.Equals(_monthlyRows[i + srcCount].SourceType, source, StringComparison.Ordinal))
+                srcCount++;
+            _monthlySourceRowspans[i] = srcCount;
 
-            var j = i;
-            var catEnd = i + catCount;
-            while (j < catEnd)
+            var s = i;
+            var srcEnd = i + srcCount;
+            while (s < srcEnd)
             {
-                var dept = _monthlyRows[j].ResponsibleDept;
-                var deptCount = 1;
-                while (j + deptCount < catEnd
-                       && string.Equals(_monthlyRows[j + deptCount].ResponsibleDept, dept, StringComparison.Ordinal))
-                    deptCount++;
-                _monthlyDeptRowspans[j] = deptCount;
-                j += deptCount;
+                var category = _monthlyRows[s].ResponsibilityCategory;
+                var catCount = 1;
+                while (s + catCount < srcEnd
+                       && string.Equals(_monthlyRows[s + catCount].ResponsibilityCategory, category, StringComparison.Ordinal))
+                    catCount++;
+                _monthlyCategoryRowspans[s] = catCount;
+
+                var j = s;
+                var catEnd = s + catCount;
+                while (j < catEnd)
+                {
+                    var dept = _monthlyRows[j].ResponsibleDept;
+                    var deptCount = 1;
+                    while (j + deptCount < catEnd
+                           && string.Equals(_monthlyRows[j + deptCount].ResponsibleDept, dept, StringComparison.Ordinal))
+                        deptCount++;
+                    _monthlyDeptRowspans[j] = deptCount;
+                    j += deptCount;
+                }
+
+                s += catCount;
             }
 
-            i += catCount;
+            i += srcCount;
         }
     }
 
@@ -900,6 +846,9 @@ public partial class Ncrs
         if (weight is > 0) parts.Add($"{weight}Kg");
         return string.Join("/", parts);
     }
+
+    /// <summary>按批统计单元格格式化（自检反馈/巡检）：3批；0 返回空串</summary>
+    private static string FormatNcrBatchCell(int count) => count > 0 ? $"{count}批" : "";
 
     private async Task PrintMonthlySummaryTable()
     {
@@ -934,58 +883,48 @@ public partial class Ncrs
     private void CreateFromPending(NcrPendingCheckDto item)
     {
         var url = $"/quality/ncr/create?batchNo={Uri.EscapeDataString(item.ProductionBatchNo)}" +
-            (item.FlowDirection.HasValue ? $"&flowDirection={item.FlowDirection.Value}" : "") +
             $"&sourceType={item.SourceType}" +
             $"&defectQty={item.DefectQuantity}" +
             $"&defectWeight={item.DefectiveWeight}" +
             $"&inspector={Uri.EscapeDataString(item.Inspector ?? "")}" +
             $"&inspectionItem={Uri.EscapeDataString(item.InspectionItem ?? "")}" +
-            $"&processName={Uri.EscapeDataString(item.ProcessName ?? "")}" +
-            $"&materialName={Uri.EscapeDataString(item.MaterialName ?? "")}" +
             $"&reportDate={item.ReportDate:yyyy-MM-dd}" +
             $"&defectDescription={Uri.EscapeDataString(item.DefectDescription ?? "")}" +
             $"&sectionName={Uri.EscapeDataString(item.SectionName ?? "")}" +
-            $"&concessionQty={item.ConcessionQuantity}" +
-            $"&concessionRemark={Uri.EscapeDataString(item.ConcessionRemark ?? "")}" +
+            $"&onSiteAction={Uri.EscapeDataString(item.OnSiteAction ?? "")}" +
             $"&groupKey={Uri.EscapeDataString(item.GroupKey ?? "")}";
         // 来源自检反馈单：回传 Id，保存 NCR 时写入 NonconformingFeedbackId 完成闭环
         if (item.NonconformingFeedbackId.HasValue)
             url += $"&feedbackId={item.NonconformingFeedbackId.Value}";
+        // 来源巡检单：回传 Id，保存 NCR 时写入 InspectionPatrolId 完成闭环
+        if (item.InspectionPatrolId.HasValue)
+            url += $"&patrolId={item.InspectionPatrolId.Value}";
         Navigation.NavigateTo(url);
     }
 
-    private static string GetSourceTypeText(string sourceType) => EnumHelper.GetDisplayName<NcrPendingSourceType>(sourceType);
+    private static string GetSourceTypeText(string? sourceType)
+        => string.IsNullOrEmpty(sourceType) ? "" : EnumHelper.GetDisplayName<NcrPendingSourceType>(sourceType);
 
-    /// <summary>是否自检反馈行（数量列无意义：反馈只登记问题，不再采集支数/重量/占比）</summary>
-    private static bool IsFeedbackSource(NcrPendingCheckDto item)
-        => item.SourceType == nameof(NcrPendingSourceType.NonconformingFeedback);
+    /// <summary>工段显示（英文 Key → 中文显示名）</summary>
+    private static string GetSectionNameText(string? sectionName)
+        => string.IsNullOrWhiteSpace(sectionName) ? "" : SectionDisplayHelper.GetSectionNameText(sectionName);
 
-    private static string GetInspectionItemDisplay(string? item, string? sourceType)
-    {
-        _ = sourceType;
-        return string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
-    }
+    /// <summary>工段显示（四类来源均有工段，空值显示「-」）</summary>
+    private static string GetPendingSectionText(NcrPendingCheckDto item)
+        => string.IsNullOrWhiteSpace(item.SectionName) ? "-" : SectionDisplayHelper.GetSectionNameText(item.SectionName);
 
     private static Color GetWarningColor() => Color.Warning;
 
     private static Color GetSourceTypeColor(string sourceType)
         => sourceType == nameof(NcrPendingSourceType.ProcessInspection) ? Color.Info
          : sourceType == nameof(NcrPendingSourceType.NonconformingFeedback) ? Color.Warning
+         : sourceType == nameof(NcrPendingSourceType.InspectionPatrol) ? Color.Tertiary
          : Color.Primary;
 
-    /// <summary>流向 chip 配色（枚举 5 档）</summary>
-    private static Color GetFlowDirectionChipColor(FlowDirection? direction) => direction switch
-    {
-        FlowDirection.Rework => Color.Warning,
-        FlowDirection.InProcessWarehouse => Color.Info,
-        FlowDirection.FinishedWarehouse => Color.Primary,
-        FlowDirection.Scrap => Color.Error,
-        FlowDirection.Return => Color.Secondary,
-        _ => Color.Default
-    };
-
     /// <summary>处置方式 chip 配色（字典 8 档内置键；自定义档回退 Default）</summary>
-    private static Color GetDisposalChipColor(string? disposal) => disposal switch
+    private static Color GetDisposalChipColor(string? disposal) => (disposal?
+            .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault()) switch
     {
         NcrDisposalKeys.Concession => Color.Success,
         NcrDisposalKeys.Reprocess => Color.Warning,
@@ -1136,21 +1075,38 @@ public partial class Ncrs
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, GetStatusText(item.Status))));
                 builder.CloseComponent();
                 break;
-            case "PipeCategory":
-                builder.AddContent(0, GetPipeCategoryText(item.PipeCategory));
+            case "SourceType":
+                if (!string.IsNullOrEmpty(item.SourceType))
+                {
+                    builder.OpenComponent<MudChip>(0);
+                    builder.AddAttribute(1, "Color", GetSourceTypeColor(item.SourceType!));
+                    builder.AddAttribute(2, "Size", Size.Small);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, GetSourceTypeText(item.SourceType))));
+                    builder.CloseComponent();
+                }
+                break;
+            case "SectionName":
+                builder.AddContent(0, GetSectionNameText(item.SectionName));
+                break;
+            case "Photos":
+                // 来源记录照片（只读）：有照片才渲染查看入口
+                if (item.SourcePhotoCount > 0)
+                {
+                    builder.OpenComponent<MudButton>(0);
+                    builder.AddAttribute(1, "Variant", Variant.Text);
+                    builder.AddAttribute(2, "Size", Size.Small);
+                    builder.AddAttribute(3, "StartIcon", Icons.Material.Filled.PhotoLibrary);
+                    builder.AddAttribute(4, "OnClick", EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs>(this, () => OpenSourcePhotosAsync(item)));
+                    builder.AddAttribute(5, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.SourcePhotoCount.ToString())));
+                    builder.CloseComponent();
+                }
+                else
+                {
+                    builder.AddContent(0, "-");
+                }
                 break;
             case "Reporter":
                 builder.AddContent(0, DisplayHelper.FormatPersonName(item.Reporter));
-                break;
-            case "FlowDirection":
-                if (item.FlowDirection.HasValue)
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Color", GetFlowDirectionChipColor(item.FlowDirection));
-                    builder.AddAttribute(2, "Size", Size.Small);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, GetFlowDirectionText(item.FlowDirection))));
-                    builder.CloseComponent();
-                }
                 break;
             case "DisposalMethod":
                 if (!string.IsNullOrEmpty(item.DisposalMethod))
@@ -1178,16 +1134,9 @@ public partial class Ncrs
             case "VerifyResult":
                 builder.AddContent(0, GetVerifyResultText(item.VerifyResult));
                 break;
-            case "DisposalIsCompleted":
-                builder.AddContent(0, item.DisposalIsCompleted ? "是" : "否");
-                break;
-            case "PersonIsCompleted":
-                builder.AddContent(0, item.PersonIsCompleted ? "是" : "否");
-                break;
             case "ReportDate":
                 builder.AddContent(0, item.ReportDate.ToString("yyyy-MM-dd"));
                 break;
-            case "OperationDate":
             case "DisposalCompleteDate":
             case "AnalysisConfirmDate":
             case "ActionPlanDate":
@@ -1207,7 +1156,6 @@ public partial class Ncrs
 
     private static string? GetDateValue(NcrDto item, string key) => key switch
     {
-        "OperationDate" => item.OperationDate?.ToString("yyyy-MM-dd"),
         "DisposalCompleteDate" => item.DisposalCompleteDate?.ToString("yyyy-MM-dd"),
         "AnalysisConfirmDate" => item.AnalysisConfirmDate?.ToString("yyyy-MM-dd"),
         "ActionPlanDate" => item.ActionPlanDate?.ToString("yyyy-MM-dd"),
@@ -1228,17 +1176,15 @@ public partial class Ncrs
     private string? GetCellDisplayText(NcrDto item, string key) => key switch
     {
         "Status" => GetStatusText(item.Status),
-        "PipeCategory" => GetPipeCategoryText(item.PipeCategory),
+        "SourceType" => GetSourceTypeText(item.SourceType),
+        "SectionName" => GetSectionNameText(item.SectionName),
+        "Photos" => item.SourcePhotoCount > 0 ? item.SourcePhotoCount.ToString() : "-",
         "Reporter" => DisplayHelper.FormatPersonName(item.Reporter),
-        "FlowDirection" => GetFlowDirectionText(item.FlowDirection),
         "DisposalMethod" => GetDisposalText(item.DisposalMethod),
         "Severity" => GetSeverityText(item.Severity),
         "ResponsibilityCategory" => DictValueDisplayHelper.GetText(DictValueDefaults.NcrResponsibilityKey, item.ResponsibilityCategory) ?? "",
         "VerifyResult" => GetVerifyResultText(item.VerifyResult),
-        "DisposalIsCompleted" => item.DisposalIsCompleted ? "是" : "否",
-        "PersonIsCompleted" => item.PersonIsCompleted ? "是" : "否",
         "ReportDate" => item.ReportDate.ToString("yyyy-MM-dd"),
-        "OperationDate" => item.OperationDate?.ToString("yyyy-MM-dd"),
         "DisposalCompleteDate" => item.DisposalCompleteDate?.ToString("yyyy-MM-dd"),
         "AnalysisConfirmDate" => item.AnalysisConfirmDate?.ToString("yyyy-MM-dd"),
         "ActionPlanDate" => item.ActionPlanDate?.ToString("yyyy-MM-dd"),
@@ -1250,7 +1196,6 @@ public partial class Ncrs
 
     private static Color GetStatusColor(NcrStatus status) => status switch
     {
-        NcrStatus.Pending => Color.Info,
         NcrStatus.Processing => Color.Warning,
         NcrStatus.Closed => Color.Success,
         NcrStatus.Ignored => Color.Dark,
@@ -1258,12 +1203,6 @@ public partial class Ncrs
     };
 
     private string GetStatusText(NcrStatus status) => DisplayHelper.GetNcrStatusText(status);
-
-    private string GetPipeCategoryText(MaterialForm category) => DisplayHelper.GetMaterialFormText(category);
-
-    /// <summary>流向中文（枚举 5 档）</summary>
-    private string GetFlowDirectionText(FlowDirection? direction)
-        => direction.HasValue ? DisplayHelper.GetFlowDirectionText(direction.Value) : "";
 
     /// <summary>处置方式中文（字典 NcrDisposalKey，含用户自定义档）</summary>
     private string GetDisposalText(string? disposal) => DisplayHelper.GetDisposalText(disposal);

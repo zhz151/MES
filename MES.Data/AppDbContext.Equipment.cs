@@ -83,11 +83,11 @@ public partial class AppDbContext
             entity.Property(e => e.ReportPerson).IsRequired().HasMaxLength(50);
             entity.Property(e => e.ReportTime).IsRequired().HasColumnType("datetime2");
 
-            entity.Property(e => e.RepairPerson).HasMaxLength(200);
+            entity.Property(e => e.AcceptPerson).HasMaxLength(50);
             entity.Property(e => e.RepairStartTime).HasColumnType("datetime2");
+            entity.Property(e => e.RepairPerson).HasMaxLength(200);
             entity.Property(e => e.RepairEndTime).HasColumnType("datetime2");
             entity.Property(e => e.RepairContent).HasMaxLength(1000);
-            entity.Property(e => e.SparePartUsed).HasMaxLength(500);
 
             entity.HasOne<Equipment>()
                 .WithMany()
@@ -98,6 +98,28 @@ public partial class AppDbContext
             entity.HasIndex(e => e.EquipmentId).HasDatabaseName("IX_RepairOrder_EquipmentId");
             entity.HasIndex(e => e.RepairStatus).HasDatabaseName("IX_RepairOrder_Status");
             entity.HasIndex(e => e.ReportTime).HasDatabaseName("IX_RepairOrder_ReportTime");
+        });
+    }
+    private static void ConfigureRepairOrderAttachment(ModelBuilder builder)
+    {
+        builder.Entity<RepairOrderAttachment>(entity =>
+        {
+            entity.ToTable("RepairOrderAttachment");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.RepairOrderId).IsRequired();
+            entity.Property(e => e.FileName).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.StoredName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ContentType).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.SizeBytes).IsRequired();
+            entity.Property(e => e.SortOrder).IsRequired().HasDefaultValue(0);
+
+            entity.HasOne(e => e.RepairOrder)
+                .WithMany(r => r.Attachments)
+                .HasForeignKey(e => e.RepairOrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(e => e.RepairOrderId).HasDatabaseName("IX_RepairOrderAttachment_RepairOrderId");
         });
     }
     private static void ConfigureMaintenanceOrder(ModelBuilder builder)

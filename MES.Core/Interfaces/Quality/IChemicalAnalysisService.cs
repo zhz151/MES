@@ -9,7 +9,7 @@ namespace MES.Core.Interfaces.Quality;
 /// </summary>
 public interface IChemicalAnalysisService
 {
-    /// <summary>分页查询所有化学分析记�?/summary>
+    /// <summary>分页查询所有化学分析记录</summary>
     Task<PagedResult<ChemicalAnalysisDto>> GetAllAsync(QueryParams query);
 
     /// <summary>获取化学分析详情</summary>

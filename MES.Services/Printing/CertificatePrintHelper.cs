@@ -21,7 +21,7 @@ namespace MES.Services.Printing;
 /// 页脚约整页 1/5 行高（上部说明文字、下部左备注/中盖章/右签发人三栏）。
 /// 页眉/页脚/字体内容由 CertificatePrintSetting 配置表驱动，明细表字段显隐/顺序/权重由
 /// CertificatePrintColumnDefinition 配置表驱动（columnDefs 为空时回退内置默认列），配置为空时回退默认值。
-/// 化学成分(17列)与检验检测(21列)列较多，采用小字号（6.5 / 5.5pt）等宽排布。
+/// 化学成分(18列)与检验检测(21列)列较多，采用小字号（6.5 / 5.5pt）等宽排布。
 /// </summary>
 public static class CertificatePrintHelper
 {
@@ -34,11 +34,11 @@ public static class CertificatePrintHelper
     public const string BlockChemistry = "Chemistry";
     public const string BlockInspection = "Inspection";
 
-    /// <summary>化学元素键（C~W 共 15 项，默认顺序与种子一致）</summary>
-    private static readonly string[] ChemElementKeys = { "C", "Si", "Mn", "P", "S", "Ni", "Cr", "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W" };
+    /// <summary>化学元素键（C~V 共 16 项，默认顺序与种子一致）</summary>
+    private static readonly string[] ChemElementKeys = { "C", "Si", "Mn", "P", "S", "Ni", "Cr", "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V" };
 
     /// <summary>化学元素英文名（与 ChemElementKeys 一一对应，表头第二行）</summary>
-    private static readonly string[] ChemElementEn = { "Carbon", "Silicon", "Manganese", "Phosphorus", "Sulfur", "Nickel", "Chromium", "Molybdenum", "Copper", "Nitrogen", "Niobium", "Titanium", "Iron", "Aluminum", "Tungsten" };
+    private static readonly string[] ChemElementEn = { "Carbon", "Silicon", "Manganese", "Phosphorus", "Sulfur", "Nickel", "Chromium", "Molybdenum", "Copper", "Nitrogen", "Niobium", "Titanium", "Iron", "Aluminum", "Tungsten", "Vanadium" };
 
     /// <summary>每页固定数据行数（不足补占位空行，保持每页版式一致）</summary>
     private const int RowsPerPage = 4;
@@ -47,7 +47,7 @@ public static class CertificatePrintHelper
     private static readonly string[] WarehouseKeys = { "ProductionBatchNo", "HeatNo", "SteelGrade", "Specification", "LengthDesc", "Quantity", "Meters", "Weight" };
 
     /// <summary>化学成分表字段键（不含 #，占位空行补齐用）</summary>
-    private static readonly string[] ChemKeys = { "Element", "C", "Si", "Mn", "P", "S", "Ni", "Cr", "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W" };
+    private static readonly string[] ChemKeys = { "Element", "C", "Si", "Mn", "P", "S", "Ni", "Cr", "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V" };
 
     /// <summary>成品检验列键（9 项，对应证书子项 Insp* 字段）</summary>
     private static readonly string[] InspectionKeys = { "Pmi", "Visual", "Dimension", "Endoscopy", "Hydro", "UnderwaterPneumatic", "EddyCurrent", "Ultrasonic", "PortDye" };
@@ -90,12 +90,12 @@ public static class CertificatePrintHelper
     }
 
     /// <summary>
-    /// 内置默认列定义（48 行：基本信息 4 / 物料信息 8 / 化学成分 16 / 检验检测 20），含中英文列名。
+    /// 内置默认列定义（49 行：基本信息 4 / 物料信息 8 / 化学成分 17 / 检验检测 20），含中英文列名。
     /// 供 CertificateService 合并数据库覆盖列，也是配置表无数据时的打印兜底。
     /// </summary>
     public static List<CertificatePrintColumnDef> GetDefaultColumnDefs()
     {
-        var defs = new List<CertificatePrintColumnDef>(48);
+        var defs = new List<CertificatePrintColumnDef>(49);
         void Add(string block, string key, string label, string labelEn, int idx, int weight)
             => defs.Add(new CertificatePrintColumnDef { BlockKey = block, Key = key, Label = label, LabelEn = labelEn, Visible = true, ColumnIndex = idx, ColumnWeight = weight });
 
@@ -115,7 +115,7 @@ public static class CertificatePrintHelper
         Add(BlockMaterial, "Meters", "米数", "Meters", 7, 3);
         Add(BlockMaterial, "Weight", "重量(kg)", "Weight (kg)", 8, 3);
 
-        // 化学成分（16 = 元素 + C~W 15 元素）
+        // 化学成分（17 = 元素 + C~V 16 元素）
         Add(BlockChemistry, "Element", "元素", "Element", 1, 2);
         for (int i = 0; i < ChemElementKeys.Length; i++)
             Add(BlockChemistry, ChemElementKeys[i], ChemElementKeys[i], ChemElementEn[i], i + 2, 2);
@@ -473,6 +473,7 @@ public static class CertificatePrintHelper
                 ["C"] = Fmt(i.ChemC), ["Si"] = Fmt(i.ChemSi), ["Mn"] = Fmt(i.ChemMn), ["P"] = Fmt(i.ChemP), ["S"] = Fmt(i.ChemS),
                 ["Ni"] = Fmt(i.ChemNi), ["Cr"] = Fmt(i.ChemCr), ["Mo"] = Fmt(i.ChemMo), ["Cu"] = Fmt(i.ChemCu), ["N"] = Fmt(i.ChemN),
                 ["Nb"] = Fmt(i.ChemNb), ["Ti"] = Fmt(i.ChemTi), ["Fe"] = Fmt(i.ChemFe), ["Al"] = Fmt(i.ChemAl), ["W"] = Fmt(i.ChemW),
+                ["V"] = Fmt(i.ChemV),
             });
         }
 
@@ -594,6 +595,7 @@ public static class CertificatePrintHelper
             ["Fe"] = chem.Iron ?? "-",
             ["Al"] = chem.Aluminum ?? "-",
             ["W"] = chem.Tungsten ?? "-",
+            ["V"] = chem.Vanadium ?? "-",
         };
     }
 

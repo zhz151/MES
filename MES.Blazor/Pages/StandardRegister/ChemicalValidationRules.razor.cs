@@ -89,6 +89,8 @@ public partial class ChemicalValidationRules
         new() { Key = "AlMax",        Label = "Al+",        SortKey = "almax", FilterType = "string", Width = "120" },
         new() { Key = "WMin",         Label = "W-",         SortKey = "wmin", FilterType = "string", Width = "120" },
         new() { Key = "WMax",         Label = "W+",         SortKey = "wmax", FilterType = "string", Width = "120" },
+        new() { Key = "VMin",         Label = "V-",         SortKey = "vmin", FilterType = "string", Width = "120" },
+        new() { Key = "VMax",         Label = "V+",         SortKey = "vmax", FilterType = "string", Width = "120" },
         new() { Key = "PRENMin",      Label = "PREN腐蚀当量-", SortKey = "prenmin", FilterType = "string", Width = "120" },
         new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "120" },
     };
@@ -290,6 +292,8 @@ public partial class ChemicalValidationRules
         public string? AlMax { get; set; }
         public string? WMin { get; set; }
         public string? WMax { get; set; }
+        public string? VMin { get; set; }
+        public string? VMax { get; set; }
         public string? PRENMin { get; set; }
     }
 
@@ -329,6 +333,8 @@ public partial class ChemicalValidationRules
             AlMax = item.AlMax,
             WMin = item.WMin,
             WMax = item.WMax,
+            VMin = item.VMin,
+            VMax = item.VMax,
             PRENMin = item.PRENMin
         };
     }
@@ -387,6 +393,8 @@ public partial class ChemicalValidationRules
                 AlMax = cache.AlMax,
                 WMin = cache.WMin,
                 WMax = cache.WMax,
+                VMin = cache.VMin,
+                VMax = cache.VMax,
                 PRENMin = cache.PRENMin
             };
 
@@ -410,6 +418,7 @@ public partial class ChemicalValidationRules
                 item.FeMin = d.FeMin; item.FeMax = d.FeMax;
                 item.AlMin = d.AlMin; item.AlMax = d.AlMax;
                 item.WMin = d.WMin; item.WMax = d.WMax;
+                item.VMin = d.VMin; item.VMax = d.VMax;
                 item.PRENMin = d.PRENMin;
                 item.UpdatedTime = d.UpdatedTime;
 
@@ -441,7 +450,7 @@ public partial class ChemicalValidationRules
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("chemical-validate", null, _allColumns);
+        await ColumnPrefs.SaveAsync("chemical-validate", "v2", _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -463,7 +472,7 @@ public partial class ChemicalValidationRules
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("chemical-validate", null);
+        var saved = await ColumnPrefs.LoadAsync("chemical-validate", "v2");
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -636,6 +645,12 @@ public partial class ChemicalValidationRules
                 break;
             case "WMax":
                 RenderEditField(builder, isEditing, cache?.WMax, v => { if (cache != null) cache.WMax = v; }, item.WMax);
+                break;
+            case "VMin":
+                RenderEditField(builder, isEditing, cache?.VMin, v => { if (cache != null) cache.VMin = v; }, item.VMin);
+                break;
+            case "VMax":
+                RenderEditField(builder, isEditing, cache?.VMax, v => { if (cache != null) cache.VMax = v; }, item.VMax);
                 break;
             case "PRENMin":
                 RenderEditField(builder, isEditing, cache?.PRENMin, v => { if (cache != null) cache.PRENMin = v; }, item.PRENMin);

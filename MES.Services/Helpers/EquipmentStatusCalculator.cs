@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using MES.Core.Enums;
 using MES.Data;
 
 namespace MES.Services.Helpers;
@@ -27,20 +26,19 @@ public static class EquipmentStatusCalculator
         var equipment = await context.Equipment.FirstOrDefaultAsync(e => e.Id == equipmentId);
         if (equipment == null) return;
 
-        var latestRepair = await context.RepairOrders
+        // 按「未完工维修单」判定（维修中优先于待维修），与设备台账「维修提醒」卡片同源：
+        // 待维修单的 RepairStartTime/RepairEndTime 均为 null，若按时间排序会被历史已完工单挤掉。
+        var openOrders = await context.RepairOrders
             .AsNoTracking()
-            .Where(r => r.EquipmentId == equipmentId)
-            .OrderByDescending(r => r.RepairStartTime ?? r.RepairEndTime)
-            .Select(r => new { r.RepairStartTime, r.RepairEndTime })
-            .FirstOrDefaultAsync();
+            .Where(r => r.EquipmentId == equipmentId && r.RepairEndTime == null)
+            .Select(r => new { r.RepairStartTime })
+            .ToListAsync();
 
-        equipment.RunningStatus = latestRepair == null
+        equipment.RunningStatus = openOrders.Count == 0
             ? nameof(RunningStatus.Normal)
-            : latestRepair.RepairEndTime != null
-                ? nameof(RunningStatus.Normal)
-                : latestRepair.RepairStartTime != null
-                    ? nameof(RunningStatus.InProgress)
-                    : nameof(RunningStatus.Pending);
+            : openOrders.Any(o => o.RepairStartTime != null)
+                ? nameof(RunningStatus.InProgress)
+                : nameof(RunningStatus.Pending);
 
         await context.SaveChangesAsync();
     }

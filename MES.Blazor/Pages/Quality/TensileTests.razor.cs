@@ -6,11 +6,11 @@ using MES.Blazor.Components;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Models;
-using MES.Blazor.Helpers;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
+using MES.Core.Enums;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Quality;
@@ -104,6 +104,7 @@ public partial class TensileTests
             {
                 _pageItems = result.Data.Items; _totalCount = result.Data.TotalCount;
                 _currentPage = state.Page + 1;
+                await LoadPhotoCountsAsync(_pageItems);
             }
             else { _pageItems = new(); _totalCount = 0; }
         }
@@ -200,6 +201,40 @@ public partial class TensileTests
     }
 
     // ========== 内联编辑 ==========
+    // ========== 照片（通用附件表 QualityTestAttachment） ==========
+    private Dictionary<int, int> _photoCounts = new();
+    private int GetPhotoCount(int id) => _photoCounts.GetValueOrDefault(id);
+
+    private async Task LoadPhotoCountsAsync(List<TensileTestDto> items)
+    {
+        _photoCounts.Clear();
+        if (items.Count == 0) return;
+        try
+        {
+            var r = await AttachmentService.GetCountsAsync(QualityTestType.TensileTest, items.Select(i => i.Id).ToList());
+            if (r.Success && r.Data != null)
+                foreach (var kv in r.Data) _photoCounts[kv.Key] = kv.Value;
+        }
+        catch { }
+    }
+
+    private async Task OpenPhotosAsync(TensileTestDto item)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(QualityTestPhotoDialog.TestType), QualityTestType.TensileTest },
+            { nameof(QualityTestPhotoDialog.RecordId), item.Id },
+            { nameof(QualityTestPhotoDialog.ProductionBatchNo), item.ProductionBatchNo },
+            { nameof(QualityTestPhotoDialog.Title), "室温拉伸检验照片" },
+            { nameof(QualityTestPhotoDialog.ReadOnly), !_editingIds.Contains(item.Id) },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<QualityTestPhotoDialog>("室温拉伸检验照片", parameters, options);
+        await dialog.Result;
+        await LoadPhotoCountsAsync(_pageItems);
+        StateHasChanged();
+    }
+
     private HashSet<int> _editingIds = new();
     private Dictionary<int, EditCache> _editCache = new();
     private bool _isSaving;

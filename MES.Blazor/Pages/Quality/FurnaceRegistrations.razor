@@ -10,6 +10,7 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
+@inject QualityTestAttachmentService AttachmentService
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
 @inject PageStateService PageState
@@ -126,7 +127,7 @@
                             </div>
                         </MudTh>
                     }
-                    <MudTh>操作</MudTh>
+                    <MudTh Style="width: 130px;">操作</MudTh>
                 </HeaderContent>
                 <RowTemplate Context="item">
                     <MudTd Class="col-selection-td" Style="width: 40px;">
@@ -139,7 +140,12 @@
                         var _cellAlignClass = IsNumericColumn(col) ? "text-center" : "";
                         <MudTd Class="@_cellAlignClass">@RenderCell(item, col)</MudTd>
                     }
-                    <MudTd Style="white-space: nowrap; width: 120px;">
+                    <MudTd Style="white-space: nowrap; width: 130px;">
+                        <MudIconButton Icon="@Icons.Material.Filled.PhotoLibrary"
+                                       Color="@(GetPhotoCount(item.Id) > 0 ? Color.Primary : Color.Default)"
+                                       Size="Size.Small"
+                                       Title="@($"照片（{GetPhotoCount(item.Id)}/{QualityPhotoLimits.PerRecord}）")"
+                                       OnClick="() => OpenPhotosAsync(item)" />
                         @{
                             var isEditing = _editingIds.Contains(item.Id);
                         }

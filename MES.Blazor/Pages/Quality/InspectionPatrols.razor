@@ -37,7 +37,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 巡检人/生产批号/工单号/生产模式/工段/巡检项/在产信息"
+                                  Label="模糊搜索 - 巡检人/生产批号/工单号/生产模式/工段/巡检内容/现场处理/在产信息"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -116,20 +116,11 @@
                     }
                     <MudTd Style="white-space: nowrap; width: 150px;">
                         <MudIconButton Icon="@Icons.Material.Filled.Visibility" Color="Color.Default" Size="Size.Small"
-                                       Title="查看（含巡检项与照片）" OnClick="() => OpenViewDialog(item.Id)" />
+                                       Title="查看（含巡检内容与照片）" OnClick="() => OpenViewDialog(item.Id)" />
                         <AuthorizeView Roles="@Roles.Policies.QualityEdit">
                             <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Info" Size="Size.Small"
                                            Title="编辑" OnClick="() => NavigateToEdit(item.Id)" />
                         </AuthorizeView>
-                        @if (item.NeedRectification)
-                        {
-                            <AuthorizeView Roles="@Roles.Policies.QualityEdit">
-                                <MudIconButton Icon="@(item.IsClosed ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.RadioButtonUnchecked)"
-                                               Color="@(item.IsClosed ? Color.Success : Color.Default)" Size="Size.Small"
-                                               Title="@(item.IsClosed ? "取消闭环标记" : "标记为已闭环")"
-                                               OnClick="() => ToggleClosed(item)" />
-                            </AuthorizeView>
-                        }
                         <AuthorizeView Roles="@Roles.Policies.QualityDelete">
                             <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
                                            Title="删除" OnClick="() => DeleteItem(item)" />

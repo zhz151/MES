@@ -1,4 +1,5 @@
 @page "/quality/furnace/create"
+@implements IAsyncDisposable
 @using MES.Blazor.Services
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Shared
@@ -8,6 +9,8 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
+@inject QualityTestAttachmentService AttachmentService
 @inject ColumnPrefsService ColumnPrefs
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
@@ -86,7 +89,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="min-width:60px;">操作</MudTh>
+                                <MudTh Style="min-width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @foreach (var col in _visibleColumns)
@@ -94,6 +97,10 @@
                                     <MudTd>@RenderCell(r, col)</MudTd>
                                 }
                                 <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
+                                                   Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
+                                                   Title="@($"照片（{r.Photos.Count}/{QualityPhotoLimits.PerRecord}）")"
+                                                   OnClick="() => OpenPhotoStageAsync(r)" />
                                     <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
                                                    Color="Color.Error" Size="Size.Small"
                                                    Title="删除"
@@ -143,6 +150,9 @@
 
     // ========== 列定义 ==========
 
+    // 列偏好版本号：v2 起新增钒(V)列，需按默认顺序（W 之后）生效
+    private const string ColumnPrefsVersion = "v2";
+
     private List<ColumnDef> _allColumns = new();
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
@@ -173,6 +183,7 @@
         new() { Key = "Iron",             Label = "Fe" },
         new() { Key = "Aluminum",         Label = "Al" },
         new() { Key = "Tungsten",         Label = "W" },
+        new() { Key = "Vanadium",         Label = "V" },
         new() { Key = "PREN",             Label = "PREN腐蚀当量" },
         new() { Key = "Remark",           Label = "备注" },
     };
@@ -184,7 +195,7 @@
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("furnace-registration-create", null, _allColumns);
+        await ColumnPrefs.SaveAsync("furnace-registration-create", ColumnPrefsVersion, _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -229,14 +240,16 @@
         public decimal? Iron { get; set; }
         public decimal? Aluminum { get; set; }
         public decimal? Tungsten { get; set; }
+        public decimal? Vanadium { get; set; }
         public decimal? PREN { get; set; }
         public string? Remark { get; set; }
+        public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("furnace-registration-create", null);
+        var saved = await ColumnPrefs.LoadAsync("furnace-registration-create", ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -359,6 +372,7 @@
                     Iron = r.Iron,
                     Aluminum = r.Aluminum,
                     Tungsten = r.Tungsten,
+                    Vanadium = r.Vanadium,
                     PREN = r.PREN,
                     Remark = r.Remark,
                 };
@@ -368,7 +382,11 @@
 
             if (result.Success && result.Data != null)
             {
-                Snackbar.Add($"批量创建来料炉号登记成功，共{result.Data.Count}条", Severity.Success);
+                var photoFailures = await UploadRowPhotosAsync(_rows, result.Data.Select(d => d.Id).ToList());
+                if (photoFailures > 0)
+                    Snackbar.Add($"批量创建来料炉号登记成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到来料炉号登记列表补传", Severity.Warning);
+                else
+                    Snackbar.Add($"批量创建来料炉号登记成功，共{result.Data.Count}条", Severity.Success);
                 Navigation.NavigateTo("/quality/furnace");
             }
             else
@@ -390,6 +408,48 @@
     private void GoBack()
     {
         Navigation.NavigateTo("/quality/furnace");
+    }
+
+    /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>
+    private async Task OpenPhotoStageAsync(EditRow row)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoStageDialog.Photos), row.Photos },
+            { nameof(PhotoStageDialog.Title), "炉号登记照片" },
+            { nameof(PhotoStageDialog.TitleSuffix), row.FurnaceNumber },
+            { nameof(PhotoStageDialog.MaxCount), QualityPhotoLimits.PerRecord },
+        };
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("炉号登记照片", parameters);
+        await dialog.Result;
+        StateHasChanged();
+    }
+
+    /// <summary>按「行序 = 返回序」把各行暂存照片上传到已创建记录（单张失败不阻断，返回失败张数）</summary>
+    private async Task<int> UploadRowPhotosAsync(List<EditRow> rows, List<int> createdIds)
+    {
+        var failures = 0;
+        for (var i = 0; i < rows.Count && i < createdIds.Count; i++)
+        {
+            var id = createdIds[i];
+            if (id <= 0) continue;
+            foreach (var photo in rows[i].Photos)
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(photo.Base64);
+                    var r = await AttachmentService.UploadAttachmentAsync(QualityTestType.FurnaceRegistration, id, bytes, photo.FileName, photo.ContentType);
+                    if (!r.Success) failures++;
+                }
+                catch { failures++; }
+            }
+        }
+        return failures;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
     }
 
     // ========== 单元格渲染 ==========
@@ -507,6 +567,9 @@
                 break;
             case "Tungsten":
                 RenderDecimalField(builder, r.Tungsten, v => r.Tungsten = v);
+                break;
+            case "Vanadium":
+                RenderDecimalField(builder, r.Vanadium, v => r.Vanadium = v);
                 break;
             case "PREN":
                 RenderDecimalField(builder, r.PREN, v => r.PREN = v);

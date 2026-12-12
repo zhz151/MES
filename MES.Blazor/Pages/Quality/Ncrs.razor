@@ -16,10 +16,6 @@
             </CardHeaderContent>
             <CardHeaderActions>
                 <MudButton Variant="Variant.Outlined" Size="Size.Small"
-                           Color="@(_showPendingOverview ? Color.Primary : Color.Default)"
-                           StartIcon="@(_showPendingOverview ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
-                           OnClick="TogglePendingOverview">不合格品实时待处理</MudButton>
-                <MudButton Variant="Variant.Outlined" Size="Size.Small"
                            Color="@(_showMonthlySummary ? Color.Primary : Color.Default)"
                            StartIcon="@(_showMonthlySummary ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
                            OnClick="ToggleMonthlySummary">不合格品月度汇总</MudButton>
@@ -27,147 +23,6 @@
         </MudCardHeader>
 
         <MudCardContent>
-            @* ==================== 不合格品实时待处理汇总表（表1） ==================== *@
-
-            @if (_showPendingOverview)
-            {
-                <MudCard Class="mb-2 summary-card" Elevation="0">
-                    <MudCardContent>
-                        @if (_pendingItems.Count == 0)
-                        {
-                            <MudText Typo="Typo.body2" Class="text-hint">暂无待处理数据</MudText>
-                        }
-                        else
-                        {
-                            @* 第一组：正常提交（不合格反馈，人工上报，不受阈值约束） *@
-                            <div class="d-flex justify-space-between align-center mb-2">
-                                <MudText Typo="Typo.subtitle2">
-                                    <b>不合格品实时待处理(正常提交)</b>
-                                    <MudChip Color="@GetWarningColor()" Size="Size.Small" Class="ml-1">@_pendingNormal.Count 条</MudChip>
-                                </MudText>
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                           StartIcon="@Icons.Material.Filled.Print" OnClick="PrintPendingNormalTable">打印</MudButton>
-                            </div>
-                            @if (_pendingNormal.Count == 0)
-                            {
-                                <MudText Typo="Typo.body2" Class="text-hint">暂无数据</MudText>
-                            }
-                            else
-                            {
-                                <div id="ncrs-pending-normal-table" style="overflow-x: auto; max-height: 30vh;">
-                                    <MudTable Breakpoint="Breakpoint.None" T="NcrPendingCheckDto"
-                                              Items="@_pendingNormal"
-                                              Dense="true" Hover="true"
-                                              Elevation="0"
-                                              Class="auto-table">
-                                        <HeaderContent>
-                                            <MudTh>反馈日期</MudTh>
-                                            <MudTh>反馈部门</MudTh>
-                                            <MudTh>物料类型</MudTh>
-                                            <MudTh>工单号</MudTh>
-                                            <MudTh>生产批号</MudTh>
-                                            <MudTh>工厂牌号</MudTh>
-                                            <MudTh>规格</MudTh>
-                                            <MudTh>次品支数</MudTh>
-                                            <MudTh>次品重量</MudTh>
-                                            <MudTh>问题描述</MudTh>
-                                        </HeaderContent>
-                                        <RowTemplate Context="item">
-                                            <MudTd>@item.ReportDate.ToString("yyyy-MM-dd")</MudTd>
-                                            <MudTd>@GetPendingReportDepartment(item)</MudTd>
-                                            <MudTd>@GetPendingPipeCategoryText(item)</MudTd>
-                                            <MudTd>@item.WorkOrderNo</MudTd>
-                                            <MudTd>
-                                                @if (_canViewBatch && item.ProductionBatchId > 0)
-                                                {
-                                                    <MudLink Typo="Typo.body2" OnClick="@(() => OpenBatchDetail(item.ProductionBatchId))">@item.ProductionBatchNo</MudLink>
-                                                }
-                                                else
-                                                {
-                                                    @item.ProductionBatchNo
-                                                }
-                                            </MudTd>
-                                            <MudTd>@item.PlantGrade</MudTd>
-                                            <MudTd>@item.Specification</MudTd>
-                                            <MudTd Class="text-center">@item.DefectQuantity</MudTd>
-                                            <MudTd Class="text-center">@(item.DefectiveWeight?.ToString() ?? "-")</MudTd>
-                                            <MudTd>@item.DefectDescription</MudTd>
-                                        </RowTemplate>
-                                    </MudTable>
-                                </div>
-                            }
-
-                            @* 第二组：超阈值遗漏（过程检验/成品检验组内不合格合计超阈值） *@
-                            <div class="d-flex justify-space-between align-center mb-2 mt-4">
-                                <MudText Typo="Typo.subtitle2">
-                                    <b>不合格品实时待处理(超阈值遗漏)</b>
-                                    <MudChip Color="@GetWarningColor()" Size="Size.Small" Class="ml-1">@_pendingOverage.Count 条</MudChip>
-                                </MudText>
-                                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Primary"
-                                           StartIcon="@Icons.Material.Filled.Print" OnClick="PrintPendingOverageTable">打印</MudButton>
-                            </div>
-                            @if (_pendingOverage.Count == 0)
-                            {
-                                <MudText Typo="Typo.body2" Class="text-hint">暂无数据</MudText>
-                            }
-                            else
-                            {
-                                <div id="ncrs-pending-overage-table" style="overflow-x: auto; max-height: 30vh;">
-                                    <MudTable Breakpoint="Breakpoint.None" T="NcrPendingCheckDto"
-                                              Items="@_pendingOverage"
-                                              Dense="true" Hover="true"
-                                              Elevation="0"
-                                              Class="auto-table">
-                                        <HeaderContent>
-                                            <MudTh>反馈日期</MudTh>
-                                            <MudTh>反馈部门</MudTh>
-                                            <MudTh>物料类型</MudTh>
-                                            <MudTh>工单号</MudTh>
-                                            <MudTh>生产批号</MudTh>
-                                            <MudTh>工厂牌号</MudTh>
-                                            <MudTh>规格</MudTh>
-                                            <MudTh>次品支数</MudTh>
-                                            <MudTh>次品重量</MudTh>
-                                            <MudTh>问题描述</MudTh>
-                                            <MudTh>流向明细</MudTh>
-                                        </HeaderContent>
-                                        <RowTemplate Context="item">
-                                            <MudTd>@item.ReportDate.ToString("yyyy-MM-dd")</MudTd>
-                                            <MudTd>@GetPendingReportDepartment(item)</MudTd>
-                                            <MudTd>@GetPendingPipeCategoryText(item)</MudTd>
-                                            <MudTd>@item.WorkOrderNo</MudTd>
-                                            <MudTd>
-                                                @if (_canViewBatch && item.ProductionBatchId > 0)
-                                                {
-                                                    <MudLink Typo="Typo.body2" OnClick="@(() => OpenBatchDetail(item.ProductionBatchId))">@item.ProductionBatchNo</MudLink>
-                                                }
-                                                else
-                                                {
-                                                    @item.ProductionBatchNo
-                                                }
-                                            </MudTd>
-                                            <MudTd>@item.PlantGrade</MudTd>
-                                            <MudTd>@item.Specification</MudTd>
-                                            <MudTd Class="text-center">@item.DefectQuantity</MudTd>
-                                            <MudTd Class="text-center">@(item.DefectiveWeight?.ToString() ?? "-")</MudTd>
-                                            <MudTd>@item.DefectDescription</MudTd>
-                                            <MudTd>@GetFlowDetailText(item)</MudTd>
-                                        </RowTemplate>
-                                    </MudTable>
-                                </div>
-                            }
-
-                            <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：「正常提交」来源为自检反馈（人工上报），不受阈值约束，凡未生成不合格报告即无条件列出；
-                                「超阈值遗漏」按（过程检验：生产批号×生产模式 / 成品检验：生产批号×成检类型×检验项目）分组，
-                                组内不合格合计（让步放行支 + 各档流向支，其中"流向明细"已展开）同时大于绝对支数阈值与占比阈值时列出一条，让步放行计入合计但不单独成行。
-                                反馈部门=位置（过程检验/自检反馈取工段，成品检验取成检项目），物料类型按检验来源判定。
-                            </MudText>
-                        }
-                    </MudCardContent>
-                </MudCard>
-            }
-
             @* ==================== 不合格品月度汇总表（表2） ==================== *@
 
             @if (_showMonthlySummary)
@@ -196,8 +51,9 @@
                                 <table id="ncrs-monthly-summary-table" style="border-collapse: collapse; width: 100%; font-size: 0.8125rem;">
                                     <thead>
                                         <tr>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">来源类型</th>
                                             <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">责任类别</th>
-                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">责任部门</th>
+                                            <th style="text-align:left; padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0;">责任单位/工段</th>
                                             <th style="padding:4px 10px; background:#f5f5f5; border:1px solid #e0e0e0; text-align:center;">处置方式</th>
                                             @foreach (var label in _monthlySummary.MonthLabels)
                                             {
@@ -210,11 +66,16 @@
                                         @for (var i = 0; i < _monthlyRows.Count; i++)
                                         {
                                             var r = _monthlyRows[i];
+                                            var srcRowspan = _monthlySourceRowspans[i];
                                             var catRowspan = _monthlyCategoryRowspans[i];
                                             var deptRowspan = _monthlyDeptRowspans[i];
                                             var catLabel = r.CategoryDisplay == "未填写" ? "-" : r.CategoryDisplay;
                                             var deptLabel = r.ResponsibleDept == "未填写" ? "-" : r.ResponsibleDept;
                                             <tr>
+                                                @if (srcRowspan > 0)
+                                                {
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap;" rowspan="@srcRowspan">@r.SourceTypeDisplay</td>
+                                                }
                                                 @if (catRowspan > 0)
                                                 {
                                                     <td style="padding:4px 10px; border:1px solid #e0e0e0; font-weight:600; white-space:nowrap;" rowspan="@catRowspan">@catLabel</td>
@@ -226,37 +87,39 @@
                                                 <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@r.DisposalMethodDisplay</td>
                                                 @for (var m = 0; m < _monthlySummary.MonthLabels.Count; m++)
                                                 {
-                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@(m > _monthlySummary.CurrentMonthIndex ? string.Empty : FormatNcrCell(r.Months[m].Quantity, r.Months[m].Weight))</td>
+                                                    <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap;">@(m > _monthlySummary.CurrentMonthIndex ? string.Empty : (r.CountByBatch ? FormatNcrBatchCell(r.Months[m].Count) : FormatNcrCell(r.Months[m].Quantity, r.Months[m].Weight)))</td>
                                                 }
-                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap; font-weight:600; background:#fffde7;">@FormatNcrCell(r.TotalQuantity, r.TotalWeight)</td>
+                                                <td style="padding:4px 10px; border:1px solid #e0e0e0; text-align:center; white-space:nowrap; font-weight:600; background:#fffde7;">@(r.CountByBatch ? FormatNcrBatchCell(r.TotalCount) : FormatNcrCell(r.TotalQuantity, r.TotalWeight))</td>
                                             </tr>
                                         }
                                     </tbody>
                                 </table>
                             </div>
                             <MudText Typo="Typo.body2" Class="text-hint" Style="margin-top:4px; font-size:0.75rem;">
-                                注：按（责任类别→责任部门→处置方式）三级分组，分月基准=反馈日期（本年，不含状态为「忽略」的报告）；单元格「X支/YKg」，为 0 的部分省略；
-                                当前月份为 @(_monthlySummary.CurrentMonthIndex + 1) 月，之后月份尚未发生、单元格留空；责任类别/责任部门为空显示「-」；「合计」=该处置方式全年（12 个月）合计量。
+                                注：按（来源类型→责任类别→责任单位/工段→处置方式）四级分组，分月基准=反馈日期（本年，不含状态为「忽略」的报告）；
+                                过程检验/成品检验单元格「X支/YKg」（为 0 的部分省略），自检反馈/巡检按「批」统计（每条报告 1 批，单元格「N批」）；
+                                当前月份为 @(_monthlySummary.CurrentMonthIndex + 1) 月，之后月份尚未发生、单元格留空；责任类别/责任单位或工段为空显示「-」，来源类型为空归「人工录入」；
+                                「合计」=该处置方式全年（12 个月）合计量（按批统计的来源为全年报告条数）。
                             </MudText>
                         }
                     </MudCardContent>
                 </MudCard>
             }
 
-            <!-- 待处理批次卡片（分两组：正常提交 / 超阈值遗漏） -->
+            <!-- 待处理批次卡片（分两组：巡检自检 / 检验记录） -->
             <MudPaper Elevation="0" Class="mb-4 pa-4 form-card">
                 <div style="display: flex; align-items: center; cursor: pointer;" @onclick="TogglePendingChecks">
                     <MudIcon Icon="@Icons.Material.Filled.Inbox" Color="Color.Error" Class="mr-2" />
                     <MudText Typo="Typo.body1" Class="font-weight-medium mr-4">待处理批次</MudText>
-                    <MudChip Color="@GetWarningColor()" Size="Size.Small" Class="mr-1">正常提交 @_pendingNormal.Count 条</MudChip>
-                    <MudChip Color="@GetWarningColor()" Size="Size.Small">超阈值遗漏 @_pendingOverage.Count 条</MudChip>
+                    <MudChip Color="@GetWarningColor()" Size="Size.Small" Class="mr-1">巡检自检 @_pendingNormal.Count 条</MudChip>
+                    <MudChip Color="@GetWarningColor()" Size="Size.Small">检验记录 @_pendingOverage.Count 条</MudChip>
                     <MudSpacer />
                     <MudIcon Icon="@(_showPending ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)" />
                 </div>
                 @if (_showPending && _pendingItems.Count > 0)
                 {
-                    @* ---- 组1：正常提交（自检反馈，人工上报；数量列无意义，显示 "-"） ---- *@
-                    <MudText Typo="Typo.body2" Class="font-weight-medium mt-3">待处理批次(正常提交)</MudText>
+                    @* ---- 组1：巡检自检（自检反馈 + 巡检，人工上报，不受阈值约束） ---- *@
+                    <MudText Typo="Typo.body2" Class="font-weight-medium mt-3">待处理批次(巡检自检)</MudText>
                     @if (_pendingNormal.Count == 0)
                     {
                         <MudText Typo="Typo.body2" Class="text-hint">暂无数据</MudText>
@@ -270,14 +133,22 @@
                                       Elevation="0"
                                       Class="auto-table">
                                 <HeaderContent>
+                                    <MudTh>来源</MudTh>
+                                    <MudTh>反馈时间</MudTh>
                                     <MudTh>生产批号</MudTh>
                                     <MudTh>工单号</MudTh>
-                                    <MudTh>来源</MudTh>
-                                    <MudTh>检验项目</MudTh>
-                                    <MudTh>不合格/总检</MudTh>
-                                    <MudTh>占比</MudTh>
+                                    <MudTh>工段</MudTh>
+                                    <MudTh>问题描述</MudTh>
+                                    <MudTh>现场处理</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="item">
+                                    <MudTd>
+                                        <MudChip Size="Size.Small"
+                                                 Color="@GetSourceTypeColor(item.SourceType)">
+                                            @GetSourceTypeText(item.SourceType)
+                                        </MudChip>
+                                    </MudTd>
+                                    <MudTd>@item.CreatedTime.ToString("yyyy-MM-dd HH:mm")</MudTd>
                                     <MudTd>
                                         <MudLink @onclick='() => CreateFromPending(item)'
                                                  Style="cursor: pointer;">
@@ -285,23 +156,17 @@
                                         </MudLink>
                                     </MudTd>
                                     <MudTd>@item.WorkOrderNo</MudTd>
-                                    <MudTd>
-                                        <MudChip Size="Size.Small"
-                                                 Color="@GetSourceTypeColor(item.SourceType)">
-                                            @GetSourceTypeText(item.SourceType)
-                                        </MudChip>
-                                    </MudTd>
-                                    <MudTd>@GetInspectionItemDisplay(item.InspectionItem, item.SourceType)</MudTd>
-                                    <MudTd>@(IsFeedbackSource(item) ? "-" : $"{item.DefectQuantity} / {item.TotalQuantity}")</MudTd>
-                                    <MudTd Class="text-center">@(IsFeedbackSource(item) ? "-" : item.Percentage.ToString("F1") + "%")</MudTd>
+                                    <MudTd>@GetPendingSectionText(item)</MudTd>
+                                    <MudTd>@(item.DefectDescription ?? "")</MudTd>
+                                    <MudTd>@(string.IsNullOrWhiteSpace(item.OnSiteAction) ? "-" : item.OnSiteAction)</MudTd>
                                 </RowTemplate>
                             </MudTable>
                         </div>
                     }
 
-                    @* ---- 组2：超阈值遗漏（检验组内不合格合计超阈值遗漏未反馈） ---- *@
+                    @* ---- 组2：检验记录（过程检验/成品检验记录不合格合计超阈值遗漏未反馈） ---- *@
                     <div class="d-flex align-center mt-3">
-                        <MudText Typo="Typo.body2" Class="font-weight-medium">待处理批次(超阈值遗漏)</MudText>
+                        <MudText Typo="Typo.body2" Class="font-weight-medium">待处理批次(检验记录)</MudText>
                     </div>
                     @if (_pendingOverage.Count == 0)
                     {
@@ -316,15 +181,22 @@
                                       Elevation="0"
                                       Class="auto-table">
                                 <HeaderContent>
+                                    <MudTh>来源</MudTh>
+                                    <MudTh>反馈时间</MudTh>
                                     <MudTh>生产批号</MudTh>
                                     <MudTh>工单号</MudTh>
-                                    <MudTh>来源</MudTh>
-                                    <MudTh>检验项目</MudTh>
-                                    <MudTh>流向明细</MudTh>
-                                    <MudTh>不合格/总检</MudTh>
-                                    <MudTh>占比</MudTh>
+                                    <MudTh>工段</MudTh>
+                                    <MudTh>次品情况描述</MudTh>
+                                    <MudTh>次品/总检</MudTh>
                                 </HeaderContent>
                                 <RowTemplate Context="item">
+                                    <MudTd>
+                                        <MudChip Size="Size.Small"
+                                                 Color="@GetSourceTypeColor(item.SourceType)">
+                                            检验记录
+                                        </MudChip>
+                                    </MudTd>
+                                    <MudTd>@item.CreatedTime.ToString("yyyy-MM-dd HH:mm")</MudTd>
                                     <MudTd>
                                         <MudLink @onclick='() => CreateFromPending(item)'
                                                  Style="cursor: pointer;">
@@ -332,16 +204,9 @@
                                         </MudLink>
                                     </MudTd>
                                     <MudTd>@item.WorkOrderNo</MudTd>
-                                    <MudTd>
-                                        <MudChip Size="Size.Small"
-                                                 Color="@GetSourceTypeColor(item.SourceType)">
-                                            @GetSourceTypeText(item.SourceType)
-                                        </MudChip>
-                                    </MudTd>
-                                    <MudTd>@GetInspectionItemDisplay(item.InspectionItem, item.SourceType)</MudTd>
-                                    <MudTd>@GetFlowDetailText(item)</MudTd>
+                                    <MudTd>@GetPendingSectionText(item)</MudTd>
+                                    <MudTd>@(item.DefectDescription ?? "")</MudTd>
                                     <MudTd>@item.DefectQuantity / @item.TotalQuantity</MudTd>
-                                    <MudTd Class="text-center">@item.Percentage.ToString("F1")%</MudTd>
                                 </RowTemplate>
                             </MudTable>
                         </div>
@@ -353,7 +218,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 编号/炉号/牌号/责任部门"
+                                  Label="模糊搜索 - 编号/生产批号/工单号/牌号/规格/责任单位"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)" ValueChanged="@OnSearchChanged"
                                   Immediate="true" DebounceInterval="500"
                                   Adornment="Adornment.End"

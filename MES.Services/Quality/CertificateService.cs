@@ -196,6 +196,7 @@ public class CertificateService : ICertificateService
                     ChemFe = i.ChemFe,
                     ChemAl = i.ChemAl,
                     ChemW = i.ChemW,
+                    ChemV = i.ChemV,
                     ChemPREN = i.ChemPREN,
                     InspPMI = i.InspPMI,
                     InspVisual = i.InspVisual,
@@ -323,6 +324,7 @@ public class CertificateService : ICertificateService
             ChemFe = dto.ChemFe,
             ChemAl = dto.ChemAl,
             ChemW = dto.ChemW,
+            ChemV = dto.ChemV,
             ChemPREN = dto.ChemPREN,
             InspPMI = dto.InspPMI,
             InspVisual = dto.InspVisual,
@@ -742,6 +744,7 @@ public class CertificateService : ICertificateService
                 dto.ChemFe = furn.Iron;
                 dto.ChemAl = furn.Aluminum;
                 dto.ChemW = furn.Tungsten;
+                dto.ChemV = furn.Vanadium;
                 dto.ChemPREN = furn.PREN;
             }
 
@@ -909,6 +912,7 @@ public class CertificateService : ICertificateService
         item.ChemFe = dto.ChemFe;
         item.ChemAl = dto.ChemAl;
         item.ChemW = dto.ChemW;
+        item.ChemV = dto.ChemV;
         item.ChemPREN = dto.ChemPREN;
 
         // 第3类：成品检验

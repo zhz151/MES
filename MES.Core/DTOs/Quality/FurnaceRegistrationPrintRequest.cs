@@ -1,4 +1,3 @@
-using MES.Core.Models;
 
 using MES.Core.DTOs.Shared;
 namespace MES.Core.DTOs.Quality;

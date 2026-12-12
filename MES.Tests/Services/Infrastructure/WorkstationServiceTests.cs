@@ -22,19 +22,34 @@ public class WorkstationServiceTests : TestBase
             new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
 
     private async Task<Workstation> SeedWorkstationAsync(AppDbContext ctx,
-        string code = "WS001", string sectionName = SectionKeys.Pickle, bool isActive = true)
+        string code = "WS001", string? sectionName = SectionKeys.Pickle, bool isActive = true,
+        ReportTemplateType reportType = ReportTemplateType.PicklingInOut)
     {
         var ws = new Workstation
         {
             Code = code,
             Name = "测试工位",
             SectionName = sectionName,
-            ReportType = ReportTemplateType.PicklingInOut.ToString(),
+            ReportType = reportType.ToString(),
             IsActive = isActive
         };
         ctx.Workstations.Add(ws);
         await ctx.SaveChangesAsync();
         return ws;
+    }
+
+    private async Task SeedEmployeeAsync(AppDbContext ctx, string code = "EMP001",
+        string? sectionName = null, string? reportDuties = null)
+    {
+        ctx.Employees.Add(new Employee
+        {
+            Code = code,
+            Name = "测试员工",
+            SectionName = sectionName,
+            ReportDuties = reportDuties,
+            IsActive = true
+        });
+        await ctx.SaveChangesAsync();
     }
 
     // ========== GetPagedAsync ==========
@@ -129,6 +144,126 @@ public class WorkstationServiceTests : TestBase
         var result = await svc.GetByCodeAsync("WS001");
 
         result.Should().BeNull();
+    }
+
+    // ========== GetOptionsAsync（扫码页「选择工位」，2026-12-12） ==========
+
+    [Fact]
+    public async Task GetOptionsAsync_仅返回启用工位_按报工类型工段编码排序()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-B", sectionName: SectionKeys.Inspection, isActive: false,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-002", sectionName: SectionKeys.Pickle,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-001", sectionName: SectionKeys.Pickle,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-PATROL", sectionName: null,
+            reportType: ReportTemplateType.Patrol);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync(null, isAdmin: true);
+
+        result.Should().HaveCount(3); // 停用的 WS-B 不返回
+        // 报工类型枚举序：ProductionRecord(0) 在 Patrol(4) 之前；同类型内按工段、再按编码
+        result.Select(o => o.Code).Should().Equal("WS-001", "WS-002", "WS-PATROL");
+        result[0].SectionName.Should().Be(SectionKeys.Pickle);
+        result[2].SectionName.Should().BeNull();
+        result[2].ReportType.Should().Be(ReportTemplateType.Patrol);
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_非管理员_按员工工段过滤普通报工与入缸()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-PICKLE", sectionName: SectionKeys.Pickle,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-DEGREASE", sectionName: SectionKeys.Degrease,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedWorkstationAsync(ctx, "WS-IN", sectionName: SectionKeys.Degrease,
+            reportType: ReportTemplateType.PicklingInOut);
+        await SeedEmployeeAsync(ctx, "EMP001", sectionName: SectionKeys.Pickle);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync("EMP001", isAdmin: false);
+
+        // 仅员工工段 Pickle 命中；同工段的入缸工位（Degrease）不显示
+        result.Select(o => o.Code).Should().Equal("WS-PICKLE");
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_非管理员_按报工职责过滤巡检委外称重()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-PATROL", reportType: ReportTemplateType.Patrol);
+        await SeedWorkstationAsync(ctx, "WS-SUBCON", reportType: ReportTemplateType.SubcontractInOut);
+        await SeedWorkstationAsync(ctx, "WS-WEIGH", reportType: ReportTemplateType.BilletWeighing);
+        await SeedWorkstationAsync(ctx, "WS-SELF", reportType: ReportTemplateType.SelfInspection);
+        await SeedEmployeeAsync(ctx, "EMP001",
+            reportDuties: $"{ReportDutyKeys.Patrol},{ReportDutyKeys.Weighing}");
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync("EMP001", isAdmin: false);
+
+        // 巡检 + 称重命中；委外未命中职责；自检不限制（有任意范围即显示）
+        result.Select(o => o.Code).Should().BeEquivalentTo(new[] { "WS-PATROL", "WS-WEIGH", "WS-SELF" });
+        result.Select(o => o.ReportType).Should().Contain(ReportTemplateType.SelfInspection);
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_非管理员_无员工档案_返回空()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-PICKLE", sectionName: SectionKeys.Pickle,
+            reportType: ReportTemplateType.ProductionRecord);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync("NONEXISTENT", isAdmin: false);
+
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_非管理员_工段与职责皆空_返回空()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-SELF", reportType: ReportTemplateType.SelfInspection);
+        await SeedEmployeeAsync(ctx, "EMP001");
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync("EMP001", isAdmin: false);
+
+        // 自检虽不限制，但员工无任何工作范围 → 严格档返回空
+        result.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_非管理员_工段匹配忽略大小写()
+    {
+        var ctx = CreateDbContext();
+        await SeedWorkstationAsync(ctx, "WS-PICKLE", sectionName: SectionKeys.Pickle,
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedEmployeeAsync(ctx, "EMP001", sectionName: SectionKeys.Pickle.ToUpperInvariant());
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync("EMP001", isAdmin: false);
+
+        result.Select(o => o.Code).Should().Equal("WS-PICKLE");
+    }
+
+    [Fact]
+    public async Task GetOptionsAsync_非管理员_成品检验历史枚举名_归一后匹配()
+    {
+        var ctx = CreateDbContext();
+        // 历史工位工段列存枚举名 VisualInspection，员工工段存归一键 Inspection
+        await SeedWorkstationAsync(ctx, "WS-FINAL", sectionName: "VisualInspection",
+            reportType: ReportTemplateType.ProductionRecord);
+        await SeedEmployeeAsync(ctx, "EMP001", sectionName: SectionKeys.Inspection);
+        var svc = CreateService(ctx);
+
+        var result = await svc.GetOptionsAsync("EMP001", isAdmin: false);
+
+        result.Select(o => o.Code).Should().Equal("WS-FINAL");
     }
 
     // ========== SaveAsync ==========

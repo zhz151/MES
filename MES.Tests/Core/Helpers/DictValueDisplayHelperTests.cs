@@ -82,20 +82,22 @@ public class DictValueDisplayHelperTests
     }
 
     [Fact]
-    public void InboundSourceKeys_固定六类_其它排最后()
+    public void InboundSourceKeys_固定七类_免检转入排最后()
     {
-        InboundSourceKeys.All.Should().HaveCount(6);
+        InboundSourceKeys.All.Should().HaveCount(7);
         InboundSourceKeys.All.Should().Equal(
             InboundSourceKeys.Purchase,
             InboundSourceKeys.Subcontract,
             InboundSourceKeys.SubcontractManufacturing,
             InboundSourceKeys.ProductionInbound,
             InboundSourceKeys.InspectionInbound,
-            InboundSourceKeys.Other);
-        InboundSourceKeys.All[^1].Should().Be(InboundSourceKeys.Other);
+            InboundSourceKeys.Other,
+            InboundSourceKeys.ExemptTransferIn);
+        InboundSourceKeys.All[^1].Should().Be(InboundSourceKeys.ExemptTransferIn);
         InboundSourceKeys.ToKey("其它").Should().Be(InboundSourceKeys.Other);
         InboundSourceKeys.ToKey("委外穿孔").Should().Be(InboundSourceKeys.Subcontract);
         InboundSourceKeys.ToKey("委外制成品").Should().Be(InboundSourceKeys.SubcontractManufacturing);
+        InboundSourceKeys.ToKey("免检转入").Should().Be(InboundSourceKeys.ExemptTransferIn);
     }
 
     [Fact]

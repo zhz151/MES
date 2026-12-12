@@ -107,7 +107,7 @@ public static class AppMenu
             new() { Label = "检验记录", Href = "/quality/inspection-records" },
             // 2026-11-15：成品包装记录（一条记录 = 一包）
             new() { Label = "成品包装", Href = "/quality/finished-packaging" },
-            // 2026-12-10：巡检与自检合并为一级子组（原「不合格反馈」更名「自检反馈」）
+            // 2026-12-10：巡检与自检合并为一级子组（「自检反馈」由此前模块更名）
             new() { Label = "巡检与自检", Children =
             [
                 new() { Label = "巡检", Href = "/quality/inspection-patrol" },
@@ -202,7 +202,7 @@ public static class AppMenu
         new() { Label = "扫码操作", Children =
         [
             new() { Label = "报工扫码", Href = "/mobile-report" },
-            new() { Label = "设备扫码", Href = "/equipment-scan" },
+            new() { Label = "设备扫码报维修", Href = "/repair-execute" },
         ] },
 
         // ─── 数据工具（单项，非分组；2026-09-10 用户决策移至参数表之后）───

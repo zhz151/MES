@@ -12,6 +12,7 @@ using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -49,11 +50,13 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IQualityTestAttachmentService _attachments;
 
-    public ChemicalAnalysisService(AppDbContext context, IMemoryCache cache)
+    public ChemicalAnalysisService(AppDbContext context, IMemoryCache cache, IQualityTestAttachmentService attachments)
     {
         _context = context;
         _cache = cache;
+        _attachments = attachments;
     }
 
     public async Task<ChemicalAnalysisDto?> GetByIdAsync(int id)
@@ -131,7 +134,8 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
             Ti = request.Ti,
             Fe = request.Fe,
             Al = request.Al,
-            W = request.W
+            W = request.W,
+            V = request.V
         };
 
         _context.ChemicalAnalyses.Add(entity);
@@ -166,6 +170,7 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
         entity.Fe = request.Fe ?? entity.Fe;
         entity.Al = request.Al ?? entity.Al;
         entity.W = request.W ?? entity.W;
+        entity.V = request.V ?? entity.V;
 
         await _context.SaveChangesAsync();
 
@@ -179,6 +184,7 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
 
         _context.ChemicalAnalyses.Remove(entity);
         await _context.SaveChangesAsync();
+        await _attachments.DeleteAllForRecordAsync(QualityTestType.ChemicalAnalysis, id);
     }
 
     public async Task<List<ChemicalAnalysisDto>> BatchCreateAsync(List<CreateChemicalAnalysisRequest> requests)
@@ -208,7 +214,8 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
             Ti = r.Ti,
             Fe = r.Fe,
             Al = r.Al,
-            W = r.W
+            W = r.W,
+            V = r.V
         }).ToList();
 
         _context.ChemicalAnalyses.AddRange(entities);
@@ -277,6 +284,7 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
             Fe = entity.Fe,
             Al = entity.Al,
             W = entity.W,
+            V = entity.V,
             CreatedTime = entity.CreatedTime,
             UpdatedTime = entity.UpdatedTime
         };
@@ -316,6 +324,7 @@ public class ChemicalAnalysisService : IChemicalAnalysisService
             Fe = r.Fe,
             Al = r.Al,
             W = r.W,
+            V = r.V,
             CreatedTime = r.CreatedTime,
             UpdatedTime = r.UpdatedTime
         };

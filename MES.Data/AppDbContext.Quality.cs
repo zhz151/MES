@@ -1,6 +1,5 @@
 // Auto-generated partial class for Quality entity configurations
 using Microsoft.EntityFrameworkCore;
-using MES.Data.Entities.Batch;
 using MES.Data.Entities.Quality;
 using MES.Core.Enums;
 using MES.Core.Helpers;
@@ -39,6 +38,7 @@ public partial class AppDbContext
             entity.Property(e => e.Iron).HasColumnType("decimal(18,3)");
             entity.Property(e => e.Aluminum).HasColumnType("decimal(18,3)");
             entity.Property(e => e.Tungsten).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.Vanadium).HasColumnType("decimal(18,3)");
             entity.Property(e => e.PREN).HasColumnType("decimal(18,6)");
             entity.Property(e => e.Remark).HasMaxLength(500);
 
@@ -154,6 +154,7 @@ public partial class AppDbContext
             entity.Property(e => e.Fe).HasColumnType("decimal(18,6)");
             entity.Property(e => e.Al).HasColumnType("decimal(18,6)");
             entity.Property(e => e.W).HasColumnType("decimal(18,6)");
+            entity.Property(e => e.V).HasColumnType("decimal(18,6)");
 
             // 索引
             entity.HasIndex(e => e.FurnaceNo).HasDatabaseName("IX_ChemicalAnalysis_FurnaceNo");
@@ -418,29 +419,25 @@ public partial class AppDbContext
             entity.HasKey(e => e.Id);
 
             // G1: 问题反馈
+            entity.Property(e => e.SourceType).HasMaxLength(30);
             entity.Property(e => e.ReportDate).IsRequired().HasColumnType("datetime2");
-            entity.Property(e => e.ReportDepartment).HasMaxLength(50);
+            entity.Property(e => e.SectionName).HasMaxLength(50);
             entity.Property(e => e.Reporter).HasMaxLength(50);
-            entity.Property(e => e.PipeCategory).IsRequired().HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.ProductionBatchNo).IsRequired().HasMaxLength(50);
-            // 工单号/厂内牌号/规格 不落库：查询时按生产批号从生产批次实时带出
+            // 工单号/厂内牌号/规格：建单时固化快照（存档不随后续批次修改而变）；
+            // 历史/导入数据快照为空时由查询层按生产批号实时回退带出。
+            entity.Property(e => e.WorkOrderNo).HasMaxLength(50);
+            entity.Property(e => e.PlantGrade).HasMaxLength(50);
+            entity.Property(e => e.Specification).HasMaxLength(100);
             entity.Property(e => e.DefectiveQuantity);
             entity.Property(e => e.DefectiveWeight);
             entity.Property(e => e.ProblemDescription).HasMaxLength(500);
+            entity.Property(e => e.OnSiteAction).HasMaxLength(500);
 
-            // 让步放行维度（与次品维度并列，仅被动来源有值）：支数/重量/说明
-            entity.Property(e => e.ConcessionQuantity);
-            entity.Property(e => e.ConcessionWeight);
-            entity.Property(e => e.ConcessionRemark).HasMaxLength(500);
-
-            entity.Property(e => e.SourceInspectionItem).HasMaxLength(100);
             // 被动组定位键（过程检验/成品检验超阈值建单时写入），用于待处理批次去重
             entity.Property(e => e.SourceGroupKey).HasMaxLength(120);
 
-            // 流向（枚举 5 档，由检验记录带出；不合格反馈来源为空），与 G2 处置方式（字典）区分
-            entity.Property(e => e.FlowDirection).HasConversion<string>().HasMaxLength(30);
-
-            // 来源不合格反馈单（可空）：空 = 人工/检验阈值创建；有值 = 由该反馈单生成，反馈单随之视为「已处理」
+            // 来源自检反馈单（可空）：空 = 人工/检验阈值创建；有值 = 由该反馈单生成，反馈单随之视为「已处理」
             entity.Property(e => e.NonconformingFeedbackId);
 
             entity.HasOne<NonconformingFeedback>()
@@ -448,11 +445,22 @@ public partial class AppDbContext
                 .HasForeignKey(e => e.NonconformingFeedbackId)
                 .OnDelete(DeleteBehavior.SetNull);
 
-            // G2: 不合格品处置（处置方式走字典 NcrDisposalKey，存英文 Key）
-            entity.Property(e => e.DisposalMethod).HasMaxLength(30);
+            // 来源巡检单（可空）：巡检「上报」生成，巡检单随之视为「已上报」。
+            // ⚠️ 必须 NoAction：ProductionBatch → InspectionPatrol 与 → NonconformingFeedback 均为 CASCADE，
+            // 后者 → Ncr 为 SET NULL，若本外键也用 SET NULL 会构成多重级联路径（SQL Server 错误 1785）。
+            // 「删除巡检单保留 Ncr」由服务层在删除前把 Ncr.InspectionPatrolId 置空实现。
+            entity.Property(e => e.InspectionPatrolId);
+
+            entity.HasOne<InspectionPatrol>()
+                .WithMany()
+                .HasForeignKey(e => e.InspectionPatrolId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // G2: 不合格品处置（处置方式走字典 NcrDisposalKey，多选英文 Key 逗号分隔）
+            entity.Property(e => e.DisposalMethod).HasMaxLength(200);
             entity.Property(e => e.DisposalRemark).HasMaxLength(500);
-            entity.Property(e => e.DisposalIsCompleted);
             entity.Property(e => e.DisposalCompleteDate).HasColumnType("datetime2");
+            entity.Property(e => e.DisposalConfirmer).HasMaxLength(50);
 
             // G3: 原因分析
             entity.Property(e => e.RootCauseAnalysis).HasMaxLength(1000);
@@ -463,10 +471,9 @@ public partial class AppDbContext
             // G4: 责任人及处理
             entity.Property(e => e.ResponsibilityCategory).HasConversion<string>().HasMaxLength(30);
             entity.Property(e => e.ResponsibleDept).HasMaxLength(100);
-            entity.Property(e => e.OperationDate).HasColumnType("datetime2");
             entity.Property(e => e.ResponsiblePerson).HasMaxLength(50);
             entity.Property(e => e.PersonDisposition).HasMaxLength(500);
-            entity.Property(e => e.PersonIsCompleted);
+            entity.Property(e => e.PersonConfirmer).HasMaxLength(50);
             entity.Property(e => e.PersonCompleteDate).HasColumnType("datetime2");
 
             // G5: 纠正预防措施及结果验证
@@ -475,7 +482,6 @@ public partial class AppDbContext
             entity.Property(e => e.ActionPlanDate).HasColumnType("datetime2");
             entity.Property(e => e.ActionVerifier).HasMaxLength(50);
             entity.Property(e => e.ActionVerifyDate).HasColumnType("datetime2");
-            entity.Property(e => e.ActionResult).HasMaxLength(200);
             entity.Property(e => e.VerifyResult).HasConversion<string>().HasMaxLength(20);
 
             // 状态
@@ -487,8 +493,9 @@ public partial class AppDbContext
             entity.HasIndex(e => e.ReportDate).HasDatabaseName("IX_Ncr_ReportDate");
             entity.HasIndex(e => e.Severity).HasDatabaseName("IX_Ncr_Severity");
             entity.HasIndex(e => e.DisposalMethod).HasDatabaseName("IX_Ncr_DisposalMethod");
-            entity.HasIndex(e => e.FlowDirection).HasDatabaseName("IX_Ncr_FlowDirection");
+            entity.HasIndex(e => e.SourceType).HasDatabaseName("IX_Ncr_SourceType");
             entity.HasIndex(e => e.NonconformingFeedbackId).HasDatabaseName("IX_Ncr_NonconformingFeedbackId");
+            entity.HasIndex(e => e.InspectionPatrolId).HasDatabaseName("IX_Ncr_InspectionPatrolId");
         });
     }
 
@@ -503,7 +510,6 @@ public partial class AppDbContext
             entity.Property(e => e.ReportDate).IsRequired().HasColumnType("datetime2");
             entity.Property(e => e.Reporter).IsRequired().HasMaxLength(50);
             entity.Property(e => e.DataSource).HasMaxLength(10);
-            entity.Property(e => e.SourceType).IsRequired().HasMaxLength(30);
 
             // G2: 位置信息
             entity.Property(e => e.ProductionBatchId).IsRequired();
@@ -515,11 +521,11 @@ public partial class AppDbContext
             // 工段与执行序号：自检反馈必填工段
             entity.Property(e => e.SectionName).HasMaxLength(50);
             entity.Property(e => e.SequenceNumber);
-            entity.Property(e => e.ProductStatus).HasMaxLength(20);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
 
             // G3: 问题信息
             entity.Property(e => e.ProblemDescription).HasMaxLength(500);
+            entity.Property(e => e.OnSiteAction).HasMaxLength(500);
 
             // 导航关系
             entity.HasOne(e => e.ProductionBatch)
@@ -585,6 +591,27 @@ public partial class AppDbContext
         });
     }
 
+    private static void ConfigureQualityTestAttachment(ModelBuilder builder)
+    {
+        builder.Entity<QualityTestAttachment>(entity =>
+        {
+            entity.ToTable("QualityTestAttachment");
+            entity.HasKey(e => e.Id);
+
+            // TestType + RecordId 为归属键（无外键：记录分散在 10 张表），联合索引供按记录查照片/计数
+            entity.Property(e => e.TestType).IsRequired().HasConversion<string>().HasMaxLength(40);
+            entity.Property(e => e.RecordId).IsRequired();
+            entity.Property(e => e.FileName).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.StoredName).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.ContentType).IsRequired().HasMaxLength(100);
+            entity.Property(e => e.SizeBytes).IsRequired();
+            entity.Property(e => e.SortOrder).IsRequired().HasDefaultValue(0);
+
+            entity.HasIndex(e => new { e.TestType, e.RecordId })
+                .HasDatabaseName("IX_QualityTestAttachment_Type_RecordId");
+        });
+    }
+
     private static void ConfigureInspectionPatrol(ModelBuilder builder)
     {
         builder.Entity<InspectionPatrol>(entity =>
@@ -606,16 +633,14 @@ public partial class AppDbContext
             entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
             entity.Property(e => e.SectionName).IsRequired().HasMaxLength(50);
             entity.Property(e => e.SequenceNumber).IsRequired();
-            entity.Property(e => e.ProductStatus).HasMaxLength(20);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
             entity.Property(e => e.ProductionUnit).HasMaxLength(100);
 
-            // G4: 整改闭环
-            entity.Property(e => e.NeedRectification).IsRequired().HasDefaultValue(false);
-            entity.Property(e => e.RectificationDescription).HasMaxLength(500);
-            entity.Property(e => e.VerificationResult).HasMaxLength(500);
-            entity.Property(e => e.RectificationOperator).HasMaxLength(200);
-            entity.Property(e => e.IsClosed).IsRequired().HasDefaultValue(false);
+            // G3: 巡检结果
+            entity.Property(e => e.InspectionContent).IsRequired().HasMaxLength(1000);
+            entity.Property(e => e.ResultJudgment).IsRequired().HasConversion<string>().HasMaxLength(20);
+            entity.Property(e => e.OnSiteAction).HasMaxLength(500);
+            entity.Property(e => e.NeedReportToNcr).IsRequired();
 
             // 导航关系
             entity.HasOne(e => e.ProductionBatch)
@@ -628,11 +653,6 @@ public partial class AppDbContext
                 .HasForeignKey(e => e.ProcessGroupId)
                 .OnDelete(DeleteBehavior.NoAction);
 
-            entity.HasMany(e => e.Items)
-                .WithOne(i => i.Patrol)
-                .HasForeignKey(i => i.PatrolId)
-                .OnDelete(DeleteBehavior.Cascade);
-
             entity.HasMany(e => e.Attachments)
                 .WithOne(a => a.Patrol)
                 .HasForeignKey(a => a.PatrolId)
@@ -642,25 +662,6 @@ public partial class AppDbContext
             entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_InspectionPatrol_ProductionBatchNo");
             entity.HasIndex(e => e.PatrolDate).HasDatabaseName("IX_InspectionPatrol_PatrolDate");
             entity.HasIndex(e => e.ProductionBatchId).HasDatabaseName("IX_InspectionPatrol_BatchId");
-            entity.HasIndex(e => e.NeedRectification).HasDatabaseName("IX_InspectionPatrol_NeedRectification");
-            entity.HasIndex(e => e.IsClosed).HasDatabaseName("IX_InspectionPatrol_IsClosed");
-        });
-    }
-
-    private static void ConfigureInspectionPatrolItem(ModelBuilder builder)
-    {
-        builder.Entity<InspectionPatrolItem>(entity =>
-        {
-            entity.ToTable("InspectionPatrolItem");
-            entity.HasKey(e => e.Id);
-
-            entity.Property(e => e.PatrolId).IsRequired();
-            entity.Property(e => e.ItemName).IsRequired().HasMaxLength(200);
-            entity.Property(e => e.Result).HasMaxLength(500);
-            entity.Property(e => e.Remark).HasMaxLength(500);
-            entity.Property(e => e.SortOrder).IsRequired().HasDefaultValue(0);
-
-            entity.HasIndex(e => e.PatrolId).HasDatabaseName("IX_InspectionPatrolItem_PatrolId");
         });
     }
 
@@ -734,6 +735,7 @@ public partial class AppDbContext
             entity.Property(e => e.ChemFe).HasPrecision(10, 4);
             entity.Property(e => e.ChemAl).HasPrecision(10, 4);
             entity.Property(e => e.ChemW).HasPrecision(10, 4);
+            entity.Property(e => e.ChemV).HasPrecision(10, 4);
             entity.Property(e => e.ChemPREN).HasPrecision(10, 4);
 
             // 数值精度

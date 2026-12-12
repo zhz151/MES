@@ -10,7 +10,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.Handyman" Class="mr-2" Color="Color.Primary" />
-                    扫码维修
+                    设备扫码报维修
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -70,6 +70,37 @@
                         </MudButton>
                     </div>
 
+                    <MudButton Variant="Variant.Text" Color="Color.Primary"
+                               Size="Size.Small"
+                               Class="mt-3"
+                               StartIcon="@Icons.Material.Filled.Search"
+                               OnClick="ToggleEquipmentPickerAsync">
+                        @(_showEquipmentPicker ? "收起设备选择" : "设备二维码损坏？按区域 + 设备名称选择")
+                    </MudButton>
+
+                    @if (_showEquipmentPicker)
+                    {
+                        <MudPaper Class="pa-3 mt-2 w-100" Elevation="1">
+                            <MudSelect T="string" Value="@_areaFilter" ValueChanged="@((string? v) => _areaFilter = v)"
+                                       Label="所在区域" Variant="Variant.Outlined" Dense="true" Class="mb-2">
+                                <MudSelectItem Value="@((string?)null)">不限</MudSelectItem>
+                                @foreach (var area in GetAreaOptions())
+                                {
+                                    <MudSelectItem Value="@area">@area</MudSelectItem>
+                                }
+                            </MudSelect>
+
+                            <MudAutocomplete T="EquipmentOptionDto"
+                                             Value="_pickedEquipment"
+                                             ValueChanged="OnPickedEquipmentChanged"
+                                             SearchFunc="SearchEquipmentAsync"
+                                             Label="设备名称 / 编码"
+                                             Variant="Variant.Outlined"
+                                             Dense="true"
+                                             ToStringFunc="@(e => e == null ? string.Empty : $"{e.EquipmentShortName ?? e.EquipmentName} ({e.EquipmentCode})")" />
+                        </MudPaper>
+                    }
+
                     @if (_resolveError != null)
                     {
                         <MudAlert Severity="Severity.Error" Class="mt-3 w-100">@_resolveError</MudAlert>
@@ -77,18 +108,20 @@
                 </div>
             }
 
-            @* ========== 状态：设备识别 → 显示待维修工单 ========== *@
-            @if (_step == RepairExecStep.Review)
+            @* ========== 状态：已识别设备 → 三个选择项 ========== *@
+            @if (_step == RepairExecStep.Choose)
             {
                 <div class="d-flex flex-column">
-                    @* 设备信息摘要 *@
                     <MudPaper Class="pa-3 mb-3 notice-card" Elevation="2">
-                        <div class="d-flex align-center mb-1" style="gap: 12px;">
+                        <div class="d-flex align-center mb-1" style="gap: 12px; flex-wrap: wrap;">
                             <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Color="Color.Primary" Size="Size.Small" />
                             <MudText Typo="Typo.body2" Class="font-weight-bold" Color="Color.Primary">
-                                @_equipment!.EquipmentName (@_equipment.EquipmentCode)
+                                @_equipment!.EquipmentName (@_equipment!.EquipmentCode)
                             </MudText>
-                            <MudChip Size="Size.Small" Color="Color.Primary">@_equipment!.Location</MudChip>
+                            @if (!string.IsNullOrEmpty(_equipment!.Location))
+                            {
+                                <MudChip Size="Size.Small" Color="Color.Primary">@_equipment.Location</MudChip>
+                            }
                             @if (!string.IsNullOrEmpty(_equipment!.RelatedSection))
                             {
                                 <MudChip Size="Size.Small" Color="Color.Tertiary">@_equipment.RelatedSection</MudChip>
@@ -100,70 +133,212 @@
                         </MudButton>
                     </MudPaper>
 
-                    @if (_errorMessage != null)
+                    @if (_loadError != null)
                     {
-                        <MudAlert Severity="Severity.Warning" Class="mb-3">@_errorMessage</MudAlert>
+                        <MudAlert Severity="Severity.Warning" Class="mb-3">@_loadError</MudAlert>
                     }
 
-                    @* 待维修记录列表 *@
-                    @if (_pendingOrders.Count > 0)
-                    {
-                        <MudText Typo="Typo.subtitle2" Class="mb-2 font-weight-bold">待维修记录</MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                               FullWidth="true" Size="Size.Large"
+                               StartIcon="@Icons.Material.Filled.ReportProblem"
+                               OnClick="GoToReport"
+                               Class="mb-2 pa-3"
+                               Style="font-size: 1rem; min-height: 52px;">
+                        报修
+                    </MudButton>
 
-                        @foreach (var order in _pendingOrders)
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               FullWidth="true" Size="Size.Large"
+                               StartIcon="@Icons.Material.Filled.PlayArrow"
+                               OnClick="GoToAccept"
+                               Disabled="@(PendingOrders.Count == 0)"
+                               Class="mb-2 pa-3"
+                               Style="font-size: 1rem; min-height: 52px;">
+                        维修接单（@PendingOrders.Count）
+                    </MudButton>
+
+                    <MudButton Variant="Variant.Filled" Color="Color.Success"
+                               FullWidth="true" Size="Size.Large"
+                               StartIcon="@Icons.Material.Filled.CheckCircle"
+                               OnClick="GoToComplete"
+                               Disabled="@(InProgressOrders.Count == 0)"
+                               Class="mb-2 pa-3"
+                               Style="font-size: 1rem; min-height: 52px;">
+                        维修完成（@InProgressOrders.Count）
+                    </MudButton>
+
+                    @if (PendingOrders.Count == 0 && InProgressOrders.Count == 0 && _loadError == null)
+                    {
+                        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-2 text-center">
+                            该设备暂无待维修 / 维修中的记录，可直接点「报修」。
+                        </MudText>
+                    }
+                </div>
+            }
+
+            @* ========== 状态：报修 ========== *@
+            @if (_step == RepairExecStep.Report)
+            {
+                <div class="d-flex flex-column">
+                    <MudPaper Class="pa-3 mb-3 notice-card" Elevation="2">
+                        <MudText Typo="Typo.body2" Class="font-weight-bold" Color="Color.Primary">
+                            @_equipment!.EquipmentName (@_equipment!.EquipmentCode)
+                        </MudText>
+                    </MudPaper>
+
+                    <MudAutocomplete T="string" @bind-Value="_reportPerson"
+                                     SearchFunc="SearchEmployeeAsync"
+                                     Label="报修人"
+                                     Variant="Variant.Outlined"
+                                     Dense="true"
+                                     Class="mb-3" />
+
+                    <MudSelect T="RepairPriority" @bind-Value="_reportPriority"
+                               Label="优先级"
+                               Variant="Variant.Outlined" Dense="true" Class="mb-3">
+                        @foreach (var p in Enum.GetValues<RepairPriority>())
                         {
-                            <MudPaper Class="pa-3 mb-2" Elevation="1" Style="@GetOrderBorderStyle(order.RepairStatus)">
-                                <div class="d-flex flex-column" style="gap: 4px;">
-                                    <div class="d-flex align-center" style="gap: 8px;">
-                                        <MudText Typo="Typo.body2" Class="font-weight-bold">@order.RepairOrderNo</MudText>
-                                        @if (order.RepairStatus == RepairOrderStatus.InProgress)
-                                        {
-                                            <MudChip Size="Size.Small" Color="Color.Warning">维修中</MudChip>
-                                        }
-                                        else
-                                        {
-                                            <MudChip Size="Size.Small" Color="Color.Default">待维修</MudChip>
-                                        }
-                                    </div>
-                                    <MudText Typo="Typo.body2">@order.FaultDescription</MudText>
-                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
-                                        报修人：@order.ReportPerson ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
-                                    </MudText>
-
-                                    @if (order.RepairStatus == RepairOrderStatus.Pending)
-                                    {
-                                        <div class="d-flex" style="gap: 8px; margin-top: 8px;">
-                                            <MudButton Variant="Variant.Filled" Color="Color.Primary"
-                                                       Size="Size.Small"
-                                                       OnClick="() => StartRepair(order)"
-                                                       Disabled="@_isProcessing"
-                                                       StartIcon="@Icons.Material.Filled.PlayArrow">
-                                                开始维修
-                                            </MudButton>
-                                        </div>
-                                    }
-
-                                    @if (order.RepairStatus == RepairOrderStatus.InProgress && _activeOrder == null)
-                                    {
-                                        <MudButton Variant="Variant.Filled" Color="Color.Success"
-                                                   Size="Size.Small"
-                                                   OnClick="() => SelectActiveOrder(order)"
-                                                   Class="mt-2"
-                                                   StartIcon="@Icons.Material.Filled.CheckCircle">
-                                            完成维修
-                                        </MudButton>
-                                    }
-                                </div>
-                            </MudPaper>
+                            <MudSelectItem Value="@p">@GetPriorityText(p)</MudSelectItem>
                         }
+                    </MudSelect>
+
+                    <MudTextField @bind-Value="_faultDescription"
+                                  Label="故障描述"
+                                  Variant="Variant.Outlined"
+                                  Lines="3"
+                                  Class="mb-3" />
+
+                    <ScanPhotoPicker Title="报修照片"
+                                     Photos="_reportPhotos"
+                                     MaxCount="@RepairOrderPhotoLimits.PerRecord"
+                                     Disabled="@_isProcessing"
+                                     OnChanged="OnReportPhotosChanged" />
+
+                    <div class="d-flex" style="gap: 8px; margin-top: 16px;">
+                        <MudButton Variant="Variant.Filled" Color="Color.Warning"
+                                   FullWidth="true" Size="Size.Large"
+                                   OnClick="SubmitReportAsync"
+                                   Disabled="@(string.IsNullOrWhiteSpace(_reportPerson) || string.IsNullOrWhiteSpace(_faultDescription) || _isProcessing)"
+                                   StartIcon="@Icons.Material.Filled.ReportProblem">
+                            提交报修
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Default"
+                                   OnClick="BackToChoose">
+                            返回
+                        </MudButton>
+                    </div>
+                </div>
+            }
+
+            @* ========== 状态：维修接单 ========== *@
+            @if (_step == RepairExecStep.Accept)
+            {
+                <div class="d-flex flex-column">
+                    <MudPaper Class="pa-3 mb-3 notice-card" Elevation="2">
+                        <MudText Typo="Typo.body2" Class="font-weight-bold" Color="Color.Primary">
+                            @_equipment!.EquipmentName (@_equipment!.EquipmentCode)
+                        </MudText>
+                    </MudPaper>
+
+                    <MudAutocomplete T="string" @bind-Value="_acceptPerson"
+                                     SearchFunc="SearchEmployeeAsync"
+                                     Label="接单人"
+                                     Variant="Variant.Outlined"
+                                     Dense="true"
+                                     Class="mb-3" />
+
+                    @foreach (var order in PendingOrders)
+                    {
+                        <MudPaper Class="pa-3 mb-2" Elevation="1" Style="@GetOrderBorderStyle(order.RepairStatus)">
+                            <div class="d-flex flex-column" style="gap: 4px;">
+                                <div class="d-flex align-center" style="gap: 8px; flex-wrap: wrap;">
+                                    <MudText Typo="Typo.body2" Class="font-weight-bold">@order.RepairOrderNo</MudText>
+                                    <MudChip Size="Size.Small" Color="@GetPriorityColor(order.Priority)">@GetPriorityText(order.Priority)</MudChip>
+                                </div>
+                                <MudText Typo="Typo.body2">@order.FaultDescription</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    报修人：@order.ReportPerson ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
+                                </MudText>
+
+                                <div class="d-flex" style="gap: 8px; margin-top: 8px;">
+                                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                                               Size="Size.Small"
+                                               OnClick="() => AcceptOrderAsync(order)"
+                                               Disabled="@(_isProcessing || string.IsNullOrWhiteSpace(_acceptPerson))"
+                                               StartIcon="@Icons.Material.Filled.PlayArrow">
+                                        接单
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                               Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.PhotoLibrary"
+                                               OnClick="() => OpenPhotosAsync(order)">
+                                        照片（@order.AttachmentCount）
+                                    </MudButton>
+                                </div>
+                            </div>
+                        </MudPaper>
                     }
 
-                    @* ========== 完成维修表单 ========== *@
-                    @if (_activeOrder != null)
+                    <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="BackToChoose" Class="mt-2">
+                        返回
+                    </MudButton>
+                </div>
+            }
+
+            @* ========== 状态：维修完成 ========== *@
+            @if (_step == RepairExecStep.Complete)
+            {
+                <div class="d-flex flex-column">
+                    <MudPaper Class="pa-3 mb-3 notice-card" Elevation="2">
+                        <MudText Typo="Typo.body2" Class="font-weight-bold" Color="Color.Primary">
+                            @_equipment!.EquipmentName (@_equipment!.EquipmentCode)
+                        </MudText>
+                    </MudPaper>
+
+                    @foreach (var order in InProgressOrders)
+                    {
+                        <MudPaper Class="pa-3 mb-2" Elevation="1" Style="@GetOrderBorderStyle(order.RepairStatus)">
+                            <div class="d-flex flex-column" style="gap: 4px;">
+                                <div class="d-flex align-center" style="gap: 8px; flex-wrap: wrap;">
+                                    <MudText Typo="Typo.body2" Class="font-weight-bold">@order.RepairOrderNo</MudText>
+                                    <MudChip Size="Size.Small" Color="@GetStatusColor(order.RepairStatus)">@GetStatusText(order.RepairStatus)</MudChip>
+                                    <MudChip Size="Size.Small" Color="@GetPriorityColor(order.Priority)">@GetPriorityText(order.Priority)</MudChip>
+                                </div>
+                                <MudText Typo="Typo.body2">@order.FaultDescription</MudText>
+                                <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                    报修人：@order.ReportPerson ｜ 报修时间：@order.ReportTime.ToString("yyyy-MM-dd HH:mm")
+                                </MudText>
+                                @if (!string.IsNullOrEmpty(order.AcceptPerson))
+                                {
+                                    <MudText Typo="Typo.caption" Color="Color.Secondary">
+                                        接单人：@order.AcceptPerson ｜ 开始时间：@(order.RepairStartTime?.ToString("yyyy-MM-dd HH:mm") ?? "-")
+                                    </MudText>
+                                }
+
+                                <div class="d-flex" style="gap: 8px; margin-top: 8px;">
+                                    <MudButton Variant="@(_completeOrder?.Id == order.Id ? Variant.Filled : Variant.Outlined)"
+                                               Color="Color.Success"
+                                               Size="Size.Small"
+                                               OnClick="() => SelectCompleteOrder(order)"
+                                               StartIcon="@Icons.Material.Filled.CheckCircle">
+                                        完成维修
+                                    </MudButton>
+                                    <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                               Size="Size.Small"
+                                               StartIcon="@Icons.Material.Filled.PhotoLibrary"
+                                               OnClick="() => OpenPhotosAsync(order)">
+                                        照片（@order.AttachmentCount）
+                                    </MudButton>
+                                </div>
+                            </div>
+                        </MudPaper>
+                    }
+
+                    @if (_completeOrder != null)
                     {
                         <MudPaper Class="pa-3 mb-2 notice-card-success" Elevation="2">
                             <MudText Typo="Typo.subtitle2" Class="mb-2 font-weight-bold">
-                                完成维修 - @_activeOrder.RepairOrderNo
+                                完成维修 - @_completeOrder.RepairOrderNo
                             </MudText>
 
                             <MudSelect T="string" SelectedValues="_repairPersons"
@@ -172,79 +347,44 @@
                                        Label="维修人（可多选）"
                                        Variant="Variant.Outlined"
                                        Dense="true"
-                                       Class="mb-2"
+                                       Class="mb-3"
                                        MultiSelectionDelimiter="、"
                                        PopoverClass="operator-select-popover"
-                                       ToStringFunc="@(s => s)"
-                                       Style="font-size: 0.875rem;">
+                                       ToStringFunc="@(s => s)">
                                 @foreach (var name in GetRepairPersonOptions())
                                 {
                                     <MudSelectItem Value="@name">@name</MudSelectItem>
                                 }
                             </MudSelect>
 
-                            @* 维修类别 *@
-                            <MudText Typo="Typo.subtitle2" Class="mb-1">维修类别</MudText>
-                            <div class="d-flex mb-3" style="gap: 8px;">
-                                @foreach (var cat in _repairCategories)
-                                {
-                                    <MudButton Variant="@(_repairCategory == cat ? Variant.Filled : Variant.Outlined)"
-                                               Color="@(_repairCategory == cat ? Color.Primary : Color.Default)"
-                                               Size="Size.Small"
-                                               OnClick="() => ToggleCategory(cat)"
-                                               Class="pa-2"
-                                               Style="font-size: 0.875rem; min-width: 80px;">
-                                        @cat
-                                    </MudButton>
-                                }
-                            </div>
-
-                            @* 维修内容 *@
-                            <MudText Typo="Typo.subtitle2" Class="mb-1">维修内容 <span class="required-star">*</span></MudText>
                             <MudTextField @bind-Value="_repairContent"
+                                          Label="维修内容"
                                           Variant="Variant.Outlined"
                                           Lines="3"
-                                          Placeholder="请描述维修内容..."
-                                          Class="mb-3"
-                                          Style="font-size: 0.875rem;" />
+                                          Class="mb-3" />
 
-                            @* 使用备件 *@
-                            <MudText Typo="Typo.subtitle2" Class="mb-1">使用备件（选填）</MudText>
-                            <MudTextField @bind-Value="_sparePartUsed"
-                                          Variant="Variant.Outlined"
-                                          Lines="2"
-                                          Placeholder="填写使用的备件信息..."
-                                          Class="mb-3"
-                                          Style="font-size: 0.875rem;" />
+                            <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                                       Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.PhotoLibrary"
+                                       OnClick="() => OpenPhotosAsync(_completeOrder!)"
+                                       Class="mb-3">
+                                照片（@_completeOrder.AttachmentCount）
+                            </MudButton>
 
-                            @* 提交按钮 *@
                             <MudButton Variant="Variant.Filled" Color="Color.Success"
                                        FullWidth="true"
                                        Size="Size.Large"
-                                       OnClick="SubmitComplete"
+                                       OnClick="SubmitCompleteAsync"
                                        Disabled="@(string.IsNullOrWhiteSpace(_repairContent) || _isProcessing)"
-                                       Class="mt-2 pa-3"
-                                       StartIcon="@Icons.Material.Filled.CheckCircle"
-                                       Style="font-size: 1rem; min-height: 48px;">
+                                       StartIcon="@Icons.Material.Filled.CheckCircle">
                                 确认完成维修
                             </MudButton>
-
-                            @if (_submitError != null)
-                            {
-                                <MudAlert Severity="Severity.Error" Class="mt-3">@_submitError</MudAlert>
-                            }
                         </MudPaper>
                     }
 
-                    @* 如果没有待维修记录 *@
-                    @if (_pendingOrders.Count == 0 && _errorMessage == null)
-                    {
-                        <MudPaper Class="pa-4 text-center" Elevation="1">
-                            <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" Color="Color.Success" Class="mb-2" />
-                            <MudText Typo="Typo.body1">该设备暂无待维修记录</MudText>
-                            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mt-1">所有维修记录均已完成</MudText>
-                        </MudPaper>
-                    }
+                    <MudButton Variant="Variant.Text" Color="Color.Default" OnClick="BackToChoose" Class="mt-2">
+                        返回
+                    </MudButton>
                 </div>
             }
 
@@ -254,17 +394,17 @@
                 <div class="d-flex flex-column align-center pa-4">
                     <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Size="Size.Large" Color="Color.Success" Class="mb-3" />
                     <MudText Typo="Typo.h5" Class="font-weight-bold mb-2">@_successMessage</MudText>
-                    @if (_activeOrder != null)
+                    @if (!string.IsNullOrEmpty(_successOrderNo))
                     {
                         <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4 text-center">
-                            维修单号：@_activeOrder.RepairOrderNo
+                            维修单号：@_successOrderNo
                         </MudText>
                     }
                     <div class="d-flex" style="gap: 8px; width: 100%;">
                         <MudButton Variant="Variant.Filled" Color="Color.Primary"
                                    FullWidth="true"
                                    OnClick="ResetAndScanAgain">
-                            继续维修
+                            继续扫码
                         </MudButton>
                         <MudButton Variant="Variant.Text" Color="Color.Default"
                                    FullWidth="true"

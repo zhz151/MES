@@ -32,8 +32,8 @@ public interface INcrService
     /// </summary>
     Task<NcrLookupResultDto?> LookupBatchAsync(string batchNo);
 
-    /// <summary>取不合格报告来源关联的照片（主动来源传 feedbackId；被动来源传 groupKey，同 Ncr.SourceGroupKey）</summary>
-    Task<List<NcrSourcePhotoGroupDto>> GetSourcePhotosAsync(string? groupKey, int? feedbackId);
+    /// <summary>取不合格报告来源关联的照片（主动来源传 feedbackId；巡检来源传 patrolId；被动来源传 groupKey，同 Ncr.SourceGroupKey）</summary>
+    Task<List<NcrSourcePhotoGroupDto>> GetSourcePhotosAsync(string? groupKey, int? feedbackId, int? patrolId = null);
 
     /// <summary>获取筛选上下文</summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
@@ -41,7 +41,7 @@ public interface INcrService
     /// <summary>获取待处理批次卡片数据（分析过程检验和成品检验）</summary>
     Task<List<NcrPendingCheckDto>> GetPendingChecksAsync();
 
-    /// <summary>获取不合格品月度汇总（责任类别→责任部门→处置方式 三级，12 个月次品支数/重量矩阵）</summary>
+    /// <summary>获取不合格品月度汇总（来源类型→责任类别→责任单位/工段→处置方式 四级，自检反馈/巡检按批统计）</summary>
     Task<NcrMonthlySummaryDto> GetMonthlySummaryAsync();
 
     /// <summary>打印选中 NCR（生成 PDF）</summary>

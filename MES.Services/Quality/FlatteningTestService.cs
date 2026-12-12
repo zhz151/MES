@@ -12,6 +12,7 @@ using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -46,11 +47,13 @@ public class FlatteningTestService : IFlatteningTestService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IQualityTestAttachmentService _attachments;
 
-    public FlatteningTestService(AppDbContext context, IMemoryCache cache)
+    public FlatteningTestService(AppDbContext context, IMemoryCache cache, IQualityTestAttachmentService attachments)
     {
         _context = context;
         _cache = cache;
+        _attachments = attachments;
     }
 
     public async Task<FlatteningTestDto?> GetByIdAsync(int id)
@@ -138,6 +141,7 @@ public class FlatteningTestService : IFlatteningTestService
             ?? throw new BusinessException("压扁检验记录不存在");
         _context.FlatteningTests.Remove(entity);
         await _context.SaveChangesAsync();
+        await _attachments.DeleteAllForRecordAsync(QualityTestType.FlatteningTest, id);
     }
 
     public async Task<List<FlatteningTestDto>> BatchCreateAsync(List<CreateFlatteningTestRequest> requests)

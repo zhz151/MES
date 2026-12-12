@@ -205,7 +205,6 @@ public class EnumHelperTests
     [Fact]
     public void GetDisplayName_NcrStatus()
     {
-        EnumHelper.GetDisplayName(NcrStatus.Pending).Should().Be("待处理");
         EnumHelper.GetDisplayName(NcrStatus.Processing).Should().Be("处理中");
         EnumHelper.GetDisplayName(NcrStatus.Closed).Should().Be("已关闭");
         EnumHelper.GetDisplayName(NcrStatus.Ignored).Should().Be("忽略");
@@ -377,7 +376,7 @@ public class EnumHelperTests
             typeof(FlowDirection),
             typeof(NcrStatus), typeof(PicklingStatus),
             typeof(SeverityLevel), typeof(VerifyResult), typeof(SectionStatus),
-            typeof(InspectionRequirementStage), typeof(NonconformingFeedbackSourceType),
+            typeof(InspectionRequirementStage),
             typeof(MaterialForm), typeof(QualityStatus), typeof(OrderMatch)
         };
 

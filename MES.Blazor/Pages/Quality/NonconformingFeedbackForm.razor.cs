@@ -1,15 +1,11 @@
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
-using MES.Blazor.Helpers;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Quality;
-using MES.Core.Enums;
 using MES.Core.Interfaces.Quality;
 
 namespace MES.Blazor.Pages.Quality;
@@ -20,11 +16,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
 
     private static int MaxAttachments => NonconformingFeedbackService.MaxAttachmentCount;
 
-    /// <summary>客户端压缩最长边（px）、JPEG 起始质量与单张目标字节上限（400KB）</summary>
-    private const int MaxImageSize = 1600;
-    private const double ImageQuality = 0.8;
-    private const int MaxImageBytes = 400 * 1024;
-
     /// <summary>
     /// JS 互操作目标不存在时的统一提示。
     /// 典型成因：浏览器仍在运行「attachment.js 加入之前」加载的旧版页面/SW 缓存，
@@ -34,7 +25,6 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
 
     private bool _isEditMode;
     private bool _isSaving;
-    private bool _isUploading;
     private string _errorMessage = string.Empty;
 
     /// <summary>非致命提示（如「单据已保存但部分照片上传失败」）——与硬失败分开显示，避免红色误读</summary>
@@ -47,37 +37,12 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
     private string? _manufacturingSpec;
     private string? _sectionName;
 
-    /// <summary>
-    /// 来源类型（<see cref="NonconformingFeedbackSourceType"/> 枚举名）。
-    /// 2026-12-10 起本模块只做「生产工段自报」，页面不再提供选择，固定传 ProductionSection（字段保留以兼容存量）。
-    /// </summary>
-    private const string SectionSourceType = nameof(NonconformingFeedbackSourceType.ProductionSection);
-
     private List<NonconformingFeedbackProcessGroupOption> _processGroupOptions = new();
     private List<string> _specOptions = new();
     private List<string> _sectionOptions = new();
 
     // ========== 照片 ==========
-    private ElementReference _fileInput;
-    private readonly List<PhotoItem> _photos = new();
-
-    private class PhotoItem
-    {
-        /// <summary>已保存附件的Id（为空表示待上传）</summary>
-        public int? AttachmentId { get; set; }
-        public string FileName { get; set; } = "";
-        public string ContentType { get; set; } = "image/jpeg";
-        /// <summary>base64（不含 data: 前缀）</summary>
-        public string Base64 { get; set; } = "";
-        public string PreviewUrl { get; set; } = "";
-    }
-
-    private class CompressedImage
-    {
-        [JsonPropertyName("data")] public string Data { get; set; } = "";
-        [JsonPropertyName("fileName")] public string FileName { get; set; } = "";
-        [JsonPropertyName("contentType")] public string ContentType { get; set; } = "";
-    }
+    private readonly List<ScanPhotoItem> _photos = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -86,6 +51,11 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         if (_isEditMode)
         {
             await LoadExistingAsync();
+        }
+        else
+        {
+            // 新建默认「暂停生产」，可手动修改；编辑存量单按库值显示，不覆盖
+            _form.OnSiteAction = NonconformingFeedbackDefaults.DefaultOnSiteAction;
         }
     }
 
@@ -141,7 +111,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                 break;
             }
             if (string.IsNullOrEmpty(url)) continue;
-            _photos.Add(new PhotoItem
+            _photos.Add(new ScanPhotoItem
             {
                 AttachmentId = att.Id,
                 FileName = att.FileName,
@@ -263,8 +233,18 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         _form.PlantGrade = response.Data.PlantGrade;
         _processGroupOptions = response.Data.ProcessGroups;
 
-        // 保持已选生产模式（若仍存在），否则默认第一道生产模式
-        if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
+        // 默认定位批次当前位置（在产当前工段 / 待产下一工段），仍可改选其它生产模式/工段
+        var suggestedPg = response.Data.SuggestedProcessGroupId is int suggestedGroupId
+            ? _processGroupOptions.FirstOrDefault(p => p.ProcessGroupId == suggestedGroupId)
+            : null;
+        if (suggestedPg != null)
+        {
+            _processName = suggestedPg.ProcessName;
+            _manufacturingSpec = suggestedPg.ManufacturingSpec;
+            _sectionName = response.Data.SuggestedSectionKey;
+        }
+        // 无位置建议时：保持已选生产模式（若仍存在），否则默认第一道生产模式
+        else if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
         {
             _processName = _processGroupOptions.FirstOrDefault()?.ProcessName ?? string.Empty;
             _manufacturingSpec = null;
@@ -323,68 +303,11 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
 
     // ========== 照片 ==========
 
-    private async Task OpenFilePicker()
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("MES.clickElement", _fileInput);
-        }
-        catch (JSException)
-        {
-            // 未捕获会冒泡到 MudBaseButton.OnClickHandler → 渲染树被判定崩溃，整页空白
-            Snackbar.Add(StaleClientHint, Severity.Warning);
-        }
-    }
-
-    private async Task OnFilesSelected(ChangeEventArgs e)
-    {
-        if (_photos.Count >= MaxAttachments)
-        {
-            Snackbar.Add($"最多上传 {MaxAttachments} 张照片", Severity.Warning);
-            return;
-        }
-
-        _isUploading = true;
-        try
-        {
-            var results = await JS.InvokeAsync<List<CompressedImage>>(
-                "MES.readCompressedFiles", _fileInput, MaxImageSize, ImageQuality, MaxImageBytes);
-
-            foreach (var r in results)
-            {
-                if (_photos.Count >= MaxAttachments)
-                {
-                    Snackbar.Add($"超出上限，仅保留前 {MaxAttachments} 张", Severity.Warning);
-                    break;
-                }
-                if (string.IsNullOrEmpty(r.Data)) continue;
-                var contentType = string.IsNullOrWhiteSpace(r.ContentType) ? "image/jpeg" : r.ContentType;
-                var url = await JS.InvokeAsync<string?>("MES.base64ToObjectUrl", r.Data, contentType);
-                if (string.IsNullOrEmpty(url)) continue;
-                _photos.Add(new PhotoItem
-                {
-                    FileName = string.IsNullOrWhiteSpace(r.FileName) ? "photo.jpg" : r.FileName,
-                    ContentType = contentType,
-                    Base64 = r.Data,
-                    PreviewUrl = url
-                });
-            }
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(StaleClientHint, Severity.Warning);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"读取照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-        }
-        finally
-        {
-            _isUploading = false;
-        }
-    }
-
-    private async Task RemovePhotoAsync(PhotoItem photo)
+    /// <summary>
+    /// 删除已保存的附件（由 ScanPhotoPicker.OnDeleteExisting 调用）。
+    /// 返回 true 表示已删除，组件据此移除本地项；待上传项由组件自行移除、不走本方法。
+    /// </summary>
+    private async Task<bool> RemovePhotoAsync(ScanPhotoItem photo)
     {
         try
         {
@@ -399,22 +322,24 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                 });
                 var dr = await dialog.Result;
                 // dr 为 null（对话框被环境销毁/未返回结果）时按「取消」处理，避免 NRE 吞掉后续操作
-                if (dr is null || dr.Canceled) return;
+                if (dr is null || dr.Canceled) return false;
 
                 var result = await FeedbackService.DeleteAttachmentAsync(Id, photo.AttachmentId.Value);
                 if (!result.Success)
                 {
                     Snackbar.Add(result.Message ?? "删除照片失败", Severity.Error);
-                    return;
+                    return false;
                 }
             }
-            _photos.Remove(photo);
+
             Snackbar.Add("照片已删除", Severity.Success);
+            return true;
         }
         catch (Exception ex)
         {
             // 异常必须落成可见反馈：未捕获会冒泡到 MudIconButton.OnClickHandler，按钮表现为「点了没反应」
             Snackbar.Add($"删除照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            return false;
         }
     }
 
@@ -432,6 +357,7 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
         if (string.IsNullOrWhiteSpace(_processName)) errors.Add("生产模式不能为空");
         if (string.IsNullOrWhiteSpace(_sectionName)) errors.Add("工段名称不能为空");
+        if (string.IsNullOrWhiteSpace(_form.ProblemDescription)) errors.Add("问题描述不能为空");
 
         if (errors.Count > 0)
         {
@@ -455,9 +381,9 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                     ProductionBatchNo = _batchNo.Trim(),
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
-                    SourceType = SectionSourceType,
                     SectionName = _sectionName,
-                    ProblemDescription = _form.ProblemDescription
+                    ProblemDescription = _form.ProblemDescription,
+                    OnSiteAction = _form.OnSiteAction
                 });
                 if (!result.Success || result.Data == null)
                 {
@@ -476,9 +402,9 @@ public partial class NonconformingFeedbackForm : IAsyncDisposable
                     ProductionBatchNo = _batchNo.Trim(),
                     ProcessName = _processName,
                     ManufacturingSpec = _manufacturingSpec,
-                    SourceType = SectionSourceType,
                     SectionName = _sectionName,
-                    ProblemDescription = _form.ProblemDescription
+                    ProblemDescription = _form.ProblemDescription,
+                    OnSiteAction = _form.OnSiteAction
                 });
                 if (!result.Success || result.Data == null)
                 {

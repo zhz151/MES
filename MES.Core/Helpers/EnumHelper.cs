@@ -37,11 +37,11 @@ public static class EnumHelper
         ["BatchInputType"] = "批次投料类型",
         ["InspectionRequirementStage"] = "技术要求检验项阶段（是=需要·正式成检；-=不要求；⚠️ 2026-10-12 收敛为 2 值，原「预」/「预+终」已删除）",
         ["ReportTemplateType"] = "报工模板类型（决定报工写入哪张表及使用哪个表单模板）",
-        ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/自检反馈）",
-        ["NonconformingFeedbackSourceType"] = "自检反馈单来源类型（生产工段/过程检验/成品检验）",
+        ["NcrPendingSourceType"] = "不合格报告待处理批次来源类型（过程检验/成品检验/自检反馈/巡检）",
+        ["InspectionResultJudgment"] = "巡检结果判定（合格/不合格）",
         ["NcrPendingBucket"] = "不合格报告待处理批次分组（正常提交/超阈值遗漏）",
         ["ShiftType"] = "班次",
-        ["EquipmentTaskStatus"] = "设备点检/保养状况（物化存储到设备表）",
+        ["EquipmentTaskStatus"] = "设备点检/保养状况（查询时实时计算，不物化落库）",
         ["NotificationType"] = "通知类型",
         ["PicklingStatus"] = "去油/酸洗入缸状态",
         ["LifecycleStatus"] = "设备生命周期状态",
@@ -278,20 +278,22 @@ public static class EnumHelper
                                        ("EntrustedFinished", "对外库"));
 
         // 2026-12-11：7 值合并为 6 值（入缸完工 / 委外收发 / 坯料称重 / 巡检 / 自检）
+        // 2026-12-12：新增成品包装（扫码独立表单），共 7 值
         Register<ReportTemplateType>(("ProductionRecord", "普通报工"),
                                       ("PicklingInOut", "入缸完工"),
                                       ("SubcontractInOut", "委外收发"),
                                       ("BilletWeighing", "坯料称重"),
                                       ("Patrol", "巡检"),
-                                      ("SelfInspection", "自检"));
+                                      ("SelfInspection", "自检"),
+                                      ("FinishedPackaging", "成品包装"));
 
         Register<NcrPendingSourceType>(("ProcessInspection", "过程检验"),
                                        ("FinalInspection", "成品检验"),
-                                       ("NonconformingFeedback", "自检反馈"));
+                                       ("NonconformingFeedback", "自检反馈"),
+                                       ("InspectionPatrol", "巡检"));
 
-        Register<NonconformingFeedbackSourceType>(("ProductionSection", "生产工段"),
-                                                  ("ProcessInspection", "过程检验"),
-                                                  ("FinalInspection", "成品检验"));
+        Register<InspectionResultJudgment>(("Pass", "合格"),
+                                           ("Fail", "不合格"));
 
         Register<NcrPendingBucket>(("NormalSubmitted", "正常提交"),
                                    ("OverageMissing", "超阈值遗漏"));

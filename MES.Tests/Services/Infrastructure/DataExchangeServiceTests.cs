@@ -47,6 +47,7 @@ public class DataExchangeServiceTests : TestBase
     [Fact]
     public void Registry_包含所有77个实体()
     {
+        // （方法名 2026-12-11 起与实际一致：78 → 77，删「质量-巡检明细」）
         // 2026-10-15：删「工单-原锁预执行」（RawMaterialLockPreExecution）→ 91 → 90
         // 2026-10-15：删「工单-在产改制计划」「工单-在产主工单计划」及其工序组子表 → 90 → 87
         // 2026-10-15：删「仓库-库存使用计划工序组」（InventoryPlanProcessGroup）→ 87 → 86
@@ -66,7 +67,8 @@ public class DataExchangeServiceTests : TestBase
         // 2026-11-23：新增「物料-委外制成品单」（SubcontractFinishedOrder）→ 78 → 79
         // 2026-12-02：冷轧排程重构 —— 删「结构-冷轧机台组」「排程-重点工段日产」→ 79 → 77
         // 2026-12-09：新增「周期-工作日历」（WorkCalendarDay）→ 77 → 78
-        DataExchangeRegistry.Registry.Should().HaveCount(78);
+        // 2026-12-11：巡检平铺化 —— 删「质量-巡检明细」（InspectionPatrolItem）→ 78 → 77
+        DataExchangeRegistry.Registry.Should().HaveCount(77);
     }
 
     [Fact]
@@ -118,7 +120,7 @@ public class DataExchangeServiceTests : TestBase
     public void GetEntities_按上下文顺序排序()
     {
         var entities = DataExchangeRegistry.GetEntities();
-        entities.Should().HaveCount(78); // 2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-坯料称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
+        entities.Should().HaveCount(77); // 2026-12-11 删「质量-巡检明细」后 78 → 77；2026-12-09 新增「周期-工作日历」后 77 → 78；2026-11-02 工资结算删除后 83 → 75；2026-11-04 计划排程删除后 75 → 72、交货状态附加天数删除后 72 → 71、工段天数/默认天数拆出（+2）后 71 → 73、附件保留期拆出（+1）后 73 → 74；2026-11-08 新增「批次-投料来源明细」后 74 → 75；2026-11-10 删「工单-库存使用计划」后 75 → 74；2026-11-17 新增「批次-坯料称重」+「批次-定尺明细」后 74 → 76、新增「质量-成品包装」+「质量-成品包装定尺明细」后 76 → 78；2026-11-23 新增「物料-委外制成品单」后 78 → 79；2026-12-02 冷轧排程重构删除冷轧机台组/重点工段日产后 79 → 77
 
         // 上下文分组出现顺序须与 ContextOrder 完全一致（组内按名称升序）
         var actual = entities.Select(e => e.Context).ToList();
@@ -264,15 +266,25 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public void Registry_自检反馈与巡检_产类标记为IsSystem()
+    public void Registry_自检反馈_2026_12重构后不再含产类列_且含现场处理()
     {
-        // 产类由服务端按批次自动计算（非用户录入）→ 仅可导出，导入不得覆盖
-        foreach (var key in new[] { "NonconformingFeedback", "InspectionPatrol" })
+        // 自检反馈已删除来源类型/产类，字段 = 反馈信息 + 位置信息 + 问题描述 + 现场处理
+        var def = DataExchangeRegistry.Registry["NonconformingFeedback"];
+        def.Columns.Select(c => c.Property).Should().NotContain("ProductStatus");
+        def.Columns.First(c => c.Property == "OnSiteAction").IsSystem.Should().BeFalse();
+        def.Columns.First(c => c.Property == "ProblemDescription").IsRequired.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Registry_巡检_2026_12重构后不再含产类列()
+    {
+        // 巡检主表已删除产类/整改/闭环字段，改为 巡检内容描述 + 结果判定 + 现场处理 + 上报
+        var def = DataExchangeRegistry.Registry["InspectionPatrol"];
+        def.Columns.Select(c => c.Property).Should().NotContain("ProductStatus");
+        def.Columns.Select(c => c.Property).Should().Contain(new[]
         {
-            var def = DataExchangeRegistry.Registry[key];
-            def.Columns.FirstOrDefault(c => c.Property == "ProductStatus")
-                ?.IsSystem.Should().BeTrue($"实体 {key} 的产类由服务端计算，应标记为系统列");
-        }
+            "InspectionContent", "ResultJudgment", "OnSiteAction", "NeedReportToNcr"
+        });
     }
 
     // ========== GenerateTemplateAsync ==========
@@ -1116,10 +1128,6 @@ public class DataExchangeServiceTests : TestBase
         DataExchangeValueHelper.ToDisplay("Module", "WorkOrder").Should().Be("工单");
         DataExchangeValueHelper.ToKey("Module", "订单").Should().Be("Order");
 
-        // 不合格报告（NCR）「来源检验项目」仍走逗号枚举串翻译（员工成检项目资质字段已于 2026-10-19 删除）
-        DataExchangeValueHelper.ToDisplay("SourceInspectionItem", "Ultrasonic,EddyCurrent").Should().Be("超声波,涡流");
-        DataExchangeValueHelper.ToKey("SourceInspectionItem", "超声波,涡流").Should().Be("Ultrasonic,EddyCurrent");
-
         // 未识别属性/值 → null（原样兜底）
         DataExchangeValueHelper.ToDisplay("UnknownProp", "Any").Should().BeNull();
         DataExchangeValueHelper.ToKey("UnknownProp", "Any").Should().BeNull();
@@ -1205,28 +1213,6 @@ public class DataExchangeServiceTests : TestBase
     }
 
     [Fact]
-    public async Task ExportAsync_不合格报告_来源检验项目导出中文()
-    {
-        var ctx = CreateDbContext();
-        ctx.Set<Ncr>().Add(new Ncr
-        {
-            ReportDate = DateTime.Today,
-            ProductionBatchNo = "B-NCR-DICT",
-            SourceInspectionItem = "VisualInspection", // 存量枚举名（2026-11-02 起检验项与工段并级，导出时归一为「表检」）
-        });
-        await ctx.SaveChangesAsync();
-
-        var svc = CreateService(ctx);
-        var bytes = await svc.ExportAsync("Ncr");
-
-        using var package = new ExcelPackage(new MemoryStream(bytes));
-        var sheet = package.Workbook.Worksheets[0];
-        var colIdx = Enumerable.Range(1, sheet.Dimension.Columns).First(c => sheet.Cells[1, c].Value?.ToString() == "来源检验项目");
-        sheet.Cells[2, colIdx].Value.Should().Be(SectionKeys.ToChinese(SectionKeys.Inspection),
-            "来源检验项目导出应转中文（存量枚举名 VisualInspection 归一为「表检」）");
-    }
-
-    [Fact]
     public async Task ExportAsync_库存批次_定尺切割匹配为系统列不进入导出()
     {
         var ctx = CreateDbContext();
@@ -1280,25 +1266,6 @@ public class DataExchangeServiceTests : TestBase
         saved.Position.Should().Be("酸洗", "岗位为自由文本，原样落库");
         saved.GroupName.Should().Be("ColdRoll60,ColdRoll50", "生产模式顿号中文列表应归一为英文逗号 Key 串");
         saved.SectionName.Should().Be("CutToLength,OilPipeCut", "工段顿号中文列表应归一为英文逗号 Key 串，不得存中文");
-    }
-
-    [Fact]
-    public async Task ImportAsync_不合格报告_来源检验项目中文_归一为英文()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateTestableService(ctx);
-
-        var bytes = CreateTestExcel("质量-不合格报告", new() { "反馈日期", "生产批号", "来源检验项目" },
-            new() { new() { "2026-09-03", "B-NCR-IMP", SectionKeys.ToChinese(SectionKeys.Inspection) } });
-
-        var result = await svc.ImportAsync("Ncr", bytes, "test");
-        var ncrErrDetail = string.Join(" | ", result.Errors.Select(e => e.Message));
-
-        result.SuccessCount.Should().Be(1, ncrErrDetail);
-        result.FailedCount.Should().Be(0, ncrErrDetail);
-
-        var saved = await ctx.Set<Ncr>().AsNoTracking().SingleAsync(n => n.ProductionBatchNo == "B-NCR-IMP");
-        saved.SourceInspectionItem.Should().Be(SectionKeys.Inspection, "来源检验项目中文应归一为检验工段英文 Key");
     }
 
     // ========== 综合复查回归测试（2026-08-26） ==========

@@ -100,6 +100,21 @@ public class DictValueDefinitionService
         }
     }
 
+    /// <summary>查询字典值被业务数据引用的条数（删除前校验，>0 禁止删除）</summary>
+    public async Task<ApiResponse<int>> GetUsageCountAsync(string dictKey, string value)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/usage?key={Uri.EscapeDataString(dictKey)}&value={Uri.EscapeDataString(value)}";
+            var response = await _http.GetFromJsonAsync<ApiResponse<int>>(url);
+            return response ?? ApiResponse<int>.Fail("查询引用数失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<int>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<bool>> SaveAsync(DictValueDefinitionDto dto)
     {
         try

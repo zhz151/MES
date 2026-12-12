@@ -264,7 +264,7 @@
                         <MudTh Style="width:40px;">#</MudTh>
                         <MudTh>C</MudTh><MudTh>Si</MudTh><MudTh>Mn</MudTh><MudTh>P</MudTh><MudTh>S</MudTh>
                         <MudTh>Ni</MudTh><MudTh>Cr</MudTh><MudTh>Mo</MudTh><MudTh>Cu</MudTh><MudTh>N</MudTh>
-                        <MudTh>Nb</MudTh><MudTh>Ti</MudTh><MudTh>Fe</MudTh><MudTh>Al</MudTh><MudTh>W</MudTh><MudTh>PREN</MudTh>
+                        <MudTh>Nb</MudTh><MudTh>Ti</MudTh><MudTh>Fe</MudTh><MudTh>Al</MudTh><MudTh>W</MudTh><MudTh>V</MudTh><MudTh>PREN</MudTh>
                     </HeaderContent>
                     <RowTemplate Context="item">
                         <MudTd>@item.SeqNo</MudTd>
@@ -283,6 +283,7 @@
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemFe" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemFe?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemAl" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemAl?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemW" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemW?.ToString("G29") ?? "-") }</MudTd>
+                        <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemV" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemV?.ToString("G29") ?? "-") }</MudTd>
                         <MudTd Class="text-center">@if (_isEditMode) { <MudNumericField @bind-Value="item.ChemPREN" Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" HideSpinButtons="true" Format="G29" /> } else { @(item.ChemPREN?.ToString("G29") ?? "-") }</MudTd>
                     </RowTemplate>
                 </MudTable>
@@ -433,6 +434,7 @@
                     ChemFe = i.ChemFe,
                     ChemAl = i.ChemAl,
                     ChemW = i.ChemW,
+                    ChemV = i.ChemV,
                     ChemPREN = i.ChemPREN,
                     InspPMI = i.InspPMI,
                     InspVisual = i.InspVisual,
@@ -538,6 +540,7 @@
                 ChemFe = i.ChemFe,
                 ChemAl = i.ChemAl,
                 ChemW = i.ChemW,
+                ChemV = i.ChemV,
                 ChemPREN = i.ChemPREN,
                 InspPMI = i.InspPMI,
                 InspVisual = i.InspVisual,
@@ -620,6 +623,7 @@
             ChemFe = i.ChemFe,
             ChemAl = i.ChemAl,
             ChemW = i.ChemW,
+            ChemV = i.ChemV,
             ChemPREN = i.ChemPREN,
             InspPMI = i.InspPMI,
             InspVisual = i.InspVisual,

@@ -84,6 +84,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
                 (r.Iron != null && r.Iron.Contains(kw)) ||
                 (r.Aluminum != null && r.Aluminum.Contains(kw)) ||
                 (r.Tungsten != null && r.Tungsten.Contains(kw)) ||
+                (r.Vanadium != null && r.Vanadium.Contains(kw)) ||
                 (r.PREN != null && r.PREN.Contains(kw)));
         }
 
@@ -114,6 +115,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
                 Iron = r.Iron,
                 Aluminum = r.Aluminum,
                 Tungsten = r.Tungsten,
+                Vanadium = r.Vanadium,
                 PREN = r.PREN,
                 CreatedTime = r.CreatedTime,
                 UpdatedTime = r.UpdatedTime
@@ -162,6 +164,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
             Iron = r.Iron,
             Aluminum = r.Aluminum,
             Tungsten = r.Tungsten,
+            Vanadium = r.Vanadium,
             PREN = r.PREN
         }).ToList();
 
@@ -187,6 +190,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
             Iron = e.Iron,
             Aluminum = e.Aluminum,
             Tungsten = e.Tungsten,
+            Vanadium = e.Vanadium,
             PREN = e.PREN,
             CreatedTime = e.CreatedTime,
             UpdatedTime = e.UpdatedTime
@@ -214,6 +218,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
         entity.Iron = request.Iron ?? entity.Iron;
         entity.Aluminum = request.Aluminum ?? entity.Aluminum;
         entity.Tungsten = request.Tungsten ?? entity.Tungsten;
+        entity.Vanadium = request.Vanadium ?? entity.Vanadium;
         entity.PREN = request.PREN ?? entity.PREN;
 
         await _context.SaveChangesAsync();
@@ -237,6 +242,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
             Iron = entity.Iron,
             Aluminum = entity.Aluminum,
             Tungsten = entity.Tungsten,
+            Vanadium = entity.Vanadium,
             PREN = entity.PREN,
             CreatedTime = entity.CreatedTime,
             UpdatedTime = entity.UpdatedTime
@@ -274,6 +280,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
                 r.Iron,
                 r.Aluminum,
                 r.Tungsten,
+                r.Vanadium,
                 r.PREN
             })
             .ToListAsync();
@@ -296,6 +303,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
             ["Iron"] = all.Select(x => x.Iron ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
             ["Aluminum"] = all.Select(x => x.Aluminum ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
             ["Tungsten"] = all.Select(x => x.Tungsten ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
+            ["Vanadium"] = all.Select(x => x.Vanadium ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList(),
             ["PREN"] = all.Select(x => x.PREN ?? "").Where(v => v != "").Distinct().OrderBy(v => v).ToList()
         };
     }
@@ -309,7 +317,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
         // 表头
         var headers = new[] {
             "工厂牌号", "C", "Si", "Mn", "P", "S", "Ni", "Cr",
-            "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "PREN腐蚀当量"
+            "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V", "PREN腐蚀当量"
         };
         for (int i = 0; i < headers.Length; i++)
         {
@@ -436,6 +444,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
             ["Fe"] = "Iron",
             ["Al"] = "Aluminum",
             ["W"] = "Tungsten",
+            ["V"] = "Vanadium",
             ["PREN腐蚀当量"] = "PREN",
             ["PREN"] = "PREN"
         };
@@ -520,6 +529,7 @@ public class ChemicalCompositionService : IChemicalCompositionService
                 Iron = values.GetValueOrDefault("Iron"),
                 Aluminum = values.GetValueOrDefault("Aluminum"),
                 Tungsten = values.GetValueOrDefault("Tungsten"),
+                Vanadium = values.GetValueOrDefault("Vanadium"),
                 PREN = values.GetValueOrDefault("PREN"),
                 CreatedTime = now,
                 UpdatedTime = now,

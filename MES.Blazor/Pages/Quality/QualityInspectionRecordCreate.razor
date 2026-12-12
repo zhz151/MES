@@ -1,4 +1,5 @@
 @page "/quality/inspection-records/create"
+@implements IAsyncDisposable
 @using MES.Core.Enums
 @using MES.Blazor.Helpers
 @using MES.Blazor.Services
@@ -17,6 +18,7 @@
 @inject ColumnPrefsService ColumnPrefs
 @inject EmployeeService EmployeeService
 @inject StandardWorkDayService StandardWorkDayService
+@inject IDialogService DialogService
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -93,7 +95,7 @@
                                         <span class="col-group-badge">@gh.GroupName</span>
                                     </div>
                                 }
-                                <div class="col-group-header-item" style="width:80px;flex:none;"></div>
+                                <div class="col-group-header-item" style="width:120px;flex:none;"></div>
                             </div>
                         </div>
                         <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
@@ -116,7 +118,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="min-width:80px;">操作</MudTh>
+                                <MudTh Style="min-width:120px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @{
@@ -139,6 +141,10 @@
                                                        Title="与上行相同"
                                                        OnClick="() => CopyFromAbove(r, _rows.IndexOf(r))" />
                                     }
+                                    <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
+                                                   Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
+                                                   Title="@($"照片（{r.Photos.Count}/{QualityPhotoLimits.PerRecord}）")"
+                                                   OnClick="() => OpenPhotoStageAsync(r)" />
                                     <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
                                                    Color="Color.Error" Size="Size.Small"
                                                    Title="删除"
@@ -402,12 +408,14 @@
         public string? WallThicknessRange { get; set; }
         public decimal? Pressure { get; set; }
         public int? HoldTime { get; set; }
+        /// <summary>照片暂存（保存成功后按返回 Id 上传）</summary>
+        public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
     // ========== 分组标题栏 ==========
 
     private int _totalTableWidth =>
-        _visibleColumns.Sum(c => GetColWidth(c.Key)) + 80; // +80px 操作列
+        _visibleColumns.Sum(c => GetColWidth(c.Key)) + 120; // +120px 操作列
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -919,7 +927,11 @@
 
             if (result.Success && result.Data != null)
             {
-                Snackbar.Add($"批量新建检验记录成功，共{result.Data.Count}条", Severity.Success);
+                var photoFailures = await UploadRowPhotosAsync(_rows, result.Data);
+                if (photoFailures > 0)
+                    Snackbar.Add($"批量新建检验记录成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到检验记录列表补传", Severity.Warning);
+                else
+                    Snackbar.Add($"批量新建检验记录成功，共{result.Data.Count}条", Severity.Success);
                 Navigation.NavigateTo("/quality/inspection-records");
             }
             else
@@ -941,6 +953,53 @@
     private void GoBack()
     {
         Navigation.NavigateTo("/quality/inspection-records");
+    }
+
+    /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>
+    private async Task OpenPhotoStageAsync(EditRow row)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoStageDialog.Photos), row.Photos },
+            { nameof(PhotoStageDialog.Title), "检验照片" },
+            { nameof(PhotoStageDialog.TitleSuffix), row.ProductionBatchNo },
+            { nameof(PhotoStageDialog.Hint), "照片将在本行保存成功后自动上传；如上传失败，可到检验记录列表补传。" },
+            { nameof(PhotoStageDialog.MaxCount), QualityPhotoLimits.PerRecord },
+        };
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("检验照片", parameters);
+        await dialog.Result;
+        StateHasChanged();
+    }
+
+    /// <summary>按「行序 = 返回序」把各行暂存照片上传到已创建记录（单张失败不阻断，返回失败张数）</summary>
+    private async Task<int> UploadRowPhotosAsync(List<EditRow> rows, List<QualityInspectionRecordDto> created)
+    {
+        var failures = 0;
+        for (var i = 0; i < rows.Count && i < created.Count; i++)
+        {
+            var id = created[i].Id;
+            if (id <= 0) continue;
+            foreach (var photo in rows[i].Photos)
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(photo.Base64);
+                    var r = await QualityInspectionRecordService.UploadAttachmentAsync(id, bytes, photo.FileName, photo.ContentType);
+                    if (!r.Success) failures++;
+                }
+                catch
+                {
+                    failures++;
+                }
+            }
+        }
+        return failures;
+    }
+
+    /// <summary>离开页面时释放本地 Blob 预览地址</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
     }
 
     // ========== 单元格渲染 ==========

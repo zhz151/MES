@@ -1,4 +1,5 @@
 @page "/quality/chemical-analysis/create"
+@implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @using MES.Blazor.Services
 @using Microsoft.AspNetCore.Authorization
@@ -8,6 +9,8 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
+@inject QualityTestAttachmentService AttachmentService
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -94,7 +97,8 @@
                                 <MudTh Style="min-width:70px;">Fe%</MudTh>
                                 <MudTh Style="min-width:70px;">Al%</MudTh>
                                 <MudTh Style="min-width:70px;">W%</MudTh>
-                                <MudTh Style="min-width:50px;">操作</MudTh>
+                                <MudTh Style="min-width:70px;">V%</MudTh>
+                                <MudTh Style="min-width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
@@ -118,7 +122,12 @@
                                 <MudTd>@RenderDecimalField(r.Fe, v => r.Fe = v!)</MudTd>
                                 <MudTd>@RenderDecimalField(r.Al, v => r.Al = v!)</MudTd>
                                 <MudTd>@RenderDecimalField(r.W, v => r.W = v!)</MudTd>
+                                <MudTd>@RenderDecimalField(r.V, v => r.V = v!)</MudTd>
                                 <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
+                                                   Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
+                                                   Title="@($"照片（{r.Photos.Count}/{QualityPhotoLimits.PerRecord}）")"
+                                                   OnClick="() => OpenPhotoStageAsync(r)" />
                                     <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
                                                    Color="Color.Error" Size="Size.Small"
                                                    Title="删除"
@@ -127,7 +136,7 @@
                                 </MudTd>
                             </RowTemplate>
                             <FooterContent>
-                                <MudTd colspan="22">
+                                <MudTd colspan="23">
                                     <MudIconButton Icon="@Icons.Material.Filled.AddCircleOutline"
                                                    Color="Color.Primary" Size="Size.Small"
                                                    OnClick="AddRow" />
@@ -189,6 +198,8 @@
         public decimal? Fe { get; set; }
         public decimal? Al { get; set; }
         public decimal? W { get; set; }
+        public decimal? V { get; set; }
+        public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
     protected override void OnInitialized()
@@ -278,7 +289,8 @@
                     Ti = r.Ti,
                     Fe = r.Fe,
                     Al = r.Al,
-                    W = r.W
+                    W = r.W,
+                    V = r.V
                 };
             }).ToList();
 
@@ -286,7 +298,11 @@
 
             if (result.Success && result.Data != null)
             {
-                Snackbar.Add($"批量创建化学检验成功，共{result.Data.Count}条", Severity.Success);
+                var photoFailures = await UploadRowPhotosAsync(_rows, result.Data.Select(d => d.Id).ToList());
+                if (photoFailures > 0)
+                    Snackbar.Add($"批量创建化学检验成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到化学检验列表补传", Severity.Warning);
+                else
+                    Snackbar.Add($"批量创建化学检验成功，共{result.Data.Count}条", Severity.Success);
                 Navigation.NavigateTo("/quality/chemical-analysis");
             }
             else
@@ -308,6 +324,48 @@
     private void GoBack()
     {
         Navigation.NavigateTo("/quality/chemical-analysis");
+    }
+
+    /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>
+    private async Task OpenPhotoStageAsync(EditRow row)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoStageDialog.Photos), row.Photos },
+            { nameof(PhotoStageDialog.Title), "化学检验照片" },
+            { nameof(PhotoStageDialog.TitleSuffix), row.FurnaceNo },
+            { nameof(PhotoStageDialog.MaxCount), QualityPhotoLimits.PerRecord },
+        };
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("化学检验照片", parameters);
+        await dialog.Result;
+        StateHasChanged();
+    }
+
+    /// <summary>按「行序 = 返回序」把各行暂存照片上传到已创建记录（单张失败不阻断，返回失败张数）</summary>
+    private async Task<int> UploadRowPhotosAsync(List<EditRow> rows, List<int> createdIds)
+    {
+        var failures = 0;
+        for (var i = 0; i < rows.Count && i < createdIds.Count; i++)
+        {
+            var id = createdIds[i];
+            if (id <= 0) continue;
+            foreach (var photo in rows[i].Photos)
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(photo.Base64);
+                    var r = await AttachmentService.UploadAttachmentAsync(QualityTestType.ChemicalAnalysis, id, bytes, photo.FileName, photo.ContentType);
+                    if (!r.Success) failures++;
+                }
+                catch { failures++; }
+            }
+        }
+        return failures;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
     }
 
     // ========== 单元格渲染 ==========

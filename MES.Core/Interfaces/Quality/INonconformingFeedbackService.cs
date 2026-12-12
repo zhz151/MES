@@ -4,7 +4,7 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Quality;
 
 /// <summary>
-/// 不合格反馈单服务 — 只登记问题（含问题照片）。<b>不带处理状态</b>：
+/// 自检反馈单服务 — 只登记问题（含问题照片）。<b>不带处理状态</b>：
 /// 处置由质量负责人在「不合格报告（Ncr）」中完成，本单「已处理」= 已由该单生成 Ncr
 /// （见 <c>Ncr.NonconformingFeedbackId</c>，待处理列表按此过滤）。
 /// </summary>
@@ -41,7 +41,7 @@ public interface INonconformingFeedbackService
     /// <summary>删除附件（同时删除磁盘文件）</summary>
     Task DeleteAttachmentAsync(int feedbackId, int attachmentId);
 
-    /// <summary>生成单条不合格反馈单打印 PDF（含问题照片原图，生产模式/工段名称转中文）</summary>
+    /// <summary>生成单条自检反馈单打印 PDF（含问题照片原图，生产模式/工段名称转中文）</summary>
     Task<byte[]> GetPrintPdfAsync(int feedbackId);
 
     /// <summary>附件张数上限（前端预校验用）</summary>
@@ -62,7 +62,7 @@ public class AttachmentContent
 }
 
 /// <summary>
-/// 不合格反馈单 — 生产批号带出结果
+/// 自检反馈单 — 生产批号带出结果
 /// </summary>
 public class NonconformingFeedbackLookupResultDto
 {
@@ -80,6 +80,20 @@ public class NonconformingFeedbackLookupResultDto
 
     /// <summary>该批次全部生产模式（供前端选 生产模式名称/制造规格/工段名称）</summary>
     public List<NonconformingFeedbackProcessGroupOption> ProcessGroups { get; set; } = new();
+
+    /// <summary>
+    /// 批次当前位置建议（与「巡检」「生产执行计划」同口径）：<br/>
+    /// 当前工段未完工 → 当前工段（在产）；已完工/尚未开工 → 下一工段（待产）。<br/>
+    /// 仅作录入默认值与置顶顺序建议，前端仍须保留全部生产模式/工段供用户改选；
+    /// 解析不到时三个字段均为空/false。
+    /// </summary>
+    public int? SuggestedProcessGroupId { get; set; }
+
+    /// <summary>建议工段（英文 Key），与 <see cref="SuggestedProcessGroupId"/> 成对</summary>
+    public string? SuggestedSectionKey { get; set; }
+
+    /// <summary>建议定位是否为「待产」（true=待产下一工段，false=在产当前工段）</summary>
+    public bool SuggestedIsPending { get; set; }
 }
 
 /// <summary>

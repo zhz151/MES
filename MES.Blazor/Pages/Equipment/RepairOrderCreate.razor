@@ -12,8 +12,10 @@
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
 @inject ColumnPrefsService ColumnPrefs
+@inject IDialogService DialogService
 @* 2026-09-16 起「设备维修」整域仅需登录（与扫码报修共用 create 端点，两处口径必须一致） *@
 @attribute [Authorize]
+@implements IAsyncDisposable
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
     <style>
@@ -151,6 +153,9 @@
     private List<EquipmentOptionDto> _filteredEquipment = new();
     private List<string> _employeeNames = new();
 
+    /// <summary>当前登录人（报修人/接单人/维修人默认值）</summary>
+    private string _loginPerson = string.Empty;
+
     // ========== 列定义 ==========
 
     private List<ColumnDef> _allColumns = new();
@@ -163,9 +168,12 @@
         new() { Key = "EquipmentName",    Label = "设备名称", IsRequired = true },
         new() { Key = "EquipmentCode",    Label = "设备编号" },
         new() { Key = "FaultDescription", Label = "故障描述", IsRequired = true },
+        new() { Key = "Photos",           Label = "照片" },
         new() { Key = "Priority",         Label = "优先级" },
         new() { Key = "ReportPerson",     Label = "报修人", IsRequired = true },
         new() { Key = "ReportTime",       Label = "报修时间", IsRequired = true },
+        new() { Key = "AcceptPerson",     Label = "接单人" },
+        new() { Key = "RepairPerson",     Label = "维修人（可多选）" },
     };
 
     private async Task OnColumnToggle(ColumnDef col)
@@ -202,10 +210,17 @@
         public RepairPriority Priority { get; set; } = RepairPriority.Normal;
         public string ReportPerson { get; set; } = string.Empty;
         public string ReportTimeText { get; set; } = DateTime.Now.ToString("yyyy-MM-dd HH:mm");
+        public string? AcceptPerson { get; set; }
+        public List<string> RepairPersons { get; set; } = new();
+
+        /// <summary>报修照片（暂存内存，本行创建成功后按返回 Id 串行上传）</summary>
+        public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
     protected override async Task OnInitializedAsync()
     {
+        await LoadLoginPersonAsync();
+
         _allColumns = GetAllColumnDefs();
         var saved = await ColumnPrefs.LoadAsync("repair-orders-create", null);
         if (saved.Count > 0)
@@ -235,7 +250,21 @@
         await LoadEmployeesAsync();
 
         if (!_rows.Any())
-            _rows.Add(new EditRow());
+            _rows.Add(CreateDefaultRow());
+    }
+
+    private async Task LoadLoginPersonAsync()
+    {
+        try
+        {
+            var name = await JS.InvokeAsync<string>("eval",
+                "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
+            _loginPerson = name ?? string.Empty;
+        }
+        catch
+        {
+            _loginPerson = string.Empty;
+        }
     }
 
     private async Task LoadEmployeesAsync()
@@ -247,6 +276,64 @@
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n)
             .ToList();
+    }
+
+    /// <summary>候选格式「姓名(工号)」取姓名部分</summary>
+    private static string GetNamePart(string option)
+    {
+        var idx = option.IndexOf('(');
+        return idx > 0 ? option[..idx].Trim() : option.Trim();
+    }
+
+    /// <summary>按姓名匹配「姓名(工号)」候选；匹配不到返回 null</summary>
+    private string? MatchEmployeeOption(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        return _employeeNames.FirstOrDefault(o =>
+            string.Equals(GetNamePart(o), name.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>新建行：报修人/接单人/维修人默认 = 当前登录人</summary>
+    private EditRow CreateDefaultRow()
+    {
+        var loginOption = MatchEmployeeOption(_loginPerson);
+        return new EditRow
+        {
+            ReportPerson = loginOption ?? string.Empty,
+            AcceptPerson = loginOption,
+            RepairPersons = loginOption != null ? new List<string> { loginOption } : new List<string>()
+        };
+    }
+
+    /// <summary>单人候选：全员员工名单 + 当前值</summary>
+    private List<string> GetSinglePersonOptions(string? current)
+    {
+        var opts = new List<string>(_employeeNames);
+        if (!string.IsNullOrWhiteSpace(current) && !opts.Contains(current, StringComparer.OrdinalIgnoreCase))
+            opts.Add(current);
+        return opts;
+    }
+
+    /// <summary>维修人候选：全员员工名单 + 当前已选</summary>
+    private List<string> GetPersonOptions(IEnumerable<string>? current)
+    {
+        var opts = new List<string>(_employeeNames);
+        foreach (var p in current ?? Enumerable.Empty<string>())
+        {
+            if (!string.IsNullOrWhiteSpace(p) && !opts.Contains(p, StringComparer.OrdinalIgnoreCase))
+                opts.Add(p);
+        }
+        return opts;
+    }
+
+    /// <summary>维修人多选值合并为「姓名(工号)」、以「、」拼接</summary>
+    private static string? JoinPersons(IEnumerable<string>? values)
+    {
+        var list = values?
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        return list == null || list.Count == 0 ? null : string.Join("、", list);
     }
 
     private async Task LoadEquipmentAsync()
@@ -277,7 +364,7 @@
 
     private void AddRow()
     {
-        _rows.Add(new EditRow());
+        _rows.Add(CreateDefaultRow());
     }
 
     private void RemoveRow(EditRow row)
@@ -316,6 +403,7 @@
         try
         {
             var successCount = 0;
+            var photoFailures = 0;
             foreach (var r in _rows)
             {
                 var request = new CreateRepairOrderRequest
@@ -325,19 +413,44 @@
                     Priority = r.Priority,
                     ReportPerson = r.ReportPerson,
                     ReportTime = DateTime.Parse(r.ReportTimeText),
+                    AcceptPerson = r.AcceptPerson,
+                    RepairPerson = JoinPersons(r.RepairPersons),
                 };
 
                 var result = await RepairOrderService.CreateAsync(request);
-                if (result.Success)
-                    successCount++;
-                else
+                if (!result.Success)
                 {
                     _errorMessage = $"第{successCount + 1}行提交失败: {result.Message}";
                     return;
                 }
+
+                successCount++;
+
+                // 该行创建成功后按返回 Id 串行上传暂存照片（单张失败不阻断提交，可到列表补传）
+                var createdId = result.Data?.Id ?? 0;
+                if (createdId > 0 && r.Photos.Count > 0)
+                {
+                    foreach (var photo in r.Photos)
+                    {
+                        try
+                        {
+                            var bytes = Convert.FromBase64String(photo.Base64);
+                            var upload = await RepairOrderService.UploadAttachmentAsync(
+                                createdId, bytes, photo.FileName, photo.ContentType);
+                            if (!upload.Success) photoFailures++;
+                        }
+                        catch
+                        {
+                            photoFailures++;
+                        }
+                    }
+                }
             }
 
-            Snackbar.Add($"报修成功，共{successCount}条", Severity.Success);
+            if (photoFailures > 0)
+                Snackbar.Add($"报修成功，共{successCount}条；有 {photoFailures} 张照片上传失败，可到维修记录列表补传", Severity.Warning);
+            else
+                Snackbar.Add($"报修成功，共{successCount}条", Severity.Success);
             Navigation.NavigateTo("/repair-orders");
         }
         catch (Exception ex)
@@ -349,6 +462,34 @@
             _isSubmitting = false;
             StateHasChanged();
         }
+    }
+
+    /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后上传）</summary>
+    private async Task OpenPhotoStageAsync(EditRow row)
+    {
+        var equip = row.EquipmentId.HasValue
+            ? _allEquipment.FirstOrDefault(e => e.Id == row.EquipmentId.Value)
+            : null;
+        var titleSuffix = equip?.EquipmentShortName ?? equip?.EquipmentName;
+
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoStageDialog.Photos), row.Photos },
+            { nameof(PhotoStageDialog.TitleSuffix), titleSuffix },
+            { nameof(PhotoStageDialog.Title), "报修照片" },
+            { nameof(PhotoStageDialog.Hint), "照片将在该行报修保存成功后自动上传；如上传失败，可保存后到维修记录列表补传。" },
+            { nameof(PhotoStageDialog.MaxCount), RepairOrderPhotoLimits.PerRecord },
+        };
+
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("报修照片", parameters);
+        await dialog.Result;
+        StateHasChanged();
+    }
+
+    /// <summary>离开页面时释放本地 Blob 预览地址</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
     }
 
     private void GoBack()
@@ -429,6 +570,16 @@
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.FaultDescription = v));
                 builder.CloseComponent();
                 break;
+            case "Photos":
+                builder.OpenComponent<MudButton>(0);
+                builder.AddAttribute(1, "Variant", Variant.Text);
+                builder.AddAttribute(2, "Size", Size.Small);
+                builder.AddAttribute(3, "StartIcon", Icons.Material.Filled.PhotoCamera);
+                builder.AddAttribute(4, "Color", r.Photos.Count > 0 ? Color.Primary : Color.Default);
+                builder.AddAttribute(5, "OnClick", EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs>(this, () => OpenPhotoStageAsync(r)));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(b => b.AddContent(0, $"照片({r.Photos.Count}/{RepairOrderPhotoLimits.PerRecord})")));
+                builder.CloseComponent();
+                break;
             case "Priority":
                 builder.OpenComponent<MudSelect<RepairPriority>>(0);
                 builder.AddAttribute(1, "Dense", true);
@@ -479,6 +630,52 @@
                 builder.AddAttribute(4, "Value", r.ReportTimeText);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => r.ReportTimeText = v));
                 builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd HH:mm");
+                builder.CloseComponent();
+                break;
+            case "AcceptPerson":
+                builder.OpenComponent<MudSelect<string?>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "Value", string.IsNullOrEmpty(r.AcceptPerson) ? null : r.AcceptPerson);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.AcceptPerson = v));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                {
+                    cb.OpenComponent<MudSelectItem<string?>>(0);
+                    cb.AddAttribute(1, "Value", (string?)null);
+                    cb.CloseComponent();
+                    foreach (var name in GetSinglePersonOptions(r.AcceptPerson))
+                    {
+                        cb.OpenComponent<MudSelectItem<string?>>(0);
+                        cb.AddAttribute(1, "Value", name);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, name)));
+                        cb.CloseComponent();
+                    }
+                }));
+                builder.CloseComponent();
+                break;
+            case "RepairPerson":
+                // 维修人：多选（存「姓名(工号)」以「、」拼接）
+                builder.OpenComponent<MudSelect<string>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "MultiSelection", true);
+                builder.AddAttribute(5, "SelectedValues", r.RepairPersons);
+                builder.AddAttribute(6, "SelectedValuesChanged", EventCallback.Factory.Create<IEnumerable<string>>(this, v => r.RepairPersons = v?.ToList() ?? new List<string>()));
+                builder.AddAttribute(7, "ToStringFunc", (Func<string, string>)(s => s));
+                builder.AddAttribute(8, "MultiSelectionDelimiter", "、");
+                builder.AddAttribute(9, "PopoverClass", "operator-select-popover");
+                builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
+                {
+                    foreach (var name in GetPersonOptions(r.RepairPersons))
+                    {
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", name);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, name)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             default:

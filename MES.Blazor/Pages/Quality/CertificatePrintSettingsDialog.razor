@@ -157,7 +157,7 @@
         new() { Key = CertificatePrintKeys.BasicInfoValueFontSize, Value = "9", DisplayName = "基本信息值字号", Remark = "客户/标准/名称/交货状态等值" },
         new() { Key = CertificatePrintKeys.SectionTitleFontSize, Value = "9", DisplayName = "区块标题字号", Remark = "基本信息+三张明细表标题条" },
         new() { Key = CertificatePrintKeys.MaterialTableFontSize, Value = "9", DisplayName = "物料信息表字号", Remark = "物料信息表内容" },
-        new() { Key = CertificatePrintKeys.ChemistryTableFontSize, Value = "9", DisplayName = "化学成分表字号", Remark = "16列宽表内容" },
+        new() { Key = CertificatePrintKeys.ChemistryTableFontSize, Value = "9", DisplayName = "化学成分表字号", Remark = "17列宽表内容" },
         new() { Key = CertificatePrintKeys.InspectionTableFontSize, Value = "9", DisplayName = "检验检测表字号", Remark = "21列宽表内容" },
         new() { Key = CertificatePrintKeys.TableHeaderFontSizeDelta, Value = "0.5", DisplayName = "表头字号增量", Remark = "表头=表内容字号+此增量" },
         new() { Key = CertificatePrintKeys.SectionSpacing, Value = "5", DisplayName = "区块间距", Remark = "基本信息与三张明细表之间的顶部间距" },
@@ -166,10 +166,10 @@
         new() { Key = CertificatePrintKeys.FooterTextFontSize, Value = "8", DisplayName = "页脚三栏字号", Remark = "备注/盖章/签发人" },
     };
 
-    /// <summary>默认列定义：与种子迁移 SeedCertificatePrintColumnDefinition（48 行）保持一致</summary>
+    /// <summary>默认列定义：与种子迁移 SeedCertificatePrintColumnDefinition（49 行）保持一致</summary>
     private static List<CertificatePrintColumnDefinitionDto> GetDefaultColumns()
     {
-        var list = new List<CertificatePrintColumnDefinitionDto>(48);
+        var list = new List<CertificatePrintColumnDefinitionDto>(49);
         void Add(string block, string key, string label, string labelEn, int idx, int weight)
             => list.Add(new CertificatePrintColumnDefinitionDto { BlockKey = block, FieldKey = key, Label = label, LabelEn = labelEn, Visible = true, ColumnIndex = idx, ColumnWeight = weight });
 
@@ -189,10 +189,10 @@
         Add("Material", "Meters", "米数", "Meters", 7, 3);
         Add("Material", "Weight", "重量(kg)", "Weight (kg)", 8, 3);
 
-        // 化学成分（16 = 元素 + C~W 15 元素）
+        // 化学成分（17 = 元素 + C~V 16 元素）
         Add("Chemistry", "Element", "元素", "Element", 1, 2);
-        var chemKeys = new[] { "C", "Si", "Mn", "P", "S", "Ni", "Cr", "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W" };
-        var chemEn = new[] { "Carbon", "Silicon", "Manganese", "Phosphorus", "Sulfur", "Nickel", "Chromium", "Molybdenum", "Copper", "Nitrogen", "Niobium", "Titanium", "Iron", "Aluminum", "Tungsten" };
+        var chemKeys = new[] { "C", "Si", "Mn", "P", "S", "Ni", "Cr", "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V" };
+        var chemEn = new[] { "Carbon", "Silicon", "Manganese", "Phosphorus", "Sulfur", "Nickel", "Chromium", "Molybdenum", "Copper", "Nitrogen", "Niobium", "Titanium", "Iron", "Aluminum", "Tungsten", "Vanadium" };
         for (int i = 0; i < chemKeys.Length; i++)
             Add("Chemistry", chemKeys[i], chemKeys[i], chemEn[i], i + 2, 2);
 

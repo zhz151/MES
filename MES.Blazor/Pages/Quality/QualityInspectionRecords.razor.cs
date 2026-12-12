@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -568,8 +567,11 @@ public partial class QualityInspectionRecords
     {
         var parameters = new DialogParameters
         {
-            ["RecordId"] = item.Id,
-            ["ProductionBatchNo"] = item.ProductionBatchNo
+            [nameof(InspectionPhotoDialog.RecordId)] = item.Id,
+            [nameof(InspectionPhotoDialog.ProductionBatchNo)] = item.ProductionBatchNo,
+            [nameof(InspectionPhotoDialog.MaxCount)] = QualityPhotoLimits.PerRecord,
+            // 仅行处于编辑态时可补拍/删除，非编辑态点「照片」只读查看
+            [nameof(InspectionPhotoDialog.ReadOnly)] = !_editingIds.Contains(item.Id)
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseButton = true };
         var dialog = await DialogService.ShowAsync<InspectionPhotoDialog>("检验照片", parameters, options);

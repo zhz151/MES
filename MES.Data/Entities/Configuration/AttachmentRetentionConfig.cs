@@ -2,7 +2,7 @@ namespace MES.Data.Entities.Configuration;
 
 /// <summary>
 /// 附件保留期配置 —— 「系统-附件保留期」单表单行配置。
-/// 2026-11-04 自全局参数 AttachmentRetention 类目拆出：附件类型固定（现 5 类），
+/// 2026-11-04 自全局参数 AttachmentRetention 类目拆出：附件类型固定（现 7 类），
 /// EAV 行集形态不便于「开关 + 批大小 + 各类年限」整组维护，改单表单行。
 /// </summary>
 public class AttachmentRetentionConfig : BaseEntity
@@ -22,11 +22,17 @@ public class AttachmentRetentionConfig : BaseEntity
     /// <summary>巡检 / 整改验证照片保留年数（≤0 = 不清理）</summary>
     public int InspectionPatrolYears { get; set; } = 1;
 
-    /// <summary>不合格反馈照片保留年数（≤0 = 不清理）</summary>
+    /// <summary>自检反馈照片保留年数（≤0 = 不清理）</summary>
     public int NonconformingFeedbackYears { get; set; } = 5;
 
     /// <summary>坯料称重照片保留年数（≤0 = 不清理）</summary>
     public int BatchWeighingYears { get; set; } = 1;
+
+    /// <summary>维修记录照片保留年数（≤0 = 不清理，2026-12-12 新增）</summary>
+    public int RepairOrderYears { get; set; } = 1;
+
+    /// <summary>理化检验 / 炉号登记照片保留年数（≤0 = 不清理，2026-12-12 新增）</summary>
+    public int QualityTestYears { get; set; } = 1;
 
     /// <summary>备注</summary>
     public string? Remark { get; set; }

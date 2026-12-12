@@ -5,7 +5,6 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Core.DTOs.Configuration
 @using MES.Core.DTOs.Quality
-@using MES.Core.Enums
 @inject NonconformingFeedbackService FeedbackService
 @inject EmployeeService EmployeeService
 @inject NavigationManager Navigation
@@ -107,57 +106,23 @@
                     </MudSelect>
                 </MudItem>
 
-                <MudItem xs="12" sm="6" md="3">
-                    <div class="d-flex align-center">
-                        <MudText Typo="Typo.body2" Class="mr-2">产类：</MudText>
-                        @if (!string.IsNullOrEmpty(_form.ProductStatus))
-                        {
-                            <MudChip T="string" Size="Size.Small" Color="@DisplayHelper.GetProductStatusColor(_form.ProductStatus)">
-                                @DisplayHelper.GetProductStatusText(_form.ProductStatus)
-                            </MudChip>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.caption" Class="text-secondary">保存后系统自动计算</MudText>
-                        }
-                    </div>
-                </MudItem>
                 <MudItem xs="12">
-                    <MudTextField T="string" Label="问题描述" @bind-Value="_form.ProblemDescription"
+                    <MudTextField T="string" Label="问题描述 *" @bind-Value="_form.ProblemDescription"
                                   Lines="3" Variant="Variant.Outlined" />
                 </MudItem>
 
                 <MudItem xs="12">
-                    <MudText Typo="Typo.subtitle2" Class="mb-2">
-                        问题照片
-                        <MudText Typo="Typo.caption" Class="ml-2 text-secondary">
-                            （最多 @MaxAttachments 张，支持 jpg/png/webp/gif/bmp，上传前自动压缩；登记方与处置方均可上传）
-                        </MudText>
-                    </MudText>
-                    <div class="d-flex flex-wrap align-center" style="gap:12px;">
-                        @foreach (var photo in _photos)
-                        {
-                            <div class="attachment-thumb">
-                                <img src="@photo.PreviewUrl" alt="@photo.FileName" />
-                                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
-                                               Color="Color.Error" Class="attachment-remove"
-                                               Title="删除照片"
-                                               OnClick="() => RemovePhotoAsync(photo)" />
-                            </div>
-                        }
-                        @if (_photos.Count < MaxAttachments)
-                        {
-                            <div>
-                                <input type="file" accept="image/*" multiple @ref="_fileInput"
-                                       style="display:none" @onchange="OnFilesSelected" />
-                                <MudButton Variant="Variant.Outlined" Color="Color.Primary"
-                                           StartIcon="@Icons.Material.Filled.AddAPhoto"
-                                           OnClick="OpenFilePicker" Disabled="@_isUploading">
-                                    添加照片
-                                </MudButton>
-                            </div>
-                        }
-                    </div>
+                    <MudTextField T="string" Label="现场处理" @bind-Value="_form.OnSiteAction"
+                                  Lines="2" Variant="Variant.Outlined" />
+                </MudItem>
+
+                <MudItem xs="12">
+                    <ScanPhotoPicker Title="问题照片"
+                                     Photos="_photos"
+                                     MaxCount="MaxAttachments"
+                                     Disabled="_isSaving"
+                                     OnDeleteExisting="RemovePhotoAsync" />
+                    <MudText Typo="Typo.caption" Class="ml-2 text-secondary">登记方与处置方均可上传</MudText>
                 </MudItem>
             </MudGrid>
 

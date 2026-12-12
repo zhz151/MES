@@ -96,7 +96,8 @@ public class GradeChemicalCompositionService : IGradeChemicalCompositionService
                 Titanium = g.Titanium,
                 Iron = g.Iron,
                 Aluminum = g.Aluminum,
-                Tungsten = g.Tungsten
+                Tungsten = g.Tungsten,
+                Vanadium = g.Vanadium
             })
             .ToListAsync();
 
@@ -133,7 +134,8 @@ public class GradeChemicalCompositionService : IGradeChemicalCompositionService
                 Titanium = g.Titanium,
                 Iron = g.Iron,
                 Aluminum = g.Aluminum,
-                Tungsten = g.Tungsten
+                Tungsten = g.Tungsten,
+                Vanadium = g.Vanadium
             })
             .ToListAsync();
     }
@@ -173,7 +175,8 @@ public class GradeChemicalCompositionService : IGradeChemicalCompositionService
             Titanium = request.Titanium,
             Iron = request.Iron,
             Aluminum = request.Aluminum,
-            Tungsten = request.Tungsten
+            Tungsten = request.Tungsten,
+            Vanadium = request.Vanadium
         };
 
         _context.GradeChemicalCompositions.Add(entity);
@@ -215,6 +218,7 @@ public class GradeChemicalCompositionService : IGradeChemicalCompositionService
         if (request.Iron != null) entity.Iron = request.Iron;
         if (request.Aluminum != null) entity.Aluminum = request.Aluminum;
         if (request.Tungsten != null) entity.Tungsten = request.Tungsten;
+        if (request.Vanadium != null) entity.Vanadium = request.Vanadium;
 
         await _context.SaveChangesAsync();
         return ToChemicalCompositionDto(entity);
@@ -255,6 +259,7 @@ public class GradeChemicalCompositionService : IGradeChemicalCompositionService
             ["Iron"] = all.Select(x => x.Iron).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["Aluminum"] = all.Select(x => x.Aluminum).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
             ["Tungsten"] = all.Select(x => x.Tungsten).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
+            ["Vanadium"] = all.Select(x => x.Vanadium).Where(x => x != null).Distinct().OrderBy(x => x).ToList()!,
         };
     }
 
@@ -284,6 +289,7 @@ public class GradeChemicalCompositionService : IGradeChemicalCompositionService
         Titanium = entity.Titanium,
         Iron = entity.Iron,
         Aluminum = entity.Aluminum,
-        Tungsten = entity.Tungsten
+        Tungsten = entity.Tungsten,
+        Vanadium = entity.Vanadium
     };
 }

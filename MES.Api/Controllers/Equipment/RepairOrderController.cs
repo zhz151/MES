@@ -141,6 +141,19 @@ public class RepairOrderController : ControllerBase
     }
 
     /// <summary>
+    /// 设备台账维修提醒汇总（待维修 + 维修中，分组各取前 take 条）
+    /// </summary>
+    [HttpGet("open-summary")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<OpenRepairSummaryDto>>> GetOpenRepairSummary([FromQuery] int take = 5)
+    {
+        if (take < 1) take = 1;
+        if (take > 50) take = 50;
+        var result = await _service.GetOpenRepairSummaryAsync(take);
+        return Ok(ApiResponse<OpenRepairSummaryDto>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
     /// 开始维修
     /// </summary>
     [HttpPut("{id}/start")]
@@ -164,5 +177,50 @@ public class RepairOrderController : ControllerBase
             return BadRequest(ApiResponse<RepairOrderListDto>.Fail("请求参数无效"));
         var result = await _service.CompleteRepairAsync(id, request);
         return Ok(ApiResponse<RepairOrderListDto>.Ok(result, "维修完成"));
+    }
+
+    // ========== 报修照片附件（2026-12-12，每条维修单最多 4 张，全部仅需登录） ==========
+
+    /// <summary>查询某条维修记录的照片列表</summary>
+    [HttpGet("{id}/attachments")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<RepairOrderAttachmentDto>>>> GetAttachments(int id)
+    {
+        var result = await _service.GetAttachmentsAsync(id);
+        return Ok(ApiResponse<List<RepairOrderAttachmentDto>>.Ok(result));
+    }
+
+    /// <summary>上传报修照片（单条上限 4 张，超限返回业务错误）</summary>
+    [HttpPost("{id}/attachments")]
+    [Authorize]
+    [RequestSizeLimit(20 * 1024 * 1024)]
+    public async Task<ActionResult<ApiResponse<RepairOrderAttachmentDto>>> UploadAttachment(
+        int id, [FromForm] IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(ApiResponse<RepairOrderAttachmentDto>.Fail("请选择要上传的图片"));
+
+        await using var stream = file.OpenReadStream();
+        var result = await _service.AddAttachmentAsync(id, stream, file.FileName, file.ContentType);
+        return Ok(ApiResponse<RepairOrderAttachmentDto>.Ok(result, "上传成功"));
+    }
+
+    /// <summary>读取照片内容</summary>
+    [HttpGet("{id}/attachments/{attachmentId}/file")]
+    [Authorize]
+    public async Task<IActionResult> GetAttachmentFile(int id, int attachmentId)
+    {
+        var content = await _service.GetAttachmentContentAsync(id, attachmentId);
+        if (content == null) return NotFound();
+        return File(content.Content, content.ContentType, enableRangeProcessing: true);
+    }
+
+    /// <summary>删除照片（同时删除磁盘文件）</summary>
+    [HttpDelete("{id}/attachments/{attachmentId}")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse>> DeleteAttachment(int id, int attachmentId)
+    {
+        await _service.DeleteAttachmentAsync(id, attachmentId);
+        return Ok(ApiResponse.Ok("照片已删除"));
     }
 }

@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Rendering;
 using MudBlazor;
 using MES.Blazor.Components;
 using MES.Blazor.Helpers;
@@ -7,6 +6,8 @@ using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Quality;
+using MES.Core.Enums;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using System.Text.Json;
 
@@ -33,11 +34,9 @@ public partial class InspectionPatrols
     private List<ColumnDef> _visibleColumns => _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
     /// <summary>数值列（数据格居中）</summary>
-    private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
-    { "ItemCount", "AttachmentCount" };
-    private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
+    private static bool IsNumericColumn(ColumnDef col) => col.Key == "AttachmentCount";
 
-    private const string ColumnPrefsVersion = "v2";
+    private const string ColumnPrefsVersion = "v4";
     private const string PageKey = "quality_inspection_patrol";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -48,13 +47,14 @@ public partial class InspectionPatrols
         new() { Key = "WorkOrderNo",        Label = "工单号",       SortKey = "workorderno", FilterType = "string", Width = "110" },
         new() { Key = "ProcessName",        Label = "生产模式",     SortKey = "processname", FilterType = "string", Width = "110" },
         new() { Key = "SectionName",        Label = "工段名称",     SortKey = "sectionname", FilterType = "string", Width = "100" },
-        new() { Key = "ProductStatus",      Label = "产类",         SortKey = "productstatus", FilterType = "string", Width = "80" },
         new() { Key = "PlantGrade",         Label = "工厂牌号",     SortKey = "plantgrade", FilterType = "string", Width = "110" },
         new() { Key = "ManufacturingSpec",  Label = "制造规格",     SortKey = "manufacturingspec", FilterType = "string", Width = "110" },
         new() { Key = "ProductionUnit",     Label = "在产单位/车间", SortKey = "productionunit", FilterType = "string", Width = "120" },
-        new() { Key = "ItemCount",          Label = "巡检项数",     SortKey = "itemcount", Width = "90" },
-        new() { Key = "NeedRectification",  Label = "涉及整改",     SortKey = "needrectification", Width = "90" },
-        new() { Key = "IsClosed",           Label = "是否闭环",     SortKey = "isclosed", Width = "90" },
+        new() { Key = "InspectionContent",  Label = "巡检内容描述", SortKey = "inspectioncontent", FilterType = "string", Width = "240", Visible = false },
+        new() { Key = "ResultJudgment",     Label = "结果判定",     SortKey = "resultjudgment", FilterType = "enum",
+                EnumOptions = DisplayHelper.GetEnumFilterOptions<InspectionResultJudgment>(), Width = "90" },
+        new() { Key = "OnSiteAction",       Label = "现场处理",     SortKey = "onsiteaction", Width = "180" },
+        new() { Key = "NeedReportToNcr",    Label = "上报",         SortKey = "needreporttoncr", FilterType = "boolean", BoolTrueLabel = "是", BoolFalseLabel = "否", Width = "70" },
         new() { Key = "AttachmentCount",    Label = "照片",         SortKey = "attachmentcount", Width = "70" },
         new() { Key = "DataSource",         Label = "数据来源",     SortKey = "datasource", FilterType = "string", Width = "90", Visible = false },
         new() { Key = "UpdatedTime",        Label = "更新时间",     SortKey = "updatedtime", Width = "140", Visible = false },
@@ -114,6 +114,17 @@ public partial class InspectionPatrols
                 foreach (var kvp in result.Data)
                     _filterContextOptions[kvp.Key] = kvp.Value.Select(v => new ExcelFilterOption { Value = v, Display = DisplayFilterValue(kvp.Key, v), Count = 0 }).ToList();
             }
+
+            // 枚举/布尔列：后端不返回 DISTINCT，由列定义补齐筛选选项
+            foreach (var col in _allColumns)
+            {
+                if (_filterContextOptions.ContainsKey(col.Key)) continue;
+                if (col.FilterType == "enum" && col.EnumOptions != null)
+                    _filterContextOptions[col.Key] = col.EnumOptions
+                        .Select(e => new ExcelFilterOption { Value = e.Value, Display = e.Display, Count = 0 }).ToList();
+                else if (col.FilterType == "boolean")
+                    _filterContextOptions[col.Key] = DisplayHelper.GetBoolFilterOptions(col);
+            }
         }
         catch (Exception ex)
         {
@@ -121,13 +132,12 @@ public partial class InspectionPatrols
         }
     }
 
-    /// <summary>筛选下拉显示值中文化（生产模式/工段/产类）</summary>
+    /// <summary>筛选下拉显示值中文化（生产模式/工段）</summary>
     private static string DisplayFilterValue(string fieldKey, string value) => fieldKey switch
     {
         "ProcessName" => ProcessDisplayHelper.GetProcessNameText(value),
         "SectionName" => SectionDisplayHelper.GetSectionNameText(value),
-        "ProductStatus" => DisplayHelper.GetProductStatusText(value),
-        "DataSource" => MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(value),
+        "DataSource" => StringEnumDisplayHelper.GetDataSourceText(value),
         _ => value
     };
 
@@ -202,48 +212,28 @@ public partial class InspectionPatrols
             case "WorkOrderNo": builder.AddContent(0, item.WorkOrderNo ?? ""); break;
             case "ProcessName": builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName)); break;
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
-            case "ProductStatus":
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", DisplayHelper.GetProductStatusColor(item.ProductStatus));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, DisplayHelper.GetProductStatusText(item.ProductStatus))));
-                    builder.CloseComponent();
-                }
-                break;
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
             case "ManufacturingSpec": builder.AddContent(0, item.ManufacturingSpec ?? ""); break;
             case "ProductionUnit": builder.AddContent(0, item.ProductionUnit ?? ""); break;
-            case "ItemCount":
-                if (item.ItemCount > 0)
+            case "InspectionContent": builder.AddContent(0, item.InspectionContent); break;
+            case "ResultJudgment":
                 {
-                    // 点击直接打开查看弹窗（含巡检明细与照片大图），QualityView 用户即可用
-                    builder.OpenElement(0, "span");
-                    builder.AddAttribute(1, "class", "cell-link");
-                    builder.AddAttribute(2, "onclick",
-                        EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs>(this, () => OpenViewDialog(item.Id)));
-                    builder.AddContent(3, $"{item.ItemCount} 项");
-                    builder.CloseElement();
-                }
-                else builder.AddContent(0, "-");
-                break;
-            case "NeedRectification":
-                {
+                    var isFail = item.ResultJudgment == InspectionResultJudgment.Fail;
                     builder.OpenComponent<MudChip>(0);
                     builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", item.NeedRectification ? Color.Warning : Color.Default);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.NeedRectification ? "是" : "否")));
+                    builder.AddAttribute(2, "Color", isFail ? Color.Error : Color.Success);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, EnumHelper.GetDisplayName(item.ResultJudgment))));
                     builder.CloseComponent();
                 }
                 break;
-            case "IsClosed":
-                if (!item.NeedRectification) builder.AddContent(0, "-");
-                else
+            case "OnSiteAction": builder.AddContent(0, item.OnSiteAction ?? ""); break;
+            case "NeedReportToNcr":
                 {
+                    var reported = item.ResultJudgment == InspectionResultJudgment.Fail && item.NeedReportToNcr;
                     builder.OpenComponent<MudChip>(0);
                     builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", item.IsClosed ? Color.Success : Color.Warning);
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.IsClosed ? "已闭环" : "未闭环")));
+                    builder.AddAttribute(2, "Color", reported ? Color.Warning : Color.Default);
+                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, reported ? "是" : "否")));
                     builder.CloseComponent();
                 }
                 break;
@@ -285,7 +275,7 @@ public partial class InspectionPatrols
     private void NavigateToCreate() => Navigation.NavigateTo("/quality/inspection-patrol/create");
     private void NavigateToEdit(int id) => Navigation.NavigateTo($"/quality/inspection-patrol/{id}/edit");
 
-    /// <summary>查看弹窗（只读全字段 + 巡检明细 + 照片大图 + 打印），与 QualityEdit 门控解耦</summary>
+    /// <summary>查看弹窗（只读全字段 + 巡检内容/判定/现场处理 + 照片大图 + 打印），与 QualityEdit 门控解耦</summary>
     private async Task OpenViewDialog(int id)
     {
         var options = new DialogOptions { MaxWidth = MaxWidth.Large, FullWidth = true, CloseButton = true };
@@ -293,27 +283,11 @@ public partial class InspectionPatrols
         await DialogService.ShowAsync<InspectionPatrolViewDialog>("查看巡检单", parameters, options);
     }
 
-    private async Task ToggleClosed(InspectionPatrolDto item)
-    {
-        try
-        {
-            var result = await PatrolService.SetClosedAsync(item.Id, !item.IsClosed);
-            if (result.Success)
-            {
-                item.IsClosed = !item.IsClosed;
-                Snackbar.Add(item.IsClosed ? "已标记为闭环" : "已取消闭环标记", Severity.Success);
-                StateHasChanged();
-            }
-            else Snackbar.Add(result.Message ?? "操作失败", Severity.Error);
-        }
-        catch (Exception ex) { Snackbar.Add($"操作失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error); }
-    }
-
     private async Task DeleteItem(InspectionPatrolDto item)
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
         {
-            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的巡检单吗？\n\n关联的巡检明细与照片将一并删除，且数据不可恢复！",
+            ["ContentText"] = $"确定要删除生产批号 \"{item.ProductionBatchNo}\" 的巡检单吗？\n\n关联的照片将一并删除，且数据不可恢复！",
             ["ConfirmText"] = "确认删除",
             ["Color"] = Color.Error
         });

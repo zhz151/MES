@@ -39,6 +39,8 @@ public class ChemicalValidationRuleDto
     public string? AlMax { get; set; }
     public string? WMin { get; set; }
     public string? WMax { get; set; }
+    public string? VMin { get; set; }
+    public string? VMax { get; set; }
     public string? PRENMin { get; set; }
 
     public DateTimeOffset CreatedTime { get; set; }
@@ -112,6 +114,10 @@ public class CreateChemicalValidationRuleRequest
     [MaxLength(50)]
     public string? WMax { get; set; }
     [MaxLength(50)]
+    public string? VMin { get; set; }
+    [MaxLength(50)]
+    public string? VMax { get; set; }
+    [MaxLength(50)]
     public string? PRENMin { get; set; }
 }
 
@@ -180,6 +186,10 @@ public class UpdateChemicalValidationRuleRequest
     public string? WMin { get; set; }
     [MaxLength(50)]
     public string? WMax { get; set; }
+    [MaxLength(50)]
+    public string? VMin { get; set; }
+    [MaxLength(50)]
+    public string? VMax { get; set; }
     [MaxLength(50)]
     public string? PRENMin { get; set; }
 }

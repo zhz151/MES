@@ -740,6 +740,67 @@ public class EquipmentService : IEquipmentService
         return contexts;
     }
 
+    public async Task<EquipmentAttentionSummaryDto> GetAttentionSummaryAsync(int take)
+    {
+        if (take < 1) take = 1;
+        var today = DateTime.Today;
+
+        // 待点检：需点检且（从未点检 或 距最近一次 ≥ 周期）—— 与台账「点检状况=逾期」同口径
+        var inspQuery = _context.Equipment.AsNoTracking()
+            .Where(e => e.NeedInspection
+                && (_context.InspectionRecords.Where(r => r.EquipmentId == e.Id && r.ActualDate != null).Max(r => r.ActualDate) == null
+                    || EF.Functions.DateDiffDay(
+                        _context.InspectionRecords.Where(r => r.EquipmentId == e.Id && r.ActualDate != null).Max(r => r.ActualDate),
+                        today) >= e.InspectionCycleDays));
+
+        var inspCount = await inspQuery.CountAsync();
+        // 最久未点检的排前（从未点检 = null，SQL Server ASC 下 null 最前）
+        var inspItems = await inspQuery
+            .OrderBy(e => _context.InspectionRecords.Where(r => r.EquipmentId == e.Id && r.ActualDate != null).Max(r => r.ActualDate))
+            .Take(take)
+            .Select(e => new EquipmentAttentionItemDto
+            {
+                Id = e.Id,
+                EquipmentCode = e.EquipmentCode,
+                EquipmentName = e.EquipmentShortName ?? e.EquipmentName,
+                Location = e.Location,
+                LastDate = _context.InspectionRecords.Where(r => r.EquipmentId == e.Id && r.ActualDate != null).Max(r => r.ActualDate),
+                CycleDays = e.InspectionCycleDays,
+                Person = e.InspectionPerson
+            }).ToListAsync();
+
+        // 待保养：需保养且（从未保养 或 距最近一次 ≥ 周期）—— 与台账「保养状况=逾期」同口径
+        var maintQuery = _context.Equipment.AsNoTracking()
+            .Where(e => e.NeedMaintenance
+                && (_context.MaintenanceOrders.Where(m => m.EquipmentId == e.Id && m.ActualDate != null).Max(m => m.ActualDate) == null
+                    || EF.Functions.DateDiffDay(
+                        _context.MaintenanceOrders.Where(m => m.EquipmentId == e.Id && m.ActualDate != null).Max(m => m.ActualDate),
+                        today) >= e.MaintCycleDays));
+
+        var maintCount = await maintQuery.CountAsync();
+        var maintItems = await maintQuery
+            .OrderBy(e => _context.MaintenanceOrders.Where(m => m.EquipmentId == e.Id && m.ActualDate != null).Max(m => m.ActualDate))
+            .Take(take)
+            .Select(e => new EquipmentAttentionItemDto
+            {
+                Id = e.Id,
+                EquipmentCode = e.EquipmentCode,
+                EquipmentName = e.EquipmentShortName ?? e.EquipmentName,
+                Location = e.Location,
+                LastDate = _context.MaintenanceOrders.Where(m => m.EquipmentId == e.Id && m.ActualDate != null).Max(m => m.ActualDate),
+                CycleDays = e.MaintCycleDays,
+                Person = e.MaintPerson
+            }).ToListAsync();
+
+        return new EquipmentAttentionSummaryDto
+        {
+            OverdueInspectionCount = inspCount,
+            OverdueInspectionItems = inspItems,
+            OverdueMaintCount = maintCount,
+            OverdueMaintItems = maintItems
+        };
+    }
+
     private static LifecycleStatus ToLifecycleStatus(string? value)
         => Enum.TryParse<LifecycleStatus>(value ?? "", out var r) ? r : default;
 

@@ -55,6 +55,7 @@
                             <MudTh Style="min-width: 80px;">Fe</MudTh>
                             <MudTh Style="min-width: 80px;">Al</MudTh>
                             <MudTh Style="min-width: 80px;">W</MudTh>
+                            <MudTh Style="min-width: 80px;">V</MudTh>
                             <MudTh Style="min-width: 50px;">操作</MudTh>
                         </HeaderContent>
                         <RowTemplate Context="row">
@@ -76,6 +77,7 @@
                             <MudTd><MudTextField T="string" @bind-Value="row.Iron" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.Aluminum" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd><MudTextField T="string" @bind-Value="row.Tungsten" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
+                            <MudTd><MudTextField T="string" @bind-Value="row.Vanadium" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd>
                             <MudTd>
                                 @if (rows.Count > 1)
                                 {
@@ -116,6 +118,7 @@
         public string? Iron { get; set; }
         public string? Aluminum { get; set; }
         public string? Tungsten { get; set; }
+        public string? Vanadium { get; set; }
     }
 
     protected override void OnInitialized()
@@ -181,7 +184,8 @@
                 Titanium = r.Titanium,
                 Iron = r.Iron,
                 Aluminum = r.Aluminum,
-                Tungsten = r.Tungsten
+                Tungsten = r.Tungsten,
+                Vanadium = r.Vanadium
             };
 
             try

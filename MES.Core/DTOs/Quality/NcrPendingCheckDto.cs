@@ -32,6 +32,9 @@ public class NcrPendingCheckDto
     /// <summary>检验日期（取检验记录的检验日期）</summary>
     public DateTime ReportDate { get; set; }
 
+    /// <summary>反馈时间（系统录入时间，取各来源实体的 CreatedTime）</summary>
+    public DateTimeOffset CreatedTime { get; set; }
+
     /// <summary>
     /// 来源类型（<see cref="NcrPendingSourceType"/> 枚举名）：
     /// ProcessInspection=过程检验 / FinalInspection=成品检验 / NonconformingFeedback=自检反馈
@@ -45,10 +48,16 @@ public class NcrPendingCheckDto
     public NcrPendingBucket Bucket { get; set; }
 
     /// <summary>
-    /// 来源不合格反馈单 Id（仅 SourceType=NonconformingFeedback 时有值）；
+    /// 来源自检反馈单 Id（仅 SourceType=NonconformingFeedback 时有值）；
     /// 前端据此在创建 NCR 时回传，服务端写入 <c>Ncr.NonconformingFeedbackId</c> 完成闭环。
     /// </summary>
     public int? NonconformingFeedbackId { get; set; }
+
+    /// <summary>
+    /// 来源巡检单 Id（仅 SourceType=InspectionPatrol 时有值）；
+    /// 前端据此在创建 NCR 时回传，服务端写入 <c>Ncr.InspectionPatrolId</c> 完成闭环。
+    /// </summary>
+    public int? InspectionPatrolId { get; set; }
 
     /// <summary>
     /// 来源检验记录 Id（仅 SourceType=ProcessInspection/FinalInspection 时有值）：建单单位=单条检验记录，
@@ -72,7 +81,7 @@ public class NcrPendingCheckDto
     /// </summary>
     public string? GroupKey { get; set; }
 
-    /// <summary>工段名称（过程检验来源与不合格反馈「生产工段/过程检验」来源有值，存英文 Key）</summary>
+    /// <summary>工段名称（过程检验/成品检验/自检反馈/巡检均有值，存英文 Key）</summary>
     public string? SectionName { get; set; }
 
     /// <summary>物料名称（成品检验用，对应钢管类别）</summary>
@@ -81,12 +90,15 @@ public class NcrPendingCheckDto
     /// <summary>检验员（→反馈人）</summary>
     public string? Inspector { get; set; }
 
-    /// <summary>次品情况描述（→问题描述）</summary>
+    /// <summary>次品情况描述（→问题描述；巡检取巡检内容，不含现场处理）</summary>
     public string? DefectDescription { get; set; }
+
+    /// <summary>现场处理（自检反馈/巡检有值）</summary>
+    public string? OnSiteAction { get; set; }
 
     /// <summary>
     /// 次品流向（组内支数最多的流向；并列时按 返整 &gt; 入在制库 &gt; 可入备库 &gt; 入次品库 &gt; 退货 定序取首）。
-    /// 空 = 来源为不合格反馈（人工上报不预设流向，且其 NCR 处置方式由质量负责人另行判定）。
+    /// 空 = 来源为自检反馈（人工上报不预设流向，且其 NCR 处置方式由质量负责人另行判定）。
     /// </summary>
     public FlowDirection? FlowDirection { get; set; }
 

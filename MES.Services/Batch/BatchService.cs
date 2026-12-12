@@ -1280,6 +1280,19 @@ public class BatchService : IBatchService
             var inspectionPatrols = await _context.InspectionPatrols
                 .Where(p => processGroupIds.Contains(p.ProcessGroupId))
                 .ToListAsync();
+
+            // Ncr.InspectionPatrolId 外键为 NO ACTION（避免多重级联路径），删巡检单前须先断开来源引用，
+            // 否则会阻塞删除；Ncr 本体保留，仅失去来源链接。
+            var patrolIds = inspectionPatrols.Select(p => p.Id).ToList();
+            if (patrolIds.Count > 0)
+            {
+                var linkedNcrs = await _context.Ncrs
+                    .Where(n => n.InspectionPatrolId.HasValue && patrolIds.Contains(n.InspectionPatrolId.Value))
+                    .ToListAsync();
+                foreach (var ncr in linkedNcrs)
+                    ncr.InspectionPatrolId = null;
+            }
+
             _context.InspectionPatrols.RemoveRange(inspectionPatrols);
 
             var nonconformingFeedbacks = await _context.NonconformingFeedbacks

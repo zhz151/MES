@@ -982,7 +982,9 @@ public partial class FinishedPackagings
         {
             { x => x.RecordId, item.Id },
             { x => x.ProductionBatchNo, item.ProductionBatchNo },
-            { x => x.MaxCount, ProductionRecordPhotoLimits.PerRecord }
+            { x => x.MaxCount, ProductionRecordPhotoLimits.PerRecord },
+            // 仅行处于编辑态时可补拍/删除，非编辑态点「照片」只读查看
+            { x => x.ReadOnly, !_editingIds.Contains(item.Id) }
         };
         var dialog = await DialogService.ShowAsync<FinishedPackagingPhotoDialog>("成品包装照片", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });

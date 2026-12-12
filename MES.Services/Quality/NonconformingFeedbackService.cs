@@ -2,9 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
-using MES.Core.Enums;
 using MES.Core.Exceptions;
-using MES.Core.Helpers;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Interfaces.Quality;
@@ -30,6 +28,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     private readonly IAttachmentStorage _storage;
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
+    private readonly IOperatorNameValidator _operatorNameValidator;
 
     /// <summary>附件张数上限（单一出口见 QualityPhotoLimits）</summary>
     private const int MaxAttachments = QualityPhotoLimits.PerRecord;
@@ -39,13 +38,15 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         IMemoryCache cache,
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
-        ISectionNameDisplayService sectionNameDisplayService)
+        ISectionNameDisplayService sectionNameDisplayService,
+        IOperatorNameValidator operatorNameValidator)
     {
         _context = context;
         _cache = cache;
         _storage = storage;
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
+        _operatorNameValidator = operatorNameValidator;
     }
 
     public int MaxAttachmentCount => MaxAttachments;
@@ -68,12 +69,11 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 (r.WorkOrderNo != null && r.WorkOrderNo.Contains(kw)) ||
                 r.Reporter.Contains(kw) ||
                 r.ProcessName.Contains(kw) ||
-                r.SourceType.Contains(kw) ||
                 (r.SectionName != null && r.SectionName.Contains(kw)) ||
                 (r.ManufacturingSpec != null && r.ManufacturingSpec.Contains(kw)) ||
                 (r.PlantGrade != null && r.PlantGrade.Contains(kw)) ||
-                (r.ProductStatus != null && r.ProductStatus.Contains(kw)) ||
                 (r.ProblemDescription != null && r.ProblemDescription.Contains(kw)) ||
+                (r.OnSiteAction != null && r.OnSiteAction.Contains(kw)) ||
                 (r.DataSource != null && r.DataSource.Contains(kw)));
         }
 
@@ -117,10 +117,14 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
 
     public async Task<NonconformingFeedbackDto> CreateAsync(CreateNonconformingFeedbackRequest request)
     {
-        // 反馈人非空校验放这里而非 DTO 的 [Required]：扫码链由 ScanQualityService 先覆写成登录人再调用本方法，
-        // 留在 DTO 上会在覆写之前被 [ApiController] 模型校验拦下（2026-09-14 事故：扫码提交报「反馈人不能为空」）。
+        // 反馈人非空校验放这里而非 DTO 的 [Required]：扫码链由 ScanQualityService 先补值（客户端所选优先）再调用本方法，
+        // 留在 DTO 上会在补值之前被 [ApiController] 模型校验拦下（2026-09-14 事故：扫码提交报「反馈人不能为空」）。
         if (string.IsNullOrWhiteSpace(request.Reporter))
             throw new BusinessException("反馈人不能为空");
+        // 反馈人实名：必须命中启用员工表（与巡检人同口径）
+        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Reporter, roleLabel: "反馈人");
+        if (string.IsNullOrWhiteSpace(request.ProblemDescription))
+            throw new BusinessException("问题描述不能为空");
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
@@ -132,8 +136,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             .Where(pg => pg.ProductionBatchId == batch.Id)
             .ToListAsync();
 
-        var sourceType = ParseSourceType(request.SourceType);
-        var sectionName = NormalizeSection(sourceType, request.SectionName);
+        var sectionName = NormalizeSection(request.SectionName);
 
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, request.ProcessName, request.ManufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber, sectionName, pgId, processGroups);
@@ -143,7 +146,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             ReportDate = request.ReportDate,
             Reporter = request.Reporter,
             DataSource = string.IsNullOrWhiteSpace(request.DataSource) ? "MANUAL" : request.DataSource,
-            SourceType = sourceType.ToString(),
             ProductionBatchId = batch.Id,
             ProductionBatchNo = batch.ProductionBatchNo,
             WorkOrderNo = batch.WorkOrderNo,
@@ -152,10 +154,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             ManufacturingSpec = request.ManufacturingSpec,
             SectionName = sectionName,
             SequenceNumber = seqNum,
-            ProductStatus = ProductStatusHelper.Calculate(
-                request.ProcessName, request.ManufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification),
             PlantGrade = batch.PlantGrade,
-            ProblemDescription = request.ProblemDescription
+            ProblemDescription = request.ProblemDescription?.Trim(),
+            OnSiteAction = string.IsNullOrWhiteSpace(request.OnSiteAction) ? null : request.OnSiteAction.Trim()
         };
 
         _context.NonconformingFeedbacks.Add(entity);
@@ -184,15 +185,15 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var manufacturingSpec = request.ManufacturingSpec ?? entity.ManufacturingSpec;
 
         // 自检反馈只做生产工段自报：只校验工段
-        var sourceType = ParseSourceType(request.SourceType);
-        var sectionName = NormalizeSection(sourceType, request.SectionName);
+        var sectionName = NormalizeSection(request.SectionName);
+        if (string.IsNullOrWhiteSpace(request.ProblemDescription))
+            throw new BusinessException("问题描述不能为空");
 
         var pgId = ResolveProcessGroupId(request.ProcessGroupId, processName, manufacturingSpec, processGroups);
         var seqNum = ResolveSequenceNumber(request.SequenceNumber, sectionName, pgId, processGroups);
 
         entity.ReportDate = request.ReportDate;
         entity.Reporter = string.IsNullOrWhiteSpace(request.Reporter) ? entity.Reporter : request.Reporter;
-        entity.SourceType = sourceType.ToString();
         entity.ProductionBatchId = batch.Id;
         entity.ProductionBatchNo = batch.ProductionBatchNo;
         entity.WorkOrderNo = batch.WorkOrderNo;
@@ -201,10 +202,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         entity.ManufacturingSpec = manufacturingSpec;
         entity.SectionName = sectionName;
         entity.SequenceNumber = seqNum;
-        entity.ProductStatus = ProductStatusHelper.Calculate(
-            processName, manufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification);
         entity.PlantGrade = batch.PlantGrade;
-        entity.ProblemDescription = request.ProblemDescription;
+        entity.ProblemDescription = request.ProblemDescription?.Trim();
+        entity.OnSiteAction = string.IsNullOrWhiteSpace(request.OnSiteAction) ? null : request.OnSiteAction.Trim();
 
         await _context.SaveChangesAsync();
         InvalidateFilterContexts();
@@ -244,11 +244,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                     r.ProductionBatchNo,
                     r.WorkOrderNo,
                     r.ProcessName,
-                    r.SourceType,
                     r.SectionName,
                     r.ManufacturingSpec,
                     r.PlantGrade,
-                    r.ProductStatus,
                     r.DataSource,
                     r.ReportDate
                 })
@@ -260,11 +258,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
                 ["ProductionBatchNo"] = Distinct(all.Select(x => x.ProductionBatchNo)),
                 ["WorkOrderNo"] = Distinct(all.Select(x => x.WorkOrderNo)),
                 ["ProcessName"] = Distinct(all.Select(x => x.ProcessName)),
-                ["SourceType"] = Distinct(all.Select(x => x.SourceType)),
                 ["SectionName"] = Distinct(all.Select(x => x.SectionName)),
                 ["ManufacturingSpec"] = Distinct(all.Select(x => x.ManufacturingSpec)),
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
-                ["ProductStatus"] = Distinct(all.Select(x => x.ProductStatus)),
                 ["DataSource"] = Distinct(all.Select(x => x.DataSource)),
                 ["ReportDate"] = all.Select(x => x.ReportDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
             };
@@ -278,7 +274,17 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var batch = await _context.ProductionBatches
             .AsNoTracking()
             .Where(b => b.ProductionBatchNo == batchNo)
-            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.PlantGrade })
+            .Select(b => new
+            {
+                b.Id,
+                b.ProductionBatchNo,
+                b.WorkOrderNo,
+                b.PlantGrade,
+                b.CurrentGroupName,
+                b.CurrentSectionName,
+                b.CurrentSectionCompleted,
+                b.NextSectionName
+            })
             .FirstOrDefaultAsync();
         if (batch == null) return null;
 
@@ -288,12 +294,23 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             .OrderBy(pg => pg.SequenceNumber)
             .ToListAsync();
 
+        // 定位建议（与巡检/生产执行计划同口径）：当前工段未完工→在产，已完工/未开工→待产下一工段
+        var position = BatchPositionHelper.Resolve(
+            batch.CurrentGroupName,
+            batch.CurrentSectionName,
+            batch.CurrentSectionCompleted,
+            batch.NextSectionName,
+            processGroups);
+
         return new NonconformingFeedbackLookupResultDto
         {
             ProductionBatchId = batch.Id,
             ProductionBatchNo = batch.ProductionBatchNo,
             WorkOrderNo = batch.WorkOrderNo,
             PlantGrade = batch.PlantGrade,
+            SuggestedProcessGroupId = position.ProcessGroupId,
+            SuggestedSectionKey = position.SectionKey,
+            SuggestedIsPending = position.IsPending,
             // 该批次是否存在「附加成检」生产模式 —— 成品检验档据此推导成检类型显示
             // （有附加成检：附加成检生产模式=成检，其余生产模式无成检类型；无附加成检：全部=成检）
             // ⚠️ 2026-11-01：「预检」已删除
@@ -452,24 +469,12 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     }
 
     /// <summary>
-    /// 解析来源类型（枚举名，容忍中文）。DTO 层 [Required] 已拦截空值，此处缺失/非法一律抛业务异常。
-    /// </summary>
-    private static NonconformingFeedbackSourceType ParseSourceType(string? sourceType)
-    {
-        var parsed = EnumHelper.TryParse<NonconformingFeedbackSourceType>(sourceType);
-        if (parsed == null)
-            throw new BusinessException($"来源类型无效：{sourceType}");
-        return parsed.Value;
-    }
-
-    /// <summary>
     /// 归一化工段：自检反馈只做生产工段自报，工段必填。
     /// </summary>
-    private static string NormalizeSection(
-        NonconformingFeedbackSourceType sourceType, string? sectionName)
+    private static string NormalizeSection(string? sectionName)
     {
         if (string.IsNullOrWhiteSpace(sectionName))
-            throw new BusinessException($"{EnumHelper.GetDisplayName(sourceType)}来源须选择工段");
+            throw new BusinessException("请选择工段");
         return sectionName.Trim();
     }
 
@@ -497,7 +502,6 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         ReportDate = e.ReportDate,
         Reporter = e.Reporter,
         DataSource = e.DataSource,
-        SourceType = e.SourceType,
         ProductionBatchId = e.ProductionBatchId,
         ProductionBatchNo = e.ProductionBatchNo,
         WorkOrderNo = e.WorkOrderNo,
@@ -506,9 +510,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         ManufacturingSpec = e.ManufacturingSpec,
         SectionName = e.SectionName,
         SequenceNumber = e.SequenceNumber,
-        ProductStatus = e.ProductStatus,
         PlantGrade = e.PlantGrade,
         ProblemDescription = e.ProblemDescription,
+        OnSiteAction = e.OnSiteAction,
         AttachmentCount = e.Attachments.Count,
         CreatedTime = e.CreatedTime,
         UpdatedTime = e.UpdatedTime

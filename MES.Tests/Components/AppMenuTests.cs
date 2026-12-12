@@ -235,7 +235,7 @@ public class AppMenuTests
         var scan = Node("扫码操作");
         scan.Policy.Should().BeNull(); // 整组仅需登录
         scan.Children.Should().Contain(n => n.Label == "报工扫码" && n.Href == "/mobile-report" && n.Policy == null);
-        scan.Children.Should().Contain(n => n.Label == "设备扫码" && n.Href == "/equipment-scan" && n.Policy == null);
+        scan.Children.Should().Contain(n => n.Label == "设备扫码报维修" && n.Href == "/repair-execute" && n.Policy == null);
 
         // 2026-12-11：巡检/自检统一并入「报工扫码」，原「巡检扫码」「自检反馈扫码」页下线
         scan.Children.Should().NotContain(n => n.Href == "/mobile-quality/patrol" || n.Href == "/mobile-quality/feedback");

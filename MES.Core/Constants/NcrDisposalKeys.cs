@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 
 namespace MES.Core.Constants;
 
@@ -101,5 +100,35 @@ public static class NcrDisposalKeys
         if (KeyToChinese.TryGetValue(value, out var cn)) return cn;
         // 已是中文（存量）或未知值：原样返回
         return value;
+    }
+
+    /// <summary>
+    /// 多选归一：逗号分隔（兼容中英文逗号）逐项 ToKey，去重后以英文逗号拼接；全部无效返回 null。
+    /// 用于「处置方式」多选存储（存原列 DisposalMethod）。
+    /// </summary>
+    public static string? NormalizeMulti(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var keys = value
+            .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(ToKey)
+            .Where(k => !string.IsNullOrEmpty(k))
+            .Select(k => k!)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return keys.Count == 0 ? null : string.Join(",", keys);
+    }
+
+    /// <summary>
+    /// 多选显示：逗号分隔各 Key 逐项转中文，以「、」拼接。
+    /// </summary>
+    public static string? ToChineseMulti(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var parts = value
+            .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(v => ToChinese(v) ?? v)
+            .ToList();
+        return parts.Count == 0 ? null : string.Join("、", parts);
     }
 }

@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 namespace MES.Api.Controllers.Quality;
 
 /// <summary>
-/// 巡检单控制器 — 质量检验的一种类型（过程巡检记录，含巡检明细与整改闭环）
+/// 巡检单控制器 — 质量检验的一种类型（过程巡检记录：巡检内容 + 结果判定 + 现场处理 + 上报）
 /// </summary>
 [Route("api/inspection-patrol")]
 [ApiController]
@@ -59,7 +59,7 @@ public class InspectionPatrolController : ControllerBase
         return Ok(ApiResponse<PagedResult<InspectionPatrolDto>>.Ok(result));
     }
 
-    /// <summary>获取详情（含巡检明细与附件列表）</summary>
+    /// <summary>获取详情（含附件列表）</summary>
     [HttpGet("{id}")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<ActionResult<ApiResponse<InspectionPatrolDto>>> GetById(int id)
@@ -97,15 +97,6 @@ public class InspectionPatrolController : ControllerBase
     {
         await _service.DeleteAsync(id);
         return Ok(ApiResponse.Ok("删除成功"));
-    }
-
-    /// <summary>切换「是否闭环」标记</summary>
-    [HttpPut("{id}/closed")]
-    [Authorize(Roles = Roles.Policies.QualityEdit)]
-    public async Task<ActionResult<ApiResponse>> SetClosed(int id, [FromQuery] bool isClosed)
-    {
-        await _service.SetClosedAsync(id, isClosed);
-        return Ok(ApiResponse.Ok(isClosed ? "已标记为闭环" : "已取消闭环标记"));
     }
 
     /// <summary>各列去重值，用于 ExcelFilter 下拉</summary>
@@ -147,7 +138,7 @@ public class InspectionPatrolController : ControllerBase
         return Ok(ApiResponse<List<InspectionPatrolAttachmentDto>>.Ok(result));
     }
 
-    /// <summary>上传附件（photoType: Patrol=巡检照片 / Rectification=整改验证照片）</summary>
+    /// <summary>上传附件（photoType: Patrol=巡检照片）</summary>
     [HttpPost("{id}/attachments")]
     [Authorize(Roles = Roles.Policies.QualityEdit)]
     [RequestSizeLimit(20 * 1024 * 1024)]
@@ -185,7 +176,7 @@ public class InspectionPatrolController : ControllerBase
 
     // ========== 打印 ==========
 
-    /// <summary>打印单条巡检单（生成 PDF，含巡检照片与整改验证照片）</summary>
+    /// <summary>打印单条巡检单（生成 PDF，含巡检照片）</summary>
     [HttpPost("{id}/print-file")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<IActionResult> PrintFile(int id)

@@ -1,14 +1,12 @@
-using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
-using MES.Blazor.Helpers;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
 using MES.Core.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.DTOs.Quality;
+using MES.Core.Enums;
 using MES.Core.Interfaces.Quality;
 
 namespace MES.Blazor.Pages.Quality;
@@ -19,17 +17,11 @@ public partial class InspectionPatrolForm : IAsyncDisposable
 
     private static int MaxAttachments => InspectionPatrolService.MaxAttachmentPerType;
 
-    /// <summary>客户端压缩最长边（px）、JPEG 起始质量与单张目标字节上限（400KB）</summary>
-    private const int MaxImageSize = 1600;
-    private const double ImageQuality = 0.8;
-    private const int MaxImageBytes = 400 * 1024;
-
     /// <summary>页面脚本版本过旧（attachment.js 未加载）时的统一提示</summary>
     private const string StaleClientHint = "页面脚本未加载（页面版本过旧），请关闭本页重新打开，或按 Ctrl+Shift+R 强制刷新后再试";
 
     private bool _isEditMode;
     private bool _isSaving;
-    private bool _isUploading;
     private string _errorMessage = string.Empty;
 
     /// <summary>非致命提示（如「单据已保存但部分照片上传失败」）——与硬失败分开显示，避免红色误读</summary>
@@ -49,39 +41,8 @@ public partial class InspectionPatrolForm : IAsyncDisposable
     /// <summary>在产单位/车间 候选（区域车间字典 ∪ 委外单位档案，允许手填）</summary>
     private InspectionPatrolPositionOptionsDto? _positionOptions;
 
-    // ========== 巡检明细 ==========
-    private readonly List<ItemRow> _items = new();
-
-    private class ItemRow
-    {
-        public string ItemName { get; set; } = "";
-        public string? Result { get; set; }
-        public string? Remark { get; set; }
-    }
-
     // ========== 照片 ==========
-    private ElementReference _patrolFileInput;
-    private ElementReference _rectFileInput;
-    private readonly List<PhotoItem> _patrolPhotos = new();
-    private readonly List<PhotoItem> _rectPhotos = new();
-
-    private class PhotoItem
-    {
-        /// <summary>已保存附件的Id（为空表示待上传）</summary>
-        public int? AttachmentId { get; set; }
-        public string FileName { get; set; } = "";
-        public string ContentType { get; set; } = "image/jpeg";
-        /// <summary>base64（不含 data: 前缀）</summary>
-        public string Base64 { get; set; } = "";
-        public string PreviewUrl { get; set; } = "";
-    }
-
-    private class CompressedImage
-    {
-        [JsonPropertyName("data")] public string Data { get; set; } = "";
-        [JsonPropertyName("fileName")] public string FileName { get; set; } = "";
-        [JsonPropertyName("contentType")] public string ContentType { get; set; } = "";
-    }
+    private readonly List<ScanPhotoItem> _patrolPhotos = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -91,8 +52,6 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         await LoadInspectorCandidatesAsync();
         if (_isEditMode)
             await LoadExistingAsync();
-        else if (_items.Count == 0)
-            AddItemRow();
     }
 
     private async Task LoadPositionOptionsAsync()
@@ -122,10 +81,6 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         // 存量存档为纯姓名，回填选中项供下拉显示（档案里已无此人则包临时实例，仍能看到原文本）
         _inspectorEmp = ToEmployeeSelection(dto.Inspector);
 
-        foreach (var it in dto.Items)
-            _items.Add(new ItemRow { ItemName = it.ItemName, Result = it.Result, Remark = it.Remark });
-        if (_items.Count == 0) AddItemRow();
-
         // 带出批次生产模式选项
         if (!string.IsNullOrWhiteSpace(dto.ProductionBatchNo))
         {
@@ -140,10 +95,9 @@ public partial class InspectionPatrolForm : IAsyncDisposable
             }
         }
 
-        // 加载已有照片预览（按类型分列）
+        // 加载已有照片预览
         foreach (var att in dto.Attachments)
         {
-            var target = att.PhotoType == InspectionPatrolPhotoTypes.Rectification ? _rectPhotos : _patrolPhotos;
             var bytes = await PatrolService.GetAttachmentBytesAsync(Id, att.Id);
             if (bytes == null) continue;
             var base64 = Convert.ToBase64String(bytes);
@@ -158,7 +112,7 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                 break;
             }
             if (string.IsNullOrEmpty(url)) continue;
-            target.Add(new PhotoItem
+            _patrolPhotos.Add(new ScanPhotoItem
             {
                 AttachmentId = att.Id,
                 FileName = att.FileName,
@@ -308,8 +262,18 @@ public partial class InspectionPatrolForm : IAsyncDisposable
 
         _processGroupOptions = response.Data.ProcessGroups;
 
-        // 保持已选生产模式（若仍存在），否则默认第一道生产模式
-        if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
+        // 默认定位批次当前位置（在产当前工段 / 待产下一工段），仍可改选其它生产模式/工段
+        var suggestedPg = response.Data.SuggestedProcessGroupId is int suggestedGroupId
+            ? _processGroupOptions.FirstOrDefault(p => p.ProcessGroupId == suggestedGroupId)
+            : null;
+        if (suggestedPg != null)
+        {
+            _processName = suggestedPg.ProcessName;
+            _manufacturingSpec = suggestedPg.ManufacturingSpec;
+            _sectionName = response.Data.SuggestedSectionKey ?? string.Empty;
+        }
+        // 无位置建议时：保持已选生产模式（若仍存在），否则默认第一道生产模式
+        else if (_processGroupOptions.All(pg => pg.ProcessName != _processName))
         {
             _processName = _processGroupOptions.FirstOrDefault()?.ProcessName ?? string.Empty;
             _manufacturingSpec = null;
@@ -366,91 +330,32 @@ public partial class InspectionPatrolForm : IAsyncDisposable
             _sectionName = _sectionOptions[0];
     }
 
-    // ========== 巡检明细 ==========
+    // ========== 结果判定 ==========
 
-    private void AddItemRow() => _items.Add(new ItemRow());
-
-    private void RemoveItemRow(ItemRow row) => _items.Remove(row);
-
-    // ========== 整改 ==========
-
-    private void OnNeedRectificationChanged(bool value)
+    /// <summary>合格时不保留现场处理与上报（避免切换后残留不合格侧数据）</summary>
+    private void OnResultJudgmentChanged(InspectionResultJudgment value)
     {
-        _form.NeedRectification = value;
-        if (!value)
+        _form.ResultJudgment = value;
+        if (value != InspectionResultJudgment.Fail)
         {
-            _form.RectificationDescription = null;
-            _form.VerificationResult = null;
-            _form.IsClosed = false;
+            _form.OnSiteAction = null;
+            _form.NeedReportToNcr = false;
         }
+    }
+
+    /// <summary>上报仅在判定为不合格时可选；切回合格时取消勾选</summary>
+    private void OnNeedReportChanged(bool value)
+    {
+        _form.NeedReportToNcr = _form.ResultJudgment == InspectionResultJudgment.Fail && value;
     }
 
     // ========== 照片 ==========
 
-    private async Task OpenFilePicker(ElementReference input)
-    {
-        try
-        {
-            await JS.InvokeVoidAsync("MES.clickElement", input);
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(StaleClientHint, Severity.Warning);
-        }
-    }
-
-    private Task OnPatrolFilesSelected(ChangeEventArgs e) => ReadFilesAsync(_patrolFileInput, _patrolPhotos);
-    private Task OnRectFilesSelected(ChangeEventArgs e) => ReadFilesAsync(_rectFileInput, _rectPhotos);
-
-    private async Task ReadFilesAsync(ElementReference input, List<PhotoItem> photos)
-    {
-        if (photos.Count >= MaxAttachments)
-        {
-            Snackbar.Add($"最多上传 {MaxAttachments} 张照片", Severity.Warning);
-            return;
-        }
-
-        _isUploading = true;
-        try
-        {
-            var results = await JS.InvokeAsync<List<CompressedImage>>(
-                "MES.readCompressedFiles", input, MaxImageSize, ImageQuality, MaxImageBytes);
-
-            foreach (var r in results)
-            {
-                if (photos.Count >= MaxAttachments)
-                {
-                    Snackbar.Add($"超出上限，仅保留前 {MaxAttachments} 张", Severity.Warning);
-                    break;
-                }
-                if (string.IsNullOrEmpty(r.Data)) continue;
-                var contentType = string.IsNullOrWhiteSpace(r.ContentType) ? "image/jpeg" : r.ContentType;
-                var url = await JS.InvokeAsync<string?>("MES.base64ToObjectUrl", r.Data, contentType);
-                if (string.IsNullOrEmpty(url)) continue;
-                photos.Add(new PhotoItem
-                {
-                    FileName = string.IsNullOrWhiteSpace(r.FileName) ? "photo.jpg" : r.FileName,
-                    ContentType = contentType,
-                    Base64 = r.Data,
-                    PreviewUrl = url
-                });
-            }
-        }
-        catch (JSException)
-        {
-            Snackbar.Add(StaleClientHint, Severity.Warning);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"读取照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-        }
-        finally
-        {
-            _isUploading = false;
-        }
-    }
-
-    private async Task RemovePhotoAsync(PhotoItem photo, List<PhotoItem> photos)
+    /// <summary>
+    /// 删除已保存的附件（由 ScanPhotoPicker.OnDeleteExisting 调用）。
+    /// 返回 true 表示已删除，组件据此移除本地项；待上传项由组件自行移除、不走本方法。
+    /// </summary>
+    private async Task<bool> RemovePhotoAsync(ScanPhotoItem photo)
     {
         try
         {
@@ -464,23 +369,25 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                 });
                 var dr = await dialog.Result;
                 // dr 为 null（对话框被环境销毁/未返回结果）时按「取消」处理，避免 NRE
-                if (dr is null || dr.Canceled) return;
+                if (dr is null || dr.Canceled) return false;
 
                 var result = await PatrolService.DeleteAttachmentAsync(Id, photo.AttachmentId.Value);
                 if (!result.Success)
                 {
                     Snackbar.Add(result.Message ?? "删除照片失败", Severity.Error);
-                    return;
+                    return false;
                 }
             }
-            photos.Remove(photo);
+
             Snackbar.Add("照片已删除", Severity.Success);
+            return true;
         }
         catch (Exception ex)
         {
             // 异常必须落成可见反馈：本方法被 ScanPhotoPicker.OnDeleteExisting 直接 await，
             // 未捕获会冒泡到 MudIconButton.OnClickHandler，按钮表现为「点了没反应」
             Snackbar.Add($"删除照片失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            return false;
         }
     }
 
@@ -498,9 +405,10 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         if (string.IsNullOrWhiteSpace(_batchNo)) errors.Add("生产批号不能为空");
         if (string.IsNullOrWhiteSpace(_processName)) errors.Add("生产模式不能为空");
         if (string.IsNullOrWhiteSpace(_sectionName)) errors.Add("工段名称不能为空");
-
-        var validItems = _items.Where(i => !string.IsNullOrWhiteSpace(i.ItemName)).ToList();
-        if (validItems.Count == 0) errors.Add("请至少填写一条巡检明细（巡检项不能为空）");
+        if (string.IsNullOrWhiteSpace(_form.InspectionContent)) errors.Add("巡检内容描述不能为空");
+        if (_form.ResultJudgment == InspectionResultJudgment.Fail
+            && string.IsNullOrWhiteSpace(_form.OnSiteAction))
+            errors.Add("结果判定为不合格时，现场处理不能为空");
 
         if (errors.Count > 0)
         {
@@ -514,12 +422,9 @@ public partial class InspectionPatrolForm : IAsyncDisposable
         StateHasChanged();
         try
         {
-            var itemRequests = validItems.Select(i => new InspectionPatrolItemRequest
-            {
-                ItemName = i.ItemName.Trim(),
-                Result = string.IsNullOrWhiteSpace(i.Result) ? null : i.Result.Trim(),
-                Remark = string.IsNullOrWhiteSpace(i.Remark) ? null : i.Remark.Trim()
-            }).ToList();
+            var isFail = _form.ResultJudgment == InspectionResultJudgment.Fail;
+            var onSiteAction = isFail && !string.IsNullOrWhiteSpace(_form.OnSiteAction)
+                ? _form.OnSiteAction.Trim() : null;
 
             InspectionPatrolDto? saved;
             if (_isEditMode)
@@ -534,11 +439,10 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     ManufacturingSpec = _manufacturingSpec,
                     SectionName = _sectionName,
                     ProductionUnit = string.IsNullOrWhiteSpace(_form.ProductionUnit) ? null : _form.ProductionUnit.Trim(),
-                    Items = itemRequests,
-                    NeedRectification = _form.NeedRectification,
-                    RectificationDescription = _form.RectificationDescription,
-                    VerificationResult = _form.VerificationResult,
-                    IsClosed = _form.IsClosed
+                    InspectionContent = _form.InspectionContent.Trim(),
+                    ResultJudgment = _form.ResultJudgment,
+                    OnSiteAction = onSiteAction,
+                    NeedReportToNcr = isFail && _form.NeedReportToNcr
                 });
                 if (!result.Success || result.Data == null)
                 {
@@ -561,11 +465,10 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                     ManufacturingSpec = _manufacturingSpec,
                     SectionName = _sectionName,
                     ProductionUnit = string.IsNullOrWhiteSpace(_form.ProductionUnit) ? null : _form.ProductionUnit.Trim(),
-                    Items = itemRequests,
-                    NeedRectification = _form.NeedRectification,
-                    RectificationDescription = _form.RectificationDescription,
-                    VerificationResult = _form.VerificationResult,
-                    IsClosed = _form.IsClosed
+                    InspectionContent = _form.InspectionContent.Trim(),
+                    ResultJudgment = _form.ResultJudgment,
+                    OnSiteAction = onSiteAction,
+                    NeedReportToNcr = isFail && _form.NeedReportToNcr
                 });
                 if (!result.Success || result.Data == null)
                 {
@@ -576,20 +479,17 @@ public partial class InspectionPatrolForm : IAsyncDisposable
                 saved = result.Data;
             }
 
-            // 上传待上传照片（整改验证照片仅在「涉及整改」时提交）
+            // 上传待上传照片
             var uploadFailed = 0;
-            var pending = _patrolPhotos.Where(p => !p.AttachmentId.HasValue)
-                .Select(p => (Photo: p, Type: InspectionPatrolPhotoTypes.Patrol)).ToList();
-            if (_form.NeedRectification)
-                pending.AddRange(_rectPhotos.Where(p => !p.AttachmentId.HasValue)
-                    .Select(p => (Photo: p, Type: InspectionPatrolPhotoTypes.Rectification)));
+            var pending = _patrolPhotos.Where(p => !p.AttachmentId.HasValue).ToList();
 
-            foreach (var (photo, type) in pending)
+            foreach (var photo in pending)
             {
                 try
                 {
                     var bytes = Convert.FromBase64String(photo.Base64);
-                    var up = await PatrolService.UploadAttachmentAsync(saved.Id, type, bytes, photo.FileName, photo.ContentType);
+                    var up = await PatrolService.UploadAttachmentAsync(
+                        saved.Id, InspectionPatrolPhotoTypes.Patrol, bytes, photo.FileName, photo.ContentType);
                     if (!up.Success || up.Data == null)
                     {
                         uploadFailed++;

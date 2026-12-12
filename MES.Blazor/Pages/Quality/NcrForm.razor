@@ -16,7 +16,7 @@
                     <MudIcon Icon="@Icons.Material.Filled.BugReport" Class="mr-2" Color="Color.Error" />
                     @if (_isEditMode)
                     {
-                        <span>编辑不合格报告 #@Id</span>
+                        <span>编辑不合格报告</span>
                     }
                     else
                     {
@@ -117,7 +117,7 @@
                 </MudPaper>
             }
 
-            <MudForm @ref="form">
+            <MudForm>
                 <!-- G1: 问题反馈 -->
                 <div Class="d-flex align-center mb-2">
                     <MudText Typo="Typo.subtitle1" Class="font-weight-bold" Color="Color.Error">
@@ -136,20 +136,35 @@
                     }
                 </div>
                 <MudGrid>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="反馈日期 *" @bind-Value="_reportDate"
-                                      Placeholder="yyyy-MM-dd" Immediate="true"
-                                      Required="true" RequiredError="反馈日期不能为空" />
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudTextField T="string" Label="来源类型" Value="@GetSourceTypeText(_formData.SourceType)"
+                                      Variant="Variant.Outlined" ReadOnly="true" />
                     </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudTextField T="string" Label="反馈日期" @bind-Value="_reportDate"
+                                      Variant="Variant.Outlined"
+                                      Immediate="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudTextField T="string" Label="工段"
+                                      Variant="Variant.Outlined"
+                                      Value="@SectionDisplayHelper.GetSectionNameText(_formData.SectionName)"
+                                      ReadOnly="true" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="3">
+                        <MudTextField T="string" Label="反馈人" Variant="Variant.Outlined" @bind-Value="_formData.Reporter" />
+                    </MudItem>
+                </MudGrid>
+                <MudGrid>
                     <MudItem xs="12" sm="6" md="2">
                         <div Class="d-flex align-center" Style="gap:2px;">
-                            <MudTextField T="string" Label="生产批号 *"
+                            <MudTextField T="string" Label="生产批号"
                                           Class="flex-grow-1"
+                                          Variant="Variant.Outlined"
                                           Value="_formData.ProductionBatchNo"
                                           ValueChanged="@OnBatchNoChanged"
                                           Immediate="true"
-                                          Required="true" RequiredError="生产批号不能为空"
-                                          Disabled="@_isEditMode" />
+                                          ReadOnly="@_isEditMode" />
                             @* 生产批号已匹配到批次且有权查看时，提供「批次执行进度」卡片入口（复用计划排程同一弹窗） *@
                             @if (_canViewBatchProgress && _batchId > 0)
                             {
@@ -171,76 +186,31 @@
                         </div>
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="工单号" @bind-Value="_formData.WorkOrderNo" Disabled="true" />
+                        <MudTextField T="string" Label="工单号" Variant="Variant.Outlined" @bind-Value="_formData.WorkOrderNo" ReadOnly="true" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="反馈部门" @bind-Value="_formData.ReportDepartment" />
+                        <MudTextField T="string" Label="工厂牌号" Variant="Variant.Outlined" @bind-Value="_formData.PlantGrade" ReadOnly="true" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="反馈人" @bind-Value="_formData.Reporter" />
+                        <MudTextField T="string" Label="规格" Variant="Variant.Outlined" @bind-Value="_formData.Specification" ReadOnly="true" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudSelect T="MaterialForm" Label="物料类型 *" @bind-Value="_formData.PipeCategory"
-                                   Variant="Variant.Outlined" Immediate="true"
-                                   Required="true" RequiredError="物料类型不能为空">
-                            @foreach (var opt in DisplayHelper.GetEnumOptions<MaterialForm>())
-                            {
-                                <MudSelectItem Value="@(Enum.Parse<MaterialForm>(opt.Value))">@opt.Display</MudSelectItem>
-                            }
-                        </MudSelect>
-                    </MudItem>
-                </MudGrid>
-                <MudGrid>
-                    <MudItem xs="12" sm="4" md="3">
-                        <MudTextField T="string" Label="工厂牌号" @bind-Value="_formData.PlantGrade" Disabled="true" />
-                    </MudItem>
-                    <MudItem xs="12" sm="4" md="3">
-                        <MudTextField T="string" Label="规格" @bind-Value="_formData.Specification" Disabled="true" />
-                    </MudItem>
-                    <MudItem xs="12" sm="4" md="2">
                         <MudNumericField T="int?" Label="次品支数" @bind-Value="_formData.DefectiveQuantity"
-                                         HideSpinButtons="true" />
+                                         Variant="Variant.Outlined" HideSpinButtons="true" />
                     </MudItem>
-                    <MudItem xs="12" sm="4" md="2">
+                    <MudItem xs="12" sm="6" md="2">
                         <MudNumericField T="int?" Label="次品重量" @bind-Value="_formData.DefectiveWeight"
-                                         HideSpinButtons="true" />
+                                         Variant="Variant.Outlined" HideSpinButtons="true" />
                     </MudItem>
-                    @* 次品流向仅被动来源（过程检验/成品检验）有值；自检反馈为主动上报，无流向 *@
-                    @if (_isPassiveSource)
-                    {
-                        <MudItem xs="12" sm="6" md="2">
-                            <MudTextField T="string" Label="次品流向"
-                                          Value="@GetFlowDirectionText(_formData.FlowDirection)"
-                                          ReadOnly="true" />
-                        </MudItem>
-                    }
                 </MudGrid>
                 <MudGrid>
-                    <MudItem xs="12">
-                        <MudTextField T="string" Label="问题描述" @bind-Value="_formData.ProblemDescription"
-                                      Lines="2" MaxLines="4" />
+                    <MudItem xs="12" sm="6" md="6">
+                        <MudTextField T="string" Label="问题描述" Variant="Variant.Outlined" @bind-Value="_formData.ProblemDescription" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="6">
+                        <MudTextField T="string" Label="现场处理" Variant="Variant.Outlined" @bind-Value="_formData.OnSiteAction" />
                     </MudItem>
                 </MudGrid>
-                @* 让步放行维度（仅被动来源：过程检验/成品检验超阈值；自检反馈无此概念） *@
-                @if (_isPassiveSource)
-                {
-                    <MudGrid>
-                        <MudItem xs="12" sm="6" md="2">
-                            <MudNumericField T="int?" Label="让步支数" @bind-Value="_formData.ConcessionQuantity"
-                                             HideSpinButtons="true" />
-                        </MudItem>
-                        <MudItem xs="12" sm="6" md="2">
-                            <MudNumericField T="int?" Label="让步重量" @bind-Value="_formData.ConcessionWeight"
-                                             HideSpinButtons="true" />
-                        </MudItem>
-                    </MudGrid>
-                    <MudGrid>
-                        <MudItem xs="12">
-                            <MudTextField T="string" Label="让步说明" @bind-Value="_formData.ConcessionRemark"
-                                          Lines="2" MaxLines="4" />
-                        </MudItem>
-                    </MudGrid>
-                }
 
                 <!-- G2: 不合格品处置 -->
                 <MudText Typo="Typo.subtitle1" Class="font-weight-bold mt-4 mb-2" Color="Color.Warning">
@@ -248,35 +218,35 @@
                 </MudText>
                 <MudGrid>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudSelect T="string" Label="处置方式" @bind-Value="_formData.DisposalMethod"
-                                   Variant="Variant.Outlined">
-                            <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
-                            @foreach (var opt in _disposalOptions)
-                            {
-                                <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <div Class="d-flex align-center" Style="gap:2px;">
+                            <MudSelect T="string" Label="处置方式" Class="flex-grow-1"
+                                       Variant="Variant.Outlined"
+                                       MultiSelection="true"
+                                       MultiSelectionDelimiter="、"
+                                       SelectedValues="_selectedDisposalMethods"
+                                       SelectedValuesChanged="OnDisposalMethodsChanged"
+                                       ToStringFunc="@GetDisposalOptionText">
+                                @foreach (var opt in _disposalOptions)
+                                {
+                                    <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <AuthorizeView Roles="@Roles.Policies.ConfigurationEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.EditNote"
+                                               Size="Size.Small" Color="Color.Primary"
+                                               Title="编辑处置方式字典"
+                                               OnClick="OpenDisposalDictAsync" />
+                            </AuthorizeView>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="6">
+                        <MudTextField T="string" Label="处置备注" Variant="Variant.Outlined" @bind-Value="_formData.DisposalRemark" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="新增处置方式" @bind-Value="_newDisposalName"
-                                      Variant="Variant.Outlined" />
+                        <MudTextField T="string" Label="确认人" Variant="Variant.Outlined" @bind-Value="_formData.DisposalConfirmer" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.Add"
-                                   OnClick="AddDisposalAsync" FullWidth="true" Style="height: 100%;">添加</MudButton>
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudCheckBox T="bool" Label="处置是否完结" @bind-Value="_formData.DisposalIsCompleted" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="处置完结日期" @bind-Value="_disposalCompleteDate"
-                                      Placeholder="yyyy-MM-dd" />
-                    </MudItem>
-                </MudGrid>
-                <MudGrid>
-                    <MudItem xs="12">
-                        <MudTextField T="string" Label="处置备注" @bind-Value="_formData.DisposalRemark" Lines="2" />
+                        <MudTextField T="string" Label="完结日期" Variant="Variant.Outlined" @bind-Value="_disposalCompleteDate" />
                     </MudItem>
                 </MudGrid>
 
@@ -285,9 +255,8 @@
                     <MudIcon Icon="@Icons.Material.Filled.Analytics" Size="Size.Small" /> G3 原因分析
                 </MudText>
                 <MudGrid>
-                    <MudItem xs="12" sm="6" md="3">
-                        <MudSelect T="SeverityLevel?" Label="事故严重程度" @bind-Value="_formData.Severity"
-                                   Variant="Variant.Outlined">
+                    <MudItem xs="12" sm="6" md="2">
+                        <MudSelect T="SeverityLevel?" Label="严重程度" Variant="Variant.Outlined" @bind-Value="_formData.Severity">
                             <MudSelectItem Value="@((SeverityLevel?)null)">请选择</MudSelectItem>
                             @foreach (var opt in DisplayHelper.GetEnumOptions<SeverityLevel>())
                             {
@@ -295,18 +264,14 @@
                             }
                         </MudSelect>
                     </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="分析确认人" @bind-Value="_formData.AnalysisConfirmer" />
+                    <MudItem xs="12" sm="6" md="6">
+                        <MudTextField T="string" Label="原因分析" Variant="Variant.Outlined" @bind-Value="_formData.RootCauseAnalysis" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="确认日期" @bind-Value="_analysisConfirmDate"
-                                      Placeholder="yyyy-MM-dd" />
+                        <MudTextField T="string" Label="分析人" Variant="Variant.Outlined" @bind-Value="_formData.AnalysisConfirmer" />
                     </MudItem>
-                </MudGrid>
-                <MudGrid>
-                    <MudItem xs="12">
-                        <MudTextField T="string" Label="原因分析" @bind-Value="_formData.RootCauseAnalysis"
-                                      Lines="3" MaxLines="5" />
+                    <MudItem xs="12" sm="6" md="2">
+                        <MudTextField T="string" Label="分析日期" Variant="Variant.Outlined" @bind-Value="_analysisConfirmDate" />
                     </MudItem>
                 </MudGrid>
 
@@ -316,47 +281,38 @@
                 </MudText>
                 <MudGrid>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudSelect T="string" Label="责任类别" @bind-Value="_formData.ResponsibilityCategory"
-                                   Variant="Variant.Outlined">
-                            <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
-                            @foreach (var opt in _responsibilityOptions)
-                            {
-                                <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
-                            }
-                        </MudSelect>
+                        <div Class="d-flex align-center" Style="gap:2px;">
+                            <MudSelect T="string" Label="责任类别" Class="flex-grow-1"
+                                       Variant="Variant.Outlined"
+                                       @bind-Value="_formData.ResponsibilityCategory">
+                                <MudSelectItem Value="@((string?)null)">请选择</MudSelectItem>
+                                @foreach (var opt in _responsibilityOptions)
+                                {
+                                    <MudSelectItem Value="@opt.Value">@opt.DisplayName</MudSelectItem>
+                                }
+                            </MudSelect>
+                            <AuthorizeView Roles="@Roles.Policies.ConfigurationEdit">
+                                <MudIconButton Icon="@Icons.Material.Filled.EditNote"
+                                               Size="Size.Small" Color="Color.Primary"
+                                               Title="编辑责任类别字典"
+                                               OnClick="OpenResponsibilityDictAsync" />
+                            </AuthorizeView>
+                        </div>
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="新增责任类型" @bind-Value="_newResponsibilityName"
-                                      Variant="Variant.Outlined" />
+                        <MudTextField T="string" Label="责任单位/工段" Variant="Variant.Outlined" @bind-Value="_formData.ResponsibleDept" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.Add"
-                                   OnClick="AddResponsibilityAsync" FullWidth="true" Style="height: 100%;">添加</MudButton>
+                        <MudTextField T="string" Label="责任人" Variant="Variant.Outlined" @bind-Value="_formData.ResponsiblePerson" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudCheckBox T="bool" Label="处理是否完结" @bind-Value="_formData.PersonIsCompleted" />
+                        <MudTextField T="string" Label="处理措施" Variant="Variant.Outlined" @bind-Value="_formData.PersonDisposition" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="完结日期" @bind-Value="_personCompleteDate"
-                                      Placeholder="yyyy-MM-dd" />
-                    </MudItem>
-                </MudGrid>
-                <MudGrid>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="责任部门" @bind-Value="_formData.ResponsibleDept" />
+                        <MudTextField T="string" Label="确认人" Variant="Variant.Outlined" @bind-Value="_formData.PersonConfirmer" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="生产责任人" @bind-Value="_formData.ResponsiblePerson" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="生产操作日期" @bind-Value="_operationDate"
-                                      Placeholder="yyyy-MM-dd" />
-                    </MudItem>
-                </MudGrid>
-                <MudGrid>
-                    <MudItem xs="12">
-                        <MudTextField T="string" Label="对责任人的处理" @bind-Value="_formData.PersonDisposition" Lines="2" />
+                        <MudTextField T="string" Label="完结日期" Variant="Variant.Outlined" @bind-Value="_personCompleteDate" />
                     </MudItem>
                 </MudGrid>
 
@@ -365,23 +321,19 @@
                     <MudIcon Icon="@Icons.Material.Filled.Verified" Size="Size.Small" /> G5 纠正预防措施及结果验证
                 </MudText>
                 <MudGrid>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="计划人" @bind-Value="_formData.ActionPlanner" />
+                    <MudItem xs="12" sm="6" md="8">
+                        <MudTextField T="string" Label="纠正预防措施" Variant="Variant.Outlined" @bind-Value="_formData.CorrectiveAction" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="计划日期" @bind-Value="_actionPlanDate"
-                                      Placeholder="yyyy-MM-dd" />
+                        <MudTextField T="string" Label="制定人" Variant="Variant.Outlined" @bind-Value="_formData.ActionPlanner" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="验证人" @bind-Value="_formData.ActionVerifier" />
+                        <MudTextField T="string" Label="制定日期" Variant="Variant.Outlined" @bind-Value="_actionPlanDate" />
                     </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudTextField T="string" Label="验证日期" @bind-Value="_actionVerifyDate"
-                                      Placeholder="yyyy-MM-dd" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudSelect T="VerifyResult?" Label="验证结论" @bind-Value="_formData.VerifyResult"
-                                   Variant="Variant.Outlined">
+                </MudGrid>
+                <MudGrid>
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudSelect T="VerifyResult?" Label="验证结论" Variant="Variant.Outlined" @bind-Value="_formData.VerifyResult">
                             <MudSelectItem Value="@((VerifyResult?)null)">请选择</MudSelectItem>
                             @foreach (var opt in DisplayHelper.GetEnumOptions<VerifyResult>())
                             {
@@ -389,13 +341,13 @@
                             }
                         </MudSelect>
                     </MudItem>
-                </MudGrid>
-                <MudGrid>
-                    <MudItem xs="12" sm="6">
-                        <MudTextField T="string" Label="纠正预防措施" @bind-Value="_formData.CorrectiveAction" Lines="3" />
+                    @* 占位：使验证人/验证日期与其他组的「确认人+日期」右侧对齐 *@
+                    <MudItem xs="12" sm="6" md="4"></MudItem>
+                    <MudItem xs="12" sm="6" md="2">
+                        <MudTextField T="string" Label="验证人" Variant="Variant.Outlined" @bind-Value="_formData.ActionVerifier" />
                     </MudItem>
-                    <MudItem xs="12" sm="6">
-                        <MudTextField T="string" Label="结果判定" @bind-Value="_formData.ActionResult" Lines="2" />
+                    <MudItem xs="12" sm="6" md="2">
+                        <MudTextField T="string" Label="验证日期" Variant="Variant.Outlined" @bind-Value="_actionVerifyDate" />
                     </MudItem>
                 </MudGrid>
 

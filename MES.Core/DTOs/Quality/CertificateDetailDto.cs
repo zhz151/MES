@@ -53,6 +53,7 @@ public class CertificateItemDto
     public decimal? ChemFe { get; set; }
     public decimal? ChemAl { get; set; }
     public decimal? ChemW { get; set; }
+    public decimal? ChemV { get; set; }
     public decimal? ChemPREN { get; set; }
 
     // 第3类：成品检验

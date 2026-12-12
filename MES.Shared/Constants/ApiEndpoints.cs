@@ -46,8 +46,12 @@ public static class ApiEndpoints
     public const string Ncr = "api/ncr";
     public const string NonconformingFeedback = "api/nonconforming-feedback";
     public const string InspectionPatrol = "api/inspection-patrol";
-    // 扫码链质量端点（仅登录，不走质量角色档；供扫码报工页上传巡检/不合格反馈照片）
+    // 2026-12-12：理化检验/炉号登记通用照片附件（一张通用表覆盖 10 类记录）
+    public const string QualityTestAttachment = "api/quality-test-attachment";
+    // 扫码链质量端点（仅登录，不走质量角色档；供扫码报工页上传巡检/自检反馈照片）
     public const string ScanQuality = "api/scan-quality";
+    // 2026-12-12：扫码链成品包装端点（仅登录；主数据端点 api/finished-packaging 仍走质量角色档）
+    public const string ScanFinishedPackaging = "api/scan-finished-packaging";
     public const string ChemicalAnalysis = "api/chemical-analysis";
     public const string HardnessTest = "api/hardness-test";
     // 2026-11-15：成品包装记录（一条记录 = 一包）

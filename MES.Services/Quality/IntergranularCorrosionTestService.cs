@@ -12,6 +12,7 @@ using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -46,11 +47,13 @@ public class IntergranularCorrosionTestService : IIntergranularCorrosionTestServ
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IQualityTestAttachmentService _attachments;
 
-    public IntergranularCorrosionTestService(AppDbContext context, IMemoryCache cache)
+    public IntergranularCorrosionTestService(AppDbContext context, IMemoryCache cache, IQualityTestAttachmentService attachments)
     {
         _context = context;
         _cache = cache;
+        _attachments = attachments;
     }
 
     public async Task<IntergranularCorrosionTestDto?> GetByIdAsync(int id)
@@ -145,6 +148,7 @@ public class IntergranularCorrosionTestService : IIntergranularCorrosionTestServ
             ?? throw new BusinessException("晶间腐蚀检验记录不存在");
         _context.IntergranularCorrosionTests.Remove(entity);
         await _context.SaveChangesAsync();
+        await _attachments.DeleteAllForRecordAsync(QualityTestType.IntergranularCorrosionTest, id);
     }
 
     public async Task<List<IntergranularCorrosionTestDto>> BatchCreateAsync(List<CreateIntergranularCorrosionTestRequest> requests)

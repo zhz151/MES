@@ -54,6 +54,31 @@ public class EquipmentDetailDto : EquipmentListDto
 {
 }
 
+/// <summary>设备台账提醒：待点检/待保养逾期设备（卡片用精简字段）</summary>
+public class EquipmentAttentionItemDto
+{
+    public int Id { get; set; }
+    public string EquipmentCode { get; set; } = null!;
+    /// <summary>设备名称（简写优先）</summary>
+    public string EquipmentName { get; set; } = null!;
+    public string Location { get; set; } = string.Empty;
+    /// <summary>最近点检/保养日（从未执行则为 null）</summary>
+    public DateTime? LastDate { get; set; }
+    /// <summary>点检/保养周期（天）</summary>
+    public int CycleDays { get; set; }
+    /// <summary>点检/保养负责人</summary>
+    public string? Person { get; set; }
+}
+
+/// <summary>设备台账提醒汇总：待点检 + 待保养（均为逾期）</summary>
+public class EquipmentAttentionSummaryDto
+{
+    public int OverdueInspectionCount { get; set; }
+    public List<EquipmentAttentionItemDto> OverdueInspectionItems { get; set; } = new();
+    public int OverdueMaintCount { get; set; }
+    public List<EquipmentAttentionItemDto> OverdueMaintItems { get; set; } = new();
+}
+
 /// <summary>
 /// 设备下拉选项 DTO（精简字段）。
 ///

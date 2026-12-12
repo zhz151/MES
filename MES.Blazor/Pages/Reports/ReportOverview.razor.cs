@@ -1392,6 +1392,7 @@ public partial class ReportOverview
     }
     private NcrMonthlySummaryDto? _ncrMonthlySummary;
     private List<NcrMonthlyRowDto> _ncrMonthlyRows = new();
+    private List<int> _ncrSourceRowspans = new();
     private List<int> _ncrCategoryRowspans = new();
     private List<int> _ncrDeptRowspans = new();
 
@@ -1422,36 +1423,51 @@ public partial class ReportOverview
         ComputeNcrMonthlyRowspans();
     }
 
-    /// <summary>计算月度汇总 责任类别/责任部门 合并 rowspan（后端已按 责任类别→责任部门→处置方式 排序，同组相邻）</summary>
+    /// <summary>计算月度汇总 来源类型/责任类别/责任单位或工段 合并 rowspan（后端已按四级排序，同组相邻）</summary>
     private void ComputeNcrMonthlyRowspans()
     {
+        _ncrSourceRowspans = new List<int>(new int[_ncrMonthlyRows.Count]);
         _ncrCategoryRowspans = new List<int>(new int[_ncrMonthlyRows.Count]);
         _ncrDeptRowspans = new List<int>(new int[_ncrMonthlyRows.Count]);
 
         var i = 0;
         while (i < _ncrMonthlyRows.Count)
         {
-            var category = _ncrMonthlyRows[i].ResponsibilityCategory;
-            var catCount = 1;
-            while (i + catCount < _ncrMonthlyRows.Count
-                   && string.Equals(_ncrMonthlyRows[i + catCount].ResponsibilityCategory, category, StringComparison.Ordinal))
-                catCount++;
-            _ncrCategoryRowspans[i] = catCount;
+            var source = _ncrMonthlyRows[i].SourceType;
+            var srcCount = 1;
+            while (i + srcCount < _ncrMonthlyRows.Count
+                   && string.Equals(_ncrMonthlyRows[i + srcCount].SourceType, source, StringComparison.Ordinal))
+                srcCount++;
+            _ncrSourceRowspans[i] = srcCount;
 
-            var j = i;
-            var catEnd = i + catCount;
-            while (j < catEnd)
+            var s = i;
+            var srcEnd = i + srcCount;
+            while (s < srcEnd)
             {
-                var dept = _ncrMonthlyRows[j].ResponsibleDept;
-                var deptCount = 1;
-                while (j + deptCount < catEnd
-                       && string.Equals(_ncrMonthlyRows[j + deptCount].ResponsibleDept, dept, StringComparison.Ordinal))
-                    deptCount++;
-                _ncrDeptRowspans[j] = deptCount;
-                j += deptCount;
+                var category = _ncrMonthlyRows[s].ResponsibilityCategory;
+                var catCount = 1;
+                while (s + catCount < srcEnd
+                       && string.Equals(_ncrMonthlyRows[s + catCount].ResponsibilityCategory, category, StringComparison.Ordinal))
+                    catCount++;
+                _ncrCategoryRowspans[s] = catCount;
+
+                var j = s;
+                var catEnd = s + catCount;
+                while (j < catEnd)
+                {
+                    var dept = _ncrMonthlyRows[j].ResponsibleDept;
+                    var deptCount = 1;
+                    while (j + deptCount < catEnd
+                           && string.Equals(_ncrMonthlyRows[j + deptCount].ResponsibleDept, dept, StringComparison.Ordinal))
+                        deptCount++;
+                    _ncrDeptRowspans[j] = deptCount;
+                    j += deptCount;
+                }
+
+                s += catCount;
             }
 
-            i += catCount;
+            i += srcCount;
         }
     }
 
@@ -1499,6 +1515,9 @@ public partial class ReportOverview
         if (weight is > 0) parts.Add($"{weight}Kg");
         return string.Join("/", parts);
     }
+
+    /// <summary>按批统计单元格格式化（自检反馈/巡检）：3批；0 返回空串</summary>
+    private static string FormatNcrBatchCell(int count) => count > 0 ? $"{count}批" : "";
 
     // ========== 通用数据解包 ==========
 

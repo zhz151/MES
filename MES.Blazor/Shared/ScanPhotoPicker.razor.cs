@@ -26,6 +26,7 @@ public partial class ScanPhotoPicker
 
     [Inject] private IJSRuntime JS { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
+    [Inject] private IDialogService DialogService { get; set; } = null!;
 
     /// <summary>标题（如「巡检照片」）</summary>
     [Parameter] public string Title { get; set; } = "照片";
@@ -42,6 +43,9 @@ public partial class ScanPhotoPicker
     /// <summary>是否允许新增（false = 只读展示既有照片，如第二次扫码时的第一次巡检照片）</summary>
     [Parameter] public bool AllowAdd { get; set; } = true;
 
+    /// <summary>是否允许删除（false = 只读查看，如列表非编辑态点「照片」）</summary>
+    [Parameter] public bool AllowDelete { get; set; } = true;
+
     /// <summary>
     /// 删除既有附件回调（AttachmentId 非空时触发）；返回 true 表示已删除，组件据此移除本地项。
     /// 未提供时既有附件不可删除（仅展示）。
@@ -57,13 +61,20 @@ public partial class ScanPhotoPicker
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private ElementReference _fileInput;
+    private ElementReference _cameraInput;
     private bool _isReading;
 
-    private async Task OpenFilePicker()
+    /// <summary>打开相册（多选）</summary>
+    private async Task OpenFilePicker() => await ClickInputAsync(_fileInput);
+
+    /// <summary>打开后置摄像头直接拍照</summary>
+    private async Task OpenCamera() => await ClickInputAsync(_cameraInput);
+
+    private async Task ClickInputAsync(ElementReference input)
     {
         try
         {
-            await JS.InvokeVoidAsync("MES.clickElement", _fileInput);
+            await JS.InvokeVoidAsync("MES.clickElement", input);
         }
         catch (JSException)
         {
@@ -71,7 +82,11 @@ public partial class ScanPhotoPicker
         }
     }
 
-    private async Task OnFilesSelected(ChangeEventArgs e)
+    private Task OnCameraSelected() => ReadInputAsync(_cameraInput);
+
+    private Task OnAlbumSelected() => ReadInputAsync(_fileInput);
+
+    private async Task ReadInputAsync(ElementReference input)
     {
         if (Photos.Count >= MaxCount)
         {
@@ -83,7 +98,7 @@ public partial class ScanPhotoPicker
         try
         {
             var results = await JS.InvokeAsync<List<CompressedImage>>(
-                "MES.readCompressedFiles", _fileInput, MaxImageSize, ImageQuality, MaxImageBytes);
+                "MES.readCompressedFiles", input, MaxImageSize, ImageQuality, MaxImageBytes);
 
             foreach (var r in results)
             {
@@ -121,6 +136,24 @@ public partial class ScanPhotoPicker
             // 放 finally：部分成功（中途 JS 异常/超上限）也要让父组件刷新照片数量
             await OnChanged.InvokeAsync();
         }
+    }
+
+    /// <summary>点击缩略图 → 全屏查看器（默认 100%，可缩放拖动，无滚动条）</summary>
+    private async Task OpenViewerAsync(ScanPhotoItem photo)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoViewerDialog.Url), photo.PreviewUrl },
+            { nameof(PhotoViewerDialog.FileName), photo.FileName }
+        };
+        var options = new DialogOptions
+        {
+            FullScreen = true,
+            NoHeader = true,
+            CloseButton = false,
+            CloseOnEscapeKey = true
+        };
+        await DialogService.ShowAsync<PhotoViewerDialog>("查看照片", parameters, options);
     }
 
     private async Task RemoveAsync(ScanPhotoItem photo)

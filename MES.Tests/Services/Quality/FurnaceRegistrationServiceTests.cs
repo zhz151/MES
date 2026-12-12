@@ -45,7 +45,8 @@ public class FurnaceRegistrationServiceTests : TestBase
     private FurnaceRegistrationService CreateService(AppDbContext ctx)
     {
         var ruleServiceMock = new Moq.Mock<IChemicalValidationRuleService>();
-        return new(ctx, ruleServiceMock.Object, new MemoryCache(new MemoryCacheOptions()));
+        return new(ctx, ruleServiceMock.Object, new MemoryCache(new MemoryCacheOptions()),
+            new Moq.Mock<MES.Core.Interfaces.Quality.IQualityTestAttachmentService>().Object);
     }
 
     private async Task SeedFurnaceAsync(AppDbContext ctx, string furnaceNo = "FUR001",

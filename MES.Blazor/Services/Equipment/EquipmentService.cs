@@ -45,6 +45,16 @@ public class EquipmentService
         catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<EquipmentAttentionSummaryDto>> GetAttentionSummaryAsync(int take = 5)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<EquipmentAttentionSummaryDto>>($"{BaseUrl}/attention-summary?take={take}")
+                   ?? ApiResponse<EquipmentAttentionSummaryDto>.Fail("获取设备提醒失败");
+        }
+        catch (Exception ex) { return ApiResponse<EquipmentAttentionSummaryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<List<EquipmentListDto>>> GetAllAsync()
     {
         try

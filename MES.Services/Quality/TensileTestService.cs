@@ -12,6 +12,7 @@ using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -46,11 +47,13 @@ public class TensileTestService : ITensileTestService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IQualityTestAttachmentService _attachments;
 
-    public TensileTestService(AppDbContext context, IMemoryCache cache)
+    public TensileTestService(AppDbContext context, IMemoryCache cache, IQualityTestAttachmentService attachments)
     {
         _context = context;
         _cache = cache;
+        _attachments = attachments;
     }
 
     // 筛选上下文缓存由 IMemoryCache 管理（注入 _cache）
@@ -143,6 +146,7 @@ public class TensileTestService : ITensileTestService
             ?? throw new BusinessException("室温拉伸检验记录不存在");
         _context.TensileTests.Remove(entity);
         await _context.SaveChangesAsync();
+        await _attachments.DeleteAllForRecordAsync(QualityTestType.TensileTest, id);
     }
 
     public async Task<List<TensileTestDto>> BatchCreateAsync(List<CreateTensileTestRequest> requests)

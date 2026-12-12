@@ -167,18 +167,6 @@ public class ScanService
         catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>扫码整改回填（不动巡检明细）</summary>
-    public async Task<ApiResponse<InspectionPatrolDto>> RectifyPatrolAsync(int id, InspectionPatrolRectifyRequest request)
-    {
-        try
-        {
-            return await _http.PostAsJsonAsync<InspectionPatrolRectifyRequest, ApiResponse<InspectionPatrolDto>>(
-                       $"{QualityUrl}/inspection-patrol/{id}/rectify", request)
-                   ?? ApiResponse<InspectionPatrolDto>.Fail("回填失败");
-        }
-        catch (Exception ex) { return ApiResponse<InspectionPatrolDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
-    }
-
     /// <summary>上传巡检照片（base64 已在前端压缩）</summary>
     public async Task<ApiResponse<InspectionPatrolAttachmentDto>> UploadPatrolAttachmentAsync(
         int id, string photoType, byte[] content, string fileName, string contentType)
@@ -292,5 +280,80 @@ public class ScanService
                    ?? ApiResponse<object>.Fail("删除失败");
         }
         catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    // ======================================================================
+    // 扫码链成品包装 — 走 api/scan-finished-packaging 仅登录端点
+    // ======================================================================
+
+    private const string PkgUrl = ApiEndpoints.ScanFinishedPackaging;
+
+    /// <summary>按生产批号带出填充组字段 + 定尺长度候选</summary>
+    public async Task<ApiResponse<FinishedPackagingBatchFillDto>> GetFinishedPackagingBatchFillAsync(string productionBatchNo)
+    {
+        try
+        {
+            var url = $"{PkgUrl}/batch-fill?productionBatchNo={Uri.EscapeDataString(productionBatchNo)}";
+            return await _http.GetFromJsonAsync<ApiResponse<FinishedPackagingBatchFillDto>>(url)
+                   ?? ApiResponse<FinishedPackagingBatchFillDto>.Fail("查询失败");
+        }
+        catch (Exception ex) { return ApiResponse<FinishedPackagingBatchFillDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>附加批次候选：同工单号下其它生产批次</summary>
+    public async Task<ApiResponse<List<FinishedPackagingBatchOptionDto>>> GetFinishedPackagingBatchOptionsAsync(
+        string? workOrderNo, string? excludeBatchNo)
+    {
+        try
+        {
+            var url = $"{PkgUrl}/batch-options?workOrderNo={Uri.EscapeDataString(workOrderNo ?? "")}"
+                      + $"&excludeBatchNo={Uri.EscapeDataString(excludeBatchNo ?? "")}";
+            return await _http.GetFromJsonAsync<ApiResponse<List<FinishedPackagingBatchOptionDto>>>(url)
+                   ?? ApiResponse<List<FinishedPackagingBatchOptionDto>>.Fail("查询失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<FinishedPackagingBatchOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>炉号校验（单包）</summary>
+    public async Task<ApiResponse<List<FinishedPackagingHeatNoIssueDto>>> CheckFinishedPackagingHeatNosAsync(
+        FinishedPackagingHeatNoCheckRequest request)
+    {
+        try
+        {
+            return await _http.PostAsJsonAsync<FinishedPackagingHeatNoCheckRequest, ApiResponse<List<FinishedPackagingHeatNoIssueDto>>>(
+                       $"{PkgUrl}/heat-no-check", request)
+                   ?? ApiResponse<List<FinishedPackagingHeatNoIssueDto>>.Fail("校验失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<FinishedPackagingHeatNoIssueDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>扫码新建一条成品包装记录（一包）</summary>
+    public async Task<ApiResponse<FinishedPackagingDto>> CreateFinishedPackagingAsync(CreateFinishedPackagingRequest request)
+    {
+        try
+        {
+            return await _http.PostAsJsonAsync<CreateFinishedPackagingRequest, ApiResponse<FinishedPackagingDto>>(
+                       PkgUrl, request)
+                   ?? ApiResponse<FinishedPackagingDto>.Fail("提交失败");
+        }
+        catch (Exception ex) { return ApiResponse<FinishedPackagingDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>上传成品包装照片</summary>
+    public async Task<ApiResponse<FinishedPackagingAttachmentDto>> UploadFinishedPackagingAttachmentAsync(
+        int id, byte[] content, string fileName, string contentType)
+    {
+        try
+        {
+            using var multipart = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(content);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            multipart.Add(fileContent, "file", fileName);
+
+            return await _http.PostMultipartAsync<ApiResponse<FinishedPackagingAttachmentDto>>(
+                       $"{PkgUrl}/{id}/attachments", multipart)
+                   ?? ApiResponse<FinishedPackagingAttachmentDto>.Fail("上传失败");
+        }
+        catch (Exception ex) { return ApiResponse<FinishedPackagingAttachmentDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 }

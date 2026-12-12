@@ -22,6 +22,7 @@ public class GradeChemicalCompositionDto
     public string? Iron { get; set; }
     public string? Aluminum { get; set; }
     public string? Tungsten { get; set; }
+    public string? Vanadium { get; set; }
 }
 
 public class CreateGradeChemicalCompositionRequest
@@ -48,6 +49,7 @@ public class CreateGradeChemicalCompositionRequest
     [StringLength(100)] public string? Iron { get; set; }
     [StringLength(100)] public string? Aluminum { get; set; }
     [StringLength(100)] public string? Tungsten { get; set; }
+    [StringLength(100)] public string? Vanadium { get; set; }
 }
 
 public class UpdateGradeChemicalCompositionRequest
@@ -74,4 +76,5 @@ public class UpdateGradeChemicalCompositionRequest
     [StringLength(100)] public string? Iron { get; set; }
     [StringLength(100)] public string? Aluminum { get; set; }
     [StringLength(100)] public string? Tungsten { get; set; }
+    [StringLength(100)] public string? Vanadium { get; set; }
 }

@@ -25,6 +25,9 @@ public partial class InspectionPhotoDialog
     /// <summary>照片张数上限</summary>
     [Parameter] public int MaxCount { get; set; } = QualityPhotoLimits.PerRecord;
 
+    /// <summary>只读查看（列表非编辑态点「照片」）：隐藏拍照/相册/删除与上传按钮</summary>
+    [Parameter] public bool ReadOnly { get; set; }
+
     private readonly List<ScanPhotoItem> _photos = new();
     private bool _isLoading = true;
     private bool _isBusy;

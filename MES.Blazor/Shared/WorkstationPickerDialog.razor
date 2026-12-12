@@ -1,0 +1,102 @@
+@* 工位选择弹窗（扫码页步骤1「或选择工位」打开）。
+   2026-12-12：现场工位码缺失/损坏时，员工按「报工类型 → 工段」分组选择工位，替代原「手输工位编码」。
+   分组顺序由后端 GetOptionsAsync 排好（报工类型枚举序 → 工段 → 编码），本弹窗只做过滤与渲染。 *@
+@namespace MES.Blazor.Shared
+@using MES.Blazor.Helpers
+@using MES.Core.DTOs.Configuration
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center" style="gap:8px;">
+            <MudIcon Icon="@Icons.Material.Filled.PrecisionManufacturing" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">选择工位</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField T="string" @bind-Value="_search" Immediate="true"
+                      Label="搜索工位（编码 / 名称 / 工段）"
+                      Variant="Variant.Outlined"
+                      Adornment="Adornment.Start"
+                      AdornmentIcon="@Icons.Material.Filled.Search"
+                      Class="mb-2" />
+
+        @if (FilteredGroups.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="pa-4" Style="text-align:center;">
+                没有匹配的工位
+            </MudText>
+        }
+        else
+        {
+            <div style="max-height: 55vh; overflow-y: auto; margin: 0 -8px;">
+                @foreach (var group in FilteredGroups)
+                {
+                    <div style="padding: 10px 8px 4px; border-bottom: 1px solid #e0e0e0; background: #fafafa;">
+                        <MudText Typo="Typo.subtitle2" Color="Color.Primary" Class="font-weight-bold">
+                            @group.Title
+                        </MudText>
+                    </div>
+                    @foreach (var option in group.Items)
+                    {
+                        <div style="display: flex; align-items: center; gap: 8px; padding: 10px 8px; border-bottom: 1px solid #f5f5f5; cursor: pointer;"
+                             @onclick="@(() => Select(option.Code))">
+                            <MudChip Size="Size.Small" Color="Color.Primary">@option.Code</MudChip>
+                            <MudText Typo="Typo.body2">
+                                @(string.IsNullOrWhiteSpace(option.Name) ? "（未命名工位）" : option.Name)
+                            </MudText>
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Cancel">取消</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>工位选项（后端 GetOptionsAsync 已排序，本组件按顺序分组）。</summary>
+    [Parameter] public List<WorkstationOptionDto> Options { get; set; } = new();
+
+    private string? _search;
+
+    private sealed record PickGroup(string Title, List<WorkstationOptionDto> Items);
+
+    private List<PickGroup> FilteredGroups
+    {
+        get
+        {
+            var keyword = _search?.Trim();
+            var rows = string.IsNullOrEmpty(keyword)
+                ? Options
+                : Options.Where(o => BuildSearchText(o).Contains(keyword, StringComparison.OrdinalIgnoreCase)).ToList();
+
+            // GroupBy 保持首次出现顺序（= 后端排序），保证组内仍按工位编码排列
+            return rows
+                .GroupBy(o => (o.ReportType, Key: o.SectionName ?? string.Empty))
+                .Select(g => new PickGroup(BuildGroupTitle(g.First()), g.ToList()))
+                .ToList();
+        }
+    }
+
+    private static string BuildSearchText(WorkstationOptionDto o)
+    {
+        var sectionText = string.IsNullOrEmpty(o.SectionName) ? string.Empty : SectionDisplayHelper.GetSectionNameText(o.SectionName);
+        return $"{o.Code} {o.Name} {o.SectionName} {sectionText} {DisplayHelper.GetReportTypeText(o.ReportType)}";
+    }
+
+    private static string BuildGroupTitle(WorkstationOptionDto o)
+    {
+        var typeText = DisplayHelper.GetReportTypeText(o.ReportType);
+        return string.IsNullOrEmpty(o.SectionName)
+            ? typeText
+            : $"{typeText} / {SectionDisplayHelper.GetSectionNameText(o.SectionName)}";
+    }
+
+    private void Select(string code) => MudDialog.Close(DialogResult.Ok(code));
+
+    private void Cancel() => MudDialog.Cancel();
+}

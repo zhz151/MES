@@ -1,7 +1,7 @@
 namespace MES.Data.Entities.Quality;
 
 /// <summary>
-/// 不合格反馈单附件 — 问题照片（登记方拍问题现象，处置方可追加整改后对比照）。
+/// 自检反馈单附件 — 问题照片（登记方拍问题现象，处置方可追加整改后对比照）。
 /// 文件本体存服务器文件系统（路径由 Attachment:RootPath 配置），本表只存元数据。
 /// </summary>
 public class NonconformingFeedbackAttachment : BaseEntity

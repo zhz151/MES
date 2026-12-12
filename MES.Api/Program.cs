@@ -248,6 +248,8 @@ builder.Services.AddScoped<IInspectionBoardQueryService, InspectionBoardQuerySer
 // 生产量汇总（核心域）：批次页 / 报表总览 / 计划排程批次计划页共用，数据源仅核心表
 builder.Services.AddScoped<IProductionSummaryQueryService, ProductionSummaryQueryService>();
 builder.Services.AddScoped<IQualityInspectionRecordService, QualityInspectionRecordService>();
+// 理化检验 / 炉号登记通用照片附件（一张通用表覆盖 10 类记录）
+builder.Services.AddScoped<IQualityTestAttachmentService, QualityTestAttachmentService>();
 builder.Services.AddScoped<IChemicalCompositionService, ChemicalCompositionService>();
 builder.Services.AddScoped<IFurnaceRegistrationService, FurnaceRegistrationService>();
 builder.Services.AddScoped<IChemicalValidationRuleService, ChemicalValidationRuleService>();

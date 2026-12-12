@@ -1,12 +1,11 @@
 using System.ComponentModel.DataAnnotations;
-using MES.Core.Enums;
 
 namespace MES.Core.DTOs.Quality;
 
-// ========== 不合格反馈单 ==========
+// ========== 自检反馈单 ==========
 
 /// <summary>
-/// 不合格反馈单 DTO
+/// 自检反馈单 DTO
 /// </summary>
 public class NonconformingFeedbackDto
 {
@@ -22,9 +21,6 @@ public class NonconformingFeedbackDto
 
     /// <summary>数据来源（SCAN/MANUAL）</summary>
     public string? DataSource { get; set; }
-
-    /// <summary>来源类型（枚举名：ProductionSection=生产工段 / ProcessInspection=过程检验 / FinalInspection=成品检验）</summary>
-    public string SourceType { get; set; } = null!;
 
     // ---------- G2: 位置信息 ----------
 
@@ -44,14 +40,11 @@ public class NonconformingFeedbackDto
     /// <summary>制造规格</summary>
     public string? ManufacturingSpec { get; set; }
 
-    /// <summary>工段名称（英文 Key）。成品检验来源为空（无工段概念）</summary>
+    /// <summary>工段名称（英文 Key）</summary>
     public string? SectionName { get; set; }
 
     /// <summary>执行序号（随工段同空同有）</summary>
     public int? SequenceNumber { get; set; }
-
-    /// <summary>产类（英文 Key，系统自动计算）</summary>
-    public string? ProductStatus { get; set; }
 
     /// <summary>工厂牌号</summary>
     public string? PlantGrade { get; set; }
@@ -60,6 +53,9 @@ public class NonconformingFeedbackDto
 
     /// <summary>问题描述</summary>
     public string? ProblemDescription { get; set; }
+
+    /// <summary>现场处理</summary>
+    public string? OnSiteAction { get; set; }
 
     /// <summary>问题照片附件</summary>
     public List<NonconformingFeedbackAttachmentDto> Attachments { get; set; } = new();
@@ -72,7 +68,7 @@ public class NonconformingFeedbackDto
 }
 
 /// <summary>
-/// 不合格反馈单附件 DTO
+/// 自检反馈单附件 DTO
 /// </summary>
 public class NonconformingFeedbackAttachmentDto
 {
@@ -93,7 +89,7 @@ public class NonconformingFeedbackAttachmentDto
 }
 
 /// <summary>
-/// 创建不合格反馈单请求
+/// 创建自检反馈单请求
 /// </summary>
 public class CreateNonconformingFeedbackRequest
 {
@@ -101,20 +97,16 @@ public class CreateNonconformingFeedbackRequest
     public DateTime ReportDate { get; set; }
 
     /// <summary>
-    /// 反馈人。⚠️ 不加 [Required]：扫码链（api/scan-quality）由服务端按登录账号覆写，客户端传值不作数，
-    /// 加了会在覆写之前被 [ApiController] 模型校验拦下并报「反馈人不能为空」；
-    /// 非空校验已下移至 NonconformingFeedbackService.CreateAsync（手工录入链路语义与文案不变）。
+    /// 反馈人。⚠️ 不加 [Required]：扫码链（api/scan-quality）在请求到达服务层前补值，
+    /// 加了会在补值之前被 [ApiController] 模型校验拦下并报「反馈人不能为空」；
+    /// 取值口径 = 客户端所选优先，仅空白时回退登录账号（2026-12-12 由「无条件覆写」改为「补值」）；
+    /// 非空校验在 NonconformingFeedbackService.CreateAsync（手工录入链路语义与文案不变）。
     /// </summary>
     [MaxLength(50)]
     public string Reporter { get; set; } = string.Empty;
 
     [MaxLength(10)]
     public string? DataSource { get; set; }
-
-    /// <summary>来源类型（枚举名）。生产工段/过程检验需填工段；成品检验需填检验项目</summary>
-    [Required(ErrorMessage = "来源类型不能为空")]
-    [MaxLength(30)]
-    public string SourceType { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
@@ -140,12 +132,17 @@ public class CreateNonconformingFeedbackRequest
     /// <summary>执行序号（传0或留空则由服务端从生产模式解析）</summary>
     public int? SequenceNumber { get; set; }
 
+    /// <summary>问题描述（必填，服务层校验并 Trim）</summary>
     [MaxLength(500)]
     public string? ProblemDescription { get; set; }
+
+    /// <summary>现场处理</summary>
+    [MaxLength(500)]
+    public string? OnSiteAction { get; set; }
 }
 
 /// <summary>
-/// 更新不合格反馈单请求
+/// 更新自检反馈单请求
 /// </summary>
 public class UpdateNonconformingFeedbackRequest
 {
@@ -154,11 +151,6 @@ public class UpdateNonconformingFeedbackRequest
 
     [MaxLength(50)]
     public string? Reporter { get; set; }
-
-    /// <summary>来源类型（枚举名，随全量提交覆盖）</summary>
-    [Required(ErrorMessage = "来源类型不能为空")]
-    [MaxLength(30)]
-    public string SourceType { get; set; } = string.Empty;
 
     [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
@@ -181,6 +173,11 @@ public class UpdateNonconformingFeedbackRequest
 
     public int? SequenceNumber { get; set; }
 
+    /// <summary>问题描述（必填，服务层校验并 Trim）</summary>
     [MaxLength(500)]
     public string? ProblemDescription { get; set; }
+
+    /// <summary>现场处理</summary>
+    [MaxLength(500)]
+    public string? OnSiteAction { get; set; }
 }

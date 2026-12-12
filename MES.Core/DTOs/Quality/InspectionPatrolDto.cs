@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using MES.Core.Enums;
 
 namespace MES.Core.DTOs.Quality;
 
@@ -45,43 +46,29 @@ public class InspectionPatrolDto
 
     public int SequenceNumber { get; set; }
 
-    /// <summary>产类（英文 Key，系统自动计算）</summary>
-    public string? ProductStatus { get; set; }
-
     /// <summary>工厂牌号</summary>
     public string? PlantGrade { get; set; }
 
     /// <summary>在产单位/车间</summary>
     public string? ProductionUnit { get; set; }
 
-    // ---------- G3: 巡检明细 ----------
+    // ---------- G3: 巡检结果 ----------
 
-    /// <summary>巡检明细（巡检项 / 巡检结果 / 备注）</summary>
-    public List<InspectionPatrolItemDto> Items { get; set; } = new();
+    /// <summary>巡检内容描述（合并原「巡检项 + 巡检数据」）</summary>
+    public string InspectionContent { get; set; } = null!;
 
-    /// <summary>巡检项条数（列表页展示，与 Items.Count 一致）</summary>
-    public int ItemCount { get; set; }
+    /// <summary>结果判定（合格 / 不合格）</summary>
+    public InspectionResultJudgment ResultJudgment { get; set; }
 
-    // ---------- G4: 整改闭环 ----------
+    /// <summary>现场处理（不合格时填写）</summary>
+    public string? OnSiteAction { get; set; }
 
-    /// <summary>涉及整改</summary>
-    public bool NeedRectification { get; set; }
-
-    /// <summary>整改内容描述</summary>
-    public string? RectificationDescription { get; set; }
-
-    /// <summary>验证结果</summary>
-    public string? VerificationResult { get; set; }
-
-    /// <summary>整改人（第二次扫码补整改时的操作人）</summary>
-    public string? RectificationOperator { get; set; }
-
-    /// <summary>是否闭环</summary>
-    public bool IsClosed { get; set; }
+    /// <summary>上报（仅不合格可选：推送为不合格报告）</summary>
+    public bool NeedReportToNcr { get; set; }
 
     // ---------- 附件 ----------
 
-    /// <summary>照片附件（含类型）</summary>
+    /// <summary>照片附件</summary>
     public List<InspectionPatrolAttachmentDto> Attachments { get; set; } = new();
 
     /// <summary>照片总张数（列表页展示）</summary>
@@ -92,32 +79,13 @@ public class InspectionPatrolDto
 }
 
 /// <summary>
-/// 巡检明细 DTO
-/// </summary>
-public class InspectionPatrolItemDto
-{
-    public int Id { get; set; }
-
-    /// <summary>巡检项</summary>
-    public string ItemName { get; set; } = null!;
-
-    /// <summary>巡检结果（自由文本）</summary>
-    public string? Result { get; set; }
-
-    /// <summary>备注</summary>
-    public string? Remark { get; set; }
-
-    public int SortOrder { get; set; }
-}
-
-/// <summary>
 /// 巡检单附件 DTO
 /// </summary>
 public class InspectionPatrolAttachmentDto
 {
     public int Id { get; set; }
 
-    /// <summary>照片类型（Patrol=巡检照片 / Rectification=整改验证照片）</summary>
+    /// <summary>照片类型（Patrol=巡检照片）</summary>
     public string PhotoType { get; set; } = null!;
 
     /// <summary>原始文件名</summary>
@@ -135,22 +103,6 @@ public class InspectionPatrolAttachmentDto
 }
 
 /// <summary>
-/// 巡检明细请求（创建/更新共用，整组替换）
-/// </summary>
-public class InspectionPatrolItemRequest
-{
-    [Required(ErrorMessage = "巡检项不能为空")]
-    [MaxLength(200)]
-    public string ItemName { get; set; } = string.Empty;
-
-    [MaxLength(500)]
-    public string? Result { get; set; }
-
-    [MaxLength(500)]
-    public string? Remark { get; set; }
-}
-
-/// <summary>
 /// 创建巡检单请求
 /// </summary>
 public class CreateInspectionPatrolRequest
@@ -159,9 +111,10 @@ public class CreateInspectionPatrolRequest
     public DateTime PatrolDate { get; set; }
 
     /// <summary>
-    /// 巡检人。⚠️ 不加 [Required]：扫码链（api/scan-quality）由服务端按登录账号覆写，客户端传值不作数，
-    /// 加了会在覆写之前被 [ApiController] 模型校验拦下并报「巡检人不能为空」；
-    /// 非空校验已下移至 InspectionPatrolService.CreateAsync（手工录入链路语义与文案不变）。
+    /// 巡检人。⚠️ 不加 [Required]：扫码链（api/scan-quality）在请求到达服务层前补值，
+    /// 加了会在补值之前被 [ApiController] 模型校验拦下并报「巡检人不能为空」；
+    /// 取值口径 = 客户端所选优先，仅空白时回退登录账号（2026-12-12 由「无条件覆写」改为「补值」）；
+    /// 非空校验在 InspectionPatrolService.CreateAsync（手工录入链路语义与文案不变）。
     /// </summary>
     [MaxLength(50)]
     public string Inspector { get; set; } = string.Empty;
@@ -196,18 +149,20 @@ public class CreateInspectionPatrolRequest
     [MaxLength(100)]
     public string? ProductionUnit { get; set; }
 
-    /// <summary>巡检明细（至少一条，整组提交）</summary>
-    public List<InspectionPatrolItemRequest> Items { get; set; } = new();
+    /// <summary>巡检内容描述（必填）</summary>
+    [Required(ErrorMessage = "巡检内容描述不能为空")]
+    [MaxLength(1000)]
+    public string InspectionContent { get; set; } = string.Empty;
 
-    public bool NeedRectification { get; set; }
+    /// <summary>结果判定（合格 / 不合格）</summary>
+    public InspectionResultJudgment ResultJudgment { get; set; } = InspectionResultJudgment.Pass;
 
+    /// <summary>现场处理（不合格时必填）</summary>
     [MaxLength(500)]
-    public string? RectificationDescription { get; set; }
+    public string? OnSiteAction { get; set; }
 
-    [MaxLength(500)]
-    public string? VerificationResult { get; set; }
-
-    public bool IsClosed { get; set; }
+    /// <summary>上报（仅不合格可选，推送为不合格报告）</summary>
+    public bool NeedReportToNcr { get; set; }
 }
 
 /// <summary>
@@ -244,32 +199,18 @@ public class UpdateInspectionPatrolRequest
     [MaxLength(100)]
     public string? ProductionUnit { get; set; }
 
-    /// <summary>巡检明细（整组替换；传空列表则清空）</summary>
-    public List<InspectionPatrolItemRequest> Items { get; set; } = new();
+    /// <summary>巡检内容描述（必填）</summary>
+    [Required(ErrorMessage = "巡检内容描述不能为空")]
+    [MaxLength(1000)]
+    public string InspectionContent { get; set; } = string.Empty;
 
-    public bool NeedRectification { get; set; }
+    /// <summary>结果判定（合格 / 不合格）</summary>
+    public InspectionResultJudgment ResultJudgment { get; set; } = InspectionResultJudgment.Pass;
 
+    /// <summary>现场处理（不合格时必填）</summary>
     [MaxLength(500)]
-    public string? RectificationDescription { get; set; }
+    public string? OnSiteAction { get; set; }
 
-    [MaxLength(500)]
-    public string? VerificationResult { get; set; }
-
-    public bool IsClosed { get; set; }
-}
-
-/// <summary>
-/// 整改回填请求（扫码第二次扫码专用窄口径）——只写 验证结果/是否闭环/整改人，<b>不动巡检明细</b>。
-/// </summary>
-public class InspectionPatrolRectifyRequest
-{
-    [MaxLength(500)]
-    public string? VerificationResult { get; set; }
-
-    /// <summary>整改人（第二次扫码的操作人，纯姓名）</summary>
-    [MaxLength(200)]
-    public string? RectificationOperator { get; set; }
-
-    /// <summary>是否闭环（整改验证通过后置真）</summary>
-    public bool IsClosed { get; set; }
+    /// <summary>上报（仅不合格可选）</summary>
+    public bool NeedReportToNcr { get; set; }
 }

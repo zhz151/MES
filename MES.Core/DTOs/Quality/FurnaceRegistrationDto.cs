@@ -51,6 +51,7 @@ public class FurnaceRegistrationDto
     public decimal? Iron { get; set; }
     public decimal? Aluminum { get; set; }
     public decimal? Tungsten { get; set; }
+    public decimal? Vanadium { get; set; }
     public decimal? PREN { get; set; }
 
     /// <summary>备注</summary>
@@ -108,6 +109,7 @@ public class CreateFurnaceRegistrationRequest
     public decimal? Iron { get; set; }
     public decimal? Aluminum { get; set; }
     public decimal? Tungsten { get; set; }
+    public decimal? Vanadium { get; set; }
     public decimal? PREN { get; set; }
 
     [MaxLength(500)]
@@ -156,6 +158,7 @@ public class UpdateFurnaceRegistrationRequest
     public decimal? Iron { get; set; }
     public decimal? Aluminum { get; set; }
     public decimal? Tungsten { get; set; }
+    public decimal? Vanadium { get; set; }
     public decimal? PREN { get; set; }
 
     [MaxLength(500)]

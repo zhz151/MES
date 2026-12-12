@@ -110,13 +110,13 @@ public class NcrController : ControllerBase
         return Ok(ApiResponse<NcrLookupResultDto?>.Ok(result));
     }
 
-    /// <summary>取不合格报告来源关联的照片（主动来源传 feedbackId；被动来源传 groupKey；无照片时返回空列表）</summary>
+    /// <summary>取不合格报告来源关联的照片（主动来源传 feedbackId；巡检来源传 patrolId；被动来源传 groupKey；无照片时返回空列表）</summary>
     [HttpGet("source-photos")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<ActionResult<ApiResponse<List<NcrSourcePhotoGroupDto>>>> GetSourcePhotos(
-        [FromQuery] string? groupKey, [FromQuery] int? feedbackId)
+        [FromQuery] string? groupKey, [FromQuery] int? feedbackId, [FromQuery] int? patrolId)
     {
-        var result = await _ncrService.GetSourcePhotosAsync(groupKey, feedbackId);
+        var result = await _ncrService.GetSourcePhotosAsync(groupKey, feedbackId, patrolId);
         return Ok(ApiResponse<List<NcrSourcePhotoGroupDto>>.Ok(result));
     }
 
@@ -129,7 +129,7 @@ public class NcrController : ControllerBase
         return Ok(ApiResponse<List<NcrPendingCheckDto>>.Ok(result));
     }
 
-    /// <summary>获取不合格品月度汇总（责任类别→责任部门→处置方式 三级，12 个月次品支数/重量矩阵）</summary>
+    /// <summary>获取不合格品月度汇总（来源类型→责任类别→责任单位/工段→处置方式 四级，12 个月支数/重量矩阵；自检反馈/巡检按批统计）</summary>
     [HttpGet("monthly-summary")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<ActionResult<ApiResponse<NcrMonthlySummaryDto>>> GetMonthlySummary()

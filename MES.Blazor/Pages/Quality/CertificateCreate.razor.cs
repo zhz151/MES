@@ -1,8 +1,6 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Services;
-using MES.Core.DTOs.StandardRegister;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Order;
 using MES.Core.Enums;
@@ -486,6 +484,7 @@ public partial class CertificateCreate
                         item.ChemFe = filled.ChemFe;
                         item.ChemAl = filled.ChemAl;
                         item.ChemW = filled.ChemW;
+                        item.ChemV = filled.ChemV;
 
                         // Inspection (Group 3)
                         item.InspPMI = filled.InspPMI;
@@ -590,6 +589,7 @@ public partial class CertificateCreate
                     ChemFe = s.ChemFe,
                     ChemAl = s.ChemAl,
                     ChemW = s.ChemW,
+                    ChemV = s.ChemV,
                     ChemPREN = s.ChemPREN,
                     InspPMI = s.InspPMI,
                     InspVisual = s.InspVisual,

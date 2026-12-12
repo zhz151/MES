@@ -5,6 +5,8 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Core.DTOs.Configuration
 @using MES.Core.DTOs.Quality
+@using MES.Core.Enums
+@using MES.Core.Helpers
 @inject InspectionPatrolService PatrolService
 @inject EmployeeService EmployeeService
 @inject NavigationManager Navigation
@@ -106,162 +108,63 @@
                 </MudItem>
 
                 <MudItem xs="12" sm="6" md="3">
-                    <div class="d-flex align-center">
-                        <MudText Typo="Typo.body2" Class="mr-2">产类：</MudText>
-                        @if (!string.IsNullOrEmpty(_form.ProductStatus))
-                        {
-                            <MudChip T="string" Size="Size.Small" Color="@DisplayHelper.GetProductStatusColor(_form.ProductStatus)">
-                                @DisplayHelper.GetProductStatusText(_form.ProductStatus)
-                            </MudChip>
-                        }
-                        else
-                        {
-                            <MudText Typo="Typo.caption" Class="text-secondary">保存后系统自动计算</MudText>
-                        }
-                    </div>
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
                     @* 在产单位/车间：区域车间字典 ∪ 委外单位档案候选，允许手填 *@
                     <MudAutocomplete T="string" Label="在产单位/车间" Value="_form.ProductionUnit"
                                      ValueChanged="OnProductionUnitChanged"
                                      SearchFunc="@(kw => SearchOptionAsync(_positionOptions?.ProductionUnits, kw))"
                                      CoerceValue="true" Clearable="false" MinCharacters="0"
+                                     MaxItems="@int.MaxValue"
                                      Variant="Variant.Outlined" Dense="true" />
                 </MudItem>
             </MudGrid>
 
-            @* ========== G3 巡检明细 ========== *@
-            <MudText Typo="Typo.subtitle2" Class="mt-6 mb-2">
-                巡检明细
-                <MudText Typo="Typo.caption" Class="ml-2 text-secondary">（至少填写一条；巡检结果与备注为文本，可留空）</MudText>
-            </MudText>
-            <MudTable Items="_items" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
-                <HeaderContent>
-                    <MudTh Style="width: 60px;">序号</MudTh>
-                    <MudTh Style="width: 30%;">巡检项 *</MudTh>
-                    <MudTh Style="width: 30%;">巡检结果</MudTh>
-                    <MudTh>备注</MudTh>
-                    <MudTh Style="width: 60px;">操作</MudTh>
-                </HeaderContent>
-                <RowTemplate Context="row">
-                    <MudTd>@(_items.IndexOf(row) + 1)</MudTd>
-                    <MudTd>
-                        <MudTextField T="string" Value="@row.ItemName"
-                                      ValueExpression="@(() => row.ItemName)"
-                                      ValueChanged="@(v => row.ItemName = v)"
-                                      Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                    </MudTd>
-                    <MudTd>
-                        <MudTextField T="string" Value="@row.Result"
-                                      ValueExpression="@(() => row.Result)"
-                                      ValueChanged="@(v => row.Result = v)"
-                                      Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                    </MudTd>
-                    <MudTd>
-                        <MudTextField T="string" Value="@row.Remark"
-                                      ValueExpression="@(() => row.Remark)"
-                                      ValueChanged="@(v => row.Remark = v)"
-                                      Variant="Variant.Outlined" Dense="true" Margin="Margin.Dense" />
-                    </MudTd>
-                    <MudTd>
-                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
-                                       Title="删除该行" OnClick="() => RemoveItemRow(row)" />
-                    </MudTd>
-                </RowTemplate>
-            </MudTable>
-            <div class="mt-2">
-                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
-                           StartIcon="@Icons.Material.Filled.Add" OnClick="AddItemRow">
-                    添加巡检项
-                </MudButton>
-            </div>
-
-            @* ========== G4 整改闭环 ========== *@
-            <MudText Typo="Typo.subtitle2" Class="mt-6 mb-2">整改闭环</MudText>
-            <MudCheckBox T="bool" Value="_form.NeedRectification"
-                         ValueExpression="@(() => _form.NeedRectification)"
-                         ValueChanged="@OnNeedRectificationChanged"
-                         Label="涉及整改" Dense="true" />
-            @if (_form.NeedRectification)
-            {
-                <MudGrid>
-                    <MudItem xs="12">
-                        <MudTextField T="string" Label="整改内容描述" @bind-Value="_form.RectificationDescription"
-                                      Lines="3" Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12">
-                        <MudTextField T="string" Label="验证结果" @bind-Value="_form.VerificationResult"
-                                      Lines="2" Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="3">
-                        <MudCheckBox T="bool" @bind-Value="_form.IsClosed" Label="是否闭环" Dense="true" />
-                    </MudItem>
-                </MudGrid>
-            }
+            @* ========== 巡检结果 ========== *@
+            <MudText Typo="Typo.subtitle2" Class="mt-6 mb-2">巡检结果</MudText>
+            <MudGrid>
+                <MudItem xs="12">
+                    <MudTextField T="string" Label="巡检内容描述 *" @bind-Value="_form.InspectionContent"
+                                  Lines="3" Variant="Variant.Outlined"
+                                  Placeholder="填写本次巡检的具体内容（如钢管外观、热处理温度/速度等参数）" />
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3">
+                    <MudSelect T="InspectionResultJudgment" Label="结果判定 *"
+                               Value="_form.ResultJudgment"
+                               ValueExpression="@(() => _form.ResultJudgment)"
+                               ValueChanged="@OnResultJudgmentChanged"
+                               Variant="Variant.Outlined" Dense="true">
+                        @foreach (var j in Enum.GetValues<InspectionResultJudgment>())
+                        {
+                            <MudSelectItem T="InspectionResultJudgment" Value="@j">
+                                @EnumHelper.GetDisplayName(j)
+                            </MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" sm="6" md="3" Class="d-flex align-center">
+                    <MudCheckBox T="bool" Label="上报（生成不合格报告）"
+                                 Value="_form.NeedReportToNcr"
+                                 ValueExpression="@(() => _form.NeedReportToNcr)"
+                                 ValueChanged="@OnNeedReportChanged"
+                                 Disabled="@(_form.ResultJudgment != InspectionResultJudgment.Fail)"
+                                 Dense="true" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField T="string" Label="@(_form.ResultJudgment == InspectionResultJudgment.Fail ? "现场处理 *" : "现场处理")"
+                                  @bind-Value="_form.OnSiteAction"
+                                  Lines="2" Variant="Variant.Outlined"
+                                  Disabled="@(_form.ResultJudgment != InspectionResultJudgment.Fail)"
+                                  Placeholder="不合格时填写现场处理措施" />
+                </MudItem>
+            </MudGrid>
 
             @* ========== 照片 ========== *@
-            <MudText Typo="Typo.subtitle2" Class="mt-6 mb-2">
-                巡检照片
-                <MudText Typo="Typo.caption" Class="ml-2 text-secondary">
-                    （最多 @MaxAttachments 张，支持 jpg/png/webp/gif/bmp，上传前自动压缩）
-                </MudText>
-            </MudText>
-            <div class="d-flex flex-wrap align-center" style="gap:12px;">
-                @foreach (var photo in _patrolPhotos)
-                {
-                    <div class="attachment-thumb">
-                        <img src="@photo.PreviewUrl" alt="@photo.FileName" />
-                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
-                                       Color="Color.Error" Class="attachment-remove"
-                                       Title="删除照片"
-                                       OnClick="() => RemovePhotoAsync(photo, _patrolPhotos)" />
-                    </div>
-                }
-                @if (_patrolPhotos.Count < MaxAttachments)
-                {
-                    <div>
-                        <input type="file" accept="image/*" multiple @ref="_patrolFileInput"
-                               style="display:none" @onchange="OnPatrolFilesSelected" />
-                        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.AddAPhoto"
-                                   OnClick="() => OpenFilePicker(_patrolFileInput)" Disabled="@_isUploading">
-                            添加照片
-                        </MudButton>
-                    </div>
-                }
+            <div class="mt-4">
+                <ScanPhotoPicker Title="巡检照片"
+                                 Photos="_patrolPhotos"
+                                 MaxCount="MaxAttachments"
+                                 Disabled="_isSaving"
+                                 OnDeleteExisting="RemovePhotoAsync" />
             </div>
-
-            @if (_form.NeedRectification)
-            {
-                <MudText Typo="Typo.subtitle2" Class="mt-6 mb-2">
-                    整改验证照片
-                    <MudText Typo="Typo.caption" Class="ml-2 text-secondary">（最多 @MaxAttachments 张）</MudText>
-                </MudText>
-                <div class="d-flex flex-wrap align-center" style="gap:12px;">
-                    @foreach (var photo in _rectPhotos)
-                    {
-                        <div class="attachment-thumb">
-                            <img src="@photo.PreviewUrl" alt="@photo.FileName" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
-                                           Color="Color.Error" Class="attachment-remove"
-                                           Title="删除照片"
-                                           OnClick="() => RemovePhotoAsync(photo, _rectPhotos)" />
-                        </div>
-                    }
-                    @if (_rectPhotos.Count < MaxAttachments)
-                    {
-                        <div>
-                            <input type="file" accept="image/*" multiple @ref="_rectFileInput"
-                                   style="display:none" @onchange="OnRectFilesSelected" />
-                            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.AddAPhoto"
-                                       OnClick="() => OpenFilePicker(_rectFileInput)" Disabled="@_isUploading">
-                                添加照片
-                            </MudButton>
-                        </div>
-                    }
-                </div>
-            }
 
             @if (!string.IsNullOrEmpty(_errorMessage))
             {

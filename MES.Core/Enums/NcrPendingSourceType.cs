@@ -12,6 +12,9 @@ public enum NcrPendingSourceType
     /// <summary>成品检验（缺陷数/占比超阈值）</summary>
     FinalInspection,
 
-    /// <summary>不合格反馈（人工上报，不受阈值约束，无条件列出）</summary>
-    NonconformingFeedback
+    /// <summary>自检反馈（人工上报，不受阈值约束，无条件列出）</summary>
+    NonconformingFeedback,
+
+    /// <summary>巡检（巡检判定不合格且勾选「上报」，不受阈值约束，无条件列出）</summary>
+    InspectionPatrol
 }

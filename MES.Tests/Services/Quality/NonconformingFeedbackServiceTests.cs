@@ -26,6 +26,7 @@ public class NonconformingFeedbackServiceTests : TestBase
     private readonly Mock<IAttachmentStorage> _storage = new();
     private readonly Mock<IProcessDefinitionService> _processDefinitionService = new();
     private readonly Mock<ISectionNameDisplayService> _sectionNameDisplayService = new();
+    private readonly Mock<IOperatorNameValidator> _operatorNameValidator = new();
 
     public NonconformingFeedbackServiceTests()
     {
@@ -44,10 +45,12 @@ public class NonconformingFeedbackServiceTests : TestBase
             .ReturnsAsync(new Dictionary<string, string>());
     }
 
-    private NonconformingFeedbackService CreateService(AppDbContext ctx)
+    private NonconformingFeedbackService CreateService(
+        AppDbContext ctx, Mock<IOperatorNameValidator>? operatorNameValidator = null)
         => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
-            _processDefinitionService.Object, _sectionNameDisplayService.Object);
+            _processDefinitionService.Object, _sectionNameDisplayService.Object,
+            (operatorNameValidator ?? _operatorNameValidator).Object);
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
     {
@@ -102,7 +105,6 @@ public class NonconformingFeedbackServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
-            SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             SectionName = SectionKeys.Straighten,
             ProblemDescription = "表面划伤"
         };
@@ -128,14 +130,18 @@ public class NonconformingFeedbackServiceTests : TestBase
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
-        await svc.CreateAsync(CreateRequest());
+        var req = CreateRequest();
+        req.OnSiteAction = "降速观察";
+        await svc.CreateAsync(req);
 
         var byWorkOrder = await svc.GetAllAsync(new QueryParams { Keyword = "WO-001" });
         var byDesc = await svc.GetAllAsync(new QueryParams { Keyword = "划伤" });
+        var byAction = await svc.GetAllAsync(new QueryParams { Keyword = "降速" });
         var none = await svc.GetAllAsync(new QueryParams { Keyword = "不存在" });
 
         byWorkOrder.TotalCount.Should().Be(1);
         byDesc.TotalCount.Should().Be(1);
+        byAction.TotalCount.Should().Be(1);
         none.TotalCount.Should().Be(0);
     }
 
@@ -181,7 +187,7 @@ public class NonconformingFeedbackServiceTests : TestBase
     [Fact]
     public async Task CreateAsync_反馈人为空白_抛业务异常()
     {
-        // 反馈人校验由 DTO [Required] 下移到本方法（扫码链先在 ScanQualityService 覆写成登录人再调用），
+        // 反馈人校验由 DTO [Required] 下移到本方法（扫码链先在 ScanQualityService 补值再调用），
         // 用例锁死守卫仍在，避免「去掉 [Required]」演变成「完全不校验」。
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
@@ -194,7 +200,60 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_冗余批次字段并自动计算产类与序号()
+    public async Task CreateAsync_反馈人不在启用员工表_抛业务异常()
+    {
+        // 反馈人实名：必须命中启用员工表（与巡检人同口径）
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var validatorMock = new Mock<IOperatorNameValidator>();
+        validatorMock
+            .Setup(x => x.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
+            .ThrowsAsync(new BusinessException("反馈人「李四」不在启用员工表中，请选择有效反馈人"));
+        var svc = CreateService(ctx, validatorMock);
+
+        var act = () => svc.CreateAsync(CreateRequest());
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*不在启用员工表*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_问题描述为空白_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+        var req = CreateRequest();
+        req.ProblemDescription = "   ";
+
+        var act = () => svc.CreateAsync(req);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("问题描述不能为空");
+    }
+
+    [Fact]
+    public async Task CreateAsync_现场处理前后空白_Trim后保存_空白置null()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+
+        var req = CreateRequest();
+        req.OnSiteAction = "  暂停生产  ";
+        var trimmed = await svc.CreateAsync(req);
+
+        var req2 = CreateRequest();
+        req2.OnSiteAction = "   ";
+        var blank = await svc.CreateAsync(req2);
+
+        trimmed.OnSiteAction.Should().Be("暂停生产");
+        blank.OnSiteAction.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task CreateAsync_冗余批次字段并自动计算序号()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -208,7 +267,6 @@ public class NonconformingFeedbackServiceTests : TestBase
         dto.ProductionBatchId.Should().Be(batch.Id);
         dto.ProcessGroupId.Should().Be(pg.Id);
         dto.SequenceNumber.Should().Be(2);              // 对齐生产模式 Straighten=2
-        dto.ProductStatus.Should().Be(ProductStatuses.InProgress);
         dto.DataSource.Should().Be("MANUAL");
     }
 
@@ -225,55 +283,6 @@ public class NonconformingFeedbackServiceTests : TestBase
         var dto = await svc.CreateAsync(req);
 
         dto.SectionName.Should().Be(SectionKeys.Straighten);
-    }
-
-    // ========== 来源类型分支 ==========
-
-    [Fact]
-    public async Task CreateAsync_来源为空_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.SourceType = string.Empty;
-
-        var act = () => svc.CreateAsync(req);
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*来源类型无效*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_来源非法_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.SourceType = "NotASource";
-
-        var act = () => svc.CreateAsync(req);
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*来源类型无效*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_过程检验来源_保留工段与序号()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.SourceType = nameof(NonconformingFeedbackSourceType.ProcessInspection);
-
-        var dto = await svc.CreateAsync(req);
-
-        dto.SourceType.Should().Be(nameof(NonconformingFeedbackSourceType.ProcessInspection));
-        dto.SectionName.Should().Be(SectionKeys.Straighten);
-        dto.SequenceNumber.Should().Be(2);
     }
 
     [Fact]
@@ -348,13 +357,37 @@ public class NonconformingFeedbackServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
-            SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             SectionName = SectionKeys.Straighten,
-            ProblemDescription = "改描述"
+            ProblemDescription = "改描述",
+            OnSiteAction = "  停机检查  "
         });
 
         updated.Reporter.Should().Be("王五");
         updated.ProblemDescription.Should().Be("改描述");
+        updated.OnSiteAction.Should().Be("停机检查");
+    }
+
+    [Fact]
+    public async Task UpdateAsync_问题描述为空白_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+        var created = await svc.CreateAsync(CreateRequest());
+
+        var act = () => svc.UpdateAsync(created.Id, new UpdateNonconformingFeedbackRequest
+        {
+            ReportDate = DateTime.Today,
+            Reporter = "李四",
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "168*6",
+            SectionName = SectionKeys.Straighten,
+            ProblemDescription = "   "
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("问题描述不能为空");
     }
 
     [Fact]
@@ -384,7 +417,6 @@ public class NonconformingFeedbackServiceTests : TestBase
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "168*6",
-            SourceType = nameof(NonconformingFeedbackSourceType.ProductionSection),
             SectionName = null
         });
 
@@ -473,6 +505,62 @@ public class NonconformingFeedbackServiceTests : TestBase
 
         withAdd!.HasAdditionalFinalInspection.Should().BeTrue();
         withAdd.ProcessGroups.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_当前工段未完工_建议在产当前工段()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        batch.CurrentGroupName = "60冷轧";
+        batch.CurrentSectionName = SectionKeys.Straighten;
+        batch.CurrentSectionCompleted = false;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var hit = await svc.LookupBatchAsync("BATCH001");
+
+        hit!.SuggestedProcessGroupId.Should().Be(pg.Id);
+        hit.SuggestedSectionKey.Should().Be(SectionKeys.Straighten);
+        hit.SuggestedIsPending.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_当前工段已完工_建议待产下一工段()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        batch.CurrentGroupName = "60冷轧";
+        batch.CurrentSectionName = SectionKeys.Straighten;
+        batch.CurrentSectionCompleted = true;
+        batch.NextSectionName = SectionKeys.Straighten;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var hit = await svc.LookupBatchAsync("BATCH001");
+
+        hit!.SuggestedProcessGroupId.Should().Be(pg.Id);
+        hit.SuggestedSectionKey.Should().Be(SectionKeys.Straighten);
+        hit.SuggestedIsPending.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_尚未开工_建议待产下一工段()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        batch.NextSectionName = SectionKeys.Straighten;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var hit = await svc.LookupBatchAsync("BATCH001");
+
+        hit!.SuggestedProcessGroupId.Should().Be(pg.Id);
+        hit.SuggestedSectionKey.Should().Be(SectionKeys.Straighten);
+        hit.SuggestedIsPending.Should().BeTrue();
     }
 
     // ========== 附件 ==========

@@ -191,7 +191,7 @@ public class DataExportService : IDataExportService
                 }
                 else if (colDef.Property != null && value is string dictKeyValue)
                 {
-                    // 字典/Key 字段（string 属性但存英文 Key/枚举名）：DataSource/ProcessType/Module/SourceInspectionItem → 中文；未识别的原样
+                    // 字典/Key 字段（string 属性但存英文 Key/枚举名）：DataSource/ProcessType/Module → 中文；未识别的原样
                     sheet.Cells[row, col + 1].Value = DataExchangeValueHelper.ToDisplay(colDef.Property, dictKeyValue) ?? value;
                 }
                 else

@@ -39,12 +39,11 @@ public static class RepairOrderPrintHelper
                 ["RepairStatus"] = EnumHelper.GetDisplayName(m.RepairStatus),
                 ["ReportPerson"] = m.ReportPerson ?? "",
                 ["ReportTime"] = m.ReportTime.ToString("yyyy-MM-dd HH:mm"),
-                ["RepairPerson"] = m.RepairPerson ?? "",
+                ["AcceptPerson"] = m.AcceptPerson ?? "",
                 ["RepairStartTime"] = m.RepairStartTime?.ToString("yyyy-MM-dd HH:mm") ?? "",
+                ["RepairPerson"] = m.RepairPerson ?? "",
                 ["RepairEndTime"] = m.RepairEndTime?.ToString("yyyy-MM-dd HH:mm") ?? "",
                 ["RepairContent"] = m.RepairContent ?? "",
-                ["SparePartUsed"] = m.SparePartUsed ?? "",
-                ["RepairCategory"] = m.RepairCategory ?? "",
             };
             return dict;
         }).ToList();

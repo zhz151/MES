@@ -1,3 +1,4 @@
+using System.Net.Http.Headers;
 using System.Text.Json;
 using MES.Shared.Constants;
 using MES.Core.Models;
@@ -78,6 +79,16 @@ public class RepairOrderService
         catch (Exception ex) { return ApiResponse<List<RepairOrderListDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<OpenRepairSummaryDto>> GetOpenRepairSummaryAsync(int take = 5)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<OpenRepairSummaryDto>>($"{BaseUrl}/open-summary?take={take}")
+                   ?? ApiResponse<OpenRepairSummaryDto>.Fail("获取维修提醒失败");
+        }
+        catch (Exception ex) { return ApiResponse<OpenRepairSummaryDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<RepairOrderListDto>> StartRepairAsync(int id, StartRepairRequest request)
     {
         try
@@ -98,4 +109,57 @@ public class RepairOrderService
         catch (Exception ex) { return ApiResponse<RepairOrderListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    // ========== 报修照片附件（2026-12-12，每条维修单最多 4 张） ==========
+
+    public async Task<ApiResponse<List<RepairOrderAttachmentDto>>> GetAttachmentsAsync(int id)
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<RepairOrderAttachmentDto>>>($"{BaseUrl}/{id}/attachments")
+                   ?? ApiResponse<List<RepairOrderAttachmentDto>>.Fail("获取照片失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<RepairOrderAttachmentDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>上传照片（base64 转字节，前端已压缩）</summary>
+    public async Task<ApiResponse<RepairOrderAttachmentDto>> UploadAttachmentAsync(
+        int id, byte[] content, string fileName, string contentType)
+    {
+        try
+        {
+            using var multipart = new MultipartFormDataContent();
+            var fileContent = new ByteArrayContent(content);
+            fileContent.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+            multipart.Add(fileContent, "file", fileName);
+
+            return await _http.PostMultipartAsync<ApiResponse<RepairOrderAttachmentDto>>(
+                       $"{BaseUrl}/{id}/attachments", multipart)
+                   ?? ApiResponse<RepairOrderAttachmentDto>.Fail("上传失败");
+        }
+        catch (Exception ex) { return ApiResponse<RepairOrderAttachmentDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>读取照片字节（用于缩略图/大图预览）</summary>
+    public async Task<byte[]?> GetAttachmentBytesAsync(int id, int attachmentId)
+    {
+        try
+        {
+            return await _http.GetByteArrayAsync($"{BaseUrl}/{id}/attachments/{attachmentId}/file");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"读取维修照片失败: {ex.Message}");
+            return null;
+        }
+    }
+
+    public async Task<ApiResponse<object>> DeleteAttachmentAsync(int id, int attachmentId)
+    {
+        try
+        {
+            return await _http.DeleteFromJsonAsync<ApiResponse<object>>($"{BaseUrl}/{id}/attachments/{attachmentId}")
+                   ?? ApiResponse<object>.Fail("删除照片失败");
+        }
+        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
 }

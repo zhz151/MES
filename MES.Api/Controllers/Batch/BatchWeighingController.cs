@@ -59,8 +59,9 @@ public class BatchWeighingController : ControllerBase
     /// <summary>
     /// 按生产批号取新建页联动信息（批次填充字段 + 该批次全部可选生产模式）
     /// </summary>
+    /// <remarks>扫码报工（坯料称重）与新建页共用；与其余 8 类扫码提交一致，仅需登录。</remarks>
     [HttpGet("batch-info")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<BatchWeighingBatchInfoDto>>> GetBatchInfo(
         [FromQuery] string productionBatchNo)
     {
@@ -86,8 +87,9 @@ public class BatchWeighingController : ControllerBase
     /// <summary>
     /// 创建坯料称重（单条，保留兼容）
     /// </summary>
+    /// <remarks>扫码报工（坯料称重）与新建页共用；与其余 8 类扫码提交一致，仅需登录。</remarks>
     [HttpPost]
-    [Authorize(Roles = Roles.Policies.BatchEdit)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<BatchWeighingDto>>> Create([FromBody] CreateBatchWeighingRequest request)
     {
         if (!ModelState.IsValid)

@@ -29,6 +29,7 @@
         {
             <ScanPhotoPicker Title="成品包装照片" Photos="_photos" MaxCount="MaxCount"
                              Disabled="_isBusy" OnDeleteExisting="DeleteExistingAsync"
+                             AllowAdd="@(!ReadOnly)" AllowDelete="@(!ReadOnly)"
                              OnChanged="OnPhotosChanged" />
             @if (!string.IsNullOrEmpty(_warningMessage))
             {
@@ -39,10 +40,13 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!HasPending || _isBusy)"
-                   StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="UploadPendingAsync">
-            上传照片@(PendingCount > 0 ? $"（{PendingCount}）" : "")
-        </MudButton>
+        @if (!ReadOnly)
+        {
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(!HasPending || _isBusy)"
+                       StartIcon="@Icons.Material.Filled.CloudUpload" OnClick="UploadPendingAsync">
+                上传照片@(PendingCount > 0 ? $"（{PendingCount}）" : "")
+            </MudButton>
+        }
         <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
     </DialogActions>
 </MudDialog>

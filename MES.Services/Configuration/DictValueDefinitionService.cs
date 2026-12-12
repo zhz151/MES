@@ -337,6 +337,35 @@ public class DictValueDefinitionService : IDictValueDefinitionService
         return result;
     }
 
+    public async Task<int> GetUsageCountAsync(string dictKey, string value)
+    {
+        if (string.IsNullOrWhiteSpace(dictKey) || string.IsNullOrWhiteSpace(value)) return 0;
+
+        // 处置方式为逗号分隔多值：先粗筛 Contains，再内存精确拆分匹配
+        // （避免 SQL LIKE 中 '_' 被当通配符，以及子串误命中）
+        if (string.Equals(dictKey, DictValueDefaults.NcrDisposalKey, StringComparison.OrdinalIgnoreCase))
+        {
+            var candidates = await _context.Ncrs
+                .AsNoTracking()
+                .Where(n => n.DisposalMethod != null && n.DisposalMethod.Contains(value))
+                .Select(n => n.DisposalMethod!)
+                .ToListAsync();
+            return candidates.Count(s => s
+                .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Any(k => string.Equals(k, value, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        // 责任类别为单值字典
+        if (string.Equals(dictKey, DictValueDefaults.NcrResponsibilityKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return await _context.Ncrs
+                .AsNoTracking()
+                .CountAsync(n => n.ResponsibilityCategory == value);
+        }
+
+        return 0;
+    }
+
     /// <summary>字典值格式校验：字母开头，仅含字母/数字/下划线（对齐 Keys 常量契约）</summary>
     private static bool IsValidKey(string key)
         => Regex.IsMatch(key, "^[A-Za-z][A-Za-z0-9_]*$");

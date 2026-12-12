@@ -108,54 +108,49 @@ public static class NcrPrintHelper
         // G1 问题反馈
         ComposeSection(col, "G1 问题反馈", "d32f2f", "fff5f5", table =>
         {
-            AppendFieldRow(table, "反馈日期", n.ReportDate.ToString("yyyy-MM-dd"), "反馈部门", n.ReportDepartment ?? "");
-            AppendFieldRow(table, "反馈人", n.Reporter ?? "", "钢管类别", GetMaterialFormText(n.PipeCategory));
+            AppendFieldRow(table, "来源类型", GetSourceTypeText(n.SourceType), "反馈日期", n.ReportDate.ToString("yyyy-MM-dd"));
+            AppendFieldRow(table, "工段", GetSectionText(n.SectionName), "反馈人", n.Reporter ?? "");
             AppendFieldRow(table, "生产批号", n.ProductionBatchNo, "工单号", n.WorkOrderNo ?? "");
             AppendFieldRow(table, "牌号", n.PlantGrade ?? "", "规格", n.Specification ?? "");
-            AppendFieldRow(table, "次品支数", n.DefectiveQuantity?.ToString("G29") ?? "0", "次品重量", n.DefectiveWeight?.ToString("G29") ?? "0");
+            AppendFieldRow(table, "次品支数", n.DefectiveQuantity?.ToString("G29") ?? "-", "次品重量", n.DefectiveWeight?.ToString("G29") ?? "-");
             AppendFieldSpan(table, "问题描述", n.ProblemDescription ?? "");
-            // 让步放行维度：仅被动来源（过程检验/成品检验超阈值建单）有值；主动（自检反馈/人工上报）无此概念，不占版面
-            if (!string.IsNullOrEmpty(n.SourceGroupKey) || n.FlowDirection.HasValue)
-            {
-                AppendFieldRow(table, "次品流向", GetFlowDirectionText(n.FlowDirection),
-                    "让步支数", n.ConcessionQuantity?.ToString("G29") ?? "");
-                AppendFieldRow(table, "让步重量", n.ConcessionWeight?.ToString("G29") ?? "", "", "");
-                AppendFieldSpan(table, "让步说明", n.ConcessionRemark ?? "");
-            }
+            AppendFieldSpan(table, "现场处理", n.OnSiteAction ?? "");
         });
 
         // G2 不合格品处置
         ComposeSection(col, "G2 不合格品处置", "f57c00", "fff8e1", table =>
         {
-            AppendFieldRow(table, "处置方式", GetDisposalMethodText(n.DisposalMethod), "处置完结", n.DisposalIsCompleted ? "是" : "否");
-            AppendFieldRow(table, "处置完结日期", FormatDate(n.DisposalCompleteDate), "", "");
+            // 宽字段独立整行，顺序与默认列表一致：处置方式 → 处置备注 → 确认人/完结日期
+            AppendFieldSpan(table, "处置方式", GetDisposalMethodText(n.DisposalMethod));
             AppendFieldSpan(table, "处置备注", n.DisposalRemark ?? "");
+            AppendFieldRow(table, "确认人", n.DisposalConfirmer ?? "", "完结日期", FormatDate(n.DisposalCompleteDate));
         });
 
         // G3 原因分析
         ComposeSection(col, "G3 原因分析", "1976d2", "e3f2fd", table =>
         {
-            AppendFieldRow(table, "严重程度", GetSeverityText(n.Severity), "分析确认人", n.AnalysisConfirmer ?? "");
-            AppendFieldRow(table, "确认日期", FormatDate(n.AnalysisConfirmDate), "", "");
+            AppendFieldSpan(table, "严重程度", GetSeverityText(n.Severity));
             AppendFieldSpan(table, "原因分析", n.RootCauseAnalysis ?? "");
+            AppendFieldRow(table, "分析人", n.AnalysisConfirmer ?? "", "分析日期", FormatDate(n.AnalysisConfirmDate));
         });
 
         // G4 责任人及处理
         ComposeSection(col, "G4 责任人及处理", "5c6bc0", "e8eaf6", table =>
         {
-            AppendFieldRow(table, "责任类别", GetResponsibilityCategoryText(n.ResponsibilityCategory), "责任部门", n.ResponsibleDept ?? "");
-            AppendFieldRow(table, "责任人", n.ResponsiblePerson ?? "", "操作日期", FormatDate(n.OperationDate));
-            AppendFieldRow(table, "处理完结", n.PersonIsCompleted ? "是" : "否", "完结日期", FormatDate(n.PersonCompleteDate));
-            AppendFieldSpan(table, "对责任人的处理", n.PersonDisposition ?? "");
+            AppendFieldSpan(table, "责任类别", GetResponsibilityCategoryText(n.ResponsibilityCategory));
+            AppendFieldSpan(table, "责任单位/工段", n.ResponsibleDept ?? "");
+            AppendFieldSpan(table, "责任人", n.ResponsiblePerson ?? "");
+            AppendFieldSpan(table, "处理措施", n.PersonDisposition ?? "");
+            AppendFieldRow(table, "确认人", n.PersonConfirmer ?? "", "完结日期", FormatDate(n.PersonCompleteDate));
         });
 
         // G5 纠正预防措施及结果验证
         ComposeSection(col, "G5 纠正预防措施及结果验证", "388e3c", "e8f5e9", table =>
         {
-            AppendFieldRow(table, "计划人", n.ActionPlanner ?? "", "计划日期", FormatDate(n.ActionPlanDate));
-            AppendFieldRow(table, "验证人", n.ActionVerifier ?? "", "验证日期", FormatDate(n.ActionVerifyDate));
-            AppendFieldRow(table, "验证结论", GetVerifyResultText(n.VerifyResult), "结果判定", n.ActionResult ?? "");
             AppendFieldSpan(table, "纠正预防措施", n.CorrectiveAction ?? "");
+            AppendFieldRow(table, "制定人", n.ActionPlanner ?? "", "制定日期", FormatDate(n.ActionPlanDate));
+            AppendFieldRow(table, "验证人", n.ActionVerifier ?? "", "验证日期", FormatDate(n.ActionVerifyDate));
+            AppendFieldSpan(table, "验证结论", GetVerifyResultText(n.VerifyResult));
         });
 
         // 页脚审计（留在字段页末尾）
@@ -241,10 +236,11 @@ public static class NcrPrintHelper
         table.Cell().Element(CellValueStyle).Text(value2).FontSize(9);
     }
 
+    /// <summary>宽字段独立整行：标签占 1 列 + 值跨 3 列（长文本/多选不再挤成半宽换行）</summary>
     private static void AppendFieldSpan(TableDescriptor table, string label, string value)
     {
         table.Cell().Element(CellLabelStyle).Text(label).FontSize(9);
-        table.Cell().Element(CellValueSpanStyle).Text(value).FontSize(9);
+        table.Cell().ColumnSpan(3).Element(CellValueSpanStyle).Text(value).FontSize(9);
     }
 
     // ========== 样式 ==========
@@ -275,11 +271,19 @@ public static class NcrPrintHelper
 
     private static string GetStatusText(NcrStatus status) => EnumHelper.GetDisplayName(status);
 
-    private static string GetMaterialFormText(MaterialForm category) => EnumHelper.GetDisplayName(category);
+    private static string GetSourceTypeText(string? sourceType) =>
+        string.IsNullOrEmpty(sourceType) ? "" : EnumHelper.GetDisplayName<NcrPendingSourceType>(sourceType);
 
-    private static string GetDisposalMethodText(string? method) => DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, method) ?? "";
+    private static string GetSectionText(string? sectionName) =>
+        string.IsNullOrWhiteSpace(sectionName) ? "" : SectionKeys.ToChinese(sectionName) ?? "";
 
-    private static string GetFlowDirectionText(FlowDirection? direction) => direction.HasValue ? EnumHelper.GetDisplayName(direction.Value) : "";
+    private static string GetDisposalMethodText(string? method)
+    {
+        if (string.IsNullOrWhiteSpace(method)) return "";
+        return string.Join("、", method
+            .Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(k => DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, k) ?? k));
+    }
 
     private static string GetSeverityText(SeverityLevel? severity) => severity.HasValue ? EnumHelper.GetDisplayName(severity.Value) : "";
 

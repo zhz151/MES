@@ -61,8 +61,8 @@ public class NonconformingFeedbackPrintHelperTests
         SectionName = "ColdRoll",
         PlantGrade = "304",
         ManufacturingSpec = "60*6.2*8000",
-        ProductStatus = "WorkInProgress",
-        ProblemDescription = "外表面划伤"
+        ProblemDescription = "外表面划伤",
+        OnSiteAction = "暂停生产"
     };
 
     private static IReadOnlyList<NonconformingFeedbackPrintHelper.PrintImage> BuildImages(int count)

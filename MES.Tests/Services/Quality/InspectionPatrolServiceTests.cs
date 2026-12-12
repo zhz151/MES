@@ -1,7 +1,6 @@
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
@@ -12,7 +11,6 @@ using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
-using MES.Data.Entities.Configuration;
 using MES.Data.Entities.Quality;
 using MES.Services.Quality;
 using MES.Tests.Tests;
@@ -20,7 +18,7 @@ using MES.Tests.Tests;
 namespace MES.Tests.Services;
 
 /// <summary>
-/// 巡检单服务测试：CRUD、巡检明细一对多、整改块条件化、批次带出、按类型附件上限与磁盘联动、打印。
+/// 巡检单服务测试：CRUD、巡检内容/结果判定/现场处理/上报、批次带出、附件上限与磁盘联动、打印、扫码定位。
 /// </summary>
 public class InspectionPatrolServiceTests : TestBase
 {
@@ -98,9 +96,10 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     private static CreateInspectionPatrolRequest CreateRequest(
-        bool needRectification = false, params string[] itemNames)
+        InspectionResultJudgment judgment = InspectionResultJudgment.Pass,
+        bool needReport = false,
+        string content = "外径尺寸 12.3mm，表面无异常")
     {
-        var names = itemNames.Length > 0 ? itemNames : new[] { "外径尺寸", "表面质量" };
         return new CreateInspectionPatrolRequest
         {
             PatrolDate = DateTime.Today,
@@ -111,16 +110,10 @@ public class InspectionPatrolServiceTests : TestBase
             ManufacturingSpec = "168*6",
             SectionName = SectionKeys.Straighten,
             ProductionUnit = "一车间",
-            Items = names.Select(n => new InspectionPatrolItemRequest
-            {
-                ItemName = n,
-                Result = "合格",
-                Remark = "无异常"
-            }).ToList(),
-            NeedRectification = needRectification,
-            RectificationDescription = needRectification ? "调整辊缝" : "不应保留",
-            VerificationResult = needRectification ? "复检合格" : "不应保留",
-            IsClosed = needRectification
+            InspectionContent = content,
+            ResultJudgment = judgment,
+            OnSiteAction = judgment == InspectionResultJudgment.Fail ? "调整辊缝" : "不应保留",
+            NeedReportToNcr = needReport
         };
     }
 
@@ -139,7 +132,7 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAllAsync_关键字匹配工单号与巡检项()
+    public async Task GetAllAsync_关键字匹配工单号与巡检内容()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -148,11 +141,11 @@ public class InspectionPatrolServiceTests : TestBase
         await svc.CreateAsync(CreateRequest());
 
         var byWorkOrder = await svc.GetAllAsync(new QueryParams { Keyword = "WO-001" });
-        var byItem = await svc.GetAllAsync(new QueryParams { Keyword = "外径尺寸" });
+        var byContent = await svc.GetAllAsync(new QueryParams { Keyword = "外径尺寸" });
         var none = await svc.GetAllAsync(new QueryParams { Keyword = "不存在" });
 
         byWorkOrder.TotalCount.Should().Be(1);
-        byItem.TotalCount.Should().Be(1);
+        byContent.TotalCount.Should().Be(1);
         none.TotalCount.Should().Be(0);
     }
 
@@ -181,7 +174,7 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetAllAsync_列表带出巡检项数与照片数()
+    public async Task GetAllAsync_列表带出照片数()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -194,7 +187,6 @@ public class InspectionPatrolServiceTests : TestBase
         var result = await svc.GetAllAsync(new QueryParams());
 
         result.Items.Should().HaveCount(1);
-        result.Items[0].ItemCount.Should().Be(2);
         result.Items[0].AttachmentCount.Should().Be(1);
     }
 
@@ -216,7 +208,7 @@ public class InspectionPatrolServiceTests : TestBase
     [Fact]
     public async Task CreateAsync_巡检人为空白_抛业务异常()
     {
-        // 巡检人校验由 DTO [Required] 下移到本方法（扫码链先在 ScanQualityService 覆写成登录人再调用），
+        // 巡检人校验由 DTO [Required] 下移到本方法（扫码链先在 ScanQualityService 补值再调用），
         // 用例锁死守卫仍在，避免「去掉 [Required]」演变成「完全不校验」。
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
@@ -229,7 +221,36 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_冗余批次字段并自动计算产类与序号()
+    public async Task CreateAsync_巡检内容为空白_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+        var req = CreateRequest(content: "   ");
+
+        var act = () => svc.CreateAsync(req);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*巡检内容*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_不合格未填现场处理_抛业务异常()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+        var req = CreateRequest(InspectionResultJudgment.Fail);
+        req.OnSiteAction = "  ";
+
+        var act = () => svc.CreateAsync(req);
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*现场处理*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_冗余批次字段并自动计算序号()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -243,71 +264,40 @@ public class InspectionPatrolServiceTests : TestBase
         dto.ProductionBatchId.Should().Be(batch.Id);
         dto.ProcessGroupId.Should().Be(pg.Id);
         dto.SequenceNumber.Should().Be(2);              // 对齐生产模式 Straighten=2
-        dto.ProductStatus.Should().Be(ProductStatuses.InProgress);
         dto.DataSource.Should().Be("MANUAL");
-        dto.ItemCount.Should().Be(2);
+        dto.InspectionContent.Should().Be("外径尺寸 12.3mm，表面无异常");
+        dto.ResultJudgment.Should().Be(InspectionResultJudgment.Pass);
     }
 
     [Fact]
-    public async Task CreateAsync_无巡检明细_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.Items = new List<InspectionPatrolItemRequest>();
-
-        var act = () => svc.CreateAsync(req);
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*巡检明细*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_仅空巡检项_视为无明细抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var req = CreateRequest();
-        req.Items = new List<InspectionPatrolItemRequest> { new() { ItemName = "  " } };
-
-        var act = () => svc.CreateAsync(req);
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*巡检明细*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_不涉及整改_清空整改字段()
+    public async Task CreateAsync_合格_清空现场处理与上报()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
 
-        var dto = await svc.CreateAsync(CreateRequest(needRectification: false));
+        var req = CreateRequest(InspectionResultJudgment.Pass, needReport: true);
+        var dto = await svc.CreateAsync(req);
 
-        dto.NeedRectification.Should().BeFalse();
-        dto.RectificationDescription.Should().BeNull();
-        dto.VerificationResult.Should().BeNull();
-        dto.IsClosed.Should().BeFalse();
+        dto.ResultJudgment.Should().Be(InspectionResultJudgment.Pass);
+        dto.OnSiteAction.Should().BeNull();
+        dto.NeedReportToNcr.Should().BeFalse();
     }
 
     [Fact]
-    public async Task CreateAsync_涉及整改_保留整改字段()
+    public async Task CreateAsync_不合格_保留现场处理与上报()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
 
-        var dto = await svc.CreateAsync(CreateRequest(needRectification: true));
+        var dto = await svc.CreateAsync(CreateRequest(InspectionResultJudgment.Fail, needReport: true));
 
-        dto.NeedRectification.Should().BeTrue();
-        dto.RectificationDescription.Should().Be("调整辊缝");
-        dto.VerificationResult.Should().Be("复检合格");
-        dto.IsClosed.Should().BeTrue();
+        dto.ResultJudgment.Should().Be(InspectionResultJudgment.Fail);
+        dto.OnSiteAction.Should().Be("调整辊缝");
+        dto.NeedReportToNcr.Should().BeTrue();
     }
 
     // ========== GetByIdAsync ==========
@@ -322,33 +312,34 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetByIdAsync_带出明细顺序与附件()
+    public async Task GetByIdAsync_带出附件()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
         var created = await svc.CreateAsync(CreateRequest());
+        await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
+            new MemoryStream(new byte[3]), "a.jpg", "image/jpeg");
 
         var dto = await svc.GetByIdAsync(created.Id);
 
         dto.Should().NotBeNull();
-        dto!.Items.Should().HaveCount(2);
-        dto.Items[0].ItemName.Should().Be("外径尺寸");
-        dto.Items[1].ItemName.Should().Be("表面质量");
-        dto.ItemCount.Should().Be(2);
+        dto!.InspectionContent.Should().Be("外径尺寸 12.3mm，表面无异常");
+        dto.Attachments.Should().HaveCount(1);
+        dto.AttachmentCount.Should().Be(1);
     }
 
-    // ========== UpdateAsync / DeleteAsync / SetClosedAsync ==========
+    // ========== UpdateAsync / DeleteAsync ==========
 
     [Fact]
-    public async Task UpdateAsync_巡检明细整组替换()
+    public async Task UpdateAsync_字段更新()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest());   // 2 条
+        var created = await svc.CreateAsync(CreateRequest());
 
         var updated = await svc.UpdateAsync(created.Id, new UpdateInspectionPatrolRequest
         {
@@ -359,19 +350,18 @@ public class InspectionPatrolServiceTests : TestBase
             ManufacturingSpec = "168*6",
             SectionName = SectionKeys.Straighten,
             ProductionUnit = "二车间",
-            Items = new List<InspectionPatrolItemRequest>
-            {
-                new() { ItemName = "壁厚尺寸", Result = "合格" }
-            },
-            NeedRectification = false
+            InspectionContent = "壁厚检测正常",
+            ResultJudgment = InspectionResultJudgment.Fail,
+            OnSiteAction = "降速复核",
+            NeedReportToNcr = true
         });
 
         updated.Inspector.Should().Be("王五");
         updated.ProductionUnit.Should().Be("二车间");
-        updated.Items.Should().HaveCount(1);
-        updated.Items[0].ItemName.Should().Be("壁厚尺寸");
-        updated.ItemCount.Should().Be(1);
-        (await ctx.InspectionPatrolItems.CountAsync(i => i.PatrolId == created.Id)).Should().Be(1);
+        updated.InspectionContent.Should().Be("壁厚检测正常");
+        updated.ResultJudgment.Should().Be(InspectionResultJudgment.Fail);
+        updated.OnSiteAction.Should().Be("降速复核");
+        updated.NeedReportToNcr.Should().BeTrue();
     }
 
     [Fact]
@@ -400,21 +390,7 @@ public class InspectionPatrolServiceTests : TestBase
 
         _storage.Verify(s => s.DeleteAsync("stored.jpg", It.IsAny<CancellationToken>()), Times.Once);
         (await svc.GetByIdAsync(created.Id)).Should().BeNull();
-        (await ctx.InspectionPatrolItems.CountAsync(i => i.PatrolId == created.Id)).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task SetClosedAsync_切换闭环标记()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest(needRectification: false));
-
-        await svc.SetClosedAsync(created.Id, true);
-
-        (await svc.GetByIdAsync(created.Id))!.IsClosed.Should().BeTrue();
+        (await ctx.InspectionPatrolAttachments.CountAsync(a => a.PatrolId == created.Id)).Should().Be(0);
     }
 
     // ========== 筛选上下文 / 批次带出 / 在产候选 ==========
@@ -481,6 +457,37 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
+    public async Task LookupBatchAsync_按批次当前位置建议工段_在产与待产两态()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx);
+
+        // 在产：当前工段未完工 → 建议当前工段，IsPending=false
+        batch.CurrentGroupName = "60冷轧";
+        batch.CurrentSectionName = SectionKeys.Straighten;
+        batch.CurrentSectionCompleted = false;
+        batch.NextSectionName = null;
+        await ctx.SaveChangesAsync();
+
+        var onCurrent = await svc.LookupBatchAsync("BATCH001");
+        onCurrent!.SuggestedProcessGroupId.Should().Be(pg.Id);
+        onCurrent.SuggestedSectionKey.Should().Be(SectionKeys.Straighten);
+        onCurrent.SuggestedIsPending.Should().BeFalse();
+
+        // 待产：当前工段已完工 → 建议下一工段，IsPending=true
+        batch.CurrentSectionCompleted = true;
+        batch.NextSectionName = SectionKeys.Straighten;
+        await ctx.SaveChangesAsync();
+
+        var pending = await svc.LookupBatchAsync("BATCH001");
+        pending!.SuggestedProcessGroupId.Should().Be(pg.Id);
+        pending.SuggestedSectionKey.Should().Be(SectionKeys.Straighten);
+        pending.SuggestedIsPending.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task GetPositionOptionsAsync_候选来自启用档案()
     {
         var ctx = CreateDbContext();
@@ -503,7 +510,7 @@ public class InspectionPatrolServiceTests : TestBase
     // ========== 附件 ==========
 
     [Fact]
-    public async Task AddAttachmentAsync_按类型分列保存并记录大小()
+    public async Task AddAttachmentAsync_保存并记录大小()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -512,17 +519,17 @@ public class InspectionPatrolServiceTests : TestBase
         var created = await svc.CreateAsync(CreateRequest());
         using var ms = new MemoryStream(new byte[42]);
 
-        var att = await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Rectification,
+        var att = await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
             ms, "photo.jpg", "image/jpeg");
 
-        att.PhotoType.Should().Be(InspectionPatrolPhotoTypes.Rectification);
+        att.PhotoType.Should().Be(InspectionPatrolPhotoTypes.Patrol);
         att.FileName.Should().Be("photo.jpg");
         att.SizeBytes.Should().Be(42);
         _storage.Verify(s => s.SaveAsync(It.IsAny<Stream>(), "photo.jpg", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task AddAttachmentAsync_超过该类张数上限_抛业务异常()
+    public async Task AddAttachmentAsync_超过张数上限_抛业务异常()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -537,25 +544,6 @@ public class InspectionPatrolServiceTests : TestBase
             new MemoryStream(new byte[1]), "x.jpg", "image/jpeg");
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限*");
-    }
-
-    [Fact]
-    public async Task AddAttachmentAsync_两种类型各自独立计数()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest());
-        for (var i = 0; i < svc.MaxAttachmentPerType; i++)
-            await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
-                new MemoryStream(new byte[1]), $"{i}.jpg", "image/jpeg");
-
-        // 巡检照片已满，整改验证照片仍可上传
-        var att = await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Rectification,
-            new MemoryStream(new byte[1]), "r.jpg", "image/jpeg");
-
-        att.PhotoType.Should().Be(InspectionPatrolPhotoTypes.Rectification);
     }
 
     [Fact]
@@ -656,7 +644,7 @@ public class InspectionPatrolServiceTests : TestBase
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest(needRectification: true));
+        var created = await svc.CreateAsync(CreateRequest(InspectionResultJudgment.Fail, needReport: true));
 
         var pdf = await svc.GetPrintPdfAsync(created.Id);
 
@@ -665,18 +653,16 @@ public class InspectionPatrolServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetPrintPdfAsync_含两类照片_嵌入图片不抛异常()
+    public async Task GetPrintPdfAsync_含照片_嵌入图片不抛异常()
     {
         QuestPDF.Settings.License = QuestPDF.Infrastructure.LicenseType.Community;
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest(needRectification: true));
+        var created = await svc.CreateAsync(CreateRequest(InspectionResultJudgment.Fail, needReport: true));
         await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
             new MemoryStream(new byte[1]), "a.jpg", "image/jpeg");
-        await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Rectification,
-            new MemoryStream(new byte[1]), "b.jpg", "image/jpeg");
 
         _storage.Setup(s => s.ReadAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Convert.FromBase64String(TinyPngBase64));
@@ -698,99 +684,21 @@ public class InspectionPatrolServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>();
     }
 
-    // ========== 扫码整改回填（窄口径） / 按「批次+生产模式+工段」定位 ==========
+    // ========== 按「批次+生产模式+工段」定位 ==========
 
     [Fact]
-    public async Task RectifyAsync_只写整改字段_不清空第一次巡检明细()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(
-            CreateRequest(needRectification: true, "外径尺寸", "表面质量", "壁厚"));
-
-        var rectified = await svc.RectifyAsync(created.Id, new InspectionPatrolRectifyRequest
-        {
-            VerificationResult = "复检合格",
-            RectificationOperator = "王五",
-            IsClosed = true
-        });
-
-        // 关键不变量：UpdateAsync 是明细整组替换，RectifyAsync 必须完全不动第一次的巡检明细
-        rectified.Items.Select(i => i.ItemName).Should().Equal("外径尺寸", "表面质量", "壁厚");
-        rectified.Items.Should().OnlyContain(i => i.Result == "合格" && i.Remark == "无异常");
-        rectified.ItemCount.Should().Be(3);
-        rectified.Items.Select(i => i.Id).Should().OnlyContain(id => id > 0);
-
-        rectified.VerificationResult.Should().Be("复检合格");
-        rectified.RectificationOperator.Should().Be("王五");
-        rectified.IsClosed.Should().BeTrue();
-        rectified.NeedRectification.Should().BeTrue();
-
-        // 落库复核（绕开服务缓存）
-        var storedItems = await ctx.InspectionPatrolItems
-            .Where(i => i.PatrolId == created.Id)
-            .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-            .ToListAsync();
-        storedItems.Select(i => i.ItemName).Should().Equal("外径尺寸", "表面质量", "壁厚");
-    }
-
-    [Fact]
-    public async Task RectifyAsync_未涉及整改的单_拒绝回填()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-        var created = await svc.CreateAsync(CreateRequest(needRectification: false));
-
-        var act = () => svc.RectifyAsync(created.Id, new InspectionPatrolRectifyRequest
-        {
-            VerificationResult = "无需整改",
-            RectificationOperator = "王五",
-            IsClosed = true
-        });
-
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*未涉及整改*");
-
-        // 拒绝后不得留下任何痕迹
-        var stored = await ctx.InspectionPatrols.AsNoTracking().FirstAsync(r => r.Id == created.Id);
-        stored.IsClosed.Should().BeFalse();
-        stored.VerificationResult.Should().BeNull();
-        stored.RectificationOperator.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task RectifyAsync_巡检单不存在_抛业务异常()
-    {
-        var ctx = CreateDbContext();
-        var svc = CreateService(ctx);
-
-        var act = () => svc.RectifyAsync(999, new InspectionPatrolRectifyRequest
-        {
-            VerificationResult = "x", RectificationOperator = "王五", IsClosed = true
-        });
-
-        await act.Should().ThrowAsync<BusinessException>();
-    }
-
-    [Fact]
-    public async Task GetByKeyAsync_按批次生产模式工段过滤_待整改优先()
+    public async Task GetByKeyAsync_按批次生产模式工段过滤_新到旧()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
         var pg = await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
 
-        // 待整改单先建（Id 更小）：若不按「待整改优先」排序，Id 降序会把它排在后面 → 该断言才能证伪
-        var pendingRequest = CreateRequest(needRectification: true);
-        pendingRequest.IsClosed = false;      // 第一次巡检：涉及整改、尚未闭环
-        var pending = await svc.CreateAsync(pendingRequest);
-        var plain = await svc.CreateAsync(CreateRequest(needRectification: false));
+        var older = await svc.CreateAsync(CreateRequest(content: "第一次巡检"));
+        var newer = await svc.CreateAsync(CreateRequest(content: "第二次巡检"));
 
         // 干扰项：同批次同生产模式，但工段不同 → 不得命中
-        var otherSection = CreateRequest(needRectification: true);
+        var otherSection = CreateRequest();
         otherSection.SectionName = SectionKeys.Solution;
         await svc.CreateAsync(otherSection);
 
@@ -800,37 +708,8 @@ public class InspectionPatrolServiceTests : TestBase
         list.Should().OnlyContain(d => d.ProductionBatchNo == "BATCH001"
                                       && d.ProcessGroupId == pg.Id
                                       && d.SectionName == SectionKeys.Straighten);
-        // 不涉及整改的单永远不占「待整改」位 → 涉及整改且未闭环者排前
-        list[0].Id.Should().Be(pending.Id);
-        list[1].Id.Should().Be(plain.Id);
-    }
-
-    [Fact]
-    public async Task GetByKeyAsync_整改闭环后_不再优先_回落新到旧()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
-        var svc = CreateService(ctx);
-
-        // 待整改单先建（Id 更小）：优先与否直接由排序键决定，而非 Id 降序兜底
-        var pendingRequest = CreateRequest(needRectification: true);
-        pendingRequest.IsClosed = false;
-        var pending = await svc.CreateAsync(pendingRequest);
-        var plain = await svc.CreateAsync(CreateRequest(needRectification: false));
-
-        var before = await svc.GetByKeyAsync("BATCH001", pg.Id, SectionKeys.Straighten);
-        before[0].Id.Should().Be(pending.Id);
-
-        await svc.RectifyAsync(pending.Id, new InspectionPatrolRectifyRequest
-        {
-            VerificationResult = "已整改", RectificationOperator = "王五", IsClosed = true
-        });
-
-        // 闭环后不再优先，回落按 巡检日期→Id 新到旧（plain 更晚创建）
-        var after = await svc.GetByKeyAsync("BATCH001", pg.Id, SectionKeys.Straighten);
-        after.Select(d => d.Id).Should().Equal(plain.Id, pending.Id);
-        after.Single(d => d.Id == pending.Id).IsClosed.Should().BeTrue();
+        // 新到旧：后建者在前
+        list.Select(d => d.Id).Should().Equal(newer.Id, older.Id);
     }
 
     [Fact]

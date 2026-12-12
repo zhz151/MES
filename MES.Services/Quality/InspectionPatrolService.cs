@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.DTOs.Quality;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
@@ -18,8 +19,8 @@ namespace MES.Services.Quality;
 
 /// <summary>
 /// 巡检单服务 — 质量检验的一种类型（过程巡检记录）。
-/// 记录模式对齐自检反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算；
-/// 巡检明细为一对多子表，整改块以「涉及整改」为开关（未涉及则清空整改三字段）。
+/// 记录模式对齐自检反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号；
+/// 2026-12-11 重构：巡检内容描述 + 结果判定 + 现场处理 + 上报（不合格时可推不合格报告）。
 /// </summary>
 public class InspectionPatrolService : IInspectionPatrolService
 {
@@ -69,12 +70,10 @@ public class InspectionPatrolService : IInspectionPatrolService
                 r.SectionName.Contains(kw) ||
                 (r.ManufacturingSpec != null && r.ManufacturingSpec.Contains(kw)) ||
                 (r.PlantGrade != null && r.PlantGrade.Contains(kw)) ||
-                (r.ProductStatus != null && r.ProductStatus.Contains(kw)) ||
                 (r.ProductionUnit != null && r.ProductionUnit.Contains(kw)) ||
-                (r.RectificationDescription != null && r.RectificationDescription.Contains(kw)) ||
-                (r.VerificationResult != null && r.VerificationResult.Contains(kw)) ||
-                (r.DataSource != null && r.DataSource.Contains(kw)) ||
-                r.Items.Any(i => i.ItemName.Contains(kw) || (i.Result != null && i.Result.Contains(kw))));
+                r.InspectionContent.Contains(kw) ||
+                (r.OnSiteAction != null && r.OnSiteAction.Contains(kw)) ||
+                (r.DataSource != null && r.DataSource.Contains(kw)));
         }
 
         if (query.ReportDateFrom.HasValue)
@@ -109,21 +108,6 @@ public class InspectionPatrolService : IInspectionPatrolService
             .FirstOrDefaultAsync();
         if (dto == null) return null;
 
-        dto.Items = await _context.InspectionPatrolItems
-            .AsNoTracking()
-            .Where(i => i.PatrolId == id)
-            .OrderBy(i => i.SortOrder).ThenBy(i => i.Id)
-            .Select(i => new InspectionPatrolItemDto
-            {
-                Id = i.Id,
-                ItemName = i.ItemName,
-                Result = i.Result,
-                Remark = i.Remark,
-                SortOrder = i.SortOrder
-            })
-            .ToListAsync();
-        dto.ItemCount = dto.Items.Count;
-
         dto.Attachments = await GetAttachmentsAsync(id);
         dto.AttachmentCount = dto.Attachments.Count;
         return dto;
@@ -133,13 +117,15 @@ public class InspectionPatrolService : IInspectionPatrolService
 
     public async Task<InspectionPatrolDto> CreateAsync(CreateInspectionPatrolRequest request)
     {
-        // 巡检人非空校验放这里而非 DTO 的 [Required]：扫码链由 ScanQualityService 先覆写成登录人再调用本方法，
-        // 留在 DTO 上会在覆写之前被 [ApiController] 模型校验拦下（2026-09-14 事故：扫码提交报「巡检人不能为空」）。
+        // 巡检人非空校验放这里而非 DTO 的 [Required]：扫码链由 ScanQualityService 先补巡检人再调用本方法，
+        // 留在 DTO 上会在补值之前被 [ApiController] 模型校验拦下（2026-09-14 事故：扫码提交报「巡检人不能为空」）。
         if (string.IsNullOrWhiteSpace(request.Inspector))
             throw new BusinessException("巡检人不能为空");
 
         // 巡检人：只校验启用员工存在性（不做职责硬校验，允许档案外自由文本）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector);
+        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector, roleLabel: "巡检人");
+
+        ValidateResultFields(request.InspectionContent, request.ResultJudgment, request.OnSiteAction);
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
@@ -167,19 +153,13 @@ public class InspectionPatrolService : IInspectionPatrolService
             ManufacturingSpec = request.ManufacturingSpec,
             SectionName = request.SectionName,
             SequenceNumber = seqNum,
-            ProductStatus = ProductStatusHelper.Calculate(
-                request.ProcessName, request.ManufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification),
             PlantGrade = batch.PlantGrade,
             ProductionUnit = request.ProductionUnit,
-            NeedRectification = request.NeedRectification,
-            RectificationDescription = request.NeedRectification ? request.RectificationDescription : null,
-            VerificationResult = request.NeedRectification ? request.VerificationResult : null,
-            IsClosed = request.NeedRectification && request.IsClosed
+            InspectionContent = request.InspectionContent.Trim(),
+            ResultJudgment = request.ResultJudgment,
+            OnSiteAction = request.ResultJudgment == InspectionResultJudgment.Fail ? request.OnSiteAction?.Trim() : null,
+            NeedReportToNcr = request.ResultJudgment == InspectionResultJudgment.Fail && request.NeedReportToNcr
         };
-
-        entity.Items = BuildItems(request.Items);
-        if (entity.Items.Count == 0)
-            throw new BusinessException("请至少填写一条巡检明细");
 
         _context.InspectionPatrols.Add(entity);
         await _context.SaveChangesAsync();
@@ -191,9 +171,10 @@ public class InspectionPatrolService : IInspectionPatrolService
     public async Task<InspectionPatrolDto> UpdateAsync(int id, UpdateInspectionPatrolRequest request)
     {
         var entity = await _context.InspectionPatrols
-            .Include(r => r.Items)
             .FirstOrDefaultAsync(r => r.Id == id)
             ?? throw new BusinessException("巡检单不存在");
+
+        ValidateResultFields(request.InspectionContent, request.ResultJudgment, request.OnSiteAction);
 
         var batch = await _context.ProductionBatches
             .AsNoTracking()
@@ -214,7 +195,7 @@ public class InspectionPatrolService : IInspectionPatrolService
 
         // 巡检人：只校验启用员工存在性（不做职责硬校验）
         if (!string.IsNullOrWhiteSpace(request.Inspector))
-            await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector);
+            await _operatorNameValidator.EnsureValidOrThrowAsync(request.Inspector, roleLabel: "巡检人");
 
         entity.PatrolDate = request.PatrolDate;
         entity.Inspector = string.IsNullOrWhiteSpace(request.Inspector) ? entity.Inspector : request.Inspector;
@@ -226,21 +207,12 @@ public class InspectionPatrolService : IInspectionPatrolService
         entity.ManufacturingSpec = manufacturingSpec;
         entity.SectionName = sectionName;
         entity.SequenceNumber = seqNum;
-        entity.ProductStatus = ProductStatusHelper.Calculate(
-            processName, manufacturingSpec, batch.ManufacturingItem, processGroups, batch.Specification);
         entity.PlantGrade = batch.PlantGrade;
         entity.ProductionUnit = request.ProductionUnit;
-        entity.NeedRectification = request.NeedRectification;
-        entity.RectificationDescription = request.NeedRectification ? request.RectificationDescription : null;
-        entity.VerificationResult = request.NeedRectification ? request.VerificationResult : null;
-        entity.IsClosed = request.NeedRectification && request.IsClosed;
-
-        // 巡检明细整组替换
-        var newItems = BuildItems(request.Items);
-        if (newItems.Count == 0)
-            throw new BusinessException("请至少填写一条巡检明细");
-        _context.InspectionPatrolItems.RemoveRange(entity.Items);
-        entity.Items = newItems;
+        entity.InspectionContent = request.InspectionContent.Trim();
+        entity.ResultJudgment = request.ResultJudgment;
+        entity.OnSiteAction = request.ResultJudgment == InspectionResultJudgment.Fail ? request.OnSiteAction?.Trim() : null;
+        entity.NeedReportToNcr = request.ResultJudgment == InspectionResultJudgment.Fail && request.NeedReportToNcr;
 
         await _context.SaveChangesAsync();
         InvalidateFilterContexts();
@@ -255,26 +227,34 @@ public class InspectionPatrolService : IInspectionPatrolService
             .FirstOrDefaultAsync(r => r.Id == id)
             ?? throw new BusinessException("巡检单不存在");
 
-        // 先删磁盘文件（失败仅告警不阻断），再删主记录（明细/附件行级联删除）
+        // 先删磁盘文件（失败仅告警不阻断），再删主记录（附件行级联删除）
         foreach (var att in entity.Attachments)
             await _storage.DeleteAsync(att.StoredName);
+
+        // 巡检单删除后由其「上报」生成的 Ncr 保留本体，仅断开来源引用
+        // （DB 外键为 NO ACTION，避免与 NonconformingFeedback 的 SET NULL 构成多重级联路径）
+        await ClearNcrSourceReferenceAsync(id);
 
         _context.InspectionPatrols.Remove(entity);
         await _context.SaveChangesAsync();
         InvalidateFilterContexts();
     }
 
-    public async Task SetClosedAsync(int id, bool isClosed)
+    /// <summary>
+    /// 断开 Ncr 对巡检单的来源引用（仅删除巡检单时调用）。
+    /// DB 外键为 NO ACTION（避免多重级联路径），故「删除巡检单保留 Ncr」须服务层把引用置空。
+    /// </summary>
+    private async Task ClearNcrSourceReferenceAsync(int patrolId)
     {
-        var entity = await _context.InspectionPatrols.FindAsync(id)
-            ?? throw new BusinessException("巡检单不存在");
-        entity.IsClosed = isClosed;
-        await _context.SaveChangesAsync();
+        var linkedNcrs = await _context.Ncrs
+            .Where(n => n.InspectionPatrolId == patrolId)
+            .ToListAsync();
+        foreach (var ncr in linkedNcrs)
+            ncr.InspectionPatrolId = null;
     }
 
     /// <summary>
-    /// 按「批次 + 生产模式 + 工段」查询（扫码第二次定位用）：未闭环保在前（等着补整改的就是它）。
-    /// 同状态内按 巡检日期/Id 倒序取新。
+    /// 按「批次 + 生产模式 + 工段」查询（扫码定位用），按 巡检日期/Id 倒序取新。
     /// </summary>
     public async Task<List<InspectionPatrolDto>> GetByKeyAsync(string batchNo, int processGroupId, string sectionName)
     {
@@ -285,35 +265,10 @@ public class InspectionPatrolService : IInspectionPatrolService
             .Where(r => r.ProductionBatchNo == batchNo
                         && r.ProcessGroupId == processGroupId
                         && r.SectionName == sectionName)
-            // 待整改（涉及整改且未闭环）优先 —— 不涉及整改的单本就无需闭环，不占「待整改」位
-            .OrderBy(r => r.NeedRectification && !r.IsClosed ? 0 : 1)
-            .ThenByDescending(r => r.PatrolDate)
+            .OrderByDescending(r => r.PatrolDate)
             .ThenByDescending(r => r.Id)
             .Select(MapToSummaryDto())
             .ToListAsync();
-    }
-
-    /// <summary>
-    /// 窄口径整改回填：只写 验证结果 / 是否闭环 / 整改人。
-    /// ⚠️ 刻意不加载 Items、不调用 UpdateAsync —— 后者是明细整组替换，会把第一次巡检的明细清空。
-    /// </summary>
-    public async Task<InspectionPatrolDto> RectifyAsync(int id, InspectionPatrolRectifyRequest request)
-    {
-        var entity = await _context.InspectionPatrols
-            .FirstOrDefaultAsync(r => r.Id == id)
-            ?? throw new BusinessException("巡检单不存在");
-
-        if (!entity.NeedRectification)
-            throw new BusinessException("该巡检单未涉及整改，无需整改回填");
-
-        entity.VerificationResult = request.VerificationResult;
-        entity.RectificationOperator = request.RectificationOperator;
-        entity.IsClosed = request.IsClosed;
-
-        await _context.SaveChangesAsync();
-        InvalidateFilterContexts();
-
-        return await GetByIdAsync(id) ?? throw new BusinessException("整改回填后读取失败");
     }
 
     // ========== 筛选/带出 ==========
@@ -335,7 +290,6 @@ public class InspectionPatrolService : IInspectionPatrolService
                     r.SectionName,
                     r.ManufacturingSpec,
                     r.PlantGrade,
-                    r.ProductStatus,
                     r.ProductionUnit,
                     r.DataSource,
                     r.PatrolDate
@@ -351,7 +305,6 @@ public class InspectionPatrolService : IInspectionPatrolService
                 ["SectionName"] = Distinct(all.Select(x => x.SectionName)),
                 ["ManufacturingSpec"] = Distinct(all.Select(x => x.ManufacturingSpec)),
                 ["PlantGrade"] = Distinct(all.Select(x => x.PlantGrade)),
-                ["ProductStatus"] = Distinct(all.Select(x => x.ProductStatus)),
                 ["ProductionUnit"] = Distinct(all.Select(x => x.ProductionUnit)),
                 ["DataSource"] = Distinct(all.Select(x => x.DataSource)),
                 ["PatrolDate"] = all.Select(x => x.PatrolDate.ToString("yyyy-MM-dd")).Distinct().OrderBy(v => v).ToList()
@@ -366,7 +319,18 @@ public class InspectionPatrolService : IInspectionPatrolService
         var batch = await _context.ProductionBatches
             .AsNoTracking()
             .Where(b => b.ProductionBatchNo == batchNo)
-            .Select(b => new { b.Id, b.ProductionBatchNo, b.WorkOrderNo, b.PlantGrade, b.CurrentOutsource })
+            .Select(b => new
+            {
+                b.Id,
+                b.ProductionBatchNo,
+                b.WorkOrderNo,
+                b.PlantGrade,
+                b.CurrentOutsource,
+                b.CurrentGroupName,
+                b.CurrentSectionName,
+                b.CurrentSectionCompleted,
+                b.NextSectionName
+            })
             .FirstOrDefaultAsync();
         if (batch == null) return null;
 
@@ -376,6 +340,14 @@ public class InspectionPatrolService : IInspectionPatrolService
             .OrderBy(pg => pg.SequenceNumber)
             .ToListAsync();
 
+        // 默认定位：在产当前工段 / 待产下一工段（与生产执行计划同口径），前端据此预选并标「在产/待产」
+        var suggestion = BatchPositionHelper.Resolve(
+            batch.CurrentGroupName,
+            batch.CurrentSectionName,
+            batch.CurrentSectionCompleted,
+            batch.NextSectionName,
+            processGroups);
+
         return new InspectionPatrolLookupResultDto
         {
             ProductionBatchId = batch.Id,
@@ -383,6 +355,9 @@ public class InspectionPatrolService : IInspectionPatrolService
             WorkOrderNo = batch.WorkOrderNo,
             PlantGrade = batch.PlantGrade,
             CurrentOutsource = batch.CurrentOutsource,
+            SuggestedProcessGroupId = suggestion.ProcessGroupId,
+            SuggestedSectionKey = suggestion.SectionKey,
+            SuggestedIsPending = suggestion.IsPending,
             ProcessGroups = processGroups.Select(pg => new InspectionPatrolProcessGroupOption
             {
                 ProcessGroupId = pg.Id,
@@ -534,21 +509,18 @@ public class InspectionPatrolService : IInspectionPatrolService
     {
         var entity = await _context.InspectionPatrols
             .AsNoTracking()
-            .Include(r => r.Items)
             .Include(r => r.Attachments)
             .FirstOrDefaultAsync(r => r.Id == patrolId)
             ?? throw new BusinessException("巡检单不存在");
 
         var patrolImages = new List<InspectionPatrolPrintHelper.PrintImage>();
-        var rectImages = new List<InspectionPatrolPrintHelper.PrintImage>();
 
         foreach (var att in entity.Attachments.OrderBy(a => a.SortOrder).ThenBy(a => a.Id))
         {
             var bytes = await _storage.ReadAsync(att.StoredName);
             if (bytes is not { Length: > 0 }) continue;
 
-            var target = att.PhotoType == InspectionPatrolPhotoTypes.Rectification ? rectImages : patrolImages;
-            target.Add(new InspectionPatrolPrintHelper.PrintImage
+            patrolImages.Add(new InspectionPatrolPrintHelper.PrintImage
             {
                 FileName = att.FileName,
                 Data = bytes
@@ -560,8 +532,7 @@ public class InspectionPatrolService : IInspectionPatrolService
         var sectionNameMap = await _sectionNameDisplayService.GetSectionNameMapAsync();
 
         return InspectionPatrolPrintHelper.GeneratePdf(
-            entity, entity.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).ToList(),
-            patrolImages, rectImages, processNameMap, sectionNameMap);
+            entity, patrolImages, processNameMap, sectionNameMap);
     }
 
     // ========== 私有辅助 ==========
@@ -571,20 +542,15 @@ public class InspectionPatrolService : IInspectionPatrolService
     private static List<string> Distinct(IEnumerable<string?> values)
         => values.Where(v => !string.IsNullOrWhiteSpace(v)).Select(v => v!).Distinct().OrderBy(v => v).ToList();
 
-    /// <summary>请求明细 → 实体明细（跳过巡检项为空的行，按提交顺序编号）</summary>
-    private static List<InspectionPatrolItem> BuildItems(List<InspectionPatrolItemRequest>? items)
+    /// <summary>巡检结果校验：内容必填；不合格时现场处理必填</summary>
+    private static void ValidateResultFields(
+        string? inspectionContent, InspectionResultJudgment judgment, string? onSiteAction)
     {
-        if (items == null) return new List<InspectionPatrolItem>();
-        return items
-            .Where(i => !string.IsNullOrWhiteSpace(i.ItemName))
-            .Select((i, index) => new InspectionPatrolItem
-            {
-                ItemName = i.ItemName.Trim(),
-                Result = i.Result,
-                Remark = i.Remark,
-                SortOrder = index
-            })
-            .ToList();
+        if (string.IsNullOrWhiteSpace(inspectionContent))
+            throw new BusinessException("巡检内容描述不能为空");
+
+        if (judgment == InspectionResultJudgment.Fail && string.IsNullOrWhiteSpace(onSiteAction))
+            throw new BusinessException("结果判定为不合格时，现场处理不能为空");
     }
 
     /// <summary>解析生产模式ID：优先用前端传入，否则按 生产模式名+制造规格 匹配</summary>
@@ -622,15 +588,12 @@ public class InspectionPatrolService : IInspectionPatrolService
         ManufacturingSpec = e.ManufacturingSpec,
         SectionName = e.SectionName,
         SequenceNumber = e.SequenceNumber,
-        ProductStatus = e.ProductStatus,
         PlantGrade = e.PlantGrade,
         ProductionUnit = e.ProductionUnit,
-        ItemCount = e.Items.Count,
-        NeedRectification = e.NeedRectification,
-        RectificationDescription = e.RectificationDescription,
-        VerificationResult = e.VerificationResult,
-        RectificationOperator = e.RectificationOperator,
-        IsClosed = e.IsClosed,
+        InspectionContent = e.InspectionContent,
+        ResultJudgment = e.ResultJudgment,
+        OnSiteAction = e.OnSiteAction,
+        NeedReportToNcr = e.NeedReportToNcr,
         AttachmentCount = e.Attachments.Count,
         CreatedTime = e.CreatedTime,
         UpdatedTime = e.UpdatedTime

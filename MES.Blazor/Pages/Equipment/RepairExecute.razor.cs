@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using MES.Blazor.Helpers;
 using MES.Blazor.Services;
+using MES.Blazor.Shared;
 using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Infrastructure;
 using MES.Core.Enums;
@@ -8,15 +10,17 @@ using MudBlazor;
 
 namespace MES.Blazor.Pages.Equipment;
 
-public enum RepairExecStep { Scan, Review, Success }
+public enum RepairExecStep { Scan, Choose, Report, Accept, Complete, Success }
 
 public partial class RepairExecute : IDisposable
 {
     [Inject] private ScanService ScanService { get; set; } = null!;
     [Inject] private RepairOrderService RepairOrderService { get; set; } = null!;
     [Inject] private EmployeeService EmployeeService { get; set; } = null!;
+    [Inject] private EquipmentService EquipmentService { get; set; } = null!;
     [Inject] private NavigationManager Navigation { get; set; } = null!;
     [Inject] private ISnackbar Snackbar { get; set; } = null!;
+    [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private IJSRuntime JS { get; set; } = null!;
 
     // 步骤
@@ -30,41 +34,62 @@ public partial class RepairExecute : IDisposable
     // 设备信息
     private ScanEquipmentResolveResultDto? _equipment;
 
-    // 维修记录
+    // 该设备未完成的维修单（Pending + InProgress）
     private List<RepairOrderListDto> _pendingOrders = new();
-    private RepairOrderListDto? _activeOrder;
-    private string? _errorMessage;
-    private string? _submitError;
-    private string? _successMessage;
+    private string? _loadError;
     private bool _isProcessing;
 
-    // 当前登录人（开始维修时写入）
-    private string _repairPerson = string.Empty;
+    private List<RepairOrderListDto> PendingOrders =>
+        _pendingOrders.Where(o => o.RepairStatus == RepairOrderStatus.Pending).ToList();
+
+    private List<RepairOrderListDto> InProgressOrders =>
+        _pendingOrders.Where(o => o.RepairStatus == RepairOrderStatus.InProgress).ToList();
+
+    // 当前登录人
+    private string _loginPerson = string.Empty;
 
     // 全员候选「姓名(工号)」
     private List<string> _employeeOptions = new();
 
-    // 完成维修表单
-    private string? _repairCategory;
-    private readonly List<string> _repairCategories = new() { "厂内维修", "外协维修", "换模" };
-    private string _repairContent = string.Empty;
-    private string _sparePartUsed = string.Empty;
+    // ===== 设备二维码损坏：按「区域 + 设备名称」选择 =====
+    private bool _showEquipmentPicker;
+    private bool _equipmentOptionsLoaded;
+    private List<EquipmentOptionDto> _equipmentOptions = new();
+    private string? _areaFilter;
+    private EquipmentOptionDto? _pickedEquipment;
 
-    // 完成维修时选择的维修人（可多人，合并写入 RepairPerson）
+    // ===== 报修表单 =====
+    private string _reportPerson = string.Empty;
+    private RepairPriority _reportPriority = RepairPriority.Normal;
+    private string _faultDescription = string.Empty;
+    private readonly List<ScanPhotoItem> _reportPhotos = new();
+
+    // ===== 维修接单 =====
+    private string _acceptPerson = string.Empty;
+
+    // ===== 维修完成 =====
+    private RepairOrderListDto? _completeOrder;
+    private string _repairContent = string.Empty;
     private List<string> _repairPersons = new();
+
+    // ===== 成功提示 =====
+    private string _successMessage = string.Empty;
+    private string? _successOrderNo;
 
     protected override async Task OnInitializedAsync()
     {
-        // 从 localStorage 自动读取当前登录用户名
         try
         {
             var name = await JS.InvokeAsync<string>("eval", "(function(){ try { return localStorage.getItem('userFullName') || localStorage.getItem('userName') || ''; } catch(e){ return ''; } })()");
-            _repairPerson = name ?? string.Empty;
+            _loginPerson = name ?? string.Empty;
         }
         catch
         {
-            _repairPerson = string.Empty;
+            _loginPerson = string.Empty;
         }
+
+        _reportPerson = _loginPerson;
+        _acceptPerson = _loginPerson;
 
         await LoadEmployeesAsync();
 
@@ -87,34 +112,37 @@ public partial class RepairExecute : IDisposable
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(n => n)
             .ToList();
-        _repairPersons = BuildDefaultRepairPersons();
     }
 
-    /// <summary>默认维修人 = 当前登录人（按姓名匹配「姓名(工号)」候选）</summary>
-    private List<string> BuildDefaultRepairPersons()
+    /// <summary>候选格式「姓名(工号)」取姓名部分</summary>
+    private static string GetNamePart(string option)
     {
-        if (string.IsNullOrWhiteSpace(_repairPerson)) return new();
-        var match = _employeeOptions.FirstOrDefault(o => string.Equals(
-            o.Split('(')[0], _repairPerson, StringComparison.OrdinalIgnoreCase));
-        return match != null ? new List<string> { match } : new();
+        var idx = option.IndexOf('(');
+        return idx > 0 ? option[..idx].Trim() : option.Trim();
     }
 
-    /// <summary>下拉候选：全员 + 当前已选值（防已保存值不在启用名单中丢失）</summary>
-    private List<string> GetRepairPersonOptions()
+    /// <summary>按姓名匹配「姓名(工号)」候选；匹配不到返回 null</summary>
+    private string? MatchEmployeeOption(string? name)
     {
-        var options = new List<string>(_employeeOptions);
-        foreach (var p in _repairPersons)
-        {
-            if (!options.Contains(p, StringComparer.OrdinalIgnoreCase))
-                options.Add(p);
-        }
-        return options;
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        return _employeeOptions.FirstOrDefault(o =>
+            string.Equals(GetNamePart(o), name.Trim(), StringComparison.OrdinalIgnoreCase));
     }
 
-    private void OnRepairPersonsChanged(IEnumerable<string>? values)
+    private Task<IEnumerable<string>> SearchEmployeeAsync(string value)
     {
-        _repairPersons = values?.ToList() ?? new List<string>();
+        if (string.IsNullOrWhiteSpace(value))
+            return Task.FromResult<IEnumerable<string>>(_employeeOptions.Take(50));
+
+        var v = value.Trim();
+        var list = _employeeOptions
+            .Where(o => o.Contains(v, StringComparison.OrdinalIgnoreCase))
+            .Take(50)
+            .ToList();
+        return Task.FromResult<IEnumerable<string>>(list);
     }
+
+    // ==================== 扫码 / 设备解析 ====================
 
     private async Task StartCamera()
     {
@@ -179,81 +207,173 @@ public partial class RepairExecute : IDisposable
         }
 
         _equipment = response.Data;
+        _showEquipmentPicker = false;
+        _pickedEquipment = null;
         await LoadPendingOrders();
     }
+
+    // ==================== 设备二维码损坏：按区域 + 设备名称选择 ====================
+
+    private async Task ToggleEquipmentPickerAsync()
+    {
+        _showEquipmentPicker = !_showEquipmentPicker;
+        if (_showEquipmentPicker && !_equipmentOptionsLoaded)
+        {
+            var response = await EquipmentService.GetOptionsAsync();
+            if (response.Success && response.Data != null)
+            {
+                _equipmentOptions = response.Data;
+                _equipmentOptionsLoaded = true;
+            }
+            else
+            {
+                Snackbar.Add(response.Message ?? "获取设备列表失败", Severity.Error);
+            }
+        }
+        StateHasChanged();
+    }
+
+    private List<string> GetAreaOptions()
+    {
+        return _equipmentOptions
+            .Select(e => e.Location)
+            .Where(l => !string.IsNullOrWhiteSpace(l))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(l => l)
+            .ToList();
+    }
+
+    private Task<IEnumerable<EquipmentOptionDto>> SearchEquipmentAsync(string value)
+    {
+        IEnumerable<EquipmentOptionDto> query = _equipmentOptions;
+
+        if (!string.IsNullOrWhiteSpace(_areaFilter))
+            query = query.Where(e => string.Equals(e.Location, _areaFilter, StringComparison.OrdinalIgnoreCase));
+
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            var v = value.Trim();
+            query = query.Where(e =>
+                (e.EquipmentName?.Contains(v, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (e.EquipmentShortName?.Contains(v, StringComparison.OrdinalIgnoreCase) ?? false)
+                || (e.EquipmentCode?.Contains(v, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        return Task.FromResult(query.Take(50));
+    }
+
+    private async Task OnPickedEquipmentChanged(EquipmentOptionDto? value)
+    {
+        _pickedEquipment = value;
+        if (value != null)
+        {
+            await ResolveCode(value.EquipmentCode);
+        }
+    }
+
+    // ==================== 待维修记录 ====================
 
     private async Task LoadPendingOrders()
     {
         if (_equipment == null) return;
 
-        _errorMessage = null;
+        _loadError = null;
         _pendingOrders.Clear();
-        _activeOrder = null;
+        _completeOrder = null;
 
         var response = await RepairOrderService.GetPendingByEquipmentAsync(_equipment.EquipmentId);
-        if (!response.Success || response.Data == null)
+        if (!response.Success)
         {
-            _errorMessage = response.Message ?? "查询待维修记录失败";
-            _step = RepairExecStep.Review;
+            _loadError = response.Message ?? "查询待维修记录失败";
             StateHasChanged();
             return;
         }
 
-        _pendingOrders = response.Data;
-
-        // 如果有维修中的工单，自动选中第一个作为活跃工单
-        var inProgress = _pendingOrders.FirstOrDefault(o => o.RepairStatus == RepairOrderStatus.InProgress);
-        if (inProgress != null)
-        {
-            _activeOrder = inProgress;
-        }
-
-        _step = RepairExecStep.Review;
+        _pendingOrders = response.Data ?? new();
+        _step = RepairExecStep.Choose;
         StateHasChanged();
     }
 
-    private void SelectActiveOrder(RepairOrderListDto order)
+    private void GoToReport()
     {
-        _activeOrder = order;
-        _repairCategory = null;
-        _repairContent = string.Empty;
-        _sparePartUsed = string.Empty;
-        _repairPersons = BuildDefaultRepairPersons();
-        _submitError = null;
+        _reportPerson = string.IsNullOrWhiteSpace(_reportPerson) ? _loginPerson : _reportPerson;
+        _reportPriority = RepairPriority.Normal;
+        _faultDescription = string.Empty;
+        _reportPhotos.Clear();
+        _step = RepairExecStep.Report;
     }
 
-    private async Task StartRepair(RepairOrderListDto order)
+    private void GoToAccept()
     {
-        if (string.IsNullOrWhiteSpace(_repairPerson))
+        if (PendingOrders.Count == 0) return;
+        _acceptPerson = string.IsNullOrWhiteSpace(_acceptPerson) ? _loginPerson : _acceptPerson;
+        _step = RepairExecStep.Accept;
+    }
+
+    private void GoToComplete()
+    {
+        if (InProgressOrders.Count == 0) return;
+        _completeOrder = null;
+        _step = RepairExecStep.Complete;
+    }
+
+    private void BackToChoose()
+    {
+        _completeOrder = null;
+        _step = RepairExecStep.Choose;
+    }
+
+    // ==================== 报修 ====================
+
+    private Task OnReportPhotosChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task SubmitReportAsync()
+    {
+        if (_equipment == null) return;
+
+        if (string.IsNullOrWhiteSpace(_reportPerson))
         {
-            Snackbar.Add("无法获取当前用户信息，请重新登录", Severity.Error);
+            Snackbar.Add("请选择报修人", Severity.Warning);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(_faultDescription))
+        {
+            Snackbar.Add("请填写故障描述", Severity.Warning);
             return;
         }
 
         _isProcessing = true;
         StateHasChanged();
-
         try
         {
-            var request = new StartRepairRequest
+            var request = new CreateRepairOrderRequest
             {
-                RepairPerson = _repairPerson
+                EquipmentId = _equipment.EquipmentId,
+                FaultDescription = _faultDescription.Trim(),
+                Priority = _reportPriority,
+                ReportPerson = _reportPerson.Trim(),
+                ReportTime = DateTime.Now
             };
 
-            var response = await RepairOrderService.StartRepairAsync(order.Id, request);
-            if (response.Success && response.Data != null)
+            var response = await RepairOrderService.CreateAsync(request);
+            if (!response.Success || response.Data == null)
             {
-                _successMessage = "维修已开始";
-                _step = RepairExecStep.Success;
+                Snackbar.Add(response.Message ?? "报修提交失败", Severity.Error);
+                return;
             }
-            else
-            {
-                Snackbar.Add(response.Message ?? "开始维修失败", Severity.Error);
-            }
+
+            var order = response.Data;
+            var failed = await UploadPhotosAsync(order.Id, _reportPhotos);
+            if (failed > 0)
+                Snackbar.Add($"有 {failed} 张照片上传失败", Severity.Warning);
+
+            _successMessage = "维修已报修";
+            _successOrderNo = order.RepairOrderNo;
+            _step = RepairExecStep.Success;
         }
         catch (Exception ex)
         {
-            Snackbar.Add($"开始维修失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+            Snackbar.Add($"报修提交失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -262,43 +382,128 @@ public partial class RepairExecute : IDisposable
         }
     }
 
-    private void ToggleCategory(string category)
+    /// <summary>逐张上传照片（单张失败不阻断其余），返回失败张数</summary>
+    private async Task<int> UploadPhotosAsync(int repairOrderId, List<ScanPhotoItem> photos)
     {
-        _repairCategory = _repairCategory == category ? null : category;
+        var failed = 0;
+        foreach (var photo in photos.Where(p => p.AttachmentId == null))
+        {
+            try
+            {
+                var bytes = Convert.FromBase64String(photo.Base64);
+                var r = await RepairOrderService.UploadAttachmentAsync(
+                    repairOrderId, bytes, photo.FileName, photo.ContentType);
+                if (r.Success && r.Data != null) photo.AttachmentId = r.Data.Id;
+                else failed++;
+            }
+            catch
+            {
+                failed++;
+            }
+        }
+        return failed;
     }
 
-    private async Task SubmitComplete()
+    // ==================== 维修接单 ====================
+
+    private async Task AcceptOrderAsync(RepairOrderListDto order)
     {
-        if (_activeOrder == null || string.IsNullOrWhiteSpace(_repairContent)) return;
+        if (string.IsNullOrWhiteSpace(_acceptPerson))
+        {
+            Snackbar.Add("请选择接单人", Severity.Warning);
+            return;
+        }
 
         _isProcessing = true;
-        _submitError = null;
         StateHasChanged();
+        try
+        {
+            var request = new StartRepairRequest { AcceptPerson = _acceptPerson.Trim() };
+            var response = await RepairOrderService.StartRepairAsync(order.Id, request);
+            if (response.Success && response.Data != null)
+            {
+                _successMessage = "维修已接单";
+                _successOrderNo = order.RepairOrderNo;
+                _step = RepairExecStep.Success;
+            }
+            else
+            {
+                Snackbar.Add(response.Message ?? "接单失败", Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"接单失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
+        }
+        finally
+        {
+            _isProcessing = false;
+            StateHasChanged();
+        }
+    }
 
+    // ==================== 维修完成 ====================
+
+    private void SelectCompleteOrder(RepairOrderListDto order)
+    {
+        _completeOrder = order;
+        _repairContent = string.Empty;
+
+        // 维修人默认 = 扫码登录人（解析不到时回退接单人）
+        var defaultPerson = MatchEmployeeOption(_loginPerson) ?? MatchEmployeeOption(order.AcceptPerson);
+        _repairPersons = defaultPerson != null ? new List<string> { defaultPerson } : new List<string>();
+    }
+
+    private void OnRepairPersonsChanged(IEnumerable<string>? values)
+    {
+        _repairPersons = values?.ToList() ?? new List<string>();
+    }
+
+    private List<string> GetRepairPersonOptions()
+    {
+        var options = new List<string>(_employeeOptions);
+        foreach (var p in _repairPersons)
+        {
+            if (!options.Contains(p, StringComparer.OrdinalIgnoreCase))
+                options.Add(p);
+        }
+        return options;
+    }
+
+    private async Task SubmitCompleteAsync()
+    {
+        if (_completeOrder == null) return;
+        if (string.IsNullOrWhiteSpace(_repairContent))
+        {
+            Snackbar.Add("请填写维修内容", Severity.Warning);
+            return;
+        }
+
+        _isProcessing = true;
+        StateHasChanged();
         try
         {
             var request = new CompleteRepairRequest
             {
-                RepairCategory = _repairCategory,
-                RepairContent = _repairContent,
-                SparePartUsed = string.IsNullOrWhiteSpace(_sparePartUsed) ? null : _sparePartUsed,
+                RepairContent = _repairContent.Trim(),
                 RepairPersons = _repairPersons.Count > 0 ? _repairPersons : null
             };
 
-            var response = await RepairOrderService.CompleteRepairAsync(_activeOrder.Id, request);
+            var response = await RepairOrderService.CompleteRepairAsync(_completeOrder.Id, request);
             if (response.Success && response.Data != null)
             {
                 _successMessage = "维修已完成";
+                _successOrderNo = _completeOrder.RepairOrderNo;
                 _step = RepairExecStep.Success;
             }
             else
             {
-                _submitError = response.Message ?? "完成维修失败，请重试";
+                Snackbar.Add(response.Message ?? "完成维修失败，请重试", Severity.Error);
             }
         }
         catch (Exception ex)
         {
-            _submitError = $"完成维修失败: {ErrorMessageHelper.ToChinese(ex)}";
+            Snackbar.Add($"完成维修失败: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
         }
         finally
         {
@@ -306,6 +511,21 @@ public partial class RepairExecute : IDisposable
             StateHasChanged();
         }
     }
+
+    // ==================== 照片查看 ====================
+
+    private async Task OpenPhotosAsync(RepairOrderListDto order)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(RepairOrderPhotoDialog.RepairOrderId), order.Id },
+            { nameof(RepairOrderPhotoDialog.TitleSuffix), order.EquipmentName }
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseButton = true };
+        await DialogService.ShowAsync<RepairOrderPhotoDialog>("维修照片", parameters, options);
+    }
+
+    // ==================== 流程控制 ====================
 
     private void Rescan()
     {
@@ -314,14 +534,16 @@ public partial class RepairExecute : IDisposable
         _resolveError = null;
         _manualInput = string.Empty;
         _pendingOrders.Clear();
-        _activeOrder = null;
-        _errorMessage = null;
+        _completeOrder = null;
+        _loadError = null;
+        _showEquipmentPicker = false;
+        _pickedEquipment = null;
     }
 
     private void ResetAndScanAgain()
     {
-        _activeOrder = null;
-        _successMessage = null;
+        _successMessage = string.Empty;
+        _successOrderNo = null;
         Rescan();
     }
 
@@ -341,7 +563,24 @@ public partial class RepairExecute : IDisposable
         try
         {
             _ = JS.InvokeVoidAsync("window.stopScanner");
+            _ = JS.InvokeVoidAsync("MES.revokeAllObjectUrls");
         }
         catch { }
     }
+
+    // 供 razor 使用的显示入口
+    private static string GetPriorityText(RepairPriority priority) => DisplayHelper.GetPriorityText(priority);
+    private static Color GetPriorityColor(RepairPriority priority) => DisplayHelper.GetPriorityColor(priority);
+    private static string GetStatusText(RepairOrderStatus status) => DisplayHelper.GetRepairOrderStatusText(status);
+    private static Color GetStatusColor(RepairOrderStatus status) => DisplayHelper.GetRepairOrderStatusColor(status);
+}
+
+/// <summary>
+/// 扫码结果（匹配 scanner.js 返回值）
+/// </summary>
+public class ScanResult
+{
+    public bool success { get; set; }
+    public string? data { get; set; }
+    public string? error { get; set; }
 }

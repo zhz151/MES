@@ -4,7 +4,7 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Quality;
 
 /// <summary>
-/// 巡检单服务 — 质量检验的一种类型（过程巡检记录，含巡检明细与整改闭环）
+/// 巡检单服务 — 质量检验的一种类型（过程巡检记录：巡检内容 + 结果判定 + 现场处理 + 上报）
 /// </summary>
 public interface IInspectionPatrolService
 {
@@ -18,21 +18,10 @@ public interface IInspectionPatrolService
 
     Task DeleteAsync(int id);
 
-    /// <summary>切换「是否闭环」标记</summary>
-    Task SetClosedAsync(int id, bool isClosed);
-
     /// <summary>
-    /// 按「批次 + 生产模式 + 工段」查询巡检单（扫码第二次定位用）：<b>待整改优先</b>
-    /// （待整改 = 涉及整改且未闭环；不涉及整改的单无需闭环，不占待整改位），同状态内按新→旧。
-    /// 无待整改单时返回的列表仍含其它单，由调用方判断「新建」。
+    /// 按「批次 + 生产模式 + 工段」查询巡检单（扫码定位用），按新→旧。
     /// </summary>
     Task<List<InspectionPatrolDto>> GetByKeyAsync(string batchNo, int processGroupId, string sectionName);
-
-    /// <summary>
-    /// 窄口径整改回填（扫码第二次扫码）：只写 验证结果 / 是否闭环 / 整改人，<b>不动巡检明细</b>。
-    /// 非「涉及整改」的单拒绝回填。
-    /// </summary>
-    Task<InspectionPatrolDto> RectifyAsync(int id, InspectionPatrolRectifyRequest request);
 
     /// <summary>各列去重值，用于 ExcelFilter 下拉</summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
@@ -80,6 +69,17 @@ public class InspectionPatrolLookupResultDto
 
     /// <summary>批次当前委外单位（非空 = 委外在产，前端带出「在产单位/车间」默认值）</summary>
     public string? CurrentOutsource { get; set; }
+
+    // ---------- 当前位置建议（默认定位：在产当前工段 / 待产下一工段） ----------
+
+    /// <summary>建议巡检工段所属生产模式 Id（解析不到为 null）</summary>
+    public int? SuggestedProcessGroupId { get; set; }
+
+    /// <summary>建议巡检工段 Key（英文；解析不到为 null）</summary>
+    public string? SuggestedSectionKey { get; set; }
+
+    /// <summary>建议工段位置：true=待产（当前工段已完工/批次未开工）、false=在产</summary>
+    public bool SuggestedIsPending { get; set; }
 
     /// <summary>该批次全部生产模式（供前端选 生产模式名称/制造规格/工段名称）</summary>
     public List<InspectionPatrolProcessGroupOption> ProcessGroups { get; set; } = new();

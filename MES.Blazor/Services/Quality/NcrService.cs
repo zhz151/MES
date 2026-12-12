@@ -1,8 +1,6 @@
-using System.Text.Json;
 using MES.Shared.Constants;
 using MES.Core.Models;
 using MES.Core.DTOs.Quality;
-using MES.Core.DTOs.Shared;
 
 namespace MES.Blazor.Services;
 
@@ -90,13 +88,14 @@ public class NcrService
         catch (Exception ex) { return ApiResponse<NcrLookupResultDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>取来源关联的照片（主动来源传 feedbackId；被动来源传 groupKey；无照片时返回空列表）</summary>
-    public async Task<ApiResponse<List<NcrSourcePhotoGroupDto>>> GetSourcePhotosAsync(string? groupKey, int? feedbackId)
+    /// <summary>取来源关联的照片（主动来源传 feedbackId；巡检来源传 patrolId；被动来源传 groupKey；无照片时返回空列表）</summary>
+    public async Task<ApiResponse<List<NcrSourcePhotoGroupDto>>> GetSourcePhotosAsync(string? groupKey, int? feedbackId, int? patrolId = null)
     {
         try
         {
             var url = $"{BaseUrl}/source-photos?";
             if (feedbackId is > 0) url += $"feedbackId={feedbackId.Value}";
+            else if (patrolId is > 0) url += $"patrolId={patrolId.Value}";
             else if (!string.IsNullOrWhiteSpace(groupKey)) url += $"groupKey={Uri.EscapeDataString(groupKey)}";
             else return ApiResponse<List<NcrSourcePhotoGroupDto>>.Ok(new List<NcrSourcePhotoGroupDto>());
 

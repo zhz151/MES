@@ -39,4 +39,5 @@ public class ChemicalAnalysis : BaseEntity
     public decimal? Fe { get; set; }
     public decimal? Al { get; set; }
     public decimal? W { get; set; }
+    public decimal? V { get; set; }
 }

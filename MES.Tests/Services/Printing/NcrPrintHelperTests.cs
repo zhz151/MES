@@ -43,10 +43,10 @@ public class NcrPrintHelperTests
     {
         Id = 8,
         Status = NcrStatus.Processing,
+        SourceType = nameof(NcrPendingSourceType.ProcessInspection),
         ReportDate = new DateTime(2026, 9, 12),
-        ReportDepartment = "质量部",
+        SectionName = SectionKeys.ColdRolling,
         Reporter = "李四",
-        PipeCategory = MaterialForm.Finished,
         ProductionBatchNo = "M26-09-001-01",
         WorkOrderNo = "WO20260901-001-01",
         PlantGrade = "304",
@@ -54,10 +54,9 @@ public class NcrPrintHelperTests
         DefectiveQuantity = 3,
         DefectiveWeight = 640,
         ProblemDescription = "外表面划伤",
-        FlowDirection = FlowDirection.Rework,
+        OnSiteAction = "隔离标识并暂停流转",
         DisposalMethod = NcrDisposalKeys.Rework,
         DisposalRemark = "返整后复检",
-        DisposalIsCompleted = true,
         DisposalCompleteDate = new DateTime(2026, 9, 13),
         RootCauseAnalysis = "轧制润滑不足",
         Severity = SeverityLevel.General,
@@ -66,8 +65,6 @@ public class NcrPrintHelperTests
         ResponsibilityCategory = "Production",
         ResponsibleDept = "冷轧车间",
         ResponsiblePerson = "赵六",
-        OperationDate = new DateTime(2026, 9, 11),
-        PersonIsCompleted = true,
         PersonCompleteDate = new DateTime(2026, 9, 14),
         PersonDisposition = "绩效扣减",
         ActionPlanner = "王五",
@@ -75,7 +72,6 @@ public class NcrPrintHelperTests
         ActionVerifier = "李四",
         ActionVerifyDate = new DateTime(2026, 9, 20),
         VerifyResult = VerifyResult.Passed,
-        ActionResult = "已复检合格",
         CorrectiveAction = "调整润滑配比并加严巡检频次"
     };
 

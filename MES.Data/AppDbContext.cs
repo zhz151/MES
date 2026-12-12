@@ -131,8 +131,10 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<NonconformingFeedbackAttachment> NonconformingFeedbackAttachments { get; set; } = null!;
     public DbSet<QualityInspectionRecordAttachment> QualityInspectionRecordAttachments { get; set; } = null!;
     public DbSet<InspectionPatrol> InspectionPatrols { get; set; } = null!;
-    public DbSet<InspectionPatrolItem> InspectionPatrolItems { get; set; } = null!;
     public DbSet<InspectionPatrolAttachment> InspectionPatrolAttachments { get; set; } = null!;
+
+    /// <summary>理化检验 / 炉号登记通用照片附件（2026-12-12，一张通用表覆盖 10 类记录）</summary>
+    public DbSet<QualityTestAttachment> QualityTestAttachments { get; set; } = null!;
     public DbSet<Certificate> Certificates { get; set; } = null!;
     public DbSet<CertificateItem> CertificateItems { get; set; } = null!;
 
@@ -140,6 +142,9 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
 
     public DbSet<Equipment> Equipment { get; set; } = null!;
     public DbSet<RepairOrder> RepairOrders { get; set; } = null!;
+
+    /// <summary>维修记录照片附件（2026-12-12，每条维修单最多 4 张）</summary>
+    public DbSet<RepairOrderAttachment> RepairOrderAttachments { get; set; } = null!;
     public DbSet<MaintenanceOrder> MaintenanceOrders { get; set; } = null!;
     public DbSet<InspectionRecord> InspectionRecords { get; set; } = null!;
 
@@ -262,14 +267,15 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureNonconformingFeedbackAttachment(builder);
         ConfigureQualityInspectionRecordAttachment(builder);
         ConfigureInspectionPatrol(builder);
-        ConfigureInspectionPatrolItem(builder);
         ConfigureInspectionPatrolAttachment(builder);
+        ConfigureQualityTestAttachment(builder);
         ConfigureCertificate(builder);
         ConfigureCertificateItem(builder);
 
         // ========== 设备上下文 ==========
         ConfigureEquipment(builder);
         ConfigureRepairOrder(builder);
+        ConfigureRepairOrderAttachment(builder);
         ConfigureMaintenanceOrder(builder);
         ConfigureInspectionRecord(builder);
 

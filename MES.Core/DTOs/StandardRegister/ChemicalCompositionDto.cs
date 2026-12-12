@@ -26,6 +26,7 @@ public class ChemicalCompositionDto
     public string? Iron { get; set; }
     public string? Aluminum { get; set; }
     public string? Tungsten { get; set; }
+    public string? Vanadium { get; set; }
     public string? PREN { get; set; }
 
     public DateTimeOffset CreatedTime { get; set; }
@@ -87,6 +88,9 @@ public class CreateChemicalCompositionRequest
     public string? Tungsten { get; set; }
 
     [MaxLength(100)]
+    public string? Vanadium { get; set; }
+
+    [MaxLength(100)]
     public string? PREN { get; set; }
 }
 
@@ -142,6 +146,9 @@ public class UpdateChemicalCompositionRequest
 
     [MaxLength(100)]
     public string? Tungsten { get; set; }
+
+    [MaxLength(100)]
+    public string? Vanadium { get; set; }
 
     [MaxLength(100)]
     public string? PREN { get; set; }

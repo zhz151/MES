@@ -7,6 +7,7 @@
 @inject NonconformingFeedbackService FeedbackService
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
 @inject HttpClient Http
 @implements IAsyncDisposable
 
@@ -46,6 +47,10 @@
                     <MudText Typo="Typo.caption" Color="Color.Secondary">问题描述</MudText>
                     <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_dto.ProblemDescription) ? "-" : _dto.ProblemDescription)</MudText>
                 </MudItem>
+                <MudItem xs="12">
+                    <MudText Typo="Typo.caption" Color="Color.Secondary">现场处理</MudText>
+                    <MudText Typo="Typo.body2">@(string.IsNullOrWhiteSpace(_dto.OnSiteAction) ? "-" : _dto.OnSiteAction)</MudText>
+                </MudItem>
             </MudGrid>
 
             <MudText Typo="Typo.subtitle2" Class="mt-4 mb-2">
@@ -63,7 +68,8 @@
                 <div class="d-flex flex-wrap align-center" style="gap:12px;">
                     @foreach (var photo in _photos)
                     {
-                        <div class="attachment-thumb view-thumb" @onclick="() => ZoomPhoto(photo)">
+                        <div class="attachment-thumb view-thumb" title="点击放大查看"
+                             @onclick="() => ZoomPhotoAsync(photo)">
                             <img src="@photo.PreviewUrl" alt="@photo.FileName" />
                         </div>
                     }
@@ -84,14 +90,6 @@
     </DialogActions>
 </MudDialog>
 
-@if (!string.IsNullOrEmpty(_zoomUrl))
-{
-    <div style="position:fixed; inset:0; z-index:1400; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; cursor:zoom-out;"
-         @onclick="() => _zoomUrl = null">
-        <img src="@_zoomUrl" alt="照片大图" style="max-width:95vw; max-height:95vh; object-fit:contain;" />
-    </div>
-}
-
 @code {
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
@@ -103,7 +101,6 @@
     private bool _isLoading = true;
     private string _errorMessage = string.Empty;
     private NonconformingFeedbackDto? _dto;
-    private string? _zoomUrl;
 
     private readonly List<(string Label, string? Value)> _fields = new();
     private readonly List<ViewPhoto> _photos = new();
@@ -148,7 +145,7 @@
         _isLoading = false;
     }
 
-    /// <summary>只读字段（顺序对齐录入页：来源类型 → 生产模式名称 → 工段名称 → 工厂牌号 → 制造规格）</summary>
+    /// <summary>只读字段（顺序对齐录入页：生产模式名称 → 工段名称 → 工厂牌号 → 制造规格）</summary>
     private void BuildFields(NonconformingFeedbackDto d)
     {
         _fields.Clear();
@@ -156,16 +153,30 @@
         _fields.Add(("反馈人", MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(d.Reporter)));
         _fields.Add(("生产批号", d.ProductionBatchNo));
         _fields.Add(("工单号", d.WorkOrderNo));
-        _fields.Add(("来源类型", DisplayHelper.GetNonconformingFeedbackSourceTypeText(d.SourceType)));
         _fields.Add(("生产模式", ProcessDisplayHelper.GetProcessNameText(d.ProcessName)));
         _fields.Add(("工段名称", SectionDisplayHelper.GetSectionNameText(d.SectionName)));
         _fields.Add(("工厂牌号", d.PlantGrade));
         _fields.Add(("制造规格", d.ManufacturingSpec));
-        _fields.Add(("产类", string.IsNullOrEmpty(d.ProductStatus) ? null : DisplayHelper.GetProductStatusText(d.ProductStatus)));
         _fields.Add(("数据来源", MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(d.DataSource)));
     }
 
-    private void ZoomPhoto(ViewPhoto photo) => _zoomUrl = photo.PreviewUrl;
+    /// <summary>打开通用查看器（100% 原始尺寸，可缩放拖动）</summary>
+    private async Task ZoomPhotoAsync(ViewPhoto photo)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoViewerDialog.Url), photo.PreviewUrl },
+            { nameof(PhotoViewerDialog.FileName), photo.FileName }
+        };
+        var options = new DialogOptions
+        {
+            FullScreen = true,
+            NoHeader = true,
+            CloseButton = false,
+            CloseOnEscapeKey = true
+        };
+        await DialogService.ShowAsync<PhotoViewerDialog>("查看照片", parameters, options);
+    }
 
     /// <summary>打印单条自检反馈单（服务端 QuestPDF 出 PDF，含问题照片）</summary>
     private async Task PrintAsync()

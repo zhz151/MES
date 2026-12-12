@@ -164,6 +164,7 @@
         new() { Key = "Iron",         Label = "Fe" },
         new() { Key = "Aluminum",     Label = "Al" },
         new() { Key = "Tungsten",     Label = "W" },
+        new() { Key = "Vanadium",     Label = "V" },
         new() { Key = "PREN",         Label = "PREN腐蚀当量" },
     };
 
@@ -174,7 +175,7 @@
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("chemical-composition-create", null, _allColumns);
+        await ColumnPrefs.SaveAsync("chemical-composition-create", "v2", _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -211,13 +212,14 @@
         public string? Iron { get; set; }
         public string? Aluminum { get; set; }
         public string? Tungsten { get; set; }
+        public string? Vanadium { get; set; }
         public string? PREN { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("chemical-composition-create", null);
+        var saved = await ColumnPrefs.LoadAsync("chemical-composition-create", "v2");
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -311,6 +313,7 @@
                 Iron = r.Iron,
                 Aluminum = r.Aluminum,
                 Tungsten = r.Tungsten,
+                Vanadium = r.Vanadium,
                 PREN = r.PREN,
             }).ToList();
 
@@ -401,6 +404,9 @@
                 break;
             case "Tungsten":
                 RenderInputField(builder, r.Tungsten, v => r.Tungsten = v);
+                break;
+            case "Vanadium":
+                RenderInputField(builder, r.Vanadium, v => r.Vanadium = v);
                 break;
             case "PREN":
                 RenderInputField(builder, r.PREN, v => r.PREN = v);

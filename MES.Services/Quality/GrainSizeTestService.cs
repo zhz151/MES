@@ -12,6 +12,7 @@ using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using MES.Core.DTOs.Warehouse;
 using MES.Core.DTOs.WorkOrder;
+using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
@@ -46,11 +47,13 @@ public class GrainSizeTestService : IGrainSizeTestService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IQualityTestAttachmentService _attachments;
 
-    public GrainSizeTestService(AppDbContext context, IMemoryCache cache)
+    public GrainSizeTestService(AppDbContext context, IMemoryCache cache, IQualityTestAttachmentService attachments)
     {
         _context = context;
         _cache = cache;
+        _attachments = attachments;
     }
 
     public async Task<GrainSizeTestDto?> GetByIdAsync(int id)
@@ -140,6 +143,7 @@ public class GrainSizeTestService : IGrainSizeTestService
             ?? throw new BusinessException("晶粒度检验记录不存在");
         _context.GrainSizeTests.Remove(entity);
         await _context.SaveChangesAsync();
+        await _attachments.DeleteAllForRecordAsync(QualityTestType.GrainSizeTest, id);
     }
 
     public async Task<List<GrainSizeTestDto>> BatchCreateAsync(List<CreateGrainSizeTestRequest> requests)

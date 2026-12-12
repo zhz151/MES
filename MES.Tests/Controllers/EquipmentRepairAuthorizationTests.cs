@@ -11,7 +11,8 @@ namespace MES.Tests.Controllers;
 /// 背景：「设备扫码」（AppMenu 扫码操作组）扫到设备后有三个去向——报修 / 维修 / 工单列表，
 /// 现场一线岗位账号只配 Scan 档。原 `api/repair-order` 挂 EquipmentView/Edit/Delete，
 /// 现场岗「进得了扫码页却干不了活」（403）。故自 2026-09-16 起**整域放开为仅需登录**：
-/// 11 个业务端点一律 `[Authorize]`（不带 Roles），操作人身份由页面内实名选择约束。
+/// 业务端点一律 `[Authorize]`（不带 Roles），操作人身份由页面内实名选择约束。
+/// 2026-12-12 新增 4 个报修照片附件端点（列表 / 上传 / 读文件 / 删除），同样仅需登录。
 ///
 /// ⚠️ 同时守住「别顺手放宽」：设备台账 `GET api/equipment/all` 仍属「设备管理」页职责，
 /// 保持 EquipmentView；维修工单建单页的设备下拉走新增的 `GET api/equipment/options`
@@ -40,6 +41,10 @@ public class EquipmentRepairAuthorizationTests
     [InlineData(nameof(RepairOrderController.GetPendingByEquipment))]
     [InlineData(nameof(RepairOrderController.StartRepair))]
     [InlineData(nameof(RepairOrderController.CompleteRepair))]
+    [InlineData(nameof(RepairOrderController.GetAttachments))]
+    [InlineData(nameof(RepairOrderController.UploadAttachment))]
+    [InlineData(nameof(RepairOrderController.GetAttachmentFile))]
+    [InlineData(nameof(RepairOrderController.DeleteAttachment))]
     public void 维修工单端点_仅需登录_不得带设备角色档(string methodName)
     {
         var method = Method(typeof(RepairOrderController), methodName);

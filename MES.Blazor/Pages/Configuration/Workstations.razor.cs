@@ -61,18 +61,19 @@ public partial class Workstations
         StateHasChanged();
     }
 
-    /// <summary>只有普通报工与入缸完工绑定工段/检验项，其余 4 类型（委外收发/坯料称重/巡检/自检）不绑定</summary>
+    /// <summary>普通报工/入缸完工/成品包装绑定工段（检验项），其余 4 类型（委外收发/坯料称重/巡检/自检）不绑定</summary>
     private static bool RequiresSection(ReportTemplateType? reportType)
-        => reportType is ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut;
+        => reportType is ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut
+            or ReportTemplateType.FinishedPackaging;
 
     /// <summary>
-    /// 切换报工模板类型：不绑定工段的类型清空；入缸完工不接受检验项。
+    /// 切换报工模板类型：不绑定工段的类型清空；入缸完工/成品包装不接受检验项。
     /// </summary>
     private static void OnReportTypeChanged(EditCache cache, ReportTemplateType? value)
     {
         if (!RequiresSection(value))
             cache.SectionName = null;
-        else if (value == ReportTemplateType.PicklingInOut
+        else if (value is ReportTemplateType.PicklingInOut or ReportTemplateType.FinishedPackaging
                  && InspectionItemDefs.IsInspectionItemField(cache.SectionName))
             cache.SectionName = null;
 
@@ -491,6 +492,8 @@ public partial class Workstations
         else if (RequiresSection(cache.ReportType) && string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段/检验项不能为空");
         else if (cache.ReportType == ReportTemplateType.PicklingInOut
                  && InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("入缸完工工位必须绑定生产工段");
+        else if (cache.ReportType == ReportTemplateType.FinishedPackaging
+                 && InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("成品包装工位必须绑定生产工段");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }
 
         _isSaving = true;

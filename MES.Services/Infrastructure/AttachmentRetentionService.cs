@@ -6,6 +6,7 @@ using MES.Data;
 using MES.Data.Entities;
 using MES.Data.Entities.Batch;
 using MES.Data.Entities.Configuration;
+using MES.Data.Entities.Equipment;
 using MES.Data.Entities.Quality;
 
 namespace MES.Services.Infrastructure;
@@ -21,6 +22,8 @@ namespace MES.Services.Infrastructure;
 ///   <item><c>InspectionPatrolYears</c>：巡检/整改验证照片保留年数（默认 1）</item>
 ///   <item><c>NonconformingFeedbackYears</c>：自检反馈照片保留年数（默认 5）</item>
 ///   <item><c>BatchWeighingYears</c>：坯料称重照片保留年数（默认 1）</item>
+///   <item><c>RepairOrderYears</c>：维修记录照片保留年数（默认 1）</item>
+///   <item><c>QualityTestYears</c>：理化检验 / 炉号登记照片保留年数（默认 1）</item>
 ///   <item><c>BatchSize</c>：每批删除行数（默认 200）</item>
 /// </list>
 /// 删除顺序：先删数据库行并提交，再 best-effort 删磁盘文件 —— 最坏只留孤儿文件，
@@ -69,6 +72,8 @@ public class AttachmentRetentionService : IAttachmentRetentionService
         var patrolYears = config.InspectionPatrolYears;
         var feedbackYears = config.NonconformingFeedbackYears;
         var weighingYears = config.BatchWeighingYears;
+        var repairYears = config.RepairOrderYears;
+        var qualityTestYears = config.QualityTestYears;
 
         if (productionYears > 0)
         {
@@ -158,6 +163,42 @@ public class AttachmentRetentionService : IAttachmentRetentionService
         else
         {
             _logger.LogWarning("坯料称重照片保留年数为 {Years}（≤0），跳过该表", weighingYears);
+        }
+
+        if (repairYears > 0)
+        {
+            var r = await CleanupTableAsync(
+                _context.RepairOrderAttachments,
+                now.AddYears(-repairYears),
+                batchSize,
+                e => e.StoredName,
+                e => e.SizeBytes,
+                cancellationToken);
+            result.RepairOrderDeleted = r.Count;
+            result.RepairOrderBytes = r.Bytes;
+            result.FileDeleteFailures += r.FileFailures;
+        }
+        else
+        {
+            _logger.LogWarning("维修记录照片保留年数为 {Years}（≤0），跳过该表", repairYears);
+        }
+
+        if (qualityTestYears > 0)
+        {
+            var r = await CleanupTableAsync(
+                _context.QualityTestAttachments,
+                now.AddYears(-qualityTestYears),
+                batchSize,
+                e => e.StoredName,
+                e => e.SizeBytes,
+                cancellationToken);
+            result.QualityTestDeleted = r.Count;
+            result.QualityTestBytes = r.Bytes;
+            result.FileDeleteFailures += r.FileFailures;
+        }
+        else
+        {
+            _logger.LogWarning("理化检验/炉号登记照片保留年数为 {Years}（≤0），跳过该表", qualityTestYears);
         }
 
         return result;

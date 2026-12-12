@@ -124,12 +124,11 @@ public static class DataExchangeRegistry
             new("维修状态", "RepairStatus", typeof(Core.Enums.RepairOrderStatus), isEnum: true),
             new("报修人", "ReportPerson"),
             new("报修时间", "ReportTime", typeof(DateTime)),
-            new("维修人", "RepairPerson", typeof(string), isRequired: false),
+            new("接单人", "AcceptPerson", typeof(string), isRequired: false),
             new("维修开始时间", "RepairStartTime", typeof(DateTime?), isRequired: false),
+            new("维修人", "RepairPerson", typeof(string), isRequired: false),
             new("维修结束时间", "RepairEndTime", typeof(DateTime?), isRequired: false),
             new("维修内容", "RepairContent", typeof(string), isRequired: false),
-            new("备件更换", "SparePartUsed", typeof(string), isRequired: false),
-            new("维修类别", "RepairCategory", typeof(string), isRequired: false),
         }),
 
         ["MaintenanceOrder"] = new EntityDef("设备-保养记录", "设备-保养记录", typeof(Data.Entities.Equipment.MaintenanceOrder), 2, "MaintOrderNo", new List<ColumnDef>
@@ -946,6 +945,7 @@ public static class DataExchangeRegistry
             new("Fe%", "Fe", typeof(decimal?), isRequired: false),
             new("Al%", "Al", typeof(decimal?), isRequired: false),
             new("W%", "W", typeof(decimal?), isRequired: false),
+            new("V%", "V", typeof(decimal?), isRequired: false),
         }),
 
         // === 去油/酸洗：入缸-出缸 1:1 合并进 ProductionRecord（2026-10-18），原两实体注册已删除 ===
@@ -1097,6 +1097,7 @@ public static class DataExchangeRegistry
             new("Fe", "Iron", typeof(string), isRequired: false),
             new("Al", "Aluminum", typeof(string), isRequired: false),
             new("W", "Tungsten", typeof(string), isRequired: false),
+            new("V", "Vanadium", typeof(string), isRequired: false),
             new("PREN腐蚀当量", "PREN", typeof(string), isRequired: false),
         }),
 
@@ -1134,6 +1135,8 @@ public static class DataExchangeRegistry
             new("Al+", "AlMax", typeof(string), isRequired: false),
             new("W-", "WMin", typeof(string), isRequired: false),
             new("W+", "WMax", typeof(string), isRequired: false),
+            new("V-", "VMin", typeof(string), isRequired: false),
+            new("V+", "VMax", typeof(string), isRequired: false),
             new("PREN腐蚀当量-", "PRENMin", typeof(string), isRequired: false),
         }),
 
@@ -1164,6 +1167,7 @@ public static class DataExchangeRegistry
             new("Fe", "Iron", typeof(decimal?), isRequired: false),
             new("Al", "Aluminum", typeof(decimal?), isRequired: false),
             new("W", "Tungsten", typeof(decimal?), isRequired: false),
+            new("V", "Vanadium", typeof(decimal?), isRequired: false),
             new("PREN腐蚀当量", "PREN", typeof(decimal?), isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
@@ -1172,48 +1176,45 @@ public static class DataExchangeRegistry
         ["Ncr"] = new EntityDef("质量-不合格报告", "质量-不合格报告", typeof(MES.Data.Entities.Quality.Ncr), 1, null, new List<ColumnDef>
         {
             // G1: 问题反馈
+            new("来源类型", "SourceType", typeof(string), isRequired: false),
             new("反馈日期", "ReportDate", typeof(DateTime)),
-            new("反馈部门", "ReportDepartment", typeof(string), isRequired: false),
+            new("工段", "SectionName", typeof(string), isRequired: false),
             new("反馈人", "Reporter", typeof(string), isRequired: false),
-            new("钢管类别", "PipeCategory", typeof(MES.Core.Enums.MaterialForm), isEnum: true),
             new("生产批号", "ProductionBatchNo"),
-            // 工单号/工厂牌号/规格 不落库（查询时按批号从生产批次实时带出），故不导出/导入
+            // 建单时固化快照（存档不随后续批次修改而变）
+            new("工单号", "WorkOrderNo", typeof(string), isRequired: false),
+            new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
+            new("规格", "Specification", typeof(string), isRequired: false),
             new("次品支数", "DefectiveQuantity", typeof(int?), isRequired: false),
             new("次品重量", "DefectiveWeight", typeof(int?), isRequired: false),
             new("问题描述", "ProblemDescription", typeof(string), isRequired: false),
-            new("来源检验项目", "SourceInspectionItem", typeof(string), isRequired: false),
-            new("让步放行支数", "ConcessionQuantity", typeof(int?), isRequired: false),
-            new("让步放行重量", "ConcessionWeight", typeof(int?), isRequired: false),
-            new("让步说明", "ConcessionRemark", typeof(string), isRequired: false),
+            new("现场处理", "OnSiteAction", typeof(string), isRequired: false),
             // 来源自检反馈单（闭环溯源：Ncr.NonconformingFeedbackId ↔ NonconformingFeedback.Id）
             new("来源反馈单ID", null!) { IsFkColumn = true, FkEntityKey = "NonconformingFeedback", FkLookupProperty = "Id", FkTargetProperty = "NonconformingFeedbackId" },
             new("来源待处理组键", "SourceGroupKey", typeof(string), isRequired: false),
-            new("次品流向", "FlowDirection", typeof(MES.Core.Enums.FlowDirection?), isEnum: true, isRequired: false),
-            // G2: 不合格品处置（处置方式走字典 NcrDisposalKey，非枚举）
+            // G2: 不合格品处置（处置方式走字典 NcrDisposalKey，多选逗号分隔）
             new("处置方式", "DisposalMethod", typeof(string), isRequired: false),
             new("处置备注", "DisposalRemark", typeof(string), isRequired: false),
-            new("处置是否完结", "DisposalIsCompleted", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("处置确认人", "DisposalConfirmer", typeof(string), isRequired: false),
             new("处置完结日期", "DisposalCompleteDate", typeof(DateTime?), isRequired: false),
             // G3: 原因分析
             new("原因分析", "RootCauseAnalysis", typeof(string), isRequired: false),
             new("严重程度", "Severity", typeof(MES.Core.Enums.SeverityLevel?), isEnum: true, isRequired: false),
-            new("分析确认人", "AnalysisConfirmer", typeof(string), isRequired: false),
-            new("分析确认日期", "AnalysisConfirmDate", typeof(DateTime?), isRequired: false),
+            new("分析人", "AnalysisConfirmer", typeof(string), isRequired: false),
+            new("分析日期", "AnalysisConfirmDate", typeof(DateTime?), isRequired: false),
             // G4: 责任人及处理
             new("责任类别", "ResponsibilityCategory", typeof(string), isRequired: false),
-            new("责任部门", "ResponsibleDept", typeof(string), isRequired: false),
-            new("生产操作日期", "OperationDate", typeof(DateTime?), isRequired: false),
-            new("生产责任人", "ResponsiblePerson", typeof(string), isRequired: false),
-            new("责任人处理", "PersonDisposition", typeof(string), isRequired: false),
-            new("责任人处理完结", "PersonIsCompleted", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
-            new("责任人处理完结日期", "PersonCompleteDate", typeof(DateTime?), isRequired: false),
+            new("责任单位/工段", "ResponsibleDept", typeof(string), isRequired: false),
+            new("责任人", "ResponsiblePerson", typeof(string), isRequired: false),
+            new("处理措施", "PersonDisposition", typeof(string), isRequired: false),
+            new("责任人确认人", "PersonConfirmer", typeof(string), isRequired: false),
+            new("追责完结日期", "PersonCompleteDate", typeof(DateTime?), isRequired: false),
             // G5: 纠正预防措施及结果验证
             new("纠正预防措施", "CorrectiveAction", typeof(string), isRequired: false),
-            new("计划人", "ActionPlanner", typeof(string), isRequired: false),
-            new("计划日期", "ActionPlanDate", typeof(DateTime?), isRequired: false),
+            new("制定人", "ActionPlanner", typeof(string), isRequired: false),
+            new("制定日期", "ActionPlanDate", typeof(DateTime?), isRequired: false),
             new("验证人", "ActionVerifier", typeof(string), isRequired: false),
             new("验证日期", "ActionVerifyDate", typeof(DateTime?), isRequired: false),
-            new("结果判定", "ActionResult", typeof(string), isRequired: false),
             new("验证结论", "VerifyResult", typeof(MES.Core.Enums.VerifyResult?), isEnum: true, isRequired: false),
             // 状态
             new("状态", "Status", typeof(MES.Core.Enums.NcrStatus), isEnum: true),
@@ -1436,6 +1437,7 @@ public static class DataExchangeRegistry
             new("铁(Fe)", "Iron", typeof(string), isRequired: false),
             new("铝(Al)", "Aluminum", typeof(string), isRequired: false),
             new("钨(W)", "Tungsten", typeof(string), isRequired: false),
+            new("钒(V)", "Vanadium", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "StandardGrade", "StandardGradeCategory" }),
 
         ["GradePhysicalProperty"] = new EntityDef("标准-牌号物理性能", "标准-牌号物理性能", typeof(MES.Data.Entities.StandardRegister.GradePhysicalProperty), 1, null, new List<ColumnDef>
@@ -1587,6 +1589,9 @@ public static class DataExchangeRegistry
             new("检验记录照片(年)", "QualityInspectionYears", typeof(int)),
             new("巡检照片(年)", "InspectionPatrolYears", typeof(int)),
             new("自检反馈照片(年)", "NonconformingFeedbackYears", typeof(int)),
+            new("坯料称重照片(年)", "BatchWeighingYears", typeof(int)),
+            new("维修记录照片(年)", "RepairOrderYears", typeof(int)),
+            new("理化检验照片(年)", "QualityTestYears", typeof(int)),
             new("备注", "Remark", typeof(string), isRequired: false),
         }),
 
@@ -1669,7 +1674,7 @@ public static class DataExchangeRegistry
             new("说明", "Remark", typeof(string), isRequired: false),
         }, compositeKeyColumns: new[] { "DictKey", "Value" }),
 
-        // === 2026-09-14 补注册：委外单位档案 + 不合格反馈 / 巡检 / 巡检明细 ===
+        // === 2026-09-14 补注册：委外单位档案 + 自检反馈 / 巡检 / 巡检明细 ===
 
         // 批次上下文：行 = (委外单位名 × 委外工段)，仿供应商档案；编码唯一，覆盖导入按键 VendorCode 匹配
         ["OutsourceVendorProfile"] = new EntityDef("批次-委外单位档案", "批次-委外单位档案", typeof(MES.Data.Entities.Batch.OutsourceVendorProfile), 1, "VendorCode", new List<ColumnDef>
@@ -1690,7 +1695,6 @@ public static class DataExchangeRegistry
         {
             new("反馈日期", "ReportDate", typeof(DateTime)),
             new("反馈人", "Reporter"),
-            new("来源类型", "SourceType", typeof(MES.Core.Enums.NonconformingFeedbackSourceType), isEnum: true),
             new("生产批号", "ProductionBatchNo") { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
             new("工单号", "WorkOrderNo", typeof(string), isRequired: false),
             new("组内序号", null!) { IsFkColumn = true, FkEntityKey = "ProcessGroup", FkLookupProperty = "SequenceNumber", FkTargetProperty = "ProcessGroupId", FkRequiresJoin = true },
@@ -1698,10 +1702,9 @@ public static class DataExchangeRegistry
             new("制造规格", "ManufacturingSpec", typeof(string), isRequired: false),
             new("工段名称", "SectionName", typeof(string), isRequired: false),
             new("执行序号", "SequenceNumber", typeof(int?), isRequired: false),
-            // 产类由服务端按批次自动计算（非用户录入）→ 仅导出，导入不可覆盖
-            new("产类", "ProductStatus", typeof(string), isRequired: false, isSystem: true),
             new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
-            new("问题描述", "ProblemDescription", typeof(string), isRequired: false),
+            new("问题描述", "ProblemDescription", typeof(string), isRequired: true),
+            new("现场处理", "OnSiteAction", typeof(string), isRequired: false),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
@@ -1717,26 +1720,13 @@ public static class DataExchangeRegistry
             new("制造规格", "ManufacturingSpec", typeof(string), isRequired: false),
             new("工段名称", "SectionName"),
             new("执行序号", "SequenceNumber", typeof(int), isRequired: false),
-            // 产类由服务端按批次自动计算（非用户录入）→ 仅导出，导入不可覆盖
-            new("产类", "ProductStatus", typeof(string), isRequired: false, isSystem: true),
             new("工厂牌号", "PlantGrade", typeof(string), isRequired: false),
             new("在产单位车间", "ProductionUnit", typeof(string), isRequired: false),
-            new("涉及整改", "NeedRectification", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
-            new("整改内容", "RectificationDescription", typeof(string), isRequired: false),
-            new("验证结果", "VerificationResult", typeof(string), isRequired: false),
-            new("整改人", "RectificationOperator", typeof(string), isRequired: false),
-            new("是否闭环", "IsClosed", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
+            new("巡检内容描述", "InspectionContent"),
+            new("结果判定", "ResultJudgment"),
+            new("现场处理", "OnSiteAction", typeof(string), isRequired: false),
+            new("上报", "NeedReportToNcr", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
-        }),
-
-        // 质量上下文：巡检明细（按所属巡检单 ID 关联主表）
-        ["InspectionPatrolItem"] = new EntityDef("质量-巡检明细", "质量-巡检明细", typeof(MES.Data.Entities.Quality.InspectionPatrolItem), 9, null, new List<ColumnDef>
-        {
-            new("巡检单ID", null!) { IsFkColumn = true, FkEntityKey = "InspectionPatrol", FkLookupProperty = "Id", FkTargetProperty = "PatrolId" },
-            new("巡检项", "ItemName"),
-            new("巡检结果", "Result", typeof(string), isRequired: false),
-            new("备注", "Remark", typeof(string), isRequired: false),
-            new("排序", "SortOrder", typeof(int), isRequired: false),
         }),
 
         // ==================== 2026-09-15 补注册：排程计划薄表 + 质量证明书 ====================
@@ -1785,6 +1775,7 @@ public static class DataExchangeRegistry
             new("化学Fe", "ChemFe", typeof(decimal?), isRequired: false),
             new("化学Al", "ChemAl", typeof(decimal?), isRequired: false),
             new("化学W", "ChemW", typeof(decimal?), isRequired: false),
+            new("化学V", "ChemV", typeof(decimal?), isRequired: false),
             new("化学PREN", "ChemPREN", typeof(decimal?), isRequired: false),
             // 第3类：成品检验结果
             new("PMI检测", "InspPMI", typeof(string), isRequired: false),
@@ -1823,7 +1814,7 @@ public static class DataExchangeRegistry
     {
         "Warehouse", "StandardGradeMapping", "CustomerProfile", "SupplierProfile",
         "FurnaceRegistration", "ChemicalComposition", "ChemicalValidationRule", "Ncr",
-        "NonconformingFeedback", "InspectionPatrol", "InspectionPatrolItem",
+        "NonconformingFeedback", "InspectionPatrol",
         "Certificate", "CertificateItem",
         "SalesOrder",
         "OrderItem", "ProductRequirement",

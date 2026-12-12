@@ -79,6 +79,9 @@ public class FurnaceRegistration : BaseEntity
     /// <summary>钨(W)</summary>
     public decimal? Tungsten { get; set; }
 
+    /// <summary>钒(V)</summary>
+    public decimal? Vanadium { get; set; }
+
     /// <summary>PREN腐蚀当量</summary>
     public decimal? PREN { get; set; }
 

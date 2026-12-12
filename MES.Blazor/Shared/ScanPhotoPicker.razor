@@ -1,5 +1,6 @@
 @using MES.Blazor.Shared
-@* 扫码报工照片选择器：客户端压缩 + Blob 预览 + 本地移除（既有附件交回父组件落库删除） *@
+@* 扫码报工照片选择器：客户端压缩 + Blob 预览 + 本地移除（既有附件交回父组件落库删除）
+   两个入口：「拍照」调用后置摄像头直接拍、「相册」选已有照片；点击缩略图打开通用查看器。 *@
 
 <MudText Typo="Typo.subtitle2" Class="mt-2 mb-1">
     @Title
@@ -11,23 +12,34 @@
     @foreach (var photo in Photos)
     {
         <div class="attachment-thumb">
-            <img src="@photo.PreviewUrl" alt="@photo.FileName" />
-            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
-                           Color="Color.Error" Class="attachment-remove"
-                           Title="删除照片"
-                           Disabled="@Disabled"
-                           OnClick="() => RemoveAsync(photo)" />
+            <img src="@photo.PreviewUrl" alt="@photo.FileName" title="点击放大查看"
+                 style="cursor:zoom-in;" @onclick="() => OpenViewerAsync(photo)" />
+            @if (AllowDelete)
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small"
+                               Color="Color.Error" Class="attachment-remove"
+                               Title="删除照片"
+                               Disabled="@Disabled"
+                               OnClick="() => RemoveAsync(photo)" />
+            }
         </div>
     }
     @if (AllowAdd && Photos.Count < MaxCount)
     {
-        <div>
+        <div class="d-flex flex-wrap align-center" style="gap:8px;">
+            <input type="file" accept="image/*" capture="environment" @ref="_cameraInput"
+                   style="display:none" @onchange="OnCameraSelected" />
             <input type="file" accept="image/*" multiple @ref="_fileInput"
-                   style="display:none" @onchange="OnFilesSelected" />
+                   style="display:none" @onchange="OnAlbumSelected" />
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PhotoCamera"
+                       OnClick="OpenCamera" Disabled="@(Disabled || _isReading)">
+                拍照
+            </MudButton>
             <MudButton Variant="Variant.Outlined" Color="Color.Primary"
                        StartIcon="@Icons.Material.Filled.AddAPhoto"
                        OnClick="OpenFilePicker" Disabled="@(Disabled || _isReading)">
-                添加照片
+                相册
             </MudButton>
         </div>
     }

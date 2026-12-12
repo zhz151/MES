@@ -13,8 +13,8 @@ public class EquipmentsTests : TestBase
 {
     public EquipmentsTests()
     {
-        RegisterServices(typeof(EquipmentService), typeof(StandardWorkDayService), typeof(EmployeeService),
-            typeof(ProcessDefinitionService));
+        RegisterServices(typeof(EquipmentService), typeof(RepairOrderService), typeof(StandardWorkDayService),
+            typeof(EmployeeService), typeof(ProcessDefinitionService));
         ConfigureEmptyResponse("/api/equipment/list");
         ConfigureEmptyResponse("/api/equipment/location-options");
         ConfigureEmptyResponse("/api/equipment/filter-contexts");

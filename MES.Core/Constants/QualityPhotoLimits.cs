@@ -7,7 +7,7 @@ namespace MES.Core.Constants;
 /// </summary>
 public static class QualityPhotoLimits
 {
-    /// <summary>按「记录」计数的模块上限（过程检验 / 成品检验 / 不合格反馈）</summary>
+    /// <summary>按「记录」计数的模块上限（过程检验 / 成品检验 / 自检反馈）</summary>
     public const int PerRecord = 4;
 
     /// <summary>按「照片类型」计数的模块上限（巡检单：巡检照片 / 整改验证照片 各 4 张 → 单张单共 8 张）</summary>

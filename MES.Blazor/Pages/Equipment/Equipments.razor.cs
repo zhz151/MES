@@ -54,6 +54,14 @@ public partial class Equipments
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
+    // 提醒卡片：待维修 / 维修中（维修单）+ 待点检 / 待保养（逾期设备）
+    private OpenRepairSummaryDto? _openRepairSummary;
+    private bool _loadingRepairSummary;
+    private EquipmentAttentionSummaryDto? _equipmentAttention;
+    private bool _loadingAttention;
+    private bool _reminderExpanded;   // 一级折叠：提醒明细默认折叠
+    private readonly HashSet<string> _expandedReminderGroups = new();   // 二级折叠：分组默认折叠
+
     // 区域车间候选（「区域车间」列的行内下拉便利项；仍允许手填档案外值）
     private List<string> _workshopAreaOptions = new();
 
@@ -673,6 +681,8 @@ public partial class Equipments
         await LoadSectionOptionsAsync();
         await LoadPersonOptionsAsync();
         await LoadFilterContextsAsync();
+        await LoadOpenRepairSummaryAsync();
+        await LoadEquipmentAttentionAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -689,6 +699,71 @@ public partial class Equipments
     }
 
     private void NavigateToCreate() => Navigation.NavigateTo("/equipment/create");
+
+    // ========== 维修提醒卡片 ==========
+
+    private async Task LoadOpenRepairSummaryAsync()
+    {
+        if (_loadingRepairSummary) return;
+        _loadingRepairSummary = true;
+        try
+        {
+            var response = await RepairOrderService.GetOpenRepairSummaryAsync(5);
+            if (response.Success && response.Data != null)
+                _openRepairSummary = response.Data;
+        }
+        finally
+        {
+            _loadingRepairSummary = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task LoadEquipmentAttentionAsync()
+    {
+        if (_loadingAttention) return;
+        _loadingAttention = true;
+        try
+        {
+            var response = await EquipmentService.GetAttentionSummaryAsync(5);
+            if (response.Success && response.Data != null)
+                _equipmentAttention = response.Data;
+        }
+        finally
+        {
+            _loadingAttention = false;
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>卡片是否显示（四类待办任一 > 0）</summary>
+    private bool HasReminders =>
+        (_openRepairSummary != null && (_openRepairSummary.PendingCount > 0 || _openRepairSummary.InProgressCount > 0))
+        || (_equipmentAttention != null && (_equipmentAttention.OverdueInspectionCount > 0 || _equipmentAttention.OverdueMaintCount > 0));
+
+    /// <summary>一级：展开 / 收起提醒明细（默认折叠）。</summary>
+    private void ToggleReminders() => _reminderExpanded = !_reminderExpanded;
+
+    /// <summary>二级：展开 / 收起单个分组（默认折叠）。</summary>
+    private void ToggleReminderGroup(string group)
+    {
+        if (!_expandedReminderGroups.Add(group))
+            _expandedReminderGroups.Remove(group);
+    }
+
+    /// <summary>二级：分组当前是否展开（默认折叠）。</summary>
+    private bool IsReminderGroupExpanded(string group) => _expandedReminderGroups.Contains(group);
+
+    /// <summary>相对时长：刚刚 / N 分钟 / N 小时 M 分 / N 天 M 小时 / —</summary>
+    private static string FormatElapsed(DateTime? from)
+    {
+        if (from == null) return "—";
+        var span = DateTime.Now - from.Value;
+        if (span.TotalMinutes < 1) return "刚刚";
+        if (span.TotalMinutes < 60) return $"{(int)span.TotalMinutes} 分钟";
+        if (span.TotalHours < 24) return $"{(int)span.TotalHours} 小时 {(int)span.Minutes} 分";
+        return $"{(int)span.TotalDays} 天 {(int)span.Hours} 小时";
+    }
 
     // ========== 内联编辑 ==========
 

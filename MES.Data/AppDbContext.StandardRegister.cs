@@ -50,6 +50,7 @@ public partial class AppDbContext
             entity.Property(e => e.Iron).HasMaxLength(100);
             entity.Property(e => e.Aluminum).HasMaxLength(100);
             entity.Property(e => e.Tungsten).HasMaxLength(100);
+            entity.Property(e => e.Vanadium).HasMaxLength(100);
             entity.HasIndex(e => new { e.StandardGrade, e.StandardGradeCategory }).IsUnique().HasDatabaseName("UK_GradeChemicalComposition_StandardGrade_Category");
         });
     }
@@ -201,6 +202,7 @@ public partial class AppDbContext
             entity.Property(e => e.Iron).HasMaxLength(100);
             entity.Property(e => e.Aluminum).HasMaxLength(100);
             entity.Property(e => e.Tungsten).HasMaxLength(100);
+            entity.Property(e => e.Vanadium).HasMaxLength(100);
             entity.Property(e => e.PREN).HasMaxLength(100);
 
             entity.HasIndex(e => e.PlantGrade)
@@ -246,6 +248,8 @@ public partial class AppDbContext
             entity.Property(e => e.AlMax).HasMaxLength(50);
             entity.Property(e => e.WMin).HasMaxLength(50);
             entity.Property(e => e.WMax).HasMaxLength(50);
+            entity.Property(e => e.VMin).HasMaxLength(50);
+            entity.Property(e => e.VMax).HasMaxLength(50);
             entity.Property(e => e.PRENMin).HasMaxLength(50);
 
             entity.HasIndex(e => e.PlantGrade)

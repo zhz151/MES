@@ -1,7 +1,7 @@
 namespace MES.Core.Enums;
 
 /// <summary>
-/// 设备点检/保养状况（物化存储到 Equipment 表）
+/// 设备点检/保养状况（查询时实时计算，不物化落库）
 /// </summary>
 public enum EquipmentTaskStatus
 {

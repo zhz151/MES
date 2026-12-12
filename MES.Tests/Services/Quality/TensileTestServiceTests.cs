@@ -18,7 +18,8 @@ namespace MES.Tests.Services;
 public class TensileTestServiceTests : TestBase
 {
     private static TensileTestService CreateService(AppDbContext ctx)
-        => new(ctx, new MemoryCache(new MemoryCacheOptions()));
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()),
+            new Moq.Mock<MES.Core.Interfaces.Quality.IQualityTestAttachmentService>().Object);
 
     private static async Task<TensileTest> SeedAsync(AppDbContext ctx, DateTime date, string furnaceNo = "FUR-1",
         string inspector = "张三", string grade = "Q345B", string specification = "219*8",

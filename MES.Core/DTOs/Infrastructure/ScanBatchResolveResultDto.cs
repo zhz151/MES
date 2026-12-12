@@ -29,6 +29,20 @@ public class ScanBatchResolveResultDto
     /// <summary>单支重量（总重量/总支数，Round 4），用于扫码自动算重</summary>
     public decimal? UnitWeight { get; set; }
 
+    /// <summary>批次当前委外单位（非空 = 委外在产，巡检表单带出「在产单位/车间」默认值）</summary>
+    public string? CurrentOutsource { get; set; }
+
+    // ---------- 当前位置建议（巡检按批次自动定位：在产当前工段 / 待产下一工段） ----------
+
+    /// <summary>建议巡检工段所属生产模式 Id（解析不到为 null）</summary>
+    public int? SuggestedProcessGroupId { get; set; }
+
+    /// <summary>建议巡检工段 Key（英文；解析不到为 null）</summary>
+    public string? SuggestedSectionKey { get; set; }
+
+    /// <summary>建议工段位置：true=待产（当前工段已完工/批次未开工）、false=在产</summary>
+    public bool SuggestedIsPending { get; set; }
+
     /// <summary>该批次下的所有生产模式选项</summary>
     public List<ProcessGroupOption> ProcessGroups { get; set; } = new();
 }

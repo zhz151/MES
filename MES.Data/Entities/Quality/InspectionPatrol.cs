@@ -1,12 +1,13 @@
+using MES.Core.Enums;
 using MES.Data.Entities.Batch;
 
 namespace MES.Data.Entities.Quality;
 
 /// <summary>
 /// 巡检单 — 质量检验的一种类型（过程巡检记录）。
-/// 记录「谁、何时、对哪个批次哪道生产模式工段、在什么在产条件下、巡检了哪些项、结果如何」，
-/// 涉及整改时记录整改内容与验证结果；照片按类型分存附件子表（巡检照片 / 整改验证照片）。
-/// 记录模式对齐不合格反馈：从批次冗余工单号/牌号，从生产模式对齐执行序号，产类自动计算。
+/// 记录「谁、何时、对哪个批次哪道生产模式工段、在什么在产条件下、巡检了什么、结果如何」。
+/// 2026-12-11 重构：取消巡检明细子表与整改闭环四字段，改为巡检内容描述 + 结果判定 + 现场处理 + 上报（不合格时推不合格报告）。
+/// 照片统一存巡检照片（附件子表）。
 /// </summary>
 public class InspectionPatrol : BaseEntity
 {
@@ -70,11 +71,6 @@ public class InspectionPatrol : BaseEntity
     public int SequenceNumber { get; set; }
 
     /// <summary>
-    /// 产类（系统自动计算，存英文 Key）
-    /// </summary>
-    public string? ProductStatus { get; set; }
-
-    /// <summary>
     /// 工厂牌号（从批次冗余）
     /// </summary>
     public string? PlantGrade { get; set; }
@@ -84,32 +80,27 @@ public class InspectionPatrol : BaseEntity
     /// </summary>
     public string? ProductionUnit { get; set; }
 
-    // ========== G4: 整改闭环（涉及整改为开关，其余仅在「是」时有值） ==========
+    // ========== G3: 巡检结果 ==========
 
     /// <summary>
-    /// 涉及整改
+    /// 巡检内容描述（合并原「巡检项 + 巡检数据」，可为实测参数、实物状况等自由文本）
     /// </summary>
-    public bool NeedRectification { get; set; }
+    public string InspectionContent { get; set; } = null!;
 
     /// <summary>
-    /// 整改内容描述
+    /// 结果判定（合格 / 不合格）
     /// </summary>
-    public string? RectificationDescription { get; set; }
+    public InspectionResultJudgment ResultJudgment { get; set; }
 
     /// <summary>
-    /// 验证结果（文本）
+    /// 现场处理（不合格时填写）
     /// </summary>
-    public string? VerificationResult { get; set; }
+    public string? OnSiteAction { get; set; }
 
     /// <summary>
-    /// 整改人（第二次扫码补整改时的操作人，供追溯；与巡检人可不同人）
+    /// 上报（仅不合格可选：推送为不合格报告）
     /// </summary>
-    public string? RectificationOperator { get; set; }
-
-    /// <summary>
-    /// 是否闭环（整改验证通过后勾选）
-    /// </summary>
-    public bool IsClosed { get; set; }
+    public bool NeedReportToNcr { get; set; }
 
     // ========== 导航属性 ==========
 
@@ -124,12 +115,7 @@ public class InspectionPatrol : BaseEntity
     public ProcessGroup ProcessGroup { get; set; } = null!;
 
     /// <summary>
-    /// 巡检明细（巡检项 / 巡检结果 / 备注，一对多）
-    /// </summary>
-    public List<InspectionPatrolItem> Items { get; set; } = new();
-
-    /// <summary>
-    /// 照片附件（巡检照片 / 整改验证照片）
+    /// 巡检照片附件
     /// </summary>
     public List<InspectionPatrolAttachment> Attachments { get; set; } = new();
 }

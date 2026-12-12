@@ -1,0 +1,32 @@
+@namespace MES.Blazor.Shared
+@* 通用照片查看器：默认按原始尺寸（100%）显示；支持放大/缩小、适应屏幕、拖动平移。
+   ⚠️ 舞台 overflow:hidden + 固定定位 → 放大后不会出现上下/左右滚动条，只能拖动查看。 *@
+
+<MudDialog DefaultFocus="DefaultFocus.None">
+    <DialogContent>
+        <div class="photo-viewer-stage @(_dragging ? "dragging" : "")"
+             @onwheel="OnWheel"
+             @onmousedown="StartDrag" @onmousemove="OnDrag" @onmouseup="EndDrag" @onmouseleave="EndDrag"
+             @ondblclick="ToggleFit">
+            <img class="photo-viewer-img @(_fitMode ? "photo-viewer-img-fit" : "")"
+                 src="@Url" alt="@FileName" draggable="false" style="@ImageStyle" />
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(FileName))
+        {
+            <div class="photo-viewer-caption" title="@FileName">@FileName</div>
+        }
+
+        <div class="photo-viewer-toolbar">
+            <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small"
+                           OnClick="() => ZoomBy(-WheelStep)" Disabled="@(_fitMode || _zoom <= MinZoom)" Title="缩小" />
+            <span class="photo-viewer-zoom">@ZoomText</span>
+            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small"
+                           OnClick="() => ZoomBy(WheelStep)" Disabled="@(_fitMode || _zoom >= MaxZoom)" Title="放大" />
+            <MudDivider Vertical="true" FlexItem="true" Class="mx-2" />
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="ResetTo100">100%</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="FitToScreen">适应屏幕</MudButton>
+            <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="Close">关闭</MudButton>
+        </div>
+    </DialogContent>
+</MudDialog>

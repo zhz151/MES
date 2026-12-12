@@ -80,6 +80,14 @@ public class ScanService : IScanService
             unitWeight = Math.Round(weight / batch.TotalQuantity, 4);
         }
 
+        // 当前位置建议（巡检按批次自动定位）：当前工段未完工 → 在产当前工段；已完工/未开工 → 待产下一工段
+        var suggestion = BatchPositionHelper.Resolve(
+            batch.CurrentGroupName,
+            batch.CurrentSectionName,
+            batch.CurrentSectionCompleted,
+            batch.NextSectionName,
+            groups);
+
         return new ScanBatchResolveResultDto
         {
             ProductionBatchNo = batch.ProductionBatchNo,
@@ -88,6 +96,10 @@ public class ScanService : IScanService
             Specification = batch.Specification,
             TagNo = batch.TagNo,
             UnitWeight = unitWeight,
+            CurrentOutsource = batch.CurrentOutsource,
+            SuggestedProcessGroupId = suggestion.ProcessGroupId,
+            SuggestedSectionKey = suggestion.SectionKey,
+            SuggestedIsPending = suggestion.IsPending,
             ProcessGroups = groupOptions
         };
     }

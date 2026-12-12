@@ -45,19 +45,19 @@ public class RepairOrder : BaseEntity
     // ========== 维修 ==========
 
     /// <summary>
-    /// 维修人
+    /// 接单人（维修接单时的扫码人）
     /// </summary>
-    public string? RepairPerson { get; set; }
-
-    /// <summary>
-    /// 维修类别：厂内维修 / 外协维修 / 换模
-    /// </summary>
-    public string? RepairCategory { get; set; }
+    public string? AcceptPerson { get; set; }
 
     /// <summary>
     /// 维修开始时间
     /// </summary>
     public DateTime? RepairStartTime { get; set; }
+
+    /// <summary>
+    /// 维修人（维修完成时填写，可多人）
+    /// </summary>
+    public string? RepairPerson { get; set; }
 
     /// <summary>
     /// 维修结束时间
@@ -69,8 +69,6 @@ public class RepairOrder : BaseEntity
     /// </summary>
     public string? RepairContent { get; set; }
 
-    /// <summary>
-    /// 备件更换记录（JSON或简要文字）
-    /// </summary>
-    public string? SparePartUsed { get; set; }
+    /// <summary>报修现场照片（最多 4 张，2026-12-12 新增）</summary>
+    public ICollection<RepairOrderAttachment> Attachments { get; set; } = new List<RepairOrderAttachment>();
 }

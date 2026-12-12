@@ -12,7 +12,7 @@ public class FurnaceRegistrationsTests : TestBase
 {
     public FurnaceRegistrationsTests()
     {
-        RegisterServices(typeof(FurnaceRegistrationService));
+        RegisterServices(typeof(FurnaceRegistrationService), typeof(QualityTestAttachmentService));
         ConfigureEmptyResponse("/api/furnace-registration/all");
     }
 

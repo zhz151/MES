@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Constants;
 using MES.Core.DTOs.Auth;
 using MES.Core.DTOs.Batch;
 using MES.Core.DTOs.Configuration;
@@ -45,10 +46,12 @@ namespace MES.Services.Equipment;
 public class RepairOrderService : IRepairOrderService
 {
     private readonly AppDbContext _context;
+    private readonly IAttachmentStorage _storage;
 
-    public RepairOrderService(AppDbContext context)
+    public RepairOrderService(AppDbContext context, IAttachmentStorage storage)
     {
         _context = context;
+        _storage = storage;
     }
 
     public async Task<PagedResult<RepairOrderListDto>> GetPagedAsync(RepairOrderQueryParams query)
@@ -69,12 +72,11 @@ public class RepairOrderService : IRepairOrderService
                 x.Equipment.EquipmentName.Contains(kw) ||
                 x.Equipment.EquipmentCode.Contains(kw) ||
                 x.Equipment.Location.Contains(kw) ||
+                (x.Order.AcceptPerson != null && x.Order.AcceptPerson.Contains(kw)) ||
                 (x.Order.RepairPerson != null && x.Order.RepairPerson.Contains(kw)) ||
                 x.Order.Priority.Contains(kw) ||
                 x.Order.RepairStatus.Contains(kw) ||
-                (x.Order.RepairContent != null && x.Order.RepairContent.Contains(kw)) ||
-                (x.Order.SparePartUsed != null && x.Order.SparePartUsed.Contains(kw)) ||
-                (x.Order.RepairCategory != null && x.Order.RepairCategory.Contains(kw)));
+                (x.Order.RepairContent != null && x.Order.RepairContent.Contains(kw)));
         }
 
         if (query.EquipmentId.HasValue)
@@ -103,8 +105,7 @@ public class RepairOrderService : IRepairOrderService
             var repairStringFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             {
                 "RepairOrderNo", "FaultDescription", "Priority", "RepairStatus",
-                "ReportPerson", "RepairPerson", "RepairCategory", "RepairContent",
-                "SparePartUsed"
+                "ReportPerson", "AcceptPerson", "RepairPerson", "RepairContent"
             };
             // RepairOrder 表自身日期字段
             var repairDateFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
@@ -239,18 +240,16 @@ public class RepairOrderService : IRepairOrderService
             ("repairstatus", false) => baseQuery.OrderBy(x => x.Order.RepairStatus),
             ("reportperson", true) => baseQuery.OrderByDescending(x => x.Order.ReportPerson),
             ("reportperson", false) => baseQuery.OrderBy(x => x.Order.ReportPerson),
-            ("repairperson", true) => baseQuery.OrderByDescending(x => x.Order.RepairPerson ?? ""),
-            ("repairperson", false) => baseQuery.OrderBy(x => x.Order.RepairPerson ?? ""),
-            ("repaircategory", true) => baseQuery.OrderByDescending(x => x.Order.RepairCategory ?? ""),
-            ("repaircategory", false) => baseQuery.OrderBy(x => x.Order.RepairCategory ?? ""),
+            ("acceptperson", true) => baseQuery.OrderByDescending(x => x.Order.AcceptPerson ?? ""),
+            ("acceptperson", false) => baseQuery.OrderBy(x => x.Order.AcceptPerson ?? ""),
             ("repairstarttime", true) => baseQuery.OrderByDescending(x => x.Order.RepairStartTime),
             ("repairstarttime", false) => baseQuery.OrderBy(x => x.Order.RepairStartTime),
+            ("repairperson", true) => baseQuery.OrderByDescending(x => x.Order.RepairPerson ?? ""),
+            ("repairperson", false) => baseQuery.OrderBy(x => x.Order.RepairPerson ?? ""),
             ("repairendtime", true) => baseQuery.OrderByDescending(x => x.Order.RepairEndTime),
             ("repairendtime", false) => baseQuery.OrderBy(x => x.Order.RepairEndTime),
             ("repaircontent", true) => baseQuery.OrderByDescending(x => x.Order.RepairContent ?? ""),
             ("repaircontent", false) => baseQuery.OrderBy(x => x.Order.RepairContent ?? ""),
-            ("sparepartused", true) => baseQuery.OrderByDescending(x => x.Order.SparePartUsed ?? ""),
-            ("sparepartused", false) => baseQuery.OrderBy(x => x.Order.SparePartUsed ?? ""),
             _ when query.IsDescending => baseQuery.OrderByDescending(x => x.Order.ReportTime),
             _ => baseQuery.OrderBy(x => x.Order.ReportTime)
         };
@@ -273,12 +272,12 @@ public class RepairOrderService : IRepairOrderService
                     : RepairOrderStatus.Pending,
                 ReportPerson = x.Order.ReportPerson,
                 ReportTime = x.Order.ReportTime,
-                RepairPerson = x.Order.RepairPerson,
-                RepairCategory = x.Order.RepairCategory,
+                AcceptPerson = x.Order.AcceptPerson,
                 RepairStartTime = x.Order.RepairStartTime,
+                RepairPerson = x.Order.RepairPerson,
                 RepairEndTime = x.Order.RepairEndTime,
                 RepairContent = x.Order.RepairContent,
-                SparePartUsed = x.Order.SparePartUsed
+                AttachmentCount = _context.RepairOrderAttachments.Count(a => a.RepairOrderId == x.Order.Id)
             })
             .ToListAsync();
 
@@ -317,12 +316,11 @@ public class RepairOrderService : IRepairOrderService
             RepairStatus = DeriveRepairStatus(request.RepairStartTime, request.RepairEndTime).ToString(),
             ReportPerson = request.ReportPerson,
             ReportTime = request.ReportTime,
+            AcceptPerson = request.AcceptPerson,
             RepairPerson = request.RepairPerson,
-            RepairCategory = request.RepairCategory,
             RepairStartTime = request.RepairStartTime,
             RepairEndTime = request.RepairEndTime,
-            RepairContent = request.RepairContent,
-            SparePartUsed = request.SparePartUsed
+            RepairContent = request.RepairContent
         };
 
         _context.RepairOrders.Add(entity);
@@ -363,12 +361,14 @@ public class RepairOrderService : IRepairOrderService
         if (request.Priority.HasValue) entity.Priority = request.Priority.Value.ToString();
         if (request.ReportPerson != null) entity.ReportPerson = request.ReportPerson;
         if (request.ReportTime.HasValue) entity.ReportTime = request.ReportTime.Value;
-        if (request.RepairPerson != null) entity.RepairPerson = request.RepairPerson;
-        if (request.RepairCategory != null) entity.RepairCategory = request.RepairCategory;
-        if (request.RepairStartTime.HasValue) entity.RepairStartTime = request.RepairStartTime.Value;
-        if (request.RepairEndTime.HasValue) entity.RepairEndTime = request.RepairEndTime.Value;
-        if (request.RepairContent != null) entity.RepairContent = request.RepairContent;
-        if (request.SparePartUsed != null) entity.SparePartUsed = request.SparePartUsed;
+        // 维修信息：本方法是列表页整行内联编辑的唯一调用方，前端每次提交全部字段，
+        // 故 null 表示「用户清空该字段」，必须直接覆盖。
+        // （若沿用 null=忽略 的部分更新语义，清空接单人/开始时间/完成时间/维修人会被静默丢弃 → 表现为「保存无效」。）
+        entity.AcceptPerson = request.AcceptPerson;
+        entity.RepairPerson = request.RepairPerson;
+        entity.RepairStartTime = request.RepairStartTime;
+        entity.RepairEndTime = request.RepairEndTime;
+        entity.RepairContent = request.RepairContent;
 
         // 根据字段完整度自动重算状态
         entity.RepairStatus = DeriveRepairStatus(entity.RepairStartTime, entity.RepairEndTime).ToString();
@@ -398,8 +398,29 @@ public class RepairOrderService : IRepairOrderService
         if (entity == null) throw new BusinessException("维修记录不存在");
 
         var equipmentId = entity.EquipmentId;
+        // 先取照片磁盘文件名：维修单删除后附件行由数据库级联删除，文件需在此 best-effort 删除
+        var storedNames = await _context.RepairOrderAttachments
+            .AsNoTracking()
+            .Where(a => a.RepairOrderId == id)
+            .Select(a => a.StoredName)
+            .ToListAsync();
+
         _context.RepairOrders.Remove(entity);
         await _context.SaveChangesAsync();
+
+        foreach (var storedName in storedNames)
+        {
+            if (string.IsNullOrWhiteSpace(storedName)) continue;
+            try
+            {
+                await _storage.DeleteAsync(storedName);
+            }
+            catch (Exception ex)
+            {
+                // 文件删除失败不阻断已完成的删除（最坏只留孤儿文件，由附件保留期任务兜底）
+                Console.WriteLine($"删除维修照片文件失败（记录已删除）：{storedName}，{ex.Message}");
+            }
+        }
 
         // 回退设备最近维修日期快照：删除后按剩余维修单 RepairEndTime 最大值重算，不再残留已删记录的日期
         var equipment = await _context.Equipment.FirstOrDefaultAsync(e => e.Id == equipmentId);
@@ -428,12 +449,11 @@ public class RepairOrderService : IRepairOrderService
                         r.FaultDescription,
                         r.ReportPerson,
                         r.ReportTime,
-                        r.RepairPerson,
-                        r.RepairCategory,
+                        r.AcceptPerson,
                         r.RepairStartTime,
+                        r.RepairPerson,
                         r.RepairEndTime,
                         r.RepairContent,
-                        r.SparePartUsed,
                         e.EquipmentShortName,
                         e.EquipmentName,
                         e.EquipmentCode,
@@ -451,12 +471,11 @@ public class RepairOrderService : IRepairOrderService
             ["FaultDescription"] = all.Select(x => x.FaultDescription).Distinct().OrderBy(x => x).ToList(),
             ["ReportPerson"] = all.Select(x => x.ReportPerson).Distinct().OrderBy(x => x).ToList(),
             ["ReportTime"] = all.Select(x => x.ReportTime.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
-            ["RepairPerson"] = all.Where(x => x.RepairPerson != null).Select(x => x.RepairPerson!).Distinct().OrderBy(x => x).ToList(),
-            ["RepairCategory"] = all.Where(x => x.RepairCategory != null).Select(x => x.RepairCategory!).Distinct().OrderBy(x => x).ToList(),
+            ["AcceptPerson"] = all.Where(x => x.AcceptPerson != null).Select(x => x.AcceptPerson!).Distinct().OrderBy(x => x).ToList(),
             ["RepairStartTime"] = all.Where(x => x.RepairStartTime != null).Select(x => x.RepairStartTime!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
+            ["RepairPerson"] = all.Where(x => x.RepairPerson != null).Select(x => x.RepairPerson!).Distinct().OrderBy(x => x).ToList(),
             ["RepairEndTime"] = all.Where(x => x.RepairEndTime != null).Select(x => x.RepairEndTime!.Value.ToString("yyyy-MM-dd")).Distinct().OrderBy(x => x).ToList(),
             ["RepairContent"] = all.Where(x => x.RepairContent != null).Select(x => x.RepairContent!).Distinct().OrderBy(x => x).ToList(),
-            ["SparePartUsed"] = all.Where(x => x.SparePartUsed != null).Select(x => x.SparePartUsed!).Distinct().OrderBy(x => x).ToList(),
         };
     }
 
@@ -494,15 +513,64 @@ public class RepairOrderService : IRepairOrderService
                             : RepairOrderStatus.Pending,
                         ReportPerson = r.ReportPerson,
                         ReportTime = r.ReportTime,
-                        RepairPerson = r.RepairPerson,
-                        RepairCategory = r.RepairCategory,
+                        AcceptPerson = r.AcceptPerson,
                         RepairStartTime = r.RepairStartTime,
+                        RepairPerson = r.RepairPerson,
                         RepairEndTime = r.RepairEndTime,
                         RepairContent = r.RepairContent,
-                        SparePartUsed = r.SparePartUsed
+                        AttachmentCount = _context.RepairOrderAttachments.Count(a => a.RepairOrderId == r.Id)
                     };
 
         return await query.ToListAsync();
+    }
+
+    public async Task<OpenRepairSummaryDto> GetOpenRepairSummaryAsync(int take)
+    {
+        if (take < 1) take = 1;
+
+        var openOrders = await (from r in _context.RepairOrders
+                                join e in _context.Equipment on r.EquipmentId equals e.Id
+                                where r.RepairEndTime == null
+                                select new RepairOrderListDto
+                                {
+                                    Id = r.Id,
+                                    RepairOrderNo = r.RepairOrderNo,
+                                    EquipmentId = r.EquipmentId,
+                                    EquipmentName = e.EquipmentShortName ?? e.EquipmentName,
+                                    EquipmentCode = e.EquipmentCode,
+                                    EquipmentLocation = e.Location,
+                                    FaultDescription = r.FaultDescription,
+                                    Priority = Enum.Parse<RepairPriority>(r.Priority),
+                                    RepairStatus = r.RepairStartTime != null
+                                        ? RepairOrderStatus.InProgress
+                                        : RepairOrderStatus.Pending,
+                                    ReportPerson = r.ReportPerson,
+                                    ReportTime = r.ReportTime,
+                                    AcceptPerson = r.AcceptPerson,
+                                    RepairStartTime = r.RepairStartTime,
+                                    RepairPerson = r.RepairPerson,
+                                    RepairEndTime = r.RepairEndTime,
+                                    RepairContent = r.RepairContent,
+                                    AttachmentCount = _context.RepairOrderAttachments.Count(a => a.RepairOrderId == r.Id)
+                                }).ToListAsync();
+
+        // 待维修按报修时间升序（等得最久的在前）；维修中按接单时间升序（修得最久的在前）
+        var pending = openOrders
+            .Where(o => o.RepairStatus == RepairOrderStatus.Pending)
+            .OrderBy(o => o.ReportTime)
+            .ToList();
+        var inProgress = openOrders
+            .Where(o => o.RepairStatus == RepairOrderStatus.InProgress)
+            .OrderBy(o => o.RepairStartTime ?? o.ReportTime)
+            .ToList();
+
+        return new OpenRepairSummaryDto
+        {
+            PendingCount = pending.Count,
+            InProgressCount = inProgress.Count,
+            PendingItems = pending.Take(take).ToList(),
+            InProgressItems = inProgress.Take(take).ToList()
+        };
     }
 
     public async Task<RepairOrderListDto> StartRepairAsync(int id, StartRepairRequest request)
@@ -513,7 +581,7 @@ public class RepairOrderService : IRepairOrderService
         if (entity.RepairStartTime != null) throw new BusinessException("该工单已开始维修");
         if (entity.RepairEndTime != null) throw new BusinessException("该工单已完成维修");
 
-        entity.RepairPerson = request.RepairPerson;
+        entity.AcceptPerson = request.AcceptPerson;
         entity.RepairStartTime = DateTime.Now;
         entity.RepairStatus = nameof(RepairOrderStatus.InProgress);
 
@@ -531,9 +599,7 @@ public class RepairOrderService : IRepairOrderService
         if (entity.RepairStartTime == null) throw new BusinessException("该工单尚未开始维修，请先开始维修");
         if (entity.RepairEndTime != null) throw new BusinessException("该工单已完成维修");
 
-        entity.RepairCategory = request.RepairCategory;
         entity.RepairContent = request.RepairContent;
-        entity.SparePartUsed = request.SparePartUsed;
         entity.RepairEndTime = DateTime.Now;
         entity.RepairStatus = nameof(RepairOrderStatus.Completed);
 
@@ -607,12 +673,110 @@ public class RepairOrderService : IRepairOrderService
             RepairStatus = DeriveRepairStatus(entity.RepairStartTime, entity.RepairEndTime),
             ReportPerson = entity.ReportPerson,
             ReportTime = entity.ReportTime,
-            RepairPerson = entity.RepairPerson,
-            RepairCategory = entity.RepairCategory,
+            AcceptPerson = entity.AcceptPerson,
             RepairStartTime = entity.RepairStartTime,
+            RepairPerson = entity.RepairPerson,
             RepairEndTime = entity.RepairEndTime,
             RepairContent = entity.RepairContent,
-            SparePartUsed = entity.SparePartUsed
+            AttachmentCount = await _context.RepairOrderAttachments.CountAsync(a => a.RepairOrderId == entity.Id)
         };
+    }
+
+    // ========== 照片附件（2026-12-12，每条维修单上限 4 张） ==========
+
+    public int MaxAttachmentCount => RepairOrderPhotoLimits.PerRecord;
+
+    public async Task<List<RepairOrderAttachmentDto>> GetAttachmentsAsync(int id)
+    {
+        return await _context.RepairOrderAttachments
+            .AsNoTracking()
+            .Where(a => a.RepairOrderId == id)
+            .OrderBy(a => a.SortOrder).ThenBy(a => a.Id)
+            .Select(a => new RepairOrderAttachmentDto
+            {
+                Id = a.Id,
+                FileName = a.FileName,
+                ContentType = a.ContentType,
+                SizeBytes = a.SizeBytes,
+                SortOrder = a.SortOrder,
+                CreatedTime = a.CreatedTime
+            })
+            .ToListAsync();
+    }
+
+    public async Task<RepairOrderAttachmentDto> AddAttachmentAsync(int id, Stream content, string fileName, string contentType)
+    {
+        var exists = await _context.RepairOrders.AnyAsync(r => r.Id == id);
+        if (!exists) throw new BusinessException($"维修记录不存在(Id={id})");
+
+        var count = await _context.RepairOrderAttachments.CountAsync(a => a.RepairOrderId == id);
+        if (count >= RepairOrderPhotoLimits.PerRecord)
+            throw new BusinessException($"照片数量已达上限（{RepairOrderPhotoLimits.PerRecord} 张）");
+
+        // IFormFile 流可寻址，直接取长度；不可寻址时由后端兜底为 0（仅展示用途）
+        var sizeBytes = content.CanSeek ? content.Length : 0L;
+        var storedName = await _storage.SaveAsync(content, fileName);
+
+        var entity = new RepairOrderAttachment
+        {
+            RepairOrderId = id,
+            FileName = Path.GetFileName(fileName),
+            StoredName = storedName,
+            ContentType = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType,
+            SizeBytes = sizeBytes,
+            SortOrder = count
+        };
+
+        try
+        {
+            _context.RepairOrderAttachments.Add(entity);
+            await _context.SaveChangesAsync();
+        }
+        catch
+        {
+            // 文件已落盘但落库失败 → 回收磁盘文件并脱离变更跟踪，避免孤儿文件与下次 SaveChanges 重试
+            _context.Entry(entity).State = EntityState.Detached;
+            await _storage.DeleteAsync(storedName);
+            throw;
+        }
+
+        return new RepairOrderAttachmentDto
+        {
+            Id = entity.Id,
+            FileName = entity.FileName,
+            ContentType = entity.ContentType,
+            SizeBytes = entity.SizeBytes,
+            SortOrder = entity.SortOrder,
+            CreatedTime = entity.CreatedTime
+        };
+    }
+
+    public async Task<AttachmentContent?> GetAttachmentContentAsync(int id, int attachmentId)
+    {
+        var att = await _context.RepairOrderAttachments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == attachmentId && a.RepairOrderId == id);
+        if (att == null) return null;
+
+        var bytes = await _storage.ReadAsync(att.StoredName);
+        if (bytes == null) return null;
+
+        return new AttachmentContent
+        {
+            Content = bytes,
+            ContentType = att.ContentType,
+            FileName = att.FileName
+        };
+    }
+
+    public async Task DeleteAttachmentAsync(int id, int attachmentId)
+    {
+        var att = await _context.RepairOrderAttachments
+            .FirstOrDefaultAsync(a => a.Id == attachmentId && a.RepairOrderId == id)
+            ?? throw new BusinessException("照片不存在");
+
+        _context.RepairOrderAttachments.Remove(att);
+        await _context.SaveChangesAsync();
+        await _storage.DeleteAsync(att.StoredName);
     }
 }

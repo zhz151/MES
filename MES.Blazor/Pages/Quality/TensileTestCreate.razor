@@ -1,4 +1,5 @@
 @page "/quality/tensile-test/create"
+@implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @using MES.Blazor.Services
 @using Microsoft.AspNetCore.Authorization
@@ -8,6 +9,8 @@
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject IDialogService DialogService
+@inject QualityTestAttachmentService AttachmentService
 @attribute [Authorize(Roles = Roles.Policies.QualityEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -88,7 +91,7 @@
                                 <MudTh Style="min-width:80px;">Rp1.0</MudTh>
                                 <MudTh Style="min-width:70px;">伸长率</MudTh>
                                 <MudTh Style="min-width:60px;">判定</MudTh>
-                                <MudTh Style="min-width:50px;">操作</MudTh>
+                                <MudTh Style="min-width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
@@ -107,6 +110,10 @@
                                 <MudTd>@RenderDecimalField(r.Elongation, v => r.Elongation = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v!)</MudTd>
                                 <MudTd>
+                                    <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
+                                                   Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
+                                                   Title="@($"照片（{r.Photos.Count}/{QualityPhotoLimits.PerRecord}）")"
+                                                   OnClick="() => OpenPhotoStageAsync(r)" />
                                     <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
                                                    Color="Color.Error" Size="Size.Small"
                                                    Title="删除"
@@ -171,6 +178,7 @@
         public decimal? YieldStrengthRp1 { get; set; }
         public decimal? Elongation { get; set; }
         public string? Judgment { get; set; }
+        public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
     protected override void OnInitialized()
@@ -262,7 +270,11 @@
 
             if (result.Success && result.Data != null)
             {
-                Snackbar.Add($"批量创建室温拉伸检验成功，共{result.Data.Count}条", Severity.Success);
+                var photoFailures = await UploadRowPhotosAsync(_rows, result.Data.Select(d => d.Id).ToList());
+                if (photoFailures > 0)
+                    Snackbar.Add($"批量创建室温拉伸检验成功，共{result.Data.Count}条；有 {photoFailures} 张照片上传失败，可到室温拉伸检验列表补传", Severity.Warning);
+                else
+                    Snackbar.Add($"批量创建室温拉伸检验成功，共{result.Data.Count}条", Severity.Success);
                 Navigation.NavigateTo("/quality/tensile-test");
             }
             else
@@ -284,6 +296,48 @@
     private void GoBack()
     {
         Navigation.NavigateTo("/quality/tensile-test");
+    }
+
+    /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>
+    private async Task OpenPhotoStageAsync(EditRow row)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoStageDialog.Photos), row.Photos },
+            { nameof(PhotoStageDialog.Title), "室温拉伸检验照片" },
+            { nameof(PhotoStageDialog.TitleSuffix), row.ProductionBatchNo },
+            { nameof(PhotoStageDialog.MaxCount), QualityPhotoLimits.PerRecord },
+        };
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("室温拉伸检验照片", parameters);
+        await dialog.Result;
+        StateHasChanged();
+    }
+
+    /// <summary>按「行序 = 返回序」把各行暂存照片上传到已创建记录（单张失败不阻断，返回失败张数）</summary>
+    private async Task<int> UploadRowPhotosAsync(List<EditRow> rows, List<int> createdIds)
+    {
+        var failures = 0;
+        for (var i = 0; i < rows.Count && i < createdIds.Count; i++)
+        {
+            var id = createdIds[i];
+            if (id <= 0) continue;
+            foreach (var photo in rows[i].Photos)
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(photo.Base64);
+                    var r = await AttachmentService.UploadAttachmentAsync(QualityTestType.TensileTest, id, bytes, photo.FileName, photo.ContentType);
+                    if (!r.Success) failures++;
+                }
+                catch { failures++; }
+            }
+        }
+        return failures;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
     }
 
     private RenderFragment RenderDateField(EditRow r) => builder =>

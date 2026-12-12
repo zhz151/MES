@@ -8,8 +8,8 @@ namespace MES.Services.Quality;
 /// <summary>
 /// 扫码链质量服务 — 「巡检」「自检反馈」的扫码入口包装。
 ///
-/// 只做三件事：按登录账号解析实名、固化数据来源为 SCAN、转发到质量模块既有服务，
-/// 避免扫码链污染质量模块的业务逻辑与角色档（质量服务仍受 QualityView/Edit 保护）。
+/// 只做三件事：补全巡检人/反馈人（客户端所选优先，未提供时按登录账号解析）、固化数据来源为 SCAN、
+/// 转发到质量模块既有服务，避免扫码链污染质量模块的业务逻辑与角色档（质量服务仍受 QualityView/Edit 保护）。
 /// </summary>
 public class ScanQualityService : IScanQualityService
 {
@@ -53,15 +53,12 @@ public class ScanQualityService : IScanQualityService
 
     public async Task<InspectionPatrolDto> CreatePatrolAsync(CreateInspectionPatrolRequest request)
     {
-        request.Inspector = await GetCurrentOperatorNameAsync();
+        // 巡检人必填且可更换（扫码人员步骤所选）：优先采用客户端所选巡检人，
+        // 仅未提供时回退登录账号对应员工，避免把登录邮箱等非员工值写进巡检人（2026-12-12 修复）。
+        if (string.IsNullOrWhiteSpace(request.Inspector))
+            request.Inspector = await GetCurrentOperatorNameAsync();
         request.DataSource = ScanDataSource;
         return await _patrolService.CreateAsync(request);
-    }
-
-    public async Task<InspectionPatrolDto> RectifyPatrolAsync(int id, InspectionPatrolRectifyRequest request)
-    {
-        request.RectificationOperator = await GetCurrentOperatorNameAsync();
-        return await _patrolService.RectifyAsync(id, request);
     }
 
     public Task<InspectionPatrolAttachmentDto> AddPatrolAttachmentAsync(
@@ -84,7 +81,10 @@ public class ScanQualityService : IScanQualityService
 
     public async Task<NonconformingFeedbackDto> CreateFeedbackAsync(CreateNonconformingFeedbackRequest request)
     {
-        request.Reporter = await GetCurrentOperatorNameAsync();
+        // 自检无「操作人/设备」步骤：反馈人取客户端传入的登录显示名（员工账号即员工姓名），
+        // 仅未提供时回退服务端解析结果，避免无员工档案账号把登录邮箱写成反馈人。
+        if (string.IsNullOrWhiteSpace(request.Reporter))
+            request.Reporter = await GetCurrentOperatorNameAsync();
         request.DataSource = ScanDataSource;
         return await _feedbackService.CreateAsync(request);
     }

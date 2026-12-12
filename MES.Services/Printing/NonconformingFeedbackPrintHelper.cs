@@ -2,7 +2,6 @@ using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using MES.Core.Constants;
-using MES.Core.Enums;
 using MES.Core.Helpers;
 using MES.Data.Entities.Quality;
 
@@ -100,8 +99,7 @@ public static class NonconformingFeedbackPrintHelper
             {
                 AppendFieldRow(table, "反馈日期", n.ReportDate.ToString("yyyy-MM-dd"),
                     "反馈人", OperatorNameHelper.ToNamesOnly(n.Reporter));
-                AppendFieldRow(table, "数据来源", StringEnumDisplayHelper.GetDataSourceText(n.DataSource),
-                    "来源类型", GetSourceTypeText(n.SourceType));
+                AppendFieldSpan(table, "数据来源", StringEnumDisplayHelper.GetDataSourceText(n.DataSource));
             });
 
             // G2 位置信息（生产模式名称 → 工段名称 → 工厂牌号 → 制造规格，对齐录入页字段顺序）
@@ -111,13 +109,13 @@ public static class NonconformingFeedbackPrintHelper
                 AppendFieldRow(table, "生产模式名称", ProcessDisplayText(n.ProcessName, processNameMap),
                     "工段名称", SectionDisplayText(n.SectionName, sectionNameMap));
                 AppendFieldRow(table, "工厂牌号", n.PlantGrade ?? "", "制造规格", n.ManufacturingSpec ?? "");
-                AppendFieldSpan(table, "产类", DictValueDisplayHelper.GetText(DictValueDefaults.ProductStatus, n.ProductStatus) ?? "");
             });
 
             // G3 问题信息
             ComposeSection(col, "G3 问题信息", "388e3c", "e8f5e9", table =>
             {
                 AppendFieldSpan(table, "问题描述", n.ProblemDescription ?? "");
+                AppendFieldSpan(table, "现场处理", n.OnSiteAction ?? "");
             });
 
             // 审计（留在字段页末尾）
@@ -234,11 +232,5 @@ public static class NonconformingFeedbackPrintHelper
             return cn;
         return ProcessKeys.ToChinese(keyOrName) ?? "";
     }
-
-    /// <summary>来源类型 → 中文（空/未知返回 "-"）</summary>
-    private static string GetSourceTypeText(string? sourceType)
-        => string.IsNullOrWhiteSpace(sourceType)
-            ? "-"
-            : EnumHelper.GetDisplayName<NonconformingFeedbackSourceType>(sourceType);
 
 }

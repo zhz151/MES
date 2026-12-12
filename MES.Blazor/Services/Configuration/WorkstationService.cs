@@ -41,6 +41,17 @@ public class WorkstationService
         catch (Exception ex) { return ApiResponse<WorkstationDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    /// <summary>工位下拉选项（扫码页「选择工位」用，仅需登录）</summary>
+    public async Task<ApiResponse<List<WorkstationOptionDto>>> GetOptionsAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<WorkstationOptionDto>>>($"{BaseUrl}/options")
+                   ?? ApiResponse<List<WorkstationOptionDto>>.Fail("获取工位列表失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<WorkstationOptionDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<bool>> SaveAsync(WorkstationDto dto)
     {
         try

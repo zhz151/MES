@@ -79,17 +79,6 @@ public class InspectionPatrolService
         catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    public async Task<ApiResponse<object>> SetClosedAsync(int id, bool isClosed)
-    {
-        try
-        {
-            return await _http.PutAsJsonAsync<object, ApiResponse<object>>(
-                       $"{BaseUrl}/{id}/closed?isClosed={isClosed.ToString().ToLower()}", new { })
-                   ?? ApiResponse<object>.Fail("操作失败");
-        }
-        catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
-    }
-
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
     {
         try

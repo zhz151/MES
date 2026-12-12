@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
@@ -54,13 +53,14 @@ public partial class FurnaceRegistrations
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     { "Quantity", "Weight", "Carbon", "Silicon", "Manganese", "Phosphorus", "Sulfur",
       "Nickel", "Chromium", "Molybdenum", "Copper", "Nitrogen", "Niobium", "Titanium",
-      "Iron", "Aluminum", "Tungsten", "PREN" };
+      "Iron", "Aluminum", "Tungsten", "Vanadium", "PREN" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     private static List<EnumOption> GetRawMaterialTypeOptions() => DisplayHelper.GetEnumFilterOptions<MaterialForm>();
 
-    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_furnace-registration_v1）
-    private const string ColumnPrefsVersion = "v1";
+    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_furnace-registration_v2）
+    // v2：新增钒(V)列，需按默认顺序（W 之后）生效，旧持久化无该列会被追加到末尾
+    private const string ColumnPrefsVersion = "v2";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
@@ -88,6 +88,7 @@ public partial class FurnaceRegistrations
         new() { Key = "Iron",             Label = "Fe",           SortKey = "iron",            FilterType = "number", Width = "80" },
         new() { Key = "Aluminum",         Label = "Al",           SortKey = "aluminum",        FilterType = "number", Width = "80" },
         new() { Key = "Tungsten",         Label = "W",            SortKey = "tungsten",         FilterType = "number", Width = "80" },
+        new() { Key = "Vanadium",         Label = "V",            SortKey = "vanadium",         FilterType = "number", Width = "80" },
         new() { Key = "PREN",             Label = "PREN腐蚀当量",  SortKey = "pren",             FilterType = "number", Width = "80" },
         new() { Key = "Remark",           Label = "备注",         SortKey = "remark", FilterType = "string", Width = "120" },
         new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
@@ -141,6 +142,7 @@ public partial class FurnaceRegistrations
                 _pageItems = result.Data.Items;
                 _totalCount = result.Data.TotalCount;
                 _currentPage = state.Page + 1;
+                await LoadPhotoCountsAsync(_pageItems);
                 ComputePageSums();
             }
             else
@@ -259,6 +261,40 @@ public partial class FurnaceRegistrations
         }
     }
 
+    // ========== 照片（通用附件表 QualityTestAttachment） ==========
+    private Dictionary<int, int> _photoCounts = new();
+    private int GetPhotoCount(int id) => _photoCounts.GetValueOrDefault(id);
+
+    private async Task LoadPhotoCountsAsync(List<FurnaceRegistrationDto> items)
+    {
+        _photoCounts.Clear();
+        if (items.Count == 0) return;
+        try
+        {
+            var r = await AttachmentService.GetCountsAsync(QualityTestType.FurnaceRegistration, items.Select(i => i.Id).ToList());
+            if (r.Success && r.Data != null)
+                foreach (var kv in r.Data) _photoCounts[kv.Key] = kv.Value;
+        }
+        catch { }
+    }
+
+    private async Task OpenPhotosAsync(FurnaceRegistrationDto item)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(QualityTestPhotoDialog.TestType), QualityTestType.FurnaceRegistration },
+            { nameof(QualityTestPhotoDialog.RecordId), item.Id },
+            { nameof(QualityTestPhotoDialog.ProductionBatchNo), item.FurnaceNumber },
+            { nameof(QualityTestPhotoDialog.Title), "炉号登记照片" },
+            { nameof(QualityTestPhotoDialog.ReadOnly), !_editingIds.Contains(item.Id) },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<QualityTestPhotoDialog>("炉号登记照片", parameters, options);
+        await dialog.Result;
+        await LoadPhotoCountsAsync(_pageItems);
+        StateHasChanged();
+    }
+
     private HashSet<int> _editingIds = new();
     private Dictionary<int, EditCache> _editCache = new();
     private bool _isSaving;
@@ -289,6 +325,7 @@ public partial class FurnaceRegistrations
         public decimal? Iron { get; set; }
         public decimal? Aluminum { get; set; }
         public decimal? Tungsten { get; set; }
+        public decimal? Vanadium { get; set; }
         public decimal? PREN { get; set; }
         public string? Remark { get; set; }
     }
@@ -322,6 +359,7 @@ public partial class FurnaceRegistrations
             Iron = item.Iron,
             Aluminum = item.Aluminum,
             Tungsten = item.Tungsten,
+            Vanadium = item.Vanadium,
             PREN = item.PREN,
             Remark = item.Remark
         };
@@ -389,6 +427,7 @@ public partial class FurnaceRegistrations
                 Iron = cache.Iron,
                 Aluminum = cache.Aluminum,
                 Tungsten = cache.Tungsten,
+                Vanadium = cache.Vanadium,
                 PREN = cache.PREN,
                 Remark = cache.Remark
             };
@@ -420,6 +459,7 @@ public partial class FurnaceRegistrations
                 item.Iron = result.Data.Iron;
                 item.Aluminum = result.Data.Aluminum;
                 item.Tungsten = result.Data.Tungsten;
+                item.Vanadium = result.Data.Vanadium;
                 item.PREN = result.Data.PREN;
                 item.Remark = result.Data.Remark;
                 item.UpdatedTime = result.Data.UpdatedTime;
@@ -740,6 +780,7 @@ public partial class FurnaceRegistrations
             case "Iron":
             case "Aluminum":
             case "Tungsten":
+            case "Vanadium":
             case "PREN":
                 RenderDecimalCell(builder, isEditing, cache, item, col.Key);
                 break;
@@ -815,6 +856,7 @@ public partial class FurnaceRegistrations
             "Iron" => cache?.Iron,
             "Aluminum" => cache?.Aluminum,
             "Tungsten" => cache?.Tungsten,
+            "Vanadium" => cache?.Vanadium,
             "PREN" => cache?.PREN,
             _ => null
         };
@@ -849,6 +891,7 @@ public partial class FurnaceRegistrations
                     case "Iron": cache.Iron = v; break;
                     case "Aluminum": cache.Aluminum = v; break;
                     case "Tungsten": cache.Tungsten = v; break;
+                    case "Vanadium": cache.Vanadium = v; break;
                     case "PREN": cache.PREN = v; break;
                 }
             }));
@@ -873,6 +916,7 @@ public partial class FurnaceRegistrations
                 "Iron" => item.Iron?.ToString("G29"),
                 "Aluminum" => item.Aluminum?.ToString("G29"),
                 "Tungsten" => item.Tungsten?.ToString("G29"),
+                "Vanadium" => item.Vanadium?.ToString("G29"),
                 "PREN" => item.PREN?.ToString("G29"),
                 _ => null
             };

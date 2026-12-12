@@ -1,4 +1,5 @@
 @page "/quality/finished-packaging/create"
+@implements IAsyncDisposable
 @using MES.Blazor.Helpers
 @using MES.Blazor.Services
 @using Microsoft.AspNetCore.Authorization
@@ -92,7 +93,7 @@
                                         <span class="col-group-badge">@gh.GroupName</span>
                                     </div>
                                 }
-                                <div class="col-group-header-item" style="width:50px;flex:none;"></div>
+                                <div class="col-group-header-item" style="width:90px;flex:none;"></div>
                             </div>
                         </div>
                         <MudTable Items="@_rows" Dense="true" Hover="true" Elevation="0" Striped="true"
@@ -116,7 +117,7 @@
                                         }
                                     </MudTh>
                                 }
-                                <MudTh Style="min-width:50px;" data-group-key="0">操作</MudTh>
+                                <MudTh Style="min-width:90px;" data-group-key="0">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 @{
@@ -131,7 +132,11 @@
                                         @RenderCell(r, col)
                                     </MudTd>
                                 }
-                                <MudTd>
+                                <MudTd Style="white-space:nowrap;">
+                                    <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
+                                                   Color="@(r.Photos.Count > 0 ? Color.Primary : Color.Default)" Size="Size.Small"
+                                                   Title="@($"照片（{r.Photos.Count}/{QualityPhotoLimits.PerRecord}）")"
+                                                   OnClick="() => OpenPhotoStageAsync(r)" />
                                     <MudIconButton Icon="@Icons.Material.Filled.RemoveCircleOutline"
                                                    Color="Color.Error" Size="Size.Small"
                                                    Title="删除"
@@ -256,7 +261,7 @@
 
     // ========== 分组标题栏 ==========
 
-    private int _totalTableWidth => _visibleColumns.Sum(c => GetColWidth(c.Key)) + 50; // +50px 操作列
+    private int _totalTableWidth => _visibleColumns.Sum(c => GetColWidth(c.Key)) + 90; // +90px 操作列
 
     private List<GroupHeaderInfo> _groupHeaders => GetGroupHeaders();
 
@@ -411,6 +416,9 @@
 
         /// <summary>对外库按整包（支数/重量）处理，不跟踪定尺明细，故对外行恒不按定尺族编辑。</summary>
         public bool IsFixedFamily => PackagingDestination != PackagingDestination.EntrustedFinished && LengthStatus.IsFixedFamily();
+
+        /// <summary>照片暂存（保存成功后按返回 Id 上传）</summary>
+        public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
     protected override async Task OnInitializedAsync()
@@ -690,7 +698,11 @@
             var result = await FinishedPackagingSvc.BatchCreateAsync(requests);
             if (result.Success && result.Data != null)
             {
-                Snackbar.Add($"批量创建成品包装成功，共 {result.Data.Count} 条", Severity.Success);
+                var photoFailures = await UploadRowPhotosAsync(_rows, result.Data);
+                if (photoFailures > 0)
+                    Snackbar.Add($"批量创建成品包装成功，共 {result.Data.Count} 条；有 {photoFailures} 张照片上传失败，可到成品包装列表补传", Severity.Warning);
+                else
+                    Snackbar.Add($"批量创建成品包装成功，共 {result.Data.Count} 条", Severity.Success);
                 Navigation.NavigateTo("/quality/finished-packaging");
             }
             else
@@ -746,6 +758,53 @@
     }
 
     private void GoBack() => Navigation.NavigateTo("/quality/finished-packaging");
+
+    /// <summary>打开照片暂存弹窗（照片留在本行内存中，保存成功后按返回 Id 上传）</summary>
+    private async Task OpenPhotoStageAsync(EditRow row)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(PhotoStageDialog.Photos), row.Photos },
+            { nameof(PhotoStageDialog.Title), "成品包装照片" },
+            { nameof(PhotoStageDialog.TitleSuffix), row.ProductionBatchNo },
+            { nameof(PhotoStageDialog.Hint), "照片将在本行保存成功后自动上传；如上传失败，可到成品包装列表补传。" },
+            { nameof(PhotoStageDialog.MaxCount), QualityPhotoLimits.PerRecord },
+        };
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("成品包装照片", parameters);
+        await dialog.Result;
+        StateHasChanged();
+    }
+
+    /// <summary>按「行序 = 返回序」把各行暂存照片上传到已创建记录（单张失败不阻断，返回失败张数）</summary>
+    private async Task<int> UploadRowPhotosAsync(List<EditRow> rows, List<FinishedPackagingDto> created)
+    {
+        var failures = 0;
+        for (var i = 0; i < rows.Count && i < created.Count; i++)
+        {
+            var id = created[i].Id;
+            if (id <= 0) continue;
+            foreach (var photo in rows[i].Photos)
+            {
+                try
+                {
+                    var bytes = Convert.FromBase64String(photo.Base64);
+                    var r = await FinishedPackagingSvc.UploadAttachmentAsync(id, bytes, photo.FileName, photo.ContentType);
+                    if (!r.Success) failures++;
+                }
+                catch
+                {
+                    failures++;
+                }
+            }
+        }
+        return failures;
+    }
+
+    /// <summary>离开页面时释放本地 Blob 预览地址</summary>
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("MES.revokeAllObjectUrls"); } catch { }
+    }
 
     // ========== 字段渲染 ==========
 

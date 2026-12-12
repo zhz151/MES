@@ -4,6 +4,7 @@ using MES.Core.Models;
 using MES.Shared.Constants;
 using MES.Core.DTOs.Configuration;
 using MES.Core.Interfaces.Configuration;
+using MES.Core.Interfaces.Infrastructure;
 using System.Text.Json;
 
 namespace MES.Api.Controllers.Configuration;
@@ -14,10 +15,12 @@ namespace MES.Api.Controllers.Configuration;
 public class WorkstationController : ControllerBase
 {
     private readonly IWorkstationService _workstationService;
+    private readonly ICurrentUser _currentUser;
 
-    public WorkstationController(IWorkstationService workstationService)
+    public WorkstationController(IWorkstationService workstationService, ICurrentUser currentUser)
     {
         _workstationService = workstationService;
+        _currentUser = currentUser;
     }
 
     /// <summary>
@@ -68,6 +71,33 @@ public class WorkstationController : ControllerBase
             return NotFound(ApiResponse<WorkstationDto>.Fail("未找到工位"));
 
         return Ok(ApiResponse<WorkstationDto>.Ok(result));
+    }
+
+    /// <summary>
+    /// 工位下拉选项（扫码页「选择工位」用）
+    /// </summary>
+    /// <remarks>
+    /// 2026-12-12：扫码链路的工位选择必须对**所有登录用户**可用（现场人员未必有「基础资料」权限），
+    /// 故本端点仅 <c>[Authorize]</c>，不挂 BasicDataView。
+    /// 同时按登录员工档案「工段 + 报工职责」过滤：管理员见全部；非管理员无档案或工作范围为空时返回空列表并给出提示。
+    /// </remarks>
+    [HttpGet("options")]
+    [Authorize]
+    public async Task<ActionResult<ApiResponse<List<WorkstationOptionDto>>>> GetOptions()
+    {
+        var isAdmin = User.IsInRole(Roles.Admin);
+        var loginName = _currentUser.GetUserName();
+        var result = await _workstationService.GetOptionsAsync(loginName, isAdmin);
+
+        if (result.Count == 0)
+        {
+            var message = isAdmin
+                ? "暂无启用的工位，请先维护工位档案"
+                : "当前账号未在员工档案中配置工段或报工职责，暂无可选工位，请联系管理员";
+            return Ok(ApiResponse<List<WorkstationOptionDto>>.Ok(result, message));
+        }
+
+        return Ok(ApiResponse<List<WorkstationOptionDto>>.Ok(result, "查询成功"));
     }
 
     /// <summary>

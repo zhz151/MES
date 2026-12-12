@@ -79,6 +79,7 @@ public partial class ChemicalCompositions
         new() { Key = "Iron",         Label = "Fe",          SortKey = "iron", FilterType = "string", Width = "80" },
         new() { Key = "Aluminum",     Label = "Al",          SortKey = "aluminum", FilterType = "string", Width = "80" },
         new() { Key = "Tungsten",     Label = "W",           SortKey = "tungsten", FilterType = "string", Width = "80" },
+        new() { Key = "Vanadium",     Label = "V",           SortKey = "vanadium", FilterType = "string", Width = "80" },
         new() { Key = "PREN",         Label = "PREN腐蚀当量", SortKey = "pren", FilterType = "string", Width = "80" },
         new() { Key = "UpdatedTime",  Label = "更新日期",   SortKey = "updatedtime", Width = "120" },
     };
@@ -274,6 +275,7 @@ public partial class ChemicalCompositions
         public string? Iron { get; set; }
         public string? Aluminum { get; set; }
         public string? Tungsten { get; set; }
+        public string? Vanadium { get; set; }
         public string? PREN { get; set; }
     }
 
@@ -298,6 +300,7 @@ public partial class ChemicalCompositions
             Iron = item.Iron,
             Aluminum = item.Aluminum,
             Tungsten = item.Tungsten,
+            Vanadium = item.Vanadium,
             PREN = item.PREN
         };
     }
@@ -341,6 +344,7 @@ public partial class ChemicalCompositions
                 Iron = cache.Iron,
                 Aluminum = cache.Aluminum,
                 Tungsten = cache.Tungsten,
+                Vanadium = cache.Vanadium,
                 PREN = cache.PREN
             };
 
@@ -363,6 +367,7 @@ public partial class ChemicalCompositions
                 item.Iron = result.Data.Iron;
                 item.Aluminum = result.Data.Aluminum;
                 item.Tungsten = result.Data.Tungsten;
+                item.Vanadium = result.Data.Vanadium;
                 item.PREN = result.Data.PREN;
                 item.UpdatedTime = result.Data.UpdatedTime;
 
@@ -396,7 +401,7 @@ public partial class ChemicalCompositions
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("chemical-composition", null, _allColumns);
+        await ColumnPrefs.SaveAsync("chemical-composition", "v2", _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -420,7 +425,7 @@ public partial class ChemicalCompositions
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("chemical-composition", null);
+        var saved = await ColumnPrefs.LoadAsync("chemical-composition", "v2");
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -554,6 +559,9 @@ public partial class ChemicalCompositions
                 break;
             case "Tungsten":
                 RenderEditField(builder, isEditing, cache?.Tungsten, v => { if (cache != null) cache.Tungsten = v; }, item.Tungsten);
+                break;
+            case "Vanadium":
+                RenderEditField(builder, isEditing, cache?.Vanadium, v => { if (cache != null) cache.Vanadium = v; }, item.Vanadium);
                 break;
             case "PREN":
                 RenderEditField(builder, isEditing, cache?.PREN, v => { if (cache != null) cache.PREN = v; }, item.PREN);

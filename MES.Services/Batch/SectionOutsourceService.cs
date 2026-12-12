@@ -524,9 +524,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         if (string.IsNullOrWhiteSpace(request.OutsourceSpec))
             throw new BusinessException("委外规格不能为空");
 
-        // 发出人：只校验启用员工存在性（不做职责硬校验）
-        if (!string.IsNullOrWhiteSpace(request.OperatorName))
-            await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
+        // 发出人：必填 + 必须命中启用员工（不做职责硬校验）
+        if (string.IsNullOrWhiteSpace(request.OperatorName))
+            throw new BusinessException("发出人不能为空");
+        await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName, roleLabel: "发出人");
         if (batch.InputWeight.HasValue)
         {
             var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
@@ -797,8 +798,12 @@ public class SectionOutsourceService : ISectionOutsourceService
             if (string.IsNullOrWhiteSpace(request.OutsourceSpec))
                 requestErrors.Add($"{prefix}委外规格不能为空");
 
-            // 2.1) 发出人必须命中启用员工表（只校验存在性，不做职责硬校验）
-            if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            // 2.1) 发出人必填且必须命中启用员工表（只校验存在性，不做职责硬校验）
+            if (string.IsNullOrWhiteSpace(request.OperatorName))
+            {
+                requestErrors.Add($"{prefix}发出人不能为空");
+            }
+            else
             {
                 var unmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.OperatorName);
                 if (unmatched.Count > 0)
@@ -1614,9 +1619,10 @@ public class SectionOutsourceService : ISectionOutsourceService
         if (recoveryErrors.Count > 0)
             throw new BusinessException(string.Join("；", recoveryErrors));
 
-        // 回收人：只校验启用员工存在性（不做职责硬校验）
-        if (!string.IsNullOrWhiteSpace(request.OperatorName))
-            await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName);
+        // 回收人：必填 + 必须命中启用员工（不做职责硬校验）
+        if (string.IsNullOrWhiteSpace(request.OperatorName))
+            throw new BusinessException("回收人不能为空");
+        await _operatorNameValidator.EnsureValidOrThrowAsync(request.OperatorName, roleLabel: "回收人");
 
         var entity = new OutsourceRecovery
         {
@@ -1713,8 +1719,12 @@ public class SectionOutsourceService : ISectionOutsourceService
             if (dup)
                 recoveryErrors.Add($"{rowPrefix}该委外记录在 {request.RecoveryDate:yyyy-MM-dd} 已存在回收记录，不能重复创建");
 
-            // 2.1) 回收人必须命中启用员工表（只校验存在性，不做职责硬校验）
-            if (!string.IsNullOrWhiteSpace(request.OperatorName))
+            // 2.1) 回收人必填且必须命中启用员工表（只校验存在性，不做职责硬校验）
+            if (string.IsNullOrWhiteSpace(request.OperatorName))
+            {
+                recoveryErrors.Add($"{rowPrefix}回收人不能为空");
+            }
+            else
             {
                 var unmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.OperatorName);
                 if (unmatched.Count > 0)

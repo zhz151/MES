@@ -7,6 +7,7 @@ using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Blazor.Shared;
+using MES.Core.Constants;
 using MES.Core.Models;
 using MES.Core.DTOs.Equipment;
 using MES.Core.DTOs.Shared;
@@ -63,12 +64,11 @@ public partial class RepairOrders
         public RepairPriority Priority { get; set; } = RepairPriority.Normal;
         public string ReportPerson { get; set; } = "";
         public string ReportTimeText { get; set; } = "";
+        public string? AcceptPerson { get; set; }
         public string? RepairPerson { get; set; }
-        public string? RepairCategory { get; set; }
         public string? RepairStartTimeText { get; set; }
         public string? RepairEndTimeText { get; set; }
         public string? RepairContent { get; set; }
-        public string? SparePartUsed { get; set; }
     }
 
     // ========== 列定义 ==========
@@ -77,7 +77,7 @@ public partial class RepairOrders
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
-    private const string ColumnPrefsVersion = "v2";
+    private const string ColumnPrefsVersion = "v4";
 
     // 列分组：1 报修内容 / 2 维修信息
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -88,6 +88,7 @@ public partial class RepairOrders
         new() { Key = "EquipmentName",    Label = "设备名称",    SortKey = "equipmentname", FilterType = "string", Width = "120", GroupKey = 1, GroupName = "报修内容" },
         new() { Key = "EquipmentCode",    Label = "设备编号",    SortKey = "equipmentcode", FilterType = "string", Width = "110", GroupKey = 1, GroupName = "报修内容" },
         new() { Key = "FaultDescription", Label = "故障描述",   SortKey = "faultdescription", FilterType = "string", Width = "180", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
+        new() { Key = "Photos",         Label = "照片",       Width = "90", GroupKey = 1, GroupName = "报修内容" },
         new() { Key = "Priority",       Label = "优先级",     SortKey = "priority", FilterType = "enum", Width = "90", GroupKey = 1, GroupName = "报修内容",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RepairPriority>() },
         new() { Key = "ReportPerson",   Label = "报修人",     SortKey = "reportperson", FilterType = "string", Width = "100", IsRequired = true, GroupKey = 1, GroupName = "报修内容" },
@@ -95,13 +96,11 @@ public partial class RepairOrders
         // 组2 维修信息
         new() { Key = "RepairStatus",   Label = "维修状态", SortKey = "repairstatus", FilterType = "enum", Width = "100", GroupKey = 2, GroupName = "维修信息",
             EnumOptions = DisplayHelper.GetEnumFilterOptions<RepairOrderStatus>() },
-        new() { Key = "RepairPerson",   Label = "维修人",     SortKey = "repairperson", FilterType = "string", Width = "200", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "RepairCategory", Label = "维修类别",   SortKey = "repaircategory", FilterType = "enum", Width = "100", GroupKey = 2, GroupName = "维修信息",
-            EnumOptions = new() { new("厂内维修", "厂内维修"), new("外协维修", "外协维修"), new("换模", "换模") } },
+        new() { Key = "AcceptPerson",   Label = "接单人",     SortKey = "acceptperson", FilterType = "string", Width = "100", GroupKey = 2, GroupName = "维修信息" },
         new() { Key = "RepairStartTime",Label = "开始时间",   SortKey = "repairstarttime", FilterType = "date", Width = "140", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "RepairContent",  Label = "维修内容", SortKey = "repaircontent", FilterType = "string", Width = "180", GroupKey = 2, GroupName = "维修信息" },
-        new() { Key = "SparePartUsed",  Label = "更换备件", SortKey = "sparepartused", FilterType = "string", Width = "160", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairPerson",   Label = "维修人",     SortKey = "repairperson", FilterType = "string", Width = "200", GroupKey = 2, GroupName = "维修信息" },
         new() { Key = "RepairEndTime",  Label = "完成时间",   SortKey = "repairendtime", FilterType = "date", Width = "140", GroupKey = 2, GroupName = "维修信息" },
+        new() { Key = "RepairContent",  Label = "维修内容", SortKey = "repaircontent", FilterType = "string", Width = "180", GroupKey = 2, GroupName = "维修信息" },
     };
 
     // ========== 分组表头 ==========
@@ -216,6 +215,15 @@ public partial class RepairOrders
             if (!opts.Contains(p, StringComparer.OrdinalIgnoreCase))
                 opts.Add(p);
         }
+        return opts;
+    }
+
+    /// <summary>单人候选：全员员工名单 + 当前值（保留历史自由录入值）</summary>
+    private List<string> GetSinglePersonOptions(string? current)
+    {
+        var opts = new List<string>(_personOptions);
+        if (!string.IsNullOrWhiteSpace(current) && !opts.Contains(current, StringComparer.OrdinalIgnoreCase))
+            opts.Add(current);
         return opts;
     }
 
@@ -449,8 +457,8 @@ public partial class RepairOrders
     {
         if (_editingIds.Contains(item.Id) && _editCache.TryGetValue(item.Id, out var cache))
         {
-            // 系统/只读字段在编辑模式下仍然只读显示
-            if (col.Key is "RepairOrderNo" or "EquipmentName" or "EquipmentLocation" or "EquipmentCode" or "RepairStatus")
+            // 系统/只读字段在编辑模式下仍然只读显示（照片列始终可通过弹窗补传）
+            if (col.Key is "RepairOrderNo" or "EquipmentName" or "EquipmentLocation" or "EquipmentCode" or "RepairStatus" or "Photos")
             {
                 RenderReadonlyCell(item, col)(builder);
                 return;
@@ -496,18 +504,11 @@ public partial class RepairOrders
             case "ReportTime":
                 builder.AddContent(0, item.ReportTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
+            case "AcceptPerson":
+                builder.AddContent(0, item.AcceptPerson);
+                break;
             case "RepairPerson":
                 builder.AddContent(0, item.RepairPerson);
-                break;
-            case "RepairCategory":
-                if (!string.IsNullOrEmpty(item.RepairCategory))
-                {
-                    builder.OpenComponent<MudChip>(0);
-                    builder.AddAttribute(1, "Size", Size.Small);
-                    builder.AddAttribute(2, "Color", DisplayHelper.GetRepairCategoryColor(item.RepairCategory));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.RepairCategory)));
-                    builder.CloseComponent();
-                }
                 break;
             case "RepairStartTime":
                 builder.AddContent(0, item.RepairStartTime?.ToString("yyyy-MM-dd HH:mm"));
@@ -518,14 +519,45 @@ public partial class RepairOrders
             case "RepairContent":
                 builder.AddContent(0, item.RepairContent);
                 break;
-            case "SparePartUsed":
-                builder.AddContent(0, item.SparePartUsed);
+            case "Photos":
+                RenderPhotoCell(item)(builder);
                 break;
             default:
                 builder.AddContent(0, "");
                 break;
         }
     };
+
+    /// <summary>照片列按钮：显示已上传张数 / 上限，点击打开照片弹窗（2026-12-12）</summary>
+    private RenderFragment RenderPhotoCell(RepairOrderListDto item) => builder =>
+    {
+        builder.OpenComponent<MudButton>(0);
+        builder.AddAttribute(1, "Variant", Variant.Text);
+        builder.AddAttribute(2, "Size", Size.Small);
+        builder.AddAttribute(3, "Color", item.AttachmentCount > 0 ? Color.Primary : Color.Default);
+        builder.AddAttribute(4, "StartIcon", Icons.Material.Filled.PhotoLibrary);
+        builder.AddAttribute(5, "Title", $"报修照片（{item.AttachmentCount}/{RepairOrderPhotoLimits.PerRecord}）");
+        builder.AddAttribute(6, "OnClick", EventCallback.Factory.Create<MouseEventArgs>(this, () => OpenPhotoDialogAsync(item)));
+        builder.AddAttribute(7, "ChildContent", (RenderFragment)(b2 =>
+            b2.AddContent(0, $"{item.AttachmentCount}/{RepairOrderPhotoLimits.PerRecord}")));
+        builder.CloseComponent();
+    };
+
+    private async Task OpenPhotoDialogAsync(RepairOrderListDto item)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(RepairOrderPhotoDialog.RepairOrderId), item.Id },
+            { nameof(RepairOrderPhotoDialog.TitleSuffix), item.EquipmentName },
+            { nameof(RepairOrderPhotoDialog.MaxCount), RepairOrderPhotoLimits.PerRecord },
+            // 仅行处于编辑态时可补拍/删除，非编辑态点「照片」只读查看
+            { nameof(RepairOrderPhotoDialog.ReadOnly), !_editingIds.Contains(item.Id) },
+        };
+        var dialog = await DialogService.ShowAsync<RepairOrderPhotoDialog>("报修照片", parameters);
+        await dialog.Result;
+        // 关闭后刷新照片张数（补充上传 / 删除都会改变 AttachmentCount）
+        if (table != null) await table.ReloadServerData();
+    }
 
     private RenderFragment RenderReadonlyCell(RepairOrderListDto item, ColumnDef col) => builder =>
     {
@@ -549,6 +581,9 @@ public partial class RepairOrders
                 builder.AddAttribute(2, "Color", DisplayHelper.GetRepairOrderStatusColor(item.RepairStatus));
                 builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, DisplayHelper.GetRepairOrderStatusText(item.RepairStatus))));
                 builder.CloseComponent();
+                break;
+            case "Photos":
+                RenderPhotoCell(item)(builder);
                 break;
             default:
                 builder.AddContent(0, "");
@@ -590,12 +625,27 @@ public partial class RepairOrders
                 builder.CloseComponent();
                 break;
             case "ReportPerson":
-                builder.OpenComponent<MudTextField<string>>(0);
+                // 报修人：员工下拉
+                builder.OpenComponent<MudSelect<string?>>(0);
                 builder.AddAttribute(1, "Dense", true);
                 builder.AddAttribute(2, "Variant", Variant.Outlined);
                 builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.ReportPerson);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.ReportPerson = v));
+                builder.AddAttribute(4, "Value", string.IsNullOrEmpty(cache.ReportPerson) ? null : cache.ReportPerson);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.ReportPerson = v ?? string.Empty));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                {
+                    cb.OpenComponent<MudSelectItem<string?>>(0);
+                    cb.AddAttribute(1, "Value", (string?)null);
+                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "（请选择）")));
+                    cb.CloseComponent();
+                    foreach (var opt in GetSinglePersonOptions(cache.ReportPerson))
+                    {
+                        cb.OpenComponent<MudSelectItem<string?>>(0);
+                        cb.AddAttribute(1, "Value", opt);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "ReportTime":
@@ -606,6 +656,30 @@ public partial class RepairOrders
                 builder.AddAttribute(4, "Value", cache.ReportTimeText);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v => cache.ReportTimeText = v));
                 builder.AddAttribute(6, "Placeholder", "yyyy-MM-dd HH:mm");
+                builder.CloseComponent();
+                break;
+            case "AcceptPerson":
+                // 接单人：员工下拉
+                builder.OpenComponent<MudSelect<string?>>(0);
+                builder.AddAttribute(1, "Dense", true);
+                builder.AddAttribute(2, "Variant", Variant.Outlined);
+                builder.AddAttribute(3, "Size", Size.Small);
+                builder.AddAttribute(4, "Value", string.IsNullOrEmpty(cache.AcceptPerson) ? null : cache.AcceptPerson);
+                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.AcceptPerson = v));
+                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
+                {
+                    cb.OpenComponent<MudSelectItem<string?>>(0);
+                    cb.AddAttribute(1, "Value", (string?)null);
+                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "（请选择）")));
+                    cb.CloseComponent();
+                    foreach (var opt in GetSinglePersonOptions(cache.AcceptPerson))
+                    {
+                        cb.OpenComponent<MudSelectItem<string?>>(0);
+                        cb.AddAttribute(1, "Value", opt);
+                        cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
+                        cb.CloseComponent();
+                    }
+                }));
                 builder.CloseComponent();
                 break;
             case "RepairPerson":
@@ -629,34 +703,6 @@ public partial class RepairOrders
                         cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, opt)));
                         cb.CloseComponent();
                     }
-                }));
-                builder.CloseComponent();
-                break;
-            case "RepairCategory":
-                builder.OpenComponent<MudSelect<string?>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.RepairCategory);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.RepairCategory = v));
-                builder.AddAttribute(6, "ChildContent", (RenderFragment)(cb =>
-                {
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", (string?)null);
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "")));
-                    cb.CloseComponent();
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", "厂内维修");
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "厂内维修")));
-                    cb.CloseComponent();
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", "外协维修");
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "外协维修")));
-                    cb.CloseComponent();
-                    cb.OpenComponent<MudSelectItem<string?>>(0);
-                    cb.AddAttribute(1, "Value", "换模");
-                    cb.AddAttribute(2, "ChildContent", (RenderFragment)(b => b.AddContent(0, "换模")));
-                    cb.CloseComponent();
                 }));
                 builder.CloseComponent();
                 break;
@@ -687,15 +733,6 @@ public partial class RepairOrders
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "Value", cache.RepairContent);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.RepairContent = v));
-                builder.CloseComponent();
-                break;
-            case "SparePartUsed":
-                builder.OpenComponent<MudTextField<string>>(0);
-                builder.AddAttribute(1, "Dense", true);
-                builder.AddAttribute(2, "Variant", Variant.Outlined);
-                builder.AddAttribute(3, "Size", Size.Small);
-                builder.AddAttribute(4, "Value", cache.SparePartUsed);
-                builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => cache.SparePartUsed = v));
                 builder.CloseComponent();
                 break;
         }
@@ -787,12 +824,11 @@ public partial class RepairOrders
             Priority = item.Priority,
             ReportPerson = item.ReportPerson,
             ReportTimeText = item.ReportTime.ToString("yyyy-MM-dd HH:mm"),
+            AcceptPerson = item.AcceptPerson,
             RepairPerson = item.RepairPerson,
-            RepairCategory = item.RepairCategory,
             RepairStartTimeText = item.RepairStartTime?.ToString("yyyy-MM-dd HH:mm"),
             RepairEndTimeText = item.RepairEndTime?.ToString("yyyy-MM-dd HH:mm"),
             RepairContent = item.RepairContent,
-            SparePartUsed = item.SparePartUsed,
         };
     }
 
@@ -853,12 +889,11 @@ public partial class RepairOrders
                 Priority = cache.Priority,
                 ReportPerson = cache.ReportPerson,
                 ReportTime = reportTime,
+                AcceptPerson = cache.AcceptPerson,
                 RepairPerson = cache.RepairPerson,
-                RepairCategory = cache.RepairCategory,
                 RepairStartTime = repairStartTime,
                 RepairEndTime = repairEndTime,
                 RepairContent = cache.RepairContent,
-                SparePartUsed = cache.SparePartUsed,
             };
 
             var result = await RepairOrderService.UpdateAsync(id, request);
@@ -919,11 +954,14 @@ public partial class RepairOrders
 
     private List<PrintColumnDef> GetPrintColumnDefs()
     {
-        return _visibleColumns.Select(c => new PrintColumnDef
-        {
-            Key = c.Key,
-            Label = c.Label
-        }).ToList();
+        // 照片列是页内交互按钮、PDF 不支持，打印时排除
+        return _visibleColumns
+            .Where(c => c.Key != "Photos")
+            .Select(c => new PrintColumnDef
+            {
+                Key = c.Key,
+                Label = c.Label
+            }).ToList();
     }
 
     private async Task PrintSelected()

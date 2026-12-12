@@ -1,0 +1,310 @@
+@* 字典值管理弹窗（不合格报告 G2 处置方式 / G4 责任类别共用）：
+   列表展示指定 DictKey 的全部字典项，可改显示名/排序、启用隐藏、删除与新增。
+   删除前校验业务引用数，已被历史报告使用的项禁止删除。 *@
+@using MES.Blazor.Services
+@using MES.Core.Constants
+@using MES.Core.DTOs.Configuration
+@using MES.Core.Models
+@inject DictValueDefinitionService DictService
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.EditNote" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        @if (_isLoading)
+        {
+            <div class="d-flex justify-center ma-4">
+                <MudProgressCircular Indeterminate Size="Size.Small" />
+            </div>
+        }
+        else
+        {
+            <MudText Typo="Typo.caption" Class="text-secondary mb-2">
+                可直接修改中文显示名与排序、切换启用；已被不合格报告使用的项不可删除。
+            </MudText>
+            <MudTable Items="_rows" Dense="true" Hover="true" Class="auto-table"
+                      Breakpoint="Breakpoint.None" Elevation="0">
+                <HeaderContent>
+                    <MudTh>中文显示</MudTh>
+                    <MudTh Style="width:90px;">字典值</MudTh>
+                    <MudTh Style="width:100px;">排序</MudTh>
+                    <MudTh Style="width:80px;">启用</MudTh>
+                    <MudTh Style="width:96px;">操作</MudTh>
+                </HeaderContent>
+                <RowTemplate Context="item">
+                    <MudTd>
+                        <MudTextField T="string" Value="item.DisplayName"
+                                      ValueChanged="@(v => item.DisplayName = v)"
+                                      Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    </MudTd>
+                    <MudTd>
+                        <MudText Typo="Typo.caption" Class="text-secondary">@item.Value</MudText>
+                    </MudTd>
+                    <MudTd>
+                        <MudNumericField T="int" Value="item.DisplayOrder"
+                                         ValueChanged="@(v => item.DisplayOrder = v)"
+                                         Variant="Variant.Outlined" Margin="Margin.Dense"
+                                         HideSpinButtons="true" Min="1" Max="999" />
+                    </MudTd>
+                    <MudTd>
+                        <MudSwitch T="bool" Value="item.IsEnabled"
+                                   ValueChanged="@(v => ToggleEnabledAsync(item, v))"
+                                   Color="Color.Primary" Dense="true" />
+                    </MudTd>
+                    <MudTd Style="white-space:nowrap;">
+                        <MudIconButton Icon="@Icons.Material.Filled.Save" Size="Size.Small"
+                                       Color="Color.Info" Title="保存"
+                                       OnClick="() => SaveRowAsync(item)" Disabled="_isBusy" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small"
+                                       Color="Color.Error" Title="删除"
+                                       OnClick="() => DeleteRowAsync(item)" Disabled="_isBusy" />
+                    </MudTd>
+                </RowTemplate>
+                <NoRecordsContent>
+                    <MudText Typo="Typo.body2" Class="text-secondary">暂无字典项</MudText>
+                </NoRecordsContent>
+            </MudTable>
+
+            <div class="d-flex align-center mt-4" Style="gap:8px;">
+                <MudTextField T="string" @bind-Value="_newDisplayName" Label="新增中文名称"
+                              Variant="Variant.Outlined" Margin="Margin.Dense"
+                              Class="flex-grow-1" Immediate="true" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="AddAsync" Disabled="_isBusy">新增</MudButton>
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" OnClick="Close">关闭</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    /// <summary>字典标识（DictValueDefaults.NcrDisposalKey / NcrResponsibilityKey）</summary>
+    [Parameter] public string DictKey { get; set; } = "";
+
+    /// <summary>弹窗标题</summary>
+    [Parameter] public string Title { get; set; } = "字典管理";
+
+    /// <summary>新增项英文 Key 前缀（如 NcrDM_ / NcrRC_）</summary>
+    [Parameter] public string ValuePrefix { get; set; } = "Dict_";
+
+    /// <summary>字典发生新增/改名/删除/启停后回调，供父页刷新下拉选项</summary>
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private readonly List<DictValueDefinitionDto> _rows = new();
+    private bool _isLoading = true;
+    private bool _isBusy;
+    private string _newDisplayName = "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        // 先补齐内置默认项（幂等）：未落配置表的内置字典值也要在管理列表中可改名/停用
+        try
+        {
+            await DictService.RestoreDefaultsAsync(DictKey);
+        }
+        catch { }
+
+        await LoadRowsAsync();
+        _isLoading = false;
+    }
+
+    private async Task LoadRowsAsync()
+    {
+        var query = new QueryParams
+        {
+            PageIndex = 1,
+            PageSize = 500,
+            SortBy = "DisplayOrder",
+            IsDescending = false,
+            Filters = new List<FilterDescriptor>
+            {
+                new() { Field = "DictKey", Operator = "equals", Value = DictKey }
+            }
+        };
+
+        var result = await DictService.GetPagedAsync(query);
+        _rows.Clear();
+        if (result.Success && result.Data != null)
+            _rows.AddRange(result.Data.Items);
+        else
+            Snackbar.Add($"加载字典失败: {result.Message}", Severity.Error);
+    }
+
+    private async Task SaveRowAsync(DictValueDefinitionDto row)
+    {
+        if (string.IsNullOrWhiteSpace(row.DisplayName))
+        {
+            Snackbar.Add("中文显示不能为空", Severity.Warning);
+            return;
+        }
+
+        _isBusy = true;
+        try
+        {
+            var result = await DictService.SaveAsync(new DictValueDefinitionDto
+            {
+                Id = row.Id,
+                DictKey = row.DictKey,
+                Value = row.Value,
+                DisplayName = row.DisplayName.Trim(),
+                DisplayOrder = row.DisplayOrder,
+                IsEnabled = row.IsEnabled,
+                Remark = row.Remark
+            });
+            if (result.Success)
+            {
+                Snackbar.Add("已保存", Severity.Success);
+                await NotifyChangedAsync();
+            }
+            else
+            {
+                Snackbar.Add($"保存失败: {result.Message}", Severity.Error);
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task ToggleEnabledAsync(DictValueDefinitionDto row, bool enabled)
+    {
+        if (row.IsEnabled == enabled) return;
+        row.IsEnabled = enabled;
+
+        var result = await DictService.SaveAsync(new DictValueDefinitionDto
+        {
+            Id = row.Id,
+            DictKey = row.DictKey,
+            Value = row.Value,
+            DisplayName = row.DisplayName,
+            DisplayOrder = row.DisplayOrder,
+            IsEnabled = enabled,
+            Remark = row.Remark
+        });
+        if (result.Success)
+            await NotifyChangedAsync();
+        else
+        {
+            row.IsEnabled = !enabled;
+            Snackbar.Add($"操作失败: {result.Message}", Severity.Error);
+        }
+    }
+
+    private async Task AddAsync()
+    {
+        var name = _newDisplayName.Trim();
+        if (string.IsNullOrEmpty(name))
+        {
+            Snackbar.Add("请输入新增项的中文名称", Severity.Warning);
+            return;
+        }
+        if (!name.Any(c => c >= 0x4E00 && c <= 0x9FFF))
+        {
+            Snackbar.Add("中文名称必须包含汉字", Severity.Warning);
+            return;
+        }
+        if (_rows.Any(r => string.Equals(r.DisplayName, name, StringComparison.Ordinal)))
+        {
+            Snackbar.Add($"「{name}」已存在", Severity.Warning);
+            return;
+        }
+
+        // 生成 {ValuePrefix}{n}：取现有同前缀最大序号 + 1，首增 n=1
+        var maxSeq = _rows
+            .Select(r => r.Value.StartsWith(ValuePrefix, StringComparison.Ordinal)
+                && int.TryParse(r.Value[ValuePrefix.Length..], out var seq) ? seq : 0)
+            .DefaultIfEmpty(0)
+            .Max();
+        var key = $"{ValuePrefix}{maxSeq + 1}";
+        var order = _rows.Count == 0 ? 1 : _rows.Max(r => r.DisplayOrder) + 1;
+
+        _isBusy = true;
+        try
+        {
+            var result = await DictService.SaveAsync(new DictValueDefinitionDto
+            {
+                Id = 0,
+                DictKey = DictKey,
+                Value = key,
+                DisplayName = name,
+                DisplayOrder = order,
+                IsEnabled = true
+            });
+            if (result.Success)
+            {
+                Snackbar.Add($"已新增「{name}」", Severity.Success);
+                _newDisplayName = "";
+                await LoadRowsAsync();
+                await NotifyChangedAsync();
+            }
+            else
+            {
+                Snackbar.Add($"新增失败: {result.Message}", Severity.Error);
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task DeleteRowAsync(DictValueDefinitionDto row)
+    {
+        // 引用校验：已被历史报告使用的字典值禁止删除
+        var usage = await DictService.GetUsageCountAsync(DictKey, row.Value);
+        if (usage.Success && usage.Data > 0)
+        {
+            Snackbar.Add($"「{row.DisplayName}」已被 {usage.Data} 条不合格报告使用，不能删除", Severity.Warning);
+            return;
+        }
+
+        var dialog = await DialogService.ShowAsync<ConfirmDialog>("确认删除",
+            new DialogParameters
+            {
+                ["ContentText"] = $"确定删除字典项「{row.DisplayName}」？",
+                ["ConfirmText"] = "删除",
+                ["Color"] = Color.Error
+            });
+        if ((await dialog.Result).Canceled) return;
+
+        _isBusy = true;
+        try
+        {
+            var result = await DictService.DeleteAsync(row.Id);
+            if (result.Success)
+            {
+                Snackbar.Add("已删除", Severity.Success);
+                await LoadRowsAsync();
+                await NotifyChangedAsync();
+            }
+            else
+            {
+                Snackbar.Add($"删除失败: {result.Message}", Severity.Error);
+            }
+        }
+        finally
+        {
+            _isBusy = false;
+        }
+    }
+
+    private async Task NotifyChangedAsync()
+    {
+        if (OnChanged.HasDelegate)
+            await OnChanged.InvokeAsync();
+    }
+
+    private void Close() => MudDialog.Close();
+}

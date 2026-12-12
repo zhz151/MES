@@ -1,0 +1,30 @@
+@* 新建页「照片暂存」弹窗：只编辑内存中的照片列表（本行创建成功后才逐张上传）。
+   复用 ScanPhotoPicker 的压缩与预览能力；不做任何服务端调用。 *@
+@namespace MES.Blazor.Shared
+@inject ISnackbar Snackbar
+@inject IJSRuntime JS
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center flex-wrap" Style="gap:6px;">
+            <MudIcon Icon="@Icons.Material.Filled.PhotoCamera" Size="Size.Small" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">@Title</MudText>
+            @if (!string.IsNullOrWhiteSpace(TitleSuffix))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@TitleSuffix</MudText>
+            }
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.caption" Class="text-secondary d-block mb-2">
+            @Hint
+        </MudText>
+        <ScanPhotoPicker Title="@Title" Photos="Photos" MaxCount="MaxCount"
+                         OnChanged="OnPhotosChanged" />
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Close">
+            完成@(Photos.Count > 0 ? $"（{Photos.Count} 张）" : "")
+        </MudButton>
+    </DialogActions>
+</MudDialog>

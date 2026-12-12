@@ -1601,7 +1601,7 @@ td.col-edit-actions { background: #E8EAF6 !important; }
 }
 
 /* 手机磁贴改「图标在上、文字在下」：每格宽度只有 ~80-95px，图标与文字同行会让
-   「不合格反馈扫码」这类 6 字长名被迫换行；上下结构下文字独占整格宽度，一行放得下。 */
+   「自检反馈扫码」这类 6 字长名被迫换行；上下结构下文字独占整格宽度，一行放得下。 */
 .mh-card .shortcut-tile {
     flex: 1 1 28%;
     flex-direction: column;
@@ -1791,7 +1791,7 @@ td.col-edit-actions { background: #E8EAF6 !important; }
 }
 
 /* ============================================================
-   问题照片缩略图（不合格反馈 录入/编辑页 与 查看弹窗 共用）
+   问题照片缩略图（自检反馈 录入/编辑页 与 查看弹窗 共用）
    ============================================================ */
 .attachment-thumb {
     position: relative;
@@ -1901,4 +1901,84 @@ td.col-edit-actions { background: #E8EAF6 !important; }
     font-size: 0.8125rem;
     font-weight: 600;
     color: #37474F;
+}
+
+/* ============================================================
+   通用照片查看器（PhotoViewerDialog）
+   舞台固定铺满 + overflow:hidden → 放大后无滚动条，只能拖动查看
+   ============================================================ */
+.photo-viewer-stage {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background: #111;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+}
+
+.photo-viewer-stage.dragging {
+    cursor: grabbing;
+}
+
+.photo-viewer-img {
+    max-width: none;
+    max-height: none;
+    transform-origin: center center;
+    -webkit-user-drag: none;
+    user-select: none;
+    pointer-events: none;
+}
+
+.photo-viewer-img-fit {
+    max-width: 100%;
+    max-height: 100%;
+    width: auto;
+    height: auto;
+    transform: none;
+}
+
+.photo-viewer-toolbar {
+    position: fixed;
+    left: 50%;
+    bottom: 20px;
+    transform: translateX(-50%);
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 12px;
+    border-radius: 24px;
+    background: rgba(30, 30, 30, 0.85);
+    white-space: nowrap;
+}
+
+.photo-viewer-toolbar .mud-icon-button,
+.photo-viewer-toolbar .mud-button-root {
+    color: #fff;
+}
+
+.photo-viewer-zoom {
+    min-width: 52px;
+    text-align: center;
+    font-size: 14px;
+    color: #fff;
+}
+
+.photo-viewer-caption {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    max-width: 80vw;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    color: rgba(255, 255, 255, 0.85);
 }

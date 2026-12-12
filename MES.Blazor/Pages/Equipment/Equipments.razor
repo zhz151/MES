@@ -10,6 +10,7 @@
 @using MES.Core.DTOs.Equipment
 @using MES.Core.Constants
 @inject EquipmentService EquipmentService
+@inject RepairOrderService RepairOrderService
 @inject ProcessDefinitionService ProcessDefinitionService
 @inject StandardWorkDayService StandardWorkDayService
 @inject EmployeeService EmployeeService
@@ -42,6 +43,190 @@
         </MudCardHeader>
 
         <MudCardContent>
+            <!-- 设备提醒卡片（待维修 / 维修中 / 待点检 / 待保养，默认折叠） -->
+            @if (HasReminders)
+            {
+                <MudPaper Elevation="0" Class="mb-4 pa-4 form-card">
+                    <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px; cursor:pointer;"
+                         @onclick="ToggleReminders">
+                        <MudIcon Icon="@Icons.Material.Filled.NotificationsActive" Color="Color.Warning" Class="mr-2" />
+                        <MudText Typo="Typo.body1" Class="font-weight-medium mr-4">设备提醒</MudText>
+                        @if ((_openRepairSummary?.PendingCount ?? 0) > 0)
+                        {
+                            <MudChip Color="Color.Warning" Size="Size.Small">待维修 @_openRepairSummary!.PendingCount 单</MudChip>
+                        }
+                        @if ((_openRepairSummary?.InProgressCount ?? 0) > 0)
+                        {
+                            <MudChip Color="Color.Info" Size="Size.Small">维修中 @_openRepairSummary!.InProgressCount 单</MudChip>
+                        }
+                        @if ((_equipmentAttention?.OverdueInspectionCount ?? 0) > 0)
+                        {
+                            <MudChip Color="Color.Error" Size="Size.Small">待点检 @_equipmentAttention!.OverdueInspectionCount 台</MudChip>
+                        }
+                        @if ((_equipmentAttention?.OverdueMaintCount ?? 0) > 0)
+                        {
+                            <MudChip Color="Color.Tertiary" Size="Size.Small">待保养 @_equipmentAttention!.OverdueMaintCount 台</MudChip>
+                        }
+                        <MudSpacer />
+                        <MudIcon Icon="@(_reminderExpanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                 Color="Color.Default" />
+                    </div>
+
+                    @if (_reminderExpanded)
+                    {
+                        <!-- 待维修 -->
+                        @if ((_openRepairSummary?.PendingCount ?? 0) > 0)
+                        {
+                            <div style="display:flex; align-items:center; margin-top:12px; cursor:pointer;"
+                                 @onclick="@(() => ToggleReminderGroup("pending"))">
+                                <MudText Typo="Typo.body2" Class="font-weight-medium">待维修（共 @_openRepairSummary!.PendingCount 单）</MudText>
+                                <MudSpacer />
+                                <MudIcon Icon="@(IsReminderGroupExpanded("pending") ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                         Size="Size.Small" Color="Color.Default" />
+                            </div>
+                            @if (IsReminderGroupExpanded("pending"))
+                            {
+                                <div style="overflow-x:auto; margin-top:8px;">
+                                    <MudTable T="RepairOrderListDto" Items="_openRepairSummary!.PendingItems"
+                                              Breakpoint="Breakpoint.None" Dense="true" Hover="true"
+                                              Elevation="0" Class="auto-table">
+                                        <HeaderContent>
+                                            <MudTh>设备编号</MudTh>
+                                            <MudTh>区域车间</MudTh>
+                                            <MudTh>设备名称</MudTh>
+                                            <MudTh>维修单号</MudTh>
+                                            <MudTh>报修时间</MudTh>
+                                            <MudTh>已等待</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>@(context.EquipmentCode ?? "—")</MudTd>
+                                            <MudTd>@context.EquipmentLocation</MudTd>
+                                            <MudTd>@context.EquipmentName</MudTd>
+                                            <MudTd>@context.RepairOrderNo</MudTd>
+                                            <MudTd>@context.ReportTime.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                                            <MudTd>@FormatElapsed(context.ReportTime)</MudTd>
+                                        </RowTemplate>
+                                    </MudTable>
+                                </div>
+                            }
+                        }
+
+                        <!-- 维修中 -->
+                        @if ((_openRepairSummary?.InProgressCount ?? 0) > 0)
+                        {
+                            <div style="display:flex; align-items:center; margin-top:16px; cursor:pointer;"
+                                 @onclick="@(() => ToggleReminderGroup("inprogress"))">
+                                <MudText Typo="Typo.body2" Class="font-weight-medium">维修中（共 @_openRepairSummary!.InProgressCount 单）</MudText>
+                                <MudSpacer />
+                                <MudIcon Icon="@(IsReminderGroupExpanded("inprogress") ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                         Size="Size.Small" Color="Color.Default" />
+                            </div>
+                            @if (IsReminderGroupExpanded("inprogress"))
+                            {
+                                <div style="overflow-x:auto; margin-top:8px;">
+                                    <MudTable T="RepairOrderListDto" Items="_openRepairSummary!.InProgressItems"
+                                              Breakpoint="Breakpoint.None" Dense="true" Hover="true"
+                                              Elevation="0" Class="auto-table">
+                                        <HeaderContent>
+                                            <MudTh>设备编号</MudTh>
+                                            <MudTh>区域车间</MudTh>
+                                            <MudTh>设备名称</MudTh>
+                                            <MudTh>维修单号</MudTh>
+                                            <MudTh>报修时间</MudTh>
+                                            <MudTh>接单时间</MudTh>
+                                            <MudTh>已维修</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>@(context.EquipmentCode ?? "—")</MudTd>
+                                            <MudTd>@context.EquipmentLocation</MudTd>
+                                            <MudTd>@context.EquipmentName</MudTd>
+                                            <MudTd>@context.RepairOrderNo</MudTd>
+                                            <MudTd>@context.ReportTime.ToString("yyyy-MM-dd HH:mm")</MudTd>
+                                            <MudTd>@(context.RepairStartTime?.ToString("yyyy-MM-dd HH:mm") ?? "—")</MudTd>
+                                            <MudTd>@FormatElapsed(context.RepairStartTime)</MudTd>
+                                        </RowTemplate>
+                                    </MudTable>
+                                </div>
+                            }
+                        }
+
+                        <!-- 待点检 -->
+                        @if ((_equipmentAttention?.OverdueInspectionCount ?? 0) > 0)
+                        {
+                            <div style="display:flex; align-items:center; margin-top:16px; cursor:pointer;"
+                                 @onclick="@(() => ToggleReminderGroup("inspection"))">
+                                <MudText Typo="Typo.body2" Class="font-weight-medium">待点检（共 @_equipmentAttention!.OverdueInspectionCount 台）</MudText>
+                                <MudSpacer />
+                                <MudIcon Icon="@(IsReminderGroupExpanded("inspection") ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                         Size="Size.Small" Color="Color.Default" />
+                            </div>
+                            @if (IsReminderGroupExpanded("inspection"))
+                            {
+                                <div style="overflow-x:auto; margin-top:8px;">
+                                    <MudTable T="EquipmentAttentionItemDto" Items="_equipmentAttention!.OverdueInspectionItems"
+                                              Breakpoint="Breakpoint.None" Dense="true" Hover="true"
+                                              Elevation="0" Class="auto-table">
+                                        <HeaderContent>
+                                            <MudTh>设备编码</MudTh>
+                                            <MudTh>区域车间</MudTh>
+                                            <MudTh>设备名称</MudTh>
+                                            <MudTh>点检负责人</MudTh>
+                                            <MudTh>点检周期(天)</MudTh>
+                                            <MudTh>最近点检日</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>@context.EquipmentCode</MudTd>
+                                            <MudTd>@context.Location</MudTd>
+                                            <MudTd>@context.EquipmentName</MudTd>
+                                            <MudTd>@(string.IsNullOrWhiteSpace(context.Person) ? "—" : context.Person)</MudTd>
+                                            <MudTd>@context.CycleDays</MudTd>
+                                            <MudTd>@(context.LastDate?.ToString("yyyy-MM-dd") ?? "从未点检")</MudTd>
+                                        </RowTemplate>
+                                    </MudTable>
+                                </div>
+                            }
+                        }
+
+                        <!-- 待保养 -->
+                        @if ((_equipmentAttention?.OverdueMaintCount ?? 0) > 0)
+                        {
+                            <div style="display:flex; align-items:center; margin-top:16px; cursor:pointer;"
+                                 @onclick="@(() => ToggleReminderGroup("maint"))">
+                                <MudText Typo="Typo.body2" Class="font-weight-medium">待保养（共 @_equipmentAttention!.OverdueMaintCount 台）</MudText>
+                                <MudSpacer />
+                                <MudIcon Icon="@(IsReminderGroupExpanded("maint") ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
+                                         Size="Size.Small" Color="Color.Default" />
+                            </div>
+                            @if (IsReminderGroupExpanded("maint"))
+                            {
+                                <div style="overflow-x:auto; margin-top:8px;">
+                                    <MudTable T="EquipmentAttentionItemDto" Items="_equipmentAttention!.OverdueMaintItems"
+                                              Breakpoint="Breakpoint.None" Dense="true" Hover="true"
+                                              Elevation="0" Class="auto-table">
+                                        <HeaderContent>
+                                            <MudTh>设备编码</MudTh>
+                                            <MudTh>区域车间</MudTh>
+                                            <MudTh>设备名称</MudTh>
+                                            <MudTh>保养负责人</MudTh>
+                                            <MudTh>保养周期(天)</MudTh>
+                                            <MudTh>最近保养日</MudTh>
+                                        </HeaderContent>
+                                        <RowTemplate>
+                                            <MudTd>@context.EquipmentCode</MudTd>
+                                            <MudTd>@context.Location</MudTd>
+                                            <MudTd>@context.EquipmentName</MudTd>
+                                            <MudTd>@(string.IsNullOrWhiteSpace(context.Person) ? "—" : context.Person)</MudTd>
+                                            <MudTd>@context.CycleDays</MudTd>
+                                            <MudTd>@(context.LastDate?.ToString("yyyy-MM-dd") ?? "从未保养")</MudTd>
+                                        </RowTemplate>
+                                    </MudTable>
+                                </div>
+                            }
+                        }
+                    }
+                </MudPaper>
+            }
+
             <!-- 搜索栏 -->
             <MudGrid>
                 <MudItem xs="12" md="6">

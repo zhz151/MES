@@ -17,5 +17,6 @@ public interface IOperatorNameValidator
     /// </summary>
     /// <param name="operatorText">操作人显示串（姓名(工号)、多人「、」连接）</param>
     /// <param name="rowLabel">批量场景行前缀，如「第2行」；单条传 null 不带前缀</param>
-    Task EnsureValidOrThrowAsync(string? operatorText, string? rowLabel = null);
+    /// <param name="roleLabel">实名字段名（默认「操作人」，巡检传「巡检人」）</param>
+    Task EnsureValidOrThrowAsync(string? operatorText, string? rowLabel = null, string roleLabel = "操作人");
 }

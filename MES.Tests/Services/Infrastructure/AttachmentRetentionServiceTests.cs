@@ -6,6 +6,7 @@ using MES.Data.Entities;
 using MES.Data.Entities.Configuration;
 using MES.Data.Entities.Quality;
 using MES.Data.Entities.Batch;
+using MES.Data.Entities.Equipment;
 using MES.Services.Infrastructure;
 using MES.Tests.Tests;
 using Moq;
@@ -45,6 +46,7 @@ public class AttachmentRetentionServiceTests : TestBase
             InspectionPatrolYears = 1,
             NonconformingFeedbackYears = 5,
             BatchWeighingYears = 1,
+            RepairOrderYears = 1,
             BatchSize = 200
         };
 
@@ -59,6 +61,7 @@ public class AttachmentRetentionServiceTests : TestBase
                 case "InspectionPatrolYears": config.InspectionPatrolYears = (int)value; break;
                 case "NonconformingFeedbackYears": config.NonconformingFeedbackYears = (int)value; break;
                 case "BatchWeighingYears": config.BatchWeighingYears = (int)value; break;
+                case "RepairOrderYears": config.RepairOrderYears = (int)value; break;
             }
         }
 
@@ -146,6 +149,18 @@ public class AttachmentRetentionServiceTests : TestBase
         };
         ctx.BatchWeighingAttachments.AddRange(weighOld, weighNew);
 
+        var repairOld = new RepairOrderAttachment
+        {
+            RepairOrderId = 1, FileName = "repair-old.jpg", StoredName = "repair-old.jpg",
+            ContentType = "image/jpeg", SizeBytes = 40_000
+        };
+        var repairNew = new RepairOrderAttachment
+        {
+            RepairOrderId = 2, FileName = "repair-new.jpg", StoredName = "repair-new.jpg",
+            ContentType = "image/jpeg", SizeBytes = 20_000
+        };
+        ctx.RepairOrderAttachments.AddRange(repairOld, repairNew);
+
         await SaveWithBackdatedCreatedTimeAsync(ctx,
             (prodOld, Ago(years: 1, days: 1)),
             (prodNew, Ago(months: 1)),
@@ -155,7 +170,9 @@ public class AttachmentRetentionServiceTests : TestBase
             (fb4y, Ago(years: 4)),
             (fb6y, Ago(years: 6)),
             (weighOld, Ago(years: 1, days: 3)),
-            (weighNew, Ago(months: 2)));
+            (weighNew, Ago(months: 2)),
+            (repairOld, Ago(years: 1, days: 4)),
+            (repairNew, Ago(months: 3)));
 
         var result = await CreateService(ctx).CleanupExpiredAsync();
 
@@ -170,12 +187,14 @@ public class AttachmentRetentionServiceTests : TestBase
         result.NonconformingFeedbackBytes.Should().Be(80_000);
         result.BatchWeighingDeleted.Should().Be(1);           // 只删超 1 年那条
         result.BatchWeighingBytes.Should().Be(60_000);
-        result.TotalDeleted.Should().Be(5);
+        result.RepairOrderDeleted.Should().Be(1);             // 2026-12-12 新增第 6 类
+        result.RepairOrderBytes.Should().Be(40_000);
+        result.TotalDeleted.Should().Be(6);
         result.FileDeleteFailures.Should().Be(0);
 
         _deletedFiles.Should().BeEquivalentTo(new[]
         {
-            "prod-old.jpg", "qi-old.jpg", "patrol-old.jpg", "fb-6y.jpg", "weigh-old.jpg"
+            "prod-old.jpg", "qi-old.jpg", "patrol-old.jpg", "fb-6y.jpg", "weigh-old.jpg", "repair-old.jpg"
         });
 
         ctx.ProductionRecordAttachments.Select(a => a.StoredName).Should().BeEquivalentTo(new[] { "prod-new.jpg" });
@@ -183,6 +202,7 @@ public class AttachmentRetentionServiceTests : TestBase
         ctx.InspectionPatrolAttachments.Should().BeEmpty();
         ctx.NonconformingFeedbackAttachments.Select(a => a.StoredName).Should().BeEquivalentTo(new[] { "fb-4y.jpg" });
         ctx.BatchWeighingAttachments.Select(a => a.StoredName).Should().BeEquivalentTo(new[] { "weigh-new.jpg" });
+        ctx.RepairOrderAttachments.Select(a => a.StoredName).Should().BeEquivalentTo(new[] { "repair-new.jpg" });
     }
 
     [Fact]

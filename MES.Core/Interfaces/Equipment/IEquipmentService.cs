@@ -23,4 +23,7 @@ public interface IEquipmentService
     Task DeleteAsync(int id);
     Task<byte[]> PrintBatchAsync(int[] ids, List<PrintColumnDef> columns);
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
+
+    /// <summary>设备台账提醒：待点检/待保养逾期设备汇总（各组取前 take 条）</summary>
+    Task<EquipmentAttentionSummaryDto> GetAttentionSummaryAsync(int take);
 }

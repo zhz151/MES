@@ -63,6 +63,19 @@ public class EquipmentController : ControllerBase
         return Ok(ApiResponse<PagedResult<EquipmentListDto>>.Ok(result, "查询成功"));
     }
 
+    /// <summary>
+    /// 设备台账提醒：待点检/待保养逾期设备汇总（各组取前 take 条）
+    /// </summary>
+    [HttpGet("attention-summary")]
+    [Authorize(Roles = Roles.Policies.EquipmentView)]
+    public async Task<ActionResult<ApiResponse<EquipmentAttentionSummaryDto>>> GetAttentionSummary([FromQuery] int take = 5)
+    {
+        if (take < 1) take = 1;
+        if (take > 50) take = 50;
+        var result = await _service.GetAttentionSummaryAsync(take);
+        return Ok(ApiResponse<EquipmentAttentionSummaryDto>.Ok(result, "查询成功"));
+    }
+
     [HttpGet("all")]
     [Authorize(Roles = Roles.Policies.EquipmentView)]
     public async Task<ActionResult<ApiResponse<List<EquipmentListDto>>>> GetAll()

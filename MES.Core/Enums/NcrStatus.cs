@@ -5,8 +5,6 @@ namespace MES.Core.Enums;
 /// </summary>
 public enum NcrStatus
 {
-    /// <summary>待处理</summary>
-    Pending,
     /// <summary>处理中</summary>
     Processing,
     /// <summary>已关闭</summary>

@@ -179,6 +179,8 @@
         new() { Key = "AlMax",        Label = "Al+" },
         new() { Key = "WMin",         Label = "W-" },
         new() { Key = "WMax",         Label = "W+" },
+        new() { Key = "VMin",         Label = "V-" },
+        new() { Key = "VMax",         Label = "V+" },
         new() { Key = "PRENMin",      Label = "PREN腐蚀当量-" },
     };
 
@@ -189,7 +191,7 @@
 
     private async Task SaveColumnPrefs()
     {
-        await ColumnPrefs.SaveAsync("chemical-validate-create", null, _allColumns);
+        await ColumnPrefs.SaveAsync("chemical-validate-create", "v2", _allColumns);
     }
 
     private async Task ResetColumnDisplay()
@@ -241,13 +243,15 @@
         public string? AlMax { get; set; }
         public string? WMin { get; set; }
         public string? WMax { get; set; }
+        public string? VMin { get; set; } = "0";
+        public string? VMax { get; set; } = "100";
         public string? PRENMin { get; set; }
     }
 
     protected override async Task OnInitializedAsync()
     {
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync("chemical-validate-create", null);
+        var saved = await ColumnPrefs.LoadAsync("chemical-validate-create", "v2");
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -341,6 +345,7 @@
                 FeMin = r.FeMin, FeMax = r.FeMax,
                 AlMin = r.AlMin, AlMax = r.AlMax,
                 WMin = r.WMin, WMax = r.WMax,
+                VMin = r.VMin, VMax = r.VMax,
                 PRENMin = r.PRENMin,
             }).ToList();
 
@@ -417,6 +422,8 @@
             case "AlMax":        RenderInputField(builder, r.AlMax, v => r.AlMax = v); break;
             case "WMin":         RenderInputField(builder, r.WMin, v => r.WMin = v); break;
             case "WMax":         RenderInputField(builder, r.WMax, v => r.WMax = v); break;
+            case "VMin":         RenderInputField(builder, r.VMin, v => r.VMin = v); break;
+            case "VMax":         RenderInputField(builder, r.VMax, v => r.VMax = v); break;
             case "PRENMin":      RenderInputField(builder, r.PRENMin, v => r.PRENMin = v); break;
             default:
                 builder.AddContent(0, "");

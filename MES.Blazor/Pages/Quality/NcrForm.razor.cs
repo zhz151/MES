@@ -28,25 +28,19 @@ public partial class NcrForm
 
     // 从卡片点击传入的查询参数
     [SupplyParameterFromQuery] public string? batchNo { get; set; }
-    [SupplyParameterFromQuery] public string? flowDirection { get; set; }
     [SupplyParameterFromQuery] public string? sourceType { get; set; }
     [SupplyParameterFromQuery] public int? defectQty { get; set; }
     [SupplyParameterFromQuery] public int? defectWeight { get; set; }
     [SupplyParameterFromQuery] public string? inspector { get; set; }
     [SupplyParameterFromQuery] public string? inspectionItem { get; set; }
-    [SupplyParameterFromQuery] public string? processName { get; set; }
-    [SupplyParameterFromQuery] public string? materialName { get; set; }
     [SupplyParameterFromQuery] public string? reportDate { get; set; }
     [SupplyParameterFromQuery] public string? defectDescription { get; set; }
 
-    /// <summary>工段（被动来源「反馈部门」取值；成品检验来源无工段，改取检验项目）</summary>
+    /// <summary>工段（英文 Key；被动来源由待处理行带出）</summary>
     [SupplyParameterFromQuery] public string? sectionName { get; set; }
 
-    /// <summary>让步放行支数（被动来源由待处理组的让步放行合计带出）</summary>
-    [SupplyParameterFromQuery] public int? concessionQty { get; set; }
-
-    /// <summary>让步说明（被动来源由检验记录带出）</summary>
-    [SupplyParameterFromQuery] public string? concessionRemark { get; set; }
+    /// <summary>现场处理（自检反馈/巡检由待处理行带出）</summary>
+    [SupplyParameterFromQuery] public string? onSiteAction { get; set; }
 
     /// <summary>来源待处理记录定位键（被动来源带出，保存时写入 Ncr.SourceGroupKey 供待处理列表去重、照片入口定位）</summary>
     [SupplyParameterFromQuery] public string? groupKey { get; set; }
@@ -54,7 +48,9 @@ public partial class NcrForm
     /// <summary>来源自检反馈单 Id（待处理列表的「自检反馈」行带入，保存时写入 Ncr 完成闭环）</summary>
     [SupplyParameterFromQuery] public int? feedbackId { get; set; }
 
-    private MudForm? form;
+    /// <summary>来源巡检单 Id（待处理列表的「巡检」行带入，保存时写入 Ncr.InspectionPatrolId 完成闭环）</summary>
+    [SupplyParameterFromQuery] public int? patrolId { get; set; }
+
     private CreateNcrRequest _formData = new();
     private bool _isEditMode;
     private bool _isSaving;
@@ -79,7 +75,6 @@ public partial class NcrForm
             IsEnabled = true
         })
         .ToList();
-    private string _newResponsibilityName = "";
 
     // 处置方式字典下拉：初始预置内置 8 项中文（避免依赖异步字典导致的英文/空白空窗），异步字典加载成功后覆盖为完整配置（含自定义项）
     private List<DictValueInfoDto> _disposalOptions = NcrDisposalKeys.All
@@ -91,7 +86,14 @@ public partial class NcrForm
             IsEnabled = true
         })
         .ToList();
-    private string _newDisposalName = "";
+
+    /// <summary>处置方式多选（字段本体为下拉多选，提交时以英文 Key 逗号串归一存储）</summary>
+    private HashSet<string> _selectedDisposalMethods = new(StringComparer.Ordinal);
+
+    /// <summary>处置方式多选变更回调（MudSelect.SelectedValuesChanged 形参为 IEnumerable&lt;string&gt;）</summary>
+    private void OnDisposalMethodsChanged(IEnumerable<string>? values)
+        => _selectedDisposalMethods = values?.ToHashSet(StringComparer.Ordinal)
+            ?? new HashSet<string>(StringComparer.Ordinal);
 
     // 待处理卡片
     private List<NcrPendingCheckDto> _pendingItems = new();
@@ -107,7 +109,6 @@ public partial class NcrForm
     private string _reportDate = DateTime.Today.ToString("yyyy-MM-dd");
     private string _disposalCompleteDate = "";
     private string _analysisConfirmDate = "";
-    private string _operationDate = "";
     private string _actionPlanDate = "";
     private string _actionVerifyDate = "";
     private string _personCompleteDate = "";
@@ -131,7 +132,6 @@ public partial class NcrForm
         else
         {
             _formData.ReportDate = DateTime.Today;
-            _formData.PipeCategory = MaterialForm.RoughTube;
 
             // 加载待处理卡片（非编辑模式）
             await LoadPendingChecksAsync();
@@ -159,7 +159,7 @@ public partial class NcrForm
             }
 
             _formData.ProductionBatchNo = batchNo;
-            _formData.DefectiveQuantity = defectQty;
+            _formData.DefectiveQuantity = defectQty is > 0 ? defectQty : null;
             _formData.DefectiveWeight = defectWeight;
 
             // 反馈日期 = 检验记录中的检验日期
@@ -172,30 +172,16 @@ public partial class NcrForm
             // 问题描述 = 次品情况描述（从检验记录取）
             _formData.ProblemDescription = defectDescription ?? "";
 
-            // 流向（由检验来源卡片带出，只读；处置方式由质量负责人在本页判定）
-            if (!string.IsNullOrEmpty(flowDirection) && Enum.TryParse<FlowDirection>(flowDirection, out var fd))
-            {
-                _formData.FlowDirection = fd;
-            }
+            // 被动来源（有组定位键 = 超阈值建单）
+            _isPassiveSource = !string.IsNullOrEmpty(groupKey);
 
-            // 被动来源（过程检验/成品检验）= 超阈值建单，主动（自检反馈）= 人工上报
-            _isPassiveSource = !string.IsNullOrEmpty(sourceType)
-                && sourceType != nameof(NcrPendingSourceType.NonconformingFeedback);
-
-            // 反馈部门 = 位置：成品检验取成检项目，其余（过程检验/自检反馈）取工段
-            _formData.ReportDepartment = sourceType == nameof(NcrPendingSourceType.FinalInspection)
-                ? GetInspectionItemDisplay(inspectionItem, sourceType)
-                : SectionDisplayHelper.GetSectionNameText(sectionName);
+            // 来源类型 + 工段 + 现场处理
+            _formData.SourceType = sourceType;
+            _formData.SectionName = sectionName ?? "";
+            _formData.OnSiteAction = onSiteAction ?? "";
 
             // 反馈人 = 检验员（实名串「姓名(编号)」→ 纯姓名简化）
             _formData.Reporter = DisplayHelper.FormatPersonName(inspector);
-
-            // 来源检验项目（卡片排重用）
-            _formData.SourceInspectionItem = inspectionItem ?? "";
-
-            // 让步放行维度（仅被动来源有值）
-            _formData.ConcessionQuantity = concessionQty;
-            _formData.ConcessionRemark = concessionRemark ?? "";
 
             // 来源待处理组定位键（被动来源带出，保存后同组不再重复列出）
             _formData.SourceGroupKey = groupKey ?? "";
@@ -203,19 +189,8 @@ public partial class NcrForm
             // 来源自检反馈单（仅「自检反馈」来源有值）：保存时写入 Ncr.NonconformingFeedbackId
             _formData.NonconformingFeedbackId = feedbackId;
 
-            // 钢管类别
-            if (sourceType == nameof(NcrPendingSourceType.ProcessInspection)
-                || sourceType == nameof(NcrPendingSourceType.NonconformingFeedback))
-            {
-                // 自检反馈按过程检验口径：圆棒穿孔→荒管，否则半成品
-                _formData.PipeCategory = string.Equals(processName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                    ? MaterialForm.RoughTube
-                    : MaterialForm.SemiFinished;
-            }
-            else if (sourceType == nameof(NcrPendingSourceType.FinalInspection))
-            {
-                _formData.PipeCategory = MapMaterialNameToPipeCategory(materialName);
-            }
+            // 来源巡检单（仅「巡检」来源有值）：保存时写入 Ncr.InspectionPatrolId
+            _formData.InspectionPatrolId = patrolId;
 
             await RefreshSourcePhotoEntryAsync();
         }
@@ -240,7 +215,8 @@ public partial class NcrForm
             }
 
             _formData.ProductionBatchNo = item.ProductionBatchNo;
-            _formData.DefectiveQuantity = item.DefectQuantity;
+            // 次品支数允许为空：卡片未给出（0）时留空，避免一直显示 0
+            _formData.DefectiveQuantity = item.DefectQuantity > 0 ? item.DefectQuantity : null;
             _formData.DefectiveWeight = item.DefectiveWeight;
 
             // 反馈日期
@@ -250,26 +226,16 @@ public partial class NcrForm
             // 问题描述
             _formData.ProblemDescription = item.DefectDescription ?? "";
 
-            // 流向（卡片带出：被动组取组内支数最多的流向；处置方式由人工在本页判定）
-            _formData.FlowDirection = item.FlowDirection;
-
-            // 被动来源（超阈值遗漏）= 显示次品流向 + 让步三字段
+            // 被动来源（超阈值遗漏）
             _isPassiveSource = item.Bucket == NcrPendingBucket.OverageMissing;
 
-            // 反馈部门 = 位置：成品检验取成检项目，其余取工段
-            _formData.ReportDepartment = item.SourceType == nameof(NcrPendingSourceType.FinalInspection)
-                ? GetInspectionItemDisplay(item.InspectionItem, item.SourceType)
-                : SectionDisplayHelper.GetSectionNameText(item.SectionName);
+            // 来源类型 + 工段 + 现场处理
+            _formData.SourceType = item.SourceType;
+            _formData.SectionName = item.SectionName ?? "";
+            _formData.OnSiteAction = item.OnSiteAction ?? "";
 
             // 反馈人（实名串「姓名(编号)」→ 纯姓名简化）
             _formData.Reporter = DisplayHelper.FormatPersonName(item.Inspector);
-
-            // 来源检验项目
-            _formData.SourceInspectionItem = item.InspectionItem ?? "";
-
-            // 让步放行维度（仅被动来源有值）
-            _formData.ConcessionQuantity = item.ConcessionQuantity;
-            _formData.ConcessionRemark = item.ConcessionRemark ?? "";
 
             // 来源待处理组定位键（保存后同组不再重复列出）
             _formData.SourceGroupKey = item.GroupKey ?? "";
@@ -277,17 +243,8 @@ public partial class NcrForm
             // 来源自检反馈单（保存时写入 Ncr.NonconformingFeedbackId 完成闭环）
             _formData.NonconformingFeedbackId = item.NonconformingFeedbackId;
 
-            // 钢管类别
-            if (item.SourceType == "ProcessInspection")
-            {
-                _formData.PipeCategory = string.Equals(item.ProcessName, ProcessKeys.RoughTubeProcessing, StringComparison.OrdinalIgnoreCase)
-                    ? MaterialForm.RoughTube
-                    : MaterialForm.SemiFinished;
-            }
-            else if (item.SourceType == "FinalInspection")
-            {
-                _formData.PipeCategory = MapMaterialNameToPipeCategory(item.MaterialName);
-            }
+            // 来源巡检单（保存时写入 Ncr.InspectionPatrolId 完成闭环）
+            _formData.InspectionPatrolId = item.InspectionPatrolId;
 
             await RefreshSourcePhotoEntryAsync();
 
@@ -305,13 +262,6 @@ public partial class NcrForm
         return string.IsNullOrEmpty(item) ? "" : DisplayHelper.GetInspectionItemText(item);
     }
 
-    private static MaterialForm MapMaterialNameToPipeCategory(string? materialName)
-    {
-        // ManufacturingItem 存储 MaterialForm 枚举英文名，直接解析
-        if (string.IsNullOrEmpty(materialName)) return MaterialForm.SemiFinished;
-        return Enum.TryParse<MaterialForm>(materialName, true, out var mt) ? mt : MaterialForm.SemiFinished;
-    }
-
     private async Task LoadExistingAsync()
     {
         var response = await NcrService.GetByIdAsync(Id);
@@ -325,10 +275,10 @@ public partial class NcrForm
         _currentStatus = dto.Status;
 
         // G1
+        _formData.SourceType = dto.SourceType;
         _formData.ReportDate = dto.ReportDate;
-        _formData.ReportDepartment = dto.ReportDepartment;
+        _formData.SectionName = dto.SectionName;
         _formData.Reporter = DisplayHelper.FormatPersonName(dto.Reporter);
-        _formData.PipeCategory = dto.PipeCategory;
         _formData.ProductionBatchNo = dto.ProductionBatchNo;
         _batchId = dto.ProductionBatchId;
         _formData.WorkOrderNo = dto.WorkOrderNo;
@@ -337,19 +287,21 @@ public partial class NcrForm
         _formData.DefectiveQuantity = dto.DefectiveQuantity;
         _formData.DefectiveWeight = dto.DefectiveWeight;
         _formData.ProblemDescription = dto.ProblemDescription;
-        _formData.FlowDirection = dto.FlowDirection;
-        _formData.ConcessionQuantity = dto.ConcessionQuantity;
-        _formData.ConcessionWeight = dto.ConcessionWeight;
-        _formData.ConcessionRemark = dto.ConcessionRemark;
+        _formData.OnSiteAction = dto.OnSiteAction;
         _formData.SourceGroupKey = dto.SourceGroupKey;
         // 来源自检反馈单（主动来源）：供「来源照片」入口定位该反馈单的问题照片
         _formData.NonconformingFeedbackId = dto.NonconformingFeedbackId;
-        _isPassiveSource = !string.IsNullOrEmpty(dto.SourceGroupKey) || dto.FlowDirection.HasValue;
+        // 来源巡检单（巡检来源）：保存后保持闭环引用
+        _formData.InspectionPatrolId = dto.InspectionPatrolId;
+        _isPassiveSource = !string.IsNullOrEmpty(dto.SourceGroupKey);
 
         // G2
         _formData.DisposalMethod = dto.DisposalMethod;
+        _selectedDisposalMethods = new HashSet<string>(
+            (dto.DisposalMethod ?? "").Split([',', '，'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            StringComparer.Ordinal);
         _formData.DisposalRemark = dto.DisposalRemark;
-        _formData.DisposalIsCompleted = dto.DisposalIsCompleted;
+        _formData.DisposalConfirmer = dto.DisposalConfirmer;
         _formData.DisposalCompleteDate = dto.DisposalCompleteDate;
 
         // G3
@@ -361,10 +313,9 @@ public partial class NcrForm
         // G4
         _formData.ResponsibilityCategory = dto.ResponsibilityCategory;
         _formData.ResponsibleDept = dto.ResponsibleDept;
-        _formData.OperationDate = dto.OperationDate;
         _formData.ResponsiblePerson = dto.ResponsiblePerson;
         _formData.PersonDisposition = dto.PersonDisposition;
-        _formData.PersonIsCompleted = dto.PersonIsCompleted;
+        _formData.PersonConfirmer = dto.PersonConfirmer;
         _formData.PersonCompleteDate = dto.PersonCompleteDate;
 
         // G5
@@ -373,14 +324,12 @@ public partial class NcrForm
         _formData.ActionPlanDate = dto.ActionPlanDate;
         _formData.ActionVerifier = dto.ActionVerifier;
         _formData.ActionVerifyDate = dto.ActionVerifyDate;
-        _formData.ActionResult = dto.ActionResult;
         _formData.VerifyResult = dto.VerifyResult;
 
         // 日期字符串
         _reportDate = dto.ReportDate.ToString("yyyy-MM-dd");
         _disposalCompleteDate = dto.DisposalCompleteDate?.ToString("yyyy-MM-dd") ?? "";
         _analysisConfirmDate = dto.AnalysisConfirmDate?.ToString("yyyy-MM-dd") ?? "";
-        _operationDate = dto.OperationDate?.ToString("yyyy-MM-dd") ?? "";
         _actionPlanDate = dto.ActionPlanDate?.ToString("yyyy-MM-dd") ?? "";
         _actionVerifyDate = dto.ActionVerifyDate?.ToString("yyyy-MM-dd") ?? "";
         _personCompleteDate = dto.PersonCompleteDate?.ToString("yyyy-MM-dd") ?? "";
@@ -426,7 +375,8 @@ public partial class NcrForm
             _formData.WorkOrderNo = response.Data.WorkOrderNo;
             _formData.PlantGrade = response.Data.PlantGrade;
             _formData.Specification = response.Data.Specification;
-            _formData.DefectiveQuantity = response.Data.DefectiveQuantity;
+            // 次品支数允许为空：合计为 0 时留空
+            _formData.DefectiveQuantity = response.Data.DefectiveQuantity is > 0 ? response.Data.DefectiveQuantity : null;
             _formData.DefectiveWeight = response.Data.DefectiveWeight;
         }
         else
@@ -454,14 +404,15 @@ public partial class NcrForm
     }
 
     /// <summary>
-    /// 判定是否显示「来源照片」入口：按来源定位键（过程检验/成品检验）或来源自检反馈单查询，
+    /// 判定是否显示「来源照片」入口：按来源定位键（过程检验/成品检验）、来源自检反馈单或巡检单查询，
     /// 有照片才显示入口；未拍照/未上传则不显示（忽略）。
     /// </summary>
     private async Task RefreshSourcePhotoEntryAsync()
     {
         var groupKey = _formData.SourceGroupKey;
         var feedbackId = _formData.NonconformingFeedbackId;
-        if (string.IsNullOrWhiteSpace(groupKey) && feedbackId is null or <= 0)
+        var patrolId = _formData.InspectionPatrolId;
+        if (string.IsNullOrWhiteSpace(groupKey) && feedbackId is null or <= 0 && patrolId is null or <= 0)
         {
             _hasSourcePhotos = false;
             return;
@@ -469,7 +420,7 @@ public partial class NcrForm
 
         try
         {
-            var result = await NcrService.GetSourcePhotosAsync(groupKey, feedbackId);
+            var result = await NcrService.GetSourcePhotosAsync(groupKey, feedbackId, patrolId);
             _hasSourcePhotos = result.Success && result.Data is { Count: > 0 };
         }
         catch
@@ -486,6 +437,7 @@ public partial class NcrForm
         {
             { nameof(NcrSourcePhotoDialog.GroupKey), _formData.SourceGroupKey },
             { nameof(NcrSourcePhotoDialog.FeedbackId), _formData.NonconformingFeedbackId },
+            { nameof(NcrSourcePhotoDialog.PatrolId), _formData.InspectionPatrolId },
             { nameof(NcrSourcePhotoDialog.ProductionBatchNo), _formData.ProductionBatchNo }
         };
         var options = new DialogOptions
@@ -520,55 +472,27 @@ public partial class NcrForm
         }
     }
 
-    /// <summary>
-    /// 新增责任类型：旁侧输入中文名 → 生成 NcrRC_n 英文 Key → 写入字典配置 → 刷新下拉并选中。
-    /// </summary>
-    private async Task AddResponsibilityAsync()
+    /// <summary>打开责任类别字典管理弹窗（弹窗内可新增/改名/删除/启停）</summary>
+    private async Task OpenResponsibilityDictAsync()
     {
-        var name = _newResponsibilityName.Trim();
-        if (string.IsNullOrEmpty(name))
+        var parameters = new DialogParameters
         {
-            Snackbar.Add("请输入要新增的责任类型", Severity.Warning);
-            return;
-        }
-        if (!name.Any(c => c >= 0x4E00 && c <= 0x9FFF))
-        {
-            Snackbar.Add("责任类型必须包含汉字", Severity.Warning);
-            return;
-        }
-        if (_responsibilityOptions.Any(o => string.Equals(o.DisplayName, name, StringComparison.Ordinal)))
-        {
-            Snackbar.Add($"责任类型「{name}」已存在", Severity.Warning);
-            return;
-        }
+            { nameof(DictValueManageDialog.DictKey), DictValueDefaults.NcrResponsibilityKey },
+            { nameof(DictValueManageDialog.Title), "责任类别字典" },
+            { nameof(DictValueManageDialog.ValuePrefix), "NcrRC_" },
+            { nameof(DictValueManageDialog.OnChanged),
+              EventCallback.Factory.Create(this, RefreshResponsibilityOptionsAsync) }
+        };
+        await DialogService.ShowAsync<DictValueManageDialog>("责任类别字典", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, CloseOnEscapeKey = true });
+    }
 
-        // 生成 NcrRC_{n}：取现有 NcrRC_ 前缀最大序号 + 1，首增 n=1
-        var maxSeq = _responsibilityOptions
-            .Select(o => o.Value.StartsWith("NcrRC_", StringComparison.Ordinal) && int.TryParse(o.Value["NcrRC_".Length..], out var seq) ? seq : 0)
-            .DefaultIfEmpty(0)
-            .Max();
-        var key = $"NcrRC_{maxSeq + 1}";
-
-        var result = await DictValueDefinitionService.SaveAsync(new DictValueDefinitionDto
-        {
-            Id = 0,
-            DictKey = DictValueDefaults.NcrResponsibilityKey,
-            Value = key,
-            DisplayName = name,
-            DisplayOrder = 999,
-            IsEnabled = true
-        });
-        if (result.Success)
-        {
-            Snackbar.Add($"已添加责任类型「{name}」", Severity.Success);
-            _newResponsibilityName = "";
-            await LoadResponsibilityOptionsAsync();
-            _formData.ResponsibilityCategory = key;
-        }
-        else
-        {
-            Snackbar.Add($"添加失败: {result.Message}", Severity.Error);
-        }
+    /// <summary>字典变更后刷新责任类别下拉，并保证当前选中项仍可显示中文</summary>
+    private async Task RefreshResponsibilityOptionsAsync()
+    {
+        await LoadResponsibilityOptionsAsync();
+        EnsureSelectedResponsibilityMapped();
+        StateHasChanged();
     }
 
     // ========== 处置方式字典 ==========
@@ -595,72 +519,74 @@ public partial class NcrForm
         }
     }
 
-    /// <summary>编辑加载后兜底：当前处置方式不在选项集合（字典禁用/缺失/异步未达）时补入中文项，杜绝英文直显</summary>
+    /// <summary>编辑加载后兜底：当前处置方式（多选）不在选项集合（字典禁用/缺失/异步未达）时补入中文项，杜绝英文直显</summary>
     private void EnsureSelectedDisposalMapped()
     {
-        var selected = _formData.DisposalMethod;
-        if (string.IsNullOrWhiteSpace(selected)) return;
-        if (_disposalOptions.Any(o => string.Equals(o.Value, selected, StringComparison.OrdinalIgnoreCase))) return;
-        _disposalOptions.Insert(0, new DictValueInfoDto
+        foreach (var selected in _selectedDisposalMethods.ToList())
         {
-            Value = selected,
-            DisplayName = NcrDisposalKeys.ToChinese(selected)
-                ?? DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, selected)
-                ?? selected,
-            DisplayOrder = -1,
-            IsEnabled = true
-        });
+            if (string.IsNullOrWhiteSpace(selected)) continue;
+            if (_disposalOptions.Any(o => string.Equals(o.Value, selected, StringComparison.OrdinalIgnoreCase))) continue;
+            _disposalOptions.Insert(0, new DictValueInfoDto
+            {
+                Value = selected,
+                DisplayName = NcrDisposalKeys.ToChinese(selected)
+                    ?? DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, selected)
+                    ?? selected,
+                DisplayOrder = -1,
+                IsEnabled = true
+            });
+        }
     }
 
-    /// <summary>
-    /// 新增处置方式：旁侧输入中文名 → 生成 NcrDM_n 英文 Key → 写入字典配置 → 刷新下拉并选中。
-    /// </summary>
-    private async Task AddDisposalAsync()
+    /// <summary>打开处置方式字典管理弹窗（弹窗内可新增/改名/删除/启停）</summary>
+    private async Task OpenDisposalDictAsync()
     {
-        var name = _newDisposalName.Trim();
-        if (string.IsNullOrEmpty(name))
+        var parameters = new DialogParameters
         {
-            Snackbar.Add("请输入要新增的处置方式", Severity.Warning);
-            return;
-        }
-        if (!name.Any(c => c >= 0x4E00 && c <= 0x9FFF))
-        {
-            Snackbar.Add("处置方式必须包含汉字", Severity.Warning);
-            return;
-        }
-        if (_disposalOptions.Any(o => string.Equals(o.DisplayName, name, StringComparison.Ordinal)))
-        {
-            Snackbar.Add($"处置方式「{name}」已存在", Severity.Warning);
-            return;
-        }
+            { nameof(DictValueManageDialog.DictKey), DictValueDefaults.NcrDisposalKey },
+            { nameof(DictValueManageDialog.Title), "处置方式字典" },
+            { nameof(DictValueManageDialog.ValuePrefix), "NcrDM_" },
+            { nameof(DictValueManageDialog.OnChanged),
+              EventCallback.Factory.Create(this, RefreshDisposalOptionsAsync) }
+        };
+        await DialogService.ShowAsync<DictValueManageDialog>("处置方式字典", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, CloseOnEscapeKey = true });
+    }
 
-        // 生成 NcrDM_{n}：取现有 NcrDM_ 前缀最大序号 + 1，首增 n=1
-        var maxSeq = _disposalOptions
-            .Select(o => o.Value.StartsWith("NcrDM_", StringComparison.Ordinal) && int.TryParse(o.Value["NcrDM_".Length..], out var seq) ? seq : 0)
-            .DefaultIfEmpty(0)
-            .Max();
-        var key = $"NcrDM_{maxSeq + 1}";
+    /// <summary>字典变更后刷新处置方式下拉，并保证已选值仍可显示中文</summary>
+    private async Task RefreshDisposalOptionsAsync()
+    {
+        await LoadDisposalOptionsAsync();
+        EnsureSelectedDisposalMapped();
+        StateHasChanged();
+    }
 
-        var result = await DictValueDefinitionService.SaveAsync(new DictValueDefinitionDto
-        {
-            Id = 0,
-            DictKey = DictValueDefaults.NcrDisposalKey,
-            Value = key,
-            DisplayName = name,
-            DisplayOrder = 999,
-            IsEnabled = true
-        });
-        if (result.Success)
-        {
-            Snackbar.Add($"已添加处置方式「{name}」", Severity.Success);
-            _newDisposalName = "";
-            await LoadDisposalOptionsAsync();
-            _formData.DisposalMethod = key;
-        }
-        else
-        {
-            Snackbar.Add($"添加失败: {result.Message}", Severity.Error);
-        }
+    /// <summary>处置方式多选闭合框显示文本（选项中文优先，兜底字典/静态）</summary>
+    private string GetDisposalOptionText(string value)
+    {
+        var opt = _disposalOptions.FirstOrDefault(o =>
+            string.Equals(o.Value, value, StringComparison.OrdinalIgnoreCase));
+        return opt?.DisplayName
+               ?? NcrDisposalKeys.ToChinese(value)
+               ?? DictValueDisplayHelper.GetText(DictValueDefaults.NcrDisposalKey, value)
+               ?? value;
+    }
+
+    /// <summary>多选处置方式 → 英文 Key 逗号串（按字典顺序排序）；无选中返回 null</summary>
+    private string? BuildDisposalMethodValue()
+    {
+        var selected = _selectedDisposalMethods
+            .Where(k => !string.IsNullOrWhiteSpace(k))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (selected.Count == 0) return null;
+
+        var ordered = _disposalOptions
+            .Where(o => selected.Contains(o.Value))
+            .Select(o => o.Value)
+            .ToList();
+        // 兜底：选项集合中缺失的已选值仍保留，避免静默丢失
+        ordered.AddRange(selected.Where(k => !ordered.Contains(k, StringComparer.OrdinalIgnoreCase)));
+        return string.Join(",", ordered);
     }
 
     private Task Save() => SaveInternal(null);
@@ -684,8 +610,17 @@ public partial class NcrForm
 
     private async Task SaveInternal(NcrStatus? status)
     {
-        await form!.Validate();
-        if (!form.IsValid) return;
+        // 提交时汇总校验（页面不显示必填星号、不做实时校验）
+        var errors = new List<string>();
+        if (ParseDate(_reportDate) == null)
+            errors.Add("反馈日期不能为空");
+        if (string.IsNullOrWhiteSpace(_formData.ProductionBatchNo))
+            errors.Add("生产批号不能为空");
+        if (errors.Count > 0)
+        {
+            Snackbar.Add(string.Join("；", errors), Severity.Warning);
+            return;
+        }
 
         // 日期字符串转 DateTime
         ApplyDateStrings();
@@ -697,20 +632,20 @@ public partial class NcrForm
             {
                 var updateRequest = new UpdateNcrRequest
                 {
+                    SourceType = _formData.SourceType,
                     ReportDate = _formData.ReportDate,
-                    ReportDepartment = _formData.ReportDepartment,
+                    SectionName = _formData.SectionName,
                     Reporter = _formData.Reporter,
-                    PipeCategory = _formData.PipeCategory,
                     WorkOrderNo = _formData.WorkOrderNo,
                     PlantGrade = _formData.PlantGrade,
                     Specification = _formData.Specification,
                     DefectiveQuantity = _formData.DefectiveQuantity,
                     DefectiveWeight = _formData.DefectiveWeight,
                     ProblemDescription = _formData.ProblemDescription,
-                    SourceInspectionItem = _formData.SourceInspectionItem,
+                    OnSiteAction = _formData.OnSiteAction,
                     DisposalMethod = _formData.DisposalMethod,
                     DisposalRemark = _formData.DisposalRemark,
-                    DisposalIsCompleted = _formData.DisposalIsCompleted,
+                    DisposalConfirmer = _formData.DisposalConfirmer,
                     DisposalCompleteDate = _formData.DisposalCompleteDate,
                     RootCauseAnalysis = _formData.RootCauseAnalysis,
                     Severity = _formData.Severity,
@@ -718,17 +653,15 @@ public partial class NcrForm
                     AnalysisConfirmDate = _formData.AnalysisConfirmDate,
                     ResponsibilityCategory = _formData.ResponsibilityCategory,
                     ResponsibleDept = _formData.ResponsibleDept,
-                    OperationDate = _formData.OperationDate,
                     ResponsiblePerson = _formData.ResponsiblePerson,
                     PersonDisposition = _formData.PersonDisposition,
-                    PersonIsCompleted = _formData.PersonIsCompleted,
+                    PersonConfirmer = _formData.PersonConfirmer,
                     PersonCompleteDate = _formData.PersonCompleteDate,
                     CorrectiveAction = _formData.CorrectiveAction,
                     ActionPlanner = _formData.ActionPlanner,
                     ActionPlanDate = _formData.ActionPlanDate,
                     ActionVerifier = _formData.ActionVerifier,
                     ActionVerifyDate = _formData.ActionVerifyDate,
-                    ActionResult = _formData.ActionResult,
                     VerifyResult = _formData.VerifyResult,
                 };
 
@@ -773,18 +706,16 @@ public partial class NcrForm
         _formData.ReportDate = ParseDate(_reportDate) ?? DateTime.Today;
         _formData.DisposalCompleteDate = ParseDate(_disposalCompleteDate);
         _formData.AnalysisConfirmDate = ParseDate(_analysisConfirmDate);
-        _formData.OperationDate = ParseDate(_operationDate);
         _formData.ActionPlanDate = ParseDate(_actionPlanDate);
         _formData.ActionVerifyDate = ParseDate(_actionVerifyDate);
         _formData.PersonCompleteDate = ParseDate(_personCompleteDate);
 
-        // 主动（自检反馈/人工上报）无让步放行概念，字段未渲染即视为不填
+        // 处置方式多选 → 逗号串（后端再次归一）
+        _formData.DisposalMethod = BuildDisposalMethodValue();
+
+        // 主动（自检反馈/人工上报）无待处理组定位键
         if (!_isPassiveSource)
         {
-            _formData.FlowDirection = null;
-            _formData.ConcessionQuantity = null;
-            _formData.ConcessionWeight = null;
-            _formData.ConcessionRemark = null;
             _formData.SourceGroupKey = null;
         }
     }
@@ -841,17 +772,15 @@ public partial class NcrForm
 
     private string GetStatusText(NcrStatus status) => DisplayHelper.GetNcrStatusText(status);
 
-    private static string GetSourceTypeText(string sourceType) => EnumHelper.GetDisplayName<NcrPendingSourceType>(sourceType);
-
-    /// <summary>流向中文（枚举 5 档，检验记录带出的物料实际去向）</summary>
-    private static string GetFlowDirectionText(FlowDirection? direction)
-        => direction.HasValue ? DisplayHelper.GetFlowDirectionText(direction.Value) : "";
+    private static string GetSourceTypeText(string? sourceType)
+        => string.IsNullOrEmpty(sourceType) ? "" : EnumHelper.GetDisplayName<NcrPendingSourceType>(sourceType);
 
     private static Color GetWarningColor() => Color.Warning;
 
     private static Color GetSourceTypeColor(string sourceType)
         => sourceType == nameof(NcrPendingSourceType.ProcessInspection) ? Color.Info
          : sourceType == nameof(NcrPendingSourceType.NonconformingFeedback) ? Color.Warning
+         : sourceType == nameof(NcrPendingSourceType.InspectionPatrol) ? Color.Tertiary
          : Color.Primary;
 
 }

@@ -6,11 +6,11 @@ using MES.Blazor.Components;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Models;
-using MES.Blazor.Helpers;
 using MES.Blazor.Shared;
 using MES.Core.DTOs.Quality;
 using MES.Core.DTOs.Shared;
 using System.Text.Json;
+using MES.Core.Enums;
 using MES.Shared.Constants;
 
 namespace MES.Blazor.Pages.Quality;
@@ -66,11 +66,12 @@ public partial class ChemicalAnalyses
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     {
         "AnalysisCount", "C", "Si", "Mn", "P", "S", "Ni", "Cr",
-        "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W"
+        "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V"
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
-    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_chemical-analysis_v1）
-    private const string ColumnPrefsVersion = "v1";
+    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_chemical-analysis_v2）
+    // v2：新增钒(V)列，需按默认顺序（W 之后）生效，旧持久化无该列会被追加到末尾
+    private const string ColumnPrefsVersion = "v2";
 
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -96,6 +97,7 @@ public partial class ChemicalAnalyses
         new() { Key = "Fe", Label = "Fe%", SortKey = "fe", Width = "80" },
         new() { Key = "Al", Label = "Al%", SortKey = "al", Width = "80" },
         new() { Key = "W",  Label = "W%",  SortKey = "w",  Width = "80" },
+        new() { Key = "V",  Label = "V%",  SortKey = "v",  Width = "80" },
         new() { Key = "UpdatedTime",      Label = "更新日期",   SortKey = "updatedtime", Width = "120", Visible = false },
     };
 
@@ -144,6 +146,7 @@ public partial class ChemicalAnalyses
                 _pageItems = result.Data.Items;
                 _totalCount = result.Data.TotalCount;
                 _currentPage = state.Page + 1;
+                await LoadPhotoCountsAsync(_pageItems);
             }
             else
             {
@@ -364,6 +367,40 @@ public partial class ChemicalAnalyses
 
     // ========== 内联编辑 ==========
 
+    // ========== 照片（通用附件表 QualityTestAttachment） ==========
+    private Dictionary<int, int> _photoCounts = new();
+    private int GetPhotoCount(int id) => _photoCounts.GetValueOrDefault(id);
+
+    private async Task LoadPhotoCountsAsync(List<ChemicalAnalysisDto> items)
+    {
+        _photoCounts.Clear();
+        if (items.Count == 0) return;
+        try
+        {
+            var r = await AttachmentService.GetCountsAsync(QualityTestType.ChemicalAnalysis, items.Select(i => i.Id).ToList());
+            if (r.Success && r.Data != null)
+                foreach (var kv in r.Data) _photoCounts[kv.Key] = kv.Value;
+        }
+        catch { }
+    }
+
+    private async Task OpenPhotosAsync(ChemicalAnalysisDto item)
+    {
+        var parameters = new DialogParameters
+        {
+            { nameof(QualityTestPhotoDialog.TestType), QualityTestType.ChemicalAnalysis },
+            { nameof(QualityTestPhotoDialog.RecordId), item.Id },
+            { nameof(QualityTestPhotoDialog.ProductionBatchNo), item.FurnaceNo },
+            { nameof(QualityTestPhotoDialog.Title), "化学检验照片" },
+            { nameof(QualityTestPhotoDialog.ReadOnly), !_editingIds.Contains(item.Id) },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true };
+        var dialog = await DialogService.ShowAsync<QualityTestPhotoDialog>("化学检验照片", parameters, options);
+        await dialog.Result;
+        await LoadPhotoCountsAsync(_pageItems);
+        StateHasChanged();
+    }
+
     private HashSet<int> _editingIds = new();
     private Dictionary<int, EditCache> _editCache = new();
     private bool _isSaving;
@@ -391,6 +428,7 @@ public partial class ChemicalAnalyses
         public decimal? Fe { get; set; }
         public decimal? Al { get; set; }
         public decimal? W { get; set; }
+        public decimal? V { get; set; }
     }
 
     private void StartEdit(ChemicalAnalysisDto item)
@@ -418,7 +456,8 @@ public partial class ChemicalAnalyses
             Ti = item.Ti,
             Fe = item.Fe,
             Al = item.Al,
-            W = item.W
+            W = item.W,
+            V = item.V
         };
     }
 
@@ -465,7 +504,8 @@ public partial class ChemicalAnalyses
                 Ti = cache.Ti,
                 Fe = cache.Fe,
                 Al = cache.Al,
-                W = cache.W
+                W = cache.W,
+                V = cache.V
             };
 
             var result = await ChemicalAnalysisService.UpdateAsync(item.Id, request);
@@ -492,6 +532,7 @@ public partial class ChemicalAnalyses
                 item.Fe = result.Data.Fe;
                 item.Al = result.Data.Al;
                 item.W = result.Data.W;
+                item.V = result.Data.V;
                 item.UpdatedTime = result.Data.UpdatedTime;
 
                 _editingIds.Remove(item.Id);
@@ -571,6 +612,7 @@ public partial class ChemicalAnalyses
             case "Fe":
             case "Al":
             case "W":
+            case "V":
                 RenderEditableDecimal(builder, isEditing, cache, col.Key, item);
                 break;
             case "UpdatedTime":
@@ -652,6 +694,7 @@ public partial class ChemicalAnalyses
         "Fe" => item.Fe,
         "Al" => item.Al,
         "W" => item.W,
+        "V" => item.V,
         _ => null
     };
 
@@ -672,6 +715,7 @@ public partial class ChemicalAnalyses
         "Fe" => cache.Fe,
         "Al" => cache.Al,
         "W" => cache.W,
+        "V" => cache.V,
         _ => null
     };
 
@@ -694,6 +738,7 @@ public partial class ChemicalAnalyses
             case "Fe": cache.Fe = value; break;
             case "Al": cache.Al = value; break;
             case "W": cache.W = value; break;
+            case "V": cache.V = value; break;
         }
     }
 
