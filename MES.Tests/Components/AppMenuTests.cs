@@ -150,11 +150,12 @@ public class AppMenuTests
     }
 
     [Fact]
-    public void 生产执行组_六项叶子()
+    public void 生产执行组_五项叶子()
     {
         // 2026-09-15 用户决策：原「批次管理」更名「生产执行」（组内各叶子全属生产执行动作，
         // 且与「计划排程」构成 计划→执行 关系）；角色代码 BatchViewer/Editor/Full 未改。
         // 2026-11-11：删除「生产执行核查」菜单项及其列表页面。
+        // 2026-12-13：删除「工艺卡打印」菜单项（入口已在生产批次页页头按钮，页面路由保持不变）。
         var batch = Node("生产执行");
         batch.IsLeaf.Should().BeFalse();
         batch.Policy.Should().Be(Roles.Policies.BatchMenu);
@@ -163,13 +164,13 @@ public class AppMenuTests
             ("生产记录", "/production-records"),
             ("坯料称重", "/batch-weighings"),
             ("工段委外", "/section-outsources"),
-            ("委外单位管理", "/outsource-vendors"),
-            ("工艺卡打印", "/process-card-print"));
+            ("委外单位管理", "/outsource-vendors"));
 
-        // 旧菜单名「批次首页」全树不得残留；已删除的「生产执行核查」不得复活
+        // 旧菜单名「批次首页」全树不得残留；已删除的「生产执行核查」「工艺卡打印」不得复活
         AppMenu.AllLeaves().Should().NotContain(n => n.Label == "批次首页");
         AppMenu.AllLeaves().Count(n => n.Label == "生产批次").Should().Be(1);
         AppMenu.AllLeaves().Should().NotContain(n => n.Label == "生产执行核查");
+        AppMenu.AllLeaves().Should().NotContain(n => n.Label == "工艺卡打印");
         AppMenu.AllLeaves().Count(n => n.Label == "委外单位管理").Should().Be(1);
     }
 

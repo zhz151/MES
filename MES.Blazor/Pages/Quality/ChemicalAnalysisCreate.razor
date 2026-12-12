@@ -6,6 +6,8 @@
 @using MES.Blazor.Shared
 @using MES.Core.DTOs.Quality
 @inject ChemicalAnalysisService ChemicalAnalysisService
+@inject FurnaceRegistrationService FurnaceRegistrationService
+@inject SubStandardQuickViewService SubStandardQuickViewService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -71,7 +73,7 @@
                                 <MudTh Style="min-width:100px;">
                                     检验日期 <span class="required-star">*</span>
                                 </MudTh>
-                                <MudTh Style="min-width:70px;">
+                                <MudTh Style="min-width:110px;">
                                     检验员 <span class="required-star">*</span>
                                 </MudTh>
                                 <MudTh Style="min-width:90px;">
@@ -80,8 +82,8 @@
                                 <MudTh Style="min-width:80px;">
                                     牌号 <span class="required-star">*</span>
                                 </MudTh>
+                                <MudTh Style="min-width:200px;">检验标准</MudTh>
                                 <MudTh Style="min-width:70px;">试样编号</MudTh>
-                                <MudTh Style="min-width:100px;">检验标准</MudTh>
                                 <MudTh Style="min-width:70px;">C%</MudTh>
                                 <MudTh Style="min-width:70px;">Si%</MudTh>
                                 <MudTh Style="min-width:70px;">Mn%</MudTh>
@@ -102,11 +104,11 @@
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
-                                <MudTd>@RenderInputField(r.Analyst, v => r.Analyst = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.FurnaceNo, v => r.FurnaceNo = v!)</MudTd>
+                                <MudTd><InspectorAutocomplete Value="@r.Analyst" ValueChanged="@(v => r.Analyst = v ?? string.Empty)" /></MudTd>
+                                <MudTd>@RenderFurnaceNoField(r)</MudTd>
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
+                                <MudTd>@RenderStandardField(r)</MudTd>
                                 <MudTd>@RenderNumericField(r.AnalysisCount, v => r.AnalysisCount = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.AnalysisStandard, v => r.AnalysisStandard = v!)</MudTd>
                                 <MudTd>@RenderDecimalField(r.C, v => r.C = v!)</MudTd>
                                 <MudTd>@RenderDecimalField(r.Si, v => r.Si = v!)</MudTd>
                                 <MudTd>@RenderDecimalField(r.Mn, v => r.Mn = v!)</MudTd>
@@ -175,6 +177,12 @@
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
 
+    /// <summary>「检验标准」候选值（来自子标准速览「化学分析(成品)」列去重）</summary>
+    private List<string> _standardOptions = new();
+
+    /// <summary>炉号→炉号登记缓存（未命中同样缓存，避免同一炉号重复请求）</summary>
+    private readonly Dictionary<string, FurnaceRegistrationDto?> _furnaceCache = new(StringComparer.OrdinalIgnoreCase);
+
     private class EditRow
     {
         public string AnalysisDate { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
@@ -202,7 +210,7 @@
         public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!_rows.Any())
         {
@@ -210,6 +218,10 @@
             _rows.Add(new EditRow());
             _rows.Add(new EditRow());
         }
+
+        var options = await SubStandardQuickViewService.GetChemicalCompositionOptionsAsync();
+        if (options.Success && options.Data != null)
+            _standardOptions = options.Data;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -392,6 +404,64 @@
         builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, setter));
         builder.CloseComponent();
     };
+
+    /// <summary>炉号：失焦后按炉号登记带出牌号（可继续手改）</summary>
+    private RenderFragment RenderFurnaceNoField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Value", r.FurnaceNo);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnFurnaceNoChangedAsync(r, v)));
+        builder.CloseComponent();
+    };
+
+    /// <summary>检验标准：子标准速览「化学分析(成品)」候选下拉，允许自由输入</summary>
+    private RenderFragment RenderStandardField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudAutocomplete<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "CoerceValue", true);
+        builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+        builder.AddAttribute(6, "SearchFuncWithCancel", (Func<string?, CancellationToken, Task<IEnumerable<string>>>)SearchAnalysisStandardAsync);
+        builder.AddAttribute(7, "Value", r.AnalysisStandard);
+        builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.AnalysisStandard = v));
+        builder.AddAttribute(9, "MaxItems", int.MaxValue);
+        builder.CloseComponent();
+    };
+
+    private Task<IEnumerable<string>> SearchAnalysisStandardAsync(string? value, CancellationToken ct)
+    {
+        IEnumerable<string> result = string.IsNullOrWhiteSpace(value)
+            ? _standardOptions
+            : _standardOptions.Where(o => o.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(result);
+    }
+
+    private async Task OnFurnaceNoChangedAsync(EditRow row, string? value)
+    {
+        row.FurnaceNo = value ?? string.Empty;
+        var key = row.FurnaceNo.Trim();
+        if (key.Length == 0) return;
+
+        if (!_furnaceCache.TryGetValue(key, out var registration))
+        {
+            var result = await FurnaceRegistrationService.LookupByFurnaceNumberAsync(key);
+            if (!result.Success) return;
+            registration = result.Data;
+            _furnaceCache[key] = registration;
+        }
+
+        if (registration == null) return;
+        var grade = string.IsNullOrWhiteSpace(registration.RelatedPlantGrade)
+            ? registration.RegisteredGrade
+            : registration.RelatedPlantGrade;
+        if (!string.IsNullOrWhiteSpace(grade))
+            row.Grade = grade!;
+    }
 
     private RenderFragment RenderNumericField(int? value, Action<int?> setter) => builder =>
     {

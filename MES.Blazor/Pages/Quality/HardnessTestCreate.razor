@@ -5,7 +5,11 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Shared
 @using MES.Core.DTOs.Quality
+@using MES.Core.DTOs.Batch
+@using MES.Core.DTOs.StandardRegister
 @inject HardnessTestService HardnessTestService
+@inject BatchService BatchService
+@inject SubStandardQuickViewService SubStandardQuickViewService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -81,24 +85,24 @@
                                     牌号 <span class="required-star">*</span>
                                 </MudTh>
                                 <MudTh Style="min-width:80px;">规格</MudTh>
+                                <MudTh Style="min-width:200px;">检验标准</MudTh>
+                                <MudTh Style="min-width:80px;">硬度模式</MudTh>
                                 <MudTh Style="min-width:70px;">试样编号</MudTh>
                                 <MudTh Style="min-width:80px;">试样尺寸</MudTh>
-                                <MudTh Style="min-width:100px;">检验标准</MudTh>
-                                <MudTh Style="min-width:80px;">硬度模式</MudTh>
                                 <MudTh Style="min-width:80px;">硬度测定值</MudTh>
                                 <MudTh Style="min-width:60px;">判定</MudTh>
                                 <MudTh Style="min-width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
-                                <MudTd>@RenderInputField(r.Inspector, v => r.Inspector = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.ProductionBatchNo, v => r.ProductionBatchNo = v!)</MudTd>
+                                <MudTd><InspectorAutocomplete Value="@r.Inspector" ValueChanged="@(v => r.Inspector = v ?? string.Empty)" /></MudTd>
+                                <MudTd>@RenderBatchNoField(r)</MudTd>
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Specification, v => r.Specification = v!)</MudTd>
+                                <MudTd>@RenderStandardField(r)</MudTd>
+                                <MudTd>@RenderInputField(r.HardnessMode, v => r.HardnessMode = v!)</MudTd>
                                 <MudTd>@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SampleSize, v => r.SampleSize = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.InspectionStandard, v => r.InspectionStandard = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.HardnessMode, v => r.HardnessMode = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.HardnessValue, v => r.HardnessValue = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v!)</MudTd>
                                 <MudTd>
@@ -153,6 +157,20 @@
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
 
+    /// <summary>硬度检验标准候选（子标准速览 洛氏/布氏/维氏 三列合并去重）</summary>
+    private List<string> _standardOptions = new();
+
+    /// <summary>子标准速览各检测项目列的候选值（硬度模式推导用）</summary>
+    private Dictionary<string, List<string>> _standardOptionsByField = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>生产批号→批次详情缓存（未命中同样缓存，避免同一批号重复请求）</summary>
+    private readonly Dictionary<string, ProductionBatchDetailDto?> _batchCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>标准号→子标准速览行缓存（未命中同样缓存）</summary>
+    private readonly Dictionary<string, SubStandardQuickViewDto?> _standardRowCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static readonly string[] HardnessFieldKeys = { "HardnessRockwell", "HardnessBrinell", "HardnessVickers" };
+
     private class EditRow
     {
         public string InspectionDate { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
@@ -165,17 +183,29 @@
         public string? InspectionStandard { get; set; }
         public string? HardnessMode { get; set; }
         public string? HardnessValue { get; set; }
-        public string? Judgment { get; set; }
+        public string? Judgment { get; set; } = "合格";
         public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!_rows.Any())
         {
             _rows.Add(new EditRow());
             _rows.Add(new EditRow());
             _rows.Add(new EditRow());
+        }
+
+        var options = await SubStandardQuickViewService.GetTestStandardOptionsAsync();
+        if (options.Success && options.Data != null)
+        {
+            _standardOptionsByField = new Dictionary<string, List<string>>(options.Data, StringComparer.OrdinalIgnoreCase);
+            var merged = new List<string>();
+            foreach (var key in HardnessFieldKeys)
+                if (_standardOptionsByField.TryGetValue(key, out var list))
+                    merged.AddRange(list);
+            _standardOptions = merged.Distinct(StringComparer.OrdinalIgnoreCase)
+                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToList();
         }
     }
 
@@ -199,6 +229,127 @@
         if (_rows.Count <= 1) return;
         _rows.Remove(row);
     }
+
+    // ========== 批次/子标准联动 ==========
+
+    /// <summary>批号变更：带出牌号 + 成品规格（查不到则清空）；并按批次标准号自动匹配检验标准与硬度模式</summary>
+    private async Task OnBatchNoChangedAsync(EditRow row, string? value)
+    {
+        row.ProductionBatchNo = value ?? string.Empty;
+        var key = row.ProductionBatchNo.Trim();
+        if (key.Length == 0)
+        {
+            row.Grade = string.Empty;
+            row.Specification = string.Empty;
+            return;
+        }
+
+        if (!_batchCache.TryGetValue(key, out var batch))
+        {
+            var result = await BatchService.GetByBatchNoAsync(key);
+            batch = result.Success ? result.Data : null;
+            _batchCache[key] = batch;
+        }
+
+        if (batch == null)
+        {
+            row.Grade = string.Empty;
+            row.Specification = string.Empty;
+            return;
+        }
+
+        row.Grade = batch.PlantGrade ?? string.Empty;
+        row.Specification = batch.Specification ?? string.Empty;
+
+        var standardRow = await GetStandardRowAsync(batch.StandardCode);
+        if (standardRow == null)
+        {
+            row.InspectionStandard = null;
+            row.HardnessMode = null;
+            return;
+        }
+
+        // 硬度三列：洛氏 → 布氏 → 维氏，取首个非空并同步硬度模式
+        row.InspectionStandard = FirstNonEmpty(
+            standardRow.HardnessRockwell, standardRow.HardnessBrinell, standardRow.HardnessVickers);
+        row.HardnessMode = !string.IsNullOrWhiteSpace(standardRow.HardnessRockwell) ? "洛氏"
+            : !string.IsNullOrWhiteSpace(standardRow.HardnessBrinell) ? "布氏"
+            : !string.IsNullOrWhiteSpace(standardRow.HardnessVickers) ? "维氏"
+            : null;
+    }
+
+    private static string? FirstNonEmpty(params string?[] values)
+        => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+
+    /// <summary>按标准号取子标准速览行（未命中返回 null）</summary>
+    private async Task<SubStandardQuickViewDto?> GetStandardRowAsync(string? standardCode)
+    {
+        var key = standardCode?.Trim() ?? string.Empty;
+        if (key.Length == 0) return null;
+        if (!_standardRowCache.TryGetValue(key, out var row))
+        {
+            var result = await SubStandardQuickViewService.GetByStandardNoAsync(key);
+            row = result.Success ? result.Data : null;
+            _standardRowCache[key] = row;
+        }
+        return row;
+    }
+
+    /// <summary>检验标准变更：按三列候选归属反推硬度模式（洛氏/布氏/维氏），均未命中则置空</summary>
+    private void OnStandardChanged(EditRow row, string? value)
+    {
+        row.InspectionStandard = value;
+        row.HardnessMode = DeriveHardnessMode(value);
+    }
+
+    private string? DeriveHardnessMode(string? standard)
+    {
+        var value = standard?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        for (var i = 0; i < HardnessFieldKeys.Length; i++)
+        {
+            if (_standardOptionsByField.TryGetValue(HardnessFieldKeys[i], out var list) &&
+                list.Contains(value, StringComparer.OrdinalIgnoreCase))
+                return i switch { 0 => "洛氏", 1 => "布氏", _ => "维氏" };
+        }
+        return null;
+    }
+
+    private Task<IEnumerable<string>> SearchStandardAsync(string? value, CancellationToken ct)
+    {
+        IEnumerable<string> result = string.IsNullOrWhiteSpace(value)
+            ? _standardOptions
+            : _standardOptions.Where(o => o.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(result);
+    }
+
+    /// <summary>生产批号输入：失焦后按批次带出牌号/规格</summary>
+    private RenderFragment RenderBatchNoField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Value", r.ProductionBatchNo);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnBatchNoChangedAsync(r, v)));
+        builder.CloseComponent();
+    };
+
+    /// <summary>检验标准：子标准速览 洛氏/布氏/维氏 合并候选下拉，允许自由输入</summary>
+    private RenderFragment RenderStandardField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudAutocomplete<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "CoerceValue", true);
+        builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+        builder.AddAttribute(6, "SearchFuncWithCancel", (Func<string?, CancellationToken, Task<IEnumerable<string>>>)SearchStandardAsync);
+        builder.AddAttribute(7, "Value", r.InspectionStandard);
+        builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnStandardChanged(r, v)));
+        builder.AddAttribute(9, "MaxItems", int.MaxValue);
+        builder.CloseComponent();
+    };
 
     private async Task Submit()
     {

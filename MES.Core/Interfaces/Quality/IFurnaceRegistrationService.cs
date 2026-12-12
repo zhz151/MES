@@ -39,6 +39,11 @@ public interface IFurnaceRegistrationService
     Task<string?> LookupPlantGradeAsync(string registeredGrade);
 
     /// <summary>
+    /// 根据炉号查询最近一条来料炉号登记（用于化学检验录入联动带出牌号）
+    /// </summary>
+    Task<FurnaceRegistrationDto?> LookupByFurnaceNumberAsync(string furnaceNumber);
+
+    /// <summary>
     /// 获取筛选上下文（各列的 DISTINCT 值，用于 ExcelFilter�?    /// </summary>
     Task<Dictionary<string, List<string>>> GetFilterContextsAsync();
 

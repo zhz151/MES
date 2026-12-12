@@ -290,7 +290,7 @@
                                            Variant="Variant.Outlined"
                                            SelectedValues="@SplitDuties(rowCache.ReportDuties)"
                                            SelectedValuesChanged="@(v => rowCache.ReportDuties = string.Join(",", v))"
-                                           ToStringFunc="@((string v) => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, v) ?? v)"
+                                           ToStringFunc="@((string v) => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, v) ?? ReportDutyKeys.ToChinese(v) ?? v)"
                                            Class="compact-input"
                                            PopoverClass="cell-multi-select-popover"
                                            Label="报工职责（可多选）">

@@ -273,6 +273,24 @@ public class FurnaceRegistrationServiceTests : TestBase
     }
 
     [Fact]
+    public async Task LookupPlantGradeAsync_前后空格与大小写不同_仍命中()
+    {
+        var ctx = CreateDbContext();
+        ctx.StandardGradeMappings.Add(new StandardGradeMapping
+        {
+            StandardGrade = "Q345B",
+            PlantGrade = "Q345B-Plant",
+            Density = 7.85m
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.LookupPlantGradeAsync("  q345b  ");
+
+        result.Should().Be("Q345B-Plant");
+    }
+
+    [Fact]
     public async Task LookupPlantGradeAsync_不存在_返回Null()
     {
         var ctx = CreateDbContext();
@@ -502,5 +520,52 @@ public class FurnaceRegistrationServiceTests : TestBase
         contexts["FurnaceNumber"].Should().HaveCount(1);
         contexts["Specification"].Should().BeEmpty();
         contexts["Remark"].Should().BeEmpty();
+    }
+
+    // ========== LookupByFurnaceNumberAsync ==========
+
+    [Fact]
+    public async Task LookupByFurnaceNumberAsync_多行同炉号_返回最近入库的一条()
+    {
+        var ctx = CreateDbContext();
+        ctx.FurnaceRegistrations.Add(new FurnaceRegistration
+        {
+            IncomingDate = new DateTime(2026, 1, 1),
+            RawMaterialUnit = "钢厂A",
+            RawMaterialType = MaterialForm.RoughTube,
+            RegisteredGrade = "旧牌号",
+            RelatedPlantGrade = "旧牌号",
+            FurnaceNumber = "FUR100",
+            Quantity = 1,
+            Weight = 10m
+        });
+        ctx.FurnaceRegistrations.Add(new FurnaceRegistration
+        {
+            IncomingDate = new DateTime(2026, 2, 1),
+            RawMaterialUnit = "钢厂A",
+            RawMaterialType = MaterialForm.RoughTube,
+            RegisteredGrade = "新牌号",
+            RelatedPlantGrade = null,
+            FurnaceNumber = "FUR100",
+            Quantity = 1,
+            Weight = 10m
+        });
+        await ctx.SaveChangesAsync();
+
+        var dto = await CreateService(ctx).LookupByFurnaceNumberAsync("FUR100");
+
+        dto.Should().NotBeNull();
+        dto!.RegisteredGrade.Should().Be("新牌号");
+        dto.RelatedPlantGrade.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task LookupByFurnaceNumberAsync_空值或未命中_返回null()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        (await svc.LookupByFurnaceNumberAsync("")).Should().BeNull();
+        (await svc.LookupByFurnaceNumberAsync("NOT-EXIST")).Should().BeNull();
     }
 }

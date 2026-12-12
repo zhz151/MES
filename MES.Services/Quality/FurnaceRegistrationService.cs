@@ -431,16 +431,70 @@ public class FurnaceRegistrationService : IFurnaceRegistrationService
 
     public async Task<string?> LookupPlantGradeAsync(string registeredGrade)
     {
-        if (string.IsNullOrWhiteSpace(registeredGrade))
+        var key = registeredGrade?.Trim();
+        if (string.IsNullOrEmpty(key))
             return null;
 
+        // 忽略首尾空格与大小写（Trim/ToUpper 由 EF 翻译为 LTRIM/RTRIM + UPPER）
+        var upperKey = key.ToUpper();
         var mapping = await _context.StandardGradeMappings
             .AsNoTracking()
-            .Where(m => m.StandardGrade == registeredGrade)
+            .Where(m => m.StandardGrade.Trim().ToUpper() == upperKey)
+            .OrderBy(m => m.Id)
             .Select(m => m.PlantGrade)
             .FirstOrDefaultAsync();
 
         return mapping;
+    }
+
+    public async Task<FurnaceRegistrationDto?> LookupByFurnaceNumberAsync(string furnaceNumber)
+    {
+        if (string.IsNullOrWhiteSpace(furnaceNumber))
+            return null;
+
+        var number = furnaceNumber.Trim();
+        var entity = await _context.FurnaceRegistrations
+            .AsNoTracking()
+            .Where(r => r.FurnaceNumber == number)
+            .OrderByDescending(r => r.IncomingDate)
+            .ThenByDescending(r => r.Id)
+            .FirstOrDefaultAsync();
+
+        if (entity == null) return null;
+
+        return new FurnaceRegistrationDto
+        {
+            Id = entity.Id,
+            IncomingDate = entity.IncomingDate,
+            RawMaterialUnit = entity.RawMaterialUnit,
+            RawMaterialType = entity.RawMaterialType,
+            RegisteredGrade = entity.RegisteredGrade,
+            RelatedPlantGrade = entity.RelatedPlantGrade,
+            FurnaceNumber = entity.FurnaceNumber,
+            Specification = entity.Specification,
+            Quantity = entity.Quantity,
+            Weight = entity.Weight,
+            Carbon = entity.Carbon,
+            Silicon = entity.Silicon,
+            Manganese = entity.Manganese,
+            Phosphorus = entity.Phosphorus,
+            Sulfur = entity.Sulfur,
+            Nickel = entity.Nickel,
+            Chromium = entity.Chromium,
+            Molybdenum = entity.Molybdenum,
+            Copper = entity.Copper,
+            Nitrogen = entity.Nitrogen,
+            Niobium = entity.Niobium,
+            Titanium = entity.Titanium,
+            Iron = entity.Iron,
+            Aluminum = entity.Aluminum,
+            Tungsten = entity.Tungsten,
+            Vanadium = entity.Vanadium,
+            PREN = entity.PREN,
+            Remark = entity.Remark,
+            CreatedTime = entity.CreatedTime,
+            UpdatedTime = entity.UpdatedTime
+        };
     }
 
     /// <summary>

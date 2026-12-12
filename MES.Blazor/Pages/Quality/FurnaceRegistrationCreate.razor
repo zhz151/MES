@@ -302,16 +302,19 @@
         _rows.Remove(row);
     }
 
+    /// <summary>登记牌号变更：按工厂牌号对照管理匹配标准牌号，带出关联工厂牌号（查不到则清空）</summary>
     private async Task LookupAndSetPlantGrade(EditRow row)
     {
         if (string.IsNullOrWhiteSpace(row.RegisteredGrade))
+        {
+            row.RelatedPlantGrade = null;
             return;
+        }
 
         var result = await FurnaceRegistrationService.LookupPlantGradeAsync(row.RegisteredGrade);
-        if (result.Success && !string.IsNullOrEmpty(result.Data))
-        {
-            row.RelatedPlantGrade = result.Data;
-        }
+        row.RelatedPlantGrade = result.Success && !string.IsNullOrWhiteSpace(result.Data)
+            ? result.Data
+            : null;
     }
 
     private async Task Submit()

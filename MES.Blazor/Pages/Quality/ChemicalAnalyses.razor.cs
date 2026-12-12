@@ -69,19 +69,20 @@ public partial class ChemicalAnalyses
         "Mo", "Cu", "N", "Nb", "Ti", "Fe", "Al", "W", "V"
     };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
-    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_chemical-analysis_v2）
+    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_chemical-analysis_v3）
     // v2：新增钒(V)列，需按默认顺序（W 之后）生效，旧持久化无该列会被追加到末尾
-    private const string ColumnPrefsVersion = "v2";
+    // v3：检验标准移到试样编号之前，并放宽检验员/检验标准列宽
+    private const string ColumnPrefsVersion = "v3";
 
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
         new() { Key = "AnalysisDate",    Label = "检验日期",   SortKey = "analysisdate", FilterType = "date", Width = "110" },
-        new() { Key = "Analyst",         Label = "检验员",     SortKey = "analyst", FilterType = "string", Width = "80" },
+        new() { Key = "Analyst",         Label = "检验员",     SortKey = "analyst", FilterType = "string", Width = "110" },
         new() { Key = "FurnaceNo",       Label = "炉号",       SortKey = "furnaceno", FilterType = "string", Width = "100" },
         new() { Key = "Grade",           Label = "牌号",       SortKey = "grade", FilterType = "string", Width = "100" },
+        new() { Key = "AnalysisStandard",Label = "检验标准",   SortKey = "analysisstandard", FilterType = "string", Width = "200" },
         new() { Key = "AnalysisCount",   Label = "试样编号",   SortKey = "analysiscount", Width = "80" },
-        new() { Key = "AnalysisStandard",Label = "检验标准",   SortKey = "analysisstandard", FilterType = "string", Width = "120" },
         new() { Key = "C",  Label = "C%",  SortKey = "c",  Width = "80" },
         new() { Key = "Si", Label = "Si%", SortKey = "si", Width = "80" },
         new() { Key = "Mn", Label = "Mn%", SortKey = "mn", Width = "80" },

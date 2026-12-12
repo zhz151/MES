@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components.Rendering;
 using Microsoft.JSInterop;
 using MudBlazor;
 using MES.Blazor.Components;
+using MES.Blazor.Helpers;
 using MES.Blazor.Models;
 using MES.Blazor.Services;
 using MES.Core.Models;
@@ -52,8 +53,9 @@ public partial class TensileTests
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     { "SampleNo", "OriginalGaugeLength", "FinalGaugeLength", "TensileStrength", "YieldStrengthRp02", "YieldStrengthRp1", "Elongation" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
-    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_tensile-test_v1）
-    private const string ColumnPrefsVersion = "v1";
+    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_tensile-test_v2）
+    // v2：检验标准移到试样编号/试样尺寸之前
+    private const string ColumnPrefsVersion = "v2";
 
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -63,9 +65,9 @@ public partial class TensileTests
         new() { Key = "ProductionBatchNo",          Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "100" },
         new() { Key = "Grade",              Label = "牌号",         SortKey = "grade", FilterType = "string", Width = "100" },
         new() { Key = "Specification",      Label = "规格",         SortKey = "specification", FilterType = "string", Width = "100" },
+        new() { Key = "InspectionStandard", Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "120" },
         new() { Key = "SampleNo",           Label = "试样编号",     SortKey = "sampleno", Width = "80" },
         new() { Key = "SampleSize",         Label = "试样尺寸(mm)", SortKey = "samplesize", FilterType = "string", Width = "120" },
-        new() { Key = "InspectionStandard", Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "120" },
         new() { Key = "OriginalGaugeLength",Label = "原始标距(mm)", SortKey = "originalgaugelength", Width = "100" },
         new() { Key = "FinalGaugeLength",   Label = "断后标距(mm)", SortKey = "finalgaugelength", Width = "100" },
         new() { Key = "TensileStrength",    Label = "抗拉强度(MPa)", SortKey = "tensilestrength", Width = "100" },
@@ -358,12 +360,12 @@ public partial class TensileTests
             case "SampleNo": RenderInt(builder, isEditing, cache?.SampleNo, v => { if (cache != null) cache.SampleNo = v; }, item.SampleNo); break;
             case "SampleSize": RenderStr(builder, isEditing, cache?.SampleSize, v => { if (cache != null) cache.SampleSize = v; }, item.SampleSize); break;
             case "InspectionStandard": RenderStr(builder, isEditing, cache?.InspectionStandard, v => { if (cache != null) cache.InspectionStandard = v; }, item.InspectionStandard); break;
-            case "OriginalGaugeLength": RenderDecimal(builder, isEditing, cache?.OriginalGaugeLength, v => { if (cache != null) cache.OriginalGaugeLength = v; }, item.OriginalGaugeLength); break;
-            case "FinalGaugeLength": RenderDecimal(builder, isEditing, cache?.FinalGaugeLength, v => { if (cache != null) cache.FinalGaugeLength = v; }, item.FinalGaugeLength); break;
-            case "TensileStrength": RenderDecimal(builder, isEditing, cache?.TensileStrength, v => { if (cache != null) cache.TensileStrength = v; }, item.TensileStrength); break;
-            case "YieldStrengthRp02": RenderDecimal(builder, isEditing, cache?.YieldStrengthRp02, v => { if (cache != null) cache.YieldStrengthRp02 = v; }, item.YieldStrengthRp02); break;
-            case "YieldStrengthRp1": RenderDecimal(builder, isEditing, cache?.YieldStrengthRp1, v => { if (cache != null) cache.YieldStrengthRp1 = v; }, item.YieldStrengthRp1); break;
-            case "Elongation": RenderDecimal(builder, isEditing, cache?.Elongation, v => { if (cache != null) cache.Elongation = v; }, item.Elongation); break;
+            case "OriginalGaugeLength": RenderDecimal(builder, isEditing, cache?.OriginalGaugeLength, v => { if (cache != null) cache.OriginalGaugeLength = v; }, item.OriginalGaugeLength, "F1", DisplayHelper.FormatDecimal1); break;
+            case "FinalGaugeLength": RenderDecimal(builder, isEditing, cache?.FinalGaugeLength, v => { if (cache != null) cache.FinalGaugeLength = v; }, item.FinalGaugeLength, "F1", DisplayHelper.FormatDecimal1); break;
+            case "TensileStrength": RenderDecimal(builder, isEditing, cache?.TensileStrength, v => { if (cache != null) cache.TensileStrength = v; }, item.TensileStrength, "F0", DisplayHelper.FormatDecimalIntRounded); break;
+            case "YieldStrengthRp02": RenderDecimal(builder, isEditing, cache?.YieldStrengthRp02, v => { if (cache != null) cache.YieldStrengthRp02 = v; }, item.YieldStrengthRp02, "F0", DisplayHelper.FormatDecimalIntRounded); break;
+            case "YieldStrengthRp1": RenderDecimal(builder, isEditing, cache?.YieldStrengthRp1, v => { if (cache != null) cache.YieldStrengthRp1 = v; }, item.YieldStrengthRp1, "F0", DisplayHelper.FormatDecimalIntRounded); break;
+            case "Elongation": RenderDecimal(builder, isEditing, cache?.Elongation, v => { if (cache != null) cache.Elongation = v; }, item.Elongation, "F0", DisplayHelper.FormatDecimalIntRounded); break;
             case "Judgment": RenderStr(builder, isEditing, cache?.Judgment, v => { if (cache != null) cache.Judgment = v; }, item.Judgment); break;
             case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
@@ -396,7 +398,7 @@ public partial class TensileTests
         else builder.AddContent(0, display?.ToString());
     }
 
-    private void RenderDecimal(RenderTreeBuilder builder, bool isEditing, decimal? cacheVal, Action<decimal?> setter, decimal? display)
+    private void RenderDecimal(RenderTreeBuilder builder, bool isEditing, decimal? cacheVal, Action<decimal?> setter, decimal? display, string format, Func<decimal?, string> formatter)
     {
         if (isEditing)
         {
@@ -404,9 +406,10 @@ public partial class TensileTests
             builder.AddAttribute(1, "Value", cacheVal);
             builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, setter));
             builder.AddAttribute(3, "Class", "compact-input"); builder.AddAttribute(4, "HideSpinButtons", true);
+            builder.AddAttribute(5, "Format", format);
             builder.CloseComponent();
         }
-        else builder.AddContent(0, display?.ToString());
+        else builder.AddContent(0, formatter(display));
     }
 
     private async Task SavePageStateAsync()

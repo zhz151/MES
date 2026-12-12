@@ -98,7 +98,7 @@ public static class AppMenu
             new() { Label = "坯料称重", Href = "/batch-weighings" },
             new() { Label = "工段委外", Href = "/section-outsources" },
             new() { Label = "委外单位管理", Href = "/outsource-vendors" },
-            new() { Label = "工艺卡打印", Href = "/process-card-print" },
+            // 2026-12-13：删除「工艺卡打印」菜单项（入口已在生产批次页页头按钮，避免重复）
         ] },
 
         // ─── 质量管理（含三级子组：巡检与自检、炉号/化学、理化检测）───

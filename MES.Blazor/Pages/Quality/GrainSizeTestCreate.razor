@@ -5,7 +5,11 @@
 @using Microsoft.AspNetCore.Authorization
 @using MES.Blazor.Shared
 @using MES.Core.DTOs.Quality
+@using MES.Core.DTOs.Batch
+@using MES.Core.DTOs.StandardRegister
 @inject GrainSizeTestService GrainSizeTestService
+@inject BatchService BatchService
+@inject SubStandardQuickViewService SubStandardQuickViewService
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
@@ -81,27 +85,27 @@
                                     牌号 <span class="required-star">*</span>
                                 </MudTh>
                                 <MudTh Style="min-width:80px;">规格</MudTh>
+                                <MudTh Style="min-width:200px;">检验标准</MudTh>
+                                <MudTh Style="min-width:80px;">晶粒度测定方法</MudTh>
                                 <MudTh Style="min-width:70px;">试样编号</MudTh>
                                 <MudTh Style="min-width:80px;">试样尺寸</MudTh>
-                                <MudTh Style="min-width:100px;">检验标准</MudTh>
-                                <MudTh Style="min-width:80px;">晶粒度等级</MudTh>
-                                <MudTh Style="min-width:80px;">晶粒度方法</MudTh>
-                                <MudTh Style="min-width:80px;">放大倍数</MudTh>
+                                <MudTh Style="min-width:80px;">观察倍数</MudTh>
+                                <MudTh Style="min-width:80px;">晶粒度级别</MudTh>
                                 <MudTh Style="min-width:60px;">判定</MudTh>
                                 <MudTh Style="min-width:100px;">操作</MudTh>
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
-                                <MudTd>@RenderInputField(r.Inspector, v => r.Inspector = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.ProductionBatchNo, v => r.ProductionBatchNo = v!)</MudTd>
+                                <MudTd><InspectorAutocomplete Value="@r.Inspector" ValueChanged="@(v => r.Inspector = v ?? string.Empty)" /></MudTd>
+                                <MudTd>@RenderBatchNoField(r)</MudTd>
                                 <MudTd>@RenderInputField(r.Grade, v => r.Grade = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Specification, v => r.Specification = v!)</MudTd>
+                                <MudTd>@RenderStandardField(r)</MudTd>
+                                <MudTd>@RenderInputField(r.GrainSizeMethod, v => r.GrainSizeMethod = v!)</MudTd>
                                 <MudTd>@RenderNumericField(r.SampleNo, v => r.SampleNo = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.SampleSize, v => r.SampleSize = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.InspectionStandard, v => r.InspectionStandard = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.GrainSizeGrade, v => r.GrainSizeGrade = v!)</MudTd>
-                                <MudTd>@RenderInputField(r.GrainSizeMethod, v => r.GrainSizeMethod = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Magnification, v => r.Magnification = v!)</MudTd>
+                                <MudTd>@RenderInputField(r.GrainSizeGrade, v => r.GrainSizeGrade = v!)</MudTd>
                                 <MudTd>@RenderInputField(r.Judgment, v => r.Judgment = v!)</MudTd>
                                 <MudTd>
                                     <MudIconButton Icon="@Icons.Material.Filled.PhotoCamera"
@@ -155,6 +159,17 @@
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
 
+    /// <summary>检验标准候选（子标准速览「晶粒度」列去重）</summary>
+    private List<string> _standardOptions = new();
+
+    /// <summary>生产批号→批次详情缓存（未命中同样缓存，避免同一批号重复请求）</summary>
+    private readonly Dictionary<string, ProductionBatchDetailDto?> _batchCache = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>标准号→子标准速览行缓存（未命中同样缓存）</summary>
+    private readonly Dictionary<string, SubStandardQuickViewDto?> _standardRowCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private const string StandardFieldKey = "GrainSize";
+
     private class EditRow
     {
         public string InspectionDate { get; set; } = DateTime.Now.ToString("yyyy-MM-dd");
@@ -163,16 +178,16 @@
         public string Grade { get; set; } = string.Empty;
         public string Specification { get; set; } = string.Empty;
         public int? SampleNo { get; set; }
-        public string? SampleSize { get; set; }
+        public string? SampleSize { get; set; } = "10mm*10mm";
         public string? InspectionStandard { get; set; }
         public string? GrainSizeGrade { get; set; }
-        public string? GrainSizeMethod { get; set; }
-        public string? Magnification { get; set; }
-        public string? Judgment { get; set; }
+        public string? GrainSizeMethod { get; set; } = "对比法";
+        public string? Magnification { get; set; } = "100";
+        public string? Judgment { get; set; } = "合格";
         public List<ScanPhotoItem> Photos { get; set; } = new();
     }
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         if (!_rows.Any())
         {
@@ -180,6 +195,11 @@
             _rows.Add(new EditRow());
             _rows.Add(new EditRow());
         }
+
+        var options = await SubStandardQuickViewService.GetTestStandardOptionsAsync();
+        if (options.Success && options.Data != null &&
+            options.Data.TryGetValue(StandardFieldKey, out var list))
+            _standardOptions = list;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -202,6 +222,94 @@
         if (_rows.Count <= 1) return;
         _rows.Remove(row);
     }
+
+    // ========== 批次/子标准联动 ==========
+
+    /// <summary>批号变更：带出牌号 + 成品规格（查不到则清空）；并按批次标准号自动匹配检验标准</summary>
+    private async Task OnBatchNoChangedAsync(EditRow row, string? value)
+    {
+        row.ProductionBatchNo = value ?? string.Empty;
+        var key = row.ProductionBatchNo.Trim();
+        if (key.Length == 0)
+        {
+            row.Grade = string.Empty;
+            row.Specification = string.Empty;
+            return;
+        }
+
+        if (!_batchCache.TryGetValue(key, out var batch))
+        {
+            var result = await BatchService.GetByBatchNoAsync(key);
+            batch = result.Success ? result.Data : null;
+            _batchCache[key] = batch;
+        }
+
+        if (batch == null)
+        {
+            row.Grade = string.Empty;
+            row.Specification = string.Empty;
+            return;
+        }
+
+        row.Grade = batch.PlantGrade ?? string.Empty;
+        row.Specification = batch.Specification ?? string.Empty;
+
+        var standardRow = await GetStandardRowAsync(batch.StandardCode);
+        row.InspectionStandard = standardRow == null ? null : FirstNonEmpty(standardRow.GrainSize);
+    }
+
+    private static string? FirstNonEmpty(params string?[] values)
+        => values.FirstOrDefault(v => !string.IsNullOrWhiteSpace(v))?.Trim();
+
+    /// <summary>按标准号取子标准速览行（未命中返回 null）</summary>
+    private async Task<SubStandardQuickViewDto?> GetStandardRowAsync(string? standardCode)
+    {
+        var key = standardCode?.Trim() ?? string.Empty;
+        if (key.Length == 0) return null;
+        if (!_standardRowCache.TryGetValue(key, out var row))
+        {
+            var result = await SubStandardQuickViewService.GetByStandardNoAsync(key);
+            row = result.Success ? result.Data : null;
+            _standardRowCache[key] = row;
+        }
+        return row;
+    }
+
+    private Task<IEnumerable<string>> SearchStandardAsync(string? value, CancellationToken ct)
+    {
+        IEnumerable<string> result = string.IsNullOrWhiteSpace(value)
+            ? _standardOptions
+            : _standardOptions.Where(o => o.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase));
+        return Task.FromResult(result);
+    }
+
+    /// <summary>生产批号输入：失焦后按批次带出牌号/规格</summary>
+    private RenderFragment RenderBatchNoField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudTextField<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "Value", r.ProductionBatchNo);
+        builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => OnBatchNoChangedAsync(r, v)));
+        builder.CloseComponent();
+    };
+
+    /// <summary>检验标准：子标准速览「晶粒度」候选下拉，允许自由输入</summary>
+    private RenderFragment RenderStandardField(EditRow r) => builder =>
+    {
+        builder.OpenComponent<MudAutocomplete<string>>(0);
+        builder.AddAttribute(1, "Dense", true);
+        builder.AddAttribute(2, "Variant", Variant.Outlined);
+        builder.AddAttribute(3, "Size", Size.Small);
+        builder.AddAttribute(4, "CoerceValue", true);
+        builder.AddAttribute(5, "ResetValueOnEmptyText", false);
+        builder.AddAttribute(6, "SearchFuncWithCancel", (Func<string?, CancellationToken, Task<IEnumerable<string>>>)SearchStandardAsync);
+        builder.AddAttribute(7, "Value", r.InspectionStandard);
+        builder.AddAttribute(8, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.InspectionStandard = v));
+        builder.AddAttribute(9, "MaxItems", int.MaxValue);
+        builder.CloseComponent();
+    };
 
     private async Task Submit()
     {

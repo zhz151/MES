@@ -68,6 +68,17 @@ public class FurnaceRegistrationService
         catch (Exception ex) { return ApiResponse<string?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<FurnaceRegistrationDto?>> LookupByFurnaceNumberAsync(string furnaceNumber)
+    {
+        try
+        {
+            var url = $"{BaseUrl}/by-number?furnaceNumber={Uri.EscapeDataString(furnaceNumber)}";
+            return await _http.GetFromJsonAsync<ApiResponse<FurnaceRegistrationDto?>>(url)
+                   ?? ApiResponse<FurnaceRegistrationDto?>.Ok(null, "查询成功");
+        }
+        catch (Exception ex) { return ApiResponse<FurnaceRegistrationDto?>.Ok(null, ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
     {
         try

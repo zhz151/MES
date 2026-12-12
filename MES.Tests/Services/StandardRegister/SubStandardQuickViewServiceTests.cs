@@ -191,4 +191,67 @@ public class SubStandardQuickViewServiceTests : TestBase
         contexts["FlaringTest"].Should().Equal("扩口不裂"); // 重复去重
         contexts.Should().ContainKey("ChemicalComposition");
     }
+
+    [Fact]
+    public async Task GetChemicalCompositionOptionsAsync_去重排序并排除空值()
+    {
+        var ctx = CreateDbContext();
+        ctx.SubStandardQuickViews.AddRange(
+            new SubStandardQuickView { StandardNo = "STD-A", ChemicalComposition = "GB/T 223" },
+            new SubStandardQuickView { StandardNo = "STD-B", ChemicalComposition = "GB/T 223" },
+            new SubStandardQuickView { StandardNo = "STD-C", ChemicalComposition = null },
+            new SubStandardQuickView { StandardNo = "STD-D", ChemicalComposition = "" },
+            new SubStandardQuickView { StandardNo = "STD-E", ChemicalComposition = "ASTM E415" });
+        await ctx.SaveChangesAsync();
+
+        var options = await CreateService(ctx).GetChemicalCompositionOptionsAsync();
+
+        options.Should().Equal("ASTM E415", "GB/T 223");
+    }
+
+    [Fact]
+    public async Task GetByStandardNoAsync_命中返回整行_未命中返回null()
+    {
+        var ctx = CreateDbContext();
+        ctx.SubStandardQuickViews.Add(new SubStandardQuickView
+        {
+            StandardNo = "GB/T 14976",
+            HardnessRockwell = "GB/T 230.1",
+            GrainSize = "GB/T 6394",
+            ExpandingTest = "GB/T 242"
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+
+        var hit = await svc.GetByStandardNoAsync(" GB/T 14976 ");
+        hit.Should().NotBeNull();
+        hit!.GrainSize.Should().Be("GB/T 6394");
+        hit.ExpandingTest.Should().Be("GB/T 242");
+
+        (await svc.GetByStandardNoAsync("不存在的标准号")).Should().BeNull();
+        (await svc.GetByStandardNoAsync("  ")).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetTestStandardOptionsAsync_按列去重排序排除空值()
+    {
+        var ctx = CreateDbContext();
+        ctx.SubStandardQuickViews.AddRange(
+            new SubStandardQuickView { StandardNo = "STD-A", HardnessRockwell = "GB/T 230.1", GrainSize = "GB/T 6394" },
+            new SubStandardQuickView { StandardNo = "STD-B", HardnessRockwell = "GB/T 230.1", GrainSize = "GB/T 6394" },
+            new SubStandardQuickView { StandardNo = "STD-C", HardnessRockwell = null, GrainSize = "ASTM E112" },
+            new SubStandardQuickView { StandardNo = "STD-D", HardnessRockwell = "  ", GrainSize = null });
+        await ctx.SaveChangesAsync();
+
+        var options = await CreateService(ctx).GetTestStandardOptionsAsync();
+
+        options["HardnessRockwell"].Should().Equal("GB/T 230.1");
+        options["GrainSize"].Should().Equal("ASTM E112", "GB/T 6394");
+        options["PittingCorrosion"].Should().BeEmpty();
+        options.Should().ContainKeys(
+            "HardnessRockwell", "HardnessBrinell", "HardnessVickers", "GrainSize",
+            "PittingCorrosion", "IntergranularCorrosion", "TensileRoomTemp",
+            "FerriteContent", "FlatteningTest", "ExpandingTest");
+    }
 }

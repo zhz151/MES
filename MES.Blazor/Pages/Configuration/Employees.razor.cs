@@ -89,7 +89,7 @@ public partial class Employees
         string.IsNullOrWhiteSpace(value)
             ? string.Empty
             : string.Join("、", value.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(s => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, s.Trim()) ?? s.Trim()));
+                .Select(s => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, s.Trim()) ?? ReportDutyKeys.ToChinese(s.Trim()) ?? s.Trim()));
 
     // ========== 选择/打印 ==========
     private HashSet<int> selectedIds = new();
@@ -301,7 +301,7 @@ public partial class Employees
                 {
                     "SectionName" => SectionDisplayHelper.GetSectionNameText(v),
                     "GroupName" => FormatProcesses(v),
-                    "ReportDuties" => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, v) ?? v,
+                    "ReportDuties" => DictValueDisplayHelper.GetText(DictValueDefaults.ReportDutyKey, v) ?? ReportDutyKeys.ToChinese(v) ?? v,
                     "IsActive" => v == "True" ? "启用" : "停用",
                     _ => v
                 },

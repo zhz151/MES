@@ -76,6 +76,26 @@ public static class DisplayHelper
     public static string FormatNullableDecimalAsIntZeroAsEmpty(decimal? value) => value is > 0 ? ((int)value.Value).ToString() : "";
 
     /// <summary>
+    /// 检验数值显示：保留 1 位小数（AwayFromZero，仅显示层，不改写落库值）
+    /// </summary>
+    public static string FormatDecimal1(decimal value) => Math.Round(value, 1, MidpointRounding.AwayFromZero).ToString("F1");
+
+    /// <summary>
+    /// 检验数值显示（可空版）：保留 1 位小数，null 显示空
+    /// </summary>
+    public static string FormatDecimal1(decimal? value) => value.HasValue ? FormatDecimal1(value.Value) : "";
+
+    /// <summary>
+    /// 检验数值显示：四舍五入取整（AwayFromZero，仅显示层，不改写落库值）
+    /// </summary>
+    public static string FormatDecimalIntRounded(decimal value) => Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("F0");
+
+    /// <summary>
+    /// 检验数值显示（可空版）：四舍五入取整，null 显示空
+    /// </summary>
+    public static string FormatDecimalIntRounded(decimal? value) => value.HasValue ? FormatDecimalIntRounded(value.Value) : "";
+
+    /// <summary>
     /// 数量/重量前端收敛：四舍五入保留≤1位小数并去除尾零（米数/合同重量/理算重量）
     /// </summary>
     public static string FormatWeight1(decimal value) => Math.Round(value, 1, MidpointRounding.AwayFromZero).ToString("G29");

@@ -43,6 +43,26 @@ public class SubStandardQuickViewService
         catch (Exception ex) { return ApiResponse<object>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    public async Task<ApiResponse<List<string>>> GetChemicalCompositionOptionsAsync()
+    {
+        try { return await _http.GetFromJsonAsync<ApiResponse<List<string>>>($"{BaseUrl}/chemical-composition-options") ?? ApiResponse<List<string>>.Fail("获取检验标准候选失败"); }
+        catch (Exception ex) { return ApiResponse<List<string>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>按标准号取子标准速览（检验标准自动匹配用；未命中 Data 为 null）</summary>
+    public async Task<ApiResponse<SubStandardQuickViewDto?>> GetByStandardNoAsync(string standardNo)
+    {
+        try { return await _http.GetFromJsonAsync<ApiResponse<SubStandardQuickViewDto?>>($"{BaseUrl}/by-standard-no/{Uri.EscapeDataString(standardNo)}") ?? ApiResponse<SubStandardQuickViewDto?>.Fail("获取子标准失败"); }
+        catch (Exception ex) { return ApiResponse<SubStandardQuickViewDto?>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>各理化检测项目列去重候选值（「检验标准」下拉用）</summary>
+    public async Task<ApiResponse<Dictionary<string, List<string>>>> GetTestStandardOptionsAsync()
+    {
+        try { return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/test-standard-options") ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取检验标准候选失败"); }
+        catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
     {
         try { return await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, List<string>>>>($"{BaseUrl}/filter-contexts") ?? ApiResponse<Dictionary<string, List<string>>>.Fail("获取筛选上下文失败"); }

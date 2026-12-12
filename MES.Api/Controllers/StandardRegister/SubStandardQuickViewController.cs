@@ -76,6 +76,39 @@ public class SubStandardQuickViewController : ControllerBase
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
+    /// <summary>
+    /// 「化学分析(成品)」列去重候选值（化学检验「检验标准」下拉用）
+    /// </summary>
+    [HttpGet("chemical-composition-options")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<List<string>>>> GetChemicalCompositionOptions()
+    {
+        var result = await _service.GetChemicalCompositionOptionsAsync();
+        return Ok(ApiResponse<List<string>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 按标准号取子标准速览（理化检验「检验标准」按批次标准号自动匹配用，未命中 Data 为 null）
+    /// </summary>
+    [HttpGet("by-standard-no/{standardNo}")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<SubStandardQuickViewDto?>>> GetByStandardNo(string standardNo)
+    {
+        var result = await _service.GetByStandardNoAsync(standardNo);
+        return Ok(ApiResponse<SubStandardQuickViewDto?>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 各理化检测项目列去重候选值（8 个理化检验新建页「检验标准」下拉用）
+    /// </summary>
+    [HttpGet("test-standard-options")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<Dictionary<string, List<string>>>>> GetTestStandardOptions()
+    {
+        var result = await _service.GetTestStandardOptionsAsync();
+        return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result, "查询成功"));
+    }
+
     // ========== 打印 ==========
 
     /// <summary>批量打印选中记录（PDF 文件）</summary>

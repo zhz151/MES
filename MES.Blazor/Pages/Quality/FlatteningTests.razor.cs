@@ -52,8 +52,9 @@ public partial class FlatteningTests
     private static readonly HashSet<string> _centerColumnKeys = new(StringComparer.Ordinal)
     { "SampleNo", "FlatteningGap" };
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
-    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_flattening-test_v1）
-    private const string ColumnPrefsVersion = "v1";
+    // 列偏好版本号：默认列显隐收敛后 +1，强制旧持久化失效（key=col_prefs_flattening-test_v2）
+    // v2：检验标准移到试样编号/试样尺寸之前
+    private const string ColumnPrefsVersion = "v2";
 
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -63,9 +64,9 @@ public partial class FlatteningTests
         new() { Key = "ProductionBatchNo",         Label = "生产批号",     SortKey = "productionbatchno", FilterType = "string", Width = "100" },
         new() { Key = "Grade",             Label = "牌号",         SortKey = "grade", FilterType = "string", Width = "100" },
         new() { Key = "Specification",     Label = "规格",         SortKey = "specification", FilterType = "string", Width = "100" },
+        new() { Key = "InspectionStandard",Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "120" },
         new() { Key = "SampleNo",          Label = "试样编号",     SortKey = "sampleno", Width = "80" },
         new() { Key = "SampleSize",        Label = "试样尺寸(mm)", SortKey = "samplesize", FilterType = "string", Width = "120" },
-        new() { Key = "InspectionStandard",Label = "检验标准",     SortKey = "inspectionstandard", FilterType = "string", Width = "120" },
         new() { Key = "FlatteningGap",     Label = "压后平板间距", SortKey = "flatteninggap", Width = "110" },
         new() { Key = "Observation",       Label = "观察",         SortKey = "observation", FilterType = "string", Width = "150" },
         new() { Key = "Judgment",          Label = "判定",         SortKey = "judgment", FilterType = "string", Width = "80" },

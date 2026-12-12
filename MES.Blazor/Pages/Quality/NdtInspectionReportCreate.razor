@@ -91,7 +91,7 @@
                             </HeaderContent>
                             <RowTemplate Context="r">
                                 <MudTd>@RenderDateField(r)</MudTd>
-                                <MudTd>@RenderInputField(r.Inspector, v => r.Inspector = v!)</MudTd>
+                                <MudTd><InspectorAutocomplete Value="@r.Inspector" ValueChanged="@(v => r.Inspector = v ?? string.Empty)" DutyKey="@ReportDutyKeys.NdtInspection" /></MudTd>
                                 <MudTd>@RenderInputField(r.ProductionBatchNo, v => r.ProductionBatchNo = v!)</MudTd>
                                 <MudTd>
                                     <MudSelect T="string" @bind-Value="r.InspectionType" Dense="true"

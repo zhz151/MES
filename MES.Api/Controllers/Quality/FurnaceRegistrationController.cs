@@ -127,6 +127,20 @@ public class FurnaceRegistrationController : ControllerBase
     }
 
     /// <summary>
+    /// 根据炉号查询最近一条来料炉号登记（用于化学检验录入联动带出牌号）
+    /// </summary>
+    [HttpGet("by-number")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<ActionResult<ApiResponse<FurnaceRegistrationDto?>>> LookupByFurnaceNumber(
+        [FromQuery] string furnaceNumber)
+    {
+        if (string.IsNullOrWhiteSpace(furnaceNumber))
+            return Ok(ApiResponse<FurnaceRegistrationDto?>.Ok(null, "查询成功"));
+        var result = await _service.LookupByFurnaceNumberAsync(furnaceNumber);
+        return Ok(ApiResponse<FurnaceRegistrationDto?>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
     /// 删除来料炉号登记
     /// </summary>
     [HttpDelete("{id}")]

@@ -224,6 +224,69 @@ public class SubStandardQuickViewService : ISubStandardQuickViewService
         return SubStandardQuickViewPrintHelper.GenerateBatchPdf(selected, columns);
     }
 
+    public async Task<List<string>> GetChemicalCompositionOptionsAsync()
+    {
+        return await _context.SubStandardQuickViews
+            .AsNoTracking()
+            .Where(x => x.ChemicalComposition != null && x.ChemicalComposition != "")
+            .Select(x => x.ChemicalComposition!)
+            .Distinct()
+            .OrderBy(x => x)
+            .ToListAsync();
+    }
+
+    public async Task<SubStandardQuickViewDto?> GetByStandardNoAsync(string standardNo)
+    {
+        var normalized = standardNo?.Trim() ?? string.Empty;
+        if (normalized.Length == 0) return null;
+
+        var entity = await _context.SubStandardQuickViews
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.StandardNo == normalized);
+        return entity == null ? null : ToDto(entity);
+    }
+
+    public async Task<Dictionary<string, List<string>>> GetTestStandardOptionsAsync()
+    {
+        var rows = await _context.SubStandardQuickViews
+            .AsNoTracking()
+            .Select(x => new
+            {
+                x.HardnessRockwell,
+                x.HardnessBrinell,
+                x.HardnessVickers,
+                x.GrainSize,
+                x.PittingCorrosion,
+                x.IntergranularCorrosion,
+                x.TensileRoomTemp,
+                x.FerriteContent,
+                x.FlatteningTest,
+                x.ExpandingTest
+            })
+            .ToListAsync();
+
+        static List<string> Collect(IEnumerable<string?> values) => values
+            .Where(v => !string.IsNullOrWhiteSpace(v))
+            .Select(v => v!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(v => v, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        return new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["HardnessRockwell"] = Collect(rows.Select(r => r.HardnessRockwell)),
+            ["HardnessBrinell"] = Collect(rows.Select(r => r.HardnessBrinell)),
+            ["HardnessVickers"] = Collect(rows.Select(r => r.HardnessVickers)),
+            ["GrainSize"] = Collect(rows.Select(r => r.GrainSize)),
+            ["PittingCorrosion"] = Collect(rows.Select(r => r.PittingCorrosion)),
+            ["IntergranularCorrosion"] = Collect(rows.Select(r => r.IntergranularCorrosion)),
+            ["TensileRoomTemp"] = Collect(rows.Select(r => r.TensileRoomTemp)),
+            ["FerriteContent"] = Collect(rows.Select(r => r.FerriteContent)),
+            ["FlatteningTest"] = Collect(rows.Select(r => r.FlatteningTest)),
+            ["ExpandingTest"] = Collect(rows.Select(r => r.ExpandingTest))
+        };
+    }
+
     public async Task<Dictionary<string, List<string>>> GetFilterContextsAsync()
     {
         var all = await _context.SubStandardQuickViews

@@ -1,0 +1,62 @@
+@* 检验员下拉：按员工「报工职责」过滤候选（理化检验 / 无损检验），允许自由输入 *@
+@using System.Collections.Concurrent
+@inject EmployeeService EmployeeService
+
+<MudAutocomplete T="string"
+                 Dense="true"
+                 Variant="Variant.Outlined"
+                 Size="Size.Small"
+                 CoerceValue="true"
+                 ResetValueOnEmptyText="false"
+                 Value="Value"
+                 ValueChanged="OnValueChanged"
+                 SearchFuncWithCancel="SearchAsync"
+                 MaxItems="int.MaxValue" />
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>报工职责 Key：理化检验用 LabInspection（默认），无损检验用 NdtInspection</summary>
+    [Parameter] public string DutyKey { get; set; } = ReportDutyKeys.LabInspection;
+
+    // 同一会话内按职责缓存候选（列表页一页可能渲染多个本组件，避免重复请求；
+    // 员工档案变更后刷新页面即可重新加载）
+    private static readonly ConcurrentDictionary<string, List<string>> Cache = new();
+
+    private List<string>? _items;
+
+    private async Task<IEnumerable<string>> SearchAsync(string? value, CancellationToken ct)
+    {
+        var items = await EnsureLoadedAsync();
+        return string.IsNullOrWhiteSpace(value)
+            ? items
+            : items.Where(n => n.Contains(value.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<List<string>> EnsureLoadedAsync()
+    {
+        if (_items != null) return _items;
+        if (Cache.TryGetValue(DutyKey, out var cached)) return _items = cached;
+
+        var r = await EmployeeService.GetByDutyAsync(DutyKey);
+        if (!r.Success) return _items = new List<string>();
+
+        var employees = r.Data;
+        // 该职责无人配置时回退全员（与称重/巡检候选同口径）
+        if (employees is not { Count: > 0 })
+            employees = (await EmployeeService.GetAllActiveAsync()).Data;
+
+        var names = (employees ?? new List<EmployeeDto>())
+            .Select(e => e.Name)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        Cache[DutyKey] = names;
+        return _items = names;
+    }
+
+    private Task OnValueChanged(string? v) => ValueChanged.InvokeAsync(v);
+}
