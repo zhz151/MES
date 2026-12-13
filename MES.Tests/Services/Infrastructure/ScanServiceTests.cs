@@ -1,4 +1,5 @@
 using FluentAssertions;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Data;
@@ -313,5 +314,183 @@ public class ScanServiceTests : TestBase
         var result = await svc.GetBatchProcessGroupsAsync(batch.ProductionBatchNo);
 
         result.ProcessGroups[0].SectionNames.Should().Contain("包装");
+    }
+
+    // ========== 自动算重取数（2026-12-13 与生产记录新建页统一口径） ==========
+
+    [Fact]
+    public async Task ResolveAsync_无称重记录_返回理论支数与理论重量()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, group) = await SeedBatchWithGroupAsync(ctx);
+        batch.CurrentValidWeight = 2000;
+        batch.CurrentValidQty = 100;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
+
+        result.WeighingQuantity.Should().BeNull();
+        result.WeighingWeight.Should().BeNull();
+        // 首道生产模式：理论支数 = 批次现有效支数；理论重量 = 批次现有效原料重量
+        result.TheoreticalSectionQuantity.Should().Be(100);
+        result.TheoreticalSectionWeight.Should().Be(2000);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_多次称重_取最近一次()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, group) = await SeedBatchWithGroupAsync(ctx);
+        ctx.BatchWeighings.AddRange(
+            new BatchWeighing
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = group.Id,
+                ProductionBatchNo = batch.ProductionBatchNo,
+                ProcessName = group.ProcessName,
+                SequenceNumber = group.SequenceNumber,
+                Quantity = 90,
+                Weight = 1800m,
+                WeighDate = DateTime.Today.AddDays(-1)
+            },
+            new BatchWeighing
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = group.Id,
+                ProductionBatchNo = batch.ProductionBatchNo,
+                ProcessName = group.ProcessName,
+                SequenceNumber = group.SequenceNumber,
+                Quantity = 95,
+                Weight = 1900m,
+                WeighDate = DateTime.Today
+            });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
+
+        result.WeighingQuantity.Should().Be(95);
+        result.WeighingWeight.Should().Be(1900m);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_已有生产记录_返回该生产模式记录条数()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, group) = await SeedBatchWithGroupAsync(ctx);
+        ctx.ProductionRecords.AddRange(
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = group.Id,
+                ProcessName = group.ProcessName,
+                ManufacturingSpec = group.ManufacturingSpec,
+                SectionName = SectionKeys.ColdRolling,
+                SequenceNumber = 1,
+                ExecDate = DateTime.Today.AddDays(-1),
+                Quantity = 50,
+                Weight = 1200m
+            },
+            new ProductionRecord
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = group.Id,
+                ProcessName = group.ProcessName,
+                ManufacturingSpec = group.ManufacturingSpec,
+                SectionName = SectionKeys.ColdRolling,
+                SequenceNumber = 1,
+                ExecDate = DateTime.Today,
+                Quantity = 50,
+                Weight = 1250m
+            });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
+
+        result.ReportedRecordCount.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_断切倍率_理论支数按前道累乘()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, firstGroup) = await SeedBatchWithGroupAsync(ctx);
+        batch.CurrentValidQty = 100;
+        firstGroup.CuttingTreatment = 2; // 断切成两支
+
+        var secondGroup = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "50冷轧",
+            ManufacturingSpec = "219*8",
+            ColdRolling = 1
+        };
+        ctx.ProcessGroups.Add(secondGroup);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, secondGroup.Id);
+
+        // 前道断切倍率 2 → 理论投入支数 100 × 2 = 200
+        result.TheoreticalSectionQuantity.Should().Be(200);
+    }
+
+    [Fact]
+    public async Task ResolveAsync_断切之后的下游工段_取断切累计锚点而非称重支数()
+    {
+        using var ctx = CreateDbContext();
+        var (batch, group) = await SeedBatchWithGroupAsync(ctx, configureGroup: g =>
+        {
+            g.ColdRolling = 1;
+            g.OilPipeCut = 2;
+            g.Degrease = 3;
+            g.CuttingTreatment = 2;
+        });
+        batch.CurrentValidWeight = 1050;
+        batch.CurrentValidQty = 40;
+        await ctx.SaveChangesAsync();
+
+        // 坯料称重：断切前 39 支 / 990kg
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessName = group.ProcessName,
+            SequenceNumber = group.SequenceNumber,
+            Quantity = 39,
+            Weight = 990m,
+            WeighDate = DateTime.Today
+        });
+        // 已登记断切：78 支 / 990kg（质量守恒）
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = group.ProcessName,
+            ManufacturingSpec = group.ManufacturingSpec,
+            SectionName = SectionKeys.OilPipeCut,
+            SequenceNumber = 2,
+            Quantity = 78,
+            Weight = 990m,
+            ExecDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.ResolveAsync(batch.ProductionBatchNo, group.Id);
+
+        // 断切前（冷轧）：称重锚点 39 / 990
+        result.SectionAutoQuantities[SectionKeys.ColdRolling].Should().Be(39);
+        result.SectionAutoWeights[SectionKeys.ColdRolling].Should().Be(990m);
+        // 断切本行：默认建议 = 39 × 2 = 78
+        result.SectionAutoQuantities[SectionKeys.OilPipeCut].Should().Be(78);
+        // 断切之后（去油）：断切累计 78 / 990
+        result.SectionAutoQuantities[SectionKeys.Degrease].Should().Be(78);
+        result.SectionAutoWeights[SectionKeys.Degrease].Should().Be(990m);
+        result.SectionAutoUnitWeights[SectionKeys.Degrease].Should().Be(990m / 78);
     }
 }

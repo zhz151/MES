@@ -13,7 +13,7 @@ namespace MES.Services.Helpers;
 /// <item>第 1 道 = 批次现有效原料重量 W₀（不扣减）；</item>
 /// <item>第 i 道 = W₀ × (1 − (i − 1) × r)，四舍五入取整（<see cref="MidpointRounding.AwayFromZero"/>）；</item>
 /// <item>「附加成检」计入递减道次；成检及其后道统一取成检的理论重量（后道冻结）；</item>
-/// <item>「在制检」与「工段全空」的生产模式不计道次。</item>
+/// <item>「在制检」不计损耗道次（自身不扣、后续不因此多扣），但其断切倍率参与支数累乘；「工段全空」的生产模式不计任何道次。</item>
 /// </list>
 /// <para>
 /// ⚠️ 仅用于非变形道次的理论重量；变形三工段（冷轧/冷拔/其它变形）的加工重量
@@ -83,6 +83,34 @@ public static class ProcessDiscountCalculator
         }
 
         return steps;
+    }
+
+    /// <summary>
+    /// 本生产模式的理论投入支数 = 批次现有效支数 × 本生产模式之前各生产模式的断切倍率累乘（断切倍率空 = 1）。
+    /// <para>
+    /// 在制检口径（2026-12-13 与 <see cref="ComputeCompletedWeights"/>、检验记录支数统一）：
+    /// 「在制检」占支数道次、其断切倍率参与累乘，但不计损耗道次；工段全空的生产模式不参与。
+    /// 生产记录新建页与扫码报工的自动算重共用本方法。
+    /// </para>
+    /// </summary>
+    /// <param name="processGroups">批次全部生产模式</param>
+    /// <param name="target">目标生产模式</param>
+    /// <param name="currentValidQty">批次现有效支数</param>
+    public static int ComputeTheoreticalQuantity(
+        IEnumerable<ProcessGroup> processGroups,
+        ProcessGroup target,
+        int currentValidQty)
+    {
+        var ratio = 1;
+        foreach (var pg in processGroups
+            .Where(p => p.SequenceNumber < target.SequenceNumber)
+            .Where(p => p.GetNonEmptySections().Count > 0)
+            .OrderBy(p => p.SequenceNumber))
+        {
+            ratio *= pg.CuttingTreatment ?? 1;
+        }
+
+        return (int)Math.Round(currentValidQty * (decimal)ratio, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>

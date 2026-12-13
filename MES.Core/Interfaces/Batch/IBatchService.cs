@@ -104,12 +104,12 @@ public interface IBatchService
     Task<List<ProductionBatchWorkOrderMismatchDto>> VerifyWorkOrderNosAsync();
 
     /// <summary>
-    /// 根据批次号获取批次详情（含生产模式，用于前端自动填充）
+    /// 根据生产批号获取批次详情（含生产模式，用于前端自动填充）
     /// </summary>
     Task<ProductionBatchDetailDto> GetByBatchNoAsync(string batchNo);
 
     /// <summary>
-    /// 根据批次号获取生产模式（用于前端自动填充，返回 CreateProcessGroupRequest 列表）
+    /// 根据生产批号获取生产模式（用于前端自动填充，返回 CreateProcessGroupRequest 列表）
     /// </summary>
     Task<List<CreateProcessGroupRequest>> GetProcessGroupsByBatchNoAsync(string batchNo);
 

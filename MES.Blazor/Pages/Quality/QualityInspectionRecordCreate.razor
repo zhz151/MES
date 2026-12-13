@@ -293,7 +293,8 @@
         new() { Key = "SourceUnit",               Label = "来料单位",                    GroupKey = 2, GroupName = "生产批次" },
         new() { Key = "FurnaceNo",                Label = "炉号",                        GroupKey = 2, GroupName = "生产批次" },
         new() { Key = "WorkOrderNo",              Label = "关联工单号",                  GroupKey = 2, GroupName = "生产批次" },
-        new() { Key = "SalesOrderNo",             Label = "关联订单号",                  GroupKey = 2, GroupName = "生产批次" },
+        // 关联订单号默认隐藏（可在列选择器中手动打开）
+        new() { Key = "SalesOrderNo",             Label = "关联订单号",                  GroupKey = 2, GroupName = "生产批次", Visible = false },
         new() { Key = "PlantGrade",               Label = "工厂牌号",                    GroupKey = 2, GroupName = "生产批次" },
         new() { Key = "ManufacturingSpec",        Label = "制造规格",                    GroupKey = 2, GroupName = "生产批次" },
 
@@ -330,7 +331,8 @@
     /// 2026-11-13 检验结果组新增「定尺」列 → 抬到 v4
     /// ⚠️ 必须抬版本：OnInitializedAsync 会按已保存偏好的 Key 顺序重排 _allColumns，不抬版本老用户看不到任何变化
     /// </summary>
-    private const string ColumnPrefsVersion = "v4";
+    // 2026-12-13：关联订单号默认隐藏 → v4 抬到 v5
+    private const string ColumnPrefsVersion = "v5";
 
     private async Task SaveColumnPrefs()
     {
@@ -391,6 +393,14 @@
         public string? ManufacturingSpec { get; set; }
         /// <summary>本行所选生产模式的单支重：成检=成品单支重；非成检=本道次做完后单支重（2026-11-06）</summary>
         public decimal? UnitWeight { get; set; }
+        /// <summary>支数锚点（2026-12-13，仅非成检行）：所选生产模式末尾的支数/重量/单支重（断切/定尺累计优先，其次称重、投料）</summary>
+        public int? AnchorQuantity { get; set; }
+        public decimal? AnchorWeight { get; set; }
+        public decimal? AnchorUnitWeight { get; set; }
+        /// <summary>定尺成品口径单支重（支数锚点的建议单支重，理论兜底时用于检验重量）</summary>
+        public decimal? SuggestedUnitWeight { get; set; }
+        /// <summary>无实测锚点、采用理论兜底（用于提示验收）</summary>
+        public bool IsTheoreticalFallback { get; set; }
         /// <summary>最近一次自动填充的重量（用于判断用户是否手工改过）</summary>
         public decimal? AutoWeight { get; set; }
         /// <summary>用户在本行手工改过重量（与 AutoWeight 不一致时不自动覆盖）</summary>
@@ -609,6 +619,11 @@
             newRow.IsFixedLength = source.IsFixedLength;
             newRow.ManufacturingSpec = source.ManufacturingSpec;
             newRow.UnitWeight = source.UnitWeight;
+            newRow.AnchorQuantity = source.AnchorQuantity;
+            newRow.AnchorWeight = source.AnchorWeight;
+            newRow.AnchorUnitWeight = source.AnchorUnitWeight;
+            newRow.SuggestedUnitWeight = source.SuggestedUnitWeight;
+            newRow.IsTheoreticalFallback = source.IsTheoreticalFallback;
             newRow.TagNo = source.TagNo;
             newRow.WorkOrderNo = source.WorkOrderNo;
             newRow.SalesOrderNo = source.SalesOrderNo;
@@ -647,6 +662,11 @@
         dest.BatchIsFixedLength = source.BatchIsFixedLength;
         dest.ManufacturingSpec = source.ManufacturingSpec;
         dest.UnitWeight = source.UnitWeight;
+        dest.AnchorQuantity = source.AnchorQuantity;
+        dest.AnchorWeight = source.AnchorWeight;
+        dest.AnchorUnitWeight = source.AnchorUnitWeight;
+        dest.SuggestedUnitWeight = source.SuggestedUnitWeight;
+        dest.IsTheoreticalFallback = source.IsTheoreticalFallback;
         // 生产批次快照
         dest.TagNo = source.TagNo;
         dest.WorkOrderNo = source.WorkOrderNo;
@@ -705,6 +725,12 @@
             : null;
         row.ManufacturingSpec = mode?.ManufacturingSpec;
         row.UnitWeight = mode?.SectionUnitWeight;
+        // 支数锚点（2026-12-13）：非成检行检验支数/重量默认取所选生产模式末尾的锚点
+        row.AnchorQuantity = mode?.AnchorQuantity;
+        row.AnchorWeight = mode?.AnchorWeight;
+        row.AnchorUnitWeight = mode?.AnchorUnitWeight;
+        row.SuggestedUnitWeight = mode?.SuggestedUnitWeight;
+        row.IsTheoreticalFallback = mode?.IsTheoreticalFallback ?? false;
 
         // 「定尺」默认值（2026-11-13）：仅成检行且批次所属工单为定尺族时默认「是」，其余默认「否」；用户可手工改
         row.IsFixedLength = mode?.IsFinalInspectionMode == true && row.BatchIsFixedLength;
@@ -730,6 +756,11 @@
         row.BatchIsFixedLength = false;
         row.ProcessGroupId = null;
         row.UnitWeight = null;
+        row.AnchorQuantity = null;
+        row.AnchorWeight = null;
+        row.AnchorUnitWeight = null;
+        row.SuggestedUnitWeight = null;
+        row.IsTheoreticalFallback = false;
         row.AutoWeight = null;
         if (!row.IsWeightManual)
             row.Weight = null;
@@ -1322,13 +1353,13 @@
     };
 
     /// <summary>
-    /// 检验重量自动回填（与「生产记录」新建页同一套三件套口径）：
-    /// 公式 = 单支重 × 检验支数，重量按 1 位小数收敛（服务端 CreateAsync 兜底同口径）。
-    /// <list type="bullet">
-    /// <item>支数清空 → 同步清空上次自动值（手工值保留）。</item>
-    /// <item>用户手工改过的重量（与 AutoWeight 不一致）不被覆盖。</item>
-    /// <item>支数/生产模式变更 → 覆盖上次自动值，不因「已有值」而失效。</item>
-    /// </list>
+    /// 检验重量自动回填（2026-12-14）：成检 / 非成检统一「本道次单支重 × 检验支数」。
+    /// <para>
+    /// 非成检「检验支数」为手工填写（不自动，锚点支数只作参考、不写入）；
+    /// 非成检单支重已由服务端按「断切/定尺锚点×(1−损耗率) → 理论兜底」算好，<b>不与称重关联</b>。
+    /// 支数清空 → 清空上次自动值（手工值保留）；用户手改过的重量不被覆盖。
+    /// 重量按 1 位小数收敛（服务端 CreateAsync 兜底同口径）。
+    /// </para>
     /// </summary>
     private void ApplyAutoWeight(EditRow r)
     {
@@ -1342,9 +1373,12 @@
             }
             return;
         }
-        if (r.UnitWeight is null) return;
 
-        var value = WeightRoundingHelper.Round(r.UnitWeight.Value * r.Quantity.Value);
+        decimal? value = r.UnitWeight is null
+            ? null
+            : WeightRoundingHelper.Round(r.UnitWeight.Value * r.Quantity.Value);
+
+        if (!value.HasValue) return;
 
         if (r.IsWeightManual && r.Weight != r.AutoWeight)
             return;

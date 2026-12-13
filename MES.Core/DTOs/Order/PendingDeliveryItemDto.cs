@@ -8,7 +8,7 @@ namespace MES.Core.DTOs.Order;
 public class PendingDeliveryItemDto
 {
     // ========== 仓库信息 ==========
-    /// <summary>库存批次（仓库批次号）</summary>
+    /// <summary>库存批次（入库号）</summary>
     public string InventoryBatchNo { get; set; } = null!;
     /// <summary>物料形态（2026-11-16 阶段 6：原「物料」旧枚举改为三维）</summary>
     public MaterialForm? MaterialForm { get; set; }

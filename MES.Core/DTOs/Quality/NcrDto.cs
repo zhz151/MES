@@ -28,6 +28,10 @@ public class NcrDto
     // 工单号/厂内牌号/规格：建单时固化快照（存档不随后续批次修改而变）；
     // 历史/导入数据快照为空时，服务端按 ProductionBatchNo 实时回退带出。
     public string? WorkOrderNo { get; set; }
+
+    /// <summary>订单号（服务端按生产批号实时带出，供工单进度树链接；无匹配为空）</summary>
+    public string? SalesOrderNo { get; set; }
+
     public string? PlantGrade { get; set; }
     public string? Specification { get; set; }
     public int? DefectiveQuantity { get; set; }

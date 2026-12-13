@@ -893,6 +893,15 @@ public class ProductionRecordService : IProductionRecordService
                     pendingCutWeightByKey[(batchId, pgId.Value)] = pendingCutWeight + (request.Weight ?? 0m);
             }
 
+            // 断切 / 定尺「加工支数」必填（创建路径；必须按切后支数填写）
+            // 定尺带明细行时，父记录支数由明细行切后支数汇总，无需另填；无明细时才校验父记录支数
+            if (request.SectionName == SectionKeys.OilPipeCut
+                || (request.SectionName == SectionKeys.CutToLength && request.CutLines.Count == 0))
+            {
+                if (request.Quantity is null or <= 0)
+                    requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」的加工支数必填，且必须按切后支数填写");
+            }
+
             // 定尺切割明细校验（逐长度行：非定尺工段不得带明细 + 预成切一致性 + 工单定尺长度集合 + 行内长度唯一）
             if (request.CutLines.Count > 0)
             {
@@ -1292,12 +1301,11 @@ public class ProductionRecordService : IProductionRecordService
     /// 重量 = 批次现有效原料重量按加工损耗率递减到本道次。
     /// </para>
     /// </summary>
-    public async Task<ProductionRecordInspectionDefaultsDto> GetInspectionDefaultsAsync(int productionBatchId, int processGroupId)
+    public async Task<ProductionRecordInspectionDefaultsDto> GetInspectionDefaultsAsync(
+        int productionBatchId, int processGroupId, string? sectionName = null)
     {
         var batch = await _context.ProductionBatches.AsNoTracking()
-            .Where(b => b.Id == productionBatchId)
-            .Select(b => new { b.Id, b.CurrentValidWeight, b.CurrentValidQty })
-            .FirstOrDefaultAsync()
+            .FirstOrDefaultAsync(b => b.Id == productionBatchId)
             ?? throw new BusinessException("批次不存在");
 
         // 理论重量递减口径需要生产模式全字段（工段非空判定），故整批加载
@@ -1321,19 +1329,10 @@ public class ProductionRecordService : IProductionRecordService
 
         // 理论投入支数 = 批次现有效支数 × 本生产模式之前各生产模式的断切倍率累乘（断切倍率空 = 1）
         // 有效道次口径与 ProcessDiscountCalculator 一致：排除在制检、排除工段全空
-        int? theoreticalSectionQuantity = null;
-        if (batch.CurrentValidQty.HasValue)
-        {
-            var ratio = 1;
-            foreach (var pg in processGroups
-                .Where(p => p.SequenceNumber < processGroup.SequenceNumber)
-                .Where(p => !string.Equals(p.ProcessName, ProcessKeys.InProcessRepair, StringComparison.OrdinalIgnoreCase))
-                .Where(p => p.GetNonEmptySections().Count > 0)
-                .OrderBy(p => p.SequenceNumber))
-                ratio *= pg.CuttingTreatment ?? 1;
-            theoreticalSectionQuantity = (int)Math.Round(
-                batch.CurrentValidQty.Value * (decimal)ratio, MidpointRounding.AwayFromZero);
-        }
+        int? theoreticalSectionQuantity = batch.CurrentValidQty.HasValue
+            ? ProcessDiscountCalculator.ComputeTheoreticalQuantity(
+                processGroups, processGroup, batch.CurrentValidQty.Value)
+            : null;
 
         // 坯料称重（该批次 + 该生产模式；跨天可多次，取最近一次，与委外自动填充口径一致）
         var weighing = await _context.BatchWeighings.AsNoTracking()
@@ -1343,6 +1342,104 @@ public class ProductionRecordService : IProductionRecordService
             .Select(w => new { w.Quantity, w.Weight, w.WeighDate })
             .FirstOrDefaultAsync();
 
+        // ===== 支数锚点（2026-12-13）：投料 / 称重 / 断切 / 定尺 4 点位 =====
+        // 读取全批生产记录与全批称重，交给统一解析器；无实测锚点时才回落理论推算。
+        int? sectionAutoQuantity = null;
+        decimal? sectionAutoWeight = null;
+        decimal? sectionAutoUnitWeight = null;
+        int? sectionAnchorQuantity = null;
+        decimal? sectionAnchorWeight = null;
+        decimal? suggestedUnitWeight = null;
+        string? sectionAutoSource = null;
+        var isTheoreticalFallback = false;
+
+        if (!string.IsNullOrWhiteSpace(sectionName))
+        {
+            var isTargetBranch = QuantityAnchorResolver.IsQuantityChangeSection(sectionName);
+
+            var records = await _context.ProductionRecords.AsNoTracking()
+                .Where(r => r.ProductionBatchId == productionBatchId)
+                .ToListAsync();
+            var weighings = await _context.BatchWeighings.AsNoTracking()
+                .Where(w => w.ProductionBatchId == productionBatchId)
+                .ToListAsync();
+
+            var anchor = QuantityAnchorResolver.Resolve(
+                batch, processGroups, records, weighings, processGroupId, sectionName);
+
+            // 投料锚点是批次「原始投料」，未经前序工序损耗 / 断切倍率；
+            // 本道次的实际入口量应投影为本道次理论值（支数按前序断切倍率累乘、重量按损耗率递减）。
+            // 称重 / 断切 / 定尺 为实测锚点，原样使用。
+            var anchorQuantity = anchor.Quantity;
+            var anchorWeight = anchor.Weight;
+            var anchorUnitWeight = anchor.UnitWeight;
+            if (anchor.HasAnchor
+                && string.Equals(anchor.Source, QuantityAnchorResolver.SourceInput, StringComparison.Ordinal)
+                && theoreticalSectionQuantity is > 0
+                && theoreticalSectionWeight.HasValue)
+            {
+                anchorQuantity = theoreticalSectionQuantity;
+                anchorWeight = theoreticalSectionWeight;
+                anchorUnitWeight = anchorWeight.Value / anchorQuantity.Value;
+            }
+
+            suggestedUnitWeight = QuantityAnchorResolver.ResolveSuggestedUnitWeight(batch, anchorUnitWeight);
+
+            if (anchor.HasAnchor)
+            {
+                sectionAnchorQuantity = anchorQuantity;
+                sectionAnchorWeight = anchorWeight;
+                sectionAutoQuantity = isTargetBranch
+                    ? QuantityAnchorResolver.SuggestBranchQuantity(anchorQuantity, processGroup)
+                    : anchorQuantity;
+                sectionAutoSource = anchor.Source;
+
+                if (isTargetBranch)
+                {
+                    // 断切/定尺：整数倍切分，切后单支重 = 切前单支重 ÷ N，重量随支数下降（切损不入批次重量）
+                    var split = WeightAutoFillHelper.SplitBranchWeight(
+                        sectionAutoQuantity, anchorQuantity, anchorWeight);
+                    sectionAutoWeight = split.Weight ?? anchorWeight;
+                    sectionAutoUnitWeight = split.UnitWeight ?? anchorUnitWeight;
+                }
+                else
+                {
+                    sectionAutoWeight = anchorWeight;
+                    sectionAutoUnitWeight = anchorUnitWeight;
+                }
+            }
+            else
+            {
+                // 无实测锚点：按理论兜底，并提示用户核对
+                isTheoreticalFallback = true;
+                sectionAutoSource = "理论";
+
+                sectionAnchorQuantity = theoreticalSectionQuantity;
+                sectionAnchorWeight = theoreticalSectionWeight;
+
+                var baseQty = theoreticalSectionQuantity;
+                if (isTargetBranch && baseQty is > 0)
+                    baseQty = QuantityAnchorResolver.SuggestBranchQuantity(baseQty, processGroup);
+                sectionAutoQuantity = baseQty;
+
+                if (isTargetBranch)
+                {
+                    var split = WeightAutoFillHelper.SplitBranchWeight(
+                        sectionAutoQuantity, theoreticalSectionQuantity, theoreticalSectionWeight);
+                    sectionAutoWeight = split.Weight ?? theoreticalSectionWeight;
+                }
+                else
+                {
+                    sectionAutoWeight = theoreticalSectionWeight;
+                }
+
+                if (sectionAutoQuantity is > 0 && sectionAutoWeight.HasValue)
+                    sectionAutoUnitWeight = sectionAutoWeight / sectionAutoQuantity;
+                if (suggestedUnitWeight == null)
+                    suggestedUnitWeight = QuantityAnchorResolver.ResolveSuggestedUnitWeight(batch, sectionAutoUnitWeight);
+            }
+        }
+
         return new ProductionRecordInspectionDefaultsDto
         {
             BatchCurrentValidWeight = batch.CurrentValidWeight,
@@ -1350,7 +1447,18 @@ public class ProductionRecordService : IProductionRecordService
             TheoreticalSectionQuantity = theoreticalSectionQuantity,
             WeighingQuantity = weighing?.Quantity,
             WeighingWeight = weighing?.Weight,
-            WeighingDate = weighing?.WeighDate
+            WeighingDate = weighing?.WeighDate,
+            SectionAutoQuantity = sectionAutoQuantity,
+            SectionAutoWeight = sectionAutoWeight,
+            SectionAutoUnitWeight = sectionAutoUnitWeight,
+            SectionAnchorQuantity = sectionAnchorQuantity,
+            SectionAnchorWeight = sectionAnchorWeight,
+            SuggestedUnitWeight = suggestedUnitWeight,
+            SectionAutoSource = sectionAutoSource,
+            IsTheoreticalFallback = isTheoreticalFallback,
+            BatchInputQuantity = batch.InputQuantity,
+            BatchInputWeight = batch.InputWeight,
+            ProductionRatio = batch.ProductionRatio
         };
     }
 
@@ -1544,7 +1652,7 @@ public class ProductionRecordService : IProductionRecordService
         var maxInspectionSeq = allInspections.Count > 0
             ? allInspections.Max(p => globalSeqMap.GetGlobalSectionSequence(p.ProcessGroupId ?? 0, p.SectionName) ?? -1)
             : -1;
-        // 成品包装：批次工序组含「包装」工段且有包装记录时，该工位计入执行进度
+        // 成品包装：批次生产模式含「包装」工段且有包装记录时，该工位计入执行进度
         var packingSection = earliestPackagingDate.HasValue ? FindPackingSection(batch, globalSeqMap) : null;
         var maxPackingSeq = packingSection?.Sequence ?? -1;
         var currentMaxSeq = Math.Max(
@@ -1847,10 +1955,24 @@ public class ProductionRecordService : IProductionRecordService
                 s.Quantity = null;
                 s.Weight = null;
                 s.QualifiedQuantity = sorted.Sum(i => i.QualifiedQuantity ?? 0);
-                s.QualifiedWeight = sorted.Sum(i => i.Weight ?? 0);
-                // 2026-11-02：不合格口径收敛为单值（次品总支数），次品重量不再计算
                 s.DefectQuantity = sorted.Sum(i => i.DefectTotalQuantity ?? 0);
-                s.DefectWeight = null;
+                // 流转/次品重量按「合格支 / 次品支 占检验支数的比例」从记录总重拆分（2026-12-13）。
+                // 原先流转重量直接累加整条记录重量（含次品那部分），有次品时流转重量虚高；次品重量恒为空、显示 0kg。
+                // 检验支数缺失（≤0）时无法拆分：流转按原先取整条重量兜底，次品记 0。
+                s.QualifiedWeight = WeightRoundingHelper.Round(sorted.Sum(i =>
+                {
+                    var qty = i.Quantity ?? 0;
+                    return qty > 0
+                        ? (i.Weight ?? 0m) * (i.QualifiedQuantity ?? 0) / qty
+                        : (i.Weight ?? 0m);
+                }));
+                s.DefectWeight = WeightRoundingHelper.Round(sorted.Sum(i =>
+                {
+                    var qty = i.Quantity ?? 0;
+                    return qty > 0
+                        ? (i.Weight ?? 0m) * (i.DefectTotalQuantity ?? 0) / qty
+                        : 0m;
+                }));
                 continue;
             }
 
@@ -2156,7 +2278,7 @@ public class ProductionRecordService : IProductionRecordService
     // 「包装入库」工段的数据源 = 成品包装记录（FinishedPackagingRecord）：
     //   · 只取日期，不取支数/重量（支数允许断切后回厂大于发出支数，重量另有口径）
     //   · 工位显示该批次的最早包装日期；批次 CurrentExecDate 取最晚包装日期（由调用方传入）
-    // 命中口径：包装记录主批号 == 批次号，或附加批次（AdditionalBatchNos，以「；」拼接）含该批次号。
+    // 命中口径：包装记录主批号 == 生产批号，或附加批次（AdditionalBatchNos，以「；」拼接）含该生产批号。
 
     /// <summary>包装记录的批号命中判定：主批号相等，或附加批次（「；」/「;」分隔）含该批号。</summary>
     private static bool IsPackagingBatchHit(string? mainBatchNo, string? additionalBatchNos, string batchNo)
@@ -2189,7 +2311,7 @@ public class ProductionRecordService : IProductionRecordService
         return dates.Count == 0 ? (null, null) : (dates.Min(), dates.Max());
     }
 
-    /// <summary>批量版：批次号 → 包装日期（最早/最晚）。</summary>
+    /// <summary>批量版：生产批号 → 包装日期（最早/最晚）。</summary>
     private async Task<Dictionary<string, (DateTime Earliest, DateTime Latest)>> GetPackagingDateMapAsync(
         ICollection<string> batchNos)
     {
@@ -2218,7 +2340,7 @@ public class ProductionRecordService : IProductionRecordService
         return result;
     }
 
-    /// <summary>定位批次工序组中的「包装」工段（返回生产模式 Id + 全局工位号；无该工段返回 null）。</summary>
+    /// <summary>定位批次生产模式中的「包装」工段（返回生产模式 Id + 全局工位号；无该工段返回 null）。</summary>
     private static (int ProcessGroupId, int Sequence)? FindPackingSection(
         ProductionBatch batch,
         Dictionary<(int ProcessGroupId, string SectionKey), int> globalSeqMap)
@@ -2996,7 +3118,7 @@ public class ProductionRecordService : IProductionRecordService
             .ToListAsync())
             .ToDictionary(r => r.BatchId, r => r.MaxDate);
 
-        // 6b. 一次查出所有活跃批次的仓库入库记录（按 ProductionBatchNo 匹配批次号）
+        // 6b. 一次查出所有活跃批次的仓库入库记录（按 ProductionBatchNo 匹配生产批号）
         var allBatchNos = activeBatchIds
             .Select(id => batchDict[id].ProductionBatchNo)
             .Where(n => n != null)
@@ -3231,7 +3353,7 @@ public class ProductionRecordService : IProductionRecordService
         int maxOutsourceSeq = bestOutsource?.Seq ?? -1;
         int maxInspectionSeq = bestInspection?.Seq ?? -1;
 
-        // 成品包装：批次工序组含「包装」工段且有包装记录时，该工位计入执行进度
+        // 成品包装：批次生产模式含「包装」工段且有包装记录时，该工位计入执行进度
         var packingSection = latestPackagingDate.HasValue ? FindPackingSection(batch, globalSeqMap) : null;
         int maxPackingSeq = packingSection?.Sequence ?? -1;
 

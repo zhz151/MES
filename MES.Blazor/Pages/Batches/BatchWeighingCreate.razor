@@ -221,6 +221,8 @@
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
     private const string ColumnPrefsStorageKey = "batch-weighings-create";
+    // 2026-12-13：订单号默认隐藏，抬版本让已保存偏好失效、重新套用默认
+    private const string ColumnPrefsVersion = "v1";
 
     private static List<ColumnDef> GetAllColumnDefs() => new()
     {
@@ -238,7 +240,8 @@
         new() { Key = "UnitWeight",           Label = "理论单重", GroupKey = 2, GroupName = "填充数据" },
         new() { Key = "TagNo",               Label = "挂牌号",     GroupKey = 2, GroupName = "填充数据" },
         new() { Key = "WorkOrderNo",         Label = "工单号",     GroupKey = 2, GroupName = "填充数据" },
-        new() { Key = "SalesOrderNo",        Label = "订单号",     GroupKey = 2, GroupName = "填充数据" },
+        // 订单号默认隐藏（可在列选择器中手动打开）
+        new() { Key = "SalesOrderNo",        Label = "订单号",     GroupKey = 2, GroupName = "填充数据", Visible = false },
         new() { Key = "ProcessName",         Label = "下生产模式", GroupKey = 2, GroupName = "填充数据" },
         new() { Key = "ManufacturingSpec",   Label = "下模式规格", GroupKey = 2, GroupName = "填充数据" },
     };
@@ -248,7 +251,7 @@
     private async Task MoveColumnDown(ColumnDef col) => await SaveColumnPrefs();
 
     private async Task SaveColumnPrefs()
-        => await ColumnPrefs.SaveAsync(ColumnPrefsStorageKey, null, _allColumns);
+        => await ColumnPrefs.SaveAsync(ColumnPrefsStorageKey, ColumnPrefsVersion, _allColumns);
 
     private async Task ResetColumnDisplay()
     {
@@ -493,7 +496,7 @@
     {
         await LoadWeighManCandidatesAsync();
         _allColumns = GetAllColumnDefs();
-        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsStorageKey, null);
+        var saved = await ColumnPrefs.LoadAsync(ColumnPrefsStorageKey, ColumnPrefsVersion);
         if (saved.Count > 0)
         {
             foreach (var s in saved)
@@ -750,7 +753,8 @@
                     WeighMan = string.IsNullOrWhiteSpace(_weighManName) ? null : _weighManName.Trim(),
                     TagNo = r.TagNo,
                     PlantGrade = r.PlantGrade,
-                    Remark = r.Remark
+                    Remark = r.Remark,
+                    DataSource = DataSourceKeys.Manual
                 }).ToList()
             };
 

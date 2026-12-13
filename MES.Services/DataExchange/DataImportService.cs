@@ -960,7 +960,7 @@ public class DataImportService : IDataImportService
 
             cache["ProcessGroup"] = pgLookup;
 
-            // 按工段名称查找生产模式的缓存（用于按"批次号+生产模式名称+制造规格+工段名称"匹配）
+            // 按工段名称查找生产模式的缓存（用于按"生产批号+生产模式名称+制造规格+工段名称"匹配）
             var pgIdBySectionLk = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             var pgSeqBySectionLk = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             void AddSectionLk(Dictionary<string, int> idLk, Dictionary<string, int> seqLk,
@@ -2046,7 +2046,7 @@ public class DataImportService : IDataImportService
             }
 
             // 特殊处理：ProcessGroup 复合键
-            // 实体有 SectionName 属性（ProductionRecord/SectionOutsource/ProcessInspection）→ 按"批次号+生产模式名称+制造规格+工段名称"匹配
+            // 实体有 SectionName 属性（ProductionRecord/SectionOutsource/ProcessInspection）→ 按"生产批号+生产模式名称+制造规格+工段名称"匹配
             if (colDef.FkRequiresJoin && colDef.FkEntityKey == "ProcessGroup")
             {
                 var pgResolved = false;
@@ -2075,7 +2075,7 @@ public class DataImportService : IDataImportService
                         }
                     }
                     // 回退：按 ProductionBatchNo|SequenceNumber（组内序号）简单键查找
-                    // 当生产模式名称/制造规格在 Excel 与数据库不完全一致时，直接用批次号+组内序号定位
+                    // 当生产模式名称/制造规格在 Excel 与数据库不完全一致时，直接用生产批号+组内序号定位
                     if (!pgResolved && !string.IsNullOrWhiteSpace(batchNo) && !string.IsNullOrWhiteSpace(cellValue))
                     {
                         var simpleKey = $"{batchNo}|{cellValue}";
@@ -2108,7 +2108,7 @@ public class DataImportService : IDataImportService
                 continue;
             }
 
-            // 特殊处理：SectionOutsource 复合键（批次号|起始工段|截止工段|委外单位）
+            // 特殊处理：SectionOutsource 复合键（生产批号|起始工段|截止工段|委外单位）
             // 2026-11-20 多工段：起止工段共同定位；旧模板只有「工段名称」时按单工段处理（截止 = 起始）
             if (colDef.FkRequiresJoin && colDef.FkEntityKey == "SectionOutsource")
             {

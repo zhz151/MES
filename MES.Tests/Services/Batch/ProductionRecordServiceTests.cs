@@ -1028,13 +1028,18 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
+        // 创建定尺记录（带一条合法明细，满足创建路径「定尺父记录支数由明细汇总」的必填口径）
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.CutToLength,
-            ExecDate = DateTime.Today
+            ExecDate = DateTime.Today,
+            CutLines = new List<SaveProductionRecordCutLineRequest>
+            {
+                new() { FinishedCutLength = 4000m, PostCutQuantity = 10 }
+            }
         });
 
         var act = () => svc.UpdateProductionRecordAsync(created.Id, new UpdateProductionRecordRequest
@@ -1087,14 +1092,18 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
-        // 创建定尺记录但不带明细（无长度校验）
+        // 创建定尺记录（带一条合法明细，满足创建路径的必填口径）
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.CutToLength,
-            ExecDate = DateTime.Today
+            ExecDate = DateTime.Today,
+            CutLines = new List<SaveProductionRecordCutLineRequest>
+            {
+                new() { FinishedCutLength = 4000m, PostCutQuantity = 10 }
+            }
         });
 
         var act = () => svc.UpdateProductionRecordAsync(created.Id, new UpdateProductionRecordRequest
@@ -4007,6 +4016,54 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
+    /// 2026-12-13：进度卡流转/次品重量按「合格支 / 次品支 ÷ 检验支数」从记录总重拆分。
+    /// 修复前流转重量直接取整条记录重量（含次品那部分）、次品重量恒空显示 0kg —— 有次品时两值均失真。
+    /// </summary>
+    [Fact]
+    public async Task GetTrackingVisual_检验有次品_流转与次品重量按支数占比拆分()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INSP-SPLIT");
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = ProcessKeys.AdditionalFinalInspection,
+            ManufacturingSpec = "219*8",
+            Inspection = 1
+        });
+        await ctx.SaveChangesAsync();
+        var pg = await ctx.ProcessGroups.AsNoTracking().FirstAsync(p => p.ProductionBatchId == batch.Id);
+
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = ProcessKeys.AdditionalFinalInspection,
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Inspection,
+            SequenceNumber = 1,
+            InspectionDate = new DateTime(2026, 12, 13),
+            Inspector = "王五",
+            Quantity = 40,
+            QualifiedQuantity = 39,
+            DefectTotalQuantity = 1,
+            Weight = 1024m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        var section = visual.ProcessGroups.Should().ContainSingle().Subject
+            .Sections.Should().ContainSingle(s => s.SectionName == SectionDefs.Inspection).Subject;
+        section.QualifiedQuantity.Should().Be(39);
+        section.QualifiedWeight.Should().Be(998.4m);
+        section.DefectQuantity.Should().Be(1);
+        section.DefectWeight.Should().Be(25.6m);
+    }
+
+    /// <summary>
     /// 2026-11-02：同上归一口径在批次跟踪字段上的体现 ——
     /// 当前工段取检验记录时须归一为工段 Key，不能把老枚举名 VisualInspection 写回列表。
     /// </summary>
@@ -5411,6 +5468,80 @@ public class ProductionRecordServiceTests : TestBase
         result.TheoreticalSectionQuantity.Should().BeNull();
         result.WeighingQuantity.Should().BeNull();
         result.WeighingWeight.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task GetInspectionDefaultsAsync_指定工段_断切之后的工段按断切倍率放大支数()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        batch.CurrentValidWeight = 1050;
+        batch.CurrentValidQty = 40;
+        await ctx.SaveChangesAsync();
+
+        var group = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 2,
+            ProcessName = "50冷轧",
+            ManufacturingSpec = "89*4",
+            CuttingTreatment = 2,
+            ColdRolling = 1,
+            OilPipeCut = 2,
+            Degrease = 3
+        };
+        ctx.ProcessGroups.Add(group);
+        await ctx.SaveChangesAsync();
+
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = group.ProcessName,
+            ManufacturingSpec = group.ManufacturingSpec,
+            SequenceNumber = group.SequenceNumber,
+            Quantity = 39,
+            Weight = 990m,
+            WeighDate = DateTime.Today,
+            WeighMan = "李四"
+        });
+
+        // 已登记的断切记录（78 支 / 990kg）：断切之后的下游工段应取此锚点，而非称重 39 支
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = group.ProcessName,
+            ManufacturingSpec = group.ManufacturingSpec,
+            SectionName = SectionKeys.OilPipeCut,
+            SequenceNumber = 2,
+            Quantity = 78,
+            Weight = 990m,
+            ExecDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+
+        // 断切前（冷轧 1）：取称重锚点 39 支 / 990kg
+        var coldRolling = await svc.GetInspectionDefaultsAsync(batch.Id, group.Id, "ColdRolling");
+        coldRolling.SectionAutoQuantity.Should().Be(39);
+        coldRolling.SectionAutoWeight.Should().Be(990m);
+
+        // 断切本行：默认建议 = 前序锚点 39 × 断切倍率 2 = 78（用户须按实际切后支数修正）
+        (await svc.GetInspectionDefaultsAsync(batch.Id, group.Id, "OilPipeCut"))
+            .SectionAutoQuantity.Should().Be(78);
+
+        // 断切之后（去油 3）：取断切累计锚点 78 支 / 990kg（质量守恒，不随支数放大）
+        var degrease = await svc.GetInspectionDefaultsAsync(batch.Id, group.Id, "Degrease");
+        degrease.SectionAutoQuantity.Should().Be(78);
+        degrease.SectionAutoWeight.Should().Be(990m);
+        degrease.SectionAutoSource.Should().Be("断切");
+        degrease.IsTheoreticalFallback.Should().BeFalse();
+
+        // 未指定工段：null
+        (await svc.GetInspectionDefaultsAsync(batch.Id, group.Id))
+            .SectionAutoQuantity.Should().BeNull();
     }
 
     // ========== 变形三工段：同生产模式允许多条 + 合计 ≤ 有效投料重量 × 1.1 ==========

@@ -92,6 +92,11 @@ public class BatchWeighing : BaseEntity
     /// </summary>
     public string? Remark { get; set; }
 
+    /// <summary>
+    /// 数据来源（SCAN=扫码登记，MANUAL=手工登记），默认 MANUAL
+    /// </summary>
+    public string? DataSource { get; set; }
+
     // ========== 导航属性 ==========
 
     /// <summary>

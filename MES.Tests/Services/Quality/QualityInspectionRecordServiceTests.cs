@@ -1456,6 +1456,73 @@ public class QualityInspectionRecordServiceTests : TestBase
         result.Should().BeNull();
     }
 
+    // ========== 检验支数锚点（2026-12-13）：生产模式末尾取最近可实测点位 ==========
+
+    [Fact]
+    public async Task LookupBatchAsync_生产模式末尾断切已登记_检验支数锚点取断切累计()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 40);
+        var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        group.OilPipeCut = 2;
+        group.Degrease = 3;
+        await ctx.SaveChangesAsync();
+
+        // 坯料称重：断切前 39 支 / 990kg
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessName = group.ProcessName,
+            SequenceNumber = group.SequenceNumber,
+            Quantity = 39,
+            Weight = 990m,
+            WeighDate = DateTime.Today
+        });
+        // 断切累计：78 支 / 990kg
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = group.ProcessName,
+            ManufacturingSpec = group.ManufacturingSpec,
+            SectionName = SectionKeys.OilPipeCut,
+            SequenceNumber = 2,
+            Quantity = 78,
+            Weight = 990m,
+            ExecDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.LookupBatchAsync("BATCH001");
+
+        var mode = result!.ProcessModes.Single();
+        // 模式末尾含断切累计 → 锚点取 78 / 990（非称重 39）
+        mode.AnchorQuantity.Should().Be(78);
+        mode.AnchorWeight.Should().Be(990m);
+        mode.AnchorSource.Should().Be("断切");
+        mode.IsTheoreticalFallback.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_无实测锚点_检验支数锚点理论兜底并标记()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 40);
+        await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        var svc = CreateService(ctx);
+
+        var result = await svc.LookupBatchAsync("BATCH001");
+
+        var mode = result!.ProcessModes.Single();
+        // 首道无前置断切倍率 → 理论支数 = 现有效支数 40；无实测锚点被标记
+        mode.AnchorQuantity.Should().Be(40);
+        mode.AnchorSource.Should().Be("理论");
+        mode.IsTheoreticalFallback.Should().BeTrue();
+    }
+
     // ========== 本道次单支重（2026-11-06） ==========
     // 口径：非成检 = 本道次做完后理论重量 ÷ 本道次支数（含本模式断切倍率）；
     //       成检 = 成品单支重（ProductUnitWeight ?? TheoreticalUnitWeight）。
@@ -1522,6 +1589,112 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         result.Weight.Should().Be(975m); // 48.75 × 20
+    }
+
+    // ========== 非成检单支重（2026-12-14 修订） ==========
+    // 锚点只认断切/定尺，不与称重、投料关联；锚点单支重 ×(1−损耗率) 为检验单支重，无锚点回落理论兜底。
+
+    [Fact]
+    public async Task CreateAsync_未传重量_非成检断切锚点单支重扣损耗后乘检验支数()
+    {
+        var ctx = CreateDbContext();
+        // LG50：现有效 50 支 / 1000kg，本模式断切 95 支 / 950kg
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 50, currentValidWeight: 1000);
+        var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        group.OilPipeCut = 2;
+        group.Degrease = 3;
+        await ctx.SaveChangesAsync();
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = group.ProcessName,
+            SectionName = SectionKeys.OilPipeCut,
+            SequenceNumber = 2,
+            Quantity = 95,
+            Weight = 950m,
+            ExecDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.HydrostaticPressure),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = group.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 95,
+            QualifiedQuantity = 95
+        });
+
+        // 单支重 = 950 ÷ 95 × (1 − 2.5%) = 9.75；检验重量 = 9.75 × 95 = 926.25 → 926.3
+        result.Weight.Should().Be(926.3m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_未传重量_不采用称重_回落本道次理论单支重()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 100, currentValidWeight: 10000);
+        var group = await SeedProcessGroupAsync(ctx, batch, ProcessKeys.ColdDraw,
+            sequenceNumber: 1, cuttingTreatment: 2, withSection: true);
+        // 称重存在也不参与（非成检单支重不与称重关联）：无断切/定尺锚点 → 理论兜底
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = group.Id, ProcessName = ProcessKeys.ColdDraw,
+            ManufacturingSpec = "219*8", SequenceNumber = 1,
+            Quantity = 40, Weight = 4000m, WeighDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.HydrostaticPressure),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = group.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 20,
+            QualifiedQuantity = 20
+        });
+
+        // 理论兜底：单支重 9750 ÷ 200 = 48.75；× 20 = 975（忽略称重 4000/40 的 2000）
+        result.Weight.Should().Be(975m);
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_未传重量_不采用称重_回落本道次理论单支重()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 100, currentValidWeight: 10000);
+        var group = await SeedProcessGroupAsync(ctx, batch, ProcessKeys.ColdDraw,
+            sequenceNumber: 1, cuttingTreatment: 2, withSection: true);
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = group.Id, ProcessName = ProcessKeys.ColdDraw,
+            ManufacturingSpec = "219*8", SequenceNumber = 1,
+            Quantity = 40, Weight = 4000m, WeighDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
+        {
+            new()
+            {
+                Inspector = "张三", SectionName = nameof(SectionKeys.HydrostaticPressure), InspectionDate = DateTime.Today,
+                ProductionBatchNo = "BATCH001", ProcessGroupId = group.Id, ManufacturingSpec = "219*8",
+                Quantity = 20, QualifiedQuantity = 20
+            }
+        });
+
+        result.Should().ContainSingle();
+        result[0].Weight.Should().Be(975m);
     }
 
     [Fact]

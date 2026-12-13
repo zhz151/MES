@@ -82,6 +82,7 @@ public class NcrService : INcrService
                 Id = b.Id,
                 ProductionBatchNo = b.ProductionBatchNo,
                 WorkOrderNo = b.WorkOrderNo,
+                SalesOrderNo = b.SalesOrderNo,
                 PlantGrade = b.PlantGrade,
                 Specification = b.Specification
             })
@@ -113,6 +114,7 @@ public class NcrService : INcrService
 
             item.ProductionBatchId = snap.Id;
             if (string.IsNullOrWhiteSpace(item.WorkOrderNo)) item.WorkOrderNo = snap.WorkOrderNo;
+            item.SalesOrderNo = snap.SalesOrderNo;
             if (string.IsNullOrWhiteSpace(item.PlantGrade)) item.PlantGrade = snap.PlantGrade;
             if (string.IsNullOrWhiteSpace(item.Specification)) item.Specification = snap.Specification;
         }
@@ -216,6 +218,7 @@ public class NcrService : INcrService
         public int Id { get; set; }
         public string ProductionBatchNo { get; set; } = null!;
         public string? WorkOrderNo { get; set; }
+        public string? SalesOrderNo { get; set; }
         public string? PlantGrade { get; set; }
         public string? Specification { get; set; }
     }

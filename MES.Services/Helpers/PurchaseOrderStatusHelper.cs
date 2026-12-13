@@ -52,7 +52,7 @@ public static class PurchaseOrderStatusHelper
         foreach (var no in orderNos.Distinct(StringComparer.OrdinalIgnoreCase))
             result[no] = (0, 0m);
 
-        // 按采购单号查其采购入库的仓库批，建立「原仓库批批次号 → 采购单号」映射
+        // 按采购单号查其采购入库的仓库批，建立「原入库号 → 采购单号」映射
         var batches = await context.InventoryBatches.AsNoTracking()
             .Where(b => b.SourceOrderNo != null && orderNos.Contains(b.SourceOrderNo))
             .Select(b => new { b.InventoryBatchNo, b.SourceOrderNo })

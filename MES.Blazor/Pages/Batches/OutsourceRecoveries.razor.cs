@@ -626,12 +626,8 @@ public partial class OutsourceRecoveries
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));
                 break;
             case "ProductionBatchNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "Style", "cursor:pointer; color:#1976d2;");
-                builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => Navigation.NavigateTo($"/batches/{item.ProductionBatchId}")));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo ?? "")));
-                builder.CloseComponent();
+                // 生产批号 → 弹「批次执行进度」（不跳批次详情页）
+                ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo);
                 break;
             case "OutsourceVendor":
                 builder.AddContent(0, item.OutsourceVendor ?? "");

@@ -86,7 +86,7 @@ public static class ProductionPendingNodeHelper
             if (batch.ProcessGroups == null || batch.ProcessGroups.Count == 0)
                 continue;
 
-            // 生产模式名 → 工序组（同名去重取首条）
+            // 生产模式名 → ProcessGroup（同名去重取首条）
             var pgMap = batch.ProcessGroups
                 .Where(pg => !string.IsNullOrEmpty(pg.ProcessName))
                 .GroupBy(pg => pg.ProcessName, StringComparer.OrdinalIgnoreCase)

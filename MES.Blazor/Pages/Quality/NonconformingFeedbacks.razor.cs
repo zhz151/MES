@@ -193,8 +193,9 @@ public partial class NonconformingFeedbacks
         {
             case "ReportDate": builder.AddContent(0, item.ReportDate.ToString("yyyy-MM-dd")); break;
             case "Reporter": builder.AddContent(0, MES.Core.Helpers.OperatorNameHelper.ToNamesOnly(item.Reporter)); break;
-            case "ProductionBatchNo": builder.AddContent(0, item.ProductionBatchNo); break;
-            case "WorkOrderNo": builder.AddContent(0, item.WorkOrderNo ?? ""); break;
+            // 生产批号 → 弹「批次执行进度」；工单号 → 弹「工单进度树」（数据缺失时自动降级为纯文本）
+            case "ProductionBatchNo": ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo); break;
+            case "WorkOrderNo": ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo); break;
             case "ProcessName": builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName)); break;
             case "SectionName": builder.AddContent(0, SectionDisplayHelper.GetSectionNameText(item.SectionName)); break;
             case "PlantGrade": builder.AddContent(0, item.PlantGrade ?? ""); break;
@@ -214,7 +215,7 @@ public partial class NonconformingFeedbacks
                 }
                 else builder.AddContent(0, "-");
                 break;
-            case "DataSource": builder.AddContent(0, MES.Core.Helpers.StringEnumDisplayHelper.GetDataSourceText(item.DataSource)); break;
+            case "DataSource": builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource)); break;
             case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }

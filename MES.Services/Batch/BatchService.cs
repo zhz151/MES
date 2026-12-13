@@ -2252,7 +2252,7 @@ public class BatchService : IBatchService
         return groups;
     }
 
-    // ========== 按批次号获取生产模式 ==========
+    // ========== 按生产批号获取生产模式 ==========
 
     public async Task<List<CreateProcessGroupRequest>> GetProcessGroupsByBatchNoAsync(string batchNo)
     {
@@ -2484,7 +2484,7 @@ public class BatchService : IBatchService
                 .Select(pi => new { pi.ProductionBatchId, pi.ProcessGroupId, pi.SectionName, pi.SequenceNumber, pi.InspectionDate })
                 .ToListAsync();
 
-            // 5. 仓库入库：按批次号匹配，物料类别内存动态判定（有效投料&gt;0 需物料类别一致，排除次品入库）
+            // 5. 仓库入库：按生产批号匹配，物料类别内存动态判定（有效投料&gt;0 需物料类别一致，排除次品入库）
             var batchNos = batchMeta.Select(b => b.ProductionBatchNo).Where(n => n != null).Distinct().ToList();
             var inboundRows = await _context.InventoryBatches.AsNoTracking()
                 .Where(ib => ib.ProductionBatchNo != null && batchNos.Contains(ib.ProductionBatchNo))
@@ -3510,7 +3510,7 @@ public class BatchService : IBatchService
     /// 全量替换生产批次的投料来源明细，并同步「原批次拆分」对源批次有效量的扣减：
     /// 旧拆分行先回滚（加回）、新拆分行再扣减，保证编辑保存既不会重复扣减也不会漏扣。
     /// </summary>
-    /// <param name="childBatchNo">子批次号（仅用于变更留痕文案）</param>
+    /// <param name="childBatchNo">子生产批号（仅用于变更留痕文案）</param>
     /// <returns>Links=新明细；SplitSourceBatchIds=受影响的源生产批次 Id（需刷新跟踪字段）</returns>
     private async Task<(List<ProductionBatchInventory> Links, HashSet<int> SplitSourceBatchIds)> ReplaceSourceItemsAsync(
         int productionBatchId, List<SourceBatchItemRequest>? items, string childBatchNo)

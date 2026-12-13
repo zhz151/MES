@@ -18,6 +18,9 @@ public class FinishedPackagingDto
     public ShiftType? Shift { get; set; }
     public string? Operator { get; set; }
     public string ProductionBatchNo { get; set; } = null!;
+
+    /// <summary>关联生产批次 Id（服务端按生产批号反查；0=未匹配，列表降级为纯文本不渲染链接）</summary>
+    public int ProductionBatchId { get; set; }
     /// <summary>附加批次（含主批号，「；」分隔；列表页展示时排除主批号）</summary>
     public string? AdditionalBatchNos { get; set; }
     /// <summary>入库向（成品库 / 备料库）</summary>
@@ -31,6 +34,9 @@ public class FinishedPackagingDto
 
     /// <summary>归属工单号（落库；成品库=生产批次工单，备料库为空；2026-11-24 起禁止借料）</summary>
     public string? WorkOrderNo { get; set; }
+
+    /// <summary>订单号（服务端按生产批号实时带出，供工单/订单进度树链接；无匹配为空）</summary>
+    public string? SalesOrderNo { get; set; }
 
     // 以下为落库快照（2026-11-24 起）：成品库由生产批次覆写，备料库可手改
     /// <summary>工厂牌号（落库快照）</summary>
@@ -47,6 +53,9 @@ public class FinishedPackagingDto
     public string? LengthStatus { get; set; }
     public decimal? Meters { get; set; }
     public decimal? TheoreticalWeight { get; set; }
+
+    /// <summary>数据来源（SCAN=扫码登记，MANUAL=手工登记；空值按手工处理）</summary>
+    public string? DataSource { get; set; }
 
     public DateTimeOffset CreatedTime { get; set; }
     public DateTimeOffset UpdatedTime { get; set; }
@@ -176,6 +185,9 @@ public class CreateFinishedPackagingRequest
 
     /// <summary>强制提交（跳过炉号校验）</summary>
     public bool ForceSubmit { get; set; }
+
+    /// <summary>数据来源（SCAN=扫码登记，MANUAL=手工登记；编辑时留空按手工处理）</summary>
+    public string? DataSource { get; set; }
 
     public List<CreateFinishedPackagingCutLineRequest> CutLines { get; set; } = new();
 }

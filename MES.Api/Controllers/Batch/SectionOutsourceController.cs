@@ -260,7 +260,7 @@ public class SectionOutsourceController : ControllerBase
     }
 
     /// <summary>
-    /// 根据批次号和工段名查询待回收的委外记录
+    /// 根据生产批号和工段名查询待回收的委外记录
     /// </summary>
     [HttpGet("pending-by-batch")]
     [Authorize]

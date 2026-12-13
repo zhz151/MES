@@ -38,7 +38,7 @@ public class InventoryQueryParams : QueryParams
     // ========== 表头列筛选字段 ==========
 
     /// <summary>
-    /// 批次号精确筛选
+    /// 入库号精确筛选
     /// </summary>
     public string? InventoryBatchNo { get; set; }
 

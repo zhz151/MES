@@ -4,11 +4,11 @@ using MES.Core.Helpers;
 namespace MES.Core.DTOs.Infrastructure;
 
 /// <summary>
-/// 按批次号扫码解析结果（含该批次下的所有生产模式选项）
+/// 按生产批号扫码解析结果（含该批次下的所有生产模式选项）
 /// </summary>
 public class ScanBatchResolveResultDto
 {
-    /// <summary>批次号</summary>
+    /// <summary>生产批号</summary>
     public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>批次状态</summary>

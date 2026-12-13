@@ -19,7 +19,7 @@ public class ScanService
     public ScanService(AuthHttpClient http) => _http = http;
 
     /// <summary>
-    /// 解析二维码内容（批次号+生产模式ID）
+    /// 解析二维码内容（生产批号+生产模式ID）
     /// </summary>
     public async Task<ApiResponse<ScanResolveResultDto>> ResolveAsync(string batchNo, int processGroupId)
     {
@@ -33,7 +33,7 @@ public class ScanService
     }
 
     /// <summary>
-    /// 按批次号解析，返回批次信息和该批次下所有生产模式选项
+    /// 按生产批号解析，返回批次信息和该批次下所有生产模式选项
     /// </summary>
     public async Task<ApiResponse<ScanBatchResolveResultDto>> GetBatchProcessGroupsAsync(string batchNo)
     {

@@ -313,7 +313,7 @@ public class FixedLengthWorkOrderService : IFixedLengthWorkOrderService
         //   ② 区内按「入库批制造状态快照 vs 工单交货状态」实时推导临界成品 / 订单成品；
         //   ③ 同一「工单+长度」存在临界成品入库则只取临界成品，否则取订单成品（互斥，避免重复计算）。
         // 2026-11-19 借料：切割/检验/入库一律按生产批次工单（A）归集，保证视图内部自洽；
-        // 无生产批次号（外购成品等）回落入库工单号。
+        // 无生产批号（外购成品等）回落入库工单号。
         // 2026-12-06 免检转入：转入订单成品区后归目标工单，不按源生产批工单归集。
         var criticalInboundAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, InboundAgg>>(StringComparer.OrdinalIgnoreCase);
         var orderInboundAggByWorkOrderNo = new Dictionary<string, Dictionary<decimal, InboundAgg>>(StringComparer.OrdinalIgnoreCase);

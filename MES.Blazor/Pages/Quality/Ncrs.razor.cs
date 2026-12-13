@@ -278,14 +278,6 @@ public partial class Ncrs
 
     protected override async Task OnInitializedAsync()
     {
-        // 「生产批号」是否可点跳批次详情页：本页无页级策略（任意登录用户可达），
-        // 而批次详情页策略为 BatchView → 按角色降级，无批次查看权者渲染纯文本，避免 403。
-        // ⚠️ Policies.BatchView 是逗号分隔多角色串，ClaimsPrincipal.IsInRole 只认单个角色名 → 必须逐个展开。
-        var authState = await AuthProvider.GetAuthenticationStateAsync();
-        _canViewBatch = Roles.Policies.BatchView
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(authState.User.IsInRole);
-
         // 初始化列定义
         _allColumns = GetAllColumnDefs();
 
@@ -586,16 +578,6 @@ public partial class Ncrs
     private void EditItem(int id)
     {
         Navigation.NavigateTo($"/quality/ncr/{id}");
-    }
-
-    /// <summary>当前用户是否有权查看批次详情（决定「生产批号」是否渲染为可点链接）</summary>
-    private bool _canViewBatch;
-
-    /// <summary>点「生产批号」跳生产批次详情页</summary>
-    private void OpenBatchDetail(int productionBatchId)
-    {
-        if (productionBatchId <= 0 || !_canViewBatch) return;
-        Navigation.NavigateTo($"/batches/{productionBatchId}");
     }
 
     /// <summary>打开来源照片只读弹窗（列表「照片」列）</summary>
@@ -1054,19 +1036,12 @@ public partial class Ncrs
         switch (col.Key)
         {
             case "ProductionBatchNo":
-                // 有匹配的生产批次 + 有批次查看权才渲染链接；否则降级为纯文本
-                if (_canViewBatch && item.ProductionBatchId > 0)
-                {
-                    builder.OpenComponent<MudLink>(0);
-                    builder.AddAttribute(1, "Typo", Typo.body2);
-                    builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs?>(this, () => OpenBatchDetail(item.ProductionBatchId)));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.ProductionBatchNo)));
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, item.ProductionBatchNo);
-                }
+                // 生产批号 → 弹「批次执行进度」（数据缺失时自动降级为纯文本）
+                ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo);
+                break;
+            case "WorkOrderNo":
+                // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）
+                ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo);
                 break;
             case "Status":
                 builder.OpenComponent<MudChip>(0);

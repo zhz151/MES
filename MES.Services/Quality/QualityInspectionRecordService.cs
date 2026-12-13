@@ -67,39 +67,49 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     }
 
     /// <summary>
-    /// 本生产模式做完后的单支重（kg/支）—— 检验记录「理论检验重量」自动折算用（2026-11-06）。
+    /// 本生产模式「检验单支重」（kg/支）—— 检验记录自动折算用（2026-12-14 修订）。
     /// <para>
-    /// 口径（用户 2026-11-06 拍板）：
+    /// 口径（用户 2026-12-14 拍板）：
     /// </para>
     /// <list type="bullet">
     /// <item>成检（含未指定生产模式）= 成品单支重（定尺取产品单支量，否则取理论单支重）；</item>
-    /// <item>非成检 = 本道次做完后理论重量 ÷ 本道次支数；</item>
-    /// <item>本道次支数 = 批次现有效支数 × 截至本模式（<b>含本模式</b>、含在制检）的断切倍率累乘；</item>
-    /// <item>本道次做完后重量 = 已扣本道次损耗的值；在制检占道次但<b>不扣自身损耗</b>。</item>
+    /// <item>非成检 = 锚点合格单支重 × (1 − 加工损耗率)：锚点只认「断切 / 定尺」（支数变化点位），
+    /// <b>不与称重、投料关联</b>；</item>
+    /// <item>无可用的断切/定尺锚点 → 理论兜底 = 本道次做完后理论重量 ÷ 本道次支数
+    /// （本道次支数 = 现有效支数 × 截至本模式含本模式断切倍率；在制检不扣自身损耗）。</item>
     /// </list>
-    /// <para>批次或生产模式缺失、现有效重量/支数缺失时返回 null（前端回落手工填写）。</para>
+    /// <para>批次或生产模式缺失、现有效重量/支数缺失且无锚点时返回 null（前端回落手工填写）。</para>
     /// </summary>
     private async Task<decimal?> ResolveSectionUnitWeightAsync(
-        int? currentValidWeight,
-        int? currentValidQty,
-        decimal? productUnitWeight,
-        decimal? theoreticalUnitWeight,
-        IEnumerable<ProcessGroup> processGroups,
+        ProductionBatch? batch,
+        IReadOnlyCollection<ProcessGroup> processGroups,
+        IReadOnlyCollection<ProductionRecord> records,
+        IReadOnlyCollection<BatchWeighing> weighings,
         int? processGroupId,
         string? processName)
     {
         // 成检（含未指定生产模式 → 按成检保守）：成品单支重
         if (InspectionModeHelper.IsFinalInspectionMode(processName))
-            return productUnitWeight ?? theoreticalUnitWeight;
+            return batch?.ProductUnitWeight ?? batch?.TheoreticalUnitWeight;
 
-        if (!processGroupId.HasValue) return null;
+        if (batch == null || !processGroupId.HasValue) return null;
 
         var groups = processGroups as IReadOnlyCollection<ProcessGroup> ?? processGroups.ToList();
         if (groups.Count == 0) return null;
 
-        // 本道次支数：现有效支数 × 截至本模式（含本模式）的断切倍率累乘
+        // 1) 锚点优先（2026-12-14）：只认本模式末尾的断切/定尺累计，不关联称重/投料
+        var anchor = QuantityAnchorResolver.Resolve(
+            batch, groups, records, weighings, processGroupId.Value,
+            targetSectionName: null, quantityChangeOnly: true);
+        if (anchor.UnitWeight is > 0)
+        {
+            var rate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
+            return Math.Round(anchor.UnitWeight.Value * (1m - rate), 4, MidpointRounding.AwayFromZero);
+        }
+
+        // 2) 无锚点 → 理论兜底：本道次支数 & 本道次做完后重量
         int? sectionQuantity = null;
-        if (currentValidQty.HasValue)
+        if (batch.CurrentValidQty.HasValue)
         {
             var ratio = 1;
             foreach (var pg in groups
@@ -111,19 +121,18 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 if (pg.Id == processGroupId.Value)
                 {
                     sectionQuantity = (int)Math.Round(
-                        currentValidQty.Value * (decimal)ratio, MidpointRounding.AwayFromZero);
+                        batch.CurrentValidQty.Value * (decimal)ratio, MidpointRounding.AwayFromZero);
                     break;
                 }
             }
         }
 
-        // 本道次做完后重量（在制检不扣自身损耗）
         int? sectionWeight = null;
-        if (currentValidWeight.HasValue)
+        if (batch.CurrentValidWeight.HasValue)
         {
             var discountRate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
             var completed = ProcessDiscountCalculator.ComputeCompletedWeights(
-                groups, currentValidWeight.Value, discountRate);
+                groups, batch.CurrentValidWeight.Value, discountRate);
             if (completed.TryGetValue(processGroupId.Value, out var weight))
                 sectionWeight = weight;
         }
@@ -730,14 +739,28 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 processGroups, prodBatch.Specification);
         }
 
-        // 单支重（2026-11-06 按所选生产模式）：成检=成品单支重（定尺=产品单支量，非定尺=理论单支重）；
-        // 非成检=本道次做完后理论重量 ÷ 本道次支数（含本模式断切倍率；在制检不扣自身损耗）
+        // 单支重（2026-12-14 按所选生产模式）：成检=成品单支重；
+        // 非成检=断切/定尺锚点单支重×(1−损耗率)，无锚点回落本道次做完后理论重量÷本道次支数。
+        // 锚点需已落库生产记录/称重，仅非成检行加载（成检不参与）。
+        var batchRecords = Array.Empty<ProductionRecord>();
+        var batchWeighings = Array.Empty<BatchWeighing>();
+        if (isProcessInspection && processGroupId.HasValue && prodBatch != null)
+        {
+            batchRecords = (await _context.ProductionRecords
+                .AsNoTracking()
+                .Where(r => r.ProductionBatchId == prodBatch.Id)
+                .ToListAsync()).ToArray();
+            batchWeighings = (await _context.BatchWeighings
+                .AsNoTracking()
+                .Where(w => w.ProductionBatchId == prodBatch.Id)
+                .ToListAsync()).ToArray();
+        }
+
         var unitWeight = await ResolveSectionUnitWeightAsync(
-            prodBatch?.CurrentValidWeight,
-            prodBatch?.CurrentValidQty,
-            prodBatch?.ProductUnitWeight,
-            prodBatch?.TheoreticalUnitWeight,
+            prodBatch,
             processGroups,
+            batchRecords,
+            batchWeighings,
             processGroupId,
             processName);
 
@@ -769,7 +792,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             EquipmentName = request.EquipmentName,
             Inspector = request.Inspector,
             Quantity = request.Quantity ?? 0,
-            // 重量兜底：过程检与成检同口径，缺失时按本模式单支重 × 检验支数折算（2026-11-06）
+            // 重量兜底（2026-12-14）：成检/非成检统一「本道次单支重 × 检验支数」
             Weight = request.Weight ?? (unitWeight.HasValue && request.Quantity.HasValue
                 ? WeightRoundingHelper.Round(unitWeight.Value * request.Quantity.Value)
                 : 0m),
@@ -1110,6 +1133,22 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             .GroupBy(p => p.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
+        // 预查询：各批次生产记录与坯料称重（2026-12-14，非成检单支重仅用断切/定尺锚点，成检不参与）
+        var allProductionRecords = await _context.ProductionRecords
+            .AsNoTracking()
+            .Where(r => allBatchIds.Contains(r.ProductionBatchId))
+            .ToListAsync();
+        var productionRecordsByBatchId = allProductionRecords
+            .GroupBy(r => r.ProductionBatchId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyCollection<ProductionRecord>)g.ToList());
+        var allWeighings = await _context.BatchWeighings
+            .AsNoTracking()
+            .Where(w => allBatchIds.Contains(w.ProductionBatchId))
+            .ToListAsync();
+        var weighingsByBatchId = allWeighings
+            .GroupBy(w => w.ProductionBatchId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyCollection<BatchWeighing>)g.ToList());
+
         // 预查询：本次提交指定的生产模式行（2026-10-18 起为成检记录唯一归属）
         var requestedPgIds = requests
             .Where(r => r.ProcessGroupId.HasValue)
@@ -1316,27 +1355,32 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         if (errors.Any())
             throw new BusinessException(string.Join("；", errors));
 
-        // 单支重按行生产模式预算（2026-11-06）：成检=成品单支重；非成检=本道次做完后单支重。
-        // lambda 内不能 await，故先按行算好再进 Select。
+        // 单支重按行生产模式预算（2026-12-14）：成检=成品单支重；非成检=断切/定尺锚点×(1−损耗率)，
+        // 无锚点回落本道次做完后理论重量÷本道次支数。lambda 内不能 await，故先按行算好再进 Select。
         var sectionUnitWeights = new decimal?[requests.Count];
+        var sectionAutoWeights = new decimal?[requests.Count];
         for (var i = 0; i < requests.Count; i++)
         {
             var batchOfRow = batchLookup[requests[i].ProductionBatchNo];
             var modeOfRow = effectiveModes[i];
             sectionUnitWeights[i] = await ResolveSectionUnitWeightAsync(
-                batchOfRow.CurrentValidWeight,
-                batchOfRow.CurrentValidQty,
-                batchOfRow.ProductUnitWeight,
-                batchOfRow.TheoreticalUnitWeight,
+                batchOfRow,
                 processGroupsByBatchId.GetValueOrDefault(batchOfRow.Id) ?? new List<ProcessGroup>(),
+                productionRecordsByBatchId.GetValueOrDefault(batchOfRow.Id) ?? Array.Empty<ProductionRecord>(),
+                weighingsByBatchId.GetValueOrDefault(batchOfRow.Id) ?? Array.Empty<BatchWeighing>(),
                 modeOfRow.PgId,
                 modeOfRow.ProcessName);
+
+            // 自动重量（2026-12-14）：成检/非成检统一「本道次单支重 × 检验支数」
+            var quantityOfRow = requests[i].Quantity;
+            sectionAutoWeights[i] = sectionUnitWeights[i].HasValue && quantityOfRow.HasValue
+                ? WeightRoundingHelper.Round(sectionUnitWeights[i]!.Value * quantityOfRow.Value)
+                : null;
         }
 
         var entities = requests.Select((r, idx) =>
         {
             var batch = batchLookup[r.ProductionBatchNo];
-            var unitWeight = sectionUnitWeights[idx];
 
             // 生产模式快照（2026-10-18 起唯一归属；校验阶段已确保行存在且归属该批次）
             var effectiveMode = effectiveModes[idx];
@@ -1369,10 +1413,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 Shift = r.Shift ?? ShiftHelper.GetShiftByTime(),
                 Inspector = r.Inspector,
                 Quantity = r.Quantity ?? 0,
-                // 重量兜底：过程检与成检同口径，缺失时按本模式单支重 × 检验支数折算（2026-11-06）
-                Weight = r.Weight ?? (unitWeight.HasValue && r.Quantity.HasValue
-                    ? WeightRoundingHelper.Round(unitWeight.Value * r.Quantity.Value)
-                    : 0m),
+                // 重量兜底（2026-12-13）：非成检称重优先 → 本道次理论兜底；成检仍为成品单支重 × 检验支数
+                Weight = r.Weight ?? (sectionAutoWeights[idx] ?? 0m),
                 QualifiedQuantity = r.QualifiedQuantity ?? 0,
                 ConcessionQuantity = r.ConcessionQuantity ?? 0,
                 ConcessionDescription = r.ConcessionDescription,
@@ -1768,18 +1810,75 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             })
             .ToList();
 
-        // 每个生产模式各带一个「本道次做完后单支重」（2026-11-06）：
-        // 成检=成品单支重；非成检=本道次做完后重量 ÷ 本道次支数（含本模式断切倍率）
+        // 支数锚点（2026-12-13）：全批生产记录 + 全部称重（解析「距本模式末尾最近的可实测锚点」用）
+        var batchRecords = await _context.ProductionRecords
+            .AsNoTracking()
+            .Where(r => r.ProductionBatchId == batch.ProductionBatchId)
+            .ToListAsync();
+        var batchWeighings = await _context.BatchWeighings
+            .AsNoTracking()
+            .Where(w => w.ProductionBatchId == batch.ProductionBatchId)
+            .ToListAsync();
+        var batchEntity = await _context.ProductionBatches
+            .AsNoTracking()
+            .FirstAsync(b => b.Id == batch.ProductionBatchId);
+
+        // 每个生产模式各带一个「检验单支重」（2026-12-14）：
+        // 成检=成品单支重；非成检=断切/定尺锚点×(1−损耗率)，无锚点回落本道次做完后重量÷本道次支数
         foreach (var mode in batch.ProcessModes)
         {
             mode.SectionUnitWeight = await ResolveSectionUnitWeightAsync(
-                raw.CurrentValidWeight,
-                raw.CurrentValidQty,
-                raw.ProductUnitWeight,
-                raw.TheoreticalUnitWeight,
+                batchEntity,
                 lookupGroups,
+                batchRecords,
+                batchWeighings,
                 mode.ProcessGroupId,
                 mode.ProcessName);
+
+            // 「检验支数」参考锚点 = 本生产模式末尾最近的可实测点位（只认断切/定尺累计，支数不自动写入）。
+            // 无可实测断切/定尺锚点 → 理论兜底（本模式投入支数 × 本模式断切倍率）+ 提示核对。
+            var pg = lookupGroups.FirstOrDefault(g => g.Id == mode.ProcessGroupId);
+            var anchor = QuantityAnchorResolver.Resolve(
+                batchEntity, lookupGroups, batchRecords, batchWeighings, mode.ProcessGroupId, null,
+                quantityChangeOnly: true);
+
+            if (anchor.HasAnchor && pg != null)
+            {
+                mode.AnchorQuantity = anchor.Quantity;
+                mode.AnchorWeight = anchor.Weight;
+                mode.AnchorUnitWeight = anchor.UnitWeight;
+                mode.AnchorSource = anchor.Source;
+                mode.SuggestedUnitWeight = QuantityAnchorResolver.ResolveSuggestedUnitWeight(
+                    batchEntity, anchor.UnitWeight);
+            }
+            else if (pg != null)
+            {
+                var theoreticalInputQty = raw.CurrentValidQty is > 0
+                    ? ProcessDiscountCalculator.ComputeTheoreticalQuantity(lookupGroups, pg, raw.CurrentValidQty.Value)
+                    : (int?)null;
+                int? theoreticalQty = theoreticalInputQty;
+                if (theoreticalInputQty is > 0)
+                {
+                    var ratio = pg.CuttingTreatment ?? 1;
+                    if (ratio <= 0) ratio = 1;
+                    theoreticalQty = (int)Math.Round(
+                        theoreticalInputQty.Value * (decimal)ratio, MidpointRounding.AwayFromZero);
+                }
+
+                var theoreticalWeight = theoreticalQty is > 0 && mode.SectionUnitWeight is > 0
+                    ? WeightRoundingHelper.Round(theoreticalQty.Value * mode.SectionUnitWeight.Value)
+                    : (decimal?)null;
+
+                mode.AnchorQuantity = theoreticalQty;
+                mode.AnchorWeight = theoreticalWeight;
+                mode.AnchorUnitWeight = theoreticalQty is > 0 && theoreticalWeight.HasValue
+                    ? theoreticalWeight.Value / theoreticalQty.Value
+                    : null;
+                mode.AnchorSource = "理论";
+                mode.IsTheoreticalFallback = true;
+                mode.SuggestedUnitWeight = QuantityAnchorResolver.ResolveSuggestedUnitWeight(
+                    batchEntity, mode.AnchorUnitWeight);
+            }
         }
 
         return batch;

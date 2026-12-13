@@ -23,7 +23,7 @@ public class BatchQueryParams : QueryParams
     public string? TagNo { get; set; }
 
     /// <summary>
-    /// 生产批号（批次号）筛选
+    /// 生产批号筛选
     /// </summary>
     public string? ProductionBatchNo { get; set; }
 

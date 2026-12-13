@@ -38,11 +38,13 @@ public class ProductionRecordService
     /// 「加工重量」自动填充取数：上一生产模式表检单位重量/合格重量、
     /// 本批次最小合格重量、批次现有效原料重量
     /// </summary>
-    public async Task<ApiResponse<ProductionRecordInspectionDefaultsDto>> GetInspectionDefaultsAsync(int productionBatchId, int processGroupId)
+    public async Task<ApiResponse<ProductionRecordInspectionDefaultsDto>> GetInspectionDefaultsAsync(
+        int productionBatchId, int processGroupId, string? sectionName = null)
     {
         try
         {
             var url = $"{BaseUrl}/inspection-defaults?productionBatchId={productionBatchId}&processGroupId={processGroupId}";
+            if (!string.IsNullOrWhiteSpace(sectionName)) url += $"&sectionName={Uri.EscapeDataString(sectionName)}";
             return await _http.GetFromJsonAsync<ApiResponse<ProductionRecordInspectionDefaultsDto>>(url)
                    ?? ApiResponse<ProductionRecordInspectionDefaultsDto>.Fail("获取自动填充数据失败");
         }

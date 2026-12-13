@@ -29,7 +29,7 @@ public class ScanController : ControllerBase
     /// <summary>
     /// 解析二维码，返回批次信息和可用工段列表
     /// </summary>
-    /// <param name="batchNo">批次号</param>
+    /// <param name="batchNo">生产批号</param>
     /// <param name="processGroupId">生产模式ID</param>
     [HttpGet("resolve")]
     [Authorize]
@@ -45,7 +45,7 @@ public class ScanController : ControllerBase
     }
 
     /// <summary>
-    /// 按批次号解析，返回批次信息和该批次下所有生产模式选项
+    /// 按生产批号解析，返回批次信息和该批次下所有生产模式选项
     /// </summary>
     [HttpGet("batch-groups")]
     [Authorize]

@@ -500,6 +500,7 @@ public partial class AppDbContext
             entity.Property(e => e.TagNo).HasMaxLength(50);
             entity.Property(e => e.PlantGrade).HasMaxLength(50);
             entity.Property(e => e.Remark).HasMaxLength(500);
+            entity.Property(e => e.DataSource).HasMaxLength(10);
 
             entity.HasOne(e => e.ProductionBatch)
                 .WithMany()

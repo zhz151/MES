@@ -661,6 +661,7 @@ public static class DataExchangeRegistry
             new("称重日期", "WeighDate", typeof(DateTime)),
             new("称重人", "WeighMan", typeof(string), isRequired: false),
             new("备注", "Remark", typeof(string), isRequired: false),
+            new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
         // 2026-11-17：定尺切割明细（跨批次平铺；生产批号/生产模式为快照列，工单号/订单号不落库、查询时实时 join 批次）
@@ -739,6 +740,7 @@ public static class DataExchangeRegistry
             new("长度状态", "LengthStatus", typeof(MES.Core.Enums.LengthStatus), isEnum: true, isRequired: false),
             new("米数", "Meters", typeof(decimal?), isRequired: false),
             new("理算重量(kg)", "TheoreticalWeight", typeof(decimal?), isRequired: false),
+            new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
         // 2026-11-17：成品包装定尺明细（仅定尺族有值）；包装编号为父表业务键

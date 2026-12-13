@@ -359,7 +359,7 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
                          Weight = ib.InitialWeight,
                      })
                      .ToListAsync()
-            // 2026-11-19 借料：生产统计一律按生产批次工单（A）归集；无生产批次号（外购成品等）回落入库工单号。
+            // 2026-11-19 借料：生产统计一律按生产批次工单（A）归集；无生产批号（外购成品等）回落入库工单号。
             : await (from ib in _context.InventoryBatches.AsNoTracking()
                      join pb in _context.ProductionBatches.AsNoTracking()
                          on ib.ProductionBatchNo equals pb.ProductionBatchNo into pbs

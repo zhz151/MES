@@ -1759,7 +1759,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     }
 
     /// <summary>
-    /// 按「委外单号 × 序号」汇总其退货量：退货出库 ReturnSourceBatchNo（原仓库批批次号）→ 反查 InventoryBatch.ProductionBatchNo → 其 SourceOrderNo == 委外单号。
+    /// 按「委外单号 × 序号」汇总其退货量：退货出库 ReturnSourceBatchNo（原入库号）→ 反查 InventoryBatch.ProductionBatchNo → 其 SourceOrderNo == 委外单号。
     /// 返回（委外单号 →（序号 → 退货量/退货重, 截止回收日））；截止回收日=该委外单号回收入库仓库批 InboundDate 的最大值（实际收回入库日期）。
     /// 委外单号级退货量由 BySequence 各序号求和派生（详情表头/列表页/主表状态判定使用）。
     /// 聚合复用 SubcontractHelper.AggregateReturnsBySequence（与 InventorySyncService 退货口径一致）。

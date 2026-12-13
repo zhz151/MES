@@ -18,7 +18,7 @@ public class SectionOutsourceDto
     /// <summary>关联生产模式ID</summary>
     public int ProcessGroupId { get; set; }
 
-    /// <summary>批次号（冗余）</summary>
+    /// <summary>生产批号（冗余）</summary>
     public string ProductionBatchNo { get; set; } = null!;
     /// <summary>工单号（从批次导航属性投影）</summary>
     public string? WorkOrderNo { get; set; }
@@ -274,7 +274,7 @@ public class OutsourceRecoveryDto
     // ========== 冗余字段 ==========
     /// <summary>生产批次 ID（用于跳转批次详情页）</summary>
     public int ProductionBatchId { get; set; }
-    /// <summary>批次号</summary>
+    /// <summary>生产批号</summary>
     public string? ProductionBatchNo { get; set; }
     /// <summary>委外单位</summary>
     public string? OutsourceVendor { get; set; }

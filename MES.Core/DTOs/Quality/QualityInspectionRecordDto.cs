@@ -229,14 +229,37 @@ public class BatchProcessModeOptionDto
     public bool IsFinalInspectionMode { get; set; }
 
     /// <summary>
-    /// 本生产模式做完后的单支重（kg/支）—— 检验记录「理论检验重量」自动折算用（2026-11-06）。
+    /// 本生产模式「检验单支重」（kg/支）—— 检验记录自动折算用（2026-12-14 修订）。
     /// <para>
     /// 成检模式 = 成品单支重（定尺取产品单支量，否则取理论单支重）；
-    /// 非成检模式 = 本道次做完后理论重量 ÷ 本道次支数（支数含本模式断切倍率；在制检不扣自身损耗）。
-    /// 批次无现有效重量/支数时为空，前端回落为用户手工填写。
+    /// 非成检模式 = 断切/定尺锚点单支重 × (1 − 加工损耗率)；无可实测断切/定尺锚点时
+    /// 回落本道次做完后理论重量 ÷ 本道次支数（支数含本模式断切倍率；在制检不扣自身损耗）。
+    /// 非成检<b>不与称重关联</b>。批次无现有效重量/支数且无锚点时为空，前端回落为用户手工填写。
     /// </para>
     /// </summary>
     public decimal? SectionUnitWeight { get; set; }
+
+    /// <summary>
+    /// 本生产模式「模式末尾」的支数参考锚点（2026-12-13「支数锚点」模型，2026-12-14 只认断切/定尺）：
+    /// 仅取本模式（及之前模式）的断切/定尺累计；检验记录「检验支数」为非成检行<b>手工填写</b>，
+    /// 此值只作参考提示，不自动写入支数。
+    /// </summary>
+    public int? AnchorQuantity { get; set; }
+
+    /// <summary>锚点重量(kg)，与 <see cref="AnchorQuantity"/> 同源。</summary>
+    public decimal? AnchorWeight { get; set; }
+
+    /// <summary>锚点单支重 = 锚点重量 ÷ 锚点支数（未扣损耗；<see cref="SectionUnitWeight"/> 已按此再扣损耗）。</summary>
+    public decimal? AnchorUnitWeight { get; set; }
+
+    /// <summary>定尺/成品口径单支重（W_unit）：产品单支重 → 理论单支重 → 锚点单支重。</summary>
+    public decimal? SuggestedUnitWeight { get; set; }
+
+    /// <summary>锚点来源：断切 / 定尺 / 理论（2026-12-14 起不再含投料/称重）。</summary>
+    public string? AnchorSource { get; set; }
+
+    /// <summary>是否无实测锚点、默认值来自理论推算。</summary>
+    public bool IsTheoreticalFallback { get; set; }
 }
 
 /// <summary>

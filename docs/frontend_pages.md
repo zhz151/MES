@@ -1,7 +1,8 @@
 # MES 前端页面结构参考
 
-> 版本：V398（2026-12-12；生成 2026-08-19）
-> **本次实质变更（V398，2026-12-12）：全面照片能力改造 —— 七类业务记录新建页 + 列表编辑态补照片，并统一拍照/相册双入口、自动压缩、查看器无滚动条** —— ① **生产记录 / 坯料称重 / 检验记录 / 成品包装** 四类此前新建页无照片的关系型记录：新建页逐行新增照片入口（`PhotoStageDialog` + `ScanPhotoPicker`，提交成功后按返回 Id 逐张上传），列表页编辑态可加/删（复用既有 `*PhotoDialog`）、非编辑态只读查看。② **理化检验 9 类（化学分析/硬度/晶粒度/扩口/压扁/晶间腐蚀/金相/点腐蚀/室温拉伸）+ 炉号登记**：10 个创建页表单内嵌 `ScanPhotoPicker`；10 个列表页新增「照片(N)」列，编辑态点开 `QualityTestPhotoDialog` 可加/删、非编辑态只读查看；共用通用附件表 `QualityTestAttachment`（`TestType` + `RecordId`），单条上限 4 张。③ **报工扫码**（`ScanExecute.razor`）普通报工、坯料称重、检验记录类分支补照片上传（拍照优先 + 相册，提交后补写附件）。④ **统一交互**：`ScanPhotoPicker` 提供「拍照」（`capture="environment"`）与「相册」（`multiple`）双入口，落盘前浏览器端自动压缩（长边 ≤1600px / JPEG q0.8 / ≤约 400KB）；`PhotoViewerDialog` 默认 **100% 原始尺寸**、可放大 **0.5x~4.0x**（滚轮 0.25 步进）、**放大后无上下滚动条**。⑤ 迁移 `20261212084003_AddQualityTestAttachment`（真库待 apply），附件保留期第 7 类 `QualityTestYears`（默认 1 年）。**含 `MES.Core` / `MES.Services` / `MES.Data`（迁移）/ `MES.Api` / WASM → 发布须重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`
+> 版本：V399（2026-12-13；生成 2026-08-19）
+> **本次实质变更（V399，2026-12-13）：生产记录 / 扫码报工 / 检验记录三页「支数回填」改「支数锚点」模型** —— 三处新建/录入页的支数、重量自动填充统一按「投料 / 称重 / 断切 / 定尺」4 个支数点位取「距目标最近且不晚于目标」的锚点：① **生产记录新建页**（`ProductionRecordCreate.razor`）：切工段/重量按锚点回填（断切/定尺下游取累计值；断切/定尺本行取前序锚点 × 本模式断切倍率），**断切/定尺「加工支数」改必填**（默认建议已预填，提交为空拦截），手改支数后重量按锚点单支重等比跟随（`WeightAutoFillHelper`），手改过重量则不再覆盖；断切/定尺支数 ≤ 投料支数且批次制成倍率 > 1 时给非阻断软提示。② **报工扫码**（`ScanExecute.razor`）：各工段建议支数/重量改按锚点取值。③ **检验记录新建页**（`QualityInspectionRecordCreate.razor`）：检验支数默认取所选生产模式末尾锚点，手改支数后重量按锚点单支重等比缩放。**手动填写始终最高优先**；成检逻辑不变；仅新建链路、列表内联编辑不动。纯前端 + DTO 增量 → **发布须重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`
+> **历史实质变更（V398，2026-12-12）：全面照片能力改造 —— 七类业务记录新建页 + 列表编辑态补照片，并统一拍照/相册双入口、自动压缩、查看器无滚动条** —— ① **生产记录 / 坯料称重 / 检验记录 / 成品包装** 四类此前新建页无照片的关系型记录：新建页逐行新增照片入口（`PhotoStageDialog` + `ScanPhotoPicker`，提交成功后按返回 Id 逐张上传），列表页编辑态可加/删（复用既有 `*PhotoDialog`）、非编辑态只读查看。② **理化检验 9 类（化学分析/硬度/晶粒度/扩口/压扁/晶间腐蚀/金相/点腐蚀/室温拉伸）+ 炉号登记**：10 个创建页表单内嵌 `ScanPhotoPicker`；10 个列表页新增「照片(N)」列，编辑态点开 `QualityTestPhotoDialog` 可加/删、非编辑态只读查看；共用通用附件表 `QualityTestAttachment`（`TestType` + `RecordId`），单条上限 4 张。③ **报工扫码**（`ScanExecute.razor`）普通报工、坯料称重、检验记录类分支补照片上传（拍照优先 + 相册，提交后补写附件）。④ **统一交互**：`ScanPhotoPicker` 提供「拍照」（`capture="environment"`）与「相册」（`multiple`）双入口，落盘前浏览器端自动压缩（长边 ≤1600px / JPEG q0.8 / ≤约 400KB）；`PhotoViewerDialog` 默认 **100% 原始尺寸**、可放大 **0.5x~4.0x**（滚轮 0.25 步进）、**放大后无上下滚动条**。⑤ 迁移 `20261212084003_AddQualityTestAttachment`（真库待 apply），附件保留期第 7 类 `QualityTestYears`（默认 1 年）。**含 `MES.Core` / `MES.Services` / `MES.Data`（迁移）/ `MES.Api` / WASM → 发布须重发 `api/` + `web/`**；零路由 / 零权限 / 零 CSS / 零 JS / 不抬 `?v=`
 > **历史实质变更（V397，2026-12-12）：不合格报告列表「问题描述」后新增「照片」列（来源记录照片只读查看）** —— ① 列表页（`Ncrs.razor`）在「问题描述」后新增 **「照片」列**（`Key=Photos`，宽 70，归 G1）：`SourcePhotoCount > 0` 时渲染 `MudButton`（`Icons.Material.Filled.PhotoLibrary` + 张数），点击弹只读 `NcrSourcePhotoDialog` 查看来源记录照片；无照片显示 `-`；**无排序、无筛选**（`SortKey=null`，`ToggleSort` 对 null 直接 return）；② **列表打印排除该列**（`GetPrintColumnDefs` 与 `PrintSelectedList` 的 visible 均过滤 `Key != "Photos"`，避免按钮文字入表 / 撑破 35 列上限）；③ 后端 `NcrDto` 新增 `SourcePhotoCount`，`NcrService.FillSourcePhotoCountsAsync` 按来源（自检反馈 → 巡检 → 检验记录）批量回填张数；`GET api/ncr/source-photos` 新增 **巡检来源** branch（`Kind=InspectionPatrol` + `patrolId` 查询参数），`NcrSourcePhotoDialog` 据此分发到巡检附件端点；④ 列偏好 `ColumnPrefsVersion` **v5 → v6**（`col_prefs_ncrs_v6`）。**含 `MES.Core` / `MES.Services` / `MES.Api` / WASM → 发布须重发 `api/` + `web/`**；零迁移 / 零权限 / 零路由 / 零 CSS / 零 JS / 不抬 `?v=`
 >
 > **历史实质变更（V396，2026-12-12）：维修记录报修新增照片（新建页 + 列表页）** —— ① **列表页**（`RepairOrders.razor`）在「故障描述」后新增 **「照片」列**（`Key=Photos`，宽 90，归「报修内容」组）：只读按钮显示 `已传张数/4`，点击开 `RepairOrderPhotoDialog`（可补传/删除，关闭后服务端重载刷新张数）；**编辑态仍可补传**（该列加入编辑态只读清单，走 `RenderReadonlyCell`）；**PDF 打印排除该列**（交互按钮无法打印）；`ColumnPrefsVersion` **v2 → v3**。② **新建页**（`RepairOrderCreate.razor`）每行照片改**行内暂存**：点「照片 N/4」开 `RepairOrderPhotoStageDialog` 选图入内存（压缩 1600px / q0.8 / ≤400KB），该行创建成功拿到返回 Id 后**串行逐张上传**（失败仅 Snackbar 提示、不阻断保存，可到列表补传），页面 `Dispose` 统一 `revokeObjectUrl`。③ 后端 `api/repair-order` 新增 **4 个附件端点**（列表 / 上传 / 读文件 / 删除，全部仅需登录）；照片规则**可选、每单最多 4 张**（`RepairOrderPhotoLimits.PerRecord`），纳入附件保留期第 6 类自动清理。**含 `MES.Core` / `MES.Services` / `MES.Data`（迁移 `20261212073636_AddRepairOrderAttachments`，真库待 apply）/ `MES.Api` / WASM → 发布须重发 `api/` + `web/`**；零路由 / 零权限档位变更 / 零 CSS / 零 JS / 不抬 `?v=`；详见《设备上下文详细设计》V2.14、《设备上下文接口设计》V2.15、《设备上下文数据库设计》V2.7、《配置上下文详细设计》V2.38。
@@ -1221,6 +1222,11 @@
 │  ※ V398：新建页逐行照片入口（PhotoStageDialog + ScanPhotoPicker，│
 │     拍照/相册双入口、自动压缩，提交后按返回 Id 逐张上传）；     │
 │     列表编辑态可加/删、非编辑态只读查看；单条上限 4 张            │
+│  ※ V399：支数/重量按「支数锚点」模型回填（投料/称重/断切/定尺 │
+│     取距目标最近者）；断切/定尺本行取前序锚点×断切倍率；断切/   │
+│     定尺「加工支数」必填（预填建议值，提交为空拦截）；手改支数  │
+│     后重量按锚点单支重等比跟随、手改重量则锁定；软提示见        │
+│     《批次模块详细设计》V5.157 §4.21.1                          │
 │  CutLineData.razor          /cut-length-data   [只读列表页]   │
 │  ※ V262 新增：跨生产批号平铺查看全部定尺子表（入口＝生产记录  │
 │    页头「定尺数据」按钮）；可排序 / 列筛选 / 执行日期与成品切割 │
@@ -1364,6 +1370,9 @@
 │  QualityInspectionRecordCreate.razor /quality/inspection-records/create [创建页：单一列驱动网格，5 组 / 27 列]│
 │  ※ V398：创建页逐行照片入口（PhotoStageDialog + ScanPhotoPicker，   │
 │     拍照/相册、自动压缩，提交后按返回 Id 逐张上传）；列表编辑态可加/删│
+│  ※ V399：检验支数默认取所选生产模式「模式末尾」锚点（投料/称重/ │
+│     断切/定尺最近者，模式内有断切/定尺取累计）；手改支数后重量按  │
+│     锚点单支重等比缩放；成检行沿用原口径（成品单支重×支数）       │
 │  InspectionPhotoDialog.razor     （共用照片弹窗：检验记录 补拍·查看·删除，无路由；│
 │                                   ⚠️ 文件在 `MES.Blazor/Shared/` 而非 `Pages/Quality/`）│
 │                                                           │
@@ -1698,6 +1707,8 @@
 │  ScanExecute.razor         /mobile-report     [报工扫码：扫/选工位（按员工工段/职责过滤）→ 普通/入缸/委外/称重/巡检/自检 6 类]│
 │  ※ V398：普通报工 / 坯料称重 / 检验记录类分支补照片上传（ScanPhotoPicker│
 │     拍照优先 + 相册，自动压缩；提交成功后逐张补写附件，单条 ≤4 张）  │
+│  ※ V399：普通报工各工段建议支数/重量改按「支数锚点」模型取值     │
+│     （投料/称重/断切/定尺距目标最近者，与生产记录新建页同口径）    │
 │  EquipmentRepair.razor     /equipment-repair  [扫码报修]     │
 │  RepairExecute.razor       /repair-execute    [扫码维修]     │
 │  EquipmentScan.razor       /equipment-scan    [设备扫码入口]   │

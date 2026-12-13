@@ -11,7 +11,9 @@ public class ProductionRecordsTests : TestBase
 {
     public ProductionRecordsTests()
     {
-        RegisterServices(typeof(ProductionRecordService), typeof(ProductionSummaryService), typeof(EmployeeService));
+        // EquipmentService：页面生产设备下拉依赖（HEAD 已注入但测试漏注册）
+        // OrderProgressService：列表内 ProgressLink 组件依赖（批次/工单/订单进度弹窗）
+        RegisterServices(typeof(ProductionRecordService), typeof(ProductionSummaryService), typeof(EmployeeService), typeof(EquipmentService), typeof(OrderProgressService));
         ConfigureEmptyResponse("/api/production-record/all/records");
         // 操作人下拉候选（EmployeeService）——返回空列表，避免渲染时 NRE
         ConfigureEmptyResponse("/api/employee/list");

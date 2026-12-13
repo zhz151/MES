@@ -102,11 +102,12 @@ public class ProductionRecordController : ControllerBase
     [Authorize(Roles = Roles.Policies.BatchView)]
     public async Task<ActionResult<ApiResponse<ProductionRecordInspectionDefaultsDto>>> GetInspectionDefaults(
         [FromQuery] int productionBatchId,
-        [FromQuery] int processGroupId)
+        [FromQuery] int processGroupId,
+        [FromQuery] string? sectionName = null)
     {
         if (productionBatchId <= 0 || processGroupId <= 0)
             return BadRequest(ApiResponse<ProductionRecordInspectionDefaultsDto>.Fail("参数无效"));
-        var result = await _service.GetInspectionDefaultsAsync(productionBatchId, processGroupId);
+        var result = await _service.GetInspectionDefaultsAsync(productionBatchId, processGroupId, sectionName);
         return Ok(ApiResponse<ProductionRecordInspectionDefaultsDto>.Ok(result));
     }
 

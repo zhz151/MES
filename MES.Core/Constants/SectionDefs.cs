@@ -10,7 +10,7 @@ namespace MES.Core.Constants;
 /// <para>
 /// ⚠️ 2026-11-01：「中途检」（原 Dimension/尺寸）概念并入「表检」——8 个检验项收敛为 7 个 +
 /// 原有「表检」= 共 8 个检验项，键空间 40 → 39。原 <c>InterProcessInspection</c> 常量与
-/// 各工序组表的同名列一并删除，存量值搬迁到「表检」列/键。
+/// 各生产模式表的同名列一并删除，存量值搬迁到「表检」列/键。
 /// </para>
 /// <para>
 /// ⚠️ 2026-10-18：6 个「英文 Key 与中文名不统一」的槽位已按中文名重命名（只改 Key 层，
@@ -53,7 +53,7 @@ public static class SectionDefs
     public const string Extra1 = "备用1";
     /// <summary>
     /// 烘烤（原「备用2」槽位，2026-12-11 按业务要求转用）。
-    /// ⚠️ 内部稳定 Key 仍为 <c>Extra2</c>，3 张工序组表的物理列名/实体属性名一律不变。
+    /// ⚠️ 内部稳定 Key 仍为 <c>Extra2</c>，3 张生产模式表的物理列名/实体属性名一律不变。
     /// </summary>
     public const string Extra2 = "烘烤";
 

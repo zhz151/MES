@@ -59,7 +59,8 @@ public partial class ProductionRecords
     //             工单号/设备名称/班次/操作人/备注由默认隐藏改为默认显示）= 5 列显隐翻转 → v4 抬到 v5
     // 2026-11-03：新增「数据来源」「完工来源」「更新日期」三列（均默认隐藏）→ v5 抬到 v6
     // 2026-11-12：新增「余料未切量」列（定尺子表之后，默认显示）→ v6 抬到 v7
-    private const string ColumnPrefsVersion = "v7";
+    // 2026-12-13：订单号默认隐藏 → v7 抬到 v8
+    private const string ColumnPrefsVersion = "v8";
 
     [Inject] private EmployeeService EmployeeService { get; set; } = null!;
     [Inject] private EquipmentService EquipmentService { get; set; } = null!;
@@ -316,7 +317,8 @@ public partial class ProductionRecords
         new() { Key = "ProductionBatchNo",           Label = "生产批号",   SortKey = "productionbatchno",           FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "TagNo",             Label = "挂牌号",     SortKey = "tagno",             FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "WorkOrderNo",       Label = "工单号",     SortKey = "workorderno",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
-        new() { Key = "SalesOrderNo",      Label = "订单号",     SortKey = "salesorderno",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
+        // 订单号默认隐藏（可在列选择器中手动打开）
+        new() { Key = "SalesOrderNo",      Label = "订单号",     SortKey = "salesorderno",      FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息", Visible = false },
         new() { Key = "ProcessName",       Label = "生产模式",   SortKey = "processname",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "SectionName",       Label = "工段名称",   SortKey = "sectionname",       FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
         new() { Key = "PlantGrade",        Label = "工厂牌号",   SortKey = "plantgrade",        FilterType = "string", Width = "120", GroupKey = 1, GroupName = "执行信息" },
@@ -326,7 +328,7 @@ public partial class ProductionRecords
         // 2026-11-03：记录来源（入缸环节，扫码/手工）+ 系统更新时间，默认隐藏、可筛选
         new() { Key = "DataSource",        Label = "数据来源",   SortKey = "datasource",        FilterType = "enum", Width = "80", GroupKey = 1, GroupName = "执行信息", Visible = false,
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",       Label = "更新日期",   SortKey = "updatedtime",       FilterType = "date", Width = "130", GroupKey = 1, GroupName = "执行信息", Visible = false },
+        new() { Key = "UpdatedTime",       Label = "更新时间",   SortKey = "updatedtime",       FilterType = "date", Width = "130", GroupKey = 1, GroupName = "执行信息", Visible = false },
 
         // ===== Group 2: 产出数据 =====
         new() { Key = "EquipmentName",     Label = "设备名称",   SortKey = "equipmentname",     FilterType = "string", Width = "120", GroupKey = 2, GroupName = "产出数据" },
@@ -946,8 +948,6 @@ public partial class ProductionRecords
 
     private void NavigateToCreate() => Navigation.NavigateTo("/production-records/create");
 
-    private void ViewBatch(int batchId) => Navigation.NavigateTo($"/batches/{batchId}");
-
     /// <summary>去油/酸洗工段判定（入库-完工 1:1 共用同一行）</summary>
     private static bool IsPicklingSection(string? sectionName)
         => string.Equals(sectionName, SectionKeys.Degrease, StringComparison.OrdinalIgnoreCase)
@@ -1022,17 +1022,16 @@ public partial class ProductionRecords
         switch (col.Key)
         {
             case "ProductionBatchNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => ViewBatch(item.ProductionBatchId)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo)));
-                builder.CloseComponent();
+                // 生产批号 → 弹「批次执行进度」（不跳批次详情页）
+                ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo);
                 break;
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）
+                ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo);
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                // 订单号 → 弹「订单进度树」
+                ProgressLinkHelper.RenderSalesOrder(builder, item.SalesOrderNo);
                 break;
             case "ProcessName":
                 builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
@@ -1334,7 +1333,7 @@ public partial class ProductionRecords
                 break;
             // ===== 数据来源（记录/完工两环节各自独立）+ 系统更新时间 =====
             case "DataSource":
-                builder.AddContent(0, item.DataSource == null ? "-" : DisplayHelper.GetDataSourceText(item.DataSource));
+                builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
                 break;
             case "CompletedDataSource":
                 builder.AddContent(0, item.CompletedDataSource == null ? "-" : DisplayHelper.GetDataSourceText(item.CompletedDataSource));

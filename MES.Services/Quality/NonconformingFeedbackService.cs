@@ -85,6 +85,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             .Skip(query.Skip).Take(query.PageSize)
             .Select(MapToDto()).ToListAsync();
 
+        await FillSalesOrderNosAsync(items);
+
         return new PagedResult<NonconformingFeedbackDto>
         {
             Items = items,
@@ -103,6 +105,7 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
             .FirstOrDefaultAsync();
         if (dto == null) return null;
 
+        await FillSalesOrderNosAsync(new[] { dto });
         dto.Attachments = await GetAttachmentsAsync(id);
         dto.AttachmentCount = dto.Attachments.Count;
         return dto;
@@ -485,6 +488,41 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         var pg = processGroups.FirstOrDefault(p => p.Id == processGroupId);
         var aligned = pg?.GetSectionSequence(sectionName);
         return aligned ?? requested;
+    }
+
+    /// <summary>
+    /// 列表/详情回填订单号（实体只存生产批号字符串，无订单号列）。
+    /// 供列表页把工单号挂「工单进度树」；未命中保持空，前端降级为纯文本。批量一次查询，避免逐行 N+1。
+    /// </summary>
+    private async Task FillSalesOrderNosAsync(IReadOnlyCollection<NonconformingFeedbackDto> items)
+    {
+        if (items.Count == 0) return;
+
+        var batchNos = items
+            .Select(i => i.ProductionBatchNo)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (batchNos.Count == 0) return;
+
+        var rows = await _context.ProductionBatches
+            .AsNoTracking()
+            .Where(b => b.ProductionBatchNo != null && batchNos.Contains(b.ProductionBatchNo))
+            .Select(b => new { b.ProductionBatchNo, b.SalesOrderNo })
+            .ToListAsync();
+
+        // ⚠️ SQL Server 大小写不敏感、C# 内存默认 Ordinal 区分大小写 → 必须显式 OrdinalIgnoreCase
+        var map = rows
+            .GroupBy(r => r.ProductionBatchNo, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().SalesOrderNo, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            if (string.IsNullOrWhiteSpace(item.ProductionBatchNo)) continue;
+            if (map.TryGetValue(item.ProductionBatchNo, out var salesOrderNo))
+                item.SalesOrderNo = salesOrderNo;
+        }
     }
 
     private static IQueryable<NonconformingFeedback> ApplySorting(

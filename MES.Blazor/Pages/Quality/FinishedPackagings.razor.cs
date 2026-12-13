@@ -73,7 +73,7 @@ public partial class FinishedPackagings
     private static bool IsNumericColumn(ColumnDef col) => _centerColumnKeys.Contains(col.Key);
 
     // 列偏好版本号（key=col_prefs_finished-packaging_v8）
-    private const string ColumnPrefsVersion = "v8";
+    private const string ColumnPrefsVersion = "v9";
 
     // 分组键：1 基础信息 / 2 批次填充信息 / 3 子表与照片 / 4 其他
     private static List<ColumnDef> GetAllColumnDefs() => new()
@@ -104,7 +104,9 @@ public partial class FinishedPackagings
         // 组3 子表
         new() { Key = "CutLineCount",         Label = "明细",     Width = "80", GroupKey = 3, GroupName = "子表" },
         // 组4 其他
-        new() { Key = "UpdatedTime",          Label = "更新日期", SortKey = "updatedtime", Width = "120", Visible = false, GroupKey = 4, GroupName = "其他" },
+        new() { Key = "DataSource",           Label = "数据来源", SortKey = "datasource", FilterType = "enum", Width = "90", Visible = false, GroupKey = 4, GroupName = "其他",
+            EnumOptions = DisplayHelper.GetDataSourceOptions() },
+        new() { Key = "UpdatedTime",          Label = "更新时间", SortKey = "updatedtime", Width = "120", Visible = false, GroupKey = 4, GroupName = "其他" },
     };
 
     private async Task<TableData<FinishedPackagingDto>> LoadDataFromServer(TableState state)
@@ -524,7 +526,8 @@ public partial class FinishedPackagings
                     RenderOperatorField(builder, cache);
                 else builder.AddContent(0, item.Operator);
                 break;
-            case "ProductionBatchNo": builder.AddContent(0, item.ProductionBatchNo); break; // 主生产批号不可改
+            // 主生产批号不可改；点击弹「批次执行进度」（数据缺失时自动降级为纯文本）
+            case "ProductionBatchNo": ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo); break;
             case "AdditionalBatchNos": RenderStr(builder, isEditing, cache?.AdditionalBatchNos, v => { if (cache != null) cache.AdditionalBatchNos = v; }, DisplayAdditionalBatchNos(item)); break;
             case "PackagingDestination":
                 if (isEditing && cache != null) RenderDestination(builder, cache, item);
@@ -552,7 +555,8 @@ public partial class FinishedPackagings
             case "PackageRemark": RenderStr(builder, isEditing, cache?.PackageRemark, v => { if (cache != null) cache.PackageRemark = v; }, item.PackageRemark); break;
             // 填充组：成品库仅炉号/实际规格可改（其余由生产批次覆写），备料库均可改
             case "HeatNo": RenderStr(builder, isEditing, cache?.HeatNo, v => { if (cache != null) cache.HeatNo = v; }, item.HeatNo); break;
-            case "WorkOrderNo": builder.AddContent(0, item.WorkOrderNo); break;
+            // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）
+            case "WorkOrderNo": ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo); break;
             case "PlantGrade":
                 if (isEditing && cache != null && IsStockEdit(cache))
                     RenderStr(builder, true, cache.PlantGrade, v => cache.PlantGrade = v, item.PlantGrade);
@@ -628,6 +632,7 @@ public partial class FinishedPackagings
                     builder.AddContent(5, item.AttachmentCount.ToString());
                 }
                 break;
+            case "DataSource": builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource)); break;
             case "UpdatedTime": builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm")); break;
             default: builder.AddContent(0, ""); break;
         }

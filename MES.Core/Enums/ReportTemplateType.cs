@@ -14,7 +14,7 @@ namespace MES.Core.Enums;
 /// </summary>
 public enum ReportTemplateType
 {
-    /// <summary>普通报工（含生产过程检验与成品检验，按工位绑定的工段/检验项区分）</summary>
+    /// <summary>普通报工（生产工段或检验项由工位「工段/检验项」列表达，不再区分报工类型）</summary>
     ProductionRecord,
     /// <summary>入缸完工（扫一次码，手机上选入缸或完工）</summary>
     PicklingInOut,

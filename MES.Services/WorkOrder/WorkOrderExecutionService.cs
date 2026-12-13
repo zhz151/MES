@@ -553,7 +553,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         // 批量加载成品入库数据（InventoryBatch，用于 Group 15 成品入库）
         // 2026-11-16 阶段 6：库存批已无 MaterialType 列，订单成品 = 成品 + 合格
-        // 2026-11-19 借料：生产统计一律按生产批次工单（A）归集；无生产批次号（外购成品等）回落入库工单号。
+        // 2026-11-19 借料：生产统计一律按生产批次工单（A）归集；无生产批号（外购成品等）回落入库工单号。
         // 2026-11-20：「订单成品入库」只认订单成品区（FG）；外来成品待检区（EXTERNAL_FG）本质是原料来料，不计入。
         // 2026-12-06 免检转入：备料成品区（FG_STOCK）的批一律无归属工单，免检出库给目标工单后
         // 该成品属于目标工单（B），不得按源生产批工单（A）归集；其余来源保持生产批优先。
@@ -1212,7 +1212,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             .GroupBy(pi => pi.ProductionBatch.WorkOrderNo!)
             .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
 
-        // 2026-11-19 借料：生产统计一律按生产批次工单（A）归集；无生产批次号（外购成品等）回落入库工单号。
+        // 2026-11-19 借料：生产统计一律按生产批次工单（A）归集；无生产批号（外购成品等）回落入库工单号。
         // 2026-11-20：「订单成品入库」只认订单成品区（FG）；外来成品待检区（EXTERNAL_FG）本质是原料来料，不计入。
         // 2026-12-06 免检转入：备料成品区（FG_STOCK）的批一律无归属工单，免检出库给目标工单后
         // 该成品属于目标工单（B），不得按源生产批工单（A）归集；其余来源保持生产批优先。

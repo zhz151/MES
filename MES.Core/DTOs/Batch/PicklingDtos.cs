@@ -15,7 +15,7 @@ public class PicklingInRecordDto
     public int ProductionBatchId { get; set; }
     public int ProcessGroupId { get; set; }
 
-    /// <summary>批次号（冗余自 ProductionBatch）</summary>
+    /// <summary>生产批号（冗余自 ProductionBatch）</summary>
     public string ProductionBatchNo { get; set; } = null!;
     /// <summary>工单号（从批次导航属性投影）</summary>
     public string? WorkOrderNo { get; set; }

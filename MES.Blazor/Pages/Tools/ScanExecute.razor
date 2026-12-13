@@ -534,7 +534,7 @@
                         }
                     }
 
-                    @* ====== 生产模式选择（普通报工 / 过程检验 / 入缸 / 委外发出 / 巡检 / 自检） ====== *@
+                    @* ====== 生产模式选择（普通报工〔生产工段 / 检验项〕/ 入缸完工 / 委外收发 / 巡检 / 自检） ====== *@
                     @if (NeedsGroupPick && _batchGroupResult != null)
                     {
                         @if (_filteredGroups.Count > 1)
@@ -725,10 +725,10 @@
                                              HideSpinButtons="true"
                                              Style="font-size: 0.875rem; height: 44px;" />
                         </div>
-                        @if (_resolveResult?.UnitWeight > 0 && _weightAutoCalculated)
+                        @if (_weightAutoCalculated && _weight.HasValue && GetAutoUnitWeight() is > 0)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Info" Class="mt-1">
-                                自动算重：@_quantity 支 × @DisplayHelper.FormatWeight1(_resolveResult.UnitWeight) kg/支 = @DisplayHelper.FormatWeight1(_weight) kg（可手动修正）
+                                自动算重：@_quantity 支 × @DisplayHelper.FormatWeight1(GetAutoUnitWeight()) kg/支 = @DisplayHelper.FormatWeight1(_weight) kg（可手动修正，手改后不再自动覆盖）
                             </MudText>
                         }
 
@@ -1022,10 +1022,10 @@
                                              HideSpinButtons="true"
                                              Style="font-size: 0.875rem; height: 44px;" />
                         </div>
-                        @if (_resolveResult?.UnitWeight > 0 && _inspectionWeightAuto)
+                        @if (GetInspectionAutoUnitWeight() is > 0)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Info" Class="mt-1">
-                                自动算重：@_inspectionQuantity 支 × @DisplayHelper.FormatWeight1(_resolveResult.UnitWeight) kg/支 = @DisplayHelper.FormatWeight1(_inspectionWeight) kg（可手动修正）
+                                自动算重：@_inspectionQuantity 支 × @DisplayHelper.FormatWeight1(GetInspectionAutoUnitWeight()) kg/支 = @DisplayHelper.FormatWeight1(_inspectionWeight) kg（可手动修正，手改后不再自动覆盖）
                             </MudText>
                         }
 
@@ -1160,10 +1160,10 @@
                                              HideSpinButtons="true"
                                              Style="font-size: 0.875rem; height: 44px;" />
                         </div>
-                        @if (_batchGroupResult?.UnitWeight > 0 && _finalInspectionWeightAuto)
+                        @if (_finalInspectionWeightAuto && GetFinalInspectionUnitWeight() is decimal fiUnitWeight && fiUnitWeight > 0)
                         {
                             <MudText Typo="Typo.caption" Color="Color.Info" Class="mt-1">
-                                自动算重：@_finalInspectionQuantity 支 × @_batchGroupResult.UnitWeight kg/支 = @_finalInspectionWeight kg（可手动修正）
+                                自动算重：@_finalInspectionQuantity 支 × @fiUnitWeight kg/支 = @_finalInspectionWeight kg（可手动修正）
                             </MudText>
                         }
 
@@ -1647,13 +1647,6 @@
                                              HideSpinButtons="true"
                                              Style="font-size: 0.875rem; height: 44px;" />
                         </div>
-                        @if (_batchGroupResult?.UnitWeight > 0 && _weighWeightAuto)
-                        {
-                            <MudText Typo="Typo.caption" Color="Color.Info" Class="mt-1">
-                                自动算重：@_weighQuantity 支 × @DisplayHelper.FormatWeight1(_batchGroupResult.UnitWeight) kg/支 = @DisplayHelper.FormatWeight1(_weighWeight) kg（可手动修正）
-                            </MudText>
-                        }
-
                         <MudTextField @bind-Value="_weighRemark"
                                       Label="备注（可选）"
                                       Variant="Variant.Outlined"
@@ -1975,7 +1968,7 @@
     private WorkstationDto? _workstationContext;
     private bool _hasWorkstation => _workstationContext != null;
 
-    /// <summary>普通报工 + 过程检验 + 成品检验（工位 ReportType 都是 ProductionRecord）</summary>
+    /// <summary>普通报工（工位 ReportType = ProductionRecord；生产工段与检验项都由工位 SectionName 表达，不再区分报工类型）</summary>
     private bool IsProductionRecord => _workstationContext?.ReportType == ReportTemplateType.ProductionRecord;
 
     /// <summary>工位工段是否为「表检」（过程表检 / 成品表检共用的检验项）</summary>
@@ -2071,10 +2064,12 @@
     private int? _quantity;
     private decimal? _weight;
     private bool _weightAutoCalculated;  // 跟踪重量是否由系统自动计算
+    private bool _weightManual;          // 用户手改过加工重量 → 后续改支数不再覆盖（与生产记录新建页一致）
     private bool _sectionOutsourceSendWeightAuto;
     private bool _recoveryWeightAuto;
     private bool _unprocessedWeightAuto;
     private bool _inspectionWeightAuto;
+    private bool _inspectionWeightManual; // 过程检验：用户手改过重量 → 后续改支数不再覆盖
     private bool _finalInspectionWeightAuto;
     private string? _remark;
     private List<ScanPhotoItem> _productionPhotos = new();
@@ -2134,7 +2129,6 @@
     private string _weighDate = DateTime.Today.ToString("yyyy-MM-dd");
     private int? _weighQuantity;
     private decimal? _weighWeight;
-    private bool _weighWeightAuto;
     private string? _weighRemark;
     private List<ScanPhotoItem> _weighPhotos = new();
 
@@ -2626,7 +2620,7 @@
         StateHasChanged();
     }
 
-    // ========== 步骤3：批次号解析 ==========
+    // ========== 步骤3：生产批号解析 ==========
 
     private async Task ResolveBatchCode(string batchInput)
     {
@@ -2885,7 +2879,6 @@
         _weighDate = DateTime.Today.ToString("yyyy-MM-dd");
         _weighQuantity = null;
         _weighWeight = null;
-        _weighWeightAuto = false;
         _weighRemark = null;
 
         await StopCamera();
@@ -2979,12 +2972,60 @@
         _quantity = null;
         _weight = null;
         _weightAutoCalculated = false;
+        _weightManual = false;
         _cutLinesText = null;
         _remark = null;
+
+        // 首次进入且「加工支数」为空时，用自动档支数回填并按此算重（2026-12-13 支数锚点模型，仅普通生产报工）
+        if (IsNormalProduction)
+        {
+            var (_, autoQuantity) = GetAutoWeightAndQuantity();
+            if (autoQuantity is > 0)
+            {
+                _quantity = autoQuantity;
+                var (autoWeight, isQtyScaled) = ComputeAutoWeightForQuantity(_quantity);
+                if (autoWeight.HasValue)
+                {
+                    _weight = autoWeight;
+                    _weightAutoCalculated = isQtyScaled;
+                }
+            }
+            else
+            {
+                var (fallbackWeight, _) = GetAutoWeightAndQuantity();
+                if (fallbackWeight.HasValue)
+                    _weight = fallbackWeight;
+            }
+
+            // 变形三工段允许多条记录：该批次该生产模式已有报工时提示，防止分批报工重复录入全量
+            var reportedCount = _resolveResult?.ReportedRecordCount ?? 0;
+            if (reportedCount > 0)
+                Snackbar.Add($"该批次该生产模式已有 {reportedCount} 条生产报工记录，请核对本次支数/重量，避免重复录入", Severity.Info);
+        }
 
         ResetProcessInspectionState();
         ResetPatrolState();
         ResetFeedbackState();
+
+        // 过程检验：检验侧口径（2026-12-14）—— 与手动检验记录一致，只认断切/定尺锚点、排除投料与称重。
+        // 支数取检验侧锚点（quantityChangeOnly），重量按检验侧单支重换算（手工锁定不覆盖）。
+        if (IsProcessInspection)
+        {
+            var lookupResponse = await InspectionRecordService.LookupBatchAsync(batchNo);
+            if (lookupResponse.Success)
+                _batchLookupResult = lookupResponse.Data;
+
+            var mode = GetInspectionProcessMode();
+            if (mode?.AnchorQuantity is > 0)
+            {
+                _inspectionQuantity = mode.AnchorQuantity;
+                if (mode.SectionUnitWeight is > 0)
+                {
+                    _inspectionWeight = WeightRoundingHelper.Round(mode.AnchorQuantity.Value * mode.SectionUnitWeight.Value);
+                    _inspectionWeightAuto = true;
+                }
+            }
+        }
 
         // 巡检：预加载在产单位候选
         if (IsPatrol)
@@ -3032,6 +3073,26 @@
     {
         _selectedSection = value;
 
+        // 工段变更后按新工段口径重算自动重量（用户手改过则保留手工值）
+        if (!_weightManual)
+        {
+            if (_quantity is > 0)
+            {
+                var (autoWeight, isQtyScaled) = ComputeAutoWeightForQuantity(_quantity);
+                if (autoWeight.HasValue)
+                {
+                    _weight = autoWeight;
+                    _weightAutoCalculated = isQtyScaled;
+                }
+            }
+            else
+            {
+                var (fallbackWeight, _) = GetAutoWeightAndQuantity();
+                _weight = fallbackWeight;
+                _weightAutoCalculated = false;
+            }
+        }
+
         if (IsPatrol && !string.IsNullOrEmpty(value) && _resolveResult != null)
             await LoadPatrolContextAsync();
 
@@ -3072,23 +3133,160 @@
     private void OnQuantityChanged(int? value)
     {
         _quantity = value;
-        if (value.HasValue && _resolveResult?.UnitWeight > 0)
+
+        // 生产报工（所有工段，2026-12-13 支数锚点模型）：与「生产记录新建」同一口径 ——
+        // 定尺=切后支数×成品口径单支重；断切=前序锚点重量（质量守恒）；普通=当前支数×锚点单支重。
+        if (!value.HasValue)
         {
-            _weight = WeightRoundingHelper.Round(value.Value * _resolveResult.UnitWeight.Value);
-            _weightAutoCalculated = true;
+            // 支数被清空 → 清掉上次自动值（手工值保留）
+            if (!_weightManual)
+                _weight = null;
+            _weightAutoCalculated = false;
+        }
+        else if (_weightManual)
+        {
+            // 用户手改过重量 → 不再覆盖
         }
         else
         {
-            _weightAutoCalculated = false;
+            var (autoWeight, isQtyScaled) = ComputeAutoWeightForQuantity(value);
+            if (autoWeight.HasValue)
+            {
+                _weight = autoWeight;
+                _weightAutoCalculated = isQtyScaled;
+            }
+            else
+            {
+                _weightAutoCalculated = false;
+            }
         }
+
         StateHasChanged();
     }
 
     private void OnWeightChanged(decimal? value)
     {
         _weight = value;
+        // 手改即锁定：后续改支数不再自动覆盖（与生产记录新建页一致）
+        _weightManual = true;
         _weightAutoCalculated = false;
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// 本生产模式所选工段的自动档重量/支数（生产报工、过程检验共用）。
+    /// 2026-12-13 支数锚点模型：支数/重量均按「投料 / 称重 / 断切 / 定尺」4 个支数点位取距所选工段最近的锚点，
+    /// 后端已算好（<see cref="ScanResolveResultDto.SectionAutoQuantities"/> / <see cref="ScanResolveResultDto.SectionAutoWeights"/>），
+    /// 无锚点时回落本模式称重 / 理论投入。定尺重量=切后支数×成品口径单支重，断切重量质量守恒不随支数放大。
+    /// </summary>
+    private (decimal? Weight, int? Quantity) GetAutoWeightAndQuantity()
+    {
+        var quantity = GetAutoSectionQuantity();
+        var weight = GetAutoSectionWeight();
+        if (weight.HasValue)
+            return (weight, quantity ?? _resolveResult?.WeighingQuantity);
+        if (_resolveResult?.WeighingWeight is > 0)
+            return (_resolveResult.WeighingWeight, quantity ?? _resolveResult.WeighingQuantity);
+        if (_resolveResult?.TheoreticalSectionWeight is > 0)
+            return (_resolveResult.TheoreticalSectionWeight, quantity ?? _resolveResult.TheoreticalSectionQuantity);
+        return (null, quantity);
+    }
+
+    /// <summary>所选工段的自动回填支数（后端按断切/定尺前后口径算好）；无则 null</summary>
+    private int? GetAutoSectionQuantity()
+    {
+        if (_resolveResult?.SectionAutoQuantities is not { Count: > 0 } map)
+            return null;
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        return !string.IsNullOrEmpty(key) && map.TryGetValue(key, out var qty) ? qty : null;
+    }
+
+    /// <summary>所选工段的自动回填重量（锚点口径）；无则 null</summary>
+    private decimal? GetAutoSectionWeight()
+    {
+        if (_resolveResult?.SectionAutoWeights is not { Count: > 0 } map)
+            return null;
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        return !string.IsNullOrEmpty(key) && map.TryGetValue(key, out var w) ? w : null;
+    }
+
+    /// <summary>所选工段的自动锚点单支重（断切/定尺前后口径已由后端算好）；无则 null</summary>
+    private decimal? GetAutoSectionUnitWeight()
+    {
+        if (_resolveResult?.SectionAutoUnitWeights is not { Count: > 0 } map)
+            return null;
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        return !string.IsNullOrEmpty(key) && map.TryGetValue(key, out var u) ? u : null;
+    }
+
+    /// <summary>所选工段的切前锚点支数（断切/定尺本行专用，后端已算切前锚点）；无则 null</summary>
+    private int? GetAutoSectionAnchorQuantity()
+    {
+        if (_resolveResult?.SectionAnchorQuantities is not { Count: > 0 } map)
+            return null;
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        return !string.IsNullOrEmpty(key) && map.TryGetValue(key, out var q) ? q : null;
+    }
+
+    /// <summary>所选工段的切前锚点重量（断切/定尺本行专用，后端已算切前锚点）；无则 null</summary>
+    private decimal? GetAutoSectionAnchorWeight()
+    {
+        if (_resolveResult?.SectionAnchorWeights is not { Count: > 0 } map)
+            return null;
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        return !string.IsNullOrEmpty(key) && map.TryGetValue(key, out var w) ? w : null;
+    }
+
+    /// <summary>
+    /// 按当前所选工段口径、依据当前支数计算自动重量（2026-12-14 整数倍切分）：
+    /// 断切/定尺 = 整数倍切分（切后单支重 = 切前单支重 ÷ N）；普通 = 当前支数 × 锚点单支重。
+    /// </summary>
+    /// <returns>重量；是否来自「支数×单支重」语义（用于「自动算重」提示）</returns>
+    private (decimal? Weight, bool IsQtyScaled) ComputeAutoWeightForQuantity(int? qty)
+    {
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        if (string.IsNullOrEmpty(key) || _resolveResult == null || qty is not > 0)
+            return (GetAutoSectionWeight(), false);
+
+        var isBranch = string.Equals(key, SectionKeys.CutToLength, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(key, SectionKeys.OilPipeCut, StringComparison.OrdinalIgnoreCase);
+        if (isBranch)
+        {
+            // 断切/定尺：整数倍切分，减少的重量仅体现在本次报工值
+            var split = WeightAutoFillHelper.SplitBranchWeight(
+                qty, GetAutoSectionAnchorQuantity(), GetAutoSectionAnchorWeight());
+            if (split.Weight.HasValue)
+                return (split.Weight, true);
+            return (GetAutoSectionWeight(), false);
+        }
+
+        var unit = GetAutoSectionUnitWeight();
+        if (unit is > 0)
+            return (WeightRoundingHelper.Round(qty.Value * unit.Value), true);
+        return (GetAutoSectionWeight(), false);
+    }
+
+    /// <summary>自动算重提示用单支重：取自动档单支重（称重优先 / 理论兜底）</summary>
+    private decimal? GetAutoUnitWeight()
+    {
+        if (!_weightAutoCalculated) return null;
+        var (weight, quantity) = GetAutoWeightAndQuantity();
+        return weight is > 0 && quantity is > 0 ? weight.Value / quantity.Value : null;
+    }
+
+    /// <summary>过程检验（非成检）自动算重提示用单支重：检验侧口径（断切/定尺锚点扣损耗 / 本道次理论），排除称重</summary>
+    private decimal? GetInspectionAutoUnitWeight()
+    {
+        if (!_inspectionWeightAuto) return null;
+        return GetInspectionProcessMode()?.SectionUnitWeight;
+    }
+
+    /// <summary>过程检验所属生产模式在检验侧口径下的选项（排除投料/称重，仅断切/定尺锚点）</summary>
+    private BatchProcessModeOptionDto? GetInspectionProcessMode()
+    {
+        if (_resolveResult == null || _batchLookupResult?.ProcessModes is not { Count: > 0 } modes)
+            return null;
+        return modes.FirstOrDefault(m => m.ProcessGroupId == _resolveResult.ProcessGroupId);
     }
 
     // ---- 委外发出 ----
@@ -3168,18 +3366,36 @@
         StateHasChanged();
     }
 
-    // ---- 过程检验 ----
+    // ---- 过程检验（非成检）----
+    // 2026-12-13 支数锚点模型：检验支数默认取「表检」工段的上一个支数锚点值，
+    // 重量按锚点单支重 × 当前支数换算（手工锁定不覆盖）。
     private void OnInspectionQuantityChanged(int? value)
     {
         _inspectionQuantity = value;
-        if (value.HasValue && _resolveResult?.UnitWeight > 0)
+        if (!value.HasValue)
         {
-            _inspectionWeight = WeightRoundingHelper.Round(value.Value * _resolveResult.UnitWeight.Value);
-            _inspectionWeightAuto = true;
+            // 支数被清空 → 清掉上次自动值（手工值保留）
+            if (!_inspectionWeightManual)
+                _inspectionWeight = null;
+            _inspectionWeightAuto = false;
+        }
+        else if (_inspectionWeightManual)
+        {
+            // 用户手改过重量 → 不再覆盖
         }
         else
         {
-            _inspectionWeightAuto = false;
+            // 检验侧单支重（断切/定尺锚点扣损耗 / 本道次理论），排除投料与称重
+            var unitWeight = GetInspectionProcessMode()?.SectionUnitWeight;
+            if (unitWeight is > 0)
+            {
+                _inspectionWeight = WeightRoundingHelper.Round(value.Value * unitWeight.Value);
+                _inspectionWeightAuto = true;
+            }
+            else
+            {
+                _inspectionWeightAuto = false;
+            }
         }
         StateHasChanged();
     }
@@ -3187,40 +3403,47 @@
     private void OnInspectionWeightChanged(decimal? value)
     {
         _inspectionWeight = value;
+        // 手改即锁定：后续改支数不再自动覆盖
+        _inspectionWeightManual = true;
         _inspectionWeightAuto = false;
         StateHasChanged();
     }
 
-    // ---- 坯料称重 ----
+    // ---- 坯料称重（支数、重量纯手工填写，不自动算重） ----
     private void OnWeighQuantityChanged(int? value)
     {
         _weighQuantity = value;
-        if (value.HasValue && _batchGroupResult?.UnitWeight > 0)
-        {
-            _weighWeight = WeightRoundingHelper.Round(value.Value * _batchGroupResult.UnitWeight.Value);
-            _weighWeightAuto = true;
-        }
-        else
-        {
-            _weighWeightAuto = false;
-        }
         StateHasChanged();
     }
 
     private void OnWeighWeightChanged(decimal? value)
     {
         _weighWeight = value;
-        _weighWeightAuto = false;
         StateHasChanged();
     }
 
     // ---- 成品检验 ----
+
+    /// <summary>
+    /// 成品检验自动算重的单支重（2026-12-14 与手动检验记录页统一）：
+    /// 取成检生产模式的检验单支重（= 成品单支重 ProductUnitWeight ?? TheoreticalUnitWeight）；
+    /// 拿不到再回退批级平均单支重。
+    /// </summary>
+    private decimal? GetFinalInspectionUnitWeight()
+    {
+        var mode = _batchLookupResult?.ProcessModes?.FirstOrDefault(m => m.IsFinalInspectionMode);
+        if (mode?.SectionUnitWeight is > 0)
+            return mode.SectionUnitWeight;
+        return _batchGroupResult?.UnitWeight;
+    }
+
     private void OnFinalInspectionQuantityChanged(int? value)
     {
         _finalInspectionQuantity = value;
-        if (value.HasValue && _batchGroupResult?.UnitWeight > 0)
+        var unitWeight = GetFinalInspectionUnitWeight();
+        if (value.HasValue && unitWeight is > 0)
         {
-            _finalInspectionWeight = WeightRoundingHelper.Round(value.Value * _batchGroupResult.UnitWeight.Value);
+            _finalInspectionWeight = WeightRoundingHelper.Round(value.Value * unitWeight.Value);
             _finalInspectionWeightAuto = true;
         }
         else
@@ -3501,6 +3724,7 @@
                     ManufacturingStatusAppendix = _pkgFill.ManufacturingStatusAppendix,
                     LengthStatus = _pkgFill.LengthStatus,
                     ForceSubmit = heatCheck.Force,
+                    DataSource = DataSourceKeys.Scan,
                     CutLines = _pkgCutLines
                         .Select(c => new CreateFinishedPackagingCutLineRequest { Length = c.Length, Quantity = c.Quantity })
                         .ToList()
@@ -3845,7 +4069,8 @@
                     WeighMan = _operators.FirstOrDefault()?.Name ?? _operatorName,
                     TagNo = _weighingBatchInfo.TagNo,
                     PlantGrade = _weighingBatchInfo.PlantGrade,
-                    Remark = _weighRemark
+                    Remark = _weighRemark,
+                    DataSource = DataSourceKeys.Scan
                 };
 
                 var response = await BatchWeighingService.CreateAsync(request);
@@ -4339,6 +4564,7 @@
         _quantity = null;
         _weight = null;
         _weightAutoCalculated = false;
+        _weightManual = false;
         _cutLinesText = null;
         _remark = null;
         _productionPhotos = new();
@@ -4378,6 +4604,7 @@
         _quantity = null;
         _weight = null;
         _weightAutoCalculated = false;
+        _weightManual = false;
         _cutLinesText = null;
         _remark = null;
         _productionPhotos = new();
@@ -4448,6 +4675,7 @@
         _quantity = null;
         _weight = null;
         _weightAutoCalculated = false;
+        _weightManual = false;
         _cutLinesText = null;
         _remark = null;
         _manualInput = null;
@@ -4540,7 +4768,6 @@
         _weighDate = DateTime.Today.ToString("yyyy-MM-dd");
         _weighQuantity = null;
         _weighWeight = null;
-        _weighWeightAuto = false;
         _weighRemark = null;
         _weighPhotos = new();
     }
@@ -4551,6 +4778,7 @@
         _inspectionQuantity = null;
         _inspectionWeight = null;
         _inspectionWeightAuto = false;
+        _inspectionWeightManual = false;
         _inspectionQualifiedQty = null;
         _inspectionConcessionQty = null;
         _inspectionConcessionDesc = null;

@@ -2341,7 +2341,7 @@ public class WorkOrderService : IWorkOrderService
     }
 
     /// <summary>
-    /// 采购单退货量（支/重）反查：退货出库(ReturnOut) → 原仓库批批次号 → 库存批来源采购单号。
+    /// 采购单退货量（支/重）反查：退货出库(ReturnOut) → 原入库号 → 库存批来源采购单号。
     /// 与 <c>PurchaseOrderService.BuildReturnSummaryAsync</c> 同口径。
     /// </summary>
     private async Task<Dictionary<string, (int Quantity, decimal Weight)>> LoadPurchaseReturnMapAsync(List<string> orderNos)
@@ -2380,7 +2380,7 @@ public class WorkOrderService : IWorkOrderService
     }
 
     /// <summary>
-    /// 委外单退货量（按序号归集）：退货出库(ReturnOut) → 原仓库批批次号 → (委外单号, 序号)。
+    /// 委外单退货量（按序号归集）：退货出库(ReturnOut) → 原入库号 → (委外单号, 序号)。
     /// 复用 <see cref="SubcontractHelper.AggregateReturnsBySequence"/>，与委外模块列表页同口径。
     /// </summary>
     private async Task<Dictionary<string, Dictionary<int, (int Quantity, decimal Weight)>>> LoadSubcontractReturnMapAsync(List<string> orderNos)

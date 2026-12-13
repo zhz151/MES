@@ -116,6 +116,11 @@ public class FinishedPackagingRecord : BaseEntity
     /// <summary>理算重量（kg，可空；定尺族按公式自动计算，非定尺族可手工录入）</summary>
     public decimal? TheoreticalWeight { get; set; }
 
+    /// <summary>
+    /// 数据来源（SCAN=扫码登记，MANUAL=手工登记），默认 MANUAL
+    /// </summary>
+    public string? DataSource { get; set; }
+
     // ========== 导航属性 ==========
 
     /// <summary>定尺明细（仅定尺族有值）</summary>

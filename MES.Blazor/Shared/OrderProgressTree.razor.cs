@@ -29,7 +29,7 @@ namespace MES.Blazor.Shared;
 /// 本组件只渲染传进来的 <see cref="Tree"/>，取数与页头（打印/返回）留在使用方。
 /// ⚠️ 宿主三种（均无需各自适配）：① 首页「订单进度查询」卡、② 订单进度页 /orders/progress（均渲染于 MudPaper/MudCard 内）；
 /// ③ 2026-09-16 起亦渲染于 <c>Shared/OrderProgressTreeDialog</c> 弹窗内（报表页下钻卡片「查看进度树」）——
-/// 该场景下点批次号会**弹窗内再弹一层** BatchProgressDialog，MudBlazor 6.19 支持对话框按注册序叠放（后弹者在上），
+/// 该场景下点生产批号会**弹窗内再弹一层** BatchProgressDialog，MudBlazor 6.19 支持对话框按注册序叠放（后弹者在上），
 /// 故无需改造；打印一律走订单进度页（弹窗宿主无打印入口，scoped CSS 不在打印窗口加载）。
 /// </summary>
 public partial class OrderProgressTree

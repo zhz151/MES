@@ -12,7 +12,9 @@ public class SectionOutsourcesTests : TestBase
 {
     public SectionOutsourcesTests()
     {
-        RegisterServices(typeof(SectionOutsourceService), typeof(OutsourceVendorService), typeof(ProductionRecordService), typeof(BatchService));
+        // EmployeeService：页面操作人下拉依赖（HEAD 已注入但测试漏注册）
+        // OrderProgressService：列表内 ProgressLink 组件依赖（批次/工单/订单进度弹窗）
+        RegisterServices(typeof(SectionOutsourceService), typeof(OutsourceVendorService), typeof(ProductionRecordService), typeof(BatchService), typeof(EmployeeService), typeof(OrderProgressService));
         ConfigureEmptyResponse("/api/section-outsource/list");
         ConfigureEmptyResponse("/api/section-outsource/recoveries/filter-contexts");
         // 列表行内编辑「委外单位」改从档案 active 下拉（GetActiveAsync）

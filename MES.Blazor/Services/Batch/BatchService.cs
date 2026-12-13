@@ -195,7 +195,7 @@ public class BatchService
         catch (Exception ex) { return ApiResponse<List<ProductionBatchWorkOrderMismatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-// ========== 按批次号调取生产模式 ==========
+// ========== 按生产批号调取生产模式 ==========
 
     public async Task<ApiResponse<List<CreateProcessGroupRequest>>> GetProcessGroupsByBatchNoAsync(string batchNo)
     {

@@ -56,7 +56,9 @@ public class FinishedPackagingService : IFinishedPackagingService
             .FirstOrDefaultAsync(r => r.Id == id);
         if (entity == null) return null;
 
-        return MapToDto(entity);
+        var dto = MapToDto(entity);
+        await FillBatchLinksAsync(new[] { dto });
+        return dto;
     }
 
     public async Task<PagedResult<FinishedPackagingDto>> GetAllAsync(QueryParams query)
@@ -70,6 +72,8 @@ public class FinishedPackagingService : IFinishedPackagingService
             .Select(MapToDto())
             .ToListAsync();
 
+        await FillBatchLinksAsync(items);
+
         return new PagedResult<FinishedPackagingDto>
         {
             Items = items,
@@ -77,6 +81,44 @@ public class FinishedPackagingService : IFinishedPackagingService
             PageIndex = query.PageIndex,
             PageSize = query.PageSize
         };
+    }
+
+    /// <summary>
+    /// 列表/详情回填「生产批次 Id + 订单号」（实体只存生产批号字符串，无外键）。
+    /// 供列表页把生产批号挂「批次执行进度」、归属工单挂「工单进度树」；
+    /// 未命中（批次可能已清理）保持 0/空，前端降级为纯文本。批量一次查询，避免逐行 N+1。
+    /// </summary>
+    private async Task FillBatchLinksAsync(IReadOnlyCollection<FinishedPackagingDto> items)
+    {
+        if (items.Count == 0) return;
+
+        var batchNos = items
+            .Select(i => i.ProductionBatchNo)
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (batchNos.Count == 0) return;
+
+        var rows = await _context.ProductionBatches
+            .AsNoTracking()
+            .Where(b => b.ProductionBatchNo != null && batchNos.Contains(b.ProductionBatchNo))
+            .Select(b => new { b.Id, b.ProductionBatchNo, b.SalesOrderNo })
+            .ToListAsync();
+
+        // ⚠️ SQL Server 大小写不敏感、C# 内存默认 Ordinal 区分大小写 → 必须显式 OrdinalIgnoreCase
+        var map = rows
+            .GroupBy(r => r.ProductionBatchNo, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in items)
+        {
+            if (string.IsNullOrWhiteSpace(item.ProductionBatchNo)) continue;
+            if (!map.TryGetValue(item.ProductionBatchNo, out var snap)) continue;
+
+            item.ProductionBatchId = snap.Id;
+            item.SalesOrderNo = snap.SalesOrderNo;
+        }
     }
 
     /// <summary>
@@ -226,6 +268,8 @@ public class FinishedPackagingService : IFinishedPackagingService
         entity.ManufacturingStatusAppendix = rebuilt.ManufacturingStatusAppendix;
         entity.Meters = rebuilt.Meters;
         entity.TheoreticalWeight = rebuilt.TheoreticalWeight;
+        // 编辑视为手工操作：来源留空按手工处理
+        entity.DataSource = rebuilt.DataSource;
 
         _context.FinishedPackagingCutLines.RemoveRange(entity.CutLines);
         entity.CutLines = rebuilt.CutLines;
@@ -650,7 +694,10 @@ public class FinishedPackagingService : IFinishedPackagingService
                 ? Trim(request.ManufacturingStatusAppendix) ?? snapshot.ManufacturingStatusAppendix
                 : snapshot.ManufacturingStatusAppendix,
             // 实际规格：生产批次无该字段、无快照源，两种去向均按录入值落库
-            ActualSpecification = Trim(request.ActualSpecification)
+            ActualSpecification = Trim(request.ActualSpecification),
+
+            // 数据来源：扫码端写 SCAN，手工页写 MANUAL；未传按手工处理
+            DataSource = MES.Core.Constants.DataSourceKeys.Normalize(request.DataSource)
         };
 
         // 附加批次：只留其它批次（剔除主批号）+ OrdinalIgnoreCase 去重；对外库按整包、不带附加批次
@@ -1180,6 +1227,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         ManufacturingStatusAppendix = e.ManufacturingStatusAppendix,
         Meters = e.Meters,
         TheoreticalWeight = e.TheoreticalWeight,
+        DataSource = e.DataSource,
         CreatedTime = e.CreatedTime,
         UpdatedTime = e.UpdatedTime,
         CutLineCount = e.CutLines.Count,
@@ -1221,6 +1269,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         ManufacturingStatusAppendix = e.ManufacturingStatusAppendix,
         Meters = e.Meters,
         TheoreticalWeight = e.TheoreticalWeight,
+        DataSource = e.DataSource,
         CreatedTime = e.CreatedTime,
         UpdatedTime = e.UpdatedTime,
         CutLineCount = e.CutLines.Count,

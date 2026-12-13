@@ -16,7 +16,8 @@ public class NcrsTests : TestBase
 
     public NcrsTests()
     {
-        RegisterServices(typeof(NcrService), typeof(DictValueDefinitionService));
+        // OrderProgressService：列表内 ProducerLink/ProgressLink 组件依赖（批次/工单/订单进度弹窗）
+        RegisterServices(typeof(NcrService), typeof(DictValueDefinitionService), typeof(OrderProgressService));
         ConfigureEmptyResponse($"{NcrBase}/filter-contexts");
         ConfigureEmptyResponse($"{NcrBase}/pending-checks");
         ConfigureEmptyResponse("/api/dict-value-definition/enabled-values");

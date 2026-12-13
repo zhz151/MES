@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Exceptions;
 using MES.Core.Constants;
+using MES.Core.Helpers;
 using MES.Data;
 using MES.Data.Entities.Batch;
 using MES.Services.Helpers;
@@ -46,7 +47,7 @@ public class ScanService : IScanService
         var productStatus = ProductStatusHelper.Calculate(
             group.ProcessName, group.ManufacturingSpec, batch.ManufacturingItem, groups, batch.Specification);
 
-        return BuildResult(batch, group, productStatus);
+        return await BuildResultAsync(batch, groups, group, productStatus);
     }
 
     public async Task<ScanBatchResolveResultDto> GetBatchProcessGroupsAsync(string batchNo)
@@ -149,7 +150,12 @@ public class ScanService : IScanService
             ?? throw new BusinessException($"未找到批次：{batchNo}");
     }
 
-    private static ScanResolveResultDto BuildResult(ProductionBatch batch, ProcessGroup group, string productStatus)
+    /// <summary>
+    /// 构建解析结果。2026-12-13：自动算重取数与「生产记录新建」统一口径 ——
+    /// 同时下发该生产模式「最近一次坯料称重」与「理论支数/理论重量」，前端变形三工段优先取称重、无称重取理论。
+    /// </summary>
+    private async Task<ScanResolveResultDto> BuildResultAsync(
+        ProductionBatch batch, List<ProcessGroup> groups, ProcessGroup group, string productStatus)
     {
         var availableSections = new List<SectionOption>();
         foreach (var field in SectionFields)
@@ -175,6 +181,117 @@ public class ScanService : IScanService
             unitWeight = Math.Round(weight / batch.TotalQuantity, 4);
         }
 
+        // 理论重量：第 1 道 = 批次现有效原料重量，第 i 道按加工损耗率递减（参数缺省 2.5%）
+        int? theoreticalSectionWeight = null;
+        if (batch.CurrentValidWeight.HasValue)
+        {
+            var groupDiscountRate = await _context.ConfigParameters.AsNoTracking()
+                .Where(c => c.Category == "ProcessingDiscount" && c.ParamKey == "GroupDiscountRate")
+                .Select(c => (decimal?)c.ParamValue)
+                .FirstOrDefaultAsync() ?? 0.025m;
+
+            theoreticalSectionWeight = ProcessDiscountCalculator
+                .Compute(groups, batch.CurrentValidWeight.Value, groupDiscountRate)
+                .FirstOrDefault(s => s.ProcessGroupId == group.Id)?.TheoreticalWeight;
+        }
+
+        // 理论投入支数：批次现有效支数 × 本模式之前各生产模式断切倍率累乘
+        int? theoreticalSectionQuantity = batch.CurrentValidQty is > 0
+            ? ProcessDiscountCalculator.ComputeTheoreticalQuantity(groups, group, batch.CurrentValidQty.Value)
+            : null;
+
+        // 坯料称重：该批次 + 该生产模式；跨天可多次称重，取最近一次（与生产记录新建页/委外自动填充一致）
+        var weighing = await _context.BatchWeighings.AsNoTracking()
+            .Where(w => w.ProductionBatchId == batch.Id && w.ProcessGroupId == group.Id)
+            .OrderByDescending(w => w.WeighDate)
+            .ThenByDescending(w => w.Id)
+            .Select(w => new { w.Quantity, w.Weight })
+            .FirstOrDefaultAsync();
+
+        // 各工段的自动回填支数 / 重量 / 单支重（2026-12-13 支数锚点模型）：
+        // 投料 / 称重 / 断切 / 定尺 4 个点位，取距本工段最近且不晚于它的锚点。
+        // 断切/定尺本行取「前序锚点 × 本模式断切倍率」作切后支数建议；定尺重量 = 支数 × 成品口径单支重。
+        // 无实测锚点时按理论兜底。
+        var batchRecords = await _context.ProductionRecords.AsNoTracking()
+            .Where(r => r.ProductionBatchId == batch.Id)
+            .ToListAsync();
+        var batchWeighings = await _context.BatchWeighings.AsNoTracking()
+            .Where(w => w.ProductionBatchId == batch.Id)
+            .ToListAsync();
+
+        var suggestedUnitWeight = QuantityAnchorResolver.ResolveSuggestedUnitWeight(batch, unitWeight);
+
+        var sectionAutoQuantities = new Dictionary<string, int>(StringComparer.Ordinal);
+        var sectionAutoWeights = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var sectionAutoUnitWeights = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        var sectionAnchorQuantities = new Dictionary<string, int>(StringComparer.Ordinal);
+        var sectionAnchorWeights = new Dictionary<string, decimal>(StringComparer.Ordinal);
+        foreach (var field in SectionFields)
+        {
+            var value = GetSectionValue(group, field);
+            if (!value.HasValue) continue;
+
+            var isBranch = QuantityAnchorResolver.IsQuantityChangeSection(field);
+
+            var anchor = QuantityAnchorResolver.Resolve(
+                batch, groups, batchRecords, batchWeighings, group.Id, field);
+
+            int? qty;
+            int? preQty;
+            decimal? preWeight;
+            if (anchor.HasAnchor)
+            {
+                // 投料锚点是批次「原始投料」，未经前序工序损耗 / 断切倍率 → 投影为本道次理论值；
+                // 称重 / 断切 / 定尺 为实测锚点，原样使用（与生产记录新建页同口径）。
+                if (string.Equals(anchor.Source, QuantityAnchorResolver.SourceInput, StringComparison.Ordinal)
+                    && theoreticalSectionQuantity is > 0
+                    && theoreticalSectionWeight.HasValue)
+                {
+                    preQty = theoreticalSectionQuantity;
+                    preWeight = theoreticalSectionWeight;
+                }
+                else
+                {
+                    preQty = anchor.Quantity;
+                    preWeight = anchor.Weight;
+                }
+                qty = isBranch
+                    ? QuantityAnchorResolver.SuggestBranchQuantity(preQty, group)
+                    : preQty;
+            }
+            else
+            {
+                preQty = theoreticalSectionQuantity;
+                preWeight = theoreticalSectionWeight;
+                qty = isBranch
+                    ? QuantityAnchorResolver.SuggestTheoreticalQuantity(group, theoreticalSectionQuantity, field)
+                    : theoreticalSectionQuantity;
+            }
+
+            decimal? weight;
+            if (isBranch)
+            {
+                // 断切/定尺：整数倍切分，切后单支重 = 切前单支重 ÷ N，重量随支数下降（切损不入批次重量）
+                var split = WeightAutoFillHelper.SplitBranchWeight(qty, preQty, preWeight);
+                weight = split.Weight ?? preWeight;
+            }
+            else
+            {
+                weight = preWeight;
+            }
+
+            if (preQty.HasValue) sectionAnchorQuantities[field] = preQty.Value;
+            if (preWeight.HasValue) sectionAnchorWeights[field] = preWeight.Value;
+            if (qty.HasValue) sectionAutoQuantities[field] = qty.Value;
+            if (weight.HasValue) sectionAutoWeights[field] = weight.Value;
+            if (qty is > 0 && weight.HasValue)
+                sectionAutoUnitWeights[field] = weight.Value / qty.Value;
+        }
+
+        // 已报工记录条数：变形三工段允许多条，进入表单时提示以防止分批报工重复录入（2026-12-13）
+        var reportedRecordCount = await _context.ProductionRecords.AsNoTracking()
+            .CountAsync(r => r.ProductionBatchId == batch.Id && r.ProcessGroupId == group.Id);
+
         return new ScanResolveResultDto
         {
             ProductionBatchNo = batch.ProductionBatchNo,
@@ -184,7 +301,21 @@ public class ScanService : IScanService
             ManufacturingSpec = group.ManufacturingSpec,
             AvailableSections = availableSections,
             UnitWeight = unitWeight,
-            ProductStatus = productStatus
+            WeighingQuantity = weighing?.Quantity,
+            WeighingWeight = weighing?.Weight,
+            TheoreticalSectionQuantity = theoreticalSectionQuantity,
+            TheoreticalSectionWeight = theoreticalSectionWeight,
+            SectionAutoQuantities = sectionAutoQuantities,
+            SectionAutoWeights = sectionAutoWeights,
+            SectionAutoUnitWeights = sectionAutoUnitWeights,
+            SectionAnchorQuantities = sectionAnchorQuantities,
+            SectionAnchorWeights = sectionAnchorWeights,
+            SuggestedUnitWeight = suggestedUnitWeight,
+            InputQuantity = batch.InputQuantity,
+            InputWeight = batch.InputWeight,
+            ProductionRatio = batch.ProductionRatio,
+            ProductStatus = productStatus,
+            ReportedRecordCount = reportedRecordCount
         };
     }
 

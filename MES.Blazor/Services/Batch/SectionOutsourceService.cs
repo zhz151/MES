@@ -166,7 +166,7 @@ public class SectionOutsourceService
     // ========== 按批次查询待回收记录 ==========
 
     /// <summary>
-    /// 根据批次号和工段名查询待回收的委外记录（2026-12-11 委外收发工位不绑定工段，sectionName 可为 null 表示全部待回收）
+    /// 根据生产批号和工段名查询待回收的委外记录（2026-12-11 委外收发工位不绑定工段，sectionName 可为 null 表示全部待回收）
     /// </summary>
     public async Task<ApiResponse<List<SectionOutsourceDto>>> GetPendingByBatchAsync(string batchNo, string? sectionName)
     {

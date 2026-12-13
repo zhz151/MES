@@ -651,18 +651,16 @@ public partial class SectionOutsources
         switch (key)
         {
             case "ProductionBatchNo":
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "Style", "cursor:pointer; color:#1976d2;");
-                builder.AddAttribute(3, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => Navigation.NavigateTo($"/batches/{item.ProductionBatchId}")));
-                builder.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo)));
-                builder.CloseComponent();
+                // 生产批号 → 弹「批次执行进度」（不跳批次详情页）
+                ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo);
                 break;
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）
+                ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo);
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                // 订单号 → 弹「订单进度树」
+                ProgressLinkHelper.RenderSalesOrder(builder, item.SalesOrderNo);
                 break;
             case "ProcessName":
                 builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.ProcessName));
@@ -914,13 +912,7 @@ public partial class SectionOutsources
                 break;
 
             case "DataSource":
-                var dsText = item.DataSource switch
-                {
-                    "SCAN" => "扫码",
-                    "MANUAL" => "手动",
-                    _ => item.DataSource ?? ""
-                };
-                builder.AddContent(0, dsText);
+                builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
                 break;
 
             case "UpdatedTime":

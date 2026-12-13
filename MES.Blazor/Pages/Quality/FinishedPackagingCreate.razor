@@ -687,6 +687,7 @@
                     Meters = r.Meters,
                     TheoreticalWeight = r.TheoreticalWeight,
                     ForceSubmit = forceRowNos.Contains(i + 1),
+                    DataSource = DataSourceKeys.Manual,
                     CutLines = r.CutLines.Select(c => new CreateFinishedPackagingCutLineRequest
                     {
                         Length = c.Length,

@@ -8,7 +8,7 @@ public class DefectRateBatchDto
     /// <summary>批次ID</summary>
     public int BatchId { get; set; }
 
-    /// <summary>批次号</summary>
+    /// <summary>生产批号</summary>
     public string ProductionBatchNo { get; set; } = null!;
 
     /// <summary>工单号</summary>

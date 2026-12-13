@@ -70,10 +70,8 @@
     </AuthorizeView>
 
     <MudMainContent Style="padding-top: 64px; min-height: 100vh;">
-        @* 手机端一律走本壳（含横屏）：2026-09-14 用户拍板删除 ResponsiveLayout 的
-           「横屏 ≥700 切桌面版」例外 + 「请横屏」提示条机制 —— 提示条组件 LandscapeHintBanner
-           与判定规则 LandscapeHintRule 已连同其单测一并删除，不再保留。
-           竖屏可用性由 `.mh-shell`（见下）与「横屏筛选网格每行 2 列」规则保证。 *@
+        @* 手机端（含横屏）一律走本壳。竖屏可用性由 `.mh-shell`（见下）与
+           「横屏筛选网格每行 2 列」规则保证。 *@
 
         @* 全站手机壳钩子 `.mh-shell`：除首页（自带 mh-* 体系）以外，其余页面在手机竖屏下的
            统一收敛样式全部挂在这个类上（见 wwwroot/css/app.css「全站手机壳」段）——

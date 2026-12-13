@@ -270,7 +270,7 @@ public class BatchController : ControllerBase
         return Ok(ApiResponse<AdjacentBatchDto>.Ok(result, "查询成功"));
     }
 
-    // ========== 按批次号调取生产模式（用于前端快速复制） ==========
+    // ========== 按生产批号调取生产模式（用于前端快速复制） ==========
 
     [HttpGet("{batchNo}/process-groups")]
     [Authorize(Roles = Roles.Policies.BatchView)]

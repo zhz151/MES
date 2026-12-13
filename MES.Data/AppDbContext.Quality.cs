@@ -814,6 +814,7 @@ public partial class AppDbContext
             entity.Property(e => e.ManufacturingStatusAppendix).HasMaxLength(100);
             entity.Property(e => e.Meters).HasColumnType("decimal(18,3)");
             entity.Property(e => e.TheoreticalWeight).HasColumnType("decimal(18,3)");
+            entity.Property(e => e.DataSource).HasMaxLength(10);
 
             entity.HasIndex(e => e.PackagingNo).IsUnique().HasDatabaseName("UK_FinishedPackagingRecord_PackagingNo");
             entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_FinishedPackagingRecord_ProductionBatchNo");

@@ -238,4 +238,21 @@ public class ProcessDiscountCalculatorTests
         map[2].Should().Be(0);
         map[3].Should().Be(0);
     }
+
+    // ── 工段自动回填支数已迁移至 QuantityAnchorResolver（2026-12-13）──
+
+    [Fact]
+    public void ComputeTheoreticalQuantity_在制检断切倍率参与累乘()
+    {
+        var groups = new[]
+        {
+            new ProcessGroup { Id = 1, ProcessName = ProcessKeys.RoughTubeProcessing, SequenceNumber = 1, ColdRolling = 1, CuttingTreatment = 1 },
+            new ProcessGroup { Id = 2, ProcessName = ProcessKeys.InProcessRepair, SequenceNumber = 2, ColdRolling = 1, CuttingTreatment = 2 },
+            new ProcessGroup { Id = 3, ProcessName = ProcessKeys.ColdDraw, SequenceNumber = 3, ColdRolling = 1 }
+        };
+
+        // 目标第 3 道；之前含在制检，其断切倍率 2 参与累乘 → 100 × 1 × 2 = 200
+        ProcessDiscountCalculator.ComputeTheoreticalQuantity(groups, groups[2], 100)
+            .Should().Be(200);
+    }
 }

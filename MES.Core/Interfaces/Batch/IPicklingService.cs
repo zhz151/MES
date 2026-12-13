@@ -83,7 +83,7 @@ public interface IPicklingService
     Task<Dictionary<string, List<string>>> GetOutRecordFilterContextsAsync();
 
     /// <summary>
-    /// 按批次号查询入缸记录（用于出缸扫码时选择关联的入缸记录）
+    /// 按生产批号查询入缸记录（用于出缸扫码时选择关联的入缸记录）
     /// </summary>
     Task<List<PicklingInRecordDto>> GetByBatchAsync(string batchNo);
 }

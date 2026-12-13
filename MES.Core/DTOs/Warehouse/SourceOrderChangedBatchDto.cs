@@ -10,7 +10,7 @@ public class SourceOrderChangedBatchDto
     /// <summary>批次ID</summary>
     public int BatchId { get; set; }
 
-    /// <summary>仓库批次号</summary>
+    /// <summary>入库号</summary>
     public string InventoryBatchNo { get; set; } = null!;
 
     /// <summary>来源单号（采购单号/委外单号）</summary>

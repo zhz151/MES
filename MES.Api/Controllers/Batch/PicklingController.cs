@@ -118,7 +118,7 @@ public class PicklingController : ControllerBase
     // ========== 按批次查询 ==========
 
     /// <summary>
-    /// 按批次号查询入缸记录（用于出缸扫码时选择关联的入缸记录）
+    /// 按生产批号查询入缸记录（用于出缸扫码时选择关联的入缸记录）
     /// </summary>
     [HttpGet("by-batch/{batchNo}")]
     [Authorize]

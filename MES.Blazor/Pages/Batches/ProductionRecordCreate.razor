@@ -349,6 +349,7 @@
         public string? Shift { get; set; }                                                      // → Entity.Shift
         public int? Quantity { get; set; }                                                      // → Entity.Quantity
         public decimal? Weight { get; set; }                                                    // → Entity.Weight
+        public bool IsQuantityManual { get; set; }                                              // 用户动过本行支数输入框（一旦为 true，跨行重算不再自动覆盖支数）
         public bool IsWeightManual { get; set; }                                                // 用户动过本行重量输入框（一旦为 true，后续自动填充一律不覆盖）
         public List<SaveProductionRecordCutLineRequest> CutLines { get; set; } = new();          // 定尺明细子表行（仅「定尺」工段）
         public string? UncutRemainderRemark { get; set; }                                        // → Entity.UncutRemainderRemark（仅「定尺」工段，纯标识）
@@ -746,6 +747,7 @@
         _errorMessage = string.Empty;
 
         var errors = new List<string>();
+        var warnings = new List<string>();
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
@@ -761,10 +763,24 @@
                 errors.Add($"第{i + 1}行：工厂牌号不能为空");
             if (IsUnitWeightSection(r.SectionName) && !r.Quantity.HasValue)
                 errors.Add($"第{i + 1}行：冷轧/冷拔/其它变形的加工支数不能为空");
+            // 断切/定尺加工支数必填（必须按切后支数；定尺带明细行时由明细行汇总）
+            if ((r.SectionName == SectionKeys.OilPipeCut
+                    || (r.SectionName == SectionKeys.CutToLength && r.CutLines.Count == 0))
+                && (r.Quantity is null or <= 0))
+                errors.Add($"第{i + 1}行：「{GetSectionDisplayText(r.SectionName)}」的加工支数必填，且必须按切后支数填写");
             if (r.CutLines.Count > 0 && r.SectionName != SectionKeys.CutToLength)
                 errors.Add($"第{i + 1}行：只有「定尺」工段可以填写定尺明细");
             if (!DateTime.TryParse(r.ExecDate, out _))
                 errors.Add($"第{i + 1}行：执行日期格式无效（请用 yyyy-MM-dd）");
+
+            // 软提示：断切/定尺切后支数不大于投料支数，且批次制成倍率>1 时提示（不阻断提交）
+            if (IsBranchSection(r.SectionName) && r.Quantity is > 0)
+            {
+                var batch = GetRowBatch(r);
+                if (batch?.ProductionRatio is > 1 && batch.InputQuantity is > 0
+                    && r.Quantity.Value <= batch.InputQuantity.Value)
+                    warnings.Add($"第{i + 1}行：「{GetSectionDisplayText(r.SectionName)}」切后支数({r.Quantity})未超过投料支数({batch.InputQuantity})，请确认是否按切后支数填写");
+            }
 
             CollectCutLineLengthIssues(r, i + 1, errors);
         }
@@ -774,6 +790,9 @@
             Snackbar.Add(string.Join("；", errors), Severity.Error);
             return;
         }
+
+        if (warnings.Any())
+            Snackbar.Add(string.Join("；", warnings), Severity.Warning);
 
         _isSubmitting = true;
         StateHasChanged();
@@ -932,17 +951,19 @@
     }
 
     /// <summary>
-    /// 加工重量自动填充（2026-11-06 改版：生产过程与检验过程均不称重，真实重量只有仓库入库与「坯料称重」）。
+    /// 加工支数 / 重量自动填充（2026-12-13 支数锚点模型）。
     /// <list type="bullet">
-    /// <item>冷轧/冷拔/其它变形：有「坯料称重」记录 → 带出称重支数与重量（支数仅在切换生产模式/工段时带出）；
-    /// 无称重记录 → 本生产模式理论支数 + 理论重量。**重量按「单支重 × 当前支数」换算**，
-    /// 用户改支数后重量等比跟随（支数等于自动档支数时原样返回，避免除法误差）。</item>
-    /// <item>其它工段（含定尺）：有「坯料称重」记录 → 优先取称重重量；无称重 → 按加工损耗率递减的本生产模式理论重量（不随支数缩放）。</item>
-    /// <item>用户动过重量输入框（<see cref="EditRow.IsWeightManual"/>）后一律不覆盖。</item>
+    /// <item>支数点位 = 投料 / 称重 / 断切 / 定尺；本工段取「距其最近且不晚于它」的锚点支数与重量。</item>
+    /// <item>断切 / 定尺本行的支数 = 前序锚点 × 本模式断切倍率（预填建议值，用户按实际切后支数修正，且不可留空）。</item>
+    /// <item>断切 / 定尺行重量 = 整数倍切分：N = round(切后支数 ÷ 切前支数)，切后单支重 = 切前单支重 ÷ N，
+    /// 重量 = 切后支数 × 切后单支重（切损/余料只减报工值，不改批次现有效重量）；其下游工段以该行实际重量为锚点。</item>
+    /// <item>普通工段重量 = 锚点单支重 × 当前支数。</item>
+    /// <item>用户动过支数 / 重量输入框后一律以手工值为准。</item>
     /// </list>
     /// </summary>
-    /// <param name="fillQuantity">是否允许用自动值回填加工支数（仅在切换生产模式/工段时为 true，避免用户清空支数后被自动补回）</param>
-    private async Task ApplyAutoWeightAsync(EditRow row, bool fillQuantity = false)
+    /// <param name="fillQuantity">是否允许用自动值回填加工支数（切换生产模式/工段时为 true）</param>
+    /// <param name="resetQuantity">是否强制刷新自动支数（跨行重算时为 true；手工改过的行不覆盖）</param>
+    private async Task ApplyAutoWeightAsync(EditRow row, bool fillQuantity = false, bool resetQuantity = false)
     {
         if (string.IsNullOrWhiteSpace(row.ProductionBatchNo) || !row.ProcessGroupId.HasValue || string.IsNullOrWhiteSpace(row.SectionName))
             return;
@@ -951,81 +972,226 @@
         if (defaults == null)
             return;
 
-        decimal? value;
-        if (IsUnitWeightSection(row.SectionName))
-        {
-            // 支数被用户清空 → 同步清空上次自动值（手工值保留）
-            if (!row.Quantity.HasValue && !fillQuantity)
-            {
-                if (!row.IsWeightManual)
-                {
-                    row.Weight = null;
-                    StateHasChanged();
-                }
-                return;
-            }
+        var isCutToLength = row.SectionName == SectionKeys.CutToLength;
+        var isOilPipeCut = row.SectionName == SectionKeys.OilPipeCut;
+        var isBranch = isCutToLength || isOilPipeCut;
 
-            if (defaults.WeighingWeight is > 0)
+        // 内存中尚未保存的、同生产模式内前序断切/定尺行 → 覆盖后端（仅读库）锚点
+        var preceding = FindPrecedingBranchRow(row);
+
+        int? autoQty;
+        decimal? autoWeight;
+        decimal? anchorUnitWeight;
+        int? preQty;
+        decimal? preWeight;
+
+        if (preceding != null)
+        {
+            var branchQty = GetBranchRowQuantity(preceding);
+            var branchWeight = preceding.Weight;
+            preQty = branchQty;
+            preWeight = branchWeight;
+            if (isBranch)
             {
-                // A 分支：有坯料称重记录，按实测单支重换算
-                if (fillQuantity && !row.Quantity.HasValue && defaults.WeighingQuantity is > 0)
-                    row.Quantity = defaults.WeighingQuantity;
-                value = ScaleWeightByQuantity(defaults.WeighingWeight.Value, defaults.WeighingQuantity, row.Quantity);
+                // 本行也是断切/定尺：前序切后支数 × 本模式断切倍率
+                autoQty = SuggestBranchQuantity(branchQty, row);
+                autoWeight = isCutToLength ? null : branchWeight;
             }
             else
             {
-                // B 分支：无称重记录，按理论单支重换算
-                if (fillQuantity && !row.Quantity.HasValue && defaults.TheoreticalSectionQuantity is > 0)
-                    row.Quantity = defaults.TheoreticalSectionQuantity;
-                value = defaults.TheoreticalSectionWeight is > 0
-                    ? ScaleWeightByQuantity(defaults.TheoreticalSectionWeight.Value, defaults.TheoreticalSectionQuantity, row.Quantity)
-                    : null;
+                autoQty = branchQty;
+                autoWeight = branchWeight;
             }
+            anchorUnitWeight = branchQty is > 0 && branchWeight.HasValue
+                ? branchWeight.Value / branchQty : null;
         }
         else
         {
-            // 非变形工段（含定尺）：同一「下生产模式」内一律优先取「坯料称重」实测重量，
-            // 无称重记录才回落到按加工损耗率递减的理论重量（整包值，不随支数缩放）
-            value = defaults.WeighingWeight is > 0
-                ? defaults.WeighingWeight
-                : defaults.TheoreticalSectionWeight is > 0 ? (decimal?)defaults.TheoreticalSectionWeight : null;
+            autoQty = defaults.SectionAutoQuantity;
+            autoWeight = defaults.SectionAutoWeight;
+            anchorUnitWeight = defaults.SectionAutoUnitWeight;
+            preQty = defaults.SectionAnchorQuantity;
+            preWeight = defaults.SectionAnchorWeight;
         }
 
-        if (!value.HasValue)
+        // 支数回填：切换模式/工段时补空；跨行重算时刷新（用户手改过则保留）
+        if (autoQty is > 0 && !row.IsQuantityManual
+            && (resetQuantity || (fillQuantity && !row.Quantity.HasValue)))
+        {
+            row.Quantity = autoQty;
+        }
+
+        // 支数被用户清空且非强制回填 → 同步清空上次自动重量（手工值保留）
+        if (!row.Quantity.HasValue && !fillQuantity && !resetQuantity)
+        {
+            if (!row.IsWeightManual)
+            {
+                row.Weight = null;
+                StateHasChanged();
+            }
             return;
+        }
 
         // 用户动过重量输入框 → 一律以手工值为准
         if (row.IsWeightManual)
+            return;
+
+        decimal? value;
+        if (isBranch)
+        {
+            // 断切/定尺：整数倍切分（一根切成整数段 N，切后单支重 = 切前单支重 ÷ N）；
+            // 切损/余料等减少的重量仅体现在本次报工值，不改批次现有效重量。
+            var split = WeightAutoFillHelper.SplitBranchWeight(row.Quantity, preQty, preWeight);
+            value = split.Weight ?? autoWeight;
+        }
+        else if (row.Quantity is > 0 && anchorUnitWeight is > 0)
+        {
+            // 普通工段：锚点单支重 × 当前支数（无单支重时原样返回锚点重量）
+            value = WeightRoundingHelper.Round(row.Quantity.Value * anchorUnitWeight.Value);
+        }
+        else
+        {
+            value = autoWeight;
+        }
+
+        if (!value.HasValue)
             return;
 
         row.Weight = value;
         StateHasChanged();
     }
 
-    /// <summary>
-    /// 按支数换算重量：当前支数等于自动档支数时原样返回整包值（避免除法往返误差），
-    /// 否则按「自动档单支重 × 当前支数」等比缩放；结果收敛到 1 位小数（四舍五入远离零，项目规范）。
-    /// </summary>
-    private static decimal ScaleWeightByQuantity(decimal autoWeight, int? autoQuantity, int? quantity)
-    {
-        if (autoQuantity is not > 0 || quantity is not > 0 || quantity.Value == autoQuantity.Value)
-            return autoWeight;
+    /// <summary>是否为支数变化工段（断切 / 定尺）。</summary>
+    private static bool IsBranchSection(string? sectionName)
+        => sectionName == SectionKeys.OilPipeCut || sectionName == SectionKeys.CutToLength;
 
-        return WeightRoundingHelper.Round(autoWeight / autoQuantity.Value * quantity.Value);
+    /// <summary>断切/定尺行的切后支数：定尺优先取明细行合计，其次父记录支数；断切取父记录支数。</summary>
+    private static int GetBranchRowQuantity(EditRow row)
+    {
+        if (row.SectionName == SectionKeys.CutToLength && row.CutLines.Count > 0)
+            return row.CutLines.Sum(l => l.PostCutQuantity ?? 0);
+        return row.Quantity ?? 0;
     }
 
-    /// <summary>按「批次 + 生产模式」取自动填充数据（带缓存）</summary>
+    /// <summary>
+    /// 在内存中查找同生产模式内、位于目标行之前最近的（未保存）断切/定尺行，
+    /// 用于让下游工段在断切/定尺行尚未落库时就取到正确锚点。
+    /// </summary>
+    private EditRow? FindPrecedingBranchRow(EditRow target)
+    {
+        var targetSeq = GetRowSectionSequence(target);
+        if (targetSeq == null) return null;
+
+        EditRow? best = null;
+        var bestSeq = int.MinValue;
+        foreach (var r in _rows)
+        {
+            if (ReferenceEquals(r, target)) continue;
+            if (r.ProcessGroupId != target.ProcessGroupId) continue;
+            if (!string.Equals(r.ProductionBatchNo, target.ProductionBatchNo, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!IsBranchSection(r.SectionName)) continue;
+            if (GetBranchRowQuantity(r) <= 0) continue;
+            var seq = GetRowSectionSequence(r);
+            if (seq == null || seq.Value > targetSeq.Value) continue;
+            if (seq.Value > bestSeq)
+            {
+                best = r;
+                bestSeq = seq.Value;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>取行所在工段在生产模式内的执行序号（用于断切前后判定）。</summary>
+    private int? GetRowSectionSequence(EditRow row)
+    {
+        var pg = FindRowProcessGroup(row, row.ProcessGroupId);
+        return pg == null ? null : GetDtoSectionSequence(pg, row.SectionName);
+    }
+
+    /// <summary>ProcessGroupDto 的工段 Key → 执行序号。</summary>
+    private static int? GetDtoSectionSequence(ProcessGroupDto pg, string? sectionName) => sectionName switch
+    {
+        SectionKeys.ColdRolling => pg.ColdRolling,
+        SectionKeys.OilPipeCut => pg.OilPipeCut,
+        SectionKeys.Degrease => pg.Degrease,
+        SectionKeys.EmulsionWash => pg.EmulsionWash,
+        SectionKeys.UltrasonicWash => pg.UltrasonicWash,
+        SectionKeys.ClothPolish => pg.ClothPolish,
+        SectionKeys.BrightAnnealing => pg.BrightAnnealing,
+        SectionKeys.Solution => pg.Solution,
+        SectionKeys.Straighten => pg.Straighten,
+        SectionKeys.CutToLength => pg.CutToLength,
+        SectionKeys.ThicknessMeasure => pg.ThicknessMeasure,
+        SectionKeys.Pickle => pg.Pickle,
+        SectionKeys.OuterPolish => pg.OuterPolish,
+        SectionKeys.InnerPolish => pg.InnerPolish,
+        SectionKeys.InnerGrinding => pg.InnerGrinding,
+        SectionKeys.OuterSpotGrinding => pg.OuterSpotGrinding,
+        SectionKeys.SandBlasting => pg.SandBlasting,
+        SectionKeys.ShotBlasting => pg.ShotBlasting,
+        SectionKeys.Inspection => pg.Inspection,
+        SectionKeys.WeldingHead => pg.WeldingHead,
+        SectionKeys.Welding => pg.Welding,
+        SectionKeys.Lubrication => pg.Lubrication,
+        SectionKeys.Packing => pg.Packing,
+        SectionKeys.Warehouse => pg.Warehouse,
+        SectionKeys.Extra1 => pg.Extra1,
+        SectionKeys.Extra2 => pg.Extra2,
+        SectionKeys.ColdDraw => pg.ColdDraw,
+        SectionKeys.EndCutting => pg.EndCutting,
+        SectionKeys.InspectionSpare1 => pg.InspectionSpare1,
+        SectionKeys.InspectionSpare2 => pg.InspectionSpare2,
+        SectionKeys.Chamfering => pg.Chamfering,
+        SectionKeys.OtherDeformation => pg.OtherDeformation,
+        SectionKeys.PMIInspection => pg.PMIInspection,
+        SectionKeys.Endoscopy => pg.Endoscopy,
+        SectionKeys.HydrostaticPressure => pg.HydrostaticPressure,
+        SectionKeys.UnderwaterPneumatic => pg.UnderwaterPneumatic,
+        SectionKeys.EddyCurrent => pg.EddyCurrent,
+        SectionKeys.Ultrasonic => pg.Ultrasonic,
+        SectionKeys.PortColoring => pg.PortColoring,
+        _ => null
+    };
+
+    /// <summary>断切/定尺本行建议支数 = 前序切后支数 × 本模式断切倍率。</summary>
+    private int? SuggestBranchQuantity(int precedingQuantity, EditRow row)
+    {
+        if (precedingQuantity <= 0) return null;
+        var pg = FindRowProcessGroup(row, row.ProcessGroupId);
+        var ratio = pg?.CuttingTreatment ?? 1;
+        if (ratio <= 0) ratio = 1;
+        return (int)Math.Round(precedingQuantity * (decimal)ratio, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>断切/定尺行支数变化后，重算同生产模式内其下游各行的自动支数/重量。</summary>
+    private async Task RefreshDownstreamRowsAsync(EditRow changed)
+    {
+        var changedSeq = GetRowSectionSequence(changed);
+        if (changedSeq == null) return;
+        foreach (var r in _rows)
+        {
+            if (ReferenceEquals(r, changed)) continue;
+            if (r.ProcessGroupId != changed.ProcessGroupId) continue;
+            if (!string.Equals(r.ProductionBatchNo, changed.ProductionBatchNo, StringComparison.OrdinalIgnoreCase)) continue;
+            var seq = GetRowSectionSequence(r);
+            if (seq == null || seq.Value <= changedSeq.Value) continue;
+            await ApplyAutoWeightAsync(r, fillQuantity: false, resetQuantity: true);
+        }
+    }
+
+    /// <summary>按「批次 + 生产模式 + 工段」取自动填充数据（带缓存；工段参与缓存键，因断切/定尺前后支数口径不同）</summary>
     private async Task<ProductionRecordInspectionDefaultsDto?> GetInspectionDefaultsAsync(EditRow row)
     {
         var batch = GetRowBatch(row);
         if (batch == null || !row.ProcessGroupId.HasValue)
             return null;
 
-        var key = $"{batch.Id}|{row.ProcessGroupId.Value}";
+        var key = $"{batch.Id}|{row.ProcessGroupId.Value}|{row.SectionName}";
         if (_inspectionDefaultsCache.TryGetValue(key, out var cached))
             return cached;
 
-        var result = await ProdRecordService.GetInspectionDefaultsAsync(batch.Id, row.ProcessGroupId.Value);
+        var result = await ProdRecordService.GetInspectionDefaultsAsync(batch.Id, row.ProcessGroupId.Value, row.SectionName);
         if (!result.Success || result.Data == null)
             return null;
 
@@ -1266,9 +1432,13 @@
                 builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, async v =>
                 {
                     r.Quantity = v;
-                    // 变形三工段：支数变更后重量按「单支重 × 新支数」跟随（不再回填支数，避免清空后被自动补回）
-                    if (IsUnitWeightSection(r.SectionName))
-                        await ApplyAutoWeightAsync(r);
+                    // 动过支数输入框即锁定：后续换模式/工段/跨行重算都不再覆盖手填支数
+                    r.IsQuantityManual = true;
+                    // 支数变更后重量等比跟随（手工锁定重量不覆盖）
+                    await ApplyAutoWeightAsync(r);
+                    // 断切/定尺行支数变化 → 同步刷新同模式内下游各行的自动支数/重量
+                    if (IsBranchSection(r.SectionName) && v is > 0)
+                        await RefreshDownstreamRowsAsync(r);
                 }));
                 builder.CloseComponent();
                 break;

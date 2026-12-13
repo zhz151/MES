@@ -51,7 +51,9 @@ public interface IProductionRecordService
     /// 获取生产记录「加工重量」自动填充取数（上一生产模式表检单位重量/合格重量、
     /// 本批次最小合格重量、批次现有效原料重量）
     /// </summary>
-    Task<ProductionRecordInspectionDefaultsDto> GetInspectionDefaultsAsync(int productionBatchId, int processGroupId);
+    /// <param name="sectionName">目标工段（英文 Key / 规范中文 / 别名均可）；提供时返回该工段的 <c>SectionAutoQuantity</c></param>
+    Task<ProductionRecordInspectionDefaultsDto> GetInspectionDefaultsAsync(
+        int productionBatchId, int processGroupId, string? sectionName = null);
 
     // ========== 工段委外 ==========
 

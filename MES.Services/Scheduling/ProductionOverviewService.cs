@@ -256,7 +256,7 @@ public class ProductionOverviewService : IProductionOverviewService
     private static bool IsCurrentAtMode(string? currentGroupName, string processKey, string? processName)
         => IsModeMatch(currentGroupName, processKey, processName);
 
-    /// <summary>两个工序组名称是否指向同一生产模式（英文 Key / 中文名归一后比对）</summary>
+    /// <summary>两个名称是否指向同一生产模式（英文 Key / 中文名归一后比对）</summary>
     private static bool IsSameGroupName(string? a, string? b)
     {
         var x = NormalizeModeKey(a);
@@ -264,13 +264,13 @@ public class ProductionOverviewService : IProductionOverviewService
                && string.Equals(x, NormalizeModeKey(b), StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>批次「下一待执行工段」位置：工序组 + 工段序号；流水线走完时 PipelineDone = true</summary>
+    /// <summary>批次「下一待执行工段」位置：生产模式 + 工段序号；流水线走完时 PipelineDone = true</summary>
     private sealed record PendingPosition(ProcessGroupInfo Group, int? SectionSequence, bool PipelineDone);
 
     /// <summary>
     /// 解析批次下一待执行工段：
-    /// 当前工段未完成 → 当前工段；已完成 → 同组内下一工段；同组走完 → 下一工序组的首个工段；
-    /// 未开始任何生产模式 → 流水线首个工序组的首个工段。
+    /// 当前工段未完成 → 当前工段；已完成 → 同组内下一工段；同组走完 → 下一生产模式的首个工段；
+    /// 未开始任何生产模式 → 流水线首个生产模式的首个工段。
     /// </summary>
     private static PendingPosition? ResolvePendingPosition(
         List<ProcessGroupInfo> pgs,
@@ -298,7 +298,7 @@ public class ProductionOverviewService : IProductionOverviewService
         if (nextSeq.HasValue)
             return new PendingPosition(currentPg, nextSeq.Value, false);
 
-        // 当前工序组已完成 → 进入下一个工序组的首个工段
+        // 当前生产模式已完成 → 进入下一个生产模式的首个工段
         var nextGroup = pgs
             .Where(pg => pg.SequenceNumber > currentPg.SequenceNumber)
             .OrderBy(pg => pg.SequenceNumber)
@@ -344,7 +344,7 @@ public class ProductionOverviewService : IProductionOverviewService
         });
     }
 
-    /// <summary>查询指定批次的工序组（含各工段序号列），供在产节点待量/主工段判定</summary>
+    /// <summary>查询指定批次的生产模式（含各工段序号列），供在产节点待量/主工段判定</summary>
     private async Task<List<ProcessGroupInfo>> LoadProcessGroupInfosAsync(List<int> batchIds)
     {
         return await _context.Set<ProcessGroup>()
@@ -433,7 +433,7 @@ public class ProductionOverviewService : IProductionOverviewService
             };
         }
 
-        /// <summary>本工序组内最小的工段序号（首个待执行工段）；无任何工段时返回 null</summary>
+        /// <summary>本生产模式内最小的工段序号（首个待执行工段）；无任何工段时返回 null</summary>
         public int? GetMinSectionSequence()
         {
             int? min = null;
@@ -442,7 +442,7 @@ public class ProductionOverviewService : IProductionOverviewService
             return min;
         }
 
-        /// <summary>本工序组内大于指定序号的最小工段序号（下一工段）；无更晚工段时返回 null</summary>
+        /// <summary>本生产模式内大于指定序号的最小工段序号（下一工段）；无更晚工段时返回 null</summary>
         public int? GetNextSectionSequence(int after)
         {
             int? next = null;

@@ -877,9 +877,10 @@ public static class DisplayHelper
     // ========== string 类型枚举映射（非 C# enum，string 存储） ==========
 
     /// <summary>
-    /// 数据来源类型中文显示：SCAN→扫码, MANUAL→手动（委托 Core 统一出口）
+    /// 数据来源类型中文显示：SCAN→扫码, MANUAL→手动；空值按手工处理显示「手动」（委托 Core 统一出口）。
     /// </summary>
-    public static string GetDataSourceText(string? dataSource) => StringEnumDisplayHelper.GetDataSourceText(dataSource);
+    public static string GetDataSourceText(string? dataSource)
+        => string.IsNullOrWhiteSpace(dataSource) ? "手动" : StringEnumDisplayHelper.GetDataSourceText(dataSource);
 
     /// <summary>
     /// 数据来源列筛选下拉选项（SCAN→扫码, MANUAL→手动），统一出口

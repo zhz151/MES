@@ -26,8 +26,6 @@ public partial class QualityInspectionRecords
     private int _totalCount;
     private HashSet<int> selectedIds = new();
     private bool _isArrowNavSetup;
-    /// <summary>当前用户是否具备批次查看权限（本页策略 QualityView ⊄ BatchView，需按角色降级）</summary>
-    private bool _canViewBatch;
     private bool allSelected
     {
         get => _pageItems.Any() && _pageItems.All(i => selectedIds.Contains(i.Id));
@@ -181,7 +179,7 @@ public partial class QualityInspectionRecords
     // 2026-11-03（同日四轮）：G1 新增「设备名称」列（检验项目之后）→ v12 抬到 v13
     // 2026-11-13：G3 新增「定尺」列（定尺长度之前）→ v13 抬到 v14
     //   ⚠️ 必须抬版本：OnInitializedAsync 会按已保存偏好的 Key 顺序重排 _allColumns，不抬版本老用户看不到任何变化
-    private const string ColumnPrefsVersion = "v14";
+    private const string ColumnPrefsVersion = "v15";
 
     // ========== 实时健康校验通知条 ==========
     private QualityInspectionRecordHealthSummaryDto? _healthSummary;
@@ -249,7 +247,7 @@ public partial class QualityInspectionRecords
         new() { Key = "DataSource",             Label = "数据来源",   SortKey = "datasource", FilterType = "enum", Width = "80", Visible = false,
             GroupKey = 1, GroupName = "检验执行",
             EnumOptions = DisplayHelper.GetDataSourceOptions() },
-        new() { Key = "UpdatedTime",            Label = "更新日期",   SortKey = "updatedtime", Width = "120",
+        new() { Key = "UpdatedTime",            Label = "更新时间",   SortKey = "updatedtime", Width = "120",
             GroupKey = 1, GroupName = "检验执行", Visible = false },
 
         // G2: 生产批次（2026-11-02 新增「制造规格」「产类」，共 8 列，全部取检验记录快照）
@@ -262,8 +260,9 @@ public partial class QualityInspectionRecords
             GroupKey = 2, GroupName = "生产批次" },
         new() { Key = "WorkOrderNo",            Label = "工单号",     SortKey = "workorderno", FilterType = "string", Width = "120",
             GroupKey = 2, GroupName = "生产批次" },
+        // 订单号默认隐藏（可在列选择器中手动打开）
         new() { Key = "SalesOrderNo",           Label = "订单号",     SortKey = "salesorderno", FilterType = "string", Width = "120",
-            GroupKey = 2, GroupName = "生产批次" },
+            GroupKey = 2, GroupName = "生产批次", Visible = false },
         new() { Key = "PlantGrade",             Label = "工厂牌号",   SortKey = "plantgrade", FilterType = "string", Width = "120",
             GroupKey = 2, GroupName = "生产批次" },
         // 2026-11-03：删除「成品规格」列 —— 该列非实体快照，而是 DTO 实时 JOIN 批次 Specification，
@@ -829,12 +828,6 @@ public partial class QualityInspectionRecords
 
     protected override async Task OnInitializedAsync()
     {
-        // 本页页级策略 QualityView 不含批次角色 → 需按角色降级，无权限时不渲染链接
-        var authState = await AuthProvider.GetAuthenticationStateAsync();
-        _canViewBatch = Roles.Policies.BatchView
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Any(authState.User.IsInRole);
-
         await LoadOperatorsAsync();
         await LoadEquipmentOptionsAsync();
         _allColumns = GetAllColumnDefs();
@@ -1354,13 +1347,6 @@ public partial class QualityInspectionRecords
 
     private void NavigateToCreate() => Navigation.NavigateTo("/quality/inspection-records/create");
 
-    /// <summary>点「生产批号」跳生产批次详情页（需批次查看权限，无权限时不渲染链接）</summary>
-    private void OpenBatchDetail(int productionBatchId)
-    {
-        if (productionBatchId <= 0 || !_canViewBatch) return;
-        Navigation.NavigateTo($"/batches/{productionBatchId}");
-    }
-
     private async Task DeleteItem(QualityInspectionRecordDto item)
     {
         var dialog = DialogService.Show<ConfirmDialog>("确认", new DialogParameters
@@ -1484,28 +1470,19 @@ public partial class QualityInspectionRecords
                 }
                 break;
             case "ProductionBatchNo":
-                // 本页策略 QualityView ⊄ BatchView → 按角色降级；无匹配批次时降级为纯文本
-                if (_canViewBatch && item.ProductionBatchId > 0)
-                {
-                    builder.OpenComponent<MudLink>(0);
-                    builder.AddAttribute(1, "Typo", Typo.body2);
-                    builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<Microsoft.AspNetCore.Components.Web.MouseEventArgs?>(this, () => OpenBatchDetail(item.ProductionBatchId)));
-                    builder.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, item.ProductionBatchNo)));
-                    builder.CloseComponent();
-                }
-                else
-                {
-                    builder.AddContent(0, item.ProductionBatchNo);
-                }
+                // 生产批号 → 弹「批次执行进度」（数据缺失时自动降级为纯文本）
+                ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo);
                 break;
             case "TagNo":
                 builder.AddContent(0, item.TagNo);
                 break;
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo);
+                // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）
+                ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo);
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo);
+                // 订单号 → 弹「订单进度树」
+                ProgressLinkHelper.RenderSalesOrder(builder, item.SalesOrderNo);
                 break;
             case "SourceUnit":
                 builder.AddContent(0, item.SourceUnit);
@@ -1874,13 +1851,7 @@ public partial class QualityInspectionRecords
                 }
                 break;
             case "DataSource":
-                var dsText = item.DataSource switch
-                {
-                    "SCAN" => "扫码",
-                    "MANUAL" => "手动",
-                    _ => item.DataSource ?? ""
-                };
-                builder.AddContent(0, dsText);
+                builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
                 break;
             case "UpdatedTime":
                 builder.AddContent(0, item.UpdatedTime.LocalDateTime.ToString("yyyy-MM-dd HH:mm"));

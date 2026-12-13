@@ -1,0 +1,52 @@
+@using MES.Blazor.Helpers
+@inject IDialogService DialogService
+@inject OrderProgressService OrderProgressService
+@inject ISnackbar Snackbar
+
+@if (CanClick)
+{
+    <a class="cell-link" style="cursor:pointer;color:var(--mud-palette-primary);text-decoration:underline"
+       title="@Title" @onclick="OpenAsync">@Text</a>
+}
+else
+{
+    @Text
+}
+
+@code {
+    /// <summary>链接类型：批次执行进度 / 工单进度树 / 订单进度树。</summary>
+    [Parameter] public ProgressLinkKind Kind { get; set; }
+
+    /// <summary>显示文本（生产批号 / 工单号 / 订单号）</summary>
+    [Parameter] public string? Text { get; set; }
+
+    /// <summary>生产批次 Id（仅 Kind=Batch 使用；≤0 时降级为纯文本）</summary>
+    [Parameter] public int BatchId { get; set; }
+
+    /// <summary>订单号（仅 Kind=WorkOrder 使用；进度树按订单取数，缺失时降级为纯文本）</summary>
+    [Parameter] public string? SalesOrderNo { get; set; }
+
+    private bool CanClick => Kind switch
+    {
+        ProgressLinkKind.Batch => BatchId > 0 && !string.IsNullOrWhiteSpace(Text),
+        ProgressLinkKind.WorkOrder => !string.IsNullOrWhiteSpace(Text)
+            && !string.Equals(Text, WorkOrderNoSentinel.NotWorkOrder, StringComparison.OrdinalIgnoreCase)
+            && !string.IsNullOrWhiteSpace(SalesOrderNo),
+        ProgressLinkKind.SalesOrder => !string.IsNullOrWhiteSpace(Text),
+        _ => false
+    };
+
+    private string Title => Kind switch
+    {
+        ProgressLinkKind.Batch => "查看批次执行进度",
+        ProgressLinkKind.WorkOrder => "查看工单进度树",
+        _ => "查看订单进度树"
+    };
+
+    private Task OpenAsync() => Kind switch
+    {
+        ProgressLinkKind.Batch => BatchProgressDialogHelper.ShowAsync(DialogService, BatchId, Text),
+        ProgressLinkKind.WorkOrder => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, SalesOrderNo, Text),
+        _ => OrderProgressDialogHelper.ShowAsync(DialogService, OrderProgressService, Snackbar, Text, null)
+    };
+}

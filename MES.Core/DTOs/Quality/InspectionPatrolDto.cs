@@ -33,6 +33,9 @@ public class InspectionPatrolDto
     /// <summary>工单号（批次冗余）</summary>
     public string? WorkOrderNo { get; set; }
 
+    /// <summary>订单号（服务端按生产批号实时带出，供工单进度树链接；无匹配为空）</summary>
+    public string? SalesOrderNo { get; set; }
+
     public int ProcessGroupId { get; set; }
 
     /// <summary>生产模式名称（英文 Key）</summary>
@@ -129,7 +132,7 @@ public class CreateInspectionPatrolRequest
     /// <summary>生产批次ID（可由 ProductionBatchNo 自动解析）</summary>
     public int ProductionBatchId { get; set; }
 
-    /// <summary>生产模式ID（传0则由服务端按 批次号+生产模式名+制造规格 解析）</summary>
+    /// <summary>生产模式ID（传0则由服务端按 生产批号+生产模式名+制造规格 解析）</summary>
     public int? ProcessGroupId { get; set; }
 
     [Required(ErrorMessage = "生产模式名称不能为空")]

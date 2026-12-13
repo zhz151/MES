@@ -63,6 +63,9 @@ public class BatchWeighingDto
     /// <summary>附加照片张数</summary>
     public int AttachmentCount { get; set; }
 
+    /// <summary>数据来源（SCAN=扫码登记，MANUAL=手工登记；空值按手工处理）</summary>
+    public string? DataSource { get; set; }
+
     /// <summary>创建时间</summary>
     public DateTimeOffset CreatedTime { get; set; }
     /// <summary>更新时间</summary>
@@ -104,6 +107,9 @@ public class CreateBatchWeighingRequest
 
     [MaxLength(500)]
     public string? Remark { get; set; }
+
+    /// <summary>数据来源（SCAN=扫码登记，MANUAL=手工登记）</summary>
+    public string? DataSource { get; set; }
 }
 
 /// <summary>
@@ -134,6 +140,9 @@ public class UpdateBatchWeighingRequest
 
     [MaxLength(500)]
     public string? Remark { get; set; }
+
+    /// <summary>数据来源（SCAN=扫码登记，MANUAL=手工登记；编辑时留空按手工处理）</summary>
+    public string? DataSource { get; set; }
 }
 
 /// <summary>

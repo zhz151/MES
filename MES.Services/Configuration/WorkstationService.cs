@@ -163,7 +163,7 @@ public class WorkstationService : IWorkstationService
     private static bool InEmployeeScope(WorkstationOptionDto option,
         HashSet<string> sections, HashSet<string> duties) => option.ReportType switch
     {
-        // 普通报工（含过程检验/成品检验）/ 入缸完工 / 成品包装（工段列可能是历史检验项枚举名，统一归一到工段 Key）
+        // 普通报工（工位工段 = 生产工段或检验项）/ 入缸完工 / 成品包装（工段列可能是历史检验项枚举名，统一归一到工段 Key）
         ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut or ReportTemplateType.FinishedPackaging
             => InspectionItemDefs.ToSectionKey(option.SectionName) is { } key && sections.Contains(key),
         // 巡检 / 委外收发 / 坯料称重按报工职责

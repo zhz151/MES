@@ -103,7 +103,8 @@ public partial class BatchWeighings
         _allColumns.Where(c => c.IsApplicable && c.Visible).ToList();
 
     private const string StorageKey = "batch-weighings";
-    private const string ColumnPrefsVersion = "v3";
+    // 2026-12-13：订单号默认隐藏 → v4 抬到 v5
+    private const string ColumnPrefsVersion = "v5";
 
     /// <summary>
     /// 列定义（顺序 = 用户指定：称重日期 → 称重人 → 生产批号 → 挂牌号 → 工单号 → 订单号 →
@@ -116,7 +117,8 @@ public partial class BatchWeighings
         new() { Key = "ProductionBatchNo",   Label = "生产批号",   SortKey = "productionbatchno",    FilterType = "string", Width = "140" },
         new() { Key = "TagNo",               Label = "挂牌号",     SortKey = "tagno",                FilterType = "string", Width = "110" },
         new() { Key = "WorkOrderNo",         Label = "工单号",     SortKey = "workorderno",          FilterType = "string", Width = "140" },
-        new() { Key = "SalesOrderNo",        Label = "订单号",     SortKey = "salesorderno",         FilterType = "string", Width = "140" },
+        // 订单号默认隐藏（可在列选择器中手动打开）
+        new() { Key = "SalesOrderNo",        Label = "订单号",     SortKey = "salesorderno",         FilterType = "string", Width = "140", Visible = false },
         new() { Key = "WeighProcessName",    Label = "生产模式",   SortKey = "weighprocessname",     FilterType = "string", Width = "130" },
         new() { Key = "PlantGrade",          Label = "工厂牌号",   SortKey = "plantgrade",           FilterType = "string", Width = "100" },
         new() { Key = "WeighProcessSpec",    Label = "规格",       SortKey = "weighprocessspec",     FilterType = "string", Width = "120" },
@@ -131,6 +133,8 @@ public partial class BatchWeighings
         // ===== 可选（默认隐藏） =====
         new() { Key = "DeformationSections", Label = "下模式变形工段",                                             Width = "140", Visible = false },
         new() { Key = "SequenceNumber",      Label = "下模式序号", SortKey = "sequencenumber",                     Width = "110", Visible = false },
+        new() { Key = "DataSource",          Label = "数据来源",   SortKey = "datasource",          FilterType = "enum", Width = "90", Visible = false,
+            EnumOptions = DisplayHelper.GetDataSourceOptions() },
         new() { Key = "UpdatedTime",         Label = "更新时间",   SortKey = "updatedtime",                        Width = "150", Visible = false },
     };
 
@@ -596,18 +600,16 @@ public partial class BatchWeighings
         switch (col.Key)
         {
             case "ProductionBatchNo":
-                // 与其它生产记录表一致：生产批号可点，跳转批次详情页
-                builder.OpenComponent<MudLink>(0);
-                builder.AddAttribute(1, "Typo", Typo.body2);
-                builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create<MouseEventArgs?>(this, () => ViewBatch(item.ProductionBatchId)));
-                builder.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, item.ProductionBatchNo)));
-                builder.CloseComponent();
+                // 生产批号 → 弹「批次执行进度」（不跳批次详情页）
+                ProgressLinkHelper.RenderBatch(builder, item.ProductionBatchId, item.ProductionBatchNo);
                 break;
             case "WorkOrderNo":
-                builder.AddContent(0, item.WorkOrderNo ?? "");
+                // 工单号 → 弹「工单进度树」（缺订单号时自动降级为纯文本）
+                ProgressLinkHelper.RenderWorkOrder(builder, item.WorkOrderNo, item.SalesOrderNo);
                 break;
             case "SalesOrderNo":
-                builder.AddContent(0, item.SalesOrderNo ?? "");
+                // 订单号 → 弹「订单进度树」
+                ProgressLinkHelper.RenderSalesOrder(builder, item.SalesOrderNo);
                 break;
             case "WeighProcessName":
                 builder.AddContent(0, ProcessDisplayHelper.GetProcessNameText(item.WeighProcessName));
@@ -660,6 +662,9 @@ public partial class BatchWeighings
                 break;
             case "Remark":
                 builder.AddContent(0, item.Remark ?? "");
+                break;
+            case "DataSource":
+                builder.AddContent(0, DisplayHelper.GetDataSourceText(item.DataSource));
                 break;
             case "UpdatedTime":
                 builder.AddContent(0, item.UpdatedTime.ToLocalTime().ToString("yyyy-MM-dd HH:mm"));
@@ -756,11 +761,6 @@ public partial class BatchWeighings
             or "AttachmentCount" => "text-center",
         _ => ""
     };
-
-    // ========== 导航 ==========
-
-    /// <summary>跳转生产批次详情页（与其它生产记录表一致）</summary>
-    private void ViewBatch(int batchId) => Navigation.NavigateTo($"/batches/{batchId}");
 
     // ========== 照片弹窗 ==========
 

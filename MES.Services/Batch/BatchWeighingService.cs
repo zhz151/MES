@@ -170,6 +170,8 @@ public class BatchWeighingService : IBatchWeighingService
             ("plantgrade", true) => queryable.OrderByDescending(w => w.PlantGrade ?? ""),
             ("remark", false) => queryable.OrderBy(w => w.Remark ?? ""),
             ("remark", true) => queryable.OrderByDescending(w => w.Remark ?? ""),
+            ("datasource", false) => queryable.OrderBy(w => w.DataSource ?? ""),
+            ("datasource", true) => queryable.OrderByDescending(w => w.DataSource ?? ""),
             ("updatedtime", false) => queryable.OrderBy(w => w.UpdatedTime),
             ("updatedtime", true) => queryable.OrderByDescending(w => w.UpdatedTime),
             _ => query.IsDescending
@@ -464,7 +466,8 @@ public class BatchWeighingService : IBatchWeighingService
                 WeighMan = item.WeighMan?.Trim(),
                 TagNo = string.IsNullOrWhiteSpace(item.TagNo) ? batch.TagNo : item.TagNo.Trim(),
                 PlantGrade = string.IsNullOrWhiteSpace(item.PlantGrade) ? batch.PlantGrade : item.PlantGrade.Trim(),
-                Remark = item.Remark?.Trim()
+                Remark = item.Remark?.Trim(),
+                DataSource = DataSourceKeys.Normalize(item.DataSource)
             });
         }
 
@@ -552,6 +555,8 @@ public class BatchWeighingService : IBatchWeighingService
             entity.WeighMan = request.WeighMan.Trim();
         if (request.Remark != null)
             entity.Remark = request.Remark.Trim();
+        // 编辑视为手工操作：来源留空按手工处理
+        entity.DataSource = DataSourceKeys.Normalize(request.DataSource);
 
         await _context.SaveChangesAsync();
 
@@ -730,6 +735,7 @@ public class BatchWeighingService : IBatchWeighingService
             PlantGrade = entity.PlantGrade,
             Remark = entity.Remark,
             AttachmentCount = attachmentCount,
+            DataSource = entity.DataSource,
             CreatedTime = entity.CreatedTime,
             UpdatedTime = entity.UpdatedTime
         };

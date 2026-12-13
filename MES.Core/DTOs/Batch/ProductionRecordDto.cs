@@ -72,7 +72,7 @@ public class ProductionRecordDto
                 ? MES.Core.Enums.PicklingStatus.Soaking
                 : null;
 
-    /// <summary>批次号（冗余，用于跨批次列表展示）</summary>
+    /// <summary>生产批号（冗余，用于跨批次列表展示）</summary>
     public string? ProductionBatchNo { get; set; }
 
     /// <summary>工单号（从批次导航属性投影）</summary>
@@ -94,14 +94,14 @@ public class ProductionRecordDto
 public class CreateProductionRecordRequest
 {
     /// <summary>
-    /// 批次号，由前端文本输入，提交时服务端自动解析为ProductionBatchId
+    /// 生产批号，由前端文本输入，提交时服务端自动解析为ProductionBatchId
     /// </summary>
     [Required(ErrorMessage = "生产批号不能为空")]
     [MaxLength(50)]
     public string ProductionBatchNo { get; set; } = string.Empty;
 
     /// <summary>
-    /// 生产模式ID（可为空，服务端自动根据批次号+生产模式名称解析）
+    /// 生产模式ID（可为空，服务端自动根据生产批号+生产模式名称解析）
     /// </summary>
     public int? ProcessGroupId { get; set; }
 
@@ -316,6 +316,57 @@ public class ProductionRecordInspectionDefaultsDto
 
     /// <summary>坯料称重记录 — 称重日期</summary>
     public DateTime? WeighingDate { get; set; }
+
+    /// <summary>
+    /// 指定工段的自动回填支数（2026-12-13，请求未带工段时为 null）。
+    /// <para>
+    /// 口径 = 「支数锚点」模型：投料 / 称重 / 断切 / 定尺 4 个点位中取距目标最近且不晚于目标者；
+    /// 普通工段取该锚点的支数（断切/定尺下游取其累计值），断切/定尺本行取前序锚点 × 本模式断切倍率。
+    /// 无任何实测锚点时才回落理论推算（见 <see cref="IsTheoreticalFallback"/>）。
+    /// </para>
+    /// </summary>
+    public int? SectionAutoQuantity { get; set; }
+
+    /// <summary>
+    /// 指定工段的自动回填重量（kg）。
+    /// <para>
+    /// 普通工段 = 锚点重量（质量守恒）；断切/定尺 = 按「整数倍切分」由
+    /// <see cref="SectionAnchorQuantity"/> / <see cref="SectionAnchorWeight"/> 与建议切后支数推算。
+    /// </para>
+    /// </summary>
+    public decimal? SectionAutoWeight { get; set; }
+
+    /// <summary>
+    /// 切前锚点支数（断切/定尺本行专用）：即本行前序实测锚点的支数（投料/称重/上游断切累计）。
+    /// 前端手改切后支数时据此反算切分段数 N = round(切后支数 ÷ 切前支数)。
+    /// </summary>
+    public int? SectionAnchorQuantity { get; set; }
+
+    /// <summary>
+    /// 切前锚点重量（断切/定尺本行专用，kg）：与 <see cref="SectionAnchorQuantity"/> 同源。
+    /// </summary>
+    public decimal? SectionAnchorWeight { get; set; }
+
+    /// <summary>锚点单支重 = 锚点重量 ÷ 锚点支数（下游手改支数时按此缩放重量）。</summary>
+    public decimal? SectionAutoUnitWeight { get; set; }
+
+    /// <summary>定尺/成品口径单支重（W_unit）：产品单支重 → 理论单支重 → 锚点单支重。</summary>
+    public decimal? SuggestedUnitWeight { get; set; }
+
+    /// <summary>锚点来源：投料 / 称重 / 断切 / 定尺 / 理论。</summary>
+    public string? SectionAutoSource { get; set; }
+
+    /// <summary>是否无实测锚点、建议值来自理论推算（前端提示「请核对」）。</summary>
+    public bool IsTheoreticalFallback { get; set; }
+
+    /// <summary>批次投料支数（领料/投料明细合计），用于断切/定尺下限软提示。</summary>
+    public int? BatchInputQuantity { get; set; }
+
+    /// <summary>批次投料重量(kg)。</summary>
+    public decimal? BatchInputWeight { get; set; }
+
+    /// <summary>批次制成倍率（&gt;1 时才提示「切后支数 ≤ 投料支数」异常）。</summary>
+    public int ProductionRatio { get; set; }
 }
 
 
