@@ -1600,6 +1600,7 @@ public partial class ProductionRecords
 
             item.CutLines = response.Data.CutLines;
             item.Quantity = response.Data.Quantity;
+            item.Weight = response.Data.Weight;
             if (table != null) await table.ReloadServerData();
             Snackbar.Add("定尺明细已更新", Severity.Success);
         }

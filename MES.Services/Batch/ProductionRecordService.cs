@@ -35,12 +35,7 @@ public class ProductionRecordService : IProductionRecordService
     /// 变形三工段：同一批次同一生产模式允许存在多条记录；
     /// 其它工段仍受唯一约束（同批次+同生产模式+同工段仅一条）。
     /// </summary>
-    private static readonly HashSet<string> DeformationSections = new(StringComparer.Ordinal)
-    {
-        SectionKeys.ColdRolling,
-        SectionKeys.ColdDraw,
-        SectionKeys.OtherDeformation
-    };
+    private static readonly HashSet<string> DeformationSections = ProductionRecordSectionRules.DeformationSections;
 
 
     /// <summary>投料预损系数配置类目（批次上下文；仅定尺族批次使用）</summary>
@@ -552,7 +547,8 @@ public class ProductionRecordService : IProductionRecordService
             .Select(o => new
             {
                 o.ProductionBatchId, o.ProcessGroupId, o.SectionName,
-                o.EndProcessGroupId, o.EndSectionName
+                o.EndProcessGroupId, o.EndSectionName,
+                o.IsInternal, o.OutsourceVendor
             })
             .ToListAsync();
         var globalSeqMaps = pgByBatch.ToDictionary(
@@ -578,6 +574,34 @@ public class ProductionRecordService : IProductionRecordService
             // 兜底：区间展开失败（起止不在批次映射内）时按起始工段计入，保持旧行为
             if (!expanded && prereqSet.Contains(o.SectionName))
                 deformationRecordExists.Add((o.ProductionBatchId, o.ProcessGroupId, o.SectionName));
+        }
+
+        // 外协委外（IsInternal=false）覆盖集合：同一「批次+生产模式+工段」已有外协加工时，
+        // 禁止再登记本厂生产记录（厂内虚拟发外 IsInternal=true 只作位置标记，允许并存）。
+        // 与上面前置判定共用同一份区间展开口径，区间内任意工段均计入。
+        var externalOutsourceVendorByKey = new Dictionary<(int BatchId, int PgId, string SectionKey), string>();
+        void AddExternalCoverage(int batchId, int pgId, string sectionName, string? vendor)
+        {
+            var key = (batchId, pgId, SectionKeys.ToKey(sectionName) ?? sectionName);
+            externalOutsourceVendorByKey.TryAdd(key, vendor ?? "");
+        }
+        foreach (var o in outsources.Where(o => !o.IsInternal))
+        {
+            var expanded = false;
+            if (o.EndProcessGroupId > 0 && !string.IsNullOrWhiteSpace(o.EndSectionName)
+                && globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap))
+            {
+                var range = seqMap.EnumerateSectionRange(
+                    o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
+                if (range.Count > 0)
+                {
+                    foreach (var (pgId, sectionKey) in range)
+                        AddExternalCoverage(o.ProductionBatchId, pgId, sectionKey, o.OutsourceVendor);
+                    expanded = true;
+                }
+            }
+            if (!expanded)
+                AddExternalCoverage(o.ProductionBatchId, o.ProcessGroupId, o.SectionName, o.OutsourceVendor);
         }
 
         // 第一遍：业务规则验证
@@ -665,6 +689,15 @@ public class ProductionRecordService : IProductionRecordService
             }
         }
 
+        // 3.5) 工段类型守卫（2026-12-14 P0）：生产记录只收「1生产 / 2生产备用」类工段；
+        //      检验项（3检验/4检验备用）在「检验记录」登记，包装入库（5包装入库）在对应模块登记。
+        for (int i = 0; i < requests.Count; i++)
+        {
+            var sectionKey = SectionKeys.ToKey(requests[i].SectionName) ?? requests[i].SectionName;
+            if (!SectionCategoryHelper.IsProductionSection(sectionKey, null))
+                requestErrors.Add($"{BuildRowPrefix(i)}工段「{SectionDisplayText(requests[i].SectionName, sectionNameMap)}」不属于生产工段（1生产/2生产备用），请在对应模块登记，不能作为生产记录提交");
+        }
+
         // 4) 验证工段存在于生产模式中（非0值）
         for (int i = 0; i < requests.Count; i++)
         {
@@ -695,6 +728,107 @@ public class ProductionRecordService : IProductionRecordService
             }
         }
 
+        // 5) 生产模式顺序校验（2026-12-14 用户拍板，模式级）：
+        // 批次内按 SequenceNumber 排序，当前生产模式之前的每一道模式都必须「已执行」——
+        // 证据三源并集：生产记录 / 检验记录（含过程检验）/ 委外区间覆盖；
+        // 本次同时提交的靠前模式视为已执行（pending）。
+        // 不要求整模式完工，只要求该模式已开始，用于禁止「跳过中间生产模式直接报后续模式」。
+        var pendingPgIds = new HashSet<(int BatchId, int PgId)>();
+        for (int i = 0; i < requests.Count; i++)
+        {
+            var request = requests[i];
+            var batchId = batchLookup[request.ProductionBatchNo].Id;
+            var resolvedPgId = request.ProcessGroupId;
+            if (resolvedPgId == null || resolvedPgId == 0)
+            {
+                resolvedPgId = pgByBatch.GetValueOrDefault(batchId)?
+                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec)?.Id;
+            }
+            if (resolvedPgId > 0)
+                pendingPgIds.Add((batchId, resolvedPgId!.Value));
+        }
+
+        var inspectionPgIdsByBatch = (await _context.QualityInspectionRecords
+                .Where(r => allBatchIds.Contains(r.ProductionBatchId) && r.ProcessGroupId != null)
+                .Select(r => new { r.ProductionBatchId, ProcessGroupId = r.ProcessGroupId!.Value })
+                .ToListAsync())
+            .GroupBy(x => x.ProductionBatchId)
+            .ToDictionary(g => g.Key, g => g.Select(x => x.ProcessGroupId).ToHashSet());
+
+        // 委外区间覆盖到的生产模式（与前置工段判定同口径：区间展开 + 兜底起始模式）
+        var outsourcedPgIdsByBatch = new Dictionary<int, HashSet<int>>();
+        foreach (var o in outsources)
+        {
+            if (!outsourcedPgIdsByBatch.TryGetValue(o.ProductionBatchId, out var coveredPgIds))
+                outsourcedPgIdsByBatch[o.ProductionBatchId] = coveredPgIds = new HashSet<int>();
+            var expanded = false;
+            if (globalSeqMaps.TryGetValue(o.ProductionBatchId, out var seqMap)
+                && o.EndProcessGroupId > 0 && !string.IsNullOrWhiteSpace(o.EndSectionName))
+            {
+                var range = seqMap.EnumerateSectionRange(
+                    o.ProcessGroupId, o.SectionName, o.EndProcessGroupId, o.EndSectionName);
+                if (range.Count > 0)
+                {
+                    foreach (var (coveredPgId, _) in range)
+                        coveredPgIds.Add(coveredPgId);
+                    expanded = true;
+                }
+            }
+            if (!expanded)
+                coveredPgIds.Add(o.ProcessGroupId);
+        }
+
+        for (int i = 0; i < requests.Count; i++)
+        {
+            var rowPrefix = BuildRowPrefix(i);
+            var request = requests[i];
+            var batchId = batchLookup[request.ProductionBatchNo].Id;
+
+            var pgId = request.ProcessGroupId;
+            if (pgId == null || pgId == 0)
+            {
+                pgId = pgByBatch.GetValueOrDefault(batchId)?
+                    .FirstOrDefault(pg => pg.ProcessName == request.ProcessName && pg.ManufacturingSpec == request.ManufacturingSpec)?.Id;
+            }
+            if (pgId == null || pgId == 0)
+                continue;
+
+            var batchGroups = pgByBatch.GetValueOrDefault(batchId);
+            var currentGroup = batchGroups?.FirstOrDefault(pg => pg.Id == pgId.Value);
+            if (currentGroup == null)
+                continue;
+            // 只把「严格更小序号」视为前序：并列号（异常存量）按同一道处理，不互相前置
+            var priorGroups = batchGroups!
+                .Where(pg => pg.SequenceNumber < currentGroup.SequenceNumber)
+                .OrderBy(pg => pg.SequenceNumber).ThenBy(pg => pg.Id)
+                .ToList();
+            if (priorGroups.Count == 0)
+                continue;
+
+            var executedPgIds = new HashSet<int>();
+            if (recordsByBatch.TryGetValue(batchId, out var batchRecords))
+                executedPgIds.UnionWith(batchRecords.Select(r => r.ProcessGroupId));
+            if (inspectionPgIdsByBatch.TryGetValue(batchId, out var inspectionPgIds))
+                executedPgIds.UnionWith(inspectionPgIds);
+            if (outsourcedPgIdsByBatch.TryGetValue(batchId, out var coveredPgIds))
+                executedPgIds.UnionWith(coveredPgIds);
+            executedPgIds.UnionWith(pendingPgIds.Where(p => p.BatchId == batchId).Select(p => p.PgId));
+
+            var missingModes = priorGroups
+                .Where(pg => !executedPgIds.Contains(pg.Id))
+                .Select(pg =>
+                {
+                    var pgKey = ProcessKeys.ToKey(pg.ProcessName) ?? pg.ProcessName;
+                    var name = processNameMap.TryGetValue(pgKey, out var pn)
+                        ? pn
+                        : ProcessKeys.ToChinese(pg.ProcessName);
+                    return $"第{pg.SequenceNumber}道「{name}」";
+                })
+                .ToList();
+            if (missingModes.Count > 0)
+                requestErrors.Add($"{rowPrefix}生产模式{string.Join("、", missingModes)}尚未执行，不能提交生产记录；请先完成该模式报工、过程检验或委外登记");
+        }
+
         // 预查询：各批次各生产模式的变形工段（冷轧/冷拔/其它变形）总生产重量
         //（用于「合计 ≤ 有效投料重量 × 1.1」验证，含自产 + 委外发出）
         var deformationSectionNames = DeformationSections.ToList();
@@ -723,25 +857,9 @@ public class ProductionRecordService : IProductionRecordService
             .GroupBy(r => new { r.ProductionBatchId, r.ProcessGroupId })
             .ToDictionary(g => (g.Key.ProductionBatchId, g.Key.ProcessGroupId), g => g.Sum(r => r.Weight!.Value));
 
-        var simpleDuplicateSections = new HashSet<string>
-        {
-            SectionKeys.OilPipeCut, SectionKeys.Degrease, SectionKeys.EmulsionWash,
-            SectionKeys.UltrasonicWash, SectionKeys.ClothPolish, SectionKeys.BrightAnnealing,
-            SectionKeys.Solution, SectionKeys.Straighten, SectionKeys.ThicknessMeasure,
-            SectionKeys.Pickle, SectionKeys.OuterPolish, SectionKeys.InnerPolish,
-            SectionKeys.InnerGrinding, SectionKeys.OuterSpotGrinding, SectionKeys.SandBlasting,
-            SectionKeys.ShotBlasting, SectionKeys.WeldingHead, SectionKeys.Welding,
-            SectionKeys.Lubrication, SectionKeys.Packing, SectionKeys.Extra1, SectionKeys.Extra2,
-            // 库内自定义工段（2026-09-27 提升为一等工段）；
-            // 冷拔 / 其它变形属变形三工段，允许同生产模式多条，不在此列表中
-            SectionKeys.EndCutting, SectionKeys.InspectionSpare1,
-            SectionKeys.InspectionSpare2, SectionKeys.Chamfering
-        };
-        // 8 个检验项自 2026-11-02 起与生产工段并级、可经报工登记：
-        // 与普通工段同口径 —— 同批次 + 同生产模式 + 同工段只允许一条记录
-        foreach (var inspectionKey in InspectionItemDefs.Keys)
-            simpleDuplicateSections.Add(inspectionKey);
-
+        // 唯一性白名单统一由 ProductionRecordSectionRules 维护（2026-12-14）；
+        // 检验项 / 包装入库已在上方工段类型守卫拦截，不会进入本表。
+        var simpleDuplicateSections = ProductionRecordSectionRules.SimpleUniqueSections;
         // 预取：各批次所属工单号的定尺长度集合（成品切割长度校验用，避免循环内 N+1 查询）
         var fixedLengthSets = new Dictionary<string, HashSet<decimal>>(StringComparer.OrdinalIgnoreCase);
         foreach (var b in batchLookup.Values)
@@ -752,15 +870,6 @@ public class ProductionRecordService : IProductionRecordService
             fixedLengthSets[key] = await _fixedLengthWorkOrderService
                 .GetLengthsByWorkOrderNoAsync(b.WorkOrderNo);
         }
-
-        // 预查询：去油/酸洗的委外记录（本厂入缸与委外两种执行形态二选一，禁止并存）
-        var outsourcedPicklingKeys = (await _context.SectionOutsources
-            .Where(o => allBatchIds.Contains(o.ProductionBatchId)
-                && (o.SectionName == SectionKeys.Degrease || o.SectionName == SectionKeys.Pickle))
-            .Select(o => new { o.ProductionBatchId, o.ProcessGroupId, o.SectionName })
-            .ToListAsync())
-            .Select(o => (o.ProductionBatchId, o.ProcessGroupId, o.SectionName))
-            .ToHashSet();
 
         // 5) 重复记录校验（pendingKeys 模式：同时防范 DB 重复和行间重复）
         var pendingSimpleKeys = new HashSet<(int batchId, int pgId, string section)>();
@@ -778,10 +887,15 @@ public class ProductionRecordService : IProductionRecordService
             var batch = batchLookup[request.ProductionBatchNo];
             var batchId = batch.Id;
 
-            // 操作人强制实名：非空才校验，未命中启用员工表收集进 requestErrors
-            var opUnmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Operator);
-            if (opUnmatched.Count > 0)
-                requestErrors.Add($"{rowPrefix}操作人「{string.Join("、", opUnmatched)}」不在启用员工表中，请选择有效操作人");
+            // 操作人必填 + 强制实名（2026-12-14 P0）：空值直接拒绝，未命中启用员工表收集进 requestErrors
+            if (string.IsNullOrWhiteSpace(request.Operator))
+                requestErrors.Add($"{rowPrefix}操作人不能为空");
+            else
+            {
+                var opUnmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Operator);
+                if (opUnmatched.Count > 0)
+                    requestErrors.Add($"{rowPrefix}操作人「{string.Join("、", opUnmatched)}」不在启用员工表中，请选择有效操作人");
+            }
 
             // 解析 ProcessGroupId（2026-11-03：去掉静默兜底/静默跳过）
             var pgId = request.ProcessGroupId;
@@ -815,6 +929,11 @@ public class ProductionRecordService : IProductionRecordService
 
             var batchRecords = recordsByBatch.GetValueOrDefault(batchId, new List<ProductionRecord>());
 
+            // 外协委外与本厂生产记录互斥（厂内虚拟发外不受限）：区间覆盖到的工段同样拦截
+            var coverageKey = (batchId, pgId.Value, SectionKeys.ToKey(request.SectionName) ?? request.SectionName);
+            if (externalOutsourceVendorByKey.TryGetValue(coverageKey, out var outsourceVendor))
+                requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记外协委外（单位「{outsourceVendor}」），不能同时登记本厂生产记录；如确需本厂报工，请先删除该委外记录");
+
             if (simpleDuplicateSections.Contains(request.SectionName))
             {
                 // 规则(1)：同批次+同生产模式+同工段 → 重复
@@ -823,14 +942,9 @@ public class ProductionRecordService : IProductionRecordService
                     r.ProcessGroupId == pgId.Value && r.SectionName == request.SectionName)
                     || pendingSimpleKeys.Contains(key);
                 if (dup)
-                    requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在记录，不能重复创建");
+                    requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在记录，不能重复创建；若为返工，请先删除原记录后重新提交");
                 else
                     pendingSimpleKeys.Add(key);
-
-                // 去油/酸洗：该工段已登记委外时禁止并存
-                if (IsPicklingSection(request.SectionName)
-                    && outsourcedPicklingKeys.Contains((batchId, pgId.Value, request.SectionName)))
-                    requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记委外，不能同时报工；请先删除委外记录");
             }
             else if (DeformationSections.Contains(request.SectionName))
             {
@@ -877,7 +991,7 @@ public class ProductionRecordService : IProductionRecordService
                     r.SectionName == SectionKeys.CutToLength)
                     || pendingSimpleKeys.Contains(key);
                 if (dup)
-                    requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在记录，不能重复创建");
+                    requestErrors.Add($"{rowPrefix}工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在记录，不能重复创建；若为返工，请先删除原记录后重新提交");
                 else
                     pendingSimpleKeys.Add(key);
 
@@ -1064,6 +1178,35 @@ public class ProductionRecordService : IProductionRecordService
             .Where(pg => pg.ProductionBatchId == entity.ProductionBatchId)
             .ToListAsync();
 
+        // 外协委外与本厂生产记录互斥（厂内虚拟发外只作位置标记，允许并存）：
+        // 该「批次+生产模式+工段」已被外协委外区间覆盖时，禁止继续保留/修改本厂记录
+        var externalOutsourcesForRecord = await _context.SectionOutsources.AsNoTracking()
+            .Where(o => o.ProductionBatchId == entity.ProductionBatchId && !o.IsInternal)
+            .Select(o => new
+            {
+                o.OutsourceVendor, o.ProcessGroupId, o.SectionName,
+                o.EndProcessGroupId, o.EndSectionName
+            })
+            .ToListAsync();
+        if (externalOutsourcesForRecord.Count > 0)
+        {
+            var recSectionKey = SectionKeys.ToKey(entity.SectionName) ?? entity.SectionName;
+            var recGlobalMap = batchProcessGroups.BuildGlobalSectionSequenceMap();
+            var coveringOutsource = externalOutsourcesForRecord.FirstOrDefault(o =>
+                recGlobalMap.EnumerateSectionRange(
+                        o.ProcessGroupId, o.SectionName,
+                        o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
+                        string.IsNullOrWhiteSpace(o.EndSectionName) ? o.SectionName : o.EndSectionName)
+                    .Any(k => k.ProcessGroupId == entity.ProcessGroupId
+                        && string.Equals(k.SectionKey, recSectionKey, StringComparison.OrdinalIgnoreCase)));
+            if (coveringOutsource != null)
+            {
+                var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+                throw new BusinessException(
+                    $"工段「{SectionDisplayText(entity.SectionName, sectionNameMap)}」在该批次该生产模式已登记外协委外（单位「{coveringOutsource.OutsourceVendor}」），不能同时保留本厂生产记录；请先删除该委外记录");
+            }
+        }
+
         // 语义A：更新时重对齐序号 = 工段步骤号（生产模式编辑后纠正漂移；工段不在生产模式时保留原值）
         var recPg = batchProcessGroups.FirstOrDefault(pg => pg.Id == entity.ProcessGroupId);
         if (recPg != null)
@@ -1073,8 +1216,11 @@ public class ProductionRecordService : IProductionRecordService
                 entity.SequenceNumber = recSeq.Value;
         }
 
-        // 操作人强制实名：非空才校验（只校验新传入值）
-        await _operatorNameValidator.EnsureValidOrThrowAsync(request.Operator);
+        // 操作人必填 + 强制实名（2026-12-14 P0）：按最终生效值（新传入值 ?? 库值）判定，空值直接拒绝
+        var effectiveOperator = request.Operator ?? entity.Operator;
+        if (string.IsNullOrWhiteSpace(effectiveOperator))
+            throw new BusinessException("操作人不能为空");
+        await _operatorNameValidator.EnsureValidOrThrowAsync(effectiveOperator);
 
         entity.ExecDate = request.ExecDate;
         entity.EquipmentName = request.EquipmentName ?? entity.EquipmentName;
@@ -1241,6 +1387,16 @@ public class ProductionRecordService : IProductionRecordService
         // 定尺父记录支数 = 各长度行切后支数合计
         entity.Quantity = normalized.Sum(l => l.PostCutQuantity ?? 0);
 
+        // 重量随切后支数按整数倍切分重算（与新建页 / 扫码报工同口径）：
+        // 切前锚点由支数锚点解析器给出（目标为定尺本行，自动跳过自身累计）；
+        // 切前信息不足时 SplitBranchWeight 返回 null，保持原重量不覆盖。
+        var defaults = await GetInspectionDefaultsAsync(
+            entity.ProductionBatchId, entity.ProcessGroupId, entity.SectionName);
+        var split = WeightAutoFillHelper.SplitBranchWeight(
+            entity.Quantity, defaults.SectionAnchorQuantity, defaults.SectionAnchorWeight);
+        if (split.Weight.HasValue)
+            entity.Weight = split.Weight;
+
         _context.ProductionRecords.Update(entity);
         await _context.SaveChangesAsync();
 
@@ -1342,8 +1498,8 @@ public class ProductionRecordService : IProductionRecordService
             .Select(w => new { w.Quantity, w.Weight, w.WeighDate })
             .FirstOrDefaultAsync();
 
-        // ===== 支数锚点（2026-12-13）：投料 / 称重 / 断切 / 定尺 4 点位 =====
-        // 读取全批生产记录与全批称重，交给统一解析器；无实测锚点时才回落理论推算。
+        // ===== 支数锚点（2026-12-13，2026-12-14 增补过程检流转支数）：投料 / 称重 / 断切 / 定尺 / 流转 =====
+        // 读取全批生产记录、全批称重与全批检验记录，交给统一解析器；无实测锚点时才回落理论推算。
         int? sectionAutoQuantity = null;
         decimal? sectionAutoWeight = null;
         decimal? sectionAutoUnitWeight = null;
@@ -1363,9 +1519,13 @@ public class ProductionRecordService : IProductionRecordService
             var weighings = await _context.BatchWeighings.AsNoTracking()
                 .Where(w => w.ProductionBatchId == productionBatchId)
                 .ToListAsync();
+            var inspections = await _context.QualityInspectionRecords.AsNoTracking()
+                .Where(q => q.ProductionBatchId == productionBatchId)
+                .ToListAsync();
 
             var anchor = QuantityAnchorResolver.Resolve(
-                batch, processGroups, records, weighings, processGroupId, sectionName);
+                batch, processGroups, records, weighings, processGroupId, sectionName,
+                inspections: inspections);
 
             // 投料锚点是批次「原始投料」，未经前序工序损耗 / 断切倍率；
             // 本道次的实际入口量应投影为本道次理论值（支数按前序断切倍率累乘、重量按损耗率递减）。

@@ -645,23 +645,19 @@ public class SectionOutsourceService : ISectionOutsourceService
             totalAmount = request.TotalAmount ?? MaterialPricingDefaults.ComputeTotal(pricingUnit, unitPrice, request.SendWeight, request.SendQuantity, null);
         }
 
-        // 去油/酸洗：区间内任一工段已有本厂入缸记录 → 禁止并存
-        var picklingPairs = range.Sections.Where(p => IsPicklingSectionName(p.SectionKey)).ToList();
-        if (picklingPairs.Count > 0)
+        // 外协委外与本厂生产记录互斥（厂内虚拟发外只作位置标记，允许并存）：
+        // 区间内任一工段已有本厂生产记录 → 禁止登记外协委外
+        if (!isInternal)
         {
-            var picklingPgIds = picklingPairs.Select(p => p.ProcessGroupId).Distinct().ToList();
-            var localRecords = await _context.ProductionRecords
-                .Where(r => r.ProductionBatchId == batch.Id && picklingPgIds.Contains(r.ProcessGroupId))
-                .Select(r => new { r.ProcessGroupId, r.SectionName })
-                .ToListAsync();
-            var localSet = localRecords
-                .Select(r => (r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
-                .ToHashSet();
-            foreach (var p in picklingPairs)
-            {
-                if (localSet.Contains((p.ProcessGroupId, p.SectionKey)))
-                    throw new BusinessException($"工段「{SectionDisplayText(p.SectionKey, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外；请先删除入缸记录");
-            }
+            var inspectionSection = FindInspectionSection(range.Sections, sectionNameMap);
+            if (inspectionSection != null)
+                throw new BusinessException($"工段「{inspectionSection}」属于检验项（3检验/4检验备用），不能作为外协委外发出；请在检验模块登记");
+
+            var conflictSection = await FindLocalRecordConflictAsync(
+                batch.Id, range.StartProcessGroupId, range.StartSectionKey,
+                range.EndProcessGroupId, range.EndSectionKey, batchProcessGroups, sectionNameMap);
+            if (conflictSection != null)
+                throw new BusinessException($"工段「{conflictSection}」在该批次该生产模式已有本厂生产记录，不能登记外协委外；如确需外协，请先删除生产记录");
         }
 
         // 重复/重叠校验：同起止区间 + 同委外单位 = 重复；相同区间不同单位允许（分包）；不同区间相交 → 拦截
@@ -769,10 +765,9 @@ public class SectionOutsourceService : ISectionOutsourceService
         // 报错文案取配置表显示名（含不在 SectionKeys 内的自定义工段）
         var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
 
-        // 预查询：去油/酸洗的本厂入缸记录（与委外形态互斥校验用）
-        var picklingLocalRecords = await _context.ProductionRecords
-            .Where(r => allBatchIds.Contains(r.ProductionBatchId)
-                && (r.SectionName == SectionKeys.Degrease || r.SectionName == SectionKeys.Pickle))
+        // 预查询：各批次已有的本厂生产记录（外协委外互斥校验用；厂内虚拟发外不受限）
+        var localProductionRecords = await _context.ProductionRecords
+            .Where(r => allBatchIds.Contains(r.ProductionBatchId))
             .Select(r => new { r.ProductionBatchId, r.ProcessGroupId, r.SectionName })
             .ToListAsync();
 
@@ -927,8 +922,8 @@ public class SectionOutsourceService : ISectionOutsourceService
         var pendingKeys = new HashSet<(int BatchId, int StartPgId, string StartSection, int EndPgId, string EndSection, string Vendor)>();
         var globalMaps = pgByBatch.ToDictionary(kv => kv.Key, kv => kv.Value.BuildGlobalSectionSequenceMap());
         var acceptedRanges = new Dictionary<int, List<(SectionRangeInfo Range, string Vendor, string Label)>>();
-        // 去油/酸洗：本厂入缸（ProductionRecord）与委外二选一（工段 Key 归一）
-        var localPicklingKeys = picklingLocalRecords
+        // 本厂生产记录键（工段 Key 归一）：外协委外互斥判定用（厂内虚拟发外不受限）
+        var localRecordKeys = localProductionRecords
             .Select(r => (r.ProductionBatchId, r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
             .ToHashSet();
         for (int i = 0; i < requests.Count; i++)
@@ -957,12 +952,22 @@ public class SectionOutsourceService : ISectionOutsourceService
             else
                 pendingKeys.Add(key);
 
-            // 去油/酸洗：区间内任一工段已存在本厂入缸记录时禁止并存
-            foreach (var (picklingPgId, picklingKey) in range.Sections)
+            // 外协委外与本厂生产记录互斥（厂内虚拟发外只作位置标记，允许并存）：
+            // 区间内任一工段已有本厂生产记录 → 禁止登记外协委外
+            var isMultiRowForConflict = range.StartProcessGroupId != range.EndProcessGroupId
+                || !string.Equals(range.StartSectionKey, range.EndSectionKey, StringComparison.OrdinalIgnoreCase);
+            var rowProfileForConflict = ResolveProfile(vendorProfiles, vendorName, range.StartSectionKey);
+            var rowInternalForConflict = !isMultiRowForConflict && rowProfileForConflict?.IsWorkshop == true;
+            if (!rowInternalForConflict)
             {
-                if (!IsPicklingSectionName(picklingKey)) continue;
-                if (localPicklingKeys.Contains((batchId, picklingPgId, picklingKey)))
-                    requestErrors.Add($"{prefix}工段「{SectionDisplayText(picklingKey, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外");
+                var inspectionSection = FindInspectionSection(range.Sections, sectionNameMap);
+                if (inspectionSection != null)
+                    requestErrors.Add($"{prefix}工段「{inspectionSection}」属于检验项（3检验/4检验备用），不能作为外协委外发出；请在检验模块登记");
+                foreach (var (conflictPgId, conflictKey) in range.Sections)
+                {
+                    if (localRecordKeys.Contains((batchId, conflictPgId, conflictKey)))
+                        requestErrors.Add($"{prefix}工段「{SectionDisplayText(conflictKey, sectionNameMap)}」在该批次该生产模式已有本厂生产记录，不能登记外协委外；如确需外协，请先删除生产记录");
+                }
             }
 
             // 区间重叠：与数据库既有记录 + 本批已接受行
@@ -1177,25 +1182,6 @@ public class SectionOutsourceService : ISectionOutsourceService
                     throw new BusinessException("厂内（虚拟发外）只能单工段，多工段请使用外协单位");
             }
 
-            // 去油/酸洗：区间内任一工段已有本厂入缸记录 → 禁止并存
-            var picklingPairs = range.Sections.Where(p => IsPicklingSectionName(p.SectionKey)).ToList();
-            if (picklingPairs.Count > 0)
-            {
-                var picklingPgIds = picklingPairs.Select(p => p.ProcessGroupId).Distinct().ToList();
-                var localRecords = await _context.ProductionRecords
-                    .Where(r => r.ProductionBatchId == entity.ProductionBatchId && picklingPgIds.Contains(r.ProcessGroupId))
-                    .Select(r => new { r.ProcessGroupId, r.SectionName })
-                    .ToListAsync();
-                var localSet = localRecords
-                    .Select(r => (r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
-                    .ToHashSet();
-                foreach (var p in picklingPairs)
-                {
-                    if (localSet.Contains((p.ProcessGroupId, p.SectionKey)))
-                        throw new BusinessException($"工段「{SectionDisplayText(p.SectionKey, sectionNameMap)}」在该批次该生产模式已存在本厂入缸记录，不能同时登记委外；请先删除入缸记录");
-                }
-            }
-
             // 重复/重叠校验（排除自身）
             var existing = await _context.SectionOutsources
                 .Where(s => s.ProductionBatchId == entity.ProductionBatchId && s.Id != entity.Id)
@@ -1321,6 +1307,28 @@ public class SectionOutsourceService : ISectionOutsourceService
                 entity.OutsourceVendor = newVendor;
                 entity.IsInternal = newInternal;
             }
+        }
+
+        // 外协委外与本厂生产记录互斥（厂内虚拟发外只作位置标记，允许并存）：
+        // 最终形态为外协时，区间内任一工段已有本厂生产记录 → 禁止保存
+        if (!entity.IsInternal)
+        {
+            var sectionNameMap = await _sectionNameDisplay.GetSectionNameMapAsync();
+            var conflictBatchPgs = await _context.ProcessGroups
+                .Where(pg => pg.ProductionBatchId == entity.ProductionBatchId)
+                .ToListAsync();
+            var coveredSections = ResolveCoveredSections(
+                conflictBatchPgs, entity.ProcessGroupId, entity.SectionName,
+                entity.EndProcessGroupId, entity.EndSectionName);
+            var inspectionSection = FindInspectionSection(coveredSections, sectionNameMap);
+            if (inspectionSection != null)
+                throw new BusinessException($"工段「{inspectionSection}」属于检验项（3检验/4检验备用），不能保留为外协委外；请在检验模块登记");
+
+            var conflictSection = await FindLocalRecordConflictAsync(
+                entity.ProductionBatchId, entity.ProcessGroupId, entity.SectionName,
+                entity.EndProcessGroupId, entity.EndSectionName, conflictBatchPgs, sectionNameMap);
+            if (conflictSection != null)
+                throw new BusinessException($"工段「{conflictSection}」在该批次该生产模式已有本厂生产记录，不能保留外协委外登记；如确需外协，请先删除生产记录");
         }
 
         // 计价联动：厂内（本厂车间）无价清空；厂外保持手填单价并按取量自动算总价（手填优先）
@@ -2296,10 +2304,78 @@ public class SectionOutsourceService : ISectionOutsourceService
             .ToListAsync();
 
     /// <summary>
-    /// 去油/酸洗：特殊工段，一个工段步骤有「本厂入缸出缸」与「委外发出回收」两种执行形态，二选一。
+    /// 解析委外起止工段在该批次内覆盖的全部工位（按全局工位号展开，可跨生产模式）；
+    /// 起止无法解析时退化为起始工段单点。
     /// </summary>
-    private static bool IsPicklingSectionName(string? sectionName)
-        => sectionName == SectionKeys.Degrease || sectionName == SectionKeys.Pickle;
+    private static List<(int ProcessGroupId, string SectionKey)> ResolveCoveredSections(
+        List<ProcessGroup> batchProcessGroups,
+        int startProcessGroupId,
+        string startSection,
+        int endProcessGroupId,
+        string endSection)
+    {
+        var seqMap = batchProcessGroups.BuildGlobalSectionSequenceMap();
+        var covered = seqMap.EnumerateSectionRange(
+            startProcessGroupId, startSection,
+            endProcessGroupId > 0 ? endProcessGroupId : startProcessGroupId,
+            string.IsNullOrWhiteSpace(endSection) ? startSection : endSection);
+        if (covered.Count == 0)
+        {
+            covered = new List<(int ProcessGroupId, string SectionKey)>
+            {
+                (startProcessGroupId, SectionKeys.ToKey(startSection) ?? startSection)
+            };
+        }
+        return covered;
+    }
+
+    /// <summary>
+    /// 委外区间内是否含「检验项」工段（3检验 / 4检验备用）：返回首个命中工段的显示名，否则 null。
+    /// 外协单位不得对检验项发外（检验须在检验模块登记）；厂内虚拟发外不适用。
+    /// </summary>
+    private static string? FindInspectionSection(
+        IEnumerable<(int ProcessGroupId, string SectionKey)> sections,
+        IReadOnlyDictionary<string, string>? sectionNameMap)
+    {
+        foreach (var (_, sectionKey) in sections)
+        {
+            if (SectionCategoryHelper.IsInspectionSection(sectionKey, null))
+                return SectionDisplayText(sectionKey, sectionNameMap);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// 外协委外与本厂生产记录互斥查询：返回区间内首个已有本厂生产记录的工段显示名，无冲突返回 null。
+    /// 仅对外协调用（厂内虚拟发外只作位置标记，调用方须先判 IsInternal）。
+    /// </summary>
+    private async Task<string?> FindLocalRecordConflictAsync(
+        int batchId,
+        int startProcessGroupId,
+        string startSection,
+        int endProcessGroupId,
+        string endSection,
+        List<ProcessGroup> batchProcessGroups,
+        IReadOnlyDictionary<string, string>? sectionNameMap)
+    {
+        var covered = ResolveCoveredSections(
+            batchProcessGroups, startProcessGroupId, startSection, endProcessGroupId, endSection);
+
+        var pgIds = covered.Select(p => p.ProcessGroupId).Distinct().ToList();
+        var localRecords = await _context.ProductionRecords
+            .Where(r => r.ProductionBatchId == batchId && pgIds.Contains(r.ProcessGroupId))
+            .Select(r => new { r.ProcessGroupId, r.SectionName })
+            .ToListAsync();
+        var localSet = localRecords
+            .Select(r => (r.ProcessGroupId, Key: SectionKeys.ToKey(r.SectionName) ?? r.SectionName))
+            .ToHashSet();
+        foreach (var (pgId, sectionKey) in covered)
+        {
+            if (localSet.Contains((pgId, sectionKey)))
+                return SectionDisplayText(sectionKey, sectionNameMap);
+        }
+        return null;
+    }
 
     /// <summary>
     /// 按 (单位名 × 工段) 解析档案（大小写不敏感）：先精确匹配具体工段，未命中再回退该单位的「全工段」档案；

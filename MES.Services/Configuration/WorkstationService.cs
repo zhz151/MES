@@ -163,7 +163,7 @@ public class WorkstationService : IWorkstationService
     private static bool InEmployeeScope(WorkstationOptionDto option,
         HashSet<string> sections, HashSet<string> duties) => option.ReportType switch
     {
-        // 普通报工（工位工段 = 生产工段或检验项）/ 入缸完工 / 成品包装（工段列可能是历史检验项枚举名，统一归一到工段 Key）
+        // 普通报工（工位工段 = 生产工段或检验项）/ 入缸出缸 / 成品包装（工段列可能是历史检验项枚举名，统一归一到工段 Key）
         ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut or ReportTemplateType.FinishedPackaging
             => InspectionItemDefs.ToSectionKey(option.SectionName) is { } key && sections.Contains(key),
         // 巡检 / 委外收发 / 坯料称重按报工职责
@@ -183,7 +183,7 @@ public class WorkstationService : IWorkstationService
 
     public async Task<bool> SaveAsync(WorkstationDto dto)
     {
-        // 2026-12-11：6 类型模型 —— 普通报工绑定工段或检验项、入缸完工绑定生产工段，
+        // 2026-12-11：6 类型模型 —— 普通报工绑定工段或检验项、入缸出缸绑定生产工段，
         // 委外收发/坯料称重/巡检/自检不绑定工段（扫码时现场选择）。
         // 2026-12-12：成品包装绑定生产工段（用于按工段筛选操作人，不能选检验项）。
         dto.SectionName = InspectionItemDefs.ToSectionKey(dto.SectionName);
@@ -198,7 +198,7 @@ public class WorkstationService : IWorkstationService
             }
 
             if (dto.ReportType == ReportTemplateType.PicklingInOut && InspectionItemDefs.IsInspectionItemField(dto.SectionName))
-                throw new BusinessException("入缸完工工位必须绑定生产工段，不能选择检验项");
+                throw new BusinessException("入缸出缸工位必须绑定生产工段，不能选择检验项");
 
             if (dto.ReportType == ReportTemplateType.FinishedPackaging && InspectionItemDefs.IsInspectionItemField(dto.SectionName))
                 throw new BusinessException("成品包装工位必须绑定生产工段，不能选择检验项");

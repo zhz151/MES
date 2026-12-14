@@ -1363,7 +1363,7 @@ public static class DataExchangeRegistry
             new("工位编码", "Code"),
             new("工位名称", "Name", typeof(string), isRequired: false),
             // 2026-12-11 起设备移至扫码阶段选择，工位不再存设备名称；
-            // 工段/检验项仅「普通报工」「入缸完工」必填，由 Service 按报工类型校验
+            // 工段/检验项仅「普通报工」「入缸出缸」必填，由 Service 按报工类型校验
             new("工段/检验项", "SectionName", typeof(string), isRequired: false),
             new("报工模板类型", "ReportType", typeof(Core.Enums.ReportTemplateType), isEnum: true, isRequired: true),
             new("是否启用", "IsActive", typeof(bool), valueConverter: v => v == "是" || v == "true" || v == "True"),

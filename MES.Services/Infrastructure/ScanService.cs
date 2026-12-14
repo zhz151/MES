@@ -208,8 +208,8 @@ public class ScanService : IScanService
             .Select(w => new { w.Quantity, w.Weight })
             .FirstOrDefaultAsync();
 
-        // 各工段的自动回填支数 / 重量 / 单支重（2026-12-13 支数锚点模型）：
-        // 投料 / 称重 / 断切 / 定尺 4 个点位，取距本工段最近且不晚于它的锚点。
+        // 各工段的自动回填支数 / 重量 / 单支重（2026-12-13 支数锚点模型，2026-12-14 增补第 5 类）：
+        // 投料 / 称重 / 断切 / 定尺 / 过程检流转支数，取距本工段最近且不晚于它的锚点。
         // 断切/定尺本行取「前序锚点 × 本模式断切倍率」作切后支数建议；定尺重量 = 支数 × 成品口径单支重。
         // 无实测锚点时按理论兜底。
         var batchRecords = await _context.ProductionRecords.AsNoTracking()
@@ -217,6 +217,9 @@ public class ScanService : IScanService
             .ToListAsync();
         var batchWeighings = await _context.BatchWeighings.AsNoTracking()
             .Where(w => w.ProductionBatchId == batch.Id)
+            .ToListAsync();
+        var batchInspections = await _context.QualityInspectionRecords.AsNoTracking()
+            .Where(q => q.ProductionBatchId == batch.Id)
             .ToListAsync();
 
         var suggestedUnitWeight = QuantityAnchorResolver.ResolveSuggestedUnitWeight(batch, unitWeight);
@@ -234,7 +237,8 @@ public class ScanService : IScanService
             var isBranch = QuantityAnchorResolver.IsQuantityChangeSection(field);
 
             var anchor = QuantityAnchorResolver.Resolve(
-                batch, groups, batchRecords, batchWeighings, group.Id, field);
+                batch, groups, batchRecords, batchWeighings, group.Id, field,
+                inspections: batchInspections);
 
             int? qty;
             int? preQty;

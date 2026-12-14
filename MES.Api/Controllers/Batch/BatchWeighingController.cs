@@ -74,8 +74,9 @@ public class BatchWeighingController : ControllerBase
     /// <summary>
     /// 按生产批号取该批次全部称重记录（委外新建页自动填充用）
     /// </summary>
+    /// <remarks>扫码页委外发出（称重预填）与新建页共用；与扫码链其余读端点一致，仅需登录。</remarks>
     [HttpGet("by-batch/{productionBatchNo}")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<List<BatchWeighingDto>>>> GetByBatchNo(string productionBatchNo)
     {
         if (string.IsNullOrWhiteSpace(productionBatchNo))

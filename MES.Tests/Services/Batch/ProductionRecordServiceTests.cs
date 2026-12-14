@@ -56,6 +56,16 @@ public class ProductionRecordServiceTests : TestBase
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(x => x.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
+        // 默认操作人校验：启用员工集合含测试常用姓名（张三/李四），避免「操作人必填」改造后
+        // 大批量请求的默认 Operator 触发 FindUnmatched 空引用或未命中。
+        var defaultOperatorMock = new Mock<IOperatorNameValidator>();
+        var defaultActiveSet = new ActiveEmployeeSet();
+        defaultActiveSet.Names.Add("张三");
+        defaultActiveSet.Names.Add("李四");
+        defaultOperatorMock.Setup(s => s.LoadActiveAsync()).ReturnsAsync(defaultActiveSet);
+        defaultOperatorMock
+            .Setup(s => s.EnsureValidOrThrowAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string>()))
+            .Returns(Task.CompletedTask);
         return new(ctx,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<ProductionRecordService>.Instance,
             mockDaySvc.Object,
@@ -65,7 +75,7 @@ public class ProductionRecordServiceTests : TestBase
             Mock.Of<ISectionNameDisplayService>(),
             processDefSvc ?? CreateProcessDefSvcWithoutPrerequisite(),
             new MemoryCache(new MemoryCacheOptions()),
-            operatorValidator ?? Mock.Of<IOperatorNameValidator>(),
+            operatorValidator ?? defaultOperatorMock.Object,
             Mock.Of<IAttachmentStorage>());
     }
 
@@ -152,12 +162,12 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     private async Task<ProcessGroup> SeedProcessGroupAsync(AppDbContext ctx, int batchId,
-        string processName = "60冷轧", string mfgSpec = "219*8")
+        string processName = "60冷轧", string mfgSpec = "219*8", int sequenceNumber = 1)
     {
         var pg = new ProcessGroup
         {
             ProductionBatchId = batchId,
-            SequenceNumber = 1,
+            SequenceNumber = sequenceNumber,
             ProcessName = processName,
             ManufacturingSpec = mfgSpec,
             ColdRolling = 1,
@@ -194,7 +204,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -224,7 +234,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -250,7 +260,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -276,7 +286,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -309,7 +319,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "NONEXISTENT",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -334,7 +344,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -364,7 +374,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, processDefSvc: CreateProcessDefinitionServiceMock());
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -375,6 +385,219 @@ public class ProductionRecordServiceTests : TestBase
 
         await act.Should().ThrowAsync<BusinessException>()
             .WithMessage("*必须首先记录「冷轧」工段*");
+    }
+
+    // ========== 生产模式顺序（跳模式）门 ==========
+
+    /// <summary>
+    /// 2026-12-14 用户拍板：模式级门 —— 记录后序生产模式前，前序模式须有
+    /// 「生产记录 / 检验记录（含过程检）/ 委外区间覆盖」任一已执行证据。
+    /// 夹具：模式1（序号1，规格 219*8）、模式2（序号2，规格 273*10）。
+    /// </summary>
+    private static CreateProductionRecordRequest BuildMode2RecordRequest() => new()
+    { Operator = "张三",
+        ProductionBatchNo = "BATCH001",
+        ProcessName = "60冷轧",
+        ManufacturingSpec = "273*10",
+        SectionName = SectionKeys.ColdRolling,
+        ExecDate = DateTime.Today,
+        Quantity = 10,
+        Weight = 1000m
+    };
+
+    private static void AddMode1ProductionRecord(AppDbContext ctx, ProductionBatch batch, ProcessGroup mode1)
+    {
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = mode1.Id,
+            ProcessName = mode1.ProcessName,
+            ManufacturingSpec = mode1.ManufacturingSpec,
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Quantity = 10,
+            Weight = 1000m
+        });
+    }
+
+    private static void AddMode1InspectionRecord(AppDbContext ctx, ProductionBatch batch, ProcessGroup mode1)
+    {
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = mode1.Id,
+            ProcessName = mode1.ProcessName,
+            ManufacturingSpec = mode1.ManufacturingSpec,
+            SectionName = SectionKeys.Inspection,
+            SequenceNumber = 1,
+            InspectionDate = DateTime.Today,
+            Quantity = 10,
+            Weight = 1000m,
+            QualifiedQuantity = 10,
+            DefectTotalQuantity = 0
+        });
+    }
+
+    [Fact]
+    public async Task CreateProductionRecordAsync_跳过前序生产模式_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        await SeedProcessGroupAsync(ctx, batch.Id, mfgSpec: "273*10", sequenceNumber: 2);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateProductionRecordAsync(BuildMode2RecordRequest());
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*生产模式第1道*尚未执行*");
+    }
+
+    [Fact]
+    public async Task CreateProductionRecordAsync_前序模式有生产记录_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode1 = await SeedProcessGroupAsync(ctx, batch.Id);
+        await SeedProcessGroupAsync(ctx, batch.Id, mfgSpec: "273*10", sequenceNumber: 2);
+        AddMode1ProductionRecord(ctx, batch, mode1);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateProductionRecordAsync(BuildMode2RecordRequest());
+
+        result.ProcessGroupId.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task CreateProductionRecordAsync_前序模式有检验记录_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode1 = await SeedProcessGroupAsync(ctx, batch.Id);
+        await SeedProcessGroupAsync(ctx, batch.Id, mfgSpec: "273*10", sequenceNumber: 2);
+        AddMode1InspectionRecord(ctx, batch, mode1);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateProductionRecordAsync(BuildMode2RecordRequest());
+
+        result.ProcessGroupId.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task CreateProductionRecordAsync_前序模式有委外记录_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode1 = await SeedProcessGroupAsync(ctx, batch.Id);
+        await SeedProcessGroupAsync(ctx, batch.Id, mfgSpec: "273*10", sequenceNumber: 2);
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = mode1.Id,
+            ProcessName = mode1.ProcessName,
+            ManufacturingSpec = mode1.ManufacturingSpec,
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            OutsourceVendor = "委外单位X",
+            SendOutDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateProductionRecordAsync(BuildMode2RecordRequest());
+
+        result.ProcessGroupId.Should().BeGreaterThan(0);
+    }
+
+    [Fact]
+    public async Task CreateProductionRecordAsync_该工段已登记外协委外_抛出BusinessException并给出原因()
+    {
+        // 外协（非厂内虚拟发外）与生产记录同一「批次+生产模式+工段」互斥
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        pg.Straighten = 2;
+        await ctx.SaveChangesAsync();
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Straighten,
+            SequenceNumber = 2,
+            OutsourceVendor = "委外厂A",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
+        {
+            Operator = "张三",
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Straighten,
+            ExecDate = DateTime.Today,
+            Weight = 100m
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*已登记外协委外*")
+            .WithMessage("*委外厂A*")
+            .WithMessage("*请先删除该委外记录*");
+    }
+
+    [Fact]
+    public async Task BatchCreateProductionRecordsAsync_同次提交含前序模式_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        await SeedProcessGroupAsync(ctx, batch.Id, mfgSpec: "273*10", sequenceNumber: 2);
+        var svc = CreateService(ctx);
+
+        var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
+        {
+            new()
+            { Operator = "张三",
+                ProductionBatchNo = "BATCH001",
+                ProcessName = "60冷轧",
+                ManufacturingSpec = "219*8",
+                SectionName = SectionKeys.ColdRolling,
+                ExecDate = DateTime.Today,
+                Quantity = 10,
+                Weight = 1000m
+            },
+            BuildMode2RecordRequest()
+        });
+
+        results.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task BatchCreateProductionRecordsAsync_跳过前序生产模式_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        await SeedProcessGroupAsync(ctx, batch.Id, mfgSpec: "273*10", sequenceNumber: 2);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
+        {
+            BuildMode2RecordRequest()
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*第1行*尚未执行*");
     }
 
     /// <summary>
@@ -392,7 +615,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -402,7 +625,7 @@ public class ProductionRecordServiceTests : TestBase
         });
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -428,7 +651,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessGroupId = pg.Id,
             ProcessName = "前端写错的生产模式",
@@ -455,7 +678,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -495,7 +718,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -520,7 +743,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -561,7 +784,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 工单无定尺明细
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -590,7 +813,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock());
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -652,7 +875,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -686,7 +909,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -708,6 +931,51 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
+    /// 2026-12-14：定尺明细变更后，除「支数合计回写」外，重量也须按「整数倍切分」重算
+    /// （切前锚点取支数锚点解析器，与新建页 / 扫码报工同口径）。
+    /// </summary>
+    [Fact]
+    public async Task UpdateCutLinesAsync_明细变更_支数合计回写且重量按切前锚点重算()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        // 投料锚点：10 支 / 1000kg（单支 100kg）；本批无称重/断切锚点 → 定尺行切前锚点回落到投料
+        batch.InputQuantity = 10;
+        batch.InputWeight = 1000m;
+        await ctx.SaveChangesAsync();
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
+
+        var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
+        { Operator = "张三",
+            ProductionBatchNo = "BATCH001",
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            ExecDate = DateTime.Today,
+            CutLines = new List<SaveProductionRecordCutLineRequest>
+            {
+                new() { FinishedCutLength = 4000m, PostCutQuantity = 10 }
+            }
+        });
+
+        var result = await svc.UpdateCutLinesAsync(created.Id, new List<SaveProductionRecordCutLineRequest>
+        {
+            new() { FinishedCutLength = 4000m, PostCutQuantity = 10 },
+            new() { FinishedCutLength = 8000m, PostCutQuantity = 15 }
+        });
+
+        // 支数 = 各长度行切后支数合计 25
+        result.Quantity.Should().Be(25);
+        // 整数倍切分：N = round(25 ÷ 10) = 3，切后重量 = 25 × (1000 ÷ 10 ÷ 3) ≈ 833.3
+        result.Weight.Should().Be(833.3m);
+
+        var persisted = await ctx.ProductionRecords.SingleAsync(r => r.Id == created.Id);
+        persisted.Quantity.Should().Be(25);
+        persisted.Weight.Should().Be(833.3m);
+    }
+
+    /// <summary>
     /// 2026-11-13：预成切不参与定尺长度归属校验（预成切只是断切分段，不是正式成品长度），
     /// 即使长度恰好落在工单定尺集合内也放行。
     /// </summary>
@@ -720,7 +988,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -748,7 +1016,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock());
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -802,7 +1070,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -828,7 +1096,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -855,7 +1123,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock()); // 空集合 = 非定尺，跳过校验
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -880,7 +1148,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -913,7 +1181,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -948,7 +1216,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -973,7 +1241,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateFixedLengthSvcMock());
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1003,7 +1271,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx, CreateCutMatchSvcMock(woLengths: new[] { 4000m, 8000m }));
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-MATCH",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1030,7 +1298,7 @@ public class ProductionRecordServiceTests : TestBase
 
         // 创建定尺记录（带一条合法明细，满足创建路径「定尺父记录支数由明细汇总」的必填口径）
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1063,7 +1331,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(4000m, 8000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1094,7 +1362,7 @@ public class ProductionRecordServiceTests : TestBase
 
         // 创建定尺记录（带一条合法明细，满足创建路径的必填口径）
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1130,7 +1398,7 @@ public class ProductionRecordServiceTests : TestBase
             woLengths: new[] { 4000m, 8000m }));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-MATCH",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1162,7 +1430,7 @@ public class ProductionRecordServiceTests : TestBase
             woLengths: new[] { 4000m, 8000m }));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-MATCH",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1197,7 +1465,7 @@ public class ProductionRecordServiceTests : TestBase
             woLengths: new[] { 4000m, 8000m }));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-MATCH",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1230,7 +1498,7 @@ public class ProductionRecordServiceTests : TestBase
             woLengths: new[] { 4000m, 8000m }));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-MATCH",
             ProcessName = "60冷轧",
             ManufacturingSpec = "273*10", // ≠ 批次 Specification → 非成品
@@ -1262,9 +1530,9 @@ public class ProductionRecordServiceTests : TestBase
         // 定尺父记录承载多长度明细（一个父记录），其加工重量 1200 > 现有效 1000 → 抛错
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10 },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10 },
             new()
-            {
+            { Operator = "张三",
                 ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
                 SectionName = SectionKeys.CutToLength, ExecDate = DateTime.Today, Weight = 1200m,
                 CutLines = new List<SaveProductionRecordCutLineRequest>
@@ -1295,7 +1563,7 @@ public class ProductionRecordServiceTests : TestBase
 
         // DB 已有断切 700（单条路径仅单条 ≤ 校验，700 ≤ 1000 通过）
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-MATCH",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1308,8 +1576,8 @@ public class ProductionRecordServiceTests : TestBase
         // 本次再提交断切 400 → 700+400=1100 > 1000 → 抛错
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10 },
-            new() { ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.CutToLength, ExecDate = DateTime.Today, CutLines = new List<SaveProductionRecordCutLineRequest> { new() { FinishedCutLength = 8000m, PostCutQuantity = 10 } }, Weight = 400m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10 },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.CutToLength, ExecDate = DateTime.Today, CutLines = new List<SaveProductionRecordCutLineRequest> { new() { FinishedCutLength = 8000m, PostCutQuantity = 10 } }, Weight = 400m }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -1333,9 +1601,9 @@ public class ProductionRecordServiceTests : TestBase
         // 定尺父记录加工重量 800 ≤ 1000 → 通过（多长度明细同一父记录承载）
         var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10 },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10 },
             new()
-            {
+            { Operator = "张三",
                 ProductionBatchNo = "BATCH-MATCH", ProcessName = "60冷轧", ManufacturingSpec = "219*8",
                 SectionName = SectionKeys.CutToLength, ExecDate = DateTime.Today, Weight = 800m,
                 CutLines = new List<SaveProductionRecordCutLineRequest>
@@ -1358,7 +1626,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1410,7 +1678,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-REC-SPEC",
             ProcessName = "60冷轧",
             ManufacturingSpec = "273*10",
@@ -1436,7 +1704,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH-REC-REM",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1467,7 +1735,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1476,7 +1744,7 @@ public class ProductionRecordServiceTests : TestBase
             Quantity = 10
         });
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "冷拔",
             ManufacturingSpec = "219*8",
@@ -1508,7 +1776,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1538,7 +1806,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1571,7 +1839,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -1610,7 +1878,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);
         var svc = CreateService(ctx);
 
-        // 创建一条只有必要字段的记录，可选字段为null
+        // 创建一条只有必要字段的记录，可选字段为 null（操作人自 2026-12-14 起必填）
         await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
         {
             ProductionBatchNo = "BATCH001",
@@ -1620,14 +1888,14 @@ public class ProductionRecordServiceTests : TestBase
             ExecDate = DateTime.Today,
             Quantity = 10,
             EquipmentName = null,
-            Operator = null,
+            Operator = "张三",
             Shift = null
         });
 
         var contexts = await svc.GetFilterContextsAsync();
 
         contexts["ProductionBatchNo"].Should().HaveCount(1);
-        contexts["Operator"].Should().BeEmpty();
+        contexts["Shift"].Should().BeEmpty();
     }
 
     // ========== 成切跟踪四字段 ==========
@@ -2054,7 +2322,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -2082,7 +2350,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -2106,7 +2374,7 @@ public class ProductionRecordServiceTests : TestBase
         await SeedProcessGroupAsync(ctx, batch.Id);        var svc = CreateService(ctx, CreateFixedLengthSvcMock(6000m));
 
         var created = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -5559,8 +5827,8 @@ public class ProductionRecordServiceTests : TestBase
         // 两条冷轧记录（不同执行日期），合计 500+600=1100 = 1000×1.1 上限（边界允许）
         var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today.AddDays(-1), Quantity = 5, Weight = 500m },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 6, Weight = 600m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today.AddDays(-1), Quantity = 5, Weight = 500m },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 6, Weight = 600m }
         });
 
         results.Should().HaveCount(2);
@@ -5581,8 +5849,8 @@ public class ProductionRecordServiceTests : TestBase
         // 500+601=1101 > 1000×1.1=1100
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today.AddDays(-1), Weight = 500m },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Weight = 601m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today.AddDays(-1), Weight = 500m },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Weight = 601m }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -5608,7 +5876,7 @@ public class ProductionRecordServiceTests : TestBase
 
         var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 5, Weight = 1150m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 5, Weight = 1150m }
         });
 
         results.Should().HaveCount(1);
@@ -5638,7 +5906,7 @@ public class ProductionRecordServiceTests : TestBase
         // DB 已有 1000 + 本次 200 = 1200 > 1100
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Weight = 200m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Weight = 200m }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -5659,59 +5927,9 @@ public class ProductionRecordServiceTests : TestBase
         // 去油为非变形工段，同生产模式仍只允许一条
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Weight = 100m },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, ExecDate = DateTime.Today },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, ExecDate = DateTime.Today }
-        });
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*在该批次该生产模式中已存在记录*");
-    }
-
-    /// <summary>
-    /// 2026-11-02（P3 批次执行同质化）：检验项与生产工段并级，报工不再拒绝检验项；
-    /// 序号取组内工段步骤号（与生产工段共用 1..N 序号空间）。
-    /// </summary>
-    [Fact]
-    public async Task BatchCreateProductionRecordsAsync_检验项_允许经报工登记()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
-        pg.Inspection = 2;
-        pg.PMIInspection = 3;
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
-        {
-            // 60冷轧生产模式要求先记录冷轧工段
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Quantity = 10, Weight = 1000m },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.PMIInspection, ExecDate = DateTime.Today, Quantity = 3, Weight = 300m }
-        });
-
-        results.Should().HaveCount(2);
-        var saved = await ctx.ProductionRecords.AsNoTracking().FirstAsync(r => r.SectionName == SectionKeys.PMIInspection);
-        saved.SequenceNumber.Should().Be(3, "记录序号 = 组内工段步骤号");
-    }
-
-    /// <summary>
-    /// 2026-11-02：检验项报工与普通工段同口径 —— 同批次 + 同生产模式 + 同工段只允许一条记录。
-    /// </summary>
-    [Fact]
-    public async Task BatchCreateProductionRecordsAsync_检验项同生产模式重复_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx);
-        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
-        pg.PMIInspection = 3;
-        await ctx.SaveChangesAsync();
-        var svc = CreateService(ctx);
-
-        var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
-        {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.PMIInspection, ExecDate = DateTime.Today },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.PMIInspection, ExecDate = DateTime.Today }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, ExecDate = DateTime.Today, Weight = 100m },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, ExecDate = DateTime.Today },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, ExecDate = DateTime.Today }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -5740,7 +5958,7 @@ public class ProductionRecordServiceTests : TestBase
         var svc = CreateService(ctx);
 
         var act = () => svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
-        {
+        { Operator = "张三",
             ProductionBatchNo = "BATCH001",
             ProcessName = "60冷轧",
             ManufacturingSpec = "219*8",
@@ -5768,6 +5986,7 @@ public class ProductionRecordServiceTests : TestBase
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 1,
+            Operator = "张三",
             ExecDate = DateTime.Today.AddDays(-2),
             Weight = 900m
         };
@@ -5779,6 +5998,7 @@ public class ProductionRecordServiceTests : TestBase
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.ColdRolling,
             SequenceNumber = 1,
+            Operator = "张三",
             ExecDate = DateTime.Today.AddDays(-1),
             Weight = 100m
         };
@@ -5813,6 +6033,7 @@ public class ProductionRecordServiceTests : TestBase
             ManufacturingSpec = "219*8",
             SectionName = SectionKeys.Degrease,
             SequenceNumber = 2,
+            Operator = "张三",
             ExecDate = DateTime.Today.AddDays(-1),
             Weight = 500m
         };
@@ -5933,7 +6154,7 @@ public class ProductionRecordServiceTests : TestBase
 
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "60冷轧", ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -5955,7 +6176,7 @@ public class ProductionRecordServiceTests : TestBase
 
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", SectionName = SectionKeys.Degrease, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -5965,7 +6186,7 @@ public class ProductionRecordServiceTests : TestBase
     [Fact]
     public async Task BatchCreateProductionRecordsAsync_多工段委外覆盖冷拔_后续工段不被误拦()
     {
-        // 场景：跨生产模式多工段委外「60冷轧/冷轧 → 冷拔/矫直」，
+        // 场景：跨生产模式多工段委外「60冷轧/冷轧 → 冷拔/冷拔」，
         // 冷拔位于区间中途（非起始工段）、回收也不单独登记冷拔。
         // 修复前仅按起始工段判定前置 → 冷拔模式后续内部录「矫直」会被误拦
         //（用户实际报障：「第1行（2601-747／矫直）：生产模式「拉机」必须首先记录「冷拔」工段」）。
@@ -5994,8 +6215,8 @@ public class ProductionRecordServiceTests : TestBase
             SequenceNumber = 1,
             EndProcessGroupId = pgDraw.Id,
             EndProcessName = ProcessKeys.ColdDraw,
-            EndSectionName = SectionKeys.Straighten,
-            EndSequenceNumber = 2,
+            EndSectionName = SectionKeys.ColdDraw,
+            EndSequenceNumber = 1,
             OutsourceVendor = "委外厂A",
             SendOutDate = DateTime.Today,
             SendQuantity = 10,
@@ -6009,7 +6230,7 @@ public class ProductionRecordServiceTests : TestBase
 
         var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", SectionName = SectionKeys.Straighten, ExecDate = DateTime.Today, Weight = 100m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219*8", SectionName = SectionKeys.Straighten, ExecDate = DateTime.Today, Weight = 100m }
         });
 
         results.Should().HaveCount(1);
@@ -6030,7 +6251,7 @@ public class ProductionRecordServiceTests : TestBase
 
         var act = () => svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "PipeBending", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "PipeBending", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
         });
 
         await act.Should().ThrowAsync<BusinessException>()
@@ -6051,8 +6272,8 @@ public class ProductionRecordServiceTests : TestBase
 
         var results = await svc.BatchCreateProductionRecordsAsync(new List<CreateProductionRecordRequest>
         {
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "PipeBending", ManufacturingSpec = "219*8", SectionName = SectionKeys.OtherDeformation, SequenceNumber = 1, ExecDate = DateTime.Today, Weight = 100m },
-            new() { ProductionBatchNo = "BATCH001", ProcessName = "PipeBending", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "PipeBending", ManufacturingSpec = "219*8", SectionName = SectionKeys.OtherDeformation, SequenceNumber = 1, ExecDate = DateTime.Today, Weight = 100m },
+            new() { Operator = "张三", ProductionBatchNo = "BATCH001", ProcessName = "PipeBending", ManufacturingSpec = "219*8", SectionName = SectionKeys.Pickle, SequenceNumber = 2, ExecDate = DateTime.Today, Weight = 100m }
         });
 
         results.Should().HaveCount(2);

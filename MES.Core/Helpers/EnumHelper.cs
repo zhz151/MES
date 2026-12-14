@@ -277,10 +277,10 @@ public static class EnumHelper
                                        ("FinishedStock", "备料成品区"),
                                        ("EntrustedFinished", "对外库"));
 
-        // 2026-12-11：7 值合并为 6 值（入缸完工 / 委外收发 / 坯料称重 / 巡检 / 自检）
+        // 2026-12-11：7 值合并为 6 值（入缸出缸 / 委外收发 / 坯料称重 / 巡检 / 自检）
         // 2026-12-12：新增成品包装（扫码独立表单），共 7 值
         Register<ReportTemplateType>(("ProductionRecord", "普通报工"),
-                                      ("PicklingInOut", "入缸完工"),
+                                      ("PicklingInOut", "入缸出缸"),
                                       ("SubcontractInOut", "委外收发"),
                                       ("BilletWeighing", "坯料称重"),
                                       ("Patrol", "巡检"),

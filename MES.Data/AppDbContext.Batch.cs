@@ -153,7 +153,7 @@ public partial class AppDbContext
             entity.Property(e => e.ProductionBatchNo).HasMaxLength(50);
             entity.Property(e => e.Remark).HasMaxLength(500);
 
-            // 26个工段字段（int?，无默认值）
+            // 26 个预置工段字段（int?，无默认值）
             entity.Property(e => e.ColdRolling);
             entity.Property(e => e.OilPipeCut);
             entity.Property(e => e.Degrease);

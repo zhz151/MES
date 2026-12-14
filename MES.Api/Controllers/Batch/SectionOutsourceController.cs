@@ -265,10 +265,10 @@ public class SectionOutsourceController : ControllerBase
     [HttpGet("pending-by-batch")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<List<SectionOutsourceDto>>>> GetPendingByBatch(
-        [FromQuery] string batchNo, [FromQuery] string sectionName)
+        [FromQuery] string batchNo, [FromQuery] string? sectionName)
     {
-        if (string.IsNullOrWhiteSpace(batchNo) || string.IsNullOrWhiteSpace(sectionName))
-            return BadRequest(ApiResponse<List<SectionOutsourceDto>>.Fail("生产批号和工段名不能为空"));
+        if (string.IsNullOrWhiteSpace(batchNo))
+            return BadRequest(ApiResponse<List<SectionOutsourceDto>>.Fail("生产批号不能为空"));
         var result = await _service.GetPendingByBatchAsync(batchNo, sectionName);
         return Ok(ApiResponse<List<SectionOutsourceDto>>.Ok(result, "查询成功"));
     }

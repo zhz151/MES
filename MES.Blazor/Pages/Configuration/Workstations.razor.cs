@@ -33,7 +33,7 @@ public partial class Workstations
 
     // 工段下拉选项（从参数表加载启用工段，失败降级为 SectionKeys 标准键空间）
     private List<(string Key, string Text)> _sectionOptions = new();
-    // 普通报工 = 生产工段 + 8 个检验项；入缸完工 = 仅生产工段
+    // 普通报工 = 生产工段 + 8 个检验项；入缸出缸 = 仅生产工段
     private List<(string Key, string Text)> _productionRecordSectionOptions = new();
     private List<(string Key, string Text)> _picklingSectionOptions = new();
 
@@ -61,13 +61,13 @@ public partial class Workstations
         StateHasChanged();
     }
 
-    /// <summary>普通报工/入缸完工/成品包装绑定工段（检验项），其余 4 类型（委外收发/坯料称重/巡检/自检）不绑定</summary>
+    /// <summary>普通报工/入缸出缸/成品包装绑定工段（检验项），其余 4 类型（委外收发/坯料称重/巡检/自检）不绑定</summary>
     private static bool RequiresSection(ReportTemplateType? reportType)
         => reportType is ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut
             or ReportTemplateType.FinishedPackaging;
 
     /// <summary>
-    /// 切换报工模板类型：不绑定工段的类型清空；入缸完工/成品包装不接受检验项。
+    /// 切换报工模板类型：不绑定工段的类型清空；入缸出缸/成品包装不接受检验项。
     /// </summary>
     private static void OnReportTypeChanged(EditCache cache, ReportTemplateType? value)
     {
@@ -491,7 +491,7 @@ public partial class Workstations
         if (cache.ReportType == null) errors.Add("报工模板类型不能为空");
         else if (RequiresSection(cache.ReportType) && string.IsNullOrWhiteSpace(cache.SectionName)) errors.Add("工段/检验项不能为空");
         else if (cache.ReportType == ReportTemplateType.PicklingInOut
-                 && InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("入缸完工工位必须绑定生产工段");
+                 && InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("入缸出缸工位必须绑定生产工段");
         else if (cache.ReportType == ReportTemplateType.FinishedPackaging
                  && InspectionItemDefs.IsInspectionItemField(cache.SectionName)) errors.Add("成品包装工位必须绑定生产工段");
         if (errors.Any()) { Snackbar.Add(string.Join("；", errors), Severity.Warning); return; }

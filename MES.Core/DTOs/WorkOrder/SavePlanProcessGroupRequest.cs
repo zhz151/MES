@@ -18,7 +18,7 @@ public class SavePlanProcessGroupItem
     public string? HeatTreatmentSoak { get; set; }
     public string? Remark { get; set; }
 
-    // 32个工段 + 8个检验项（「表检」= Inspection）
+    // 32 个工段（含「表检」= Inspection）+ 7 个检验项槽位
     public int? ColdRolling { get; set; }
     public int? OilPipeCut { get; set; }
     public int? Degrease { get; set; }

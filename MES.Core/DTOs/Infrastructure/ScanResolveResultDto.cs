@@ -20,7 +20,7 @@ public class ScanResolveResultDto
     /// <summary>制造规格</summary>
     public string? ManufacturingSpec { get; set; }
 
-    /// <summary>可用工段列表（ProcessGroup 非 null 字段，排除 8 个检验项）</summary>
+    /// <summary>可用工段列表（ProcessGroup 非 null 字段，含表检等检验项、包装、入库，不按工段分类过滤）</summary>
     public List<SectionOption> AvailableSections { get; set; } = new();
 
     /// <summary>单支重量(kg)，用于扫码报工自动计算总重量 = 支数 × UnitWeight</summary>

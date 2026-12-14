@@ -39,7 +39,7 @@ public class CreateProcessGroupRequest
     [MaxLength(500)]
     public string? Remark { get; set; }
 
-    // 26个工段
+    // 工段执行顺序（属性名 = 稳定 Key，见 SectionKeys）
     public int? ColdRolling { get; set; }
     public int? OilPipeCut { get; set; }
     public int? Degrease { get; set; }

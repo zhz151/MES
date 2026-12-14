@@ -259,7 +259,7 @@ public class ProductionBatch : BaseEntity
     /// <summary>管帽</summary>
     public string? PipeCap { get; set; }
 
-    // ---- 成品检验：9 个检验项（检验阶段：是 / -）----
+    // ---- 成品检验：8 个检验项（检验阶段：是 / -；射线探伤仅属焊管范畴，本层不设）----
 
     /// <summary>PMI检验（检验阶段：是 或 -）</summary>
     public InspectionRequirementStage PmiInspection { get; set; } = InspectionRequirementStage.FinalOnly;

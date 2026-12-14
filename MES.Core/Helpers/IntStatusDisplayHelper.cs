@@ -9,7 +9,7 @@ namespace MES.Core.Helpers;
 /// </summary>
 public static class IntStatusDisplayHelper
 {
-    // ========== 3 档：未投料/部分/满足（InputStatus/FlowStatus/ReworkStatus） ==========
+    // ========== 3 档：未投料/部分/满足（InputStatus/FlowStatus） ==========
 
     /// <summary>投料/流转状态 4 档文本（0=未投料 1=部分 2=满足 3=超量）</summary>
     public static string GetInputStatusText(int status) => status switch

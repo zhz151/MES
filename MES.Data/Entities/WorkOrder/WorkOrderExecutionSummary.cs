@@ -242,32 +242,6 @@ public class WorkOrderExecutionSummary : BaseEntity
     /// <summary>实时成品重量(kg) = Σ 关联批次 RealtimeTheoreticalOutputWeight（2026-11-13 起以批次物化列为唯一来源，实际流转不扣次品）</summary>
     public decimal ValidOutputWeight { get; set; }
 
-    // ========== Group 14: 返整执行数据（ProductionType=返整 且 ManufacturingItem=订单成品） ==========
-    // 前端显示为 G14：返整执行
-    /// <summary>理论返整可产成支（支，整数值） = Σ(每条返整记录重量 ÷ 该记录原批次单支重)</summary>
-    public int? ReworkTheoreticalProduceQty { get; set; }
-
-    /// <summary>理论返整可产成重(kg) = 过程检返整量×0.92 + 成品检返整量×0.96（无返整量为空）</summary>
-    public decimal? ReworkTheoreticalProduceWeight { get; set; }
-
-    /// <summary>待返整成支 = 理论返整可产成支 − 返整理论成品支（无返整为空，负值归0）</summary>
-    public decimal? PendingReworkOutputQty { get; set; }
-
-    /// <summary>待返整成重 = 理论返整可产成重 − 返整理论成品重（无返整为空，负值归0）</summary>
-    public decimal? PendingReworkOutputWeight { get; set; }
-
-    /// <summary>附返整主号状态（0=未投料/1=部分/2=满足，工单级：有效流转基础上加待返整后按本工单总需求判定）</summary>
-    public int ReworkStatus { get; set; }
-
-    /// <summary>是否必返整（是/否，工单级：附返整主号状态=满足 且 有效状态≠满足 时为"是"）</summary>
-    public string? ReworkInputConsistency { get; set; }
-
-    /// <summary>返整理论成品支数</summary>
-    public decimal ReworkTheoreticalOutputQty { get; set; }
-
-    /// <summary>返整理论成品重量</summary>
-    public decimal ReworkTheoreticalOutputWeight { get; set; }
-
     // ========== Group 15: 次品总量（过程检/成检次品聚合，仅订单成品批次） ==========
     // 前端显示为 G15：次品总量（位于合格流转之后）
     /// <summary>过程检次品总支(支) = Σ 过程检验记录 DefectTotalQuantity</summary>

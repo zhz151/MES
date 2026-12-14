@@ -142,7 +142,7 @@
             }
 
             @* ============================================================
-               动作选择（入缸/完工、委外发出/回收 共用二维码）
+               动作选择（入缸/出缸、委外发出/回收 共用二维码）
                ============================================================ *@
             @if (_step == ScanStep.PickAction)
             {
@@ -155,7 +155,7 @@
                     @if (IsPickling)
                     {
                         <MudText Typo="Typo.body2" Class="mb-3" Color="Color.Secondary">
-                            入缸完工工位：请选择本次要做「入缸」还是「完工出缸」。
+                            入缸出缸工位：请选择本次要做「入缸」还是「出缸」。
                         </MudText>
                         <div class="d-flex flex-column" style="gap: 10px;">
                             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
@@ -164,7 +164,7 @@
                             </MudButton>
                             <MudButton Variant="Variant.Filled" Color="Color.Tertiary" Size="Size.Large"
                                        StartIcon="@Icons.Material.Filled.Logout" OnClick="@(() => ChooseActionAsync(ReportAction.PickleOut))">
-                                完工出缸
+                                出缸
                             </MudButton>
                         </div>
                     }
@@ -421,7 +421,7 @@
                     }
 
                     @* ====== 出缸：入缸记录选择 ====== *@
-                    @if (IsPickleOut)
+                    @if (IsPickleOut && _batchGroupResult != null)
                     {
                         @if (_picklingInRecords.Count > 0)
                         {
@@ -474,7 +474,7 @@
                     }
 
                     @* ====== 委外回收：待回收记录选择 ====== *@
-                    @if (IsSubcontractRecover)
+                    @if (IsSubcontractRecover && _batchGroupResult != null)
                     {
                         @if (_pendingOutsourceRecords.Count > 0)
                         {
@@ -534,14 +534,18 @@
                         }
                     }
 
-                    @* ====== 生产模式选择（普通报工〔生产工段 / 检验项〕/ 入缸完工 / 委外收发 / 巡检 / 自检） ====== *@
+                    @* ====== 生产模式选择（普通报工〔生产工段 / 检验项〕/ 入缸出缸 / 委外收发 / 巡检 / 自检） ====== *@
                     @if (NeedsGroupPick && _batchGroupResult != null)
                     {
-                        @if (_filteredGroups.Count > 1)
+                        @if (_filteredGroups.Count > 0)
                         {
                             <MudText Typo="Typo.subtitle2" Class="mt-3 mb-2 font-weight-bold">
                                 选择生产模式
-                                @if (!string.IsNullOrEmpty(_workstationContext?.SectionName))
+                                @if (IsInspectionWorkstation && !string.IsNullOrEmpty(_workstationContext?.SectionName))
+                                {
+                                    <span>（检验项目：@(SectionDisplayHelper.GetSectionNameText(_workstationContext!.SectionName))；成检=成品检验，其余=过程检验）</span>
+                                }
+                                else if (!string.IsNullOrEmpty(_workstationContext?.SectionName))
                                 {
                                     <span>（包含@(SectionDisplayHelper.GetSectionNameText(_workstationContext!.SectionName))的生产模式）</span>
                                 }
@@ -656,7 +660,7 @@
                     <div class="d-flex flex-column">
                         <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold">
                             <MudIcon Icon="@Icons.Material.Filled.EditNote" Color="Color.Primary" Class="mr-1" />
-                            @(IsPickleIn ? "入缸完工 — 入缸" : "普通报工") — @(ProcessDisplayHelper.GetProcessNameText(_resolveResult?.ProcessName))
+                            @(IsPickleIn ? "入缸出缸 — 入缸" : "普通报工") — @(ProcessDisplayHelper.GetProcessNameText(_resolveResult?.ProcessName))
                         </MudText>
 
                         @* 批次摘要 *@
@@ -735,7 +739,8 @@
                         @* 定尺明细（定尺工段：逐长度行，写入子表；与 PC 生产记录页一致，不限产类） *@
                         @if (IsNormalProduction && _selectedSection == SectionKeys.CutToLength)
                         {
-                            <MudTextField @bind-Value="_cutLinesText"
+                            <MudTextField Value="_cutLinesText"
+                                          ValueChanged="@(EventCallback.Factory.Create<string?>(this, OnCutLinesTextChanged))"
                                           Label="定尺明细"
                                           Placeholder="14415×12、14328×14(预)"
                                           HelperText="格式：长度×支数，多条用「、」分隔；预成切条目加 (预)"
@@ -973,7 +978,7 @@
                     <div class="d-flex flex-column">
                         <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold">
                             <MudIcon Icon="@Icons.Material.Filled.EditNote" Color="Color.Primary" Class="mr-1" />
-                            过程检验 — @ProcessDisplayHelper.GetProcessNameText(_resolveResult.ProcessName) / @SectionDisplayHelper.GetSectionNameText(SectionKeys.Inspection)
+                            过程检验 — @ProcessDisplayHelper.GetProcessNameText(_resolveResult.ProcessName) / @_sectionDisplay
                         </MudText>
 
                         <MudPaper Class="pa-3 mb-3 bg-subtle" Elevation="1">
@@ -992,6 +997,19 @@
                                 </MudText>
                             </div>
                         </MudPaper>
+
+                        @* 设备（扫码时后选，按工段 + 生产模式过滤候选；无候选也保留位置） *@
+                        <MudAutocomplete T="string"
+                                         Value="_equipmentName"
+                                         ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => _equipmentName = v))"
+                                         SearchFunc="@SearchEquipmentAsync"
+                                         MinCharacters="0"
+                                         CoerceValue="false"
+                                         MaxItems="@int.MaxValue"
+                                         Label="生产设备（可选）"
+                                         Variant="Variant.Outlined"
+                                         Style="font-size: 0.875rem;"
+                                         Class="mb-2" />
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                             <MudTextField @bind-Value="_inspectionDate"
@@ -1029,6 +1047,13 @@
                             </MudText>
                         }
 
+                        <div class="mt-2">
+                            <MudTextField @bind-Value="_inspectionFixedLength"
+                                          Label="定尺长度"
+                                          Variant="Variant.Outlined"
+                                          Style="font-size: 0.875rem; height: 44px;" />
+                        </div>
+
                         <MudText Typo="Typo.body2" Color="Color.Success" Class="mt-2 mb-1 font-weight-bold">流转</MudText>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                             <MudNumericField T="int?"
@@ -1062,6 +1087,43 @@
                                       Variant="Variant.Outlined"
                                       Style="font-size: 0.875rem; height: 44px;"
                                       Class="mt-2" />
+
+                        @* 尺寸偏差范围（随「表检」录入） *@
+                        @if (string.Equals(InspectionSectionKey, SectionKeys.Inspection, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Info" Class="mt-2 mb-1 font-weight-bold">尺寸偏差范围</MudText>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <MudTextField @bind-Value="_inspectionOuterDiameterRange"
+                                              Label="外径范围"
+                                              Variant="Variant.Outlined"
+                                              Style="font-size: 0.875rem; height: 44px;" />
+                                <MudTextField @bind-Value="_inspectionWallThicknessRange"
+                                              Label="壁厚范围"
+                                              Variant="Variant.Outlined"
+                                              Style="font-size: 0.875rem; height: 44px;" />
+                            </div>
+                        }
+
+                        @* 水压/水下气压专用 *@
+                        @if (string.Equals(InspectionSectionKey, SectionKeys.HydrostaticPressure, StringComparison.OrdinalIgnoreCase)
+                             || string.Equals(InspectionSectionKey, SectionKeys.UnderwaterPneumatic, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <MudText Typo="Typo.body2" Color="Color.Info" Class="mt-2 mb-1 font-weight-bold">压力参数</MudText>
+                            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                                <MudNumericField T="decimal?" Format="G29"
+                                                 @bind-Value="_inspectionPressure"
+                                                 Label="压力(Mpa)"
+                                                 Variant="Variant.Outlined"
+                                                 HideSpinButtons="true"
+                                                 Style="font-size: 0.875rem; height: 44px;" />
+                                <MudNumericField T="int?"
+                                                 @bind-Value="_inspectionHoldTime"
+                                                 Label="保压时间(s)"
+                                                 Variant="Variant.Outlined"
+                                                 HideSpinButtons="true"
+                                                 Style="font-size: 0.875rem; height: 44px;" />
+                            </div>
+                        }
 
                         <MudTextField @bind-Value="_inspectionRemark"
                                       Label="备注（可选）"
@@ -1130,6 +1192,19 @@
                                 </MudText>
                             </div>
                         </MudPaper>
+
+                        @* 设备（扫码时后选，按工段 + 生产模式过滤候选；无候选也保留位置） *@
+                        <MudAutocomplete T="string"
+                                         Value="_equipmentName"
+                                         ValueChanged="@(EventCallback.Factory.Create<string?>(this, v => _equipmentName = v))"
+                                         SearchFunc="@SearchEquipmentAsync"
+                                         MinCharacters="0"
+                                         CoerceValue="false"
+                                         MaxItems="@int.MaxValue"
+                                         Label="生产设备（可选）"
+                                         Variant="Variant.Outlined"
+                                         Style="font-size: 0.875rem;"
+                                         Class="mb-2" />
 
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                             <MudTextField @bind-Value="_finalInspectionDate"
@@ -1277,13 +1352,13 @@
                     </div>
                 }
 
-                @* ========== 出缸完工 ========== *@
+                @* ========== 出缸 ========== *@
                 @if (IsPickleOut && _selectedPicklingInRecord != null)
                 {
                     <div class="d-flex flex-column">
                         <MudText Typo="Typo.h6" Class="mb-3 font-weight-bold">
                             <MudIcon Icon="@Icons.Material.Filled.Output" Color="Color.Primary" Class="mr-1" />
-                            完工出缸 — @ProcessDisplayHelper.GetProcessNameText(_selectedPicklingInRecord.ProcessName) / @SectionDisplayHelper.GetSectionNameText(_selectedPicklingInRecord.SectionName)
+                            出缸 — @ProcessDisplayHelper.GetProcessNameText(_selectedPicklingInRecord.ProcessName) / @SectionDisplayHelper.GetSectionNameText(_selectedPicklingInRecord.SectionName)
                         </MudText>
 
                         <MudPaper Class="pa-3 mb-3 bg-subtle" Elevation="1">
@@ -1407,7 +1482,7 @@
                                          Value="@_sectionOutsourceVendorProfile"
                                          ValueChanged="@(EventCallback.Factory.Create<OutsourceVendorProfileDto>(this, OnSectionOutsourceVendorSelected))"
                                          SearchFunc="@SearchSectionVendorsAsync"
-                                         MinCharacters="1"
+                                         MinCharacters="0"
                                          CoerceValue="false"
                                          ToStringFunc="@((OutsourceVendorProfileDto p) => p?.VendorName ?? "")"
                                          Label="委外单位 *"
@@ -1945,13 +2020,13 @@
 </style>
 
 @code {
-    /// <summary>扫码步骤（PickAction 仅入缸完工/委外收发使用）</summary>
+    /// <summary>扫码步骤（PickAction 仅入缸出缸/委外收发使用）</summary>
     private enum ScanStep { ScanWorkstation, PickAction, ScanEmployee, ScanBatch, FillForm, Done }
 
     /// <summary>选人模式：多选（普通报工/入缸）/ 单选可换（委外收发、称重、巡检）/ 只读强制本人（自检）</summary>
     private enum PersonMode { Multi, Single, ReadOnly }
 
-    /// <summary>动作（入缸完工 / 委外收发 共用二维码）</summary>
+    /// <summary>动作（入缸出缸 / 委外收发 共用二维码）</summary>
     private enum ReportAction { None, PickleIn, PickleOut, SubcontractSend, SubcontractRecover }
 
     private ScanStep _step = ScanStep.ScanWorkstation;
@@ -1968,16 +2043,30 @@
     private WorkstationDto? _workstationContext;
     private bool _hasWorkstation => _workstationContext != null;
 
-    /// <summary>普通报工（工位 ReportType = ProductionRecord；生产工段与检验项都由工位 SectionName 表达，不再区分报工类型）</summary>
+    /// <summary>普通报工（工位 ReportType = ProductionRecord；生产工段与检验工段都由工位 SectionName 表达，不再区分报工类型）</summary>
     private bool IsProductionRecord => _workstationContext?.ReportType == ReportTemplateType.ProductionRecord;
 
-    /// <summary>工位工段是否为「表检」（过程表检 / 成品表检共用的检验项）</summary>
-    private bool IsTableInspectionWorkstation
-        => string.Equals(_workstationContext?.SectionName, SectionKeys.Inspection, StringComparison.OrdinalIgnoreCase);
+    /// <summary>
+    /// 工位工段是否为检验工段（3检验 / 4检验备用；与后端 CreateAsync 的工段守卫同口径）。
+    /// 所有检验工段一视同仁，表检只是其中之一，不特殊化。
+    /// </summary>
+    private bool IsInspectionWorkstation
+        => IsProductionRecord && SectionCategoryHelper.IsInspectionSection(_workstationContext?.SectionName, null);
+
+    /// <summary>当前工位的检验工段规范 Key（检验项经 ToSectionKey 归一，其余原样）</summary>
+    private string? InspectionSectionKey
+    {
+        get
+        {
+            var sectionName = _workstationContext?.SectionName;
+            if (string.IsNullOrEmpty(sectionName)) return null;
+            return InspectionItemDefs.ToSectionKey(sectionName) ?? sectionName;
+        }
+    }
 
     /// <summary>
     /// 当前所选生产模式是否「成检」（仅在已明确选中生产模式时判 true；
-    /// 未选模式时不提前判成检，避免「表检」工位在选模式阶段被误判）。
+    /// 未选模式时不提前判成检，避免选模式阶段被误分类）。
     /// </summary>
     private bool IsFinalInspectionModeSelected
     {
@@ -1989,20 +2078,18 @@
     }
 
     /// <summary>
-    /// 过程检验（ProductionRecord + 工位工段=表检 + 所选生产模式非成检）。
-    /// 「表检」工位落在非成检模式 = 过程表检；落在成检模式 = 成品表检（见 IsFinalInspection）。
+    /// 过程检验（检验工位 + 所选生产模式非成检）。与手工检验记录新建页一致：
+    /// 记录类型只由所选生产模式决定，与工位绑定哪个检验项无关。
     /// </summary>
     private bool IsProcessInspection
-        => IsProductionRecord && IsTableInspectionWorkstation && !IsFinalInspectionModeSelected;
+        => IsInspectionWorkstation && !IsFinalInspectionModeSelected;
 
-    /// <summary>成品检验（ProductionRecord + 工位工段是 8 个检验项之一，表检则须所选生产模式为成检）</summary>
+    /// <summary>成品检验（检验工位 + 所选生产模式为成检）</summary>
     private bool IsFinalInspection
-        => IsProductionRecord
-           && !IsProcessInspection
-           && InspectionItemDefs.IsInspectionItemField(_workstationContext?.SectionName);
+        => IsInspectionWorkstation && IsFinalInspectionModeSelected;
 
-    /// <summary>普通生产报工（ProductionRecord 且非检验类）</summary>
-    private bool IsNormalProduction => IsProductionRecord && !IsProcessInspection && !IsFinalInspection;
+    /// <summary>普通生产报工（ProductionRecord 且非检验工段）</summary>
+    private bool IsNormalProduction => IsProductionRecord && !IsInspectionWorkstation;
 
     private bool IsPickling => _workstationContext?.ReportType == ReportTemplateType.PicklingInOut;
     private bool IsPickleIn => IsPickling && _action == ReportAction.PickleIn;
@@ -2020,21 +2107,14 @@
     /// </summary>
     private bool IsFinishedPackaging => _workstationContext?.ReportType == ReportTemplateType.FinishedPackaging;
 
-    /// <summary>批次解析后需要选择生产模式（自动跳过唯一、0/多则列出）</summary>
+    /// <summary>批次解析后需要用户选择生产模式（仅一个也须选择、不再自动进入；0 个则提示）</summary>
     private bool NeedsGroupPick
         => _step == ScanStep.ScanBatch
            && (IsNormalProduction || IsProcessInspection || IsPickleIn || IsSubcontractSend || IsPatrol || IsSelfInspection);
 
-    /// <summary>工段：成品检验取检验项显示名，过程检验固定「表检」显示名；其余取工位工段</summary>
+    /// <summary>工位工段显示名</summary>
     private string? _sectionDisplay
-    {
-        get
-        {
-            if (IsFinalInspection) return GetFinalInspectionItemDisplay();
-            if (IsProcessInspection) return SectionDisplayHelper.GetSectionNameText(SectionKeys.Inspection);
-            return SectionDisplayHelper.GetSectionNameText(_workstationContext?.SectionName);
-        }
-    }
+        => SectionDisplayHelper.GetSectionNameText(_workstationContext?.SectionName);
 
     private List<EmployeeDto> _operators = new();
     private List<EmployeeDto> _sectionOperators = new();  // 候选基线
@@ -2066,11 +2146,13 @@
     private bool _weightAutoCalculated;  // 跟踪重量是否由系统自动计算
     private bool _weightManual;          // 用户手改过加工重量 → 后续改支数不再覆盖（与生产记录新建页一致）
     private bool _sectionOutsourceSendWeightAuto;
+    private bool _sectionOutsourceTouched; // 发出支数/重量被手动改过 → 提交时同步新建坯料称重
     private bool _recoveryWeightAuto;
     private bool _unprocessedWeightAuto;
     private bool _inspectionWeightAuto;
     private bool _inspectionWeightManual; // 过程检验：用户手改过重量 → 后续改支数不再覆盖
     private bool _finalInspectionWeightAuto;
+    private bool _finalInspectionWeightManual; // 成品检验：用户手改过重量 → 后续改支数不再覆盖
     private string? _remark;
     private List<ScanPhotoItem> _productionPhotos = new();
     private bool _isSubmitting;
@@ -2088,6 +2170,11 @@
     private int? _inspectionDefectTotalQty;
     private string? _inspectionDefectDesc;
     private string? _inspectionRemark;
+    private string? _inspectionFixedLength;
+    private string? _inspectionOuterDiameterRange;
+    private string? _inspectionWallThicknessRange;
+    private decimal? _inspectionPressure;
+    private int? _inspectionHoldTime;
     private List<ScanPhotoItem> _inspectionPhotos = new();
 
     // ========== 酸洗出缸专用状态 ==========
@@ -2216,7 +2303,7 @@
     private static string GetActionText(ReportAction action) => action switch
     {
         ReportAction.PickleIn => "入缸",
-        ReportAction.PickleOut => "完工出缸",
+        ReportAction.PickleOut => "出缸",
         ReportAction.SubcontractSend => "委外发出",
         ReportAction.SubcontractRecover => "委外回收",
         _ => ""
@@ -2320,11 +2407,7 @@
         _personMode = DeterminePersonMode();
         await EnsureMyEmployeeAsync();
 
-        // 成品检验：检验项由工位工段绑定
-        if (IsFinalInspection)
-            _finalInspectionItem = GetFinalInspectionItemDisplay();
-
-        // 入缸完工 / 委外收发：先选动作
+        // 入缸出缸 / 委外收发：先选动作
         if (IsPickling || IsSubcontract)
         {
             _step = ScanStep.PickAction;
@@ -2479,10 +2562,10 @@
             _operators.Insert(0, _myEmployee);
     }
 
-    /// <summary>员工过滤工段：成品检验用检验项 Key，其余用生产工段 Key</summary>
+    /// <summary>员工过滤工段：检验工位用检验工段规范 Key，其余用生产工段 Key</summary>
     private string? GetOperatorSectionKey()
     {
-        if (IsFinalInspection) return InspectionItemDefs.ToSectionKey(_workstationContext?.SectionName);
+        if (IsInspectionWorkstation) return InspectionSectionKey;
         return _workstationContext?.SectionName;
     }
 
@@ -2712,9 +2795,12 @@
         // ====== 委外回收：加载该批次全部待回收记录（不按工段过滤） ======
         if (IsSubcontractRecover)
         {
+            _pendingOutsourceRecords.Clear();
             var osResponse = await SectionOutsourceService.GetPendingByBatchAsync(batchNo, null);
             if (osResponse.Success && osResponse.Data != null)
                 _pendingOutsourceRecords = osResponse.Data;
+            else
+                Snackbar.Add(osResponse.Message ?? "查询待回收委外记录失败", Severity.Error);
 
             await StopCamera();
             _manualInput = null;
@@ -2722,31 +2808,15 @@
             return;
         }
 
-        // ====== 成品检验：解析后加载批次详细信息，检验项目由工位绑定直击 ======
-        if (IsFinalInspection)
-        {
-            var lookupResponse = await InspectionRecordService.LookupBatchAsync(batchNo);
-            if (lookupResponse.Success)
-                _batchLookupResult = lookupResponse.Data;
-
-            await StopCamera();
-            _manualInput = null;
-
-            if (!string.IsNullOrEmpty(_finalInspectionItem))
-            {
-                await ConfirmFinalInspection();
-            }
-            else
-            {
-                Snackbar.Add("该成品检验工位未绑定检验项目，请在工位配置中设置", Severity.Warning);
-                StateHasChanged();
-            }
-            return;
-        }
-
-        // 按工位工段过滤生产模式（无工段=全部）
+        // 按工位工段过滤生产模式（无工段=全部；检验工位不过滤、全部生产模式可选，记录类型由所选模式决定）
         var sectionName = _workstationContext?.SectionName;
-        if (!string.IsNullOrEmpty(sectionName))
+        if (IsInspectionWorkstation)
+        {
+            // 检验工位的工段是「检验项目」而非生产工段，不能用来过滤生产模式；
+            // 全部生产模式可选（成检=成品检验，其余=过程检验），2026-12-14 修复检验工位只剩「成检」默认进入成品检验的问题。
+            _filteredGroups = _batchGroupResult.ProcessGroups.ToList();
+        }
+        else if (!string.IsNullOrEmpty(sectionName))
         {
             _filteredGroups = _batchGroupResult.ProcessGroups
                 .Where(g => g.SectionNames.Contains(SectionDisplayHelper.GetSectionNameText(sectionName), StringComparer.OrdinalIgnoreCase))
@@ -2780,17 +2850,10 @@
             }
         }
 
-        // 过滤后唯一 → 自动跳过选择
-        if (_filteredGroups.Count == 1)
-        {
-            await GoToFillForm(batchNo, _filteredGroups[0]);
-            return;
-        }
-
         // 过滤后为空 → 明确提示，避免现场「扫了没反应」
         if (_filteredGroups.Count == 0)
         {
-            var message = string.IsNullOrEmpty(sectionName)
+            var message = string.IsNullOrEmpty(sectionName) || IsInspectionWorkstation
                 ? "该批次没有可报工的生产模式"
                 : $"该批次无「{SectionDisplayHelper.GetSectionNameText(sectionName)}」工段的生产模式，请确认工位或批次";
             Snackbar.Add(message, Severity.Warning);
@@ -2889,9 +2952,12 @@
 
     private async Task ConfirmFinalInspection()
     {
+        _equipmentName = null;
         _finalInspectionDate = DateTime.Today.ToString("yyyy-MM-dd");
         _finalInspectionQuantity = null;
         _finalInspectionWeight = null;
+        _finalInspectionWeightAuto = false;
+        _finalInspectionWeightManual = false;
         _finalInspectionQualifiedQty = null;
         _finalInspectionConcessionQty = null;
         _finalInspectionConcessionDesc = null;
@@ -2927,7 +2993,11 @@
         // 多选模式：候选按「工段 + 生产模式」收窄
         ApplyProcessGroupFilter(group);
 
-        // 「表检」工位 + 成检生产模式：记录类型按所选生产模式判为成品检验（成品表检），
+        // 检验工位进入填表前清空上次所选设备（普通生产保持原有跨批次保留行为）
+        if (IsInspectionWorkstation)
+            _equipmentName = null;
+
+        // 检验工位 + 成检生产模式：记录类型按所选生产模式判为成品检验（与手工检验记录新建页同口径），
         // 复用成品检验表单（初始化检验项目与批次联动信息）。
         if (IsFinalInspection)
         {
@@ -2959,6 +3029,8 @@
             _subcontractMultiSection = false;
             _sectionOutsourceEndSection = null;
             ResetSectionOutsourceState();
+            // 按坯料称重预填 委外规格/发出支数/发出重量（2026-12-14，对齐手动新建页）
+            await PrefillSectionOutsourceFromWeighingAsync();
         }
         // 巡检/自检：默认选中批次当前位置（在产当前工段 / 待产下一工段），其余工段仍可选
         if ((IsPatrol || IsSelfInspection) && !string.IsNullOrEmpty(_batchGroupResult?.SuggestedSectionKey)
@@ -2976,8 +3048,9 @@
         _cutLinesText = null;
         _remark = null;
 
-        // 首次进入且「加工支数」为空时，用自动档支数回填并按此算重（2026-12-13 支数锚点模型，仅普通生产报工）
-        if (IsNormalProduction)
+        // 首次进入且「加工支数」为空时，用自动档支数回填并按此算重（2026-12-13 支数锚点模型）
+        // 入缸（去油/酸洗）与普通报工同口径回填（2026-12-14 补齐：此前仅普通报工分支生效，入缸恒空白）
+        if (IsNormalProduction || IsPickleIn)
         {
             var (_, autoQuantity) = GetAutoWeightAndQuantity();
             if (autoQuantity is > 0)
@@ -2997,10 +3070,13 @@
                     _weight = fallbackWeight;
             }
 
-            // 变形三工段允许多条记录：该批次该生产模式已有报工时提示，防止分批报工重复录入全量
-            var reportedCount = _resolveResult?.ReportedRecordCount ?? 0;
-            if (reportedCount > 0)
-                Snackbar.Add($"该批次该生产模式已有 {reportedCount} 条生产报工记录，请核对本次支数/重量，避免重复录入", Severity.Info);
+            // 变形三工段允许多条记录：该批次该生产模式已有报工时提示，防止分批报工重复录入全量（仅普通报工）
+            if (IsNormalProduction)
+            {
+                var reportedCount = _resolveResult?.ReportedRecordCount ?? 0;
+                if (reportedCount > 0)
+                    Snackbar.Add($"该批次该生产模式已有 {reportedCount} 条生产报工记录，请核对本次支数/重量，避免重复录入", Severity.Info);
+            }
         }
 
         ResetProcessInspectionState();
@@ -3071,6 +3147,12 @@
 
     private async Task OnSectionSelectedAsync(string? value)
     {
+        // 离开「定尺」工段：定尺明细框不再渲染，残留文本会在提交时被 CutLinesTextParser
+        // 判为「只有「定尺」工段可以填写定尺明细」→ 一并清空（与生产记录新建页同口径）
+        var newKey = SectionKeys.ToKey(value ?? string.Empty) ?? value;
+        if (newKey != SectionKeys.CutToLength)
+            _cutLinesText = null;
+
         _selectedSection = value;
 
         // 工段变更后按新工段口径重算自动重量（用户手改过则保留手工值）
@@ -3099,7 +3181,7 @@
         StateHasChanged();
     }
 
-    private void OnSubcontractSendSectionChanged(string? value)
+    private async Task OnSubcontractSendSectionChanged(string? value)
     {
         if (string.Equals(value, _sectionOutsourceSection, StringComparison.OrdinalIgnoreCase)) return;
         _sectionOutsourceSection = value;
@@ -3111,7 +3193,101 @@
         if (string.Equals(_sectionOutsourceEndSection, value, StringComparison.OrdinalIgnoreCase))
             _sectionOutsourceEndSection = null;
 
+        // 换工段后按该工段的坯料称重重填 委外规格/发出支数/发出重量（对齐手动新建页）
+        await PrefillSectionOutsourceFromWeighingAsync();
+
         StateHasChanged();
+    }
+
+    /// <summary>
+    /// 委外发出按坯料称重预填（2026-12-14，对齐手动新建页 SectionOutsourceCreate.FillFromWeighingAsync）：
+    /// 变形三工段（冷轧/冷拔/其它变形）取「下生产模式序号 = 当前生产模式序号」的称重记录，
+    /// 其余工段取「称重所在生产模式序号 = 当前生产模式序号」的称重记录；多条取最近一次。
+    /// 命中 → 填 委外规格/发出支数/发出重量；未命中 → 序号=1 按批次投料数据兜底（称重优先、投料兜底），
+    /// 并回退委外规格（变形取上一模式、非变形取当前模式制造规格）。
+    /// </summary>
+    private async Task PrefillSectionOutsourceFromWeighingAsync()
+    {
+        if (_resolveResult == null) return;
+
+        var sectionKey = SectionKeys.ToKey(_sectionOutsourceSection) ?? _sectionOutsourceSection;
+        if (string.IsNullOrWhiteSpace(sectionKey)) return;
+
+        _sectionOutsourceTouched = false;
+
+        var current = _batchGroupResult?.ProcessGroups
+            .FirstOrDefault(g => g.Id == _resolveResult.ProcessGroupId);
+        if (current == null) return;
+
+        var resp = await BatchWeighingService.GetByBatchNoAsync(_resolveResult.ProductionBatchNo);
+        var weighings = resp.Success && resp.Data != null ? resp.Data : new List<BatchWeighingDto>();
+
+        // ScanBatchResolveResultDto.ProcessGroups 仅携带匹配所需字段，映射为轻量 ProcessGroupDto 复用共享匹配 helper
+        var processGroups = (_batchGroupResult?.ProcessGroups ?? new List<ProcessGroupOption>())
+            .Select(g => new ProcessGroupDto
+            {
+                Id = g.Id,
+                SequenceNumber = g.SequenceNumber,
+                ProcessName = g.ProcessName,
+                ManufacturingSpec = g.ManufacturingSpec
+            })
+            .ToList();
+
+        var match = OutsourceWeighingFillHelper.Resolve(weighings, processGroups, current.SequenceNumber, sectionKey);
+        if (match != null)
+        {
+            _sectionOutsourceSpec = match.OutsourceSpec;
+            _sectionOutsourceSendQuantity = match.Quantity;
+            _sectionOutsourceSendWeight = match.Weight;
+            // 称重实测值，非「支数 × 单支重」自动算重
+            _sectionOutsourceSendWeightAuto = false;
+            return;
+        }
+
+        // 无称重记录：序号=1 按批次投料数据兜底（称重优先、投料兜底）
+        if (current.SequenceNumber == 1)
+        {
+            if (_resolveResult.InputQuantity.HasValue)
+                _sectionOutsourceSendQuantity = _resolveResult.InputQuantity;
+            if (_resolveResult.InputWeight.HasValue)
+                _sectionOutsourceSendWeight = _resolveResult.InputWeight;
+            _sectionOutsourceSendWeightAuto = false;
+        }
+
+        var fallbackSpec = OutsourceWeighingFillHelper.ResolveFallbackSpec(processGroups, current.SequenceNumber, sectionKey);
+        if (!string.IsNullOrWhiteSpace(fallbackSpec))
+            _sectionOutsourceSpec = fallbackSpec;
+    }
+
+    /// <summary>
+    /// 推导同步新建坯料称重的位置（对齐手动新建页 SectionOutsourceCreate.ResolveBackfillTarget）：
+    /// 变形工段 → 选上一个生产模式（服务端落当前模式）；非变形工段 → 选当前生产模式（服务端落其后第一个含变形工段的生产模式）。
+    /// 推导不出（如首个生产模式 + 变形工段）返回 null → 只发委外、不新建称重。
+    /// </summary>
+    private (int WeighProcessGroupId, int NextProcessGroupId)? ResolveScanBackfillTarget()
+    {
+        if (_resolveResult == null || _batchGroupResult == null) return null;
+
+        var sectionKey = SectionKeys.ToKey(_sectionOutsourceSection) ?? _sectionOutsourceSection;
+        if (string.IsNullOrWhiteSpace(sectionKey)) return null;
+
+        var pgs = _batchGroupResult.ProcessGroups
+            .OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id).ToList();
+        var current = pgs.FirstOrDefault(p => p.Id == _resolveResult.ProcessGroupId);
+        if (current == null) return null;
+
+        static bool HasDeformation(ProcessGroupOption pg)
+            => pg.SectionNames.Any(n => OutsourceWeighingFillHelper.IsDeformationSection(SectionKeys.ToKey(n) ?? n));
+
+        if (OutsourceWeighingFillHelper.IsDeformationSection(sectionKey))
+        {
+            var prev = pgs.LastOrDefault(p => p.SequenceNumber < current.SequenceNumber);
+            if (prev == null || !HasDeformation(current)) return null;
+            return (prev.Id, current.Id);
+        }
+
+        var next = pgs.FirstOrDefault(p => p.SequenceNumber > current.SequenceNumber && HasDeformation(p));
+        return next == null ? null : (current.Id, next.Id);
     }
 
     private async Task ResetBatchScan()
@@ -3129,6 +3305,39 @@
     }
 
     // ========== 自动算重 ==========
+
+    /// <summary>
+    /// 定尺明细文本变更（失焦/回车触发）：解析成功后按明细合计回写加工支数，并按新支数重算重量
+    /// （已手改重量则保留手工值）。回写后支数仍可手改；再次编辑明细会重新按明细合计覆盖。
+    /// 解析失败（如正在输入未完成）不打扰，保持原支数/重量。
+    /// </summary>
+    private void OnCutLinesTextChanged(string? value)
+    {
+        _cutLinesText = value;
+
+        var key = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+        if (IsNormalProduction && key == SectionKeys.CutToLength
+            && CutLinesTextParser.TryParse(value, key, out var lines, out _)
+            && lines.Count > 0)
+        {
+            var total = lines.Sum(l => l.PostCutQuantity ?? 0);
+            if (total > 0)
+            {
+                _quantity = total;
+                if (!_weightManual)
+                {
+                    var (autoWeight, isQtyScaled) = ComputeAutoWeightForQuantity(total);
+                    if (autoWeight.HasValue)
+                    {
+                        _weight = autoWeight;
+                        _weightAutoCalculated = isQtyScaled;
+                    }
+                }
+            }
+        }
+
+        StateHasChanged();
+    }
 
     private void OnQuantityChanged(int? value)
     {
@@ -3274,14 +3483,14 @@
         return weight is > 0 && quantity is > 0 ? weight.Value / quantity.Value : null;
     }
 
-    /// <summary>过程检验（非成检）自动算重提示用单支重：检验侧口径（断切/定尺锚点扣损耗 / 本道次理论），排除称重</summary>
+    /// <summary>过程检验自动算重提示用单支重：检验侧口径（断切/定尺锚点扣损耗 / 本道次理论），排除称重</summary>
     private decimal? GetInspectionAutoUnitWeight()
     {
         if (!_inspectionWeightAuto) return null;
         return GetInspectionProcessMode()?.SectionUnitWeight;
     }
 
-    /// <summary>过程检验所属生产模式在检验侧口径下的选项（排除投料/称重，仅断切/定尺锚点）</summary>
+    /// <summary>当前过程检验所属生产模式在检验侧口径下的选项（排除投料/称重，仅断切/定尺锚点）</summary>
     private BatchProcessModeOptionDto? GetInspectionProcessMode()
     {
         if (_resolveResult == null || _batchLookupResult?.ProcessModes is not { Count: > 0 } modes)
@@ -3293,6 +3502,7 @@
     private void OnSectionOutsourceSendQuantityChanged(int? value)
     {
         _sectionOutsourceSendQuantity = value;
+        _sectionOutsourceTouched = true;
         if (value.HasValue && _resolveResult?.UnitWeight > 0)
         {
             _sectionOutsourceSendWeight = WeightRoundingHelper.Round(value.Value * _resolveResult.UnitWeight.Value);
@@ -3309,6 +3519,7 @@
     {
         _sectionOutsourceSendWeight = value;
         _sectionOutsourceSendWeightAuto = false;
+        _sectionOutsourceTouched = true;
         StateHasChanged();
     }
 
@@ -3366,8 +3577,8 @@
         StateHasChanged();
     }
 
-    // ---- 过程检验（非成检）----
-    // 2026-12-13 支数锚点模型：检验支数默认取「表检」工段的上一个支数锚点值，
+    // ---- 过程检验 ----
+    // 2026-12-13 支数锚点模型：检验支数默认取检验侧支数锚点值，
     // 重量按锚点单支重 × 当前支数换算（手工锁定不覆盖）。
     private void OnInspectionQuantityChanged(int? value)
     {
@@ -3431,24 +3642,48 @@
     /// </summary>
     private decimal? GetFinalInspectionUnitWeight()
     {
-        var mode = _batchLookupResult?.ProcessModes?.FirstOrDefault(m => m.IsFinalInspectionMode);
-        if (mode?.SectionUnitWeight is > 0)
-            return mode.SectionUnitWeight;
+        var modes = _batchLookupResult?.ProcessModes;
+        if (modes is { Count: > 0 })
+        {
+            // 优先取当前所选生产模式（与手工检验记录新建页同口径）
+            var selected = _resolveResult != null
+                ? modes.FirstOrDefault(m => m.ProcessGroupId == _resolveResult.ProcessGroupId)
+                : null;
+            if (selected?.SectionUnitWeight is > 0)
+                return selected.SectionUnitWeight;
+            var mode = modes.FirstOrDefault(m => m.IsFinalInspectionMode);
+            if (mode?.SectionUnitWeight is > 0)
+                return mode.SectionUnitWeight;
+        }
         return _batchGroupResult?.UnitWeight;
     }
 
     private void OnFinalInspectionQuantityChanged(int? value)
     {
         _finalInspectionQuantity = value;
-        var unitWeight = GetFinalInspectionUnitWeight();
-        if (value.HasValue && unitWeight is > 0)
+        if (!value.HasValue)
         {
-            _finalInspectionWeight = WeightRoundingHelper.Round(value.Value * unitWeight.Value);
-            _finalInspectionWeightAuto = true;
+            // 支数被清空 → 清掉上次自动值（手工值保留）
+            if (!_finalInspectionWeightManual)
+                _finalInspectionWeight = null;
+            _finalInspectionWeightAuto = false;
+        }
+        else if (_finalInspectionWeightManual)
+        {
+            // 用户手改过重量 → 不再覆盖
         }
         else
         {
-            _finalInspectionWeightAuto = false;
+            var unitWeight = GetFinalInspectionUnitWeight();
+            if (unitWeight is > 0)
+            {
+                _finalInspectionWeight = WeightRoundingHelper.Round(value.Value * unitWeight.Value);
+                _finalInspectionWeightAuto = true;
+            }
+            else
+            {
+                _finalInspectionWeightAuto = false;
+            }
         }
         StateHasChanged();
     }
@@ -3456,6 +3691,8 @@
     private void OnFinalInspectionWeightChanged(decimal? value)
     {
         _finalInspectionWeight = value;
+        // 手改即锁定：后续改支数不再自动覆盖
+        _finalInspectionWeightManual = true;
         _finalInspectionWeightAuto = false;
         StateHasChanged();
     }
@@ -3615,6 +3852,11 @@
                     Snackbar.Add("批次信息未加载，请重新扫描批次", Severity.Warning);
                     return false;
                 }
+                if (_operators.Count == 0)
+                {
+                    Snackbar.Add("请先选择操作人", Severity.Warning);
+                    return false;
+                }
                 if (string.IsNullOrWhiteSpace(_selectedSection))
                 {
                     Snackbar.Add("未选择工段，请重新选择生产模式或工段", Severity.Warning);
@@ -3633,6 +3875,18 @@
                 {
                     Snackbar.Add(cutError, Severity.Error);
                     return false;
+                }
+
+                // 断切/定尺切后支数软提示（2026-12-14，对齐生产记录新建页）：仅提示确认，不阻断提交
+                var branchSectionKey = SectionKeys.ToKey(_selectedSection) ?? _selectedSection;
+                if ((branchSectionKey == SectionKeys.OilPipeCut || branchSectionKey == SectionKeys.CutToLength)
+                    && _resolveResult.ProductionRatio > 1
+                    && _resolveResult.InputQuantity is > 0
+                    && _quantity.Value <= _resolveResult.InputQuantity.Value)
+                {
+                    Snackbar.Add(
+                        $"「{SectionDisplayHelper.GetSectionNameText(_selectedSection)}」切后支数({_quantity})未超过投料支数({_resolveResult.InputQuantity})，请确认是否按切后支数填写",
+                        Severity.Warning);
                 }
 
                 var request = new CreateProductionRecordRequest
@@ -3751,13 +4005,24 @@
             {
                 if (_resolveResult == null) return false;
 
+                if (!string.IsNullOrWhiteSpace(_inspectionFixedLength)
+                    && !TryParseFixedLengthValue(_inspectionFixedLength!, out _))
+                {
+                    Snackbar.Add($"定尺长度格式不正确({_inspectionFixedLength})", Severity.Error);
+                    return false;
+                }
+
+                var sectionKey = InspectionSectionKey ?? string.Empty;
                 var request = new CreateQualityInspectionRecordRequest
                 {
                     ProductionBatchNo = _resolveResult.ProductionBatchNo,
                     ProcessGroupId = _resolveResult.ProcessGroupId,
                     ManufacturingSpec = _resolveResult.ManufacturingSpec ?? "",
-                    SectionName = SectionKeys.Inspection,
+                    SectionName = sectionKey,
+                    IsFixedLength = !string.IsNullOrWhiteSpace(_inspectionFixedLength),
+                    FixedLength = _inspectionFixedLength,
                     InspectionDate = DateTime.TryParse(_inspectionDate, out var id) ? id : DateTime.Today,
+                    EquipmentName = _equipmentName,
                     Inspector = operatorText ?? "",
                     Shift = ShiftHelper.GetShiftByTime(),
                     Quantity = _inspectionQuantity,
@@ -3768,6 +4033,10 @@
                     DefectTotalQuantity = _inspectionDefectTotalQty,
                     DefectDescription = _inspectionDefectDesc,
                     Remark = _inspectionRemark,
+                    OuterDiameterRange = _inspectionOuterDiameterRange,
+                    WallThicknessRange = _inspectionWallThicknessRange,
+                    Pressure = _inspectionPressure,
+                    HoldTime = _inspectionHoldTime,
                     DataSource = DataSourceKeys.Scan
                 };
 
@@ -3775,7 +4044,7 @@
                 if (response.Success)
                 {
                     _submittedBatchNo = _resolveResult.ProductionBatchNo;
-                    _submittedSection = SectionKeys.Inspection;
+                    _submittedSection = sectionKey;
                     var recordId = response.Data?.FirstOrDefault()?.Id ?? 0;
                     if (recordId > 0) await UploadInspectionPhotosAsync(_inspectionPhotos, recordId);
                     Snackbar.Add("过程检验提交成功", Severity.Success);
@@ -3829,10 +4098,13 @@
                 var request = new CreateQualityInspectionRecordRequest
                 {
                     ProductionBatchNo = _batchGroupResult.ProductionBatchNo,
+                    ProcessGroupId = _resolveResult?.ProcessGroupId,
+                    ManufacturingSpec = _resolveResult?.ManufacturingSpec,
                     IsFixedLength = !string.IsNullOrWhiteSpace(_finalInspectionFixedLength),
                     FixedLength = _finalInspectionFixedLength,
-                    SectionName = InspectionItemDefs.ToSectionKey(_workstationContext!.SectionName) ?? string.Empty,
+                    SectionName = InspectionSectionKey ?? string.Empty,
                     InspectionDate = DateTime.TryParse(_finalInspectionDate, out var fid) ? fid : DateTime.Today,
+                    EquipmentName = _equipmentName,
                     Inspector = operatorText ?? "",
                     Shift = ShiftHelper.GetShiftByTime(),
                     Quantity = _finalInspectionQuantity,
@@ -3871,6 +4143,11 @@
                 if (_resolveResult == null)
                 {
                     Snackbar.Add("批次信息未加载，请重新扫描批次", Severity.Warning);
+                    return false;
+                }
+                if (_operators.Count == 0)
+                {
+                    Snackbar.Add("请先选择操作人", Severity.Warning);
                     return false;
                 }
                 if (string.IsNullOrWhiteSpace(_selectedSection))
@@ -3975,6 +4252,47 @@
 
                 var startSection = _sectionOutsourceSection;
                 var endSection = _subcontractMultiSection ? _sectionOutsourceEndSection : startSection;
+                var sendOutDate = DateTime.TryParse(_sectionOutsourceSendOutDate, out var sd) ? sd : DateTime.Today;
+
+                // 手改发出支数/重量 → 静默同步新建坯料称重（称重人 = 委外发出人，日期 = 发出日期；不覆盖、下游取最近）
+                if (_sectionOutsourceTouched)
+                {
+                    if (_sectionOutsourceSendQuantity is not > 0 || _sectionOutsourceSendWeight is not > 0)
+                    {
+                        Snackbar.Add("请填写有效的发出支数/重量", Severity.Warning);
+                        return false;
+                    }
+
+                    var target = ResolveScanBackfillTarget();
+                    if (target != null)
+                    {
+                        var weighingResp = await BatchWeighingService.CreateManyAsync(new CreateBatchWeighingsRequest
+                        {
+                            Items = new List<CreateBatchWeighingRequest>
+                            {
+                                new()
+                                {
+                                    ProductionBatchNo = _resolveResult.ProductionBatchNo,
+                                    WeighProcessGroupId = target.Value.WeighProcessGroupId,
+                                    Quantity = _sectionOutsourceSendQuantity.Value,
+                                    Weight = _sectionOutsourceSendWeight.Value,
+                                    WeighDate = sendOutDate,
+                                    WeighMan = issueOperatorName,
+                                    TagNo = _batchGroupResult?.TagNo,
+                                    PlantGrade = _batchGroupResult?.PlantGrade,
+                                    DataSource = DataSourceKeys.Scan
+                                }
+                            }
+                        });
+                        if (!weighingResp.Success)
+                        {
+                            Snackbar.Add(weighingResp.Message ?? "同步新建坯料称重失败", Severity.Error);
+                            return false;
+                        }
+                        _sectionOutsourceTouched = false;
+                        Snackbar.Add("已同步新建坯料称重记录", Severity.Success);
+                    }
+                }
 
                 var request = new CreateSectionOutsourceRequest
                 {
@@ -3989,7 +4307,7 @@
                     EndProcessName = _resolveResult.ProcessName,
                     EndSectionName = endSection,
                     OutsourceVendor = _sectionOutsourceVendorProfile?.VendorName ?? _sectionOutsourceVendor,
-                    SendOutDate = DateTime.TryParse(_sectionOutsourceSendOutDate, out var sd) ? sd : DateTime.Today,
+                    SendOutDate = sendOutDate,
                     OperatorName = issueOperatorName,
                     SendQuantity = _sectionOutsourceSendQuantity,
                     SendWeight = _sectionOutsourceSendWeight,
@@ -4583,6 +4901,8 @@
         ResetPatrolState();
         ResetFeedbackState();
         ResetPackagingState();
+        if (IsInspectionWorkstation)
+            _equipmentName = null;
         _step = ScanStep.ScanBatch;
         StateHasChanged();
     }
@@ -4619,6 +4939,8 @@
         ResetPatrolState();
         ResetFeedbackState();
         ResetPackagingState();
+        if (IsInspectionWorkstation)
+            _equipmentName = null;
         _step = ScanStep.ScanBatch;
         StateHasChanged();
     }
@@ -4744,6 +5066,7 @@
         _sectionOutsourceSendQuantity = null;
         _sectionOutsourceSendWeight = null;
         _sectionOutsourceSendWeightAuto = false;
+        _sectionOutsourceTouched = false;
         _sectionOutsourceSpec = null;
         _sectionOutsourceIsUrgent = false;
         _sectionOutsourceRemark = null;
@@ -4785,10 +5108,15 @@
         _inspectionDefectTotalQty = null;
         _inspectionDefectDesc = null;
         _inspectionRemark = null;
+        _inspectionFixedLength = null;
+        _inspectionOuterDiameterRange = null;
+        _inspectionWallThicknessRange = null;
+        _inspectionPressure = null;
+        _inspectionHoldTime = null;
         _inspectionPhotos = new();
     }
 
-    /// <summary>成品检验工位绑定的检验项中文（检验项存于工位工段列）</summary>
+    /// <summary>检验工位绑定的检验项中文（检验项存于工位工段列）</summary>
     private string? GetFinalInspectionItemDisplay()
     {
         var sectionName = _workstationContext?.SectionName;
@@ -4802,6 +5130,7 @@
         _finalInspectionQuantity = null;
         _finalInspectionWeight = null;
         _finalInspectionWeightAuto = false;
+        _finalInspectionWeightManual = false;
         _finalInspectionQualifiedQty = null;
         _finalInspectionConcessionQty = null;
         _finalInspectionConcessionDesc = null;

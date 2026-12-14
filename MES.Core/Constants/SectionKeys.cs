@@ -8,7 +8,7 @@ namespace MES.Core.Constants;
 /// </summary>
 public static class SectionKeys
 {
-    // ========== 26 个标准工段英文 Key 常量（与 SectionDefs 常量名一致） ==========
+    // ========== 生产工段英文 Key 常量（与 SectionDefs 常量名一一对应） ==========
     // ⚠️ 2026-11-01：键空间 40 → 39（「中途检」并入「表检」）
     /// <summary>冷轧（原 ColdRollDraw，2026-10-18 按中文名对齐更名）</summary>
     public const string ColdRolling = "ColdRolling";

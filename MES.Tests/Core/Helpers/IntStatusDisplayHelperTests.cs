@@ -200,7 +200,6 @@ public class IntStatusDisplayHelperTests
         {
             InputStatus = 2,
             FlowStatus = 0,
-            ReworkStatus = 1,
             WoWarehousingStatus = 2,
             OrderWarehousingStatus = 1,
             ScheduleStage = 3,
@@ -208,7 +207,6 @@ public class IntStatusDisplayHelperTests
 
         dto.InputStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(2));
         dto.FlowStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(0));
-        dto.ReworkStatusText.Should().Be(IntStatusDisplayHelper.GetInputStatusText(1));
         dto.WoWarehousingStatusText.Should().Be(IntStatusDisplayHelper.GetWarehousingStatusText(2));
         dto.OrderWarehousingStatusText.Should().Be(IntStatusDisplayHelper.GetWarehousingStatusText(1));
         dto.ScheduleStageText.Should().Be(IntStatusDisplayHelper.GetScheduleStageText(3));

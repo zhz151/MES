@@ -431,16 +431,6 @@ public partial class AppDbContext
             entity.Property(e => e.RealtimePreLossOutputQty).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
             entity.Property(e => e.ValidOutputWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
 
-            // Group 6
-            entity.Property(e => e.ReworkTheoreticalProduceQty);
-            entity.Property(e => e.ReworkTheoreticalProduceWeight).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingReworkOutputQty).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.PendingReworkOutputWeight).HasColumnType("decimal(18,3)");
-            entity.Property(e => e.ReworkStatus).IsRequired().HasDefaultValue(0);
-            entity.Property(e => e.ReworkInputConsistency);
-            entity.Property(e => e.ReworkTheoreticalOutputQty).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
-            entity.Property(e => e.ReworkTheoreticalOutputWeight).HasColumnType("decimal(18,3)").HasDefaultValue(0m);
-
             // Group 15
             entity.Property(e => e.ConvertedFinishedDefectQty).HasColumnType("decimal(18,3)");
             entity.Property(e => e.ConvertedFinishedDefectWeight).HasColumnType("decimal(18,3)");

@@ -220,7 +220,7 @@ public class PicklingServiceTests : TestBase
             Weight = 2000m
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已登记委外*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*已登记外协委外*");
     }
 
     [Fact]

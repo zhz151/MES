@@ -639,8 +639,7 @@
             newRow.ProductStatus = source.ProductStatus;
             newRow.CutLines = CloneCutLines(source.CutLines);
             newRow.Shift = source.Shift;
-            newRow.Operator = source.Operator;
-            newRow.EquipmentName = source.EquipmentName;
+            // 操作工、设备名称不继承上一行：新增行须人工选择后再录入
         }
         _rows.Add(newRow);
     }
@@ -687,6 +686,15 @@
             return;
 
         row.CutLines = lines;
+
+        // 定尺：明细合计回写加工支数，并按新支数重算重量（已手改重量则保留手工值）。
+        // 回写后支数仍可手改；再次编辑明细会重新按明细合计覆盖。
+        if (row.SectionName == SectionKeys.CutToLength && row.CutLines.Count > 0)
+        {
+            row.Quantity = row.CutLines.Sum(c => c.PostCutQuantity ?? 0);
+            row.IsQuantityManual = false;
+            await ApplyAutoWeightAsync(row, fillQuantity: true);
+        }
         StateHasChanged();
     }
 
@@ -1014,8 +1022,10 @@
             preWeight = defaults.SectionAnchorWeight;
         }
 
-        // 支数回填：切换模式/工段时补空；跨行重算时刷新（用户手改过则保留）
-        if (autoQty is > 0 && !row.IsQuantityManual
+        // 支数回填：切换模式/工段时补空；跨行重算时刷新（用户手改过则保留）。
+        // 定尺行已有明细时支数以明细合计为准，自动填充不再覆盖。
+        var hasCutLines = row.SectionName == SectionKeys.CutToLength && row.CutLines.Count > 0;
+        if (autoQty is > 0 && !row.IsQuantityManual && !hasCutLines
             && (resetQuantity || (fillQuantity && !row.Quantity.HasValue)))
         {
             row.Quantity = autoQty;
@@ -1245,7 +1255,7 @@
     private static bool IsFinishedManufacturingItem(OrderMatch? item) =>
         item == OrderMatch.Stock || item == OrderMatch.Order || item == OrderMatch.Critical;
 
-    /// <summary>工段名称变更 → 重算产类（定尺明细在定尺工段经小表手工录入；切换离开定尺工段时保留已填明细，提交时校验阻断）</summary>
+    /// <summary>工段名称变更 → 重算产类（定尺明细在定尺工段经小表手工录入；切换离开定尺工段时已清空该行明细）</summary>
     private async Task OnSectionNameChangedAsync(EditRow row)
     {
         if (string.IsNullOrWhiteSpace(row.ProductionBatchNo))
@@ -1340,6 +1350,10 @@
                     // 工段变更 → 操作工候选随之变化，清空该行已选操作工由用户按新候选重选
                     if (!string.Equals(r.SectionName, newSection, StringComparison.Ordinal))
                         r.Operator = null;
+                    // 离开「定尺」工段：该行定尺明细既不显示也不可提交（明细列仅定尺渲染），
+                    // 「添加行 / 与上行相同」继承来的明细会变成看不见的提交阻断源 → 一并清空
+                    if (newSection != SectionKeys.CutToLength && r.CutLines.Count > 0)
+                        r.CutLines.Clear();
                     r.SectionName = newSection;
                     await OnSectionNameChangedAsync(r);
                 }));

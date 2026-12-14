@@ -68,8 +68,12 @@ public class OutsourceVendorProfileController : ControllerBase
         return Ok(ApiResponse<OutsourceVendorProfileDto>.Ok(result, "查询成功"));
     }
 
+    /// <summary>
+    /// 启用中的委外单位档案（工段委外下拉候选）
+    /// </summary>
+    /// <remarks>扫码页委外发出与新建页共用；与扫码链其余读端点一致，仅需登录。</remarks>
     [HttpGet("active")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
+    [Authorize]
     public async Task<ActionResult<ApiResponse<List<OutsourceVendorProfileDto>>>> GetActive()
     {
         var result = await _service.GetActiveAsync();

@@ -73,8 +73,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     /// </para>
     /// <list type="bullet">
     /// <item>成检（含未指定生产模式）= 成品单支重（定尺取产品单支量，否则取理论单支重）；</item>
-    /// <item>非成检 = 锚点合格单支重 × (1 − 加工损耗率)：锚点只认「断切 / 定尺」（支数变化点位），
-    /// <b>不与称重、投料关联</b>；</item>
+    /// <item>非成检 = 锚点合格单支重 × (1 − 加工损耗率)：锚点只认「断切 / 定尺」（支数变化点位）
+    /// 与「过程检流转支数」（2026-12-14 第 5 类锚点），<b>不与称重、投料关联</b>；
+    /// <b>同模式前序过程检锚点</b>的单支重已含本道次加工损耗 → 直接采用，<b>不再乘 (1 − 加工损耗率)</b>（2026-12-14 修订）；</item>
     /// <item>无可用的断切/定尺锚点 → 理论兜底 = 本道次做完后理论重量 ÷ 本道次支数
     /// （本道次支数 = 现有效支数 × 截至本模式含本模式断切倍率；在制检不扣自身损耗）。</item>
     /// </list>
@@ -86,7 +87,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         IReadOnlyCollection<ProductionRecord> records,
         IReadOnlyCollection<BatchWeighing> weighings,
         int? processGroupId,
-        string? processName)
+        string? processName,
+        IReadOnlyCollection<QualityInspectionRecord>? inspections = null)
     {
         // 成检（含未指定生产模式 → 按成检保守）：成品单支重
         if (InspectionModeHelper.IsFinalInspectionMode(processName))
@@ -97,12 +99,16 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         var groups = processGroups as IReadOnlyCollection<ProcessGroup> ?? processGroups.ToList();
         if (groups.Count == 0) return null;
 
-        // 1) 锚点优先（2026-12-14）：只认本模式末尾的断切/定尺累计，不关联称重/投料
+        // 1) 锚点优先（2026-12-14）：只认本模式末尾的断切/定尺累计与过程检流转支数（含同模式前序过程检），不关联称重/投料
         var anchor = QuantityAnchorResolver.Resolve(
             batch, groups, records, weighings, processGroupId.Value,
-            targetSectionName: null, quantityChangeOnly: true);
+            targetSectionName: null, quantityChangeOnly: true, inspections: inspections);
         if (anchor.UnitWeight is > 0)
         {
+            // 同模式前序过程检锚点：单支重已含本道次加工损耗，不再二次扣减（2026-12-14 修订）
+            if (anchor.IsSameModeInspectionAnchor)
+                return Math.Round(anchor.UnitWeight.Value, 4, MidpointRounding.AwayFromZero);
+
             var rate = await GetConfigAsync("ProcessingDiscount", "GroupDiscountRate", 0.025m);
             return Math.Round(anchor.UnitWeight.Value * (1m - rate), 4, MidpointRounding.AwayFromZero);
         }
@@ -246,18 +252,30 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
     }
 
     /// <summary>
-    /// 成检支数上限（2026-11-06）：检验支数 ≤ 本批次理论成品支 × 3。
-    /// 理论成品支为空 / ≤0 时不校验。返回 null 表示通过，否则返回提示文案（不含行号前缀）。
+    /// 支数平衡（2026-12-14 P3 抽取）：检验支数 = 流转支数 + 严重次品支；让步支数含在流转支数内。
+    /// 返回 null 表示通过，否则返回提示文案（不含行号前缀）。
     /// </summary>
-    private static string? CheckFinalInspectionQuantity(int? quantity, int? theoreticalOutputQty)
+    private static string? CheckQuantityBalance(int? quantity, int? qualifiedQuantity, int? defectTotalQuantity)
     {
-        if (!quantity.HasValue || !theoreticalOutputQty.HasValue || theoreticalOutputQty.Value <= 0)
+        if (!quantity.HasValue)
             return null;
-        var max = theoreticalOutputQty.Value * 3;
-        return quantity.Value > max
-            ? $"检验支数({quantity})不能大于本批次理论成品支({theoreticalOutputQty})的3倍({max})"
+        var sum = (qualifiedQuantity ?? 0) + (defectTotalQuantity ?? 0);
+        return quantity.Value != sum
+            ? $"检验支数({quantity}) ≠ 流转支数({qualifiedQuantity ?? 0}) + 严重次品支({defectTotalQuantity ?? 0}) = {sum}"
             : null;
     }
+
+    /// <summary>让步支数不得超过流转支数。返回 null 表示通过。</summary>
+    private static string? CheckConcessionQuantity(int? concessionQuantity, int? qualifiedQuantity)
+        => (concessionQuantity ?? 0) > (qualifiedQuantity ?? 0)
+            ? $"让步支数({concessionQuantity})不能大于流转支数({qualifiedQuantity ?? 0})"
+            : null;
+
+    /// <summary>检验重量不得大于批次现有效原料重量（重量为空或 ≤0 时不校验）。返回 null 表示通过。</summary>
+    private static string? CheckInspectionWeight(decimal? weight, decimal? maxWeight)
+        => weight.HasValue && weight.Value > 0 && maxWeight.HasValue && weight.Value > maxWeight.Value
+            ? $"检验重量({weight})不能大于现有效原料重量({maxWeight})"
+            : null;
 
     private async Task TryRefreshBatchExecutionSummaryAsync(List<string> workOrderNos)
     {
@@ -614,9 +632,21 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             throw new BusinessException($"生产批号 {request.ProductionBatchNo} 不存在");
         }
 
+        // 工段类型守卫（2026-12-14 P0）：检验记录只收「3检验 / 4检验备用」类工段；
+        // 生产工段（1生产/2生产备用）在「报工」登记，包装入库（5类）在对应模块登记。
+        {
+            var categoryKey = InspectionItemDefs.ToSectionKey(SectionKeys.ToKey(request.SectionName) ?? request.SectionName) ?? request.SectionName;
+            if (!SectionCategoryHelper.IsInspectionSection(categoryKey, null))
+                throw new BusinessException($"工段「{SectionKeys.ToChinese(request.SectionName)}」不属于检验工段（3检验/4检验备用），请在对应模块登记，不能作为检验记录提交");
+        }
+
         // 过程检验：制造规格未填时按所选生产模式自动带出（旧过程检页面亦为自动填充）
         if (isProcessInspection && string.IsNullOrWhiteSpace(request.ManufacturingSpec) && processGroupId.HasValue)
             request.ManufacturingSpec = processGroups.FirstOrDefault(pg => pg.Id == processGroupId.Value)?.ManufacturingSpec;
+
+        // 检验支数强制必填（2026-12-14 用户拍板）
+        if (!request.Quantity.HasValue)
+            throw new BusinessException("检验支数不能为空");
 
         // ===== 记录类型分支校验 =====
         // 执行序号：一律取当前生产模式中该工段/检验项的步骤号（检验项已与生产工段并级，
@@ -652,52 +682,142 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     InspectionItemDefs.ToSectionKey(s), requestSectionKey, StringComparison.OrdinalIgnoreCase)))
                 throw new BusinessException($"工段「{SectionKeys.ToChinese(request.SectionName)}」在该批次该生产模式中已存在过程检验记录，不能重复创建");
 
-            // 冷轧/冷拔前置校验
-            var crKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
-            if (crKeys.Contains(ProcessKeys.ToKey(processName) ?? processName!))
+            // 前置工段校验（2026-12-14 修正）：冷轧类 →「冷轧」、冷拔类 →「冷拔」。
+            // 原实现两类都只查「冷轧」，与报工侧口径不一致（拉机类报工要求「冷拔」）。
+            // 委外区间覆盖到该工段同样视为已执行（与报工侧前置判定同口径）。
+            var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
+            var pgKey = ProcessKeys.ToKey(processName) ?? processName;
+            if (!string.IsNullOrEmpty(pgKey) && sectionPrereqMap.TryGetValue(pgKey!, out var requiredSection)
+                && (string.Equals(requiredSection, SectionKeys.ColdRolling, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(requiredSection, SectionKeys.ColdDraw, StringComparison.OrdinalIgnoreCase)))
             {
-                var hasColdRollDraw = await _context.ProductionRecords.AnyAsync(r =>
+                var hasPrerequisite = await _context.ProductionRecords.AnyAsync(r =>
                     r.ProductionBatchId == prodBatch!.Id
                     && r.ProcessGroupId == processGroupId
-                    && r.SectionName == SectionKeys.ColdRolling);
-                if (!hasColdRollDraw)
+                    && r.SectionName == requiredSection);
+
+                if (!hasPrerequisite)
+                {
+                    var batchOutsources = await _context.SectionOutsources
+                        .AsNoTracking()
+                        .Where(o => o.ProductionBatchId == prodBatch!.Id)
+                        .ToListAsync();
+                    var rangeMap = processGroups.BuildGlobalSectionSequenceMap();
+                    hasPrerequisite = batchOutsources.Any(o => rangeMap.EnumerateSectionRange(
+                            o.ProcessGroupId, o.SectionName,
+                            o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
+                            string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName)
+                        .Any(k => k.ProcessGroupId == processGroupId
+                            && string.Equals(k.SectionKey, requiredSection, StringComparison.OrdinalIgnoreCase)));
+                }
+
+                if (!hasPrerequisite)
                 {
                     var processNameMap = await _processDefService.GetProcessNameMapAsync();
-                    throw new BusinessException($"工序「{ProcessDisplayText(processName, processNameMap)}」必须首先存在「冷轧拔」生产记录，才能进行过程检验");
+                    throw new BusinessException(
+                        $"工序「{ProcessDisplayText(processName, processNameMap)}」必须首先存在「{SectionKeys.ToChinese(requiredSection)}」生产记录，才能进行过程检验");
                 }
             }
 
-            // 支数平衡（2026-11-02：检验支数 = 流转支数 + 严重次品支；让步支数含在流转支数内）
-            if (request.Quantity.HasValue)
-            {
-                var sum = (request.QualifiedQuantity ?? 0) + (request.DefectTotalQuantity ?? 0);
-                if (request.Quantity.Value != sum)
-                    throw new BusinessException($"检验支数({request.Quantity}) ≠ 流转支数({request.QualifiedQuantity ?? 0}) + 严重次品支({request.DefectTotalQuantity ?? 0}) = {sum}");
-            }
-
-            // 让步支数包含在流转支数内，不得超过流转支数
-            if ((request.ConcessionQuantity ?? 0) > (request.QualifiedQuantity ?? 0))
-                throw new BusinessException($"让步支数({request.ConcessionQuantity})不能大于流转支数({request.QualifiedQuantity ?? 0})");
+            // 支数平衡 + 让步支数（2026-12-14 抽取公共单行校验）
+            if (CheckQuantityBalance(request.Quantity, request.QualifiedQuantity, request.DefectTotalQuantity) is { } balanceErr)
+                throw new BusinessException(balanceErr);
+            if (CheckConcessionQuantity(request.ConcessionQuantity, request.QualifiedQuantity) is { } concessionErr)
+                throw new BusinessException(concessionErr);
 
         }
         else
         {
-            // 支数平衡：检验支数 = 流转支数 + 严重次品支（与批量创建/更新口径一致；让步支数含在流转支数内）
-            if (request.Quantity.HasValue)
+            // 生产模式顺序校验（2026-12-14 用户拍板，模式级）：
+            // 成检模式之前（按批次内顺序）的每个生产模式都必须「已执行」——
+            // 该模式任一工段有生产记录 / 有检验记录（含过程检）/ 被委外区间覆盖。
+            // 不要求整模式完工，只要求该模式已开始，防止「跳生产模式」直接做成品检验。
+            // 只把「严格更小序号」视为前序：并列号（异常存量）按同一道处理，不互相前置
+            var finalGroup = processGroups.FirstOrDefault(p => p.Id == processGroupId!.Value);
+            var priorGroups = finalGroup == null
+                ? new List<ProcessGroup>()
+                : processGroups
+                    .Where(p => p.SequenceNumber < finalGroup.SequenceNumber)
+                    .OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id)
+                    .ToList();
+            if (priorGroups.Count > 0)
             {
-                var sum = (request.QualifiedQuantity ?? 0) + (request.DefectTotalQuantity ?? 0);
-                if (request.Quantity.Value != sum)
-                    throw new BusinessException($"检验支数({request.Quantity}) ≠ 流转支数({request.QualifiedQuantity ?? 0}) + 严重次品支({request.DefectTotalQuantity ?? 0}) = {sum}");
+                var executedPgIds = (await _context.ProductionRecords
+                        .AsNoTracking()
+                        .Where(r => r.ProductionBatchId == prodBatch.Id)
+                        .Select(r => r.ProcessGroupId)
+                        .Distinct()
+                        .ToListAsync())
+                    .ToHashSet();
+
+                executedPgIds.UnionWith(await _context.QualityInspectionRecords
+                    .AsNoTracking()
+                    .Where(r => r.ProductionBatchId == prodBatch.Id && r.ProcessGroupId != null)
+                    .Select(r => r.ProcessGroupId!.Value)
+                    .Distinct()
+                    .ToListAsync());
+
+                var batchOutsources = await _context.SectionOutsources
+                    .AsNoTracking()
+                    .Where(o => o.ProductionBatchId == prodBatch.Id)
+                    .ToListAsync();
+                var rangeMap = processGroups.BuildGlobalSectionSequenceMap();
+                foreach (var o in batchOutsources)
+                {
+                    foreach (var k in rangeMap.EnumerateSectionRange(
+                                 o.ProcessGroupId, o.SectionName,
+                                 o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
+                                 string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName))
+                        executedPgIds.Add(k.ProcessGroupId);
+                }
+
+                var processNameMap = await _processDefService.GetProcessNameMapAsync();
+                var missing = priorGroups
+                    .Where(pg => !executedPgIds.Contains(pg.Id))
+                    .Select(pg => $"第{pg.SequenceNumber}道「{ProcessDisplayText(pg.ProcessName, processNameMap)}」")
+                    .ToList();
+                if (missing.Count > 0)
+                    throw new BusinessException(
+                        $"生产模式{string.Join("、", missing)}尚未执行，不能提交成品检验记录；请先完成该模式报工、过程检验或委外登记");
             }
 
-            // 让步支数包含在流转支数内，不得超过流转支数
-            if ((request.ConcessionQuantity ?? 0) > (request.QualifiedQuantity ?? 0))
-                throw new BusinessException($"让步支数({request.ConcessionQuantity})不能大于流转支数({request.QualifiedQuantity ?? 0})");
+            // 支数平衡 + 让步支数（2026-12-14 抽取公共单行校验，与过程检/批量/更新同口径）
+            if (CheckQuantityBalance(request.Quantity, request.QualifiedQuantity, request.DefectTotalQuantity) is { } finalBalanceErr)
+                throw new BusinessException(finalBalanceErr);
+            if (CheckConcessionQuantity(request.ConcessionQuantity, request.QualifiedQuantity) is { } finalConcessionErr)
+                throw new BusinessException(finalConcessionErr);
 
-            // 成检支数上限（2026-11-06）：检验支数 ≤ 本批次理论成品支 × 3
-            var quantityError = CheckFinalInspectionQuantity(request.Quantity, prodBatch.TheoreticalOutputQty);
-            if (quantityError != null)
-                throw new BusinessException(quantityError);
+            // 唯一性（2026-12-14 P1）：同批次 + 同日期 + 同检验项目 + 同操作人 + 同定尺长度 视为重复
+            // （与批量创建同口径；定尺长度仅在「定尺=是」时参与，归一后串比较；检验员为空交由后续必填校验拦截）
+            if (!string.IsNullOrWhiteSpace(request.Inspector))
+            {
+                var finalSectionKey = InspectionItemDefs.ToSectionKey(request.SectionName);
+                var finalFixedLength = request.IsFixedLength ? NormalizeFixedLength(request.FixedLength) : null;
+                var finalDate = request.InspectionDate.Date;
+                var finalCandidates = await _context.QualityInspectionRecords
+                    .AsNoTracking()
+                    .Where(r => r.ProductionBatchId == prodBatch.Id)
+                    .Select(r => new
+                    {
+                        r.ProcessName,
+                        r.SectionName,
+                        r.Inspector,
+                        r.IsFixedLength,
+                        r.FixedLength,
+                        r.InspectionDate
+                    })
+                    .ToListAsync();
+                var finalDup = finalCandidates.Any(r =>
+                    r.InspectionDate.Date == finalDate &&
+                    !IsProcessInspectionRecord(r.ProcessName) &&
+                    string.Equals(InspectionItemDefs.ToSectionKey(r.SectionName), finalSectionKey, StringComparison.OrdinalIgnoreCase) &&
+                    r.Inspector == request.Inspector &&
+                    string.Equals(
+                        r.IsFixedLength ? NormalizeFixedLength(r.FixedLength) : null,
+                        finalFixedLength, StringComparison.Ordinal));
+                if (finalDup)
+                    throw new BusinessException("该批次已存在相同日期/检验项目/操作人/定尺长度的检验记录，不能重复创建");
+            }
         }
 
         // 定尺长度校验（2026-12-07 改为只认工单）：
@@ -719,12 +839,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         }
 
         // 检验重量不能大于批次现有效原料重量（2026-11-06：上提为过程检/成检两分支共用）
-        if (request.Weight.HasValue && request.Weight.Value > 0)
-        {
-            var maxWeight = prodBatch.CurrentValidWeight ?? prodBatch.InputWeight;
-            if (request.Weight.Value > maxWeight)
-                throw new BusinessException($"检验重量({request.Weight})不能大于现有效原料重量({maxWeight})");
-        }
+        if (CheckInspectionWeight(request.Weight, prodBatch.CurrentValidWeight ?? prodBatch.InputWeight) is { } weightErr)
+            throw new BusinessException(weightErr);
 
         // 成品检验：制造规格取所选生产模式的制造规格（2026-11-03：原先仅过程检验冗余，成检行两列恒空）
         if (!isProcessInspection)
@@ -740,10 +856,11 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         }
 
         // 单支重（2026-12-14 按所选生产模式）：成检=成品单支重；
-        // 非成检=断切/定尺锚点单支重×(1−损耗率)，无锚点回落本道次做完后理论重量÷本道次支数。
-        // 锚点需已落库生产记录/称重，仅非成检行加载（成检不参与）。
+        // 非成检=断切/定尺/流转锚点单支重×(1−损耗率)，无锚点回落本道次做完后理论重量÷本道次支数。
+        // 锚点需已落库生产记录/称重/过程检记录，仅非成检行加载（成检不参与）。
         var batchRecords = Array.Empty<ProductionRecord>();
         var batchWeighings = Array.Empty<BatchWeighing>();
+        var batchInspections = Array.Empty<QualityInspectionRecord>();
         if (isProcessInspection && processGroupId.HasValue && prodBatch != null)
         {
             batchRecords = (await _context.ProductionRecords
@@ -754,6 +871,10 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 .AsNoTracking()
                 .Where(w => w.ProductionBatchId == prodBatch.Id)
                 .ToListAsync()).ToArray();
+            batchInspections = (await _context.QualityInspectionRecords
+                .AsNoTracking()
+                .Where(q => q.ProductionBatchId == prodBatch.Id)
+                .ToListAsync()).ToArray();
         }
 
         var unitWeight = await ResolveSectionUnitWeightAsync(
@@ -762,7 +883,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             batchRecords,
             batchWeighings,
             processGroupId,
-            processName);
+            processName,
+            batchInspections);
 
         // 检验员必填（2026-11-06）：原「空值直接通过」会让记录没有责任人
         if (string.IsNullOrWhiteSpace(request.Inspector))
@@ -878,19 +1000,16 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         var qualifiedQty = request.QualifiedQuantity ?? entity.QualifiedQuantity;
         var defectTotalQty = request.DefectTotalQuantity ?? entity.DefectTotalQuantity;
 
-        // ① 支数平衡（2026-11-02：检验支数 = 流转支数 + 严重次品支；让步支数含在流转支数内）
-        if (qty.HasValue)
-        {
-            var sum = (qualifiedQty ?? 0) + (defectTotalQty ?? 0);
-            if (qty.Value != sum)
-                throw new BusinessException(
-                    $"检验支数({qty}) ≠ 流转支数({qualifiedQty ?? 0}) + 严重次品支({defectTotalQty ?? 0}) = {sum}");
-        }
+        // 检验支数强制必填（2026-12-14 用户拍板）
+        if (!qty.HasValue)
+            throw new BusinessException("检验支数不能为空");
 
-        // 让步支数包含在流转支数内，不得超过流转支数
+        // ① 支数平衡 + 让步支数（2026-12-14 抽取公共单行校验）
+        if (CheckQuantityBalance(qty, qualifiedQty, defectTotalQty) is { } balanceErr)
+            throw new BusinessException(balanceErr);
         var concessionQty = request.ConcessionQuantity ?? entity.ConcessionQuantity;
-        if ((concessionQty ?? 0) > (qualifiedQty ?? 0))
-            throw new BusinessException($"让步支数({concessionQty})不能大于流转支数({qualifiedQty ?? 0})");
+        if (CheckConcessionQuantity(concessionQty, qualifiedQty) is { } concessionErr)
+            throw new BusinessException(concessionErr);
 
         // ② 批次信息
         var batchInfo = await _context.ProductionBatches
@@ -913,23 +1032,22 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             processGroupId = mode.ProcessGroupId;
             processName = mode.ProcessName;
         }
+        // 存量 ProcessName 为空时按已归属的生产模式反查补全（2026-12-14 P1）：
+        // 否则空值被判为「非过程检」→ 误当成成品检验，套用成检口径校验/判重。
+        if (string.IsNullOrWhiteSpace(processName) && processGroupId.HasValue)
+        {
+            processName = await _context.ProcessGroups
+                .AsNoTracking()
+                .Where(p => p.Id == processGroupId.Value && p.ProductionBatchId == entity.ProductionBatchId)
+                .Select(p => p.ProcessName)
+                .FirstOrDefaultAsync();
+        }
         var isProcessInspection = IsProcessInspectionRecord(processName);
 
         // ③ 检验重量不能大于批次现有效原料重量（过程检/成检同口径）
-        if (request.Weight.HasValue && request.Weight.Value > 0 && batchInfo != null)
-        {
-            var maxWeight = batchInfo.CurrentValidWeight ?? batchInfo.InputWeight;
-            if (request.Weight.Value > maxWeight)
-                throw new BusinessException($"检验重量({request.Weight})不能大于现有效原料重量({maxWeight})");
-        }
-
-        // ③b 成检支数上限（2026-11-06）：检验支数 ≤ 本批次理论成品支 × 3
-        if (!isProcessInspection && batchInfo != null)
-        {
-            var quantityError = CheckFinalInspectionQuantity(qty, batchInfo.TheoreticalOutputQty);
-            if (quantityError != null)
-                throw new BusinessException(quantityError);
-        }
+        if (batchInfo != null
+            && CheckInspectionWeight(request.Weight, batchInfo.CurrentValidWeight ?? batchInfo.InputWeight) is { } weightErr)
+            throw new BusinessException(weightErr);
 
         // ④ 定尺长度校验（2026-12-07 改为只认工单，与新建 / 批量新建同口径）：
         //    「定尺」= 是 → 定尺长度必填（过程检 / 成检一律生效）；仅成检做归属工单校验；
@@ -952,6 +1070,47 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 workOrderLengths, !isProcessInspection);
             if (fixedLengthError != null)
                 throw new BusinessException(fixedLengthError);
+        }
+
+        // ④b 唯一性校验（2026-12-14 P0）：编辑路径补齐重复判定（排除自身），
+        //    口径与新建/批量新建一致：过程检=同批次+同生产模式+同工段；成检=同批次+同日期+同检验项目+同操作人+同定尺长度。
+        var effectiveInspector = request.Inspector ?? entity.Inspector;
+        var updateSectionKey = InspectionItemDefs.ToSectionKey(entity.SectionName);
+        var updateFixedLength = isFixedLength ? NormalizeFixedLength(fixedLengthValue) : null;
+        var siblingRecords = await _context.QualityInspectionRecords
+            .AsNoTracking()
+            .Where(r => r.ProductionBatchId == entity.ProductionBatchId && r.Id != entity.Id)
+            .Select(r => new
+            {
+                r.ProcessGroupId,
+                r.ProcessName,
+                r.SectionName,
+                r.InspectionDate,
+                r.Inspector,
+                r.IsFixedLength,
+                r.FixedLength
+            })
+            .ToListAsync();
+
+        if (isProcessInspection)
+        {
+            if (processGroupId.HasValue && siblingRecords.Any(r =>
+                r.ProcessGroupId == processGroupId.Value &&
+                string.Equals(InspectionItemDefs.ToSectionKey(r.SectionName), updateSectionKey, StringComparison.OrdinalIgnoreCase)))
+                throw new BusinessException($"工段「{SectionKeys.ToChinese(entity.SectionName)}」在该批次该生产模式中已存在过程检验记录，不能重复保存");
+        }
+        else
+        {
+            var duplicated = siblingRecords.Any(r =>
+                !IsProcessInspectionRecord(r.ProcessName) &&
+                r.InspectionDate.Date == request.InspectionDate.Date &&
+                string.Equals(InspectionItemDefs.ToSectionKey(r.SectionName), updateSectionKey, StringComparison.OrdinalIgnoreCase) &&
+                r.Inspector == effectiveInspector &&
+                string.Equals(
+                    r.IsFixedLength ? NormalizeFixedLength(r.FixedLength) : null,
+                    updateFixedLength, StringComparison.Ordinal));
+            if (duplicated)
+                throw new BusinessException("该批次已存在相同日期/检验项目/操作人/定尺长度的检验记录，不能重复保存");
         }
 
         entity.InspectionDate = request.InspectionDate;
@@ -1148,6 +1307,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         var weighingsByBatchId = allWeighings
             .GroupBy(w => w.ProductionBatchId)
             .ToDictionary(g => g.Key, g => (IReadOnlyCollection<BatchWeighing>)g.ToList());
+        // 各批次已有检验记录（2026-12-14 第 5 类锚点：过程检流转支数）——复用上方「已有成品检验记录」查询结果
+        var inspectionsByBatchId = existingByBatch.ToDictionary(
+            g => g.Key, g => (IReadOnlyCollection<QualityInspectionRecord>)g.Value);
 
         // 预查询：本次提交指定的生产模式行（2026-10-18 起为成检记录唯一归属）
         var requestedPgIds = requests
@@ -1159,15 +1321,53 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             ? new List<ProcessGroup>()
             : batchProcessGroups.Where(p => requestedPgIds.Contains(p.Id)).ToList();
 
-        // 预查询：冷轧拔前置所需生产记录
-        var coldRollDrawKeys = await _processDefService.GetColdRollOrDrawKeysAsync();
-        var existingColdRollDraw = await _context.ProductionRecords
-            .Where(r => allBatchIds.Contains(r.ProductionBatchId) && r.SectionName == SectionKeys.ColdRolling)
-            .Select(r => new { r.ProductionBatchId, r.ProcessGroupId })
+        // 预查询：前置工段所需生产记录（2026-12-14 修正：冷轧类→冷轧、冷拔类→冷拔，原实现两类都只查冷轧）
+        var sectionPrereqMap = await _processDefService.GetSectionPrerequisiteMapAsync();
+        var prereqSectionKeySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var r in allProductionRecords.Where(r =>
+                     string.Equals(r.SectionName, SectionKeys.ColdRolling, StringComparison.OrdinalIgnoreCase)
+                     || string.Equals(r.SectionName, SectionKeys.ColdDraw, StringComparison.OrdinalIgnoreCase)))
+            prereqSectionKeySet.Add($"{r.ProductionBatchId}|{r.ProcessGroupId}|{r.SectionName}");
+
+        // 预查询：委外区间（前置工段「委外覆盖算已执行」+ 成检门「模式已执行」共用）
+        var allOutsources = await _context.SectionOutsources
+            .AsNoTracking()
+            .Where(o => allBatchIds.Contains(o.ProductionBatchId))
             .ToListAsync();
-        var coldRollDrawExists = new HashSet<(int BatchId, int PgId)>(
-            existingColdRollDraw.Select(r => (r.ProductionBatchId, r.ProcessGroupId)));
-        var pendingColdRollDraw = new HashSet<(int BatchId, int PgId)>();
+        var outsourcesByBatchId = allOutsources
+            .GroupBy(o => o.ProductionBatchId)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        // 已执行证据（生产记录 / 检验记录 / 委外区间覆盖）→ 各批次已执行的生产模式 Id 集合
+        var executedPgIdsByBatchId = allProductionRecords
+            .GroupBy(r => r.ProductionBatchId)
+            .ToDictionary(g => g.Key, g => g.Select(r => r.ProcessGroupId).ToHashSet());
+        foreach (var kv in existingRecords.Where(f => f.ProcessGroupId.HasValue)
+                     .GroupBy(f => f.ProductionBatchId))
+        {
+            if (!executedPgIdsByBatchId.TryGetValue(kv.Key, out var set))
+                executedPgIdsByBatchId[kv.Key] = set = new HashSet<int>();
+            set.UnionWith(kv.Select(f => f.ProcessGroupId!.Value));
+        }
+        var outsourcedSectionKeySet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in batchProcessGroups.GroupBy(p => p.ProductionBatchId))
+        {
+            if (!executedPgIdsByBatchId.TryGetValue(group.Key, out var executedSet))
+                executedPgIdsByBatchId[group.Key] = executedSet = new HashSet<int>();
+
+            var rangeMap = group.BuildGlobalSectionSequenceMap();
+            foreach (var o in outsourcesByBatchId.GetValueOrDefault(group.Key, new List<SectionOutsource>()))
+            {
+                foreach (var (pgId, sectionKey) in rangeMap.EnumerateSectionRange(
+                             o.ProcessGroupId, o.SectionName,
+                             o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
+                             string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName))
+                {
+                    executedSet.Add(pgId);
+                    outsourcedSectionKeySet.Add($"{group.Key}|{pgId}|{sectionKey}");
+                }
+            }
+        }
 
         // 各批次默认生产模式行（未显式指定时使用）：优先「成检」行，其次最后一条生产模式（预成检）
         var defaultModeByBatchId = processGroupsByBatchId.ToDictionary(
@@ -1182,7 +1382,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         // 重复校验：日期 + 批次 + 检验项目 + 操作人 → 重复
         var errors = new List<string>();
         var activeEmployees = await _operatorNameValidator.LoadActiveAsync();
-        var seenKeys = new HashSet<string>(); // 本次提交内去重
+        var seenKeys = new HashSet<string>(); // 本次提交内去重（成品检验）
+        var pendingProcessKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // 本次提交内去重（过程检验：批次|模式|工段）
 
         // 生产模式行解析（2026-10-18：成检记录唯一归属；成检类型由生产模式名称推导）
         // ⚠️ 2026-11-02 起「表检」同时承担过程表检与成品表检，是否过程检验必须结合生产模式判定
@@ -1220,13 +1421,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             .Select((r, i) => ResolveEffectiveMode(r, batchLookup[r.ProductionBatchNo].Id, i))
             .ToList();
 
-        // 过程检验行 → 视作该生产模式已具备「冷轧拔」前置（同一提交内互证）
-        for (var i = 0; i < requests.Count; i++)
-        {
-            if (!effectiveModes[i].IsProcessRow || !effectiveModes[i].PgId.HasValue) continue;
-            pendingColdRollDraw.Add((batchLookup[requests[i].ProductionBatchNo].Id, effectiveModes[i].PgId!.Value));
-        }
-
         foreach (var (request, i) in requests.Select((r, idx) => (r, idx)))
         {
             var batch = batchLookup[request.ProductionBatchNo];
@@ -1239,6 +1433,15 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             // 检验员必填（2026-11-06）：原「空值直接通过」会让记录没有责任人
             if (string.IsNullOrWhiteSpace(request.Inspector))
                 errors.Add($"第{i + 1}行：检验员不能为空");
+
+            // 工段类型守卫（2026-12-14 P0）：检验记录只收「3检验 / 4检验备用」类工段
+            var categoryKey = InspectionItemDefs.ToSectionKey(SectionKeys.ToKey(request.SectionName) ?? request.SectionName) ?? request.SectionName;
+            if (!SectionCategoryHelper.IsInspectionSection(categoryKey, null))
+                errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」不属于检验工段（3检验/4检验备用），请在对应模块登记，不能作为检验记录提交");
+
+            // 检验支数强制必填（2026-12-14 用户拍板）
+            if (!request.Quantity.HasValue)
+                errors.Add($"第{i + 1}行：检验支数不能为空");
 
             // 操作人实名校验（非空才校验，逐行收集进 errors 末尾汇总抛）
             var unmatched = OperatorNameHelper.FindUnmatched(activeEmployees, request.Inspector);
@@ -1264,25 +1467,65 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                         InspectionItemDefs.ToSectionKey(f.SectionName), requestSectionKey, StringComparison.OrdinalIgnoreCase))
                     .ToList();
 
-                // 重复校验：同批次 + 同生产模式 + 同工段
+                // 重复校验：同批次 + 同生产模式 + 同工段（库内）
                 if (effectiveMode.PgId.HasValue
                     && processExisting.Any(f => f.ProcessGroupId == effectiveMode.PgId.Value))
                     errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」在该批次该生产模式中已存在过程检验记录，不能重复创建");
 
+                // 本次提交内去重：同批次 + 同生产模式 + 同工段（键归一为小写英文 Key）
+                if (effectiveMode.PgId.HasValue)
+                {
+                    var processKey = $"{batchId}|{effectiveMode.PgId.Value}|{requestSectionKey}";
+                    if (!pendingProcessKeys.Add(processKey))
+                        errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」与本次提交中其他行重复（同批次同生产模式同工段）");
+                }
+
                 // 「执行序号跳跃」规则已于 2026-11-06 统一废弃（与生产报工/去油酸洗同口径）
 
-                // 冷轧/冷拔前置校验
-                if (effectiveMode.PgId.HasValue && effectiveMode.ProcessName != null
-                    && coldRollDrawKeys.Contains(ProcessKeys.ToKey(effectiveMode.ProcessName) ?? effectiveMode.ProcessName))
+                // 前置工段校验（2026-12-14 修正）：冷轧类 →「冷轧」、冷拔类 →「冷拔」；
+                // 委外区间覆盖到该工段同样视为已执行（与报工侧前置判定同口径）。
+                if (effectiveMode.PgId.HasValue && effectiveMode.ProcessName != null)
                 {
-                    var hasColdRollDraw = coldRollDrawExists.Contains((batchId, effectiveMode.PgId.Value))
-                        || pendingColdRollDraw.Contains((batchId, effectiveMode.PgId.Value));
-                    if (!hasColdRollDraw)
-                        errors.Add($"第{i + 1}行：工序「{ProcessDisplayText(effectiveMode.ProcessName, processNameMap)}」必须首先存在「冷轧拔」生产记录，才能进行过程检验");
+                    var pgKey = ProcessKeys.ToKey(effectiveMode.ProcessName) ?? effectiveMode.ProcessName;
+                    if (!string.IsNullOrEmpty(pgKey)
+                        && sectionPrereqMap.TryGetValue(pgKey, out var requiredSection)
+                        && (string.Equals(requiredSection, SectionKeys.ColdRolling, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(requiredSection, SectionKeys.ColdDraw, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        var hasPrerequisite = prereqSectionKeySet.Contains(
+                                $"{batchId}|{effectiveMode.PgId.Value}|{requiredSection}")
+                            || outsourcedSectionKeySet.Contains(
+                                $"{batchId}|{effectiveMode.PgId.Value}|{requiredSection}");
+                        if (!hasPrerequisite)
+                            errors.Add($"第{i + 1}行：工序「{ProcessDisplayText(effectiveMode.ProcessName, processNameMap)}」必须首先存在「{SectionKeys.ToChinese(requiredSection)}」生产记录，才能进行过程检验");
+                    }
                 }
             }
             else
             {
+                // 生产模式顺序校验（2026-12-14 用户拍板，模式级）：
+                // 成检模式之前的每个生产模式都必须「已执行」（生产记录 / 检验记录 / 委外区间覆盖任一），
+                // 不要求整模式完工，防止「跳生产模式」直接做成品检验。
+                if (effectiveMode.PgId.HasValue)
+                {
+                    var batchGroups = processGroupsByBatchId.GetValueOrDefault(batchId) ?? new List<ProcessGroup>();
+                    // 只把「严格更小序号」视为前序：并列号（异常存量）按同一道处理，不互相前置
+                    var finalGroup = batchGroups.FirstOrDefault(p => p.Id == effectiveMode.PgId.Value);
+                    var priorGroups = finalGroup == null
+                        ? new List<ProcessGroup>()
+                        : batchGroups.Where(p => p.SequenceNumber < finalGroup.SequenceNumber).ToList();
+                    if (priorGroups.Count > 0)
+                    {
+                        var executedPgIds = executedPgIdsByBatchId.GetValueOrDefault(batchId);
+                        var missing = priorGroups
+                            .Where(pg => executedPgIds == null || !executedPgIds.Contains(pg.Id))
+                            .Select(pg => $"第{pg.SequenceNumber}道「{ProcessDisplayText(pg.ProcessName, processNameMap)}」")
+                            .ToList();
+                        if (missing.Count > 0)
+                            errors.Add($"第{i + 1}行：生产模式{string.Join("、", missing)}尚未执行，不能提交成品检验记录；请先完成该模式报工、过程检验或委外登记");
+                    }
+                }
+
                 // ===== 成品检验：日期 + 检验项目 + 操作人 + 定尺长度 去重 =====
                 // 2026-11-02：归一比较 —— 存量记录可能存老枚举名（VisualInspection）
                 // 2026-11-13：「定尺长度」并入判重键 —— 同批次/同日期/同项目/同操作人下不同定尺长度
@@ -1305,25 +1548,13 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                     errors.Add($"第{i + 1}行：与本次提交中其他行的日期/批次/检验项目/操作人/定尺长度重复");
             }
 
-            // 检验支数 = 流转支数 + 严重次品支（让步支数含在流转支数内）
-            if (request.Quantity.HasValue)
-            {
-                var sum = (request.QualifiedQuantity ?? 0) + (request.DefectTotalQuantity ?? 0);
-                if (request.Quantity.Value != sum)
-                    errors.Add($"第{i + 1}行：检验支数({request.Quantity}) ≠ 流转支数({request.QualifiedQuantity ?? 0}) + 严重次品支({request.DefectTotalQuantity ?? 0}) = {sum}");
-            }
-
-            // 让步支数不得超过流转支数
-            if ((request.ConcessionQuantity ?? 0) > (request.QualifiedQuantity ?? 0))
-                errors.Add($"第{i + 1}行：让步支数({request.ConcessionQuantity})不能大于流转支数({request.QualifiedQuantity ?? 0})");
-
-            // 检验重量不能大于批次现有效原料重量
-            if (request.Weight.HasValue && request.Weight > 0)
-            {
-                var maxWeight = batch.CurrentValidWeight ?? batch.InputWeight;
-                if (request.Weight.Value > maxWeight)
-                    errors.Add($"第{i + 1}行：检验重量({request.Weight})不能大于现有效原料重量({maxWeight})");
-            }
+            // 支数平衡 + 让步支数 + 检验重量（2026-12-14 抽取公共单行校验）
+            if (CheckQuantityBalance(request.Quantity, request.QualifiedQuantity, request.DefectTotalQuantity) is { } balanceErr)
+                errors.Add($"第{i + 1}行：{balanceErr}");
+            if (CheckConcessionQuantity(request.ConcessionQuantity, request.QualifiedQuantity) is { } concessionErr)
+                errors.Add($"第{i + 1}行：{concessionErr}");
+            if (CheckInspectionWeight(request.Weight, batch.CurrentValidWeight ?? batch.InputWeight) is { } weightErr)
+                errors.Add($"第{i + 1}行：{weightErr}");
 
             // 定尺长度校验（2026-12-07 改为只认工单）：「定尺」= 是 → 必填（过程检 / 成检一律生效）；
             // 仅成检做归属工单校验；「定尺」= 否 → 不校验（写入侧清空定尺长度）。
@@ -1343,14 +1574,6 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 if (fixedLengthErr != null)
                     errors.Add($"第{i + 1}行：{fixedLengthErr}");
             }
-
-            if (!isProcessRow)
-            {
-                // 成检支数上限（2026-11-06）：检验支数 ≤ 本批次理论成品支 × 3
-                var quantityErr = CheckFinalInspectionQuantity(request.Quantity, batch.TheoreticalOutputQty);
-                if (quantityErr != null)
-                    errors.Add($"第{i + 1}行：{quantityErr}");
-            }
         }
         if (errors.Any())
             throw new BusinessException(string.Join("；", errors));
@@ -1369,7 +1592,8 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 productionRecordsByBatchId.GetValueOrDefault(batchOfRow.Id) ?? Array.Empty<ProductionRecord>(),
                 weighingsByBatchId.GetValueOrDefault(batchOfRow.Id) ?? Array.Empty<BatchWeighing>(),
                 modeOfRow.PgId,
-                modeOfRow.ProcessName);
+                modeOfRow.ProcessName,
+                inspectionsByBatchId.GetValueOrDefault(batchOfRow.Id) ?? Array.Empty<QualityInspectionRecord>());
 
             // 自动重量（2026-12-14）：成检/非成检统一「本道次单支重 × 检验支数」
             var quantityOfRow = requests[i].Quantity;
@@ -1411,6 +1635,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 IsFixedLength = r.IsFixedLength,
                 FixedLength = r.IsFixedLength ? NormalizeFixedLength(r.FixedLength) : null,
                 Shift = r.Shift ?? ShiftHelper.GetShiftByTime(),
+                EquipmentName = r.EquipmentName,
                 Inspector = r.Inspector,
                 Quantity = r.Quantity ?? 0,
                 // 重量兜底（2026-12-13）：非成检称重优先 → 本道次理论兜底；成检仍为成品单支重 × 检验支数
@@ -1819,6 +2044,11 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             .AsNoTracking()
             .Where(w => w.ProductionBatchId == batch.ProductionBatchId)
             .ToListAsync();
+        // 过程检流转支数（2026-12-14 第 5 类锚点）——成检记录由解析器内部排除
+        var batchInspections = await _context.QualityInspectionRecords
+            .AsNoTracking()
+            .Where(q => q.ProductionBatchId == batch.ProductionBatchId)
+            .ToListAsync();
         var batchEntity = await _context.ProductionBatches
             .AsNoTracking()
             .FirstAsync(b => b.Id == batch.ProductionBatchId);
@@ -1833,14 +2063,16 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 batchRecords,
                 batchWeighings,
                 mode.ProcessGroupId,
-                mode.ProcessName);
+                mode.ProcessName,
+                batchInspections);
 
-            // 「检验支数」参考锚点 = 本生产模式末尾最近的可实测点位（只认断切/定尺累计，支数不自动写入）。
-            // 无可实测断切/定尺锚点 → 理论兜底（本模式投入支数 × 本模式断切倍率）+ 提示核对。
+            // 「检验支数」参考锚点 = 本生产模式末尾最近的可实测点位（本模式断切/定尺累计 + 过程检流转支数，
+            // 含同模式前序过程检；同模式锚点单支重已含本道次损耗、不再二次扣减 —— 2026-12-14 修订）。
+            // 无可实测锚点 → 理论兜底（本模式投入支数 × 本模式断切倍率）+ 提示核对。
             var pg = lookupGroups.FirstOrDefault(g => g.Id == mode.ProcessGroupId);
             var anchor = QuantityAnchorResolver.Resolve(
                 batchEntity, lookupGroups, batchRecords, batchWeighings, mode.ProcessGroupId, null,
-                quantityChangeOnly: true);
+                quantityChangeOnly: true, inspections: batchInspections);
 
             if (anchor.HasAnchor && pg != null)
             {

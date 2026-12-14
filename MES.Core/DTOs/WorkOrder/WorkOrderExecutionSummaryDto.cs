@@ -199,18 +199,6 @@ public class WorkOrderExecutionSummaryDto
     /// <summary>实时预损成支 = Σ 关联批次 RealtimePreLossOutputQty（只累计尚未报工的道次）</summary>
     public decimal RealtimePreLossOutputQty { get; set; }
     public decimal ValidOutputWeight { get; set; }
-    // ========== Group 14: 返整执行 ==========
-    public int? ReworkTheoreticalProduceQty { get; set; }
-    public decimal? ReworkTheoreticalProduceWeight { get; set; }
-    public decimal? PendingReworkOutputQty { get; set; }
-    public decimal? PendingReworkOutputWeight { get; set; }
-    public int ReworkStatus { get; set; }
-    public string ReworkStatusText => IntStatusDisplayHelper.GetInputStatusText(ReworkStatus);
-    public string? ReworkInputConsistency { get; set; }
-    public string? ReworkInputConsistencyText => ReworkInputConsistency;
-    public decimal ReworkTheoreticalOutputQty { get; set; }
-    public decimal ReworkTheoreticalOutputWeight { get; set; }
-
     // ========== Group 15: 次品总量 ==========
     public int? ProcessInspectionDefectQty { get; set; }
     public int? FinalInspectionDefectQty { get; set; }

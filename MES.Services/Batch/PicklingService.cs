@@ -334,14 +334,15 @@ public class PicklingService : IPicklingService
                 && pr.ProcessGroupId == processGroupId
                 && pr.SectionName == request.SectionName);
         if (dupExists)
-            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建");
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建；若为返工，请先删除原记录后重新提交");
 
-        // 该批次全部生产模式 + 委外（多工段委外按「起始→截止」全局工位区间覆盖判定）
+        // 该批次全部生产模式 + 外协委外（多工段委外按「起始→截止」全局工位区间覆盖判定）
+        // 厂内虚拟发外（IsInternal）只作位置标记，允许与入缸记录并存
         var batchPgs = await _context.ProcessGroups
             .Where(p => p.ProductionBatchId == batch.Id)
             .ToListAsync();
         var batchOutsources = await _context.SectionOutsources
-            .Where(o => o.ProductionBatchId == batch.Id)
+            .Where(o => o.ProductionBatchId == batch.Id && !o.IsInternal)
             .ToListAsync();
         var rangeMap = batchPgs.BuildGlobalSectionSequenceMap();
 
@@ -358,9 +359,9 @@ public class PicklingService : IPicklingService
                     && string.Equals(k.SectionKey, key, StringComparison.OrdinalIgnoreCase)));
         }
 
-        // 去油/酸洗：本厂入缸与委外（SectionOutsource）两种执行形态二选一，禁止并存
+        // 去油/酸洗：本厂入缸与外协委外（SectionOutsource，IsInternal=false）两种执行形态二选一，禁止并存
         if (CoveredByOutsource(processGroupId, request.SectionName))
-            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记委外，不能同时登记入缸；请先删除委外记录");
+            throw new BusinessException($"工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记外协委外，不能同时登记入缸；请先删除委外记录");
 
         // 规则④：变形类生产模式必须先有对应前置工段记录
         //   冷轧类 →「冷轧」；拉机（冷拔）类 →「冷拔」；其它变形类（弯管/打波/打翅等）→「其它变形」
@@ -379,40 +380,9 @@ public class PicklingService : IPicklingService
             }
         }
 
-        // 规则③：执行序号跳跃限制 — 对比该批次「该生产模式」在此日期前已执行的最大序号
-        //   （合表后生产记录/入缸同表，涵盖生产记录/委外/过程检验3类；生产模式内部序号各自从 1 开始，故按生产模式分组比较）
-        if (sequenceNumber > 0)
-        {
-            var prevMax = 0;
-            // 生产记录（含酸洗行）
-            var prodMax = await _context.ProductionRecords
-                .Where(r => r.ProductionBatchId == batch.Id && r.ProcessGroupId == processGroupId && r.ExecDate.Date < request.InDate.Date)
-                .MaxAsync(r => (int?)r.SequenceNumber) ?? 0;
-            if (prodMax > prevMax) prevMax = prodMax;
-            // 工段委外（多工段按区间覆盖本生产模式内的工位，取组内最大序号）
-            foreach (var o in batchOutsources.Where(o => o.SendOutDate.Date < request.InDate.Date))
-            {
-                foreach (var k in rangeMap.EnumerateSectionRange(
-                             o.ProcessGroupId, o.SectionName,
-                             o.EndProcessGroupId > 0 ? o.EndProcessGroupId : o.ProcessGroupId,
-                             string.IsNullOrEmpty(o.EndSectionName) ? o.SectionName : o.EndSectionName))
-                {
-                    if (k.ProcessGroupId != processGroupId) continue;
-                    var pgEntity = batchPgs.FirstOrDefault(p => p.Id == k.ProcessGroupId);
-                    var outsourceSeq = pgEntity?.GetSectionSequence(k.SectionKey) ?? 0;
-                    if (outsourceSeq > prevMax) prevMax = outsourceSeq;
-                }
-            }
-            // 全部检验记录（过程 + 成品）：与批次进度三源合一同一口径
-            var inspectMax = await _context.QualityInspectionRecords
-                .Where(pi => pi.ProductionBatchId == batch.Id && pi.ProcessGroupId == processGroupId && pi.InspectionDate.Date < request.InDate.Date)
-                .MaxAsync(pi => (int?)pi.SequenceNumber) ?? 0;
-            if (inspectMax > prevMax) prevMax = inspectMax;
-
-            var maxAllowed = prevMax + 7;
-            if (sequenceNumber > maxAllowed)
-                throw new BusinessException($"执行序号({sequenceNumber})超过该日期前已执行最大值({prevMax})+7={maxAllowed}");
-        }
+        // 「执行序号跳跃」规则已于 2026-11-06 统一废弃（生产报工/去油酸洗/过程检验三条路径一致）：
+        // 序号只表达工段在生产模式内的步骤位置，恒按配置解析（上方 pg.GetSectionSequence），
+        // 不作为「本模式内跨日期一次跳太远」的人为约束。
 
         // 生产模式列表用于计算产类（复用前面已加载的 batchPgs）
         var pgList = batchPgs;
@@ -503,7 +473,7 @@ public class PicklingService : IPicklingService
             .GroupBy(pg => pg.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 预查询已有的酸洗记录（用于重复校验和跳跃验证）
+        // 预查询已有的酸洗记录（用于重复校验）
         var existingRecords = await _context.ProductionRecords
             .Where(pr => allBatchIds.Contains(pr.ProductionBatchId)
                 && (pr.SectionName == SectionKeys.Degrease || pr.SectionName == SectionKeys.Pickle))
@@ -530,9 +500,11 @@ public class PicklingService : IPicklingService
             .Select(o => new
             {
                 o.ProductionBatchId, o.ProcessGroupId, o.SectionName,
-                o.EndProcessGroupId, o.EndSectionName
+                o.EndProcessGroupId, o.EndSectionName, o.IsInternal
             })
             .ToListAsync();
+        // 外协委外（IsInternal=false）覆盖集合：入缸与外协二选一（厂内虚拟发外只作位置标记，允许并存）
+        var externalOutsourceCoverage = new HashSet<(int BatchId, int PgId, string SectionKey)>();
         foreach (var item in outsourcedDeformation)
         {
             var map = pgByBatch.GetValueOrDefault(item.ProductionBatchId)?.BuildGlobalSectionSequenceMap();
@@ -544,6 +516,8 @@ public class PicklingService : IPicklingService
             {
                 if (deformationSectionNames.Contains(k.SectionKey, StringComparer.OrdinalIgnoreCase))
                     existingDeformation.Add((item.ProductionBatchId, k.ProcessGroupId, k.SectionKey));
+                if (!item.IsInternal)
+                    externalOutsourceCoverage.Add((item.ProductionBatchId, k.ProcessGroupId, k.SectionKey));
             }
         }
 
@@ -625,6 +599,14 @@ public class PicklingService : IPicklingService
                 continue;
             }
 
+            // 去油/酸洗：本厂入缸与外协委外（IsInternal=false）二选一（厂内虚拟发外不受限）
+            if (externalOutsourceCoverage.Contains(
+                    (batchId, processGroupId.Value, SectionKeys.ToKey(request.SectionName) ?? request.SectionName)))
+            {
+                errors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式已登记外协委外，不能同时登记入缸；请先删除委外记录");
+                continue;
+            }
+
             // 规则：加工重量不能大于批次现有效原料重量
             if (request.Weight.HasValue && request.Weight > 0 && request.Weight > (batch.CurrentValidWeight ?? batch.InputWeight))
             {
@@ -641,7 +623,7 @@ public class PicklingService : IPicklingService
                 var dupInPending = pendingKeys.Contains(key);
                 if (dupInDb || dupInPending)
                 {
-                    errors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建");
+                    errors.Add($"第{i + 1}行：工段「{SectionDisplayText(request.SectionName, sectionNameMap)}」在该批次该生产模式中已存在入缸记录，不能重复创建；若为返工，请先删除原记录后重新提交");
                     continue;
                 }
                 pendingKeys.Add(key);

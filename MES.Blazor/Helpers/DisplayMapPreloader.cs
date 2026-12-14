@@ -11,8 +11,8 @@ namespace MES.Blazor.Helpers;
 /// ⚠️ 桌面 <c>MainLayout</c> 与手机 <c>MobileLayout</c> 必须共用本方法 —— 两壳各写一份必然漂移。
 /// 2026-09-27 事故即此：<c>MobileLayout</c> 一个映射都没加载，手机端不仅配置表改过名的工段
 /// （含全部自定义工段）显示英文，连被改过名的工段 / 生产模式 / 枚举 / 字典名也全部回落静态兜底常量。
-/// 当前工段键空间 40 个（32 生产工段 + 8 检验项），全部在
-/// <see cref="MES.Core.Constants.SectionKeys.All"/> 内，故任何工段 Key 都能回落
+/// 当前工段键空间 39 个（32 生产工段 + 7 检验项槽位；检验项共 8 项，其中「表检」<c>Inspection</c> 在 32 生产工段内），
+/// 全部在 <see cref="MES.Core.Constants.SectionKeys.All"/> 内，故任何工段 Key 都能回落
 /// <see cref="MES.Core.Constants.SectionKeys.ToChinese"/> 得到标准中文名。
 /// </para>
 /// </summary>

@@ -21,8 +21,8 @@ public static class ProductionSummaryHelper
     };
 
     /// <summary>
-    /// 近日/月度生产量数据全工段汇总行集合：SectionDefs 全部 42 个工段中文（内核 34 生产工段，内抛+内修磨合并为一行；
-    /// 8 个检验项「表检」以外的项不入行，见 <see cref="BuildSummaryAllSectionTabs"/>），
+    /// 近日/月度生产量数据全工段汇总行集合：SectionDefs 全部 39 个工段中文（32 生产工段，内抛+内修磨合并为一行；
+    /// 7 个检验项槽位中「表检」以外的项不入行、表检保留独立行，见 <see cref="BuildSummaryAllSectionTabs"/>），
     /// 其中冷轧拔工段按所在生产模式分化为多行（含暂未启用的 90 冷轧）+ 检验-荒管/检验-在制。
     /// 与批次计划工段筛选 Tab（已配置驱动，BatchPlanSectionTabs.All 已删）解耦：本汇总恒按全工段归行，
     /// 不随 Tab 选项变化；冷轧拔分化行含暂未启用生产模式，与筛选 Tab 的逐生产模式 Tab 口径不同。
@@ -42,7 +42,7 @@ public static class ProductionSummaryHelper
                 continue;
             }
             if (cn == SectionDefs.InnerGrinding) continue;   // 与内抛合并为「内抛+内修磨」
-            // 8 个检验项（「表检」除外，其保留独立行）不入本汇总：
+            // 其余 7 个检验项（「表检」除外，其保留独立行）不入本汇总：
             // 检验数据由末尾的「检验-荒管/检验-在制」两个专行承接
             var key = SectionKeys.ToKey(cn);
             if (key != null && key != SectionKeys.Inspection && InspectionItemDefs.IsInspectionItemField(key))

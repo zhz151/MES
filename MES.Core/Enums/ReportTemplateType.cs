@@ -16,7 +16,7 @@ public enum ReportTemplateType
 {
     /// <summary>普通报工（生产工段或检验项由工位「工段/检验项」列表达，不再区分报工类型）</summary>
     ProductionRecord,
-    /// <summary>入缸完工（扫一次码，手机上选入缸或完工）</summary>
+    /// <summary>入缸出缸（扫一次码，手机上选入缸或出缸）</summary>
     PicklingInOut,
     /// <summary>委外收发（扫一次码，手机上选发出或回收）</summary>
     SubcontractInOut,

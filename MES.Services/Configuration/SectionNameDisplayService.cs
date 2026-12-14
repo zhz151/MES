@@ -8,7 +8,7 @@ namespace MES.Services.Configuration;
 /// <summary>
 /// 工段显示名解析服务：Key（英文，存储）↔ 中文（显示）双向转换。
 /// 显示名优先取配置表 StandardWorkDays.SectionName（按 SectionKey，一工段一行），
-/// 缺行/禁用时兜底 SectionDefs 规范中文，保证 42 个 Key 全覆盖。
+/// 缺行/禁用时兜底 SectionDefs 规范中文，保证 39 个 Key 全覆盖。
 /// </summary>
 public class SectionNameDisplayService : ISectionNameDisplayService
 {

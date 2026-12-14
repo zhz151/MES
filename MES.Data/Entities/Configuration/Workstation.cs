@@ -19,7 +19,7 @@ public class Workstation : BaseEntity
     /// 工段/检验项 — 一律存标准 Key（2026-12-11 起）。
     /// <para>
     /// 普通报工 = 生产工段 Key 或 8 个检验项 Key（含「表检」<c>Inspection</c>）；
-    /// 入缸完工 = 生产工段 Key；
+    /// 入缸出缸 = 生产工段 Key；
     /// 委外收发 / 坯料称重 / 巡检 / 自检 = 不绑定工段，恒为 null。
     /// </para>
     /// </summary>

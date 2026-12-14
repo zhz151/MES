@@ -225,16 +225,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 SplitInputWeight = e.SplitInputWeight,
                 SplitInputQuantity = e.SplitInputQuantity,
                 InputMultiple = e.InputMultiple,
-                // Group 14
-                ReworkTheoreticalProduceQty = e.ReworkTheoreticalProduceQty,
-                ReworkTheoreticalProduceWeight = e.ReworkTheoreticalProduceWeight,
-                PendingReworkOutputQty = e.PendingReworkOutputQty,
-                PendingReworkOutputWeight = e.PendingReworkOutputWeight,
-                ReworkStatus = e.ReworkStatus,
-                ReworkInputConsistency = e.ReworkInputConsistency,
-                ReworkTheoreticalOutputQty = e.ReworkTheoreticalOutputQty,
-                ReworkTheoreticalOutputWeight = e.ReworkTheoreticalOutputWeight,
-
                 // Group 15 次品总量
                 ProcessInspectionDefectQty = e.ProcessInspectionDefectQty,
                 FinalInspectionDefectQty = e.FinalInspectionDefectQty,
@@ -1799,28 +1789,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         summary.RealtimePreLossOutputQty = targetBatches.Sum(b => (decimal)(b.RealtimePreLossOutputQty ?? 0));
         summary.ValidOutputWeight = targetBatches.Sum(b => (decimal)(b.RealtimeTheoreticalOutputWeight ?? 0));
 
-        // 理论返整可产成支恒为空：检验记录「返整重量」列已于 2026-11-02 删除，无数据来源
-        summary.ReworkTheoreticalProduceQty = null;
-
-        // 是否必返整（ReworkInputConsistency）由工单级计算在 ComputeWorkOrderInputAggregation 统一判定，此处不设置
-
-        // 返整理论成品支/重恒为 0：生产类型「返整」已于 2026-11-10 移除（批次投料只允许仓库出库/编号拆分），
-        // 原 reworkBatches 循环（及配置 MaterialPlanStatus/QualifiedRate 消费点）已于 2026-11-13 随死配置一并删除。
-
-        // 理论返整可产成重：返整量字段随检验记录口径收敛于 2026-11-02 删除，恒为空
-        summary.ReworkTheoreticalProduceWeight = null;
-
-        // 待返整成支 = 理论返整可产成支 − 返整理论成品支（无可产成支为空，负值归0）
-        summary.PendingReworkOutputQty = summary.ReworkTheoreticalProduceQty.HasValue
-            ? Math.Max(0m, summary.ReworkTheoreticalProduceQty.Value - summary.ReworkTheoreticalOutputQty)
-            : null;
-
-        // 待返整成重 = 理论返整可产成重 − 返整理论成品重（无可产成重为空，负值归0）
-        summary.PendingReworkOutputWeight = summary.ReworkTheoreticalProduceWeight.HasValue
-            ? Math.Max(0m, summary.ReworkTheoreticalProduceWeight.Value - summary.ReworkTheoreticalOutputWeight)
-            : null;
-
-        // Group 12: 流转成品比 =（流转成品 + 返整理论产出）÷ 工单需求；负值归零
+        // Group 12: 流转成品比 = 流转成品 ÷ 工单需求；负值归零
         // 2026-11-13：流转成品取批次「实时成品支/重」，本身不扣次品（次品单列展示）
         // 2026-11-13：定尺族支数口径再扣「实时预损成支」（尚未报工道次的预计损耗），
         //   与「原始投料」组工单投料比（投料成品支 − 投料预损成支）同构；重量口径不变
@@ -1832,8 +1801,8 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         var flowOutputQty = flowBatches.Sum(b => (decimal)(b.RealtimeTheoreticalOutputQty ?? 0));
         var flowOutputWeight = flowBatches.Sum(b => (decimal)(b.RealtimeTheoreticalOutputWeight ?? 0));
         var flowPreLossQty = flowBatches.Sum(b => (decimal)(b.RealtimePreLossOutputQty ?? 0));
-        var combinedFlowQty = Math.Max(0, flowOutputQty + summary.ReworkTheoreticalOutputQty);
-        var combinedFlowWeight = Math.Max(0, flowOutputWeight + summary.ReworkTheoreticalOutputWeight);
+        var combinedFlowQty = Math.Max(0, flowOutputQty);
+        var combinedFlowWeight = Math.Max(0, flowOutputWeight);
         var flowExceedRate = summary.LengthStatus.IsFixedFamily() ? fixedSatisfied : nonFixedSatisfied;
         var (flowRatio, flowStatus) = ComputeFlowRatioAndStatus(
             summary.LengthStatus, combinedFlowQty, flowPreLossQty,
@@ -2104,7 +2073,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
         foreach (var group in workOrderGroups)
         {
-            var groupWorkOrders = group.Select(g => g.WorkOrder).ToList();
             var groupSummaries = group.Select(g => g.Summary).ToList();
 
             // Group 3 的工单级用料计划（满足率/状态）已从 WorkOrderListSummary 预读，不再重算
@@ -2123,52 +2091,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             else if (totalMissing / totalPlan <= 1 - planExecLowerBound) planExec = 3;  // 计划落实（缺口≤3%）
             else planExec = 2;                                                           // 执行中
             foreach (var s in groupSummaries) s.MaterialPlanExecutionStatus = planExec;
-
-            var totalQty = groupWorkOrders.Sum(wo => wo.TotalQuantity);
-            var totalWeight = groupWorkOrders.Sum(wo => wo.TotalWeight);
-
-            if (totalQty > 0 || totalWeight > 0)
-            {
-                var isFixed = groupSummaries.First().LengthStatus.IsFixedFamily();
-
-                // Group 14: 附返整工单状态 —— 流转成品（已扣理算次品）+ 理论返整可产成，负值归零
-                // 2026-11-11：次品已在 ValidOutputQty 中扣除，此处不再重复减 FinalInspectionDefectQty
-                var totalWithReworkQty = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputQty + (s.ReworkTheoreticalProduceQty ?? 0)));
-                var totalWithReworkWeight = Math.Max(0, groupSummaries.Sum(s => s.ValidOutputWeight + (s.ReworkTheoreticalProduceWeight ?? 0)));
-
-                decimal reworkMainRatio;
-                if (isFixed)
-                {
-                    reworkMainRatio = totalQty > 0
-                        ? Math.Round(totalWithReworkQty / totalQty * 100, 2)
-                        : 0;
-                }
-                else
-                {
-                    reworkMainRatio = totalWeight > 0
-                        ? Math.Round(totalWithReworkWeight / totalWeight * 100, 2)
-                        : 0;
-                }
-
-                var reworkExceedRate = isFixed ? fixedSatisfied : nonFixedSatisfied;
-                int reworkMainStatus;
-                if (reworkMainRatio <= 0)
-                    reworkMainStatus = 0;
-                else if (reworkMainRatio > reworkExceedRate)
-                    reworkMainStatus = 3;      // 超量
-                else if (reworkMainRatio >= supplySatisfiedRate)
-                    reworkMainStatus = 2;
-                else
-                    reworkMainStatus = 1;
-
-                // 是否必返整：附返整状态=满足/超量 且 有效流转状态未满足（未投料/部分；超量视为满足）
-                var mustRework = reworkMainStatus >= 2 && groupSummaries[0].FlowStatus is 0 or 1;
-                foreach (var s in groupSummaries)
-                {
-                    s.ReworkStatus = reworkMainStatus;
-                    s.ReworkInputConsistency = mustRework ? "是" : "否";
-                }
-            }
 
             // G4 估算用料状态：按「估算投料总比」判定，与「用料计划状态」共用 PlanRateCalculator.EvaluateStatus
             // （损耗折算 + 小批量规则，阈值全部来自配置表 MaterialPlanStatus 分类）
@@ -3327,15 +3249,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
         target.ValidOutputQty = source.ValidOutputQty;
         target.RealtimePreLossOutputQty = source.RealtimePreLossOutputQty;
         target.ValidOutputWeight = source.ValidOutputWeight;
-        // Group 14
-        target.ReworkTheoreticalProduceQty = source.ReworkTheoreticalProduceQty;
-        target.ReworkTheoreticalProduceWeight = source.ReworkTheoreticalProduceWeight;
-        target.PendingReworkOutputQty = source.PendingReworkOutputQty;
-        target.PendingReworkOutputWeight = source.PendingReworkOutputWeight;
-        target.ReworkStatus = source.ReworkStatus;
-        target.ReworkInputConsistency = source.ReworkInputConsistency;
-        target.ReworkTheoreticalOutputQty = source.ReworkTheoreticalOutputQty;
-        target.ReworkTheoreticalOutputWeight = source.ReworkTheoreticalOutputWeight;
 
         // Group 15 次品总量
         target.ProcessInspectionDefectQty = source.ProcessInspectionDefectQty;
@@ -3876,7 +3789,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.ProductionFlowProperty,
                     s.ProductionAttentionProcess,
                     s.AdjustmentRemark,
-                    s.ReworkInputConsistency,
                     s.LengthStatus,
                     // 日期
                     s.SignDate,
@@ -3916,7 +3828,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.CapacityWorkDays,
                     s.DaysDiffFromDelivery,
                     s.MaxBatchRemainingWorkDays,
-                    s.ReworkTheoreticalProduceQty,
                     s.ProcessInspectionDefectQty,
                     s.FinalInspectionDefectQty,
                     // 小数（含可空）
@@ -3952,11 +3863,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                     s.SubProdRecoveryStatus,
                     s.SubProdRecoveredQty,
                     s.SubProdRecoveredWeight,
-                    s.ReworkTheoreticalProduceWeight,
-                    s.PendingReworkOutputQty,
-                    s.PendingReworkOutputWeight,
-                    s.ReworkTheoreticalOutputQty,
-                    s.ReworkTheoreticalOutputWeight,
                     s.ConvertedFinishedDefectQty,
                     s.ConvertedFinishedDefectWeight,
                     s.PiercingPlanWeight,
@@ -4068,7 +3974,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["CurrentProcess"] = attentionProcessOptions,
                 ["NextProcess"] = attentionProcessOptions,
                 ["AdjustmentRemark"] = all.Where(x => x.AdjustmentRemark != null).Select(x => x.AdjustmentRemark!).Distinct().OrderBy(x => x).ToList(),
-                ["ReworkInputConsistency"] = all.Where(x => x.ReworkInputConsistency != null).Select(x => x.ReworkInputConsistency!).Distinct().OrderBy(x => x).ToList(),
                 ["StandardGrade"] = threeFieldRows.Where(r => r.StandardGrade != null).Select(r => r.StandardGrade!).Distinct().OrderBy(x => x).ToList(),
                 ["DeliveryStateAppendix"] = threeFieldRows.Where(r => r.DeliveryStateAppendix != null).Select(r => r.DeliveryStateAppendix!).Distinct().OrderBy(x => x).ToList(),
 
@@ -4111,7 +4016,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["CapacityWorkDays"] = DistinctNullableInts(all.Select(x => x.CapacityWorkDays)),
                 ["DaysDiffFromDelivery"] = DistinctNullableInts(all.Select(x => x.DaysDiffFromDelivery)),
                 ["MaxBatchRemainingWorkDays"] = DistinctNullableInts(all.Select(x => x.MaxBatchRemainingWorkDays)),
-                ["ReworkTheoreticalProduceQty"] = DistinctNullableInts(all.Select(x => x.ReworkTheoreticalProduceQty)),
                 ["ProcessInspectionDefectQty"] = DistinctNullableInts(all.Select(x => x.ProcessInspectionDefectQty)),
                 ["FinalInspectionDefectQty"] = DistinctNullableInts(all.Select(x => x.FinalInspectionDefectQty)),
 
@@ -4143,11 +4047,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
                 ["OrderInboundWeight"] = DistinctDecimals(all.Select(x => x.OrderInboundWeight)),
                 ["OrderExemptTransferRatio"] = DistinctNullableDecimals(all.Select(x => x.OrderExemptTransferRatio)),
                 ["OrderExemptTransferWeight"] = DistinctDecimals(all.Select(x => x.OrderExemptTransferWeight)),
-                ["ReworkTheoreticalProduceWeight"] = DistinctNullableDecimals(all.Select(x => x.ReworkTheoreticalProduceWeight)),
-                ["PendingReworkOutputQty"] = DistinctNullableDecimals(all.Select(x => x.PendingReworkOutputQty)),
-                ["PendingReworkOutputWeight"] = DistinctNullableDecimals(all.Select(x => x.PendingReworkOutputWeight)),
-                ["ReworkTheoreticalOutputQty"] = DistinctDecimals(all.Select(x => x.ReworkTheoreticalOutputQty)),
-                ["ReworkTheoreticalOutputWeight"] = DistinctDecimals(all.Select(x => x.ReworkTheoreticalOutputWeight)),
                 ["PiercingPlanWeight"] = DistinctDecimals(all.Select(x => x.PiercingPlanWeight)),
                 ["PiercingSubOutWeight"] = DistinctDecimals(all.Select(x => x.PiercingSubOutWeight)),
                 ["PiercingSubInWeight"] = DistinctDecimals(all.Select(x => x.PiercingSubInWeight)),
@@ -4966,24 +4865,6 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             ("theoreticalcutoffdate", true) => query.OrderByDescending(x => x.TheoreticalCutoffDate),
             ("cutoffarrivaldate", false) => query.OrderBy(x => x.CutoffArrivalDate),
             ("cutoffarrivaldate", true) => query.OrderByDescending(x => x.CutoffArrivalDate),
-
-            // G14
-            ("reworktheoreticalproduceqty", false) => query.OrderBy(x => x.ReworkTheoreticalProduceQty),
-            ("reworktheoreticalproduceqty", true) => query.OrderByDescending(x => x.ReworkTheoreticalProduceQty),
-            ("reworktheoreticalproduceweight", false) => query.OrderBy(x => x.ReworkTheoreticalProduceWeight),
-            ("reworktheoreticalproduceweight", true) => query.OrderByDescending(x => x.ReworkTheoreticalProduceWeight),
-            ("pendingreworkoutputqty", false) => query.OrderBy(x => x.PendingReworkOutputQty),
-            ("pendingreworkoutputqty", true) => query.OrderByDescending(x => x.PendingReworkOutputQty),
-            ("pendingreworkoutputweight", false) => query.OrderBy(x => x.PendingReworkOutputWeight),
-            ("pendingreworkoutputweight", true) => query.OrderByDescending(x => x.PendingReworkOutputWeight),
-            ("reworkstatus", false) => query.OrderBy(x => x.ReworkStatus),
-            ("reworkstatus", true) => query.OrderByDescending(x => x.ReworkStatus),
-            ("reworkinputconsistency", false) => query.OrderBy(x => x.ReworkInputConsistency),
-            ("reworkinputconsistency", true) => query.OrderByDescending(x => x.ReworkInputConsistency),
-            ("reworktheoreticaloutputqty", false) => query.OrderBy(x => x.ReworkTheoreticalOutputQty),
-            ("reworktheoreticaloutputqty", true) => query.OrderByDescending(x => x.ReworkTheoreticalOutputQty),
-            ("reworktheoreticaloutputweight", false) => query.OrderBy(x => x.ReworkTheoreticalOutputWeight),
-            ("reworktheoreticaloutputweight", true) => query.OrderByDescending(x => x.ReworkTheoreticalOutputWeight),
 
             // G15 次品总量
             ("processinspectiondefectqty", false) => query.OrderBy(x => x.ProcessInspectionDefectQty),

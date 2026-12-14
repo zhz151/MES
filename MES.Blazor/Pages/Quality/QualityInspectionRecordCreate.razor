@@ -406,6 +406,10 @@
         /// <summary>用户在本行手工改过重量（与 AutoWeight 不一致时不自动覆盖）</summary>
         public bool IsWeightManual { get; set; }
         public int? Quantity { get; set; }
+        /// <summary>最近一次锚点自动预填的检验支数（仅过程检；用于判断用户是否手工改过）</summary>
+        public int? AutoQuantity { get; set; }
+        /// <summary>用户在本行手工改过检验支数</summary>
+        public bool IsQuantityManual { get; set; }
         /// <summary>检验重量（kg，允许小数；与后端请求 DTO 一致）</summary>
         public decimal? Weight { get; set; }
         public int? QualifiedQuantity { get; set; }
@@ -602,7 +606,7 @@
         }
     }
 
-    /// <summary>新增行继承上一行的批次/模式/人员（与「生产记录」新建页一致）；数量与重量留空重新录入</summary>
+    /// <summary>新增行继承上一行的批次/模式（与「生产记录」新建页一致）；检验员、设备名称不继承，须人工选择；数量与重量留空重新录入</summary>
     private void AddRow()
     {
         var newRow = new EditRow();
@@ -632,8 +636,7 @@
             newRow.PlantGrade = source.PlantGrade;
             newRow.FixedLength = source.FixedLength;
             newRow.Shift = source.Shift;
-            newRow.EquipmentName = source.EquipmentName;
-            newRow.Inspector = source.Inspector;
+            // 检验员、设备名称不继承上一行：新增行须人工选择后再录入
         }
         _rows.Add(newRow);
     }
@@ -738,6 +741,42 @@
             row.FixedLength = null;
     }
 
+    /// <summary>
+    /// 过程检验支数锚点预填（2026-12-14）：仅「非成检」生产模式（过程检，唯一性=同批次+同模式+同工段，
+    /// 锚点支数即该条记录的支数）自动写入检验支数并算重；成检（同批次可多条记录）不预填，
+    /// 只清掉之前自动预填的支数（用户手填的保留）。
+    /// </summary>
+    private void ApplyProcessInspectionAnchor(EditRow row)
+    {
+        var mode = row.ProcessGroupId.HasValue
+            ? row.ProcessModes.FirstOrDefault(m => m.ProcessGroupId == row.ProcessGroupId.Value)
+            : null;
+        var isProcessInspection = mode != null && !mode.IsFinalInspectionMode;
+        if (isProcessInspection)
+        {
+            if (mode!.AnchorQuantity is > 0)
+            {
+                row.Quantity = mode.AnchorQuantity;
+                row.AutoQuantity = mode.AnchorQuantity;
+                row.IsQuantityManual = false;
+            }
+            else
+            {
+                if (!row.IsQuantityManual && row.AutoQuantity.HasValue && row.Quantity == row.AutoQuantity)
+                    row.Quantity = null;
+                row.AutoQuantity = null;
+            }
+        }
+        else
+        {
+            // 成检（或未选模式）：不预填；仅清掉自动预填的支数
+            if (!row.IsQuantityManual && row.AutoQuantity.HasValue && row.Quantity == row.AutoQuantity)
+                row.Quantity = null;
+            row.AutoQuantity = null;
+        }
+        ApplyAutoWeight(row);
+    }
+
     /// <summary>清空批次相关快照（批号变更/失效时调用，避免跨批次脏数据被提交）；手工填写的重量保留</summary>
     private static void ClearBatchSnapshot(EditRow row)
     {
@@ -762,6 +801,10 @@
         row.SuggestedUnitWeight = null;
         row.IsTheoreticalFallback = false;
         row.AutoWeight = null;
+        // 过程检自动预填的检验支数随批次清空（用户手填的保留）
+        if (!row.IsQuantityManual && row.AutoQuantity.HasValue && row.Quantity == row.AutoQuantity)
+            row.Quantity = null;
+        row.AutoQuantity = null;
         if (!row.IsWeightManual)
             row.Weight = null;
     }
@@ -805,8 +848,8 @@
         // 单支重由 SetProcessMode 随所选模式带出（2026-11-06：不再用批次级成品单支重）
         row.ProcessModes = lookup.ProcessModes ?? new();
         SetProcessMode(row, ResolveDefaultProcessMode(row.InspectionItem, row.ProcessModes));
+        ApplyProcessInspectionAnchor(row);
         StateHasChanged();
-        ApplyAutoWeight(row);
     }
 
     /// <summary>本行是否为「成检」行（按所选生产模式判定；未选生产模式返回 false，由「生产模式不能为空」兜底）</summary>
@@ -898,6 +941,9 @@
             if (!string.IsNullOrWhiteSpace(r.InspectionDate) && !DateTime.TryParse(r.InspectionDate, out _))
                 errors.Add($"第{i + 1}行：检验日期格式无效（请用 yyyy-MM-dd）");
 
+            // 检验支数强制必填（2026-12-14）
+            if (!r.Quantity.HasValue)
+                errors.Add($"第{i + 1}行：检验支数不能为空");
             // 检验支数 = 流转支数 + 严重次品支（让步支数 ⊆ 流转支数，不单独参与平衡）
             if (r.Quantity.HasValue)
             {
@@ -1140,7 +1186,7 @@
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<int?>(this, v =>
                 {
                     SetProcessMode(r, v);
-                    ApplyAutoWeight(r);
+                    ApplyProcessInspectionAnchor(r);
                 }));
                 builder.AddAttribute(6, "ToStringFunc", (Func<int?, string>)(v =>
                 {
@@ -1249,6 +1295,15 @@
                         {
                             case "Quantity":
                                 r.Quantity = v;
+                                if (!v.HasValue || v.Value <= 0)
+                                {
+                                    r.IsQuantityManual = false;
+                                    r.AutoQuantity = null;
+                                }
+                                else
+                                {
+                                    r.IsQuantityManual = v != r.AutoQuantity;
+                                }
                                 ApplyAutoWeight(r);
                                 break;
                             case "QualifiedQuantity": r.QualifiedQuantity = v; break;
@@ -1355,7 +1410,8 @@
     /// <summary>
     /// 检验重量自动回填（2026-12-14）：成检 / 非成检统一「本道次单支重 × 检验支数」。
     /// <para>
-    /// 非成检「检验支数」为手工填写（不自动，锚点支数只作参考、不写入）；
+    /// 非成检（过程检）「检验支数」在选批号/选模式时按锚点自动预填（见 ApplyProcessInspectionAnchor）；
+    /// 成检不预填（同批次可多条记录，锚点支数不代表单条记录），只在用户填支数后算重；
     /// 非成检单支重已由服务端按「断切/定尺锚点×(1−损耗率) → 理论兜底」算好，<b>不与称重关联</b>。
     /// 支数清空 → 清空上次自动值（手工值保留）；用户手改过的重量不被覆盖。
     /// 重量按 1 位小数收敛（服务端 CreateAsync 兜底同口径）。

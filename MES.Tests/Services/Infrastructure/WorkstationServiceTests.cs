@@ -400,9 +400,9 @@ public class WorkstationServiceTests : TestBase
     }
 
     [Fact]
-    public async Task SaveAsync_入缸完工_填检验项_抛出BusinessException()
+    public async Task SaveAsync_入缸出缸_填检验项_抛出BusinessException()
     {
-        // 入缸完工工位必须绑定生产工段，不能选择检验项
+        // 入缸出缸工位必须绑定生产工段，不能选择检验项
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 
@@ -456,7 +456,7 @@ public class WorkstationServiceTests : TestBase
         saved.SectionName.Should().Be(SectionKeys.Pickle);
     }
 
-    // ========== 普通报工/入缸完工 工段必填 ==========
+    // ========== 普通报工/入缸出缸 工段必填 ==========
 
     [Fact]
     public async Task SaveAsync_普通生产_无工段_抛出BusinessException()

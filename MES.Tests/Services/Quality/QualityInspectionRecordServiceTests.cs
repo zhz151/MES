@@ -12,6 +12,7 @@ using MES.Core.Helpers;
 using MES.Core.Exceptions;
 using MES.Core.Models;
 using MES.Services.Quality;
+using MES.Services.Helpers;
 using MES.Tests.Tests;
 
 
@@ -32,7 +33,9 @@ public class QualityInspectionRecordServiceTests : TestBase
         => CreateService(ctx, Mock.Of<IAttachmentStorage>(), fixedLengthSvc);
 
     private QualityInspectionRecordService CreateService(AppDbContext ctx, IAttachmentStorage storage,
-        IFixedLengthWorkOrderService? fixedLengthSvc = null)
+        IFixedLengthWorkOrderService? fixedLengthSvc = null,
+        Dictionary<string, string>? sectionPrereqMap = null,
+        Dictionary<string, string>? processNameMap = null)
     {
         var workOrderExecMock = new Mock<IWorkOrderExecutionService>();
         var productionRecordMock = new Mock<IProductionRecordService>();
@@ -40,11 +43,11 @@ public class QualityInspectionRecordServiceTests : TestBase
         configMock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>()))
             .ReturnsAsync(new Dictionary<string, decimal>());
         var processDefMock = new Mock<IProcessDefinitionService>();
-        // 过程检验分支：冷轧/冷拔前置校验需返回键集合（默认空 = 不做前置校验）
-        processDefMock.Setup(s => s.GetColdRollOrDrawKeysAsync())
-            .ReturnsAsync(new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+        // 过程检验分支：前置工段映射（冷轧类→冷轧、冷拔类→冷拔）；默认空 = 不做前置校验
+        processDefMock.Setup(s => s.GetSectionPrerequisiteMapAsync())
+            .ReturnsAsync(sectionPrereqMap ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase));
         processDefMock.Setup(s => s.GetProcessNameMapAsync())
-            .ReturnsAsync(new Dictionary<string, string>());
+            .ReturnsAsync(processNameMap ?? new Dictionary<string, string>());
         // 2026-11-06 检验员必填后，批量创建会走「启用员工」校验；预置「张三」为有效操作人
         var operatorValidatorMock = new Mock<IOperatorNameValidator>();
         var activeEmployees = new ActiveEmployeeSet();
@@ -602,49 +605,6 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateAsync_成检支数超过理论成品支3倍_抛出BusinessException()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, theoreticalOutputQty: 10);
-        await SeedProcessModeAsync(ctx, batch);
-        var svc = CreateService(ctx);
-
-        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 31,
-            QualifiedQuantity = 31,
-            Inspector = "张三"
-        });
-
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*检验支数(31)不能大于本批次理论成品支(10)的3倍(30)*");
-    }
-
-    [Fact]
-    public async Task CreateAsync_成检支数等于理论成品支3倍_允许提交()
-    {
-        var ctx = CreateDbContext();
-        var batch = await SeedBatchAsync(ctx, theoreticalOutputQty: 10);
-        await SeedProcessModeAsync(ctx, batch);
-        var svc = CreateService(ctx);
-
-        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
-        {
-            SectionName = nameof(SectionKeys.Inspection),
-            InspectionDate = DateTime.Today,
-            ProductionBatchNo = "BATCH001",
-            Quantity = 30,
-            QualifiedQuantity = 30,
-            Inspector = "张三"
-        });
-
-        result.Quantity.Should().Be(30);
-    }
-
-    [Fact]
     public async Task CreateAsync_非工单批次_跳过定尺归属校验()
     {
         var ctx = CreateDbContext();
@@ -842,6 +802,276 @@ public class QualityInspectionRecordServiceTests : TestBase
         result.ProcessGroupId.Should().Be(mode.Id);
     }
 
+    // ========== 成检门 / 冷拔前置（2026-12-14 用户拍板） ==========
+
+    /// <summary>
+    /// 批次含「前序生产模式(序号1) + 成检模式(序号2)」，按需给前序模式造生产记录 / 过程检验记录。
+    /// </summary>
+    private async Task<(ProductionBatch Batch, ProcessGroup FinalMode, ProcessGroup PriorMode)>
+        SeedBatchWithPriorModeAsync(AppDbContext ctx, bool priorExecuted = false, bool priorInspected = false)
+    {
+        var batch = await SeedBatchAsync(ctx);
+        var prior = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1);
+        var final = await SeedProcessGroupAsync(ctx, batch, FormalProcessName, sequenceNumber: 2);
+        if (priorExecuted)
+        {
+            ctx.ProductionRecords.Add(new ProductionRecord
+            {
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = prior.Id,
+                ProcessName = prior.ProcessName,
+                SectionName = SectionKeys.ColdRolling,
+                SequenceNumber = 1,
+                Quantity = 10,
+                Weight = 100m,
+                ExecDate = DateTime.Today
+            });
+        }
+        if (priorInspected)
+        {
+            ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+            {
+                ProductionBatchNo = batch.ProductionBatchNo,
+                ProductionBatchId = batch.Id,
+                ProcessGroupId = prior.Id,
+                ProcessName = prior.ProcessName,
+                SectionName = SectionKeys.Inspection,
+                InspectionDate = DateTime.Today.AddDays(-1),
+                Inspector = "张三",
+                Quantity = 10,
+                QualifiedQuantity = 10
+            });
+        }
+        await ctx.SaveChangesAsync();
+        return (batch, final, prior);
+    }
+
+    [Fact]
+    public async Task CreateAsync_成检前生产模式未执行_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchWithPriorModeAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            Quantity = 10,
+            QualifiedQuantity = 10
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*尚未执行*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_成检前生产模式有生产记录_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var (_, final, _) = await SeedBatchWithPriorModeAsync(ctx, priorExecuted: true);
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            Quantity = 10,
+            QualifiedQuantity = 10
+        });
+
+        result.ProcessGroupId.Should().Be(final.Id);
+    }
+
+    [Fact]
+    public async Task CreateAsync_成检前生产模式有过程检验记录_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var (_, final, _) = await SeedBatchWithPriorModeAsync(ctx, priorInspected: true);
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            Quantity = 10,
+            QualifiedQuantity = 10
+        });
+
+        result.ProcessGroupId.Should().Be(final.Id);
+    }
+
+    [Fact]
+    public async Task CreateAsync_检验支数为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessModeAsync(ctx, batch);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001"
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*检验支数不能为空*");
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_检验支数为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessModeAsync(ctx, batch);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
+        {
+            new()
+            {
+                Inspector = "张三",
+                SectionName = nameof(SectionKeys.Inspection),
+                InspectionDate = DateTime.Today,
+                ProductionBatchNo = "BATCH001"
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*第1行：检验支数不能为空*");
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_成检前生产模式未执行_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchWithPriorModeAsync(ctx);
+        var svc = CreateService(ctx);
+
+        var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
+        {
+            new()
+            {
+                Inspector = "张三",
+                SectionName = nameof(SectionKeys.Inspection),
+                InspectionDate = DateTime.Today,
+                ProductionBatchNo = "BATCH001",
+                Quantity = 10,
+                QualifiedQuantity = 10
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*尚未执行*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_冷拔类过程检验_无冷拔记录_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessGroupAsync(ctx, batch, ProcessKeys.ColdDraw);
+        var svc = CreateService(ctx, Mock.Of<IAttachmentStorage>(),
+            sectionPrereqMap: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ProcessKeys.ColdDraw] = SectionKeys.ColdDraw
+            });
+
+        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            Quantity = 10,
+            QualifiedQuantity = 10,
+            ManufacturingSpec = "219*8",
+            ProcessGroupId = mode.Id
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage($"*「{SectionKeys.ToChinese(SectionKeys.ColdDraw)}」*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_冷拔类过程检验_有冷拔记录_允许提交()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessGroupAsync(ctx, batch, ProcessKeys.ColdDraw);
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = mode.Id,
+            ProcessName = mode.ProcessName,
+            SectionName = SectionKeys.ColdDraw,
+            SequenceNumber = 1,
+            Quantity = 10,
+            Weight = 100m,
+            ExecDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx, Mock.Of<IAttachmentStorage>(),
+            sectionPrereqMap: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ProcessKeys.ColdDraw] = SectionKeys.ColdDraw
+            });
+
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            Quantity = 10,
+            QualifiedQuantity = 10,
+            ManufacturingSpec = "219*8",
+            ProcessGroupId = mode.Id
+        });
+
+        result.ProcessGroupId.Should().Be(mode.Id);
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_冷拔类过程检验_无冷拔记录_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessGroupAsync(ctx, batch, ProcessKeys.ColdDraw);
+        var svc = CreateService(ctx, Mock.Of<IAttachmentStorage>(),
+            sectionPrereqMap: new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ProcessKeys.ColdDraw] = SectionKeys.ColdDraw
+            });
+
+        var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
+        {
+            new()
+            {
+                Inspector = "张三",
+                SectionName = nameof(SectionKeys.Inspection),
+                InspectionDate = DateTime.Today,
+                ProductionBatchNo = "BATCH001",
+                Quantity = 10,
+                QualifiedQuantity = 10,
+                ManufacturingSpec = "219*8",
+                ProcessGroupId = mode.Id
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage($"*「{SectionKeys.ToChinese(SectionKeys.ColdDraw)}」*");
+    }
+
     // ========== UpdateAsync ==========
 
     [Fact]
@@ -863,6 +1093,28 @@ public class QualityInspectionRecordServiceTests : TestBase
         result.Quantity.Should().Be(15);
         result.QualifiedQuantity.Should().Be(14);
         result.DefectTotalQuantity.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task UpdateAsync_检验支数为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        await SeedInspectionAsync(ctx);
+        // 把存量检验支数置空，模拟历史数据缺失（Update 不传 Quantity → 合并后仍为空）
+        var entity = await ctx.QualityInspectionRecords.FirstAsync();
+        entity.Quantity = null;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.UpdateAsync(entity.Id, new UpdateQualityInspectionRecordRequest
+        {
+            InspectionDate = DateTime.Today,
+            QualifiedQuantity = 0,
+            DefectTotalQuantity = 0
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*检验支数不能为空*");
     }
 
     [Fact]
@@ -1157,6 +1409,36 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         result.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_过程检验_设备名称与专用参数落库()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH001");
+        await SeedProcessModeAsync(ctx, batch);
+        var svc = CreateService(ctx);
+
+        await svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
+        {
+            new()
+            {
+                Inspector = "张三",
+                SectionName = nameof(SectionKeys.HydrostaticPressure),
+                InspectionDate = DateTime.Today,
+                ProductionBatchNo = "BATCH001",
+                Quantity = 10,
+                QualifiedQuantity = 10,
+                EquipmentName = "水压-1#",
+                Pressure = 25.5m,
+                HoldTime = 30
+            }
+        });
+
+        var entity = await ctx.QualityInspectionRecords.SingleAsync();
+        entity.EquipmentName.Should().Be("水压-1#");
+        entity.Pressure.Should().Be(25.5m);
+        entity.HoldTime.Should().Be(30);
     }
 
     [Fact]
@@ -1720,6 +2002,202 @@ public class QualityInspectionRecordServiceTests : TestBase
         result.Should().HaveCount(2);
         result.Single(r => r.ProcessGroupId == m1.Id).Weight.Should().Be(975m);  // 97.5 × 10
         result.Single(r => r.ProcessGroupId == m2.Id).Weight.Should().Be(475m);  // 47.5 × 10
+    }
+
+    [Fact]
+    public async Task CreateAsync_同模式多条过程检记录_单支重相同不重复扣损耗()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 100, currentValidWeight: 10000);
+        var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        group.Inspection = 2;
+        group.Endoscopy = 3;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var first = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = group.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 80,
+            QualifiedQuantity = 80
+        });
+        // 本道次理论单支重 = 10000×(1−2.5%)÷100 = 97.5 → 97.5 × 80 = 7800
+        first.Weight.Should().Be(7800m);
+
+        var second = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Endoscopy),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = group.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 80,
+            QualifiedQuantity = 80
+        });
+        // 同模式第二道过程检单支重仍为 97.5（不再 × 0.975 = 95.0625）
+        second.Weight.Should().Be(7800m);
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_同模式已有过程检记录_单支重不重复扣损耗()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 100, currentValidWeight: 10000);
+        var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        group.Inspection = 2;
+        await ctx.SaveChangesAsync();
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            SectionName = SectionKeys.Inspection,
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = NonFinalProcessName,
+            SequenceNumber = 2,
+            Quantity = 80,
+            QualifiedQuantity = 80,
+            Weight = 7800m,
+            DefectTotalQuantity = 0
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.LookupBatchAsync("BATCH001");
+
+        var mode = result!.ProcessModes.Single();
+        // 同模式锚点单支重已含本道次损耗，不再二次扣减（97.5，而非 95.0625）
+        mode.SectionUnitWeight.Should().Be(97.5m);
+        mode.AnchorQuantity.Should().Be(80);
+        mode.AnchorWeight.Should().Be(7800m);
+        mode.AnchorSource.Should().Be(QuantityAnchorResolver.SourceTransfer);
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_同模式上一过程检有流转扣减_锚点取流转值且不再扣损耗()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 50, currentValidWeight: 1302);
+        var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        group.Endoscopy = 6;
+        group.Inspection = 7;
+        group.PMIInspection = 8;
+        await ctx.SaveChangesAsync();
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            SectionName = SectionKeys.Inspection,
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = NonFinalProcessName,
+            SequenceNumber = 7,
+            Quantity = 50,
+            QualifiedQuantity = 48,
+            Weight = 1269m,
+            DefectTotalQuantity = 2
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.LookupBatchAsync("BATCH001");
+
+        var mode = result!.ProcessModes.Single();
+        // 2612-0006 场景：表检检验 50 / 流转 48 / 重量 1269（单支重 25.38 已含本道次损耗）
+        // → PMI 模式锚点 = 48 支 / 1218.2kg；检验单支重 1218.2 ÷ 48 舍入 4 位 = 25.3792，不再 × 0.975
+        mode.AnchorQuantity.Should().Be(48);
+        mode.AnchorWeight.Should().Be(1218.2m);
+        mode.AnchorSource.Should().Be(QuantityAnchorResolver.SourceTransfer);
+        mode.SectionUnitWeight.Should().Be(25.3792m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_同模式上一过程检有流转扣减_按流转支重折算且不再扣损耗()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 50, currentValidWeight: 1302);
+        var group = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        group.Endoscopy = 6;
+        group.Inspection = 7;
+        group.PMIInspection = 8;
+        await ctx.SaveChangesAsync();
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            SectionName = SectionKeys.Inspection,
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = group.Id,
+            ProcessName = NonFinalProcessName,
+            SequenceNumber = 7,
+            Quantity = 50,
+            QualifiedQuantity = 48,
+            Weight = 1269m,
+            DefectTotalQuantity = 2
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.PMIInspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = group.Id,
+            ManufacturingSpec = "19*2",
+            Quantity = 48,
+            QualifiedQuantity = 48
+        });
+
+        // 25.3792 × 48 = 1218.2016 → 1 位小数 1218.2
+        result.Weight.Should().Be(1218.2m);
+    }
+
+    [Fact]
+    public async Task CreateAsync_跨模式过程检流转锚点_目标模式再扣一次损耗()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, currentValidQty: 100, currentValidWeight: 10000);
+        var m1 = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName, sequenceNumber: 1, withSection: true);
+        m1.Inspection = 2;
+        await ctx.SaveChangesAsync();
+        var m2 = await SeedProcessGroupAsync(ctx, batch, ProcessKeys.ColdDraw,
+            sequenceNumber: 2, cuttingTreatment: 1, withSection: true);
+        var svc = CreateService(ctx);
+
+        var first = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = m1.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 80,
+            QualifiedQuantity = 80
+        });
+        first.Weight.Should().Be(7800m); // 单支重 97.5
+
+        var second = await svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.HydrostaticPressure),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = m2.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 80,
+            QualifiedQuantity = 80
+        });
+        // 前序模式流转锚点 97.5 × (1−2.5%) = 95.0625；95.0625 × 80 = 7605
+        second.Weight.Should().Be(7605m);
     }
 
     // ========== DeleteAsync ==========

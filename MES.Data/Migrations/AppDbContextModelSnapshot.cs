@@ -10398,12 +10398,6 @@ namespace MES.Data.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0);
 
-                    b.Property<decimal?>("PendingReworkOutputQty")
-                        .HasColumnType("decimal(18,3)");
-
-                    b.Property<decimal?>("PendingReworkOutputWeight")
-                        .HasColumnType("decimal(18,3)");
-
                     b.Property<decimal>("PiercingNonPickOutWeight")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
@@ -10522,30 +10516,6 @@ namespace MES.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18,3)")
                         .HasDefaultValue(0m);
-
-                    b.Property<string>("ReworkInputConsistency")
-                        .HasColumnType("nvarchar(max)");
-
-                    b.Property<int>("ReworkStatus")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0);
-
-                    b.Property<decimal>("ReworkTheoreticalOutputQty")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18,3)")
-                        .HasDefaultValue(0m);
-
-                    b.Property<decimal>("ReworkTheoreticalOutputWeight")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("decimal(18,3)")
-                        .HasDefaultValue(0m);
-
-                    b.Property<int?>("ReworkTheoreticalProduceQty")
-                        .HasColumnType("int");
-
-                    b.Property<decimal?>("ReworkTheoreticalProduceWeight")
-                        .HasColumnType("decimal(18,3)");
 
                     b.Property<string>("SalesOrderNo")
                         .IsRequired()

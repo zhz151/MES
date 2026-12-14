@@ -220,7 +220,7 @@
     private bool _isSubmitting;
     private bool _isArrowNavSetup;
     private string _errorMessage = string.Empty;
-    /// <summary>当前登录用户（补录称重的称重人）</summary>
+    /// <summary>当前登录用户（同步新建称重的称重人）</summary>
     private string? _currentUserName;
 
     /// <summary>本次发出的发出人（默认当前登录用户，可手工修改，应用于本次全部行）</summary>
@@ -396,8 +396,8 @@
         public string? TagNo { get; set; }
         public string? PlantGrade { get; set; }
         public string? OutsourceSpec { get; set; }
-        /// <summary>本行无对应坯料称重记录（支数/重量为手填，保存时补录称重）</summary>
-        public bool NoWeighingMatch { get; set; }
+        /// <summary>发出支数/重量被手动改过（保存时同步新建坯料称重，称重人 = 委外发出人）</summary>
+        public bool SendQtyOrWeightTouched { get; set; }
         public string? ExpectedReturnDateText { get; set; }
         public DateTime? ExpectedReturnDate => DateTime.TryParse(ExpectedReturnDateText, out var d) ? d : null;
         public bool IsUrgent { get; set; }
@@ -479,7 +479,7 @@
             row.ProcessName = "";
             row.ManufacturingSpec = null;
             row.OutsourceSpec = null;
-            row.NoWeighingMatch = false;
+            row.SendQtyOrWeightTouched = false;
             StateHasChanged();
             return;
         }
@@ -733,7 +733,7 @@
     protected override async Task OnInitializedAsync()
     {
         await LoadOperatorCandidatesAsync();
-        // 补录称重的称重人 = 当前记录创建人
+        // 同步新建称重的称重人 = 当前记录创建人
         try
         {
             var name = await JS.InvokeAsync<string>("eval",
@@ -1045,12 +1045,13 @@
     /// 按坯料称重填充 委外规格 / 委外支数 / 委外重量：
     /// 变形工段取「下生产模式序号」相等的称重记录，非变形工段取「所在生产模式序号」相等的称重记录；
     /// 多条取最近一次。
-    /// 无称重记录时：委外规格回退「生产模式制造规格」（变形工段取上一个生产模式、非变形取当前生产模式），
-    /// 支数/重量留空由手填，并标记该行 → 保存时确认补录称重。
+    /// 无称重记录时：序号=1 按批次投料数据兜底（称重优先、投料兜底）；
+    /// 委外规格回退「生产模式制造规格」（变形工段取上一个生产模式、非变形取当前生产模式）。
+    /// 支数/重量被手改后，保存时同步新建坯料称重（称重人 = 委外发出人）。
     /// </summary>
     private async Task FillFromWeighingAsync(EditRow row, List<ProcessGroupDto>? processGroups, ProcessGroupDto currentPg)
     {
-        row.NoWeighingMatch = false;
+        row.SendQtyOrWeightTouched = false;
         if (string.IsNullOrWhiteSpace(row.SectionName)) return;
 
         var weighings = await GetBatchWeighingsAsync(row.ProductionBatchNo);
@@ -1064,9 +1065,17 @@
             return;
         }
 
+        // 无称重记录：序号=1 按批次投料数据兜底（称重优先、投料兜底）
+        var batch = GetRowBatch(row);
+        if (currentPg.SequenceNumber == 1 && batch != null)
+        {
+            if (batch.InputQuantity.HasValue) row.SendQuantity = batch.InputQuantity;
+            if (batch.InputWeight.HasValue) row.SendWeight = batch.InputWeight;
+            RecomputeTotal(row);
+        }
+
         row.OutsourceSpec = OutsourceWeighingFillHelper.ResolveFallbackSpec(processGroups, currentPg.SequenceNumber, row.SectionName)
                             ?? row.OutsourceSpec;
-        row.NoWeighingMatch = !string.IsNullOrWhiteSpace(row.ProductionBatchNo);
     }
 
     // ========== 单元格渲染 ==========
@@ -1234,7 +1243,7 @@
                 builder.AddAttribute(3, "Size", Size.Small);
                 builder.AddAttribute(4, "HideSpinButtons", true);
                 builder.AddAttribute(5, "Value", r.SendQuantity);
-                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => { r.SendQuantity = v; RecomputeTotal(r); }));
+                builder.AddAttribute(6, "ValueChanged", EventCallback.Factory.Create<int?>(this, v => { r.SendQuantity = v; r.SendQtyOrWeightTouched = true; RecomputeTotal(r); }));
                 builder.CloseComponent();
                 break;
             case "SendWeight":
@@ -1245,7 +1254,7 @@
                 builder.AddAttribute(4, "HideSpinButtons", true);
                 builder.AddAttribute(5, "Format", "G29");
                 builder.AddAttribute(6, "Value", r.SendWeight);
-                builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => { r.SendWeight = v; RecomputeTotal(r); }));
+                builder.AddAttribute(7, "ValueChanged", EventCallback.Factory.Create<decimal?>(this, v => { r.SendWeight = v; r.SendQtyOrWeightTouched = true; RecomputeTotal(r); }));
                 builder.CloseComponent();
                 break;
             case "PricingUnit":
@@ -1320,8 +1329,8 @@
                 builder.AddAttribute(4, "Value", r.OutsourceSpec);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.OutsourceSpec = v));
                 builder.CloseComponent();
-                // 无称重记录 + 已手填支数/重量：提示保存时补录
-                if (r.NoWeighingMatch && (r.SendQuantity.HasValue || r.SendWeight.HasValue))
+                // 手改发出支数/重量：提示保存时同步新建称重
+                if (r.SendQtyOrWeightTouched && (r.SendQuantity.HasValue || r.SendWeight.HasValue))
                 {
                     builder.OpenComponent<MudText>(6);
                     builder.AddAttribute(7, "Typo", Typo.caption);
@@ -1365,9 +1374,9 @@
         }
     };
 
-    // ========== 保存时补录坯料称重 ==========
+    // ========== 保存时同步新建坯料称重 ==========
 
-    /// <summary>补录称重计划：请求 + 触发行号 + 校验错误</summary>
+    /// <summary>同步新建称重计划：请求 + 触发行号 + 校验错误</summary>
     private class WeighingBackfillPlan
     {
         public List<CreateBatchWeighingRequest> Requests { get; } = new();
@@ -1376,7 +1385,7 @@
     }
 
     /// <summary>
-    /// 推导补录称重位置：返回（称重所选生产模式 Id, 服务端将落到的「下生产模式」Id）；推导不出返回 null。
+    /// 推导同步新建称重位置：返回（称重所选生产模式 Id, 服务端将落到的「下生产模式」Id）；推导不出返回 null。
     /// 变形工段 → 选上一个生产模式（服务端取其后第一个含变形工段的生产模式 = 当前模式）；
     /// 非变形工段 → 选当前生产模式（服务端取其后第一个含变形工段的生产模式）。
     /// </summary>
@@ -1394,7 +1403,7 @@
         if (OutsourceWeighingFillHelper.IsDeformationSection(r.SectionName))
         {
             var prev = pgs.LastOrDefault(p => p.SequenceNumber < current.SequenceNumber);
-            // 变形工段落在首个生产模式（无上一个模式）或当前模式不含变形工段 → 无法补录
+            // 变形工段落在首个生产模式（无上一个模式）或当前模式不含变形工段 → 无法同步新建称重
             if (prev == null || !HasDeformation(current)) return null;
             return (prev.Id, current.Id);
         }
@@ -1404,9 +1413,9 @@
     }
 
     /// <summary>
-    /// 收集「无称重记录且手填了发出支数/重量」的行，构造补录称重请求。
-    /// 同（批次 + 下生产模式 + 称重日期）只补录一条（不允许部分发外）；已存在同键称重则跳过。
-    /// 推导不出称重位置的行按手填数据直接保存，不补录。
+    /// 收集「发出支数/重量被手改过」的行，构造同步新建坯料称重请求。
+    /// 同（批次 + 下生产模式 + 称重日期）只新建一条（不允许部分发外）；同日已存在同键称重则报错要求调整发出日期。
+    /// 推导不出称重位置的行（如首个生产模式 + 变形工段）按手填数据直接保存，不新建称重。
     /// </summary>
     private WeighingBackfillPlan BuildWeighingBackfillPlan()
     {
@@ -1416,14 +1425,14 @@
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
-            if (!r.NoWeighingMatch) continue;
+            if (!r.SendQtyOrWeightTouched) continue;
 
             var rowNo = i + 1;
             var weighDate = (r.SendOutDate ?? DateTime.Today).Date;
 
             if (!r.SendQuantity.HasValue || r.SendQuantity <= 0)
             {
-                plan.Errors.Add($"第{rowNo}行：无坯料称重记录，请填写发出支数（用于补录称重）");
+                plan.Errors.Add($"第{rowNo}行：手改发出支数/重量需同步新建坯料称重，请填写发出支数");
                 continue;
             }
             if (!r.SendWeight.HasValue || r.SendWeight <= 0) continue; // 主校验已拦截
@@ -1433,11 +1442,15 @@
 
             var (weighPgId, nextPgId) = target.Value;
 
-            // 已存在同（下生产模式 + 日期）的称重记录 → 不再重复补录
+            // 同日同（下生产模式）已有称重记录 → 唯一约束不允许重复，要求调整发出日期（称重日期 = 发出日期）
             var existing = _weighingCache.TryGetValue(r.ProductionBatchNo, out var cached)
                 ? cached
                 : new List<BatchWeighingDto>();
-            if (existing.Any(w => w.ProcessGroupId == nextPgId && w.WeighDate.Date == weighDate)) continue;
+            if (existing.Any(w => w.ProcessGroupId == nextPgId && w.WeighDate.Date == weighDate))
+            {
+                plan.Errors.Add($"第{rowNo}行：批次「{r.ProductionBatchNo}」在进入生产模式前、{weighDate:yyyy-MM-dd} 已称重，同一天不能重复创建，请调整发出日期");
+                continue;
+            }
 
             var key = $"{r.ProductionBatchNo.Trim()}|{nextPgId}|{weighDate:yyyyMMdd}";
             if (!plannedKeys.Add(key)) continue;
@@ -1449,7 +1462,7 @@
                 Quantity = r.SendQuantity.Value,
                 Weight = r.SendWeight.Value,
                 WeighDate = weighDate,
-                WeighMan = _currentUserName,
+                WeighMan = string.IsNullOrWhiteSpace(_issueOperatorName) ? _currentUserName : _issueOperatorName.Trim(),
                 TagNo = r.TagNo?.Trim(),
                 PlantGrade = r.PlantGrade?.Trim()
             });
@@ -1499,7 +1512,7 @@
             return;
         }
 
-        // ===== 无称重记录行：保存前一次性确认补录坯料称重（不允许部分发外，称重量即委外发出量） =====
+        // ===== 手改发出支数/重量行：保存前一次性确认同步新建坯料称重（不允许部分发外，称重量即委外发出量） =====
         var backfill = BuildWeighingBackfillPlan();
         if (backfill.Errors.Count > 0)
         {
@@ -1510,27 +1523,27 @@
         if (backfill.Requests.Count > 0)
         {
             var rowsText = string.Join("、", backfill.RowNumbers.Select(n => $"第{n}行"));
-            var dialog = DialogService.Show<ConfirmDialog>("补录坯料称重", new DialogParameters
+            var dialog = DialogService.Show<ConfirmDialog>("同步新建坯料称重", new DialogParameters
             {
-                ["ContentText"] = $"{rowsText} 无坯料称重记录，将按手填的支数/重量补录称重（称重人 = 当前登录用户，称重日期 = 发出日期）。\n\n点击「确认」补录并继续保存；点击「取消」则本次委外不保存。",
-                ["ConfirmText"] = "确认补录并保存",
+                ["ContentText"] = $"{rowsText} 存在手改的发出支数/重量，将按该数值同步新建坯料称重记录（称重人 = 委外发出人，称重日期 = 发出日期）。\n\n点击「确认」新建并继续保存；点击「取消」则本次委外不保存。",
+                ["ConfirmText"] = "确认新建并保存",
                 ["Color"] = Color.Info
             });
             var dialogResult = await dialog.Result;
             if (dialogResult.Canceled)
             {
-                _errorMessage = "未补录坯料称重，不能委外（本次未保存）";
+                _errorMessage = "未同步新建坯料称重，不能委外（本次未保存）";
                 return;
             }
 
             var weighingResult = await BatchWeighingService.CreateManyAsync(new CreateBatchWeighingsRequest { Items = backfill.Requests });
             if (!weighingResult.Success || weighingResult.Data == null)
             {
-                _errorMessage = $"补录坯料称重失败，本次委外未保存：{weighingResult.Message}";
+                _errorMessage = $"同步新建坯料称重失败，本次委外未保存：{weighingResult.Message}";
                 return;
             }
 
-            // 补录成功：缓存新记录并清除标记，避免重试时重复补录
+            // 新建成功：缓存新记录并清除标记，避免重试时重复新建
             foreach (var created in weighingResult.Data)
             {
                 if (!_weighingCache.TryGetValue(created.ProductionBatchNo, out var cached))
@@ -1540,7 +1553,7 @@
                 }
                 cached.Add(created);
             }
-            foreach (var row in _rows) row.NoWeighingMatch = false;
+            foreach (var row in _rows) row.SendQtyOrWeightTouched = false;
         }
 
         _isSubmitting = true;

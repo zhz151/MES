@@ -21,7 +21,7 @@ namespace MES.Core.Constants;
 /// </summary>
 public static class SectionDefs
 {
-    // ========== 26 个标准工段名称常量 ==========
+    // ========== 生产工段名称常量 ==========
     // ⚠️ 中文值必须与配置表 StandardWorkDays.SectionName 保持一致（显示契约），
     //    Key（SectionKeys）与 ProcessGroup 属性名是程序契约，两者不要求字面一致。
     /// <summary>冷轧（原「冷轧拔」；Key 由 ColdRollDraw 改为 ColdRolling，2026-10-18）</summary>
