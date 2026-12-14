@@ -20,7 +20,7 @@ public class Workstation : BaseEntity
     /// <para>
     /// 普通报工 = 生产工段 Key 或 8 个检验项 Key（含「表检」<c>Inspection</c>）；
     /// 入缸出缸 = 生产工段 Key；
-    /// 委外收发 / 坯料称重 / 巡检 / 自检 = 不绑定工段，恒为 null。
+    /// 委外收发 / 轧拉坯称重 / 巡检 / 自检 = 不绑定工段，恒为 null。
     /// </para>
     /// </summary>
     public string? SectionName { get; set; }

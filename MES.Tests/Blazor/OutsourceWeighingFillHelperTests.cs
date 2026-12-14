@@ -6,10 +6,10 @@ using MES.Core.DTOs.Batch;
 namespace MES.Tests;
 
 /// <summary>
-/// 生产委外 ← 坯料称重 自动填充匹配测试：
+/// 生产委外 ← 坯料称重 委外规格匹配测试（支数/重量改由「支数锚点」预填，不取自称重）：
 /// 1) 变形工段按「下生产模式序号」匹配；
 /// 2) 非变形工段按「称重所在生产模式序号」匹配（含同名模式多道按制造规格推导）；
-/// 3) 多条命中取最近一次；无匹配返回 null（前端留空手填）。
+/// 3) 多条命中取最近一次；无匹配返回 null（前端回退制造规格）。
 /// </summary>
 public class OutsourceWeighingFillHelperTests
 {
@@ -45,7 +45,7 @@ public class OutsourceWeighingFillHelperTests
     // ========== 变形工段：按下生产模式序号匹配 ==========
 
     [Fact]
-    public void 变形工段_道次相等_填充坯料规格支数重量()
+    public void 变形工段_道次相等_匹配坯料规格()
     {
         var pgs = new List<ProcessGroupDto>
         {
@@ -61,8 +61,6 @@ public class OutsourceWeighingFillHelperTests
 
         r.Should().NotBeNull();
         r!.OutsourceSpec.Should().Be("76*6");
-        r.Quantity.Should().Be(45);
-        r.Weight.Should().Be(1310m);
         r.Matched.Id.Should().Be(10);
     }
 
@@ -96,7 +94,6 @@ public class OutsourceWeighingFillHelperTests
         var r = OutsourceWeighingFillHelper.Resolve(weighings, pgs, 2, SectionKeys.ColdDraw);
 
         r!.Matched.Id.Should().Be(11);
-        r.Quantity.Should().Be(40);
     }
 
     // ========== 非变形工段：按称重所在生产模式序号匹配 ==========
@@ -119,8 +116,6 @@ public class OutsourceWeighingFillHelperTests
 
         r.Should().NotBeNull();
         r!.OutsourceSpec.Should().Be("76*6");
-        r.Quantity.Should().Be(45);
-        r.Weight.Should().Be(1310m);
     }
 
     [Fact]
@@ -176,7 +171,6 @@ public class OutsourceWeighingFillHelperTests
         var r = OutsourceWeighingFillHelper.Resolve(weighings, pgs, 1, SectionKeys.BrightAnnealing);
 
         r!.Matched.Id.Should().Be(11);
-        r.Weight.Should().Be(1250m);
     }
 
     // ========== 无匹配 / 边界 ==========

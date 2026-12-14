@@ -152,7 +152,7 @@ public class ScanService : IScanService
 
     /// <summary>
     /// 构建解析结果。2026-12-13：自动算重取数与「生产记录新建」统一口径 ——
-    /// 同时下发该生产模式「最近一次坯料称重」与「理论支数/理论重量」，前端变形三工段优先取称重、无称重取理论。
+    /// 同时下发该生产模式「最近一次轧拉坯称重」与「理论支数/理论重量」，前端变形三工段优先取称重、无称重取理论。
     /// </summary>
     private async Task<ScanResolveResultDto> BuildResultAsync(
         ProductionBatch batch, List<ProcessGroup> groups, ProcessGroup group, string productStatus)
@@ -200,7 +200,7 @@ public class ScanService : IScanService
             ? ProcessDiscountCalculator.ComputeTheoreticalQuantity(groups, group, batch.CurrentValidQty.Value)
             : null;
 
-        // 坯料称重：该批次 + 该生产模式；跨天可多次称重，取最近一次（与生产记录新建页/委外自动填充一致）
+        // 轧拉坯称重：该批次 + 该生产模式；跨天可多次称重，取最近一次（与生产记录新建页/委外自动填充一致）
         var weighing = await _context.BatchWeighings.AsNoTracking()
             .Where(w => w.ProductionBatchId == batch.Id && w.ProcessGroupId == group.Id)
             .OrderByDescending(w => w.WeighDate)

@@ -1192,7 +1192,7 @@ public class BatchService : IBatchService
 
         // 可删除条件：没有任何相关生产或检验记录。
         // ⚠️ 不按批次状态判定 —— 有批次直接流转到「成检/完成」却从未产生生产记录，
-        //    按"未产"判定会把它们误挡；反之状态为「未产」也可能已录坯料称重等数据。
+        //    按"未产"判定会把它们误挡；反之状态为「未产」也可能已录轧拉坯称重等数据。
         //    故只以"是否存在记录"为准（称重属生产侧实测数据，一并计入）。
         var hasProductionRecord = await _context.ProductionRecords.AnyAsync(r => r.ProductionBatchId == id);
         var hasSectionOutsource = await _context.SectionOutsources.AnyAsync(s => s.ProductionBatchId == id);
@@ -1267,7 +1267,7 @@ public class BatchService : IBatchService
                 .ToListAsync();
             _context.NonconformingFeedbacks.RemoveRange(nonconformingFeedbacks);
 
-            // 2026-11-06：坯料称重记录同样直挂生产模式行（FK NoAction），
+            // 2026-11-06：轧拉坯称重记录同样直挂生产模式行（FK NoAction），
             // 虽可经 ProductionBatch 级联删除，但级联顺序不可控（先删 ProcessGroup 时会被拒绝），
             // 故与上面同口径手工删除；其照片附件随 BatchWeighing 级联，孤儿文件由附件保留期作业清理。
             var batchWeighings = await _context.BatchWeighings
@@ -1582,7 +1582,7 @@ public class BatchService : IBatchService
         }
 
         // ===== 3. 全量替换生产模式 =====
-        // 3a. 删除旧生产模式（跳过有生产记录、委外记录、生产模式检验或坯料称重引用的）
+        // 3a. 删除旧生产模式（跳过有生产记录、委外记录、生产模式检验或轧拉坯称重引用的）
         HashSet<int> referencedIds = new();
         if (entity.ProcessGroups.Any())
         {
@@ -1625,7 +1625,7 @@ public class BatchService : IBatchService
                 .Distinct()
                 .ToListAsync();
 
-            // 2026-11-06：坯料称重记录直挂生产模式行（FK_BatchWeighing_ProcessGroup_ProcessGroupId 为 NoAction）。
+            // 2026-11-06：轧拉坯称重记录直挂生产模式行（FK_BatchWeighing_ProcessGroup_ProcessGroupId 为 NoAction）。
             // 称重记录挂靠在「下一个变形工段」所在的生产模式上，该模式往往尚未开工、
             // 因而没有生产记录/委外/检验可以兜住它 → 不纳入引用判定就会被判无引用而删除，进而触发外键冲突。
             var referencedByBatchWeighing = await _context.BatchWeighings
@@ -1652,7 +1652,7 @@ public class BatchService : IBatchService
                 var refNames = entity.ProcessGroups
                     .Where(pg => referencedIds.Contains(pg.Id))
                     .Select(pg => $"{pg.ProcessName}(Id={pg.Id})");
-                _logger.LogWarning("批次 {ProductionBatchNo} 的 {Count} 个生产模式因存在生产记录/委外记录/检验记录/坯料称重引用而跳过删除: {Names}",
+                _logger.LogWarning("批次 {ProductionBatchNo} 的 {Count} 个生产模式因存在生产记录/委外记录/检验记录/轧拉坯称重引用而跳过删除: {Names}",
                     entity.ProductionBatchNo, referencedIds.Count, string.Join(", ", refNames));
             }
         }

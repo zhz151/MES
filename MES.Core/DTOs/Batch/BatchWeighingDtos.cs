@@ -2,10 +2,10 @@ using System.ComponentModel.DataAnnotations;
 
 namespace MES.Core.DTOs.Batch;
 
-// ========== 坯料称重（BatchWeighing）==========
+// ========== 轧拉坯称重（BatchWeighing）==========
 
 /// <summary>
-/// 坯料称重DTO（列表展示）
+/// 轧拉坯称重DTO（列表展示）
 /// <para>
 /// 「生产模式 / 规格」= 称重时用户选定的、刚刚完成的生产模式（快照 <c>WeighProcessName</c>/<c>WeighProcessSpec</c>）；
 /// 「下生产模式 / 下模式规格」= 所选模式之后第一个含变形工段的生产模式（快照 <c>ProcessName</c>/<c>ManufacturingSpec</c>），
@@ -73,7 +73,7 @@ public class BatchWeighingDto
 }
 
 /// <summary>
-/// 创建坯料称重请求（单条；批量走 <see cref="CreateBatchWeighingsRequest"/>）
+/// 创建轧拉坯称重请求（单条；批量走 <see cref="CreateBatchWeighingsRequest"/>）
 /// </summary>
 public class CreateBatchWeighingRequest
 {
@@ -113,7 +113,7 @@ public class CreateBatchWeighingRequest
 }
 
 /// <summary>
-/// 批量创建坯料称重请求（列表式录入页一次提交多行）
+/// 批量创建轧拉坯称重请求（列表式录入页一次提交多行）
 /// </summary>
 public class CreateBatchWeighingsRequest
 {
@@ -121,7 +121,7 @@ public class CreateBatchWeighingsRequest
 }
 
 /// <summary>
-/// 更新坯料称重请求（内联编辑）
+/// 更新轧拉坯称重请求（内联编辑）
 /// </summary>
 public class UpdateBatchWeighingRequest
 {
@@ -146,7 +146,7 @@ public class UpdateBatchWeighingRequest
 }
 
 /// <summary>
-/// 坯料称重「生产模式」下拉选项（新建/编辑页按生产批号联动）
+/// 轧拉坯称重「生产模式」下拉选项（新建/编辑页按生产批号联动）
 /// </summary>
 public class BatchWeighingProcessGroupOptionDto
 {
@@ -171,7 +171,7 @@ public class BatchWeighingProcessGroupOptionDto
 }
 
 /// <summary>
-/// 坯料称重新建页「按生产批号联动」的批次信息（B 组填充数据一次取全）
+/// 轧拉坯称重新建页「按生产批号联动」的批次信息（B 组填充数据一次取全）
 /// </summary>
 public class BatchWeighingBatchInfoDto
 {
@@ -188,7 +188,7 @@ public class BatchWeighingBatchInfoDto
 }
 
 /// <summary>
-/// 坯料称重照片附件
+/// 轧拉坯称重照片附件
 /// </summary>
 public class BatchWeighingAttachmentDto
 {

@@ -113,7 +113,7 @@ public class WorkstationService : IWorkstationService
 
     /// <summary>
     /// 工位下拉选项（仅启用工位）。2026-12-12：扫码页步骤1 由「手输编码」改为「按报工类型→工段分组选择」，
-    /// 并按登录员工档案工作范围过滤：普通报工/入缸看员工「工段」，巡检/委外收发/坯料称重看「报工职责」，
+    /// 并按登录员工档案工作范围过滤：普通报工/入缸看员工「工段」，巡检/委外收发/轧拉坯称重看「报工职责」，
     /// 自检不限制；管理员看全部。员工无档案或工段与职责皆空时返回空列表（前端提示联系管理员）。
     /// 排序 = 报工类型枚举序 → 工段 → 工位编码，前端据此渲染组标题（不新增分组 DTO）。
     /// </summary>
@@ -166,7 +166,7 @@ public class WorkstationService : IWorkstationService
         // 普通报工（工位工段 = 生产工段或检验项）/ 入缸出缸 / 成品包装（工段列可能是历史检验项枚举名，统一归一到工段 Key）
         ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut or ReportTemplateType.FinishedPackaging
             => InspectionItemDefs.ToSectionKey(option.SectionName) is { } key && sections.Contains(key),
-        // 巡检 / 委外收发 / 坯料称重按报工职责
+        // 巡检 / 委外收发 / 轧拉坯称重按报工职责
         ReportTemplateType.Patrol => duties.Contains(ReportDutyKeys.Patrol),
         ReportTemplateType.SubcontractInOut => duties.Contains(ReportDutyKeys.OutsourceHandling),
         ReportTemplateType.BilletWeighing => duties.Contains(ReportDutyKeys.Weighing),
@@ -184,7 +184,7 @@ public class WorkstationService : IWorkstationService
     public async Task<bool> SaveAsync(WorkstationDto dto)
     {
         // 2026-12-11：6 类型模型 —— 普通报工绑定工段或检验项、入缸出缸绑定生产工段，
-        // 委外收发/坯料称重/巡检/自检不绑定工段（扫码时现场选择）。
+        // 委外收发/轧拉坯称重/巡检/自检不绑定工段（扫码时现场选择）。
         // 2026-12-12：成品包装绑定生产工段（用于按工段筛选操作人，不能选检验项）。
         dto.SectionName = InspectionItemDefs.ToSectionKey(dto.SectionName);
 

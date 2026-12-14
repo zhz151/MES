@@ -90,12 +90,12 @@ public class QueryParams
     public DateTime? SendOutDateTo { get; set; }
 
     /// <summary>
-    /// 称重日期范围筛选-开始（仅坯料称重使用）
+    /// 称重日期范围筛选-开始（仅轧拉坯称重使用）
     /// </summary>
     public DateTime? WeighDateFrom { get; set; }
 
     /// <summary>
-    /// 称重日期范围筛选-结束（仅坯料称重使用；闭区间含结束日）
+    /// 称重日期范围筛选-结束（仅轧拉坯称重使用；闭区间含结束日）
     /// </summary>
     public DateTime? WeighDateTo { get; set; }
 

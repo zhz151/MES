@@ -9,7 +9,7 @@ using MES.Shared.Constants;
 namespace MES.Api.Controllers.Batch;
 
 /// <summary>
-/// 坯料称重控制器（变形工段前的人工称重记录）
+/// 轧拉坯称重控制器（变形工段前的人工称重记录）
 /// </summary>
 [ApiController]
 [Route("api/batch-weighing")]
@@ -24,7 +24,7 @@ public class BatchWeighingController : ControllerBase
     }
 
     /// <summary>
-    /// 跨批次分页查询坯料称重记录
+    /// 跨批次分页查询轧拉坯称重记录
     /// </summary>
     [HttpGet("list")]
     [Authorize(Roles = Roles.Policies.BatchView)]
@@ -59,7 +59,7 @@ public class BatchWeighingController : ControllerBase
     /// <summary>
     /// 按生产批号取新建页联动信息（批次填充字段 + 该批次全部可选生产模式）
     /// </summary>
-    /// <remarks>扫码报工（坯料称重）与新建页共用；与其余 8 类扫码提交一致，仅需登录。</remarks>
+    /// <remarks>扫码报工（轧拉坯称重）与新建页共用；与其余 8 类扫码提交一致，仅需登录。</remarks>
     [HttpGet("batch-info")]
     [Authorize]
     public async Task<ActionResult<ApiResponse<BatchWeighingBatchInfoDto>>> GetBatchInfo(
@@ -86,9 +86,9 @@ public class BatchWeighingController : ControllerBase
     }
 
     /// <summary>
-    /// 创建坯料称重（单条，保留兼容）
+    /// 创建轧拉坯称重（单条，保留兼容）
     /// </summary>
-    /// <remarks>扫码报工（坯料称重）与新建页共用；与其余 8 类扫码提交一致，仅需登录。</remarks>
+    /// <remarks>扫码报工（轧拉坯称重）与新建页共用；与其余 8 类扫码提交一致，仅需登录。</remarks>
     [HttpPost]
     [Authorize]
     public async Task<ActionResult<ApiResponse<BatchWeighingDto>>> Create([FromBody] CreateBatchWeighingRequest request)
@@ -100,7 +100,7 @@ public class BatchWeighingController : ControllerBase
     }
 
     /// <summary>
-    /// 批量创建坯料称重（列表式录入页一次提交多行）
+    /// 批量创建轧拉坯称重（列表式录入页一次提交多行）
     /// </summary>
     [HttpPost("batch")]
     [Authorize(Roles = Roles.Policies.BatchEdit)]
@@ -113,7 +113,7 @@ public class BatchWeighingController : ControllerBase
     }
 
     /// <summary>
-    /// 更新坯料称重（内联编辑）
+    /// 更新轧拉坯称重（内联编辑）
     /// </summary>
     [HttpPut("{id}")]
     [Authorize(Roles = Roles.Policies.BatchEdit)]
@@ -126,7 +126,7 @@ public class BatchWeighingController : ControllerBase
     }
 
     /// <summary>
-    /// 删除坯料称重
+    /// 删除轧拉坯称重
     /// </summary>
     [HttpDelete("{id}")]
     [Authorize(Roles = Roles.Policies.BatchDelete)]

@@ -2083,7 +2083,7 @@
 
     // ========== 生产模式列显示 ==========
 
-    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）
+    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）
     private List<SectionInfoDto> _sectionCols = new();
 
     // 生产模式下拉选项（配置表驱动，失败降级为预置 9 生产模式；Value=Key，Text=中文）
@@ -2301,7 +2301,7 @@
             new() { Key = "Remark", Label = "备注", Visible = true },
         };
 
-        // 生产工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）。
+        // 生产工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）。
         // 8 个检验项不在此区呈现 —— 统一由下方检验项区渲染（恒排在全部生产工段之后）。
         foreach (var sc in _sectionCols)
         {

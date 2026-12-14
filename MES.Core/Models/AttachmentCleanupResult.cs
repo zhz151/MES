@@ -32,10 +32,10 @@ public class AttachmentCleanupResult
     /// <summary>巡检（含整改验证）照片释放字节数</summary>
     public long InspectionPatrolBytes { get; set; }
 
-    /// <summary>坯料称重照片删除条数</summary>
+    /// <summary>轧拉坯称重照片删除条数</summary>
     public int BatchWeighingDeleted { get; set; }
 
-    /// <summary>坯料称重照片释放字节数</summary>
+    /// <summary>轧拉坯称重照片释放字节数</summary>
     public long BatchWeighingBytes { get; set; }
 
     /// <summary>维修记录照片删除条数</summary>

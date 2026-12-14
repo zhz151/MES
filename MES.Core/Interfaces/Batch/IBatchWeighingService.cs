@@ -5,17 +5,17 @@ using MES.Core.Models;
 namespace MES.Core.Interfaces.Batch;
 
 /// <summary>
-/// 坯料称重服务接口
+/// 轧拉坯称重服务接口
 /// <para>
 /// 记录「表检（过程检验）后、下个生产模式变形前」对坯料的人工点支数 + 整包称重；
 /// 称重时用户选定刚完成的生产模式，服务端推导其后第一个含变形工段的生产模式作为「下生产模式」，
-/// 记录挂在下生产模式上，同一批次同一下生产模式同一天只允许一条（跨天允许多次）。
+/// 记录挂在下生产模式上，同一批次同一下生产模式同一天只保留最新一条（同日重复提交删旧建新覆盖，跨天允许多次）。
 /// </para>
 /// </summary>
 public interface IBatchWeighingService
 {
     /// <summary>
-    /// 跨批次分页查询坯料称重记录
+    /// 跨批次分页查询轧拉坯称重记录
     /// </summary>
     Task<PagedResult<BatchWeighingDto>> GetPagedAsync(QueryParams query);
 
@@ -35,22 +35,22 @@ public interface IBatchWeighingService
     Task<List<BatchWeighingDto>> GetByBatchNoAsync(string productionBatchNo);
 
     /// <summary>
-    /// 创建单条坯料称重
+    /// 创建单条轧拉坯称重
     /// </summary>
     Task<BatchWeighingDto> CreateAsync(CreateBatchWeighingRequest request);
 
     /// <summary>
-    /// 批量创建坯料称重（列表式录入页；全量校验通过后一次提交）
+    /// 批量创建轧拉坯称重（列表式录入页；全量校验通过后一次提交）
     /// </summary>
     Task<List<BatchWeighingDto>> CreateManyAsync(CreateBatchWeighingsRequest request);
 
     /// <summary>
-    /// 更新坯料称重（内联编辑）
+    /// 更新轧拉坯称重（内联编辑）
     /// </summary>
     Task<BatchWeighingDto> UpdateAsync(int id, UpdateBatchWeighingRequest request);
 
     /// <summary>
-    /// 删除坯料称重
+    /// 删除轧拉坯称重
     /// </summary>
     Task DeleteAsync(int id);
 

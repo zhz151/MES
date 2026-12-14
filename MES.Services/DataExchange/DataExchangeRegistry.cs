@@ -645,8 +645,8 @@ public static class DataExchangeRegistry
             new("数据来源", "DataSource", typeof(string), isRequired: false, isSystem: true),
         }),
 
-        // 2026-11-17：坯料称重（生产批号落为实体列，双列模式；组内序号按「生产批号|组内序号」反查生产模式）
-        ["BatchWeighing"] = new EntityDef("批次-坯料称重", "批次-坯料称重", typeof(MES.Data.Entities.Batch.BatchWeighing), 8, null, new List<ColumnDef>
+        // 2026-11-17：轧拉坯称重（生产批号落为实体列，双列模式；组内序号按「生产批号|组内序号」反查生产模式）
+        ["BatchWeighing"] = new EntityDef("批次-轧拉坯称重", "批次-轧拉坯称重", typeof(MES.Data.Entities.Batch.BatchWeighing), 8, null, new List<ColumnDef>
         {
             new("生产批号", "ProductionBatchNo") { IsFkColumn = true, FkEntityKey = "ProductionBatch", FkLookupProperty = "ProductionBatchNo", FkTargetProperty = "ProductionBatchId" },
             new("挂牌号", "TagNo", typeof(string), isRequired: false),
@@ -1591,7 +1591,7 @@ public static class DataExchangeRegistry
             new("检验记录照片(年)", "QualityInspectionYears", typeof(int)),
             new("巡检照片(年)", "InspectionPatrolYears", typeof(int)),
             new("自检反馈照片(年)", "NonconformingFeedbackYears", typeof(int)),
-            new("坯料称重照片(年)", "BatchWeighingYears", typeof(int)),
+            new("轧拉坯称重照片(年)", "BatchWeighingYears", typeof(int)),
             new("维修记录照片(年)", "RepairOrderYears", typeof(int)),
             new("理化检验照片(年)", "QualityTestYears", typeof(int)),
             new("备注", "Remark", typeof(string), isRequired: false),

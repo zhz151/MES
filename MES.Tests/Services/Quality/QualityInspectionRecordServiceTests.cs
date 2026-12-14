@@ -204,7 +204,17 @@ public class QualityInspectionRecordServiceTests : TestBase
             SequenceNumber = sequenceNumber,
             CuttingTreatment = cuttingTreatment,
             // 工段全空的生产模式不参与递减道次计算
-            ColdRolling = withSection ? 1 : null
+            ColdRolling = withSection ? 1 : null,
+            // 2026-12-15：生产模式默认包含全部检验项（执行序号 1），检验记录硬校验据此判定；
+            // 用例可按需覆盖具体检验项步骤号
+            Inspection = 1,
+            PMIInspection = 1,
+            Endoscopy = 1,
+            HydrostaticPressure = 1,
+            UnderwaterPneumatic = 1,
+            EddyCurrent = 1,
+            Ultrasonic = 1,
+            PortColoring = 1
         };
         ctx.ProcessGroups.Add(group);
         await ctx.SaveChangesAsync();
@@ -380,6 +390,56 @@ public class QualityInspectionRecordServiceTests : TestBase
         var saved = await ctx.QualityInspectionRecords.FirstAsync();
         saved.ManufacturingSpec.Should().Be("219*8");
         saved.ProductStatus.Should().Be(ProductStatuses.Finished);
+    }
+
+    [Fact]
+    public async Task CreateAsync_过程检验_生产模式不包含检验项_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName);
+        mode.HydrostaticPressure = null; // 该生产模式不含水压检验项
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.HydrostaticPressure),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            ProcessGroupId = mode.Id,
+            ManufacturingSpec = "219*8",
+            Quantity = 10,
+            QualifiedQuantity = 10
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*不包含检验项*水压*");
+    }
+
+    [Fact]
+    public async Task CreateAsync_成品检验_生产模式不包含检验项_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessModeAsync(ctx, batch); // 成检行
+        mode.Inspection = null; // 该生产模式不含表检检验项
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateQualityInspectionRecordRequest
+        {
+            Inspector = "张三",
+            SectionName = nameof(SectionKeys.Inspection),
+            InspectionDate = DateTime.Today,
+            ProductionBatchNo = "BATCH001",
+            Quantity = 10,
+            QualifiedQuantity = 10
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*不包含检验项*表检*");
     }
 
     [Fact]
@@ -1267,6 +1327,31 @@ public class QualityInspectionRecordServiceTests : TestBase
     }
 
     [Fact]
+    public async Task UpdateAsync_生产模式不包含检验项_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName);
+        mode.HydrostaticPressure = null; // 该生产模式不含水压检验项
+        await SeedInspectionAsync(ctx, sectionKey: SectionKeys.HydrostaticPressure, processName: NonFinalProcessName);
+        var entity = await ctx.QualityInspectionRecords.FirstAsync();
+        entity.ProcessGroupId = mode.Id;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.UpdateAsync(entity.Id, new UpdateQualityInspectionRecordRequest
+        {
+            InspectionDate = DateTime.Today,
+            Quantity = 10,
+            QualifiedQuantity = 10,
+            DefectTotalQuantity = 0
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*不包含检验项*水压*");
+    }
+
+    [Fact]
     public async Task UpdateAsync_过程检验定尺为是_保存定尺长度且不做归属校验()
     {
         var ctx = CreateDbContext();
@@ -1409,6 +1494,35 @@ public class QualityInspectionRecordServiceTests : TestBase
         });
 
         result.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task BatchCreateAsync_生产模式不包含检验项_返回行级错误汇总()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH001");
+        var mode = await SeedProcessGroupAsync(ctx, batch, NonFinalProcessName);
+        mode.HydrostaticPressure = null; // 该生产模式不含水压检验项
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.BatchCreateAsync(new List<CreateQualityInspectionRecordRequest>
+        {
+            new()
+            {
+                Inspector = "张三",
+                SectionName = nameof(SectionKeys.HydrostaticPressure),
+                InspectionDate = DateTime.Today,
+                ProductionBatchNo = "BATCH001",
+                ProcessGroupId = mode.Id,
+                ManufacturingSpec = "219*8",
+                Quantity = 10,
+                QualifiedQuantity = 10
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>()
+            .WithMessage("*第1行*不包含检验项*水压*");
     }
 
     [Fact]
@@ -1642,6 +1756,28 @@ public class QualityInspectionRecordServiceTests : TestBase
         result.Should().NotBeNull();
         result!.ProductionBatchId.Should().Be(batch.Id);
         result.ProcessModes.Should().ContainSingle(m => m.IsFinalInspectionMode);
+    }
+
+    [Fact]
+    public async Task LookupBatchAsync_返回各生产模式包含的检验项Key()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var mode = await SeedProcessModeAsync(ctx, batch);
+        // 只保留「表检 + 水压」两个检验项，其余置空
+        mode.PMIInspection = null;
+        mode.Endoscopy = null;
+        mode.UnderwaterPneumatic = null;
+        mode.EddyCurrent = null;
+        mode.Ultrasonic = null;
+        mode.PortColoring = null;
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var result = await svc.LookupBatchAsync("BATCH001");
+
+        var itemKeys = result!.ProcessModes.Single().InspectionItemKeys;
+        itemKeys.Should().BeEquivalentTo(new[] { SectionKeys.Inspection, SectionKeys.HydrostaticPressure });
     }
 
     [Fact]

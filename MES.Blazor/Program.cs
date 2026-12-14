@@ -79,7 +79,7 @@ builder.Services.AddScoped<BatchService>();
 builder.Services.AddScoped<ProductionRecordService>();
 builder.Services.AddScoped<SectionOutsourceService>();
 builder.Services.AddScoped<OutsourceVendorService>();
-// 坯料称重（变形工段前的人工点支数 + 整包称重）
+// 轧拉坯称重（变形工段前的人工点支数 + 整包称重）
 builder.Services.AddScoped<BatchWeighingService>();
 builder.Services.AddScoped<PicklingService>();
 // 生产量汇总（近日/月度）：数据源仅核心表，批次页与报表总览消费

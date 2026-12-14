@@ -37,7 +37,7 @@ public class EmployeeServiceTests : TestBase
     private EmployeeService CreateService(AppDbContext ctx, Mock<IUserManagementService> userMock)
         => new(ctx, userMock.Object, CreateSectionNameDisplay(ctx), CreateProcessDefinitionServiceMock());
 
-    /// <summary>工段显示映射：用真实实现（空 StandardWorkDays 表 → 兜底 SectionDefs 40 键中文）</summary>
+    /// <summary>工段显示映射：用真实实现（空 StandardWorkDays 表 → 兜底 SectionDefs 39 键中文）</summary>
     private static SectionNameDisplayService CreateSectionNameDisplay(AppDbContext ctx)
         => new(ctx, new Microsoft.Extensions.Caching.Memory.MemoryCache(
             new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()));

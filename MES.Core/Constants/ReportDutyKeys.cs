@@ -8,7 +8,7 @@ namespace MES.Core.Constants;
 public static class ReportDutyKeys
 {
     // ========== 8 个报工职责英文 Key 常量 ==========
-    /// <summary>称重（坯料称重）</summary>
+    /// <summary>称重（轧拉坯称重）</summary>
     public const string Weighing = "Weighing";
 
     /// <summary>委外经办（委外发出 + 委外回收合并）</summary>

@@ -109,7 +109,16 @@ public class QualityInspectionRecordProcessInspectionTests : TestBase
             SequenceNumber = 1,
             ProcessName = processName,
             ManufacturingSpec = mfgSpec,
-            ColdRolling = 1
+            ColdRolling = 1,
+            // 2026-12-15：生产模式默认包含全部检验项（执行序号 1），检验记录硬校验据此判定
+            Inspection = 1,
+            PMIInspection = 1,
+            Endoscopy = 1,
+            HydrostaticPressure = 1,
+            UnderwaterPneumatic = 1,
+            EddyCurrent = 1,
+            Ultrasonic = 1,
+            PortColoring = 1
         };
         ctx.ProcessGroups.Add(pg);
         await ctx.SaveChangesAsync();

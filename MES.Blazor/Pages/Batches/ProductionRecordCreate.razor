@@ -433,7 +433,8 @@
 
     // ========== 下拉选项 ==========
 
-    // 工段下拉选项（Key 存储值 + 中文显示文本；从参数表加载启用工段并排除不可记录工段，失败降级为预置 40 键超集）
+    // 可选工段全集（Key 存储值 + 中文显示文本；从参数表加载启用工段并排除不可记录工段，失败降级为预置 39 键超集）；
+    // 实际下拉按所选生产模式过滤（见 GetAvailableSectionOptions）
     private List<(string Key, string Text)> _allSectionOptions = new();
 
     private static readonly List<(string Value, string Text)> _shiftOptions =
@@ -488,7 +489,7 @@
     // 工单定尺长度集合缓存（工单号 → 升序长度集合），同一工单多行不重复请求
     private readonly Dictionary<string, List<decimal>> _fixedLengthCache = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>变形三工段：加工支数必填，重量按「坯料称重」或本生产模式理论重量自动填充</summary>
+    /// <summary>变形三工段：加工支数必填，重量按「轧拉坯称重」或本生产模式理论重量自动填充</summary>
     private static bool IsUnitWeightSection(string? sectionName) =>
         sectionName == SectionKeys.ColdRolling
         || sectionName == SectionKeys.ColdDraw
@@ -502,6 +503,41 @@
 
     private ProcessGroupDto? FindRowProcessGroup(EditRow r, int? pgId)
         => pgId.HasValue ? GetRowProcessGroups(r).FirstOrDefault(p => p.Id == pgId.Value) : null;
+
+    /// <summary>
+    /// 工段是否属于指定生产模式（2026-12-15）：与扫码端「生产模式无此工段不能报工」同口径。
+    /// </summary>
+    private static bool ProcessModeContainsSection(ProcessGroupDto? pg, string? sectionName)
+    {
+        if (pg == null || string.IsNullOrWhiteSpace(sectionName)) return false;
+        return GetDtoSectionSequence(pg, SectionKeys.ToKey(sectionName) ?? sectionName).HasValue;
+    }
+
+    /// <summary>
+    /// 当前行所选生产模式包含的工段下拉选项（2026-12-15）：只列生产模式里配置了的工段。
+    /// 未选生产模式/批次未加载时为空。
+    /// </summary>
+    private List<(string Key, string Text)> GetAvailableSectionOptions(EditRow row)
+    {
+        var pg = FindRowProcessGroup(row, row.ProcessGroupId);
+        if (pg == null) return new();
+        return _allSectionOptions
+            .Where(o => ProcessModeContainsSection(pg, o.Key))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 生产模式变更后级联：当前工段不属于新生产模式则清空工段（连带操作工/定尺明细）。
+    /// </summary>
+    private void ClearRowSectionIfNotInMode(EditRow row, ProcessGroupDto? pg)
+    {
+        if (string.IsNullOrWhiteSpace(row.SectionName)) return;
+        if (ProcessModeContainsSection(pg, row.SectionName)) return;
+        row.SectionName = string.Empty;
+        row.Operator = null;
+        if (row.CutLines.Count > 0)
+            row.CutLines.Clear();
+    }
 
     // 生产模式下拉显示：生产模式名（制造规格），同名生产模式用规格区分
     private string GetProcessGroupDisplayText(EditRow r, int? pgId)
@@ -540,12 +576,15 @@
             row.ProcessName = "";
             row.ManufacturingSpec = null;
             row.ProductStatus = null;
+            ClearRowSectionIfNotInMode(row, null);
             StateHasChanged();
             return;
         }
         row.ProcessGroupId = pg.Id;
         row.ProcessName = pg.ProcessName;
         row.ManufacturingSpec = pg.ManufacturingSpec;
+        // 2026-12-15：切换生产模式后，已选工段若不在新生产模式内则清空（下拉只列该模式包含的工段）
+        ClearRowSectionIfNotInMode(row, pg);
         var batch = GetRowBatch(row);
         if (batch != null)
         {
@@ -765,6 +804,13 @@
                 errors.Add($"第{i + 1}行：生产模式不能为空");
             if (string.IsNullOrWhiteSpace(r.SectionName))
                 errors.Add($"第{i + 1}行：工段名称不能为空");
+            else
+            {
+                // 2026-12-15：所选工段必须属于所选生产模式（与扫码端、服务端校验同口径）
+                var rowPg = FindRowProcessGroup(r, r.ProcessGroupId);
+                if (rowPg != null && !ProcessModeContainsSection(rowPg, r.SectionName))
+                    errors.Add($"第{i + 1}行：工段「{GetSectionDisplayText(r.SectionName)}」不属于生产模式「{GetProcessGroupDisplayText(r, r.ProcessGroupId)}」，不能提交生产记录");
+            }
             if (string.IsNullOrWhiteSpace(r.ManufacturingSpec))
                 errors.Add($"第{i + 1}行：制造规格不能为空");
             if (string.IsNullOrWhiteSpace(r.PlantGrade))
@@ -939,6 +985,8 @@
         row.WorkOrderFixedLengths = await GetFixedLengthsAsync(batch.WorkOrderNo);
 
         ResolveProcessGroupAfterBatchChange(row, batch.ProcessGroups);
+        // 2026-12-15：批次变更导致生产模式重解析后，已选工段若不属当前生产模式则清空
+        ClearRowSectionIfNotInMode(row, FindRowProcessGroup(row, row.ProcessGroupId));
 
         row.ProductStatus = ComputeProductStatus(row, batch);
         StateHasChanged();
@@ -1359,7 +1407,24 @@
                 }));
                 builder.AddAttribute(7, "ChildContent", (RenderFragment)(b =>
                 {
-                    foreach (var opt in _allSectionOptions)
+                    // 2026-12-15：只列所选生产模式包含的工段（与扫码端同口径）；无选项给明确空态提示
+                    var availableSections = GetAvailableSectionOptions(r);
+                    if (availableSections.Count == 0)
+                    {
+                        var noMatchText = GetRowBatch(r) == null
+                            ? "（请先选择生产批号）"
+                            : !r.ProcessGroupId.HasValue
+                                ? "（请先选择生产模式）"
+                                : "（所选生产模式未配置工段）";
+                        b.OpenComponent<MudSelectItem<string>>(0);
+                        b.AddAttribute(1, "Value", "__NO_SECTION__");
+                        b.AddAttribute(2, "Disabled", true);
+                        b.AddAttribute(3, "Text", noMatchText);
+                        b.AddAttribute(4, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, noMatchText)));
+                        b.CloseComponent();
+                        return;
+                    }
+                    foreach (var opt in availableSections)
                     {
                         b.OpenComponent<MudSelectItem<string>>(0);
                         b.AddAttribute(1, "Value", opt.Key);

@@ -67,12 +67,12 @@ public class ProcessGroupVisualDto
     /// <summary>组内工段列表（按执行序号排序）</summary>
     public List<SectionVisualDto> Sections { get; set; } = new();
 
-    /// <summary>该生产模式最近一次的坯料称重（同模式多次称重取最近一次；无记录为 null）</summary>
+    /// <summary>该生产模式最近一次的轧拉坯称重（同模式多次称重取最近一次；无记录为 null）</summary>
     public BatchWeighingVisualDto? LatestWeighing { get; set; }
 }
 
 /// <summary>
-/// 坯料称重可视化摘要（进度卡按生产模式取最近一次）
+/// 轧拉坯称重可视化摘要（进度卡按生产模式取最近一次）
 /// </summary>
 public class BatchWeighingVisualDto
 {

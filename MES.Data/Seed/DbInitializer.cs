@@ -539,7 +539,7 @@ public static class DbInitializer
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DefectRateAlarmRatio", ParamValue = 0.03m, Remark = "次品率告警比率" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMinRatio", ParamValue = 0.92m, Remark = "支数均衡下限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMaxRatio", ParamValue = 1.08m, Remark = "支数均衡上限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
-                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "InputWeightMaxRatio", ParamValue = 1.05m, Remark = "领料重量上限比率：委外发出重量与坯料称重重量均不得超过批次领料重量×此比率（留磅差余量）" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "InputWeightMaxRatio", ParamValue = 1.05m, Remark = "领料重量上限比率：委外发出重量与轧拉坯称重重量均不得超过批次领料重量×此比率（留磅差余量）" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DeformationWeightMaxRatio", ParamValue = 1.1m, Remark = "变形三工段合计生产重量上限倍率（相对批次有效投料重量）" },
 
                 // ===== BatchPreLossRatio 投料预损系数（2026-11-13；仅定尺族批次，按生产模式逐个累加） =====

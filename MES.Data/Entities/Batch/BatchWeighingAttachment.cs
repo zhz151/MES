@@ -1,12 +1,12 @@
 namespace MES.Data.Entities.Batch;
 
 /// <summary>
-/// 坯料称重照片附件 — 文件本体存磁盘，数据库仅存元数据
+/// 轧拉坯称重照片附件 — 文件本体存磁盘，数据库仅存元数据
 /// </summary>
 public class BatchWeighingAttachment : BaseEntity
 {
     /// <summary>
-    /// 关联坯料称重记录ID
+    /// 关联轧拉坯称重记录ID
     /// </summary>
     public int BatchWeighingId { get; set; }
 
@@ -36,7 +36,7 @@ public class BatchWeighingAttachment : BaseEntity
     public int SortOrder { get; set; }
 
     /// <summary>
-    /// 所属坯料称重记录
+    /// 所属轧拉坯称重记录
     /// </summary>
     public BatchWeighing BatchWeighing { get; set; } = null!;
 }

@@ -95,7 +95,7 @@ public static class AppMenu
         [
             new() { Label = "生产批次", Href = "/batches" },
             new() { Label = "生产记录", Href = "/production-records" },
-            new() { Label = "坯料称重", Href = "/batch-weighings" },
+            new() { Label = "轧拉坯称重", Href = "/batch-weighings" },
             new() { Label = "工段委外", Href = "/section-outsources" },
             new() { Label = "委外单位管理", Href = "/outsource-vendors" },
             // 2026-12-13：删除「工艺卡打印」菜单项（入口已在生产批次页页头按钮，避免重复）

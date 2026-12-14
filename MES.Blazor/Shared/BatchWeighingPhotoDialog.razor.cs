@@ -6,7 +6,7 @@ using MES.Core.Constants;
 namespace MES.Blazor.Shared;
 
 /// <summary>
-/// 坯料称重照片弹窗 — 查看 / 补拍 / 删除。
+/// 轧拉坯称重照片弹窗 — 查看 / 补拍 / 删除。
 /// </summary>
 public partial class BatchWeighingPhotoDialog
 {
@@ -14,7 +14,7 @@ public partial class BatchWeighingPhotoDialog
 
     [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
 
-    /// <summary>坯料称重记录主键</summary>
+    /// <summary>轧拉坯称重记录主键</summary>
     [Parameter] public int RecordId { get; set; }
 
     /// <summary>生产批号（仅标题展示）</summary>

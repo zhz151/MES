@@ -91,9 +91,9 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ProductionRecordCutLine> ProductionRecordCutLines { get; set; } = null!;
     public DbSet<ProductionRecordAttachment> ProductionRecordAttachments { get; set; } = null!;
     public DbSet<SectionOutsource> SectionOutsources { get; set; } = null!;
-    /// <summary>坯料称重（变形工段前的人工称重记录）</summary>
+    /// <summary>轧拉坯称重（变形工段前的人工称重记录）</summary>
     public DbSet<BatchWeighing> BatchWeighings { get; set; } = null!;
-    /// <summary>坯料称重照片附件</summary>
+    /// <summary>轧拉坯称重照片附件</summary>
     public DbSet<BatchWeighingAttachment> BatchWeighingAttachments { get; set; } = null!;
     public DbSet<OutsourceRecovery> OutsourceRecoveries { get; set; } = null!;
     public DbSet<OutsourceVendorProfile> OutsourceVendorProfiles { get; set; } = null!;

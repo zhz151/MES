@@ -378,7 +378,7 @@
             new() { Key = "Remark", Label = "备注", Visible = true },
         };
 
-        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）
+        // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）
         foreach (var sc in _sectionCols)
         {
             pgCols.Add(new ColumnDef { Key = sc.SectionKey, Label = SectionDisplayHelper.GetSectionNameText(sc.SectionKey), Visible = true });
@@ -409,7 +409,7 @@
     private ColumnDef GetPgCol(string key) =>
         pgCols.FirstOrDefault(c => c.Key == key) ?? new ColumnDef { Key = key, Label = key, Visible = true };
 
-    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 40 键超集）
+    // 工段列（从参数表加载启用工段，按 DisplayOrder 排序；失败降级为预置 39 键超集）
     private List<SectionInfoDto> _sectionCols = new();
     private List<ProcessInfoDto> _processOptions = new();
 

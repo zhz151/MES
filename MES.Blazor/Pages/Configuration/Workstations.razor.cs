@@ -61,7 +61,7 @@ public partial class Workstations
         StateHasChanged();
     }
 
-    /// <summary>普通报工/入缸出缸/成品包装绑定工段（检验项），其余 4 类型（委外收发/坯料称重/巡检/自检）不绑定</summary>
+    /// <summary>普通报工/入缸出缸/成品包装绑定工段（检验项），其余 4 类型（委外收发/轧拉坯称重/巡检/自检）不绑定</summary>
     private static bool RequiresSection(ReportTemplateType? reportType)
         => reportType is ReportTemplateType.ProductionRecord or ReportTemplateType.PicklingInOut
             or ReportTemplateType.FinishedPackaging;

@@ -3,21 +3,18 @@ using MES.Core.DTOs.Batch;
 
 namespace MES.Blazor.Helpers;
 
-/// <summary>委外新建页「按坯料称重自动填充」的命中结果</summary>
+/// <summary>委外新建页「按轧拉坯称重匹配委外规格」的命中结果</summary>
 public class OutsourceWeighingFillResult
 {
     /// <summary>委外规格 = 称重记录的坯料规格（称重当时所选生产模式的制造规格）</summary>
     public string? OutsourceSpec { get; init; }
-    /// <summary>委外支数 = 称重记录点支数</summary>
-    public int Quantity { get; init; }
-    /// <summary>委外重量(kg) = 称重记录重量</summary>
-    public decimal Weight { get; init; }
     /// <summary>命中的称重记录</summary>
     public BatchWeighingDto Matched { get; init; } = null!;
 }
 
 /// <summary>
-/// 生产委外 ← 坯料称重 自动填充匹配（纯函数，便于单测）。
+/// 生产委外 ← 轧拉坯称重 委外规格匹配（纯函数，便于单测）。
+/// 支数/重量不再取自称重，改由「支数锚点」预填（与生产记录同源）。
 /// <para>
 /// 「生产道次」= 生产模式执行序号 <see cref="ProcessGroupDto.SequenceNumber"/>。
 /// 变形工段（冷轧/冷拔/其他变形）：委外所属生产模式序号 与 称重记录的「下生产模式序号」相等即命中；
@@ -64,8 +61,6 @@ public static class OutsourceWeighingFillHelper
         return new OutsourceWeighingFillResult
         {
             OutsourceSpec = matched.WeighProcessSpec,
-            Quantity = matched.Quantity,
-            Weight = matched.Weight,
             Matched = matched
         };
     }

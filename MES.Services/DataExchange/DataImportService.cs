@@ -2090,7 +2090,7 @@ public class DataImportService : IDataImportService
                 }
                 else
                 {
-                    // 无 SectionName 属性（坯料称重/定尺明细等）：按「生产批号|组内序号」复合键查找
+                    // 无 SectionName 属性（轧拉坯称重/定尺明细等）：按「生产批号|组内序号」复合键查找
                     // 序号取值用当前列自身的表头，避免硬编码表头名
                     var batchNo = row.Values.GetValueOrDefault("生产批号", "");
                     var seq = row.Values.GetValueOrDefault(colDef.Header, "");

@@ -15,7 +15,7 @@ using System.Text.Json;
 namespace MES.Blazor.Pages.Batches;
 
 /// <summary>
-/// 坯料称重（表检后、下个生产模式变形前的人工点支数 + 整包称重）
+/// 轧拉坯称重（表检后、下个生产模式变形前的人工点支数 + 整包称重）
 /// </summary>
 public partial class BatchWeighings
 {
@@ -775,7 +775,7 @@ public partial class BatchWeighings
             // 仅行处于编辑态时可补拍/删除，非编辑态点「照片」只读查看
             { x => x.ReadOnly, !_editingIds.Contains(item.Id) }
         };
-        var dialog = await DialogService.ShowAsync<BatchWeighingPhotoDialog>("坯料称重照片", parameters,
+        var dialog = await DialogService.ShowAsync<BatchWeighingPhotoDialog>("轧拉坯称重照片", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true });
         await dialog.Result;
 

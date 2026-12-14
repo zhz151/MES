@@ -48,7 +48,7 @@
             <CardHeaderContent>
                 <MudText Typo="Typo.h5" Class="font-weight-bold">
                     <MudIcon Icon="@Icons.Material.Filled.Scale" Class="mr-2" Color="Color.Primary" />
-                    新建坯料称重
+                    新建轧拉坯称重
                 </MudText>
             </CardHeaderContent>
             <CardHeaderActions>
@@ -61,7 +61,7 @@
                 按列表模式录入：「记录填写」列手工填写，「填充数据」列随生产批号 + 所选生产模式自动带出。
                 生产模式选「刚刚完成的那个模式」，系统据此推导其后第一个含变形工段的生产模式作为下生产模式。
                 同一生产模式可跨天多次称重（如酸洗前后各称一次，均为该批次整批实测，非分捆），
-                下游取值以最近一次为准；但同批次 + 同生产模式 + 同一天只允许一条。
+                下游取值以最近一次为准；同一天再次提交将直接覆盖旧记录（旧记录及其照片一并删除）。
             </MudText>
 
             <div id="batch-weighing-create-table">
@@ -344,9 +344,9 @@
     private BatchWeighingProcessGroupOptionDto? FindOption(EditRow r, int? pgId)
         => pgId.HasValue ? GetRowOptions(r).FirstOrDefault(o => o.ProcessGroupId == pgId.Value) : null;
 
-    /// <summary>该生产模式可选：之后存在含变形工段的生产模式，且该下生产模式今天尚无称重记录（跨天可再录）</summary>
+    /// <summary>该生产模式可选：之后存在含变形工段的生产模式（同一天重复称重由服务端删旧建新覆盖）</summary>
     private static bool CanWeigh(BatchWeighingProcessGroupOptionDto o)
-        => o.NextProcessGroupId.HasValue && !o.HasWeighing;
+        => o.NextProcessGroupId.HasValue;
 
     /// <summary>下拉项只显示「模式名（规格）」，不带序号与不可选原因（不可选项仅置灰）</summary>
     private static string GetOptionText(BatchWeighingProcessGroupOptionDto o)
@@ -764,7 +764,7 @@
             {
                 var photoFailures = await UploadRowPhotosAsync(_rows, result.Data ?? new List<BatchWeighingDto>());
                 if (photoFailures > 0)
-                    Snackbar.Add($"已创建 {result.Data?.Count ?? _rows.Count} 条称重记录；有 {photoFailures} 张照片上传失败，可到坯料称重列表补传", Severity.Warning);
+                    Snackbar.Add($"已创建 {result.Data?.Count ?? _rows.Count} 条称重记录；有 {photoFailures} 张照片上传失败，可到轧拉坯称重列表补传", Severity.Warning);
                 else
                     Snackbar.Add(result.Message ?? $"已创建 {result.Data?.Count ?? _rows.Count} 条称重记录", Severity.Success);
                 Navigation.NavigateTo("/batch-weighings");
@@ -793,12 +793,12 @@
         var parameters = new DialogParameters
         {
             { nameof(PhotoStageDialog.Photos), row.Photos },
-            { nameof(PhotoStageDialog.Title), "坯料称重照片" },
+            { nameof(PhotoStageDialog.Title), "轧拉坯称重照片" },
             { nameof(PhotoStageDialog.TitleSuffix), row.ProductionBatchNo },
-            { nameof(PhotoStageDialog.Hint), "照片将在本行保存成功后自动上传；如上传失败，可到坯料称重列表补传。" },
+            { nameof(PhotoStageDialog.Hint), "照片将在本行保存成功后自动上传；如上传失败，可到轧拉坯称重列表补传。" },
             { nameof(PhotoStageDialog.MaxCount), ProductionRecordPhotoLimits.PerRecord },
         };
-        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("坯料称重照片", parameters);
+        var dialog = await DialogService.ShowAsync<PhotoStageDialog>("轧拉坯称重照片", parameters);
         await dialog.Result;
         StateHasChanged();
     }

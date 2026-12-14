@@ -79,10 +79,10 @@ public class ProcessGroupExtensionsTests
         pg.GetSectionSequence("").Should().BeNull();
     }
 
-    // ========== 40 键空间全覆盖（防新键静默丢失） ==========
+    // ========== 39 键空间全覆盖（防新键静默丢失） ==========
 
     [Fact]
-    public void GetNonEmptySectionKeys_40键全集_无静默丢失()
+    public void GetNonEmptySectionKeys_39键全集_无静默丢失()
     {
         var pg = new ProcessGroup { ProcessName = "全集" };
         for (var i = 0; i < SectionKeys.All.Length; i++)
@@ -90,7 +90,7 @@ public class ProcessGroupExtensionsTests
 
         var keys = pg.GetNonEmptySectionKeys();
 
-        keys.Should().HaveCount(SectionKeys.All.Length, "32 生产工段 + 8 检验项必须全部可读可写");
+        keys.Should().HaveCount(SectionKeys.All.Length, "32 生产工段 + 7 检验项槽位必须全部可读可写");
         keys.Select(k => k.SectionKey).Should().Equal(SectionKeys.All);
         pg.GetNonEmptySections().Should().HaveCount(SectionKeys.All.Length);
         foreach (var key in SectionKeys.All)

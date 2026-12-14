@@ -6,7 +6,7 @@ using MES.Shared.Constants;
 namespace MES.Blazor.Services;
 
 /// <summary>
-/// 坯料称重前端服务（表检后、下个变形生产模式前的人工点支数 + 整包称重）
+/// 轧拉坯称重前端服务（表检后、下个变形生产模式前的人工点支数 + 整包称重）
 /// </summary>
 public class BatchWeighingService
 {
@@ -59,7 +59,7 @@ public class BatchWeighingService
         catch (Exception ex) { return ApiResponse<List<BatchWeighingDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>创建单条坯料称重（保留兼容）</summary>
+    /// <summary>创建单条轧拉坯称重（保留兼容）</summary>
     public async Task<ApiResponse<BatchWeighingDto>> CreateAsync(CreateBatchWeighingRequest request)
     {
         try
@@ -70,7 +70,7 @@ public class BatchWeighingService
         catch (Exception ex) { return ApiResponse<BatchWeighingDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
-    /// <summary>批量创建坯料称重（列表式录入页一次提交多行）</summary>
+    /// <summary>批量创建轧拉坯称重（列表式录入页一次提交多行）</summary>
     public async Task<ApiResponse<List<BatchWeighingDto>>> CreateManyAsync(CreateBatchWeighingsRequest request)
     {
         try

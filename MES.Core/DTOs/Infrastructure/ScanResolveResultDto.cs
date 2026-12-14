@@ -26,10 +26,10 @@ public class ScanResolveResultDto
     /// <summary>单支重量(kg)，用于扫码报工自动计算总重量 = 支数 × UnitWeight</summary>
     public decimal? UnitWeight { get; set; }
 
-    /// <summary>坯料称重 — 支数（该批次该生产模式最近一次称重；无称重记录为 null）</summary>
+    /// <summary>轧拉坯称重 — 支数（该批次该生产模式最近一次称重；无称重记录为 null）</summary>
     public int? WeighingQuantity { get; set; }
 
-    /// <summary>坯料称重 — 重量（kg，该批次该生产模式最近一次称重）</summary>
+    /// <summary>轧拉坯称重 — 重量（kg，该批次该生产模式最近一次称重）</summary>
     public decimal? WeighingWeight { get; set; }
 
     /// <summary>
@@ -47,7 +47,7 @@ public class ScanResolveResultDto
     /// <summary>
     /// 各工段的自动回填支数（Key = 工段英文 Key）。
     /// <para>
-    /// 口径同「生产记录新建页」：本模式有坯料称重取称重支数（上游实测），否则按理论推算；
+    /// 口径同「生产记录新建页」：本模式有轧拉坯称重取称重支数（上游实测），否则按理论推算；
     /// 处于本模式「断切/定尺」（支数变化工段）及其后的工段，再乘本模式断切倍率
     /// （断切 × 定尺 × 1），如断切前 39 支 → 断切后各工段 78 支。
     /// </para>

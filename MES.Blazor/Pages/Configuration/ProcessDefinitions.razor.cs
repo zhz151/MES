@@ -32,7 +32,7 @@ public partial class ProcessDefinitions
     private List<ColumnDef> _visibleColumns =>
         _allColumns.Where(c => c.Visible).ToList();
 
-    // 默认工段可选工段（配置表启用工段，失败降级预置 40 键超集）
+    // 默认工段可选工段（配置表启用工段，失败降级预置 39 键超集）
     private List<SectionInfoDto> _sectionOptions = new();
 
     private async Task LoadSectionOptionsAsync()

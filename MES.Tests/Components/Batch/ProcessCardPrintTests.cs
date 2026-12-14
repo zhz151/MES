@@ -15,7 +15,7 @@ public class ProcessCardPrintTests : TestBase
     {
         RegisterServices(typeof(BatchService), typeof(StandardWorkDayService), typeof(ProcessCardColumnDefinitionService), typeof(ProcessCardStyleDefinitionService));
         ConfigureEmptyResponse("/api/batch/list");
-        // 工段列从参数表加载；未配置时 fallback 为预置 40 键（32 生产工段 + 8 检验项），此处配置空响应触发降级路径
+        // 工段列从参数表加载；未配置时 fallback 为预置 39 键（32 生产工段 + 7 检验项槽位），此处配置空响应触发降级路径
         ConfigureEmptyResponse("/api/standard-work-day/enabled-sections");
         // 格式设置面板从配置表加载；空响应触发 fallback 到默认列
         ConfigureEmptyResponse("/api/process-card-column-definition/all");

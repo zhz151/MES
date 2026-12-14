@@ -650,7 +650,7 @@ public partial class ProductionRecords
     }
 
     /// <summary>
-    /// 内联编辑：改支数后刷新重量 —— 同一「下生产模式」内全部工段优先取坯料称重重量，无称重才取本生产模式理论重量；
+    /// 内联编辑：改支数后刷新重量 —— 同一「下生产模式」内全部工段优先取轧拉坯称重重量，无称重才取本生产模式理论重量；
     /// 用户本次已手工改过重量则不覆盖。
     /// </summary>
     private async Task ApplyEditAutoWeightAsync(ProductionRecordDto item, EditCache cache)
@@ -1152,7 +1152,7 @@ public partial class ProductionRecords
                     builder.AddAttribute(2, "ValueChanged", EventCallback.Factory.Create<int?>(this, async v =>
                     {
                         cache.Quantity = v;
-                        // 支数失焦后刷新重量：优先取「坯料称重」实测值，无称重取本生产模式理论重量
+                        // 支数失焦后刷新重量：优先取「轧拉坯称重」实测值，无称重取本生产模式理论重量
                         await ApplyEditAutoWeightAsync(item, cache);
                     }));
                     builder.AddAttribute(3, "Class", "compact-input");

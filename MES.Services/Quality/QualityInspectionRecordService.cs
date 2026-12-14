@@ -640,7 +640,20 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 throw new BusinessException($"工段「{SectionKeys.ToChinese(request.SectionName)}」不属于检验工段（3检验/4检验备用），请在对应模块登记，不能作为检验记录提交");
         }
 
-        // 过程检验：制造规格未填时按所选生产模式自动带出（旧过程检页面亦为自动填充）
+        // 生产模式必须包含当前检验项（2026-12-15）：与扫码端「生产模式不含该检验项不能报工」同口径，
+        // 过程检验与成品检验一律限定（含未指定生产模式时回退到的「成检」行）。
+        {
+            var selectedMode = processGroupId.HasValue
+                ? processGroups.FirstOrDefault(pg => pg.Id == processGroupId.Value)
+                : null;
+            if (selectedMode != null && !ModeContainsInspectionItem(selectedMode, request.SectionName))
+            {
+                var processNameMap = await _processDefService.GetProcessNameMapAsync();
+                throw new BusinessException(BuildModeMissingInspectionItemMessage(processName, request.SectionName, processNameMap));
+            }
+        }
+
+        // 过程检验：制造规格未填时按所选生产模式自动带出
         if (isProcessInspection && string.IsNullOrWhiteSpace(request.ManufacturingSpec) && processGroupId.HasValue)
             request.ManufacturingSpec = processGroups.FirstOrDefault(pg => pg.Id == processGroupId.Value)?.ManufacturingSpec;
 
@@ -1044,6 +1057,19 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         }
         var isProcessInspection = IsProcessInspectionRecord(processName);
 
+        // 生产模式必须包含当前检验项（2026-12-15）：过程检验与成品检验一律硬校验，旧错配记录更新时同样拦截
+        if (processGroupId.HasValue)
+        {
+            var selectedMode = await _context.ProcessGroups
+                .AsNoTracking()
+                .FirstOrDefaultAsync(p => p.Id == processGroupId.Value && p.ProductionBatchId == entity.ProductionBatchId);
+            if (selectedMode != null && !ModeContainsInspectionItem(selectedMode, entity.SectionName))
+            {
+                var processNameMap = await _processDefService.GetProcessNameMapAsync();
+                throw new BusinessException(BuildModeMissingInspectionItemMessage(processName, entity.SectionName, processNameMap));
+            }
+        }
+
         // ③ 检验重量不能大于批次现有效原料重量（过程检/成检同口径）
         if (batchInfo != null
             && CheckInspectionWeight(request.Weight, batchInfo.CurrentValidWeight ?? batchInfo.InputWeight) is { } weightErr)
@@ -1292,7 +1318,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             .GroupBy(p => p.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 预查询：各批次生产记录与坯料称重（2026-12-14，非成检单支重仅用断切/定尺锚点，成检不参与）
+        // 预查询：各批次生产记录与轧拉坯称重（2026-12-14，非成检单支重仅用断切/定尺锚点，成检不参与）
         var allProductionRecords = await _context.ProductionRecords
             .AsNoTracking()
             .Where(r => allBatchIds.Contains(r.ProductionBatchId))
@@ -1439,6 +1465,16 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             if (!SectionCategoryHelper.IsInspectionSection(categoryKey, null))
                 errors.Add($"第{i + 1}行：工段「{SectionKeys.ToChinese(request.SectionName)}」不属于检验工段（3检验/4检验备用），请在对应模块登记，不能作为检验记录提交");
 
+            // 生产模式必须包含当前检验项（2026-12-15）：与扫码端「生产模式不含该检验项不能报工」同口径，
+            // 过程检验与成品检验一律限定
+            if (effectiveMode.PgId.HasValue)
+            {
+                var selectedMode = processGroupsByBatchId.GetValueOrDefault(batchId)?
+                    .FirstOrDefault(p => p.Id == effectiveMode.PgId.Value);
+                if (selectedMode != null && !ModeContainsInspectionItem(selectedMode, request.SectionName))
+                    errors.Add($"第{i + 1}行：{BuildModeMissingInspectionItemMessage(effectiveMode.ProcessName, request.SectionName, processNameMap)}");
+            }
+
             // 检验支数强制必填（2026-12-14 用户拍板）
             if (!request.Quantity.HasValue)
                 errors.Add($"第{i + 1}行：检验支数不能为空");
@@ -1453,7 +1489,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
             if (isProcessRow)
             {
                 // ===== 过程检验：制造规格 / 重复 / 执行序号跳跃 / 冷轧拔前置 =====
-                // 制造规格未填时按所选生产模式自动带出（旧过程检页面亦为自动填充）
+                // 制造规格未填时按所选生产模式自动带出
                 if (string.IsNullOrWhiteSpace(request.ManufacturingSpec) && effectiveMode.PgId.HasValue)
                     request.ManufacturingSpec = processGroupsById
                         .FirstOrDefault(p => p.Id == effectiveMode.PgId.Value)?.ManufacturingSpec;
@@ -2031,7 +2067,11 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
                 ProcessGroupId = p.Id,
                 ProcessName = p.ProcessName,
                 ManufacturingSpec = p.ManufacturingSpec,
-                IsFinalInspectionMode = InspectionModeHelper.IsFinalInspectionMode(p.ProcessName)
+                IsFinalInspectionMode = InspectionModeHelper.IsFinalInspectionMode(p.ProcessName),
+                // 本模式包含的检验项（2026-12-15）：新建页据此按检验项目过滤生产模式下拉
+                InspectionItemKeys = InspectionItemDefs.Keys
+                    .Where(k => p.GetSectionSequence(k).HasValue)
+                    .ToList()
             })
             .ToList();
 
@@ -2363,5 +2403,31 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         if (!string.IsNullOrEmpty(keyOrName) && processNameMap != null && processNameMap.TryGetValue(keyOrName, out var cn))
             return cn;
         return ProcessKeys.ToChinese(keyOrName) ?? "";
+    }
+
+    /// <summary>
+    /// 检验项归一为规范工段 Key（2026-12-15）：兼容工段 Key / 历史枚举名（VisualInspection）/ 中文名。
+    /// </summary>
+    private static string? NormalizeInspectionSectionKey(string? sectionName)
+        => SectionKeys.ToKey(sectionName) ?? InspectionItemDefs.ToSectionKey(sectionName);
+
+    /// <summary>
+    /// 所选生产模式是否包含指定检验项（2026-12-15）：与扫码端「生产模式不含该检验项不能报工」同口径，
+    /// 过程检验与成品检验一律适用。
+    /// </summary>
+    private static bool ModeContainsInspectionItem(ProcessGroup pg, string? sectionName)
+    {
+        var itemKey = NormalizeInspectionSectionKey(sectionName);
+        return itemKey != null && pg.GetSectionSequence(itemKey).HasValue;
+    }
+
+    /// <summary>构造「生产模式不包含检验项」的错误文案（2026-12-15）</summary>
+    private static string BuildModeMissingInspectionItemMessage(
+        string? processName, string? sectionName, IReadOnlyDictionary<string, string>? processNameMap = null)
+    {
+        var itemKey = NormalizeInspectionSectionKey(sectionName);
+        var modeText = ProcessDisplayText(processName, processNameMap);
+        var itemText = SectionKeys.ToChinese(itemKey ?? sectionName) ?? sectionName ?? "";
+        return $"生产模式「{modeText}」不包含检验项「{itemText}」，不能提交检验记录";
     }
 }

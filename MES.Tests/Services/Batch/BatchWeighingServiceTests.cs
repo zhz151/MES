@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using MES.Core.DTOs.Batch;
 using MES.Core.Enums;
@@ -225,11 +226,11 @@ public class BatchWeighingServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateManyAsync_同批次同下生产模式重复_抛业务异常()
+    public async Task CreateManyAsync_同日同下生产模式重复_删旧建新覆盖()
     {
         using var ctx = CreateDbContext();
         var (batch, pg1, _, pg3, _, _) = await SeedChainAsync(ctx);
-        ctx.BatchWeighings.Add(new BatchWeighing
+        var old = new BatchWeighing
         {
             ProductionBatchId = batch.Id,
             ProcessGroupId = pg3.Id,
@@ -237,10 +238,21 @@ public class BatchWeighingServiceTests : TestBase
             Quantity = 10,
             Weight = 500m,
             WeighDate = DateTime.Today
+        };
+        ctx.BatchWeighings.Add(old);
+        await ctx.SaveChangesAsync();
+        ctx.BatchWeighingAttachments.Add(new BatchWeighingAttachment
+        {
+            BatchWeighingId = old.Id,
+            FileName = "old.jpg",
+            StoredName = "old-file.jpg",
+            ContentType = "image/jpeg",
+            SizeBytes = 10
         });
         await ctx.SaveChangesAsync();
+        var oldId = old.Id;
 
-        var act = () => CreateService(ctx).CreateManyAsync(new CreateBatchWeighingsRequest
+        var created = await CreateService(ctx).CreateManyAsync(new CreateBatchWeighingsRequest
         {
             Items =
             [
@@ -248,23 +260,35 @@ public class BatchWeighingServiceTests : TestBase
                 {
                     ProductionBatchNo = "BATCH001",
                     WeighProcessGroupId = pg1.Id,
-                    Quantity = 10,
-                    Weight = 500m
+                    Quantity = 8,
+                    Weight = 450m
                 }
             ]
         });
 
-        var ex = await act.Should().ThrowAsync<BusinessException>();
-        ex.Which.Message.Should().Contain("已称重");
+        created.Should().HaveCount(1);
+        created[0].Id.Should().NotBe(oldId);
+        created[0].Quantity.Should().Be(8);
+        created[0].Weight.Should().Be(450m);
+        created[0].ProcessGroupId.Should().Be(pg3.Id);
+
+        var all = await ctx.BatchWeighings.AsNoTracking().ToListAsync();
+        all.Should().ContainSingle();
+        all[0].Id.Should().Be(created[0].Id);
+        all[0].Weight.Should().Be(450m);
+        (await ctx.BatchWeighingAttachments.AsNoTracking().CountAsync()).Should().Be(0);
+        _storage.Verify(s => s.DeleteAsync("old-file.jpg", It.IsAny<CancellationToken>()), Times.Once);
+        _records.Verify(r => r.BatchUpdateBatchTrackingAsync(
+            It.Is<ICollection<int>>(ids => ids.Contains(batch.Id))), Times.Once);
     }
 
     [Fact]
-    public async Task CreateManyAsync_本次提交内重复也拦截()
+    public async Task CreateManyAsync_本次提交内同键重复_后者覆盖前者()
     {
         using var ctx = CreateDbContext();
-        var (_, pg1, _, _, _, _) = await SeedChainAsync(ctx);
+        var (_, pg1, _, pg3, _, _) = await SeedChainAsync(ctx);
 
-        var act = () => CreateService(ctx).CreateManyAsync(new CreateBatchWeighingsRequest
+        var created = await CreateService(ctx).CreateManyAsync(new CreateBatchWeighingsRequest
         {
             Items =
             [
@@ -273,8 +297,11 @@ public class BatchWeighingServiceTests : TestBase
             ]
         });
 
-        var ex = await act.Should().ThrowAsync<BusinessException>();
-        ex.Which.Message.Should().Contain("与本次提交中的其它行重复");
+        created.Should().ContainSingle();
+        created[0].ProcessGroupId.Should().Be(pg3.Id);
+        created[0].Quantity.Should().Be(2);
+        created[0].Weight.Should().Be(20m);
+        (await ctx.BatchWeighings.AsNoTracking().CountAsync()).Should().Be(1);
     }
 
     [Fact]

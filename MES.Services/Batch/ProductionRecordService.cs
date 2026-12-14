@@ -1450,8 +1450,8 @@ public class ProductionRecordService : IProductionRecordService
     /// <summary>
     /// 生产记录「加工重量」自动填充取数。
     /// <para>
-    /// 2026-11-06 改版：生产过程与检验过程均不称重，唯一真实重量来源是仓库入库与「坯料称重」。
-    /// 该批次该生产模式的坯料称重记录（人工点支数 + 整包称重）对**本模式内全部工段**下发，
+    /// 2026-11-06 改版：生产过程与检验过程均不称重，唯一真实重量来源是仓库入库与「轧拉坯称重」。
+    /// 该批次该生产模式的轧拉坯称重记录（人工点支数 + 整包称重）对**本模式内全部工段**下发，
     /// 前端一律「有称重取称重、无称重取理论」；无称重记录时按理论推算：
     /// 支数 = 批次现有效支数 × 本模式之前各模式断切倍率累乘，
     /// 重量 = 批次现有效原料重量按加工损耗率递减到本道次。
@@ -1490,7 +1490,7 @@ public class ProductionRecordService : IProductionRecordService
                 processGroups, processGroup, batch.CurrentValidQty.Value)
             : null;
 
-        // 坯料称重（该批次 + 该生产模式；跨天可多次，取最近一次，与委外自动填充口径一致）
+        // 轧拉坯称重（该批次 + 该生产模式；跨天可多次，取最近一次，与委外自动填充口径一致）
         var weighing = await _context.BatchWeighings.AsNoTracking()
             .Where(w => w.ProductionBatchId == productionBatchId && w.ProcessGroupId == processGroupId)
             .OrderByDescending(w => w.WeighDate)
@@ -1733,8 +1733,8 @@ public class ProductionRecordService : IProductionRecordService
         // 2026-11-15：「包装入库」工段的数据源 = 成品包装记录，只取日期，不取支数/重量
         var (earliestPackagingDate, _) = await GetPackagingDatesAsync(currentBatchNo);
 
-        // 3f. 加载坯料称重记录 → 按称重记录的「生产模式」归组，每个生产模式只取最近一次
-        //     归属口径（2026-12-09 用户拍板）：看「坯料称重」页的「生产模式」= WeighProcessName
+        // 3f. 加载轧拉坯称重记录 → 按称重记录的「生产模式」归组，每个生产模式只取最近一次
+        //     归属口径（2026-12-09 用户拍板）：看「轧拉坯称重」页的「生产模式」= WeighProcessName
         //     （称重时刚完成的模式快照），而不是记录 FK ProcessGroupId（= 下生产模式），两者不同。
         //     跨天允许多次过磅，取最近一次（WeighDate 降序、同日 Id 降序）；
         //     同名模式存在多个道次时，WeighProcessSpec 与 ManufacturingSpec 一致者优先。
@@ -1857,8 +1857,8 @@ public class ProductionRecordService : IProductionRecordService
 
                 // 确定状态
                 // 2026-11-03：冷轧/冷拔/其它变形（变形三工段）完工有数量要求——生产记录重量 + 纯合格回收重量
-                // ≥ 有效投料重量 × ColdRollCompleteRatio 才算完工；仅有记录但未达标显示「进行中」，
-                // 避免「刚报工就显示已完成」。
+                // ≥ 支数锚点基准重量 × ColdRollCompleteRatio 才算完工（2026-12-14 由「有效投料重量」改为支数锚点）；
+                // 仅有记录但未达标显示「进行中」，避免「刚报工就显示已完成」。
                 var sectionKeyForStatus = SectionKeys.ToKey(sectionName);
                 var isDeformation = IsDeformationSection(sectionKeyForStatus);
                 var deformationCompleted = true;
@@ -1869,7 +1869,12 @@ public class ProductionRecordService : IProductionRecordService
                         .Sum(r => r.Weight ?? 0);
                     // 委外回收按区间覆盖全累加：该工位落在区间内的所有委外记录，其正常回收重量全部计入
                     var recoveredWeight = outsourceRecoverySumByKey.GetValueOrDefault(key, 0m);
-                    var thresholdWeight = (batch.CurrentValidWeight ?? batch.InputWeight ?? 0) * coldRollCompleteRatio;
+                    // 2026-12-14：完工基准重量改用「支数锚点」（投料/称重/断切/定尺/流转，与自动回填同源），
+                    // 无有效锚点时回退 批次有效重量/投料重量。原口径固定用有效投料重量，
+                    // 轧拉坯称重实测低于理论投料时会把已做完的工段误判为「进行中」。
+                    var baseWeight = ResolveDeformationBaseWeight(batch, pg.Id, sectionKeyForStatus,
+                        allRecords, weighings, allInspections);
+                    var thresholdWeight = baseWeight * coldRollCompleteRatio;
                     deformationCompleted = producedWeight + recoveredWeight >= thresholdWeight;
                 }
 
@@ -2314,7 +2319,7 @@ public class ProductionRecordService : IProductionRecordService
                 .ThenBy(p => p.InspectionDate)
                 .ToListAsync();
 
-            // 收集该批次的坯料称重（实时理论成品支的三类来源之一）
+            // 收集该批次的轧拉坯称重（实时理论成品支的三类来源之一）
             var weighings = await _context.BatchWeighings
                 .Where(w => w.ProductionBatchId == batchId)
                 .ToListAsync();
@@ -2365,7 +2370,7 @@ public class ProductionRecordService : IProductionRecordService
             // 公共跟踪计算
             var dayMap = await _standardWorkDayService.GetStandardDaysMapAsync();
             var reachedLastStationCompleted = ComputeBatchTrackingCore(batch, pgSpecLookup, productionRecords,
-                outsourceInfos, inspections, coldRollCompleteRatio, dayMap, latestPackagingDate);
+                outsourceInfos, inspections, coldRollCompleteRatio, dayMap, latestPackagingDate, weighings);
 
             // ====== 1b. 状态定稿：未入库时，已到达/越过「成检」生产模式 → 成检 ======
             // 剩余工量不在此归零：检验工段也有标准天数，由 ComputeBatchTrackingCore 按后续工段累加得出
@@ -2727,7 +2732,7 @@ public class ProductionRecordService : IProductionRecordService
     ///   ② 检验记录：按「生产模式 + 检验项」，单支重 = ΣWeight / ΣQuantity，
     ///      倍数 = Round(单支重 ÷ 投料理论单支重, 0, AwayFromZero)（下限 1），支数 = 倍数 × ΣQualifiedQuantity；
     ///      同「生产模式 + 检验项」多条记录 → 累计
-    ///   ③ 坯料称重：视为「下个生产模式」首个工段之前的一次实测，倍数法同 ②（重量 ÷ 支数 为本批实测单支重），
+    ///   ③ 轧拉坯称重：视为「下个生产模式」首个工段之前的一次实测，倍数法同 ②（重量 ÷ 支数 为本批实测单支重），
     ///      支数 = 倍数 × Quantity；同生产模式多条 → 取称重日期最近一条（同日按 Id 降序）
     ///   ⚠️ ②③ 的倍数除四舍五入取整外，还必须整除批次的「制成倍率」<see cref="ProductionBatch.ProductionRatio"/>：
     ///      在制成倍率的正约数中取与四舍五入值最接近者（平局取较小值）。
@@ -2779,7 +2784,7 @@ public class ProductionRecordService : IProductionRecordService
             }
         }
 
-        // ② 检验记录 + ③ 坯料称重（均需投料理论单支重作分母）
+        // ② 检验记录 + ③ 轧拉坯称重（均需投料理论单支重作分母）
         if (unitWeight is > 0)
         {
             var inspectionGroups = inspections
@@ -3154,7 +3159,7 @@ public class ProductionRecordService : IProductionRecordService
         // 无论是否与活跃批次混合都会执行，避免混合场景下被主分支跳过
         if (forceCompletedBatchIds.Count > 0)
         {
-            // 加载这些强制完成批次的生产记录 / 检验记录 / 坯料称重（理论成品与跟踪计算用，分片避免 SQL Server 2100 参数上限）
+            // 加载这些强制完成批次的生产记录 / 检验记录 / 轧拉坯称重（理论成品与跟踪计算用，分片避免 SQL Server 2100 参数上限）
             var fcRecords = new List<ProductionRecord>();
             var fcInspections = new List<QualityInspectionRecord>();
             var fcWeighings = new List<BatchWeighing>();
@@ -3263,7 +3268,7 @@ public class ProductionRecordService : IProductionRecordService
         var inspectionsByBatch = allInspections.GroupBy(p => p.ProductionBatchId)
             .ToDictionary(g => g.Key, g => g.ToList());
 
-        // 5c. 一次查出所有活跃批次的坯料称重（实时理论成品支的第三类来源）
+        // 5c. 一次查出所有活跃批次的轧拉坯称重（实时理论成品支的第三类来源）
         var allWeighings = await _context.BatchWeighings
             .Where(w => activeBatchIds.Contains(w.ProductionBatchId))
             .ToListAsync();
@@ -3384,7 +3389,8 @@ public class ProductionRecordService : IProductionRecordService
                     : null;
             var dayMap = await _standardWorkDayService.GetStandardDaysMapAsync();
             var reachedLastStationCompleted = ComputeBatchTrackingCore(batch, pgSpecLookup, productionRecords,
-                outsourceInfos, inspections, coldRollCompleteRatio, dayMap, latestPackagingDate);
+                outsourceInfos, inspections, coldRollCompleteRatio, dayMap, latestPackagingDate,
+                weighingsByBatch.GetValueOrDefault(batchId) ?? new());
 
             // 状态定稿：未入库时，已到达/越过「成检」生产模式 → 成检（对齐单批次刷新路径）
             // 剩余工量不在此归零：检验工段也有标准天数，由 ComputeBatchTrackingCore 按后续工段累加得出
@@ -3476,7 +3482,8 @@ public class ProductionRecordService : IProductionRecordService
         List<QualityInspectionRecord> inspections,
         decimal coldRollCompleteRatio,
         Dictionary<string, double> dayMap,
-        DateTime? latestPackagingDate = null)
+        DateTime? latestPackagingDate = null,
+        List<BatchWeighing>? weighings = null)
     {
         // 生产模式内部工段序号各自从 1 开始，跨模式进度比较一律换算为「全局工位号」
         var globalSeqMap = batch.ProcessGroups.BuildGlobalSectionSequenceMap();
@@ -3548,7 +3555,11 @@ public class ProductionRecordService : IProductionRecordService
                     })
                     .Sum(o => o.RecoveryWeight);
             var totalWeight = producedWeight + recoveredWeight;
-            var threshold = (batch.CurrentValidWeight ?? batch.InputWeight ?? 0) * coldRollCompleteRatio;
+            // 2026-12-14：基准重量改用支数锚点（与进度卡 GetTrackingVisualAsync 同口径），
+            // 无有效锚点时回退 批次有效重量/投料重量。
+            var baseWeight = ResolveDeformationBaseWeight(batch, pgId, sectionKey,
+                productionRecords, weighings, inspections);
+            var threshold = baseWeight * coldRollCompleteRatio;
             batch.CurrentSectionCompleted = totalWeight >= threshold;
         }
         else if (overallMaxSeq == maxOutsourceSeq)
@@ -4233,13 +4244,39 @@ public class ProductionRecordService : IProductionRecordService
 
     /// <summary>
     /// 需按数量判完工的变形工段（冷轧/冷拔/其它变形）：
-    /// 完工 = 生产记录重量 + 纯合格回收重量 ≥ 有效投料重量 × ColdRollCompleteRatio。
+    /// 完工 = 生产记录重量 + 纯合格回收重量 ≥ 支数锚点基准重量 × ColdRollCompleteRatio
+    /// （2026-12-14 起基准重量取 <see cref="ResolveDeformationBaseWeight"/>，原为有效投料重量）。
     /// 三者是「整批全量经过」的加工工序，与 1.1 倍合计重量上限同属变形三工段口径。
     /// </summary>
     private static bool IsDeformationSection(string? sectionName)
         => SectionKeyEquals(sectionName, SectionKeys.ColdRolling)
         || SectionKeyEquals(sectionName, SectionKeys.ColdDraw)
         || SectionKeyEquals(sectionName, SectionKeys.OtherDeformation);
+
+    /// <summary>
+    /// 变形三工段完工判据的基准重量（2026-12-14）：取该工位位置的「支数锚点」重量
+    /// （投料 / 称重 / 断切 / 定尺 / 流转，与生产记录自动回填同源）；
+    /// 无有效锚点重量时回退 批次有效重量 / 投料重量。
+    /// </summary>
+    private static decimal ResolveDeformationBaseWeight(
+        ProductionBatch batch,
+        int processGroupId,
+        string? sectionName,
+        IReadOnlyCollection<ProductionRecord> records,
+        IReadOnlyCollection<BatchWeighing>? weighings,
+        IReadOnlyCollection<QualityInspectionRecord>? inspections)
+    {
+        var anchor = QuantityAnchorResolver.Resolve(
+            batch,
+            batch.ProcessGroups,
+            records,
+            weighings ?? Array.Empty<BatchWeighing>(),
+            processGroupId,
+            sectionName,
+            inspections: inspections);
+        if (anchor.Weight is > 0) return anchor.Weight.Value;
+        return batch.CurrentValidWeight ?? batch.InputWeight ?? 0;
+    }
 
     /// <summary>
     /// 批次是否存在「入库」工位（任一生 产模式有值即可）。

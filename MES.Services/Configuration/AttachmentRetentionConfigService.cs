@@ -63,7 +63,7 @@ public class AttachmentRetentionConfigService : IAttachmentRetentionConfigServic
         if (dto.NonconformingFeedbackYears < 0 || dto.NonconformingFeedbackYears > 50)
             errors.Add("「自检反馈照片」保留年数须在 0~50 之间");
         if (dto.BatchWeighingYears < 0 || dto.BatchWeighingYears > 50)
-            errors.Add("「坯料称重照片」保留年数须在 0~50 之间");
+            errors.Add("「轧拉坯称重照片」保留年数须在 0~50 之间");
         if (dto.RepairOrderYears < 0 || dto.RepairOrderYears > 50)
             errors.Add("「维修记录照片」保留年数须在 0~50 之间");
         if (dto.QualityTestYears < 0 || dto.QualityTestYears > 50)

@@ -1,4 +1,4 @@
-@* 坯料称重照片弹窗：查看 / 补拍 / 删除。
+@* 轧拉坯称重照片弹窗：查看 / 补拍 / 删除。
    复用 ScanPhotoPicker 的压缩与预览能力；既有照片删除、待上传照片上传均即时落库。 *@
 @namespace MES.Blazor.Shared
 @using MES.Blazor.Services
@@ -11,7 +11,7 @@
     <TitleContent>
         <div class="d-flex align-center flex-wrap" Style="gap:6px;">
             <MudIcon Icon="@Icons.Material.Filled.PhotoCamera" Size="Size.Small" Color="Color.Primary" />
-            <MudText Typo="Typo.h6">坯料称重照片</MudText>
+            <MudText Typo="Typo.h6">轧拉坯称重照片</MudText>
             @if (!string.IsNullOrWhiteSpace(ProductionBatchNo))
             {
                 <MudText Typo="Typo.body2" Color="Color.Primary" Class="font-weight-bold">@ProductionBatchNo</MudText>
@@ -27,7 +27,7 @@
         }
         else
         {
-            <ScanPhotoPicker Title="坯料称重照片" Photos="_photos" MaxCount="MaxCount"
+            <ScanPhotoPicker Title="轧拉坯称重照片" Photos="_photos" MaxCount="MaxCount"
                              Disabled="_isBusy" OnDeleteExisting="DeleteExistingAsync"
                              AllowAdd="@(!ReadOnly)" AllowDelete="@(!ReadOnly)"
                              OnChanged="OnPhotosChanged" />

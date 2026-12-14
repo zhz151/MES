@@ -20,7 +20,7 @@ public enum ReportTemplateType
     PicklingInOut,
     /// <summary>委外收发（扫一次码，手机上选发出或回收）</summary>
     SubcontractInOut,
-    /// <summary>坯料称重</summary>
+    /// <summary>轧拉坯称重</summary>
     BilletWeighing,
     /// <summary>巡检</summary>
     Patrol,

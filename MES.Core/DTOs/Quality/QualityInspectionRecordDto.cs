@@ -229,6 +229,12 @@ public class BatchProcessModeOptionDto
     public bool IsFinalInspectionMode { get; set; }
 
     /// <summary>
+    /// 本生产模式包含的检验项 Key 集合（2026-12-15）。
+    /// 新建页据此过滤「检验项目」可选的生产模式（与扫码端「生产模式不含该检验项不能报工」同口径）。
+    /// </summary>
+    public List<string> InspectionItemKeys { get; set; } = new();
+
+    /// <summary>
     /// 本生产模式「检验单支重」（kg/支）—— 检验记录自动折算用（2026-12-14 修订）。
     /// <para>
     /// 成检模式 = 成品单支重（定尺取产品单支量，否则取理论单支重）；

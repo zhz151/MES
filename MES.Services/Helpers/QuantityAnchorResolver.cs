@@ -76,7 +76,7 @@ public static class QuantityAnchorResolver
     /// <param name="batch">生产批次（取投料量、产品/理论单支重）</param>
     /// <param name="processGroups">该批次全部生产模式</param>
     /// <param name="records">该批次全部生产记录</param>
-    /// <param name="weighings">该批次全部坯料称重记录</param>
+    /// <param name="weighings">该批次全部轧拉坯称重记录</param>
     /// <param name="targetProcessGroupId">目标生产模式 Id</param>
     /// <param name="targetSectionName">
     /// 目标工段（Key/中文/别名均可）。为 null 表示「该生产模式末尾」（检验记录用），

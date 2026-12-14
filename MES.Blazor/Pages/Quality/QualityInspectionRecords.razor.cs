@@ -918,6 +918,26 @@ public partial class QualityInspectionRecords
     private Dictionary<int, EditCache> _editCache = new();
     private bool _isSaving;
 
+    /// <summary>
+    /// 生产模式是否包含指定检验项（2026-12-15）：与扫码端「生产模式不含该检验项不能报工」同口径。
+    /// </summary>
+    private static bool ProcessModeContainsInspectionItem(BatchProcessModeOptionDto mode, string? sectionName)
+    {
+        var key = InspectionItemDefs.ToSectionKey(sectionName);
+        if (string.IsNullOrEmpty(key)) return false;
+        return mode.InspectionItemKeys != null
+            && mode.InspectionItemKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>当前检验项目可选的生产模式（2026-12-15）：只保留包含该检验项的生产模式</summary>
+    private static List<BatchProcessModeOptionDto> GetAvailableProcessModes(
+        List<BatchProcessModeOptionDto> modes, string? sectionName)
+        => modes.Where(m => ProcessModeContainsInspectionItem(m, sectionName)).ToList();
+
+    /// <summary>检验项中文显示（校验/空态文案用）</summary>
+    private static string GetInspectionItemDisplayText(string? sectionName)
+        => SectionDisplayHelper.GetSectionNameText(InspectionItemDefs.ToSectionKey(sectionName) ?? sectionName ?? string.Empty);
+
     private class EditCache
     {
         public string InspectionDate { get; set; } = "";
@@ -990,7 +1010,8 @@ public partial class QualityInspectionRecords
             if (cache.ProcessGroupId == null
                 && InspectionModeHelper.IsFinalInspectionMode(item.ProcessName))
                 cache.ProcessGroupId = cache.ProcessModes
-                    .FirstOrDefault(m => m.IsFinalInspectionMode)?.ProcessGroupId;
+                    .FirstOrDefault(m => m.IsFinalInspectionMode
+                        && ProcessModeContainsInspectionItem(m, item.SectionName))?.ProcessGroupId;
         }
         StateHasChanged();
     }
@@ -1017,6 +1038,24 @@ public partial class QualityInspectionRecords
         {
             Snackbar.Add(fixedLengthError, Severity.Error);
             return;
+        }
+
+        // 生产模式必须包含当前检验项（2026-12-15）：与扫码端「生产模式不含该检验项不能报工」同口径
+        if (cache.ProcessModes.Count > 0)
+        {
+            var itemText = GetInspectionItemDisplayText(item.SectionName);
+            var availableModes = GetAvailableProcessModes(cache.ProcessModes, item.SectionName);
+            if (availableModes.Count == 0)
+            {
+                Snackbar.Add($"该批次没有包含检验项「{itemText}」的生产模式，不能保存", Severity.Error);
+                return;
+            }
+            if (cache.ProcessGroupId.HasValue
+                && !availableModes.Any(m => m.ProcessGroupId == cache.ProcessGroupId.Value))
+            {
+                Snackbar.Add($"所选生产模式不包含检验项「{itemText}」，不能保存", Severity.Error);
+                return;
+            }
         }
 
         _isSaving = true;
@@ -1652,7 +1691,19 @@ public partial class QualityInspectionRecords
                     }));
                     builder.AddAttribute(5, "ChildContent", (RenderFragment)(b =>
                     {
-                        foreach (var mode in cache.ProcessModes)
+                        // 2026-12-15：只列包含当前检验项的生产模式；无匹配给明确空态提示
+                        var availableModes = GetAvailableProcessModes(cache.ProcessModes, item.SectionName);
+                        if (availableModes.Count == 0)
+                        {
+                            var noMatchText = $"（无包含「{GetInspectionItemDisplayText(item.SectionName)}」的生产模式）";
+                            b.OpenComponent<MudSelectItem<int?>>(0);
+                            b.AddAttribute(1, "Value", (int?)null);
+                            b.AddAttribute(2, "Text", noMatchText);
+                            b.AddAttribute(3, "ChildContent", (RenderFragment)(b2 => b2.AddContent(0, noMatchText)));
+                            b.CloseComponent();
+                            return;
+                        }
+                        foreach (var mode in availableModes)
                         {
                             b.OpenComponent<MudSelectItem<int?>>(0);
                             b.AddAttribute(1, "Value", (int?)mode.ProcessGroupId);

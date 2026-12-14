@@ -25,7 +25,7 @@ public class AttachmentRetentionConfig : BaseEntity
     /// <summary>自检反馈照片保留年数（≤0 = 不清理）</summary>
     public int NonconformingFeedbackYears { get; set; } = 5;
 
-    /// <summary>坯料称重照片保留年数（≤0 = 不清理）</summary>
+    /// <summary>轧拉坯称重照片保留年数（≤0 = 不清理）</summary>
     public int BatchWeighingYears { get; set; } = 1;
 
     /// <summary>维修记录照片保留年数（≤0 = 不清理，2026-12-12 新增）</summary>

@@ -402,7 +402,7 @@ public class ProductionBatch : BaseEntity
     public decimal? TheoreticalUnitWeight { get; set; }
 
     /// <summary>
-    /// 实时理论成品支：定尺记录 / 检验记录 / 坯料称重 三类来源按全局工序序取最新者换算所得；
+    /// 实时理论成品支：定尺记录 / 检验记录 / 轧拉坯称重 三类来源按全局工序序取最新者换算所得；
     /// 三类均不可用时回落 <see cref="TheoreticalOutputQty"/>
     /// </summary>
     public int? RealtimeTheoreticalOutputQty { get; set; }

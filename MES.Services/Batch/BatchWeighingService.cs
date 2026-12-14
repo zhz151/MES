@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
@@ -11,13 +12,14 @@ using MES.Services.Helpers;
 namespace MES.Services.Batch;
 
 /// <summary>
-/// 坯料称重服务
+/// 轧拉坯称重服务
 /// <para>
 /// 物理口径：表检（过程检验）完成后、下个生产模式开始变形前，对坯料人工点支数 + 整包称重。
 /// 称重时用户选定「刚完成的生产模式」（快照 <c>WeighProcessName</c>/<c>WeighProcessSpec</c>），
 /// 服务端推导其后第一个含变形工段的生产模式作为「下生产模式」，记录挂在下生产模式上
 /// （<c>ProcessGroupId</c> 保持原义，生产记录页「加工重量自动填充」链路零改动）。
-/// 同一批次同一下生产模式「同一天」只允许一条，跨天允许多次（同一整批料在不同时点重复过磅，
+/// 同一批次同一下生产模式「同一天」只保留最新一条：同一天再次提交采用「删旧建新」覆盖旧记录
+/// （旧记录及其照片附件一并删除），跨天允许多次（同一整批料在不同时点重复过磅，
 /// 如酸洗前后重量不同，下游取值以最近一次为准；非分捆）。
 /// </para>
 /// </summary>
@@ -333,9 +335,8 @@ public class BatchWeighingService : IBatchWeighingService
 
         var batchCache = new Dictionary<string, ProductionBatch>(StringComparer.OrdinalIgnoreCase);
         var groupsCache = new Dictionary<int, List<ProcessGroup>>();
-        // (下生产模式Id, 称重日期) 维度：同日唯一，跨天可多次
-        var weighedCache = new Dictionary<int, HashSet<(int ProcessGroupId, DateTime Date)>>();
-        var seenKeys = new HashSet<string>(StringComparer.Ordinal);
+        // 本次提交内同键（同批次 + 同下生产模式 + 同一天）出现多次：后者覆盖前者
+        var seenIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
         var errors = new List<string>();
         var entities = new List<BatchWeighing>();
         // 称重上限 = 批次领料重量 × 上限比率（与委外发出重量同口径；留余量吸收磅差）
@@ -372,18 +373,6 @@ public class BatchWeighingService : IBatchWeighingService
                     .OrderBy(pg => pg.SequenceNumber)
                     .ToListAsync();
                 groupsCache[batch.Id] = groups;
-            }
-
-            if (!weighedCache.TryGetValue(batch.Id, out var weighedSet))
-            {
-                var weighedRows = await _context.BatchWeighings.AsNoTracking()
-                    .Where(w => w.ProductionBatchId == batch.Id)
-                    .Select(w => new { w.ProcessGroupId, w.WeighDate })
-                    .ToListAsync();
-                weighedSet = weighedRows
-                    .Select(r => (r.ProcessGroupId, r.WeighDate.Date))
-                    .ToHashSet();
-                weighedCache[batch.Id] = weighedSet;
             }
 
             var selected = groups.FirstOrDefault(g => g.Id == item.WeighProcessGroupId);
@@ -436,21 +425,7 @@ public class BatchWeighingService : IBatchWeighingService
 
             var weighDate = item.WeighDate == default ? DateTime.Today : item.WeighDate.Date;
 
-            // 与唯一索引 UK_BatchWeighing_Batch_Group_Date 对齐：同批次同「下生产模式」同一天只允许一条
-            if (weighedSet.Contains((next.Id, weighDate)))
-            {
-                errors.Add($"第{rowNo}行：批次「{batchNo}」在进入生产模式「{next.ProcessName}」前、{weighDate:yyyy-MM-dd} 已称重，同一天不能重复创建");
-                continue;
-            }
-
-            var key = $"{batch.Id}|{next.Id}|{weighDate:yyyyMMdd}";
-            if (!seenKeys.Add(key))
-            {
-                errors.Add($"第{rowNo}行：与本次提交中的其它行重复（同批次同一「下生产模式」且同一天）");
-                continue;
-            }
-
-            entities.Add(new BatchWeighing
+            var entity = new BatchWeighing
             {
                 ProductionBatchId = batch.Id,
                 ProcessGroupId = next.Id,
@@ -468,20 +443,73 @@ public class BatchWeighingService : IBatchWeighingService
                 PlantGrade = string.IsNullOrWhiteSpace(item.PlantGrade) ? batch.PlantGrade : item.PlantGrade.Trim(),
                 Remark = item.Remark?.Trim(),
                 DataSource = DataSourceKeys.Normalize(item.DataSource)
-            });
+            };
+
+            // 本次提交内同键（同批次 + 同下生产模式 + 同一天）：后者覆盖前者
+            var key = $"{batch.Id}|{next.Id}|{weighDate:yyyyMMdd}";
+            if (seenIndexes.TryGetValue(key, out var existingIndex))
+                entities[existingIndex] = entity;
+            else
+            {
+                seenIndexes[key] = entities.Count;
+                entities.Add(entity);
+            }
         }
 
         if (errors.Count > 0)
             throw new BusinessException(string.Join("；", errors));
 
-        _context.BatchWeighings.AddRange(entities);
-        await _context.SaveChangesAsync();
+        // 同日同键的旧记录 →「删旧建新」覆盖（连同照片附件一并删除）
+        var batchIds = entities.Select(e => e.ProductionBatchId).Distinct().ToList();
+        var minDate = entities.Min(e => e.WeighDate);
+        var maxDate = entities.Max(e => e.WeighDate);
+        var existingRows = await _context.BatchWeighings
+            .Include(w => w.Attachments)
+            .Where(w => batchIds.Contains(w.ProductionBatchId)
+                && w.WeighDate >= minDate && w.WeighDate < maxDate.AddDays(1))
+            .ToListAsync();
+        var replaceKeys = entities
+            .Select(e => (e.ProductionBatchId, e.ProcessGroupId, e.WeighDate.Date))
+            .ToHashSet();
+        var toDelete = existingRows
+            .Where(w => replaceKeys.Contains((w.ProductionBatchId, w.ProcessGroupId, w.WeighDate.Date)))
+            .ToList();
+        var storedNames = toDelete
+            .SelectMany(w => w.Attachments.Select(a => a.StoredName))
+            .ToList();
+
+        // 先删旧再插新（避免唯一索引 UK_BatchWeighing_Batch_Group_Date 冲突）；关系库用事务包裹
+        if (_context.Database.IsRelational())
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync();
+            if (toDelete.Count > 0)
+            {
+                _context.BatchWeighings.RemoveRange(toDelete);
+                await _context.SaveChangesAsync();
+            }
+            _context.BatchWeighings.AddRange(entities);
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        else
+        {
+            if (toDelete.Count > 0)
+            {
+                _context.BatchWeighings.RemoveRange(toDelete);
+                await _context.SaveChangesAsync();
+            }
+            _context.BatchWeighings.AddRange(entities);
+            await _context.SaveChangesAsync();
+        }
+
+        // 旧记录的照片文件在入库成功后清理
+        foreach (var storedName in storedNames)
+            await _storage.DeleteAsync(storedName);
 
         // 称重是「实时理论成品支」的来源之一 → 刷新涉及批次的跟踪字段
-        await _productionRecordService.BatchUpdateBatchTrackingAsync(
-            entities.Select(e => e.ProductionBatchId).Distinct().ToList());
+        await _productionRecordService.BatchUpdateBatchTrackingAsync(batchIds);
 
-        _logger.LogInformation("坯料称重已批量创建 {Count} 条", entities.Count);
+        _logger.LogInformation("轧拉坯称重已批量创建 {Count} 条，覆盖旧记录 {Replaced} 条", entities.Count, toDelete.Count);
 
         var createdIds = entities.Select(e => e.Id).ToList();
         var saved = await _context.BatchWeighings
@@ -517,7 +545,7 @@ public class BatchWeighingService : IBatchWeighingService
             .Include(w => w.ProductionBatch)
             .Include(w => w.ProcessGroup)
             .FirstOrDefaultAsync(w => w.Id == id)
-            ?? throw new BusinessException("坯料称重记录不存在");
+            ?? throw new BusinessException("轧拉坯称重记录不存在");
 
         if (request.Quantity <= 0)
             throw new BusinessException("坯料支数必须大于 0");
@@ -575,7 +603,7 @@ public class BatchWeighingService : IBatchWeighingService
         var entity = await _context.BatchWeighings
             .Include(w => w.Attachments)
             .FirstOrDefaultAsync(w => w.Id == id)
-            ?? throw new BusinessException("坯料称重记录不存在");
+            ?? throw new BusinessException("轧拉坯称重记录不存在");
 
         var storedNames = entity.Attachments.Select(a => a.StoredName).ToList();
         var batchId = entity.ProductionBatchId;
@@ -589,7 +617,7 @@ public class BatchWeighingService : IBatchWeighingService
         foreach (var storedName in storedNames)
             await _storage.DeleteAsync(storedName);
 
-        _logger.LogInformation("坯料称重已删除：Id={Id}", id);
+        _logger.LogInformation("轧拉坯称重已删除：Id={Id}", id);
     }
 
     // ========== 照片附件 ==========
@@ -615,7 +643,7 @@ public class BatchWeighingService : IBatchWeighingService
     public async Task<BatchWeighingAttachmentDto> AddAttachmentAsync(int id, Stream content, string fileName, string contentType)
     {
         var exists = await _context.BatchWeighings.AnyAsync(w => w.Id == id);
-        if (!exists) throw new BusinessException($"坯料称重记录不存在(Id={id})");
+        if (!exists) throw new BusinessException($"轧拉坯称重记录不存在(Id={id})");
 
         var count = await _context.BatchWeighingAttachments.CountAsync(a => a.BatchWeighingId == id);
         if (count >= ProductionRecordPhotoLimits.PerRecord)

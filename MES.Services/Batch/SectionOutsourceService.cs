@@ -774,7 +774,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         // ========== 第一轮校验：基础字段 + 起止区间解析 + 委外单位档案 ==========
         var requestErrors = new List<string>();
         var rowRanges = new SectionRangeInfo?[requests.Count];
-        // 发出重量上限 = 批次领料重量 × 上限比率（磅差留余量，与坯料称重同口径）
+        // 发出重量上限 = 批次领料重量 × 上限比率（磅差留余量，与轧拉坯称重同口径）
         var inputWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "InputWeightMaxRatio", 1.05m);
         // 发出人存在性校验用（只校验启用员工存在性，不做职责硬校验；预先加载一次避免逐行查库）
         var activeEmployees = await _operatorNameValidator.LoadActiveAsync();

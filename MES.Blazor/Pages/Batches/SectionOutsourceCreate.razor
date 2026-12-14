@@ -12,6 +12,7 @@
 @inject EmployeeService EmployeeService
 @inject BatchService BatchService
 @inject BatchWeighingService BatchWeighingService
+@inject ProductionRecordService ProdRecordService
 @inject OutsourceVendorService OutsourceVendorService
 @inject StandardWorkDayService StandardWorkDayService
 @inject NavigationManager Navigation
@@ -226,7 +227,7 @@
     /// <summary>本次发出的发出人（默认当前登录用户，可手工修改，应用于本次全部行）</summary>
     private string? _issueOperatorName;
 
-    // 工段下拉选项（Key 存储值 + 中文显示文本；从参数表加载启用工段，失败降级为预置 40 键超集）
+    // 工段下拉选项（Key 存储值 + 中文显示文本；从参数表加载启用工段，失败降级为预置 39 键超集）
     private List<(string Key, string Text)> _sectionOptions = new();
 
     // 启用中的委外单位档案全量（active，小表）：委外单位/厂内判定由档案驱动，按行工段过滤
@@ -396,7 +397,7 @@
         public string? TagNo { get; set; }
         public string? PlantGrade { get; set; }
         public string? OutsourceSpec { get; set; }
-        /// <summary>发出支数/重量被手动改过（保存时同步新建坯料称重，称重人 = 委外发出人）</summary>
+        /// <summary>发出支数/重量被手动改过（保存时同步新建轧拉坯称重，称重人 = 委外发出人）</summary>
         public bool SendQtyOrWeightTouched { get; set; }
         public string? ExpectedReturnDateText { get; set; }
         public DateTime? ExpectedReturnDate => DateTime.TryParse(ExpectedReturnDateText, out var d) ? d : null;
@@ -404,7 +405,7 @@
         public string? Remark { get; set; }
     }
 
-    // 加载启用工段下拉（从参数表，失败降级为预置 40 键超集）
+    // 加载启用工段下拉（从参数表，失败降级为预置 39 键超集）
     private async Task LoadSectionOptionsAsync()
     {
         var r = await StandardWorkDayService.GetEnabledSectionsAsync();
@@ -469,7 +470,7 @@
         r.ManufacturingSpec = specPg?.ManufacturingSpec;
     }
 
-    /// <summary>选中批次生产模式 → 填充生产模式名称/制造规格 + 按坯料称重填充委外规格/支数/重量</summary>
+    /// <summary>选中批次生产模式 → 填充生产模式名称/制造规格 + 按轧拉坯称重填充委外规格/支数/重量</summary>
     private async Task OnProcessGroupSelected(EditRow row, int? pgId)
     {
         var pg = FindRowProcessGroup(row, pgId);
@@ -1042,12 +1043,12 @@
     }
 
     /// <summary>
-    /// 按坯料称重填充 委外规格 / 委外支数 / 委外重量：
-    /// 变形工段取「下生产模式序号」相等的称重记录，非变形工段取「所在生产模式序号」相等的称重记录；
-    /// 多条取最近一次。
-    /// 无称重记录时：序号=1 按批次投料数据兜底（称重优先、投料兜底）；
-    /// 委外规格回退「生产模式制造规格」（变形工段取上一个生产模式、非变形取当前生产模式）。
-    /// 支数/重量被手改后，保存时同步新建坯料称重（称重人 = 委外发出人）。
+    /// 委外预填（2026-12-14 改版）：
+    /// 委外规格：按轧拉坯称重匹配（变形工段取「下生产模式序号」、非变形工段取「所在生产模式序号」，多条取最近一次），
+    ///          无称重记录回退「生产模式制造规格」（变形工段取上一个生产模式、非变形取当前生产模式）。
+    /// 委外支数/重量：成检模式（纯手填）不预填；其余模式按「支数锚点」预填（与生产记录同源，
+    ///          取 inspection-defaults 的支数锚点自动值，目标 = 委外起始工段，无锚点理论兜底）。
+    /// 支数/重量被手改后，保存时同步新建轧拉坯称重（称重人 = 委外发出人）。
     /// </summary>
     private async Task FillFromWeighingAsync(EditRow row, List<ProcessGroupDto>? processGroups, ProcessGroupDto currentPg)
     {
@@ -1056,26 +1057,23 @@
 
         var weighings = await GetBatchWeighingsAsync(row.ProductionBatchNo);
         var match = OutsourceWeighingFillHelper.Resolve(weighings, processGroups, currentPg.SequenceNumber, row.SectionName);
-        if (match != null)
-        {
-            row.OutsourceSpec = match.OutsourceSpec;
-            row.SendQuantity = match.Quantity;
-            row.SendWeight = match.Weight;
-            RecomputeTotal(row);
-            return;
-        }
-
-        // 无称重记录：序号=1 按批次投料数据兜底（称重优先、投料兜底）
-        var batch = GetRowBatch(row);
-        if (currentPg.SequenceNumber == 1 && batch != null)
-        {
-            if (batch.InputQuantity.HasValue) row.SendQuantity = batch.InputQuantity;
-            if (batch.InputWeight.HasValue) row.SendWeight = batch.InputWeight;
-            RecomputeTotal(row);
-        }
-
-        row.OutsourceSpec = OutsourceWeighingFillHelper.ResolveFallbackSpec(processGroups, currentPg.SequenceNumber, row.SectionName)
+        row.OutsourceSpec = match?.OutsourceSpec
+                            ?? OutsourceWeighingFillHelper.ResolveFallbackSpec(processGroups, currentPg.SequenceNumber, row.SectionName)
                             ?? row.OutsourceSpec;
+
+        // 成检模式委外纯手填，不预填支数/重量
+        if (InspectionModeHelper.IsFinalInspectionMode(currentPg.ProcessName)) return;
+
+        var batch = GetRowBatch(row);
+        if (batch == null) return;
+
+        var sectionKey = SectionKeys.ToKey(row.SectionName) ?? row.SectionName;
+        var result = await ProdRecordService.GetInspectionDefaultsAsync(batch.Id, currentPg.Id, sectionKey);
+        if (!result.Success || result.Data == null) return;
+
+        row.SendQuantity = result.Data.SectionAutoQuantity;
+        row.SendWeight = result.Data.SectionAutoWeight;
+        RecomputeTotal(row);
     }
 
     // ========== 单元格渲染 ==========
@@ -1329,15 +1327,16 @@
                 builder.AddAttribute(4, "Value", r.OutsourceSpec);
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string?>(this, v => r.OutsourceSpec = v));
                 builder.CloseComponent();
-                // 手改发出支数/重量：提示保存时同步新建称重
-                if (r.SendQtyOrWeightTouched && (r.SendQuantity.HasValue || r.SendWeight.HasValue))
+                // 手改发出支数/重量：仅变形工段提示保存时同步新建称重
+                if (r.SendQtyOrWeightTouched && (r.SendQuantity.HasValue || r.SendWeight.HasValue)
+                    && OutsourceWeighingFillHelper.IsDeformationSection(r.SectionName))
                 {
                     builder.OpenComponent<MudText>(6);
                     builder.AddAttribute(7, "Typo", Typo.caption);
                     builder.AddAttribute(8, "Color", Color.Warning);
                     builder.AddAttribute(9, "ChildContent", (RenderFragment)(b =>
                     {
-                        b.AddContent(0, "保存时添加至「坯料称重」");
+                        b.AddContent(0, "保存时添加至「轧拉坯称重」");
                     }));
                     builder.CloseComponent();
                 }
@@ -1374,7 +1373,7 @@
         }
     };
 
-    // ========== 保存时同步新建坯料称重 ==========
+    // ========== 保存时同步新建轧拉坯称重 ==========
 
     /// <summary>同步新建称重计划：请求 + 触发行号 + 校验错误</summary>
     private class WeighingBackfillPlan
@@ -1386,12 +1385,13 @@
 
     /// <summary>
     /// 推导同步新建称重位置：返回（称重所选生产模式 Id, 服务端将落到的「下生产模式」Id）；推导不出返回 null。
-    /// 变形工段 → 选上一个生产模式（服务端取其后第一个含变形工段的生产模式 = 当前模式）；
-    /// 非变形工段 → 选当前生产模式（服务端取其后第一个含变形工段的生产模式）。
+    /// 仅变形工段：选上一个生产模式（服务端取其后第一个含变形工段的生产模式 = 当前模式）；
+    /// 非变形工段一律不新建称重。
     /// </summary>
     private (int WeighProcessGroupId, int NextProcessGroupId)? ResolveBackfillTarget(EditRow r)
     {
         if (!r.ProcessGroupId.HasValue || string.IsNullOrWhiteSpace(r.SectionName)) return null;
+        if (!OutsourceWeighingFillHelper.IsDeformationSection(r.SectionName)) return null;
 
         var pgs = GetRowProcessGroups(r).OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id).ToList();
         var current = pgs.FirstOrDefault(p => p.Id == r.ProcessGroupId.Value);
@@ -1400,39 +1400,35 @@
         static bool HasDeformation(ProcessGroupDto pg)
             => GetPgSections(pg).Any(s => OutsourceWeighingFillHelper.IsDeformationSection(s.Key));
 
-        if (OutsourceWeighingFillHelper.IsDeformationSection(r.SectionName))
-        {
-            var prev = pgs.LastOrDefault(p => p.SequenceNumber < current.SequenceNumber);
-            // 变形工段落在首个生产模式（无上一个模式）或当前模式不含变形工段 → 无法同步新建称重
-            if (prev == null || !HasDeformation(current)) return null;
-            return (prev.Id, current.Id);
-        }
-
-        var next = pgs.FirstOrDefault(p => p.SequenceNumber > current.SequenceNumber && HasDeformation(p));
-        return next == null ? null : (current.Id, next.Id);
+        var prev = pgs.LastOrDefault(p => p.SequenceNumber < current.SequenceNumber);
+        // 变形工段落在首个生产模式（无上一个模式）或当前模式不含变形工段 → 无法同步新建称重
+        if (prev == null || !HasDeformation(current)) return null;
+        return (prev.Id, current.Id);
     }
 
     /// <summary>
-    /// 收集「发出支数/重量被手改过」的行，构造同步新建坯料称重请求。
-    /// 同（批次 + 下生产模式 + 称重日期）只新建一条（不允许部分发外）；同日已存在同键称重则报错要求调整发出日期。
+    /// 收集「发出支数/重量被手改过」的变形工段行，构造同步新建轧拉坯称重请求；非变形工段不新建称重。
+    /// 同（批次 + 下生产模式 + 称重日期）只保留一条（不允许部分发外），多行撞同键时后者覆盖前者；
+    /// 同日已存在同键称重记录时由服务端「删旧建新」覆盖（不在此拦截）。
     /// 推导不出称重位置的行（如首个生产模式 + 变形工段）按手填数据直接保存，不新建称重。
     /// </summary>
     private WeighingBackfillPlan BuildWeighingBackfillPlan()
     {
         var plan = new WeighingBackfillPlan();
-        var plannedKeys = new HashSet<string>(StringComparer.Ordinal);
+        var plannedIndexes = new Dictionary<string, int>(StringComparer.Ordinal);
 
         for (int i = 0; i < _rows.Count; i++)
         {
             var r = _rows[i];
             if (!r.SendQtyOrWeightTouched) continue;
+            if (!OutsourceWeighingFillHelper.IsDeformationSection(r.SectionName)) continue;
 
             var rowNo = i + 1;
             var weighDate = (r.SendOutDate ?? DateTime.Today).Date;
 
             if (!r.SendQuantity.HasValue || r.SendQuantity <= 0)
             {
-                plan.Errors.Add($"第{rowNo}行：手改发出支数/重量需同步新建坯料称重，请填写发出支数");
+                plan.Errors.Add($"第{rowNo}行：手改发出支数/重量需同步新建轧拉坯称重，请填写发出支数");
                 continue;
             }
             if (!r.SendWeight.HasValue || r.SendWeight <= 0) continue; // 主校验已拦截
@@ -1442,20 +1438,7 @@
 
             var (weighPgId, nextPgId) = target.Value;
 
-            // 同日同（下生产模式）已有称重记录 → 唯一约束不允许重复，要求调整发出日期（称重日期 = 发出日期）
-            var existing = _weighingCache.TryGetValue(r.ProductionBatchNo, out var cached)
-                ? cached
-                : new List<BatchWeighingDto>();
-            if (existing.Any(w => w.ProcessGroupId == nextPgId && w.WeighDate.Date == weighDate))
-            {
-                plan.Errors.Add($"第{rowNo}行：批次「{r.ProductionBatchNo}」在进入生产模式前、{weighDate:yyyy-MM-dd} 已称重，同一天不能重复创建，请调整发出日期");
-                continue;
-            }
-
-            var key = $"{r.ProductionBatchNo.Trim()}|{nextPgId}|{weighDate:yyyyMMdd}";
-            if (!plannedKeys.Add(key)) continue;
-
-            plan.Requests.Add(new CreateBatchWeighingRequest
+            var request = new CreateBatchWeighingRequest
             {
                 ProductionBatchNo = r.ProductionBatchNo.Trim(),
                 WeighProcessGroupId = weighPgId,
@@ -1465,8 +1448,21 @@
                 WeighMan = string.IsNullOrWhiteSpace(_issueOperatorName) ? _currentUserName : _issueOperatorName.Trim(),
                 TagNo = r.TagNo?.Trim(),
                 PlantGrade = r.PlantGrade?.Trim()
-            });
-            plan.RowNumbers.Add(rowNo);
+            };
+
+            // 同（批次 + 下生产模式 + 称重日期）后行覆盖前行
+            var key = $"{r.ProductionBatchNo.Trim()}|{nextPgId}|{weighDate:yyyyMMdd}";
+            if (plannedIndexes.TryGetValue(key, out var idx))
+            {
+                plan.Requests[idx] = request;
+                plan.RowNumbers[idx] = rowNo;
+            }
+            else
+            {
+                plannedIndexes[key] = plan.Requests.Count;
+                plan.Requests.Add(request);
+                plan.RowNumbers.Add(rowNo);
+            }
         }
 
         return plan;
@@ -1512,7 +1508,7 @@
             return;
         }
 
-        // ===== 手改发出支数/重量行：保存前一次性确认同步新建坯料称重（不允许部分发外，称重量即委外发出量） =====
+        // ===== 手改发出支数/重量行：保存前一次性确认同步新建轧拉坯称重（不允许部分发外，称重量即委外发出量） =====
         var backfill = BuildWeighingBackfillPlan();
         if (backfill.Errors.Count > 0)
         {
@@ -1523,23 +1519,23 @@
         if (backfill.Requests.Count > 0)
         {
             var rowsText = string.Join("、", backfill.RowNumbers.Select(n => $"第{n}行"));
-            var dialog = DialogService.Show<ConfirmDialog>("同步新建坯料称重", new DialogParameters
+            var dialog = DialogService.Show<ConfirmDialog>("同步新建轧拉坯称重", new DialogParameters
             {
-                ["ContentText"] = $"{rowsText} 存在手改的发出支数/重量，将按该数值同步新建坯料称重记录（称重人 = 委外发出人，称重日期 = 发出日期）。\n\n点击「确认」新建并继续保存；点击「取消」则本次委外不保存。",
+                ["ContentText"] = $"{rowsText} 存在手改的发出支数/重量，将按该数值同步新建轧拉坯称重记录（称重人 = 委外发出人，称重日期 = 发出日期；若同一天已有称重记录将覆盖旧记录）。\n\n点击「确认」新建并继续保存；点击「取消」则本次委外不保存。",
                 ["ConfirmText"] = "确认新建并保存",
                 ["Color"] = Color.Info
             });
             var dialogResult = await dialog.Result;
             if (dialogResult.Canceled)
             {
-                _errorMessage = "未同步新建坯料称重，不能委外（本次未保存）";
+                _errorMessage = "未同步新建轧拉坯称重，不能委外（本次未保存）";
                 return;
             }
 
             var weighingResult = await BatchWeighingService.CreateManyAsync(new CreateBatchWeighingsRequest { Items = backfill.Requests });
             if (!weighingResult.Success || weighingResult.Data == null)
             {
-                _errorMessage = $"同步新建坯料称重失败，本次委外未保存：{weighingResult.Message}";
+                _errorMessage = $"同步新建轧拉坯称重失败，本次委外未保存：{weighingResult.Message}";
                 return;
             }
 

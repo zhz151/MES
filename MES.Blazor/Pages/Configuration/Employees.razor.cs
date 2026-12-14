@@ -39,7 +39,7 @@ public partial class Employees
     private Dictionary<string, HashSet<string>> _columnFilters = new();
     private Dictionary<string, List<ExcelFilterOption>> _filterContextOptions = new();
 
-    // 工段下拉选项（从参数表加载启用工段，失败降级为预置 40 键超集）
+    // 工段下拉选项（从参数表加载启用工段，失败降级为预置 39 键超集）
     private List<(string Key, string Text)> _sectionOptions = new();
 
     // 生产模式下拉选项（从生产模式定义加载启用生产模式，失败降级为预置 ProcessKeys）
@@ -354,7 +354,7 @@ public partial class Employees
 
     // ========== 初始化 ==========
 
-    // 加载启用工段下拉（从参数表，失败降级为预置 40 键超集）
+    // 加载启用工段下拉（从参数表，失败降级为预置 39 键超集）
     private async Task LoadSectionOptionsAsync()
     {
         var r = await StandardWorkDayService.GetEnabledSectionsAsync();

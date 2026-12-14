@@ -691,11 +691,9 @@
 
     /// <summary>
     /// 默认生产模式（单一「检验记录」入口，过程检验 / 成品检验同表录入）：
+    /// 调用方传入的 modes 已按当前检验项过滤（见 GetAvailableProcessModes，只含包含该检验项的生产模式）；
     /// 检验项目为「表检」→ 优先非成检生产模式（= 过程检验）；
-    /// 其余检验项目 → 优先「成检」生产模式。
-    /// ⚠️ 记录类型由生效生产模式决定（2026-11-03 起与检验项目无关）：用户改选非「成检」行时，
-    /// 任意检验项目（含内窥 / 水压）都会按过程检验落库；无匹配时回退最后一个仅作默认值，
-    /// 服务端对「无「成检」行且未指定生产模式」会直接报错。
+    /// 其余检验项目 → 优先「成检」生产模式；无匹配时回退最后一个仅作默认值。
     /// </summary>
     private static int? ResolveDefaultProcessMode(string? inspectionItem, List<BatchProcessModeOptionDto> modes)
     {
@@ -707,6 +705,85 @@
             : modes.FirstOrDefault(m => m.IsFinalInspectionMode);
 
         return (match ?? modes[^1]).ProcessGroupId;
+    }
+
+    /// <summary>
+    /// 生产模式是否包含指定检验项（2026-12-15）：与扫码端「生产模式不含该检验项不能报工」同口径。
+    /// </summary>
+    private static bool ProcessModeContainsInspectionItem(BatchProcessModeOptionDto mode, string? inspectionItem)
+    {
+        var key = InspectionItemDefs.ToSectionKey(inspectionItem);
+        if (string.IsNullOrEmpty(key)) return false;
+        return mode.InspectionItemKeys != null
+            && mode.InspectionItemKeys.Contains(key, StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 当前检验项目可选的生产模式（2026-12-15）：只保留包含该检验项的生产模式。
+    /// </summary>
+    private static List<BatchProcessModeOptionDto> GetAvailableProcessModes(EditRow row)
+    {
+        if (row.ProcessModes.Count == 0) return new();
+        return row.ProcessModes
+            .Where(m => ProcessModeContainsInspectionItem(m, row.InspectionItem))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 当前行所选生产模式包含的检验项目下拉选项（2026-12-15）：
+    /// 选定生产模式后只列该模式配置了的检验项；未选生产模式时列出全部检验项。
+    /// </summary>
+    private List<(string Key, string Text)> GetAvailableInspectionItemOptions(EditRow row)
+    {
+        var mode = row.ProcessGroupId.HasValue
+            ? row.ProcessModes.FirstOrDefault(m => m.ProcessGroupId == row.ProcessGroupId.Value)
+            : null;
+        if (mode == null) return _inspectionItemOptions;
+        return _inspectionItemOptions
+            .Where(o => ProcessModeContainsInspectionItem(mode, o.Key))
+            .ToList();
+    }
+
+    /// <summary>
+    /// 生产模式变更后，当前检验项目不属于所选模式则切换为该模式包含的第一个检验项
+    /// （2026-12-15，与检验项目下拉按模式过滤配套）；未选模式或仍匹配时保持现状。
+    /// </summary>
+    private void EnsureInspectionItemInMode(EditRow row, int? processGroupId)
+    {
+        if (!processGroupId.HasValue) return;
+        var mode = row.ProcessModes.FirstOrDefault(m => m.ProcessGroupId == processGroupId.Value);
+        if (mode == null) return;
+        if (ProcessModeContainsInspectionItem(mode, row.InspectionItem)) return;
+        var first = GetAvailableInspectionItemOptions(row).FirstOrDefault();
+        row.InspectionItem = string.IsNullOrEmpty(first.Key) ? string.Empty : first.Key;
+        ResetInspectionItemExtraFields(row);
+    }
+
+    /// <summary>检验项目变更后清理不再适用的检验参数（尺寸偏差仅表检、压力/保压时间仅水压类）</summary>
+    private static void ResetInspectionItemExtraFields(EditRow r)
+    {
+        // 2026-10-18：「尺寸」已并入「表检」，尺寸偏差范围随表检录入
+        if (r.InspectionItem != SectionKeys.Inspection)
+        {
+            r.OuterDiameterRange = null;
+            r.WallThicknessRange = null;
+        }
+        if (r.InspectionItem != SectionKeys.HydrostaticPressure && r.InspectionItem != SectionKeys.UnderwaterPneumatic)
+        {
+            r.Pressure = null;
+            r.HoldTime = null;
+        }
+    }
+
+    /// <summary>检验项目中文显示（校验/空态文案用）</summary>
+    private string GetInspectionItemDisplayText(string? inspectionItem)
+    {
+        var key = InspectionItemDefs.ToSectionKey(inspectionItem);
+        var match = _inspectionItemOptions.FirstOrDefault(
+            o => string.Equals(o.Key, key, StringComparison.OrdinalIgnoreCase));
+        return !string.IsNullOrEmpty(match.Key)
+            ? match.Text
+            : SectionDisplayHelper.GetSectionNameText(key ?? inspectionItem ?? string.Empty);
     }
 
     /// <summary>批次调取缓存（生产批号 → 调取结果），同一行反复改批号/校验不重复请求</summary>
@@ -844,10 +921,12 @@
         // 定尺长度改为纯手工填写（2026-11-06）：不再自动带出，只下发工单定尺长度集合供提交前校验
         row.WorkOrderFixedLengths = lookup.FixedLengths ?? new();
         row.BatchIsFixedLength = lookup.IsFixedLengthDefault;
-        // 生产模式：带出该批次可选生产模式，按检验项目给默认值（表检=过程检验取非成检模式）
+        // 生产模式：带出该批次全部生产模式（下拉按检验项过滤，见 GetAvailableProcessModes）
         // 单支重由 SetProcessMode 随所选模式带出（2026-11-06：不再用批次级成品单支重）
         row.ProcessModes = lookup.ProcessModes ?? new();
-        SetProcessMode(row, ResolveDefaultProcessMode(row.InspectionItem, row.ProcessModes));
+        // 2026-12-15：只在「包含本行检验项」的生产模式子集里取默认；无匹配时清空（提交时汇总报错）
+        var availableModes = GetAvailableProcessModes(row);
+        SetProcessMode(row, ResolveDefaultProcessMode(row.InspectionItem, availableModes));
         ApplyProcessInspectionAnchor(row);
         StateHasChanged();
     }
@@ -930,9 +1009,17 @@
                     errors.Add($"第{i + 1}行：{r.BatchNoError}");
                 CollectFixedLengthIssues(r, i + 1, errors);
             }
-            // 生产模式决定「过程检验 / 成品检验」归属，必须显式选定（无「成检」行时服务端也会报错）
-            if (!r.ProcessGroupId.HasValue)
+            if (string.IsNullOrWhiteSpace(r.InspectionItem))
+                errors.Add($"第{i + 1}行：检验项目不能为空");
+            // 生产模式决定「过程检验 / 成品检验」归属，必须显式选定；
+            // 2026-12-15：且所选生产模式必须包含当前检验项（与扫码端同口径，无此工段不能报工）
+            if (r.ProcessModes.Count > 0 && GetAvailableProcessModes(r).Count == 0)
+                errors.Add($"第{i + 1}行：该批次没有包含检验项「{GetInspectionItemDisplayText(r.InspectionItem)}」的生产模式，不能提交检验记录");
+            else if (!r.ProcessGroupId.HasValue)
                 errors.Add($"第{i + 1}行：生产模式不能为空");
+            else if (r.ProcessModes.Count > 0
+                     && !GetAvailableProcessModes(r).Any(m => m.ProcessGroupId == r.ProcessGroupId.Value))
+                errors.Add($"第{i + 1}行：所选生产模式不包含检验项「{GetInspectionItemDisplayText(r.InspectionItem)}」，不能提交检验记录");
             // 检验员必填（2026-11-06）
             if (string.IsNullOrWhiteSpace(r.Inspector))
                 errors.Add($"第{i + 1}行：检验员不能为空");
@@ -1094,26 +1181,37 @@
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<string>(this, v =>
                 {
                     r.InspectionItem = v;
-                    // ⚠️ 2026-11-05：记录类型只由生效生产模式决定（与检验项目无关），
-                    // 仅在尚未选定生产模式时才补默认值，不覆盖用户已手选的模式
-                    if (r.ProcessModes.Count > 0 && !r.ProcessGroupId.HasValue)
-                        SetProcessMode(r, ResolveDefaultProcessMode(v, r.ProcessModes));
-                    // 2026-10-18：「尺寸」已并入「表检」，尺寸偏差范围随表检录入
-                    if (v != SectionKeys.Inspection)
+                    // 2026-12-15：改检验项目时级联生产模式 —— 当前所选模式仍包含新检验项则保留，
+                    // 否则在「包含新检验项」的模式子集里重新取默认；子集为空则清空模式（提交时汇总报错）
+                    var availableModes = GetAvailableProcessModes(r);
+                    var currentStillValid = r.ProcessGroupId.HasValue
+                        && availableModes.Any(m => m.ProcessGroupId == r.ProcessGroupId.Value);
+                    if (!currentStillValid)
                     {
-                        r.OuterDiameterRange = null;
-                        r.WallThicknessRange = null;
+                        SetProcessMode(r, ResolveDefaultProcessMode(v, availableModes));
+                        ApplyProcessInspectionAnchor(r);
                     }
-                    if (v != SectionKeys.HydrostaticPressure && v != SectionKeys.UnderwaterPneumatic)
-                    {
-                        r.Pressure = null;
-                        r.HoldTime = null;
-                    }
+                    ResetInspectionItemExtraFields(r);
                 }));
                 builder.AddAttribute(10, "ChildContent", (RenderFragment)(cb =>
                 {
+                    // 2026-12-15：选定生产模式后只列该模式包含的检验项；无匹配给明确空态提示
+                    var availableItems = GetAvailableInspectionItemOptions(r);
+                    if (availableItems.Count == 0)
+                    {
+                        var noMatchText = r.ProcessGroupId.HasValue
+                            ? "（所选生产模式未配置检验项）"
+                            : "（暂无可选检验项）";
+                        cb.OpenComponent<MudSelectItem<string>>(0);
+                        cb.AddAttribute(1, "Value", "__NO_INSPECTION_ITEM__");
+                        cb.AddAttribute(2, "Disabled", true);
+                        cb.AddAttribute(3, "Text", noMatchText);
+                        cb.AddAttribute(4, "ChildContent", (RenderFragment)(b => b.AddContent(0, noMatchText)));
+                        cb.CloseComponent();
+                        return;
+                    }
                     var seq = 0;
-                    foreach (var opt in _inspectionItemOptions)
+                    foreach (var opt in availableItems)
                     {
                         var valueAttrHash = ++seq * 100;
                         cb.OpenComponent<MudSelectItem<string>>(valueAttrHash);
@@ -1186,6 +1284,7 @@
                 builder.AddAttribute(5, "ValueChanged", EventCallback.Factory.Create<int?>(this, v =>
                 {
                     SetProcessMode(r, v);
+                    EnsureInspectionItemInMode(r, v);
                     ApplyProcessInspectionAnchor(r);
                 }));
                 builder.AddAttribute(6, "ToStringFunc", (Func<int?, string>)(v =>
@@ -1204,7 +1303,19 @@
                         cb.CloseComponent();
                         return;
                     }
-                    foreach (var mode in r.ProcessModes)
+                    // 2026-12-15：只列包含当前检验项的生产模式；无匹配给明确空态提示
+                    var availableModes = GetAvailableProcessModes(r);
+                    if (availableModes.Count == 0)
+                    {
+                        var noMatchText = $"（无包含「{GetInspectionItemDisplayText(r.InspectionItem)}」的生产模式）";
+                        cb.OpenComponent<MudSelectItem<int?>>(0);
+                        cb.AddAttribute(1, "Value", (int?)null);
+                        cb.AddAttribute(2, "Text", noMatchText);
+                        cb.AddAttribute(3, "ChildContent", (RenderFragment)(b => b.AddContent(0, noMatchText)));
+                        cb.CloseComponent();
+                        return;
+                    }
+                    foreach (var mode in availableModes)
                     {
                         var text = GetProcessModeText(mode);
                         cb.OpenComponent<MudSelectItem<int?>>(0);

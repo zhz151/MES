@@ -162,7 +162,7 @@ public class AppMenuTests
         batch.Children.Select(n => (n.Label, n.Href)).Should().Equal(
             ("生产批次", "/batches"),
             ("生产记录", "/production-records"),
-            ("坯料称重", "/batch-weighings"),
+            ("轧拉坯称重", "/batch-weighings"),
             ("工段委外", "/section-outsources"),
             ("委外单位管理", "/outsource-vendors"));
 

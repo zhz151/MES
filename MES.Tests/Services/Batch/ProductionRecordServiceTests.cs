@@ -5137,6 +5137,61 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
+    /// 2026-12-14：变形工段完工基准重量改用「支数锚点」——坯料称重实测 990kg 低于
+    /// 有效投料重量 1050kg 时，冷轧产出 990kg 应判完工（阈值 = 990 × 95% = 940.5，
+    /// 而非 1050 × 95% = 997.5）。进度卡与落库跟踪字段两处同口径。
+    /// </summary>
+    [Fact]
+    public async Task 变形工段完工_按支数锚点重量95_称重低于有效投料仍判完工()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-CROLL-ANCHOR-WEIGH");
+        batch.InputQuantity = 40;
+        batch.InputWeight = 1050m;
+        batch.CurrentValidWeight = 1050;
+        await ctx.SaveChangesAsync();
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id); // ColdRolling = 1
+
+        // 坯料称重挂在该生产模式（= 本模式入口锚点）：39 支 / 990kg
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SequenceNumber = 1,
+            WeighProcessName = "60冷轧",
+            WeighProcessSpec = "219*8",
+            Quantity = 39,
+            Weight = 990m,
+            WeighDate = DateTime.Today
+        });
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Quantity = 39,
+            Weight = 990m // 990 ≥ 990 × 95% = 940.5；旧口径 990 < 1050 × 95% = 997.5
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+        var section = visual.ProcessGroups.Should().ContainSingle().Subject
+            .Sections.Should().ContainSingle(s => s.SectionName == SectionDefs.ColdRolling).Subject;
+        section.Status.Should().Be(SectionStatus.Completed);
+
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.CurrentSectionCompleted.Should().BeTrue();
+    }
+
+    /// <summary>
     /// 2026-11-06：去油/酸洗未出缸（CompletedDate 为空）在进度卡上必须显示「进行中」。
     /// 与产量统计口径一致（ProductionSummaryQueryService 只按出缸完工日归行，未出缸不计）；
     /// 修复前只要入缸有记录就置 Completed，形成「进度已完成、产量为 0」两处口径打架。
