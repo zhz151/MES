@@ -38,13 +38,50 @@ public class SectionOutsourcesTests : TestBase
     [Theory]
     [InlineData(SectionOutsourceStatus.PendingRecovery, "待回收")]
     [InlineData(SectionOutsourceStatus.Recovered, "已回收")]
-    [InlineData(SectionOutsourceStatus.InProgress, "在轧")]
+    [InlineData(SectionOutsourceStatus.PartialRecovery, "部分回收")]
+    [InlineData(SectionOutsourceStatus.Virtual, "厂内委外")]
     public void StatusColumn_DisplaysCorrectText(SectionOutsourceStatus status, string expectedText)
     {
         ConfigureListResponse(status);
         var cut = RenderPage<SectionOutsources>();
         cut.WaitForState(() => cut.Markup.Contains(expectedText));
         cut.Markup.Should().Contain(expectedText);
+    }
+
+    [Fact]
+    public void PartialRecoveryAlert_显示不可消除通知()
+    {
+        ConfigureListResponse(SectionOutsourceStatus.PendingRecovery);
+        ConfigureResponse("/api/section-outsource/partial-recovery-alerts", new ApiResponse<List<PartialRecoveryAlertDto>>
+        {
+            Success = true,
+            Code = 200,
+            Data = new List<PartialRecoveryAlertDto>
+            {
+                new() { ProductionBatchId = 1, ProductionBatchNo = "BATCH001" }
+            }
+        });
+        var cut = RenderPage<SectionOutsources>();
+        cut.WaitForState(() => cut.Markup.Contains("部分回收，禁止流转"));
+        cut.Markup.Should().Contain("生产批次：BATCH001，部分回收，禁止流转！如需流转，必须拆分原批次，本委外及回收，改为以分批次流转！");
+    }
+
+    [Fact]
+    public void AbnormalRecoveryAlert_显示不可消除通知()
+    {
+        ConfigureListResponse(SectionOutsourceStatus.PendingRecovery);
+        ConfigureResponse("/api/section-outsource/abnormal-recovery-alerts", new ApiResponse<List<AbnormalRecoveryAlertDto>>
+        {
+            Success = true,
+            Code = 200,
+            Data = new List<AbnormalRecoveryAlertDto>
+            {
+                new() { ProductionBatchId = 2, ProductionBatchNo = "BATCH002" }
+            }
+        });
+        var cut = RenderPage<SectionOutsources>();
+        cut.WaitForState(() => cut.Markup.Contains("异常回收，禁止流转"));
+        cut.Markup.Should().Contain("生产批次：BATCH002，异常回收，禁止流转！如需流转，必须拆分原批次，本委外及回收，改为以分批次流转！");
     }
 
     [Fact]

@@ -274,6 +274,28 @@ public class SectionOutsourceController : ControllerBase
     }
 
     /// <summary>
+    /// 查询存在「部分回收」缺口的委外记录的生产批次清单（去重），供前端显示不可消除通知
+    /// </summary>
+    [HttpGet("partial-recovery-alerts")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<ActionResult<ApiResponse<List<PartialRecoveryAlertDto>>>> GetPartialRecoveryAlerts()
+    {
+        var result = await _service.GetPartialRecoveryAlertsAsync();
+        return Ok(ApiResponse<List<PartialRecoveryAlertDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
+    /// 查询存在「异常回收」（已回收但正常回收重量不足阈值）委外记录的生产批次清单（去重），供前端显示不可消除通知
+    /// </summary>
+    [HttpGet("abnormal-recovery-alerts")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<ActionResult<ApiResponse<List<AbnormalRecoveryAlertDto>>>> GetAbnormalRecoveryAlerts()
+    {
+        var result = await _service.GetAbnormalRecoveryAlertsAsync();
+        return Ok(ApiResponse<List<AbnormalRecoveryAlertDto>>.Ok(result, "查询成功"));
+    }
+
+    /// <summary>
     /// 获取工段委外发出筛选上下文（各列去重值），用于 ExcelFilter 下拉选项
     /// </summary>
     [HttpGet("filter-contexts")]

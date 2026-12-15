@@ -1795,7 +1795,7 @@ public class SectionOutsourceServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateRecoveryAsync_厂内_未达阈值_保持略()
+    public async Task CreateRecoveryAsync_厂内_未达阈值_转部分回收()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -1811,7 +1811,95 @@ public class SectionOutsourceServiceTests : TestBase
         });
 
         var db = await ctx.SectionOutsources.SingleAsync(s => s.Id == outsource.Id);
-        db.Status.Should().Be(SectionOutsourceStatus.Virtual);
+        db.Status.Should().Be(SectionOutsourceStatus.PartialRecovery);
+    }
+
+    [Fact]
+    public async Task DeleteRecoveryAsync_部分回收_删完后外协回退待回收_厂内回退厂内委外()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var ext = await SeedOutsourceAsync(ctx, batch.Id, status: SectionOutsourceStatus.PartialRecovery);
+        var inner = await SeedOutsourceAsync(ctx, batch.Id, vendor: "一车间", status: SectionOutsourceStatus.PartialRecovery, isInternal: true);
+        var rec1 = new OutsourceRecovery { SectionOutsourceId = ext.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 500m };
+        var rec2 = new OutsourceRecovery { SectionOutsourceId = inner.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 500m };
+        ctx.OutsourceRecoveries.AddRange(rec1, rec2);
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        await svc.DeleteRecoveryAsync(rec1.Id);
+        await svc.DeleteRecoveryAsync(rec2.Id);
+
+        (await ctx.SectionOutsources.SingleAsync(s => s.Id == ext.Id)).Status.Should().Be(SectionOutsourceStatus.PendingRecovery);
+        (await ctx.SectionOutsources.SingleAsync(s => s.Id == inner.Id)).Status.Should().Be(SectionOutsourceStatus.Virtual);
+    }
+
+    [Fact]
+    public async Task GetPartialRecoveryAlertsAsync_仅返回部分回收批次_去重按批号升序()
+    {
+        var ctx = CreateDbContext();
+        var batchA = await SeedBatchAsync(ctx, "BATCH-B");
+        var batchB = await SeedBatchAsync(ctx, "BATCH-A");
+        await SeedOutsourceAsync(ctx, batchA.Id, status: SectionOutsourceStatus.PartialRecovery);
+        await SeedOutsourceAsync(ctx, batchA.Id, vendor: "委外厂B", status: SectionOutsourceStatus.PartialRecovery);
+        await SeedOutsourceAsync(ctx, batchB.Id, status: SectionOutsourceStatus.PartialRecovery);
+        await SeedOutsourceAsync(ctx, batchB.Id, vendor: "委外厂B", status: SectionOutsourceStatus.PendingRecovery);
+        var svc = CreateService(ctx);
+
+        var alerts = await svc.GetPartialRecoveryAlertsAsync();
+
+        alerts.Should().HaveCount(2);
+        alerts.Select(a => a.ProductionBatchNo).Should().Equal("BATCH-A", "BATCH-B");
+    }
+
+    [Fact]
+    public async Task GetAbnormalRecoveryAlertsAsync_已回收但正常回收不足阈值_返回异常回收批次_去重按批号升序()
+    {
+        var ctx = CreateDbContext();
+        var batchB = await SeedBatchAsync(ctx, "BATCH-B");
+        var batchA = await SeedBatchAsync(ctx, "BATCH-A");
+        // BATCH-B：两条异常回收（正常 600 < 950，非正常 400 补足到 1000 → 状态已回收）
+        var ab1 = await SeedOutsourceAsync(ctx, batchB.Id, status: SectionOutsourceStatus.Recovered);
+        var ab2 = await SeedOutsourceAsync(ctx, batchB.Id, vendor: "委外厂B", status: SectionOutsourceStatus.Recovered);
+        // BATCH-A：一条异常回收（厂内委外同样适用）
+        var ab3 = await SeedOutsourceAsync(ctx, batchA.Id, vendor: "一车间", status: SectionOutsourceStatus.Recovered, isInternal: true);
+        // 干扰项：正常 950 + 非正常 50（正常达阈值）→ 不返回
+        var ok = await SeedOutsourceAsync(ctx, batchA.Id, vendor: "委外厂B", status: SectionOutsourceStatus.Recovered);
+        // 干扰项：部分回收状态 → 不返回
+        await SeedOutsourceAsync(ctx, batchB.Id, vendor: "委外厂C", status: SectionOutsourceStatus.PartialRecovery);
+        ctx.OutsourceRecoveries.AddRange(
+            new OutsourceRecovery { SectionOutsourceId = ab1.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 600m, UnprocessedWeight = 400m },
+            new OutsourceRecovery { SectionOutsourceId = ab2.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 500m, UnprocessedWeight = 500m },
+            new OutsourceRecovery { SectionOutsourceId = ab3.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 600m, UnprocessedWeight = 400m },
+            new OutsourceRecovery { SectionOutsourceId = ok.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 950m, UnprocessedWeight = 50m });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var alerts = await svc.GetAbnormalRecoveryAlertsAsync();
+
+        alerts.Should().HaveCount(2);
+        alerts.Select(a => a.ProductionBatchNo).Should().Equal("BATCH-A", "BATCH-B");
+    }
+
+    [Fact]
+    public async Task GetAbnormalRecoveryAlertsAsync_多工段按90百分比阈值判定()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-MULTI");
+        // 单工段：发出 1000、正常 920 < 950 → 异常回收
+        var single = await SeedOutsourceAsync(ctx, batch.Id, status: SectionOutsourceStatus.Recovered);
+        // 多工段（起止工段不同）：发出 1000、正常 920 ≥ 900 → 正常，不返回
+        var multi = await SeedOutsourceAsync(ctx, batch.Id, vendor: "委外厂B", status: SectionOutsourceStatus.Recovered);
+        multi.EndSectionName = SectionKeys.Pickle;
+        ctx.OutsourceRecoveries.AddRange(
+            new OutsourceRecovery { SectionOutsourceId = single.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 920m, UnprocessedWeight = 80m },
+            new OutsourceRecovery { SectionOutsourceId = multi.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 920m, UnprocessedWeight = 80m });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        var alerts = await svc.GetAbnormalRecoveryAlertsAsync();
+
+        alerts.Should().ContainSingle().Which.ProductionBatchNo.Should().Be("BATCH-MULTI");
     }
 
     [Fact]
@@ -2536,7 +2624,7 @@ public class SectionOutsourceServiceTests : TestBase
     }
 
     [Fact]
-    public async Task CreateRecoveryAsync_单工段_900不达95百分比_保持待回收()
+    public async Task CreateRecoveryAsync_单工段_900不达95百分比_转部分回收()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -2553,7 +2641,7 @@ public class SectionOutsourceServiceTests : TestBase
         });
 
         (await ctx.SectionOutsources.FindAsync(outsource.Id))!.Status
-            .Should().Be(SectionOutsourceStatus.PendingRecovery);
+            .Should().Be(SectionOutsourceStatus.PartialRecovery);
     }
 
     [Fact]

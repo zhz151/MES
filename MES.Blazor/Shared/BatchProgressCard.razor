@@ -57,6 +57,12 @@ else
                 📍 当前：<span class="detail-current-name">@ProcessDisplayHelper.GetProcessNameText(_visual.CurrentGroupName)</span> &gt;
                 <span class="detail-current-name">@SectionDisplayHelper.GetSectionNameText(_visual.CurrentSectionName)</span>
             </MudText>
+            @if (_visual.CurrentSectionCompleted.HasValue)
+            {
+                <MudChip Size="Size.Small" Color="@(_visual.CurrentSectionCompleted.Value ? Color.Success : Color.Warning)" Class="ma-0">
+                    @DisplayHelper.GetSectionCompletedText(_visual.CurrentSectionCompleted)
+                </MudChip>
+            }
         }
         @if (_visual.CurrentWarehouseDetails != null && _visual.CurrentWarehouseDetails.Count > 0)
         {

@@ -60,9 +60,9 @@ public class SectionOutsourceDto
     public decimal? UnitPrice { get; set; }
     /// <summary>总价（元，可手改；缺省自动=单价×取量）</summary>
     public decimal? TotalAmount { get; set; }
-    /// <summary>是否厂内（虚拟发外，可挂任意工段，无需回收，状态=略）</summary>
+    /// <summary>是否厂内（虚拟发外，可挂任意工段，允许登记回收，未回收时状态=厂内委外）</summary>
     public bool IsInternal { get; set; }
-    /// <summary>状态（PendingRecovery=待回收, Recovered=已回收, Virtual=略）</summary>
+    /// <summary>状态（PendingRecovery=待回收, Recovered=已回收, PartialRecovery=部分回收, Virtual=厂内委外）</summary>
     public SectionOutsourceStatus Status { get; set; }
     /// <summary>挂牌号</summary>
     public string? TagNo { get; set; }
@@ -145,7 +145,7 @@ public class CreateSectionOutsourceRequest
     public string? EndSectionName { get; set; }
 
     /// <summary>
-    /// 是否厂内（虚拟发外）。true=可挂任意工段，默认略状态无需回收，OutsourceVendor 填车间名称；false=真正委外
+    /// 是否厂内（虚拟发外）。true=可挂任意工段，默认厂内委外状态，允许登记回收，OutsourceVendor 填车间名称；false=真正委外
     /// </summary>
     public bool IsInternal { get; set; }
 
@@ -379,4 +379,29 @@ public class RecoveryPrintBatchRequest
     public int[] Ids { get; set; } = Array.Empty<int>();
 
     public List<PrintColumnDef> Columns { get; set; } = new();
+}
+
+// ========== 部分回收 / 异常回收通知 ==========
+
+/// <summary>
+/// 部分回收批次通知（存在「部分回收」委外记录的生产批次，前端据此提示「部分回收，禁止流转」）
+/// </summary>
+public class PartialRecoveryAlertDto
+{
+    /// <summary>生产批次ID</summary>
+    public int ProductionBatchId { get; set; }
+    /// <summary>生产批号</summary>
+    public string ProductionBatchNo { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// 异常回收批次通知（存在「已回收」但正常回收重量未达阈值、靠非正常回收补足的委外记录的生产批次，
+/// 前端据此提示「异常回收，禁止流转」）
+/// </summary>
+public class AbnormalRecoveryAlertDto
+{
+    /// <summary>生产批次ID</summary>
+    public int ProductionBatchId { get; set; }
+    /// <summary>生产批号</summary>
+    public string ProductionBatchNo { get; set; } = string.Empty;
 }

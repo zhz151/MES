@@ -232,7 +232,7 @@ public class ProductionOverviewServiceTests : TestBase
     }
 
     [Fact]
-    public async Task GetInspectionLoadAsync_上一工序组完成后进入下一模式首工段即主工段_计入主工段待在产()
+    public async Task GetInspectionLoadAsync_上一生产模式完成后进入下一模式首工段即主工段_计入主工段待在产()
     {
         using var ctx = CreateDbContext();
 
@@ -366,7 +366,7 @@ public class ProductionOverviewServiceTests : TestBase
         };
 
         // 批次处在荒抛检的 Pickle 且已完成 → 下一待执行工段=OuterPolish（主工段）→ 计入荒抛检主工段/累加；
-        // 后续还有成检工序组 → 亦计入成检累加，但不计入成检快照与成检主工段
+        // 后续还有成检生产模式 → 亦计入成检累加，但不计入成检快照与成检主工段
         var b = SeedBatch(ctx, "B-F", BatchStatus.InProgress, 5000, workOrderNo: "WO-F");
         b.CurrentGroupName = ProcessKeys.RoughTubeProcessing;
         b.CurrentSectionName = SectionKeys.Pickle;

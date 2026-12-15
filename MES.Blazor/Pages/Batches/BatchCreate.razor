@@ -55,11 +55,6 @@
                            OnClick="ToggleAvailablePanel">
                     @(showAvailablePanel ? "隐藏-仓库出库" : "显示-仓库出库")
                 </MudButton>
-                <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Secondary"
-                           StartIcon="@(showSourceBatchPanel ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
-                           OnClick="ToggleSourceBatchPanel">
-                    @(showSourceBatchPanel ? "隐藏-批次拆分" : "显示-批次拆分")
-                </MudButton>
                 <MudButton Variant="Variant.Text" Size="Size.Small" Color="Color.Tertiary"
                            StartIcon="@(showEntrustedPanel ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                            OnClick="ToggleEntrustedPanel">
@@ -211,65 +206,6 @@
                 </MudPaper>
             }
 
-            <!-- 待投料-生产批次拆分（原批次拆分来源） -->
-            @if (showSourceBatchPanel)
-            {
-                <MudPaper Class="pa-3 mb-4 form-card" Elevation="1">
-                    <MudText Typo="Typo.subtitle2" Class="mb-2">
-                        <MudIcon Icon="@Icons.Material.Filled.CallSplit" Class="mr-1" Size="Size.Small" />
-                        待投料-生产批次拆分
-                    </MudText>
-                    <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
-                        <MudTextField T="string" @bind-Value="sourceBatchSearchText" Label="筛选" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Immediate="true" DebounceInterval="500" Style="max-width:320px;" />
-                    </div>
-                    @if (sourceBatchesLoading)
-                    {
-                        <MudProgressCircular Indeterminate Size="Size.Small" Class="my-2" />
-                    }
-                    else if (sortedSourceBatches.Count == 0)
-                    {
-                    }
-                    else
-                    {
-                        <div style="overflow-x:auto; max-height:250px; overflow-y:auto;">
-                            <MudTable Breakpoint="Breakpoint.None" T="AvailableSourceBatchDto" Items="@sortedSourceBatches" RowsPerPage="5" RowsPerPageLabel="每页行数:" Dense="true" Hover="true" Elevation="0" Class="auto-table" Style="cursor:pointer;">
-                                <HeaderContent>
-                                    <MudTh Style="min-width:130px;">生产批号</MudTh>
-                                    <MudTh Style="min-width:100px;">原料类型</MudTh>
-                                    <MudTh Style="min-width:100px;">炉号</MudTh>
-                                    <MudTh Style="min-width:110px;">工厂牌号</MudTh>
-                                    <MudTh Style="min-width:130px;">最后生产规格</MudTh>
-                                    <MudTh Style="min-width:80px;">长度状态</MudTh>
-                                    <MudTh Style="min-width:80px;" Class="text-center">单支重(kg)</MudTh>
-                                    <MudTh Style="min-width:80px;" Class="text-center">有效支数</MudTh>
-                                    <MudTh Style="min-width:100px;" Class="text-center">有效重量(kg)</MudTh>
-                                    <MudTh Style="min-width:130px;">来源工单号</MudTh>
-                                    <MudTh Style="min-width:90px;">操作</MudTh>
-                                </HeaderContent>
-                                <RowTemplate Context="sb">
-                                    <MudTd><b>@sb.ProductionBatchNo</b></MudTd>
-                                    <MudTd>@DisplayHelper.GetMaterialFormText(sb.MaterialType)</MudTd>
-                                    <MudTd>@sb.HeatNo</MudTd>
-                                    <MudTd>@sb.PlantGrade</MudTd>
-                                    <MudTd>@sb.Specification</MudTd>
-                                    <MudTd>@DisplayHelper.GetLengthStatusText(sb.LengthStatus?.ToString())</MudTd>
-                                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(sb.UnitWeight)</MudTd>
-                                    <MudTd Class="text-center">@sb.CurrentValidQty</MudTd>
-                                    <MudTd Class="text-center">@DisplayHelper.FormatWeight1(sb.CurrentValidWeight)</MudTd>
-                                    <MudTd>@sb.WorkOrderNo</MudTd>
-                                    <MudTd>
-                                        <MudIconButton Icon="@Icons.Material.Filled.AddCircle" Color="Color.Secondary" Size="Size.Small" Title="添加" OnClick="@(() => AddSplitSourceItem(sb))" />
-                                    </MudTd>
-                                </RowTemplate>
-                                <PagerContent>
-                                    <MudTablePager RowsPerPageLabel="每页行数:" />
-                                </PagerContent>
-                            </MudTable>
-                        </div>
-                    }
-                </MudPaper>
-            }
-
             <!-- 待投料-对外加工（来料原料区） -->
             @if (showEntrustedPanel)
             {
@@ -370,24 +306,10 @@
                             <MudTd>@DisplayHelper.GetLengthStatusText(item.LengthStatus)</MudTd>
                             <MudTd Class="text-center">@DisplayHelper.FormatWeight1(item.UnitWeight)</MudTd>
                             <MudTd>
-                                @if (item.SourceType == BatchInputType.SplitFromNumber)
-                                {
-                                    <MudNumericField T="int" @bind-Value="item.InputQuantity" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" @bind-Value:after="() => SyncRequestFromSources()" />
-                                }
-                                else
-                                {
-                                    @item.InputQuantity
-                                }
+                                @item.InputQuantity
                             </MudTd>
                             <MudTd>
-                                @if (item.SourceType == BatchInputType.SplitFromNumber)
-                                {
-                                    <MudNumericField T="decimal" @bind-Value="item.InputWeight" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" FullWidth="true" Min="0" @bind-Value:after="() => SyncRequestFromSources()" />
-                                }
-                                else
-                                {
-                                    @DisplayHelper.FormatWeight1(item.InputWeight)
-                                }
+                                @DisplayHelper.FormatWeight1(item.InputWeight)
                             </MudTd>
                             <MudTd>@item.WarehouseName</MudTd>
                             <MudTd>@item.WorkOrderNo</MudTd>
@@ -1069,29 +991,6 @@
 
     private List<SelectedSourceItem> _selectedSources = new();
 
-    // ========== 待投料-生产批次拆分（编号拆分来源） ==========
-    private List<AvailableSourceBatchDto> sourceBatches = new();
-    private bool sourceBatchesLoading;
-    private bool showSourceBatchPanel;
-    private string sourceBatchSearchText = "";
-
-    private List<AvailableSourceBatchDto> sortedSourceBatches
-    {
-        get
-        {
-            if (string.IsNullOrWhiteSpace(sourceBatchSearchText))
-                return sourceBatches;
-            return sourceBatches.Where(b =>
-                (b.ProductionBatchNo?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (b.HeatNo?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (b.PlantGrade?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (b.Specification?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (b.LengthStatus?.ToString()?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false) ||
-                (b.WorkOrderNo?.Contains(sourceBatchSearchText, StringComparison.OrdinalIgnoreCase) ?? false))
-                .ToList();
-        }
-    }
-
     // ========== 待投料-对外加工来料（原料区） ==========
     private List<AvailableEntrustedRawIssueDto> entrustedBatches = new();
     private bool entrustedLoading;
@@ -1248,57 +1147,6 @@
         }
 
         Snackbar.Add($"已添加批次 {batch.InventoryBatchNo}", Severity.Success);
-    }
-
-    /// <summary>添加「编号拆分」来源行：数据取自源生产批次的成品侧，领料值默认取有效值</summary>
-    private void AddSplitSourceItem(AvailableSourceBatchDto sb)
-    {
-        if (_selectedSources.Any(s => s.SourceType == BatchInputType.SplitFromNumber && s.SourceProductionBatchId == sb.Id))
-        {
-            Snackbar.Add($"生产批次 {sb.ProductionBatchNo} 已添加", Severity.Warning);
-            return;
-        }
-
-        bool wasEmpty = _selectedSources.Count == 0;
-
-        _selectedSources.Add(new SelectedSourceItem
-        {
-            SourceType = BatchInputType.SplitFromNumber,
-            SourceProductionBatchId = sb.Id,
-            InventoryBatchNo = sb.ProductionBatchNo,
-            MaterialType = sb.MaterialType,
-            InboundSource = null,
-            SourceName = sb.SourceName,
-            InboundDate = null,
-            HeatNo = sb.HeatNo,
-            PlantGrade = sb.PlantGrade,
-            Specification = sb.Specification,
-            LengthStatus = sb.LengthStatus?.ToString() ?? nameof(LengthStatus.NonFixed),
-            UnitWeight = sb.UnitWeight,
-            WarehouseName = null,
-            WorkOrderNo = sb.WorkOrderNo,
-            InputQuantity = sb.CurrentValidQty ?? 0,
-            InputWeight = sb.CurrentValidWeight ?? 0
-        });
-
-        SyncRequestFromSources();
-
-        if (wasEmpty)
-        {
-            FillRequestFromFirstSource();
-            if (!string.IsNullOrWhiteSpace(sb.WorkOrderNo) && string.IsNullOrWhiteSpace(request.WorkOrderNo))
-            {
-                request.WorkOrderNo = sb.WorkOrderNo;
-                Snackbar.Add($"已自动填充工单号 {sb.WorkOrderNo}，正在加载工单字段...", Severity.Info);
-                _ = ConfirmWorkOrder();
-            }
-            else
-            {
-                RecalcProductionRatio();
-            }
-        }
-
-        Snackbar.Add($"已添加生产批次 {sb.ProductionBatchNo}", Severity.Success);
     }
 
     /// <summary>添加「对外加工来料」来源行：取自「对外料投产」出库记录，整笔一对一领用</summary>
@@ -1662,13 +1510,6 @@
         showAvailablePanel = !showAvailablePanel;
     }
 
-    private async Task ToggleSourceBatchPanel()
-    {
-        showSourceBatchPanel = !showSourceBatchPanel;
-        if (showSourceBatchPanel && sourceBatches.Count == 0)
-            await LoadSourceBatchesAsync();
-    }
-
     private async Task ToggleEntrustedPanel()
     {
         showEntrustedPanel = !showEntrustedPanel;
@@ -1695,27 +1536,6 @@
         finally
         {
             entrustedLoading = false;
-        }
-    }
-
-    private async Task LoadSourceBatchesAsync()
-    {
-        sourceBatchesLoading = true;
-        try
-        {
-            var result = await BatchService.GetAvailableSourceBatchesAsync();
-            if (result.Success && result.Data != null)
-                sourceBatches = result.Data;
-            else if (!result.Success)
-                Snackbar.Add($"加载可拆分批次失败: {result.Message}", Severity.Warning);
-        }
-        catch (Exception ex)
-        {
-            Snackbar.Add($"加载可拆分批次异常: {ErrorMessageHelper.ToChinese(ex)}", Severity.Error);
-        }
-        finally
-        {
-            sourceBatchesLoading = false;
         }
     }
 
@@ -2571,7 +2391,7 @@
                 if (string.IsNullOrWhiteSpace(pg.ProcessName))
                     errors.Add($"生产模式第{i + 1}行：生产模式不能为空");
             }
-            ValidateProcessGroupValues(request.ProcessGroups, errors);
+            ValidateProcessGroupValues(request.ProcessGroups, errors, _processOptions);
 
             // 断切倍率累乘（空 = 1）必须等于制成倍数
             var cuttingProduct = 1L;
@@ -2598,17 +2418,21 @@
         var deliveryAppendix = NormalizeAppendix(request.DeliveryStateAppendix);
         var statusEqual = request.ManufacturingStatus == request.DeliveryState;
         var appendixEqual = string.Equals(mfgAppendix, deliveryAppendix, StringComparison.Ordinal);
-        if (request.ManufacturingItem == OrderMatch.Order)
+        // 对外加工批次不校验（与后端 CreateAsync 口径一致）
+        if (request.ProductionType != ProductionType.ExternalProcessing)
         {
-            if (!statusEqual)
-                errors.Add("制造物品为「订单成品」时，制造状态必须等于交货状态");
-            if (!appendixEqual)
-                errors.Add("制造物品为「订单成品」时，制态附录必须等于交态附录");
-        }
-        else if (request.ManufacturingItem == OrderMatch.Critical)
-        {
-            if (statusEqual && appendixEqual)
-                errors.Add("制造物品为「临界成品」时，制造状态与制态附录不能同时等于交货状态与交态附录");
+            if (request.ManufacturingItem == OrderMatch.Order)
+            {
+                if (!statusEqual)
+                    errors.Add("制造物品为「订单成品」时，制造状态必须等于交货状态");
+                if (!appendixEqual)
+                    errors.Add("制造物品为「订单成品」时，制态附录必须等于交态附录");
+            }
+            else if (request.ManufacturingItem == OrderMatch.Critical)
+            {
+                if (statusEqual && appendixEqual)
+                    errors.Add("制造物品为「临界成品」时，制造状态与制态附录不能同时等于交货状态与交态附录");
+            }
         }
 
         if (errors.Any())
@@ -2720,19 +2544,23 @@
     }
 
     /// <summary>
-    /// 生产模式数值验证：至少1个工段有值、同一生产模式内不重复、组内序号从 1 连续编号、断切倍率须为 ≥1 的整数
+    /// 生产模式数值验证：至少1个工段有值、同一生产模式内不重复、组内序号从 1 连续编号、断切倍率须为 ≥1 的整数、
+    /// 入库互斥与位置约束、主工段必填、同一批次仅允许一条成检生产模式
     /// （跨生产模式允许数值重复，数值按各组组内顺序编号）
     /// </summary>
-    private static void ValidateProcessGroupValues(List<CreateProcessGroupRequest> processGroups, List<string> errors)
+    private static void ValidateProcessGroupValues(List<CreateProcessGroupRequest> processGroups, List<string> errors, List<ProcessInfoDto>? processOptions = null)
     {
         if (processGroups == null || processGroups.Count == 0) return;
+
+        // 主工段映射（与后端 GetProcessMainSectionMapAsync 同口径）：用于校验各行必须包含主工段
+        var mainSectionMap = BuildMainSectionMap(processOptions);
 
         var nameSpecCombos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         for (int i = 0; i < processGroups.Count; i++)
         {
             var pg = processGroups[i];
-            var values = GetWorkSectionValues(pg);
-            var nonNullValues = values.Where(v => v.HasValue).Select(v => v!.Value).ToList();
+            var sectionValueMap = GetWorkSectionValueMap(pg);
+            var nonNullValues = sectionValueMap.Values.Where(v => v.HasValue).Select(v => v!.Value).ToList();
 
             if (nonNullValues.Count == 0)
             {
@@ -2775,6 +2603,13 @@
                     errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}」+制造规格「{pg.ManufacturingSpec ?? ""}」组合已在其他生产模式中存在");
             }
 
+            // 主工段必填（与后端 ValidateProcessGroupValues 同口径）
+            if (!string.IsNullOrWhiteSpace(pg.ProcessName)
+                && mainSectionMap.TryGetValue(pg.ProcessName, out var mainSectionKey)
+                && !string.IsNullOrWhiteSpace(mainSectionKey)
+                && (!sectionValueMap.TryGetValue(mainSectionKey, out var mainSectionSeq) || !mainSectionSeq.HasValue))
+                errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(pg.ProcessName)}」必须包含主工段「{SectionKeys.ToChinese(mainSectionKey) ?? mainSectionKey}」");
+
             // 拉机（IsColdDraw=1）首工段必须是「冷拔」，不允许错填「冷轧」
             if (pg.ProcessName == ProcessKeys.ColdDraw && pg.ColdRolling.HasValue)
                 errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(ProcessKeys.ColdDraw)}」不允许填写「{SectionDefs.ColdRolling}」工段，应改为「{SectionDefs.ColdDraw}」");
@@ -2787,26 +2622,73 @@
             if ((pg.OilPipeCut.HasValue || pg.CutToLength.HasValue) && !pg.CuttingTreatment.HasValue)
                 errors.Add($"生产模式第{i + 1}行：已填写「{SectionDefs.OilPipeCut}」或「{SectionDefs.CutToLength}」工段，断切倍率不能为空");
         }
+
+        // 同一批次仅允许一条「成检」生产模式（与后端 EnsureSingleFinalInspectionGroup 一致）
+        if (processGroups.Count(g => string.Equals(g.ProcessName, ProcessKeys.AdditionalFinalInspection, StringComparison.OrdinalIgnoreCase)) > 1)
+            errors.Add("同一批次仅允许一条「成检」生产模式");
     }
 
     /// <summary>
-    /// 获取生产模式数值列表：多个工段 + 8 个检验项（「表检」= Inspection 已含在工段内）。
-    /// 检验项与工段共用同一序号空间，同参与「组内不重复」校验；组内序号各自从 1 开始（不做全局连续性校验）。
+    /// 生产模式主工段映射（ProcessKey → MainSection），与后端 GetProcessMainSectionMapAsync 同口径。
     /// </summary>
-    private static List<int?> GetWorkSectionValues(CreateProcessGroupRequest pg)
+    private static Dictionary<string, string> BuildMainSectionMap(List<ProcessInfoDto>? processOptions)
     {
-        return new List<int?>
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (processOptions == null) return map;
+        foreach (var opt in processOptions)
         {
-            pg.ColdRolling, pg.OilPipeCut, pg.Degrease, pg.EmulsionWash,
-            pg.UltrasonicWash, pg.ClothPolish, pg.BrightAnnealing, pg.Solution,
-            pg.Straighten, pg.CutToLength, pg.ThicknessMeasure, pg.Pickle,
-            pg.OuterPolish, pg.InnerPolish, pg.InnerGrinding, pg.OuterSpotGrinding,
-            pg.SandBlasting, pg.ShotBlasting, pg.Inspection, pg.WeldingHead,
-            pg.Welding, pg.Lubrication, pg.Packing, pg.Warehouse,
-            pg.Extra1, pg.Extra2,
-            pg.ColdDraw, pg.EndCutting, pg.InspectionSpare1, pg.InspectionSpare2, pg.Chamfering, pg.OtherDeformation,
-            pg.PMIInspection, pg.Endoscopy, pg.HydrostaticPressure,
-            pg.UnderwaterPneumatic, pg.EddyCurrent, pg.Ultrasonic, pg.PortColoring
+            if (!string.IsNullOrEmpty(opt.ProcessKey) && !string.IsNullOrEmpty(opt.MainSection))
+                map[opt.ProcessKey] = opt.MainSection;
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// 获取生产模式数值字典：键 = 工段 SectionKey，值 = 组内执行序号。
+    /// </summary>
+    private static Dictionary<string, int?> GetWorkSectionValueMap(CreateProcessGroupRequest pg)
+    {
+        return new Dictionary<string, int?>(StringComparer.Ordinal)
+        {
+            [SectionKeys.ColdRolling] = pg.ColdRolling,
+            [SectionKeys.OilPipeCut] = pg.OilPipeCut,
+            [SectionKeys.Degrease] = pg.Degrease,
+            [SectionKeys.EmulsionWash] = pg.EmulsionWash,
+            [SectionKeys.UltrasonicWash] = pg.UltrasonicWash,
+            [SectionKeys.ClothPolish] = pg.ClothPolish,
+            [SectionKeys.BrightAnnealing] = pg.BrightAnnealing,
+            [SectionKeys.Solution] = pg.Solution,
+            [SectionKeys.Straighten] = pg.Straighten,
+            [SectionKeys.CutToLength] = pg.CutToLength,
+            [SectionKeys.ThicknessMeasure] = pg.ThicknessMeasure,
+            [SectionKeys.Pickle] = pg.Pickle,
+            [SectionKeys.OuterPolish] = pg.OuterPolish,
+            [SectionKeys.InnerPolish] = pg.InnerPolish,
+            [SectionKeys.InnerGrinding] = pg.InnerGrinding,
+            [SectionKeys.OuterSpotGrinding] = pg.OuterSpotGrinding,
+            [SectionKeys.SandBlasting] = pg.SandBlasting,
+            [SectionKeys.ShotBlasting] = pg.ShotBlasting,
+            [SectionKeys.Inspection] = pg.Inspection,
+            [SectionKeys.WeldingHead] = pg.WeldingHead,
+            [SectionKeys.Welding] = pg.Welding,
+            [SectionKeys.Lubrication] = pg.Lubrication,
+            [SectionKeys.Packing] = pg.Packing,
+            [SectionKeys.Warehouse] = pg.Warehouse,
+            [SectionKeys.Extra1] = pg.Extra1,
+            [SectionKeys.Extra2] = pg.Extra2,
+            [SectionKeys.ColdDraw] = pg.ColdDraw,
+            [SectionKeys.EndCutting] = pg.EndCutting,
+            [SectionKeys.InspectionSpare1] = pg.InspectionSpare1,
+            [SectionKeys.InspectionSpare2] = pg.InspectionSpare2,
+            [SectionKeys.Chamfering] = pg.Chamfering,
+            [SectionKeys.OtherDeformation] = pg.OtherDeformation,
+            [SectionKeys.PMIInspection] = pg.PMIInspection,
+            [SectionKeys.Endoscopy] = pg.Endoscopy,
+            [SectionKeys.HydrostaticPressure] = pg.HydrostaticPressure,
+            [SectionKeys.UnderwaterPneumatic] = pg.UnderwaterPneumatic,
+            [SectionKeys.EddyCurrent] = pg.EddyCurrent,
+            [SectionKeys.Ultrasonic] = pg.Ultrasonic,
+            [SectionKeys.PortColoring] = pg.PortColoring
         };
     }
 

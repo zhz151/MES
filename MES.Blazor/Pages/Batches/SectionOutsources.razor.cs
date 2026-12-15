@@ -73,8 +73,8 @@ public partial class SectionOutsources
         {
             if (value)
             {
-                // 厂内（虚拟发外）记录无需回收，不参与全选
-                foreach (var item in _pageItems.Where(i => !i.IsInternal))
+                // 厂内（虚拟发外）记录同样允许登记回收（与扫码端一致），参与全选
+                foreach (var item in _pageItems)
                     selectedIds.Add(item.Id);
             }
             else
@@ -255,6 +255,44 @@ public partial class SectionOutsources
 
     // ========== 服务端数据加载 ==========
 
+    // 部分回收禁止流转通知（数据实时派生，不可手动消除）
+    private List<PartialRecoveryAlertDto> _partialRecoveryAlerts = new();
+
+    // 异常回收禁止流转通知（数据实时派生，不可手动消除）
+    private List<AbnormalRecoveryAlertDto> _abnormalRecoveryAlerts = new();
+
+    private async Task LoadPartialRecoveryAlertsAsync()
+    {
+        try
+        {
+            var result = await SectionOutsourceService.GetPartialRecoveryAlertsAsync();
+            if (result.Success && result.Data != null)
+                _partialRecoveryAlerts = result.Data;
+            else
+                _partialRecoveryAlerts.Clear();
+        }
+        catch
+        {
+            _partialRecoveryAlerts.Clear();
+        }
+    }
+
+    private async Task LoadAbnormalRecoveryAlertsAsync()
+    {
+        try
+        {
+            var result = await SectionOutsourceService.GetAbnormalRecoveryAlertsAsync();
+            if (result.Success && result.Data != null)
+                _abnormalRecoveryAlerts = result.Data;
+            else
+                _abnormalRecoveryAlerts.Clear();
+        }
+        catch
+        {
+            _abnormalRecoveryAlerts.Clear();
+        }
+    }
+
     private async Task<TableData<SectionOutsourceDto>> LoadDataFromServer(TableState state)
     {
         _pageSize = state.PageSize;
@@ -331,6 +369,11 @@ public partial class SectionOutsources
             _pageItems = new();
             _totalCount = 0;
         }
+
+        // 部分回收 / 异常回收禁止流转通知（随列表刷新重新派生）
+        await LoadPartialRecoveryAlertsAsync();
+        await LoadAbnormalRecoveryAlertsAsync();
+        await InvokeAsync(StateHasChanged);
 
         return new TableData<SectionOutsourceDto>
         {
@@ -1327,11 +1370,11 @@ public partial class SectionOutsources
 
     private void NavigateToBatchRecovery()
     {
-        // 厂内（虚拟发外）记录无需回收，从已选中集合中排除
-        var pendingIds = selectedIds.Where(id => _pageItems.Any(i => i.Id == id && !i.IsInternal)).ToList();
+        // 厂内（虚拟发外）记录同样允许登记回收（与扫码端一致；有回收未达阈值转「部分回收」）
+        var pendingIds = selectedIds.Where(id => _pageItems.Any(i => i.Id == id)).ToList();
         if (!pendingIds.Any())
         {
-            Snackbar.Add("请选择待回收的委外记录（厂内记录无需回收）", Severity.Warning);
+            Snackbar.Add("请先选择需要登记回收的委外记录", Severity.Warning);
             return;
         }
         var ids = string.Join(",", pendingIds);

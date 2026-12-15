@@ -14,7 +14,7 @@ public static class ApiEndpoints
     public const string Batch = "api/batch";
     public const string ProductionRecord = "api/production-record";
     public const string SectionOutsource = "api/section-outsource";
-    // 坯料称重（变形工段前的人工点支数 + 整包称重）
+    // 轧拉坯称重（变形工段前的人工点支数 + 整包称重）
     public const string BatchWeighing = "api/batch-weighing";
     public const string OutsourceVendorProfile = "api/outsource-vendor";
     public const string Pickling = "api/pickling";

@@ -321,10 +321,14 @@ public class DataFixService : IDataFixService
                 && (os.EndProcessGroupId != os.ProcessGroupId
                     || !string.Equals(os.SectionName, endSectionName, StringComparison.OrdinalIgnoreCase));
             var ratio = isMulti ? multiRatio : singleRatio;
-            var correctStatus = (os.SendWeight.HasValue && os.SendWeight.Value > 0
-                                 && totalRecovered >= os.SendWeight.Value * ratio)
+            var isCompleted = os.SendWeight.HasValue && os.SendWeight.Value > 0
+                              && totalRecovered >= os.SendWeight.Value * ratio;
+            // 与回收状态机同口径：达阈值→已回收；有回收未达阈值→部分回收（含厂内委外）；无回收→厂内委外(Virtual)/待回收
+            var correctStatus = isCompleted
                 ? SectionOutsourceStatus.Recovered
-                : SectionOutsourceStatus.PendingRecovery;
+                : (totalRecovered > 0
+                    ? SectionOutsourceStatus.PartialRecovery
+                    : (os.IsInternal ? SectionOutsourceStatus.Virtual : SectionOutsourceStatus.PendingRecovery));
 
             if (os.Status != correctStatus)
             {

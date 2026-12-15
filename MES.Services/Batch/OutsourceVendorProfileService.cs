@@ -261,7 +261,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
     private static string BuildRowKey(string name, string section) => name + "\u0001" + section;
 
     /// <summary>
-    /// 按「委外单位名 + 委外工段」归档案行（仅非厂内 !IsInternal 发出单，与月度汇总/读模型同约定：厂内无价、Status=Virtual、永不回收）。
+    /// 按「委外单位名 + 委外工段」归档案行（仅非厂内 !IsInternal 发出单，与月度汇总/读模型同约定：厂内无价、默认厂内委外状态）。
     /// 口径（唯一事实源）：
     /// - 累计/本年委外：单数、吨(SendWeight)、元(TotalAmount)，年份按发出日期 SendOutDate（见下双区间：发出窗口）；
     /// - 本年回收：kg = 该行发出单的回收记录落在回收窗口内的 Σ RecoveryWeight（正常）；元 = Σ 单 TotalAmount×窗口内正常回收重/发出重 分摊（仅正常回收计费，退回不产生金额；份额截于发出重防超发回收异常放大）；
@@ -408,8 +408,8 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
             if (sendWeight > 0m && amount > 0m && t.YearRecovered > 0m)
                 b.YearRecoveredAmount += amount * Math.Min(t.YearRecovered, sendWeight) / sendWeight;
 
-            // 委外未回收净欠（仅待回收单，非年份口径）：重量 + 对应金额份额
-            if (o.Status == SectionOutsourceStatus.PendingRecovery)
+            // 委外未回收净欠（待回收 + 部分回收，非年份口径）：重量 + 对应金额份额
+            if (o.Status is SectionOutsourceStatus.PendingRecovery or SectionOutsourceStatus.PartialRecovery)
             {
                 var pendingKg = Math.Max(0m, sendWeight - (t.AllRecovered + t.AllUnprocessed));
                 b.PendingWeight += pendingKg;

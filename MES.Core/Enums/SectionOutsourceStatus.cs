@@ -16,12 +16,12 @@ public enum SectionOutsourceStatus
     Recovered = 1,
 
     /// <summary>
-    /// 在轧（旧系统遗留状态）
+    /// 部分回收（已登记回收但累计重量未达回收阈值；含厂内委外）
     /// </summary>
-    InProgress = 2,
+    PartialRecovery = 2,
 
     /// <summary>
-    /// 略（厂内虚拟发外状态，无需回收）
+    /// 厂内委外（厂内虚拟发外状态，允许登记回收，未回收时显示此状态）
     /// </summary>
     Virtual = 3
 }

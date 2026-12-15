@@ -105,6 +105,39 @@ public class BatchService
         catch (Exception ex) { return ApiResponse<SaveBatchResponse>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    // ========== 批次拆分（先拆再改） ==========
+
+    public async Task<ApiResponse<ProductionBatchListDto>> SplitBatchAsync(int id, SplitBatchRequest request)
+    {
+        try
+        {
+            var response = await _http.PostAsJsonAsync<SplitBatchRequest, ApiResponse<ProductionBatchListDto>>(
+                $"{BaseUrl}/{id}/split", request);
+            return response ?? ApiResponse<ProductionBatchListDto>.Fail("拆分失败");
+        }
+        catch (Exception ex) { return ApiResponse<ProductionBatchListDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<string>> GetNextSplitBatchNoAsync(int id)
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<string>>($"{BaseUrl}/{id}/split-next-no");
+            return response ?? ApiResponse<string>.Fail("获取拆分批号失败");
+        }
+        catch (Exception ex) { return ApiResponse<string>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    public async Task<ApiResponse<List<SplitAlertDto>>> GetSplitAlertsAsync()
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<List<SplitAlertDto>>>($"{BaseUrl}/split-alerts");
+            return response ?? ApiResponse<List<SplitAlertDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<SplitAlertDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     // ========== 编号生成 ==========
 
     public async Task<ApiResponse<string>> GetNextBatchNoAsync()
@@ -127,24 +160,6 @@ public class BatchService
             return response ?? ApiResponse<List<AvailableBatchDto>>.Fail("获取可用批次失败");
         }
         catch (Exception ex) { return ApiResponse<List<AvailableBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
-    }
-
-    /// <summary>
-    /// 获取可「编号拆分」的源生产批次
-    /// </summary>
-    /// <param name="excludeBatchId">需排除的生产批次 Id（编辑时排除本批次自身）</param>
-    public async Task<ApiResponse<List<AvailableSourceBatchDto>>> GetAvailableSourceBatchesAsync(
-        int? excludeBatchId = null)
-    {
-        try
-        {
-            var url = excludeBatchId.HasValue
-                ? $"{BaseUrl}/available-source-batches?excludeBatchId={excludeBatchId.Value}"
-                : $"{BaseUrl}/available-source-batches";
-            var response = await _http.GetFromJsonAsync<ApiResponse<List<AvailableSourceBatchDto>>>(url);
-            return response ?? ApiResponse<List<AvailableSourceBatchDto>>.Fail("获取源生产批次失败");
-        }
-        catch (Exception ex) { return ApiResponse<List<AvailableSourceBatchDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
     // ========== 生产模式 ==========

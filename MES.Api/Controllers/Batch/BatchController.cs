@@ -156,6 +156,50 @@ public class BatchController : ControllerBase
         return Ok(ApiResponse<SaveBatchResponse>.Ok(result, "批量保存成功"));
     }
 
+    // ========== 批次拆分（先拆再改） ==========
+
+    /// <summary>
+    /// 批次拆分：以原批次为基础创建新的子批次（不扣减原批次任何字段/量）
+    /// </summary>
+    [HttpPost("{id}/split")]
+    [Authorize(Roles = Roles.Policies.BatchEdit)]
+    public async Task<ActionResult<ApiResponse<ProductionBatchListDto>>> Split(int id, [FromBody] SplitBatchRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<ProductionBatchListDto>.Fail("请求参数无效"));
+        var result = await _service.SplitBatchAsync(id, request);
+        return Ok(ApiResponse<ProductionBatchListDto>.Ok(result, "拆分成功"));
+    }
+
+    /// <summary>
+    /// 获取原批次下一个可用的拆分生产批号（原批号 + 单个大写字母）
+    /// </summary>
+    [HttpGet("{id}/split-next-no")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<ActionResult<ApiResponse<string>>> GetNextSplitBatchNo(int id)
+    {
+        try
+        {
+            var result = await _service.GetNextSplitBatchNoAsync(id);
+            return Ok(ApiResponse<string>.Ok(result, "查询成功"));
+        }
+        catch (BusinessException ex)
+        {
+            return BadRequest(ApiResponse<string>.Fail(ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// 获取批次拆分通知（实时派生，不落库、不可手动消除）
+    /// </summary>
+    [HttpGet("split-alerts")]
+    [Authorize(Roles = Roles.Policies.BatchView)]
+    public async Task<ActionResult<ApiResponse<List<SplitAlertDto>>>> GetSplitAlerts()
+    {
+        var result = await _service.GetSplitAlertsAsync();
+        return Ok(ApiResponse<List<SplitAlertDto>>.Ok(result, "查询成功"));
+    }
+
     // ========== 生产模式 ==========
 
     [HttpGet("{batchId}/records")]
@@ -184,19 +228,6 @@ public class BatchController : ControllerBase
     {
         var result = await _service.GetAvailableBatchesAsync();
         return Ok(ApiResponse<List<AvailableBatchDto>>.Ok(result, "查询成功"));
-    }
-
-    /// <summary>
-    /// 获取可「编号拆分」的源生产批次（非工单 + 完成 + 无入库工段 + 有效量 &gt; 0）
-    /// </summary>
-    /// <param name="excludeBatchId">需排除的生产批次 Id（编辑时排除本批次自身）</param>
-    [HttpGet("available-source-batches")]
-    [Authorize(Roles = Roles.Policies.BatchView)]
-    public async Task<ActionResult<ApiResponse<List<AvailableSourceBatchDto>>>> GetAvailableSourceBatches(
-        [FromQuery] int? excludeBatchId)
-    {
-        var result = await _service.GetAvailableSourceBatchesAsync(excludeBatchId);
-        return Ok(ApiResponse<List<AvailableSourceBatchDto>>.Ok(result, "查询成功"));
     }
 
     // ========== 复制上个生产模式 ==========

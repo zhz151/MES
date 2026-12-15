@@ -535,7 +535,7 @@ public class WorkstationServiceTests : TestBase
     [Fact]
     public async Task SaveAsync_委外收发_不绑定工段_工段置空()
     {
-        // 2026-12-11：委外收发/坯料称重/巡检/自检不绑定工段，保存时强制置空
+        // 2026-12-11：委外收发/轧拉坯称重/巡检/自检不绑定工段，保存时强制置空
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
 

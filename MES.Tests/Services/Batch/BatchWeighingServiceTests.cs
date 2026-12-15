@@ -15,7 +15,7 @@ using MES.Tests.Tests;
 namespace MES.Tests;
 
 /// <summary>
-/// 坯料称重服务测试：下生产模式推导（严格「其后」第一个含变形工段）、批量创建快照与校验、照片附件。
+/// 轧拉坯称重服务测试：下生产模式推导（严格「其后」第一个含变形工段）、批量创建快照与校验、照片附件。
 /// </summary>
 public class BatchWeighingServiceTests : TestBase
 {

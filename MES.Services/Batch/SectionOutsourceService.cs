@@ -66,8 +66,12 @@ public class SectionOutsourceService : ISectionOutsourceService
 
     /// <summary>是否多工段（起止不在同一全局工位）</summary>
     private static bool IsMultiSection(SectionOutsource s)
-        => s.ProcessGroupId != s.EndProcessGroupId
-            || !string.Equals(SectionKeys.ToKey(s.SectionName), SectionKeys.ToKey(s.EndSectionName), StringComparison.OrdinalIgnoreCase);
+        => IsMultiSection(s.ProcessGroupId, s.EndProcessGroupId, s.SectionName, s.EndSectionName);
+
+    /// <summary>是否多工段（按字段判断，供投影查询复用）</summary>
+    private static bool IsMultiSection(int processGroupId, int endProcessGroupId, string? sectionName, string? endSectionName)
+        => processGroupId != endProcessGroupId
+            || !string.Equals(SectionKeys.ToKey(sectionName), SectionKeys.ToKey(endSectionName), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>区间显示文本：单工段为工段名，多工段为「起始 → 截止」</summary>
     private static string SectionRangeText(SectionRangeInfo range, IReadOnlyDictionary<string, string>? map)
@@ -2186,7 +2190,7 @@ public class SectionOutsourceService : ISectionOutsourceService
         var anyChange = false;
         foreach (var outsource in outsources)
         {
-            // 厂内虚拟发外同样跑状态机：未回收保持「略」，回收达阈值 →「已回收」
+            // 厂内委外同样跑状态机：有回收未达阈值 →「部分回收」，无回收保持「厂内委外」，达阈值 →「已回收」
             var ratio = IsMultiSection(outsource) ? multiRatio : singleRatio;
             var totalRecoveredWeight = totalsDict.GetValueOrDefault(outsource.Id, 0m);
             var sendWeight = outsource.SendWeight ?? 0m;
@@ -2201,12 +2205,17 @@ public class SectionOutsourceService : ISectionOutsourceService
                 anyChange = true;
                 _logger.LogInformation("工段委外 (Id={Id}) 批量回收完成，状态→已回收", outsource.Id);
             }
-            else if (!isCompleted
-                && outsource.Status != SectionOutsourceStatus.Virtual
-                && outsource.Status != SectionOutsourceStatus.PendingRecovery)
+            else if (!isCompleted)
             {
-                outsource.Status = SectionOutsourceStatus.PendingRecovery;
-                anyChange = true;
+                // 有回收但未达阈值 → 部分回收；无回收 → 厂内委外(Virtual) / 待回收
+                var expectedStatus = totalRecoveredWeight > 0
+                    ? SectionOutsourceStatus.PartialRecovery
+                    : (outsource.IsInternal ? SectionOutsourceStatus.Virtual : SectionOutsourceStatus.PendingRecovery);
+                if (outsource.Status != expectedStatus)
+                {
+                    outsource.Status = expectedStatus;
+                    anyChange = true;
+                }
             }
         }
 
@@ -2284,14 +2293,18 @@ public class SectionOutsourceService : ISectionOutsourceService
             await _context.SaveChangesAsync();
             _logger.LogInformation("工段委外 (Id={Id}) 回收完成，状态→已回收", outsource.Id);
         }
-        else if (!isCompleted
-            && outsource.Status != SectionOutsourceStatus.Virtual
-            && outsource.Status != SectionOutsourceStatus.PendingRecovery)
+        else if (!isCompleted)
         {
-            // 厂内虚拟发外未回收保持「略」，不降级为「待回收」
-            outsource.Status = SectionOutsourceStatus.PendingRecovery;
-            _context.SectionOutsources.Update(outsource);
-            await _context.SaveChangesAsync();
+            // 有回收但未达阈值 → 部分回收（含厂内委外）；无回收 → 厂内委外(Virtual) / 待回收
+            var expectedStatus = totalRecoveredWeight > 0
+                ? SectionOutsourceStatus.PartialRecovery
+                : (outsource.IsInternal ? SectionOutsourceStatus.Virtual : SectionOutsourceStatus.PendingRecovery);
+            if (outsource.Status != expectedStatus)
+            {
+                outsource.Status = expectedStatus;
+                _context.SectionOutsources.Update(outsource);
+                await _context.SaveChangesAsync();
+            }
         }
     }
 
@@ -2446,6 +2459,57 @@ public class SectionOutsourceService : ISectionOutsourceService
                 ProductStatus = s.ProductStatus,
             })
             .ToListAsync();
+    }
+
+    public async Task<List<PartialRecoveryAlertDto>> GetPartialRecoveryAlertsAsync()
+    {
+        return await _context.SectionOutsources
+            .AsNoTracking()
+            .Where(s => s.Status == SectionOutsourceStatus.PartialRecovery)
+            .Select(s => new PartialRecoveryAlertDto
+            {
+                ProductionBatchId = s.ProductionBatchId,
+                ProductionBatchNo = s.ProductionBatch.ProductionBatchNo
+            })
+            .Distinct()
+            .OrderBy(x => x.ProductionBatchNo)
+            .ToListAsync();
+    }
+
+    public async Task<List<AbnormalRecoveryAlertDto>> GetAbnormalRecoveryAlertsAsync()
+    {
+        // 阈值与状态机同口径：单工段 OutsourceRecoveryRatio(0.95)、多工段 MultiSectionRecoveryRatio(0.90)
+        var singleRatio = await GetConfigAsync("SubcontractThreshold", "OutsourceRecoveryRatio", 0.95m);
+        var multiRatio = await GetConfigAsync("SubcontractThreshold", "MultiSectionRecoveryRatio", 0.90m);
+
+        // 候选 = 状态已回收；按正常回收（RecoveryWeight，不含非正常 UnprocessedWeight）合计与阈值比对（阈值按工段类型 InMemory 判定）
+        var rows = await _context.SectionOutsources
+            .AsNoTracking()
+            .Where(s => s.Status == SectionOutsourceStatus.Recovered)
+            .Select(s => new
+            {
+                s.ProductionBatchId,
+                ProductionBatchNo = s.ProductionBatch.ProductionBatchNo,
+                s.SendWeight,
+                s.ProcessGroupId,
+                s.EndProcessGroupId,
+                s.SectionName,
+                s.EndSectionName,
+                NormalWeight = s.OutsourceRecoveries.Sum(r => r.RecoveryWeight ?? 0m)
+            })
+            .ToListAsync();
+
+        return rows
+            .Where(s => s.SendWeight.HasValue && s.SendWeight.Value > 0
+                && s.NormalWeight < s.SendWeight.Value * (IsMultiSection(s.ProcessGroupId, s.EndProcessGroupId, s.SectionName, s.EndSectionName) ? multiRatio : singleRatio))
+            .Select(s => new AbnormalRecoveryAlertDto
+            {
+                ProductionBatchId = s.ProductionBatchId,
+                ProductionBatchNo = s.ProductionBatchNo ?? string.Empty
+            })
+            .DistinctBy(x => x.ProductionBatchId)
+            .OrderBy(x => x.ProductionBatchNo)
+            .ToList();
     }
 
     // ========== 月度委外数据汇总 + 厂内单位 ==========

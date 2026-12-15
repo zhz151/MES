@@ -26,6 +26,12 @@ public class BatchTrackingVisualDto
     public string? NextSectionName { get; set; }
     public string? NextProcess { get; set; }
 
+    /// <summary>
+    /// 当前工段是否完工（与 ProductionBatch.CurrentSectionCompleted 同语义）：
+    /// true=完工 / false=生产中 / null=无当前工段或已入库（不适用）
+    /// </summary>
+    public bool? CurrentSectionCompleted { get; set; }
+
     /// <summary>当前工段仓库入库明细（仅入库工段有值）</summary>
     public List<WarehouseDetailDto>? CurrentWarehouseDetails { get; set; }
 

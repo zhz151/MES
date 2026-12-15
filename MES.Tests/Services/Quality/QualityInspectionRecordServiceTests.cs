@@ -1886,7 +1886,7 @@ public class QualityInspectionRecordServiceTests : TestBase
         group.Degrease = 3;
         await ctx.SaveChangesAsync();
 
-        // 坯料称重：断切前 39 支 / 990kg
+        // 轧拉坯称重：断切前 39 支 / 990kg
         ctx.BatchWeighings.Add(new BatchWeighing
         {
             ProductionBatchId = batch.Id,

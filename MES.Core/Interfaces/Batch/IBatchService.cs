@@ -46,6 +46,21 @@ public interface IBatchService
     /// </summary>
     Task<SaveBatchResponse> SaveAllAsync(int id, SaveBatchRequest request);
 
+    /// <summary>
+    /// 批次拆分（先拆再改）：以原批次为基础创建新的子批次，不扣减原批次任何字段/量
+    /// </summary>
+    Task<ProductionBatchListDto> SplitBatchAsync(int sourceBatchId, SplitBatchRequest request);
+
+    /// <summary>
+    /// 获取原批次下一个可用的拆分生产批号（原批号 + 单个大写字母，A→Z）
+    /// </summary>
+    Task<string> GetNextSplitBatchNoAsync(int sourceBatchId);
+
+    /// <summary>
+    /// 获取批次拆分通知（实时派生：原批次需为「非工单 + 完成」；拆分数量需在 0.8X~1.1X 区间）
+    /// </summary>
+    Task<List<SplitAlertDto>> GetSplitAlertsAsync();
+
     // ========== 生产模式 ==========
 
     /// <summary>
@@ -64,12 +79,6 @@ public interface IBatchService
     /// 获取可用的库存批次（已出库生产领用且尚未被生产批次引用）
     /// </summary>
     Task<List<AvailableBatchDto>> GetAvailableBatchesAsync();
-
-    /// <summary>
-    /// 获取可「编号拆分」的源生产批次（非工单 + 完成 + 无入库工段 + 有效量 &gt; 0）
-    /// </summary>
-    /// <param name="excludeBatchId">需排除的生产批次 Id（编辑时排除本批次自身）</param>
-    Task<List<AvailableSourceBatchDto>> GetAvailableSourceBatchesAsync(int? excludeBatchId = null);
 
     /// <summary>
     /// 获取下一个生产批号（YYMM-XXXX 格式）

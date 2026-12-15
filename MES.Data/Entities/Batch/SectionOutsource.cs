@@ -70,7 +70,7 @@ public class SectionOutsource : BaseEntity
     public int EndSequenceNumber { get; set; }
 
     /// <summary>
-    /// 是否厂内（虚拟发外）。true=厂内（可挂任意工段，车间名称存 OutsourceVendor，无需回收记录，状态=略），false=真正委外
+    /// 是否厂内（虚拟发外）。true=厂内（可挂任意工段，车间名称存 OutsourceVendor，无需回收记录，状态=免回收），false=真正委外
     /// </summary>
     public bool IsInternal { get; set; }
 

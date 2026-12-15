@@ -830,15 +830,16 @@ public class ProductionRecordService : IProductionRecordService
         }
 
         // 预查询：各批次各生产模式的变形工段（冷轧/冷拔/其它变形）总生产重量
-        //（用于「合计 ≤ 有效投料重量 × 1.1」验证，含自产 + 委外发出）
+        //（用于「合计 ≤ 有效投料重量 × 1.1」验证，含自产 + 外协委外发出；厂内虚拟发外只作位置标记，不参与基数）
         var deformationSectionNames = DeformationSections.ToList();
         var deformationWeightByKey = allExistingRecords
             .Where(r => DeformationSections.Contains(r.SectionName) && r.Weight.HasValue)
             .GroupBy(r => new { r.ProductionBatchId, r.ProcessGroupId })
             .ToDictionary(g => (g.Key.ProductionBatchId, g.Key.ProcessGroupId), g => g.Sum(r => r.Weight!.Value));
-        // 委外发出重量预取：扁平投影后内存聚合（避免 GroupBy 无聚合的不可翻译形态）
+        // 外协委外发出重量预取：扁平投影后内存聚合（避免 GroupBy 无聚合的不可翻译形态）
         var outsourcedDeformationRecords = await _context.SectionOutsources
-            .Where(o => allBatchIds.Contains(o.ProductionBatchId) && deformationSectionNames.Contains(o.SectionName) && o.SendWeight.HasValue)
+            .Where(o => allBatchIds.Contains(o.ProductionBatchId) && deformationSectionNames.Contains(o.SectionName)
+                        && o.SendWeight.HasValue && !o.IsInternal)
             .Select(o => new { o.ProductionBatchId, o.ProcessGroupId, o.SendWeight })
             .ToListAsync();
         foreach (var o in outsourcedDeformationRecords)
@@ -1273,10 +1274,12 @@ public class ProductionRecordService : IProductionRecordService
                                     && r.Id != entity.Id
                                     && deformationSectionNames.Contains(r.SectionName))
                         .SumAsync(r => (decimal?)r.Weight) ?? 0m;
+                    // 厂内虚拟发外只作位置标记，不参与变形工段重量基数（否则与生产记录重复计入）
                     var outsourcedWeight = await _context.SectionOutsources
                         .Where(o => o.ProductionBatchId == entity.ProductionBatchId
                                     && o.ProcessGroupId == entity.ProcessGroupId
-                                    && deformationSectionNames.Contains(o.SectionName))
+                                    && deformationSectionNames.Contains(o.SectionName)
+                                    && !o.IsInternal)
                         .SumAsync(o => (decimal?)o.SendWeight) ?? 0m;
                     var deformationWeightMaxRatio = await GetConfigAsync("ProductionThreshold", "DeformationWeightMaxRatio", 1.1m);
                     var limit = limitBase.Value * deformationWeightMaxRatio;
@@ -1846,6 +1849,12 @@ public class ProductionRecordService : IProductionRecordService
                 var hasOutsource = outsourceByKey.TryGetValue(key, out var outsource);
                 var hasInspection = inspectionByKey.TryGetValue(key, out var insp);
 
+                // 2026-12-16：厂内虚拟发外（IsInternal）与生产/检验记录不再互斥；
+                // 已有该工段生产记录或检验记录时，卡片按记录形态显示、不再显示「委外」，
+                // 仅无记录时作为「当前位置」标记显示。
+                var hideInternalOutsource = hasOutsource && outsource!.IsInternal
+                    && (hasRecord || hasInspection);
+
                 // 仓库入库匹配：该工段为"入库"且入库规格≡批次成品规格、批次进度已进入收尾（2026-11-29 口径）
                 var hasWarehouse = sectionName == SectionDefs.Warehouse && warehouseInboundCompletes;
 
@@ -1940,9 +1949,9 @@ public class ProductionRecordService : IProductionRecordService
                     Quantity = finalQty,
                     Weight = finalWt,
                     Operator = record?.Operator ?? (hasInspection ? insp!.Inspector : null),
-                    OutsourceVendor = hasOutsource && outsource!.Status != SectionOutsourceStatus.Recovered ? outsource.OutsourceVendor : null,
+                    OutsourceVendor = hasOutsource && !hideInternalOutsource && outsource!.Status != SectionOutsourceStatus.Recovered ? outsource.OutsourceVendor : null,
                     // 2026-11-03：进度与完工判据同源——分子 = 已加工回收 + 未加工退回
-                    OutsourceProgress = hasOutsource
+                    OutsourceProgress = hasOutsource && !hideInternalOutsource
                         ? (outsource!.SendWeight > 0
                             ? (decimal)outsource.ReturnedWeightSum / outsource.SendWeight.Value * 100
                             : null)
@@ -2031,15 +2040,19 @@ public class ProductionRecordService : IProductionRecordService
         {
             var sKey = (s.ProcessGroupId, SectionKeys.ToKey(s.SectionName)!);
 
-            // ① 去油/酸洗：委外形态优先（本厂入缸与委外二选一，写入侧已互斥；
-            //    历史并存数据也按委外展示，与完工判定「委外记录优先」同口径）
+            // ① 去油/酸洗：委外形态优先（外协委外与本厂入缸写入侧互斥；
+            //    2026-12-16：厂内虚拟发外可与入缸并存，已有入缸/检验记录时不再按委外展示，
+            //    落到下方 ② 入缸/出缸 或 ④ 过程检验）
             if (IsPicklingSection(sKey.Item2)
-                && outsourcesByKey.TryGetValue(sKey, out var pinOuts) && pinOuts.Count > 0)
+                && outsourcesByKey.TryGetValue(sKey, out var pinOuts) && pinOuts.Count > 0
+                && !(pinOuts[0].IsInternal
+                     && (recordsByKey.ContainsKey(sKey) || inspectionsByKey.ContainsKey(sKey))))
             {
                 var os = pinOuts[0];
                 s.DateLabel = "发出";
                 s.ExecDate = os.SendOutDate;
-                s.OutsourceVendor = os.OutsourceVendor;
+                // 已回收的委外不再显示「委外」标签/「委外中」（与上方初始赋值口径一致），发出/回收节点仍保留
+                s.OutsourceVendor = os.Status != SectionOutsourceStatus.Recovered ? os.OutsourceVendor : null;
                 s.Quantity = os.SendQuantity;
                 s.Weight = os.SendWeight;
                 if (os.MaxRecoveryDate.HasValue)
@@ -2092,12 +2105,16 @@ public class ProductionRecordService : IProductionRecordService
             }
 
             // ③ 委外（含厂内虚拟委外）：发出(单位/数量) + 回收(日期/正常回收量)
-            if (outsourcesByKey.TryGetValue(sKey, out var outList) && outList.Count > 0)
+            //    2026-12-16：厂内虚拟发外若该工段已有生产/检验记录则不再展示委外形态（落到 ④ 过程检验）
+            if (outsourcesByKey.TryGetValue(sKey, out var outList) && outList.Count > 0
+                && !(outList[0].IsInternal
+                     && (recordsByKey.ContainsKey(sKey) || inspectionsByKey.ContainsKey(sKey))))
             {
                 var os = outList[0];
                 s.DateLabel = "发出";
                 s.ExecDate = os.SendOutDate;
-                s.OutsourceVendor = os.OutsourceVendor;
+                // 已回收的委外不再显示「委外」标签/「委外中」（与上方初始赋值口径一致），发出/回收节点仍保留
+                s.OutsourceVendor = os.Status != SectionOutsourceStatus.Recovered ? os.OutsourceVendor : null;
                 s.Quantity = os.SendQuantity;
                 s.Weight = os.SendWeight;
                 if (os.MaxRecoveryDate.HasValue)
@@ -2207,6 +2224,11 @@ public class ProductionRecordService : IProductionRecordService
                 : null,
             NextSectionName = nextBySeq?.SectionName,
             NextProcess = nextProcessName,
+            // 2026-12-16：当前工段完工状态，对齐 ProductionBatch.CurrentSectionCompleted 语义
+            // （true=完工 / false=生产中；无当前工段或已入库覆盖时 null）
+            CurrentSectionCompleted = maxBySeq == null || maxBySeq.SectionName == SectionDefs.Warehouse
+                ? null
+                : maxBySeq.Status == SectionStatus.Completed,
             CurrentWarehouseDetails = maxBySeq?.WarehouseDetails,
 
             InputQuantity = inputQty,
@@ -3564,14 +3586,24 @@ public class ProductionRecordService : IProductionRecordService
         }
         else if (overallMaxSeq == maxOutsourceSeq)
         {
-            // 工段委外：回收重量（正常回收 + 未加工退回）≥ 发出重量 × OutsourceRecoveryRatio（默认 95%）才算完工。
-            // 2026-11-03 起与进度卡 SectionStatus.Completed 统一口径（原「有回收即完工」会与进度卡不一致），
-            // 部分回收（未达阈值）仍视为该工段在生产中。
-            // 厂内虚拟发外（IsInternal）只作位置标记：实际进度以生产记录为准，该工位无生产记录即未完工，
-            // 不受委外单状态（永不回收）影响。
-            batch.CurrentSectionCompleted = maxSeqOutsource != null
-                && !maxSeqOutsource.IsInternal
-                && maxSeqOutsource.Status == SectionOutsourceStatus.Recovered;
+            if (maxSeqOutsource != null && maxSeqOutsource.IsInternal)
+            {
+                // 厂内虚拟发外（IsInternal）只作位置标记：2026-12-16 起可与同工位生产/检验记录并存——
+                // 已有同工位记录时按记录口径判完工（去油/酸洗看是否出缸 CompletedDate；其它工段有记录即完工），
+                // 无记录即未完工，不受委外单状态（免回收）影响。
+                if (overallMaxSeq == maxRecordSeq && IsPicklingSection(maxSeqRecord?.SectionName))
+                    batch.CurrentSectionCompleted = maxSeqRecord?.CompletedDate != null;
+                else
+                    batch.CurrentSectionCompleted = overallMaxSeq == maxRecordSeq || overallMaxSeq == maxInspectionSeq;
+            }
+            else
+            {
+                // 工段委外：回收重量（正常回收 + 未加工退回）≥ 发出重量 × OutsourceRecoveryRatio（默认 95%）才算完工。
+                // 2026-11-03 起与进度卡 SectionStatus.Completed 统一口径（原「有回收即完工」会与进度卡不一致），
+                // 部分回收（未达阈值）仍视为该工段在生产中。
+                batch.CurrentSectionCompleted = maxSeqOutsource != null
+                    && maxSeqOutsource.Status == SectionOutsourceStatus.Recovered;
+            }
         }
         else if (overallMaxSeq == maxRecordSeq && IsPicklingSection(maxSeqRecord?.SectionName))
         {
@@ -3656,14 +3688,33 @@ public class ProductionRecordService : IProductionRecordService
                 : null;
 
             // 当前委外：序号最大的委外记录，未达回收阈值（含部分回收）即显示单位（与完工判定同源）
-            // 2026-12-03：厂内虚拟发外（IsInternal）也显示 —— 料未开轧时从列表能看到所在单位（如「四厂」）；
-            // 该工位已上设备轧制（生产记录到达该工位或更后）且有设备名时，即转为「当前设备」不显示厂内单位；
-            // 若生产记录未填设备名，则保留厂内单位，保证「当前位置」不会两列皆空。
-            // 仅影响展示，完工判定仍不采信厂内委外的回收状态（见上方 CurrentSectionCompleted 判定）。
+            // 2026-12-16：厂内虚拟发外（IsInternal）与生产/检验记录并存时，按进度卡同一口径——
+            // 该委外截止工位（位置标记所在工位）已有生产记录或检验记录即不显示厂内单位；
+            // 仅在无记录、纯作「当前位置」标记时显示（此时设备列通常为空）。
+            var internalOutsourceCoveredByRecord = false;
+            if (maxSeqOutsource is { IsInternal: true })
+            {
+                var endPgId = maxSeqOutsource.EndProcessGroupId > 0
+                    ? maxSeqOutsource.EndProcessGroupId
+                    : maxSeqOutsource.ProcessGroupId;
+                var endSectionKey = SectionKeys.ToKey(maxSeqOutsource.EndSectionName)
+                    ?? InspectionItemDefs.ToSectionKey(maxSeqOutsource.EndSectionName);
+                if (endSectionKey != null)
+                {
+                    internalOutsourceCoveredByRecord =
+                        productionRecords.Any(r => r.ProcessGroupId == endPgId
+                            && string.Equals(
+                                SectionKeys.ToKey(r.SectionName) ?? InspectionItemDefs.ToSectionKey(r.SectionName),
+                                endSectionKey, StringComparison.OrdinalIgnoreCase))
+                        || inspections.Any(p => (p.ProcessGroupId ?? 0) == endPgId
+                            && string.Equals(
+                                SectionKeys.ToKey(p.SectionName) ?? InspectionItemDefs.ToSectionKey(p.SectionName),
+                                endSectionKey, StringComparison.OrdinalIgnoreCase));
+                }
+            }
             batch.CurrentOutsource = maxSeqOutsource != null
                 && maxSeqOutsource.Status != SectionOutsourceStatus.Recovered
-                && !(maxSeqOutsource.IsInternal && maxRecordSeq >= maxOutsourceSeq
-                     && !string.IsNullOrWhiteSpace(maxSeqRecord?.EquipmentName))
+                && !(maxSeqOutsource.IsInternal && internalOutsourceCoveredByRecord)
                 ? maxSeqOutsource.OutsourceVendor
                 : null;
         }

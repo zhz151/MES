@@ -2217,7 +2217,7 @@ public class ProductionRecordServiceTests : TestBase
         await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
 
         var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        // 批次工序组无「包装」工段 → 包装记录不参与进度
+        // 批次生产模式无「包装」工段 → 包装记录不参与进度
         refreshed.CurrentSectionName.Should().BeNull();
         refreshed.CurrentExecDate.Should().BeNull();
     }
@@ -2237,7 +2237,7 @@ public class ProductionRecordServiceTests : TestBase
         await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
 
         var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
-        // 有实物入库，但路线（工序组）已无「普通入库」工段 → 应按「包装入库」归因
+        // 有实物入库，但路线（生产模式）已无「普通入库」工段 → 应按「包装入库」归因
         refreshed.CurrentSectionName.Should().Be(SectionKeys.Packing);
         refreshed.CurrentExecDate.Should().Be(packagingDate);
         refreshed.Status.Should().Be(BatchStatus.Completed);
@@ -3141,7 +3141,7 @@ public class ProductionRecordServiceTests : TestBase
         refreshed.CutDoubt.Should().Be(CutDoubtType.Normal); // |396+4−400|/400 = 0%
     }
 
-    // ========== 实时理论成品支/重（定尺记录 / 检验记录 / 坯料称重） ==========
+    // ========== 实时理论成品支/重（定尺记录 / 检验记录 / 轧拉坯称重） ==========
 
     /// <summary>
     /// 投料理论基准：ProductionRatio=1、有效投料 100 支 / 10000kg（单生产模式无损耗）
@@ -3237,7 +3237,7 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task RefreshRealtimeTheoretical_坯料称重_取最近一条_且胜过早先定尺()
+    public async Task RefreshRealtimeTheoretical_轧拉坯称重_取最近一条_且胜过早先定尺()
     {
         var ctx = CreateDbContext();
         var batch = await SeedRealtimeBatchAsync(ctx, "BATCH-RT-WEIGH", productionRatio: 2);
@@ -4153,11 +4153,11 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-12-09：批次详情进度卡的每个生产模式显示「最近一次」坯料称重。
+    /// 2026-12-09：批次详情进度卡的每个生产模式显示「最近一次」轧拉坯称重。
     /// 同一生产模式跨天多次称重 → 取 WeighDate 最近的一条（同日按 Id 倒序）；各生产模式互不串。
     /// </summary>
     [Fact]
-    public async Task GetTrackingVisual_坯料称重_按称重记录的生产模式归组且取最近一次()
+    public async Task GetTrackingVisual_轧拉坯称重_按称重记录的生产模式归组且取最近一次()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH-WEIGH-VISUAL");
@@ -4173,7 +4173,7 @@ public class ProductionRecordServiceTests : TestBase
         ctx.ProcessGroups.Add(pg2);
         await ctx.SaveChangesAsync();
 
-        // 归属口径（2026-12-09）：按「坯料称重」页的「生产模式」WeighProcessName 归组，
+        // 归属口径（2026-12-09）：按「轧拉坯称重」页的「生产模式」WeighProcessName 归组，
         // 而非记录 FK ProcessGroupId（= 下生产模式）。故这两条称重 FK 故意指向 pg2，
         // 但「生产模式」是 pg1 的「60冷轧」→ 必须显示在 pg1 卡片上。
         ctx.BatchWeighings.Add(new BatchWeighing
@@ -4879,6 +4879,63 @@ public class ProductionRecordServiceTests : TestBase
         section.ExecDate.Should().Be(new DateTime(2026, 8, 5));
     }
 
+    /// <summary>
+    /// 2026-12-16：已回收（Recovered）的委外记录，卡片不再显示「委外」标签/「委外中」，
+    /// 但发出/回收历史节点与数量保留（此前 5c 分支无条件回填 OutsourceVendor，覆盖了初始的 Recovered 过滤）。
+    /// </summary>
+    [Fact]
+    public async Task GetTrackingVisualAsync_已回收委外_不显示委外标签与委外中()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-VISUAL-RECOVERED");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            Straighten = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        var outsource = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Straighten,
+            SequenceNumber = 1,
+            OutsourceVendor = "委外A",
+            SendOutDate = new DateTime(2026, 8, 1),
+            SendWeight = 500m,
+            Status = SectionOutsourceStatus.Recovered
+        };
+        ctx.SectionOutsources.Add(outsource);
+        await ctx.SaveChangesAsync();
+        ctx.OutsourceRecoveries.Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = new DateTime(2026, 8, 6),
+            RecoveryWeight = 500m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        var section = visual.ProcessGroups.Should().ContainSingle().Subject
+            .Sections.Should().ContainSingle(s => s.SectionName == SectionDefs.Straighten).Subject;
+        section.OutsourceVendor.Should().BeNull();
+        visual.CurrentOutsource.Should().BeNull();
+        // 发出/回收历史仍保留
+        section.DateLabel.Should().Be("发出");
+        section.ExecDate.Should().Be(new DateTime(2026, 8, 1));
+        section.DateLabel2.Should().Be("回收");
+        section.ExecDate2.Should().Be(new DateTime(2026, 8, 6));
+    }
+
     [Fact]
     public async Task RefreshBatchTracking_截止执行日_四路日期取最大()
     {
@@ -5137,7 +5194,7 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-12-14：变形工段完工基准重量改用「支数锚点」——坯料称重实测 990kg 低于
+    /// 2026-12-14：变形工段完工基准重量改用「支数锚点」——轧拉坯称重实测 990kg 低于
     /// 有效投料重量 1050kg 时，冷轧产出 990kg 应判完工（阈值 = 990 × 95% = 940.5，
     /// 而非 1050 × 95% = 997.5）。进度卡与落库跟踪字段两处同口径。
     /// </summary>
@@ -5152,7 +5209,7 @@ public class ProductionRecordServiceTests : TestBase
         await ctx.SaveChangesAsync();
         var pg = await SeedProcessGroupAsync(ctx, batch.Id); // ColdRolling = 1
 
-        // 坯料称重挂在该生产模式（= 本模式入口锚点）：39 支 / 990kg
+        // 轧拉坯称重挂在该生产模式（= 本模式入口锚点）：39 支 / 990kg
         ctx.BatchWeighings.Add(new BatchWeighing
         {
             ProductionBatchId = batch.Id,
@@ -5606,8 +5663,10 @@ public class ProductionRecordServiceTests : TestBase
     }
 
     [Fact]
-    public async Task RefreshBatchTracking_厂内虚拟发外_生产记录未填设备名_保留厂内单位不丢位置()
+    public async Task RefreshBatchTracking_厂内虚拟发外_同工位已有生产记录_不再显示厂内单位()
     {
+        // 2026-12-16：厂内虚拟发外与生产记录放开并存后，同工位已有生产记录即不再显示厂内单位
+        //（即使记录未填设备名）；位置归因改按生产记录口径。
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-NO-EQUIP");
         batch.CurrentValidWeight = 1000; // 轧制中未达阈值 → 当前工段未完工
@@ -5626,9 +5685,9 @@ public class ProductionRecordServiceTests : TestBase
             SendOutDate = DateTime.Today,
             SendWeight = 1000m,
             IsInternal = true,
-            Status = SectionOutsourceStatus.PendingRecovery
+            Status = SectionOutsourceStatus.Virtual
         });
-        // 同工位生产记录存在，但未填设备名 → 不应让位，否则位置两列皆空
+        // 同工位生产记录存在，未填设备名 → 仍按记录口径，不再显示厂内单位
         ctx.ProductionRecords.Add(new ProductionRecord
         {
             ProductionBatchId = batch.Id,
@@ -5649,7 +5708,431 @@ public class ProductionRecordServiceTests : TestBase
         var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
         refreshed.CurrentSectionCompleted.Should().BeFalse();
         refreshed.CurrentEquipmentName.Should().BeNull();
-        refreshed.CurrentOutsource.Should().Be("四厂");
+        refreshed.CurrentOutsource.Should().BeNull();
+    }
+
+    /// <summary>
+    /// 2026-12-16：厂内虚拟发外（IsInternal）与非变形工段同工位生产记录并存时，
+    /// 完工判定按生产记录口径（有记录即完工），不再落入委外分支被误判未完工。
+    /// </summary>
+    [Fact]
+    public async Task RefreshBatchTracking_厂内虚拟发外_非变形工段已有生产记录_判完工且不显示委外()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-RECORD-DONE");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            CutToLength = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            EndProcessGroupId = pg.Id,
+            EndSectionName = SectionKeys.CutToLength,
+            EndProcessName = "60冷轧",
+            SequenceNumber = 1,
+            OutsourceVendor = "三厂",
+            SendOutDate = DateTime.Today,
+            SendWeight = 1000m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Quantity = 10,
+            Weight = 1000m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.CurrentSectionCompleted.Should().BeTrue();
+        refreshed.CurrentOutsource.Should().BeNull();
+        refreshed.CurrentSectionName.Should().Be(SectionKeys.CutToLength);
+    }
+
+    /// <summary>
+    /// 2026-12-16：厂内虚拟发外 + 同工位检验记录（检验项）并存入库跟踪：
+    /// 按检验记录口径判完工，不显示委外。
+    /// </summary>
+    [Fact]
+    public async Task RefreshBatchTracking_厂内虚拟发外_检验项已有检验记录_判完工且不显示委外()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-INSP-DONE");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            Inspection = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Inspection,
+            EndProcessGroupId = pg.Id,
+            EndSectionName = SectionKeys.Inspection,
+            EndProcessName = "60冷轧",
+            SequenceNumber = 1,
+            OutsourceVendor = "三厂",
+            SendOutDate = DateTime.Today,
+            SendWeight = 1000m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Inspection,
+            SequenceNumber = 1,
+            InspectionDate = DateTime.Today,
+            Quantity = 12,
+            Weight = 120m,
+            QualifiedQuantity = 10,
+            DefectTotalQuantity = 2
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.RefreshBatchTrackingFieldsAsync(batch.Id);
+
+        var refreshed = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == batch.Id);
+        refreshed.CurrentSectionCompleted.Should().BeTrue();
+        refreshed.CurrentOutsource.Should().BeNull();
+    }
+
+    // ========== 厂内虚拟发外 × 进度卡显示口径（2026-12-16） ==========
+
+    /// <summary>厂内虚拟发外无同工位记录：工段卡作为「当前位置」标记显示委外。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_厂内虚拟发外_无记录_工段卡显示委外位置标记()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-VIS-OUT");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            CutToLength = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            EndProcessGroupId = pg.Id,
+            EndSectionName = SectionKeys.CutToLength,
+            EndProcessName = "60冷轧",
+            SequenceNumber = 1,
+            OutsourceVendor = "三厂",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        var section = visual.ProcessGroups.Should().ContainSingle().Subject
+            .Sections.Should().ContainSingle(s => s.SectionName == SectionDefs.CutToLength).Subject;
+        section.Status.Should().Be(SectionStatus.Outsource);
+        section.OutsourceVendor.Should().Be("三厂");
+        section.DateLabel.Should().Be("发出");
+        visual.CurrentOutsource.Should().Be("三厂");
+    }
+
+    /// <summary>厂内虚拟发外 + 同工位生产记录：卡片按生产记录展示，不再显示「委外」。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_厂内虚拟发外_同工位生产记录_不显示委外按生产记录展示()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-VIS-REC");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            CutToLength = 1
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            EndProcessGroupId = pg.Id,
+            EndSectionName = SectionKeys.CutToLength,
+            EndProcessName = "60冷轧",
+            SequenceNumber = 1,
+            OutsourceVendor = "三厂",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Operator = "张三",
+            Quantity = 10,
+            Weight = 1000m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        var section = visual.ProcessGroups.Should().ContainSingle().Subject
+            .Sections.Should().ContainSingle(s => s.SectionName == SectionDefs.CutToLength).Subject;
+        section.Status.Should().Be(SectionStatus.Completed);
+        section.OutsourceVendor.Should().BeNull();
+        section.OutsourceProgress.Should().BeNull();
+        section.DateLabel.Should().BeNull();
+        section.Quantity.Should().Be(10);
+        section.Weight.Should().Be(1000m);
+        visual.CurrentOutsource.Should().BeNull();
+    }
+
+    /// <summary>厂内虚拟发外 + 同工位检验记录：卡片按过程检验展示（流转/次品），不再显示「委外」。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_厂内虚拟发外_同工位检验记录_不显示委外按检验展示()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-INTERNAL-VIS-INSP");
+        var pg = new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            Inspection = 2
+        };
+        ctx.ProcessGroups.Add(pg);
+        await ctx.SaveChangesAsync();
+
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Inspection,
+            EndProcessGroupId = pg.Id,
+            EndSectionName = SectionKeys.Inspection,
+            EndProcessName = "60冷轧",
+            SequenceNumber = 2,
+            OutsourceVendor = "三厂",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 12,
+            SendWeight = 120m,
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        ctx.QualityInspectionRecords.Add(new QualityInspectionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.Inspection,
+            SequenceNumber = 2,
+            InspectionDate = DateTime.Today,
+            Inspector = "李四",
+            Quantity = 12,
+            Weight = 120m,
+            QualifiedQuantity = 10,
+            DefectTotalQuantity = 2
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        var section = visual.ProcessGroups.Should().ContainSingle().Subject
+            .Sections.Should().ContainSingle(s => s.SectionName == SectionDefs.Inspection).Subject;
+        section.Status.Should().Be(SectionStatus.Completed);
+        section.OutsourceVendor.Should().BeNull();
+        section.OutsourceProgress.Should().BeNull();
+        section.QualifiedQuantity.Should().Be(10);
+        section.DefectQuantity.Should().Be(2);
+        visual.CurrentOutsource.Should().BeNull();
+    }
+
+    // ========== 进度卡「当前工段完工」显示（2026-12-16，对齐 ProductionBatch.CurrentSectionCompleted） ==========
+
+    /// <summary>普通工段有生产记录即完工 → CurrentSectionCompleted = true。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_当前工段完工状态_普通工段有记录为完工()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-CUR-DONE");
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Weight = 1000m
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        visual.CurrentSectionName.Should().Be(SectionDefs.ColdRolling);
+        visual.CurrentSectionCompleted.Should().BeTrue();
+    }
+
+    /// <summary>变形三工段有记录但未达 95% 阈值 → 当前工段仍算生产中（false）。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_当前工段完工状态_变形工段未达标为生产中()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-CUR-DEFORM-WIP");
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "弯管",
+            ManufacturingSpec = "219*8",
+            OtherDeformation = 1
+        });
+        await ctx.SaveChangesAsync();
+        var pg = await ctx.ProcessGroups.AsNoTracking().FirstAsync(p => p.ProductionBatchId == batch.Id);
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "弯管",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.OtherDeformation,
+            SequenceNumber = 1,
+            ExecDate = DateTime.Today,
+            Weight = 500m // 500 < 1000 × 95%
+        });
+        await ctx.SaveChangesAsync();
+        batch.CurrentValidWeight = 1000;
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        visual.CurrentSectionName.Should().Be(SectionDefs.OtherDeformation);
+        visual.CurrentSectionCompleted.Should().BeFalse();
+    }
+
+    /// <summary>委外未回收（Outsource 状态）→ 当前工段生产中（false）。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_当前工段完工状态_委外未回收为生产中()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-CUR-OUTSOURCE");
+        ctx.ProcessGroups.Add(new ProcessGroup
+        {
+            ProductionBatchId = batch.Id,
+            SequenceNumber = 1,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            CutToLength = 1
+        });
+        await ctx.SaveChangesAsync();
+        var pg = await ctx.ProcessGroups.AsNoTracking().FirstAsync(p => p.ProductionBatchId == batch.Id);
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.CutToLength,
+            EndProcessGroupId = pg.Id,
+            EndSectionName = SectionKeys.CutToLength,
+            EndProcessName = "60冷轧",
+            SequenceNumber = 1,
+            OutsourceVendor = "三厂",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 1000m,
+            Status = SectionOutsourceStatus.PendingRecovery
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        visual.CurrentSectionName.Should().Be(SectionDefs.CutToLength);
+        visual.CurrentSectionCompleted.Should().BeFalse();
+    }
+
+    /// <summary>批次未开始（无当前工段）→ CurrentSectionCompleted = null。</summary>
+    [Fact]
+    public async Task GetTrackingVisual_当前工段完工状态_无当前工段为null()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx, "BATCH-CUR-NONE");
+        await SeedProcessGroupAsync(ctx, batch.Id);
+
+        var svc = CreateService(ctx);
+        var visual = await svc.GetTrackingVisualAsync(batch.Id);
+
+        visual.CurrentSectionName.Should().BeNull();
+        visual.CurrentSectionCompleted.Should().BeNull();
     }
 
     [Fact]
@@ -6070,6 +6553,111 @@ public class ProductionRecordServiceTests : TestBase
 
         await act.Should().ThrowAsync<BusinessException>()
             .WithMessage("*总生产重量(1200)*");
+    }
+
+    /// <summary>
+    /// 2026-12-16：厂内虚拟发外（IsInternal=true）只作位置标记，不参与变形三工段
+    /// 「合计 ≤ 有效投料重量 × 1.1」的重量基数（否则与该工段生产记录重复计入，导致无法报工）。
+    /// </summary>
+    [Fact]
+    public async Task CreateProductionRecordAsync_厂内虚拟发外不参与变形工段重量上限基数()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        batch.CurrentValidWeight = 1000;
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            EndProcessGroupId = pg.Id,
+            EndProcessName = "60冷轧",
+            EndSectionName = SectionKeys.ColdRolling,
+            EndSequenceNumber = 1,
+            OutsourceVendor = "厂内车间",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 950m,
+            OutsourceSpec = "φ219×8",
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        // 若计入厂内委外 950：950 + 1000 = 1950 > 1100 会被拦；不参与基数 → 1000 ≤ 1100 允许
+        var result = await svc.CreateProductionRecordAsync(new CreateProductionRecordRequest
+        {
+            Operator = "张三",
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            ExecDate = DateTime.Today,
+            Quantity = 10,
+            Weight = 1000m
+        });
+
+        result.SectionName.Should().Be(SectionKeys.ColdRolling);
+    }
+
+    [Fact]
+    public async Task UpdateProductionRecordAsync_厂内虚拟发外不参与变形工段重量上限基数()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch.Id);
+        batch.CurrentValidWeight = 1000;
+        var record = new ProductionRecord
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            Operator = "张三",
+            ExecDate = DateTime.Today.AddDays(-1),
+            Weight = 500m
+        };
+        ctx.ProductionRecords.Add(record);
+        ctx.SectionOutsources.Add(new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProductionBatchNo = batch.ProductionBatchNo,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            EndProcessGroupId = pg.Id,
+            EndProcessName = "60冷轧",
+            EndSectionName = SectionKeys.ColdRolling,
+            EndSequenceNumber = 1,
+            OutsourceVendor = "厂内车间",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 10,
+            SendWeight = 950m,
+            OutsourceSpec = "φ219×8",
+            IsInternal = true,
+            Status = SectionOutsourceStatus.Virtual
+        });
+        await ctx.SaveChangesAsync();
+        var svc = CreateService(ctx);
+
+        // 若计入厂内委外 950：950 + 1000 = 1950 > 1100 会被拦；不参与基数 → 1000 ≤ 1100 允许
+        var result = await svc.UpdateProductionRecordAsync(record.Id, new UpdateProductionRecordRequest
+        {
+            ExecDate = DateTime.Today,
+            Weight = 1000m
+        });
+
+        result.Weight.Should().Be(1000m);
     }
 
     [Fact]

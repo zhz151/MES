@@ -326,7 +326,7 @@ public class DataFixServiceTests : TestBase
     }
 
     [Fact]
-    public async Task FixSectionOutsourceStatusAsync_未达阈值_保持PendingRecovery()
+    public async Task FixSectionOutsourceStatusAsync_未达阈值_修复为PartialRecovery()
     {
         var ctx = CreateDbContext();
         var batch = await SeedBatchAsync(ctx);
@@ -349,7 +349,7 @@ public class DataFixServiceTests : TestBase
         ctx.Set<SectionOutsource>().Add(os);
         await ctx.SaveChangesAsync();
 
-        // 仅回收 50kg → 未达 99%
+        // 仅回收 50kg → 未达 95%
         var recovery = new OutsourceRecovery
         {
             SectionOutsourceId = os.Id,
@@ -365,7 +365,82 @@ public class DataFixServiceTests : TestBase
         await svc.FixAllAsync();
 
         var fixedOs = await ctx.Set<SectionOutsource>().FirstAsync();
-        fixedOs.Status.Should().Be(Core.Enums.SectionOutsourceStatus.PendingRecovery);
+        fixedOs.Status.Should().Be(Core.Enums.SectionOutsourceStatus.PartialRecovery);
+    }
+
+    [Fact]
+    public async Task FixSectionOutsourceStatusAsync_外协无回收_修复为PendingRecovery_厂内有回收未达阈值_修复为PartialRecovery()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch);
+
+        var ext = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, SequenceNumber = 1,
+            OutsourceVendor = "测试委外厂", SendOutDate = DateTime.Today, SendWeight = 100m,
+            Status = Core.Enums.SectionOutsourceStatus.Recovered, CreatedBy = "tester",
+        };
+        ctx.Set<SectionOutsource>().Add(ext);
+        await ctx.SaveChangesAsync();
+
+        var inner = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id, ProcessGroupId = pg.Id, ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8", SectionName = SectionKeys.ColdRolling, SequenceNumber = 1,
+            OutsourceVendor = "本厂-一车间", SendOutDate = DateTime.Today, SendWeight = 100m,
+            IsInternal = true, Status = Core.Enums.SectionOutsourceStatus.Virtual, CreatedBy = "tester",
+        };
+        ctx.Set<SectionOutsource>().Add(inner);
+        await ctx.SaveChangesAsync();
+
+        ctx.Set<OutsourceRecovery>().Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = inner.Id, RecoveryDate = DateTime.Today, RecoveryWeight = 50m,
+            UnprocessedWeight = 0m, CreatedBy = "tester",
+        });
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.FixAllAsync();
+
+        (await ctx.Set<SectionOutsource>().FirstAsync(s => s.Id == ext.Id)).Status
+            .Should().Be(Core.Enums.SectionOutsourceStatus.PendingRecovery);
+        (await ctx.Set<SectionOutsource>().FirstAsync(s => s.Id == inner.Id)).Status
+            .Should().Be(Core.Enums.SectionOutsourceStatus.PartialRecovery);
+    }
+
+    [Fact]
+    public async Task FixSectionOutsourceStatusAsync_厂内未回收_修复为Virtual()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        var pg = await SeedProcessGroupAsync(ctx, batch);
+
+        var os = new SectionOutsource
+        {
+            ProductionBatchId = batch.Id,
+            ProcessGroupId = pg.Id,
+            ProcessName = "60冷轧",
+            ManufacturingSpec = "219*8",
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = 1,
+            OutsourceVendor = "本厂-一车间",
+            SendOutDate = DateTime.Today,
+            SendWeight = 100m,
+            IsInternal = true,
+            Status = Core.Enums.SectionOutsourceStatus.PendingRecovery,
+            CreatedBy = "tester",
+        };
+        ctx.Set<SectionOutsource>().Add(os);
+        await ctx.SaveChangesAsync();
+
+        var svc = CreateService(ctx);
+        await svc.FixAllAsync();
+
+        var fixedOs = await ctx.Set<SectionOutsource>().FirstAsync();
+        fixedOs.Status.Should().Be(Core.Enums.SectionOutsourceStatus.Virtual);
     }
 
     [Fact]

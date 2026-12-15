@@ -24,6 +24,30 @@ public class SectionOutsourceService
         catch (Exception ex) { return ApiResponse<SectionOutsourcePendingDto>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
 
+    // ========== 部分回收 / 异常回收通知 ==========
+
+    /// <summary>查询存在「部分回收」缺口的委外记录的生产批次清单（不可消除通知数据源）</summary>
+    public async Task<ApiResponse<List<PartialRecoveryAlertDto>>> GetPartialRecoveryAlertsAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<PartialRecoveryAlertDto>>>($"{BaseUrl}/partial-recovery-alerts")
+                   ?? ApiResponse<List<PartialRecoveryAlertDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<PartialRecoveryAlertDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
+    /// <summary>查询存在「异常回收」（已回收但正常回收重量不足阈值）委外记录的生产批次清单（不可消除通知数据源）</summary>
+    public async Task<ApiResponse<List<AbnormalRecoveryAlertDto>>> GetAbnormalRecoveryAlertsAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<AbnormalRecoveryAlertDto>>>($"{BaseUrl}/abnormal-recovery-alerts")
+                   ?? ApiResponse<List<AbnormalRecoveryAlertDto>>.Fail("获取数据失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<AbnormalRecoveryAlertDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
+
     // ========== 工段委外 ==========
 
     public async Task<ApiResponse<List<SectionOutsourceDto>>> GetByIdsAsync(int[] ids)

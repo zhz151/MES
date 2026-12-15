@@ -17,6 +17,7 @@
 @inject MaterialPlanService MaterialPlanService
 @inject HttpClient Http
 @inject NotificationService NotificationService
+@inject SectionOutsourceService SectionOutsourceService
 @attribute [Authorize(Roles = Roles.Policies.BatchView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4 pl-0">
@@ -46,6 +47,58 @@
             <MudButton Variant="Variant.Text" Color="Color.Inherit" Class="mt-2" OnClick="DismissWorkOrderChangedNotices">
                 已知晓，不再提醒
             </MudButton>
+        </MudAlert>
+    }
+
+    <!-- 部分回收禁止流转通知（数据实时派生，不可手动消除；无部分回收时自动消失） -->
+    @if (_partialRecoveryAlerts is { Count: > 0 })
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4">
+            <div>
+                @foreach (var alert in _partialRecoveryAlerts)
+                {
+                    <div>生产批次：@alert.ProductionBatchNo，部分回收，禁止流转！如需流转，必须拆分原批次，本委外及回收，改为以分批次流转！</div>
+                }
+            </div>
+        </MudAlert>
+    }
+
+    <!-- 异常回收禁止流转通知（状态已回收但正常回收未达阈值；数据实时派生，不可手动消除） -->
+    @if (_abnormalRecoveryAlerts is { Count: > 0 })
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4">
+            <div>
+                @foreach (var alert in _abnormalRecoveryAlerts)
+                {
+                    <div>生产批次：@alert.ProductionBatchNo，异常回收，禁止流转！如需流转，必须拆分原批次，本委外及回收，改为以分批次流转！</div>
+                }
+            </div>
+        </MudAlert>
+    }
+
+    <!-- 批次拆分通知①：原批次必须为「非工单」且「完成」状态（实时派生，不可手动消除） -->
+    @if (_splitAlerts.Any(a => a.MustBeNotWorkOrderAndCompleted))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4">
+            <div>
+                @foreach (var alert in _splitAlerts.Where(a => a.MustBeNotWorkOrderAndCompleted))
+                {
+                    <div>生产批号：@alert.ProductionBatchNo，原始领料量@(DisplayHelper.FormatWeight1(alert.OriginalWeight))公斤，现已拆分@(alert.SplitCount)个分批号（共@(DisplayHelper.FormatWeight1(alert.SplitWeight))公斤），此原始批号必须为"非工单"且必须为"完成"状态！</div>
+                }
+            </div>
+        </MudAlert>
+    }
+
+    <!-- 批次拆分通知②：拆分数量存在疑问（Z > X*1.1 或 Z < X*0.8；实时派生，不可手动消除） -->
+    @if (_splitAlerts.Any(a => a.QuantitySuspicious))
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled" Class="mb-4">
+            <div>
+                @foreach (var alert in _splitAlerts.Where(a => a.QuantitySuspicious))
+                {
+                    <div>生产批号：@alert.ProductionBatchNo，原始领料量@(DisplayHelper.FormatWeight1(alert.OriginalWeight))公斤，现已拆分@(alert.SplitCount)个分批号（共@(DisplayHelper.FormatWeight1(alert.SplitWeight))公斤），数量存在疑问，请修正！</div>
+                }
+            </div>
         </MudAlert>
     }
 

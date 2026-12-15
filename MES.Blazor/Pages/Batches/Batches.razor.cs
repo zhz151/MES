@@ -27,7 +27,10 @@ public partial class Batches
     private HashSet<int> selectedIds = new();
     private List<ProductionBatchWorkOrderMismatchDto> _workOrderMismatches = new();
     private List<NotificationDto>? _workOrderChangedNotices;
+    private List<SplitAlertDto> _splitAlerts = new();
     private List<DefectRateBatchDto> _defectRateAlerts = new();
+    private List<PartialRecoveryAlertDto> _partialRecoveryAlerts = new();
+    private List<AbnormalRecoveryAlertDto> _abnormalRecoveryAlerts = new();
     private CancellationTokenSource? _pollingCts;
     private bool allSelected
     {
@@ -614,6 +617,13 @@ public partial class Batches
         // 自动加载缺陷率预警通知
         await LoadDefectRateAlertsAsync();
 
+        // 自动加载部分回收 / 异常回收禁止流转通知
+        await LoadPartialRecoveryAlertsAsync();
+        await LoadAbnormalRecoveryAlertsAsync();
+
+        // 自动加载批次拆分通知
+        await LoadSplitAlertsAsync();
+
         // 启动定时轮询刷新通知
         _ = StartNotificationPollingAsync();
     }
@@ -669,6 +679,58 @@ public partial class Batches
         catch
         {
             _defectRateAlerts.Clear();
+        }
+    }
+
+    // ========== 部分回收 / 异常回收禁止流转通知 ==========
+
+    private async Task LoadPartialRecoveryAlertsAsync()
+    {
+        try
+        {
+            var result = await SectionOutsourceService.GetPartialRecoveryAlertsAsync();
+            if (result.Success && result.Data != null)
+                _partialRecoveryAlerts = result.Data;
+            else
+                _partialRecoveryAlerts.Clear();
+        }
+        catch
+        {
+            _partialRecoveryAlerts.Clear();
+        }
+    }
+
+    private async Task LoadAbnormalRecoveryAlertsAsync()
+    {
+        try
+        {
+            var result = await SectionOutsourceService.GetAbnormalRecoveryAlertsAsync();
+            if (result.Success && result.Data != null)
+                _abnormalRecoveryAlerts = result.Data;
+            else
+                _abnormalRecoveryAlerts.Clear();
+        }
+        catch
+        {
+            _abnormalRecoveryAlerts.Clear();
+        }
+    }
+
+    // ========== 批次拆分通知 ==========
+
+    private async Task LoadSplitAlertsAsync()
+    {
+        try
+        {
+            var result = await BatchService.GetSplitAlertsAsync();
+            if (result.Success && result.Data != null)
+                _splitAlerts = result.Data;
+            else
+                _splitAlerts.Clear();
+        }
+        catch
+        {
+            _splitAlerts.Clear();
         }
     }
 
@@ -1237,6 +1299,9 @@ public partial class Batches
                 await CheckWorkOrdersAsync();
                 await CheckWorkOrderChangedNotificationsAsync();
                 await LoadDefectRateAlertsAsync();
+                await LoadPartialRecoveryAlertsAsync();
+                await LoadAbnormalRecoveryAlertsAsync();
+                await LoadSplitAlertsAsync();
                 await InvokeAsync(StateHasChanged);
             }
         }

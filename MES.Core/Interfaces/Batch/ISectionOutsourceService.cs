@@ -96,6 +96,19 @@ public interface ISectionOutsourceService
     /// </summary>
     Task<List<SectionOutsourceDto>> GetPendingByBatchAsync(string batchNo, string? sectionName);
 
+    /// <summary>
+    /// 查询存在「部分回收」（PartialRecovery）委外记录的生产批次清单（去重、按生产批号排序），
+    /// 供前端显示「部分回收，禁止流转！…」不可消除通知。
+    /// </summary>
+    Task<List<PartialRecoveryAlertDto>> GetPartialRecoveryAlertsAsync();
+
+    /// <summary>
+    /// 查询存在「异常回收」委外记录的生产批次清单（状态=已回收，但正常回收重量 &lt; 发出重量 × 回收阈值，
+    /// 即靠非正常回收补足才达已回收；含厂内委外；去重、按生产批号排序），
+    /// 供前端显示「异常回收，禁止流转！…」不可消除通知。
+    /// </summary>
+    Task<List<AbnormalRecoveryAlertDto>> GetAbnormalRecoveryAlertsAsync();
+
     // ========== 汇总 ==========
 
     /// <summary>

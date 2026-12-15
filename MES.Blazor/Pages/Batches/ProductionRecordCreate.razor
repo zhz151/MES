@@ -434,7 +434,7 @@
     // ========== 下拉选项 ==========
 
     // 可选工段全集（Key 存储值 + 中文显示文本；从参数表加载启用工段并排除不可记录工段，失败降级为预置 39 键超集）；
-    // 实际下拉按所选生产模式过滤（见 GetAvailableSectionOptions）
+    // 已选生产模式时下拉按该模式过滤，未选生产模式时回退全集（见 GetAvailableSectionOptions）
     private List<(string Key, string Text)> _allSectionOptions = new();
 
     private static readonly List<(string Value, string Text)> _shiftOptions =
@@ -514,23 +514,46 @@
     }
 
     /// <summary>
-    /// 当前行所选生产模式包含的工段下拉选项（2026-12-15）：只列生产模式里配置了的工段。
-    /// 未选生产模式/批次未加载时为空。
+    /// 当前行可选工段下拉选项：
+    /// 已选生产模式 → 只列该生产模式配置了的工段（2026-12-15 联动过滤）；
+    /// 未选生产模式 → 回退全量生产工段（2026-12-16：允许「先选工段」，选中后再反推绑定生产模式）。
     /// </summary>
     private List<(string Key, string Text)> GetAvailableSectionOptions(EditRow row)
     {
         var pg = FindRowProcessGroup(row, row.ProcessGroupId);
-        if (pg == null) return new();
+        if (pg == null) return _allSectionOptions;
         return _allSectionOptions
             .Where(o => ProcessModeContainsSection(pg, o.Key))
             .ToList();
     }
 
     /// <summary>
+    /// 未选生产模式时，按所选工段从批次生产模式中反查唯一包含它的模式并自动绑定；
+    /// 无匹配或多个模式都含该工段时不绑定（由用户手动选择生产模式）。
+    /// </summary>
+    private void TryAutoBindProcessGroupForSection(EditRow row, string sectionName)
+    {
+        if (row.ProcessGroupId.HasValue || string.IsNullOrWhiteSpace(sectionName)) return;
+        var batch = GetRowBatch(row);
+        if (batch == null) return;
+        var candidates = batch.ProcessGroups
+            .Where(p => ProcessModeContainsSection(p, sectionName))
+            .ToList();
+        if (candidates.Count != 1) return;
+        var pg = candidates[0];
+        row.ProcessGroupId = pg.Id;
+        row.ProcessName = pg.ProcessName;
+        row.ManufacturingSpec = pg.ManufacturingSpec;
+        row.ProductStatus = ComputeProductStatus(row, batch);
+    }
+
+    /// <summary>
     /// 生产模式变更后级联：当前工段不属于新生产模式则清空工段（连带操作工/定尺明细）。
+    /// 未绑定生产模式（pg 为空）时不清空工段，保留用户先选的工段等待绑定生产模式。
     /// </summary>
     private void ClearRowSectionIfNotInMode(EditRow row, ProcessGroupDto? pg)
     {
+        if (pg == null) return;
         if (string.IsNullOrWhiteSpace(row.SectionName)) return;
         if (ProcessModeContainsSection(pg, row.SectionName)) return;
         row.SectionName = string.Empty;
@@ -553,6 +576,14 @@
         var list = pgs ?? new List<ProcessGroupDto>();
         if (row.ProcessGroupId.HasValue && list.Any(p => p.Id == row.ProcessGroupId.Value))
             return;
+        // 2026-12-16：批次仅配置一个生产模式时自动绑定（免去先选生产模式的步骤）
+        if (list.Count == 1)
+        {
+            row.ProcessGroupId = list[0].Id;
+            row.ProcessName = list[0].ProcessName;
+            row.ManufacturingSpec = list[0].ManufacturingSpec;
+            return;
+        }
         var sameName = list.Where(p => p.ProcessName == row.ProcessName).ToList();
         if (sameName.Count == 1)
         {
@@ -1403,19 +1434,19 @@
                     if (newSection != SectionKeys.CutToLength && r.CutLines.Count > 0)
                         r.CutLines.Clear();
                     r.SectionName = newSection;
+                    // 2026-12-16：未选生产模式时先选工段 → 按工段反推唯一匹配的生产模式自动绑定
+                    TryAutoBindProcessGroupForSection(r, newSection);
                     await OnSectionNameChangedAsync(r);
                 }));
                 builder.AddAttribute(7, "ChildContent", (RenderFragment)(b =>
                 {
-                    // 2026-12-15：只列所选生产模式包含的工段（与扫码端同口径）；无选项给明确空态提示
+                    // 已选生产模式：只列该模式包含的工段（与扫码端同口径）；未选生产模式：回退全量生产工段
                     var availableSections = GetAvailableSectionOptions(r);
                     if (availableSections.Count == 0)
                     {
-                        var noMatchText = GetRowBatch(r) == null
-                            ? "（请先选择生产批号）"
-                            : !r.ProcessGroupId.HasValue
-                                ? "（请先选择生产模式）"
-                                : "（所选生产模式未配置工段）";
+                        var noMatchText = FindRowProcessGroup(r, r.ProcessGroupId) != null
+                            ? "（所选生产模式未配置工段）"
+                            : "（暂无可选工段）";
                         b.OpenComponent<MudSelectItem<string>>(0);
                         b.AddAttribute(1, "Value", "__NO_SECTION__");
                         b.AddAttribute(2, "Disabled", true);

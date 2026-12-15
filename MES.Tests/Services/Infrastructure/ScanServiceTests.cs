@@ -453,7 +453,7 @@ public class ScanServiceTests : TestBase
         batch.CurrentValidQty = 40;
         await ctx.SaveChangesAsync();
 
-        // 坯料称重：断切前 39 支 / 990kg
+        // 轧拉坯称重：断切前 39 支 / 990kg
         ctx.BatchWeighings.Add(new BatchWeighing
         {
             ProductionBatchId = batch.Id,
