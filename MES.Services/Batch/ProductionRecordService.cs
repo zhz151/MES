@@ -1760,6 +1760,244 @@ public class ProductionRecordService : IProductionRecordService
                 g => g.Key,
                 g => g.OrderByDescending(w => w.WeighDate).ThenByDescending(w => w.Id).First());
 
+        // 3g. 炉号化学成分（2026-12-16）：按批次投料炉号（SourceHeatNo）取质量上下文最新一条
+        //     第1行 = 炉号登记（FurnaceRegistration，牌号按登记牌号 RegisteredGrade）；
+        //     第2行 = 化学检验（ChemicalAnalysis，无记录时返回 null → 前端隐藏第2行）
+        var relatedHeatNo = batch.SourceHeatNo?.Trim();
+        HeatChemicalRowDto? heatRegistration = null;
+        HeatChemicalRowDto? heatChemicalAnalysis = null;
+        if (!string.IsNullOrWhiteSpace(relatedHeatNo))
+        {
+            var furnaceReg = await _context.FurnaceRegistrations
+                .AsNoTracking()
+                .Where(f => f.FurnaceNumber == relatedHeatNo)
+                .OrderByDescending(f => f.IncomingDate).ThenByDescending(f => f.Id)
+                .FirstOrDefaultAsync();
+            heatRegistration = furnaceReg == null
+                ? new HeatChemicalRowDto { HeatNo = relatedHeatNo }
+                : new HeatChemicalRowDto
+                {
+                    HeatNo = furnaceReg.FurnaceNumber,
+                    Grade = furnaceReg.RegisteredGrade,
+                    Date = furnaceReg.IncomingDate,
+                    UnitOrInspector = furnaceReg.RawMaterialUnit,
+                    C = furnaceReg.Carbon,
+                    Si = furnaceReg.Silicon,
+                    Mn = furnaceReg.Manganese,
+                    P = furnaceReg.Phosphorus,
+                    S = furnaceReg.Sulfur,
+                    Ni = furnaceReg.Nickel,
+                    Cr = furnaceReg.Chromium,
+                    Mo = furnaceReg.Molybdenum,
+                    Cu = furnaceReg.Copper,
+                    N = furnaceReg.Nitrogen,
+                    Nb = furnaceReg.Niobium,
+                    Ti = furnaceReg.Titanium,
+                    Fe = furnaceReg.Iron,
+                    Al = furnaceReg.Aluminum,
+                    W = furnaceReg.Tungsten,
+                    V = furnaceReg.Vanadium
+                };
+
+            var chemAnalysis = await _context.ChemicalAnalyses
+                .AsNoTracking()
+                .Where(c => c.FurnaceNo == relatedHeatNo)
+                .OrderByDescending(c => c.AnalysisDate).ThenByDescending(c => c.Id)
+                .FirstOrDefaultAsync();
+            if (chemAnalysis != null)
+            {
+                heatChemicalAnalysis = new HeatChemicalRowDto
+                {
+                    HeatNo = chemAnalysis.FurnaceNo,
+                    Grade = chemAnalysis.Grade,
+                    Date = chemAnalysis.AnalysisDate,
+                    UnitOrInspector = chemAnalysis.Analyst,
+                    C = chemAnalysis.C,
+                    Si = chemAnalysis.Si,
+                    Mn = chemAnalysis.Mn,
+                    P = chemAnalysis.P,
+                    S = chemAnalysis.S,
+                    Ni = chemAnalysis.Ni,
+                    Cr = chemAnalysis.Cr,
+                    Mo = chemAnalysis.Mo,
+                    Cu = chemAnalysis.Cu,
+                    N = chemAnalysis.N,
+                    Nb = chemAnalysis.Nb,
+                    Ti = chemAnalysis.Ti,
+                    Fe = chemAnalysis.Fe,
+                    Al = chemAnalysis.Al,
+                    W = chemAnalysis.W,
+                    V = chemAnalysis.V
+                };
+            }
+        }
+
+        // 3h. 批次理化检测（2026-12-16）：按生产批号取质量上下文 8 类检验，无记录的分属块不加入列表
+        //     室温拉伸/硬度/压扁：仅取试样编号=1 的最新一条（用户指定）；
+        //     扩口/晶粒度/金相/晶间腐蚀/点腐蚀：取该批次最新一条（检验日期降序、同日 Id 降序）
+        var labTests = new List<LabTestBlockDto>();
+        var labBatchNo = batch.ProductionBatchNo;
+        {
+            var tensileTest = await _context.TensileTests
+                .AsNoTracking()
+                .Where(t => t.ProductionBatchNo == labBatchNo && t.SampleNo == 1)
+                .OrderByDescending(t => t.InspectionDate).ThenByDescending(t => t.Id)
+                .FirstOrDefaultAsync();
+            if (tensileTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "室温拉伸",
+                    Date = FmtLabDate(tensileTest.InspectionDate),
+                    Inspector = FmtLabText(tensileTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "抗拉强度(MPa)", Value = FmtLabDecimal(tensileTest.TensileStrength) },
+                        new() { Label = "屈服强度Rp0.2", Value = FmtLabDecimal(tensileTest.YieldStrengthRp02) },
+                        new() { Label = "屈服强度Rp1", Value = FmtLabDecimal(tensileTest.YieldStrengthRp1) },
+                        new() { Label = "延伸率(%)", Value = FmtLabDecimal(tensileTest.Elongation) }
+                    }
+                });
+            }
+
+            var hardnessTest = await _context.HardnessTests
+                .AsNoTracking()
+                .Where(h => h.ProductionBatchNo == labBatchNo && h.SampleNo == 1)
+                .OrderByDescending(h => h.InspectionDate).ThenByDescending(h => h.Id)
+                .FirstOrDefaultAsync();
+            if (hardnessTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "硬度",
+                    Date = FmtLabDate(hardnessTest.InspectionDate),
+                    Inspector = FmtLabText(hardnessTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "硬度模式", Value = FmtLabText(hardnessTest.HardnessMode) },
+                        new() { Label = "硬度测定值", Value = FmtLabText(hardnessTest.HardnessValue) }
+                    }
+                });
+            }
+
+            var flatteningTest = await _context.FlatteningTests
+                .AsNoTracking()
+                .Where(f => f.ProductionBatchNo == labBatchNo && f.SampleNo == 1)
+                .OrderByDescending(f => f.InspectionDate).ThenByDescending(f => f.Id)
+                .FirstOrDefaultAsync();
+            if (flatteningTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "压扁",
+                    Date = FmtLabDate(flatteningTest.InspectionDate),
+                    Inspector = FmtLabText(flatteningTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "压后间距", Value = FmtLabDecimal(flatteningTest.FlatteningGap) }
+                    }
+                });
+            }
+
+            var flaringTest = await _context.FlaringTests
+                .AsNoTracking()
+                .Where(f => f.ProductionBatchNo == labBatchNo)
+                .OrderByDescending(f => f.InspectionDate).ThenByDescending(f => f.Id)
+                .FirstOrDefaultAsync();
+            if (flaringTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "扩口",
+                    Date = FmtLabDate(flaringTest.InspectionDate),
+                    Inspector = FmtLabText(flaringTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "扩后外径", Value = FmtLabDecimal(flaringTest.FlaredDiameter) },
+                        new() { Label = "扩口率(%)", Value = FmtLabDecimal(flaringTest.FlaringRate) }
+                    }
+                });
+            }
+
+            var grainSizeTest = await _context.GrainSizeTests
+                .AsNoTracking()
+                .Where(g => g.ProductionBatchNo == labBatchNo)
+                .OrderByDescending(g => g.InspectionDate).ThenByDescending(g => g.Id)
+                .FirstOrDefaultAsync();
+            if (grainSizeTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "晶粒度",
+                    Date = FmtLabDate(grainSizeTest.InspectionDate),
+                    Inspector = FmtLabText(grainSizeTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "级别", Value = FmtLabText(grainSizeTest.GrainSizeGrade) }
+                    }
+                });
+            }
+
+            var metallographicTest = await _context.MetallographicTests
+                .AsNoTracking()
+                .Where(m => m.ProductionBatchNo == labBatchNo)
+                .OrderByDescending(m => m.InspectionDate).ThenByDescending(m => m.Id)
+                .FirstOrDefaultAsync();
+            if (metallographicTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "金相",
+                    Date = FmtLabDate(metallographicTest.InspectionDate),
+                    Inspector = FmtLabText(metallographicTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "铁素体含量(%)", Value = FmtLabDecimal(metallographicTest.FerriteContent) }
+                    }
+                });
+            }
+
+            var intergranularTest = await _context.IntergranularCorrosionTests
+                .AsNoTracking()
+                .Where(i => i.ProductionBatchNo == labBatchNo)
+                .OrderByDescending(i => i.InspectionDate).ThenByDescending(i => i.Id)
+                .FirstOrDefaultAsync();
+            if (intergranularTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "晶间腐蚀",
+                    Date = FmtLabDate(intergranularTest.InspectionDate),
+                    Inspector = FmtLabText(intergranularTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "试样弯曲", Value = FmtLabText(intergranularTest.BendDegree) },
+                        new() { Label = "观察倍数", Value = FmtLabText(intergranularTest.Magnification) }
+                    }
+                });
+            }
+
+            var pittingTest = await _context.PittingCorrosionTests
+                .AsNoTracking()
+                .Where(p => p.ProductionBatchNo == labBatchNo)
+                .OrderByDescending(p => p.InspectionDate).ThenByDescending(p => p.Id)
+                .FirstOrDefaultAsync();
+            if (pittingTest != null)
+            {
+                labTests.Add(new LabTestBlockDto
+                {
+                    Title = "点腐蚀",
+                    Date = FmtLabDate(pittingTest.InspectionDate),
+                    Inspector = FmtLabText(pittingTest.Inspector),
+                    Fields = new List<LabTestFieldDto>
+                    {
+                        new() { Label = "腐蚀率", Value = FmtLabDecimal(pittingTest.CorrosionRate) },
+                        new() { Label = "腐蚀孔深", Value = FmtLabDecimal(pittingTest.MaxPitDepth) }
+                    }
+                });
+            }
+        }
+
         // 4. 构建查询字典
         var recordByKey = allRecords
             .GroupBy(r => (r.ProcessGroupId, r.SectionName))
@@ -2007,6 +2245,7 @@ public class ProductionRecordService : IProductionRecordService
                 SequenceNumber = pg.SequenceNumber,
                 ProcessName = pg.ProcessName,
                 ManufacturingSpec = pg.ManufacturingSpec,
+                CuttingTreatment = pg.CuttingTreatment,
                 TotalSections = sections.Count - warehouseInGroup,
                 CompletedSections = groupCompleted,
                 Sections = groupSectionDtos,
@@ -2231,6 +2470,37 @@ public class ProductionRecordService : IProductionRecordService
                 : maxBySeq.Status == SectionStatus.Completed,
             CurrentWarehouseDetails = maxBySeq?.WarehouseDetails,
 
+            // 2026-12-16：进度卡被多表链接查询，补批次/投料/工单基础信息（仅供展示）
+            TagNo = batch.TagNo,
+            ProductionType = EnumHelper.TryParse<ProductionType>(batch.ProductionType),
+            ManufacturingItem = batch.ManufacturingItem,
+            ManufacturingStatus = EnumHelper.TryParse<DeliveryState>(batch.ManufacturingStatus),
+            ManufacturingStatusAppendix = batch.ManufacturingStatusAppendix,
+            ProductionRatio = batch.ProductionRatio,
+
+            InputType = batch.InputType,
+            SourceMaterialType = batch.SourceMaterialType,
+            SourceName = batch.SourceName,
+            SourceHeatNo = batch.SourceHeatNo,
+            SourcePlantGrade = batch.SourcePlantGrade,
+            SourceSpecification = batch.SourceSpecification,
+            SourceLengthStatus = EnumHelper.TryParse<LengthStatus>(batch.SourceLengthStatus),
+            SourceInputQuantity = batch.InputQuantity,
+            SourceInputWeight = batch.InputWeight,
+
+            WorkOrderNo = batch.WorkOrderNo,
+            DeliveryState = EnumHelper.TryParse<DeliveryState>(batch.DeliveryState),
+            DeliveryStateAppendix = batch.DeliveryStateAppendix,
+            PlantGrade = batch.PlantGrade,
+            Specification = batch.Specification,
+            OuterDiameterNegative = batch.OuterDiameterNegative,
+            OuterDiameterPositive = batch.OuterDiameterPositive,
+            WallThicknessNegative = batch.WallThicknessNegative,
+            WallThicknessPositive = batch.WallThicknessPositive,
+            LengthStatus = EnumHelper.TryParse<LengthStatus>(batch.LengthStatus),
+            MinLength = batch.MinLength,
+            MaxLength = batch.MaxLength,
+
             InputQuantity = inputQty,
             InputWeight = inputWt,
             TargetQuantity = targetQty,
@@ -2238,9 +2508,21 @@ public class ProductionRecordService : IProductionRecordService
             RealtimeOutputQuantity = batch.RealtimeTheoreticalOutputQty,
             RealtimeOutputWeight = batch.RealtimeTheoreticalOutputWeight,
 
-            ProcessGroups = processGroupDtos
+            ProcessGroups = processGroupDtos,
+
+            HeatRegistration = heatRegistration,
+            HeatChemicalAnalysis = heatChemicalAnalysis,
+            LabTests = labTests
         };
     }
+
+    private static string FmtLabDate(DateTime value) => value.ToString("yyyy-MM-dd");
+
+    private static string FmtLabDecimal(decimal? value)
+        => value.HasValue ? value.Value.ToString("G29") : "-";
+
+    private static string FmtLabText(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
 
     /// <summary>操作人聚合显示：去重（忽略大小写）；≤2 人并列、&gt;2 人 "张三等N人"</summary>
     private static string? JoinExecutors(IEnumerable<string?> people)
@@ -2834,12 +3116,12 @@ public class ProductionRecordService : IProductionRecordService
 
                 var rawMultiplier = Math.Max(1, (int)Math.Round(
                     sumWeight / sumQuantity / unitWeight.Value, 0, MidpointRounding.AwayFromZero));
-                var multiplier = SnapToProductionRatioDivisor(rawMultiplier, batch.ProductionRatio);
+                var multiplier = SnapToProductionRatioDivisor(rawMultiplier, batch.ProductionRatio, processGroups);
 
                 // 次成支累计：与成品支同一倍数，按「严重次品支数」累加
-                totalDefectQty += multiplier * group.Sum(x => x.DefectTotalQuantity ?? 0);
+                totalDefectQty += (int)Math.Round(multiplier * group.Sum(x => x.DefectTotalQuantity ?? 0), MidpointRounding.AwayFromZero);
 
-                var qty = multiplier * group.Sum(x => x.QualifiedQuantity ?? 0);
+                var qty = (int)Math.Round(multiplier * group.Sum(x => x.QualifiedQuantity ?? 0), MidpointRounding.AwayFromZero);
                 if (qty <= 0) continue;
 
                 if (bestSeq == null || seq.Value > bestSeq.Value)
@@ -2866,8 +3148,8 @@ public class ProductionRecordService : IProductionRecordService
 
                 var rawMultiplier = Math.Max(1, (int)Math.Round(
                     latest.Weight / latest.Quantity / unitWeight.Value, 0, MidpointRounding.AwayFromZero));
-                var multiplier = SnapToProductionRatioDivisor(rawMultiplier, batch.ProductionRatio);
-                var qty = multiplier * latest.Quantity;
+                var multiplier = SnapToProductionRatioDivisor(rawMultiplier, batch.ProductionRatio, processGroups);
+                var qty = (int)Math.Round(multiplier * latest.Quantity, MidpointRounding.AwayFromZero);
                 if (qty <= 0) continue;
 
                 // 称重位于该生产模式首工位之前 → 锚定工位号 = 首工位号 - 1（同上/下一记录时称重更晚，取等号）
@@ -2926,24 +3208,43 @@ public class ProductionRecordService : IProductionRecordService
     }
 
     /// <summary>
-    /// 把实测倍数吸附到「批次制成倍率」的正约数中，取与实测倍数最接近者（距离相同时取较小值）。
+    /// 把实测倍数吸附到候选倍数集合中，取与实测倍数最接近者（距离相同时取较小值）。
+    /// 候选集合 =「批次制成倍率」的正约数 ∪ 各生产模式断切倍率（支持 1 位小数）的后缀累乘值
+    /// （如制成倍率 11 = 2 × 5.5 时，5.5 也是合法阶段倍数）。
     /// 制成倍率 ≤0（脏数据）→ 原样返回（仍保证 ≥1）。
     /// </summary>
-    private static int SnapToProductionRatioDivisor(int rawMultiplier, int productionRatio)
+    private static decimal SnapToProductionRatioDivisor(
+        int rawMultiplier, int productionRatio, IEnumerable<ProcessGroup>? processGroups = null)
     {
         var raw = Math.Max(1, rawMultiplier);
         if (productionRatio <= 0) return raw;
 
-        var best = 1;
-        var bestDiff = int.MaxValue;
+        var candidates = new HashSet<decimal> { 1m };
         for (var divisor = 1; divisor <= productionRatio; divisor++)
         {
-            if (productionRatio % divisor != 0) continue;
-            var diff = Math.Abs(divisor - raw);
+            if (productionRatio % divisor == 0)
+                candidates.Add(divisor);
+        }
+
+        if (processGroups != null)
+        {
+            var suffix = 1m;
+            foreach (var pg in processGroups.OrderBy(p => p.SequenceNumber).ThenBy(p => p.Id).Reverse())
+            {
+                suffix *= pg.CuttingTreatment ?? 1;
+                candidates.Add(suffix);
+            }
+        }
+
+        var best = 1m;
+        var bestDiff = decimal.MaxValue;
+        foreach (var candidate in candidates.OrderBy(c => c))
+        {
+            var diff = Math.Abs(candidate - raw);
             if (diff < bestDiff)
             {
                 bestDiff = diff;
-                best = divisor;
+                best = candidate;
             }
         }
 
@@ -3121,9 +3422,9 @@ public class ProductionRecordService : IProductionRecordService
 
             var rawMultiplier = Math.Max(1, (int)Math.Round(
                 sumWeight / sumQuantity / unitWeight.Value, 0, MidpointRounding.AwayFromZero));
-            var multiplier = SnapToProductionRatioDivisor(rawMultiplier, batch.ProductionRatio);
+            var multiplier = SnapToProductionRatioDivisor(rawMultiplier, batch.ProductionRatio, batch.ProcessGroups);
 
-            total += multiplier * group.Sum(x => x.DefectTotalQuantity ?? 0);
+            total += (int)Math.Round(multiplier * group.Sum(x => x.DefectTotalQuantity ?? 0), MidpointRounding.AwayFromZero);
         }
 
         return total;

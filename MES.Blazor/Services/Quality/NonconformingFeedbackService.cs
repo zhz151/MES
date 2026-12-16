@@ -15,8 +15,8 @@ public class NonconformingFeedbackService
     private readonly AuthHttpClient _http;
     private const string BaseUrl = ApiEndpoints.NonconformingFeedback;
 
-    /// <summary>附件张数上限（单一出口 QualityPhotoLimits.PerRecord，与后端同源）</summary>
-    public const int MaxAttachmentCount = QualityPhotoLimits.PerRecord;
+    /// <summary>附件张数上限（配置表 QualityThreshold.PhotoMaxPerRecord 注入，缺省 4）</summary>
+    public static int MaxAttachmentCount => QualityPhotoLimits.PerRecord;
 
     public NonconformingFeedbackService(AuthHttpClient http) => _http = http;
 

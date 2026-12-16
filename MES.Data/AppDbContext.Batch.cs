@@ -145,8 +145,8 @@ public partial class AppDbContext
             entity.Property(e => e.OuterDiameterTolerance).HasMaxLength(50);
             entity.Property(e => e.WallThicknessTolerance).HasMaxLength(50);
             entity.Property(e => e.ManufacturingLength).HasMaxLength(100);
-            // 断切倍率（int?，空 = 1）
-            entity.Property(e => e.CuttingTreatment);
+            // 断切倍率（decimal(18,1)?，最多 1 位小数，空 = 1）
+            entity.Property(e => e.CuttingTreatment).HasPrecision(18, 1);
             entity.Property(e => e.InnerDieSpec).HasMaxLength(50);
             entity.Property(e => e.HeatTreatmentTemp).HasMaxLength(50);
             entity.Property(e => e.HeatTreatmentSoak).HasMaxLength(50);

@@ -59,6 +59,21 @@ public class ConfigParameterService
         }
     }
 
+    /// <summary>读取某分类下的配置键值映射（ParamKey → ParamValue），供页面按配置表阈值计算。</summary>
+    public async Task<ApiResponse<Dictionary<string, decimal>>> GetConfigMapAsync(string category)
+    {
+        try
+        {
+            var response = await _http.GetFromJsonAsync<ApiResponse<Dictionary<string, decimal>>>(
+                $"{BaseUrl}/config-map?category={Uri.EscapeDataString(category)}");
+            return response ?? ApiResponse<Dictionary<string, decimal>>.Fail("获取配置参数失败");
+        }
+        catch (Exception ex)
+        {
+            return ApiResponse<Dictionary<string, decimal>>.Fail(ErrorMessageHelper.ToChinese(ex));
+        }
+    }
+
     public async Task<ApiResponse<Dictionary<string, List<string>>>> GetFilterContextsAsync()
     {
         try

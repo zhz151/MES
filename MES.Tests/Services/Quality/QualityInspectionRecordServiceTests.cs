@@ -35,13 +35,14 @@ public class QualityInspectionRecordServiceTests : TestBase
     private QualityInspectionRecordService CreateService(AppDbContext ctx, IAttachmentStorage storage,
         IFixedLengthWorkOrderService? fixedLengthSvc = null,
         Dictionary<string, string>? sectionPrereqMap = null,
-        Dictionary<string, string>? processNameMap = null)
+        Dictionary<string, string>? processNameMap = null,
+        Dictionary<string, decimal>? configMap = null)
     {
         var workOrderExecMock = new Mock<IWorkOrderExecutionService>();
         var productionRecordMock = new Mock<IProductionRecordService>();
         var configMock = new Mock<IConfigParameterService>();
         configMock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>()))
-            .ReturnsAsync(new Dictionary<string, decimal>());
+            .ReturnsAsync(configMap ?? new Dictionary<string, decimal>());
         var processDefMock = new Mock<IProcessDefinitionService>();
         // 过程检验分支：前置工段映射（冷轧类→冷轧、冷拔类→冷拔）；默认空 = 不做前置校验
         processDefMock.Setup(s => s.GetSectionPrerequisiteMapAsync())
@@ -2892,6 +2893,24 @@ public class QualityInspectionRecordServiceTests : TestBase
         var act = () => svc.AddAttachmentAsync(id, new MemoryStream(new byte[1]), "x.jpg", "image/jpeg");
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限*");
+    }
+
+    [Fact]
+    public async Task AddAttachmentAsync_张数上限读配置表()
+    {
+        var ctx = CreateDbContext();
+        var storage = CreateStorageMock();
+        var id = await SeedQualityInspectionRecordIdAsync(ctx);
+        var svc = CreateService(ctx, storage.Object, configMap: new Dictionary<string, decimal>
+        {
+            [QualityThresholdKeys.PhotoMaxPerRecordKey] = 2m
+        });
+
+        await svc.AddAttachmentAsync(id, new MemoryStream(new byte[1]), "p0.jpg", "image/jpeg");
+        await svc.AddAttachmentAsync(id, new MemoryStream(new byte[1]), "p1.jpg", "image/jpeg");
+        var act = () => svc.AddAttachmentAsync(id, new MemoryStream(new byte[1]), "p2.jpg", "image/jpeg");
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限（2 张）*");
     }
 
     [Fact]

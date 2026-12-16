@@ -259,7 +259,7 @@
                             @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:70px;">断切倍率</MudTh> }
                             @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:70px;">内模规</MudTh> }
                             @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:80px;">热处理温度</MudTh> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:80px;">热处理保温</MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:80px;">保温时长</MudTh> }
                             @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:100px;">备注</MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
@@ -373,7 +373,7 @@
             new() { Key = "CuttingTreatment", Label = "断切倍率", Visible = true },
             new() { Key = "InnerDieSpec", Label = "内模规", Visible = true },
             new() { Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true },
-            new() { Key = "HeatTreatmentSoak", Label = "热处理保温", Visible = true },
+            new() { Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true },
             new() { Key = "Remark", Label = "备注", Visible = true },
         };
 

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
 using MES.Core.Helpers;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Quality;
@@ -16,7 +17,7 @@ namespace MES.Services.Quality;
 /// <para>定尺族（Fixed / MultiFixed）：支数与米数由定尺明细子表驱动，
 /// 服务端校验「子表支数合计 == 整包支数」并按子表长度重算米数。</para>
 /// <para>附加批次：只存用户选中的同工单其它批次（不含主批号），按 OrdinalIgnoreCase 去重后「；」拼接。</para>
-/// <para>照片附件：每包上限 4 张，与生产记录照片同款。</para>
+/// <para>照片附件：按质量阈值配置（QualityThreshold.PhotoMaxPerRecord，默认 4 张）。</para>
 /// </summary>
 public class FinishedPackagingService : IFinishedPackagingService
 {
@@ -25,20 +26,44 @@ public class FinishedPackagingService : IFinishedPackagingService
     private readonly IAttachmentStorage _storage;
     private readonly IProductionRecordService _productionRecordService;
     private readonly IOperatorNameValidator? _operatorNameValidator;
+    private readonly IConfigParameterService? _configService;
+    private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
     public FinishedPackagingService(
         AppDbContext context,
         IMemoryCache cache,
         IAttachmentStorage storage,
         IProductionRecordService productionRecordService,
-        IOperatorNameValidator? operatorNameValidator = null)
+        IOperatorNameValidator? operatorNameValidator = null,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _cache = cache;
         _storage = storage;
         _productionRecordService = productionRecordService;
         _operatorNameValidator = operatorNameValidator;
+        _configService = configService;
     }
+
+    /// <summary>读取配置参数（实例内按类别缓存；未注入配置服务时回退默认值，便于既有单测）</summary>
+    private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
+    {
+        if (_configService == null) return defaultValue;
+        if (!_configMaps.TryGetValue(category, out var map))
+        {
+            map = await _configService.GetConfigMapAsync(category)
+                  ?? new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            _configMaps[category] = map;
+        }
+        return map.GetValueOrDefault(key, defaultValue);
+    }
+
+    /// <summary>质量照片张数上限（按记录计数，QualityThreshold.PhotoMaxPerRecord，默认 4）</summary>
+    private async Task<int> GetPhotoMaxPerRecordAsync()
+        => QualityPhotoLimits.ResolvePerRecord(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PhotoMaxPerRecordKey,
+            QualityThresholdKeys.PhotoMaxPerRecordDefault));
 
     /// <summary>操作人存在性校验（只校验启用员工存在性，不做职责硬校验；未注入校验器时跳过，便于既有单测）</summary>
     private async Task EnsureOperatorValidAsync(string? operatorText, string? rowLabel = null)
@@ -525,9 +550,9 @@ public class FinishedPackagingService : IFinishedPackagingService
             .ToListAsync();
     }
 
-    // ========== 照片附件（上限 4 张，与生产记录同款） ==========
+    // ========== 照片附件（上限取质量阈值配置，默认 4 张） ==========
 
-    public int MaxAttachmentCount => ProductionRecordPhotoLimits.PerRecord;
+    public int MaxAttachmentCount => QualityPhotoLimits.PerRecord;
 
     public long MaxAttachmentSizeBytes => _storage.MaxFileSizeBytes;
 
@@ -555,8 +580,9 @@ public class FinishedPackagingService : IFinishedPackagingService
         if (!exists) throw new BusinessException($"成品包装记录不存在(Id={id})");
 
         var count = await _context.FinishedPackagingAttachments.CountAsync(a => a.FinishedPackagingRecordId == id);
-        if (count >= ProductionRecordPhotoLimits.PerRecord)
-            throw new BusinessException($"照片数量已达上限（{ProductionRecordPhotoLimits.PerRecord} 张）");
+        var maxCount = await GetPhotoMaxPerRecordAsync();
+        if (count >= maxCount)
+            throw new BusinessException($"照片数量已达上限（{maxCount} 张）");
 
         // IFormFile 流可寻址，直接取长度；不可寻址时由后端兜底为 0（仅展示用途）
         var sizeBytes = content.CanSeek ? content.Length : 0L;
@@ -1138,15 +1164,25 @@ public class FinishedPackagingService : IFinishedPackagingService
         => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     /// <summary>
-    /// 包装编号：P + 包装日期 yyMMdd + "-" + 3 位当日流水号（如 P261115-001）。
-    /// 序号按「同日期前缀」递增，取当日已有最大序号 +1。
+    /// 包装编号：前缀字符 + 包装日期 yyMMdd + "-" + 指定位数当日流水号（默认 P + 3 位，如 P261115-001）。
+    /// 前缀字符 ASCII 码与流水位数取配置表 QualityThreshold（PackagingNoPrefixAscii / PackagingSeqDigits），
+    /// 非法值回退默认（'P' / 3 位）。序号按「同日期前缀」递增，取当日已有最大序号 +1。
     /// </summary>
     private async Task<string> GeneratePackagingNoAsync(DateTime packagingDate)
         => await AllocatePackagingNoAsync(packagingDate, new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase));
 
     private async Task<string> AllocatePackagingNoAsync(DateTime packagingDate, Dictionary<string, int> nextByPrefix)
     {
-        var prefix = $"P{packagingDate:yyMMdd}-";
+        var prefixChar = QualityThresholdKeys.ResolvePackagingPrefix(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PackagingNoPrefixAsciiKey,
+            QualityThresholdKeys.PackagingNoPrefixAsciiDefault));
+        var seqDigits = QualityThresholdKeys.ResolvePackagingSeqDigits(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PackagingSeqDigitsKey,
+            QualityThresholdKeys.PackagingSeqDigitsDefault));
+
+        var prefix = $"{prefixChar}{packagingDate:yyMMdd}-";
 
         if (!nextByPrefix.TryGetValue(prefix, out var next))
         {
@@ -1165,7 +1201,7 @@ public class FinishedPackagingService : IFinishedPackagingService
         }
 
         nextByPrefix[prefix] = next + 1;
-        return prefix + next.ToString("D3");
+        return prefix + next.ToString($"D{seqDigits}");
     }
 
     /// <summary>解析工单 OrderItemIds（逗号分隔的项次序号）</summary>

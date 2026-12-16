@@ -23,9 +23,9 @@ public class CreateProcessGroupRequest
     [MaxLength(100)]
     public string? ManufacturingLength { get; set; }
 
-    /// <summary>断切倍率（整数，空 = 1）</summary>
-    [Range(1, int.MaxValue, ErrorMessage = "断切倍率必须为 ≥1 的整数")]
-    public int? CuttingTreatment { get; set; }
+    /// <summary>断切倍率（最多 1 位小数，空 = 1；小数时备注必填）</summary>
+    [Range(typeof(decimal), "1", "999999999", ErrorMessage = "断切倍率必须为 ≥1 的数（最多 1 位小数）")]
+    public decimal? CuttingTreatment { get; set; }
 
     [MaxLength(50)]
     public string? InnerDieSpec { get; set; }

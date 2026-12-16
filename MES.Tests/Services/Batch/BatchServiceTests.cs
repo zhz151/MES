@@ -1073,9 +1073,9 @@ public class BatchServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*工单不存在*");
     }
 
-    /// <summary>2026-12-16：旧 UpdateAsync 定尺族制成倍数按「投料单重 ÷ 工单单重」自动重算（与 CreateAsync / SaveAllAsync 一致）。</summary>
+    /// <summary>2026-12-16：定尺族制成倍数自动计算仅作默认，手动优先 —— 请求手填值不得被后端按单重重算覆盖。</summary>
     [Fact]
-    public async Task UpdateAsync_定尺族_按单重重算制成倍数()
+    public async Task UpdateAsync_定尺族_手填制成倍数不被自动重算覆盖()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
@@ -1103,7 +1103,7 @@ public class BatchServiceTests : TestBase
 
         var detail = await svc.GetByIdAsync(created.Id);
 
-        // 改为定尺；工单单重 500/10=50，投料单重 1200/10=120 → 120/50=2 → 制成倍数自动重算为 2
+        // 改为定尺；工单单重 500/10=50，投料单重 1200/10=120 → 自动计算为 2，但请求手填 1 应保留（手动优先）
         await svc.UpdateAsync(created.Id, new UpdateProductionBatchRequest
         {
             ProductionType = ProductionType.RoughTube,
@@ -1118,7 +1118,7 @@ public class BatchServiceTests : TestBase
         });
 
         var after = await ctx.ProductionBatches.AsNoTracking().FirstAsync(b => b.Id == created.Id);
-        after.ProductionRatio.Should().Be(2);
+        after.ProductionRatio.Should().Be(1);
     }
 
     [Fact]
@@ -1545,7 +1545,7 @@ public class BatchServiceTests : TestBase
             ProcessGroups = new List<CreateProcessGroupRequest> { pg }
         });
 
-        await act.Should().ThrowAsync<BusinessException>().WithMessage("*断切倍率必须为 ≥1 的整数*");
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*断切倍率必须为 ≥1 的数（最多 1 位小数）*");
     }
 
     /// <summary>
@@ -1660,6 +1660,121 @@ public class BatchServiceTests : TestBase
         result.Should().NotBeNull();
         result.Id.Should().BeGreaterThan(0);
         ctx.ProcessGroups.Count(pg => pg.ProductionBatchId == result.Id).Should().Be(2);
+    }
+
+    /// <summary>
+    /// 2026-12-16（方案 A）：断切倍率支持最多 1 位小数（如 2 × 5.5 = 11），小数行备注必填。
+    /// </summary>
+    [Fact]
+    public async Task CreateAsync_断切倍率小数且备注必填_累乘等于制成倍数_创建成功()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var result = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-CUT-RATE-DECIMAL",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 11,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, CuttingTreatment = 2 },
+                new() { ProcessName = ProcessKeys.AdditionalFinalInspection, ManufacturingSpec = "219×8", Inspection = 1, CuttingTreatment = 5.5m, Remark = "定尺不对称断切（一半5一半6）" }
+            }
+        });
+
+        result.Should().NotBeNull();
+        result.Id.Should().BeGreaterThan(0);
+        ctx.ProcessGroups.Count(pg => pg.ProductionBatchId == result.Id).Should().Be(2);
+    }
+
+    /// <summary>
+    /// 2026-12-16（方案 A）：断切倍率为小数时，该生产模式备注不能为空。
+    /// </summary>
+    [Fact]
+    public async Task CreateAsync_断切倍率为小数但备注为空_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-CUT-RATE-DECIMAL-NOREMARK",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 11,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, CuttingTreatment = 2 },
+                new() { ProcessName = ProcessKeys.AdditionalFinalInspection, ManufacturingSpec = "219×8", Inspection = 1, CuttingTreatment = 5.5m }
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*断切倍率为小数时，备注不能为空*");
+    }
+
+    /// <summary>
+    /// 2026-12-16（方案 A）：断切倍率最多 1 位小数。
+    /// </summary>
+    [Fact]
+    public async Task CreateAsync_断切倍率超过1位小数_抛出BusinessException()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var act = () => svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-CUT-RATE-DECIMAL-2",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 11,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "219×8", ColdDraw = 1, CuttingTreatment = 5.55m, Remark = "测试" }
+            }
+        });
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*断切倍率最多只能有 1 位小数*");
     }
 
     /// <summary>
@@ -1983,11 +2098,12 @@ public class BatchServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-12-16：被关联记录引用的生产模式行，用户请求删除时必须明确报 BusinessException（列出生产模式与关联记录类型），
-    /// 不能再静默跳过删除后返回「保存成功」（此前编辑页删掉 LG30 仍提示成功，实际行仍在）。
+    /// 2026-12-17：被关联记录引用的生产模式行，用户请求删除时不再直接报错阻断，改为：
+    /// 首次保存返回 RequiresCleanupConfirm + 关联记录统计 + 清理令牌（不落库）；
+    /// 前端两次确认后携 ForceDeleteRelated=true + CleanupToken 重提交，同一保存流程清理关联记录并保存。
     /// </summary>
     [Fact]
-    public async Task SaveAllAsync_请求删除被引用的生产模式_抛出BusinessException并列出关联记录()
+    public async Task SaveAllAsync_请求删除被引用的生产模式_首次返回清理确认_确认后清理并保存()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
@@ -1995,7 +2111,124 @@ public class BatchServiceTests : TestBase
         var created = await svc.CreateAsync(new CreateProductionBatchRequest
         {
             WorkOrderNo = "非工单",
-            TagNo = "TAG-REF-REFUSE",
+            TagNo = "TAG-REF-CONFIRM",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdRoll30, ManufacturingSpec = "Φ50×5", ColdRolling = 1 },
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1 }
+            }
+        });
+
+        var lg30 = await ctx.ProcessGroups.SingleAsync(
+            pg => pg.ProductionBatchId == created.Id && pg.ProcessName == ProcessKeys.ColdRoll30);
+        ctx.ProductionRecords.Add(new ProductionRecord
+        {
+            ProductionBatchId = created.Id,
+            ProcessGroupId = lg30.Id,
+            ProcessName = ProcessKeys.ColdRoll30,
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = lg30.SequenceNumber,
+            ExecDate = DateTime.Today
+        });
+        ctx.BatchWeighings.Add(new BatchWeighing
+        {
+            ProductionBatchId = created.Id,
+            ProcessGroupId = lg30.Id,
+            ProcessName = lg30.ProcessName,
+            ManufacturingSpec = lg30.ManufacturingSpec,
+            SequenceNumber = lg30.SequenceNumber,
+            Quantity = 100,
+            Weight = 1200m,
+            WeighDate = DateTime.Today
+        });
+        await ctx.SaveChangesAsync();
+
+        var rowVersion = (await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id)).RowVersion;
+
+        // 请求只保留冷拔（等价于编辑页删掉 LG30）
+        var request = new SaveBatchRequest
+        {
+            RowVersion = rowVersion,
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1 }
+            }
+        };
+
+        // 首次保存：返回清理确认，不落库
+        var first = await svc.SaveAllAsync(created.Id, request);
+        first.RequiresCleanupConfirm.Should().BeTrue();
+        first.CleanupImpact.Should().NotBeNull();
+        first.CleanupImpact!.ProductionRecordCount.Should().Be(1);
+        first.CleanupImpact.BatchWeighingCount.Should().Be(1);
+        first.CleanupImpact.TotalCount.Should().Be(2);
+        first.CleanupImpact.RemovedProcessNames.Should().Contain("30冷轧");
+        first.CleanupToken.Should().NotBeNullOrWhiteSpace();
+
+        ctx.ChangeTracker.Clear();
+        (await ctx.ProcessGroups.CountAsync(pg => pg.ProductionBatchId == created.Id)).Should().Be(2);
+        (await ctx.ProductionRecords.CountAsync(r => r.ProductionBatchId == created.Id)).Should().Be(1);
+        (await ctx.BatchWeighings.CountAsync(w => w.ProductionBatchId == created.Id)).Should().Be(1);
+
+        // 两次确认后带令牌强制清理并保存
+        request.ForceDeleteRelated = true;
+        request.CleanupToken = first.CleanupToken;
+        var second = await svc.SaveAllAsync(created.Id, request);
+        second.RequiresCleanupConfirm.Should().BeFalse();
+
+        ctx.ChangeTracker.Clear();
+        var remaining = await ctx.ProcessGroups
+            .Where(pg => pg.ProductionBatchId == created.Id)
+            .ToListAsync();
+        remaining.Should().ContainSingle();
+        remaining[0].ProcessName.Should().Be(ProcessKeys.ColdDraw);
+        (await ctx.ProductionRecords.CountAsync(r => r.ProductionBatchId == created.Id)).Should().Be(0);
+        (await ctx.BatchWeighings.CountAsync(w => w.ProductionBatchId == created.Id)).Should().Be(0);
+    }
+
+    /// <summary>
+    /// 2026-12-17：强制清理令牌不匹配（确认期间关联记录已变化）→ 抛出 BusinessException 且不落库。
+    /// </summary>
+    [Fact]
+    public async Task SaveAllAsync_强制清理令牌不匹配_抛出BusinessException且不落库()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var created = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-REF-BADTOKEN",
             ProductionType = ProductionType.RoughTube,
             ManufacturingItem = OrderMatch.Order,
             PlantGrade = "20#",
@@ -2032,9 +2265,111 @@ public class BatchServiceTests : TestBase
         await ctx.SaveChangesAsync();
 
         var rowVersion = (await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id)).RowVersion;
+        var request = new SaveBatchRequest
+        {
+            RowVersion = rowVersion,
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1 }
+            },
+            ForceDeleteRelated = true,
+            CleanupToken = "BAD-TOKEN"
+        };
 
-        // 请求只保留冷拔（等价于编辑页删掉 LG30）
-        var act = () => svc.SaveAllAsync(created.Id, new SaveBatchRequest
+        await FluentActions.Awaiting(() => svc.SaveAllAsync(created.Id, request))
+            .Should().ThrowAsync<BusinessException>()
+            .WithMessage("*关联记录已发生变化*");
+
+        ctx.ChangeTracker.Clear();
+        (await ctx.ProcessGroups.CountAsync(pg => pg.ProductionBatchId == created.Id)).Should().Be(2);
+        (await ctx.ProductionRecords.CountAsync(r => r.ProductionBatchId == created.Id)).Should().Be(1);
+    }
+
+    /// <summary>
+    /// 2026-12-17：待删生产模式关联的委外记录即使已有回收记录，也纳入「确认清理」流程：
+    /// 首次返回清理统计（含回收记录数），确认后连同回收记录一并删除（不再阻断保存）。
+    /// </summary>
+    [Fact]
+    public async Task SaveAllAsync_待删生产模式关联委外已有回收记录_确认后连同回收记录一并清理()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+
+        var created = await svc.CreateAsync(new CreateProductionBatchRequest
+        {
+            WorkOrderNo = "非工单",
+            TagNo = "TAG-REF-OUTSRC",
+            ProductionType = ProductionType.RoughTube,
+            ManufacturingItem = OrderMatch.Order,
+            PlantGrade = "20#",
+            Specification = "219×8",
+            DeliveryState = DeliveryState.SolutionAnnealedAndPickled,
+            ManufacturingStatus = DeliveryState.SolutionAnnealedAndPickled,
+            MaterialName = PipeManufacturingType.SeamlessPipe,
+            LengthStatus = LengthStatus.NonFixed,
+            TotalWeight = 1000m,
+            ProductionRatio = 1,
+            SourcePlantGrade = "20#",
+            SourceSpecification = "219×8",
+            SourceLengthStatus = LengthStatus.NonFixed,
+            InputWeight = 1200m,
+            InputQuantity = 100,
+            ProcessGroups = new List<CreateProcessGroupRequest>
+            {
+                new() { ProcessName = ProcessKeys.ColdRoll30, ManufacturingSpec = "Φ50×5", ColdRolling = 1 },
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1 }
+            }
+        });
+
+        var lg30 = await ctx.ProcessGroups.SingleAsync(
+            pg => pg.ProductionBatchId == created.Id && pg.ProcessName == ProcessKeys.ColdRoll30);
+        var outsource = new SectionOutsource
+        {
+            ProductionBatchId = created.Id,
+            ProcessGroupId = lg30.Id,
+            ProcessName = lg30.ProcessName,
+            ManufacturingSpec = lg30.ManufacturingSpec,
+            SectionName = SectionKeys.ColdRolling,
+            SequenceNumber = lg30.SequenceNumber,
+            EndProcessGroupId = lg30.Id,
+            EndProcessName = lg30.ProcessName,
+            EndSectionName = SectionKeys.ColdRolling,
+            EndSequenceNumber = lg30.SequenceNumber,
+            IsInternal = false,
+            OutsourceVendor = "测试委外单位",
+            SendOutDate = DateTime.Today,
+            SendQuantity = 100,
+            SendWeight = 1200m
+        };
+        ctx.SectionOutsources.Add(outsource);
+        await ctx.SaveChangesAsync();
+        ctx.OutsourceRecoveries.Add(new OutsourceRecovery
+        {
+            SectionOutsourceId = outsource.Id,
+            RecoveryDate = DateTime.Today,
+            RecoveryQuantity = 100,
+            RecoveryWeight = 1200m,
+            DataSource = "MANUAL"
+        });
+        await ctx.SaveChangesAsync();
+
+        var rowVersion = (await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id)).RowVersion;
+        var request = new SaveBatchRequest
         {
             RowVersion = rowVersion,
             ProductionType = ProductionType.RoughTube,
@@ -2056,22 +2391,36 @@ public class BatchServiceTests : TestBase
             {
                 new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1 }
             }
-        });
+        };
 
-        await act.Should().ThrowAsync<BusinessException>()
-            .WithMessage("*不能删除*")
-            .WithMessage("*30冷轧*")
-            .WithMessage("*生产记录*");
+        // 首次保存：返回清理确认，统计含委外记录与回收记录，不落库
+        var first = await svc.SaveAllAsync(created.Id, request);
+        first.RequiresCleanupConfirm.Should().BeTrue();
+        first.CleanupImpact.Should().NotBeNull();
+        first.CleanupImpact!.SectionOutsourceCount.Should().Be(1);
+        first.CleanupImpact.OutsourceRecoveryCount.Should().Be(1);
+        first.CleanupImpact.TotalCount.Should().Be(2);
+        first.CleanupImpact.RemovedProcessNames.Should().Contain("30冷轧");
 
-        // 被拒绝后不得删除/改名保留行（校验在首次 SaveChanges 之前）
+        ctx.ChangeTracker.Clear();
+        (await ctx.ProcessGroups.CountAsync(pg => pg.ProductionBatchId == created.Id)).Should().Be(2);
+        (await ctx.SectionOutsources.CountAsync(s => s.ProductionBatchId == created.Id)).Should().Be(1);
+        (await ctx.OutsourceRecoveries.CountAsync()).Should().Be(1);
+
+        // 确认后：委外记录连同回收记录一并清理
+        request.ForceDeleteRelated = true;
+        request.CleanupToken = first.CleanupToken;
+        var second = await svc.SaveAllAsync(created.Id, request);
+        second.RequiresCleanupConfirm.Should().BeFalse();
+
         ctx.ChangeTracker.Clear();
         var remaining = await ctx.ProcessGroups
             .Where(pg => pg.ProductionBatchId == created.Id)
-            .OrderBy(pg => pg.SequenceNumber)
             .ToListAsync();
-        remaining.Should().HaveCount(2);
-        remaining[0].ProcessName.Should().Be(ProcessKeys.ColdRoll30);
-        remaining[1].ProcessName.Should().Be(ProcessKeys.ColdDraw);
+        remaining.Should().ContainSingle();
+        remaining[0].ProcessName.Should().Be(ProcessKeys.ColdDraw);
+        (await ctx.SectionOutsources.CountAsync(s => s.ProductionBatchId == created.Id)).Should().Be(0);
+        (await ctx.OutsourceRecoveries.CountAsync()).Should().Be(0);
     }
 
     /// <summary>
@@ -2397,10 +2746,10 @@ public class BatchServiceTests : TestBase
     }
 
     /// <summary>
-    /// 2026-12-16：编辑路径对齐新建 —— 定尺族制成倍数按「投料单重 ÷ 工单单重」自动重算，忽略请求手填值。
+    /// 2026-12-16：定尺族制成倍数自动计算仅作默认，手动优先 —— 编辑路径按请求手填值保存，不被按单重重算覆盖。
     /// </summary>
     [Fact]
-    public async Task SaveAllAsync_定尺族_按单重重算制成倍数()
+    public async Task SaveAllAsync_定尺族_手填制成倍数不被自动重算覆盖()
     {
         var ctx = CreateDbContext();
         var svc = CreateService(ctx);
@@ -2429,7 +2778,7 @@ public class BatchServiceTests : TestBase
 
         var rowVersion = (await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id)).RowVersion;
 
-        // 请求手填 1，但定尺族按单重重算 = floor((1200/10) / (500/10)) = 2；断切倍率累乘 2 一致
+        // 请求手填 1（按单重重算本为 floor((1200/10) / (500/10)) = 2），断切倍率累乘 1 一致 → 保存后保留手填值 1
         var act = () => svc.SaveAllAsync(created.Id, new SaveBatchRequest
         {
             RowVersion = rowVersion,
@@ -2451,13 +2800,13 @@ public class BatchServiceTests : TestBase
             InputQuantity = 10,
             ProcessGroups = new List<CreateProcessGroupRequest>
             {
-                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1, CuttingTreatment = 2 }
+                new() { ProcessName = ProcessKeys.ColdDraw, ManufacturingSpec = "Φ50×5", ColdDraw = 1, CuttingTreatment = 1 }
             }
         });
 
         await act.Should().NotThrowAsync();
         ctx.ChangeTracker.Clear();
-        (await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id)).ProductionRatio.Should().Be(2);
+        (await ctx.ProductionBatches.AsNoTracking().SingleAsync(b => b.Id == created.Id)).ProductionRatio.Should().Be(1);
     }
 
     [Fact]
@@ -3984,6 +4333,8 @@ public class BatchServiceTests : TestBase
         detail.SalesOrderNo.Should().Be("SO-SRC");
         detail.Specification.Should().Be("219*8");
         detail.PlantGrade.Should().Be("Q345B");
+        // 源生产批号 = 直接父批次号（拆分不变量：请求值不可覆盖）
+        detail.SourceProductionNo.Should().Be("SRC-SPLIT");
         // 单一「编号拆分」来源行
         var item = detail.SourceItems.Should().ContainSingle().Subject;
         item.SourceType.Should().Be(BatchInputType.SplitFromNumber);
@@ -4000,6 +4351,28 @@ public class BatchServiceTests : TestBase
         afterSrc.CurrentValidQty.Should().Be(50);
         afterSrc.CurrentValidWeight.Should().Be(5000);
         afterSrc.Status.Should().Be(BatchStatus.Completed);
+    }
+
+    /// <summary>2026-12-16：拆分保存时请求传入的 SourceProductionNo 不能覆盖「源生产批号 = 直接父批次号」不变量。</summary>
+    [Fact]
+    public async Task SplitBatchAsync_请求传源生产批号_仍取直接父批次号()
+    {
+        var ctx = CreateDbContext();
+        var svc = CreateService(ctx);
+        var src = await SeedSourceBatchAsync(ctx, "SRC-SPLIT2", "HN-SPLIT2", 50, 5000);
+
+        var result = await svc.SplitBatchAsync(src.Id, new SplitBatchRequest
+        {
+            ProductionBatchNo = "SRC-SPLIT2A",
+            SourceProductionNo = "试图覆盖的批号",
+            SourceItems = new List<SourceBatchItemRequest>
+            {
+                new() { SourceType = BatchInputType.SplitFromNumber, SourceProductionBatchId = src.Id, InputQuantity = 10, InputWeight = 1000m }
+            }
+        });
+
+        var detail = await svc.GetByIdAsync(result.Id);
+        detail.SourceProductionNo.Should().Be("SRC-SPLIT2");
     }
 
     /// <summary>2026-12-16：拆分批号必须为原批次号 + 单个大写字母（A-Z）。</summary>

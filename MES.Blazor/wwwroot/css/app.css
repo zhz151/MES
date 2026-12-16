@@ -721,6 +721,27 @@ th.mud-table-cell.text-center > div {
 }
 
 /* ============================================================
+   批次详情页生产模式表（2026-12-16）：表头分 2~3 行、单元格允许折行，
+   收窄列宽避免横向滚动条
+   ============================================================ */
+.auto-table.pg-detail-process-table th.mud-table-cell,
+.auto-table.pg-detail-process-table td.mud-table-cell {
+    white-space: normal !important;
+    overflow: visible;
+    text-overflow: clip;
+    word-break: break-word;
+    line-height: 1.15;
+    height: auto !important;
+    min-height: 26px;
+    vertical-align: middle;
+}
+
+.auto-table.pg-detail-process-table td.mud-table-cell {
+    font-size: 0.8125rem !important;
+    padding: 2px 4px !important;
+}
+
+/* ============================================================
    列分组样式 - 用于多列列表页的分组视觉呈现
    ============================================================ */
 
@@ -1774,6 +1795,115 @@ td.col-edit-actions { background: #E8EAF6 !important; }
 /* 工段卡片——委外套签 */
 .detail-outsource-chip {
     font-size: 0.6875rem;
+}
+
+/* 进度卡——批次/投料/工单基础信息块（2026-12-16，字体字号对齐工段卡） */
+.detail-basics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+}
+
+.detail-basics-block {
+    flex: 1 1 auto;
+    padding: 4px 10px 6px;
+    border-radius: 6px;
+}
+
+.detail-basics-block .detail-basics-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+}
+
+.detail-basics-field-label {
+    font-size: 0.65rem;
+    line-height: 1.4;
+    color: #666;
+    white-space: normal;
+}
+
+.detail-basics-field-value {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    white-space: normal;
+    word-break: break-all;
+}
+
+/* 进度卡——炉号化学成分 / 批次理化检测（2026-12-16，卡片最下方） */
+.detail-quality-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.4;
+    margin-bottom: 4px;
+}
+
+.detail-heat-table-wrap {
+    overflow-x: auto;
+}
+
+.detail-heat-table {
+    border-collapse: collapse;
+    width: max-content;
+    min-width: 100%;
+    font-size: 0.75rem;
+}
+
+.detail-heat-table th,
+.detail-heat-table td {
+    border: 1px solid #e0e0e0;
+    padding: 3px 8px;
+    white-space: nowrap;
+    text-align: center;
+    line-height: 1.4;
+}
+
+/* 化学侧底色：淡蓝（2026-12-16 用户指定） */
+.detail-heat-table th {
+    background: #d8ecfb;
+    font-weight: 600;
+    font-size: 0.6875rem;
+    color: #555;
+}
+
+.detail-heat-table td {
+    background: #f2f9ff;
+}
+
+.detail-heat-empty {
+    color: #999;
+    padding: 6px 8px !important;
+}
+
+.detail-lab-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+}
+
+.detail-lab-block {
+    flex: 1 1 auto;
+    padding: 4px 10px 6px;
+    border-radius: 6px;
+    background: #fff8e1;
+}
+
+.detail-lab-block .detail-basics-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+}
+
+.detail-lab-block-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.4;
+    margin-bottom: 2px;
+}
+
+.detail-lab-block-meta {
+    font-weight: 400;
+    color: #777;
 }
 
 /* ============================================================

@@ -20,6 +20,7 @@
 @inject DictValueDefinitionService DictValueDefinitionService
 @inject GradeMappingService GradeMappingService
 @inject EntrustedInventoryService EntrustedInventoryService
+@inject ConfigParameterService ConfigParameterService
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4" id="batch-create-table">
@@ -738,7 +739,7 @@
                 @* 2026-11-11：有效原料支/有效原料重恒等于领料量，不再有数值变更逻辑，页面默认隐藏 *@
                 <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">制成倍数</span>
-                    <MudNumericField T="int" @bind-Value="request.ProductionRatio" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" />
+                    <MudNumericField T="int" Value="@request.ProductionRatio" ValueChanged="@(v => OnProductionRatioChanged(v))" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" FullWidth="true" Min="0" />
                 </div>
                 <div style="display:flex; flex-direction:column; flex:1 1 240px; min-width:0;">
                     <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">备注</span>
@@ -817,7 +818,7 @@
                             @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
                             @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
                             @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
-                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">热处理保温</MudTh> }
+                            @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">保温时长</MudTh> }
                             @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
                             @foreach (var sc in _sectionCols)
                             {
@@ -846,7 +847,7 @@
                             @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("ManufacturingLength").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="int?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" Min="1" /></MudTd> }
+                            @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="decimal?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" /></MudTd> }
                             @if (GetPgCol("InnerDieSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.InnerDieSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                             @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
@@ -884,6 +885,12 @@
         ProcessGroups = new List<CreateProcessGroupRequest>()
     };
     private bool _isSubmitting;
+    /// <summary>每生产模式加工损耗率（配置表 ProcessingDiscount/GroupDiscountRate，缺省 0.025）</summary>
+    private decimal _groupDiscountRate = 0.025m;
+    /// <summary>投料单重偏差容差（配置表 ProductionThreshold/UnitWeightToleranceRatio，缺省 0.10）</summary>
+    private decimal _unitWeightToleranceRatio = 0.10m;
+    /// <summary>用户是否手动改过制成倍数：手动优先，自动计算不再覆盖（定尺族自动填充仅作默认）</summary>
+    private bool _productionRatioManual;
     private bool workOrderLoading;
     private string batchNoDisplay = "加载中...";
 
@@ -1456,7 +1463,33 @@
             LoadNextBatchNoAsync(),
             LoadAppendixOptionsAsync(),
             LoadAvailableBatchesAsync(),
-            LoadEntrustedRawAsync());
+            LoadEntrustedRawAsync(),
+            LoadWeightConfigsAsync());
+    }
+
+    /// <summary>加载加工损耗率与投料单重偏差容差配置（失败保持缺省值，不阻断页面）</summary>
+    private async Task LoadWeightConfigsAsync()
+    {
+        try
+        {
+            var discountTask = ConfigParameterService.GetConfigMapAsync("ProcessingDiscount");
+            var thresholdTask = ConfigParameterService.GetConfigMapAsync("ProductionThreshold");
+            await Task.WhenAll(discountTask, thresholdTask);
+
+            var discount = await discountTask;
+            if (discount.Success && discount.Data != null
+                && discount.Data.TryGetValue("GroupDiscountRate", out var groupDiscountRate))
+                _groupDiscountRate = groupDiscountRate;
+
+            var threshold = await thresholdTask;
+            if (threshold.Success && threshold.Data != null
+                && threshold.Data.TryGetValue("UnitWeightToleranceRatio", out var toleranceRatio))
+                _unitWeightToleranceRatio = toleranceRatio;
+        }
+        catch
+        {
+            // 配置读取失败保持默认值（0.025 / 0.10）
+        }
     }
 
     /// <summary>加载交态附录字典下拉（配置表动态，失败/空兜底内置 9 值）</summary>
@@ -1592,6 +1625,9 @@
 
     private async Task ConfirmWorkOrder()
     {
+        // 切换工单（含非工单）时重新按工单信息自动填充，清除手动标记
+        _productionRatioManual = false;
+
         if (string.IsNullOrWhiteSpace(request.WorkOrderNo))
         {
             // 工单号为空：默认"非工单"，工厂牌号从仓库继承，物料名称默认"SeamlessPipe"
@@ -1731,11 +1767,23 @@
         request.OtherRequirement = null;
     }
 
+    /// <summary>制成倍数手动输入：记录手动标记，自动计算不再覆盖手填值</summary>
+    private void OnProductionRatioChanged(int value)
+    {
+        if (value == request.ProductionRatio) return;
+        request.ProductionRatio = value;
+        _productionRatioManual = true;
+    }
+
     /// <summary>
-    /// 计算制成倍数：LengthStatus = "Fixed"(定尺)时 = floor(投料单重 / 工单单重)
+    /// 计算制成倍数（仅默认填充）：LengthStatus = "Fixed"(定尺)时 = floor(投料单重 / 工单单重)；
+    /// 用户手动改过后不覆盖（手动优先）
     /// </summary>
     private void RecalcProductionRatio()
     {
+        if (_productionRatioManual)
+            return;
+
         // 非工单：无工单来源单重，不参与自动计算（保持默认 1 或用户手填值）
         if (request.WorkOrderNo == WorkOrderNoSentinel.NotWorkOrder)
             return;
@@ -2036,13 +2084,13 @@
         }
     }
 
-    // ========== 生产模式行自动填充（内模规 / 热处理温度 / 热处理保温） ==========
+    // ========== 生产模式行自动填充（内模规 / 热处理温度 / 保温时长） ==========
 
     // 建议固溶温度缓存（工厂牌号 → 建议固溶温度），避免逐行重复请求
     private readonly Dictionary<string, decimal?> _solutionTempCache = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 制造规格变更：内模规与热处理保温都依赖它，两项一并重算
+    /// 制造规格变更：内模规与保温时长都依赖它，两项一并重算
     /// </summary>
     private async Task OnManufacturingSpecChanged(CreateProcessGroupRequest pg)
         => await AutoFillProcessGroupAsync(pg, innerDie: true, heatTreatment: true);
@@ -2071,7 +2119,7 @@
                 : null;
         }
 
-        // 热处理温度 = 牌号对照建议固溶温度 + ±10℃ 标注；热处理保温 = 壁厚 × 2.5
+        // 热处理温度 = 牌号对照建议固溶温度 + ±10℃ 标注；保温时长 = 壁厚 × 2.5
         // （固溶 / 光亮退火有值时；两者都无值 → 清空）
         if (heatTreatment)
         {
@@ -2117,7 +2165,7 @@
             new() { Key = "CuttingTreatment", Label = "断切倍率", Visible = true },
             new() { Key = "InnerDieSpec", Label = "内模规", Visible = true },
             new() { Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true },
-            new() { Key = "HeatTreatmentSoak", Label = "热处理保温", Visible = true },
+            new() { Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true },
             new() { Key = "Remark", Label = "备注", Visible = true },
         };
 
@@ -2394,11 +2442,11 @@
             ValidateProcessGroupValues(request.ProcessGroups, errors, _processOptions);
 
             // 断切倍率累乘（空 = 1）必须等于制成倍数
-            var cuttingProduct = 1L;
+            var cuttingProduct = 1m;
             foreach (var pg in request.ProcessGroups)
                 cuttingProduct *= pg.CuttingTreatment ?? 1;
             if (cuttingProduct != request.ProductionRatio)
-                errors.Add($"断切倍率累乘（{cuttingProduct}）与制成倍数（{request.ProductionRatio}）不一致，请核对各生产模式的断切倍率");
+                errors.Add($"断切倍率累乘（{cuttingProduct.ToString("G29")}）与制成倍数（{request.ProductionRatio}）不一致，请核对各生产模式的断切倍率");
 
             // 最大生产模式序号的制造规格必须等于工单成品规格
             if (request.WorkOrderNo != WorkOrderNoSentinel.NotWorkOrder)
@@ -2474,14 +2522,16 @@
             {
                 var woUnitWeight = request.TotalWeight!.Value / (decimal)request.TotalQuantity!.Value;
                 var theoUnitWeight = ComputeTheoreticalUnitWeight();
+                var tolerancePercent = _unitWeightToleranceRatio * 100m;
 
                 if (theoUnitWeight.HasValue
-                    && (woUnitWeight > theoUnitWeight.Value * 1.10m || woUnitWeight < theoUnitWeight.Value * 0.90m))
+                    && (woUnitWeight > theoUnitWeight.Value * (1m + _unitWeightToleranceRatio)
+                        || woUnitWeight < theoUnitWeight.Value * (1m - _unitWeightToleranceRatio)))
                 {
                     var dialog = await DialogService.ShowAsync<ConfirmDialog>("投料单重存疑", new DialogParameters
                     {
                         ["Title"] = "投料单重存疑",
-                        ["ContentText"] = $"投料推算的成品单支重量（{theoUnitWeight:0.#}kg）与工单平均单支重量（{woUnitWeight:0.#}kg）偏差超过10%，请确认投料数据是否正确。",
+                        ["ContentText"] = $"投料推算的成品单支重量（{theoUnitWeight:0.#}kg）与工单平均单支重量（{woUnitWeight:0.#}kg）偏差超过{tolerancePercent:0.#}%，请确认投料数据是否正确。",
                         ["ConfirmText"] = "仍然保存"
                     });
                     var result = await dialog.Result;
@@ -2540,6 +2590,7 @@
         };
         _selectedSources.Clear();
         ClearRequestSourceFields();
+        _productionRatioManual = false;
         batchNoDisplay = "加载中...";
     }
 
@@ -2614,9 +2665,14 @@
             if (pg.ProcessName == ProcessKeys.ColdDraw && pg.ColdRolling.HasValue)
                 errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(ProcessKeys.ColdDraw)}」不允许填写「{SectionDefs.ColdRolling}」工段，应改为「{SectionDefs.ColdDraw}」");
 
-            // 断切倍率只允许 ≥1 的整数（空 = 1）
+            // 断切倍率只允许 ≥1、最多 1 位小数（空 = 1）；为小数时备注必填
             if (pg.CuttingTreatment is < 1)
-                errors.Add($"生产模式第{i + 1}行：断切倍率必须为 ≥1 的整数");
+                errors.Add($"生产模式第{i + 1}行：断切倍率必须为 ≥1 的数（最多 1 位小数）");
+            else if (pg.CuttingTreatment.HasValue && decimal.Round(pg.CuttingTreatment.Value, 1) != pg.CuttingTreatment.Value)
+                errors.Add($"生产模式第{i + 1}行：断切倍率最多只能有 1 位小数");
+            else if (pg.CuttingTreatment.HasValue && decimal.Truncate(pg.CuttingTreatment.Value) != pg.CuttingTreatment.Value
+                     && string.IsNullOrWhiteSpace(pg.Remark))
+                errors.Add($"生产模式第{i + 1}行：断切倍率为小数时，备注不能为空");
 
             // 只有「断切」或「定尺」工段才涉及断切倍率；有其中一个时必须填写
             if ((pg.OilPipeCut.HasValue || pg.CutToLength.HasValue) && !pg.CuttingTreatment.HasValue)
@@ -2695,7 +2751,7 @@
     /// <summary>
     /// 与服务端 ComputeTheoreticalOutput 一致：计算理论单支重
     /// 理论成品支 = 有效支数 × 制成倍数
-    /// 理论成品重 = 有效重量 × MAX(0, 1 - 有效生产模式数 × 0.025)
+    /// 理论成品重 = 有效重量 × MAX(0, 1 - 有效生产模式数 × GroupDiscountRate（配置表 ProcessingDiscount，缺省 0.025）)
     /// 理论单支重 = 理论成品重 / 理论成品支（1位小数）
     /// </summary>
     private decimal? ComputeTheoreticalUnitWeight()
@@ -2713,7 +2769,7 @@
                 && pg.ProcessName != ProcessKeys.AdditionalFinalInspection
                 && HasNonEmptyCreateSection(pg));
 
-        var discount = Math.Max(0, 1.0m - effectiveGroupCount * 0.025m);
+        var discount = Math.Max(0, 1.0m - effectiveGroupCount * _groupDiscountRate);
         var outputWeight = (int?)(weight.Value * discount);
 
         if (!outputWeight.HasValue || outputWeight.Value <= 0) return null;

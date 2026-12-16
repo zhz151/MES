@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -24,6 +25,8 @@ public class InspectionPatrolService : IInspectionPatrolService
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
     private readonly IOperatorNameValidator _operatorNameValidator;
+    private readonly IConfigParameterService? _configService;
+    private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
     public InspectionPatrolService(
         AppDbContext context,
@@ -31,7 +34,8 @@ public class InspectionPatrolService : IInspectionPatrolService
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
         ISectionNameDisplayService sectionNameDisplayService,
-        IOperatorNameValidator operatorNameValidator)
+        IOperatorNameValidator operatorNameValidator,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _cache = cache;
@@ -39,7 +43,28 @@ public class InspectionPatrolService : IInspectionPatrolService
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
         _operatorNameValidator = operatorNameValidator;
+        _configService = configService;
     }
+
+    /// <summary>读取配置参数（实例内按类别缓存；未注入配置服务时回退默认值，便于既有单测）</summary>
+    private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
+    {
+        if (_configService == null) return defaultValue;
+        if (!_configMaps.TryGetValue(category, out var map))
+        {
+            map = await _configService.GetConfigMapAsync(category)
+                  ?? new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            _configMaps[category] = map;
+        }
+        return map.GetValueOrDefault(key, defaultValue);
+    }
+
+    /// <summary>每类照片张数上限（QualityThreshold.PhotoMaxPerType，默认 4）</summary>
+    private async Task<int> GetPhotoMaxPerTypeAsync()
+        => QualityPhotoLimits.ResolvePerType(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PhotoMaxPerTypeKey,
+            QualityThresholdKeys.PhotoMaxPerTypeDefault));
 
     public int MaxAttachmentPerType => InspectionPatrolPhotoTypes.MaxPerType;
 
@@ -428,8 +453,9 @@ public class InspectionPatrolService : IInspectionPatrolService
 
         var count = await _context.InspectionPatrolAttachments
             .CountAsync(a => a.PatrolId == patrolId && a.PhotoType == photoType);
-        if (count >= InspectionPatrolPhotoTypes.MaxPerType)
-            throw new BusinessException($"{InspectionPatrolPhotoTypes.ToChinese(photoType)}数量已达上限（{InspectionPatrolPhotoTypes.MaxPerType} 张）");
+        var maxPerType = await GetPhotoMaxPerTypeAsync();
+        if (count >= maxPerType)
+            throw new BusinessException($"{InspectionPatrolPhotoTypes.ToChinese(photoType)}数量已达上限（{maxPerType} 张）");
 
         // 文件大小在上传流可寻址时先取（IFormFile 流可寻址），否则交给存储层写入后由返回名兜底为 0
         var sizeBytes = content.CanSeek ? content.Length : 0L;

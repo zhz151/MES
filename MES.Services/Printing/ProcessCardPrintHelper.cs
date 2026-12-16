@@ -33,15 +33,20 @@ public static class ProcessCardPrintHelper
                 container.Page(page =>
                 {
                     page.Size(PageSizes.A4.Landscape());
-                    page.Margin(12);
+                    // 二维码顶到页顶：上边距 0，左右/下边距保持 12
+                    page.MarginTop(0);
+                    page.MarginHorizontal(12);
+                    page.MarginBottom(12);
                     page.DefaultTextStyle(x => x
-                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.PageFontSize, 10))
-                        .FontFamily(GetStyleString(style, ProcessCardStyleKeys.PageFontFamily, "华文仿宋")));
+                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.PageFontSize, 18))
+                        .FontFamily(GetStyleString(style, ProcessCardStyleKeys.PageFontFamily, "华文仿宋"))
+                        .FontColor(Colors.Black));
 
-                    var displayTitle = string.IsNullOrEmpty(companyName) ? title : $"{companyName} - {title}";
+                    // 页眉主标题取版式配置 HeaderTitle（可自由填写 / 支持 2 行），缺省回退默认主标题（与前端默认配置一致）
+                    var resolvedTitle = GetStyleString(style, ProcessCardStyleKeys.HeaderTitle, DefaultHeaderTitle);
+                    var displayTitle = string.IsNullOrEmpty(companyName) ? resolvedTitle : $"{companyName} - {resolvedTitle}";
                     page.Header().Element(h => ComposeHeader(h, displayTitle, batch, style));
                     page.Content().Element(c => ComposeContent(c, batch, groups, visibleCols, style, sectionNameMap, processNameMap));
-                    page.Footer().Element(ComposeFooter);
                 });
             }
         }).GeneratePdf();
@@ -52,43 +57,52 @@ public static class ProcessCardPrintHelper
     private static void ComposeHeader(IContainer container, string title, ProductionBatch batch, IReadOnlyDictionary<string, string>? style)
     {
         var qrBytes = QRCodeHelper.GeneratePng(batch.ProductionBatchNo);
+        var batchNoFontSize = GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 14);
+        var headerFontSize = GetStyleFloat(style, ProcessCardStyleKeys.HeaderFontSize, 18);
+        var headerFontFamily = GetStyleString(style, ProcessCardStyleKeys.HeaderFontFamily, "SimSun");
+
+        // 主标题支持 1~2 行：按换行拆分后逐行居中渲染
+        var titleLines = title.Replace("\r\n", "\n").Replace('\r', '\n')
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (titleLines.Length == 0) titleLines = new[] { title };
 
         container.Column(col =>
         {
             col.Item().Row(row =>
             {
-                // 左占位：与右侧生产批号列等宽，保证中间内容视觉上整行居中
+                // 左占位：与右侧信息列等宽，保证中间内容视觉上整行居中
                 row.RelativeItem();
-                // 中间：二维码在左、主标题在右，二者整体居中
-                row.RelativeItem(2).AlignCenter().Row(inner =>
+                // 中间：左二维码 + 主标题 + 右二维码；二维码加大且与标题留出间距
+                row.RelativeItem(3).AlignCenter().Row(inner =>
                 {
-                    inner.AutoItem().Width(60).Height(60).Image(qrBytes);
-                    inner.AutoItem().PaddingLeft(6).PaddingRight(6).AlignMiddle().Text(title)
-                        .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.HeaderFontSize, 18))
-                        .Bold().FontFamily(GetStyleString(style, ProcessCardStyleKeys.HeaderFontFamily, "SimSun"));
+                    inner.AutoItem().Width(HeaderQrSize).Height(HeaderQrSize).Image(qrBytes);
+                    inner.AutoItem().PaddingLeft(HeaderTitleGap).PaddingRight(HeaderTitleGap).AlignMiddle().Column(titleCol =>
+                    {
+                        foreach (var line in titleLines)
+                        {
+                            titleCol.Item().AlignCenter().Text(line)
+                                .FontSize(headerFontSize).Bold().FontFamily(headerFontFamily)
+                                .FontColor(Colors.Black);
+                        }
+                    });
                     // 标题右侧对称二维码
-                    inner.AutoItem().Width(60).Height(60).Image(qrBytes);
+                    inner.AutoItem().Width(HeaderQrSize).Height(HeaderQrSize).Image(qrBytes);
                 });
-                // 右侧：生产批号（垂直居中显示）
-                row.RelativeItem().AlignRight().AlignMiddle().Text(t =>
+                // 右侧：生产批号 + 打印日期时间（上下两行，右对齐）
+                row.RelativeItem().AlignRight().AlignMiddle().Column(infoCol =>
                 {
-                    t.Span("生产批号：").Bold().FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 10));
-                    t.Span(batch.ProductionBatchNo).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BatchNoFontSize, 10));
+                    infoCol.Item().AlignRight().Text(t =>
+                    {
+                        t.Span("生产批号：").Bold().FontSize(batchNoFontSize).FontColor(Colors.Black);
+                        t.Span(batch.ProductionBatchNo).FontSize(batchNoFontSize).FontColor(Colors.Black);
+                    });
+                    infoCol.Item().AlignRight().PaddingTop(6).Text($"打印日期时间：{DateTime.Now:yyyy-MM-dd   HH:mm}")
+                        .FontSize(9).FontColor(Colors.Black);
                 });
             });
 
             col.Item().PaddingVertical(2)
                 .LineHorizontal(1).LineColor(Colors.Black);
-        });
-    }
-
-    // ========== 页脚 ==========
-
-    private static void ComposeFooter(IContainer container)
-    {
-        container.Row(row =>
-        {
-            row.RelativeItem().Text($"打印日期：{DateTime.Now:yyyy-MM-dd}").FontSize(8);
         });
     }
 
@@ -156,7 +170,7 @@ public static class ProcessCardPrintHelper
     private static void ComposeBlockTitle(IContainer container, string title, IReadOnlyDictionary<string, string>? style)
     {
         container.BorderLeft(BlockTitleBarWidth).BorderBottom(BlockTitleRuleWidth).BorderColor(Colors.Black)
-            .PaddingVertical(1).PaddingLeft(6).PaddingRight(6)
+            .PaddingVertical(0.5f).PaddingLeft(6).PaddingRight(6)
             .Text(title).FontSize(GetStyleFloat(style, ProcessCardStyleKeys.BlockTitleFontSize, 10))
             .Bold().FontColor(Colors.Black);
     }
@@ -196,7 +210,7 @@ public static class ProcessCardPrintHelper
                     // 数据子行
                     foreach (var f in rowItems)
                         tb.Cell().Element(DataCellStyle).Text(f.Value)
-                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 10f)).AlignCenter();
+                            .FontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 12f)).AlignCenter();
                 });
             }
         });
@@ -212,7 +226,7 @@ public static class ProcessCardPrintHelper
         // 按「可用宽度 ÷ 权重总和 − 内边距」反算最窄列可用宽，必要时同比缩小本表字号（下限 6pt）。
         var narrowest = GetNarrowestColumnContentWidth(columns.Select(c => c.ColumnWeight).ToList());
         var headerFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.TableHeaderFontSize, 10f), narrowest);
-        var cellFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 10f), narrowest);
+        var cellFontSize = FitFontSize(GetStyleFloat(style, ProcessCardStyleKeys.CellFontSize, 12f), narrowest);
 
         container.Table(table =>
         {
@@ -227,10 +241,10 @@ public static class ProcessCardPrintHelper
             table.Header(header =>
             {
                 header.Cell().Element(CellHeaderStyle).Text("#")
-                    .FontSize(headerFontSize).AlignCenter();
+                    .FontSize(headerFontSize).Bold().AlignCenter();
                 foreach (var (_, label, _, _) in columns)
                     header.Cell().Element(CellHeaderStyle).Text(label)
-                        .FontSize(headerFontSize).AlignCenter();
+                        .FontSize(headerFontSize).Bold().AlignCenter();
             });
 
             // 数据行
@@ -250,11 +264,23 @@ public static class ProcessCardPrintHelper
         });
     }
 
+    /// <summary>页眉主标题默认值（真库 ProcessCardStyleDefinitions 当前配置；支持换行 1~2 行，与前端默认配置一致）</summary>
+    private const string DefaultHeaderTitle = "常州神能金属制品有限公司\n工 艺 流 转 卡";
+
+    /// <summary>页眉二维码边长（pt）：加大并顶到页顶，利用上边距空间不挤占正文高度</summary>
+    private const float HeaderQrSize = 100f;
+
+    /// <summary>页眉二维码与主标题之间的水平间距（pt）</summary>
+    private const float HeaderTitleGap = 24f;
+
     /// <summary>生产模式表格「#」序号固定列宽（pt），与 <see cref="GetNarrowestColumnContentWidth"/> 共用同一常量</summary>
     private const float SeqColumnWidth = 20f;
 
     /// <summary>生产模式表格单元格左右内边距（pt，单侧）；加宽会挤压窄列可用宽、可能重新触发布局异常</summary>
     private const float ProcessGroupCellPadding = 2f;
+
+    /// <summary>表格单元格边框线宽（pt）；计算最窄列可用宽时须扣除左右边框</summary>
+    private const float CellBorderWidth = 0.4f;
 
     /// <summary>区块标题左侧强调竖条宽度（pt）</summary>
     private const float BlockTitleBarWidth = 3f;
@@ -263,7 +289,7 @@ public static class ProcessCardPrintHelper
     private const float BlockTitleRuleWidth = 0.8f;
 
     /// <summary>区块之间的垂直间距（pt）</summary>
-    private const float BlockGap = 4f;
+    private const float BlockGap = 2f;
 
     /// <summary>
     /// 生产模式表格「最窄列」的内容可用宽（pt）：A4 横向页宽 − 左右页边距 − 序号固定列，再按权重总和均分、
@@ -276,7 +302,7 @@ public static class ProcessCardPrintHelper
         var totalWeight = weights.Sum(w => Math.Max(1, w));
         if (totalWeight <= 0) return pageContentWidth;
 
-        return (pageContentWidth - SeqColumnWidth) / totalWeight - ProcessGroupCellPadding * 2;
+        return (pageContentWidth - SeqColumnWidth) / totalWeight - ProcessGroupCellPadding * 2 - CellBorderWidth * 2;
     }
 
     /// <summary>
@@ -295,38 +321,38 @@ public static class ProcessCardPrintHelper
     {
         // 方案 B：白底 + 左侧黑色竖条 + 下框线（区块标题与列名行不再同为浅灰）
         return container.BorderLeft(BlockTitleBarWidth).BorderBottom(BlockTitleRuleWidth).BorderColor(Colors.Black)
-            .PaddingVertical(1).PaddingLeft(6).PaddingRight(6)
+            .PaddingVertical(0.5f).PaddingLeft(6).PaddingRight(6)
             .AlignMiddle();
     }
 
     private static IContainer DataCellStyle(IContainer container)
     {
-        return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
-            .PaddingVertical(1).PaddingHorizontal(6)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
+            .PaddingVertical(0.5f).PaddingHorizontal(6)
             .AlignMiddle();
     }
 
     private static IContainer HeaderCellStyle(IContainer container)
     {
         // 列名行用比标题更浅的一档灰，形成「白底标题条 → 浅灰列名 → 白底数据」三级层次
-        return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
             .Background(Colors.Grey.Lighten3)
-            .PaddingVertical(1).PaddingHorizontal(6)
+            .PaddingVertical(0.5f).PaddingHorizontal(6)
             .AlignMiddle();
     }
 
     private static IContainer CellStyle(IContainer container)
     {
-        return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
-            .PaddingVertical(1).PaddingHorizontal(ProcessGroupCellPadding)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
+            .PaddingVertical(0.5f).PaddingHorizontal(ProcessGroupCellPadding)
             .AlignMiddle();
     }
 
     private static IContainer CellHeaderStyle(IContainer container)
     {
-        return container.Border(0.3f).BorderColor(Colors.Grey.Lighten2)
+        return container.Border(CellBorderWidth).BorderColor(Colors.Grey.Lighten1)
             .Background(Colors.Grey.Lighten3)
-            .PaddingVertical(1).PaddingHorizontal(ProcessGroupCellPadding)
+            .PaddingVertical(0.5f).PaddingHorizontal(ProcessGroupCellPadding)
             .AlignMiddle();
     }
 
@@ -469,57 +495,57 @@ public static class ProcessCardPrintHelper
         return key switch
         {
             "ProcessName" => ProcessDisplayText(g.ProcessName, processNameMap),
-            "ManufacturingSpec" => g.ManufacturingSpec ?? "-",
-            "OuterDiameterTolerance" => g.OuterDiameterTolerance ?? "-",
-            "WallThicknessTolerance" => g.WallThicknessTolerance ?? "-",
-            "ManufacturingLength" => g.ManufacturingLength ?? "-",
-            "CuttingTreatment" => g.CuttingTreatment?.ToString() ?? "-",
-            "InnerDieSpec" => g.InnerDieSpec ?? "-",
-            "HeatTreatmentTemp" => g.HeatTreatmentTemp ?? "-",
-            "HeatTreatmentSoak" => g.HeatTreatmentSoak ?? "-",
-            "Remark" => g.Remark ?? "-",
-            "ColdRolling" => g.ColdRolling?.ToString() ?? "-",
-            "OilPipeCut" => g.OilPipeCut?.ToString() ?? "-",
-            "Degrease" => g.Degrease?.ToString() ?? "-",
-            "EmulsionWash" => g.EmulsionWash?.ToString() ?? "-",
-            "UltrasonicWash" => g.UltrasonicWash?.ToString() ?? "-",
-            "ClothPolish" => g.ClothPolish?.ToString() ?? "-",
-            "BrightAnnealing" => g.BrightAnnealing?.ToString() ?? "-",
-            "Solution" => g.Solution?.ToString() ?? "-",
-            "Straighten" => g.Straighten?.ToString() ?? "-",
-            "CutToLength" => g.CutToLength?.ToString() ?? "-",
-            "ThicknessMeasure" => g.ThicknessMeasure?.ToString() ?? "-",
-            "Pickle" => g.Pickle?.ToString() ?? "-",
-            "OuterPolish" => g.OuterPolish?.ToString() ?? "-",
-            "InnerPolish" => g.InnerPolish?.ToString() ?? "-",
-            "InnerGrinding" => g.InnerGrinding?.ToString() ?? "-",
-            "OuterSpotGrinding" => g.OuterSpotGrinding?.ToString() ?? "-",
-            "SandBlasting" => g.SandBlasting?.ToString() ?? "-",
-            "ShotBlasting" => g.ShotBlasting?.ToString() ?? "-",
-            "Inspection" => g.Inspection?.ToString() ?? "-",
-            "WeldingHead" => g.WeldingHead?.ToString() ?? "-",
-            "Welding" => g.Welding?.ToString() ?? "-",
-            "Lubrication" => g.Lubrication?.ToString() ?? "-",
-            "Packing" => g.Packing?.ToString() ?? "-",
-            "Warehouse" => g.Warehouse?.ToString() ?? "-",
-            "Extra1" => g.Extra1?.ToString() ?? "-",
-            "Extra2" => g.Extra2?.ToString() ?? "-",
+            "ManufacturingSpec" => g.ManufacturingSpec ?? "",
+            "OuterDiameterTolerance" => g.OuterDiameterTolerance ?? "",
+            "WallThicknessTolerance" => g.WallThicknessTolerance ?? "",
+            "ManufacturingLength" => g.ManufacturingLength ?? "",
+            "CuttingTreatment" => g.CuttingTreatment?.ToString("G29") ?? "",
+            "InnerDieSpec" => g.InnerDieSpec ?? "",
+            "HeatTreatmentTemp" => g.HeatTreatmentTemp ?? "",
+            "HeatTreatmentSoak" => g.HeatTreatmentSoak ?? "",
+            "Remark" => g.Remark ?? "",
+            "ColdRolling" => g.ColdRolling?.ToString() ?? "",
+            "OilPipeCut" => g.OilPipeCut?.ToString() ?? "",
+            "Degrease" => g.Degrease?.ToString() ?? "",
+            "EmulsionWash" => g.EmulsionWash?.ToString() ?? "",
+            "UltrasonicWash" => g.UltrasonicWash?.ToString() ?? "",
+            "ClothPolish" => g.ClothPolish?.ToString() ?? "",
+            "BrightAnnealing" => g.BrightAnnealing?.ToString() ?? "",
+            "Solution" => g.Solution?.ToString() ?? "",
+            "Straighten" => g.Straighten?.ToString() ?? "",
+            "CutToLength" => g.CutToLength?.ToString() ?? "",
+            "ThicknessMeasure" => g.ThicknessMeasure?.ToString() ?? "",
+            "Pickle" => g.Pickle?.ToString() ?? "",
+            "OuterPolish" => g.OuterPolish?.ToString() ?? "",
+            "InnerPolish" => g.InnerPolish?.ToString() ?? "",
+            "InnerGrinding" => g.InnerGrinding?.ToString() ?? "",
+            "OuterSpotGrinding" => g.OuterSpotGrinding?.ToString() ?? "",
+            "SandBlasting" => g.SandBlasting?.ToString() ?? "",
+            "ShotBlasting" => g.ShotBlasting?.ToString() ?? "",
+            "Inspection" => g.Inspection?.ToString() ?? "",
+            "WeldingHead" => g.WeldingHead?.ToString() ?? "",
+            "Welding" => g.Welding?.ToString() ?? "",
+            "Lubrication" => g.Lubrication?.ToString() ?? "",
+            "Packing" => g.Packing?.ToString() ?? "",
+            "Warehouse" => g.Warehouse?.ToString() ?? "",
+            "Extra1" => g.Extra1?.ToString() ?? "",
+            "Extra2" => g.Extra2?.ToString() ?? "",
             // 6 个库内自定义工段（2026-09-27 提升为一等工段）
-            "ColdDraw" => g.ColdDraw?.ToString() ?? "-",
-            "EndCutting" => g.EndCutting?.ToString() ?? "-",
-            "InspectionSpare1" => g.InspectionSpare1?.ToString() ?? "-",
-            "InspectionSpare2" => g.InspectionSpare2?.ToString() ?? "-",
-            "Chamfering" => g.Chamfering?.ToString() ?? "-",
-            "OtherDeformation" => g.OtherDeformation?.ToString() ?? "-",
+            "ColdDraw" => g.ColdDraw?.ToString() ?? "",
+            "EndCutting" => g.EndCutting?.ToString() ?? "",
+            "InspectionSpare1" => g.InspectionSpare1?.ToString() ?? "",
+            "InspectionSpare2" => g.InspectionSpare2?.ToString() ?? "",
+            "Chamfering" => g.Chamfering?.ToString() ?? "",
+            "OtherDeformation" => g.OtherDeformation?.ToString() ?? "",
             // 检验项（「表检」由 Inspection 键承载）
-            "PMIInspection" => g.PMIInspection?.ToString() ?? "-",
-            "Endoscopy" => g.Endoscopy?.ToString() ?? "-",
-            "HydrostaticPressure" => g.HydrostaticPressure?.ToString() ?? "-",
-            "UnderwaterPneumatic" => g.UnderwaterPneumatic?.ToString() ?? "-",
-            "EddyCurrent" => g.EddyCurrent?.ToString() ?? "-",
-            "Ultrasonic" => g.Ultrasonic?.ToString() ?? "-",
-            "PortColoring" => g.PortColoring?.ToString() ?? "-",
-            _ => "-"
+            "PMIInspection" => g.PMIInspection?.ToString() ?? "",
+            "Endoscopy" => g.Endoscopy?.ToString() ?? "",
+            "HydrostaticPressure" => g.HydrostaticPressure?.ToString() ?? "",
+            "UnderwaterPneumatic" => g.UnderwaterPneumatic?.ToString() ?? "",
+            "EddyCurrent" => g.EddyCurrent?.ToString() ?? "",
+            "Ultrasonic" => g.Ultrasonic?.ToString() ?? "",
+            "PortColoring" => g.PortColoring?.ToString() ?? "",
+            _ => ""
         };
     }
 

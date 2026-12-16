@@ -43,11 +43,19 @@ public class NonconformingFeedbackServiceTests : TestBase
     }
 
     private NonconformingFeedbackService CreateService(
-        AppDbContext ctx, Mock<IOperatorNameValidator>? operatorNameValidator = null)
+        AppDbContext ctx, Mock<IOperatorNameValidator>? operatorNameValidator = null,
+        IConfigParameterService? configService = null)
         => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
             _processDefinitionService.Object, _sectionNameDisplayService.Object,
-            (operatorNameValidator ?? _operatorNameValidator).Object);
+            (operatorNameValidator ?? _operatorNameValidator).Object, configService);
+
+    private static IConfigParameterService CreateConfigService(Dictionary<string, decimal> map)
+    {
+        var mock = new Mock<IConfigParameterService>();
+        mock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>())).ReturnsAsync(map);
+        return mock.Object;
+    }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
     {
@@ -605,6 +613,28 @@ public class NonconformingFeedbackServiceTests : TestBase
         var act = () => svc.AddAttachmentAsync(created.Id, ms, "x.jpg", "image/jpeg");
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限*");
+    }
+
+    [Fact]
+    public async Task AddAttachmentAsync_张数上限读配置表()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx, configService: CreateConfigService(new Dictionary<string, decimal>
+        {
+            [QualityThresholdKeys.PhotoMaxPerRecordKey] = 2m
+        }));
+        var created = await svc.CreateAsync(CreateRequest());
+        using var ms1 = new MemoryStream(new byte[1]);
+        using var ms2 = new MemoryStream(new byte[1]);
+        using var ms3 = new MemoryStream(new byte[1]);
+        await svc.AddAttachmentAsync(created.Id, ms1, "p0.jpg", "image/jpeg");
+        await svc.AddAttachmentAsync(created.Id, ms2, "p1.jpg", "image/jpeg");
+
+        var act = () => svc.AddAttachmentAsync(created.Id, ms3, "p2.jpg", "image/jpeg");
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限（2 张）*");
     }
 
     [Fact]

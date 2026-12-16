@@ -15,8 +15,8 @@ public class InspectionPatrolService
     private readonly AuthHttpClient _http;
     private const string BaseUrl = ApiEndpoints.InspectionPatrol;
 
-    /// <summary>每类照片张数上限（须与后端 InspectionPatrolPhotoTypes.MaxPerType 一致）</summary>
-    public const int MaxAttachmentPerType = InspectionPatrolPhotoTypes.MaxPerType;
+    /// <summary>每类照片张数上限（配置表 QualityThreshold.PhotoMaxPerType 注入，缺省 4）</summary>
+    public static int MaxAttachmentPerType => InspectionPatrolPhotoTypes.MaxPerType;
 
     public InspectionPatrolService(AuthHttpClient http) => _http = http;
 

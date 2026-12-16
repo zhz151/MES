@@ -173,4 +173,15 @@ public class SaveBatchRequest
     /// </summary>
     public List<SourceBatchItemRequest>? SourceItems { get; set; }
 
+    // ========== 删除生产模式时关联记录清理确认 ==========
+
+    /// <summary>
+    /// 是否已确认清理待删除生产模式的关联记录（前端二次确认后传 true）；
+    /// false 时若存在关联记录将不落库，返回 RequiresCleanupConfirm + CleanupImpact 供前端提示。
+    /// </summary>
+    public bool ForceDeleteRelated { get; set; }
+
+    /// <summary>首次保存返回的清理确认令牌，用于校验确认期间关联记录是否发生变化</summary>
+    public string? CleanupToken { get; set; }
+
 }

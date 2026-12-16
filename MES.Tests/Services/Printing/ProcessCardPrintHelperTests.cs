@@ -1,4 +1,5 @@
 using MES.Core.DTOs.Batch;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Data.Entities.Batch;
 using MES.Services.Printing;
@@ -102,7 +103,7 @@ public class ProcessCardPrintHelperTests
             ("WallThicknessTolerance", "壁厚公差", 5, 3),
             ("CuttingTreatment", "断切倍率", 6, 2),
             ("HeatTreatmentTemp", "热处理温度", 7, 3),
-            ("HeatTreatmentSoak", "热处理保温", 8, 3),
+            ("HeatTreatmentSoak", "保温时长", 8, 3),
             ("ColdRolling", "冷轧", 11, 1),
             ("ColdDraw", "冷拔", 12, 1),
             ("OtherDeformation", "其它变形", 13, 1),
@@ -228,5 +229,19 @@ public class ProcessCardPrintHelperTests
         var pdf = Generate(RealStyle(pageFontSize: 14, tableHeaderFontSize: 14));
 
         Assert.True(pdf.Length > 0);
+    }
+
+    [Fact]
+    public void GeneratePdf_页眉主标题配置_单行与两行换行均可正常生成()
+    {
+        var style1 = RealStyle();
+        style1[ProcessCardStyleKeys.HeaderTitle] = "XXXX公司-工艺流转卡";
+        var pdf1 = Generate(style1);
+        Assert.True(pdf1.Length > 0);
+
+        var style2 = RealStyle();
+        style2[ProcessCardStyleKeys.HeaderTitle] = "XXXX公司\n工艺流转卡";
+        var pdf2 = Generate(style2);
+        Assert.True(pdf2.Length > 0);
     }
 }

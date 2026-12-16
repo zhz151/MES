@@ -541,6 +541,9 @@ public static class DbInitializer
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "QuantityBalanceMaxRatio", ParamValue = 1.08m, Remark = "支数均衡上限比率((实时理论次成支+实时理论成品支)/投料理论成品支)" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "InputWeightMaxRatio", ParamValue = 1.05m, Remark = "领料重量上限比率：委外发出重量与轧拉坯称重重量均不得超过批次领料重量×此比率（留磅差余量）" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "DeformationWeightMaxRatio", ParamValue = 1.1m, Remark = "变形三工段合计生产重量上限倍率（相对批次有效投料重量）" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "UnitWeightToleranceRatio", ParamValue = 0.10m, Remark = "投料单重存疑容差比率：投料推算成品单支重与工单平均单支重偏差超过此比率时弹出确认提示" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "SplitWeightMaxRatio", ParamValue = 1.1m, Remark = "批次拆分重量可疑判定上限倍率：子批次投料重量合计>源批次投料重量×此比率判可疑" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "SplitWeightMinRatio", ParamValue = 0.8m, Remark = "批次拆分重量可疑判定下限倍率：子批次投料重量合计<源批次投料重量×此比率判可疑" },
 
                 // ===== BatchPreLossRatio 投料预损系数（2026-11-13；仅定尺族批次，按生产模式逐个累加） =====
                 new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdRollRatio", ParamValue = 0.005m, Remark = "冷轧类生产模式预损系数(拉断定尺管不可交付)" },
@@ -614,6 +617,12 @@ public static class DbInitializer
                 // 组内不合格合计（让步放行支 + 各流向支）需同时「> Count」且「> Percent」才列出待处理
                 new() { Category = "NcrThreshold", CategoryDisplay = "质量-NCR触发阈值", Context = "质量", ParamKey = "Count", ParamValue = 5m, Remark = "组内不合格合计触发绝对支数（严格大于）" },
                 new() { Category = "NcrThreshold", CategoryDisplay = "质量-NCR触发阈值", Context = "质量", ParamKey = "Percent", ParamValue = 0.10m, Remark = "组内不合格合计触发占比（严格大于，0.1=10%）" },
+
+                // ===== QualityThreshold 质量阈值（2026-12-16）=====
+                new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PhotoMaxPerRecord", ParamValue = 4m, Remark = "质量照片张数上限（按记录计数）：过程检验/成品检验/自检反馈/成品包装 每条记录最多照片张数（默认 4）" },
+                new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PhotoMaxPerType", ParamValue = 4m, Remark = "质量照片张数上限（按照片类型计数）：巡检单每类照片最多张数（默认 4）" },
+                new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PackagingSeqDigits", ParamValue = 3m, Remark = "成品包装编号流水号位数（默认 3 位，如 P261115-001）" },
+                new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PackagingNoPrefixAscii", ParamValue = 80m, Remark = "成品包装编号前缀字符 ASCII 码（默认 80 = 字母 P）" },
 
                 // ===== DefaultValue 默认值 =====
                 // ⚠️ 2026-11-04：StandardCycle / DefaultProcessCycle 已拆至「周期-默认天数」配置表（ProcessCycleDefaults，

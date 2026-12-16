@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Interfaces.Configuration;
 using MES.Data;
 using MES.Data.Entities.Quality;
 
@@ -14,12 +15,38 @@ public class QualityTestAttachmentService : IQualityTestAttachmentService
 {
     private readonly AppDbContext _context;
     private readonly IAttachmentStorage _storage;
+    private readonly IConfigParameterService? _configService;
+    private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
-    public QualityTestAttachmentService(AppDbContext context, IAttachmentStorage storage)
+    public QualityTestAttachmentService(
+        AppDbContext context,
+        IAttachmentStorage storage,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _storage = storage;
+        _configService = configService;
     }
+
+    /// <summary>读取配置参数（实例内按类别缓存；未注入配置服务时回退默认值，便于既有单测）</summary>
+    private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
+    {
+        if (_configService == null) return defaultValue;
+        if (!_configMaps.TryGetValue(category, out var map))
+        {
+            map = await _configService.GetConfigMapAsync(category)
+                  ?? new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            _configMaps[category] = map;
+        }
+        return map.GetValueOrDefault(key, defaultValue);
+    }
+
+    /// <summary>照片张数上限（按记录计数，QualityThreshold.PhotoMaxPerRecord，默认 4）</summary>
+    private async Task<int> GetPhotoMaxPerRecordAsync()
+        => QualityPhotoLimits.ResolvePerRecord(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PhotoMaxPerRecordKey,
+            QualityThresholdKeys.PhotoMaxPerRecordDefault));
 
     public int MaxAttachmentCount => QualityPhotoLimits.PerRecord;
 
@@ -67,8 +94,9 @@ public class QualityTestAttachmentService : IQualityTestAttachmentService
 
         var count = await _context.QualityTestAttachments
             .CountAsync(a => a.TestType == testType && a.RecordId == recordId);
-        if (count >= MaxAttachmentCount)
-            throw new BusinessException($"照片数量已达上限（{MaxAttachmentCount} 张）");
+        var maxCount = await GetPhotoMaxPerRecordAsync();
+        if (count >= maxCount)
+            throw new BusinessException($"照片数量已达上限（{maxCount} 张）");
 
         var sizeBytes = content.CanSeek ? content.Length : 0L;
         var storedName = await _storage.SaveAsync(content, fileName);

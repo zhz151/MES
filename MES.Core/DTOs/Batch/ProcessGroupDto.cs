@@ -13,8 +13,8 @@ public class ProcessGroupDto
     public string? OuterDiameterTolerance { get; set; }
     public string? WallThicknessTolerance { get; set; }
     public string? ManufacturingLength { get; set; }
-    /// <summary>断切倍率（整数，空 = 1）</summary>
-    public int? CuttingTreatment { get; set; }
+    /// <summary>断切倍率（最多 1 位小数，空 = 1；小数时备注必填）</summary>
+    public decimal? CuttingTreatment { get; set; }
     public string? InnerDieSpec { get; set; }
     public string? HeatTreatmentTemp { get; set; }
     public string? HeatTreatmentSoak { get; set; }

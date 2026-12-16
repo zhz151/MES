@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -24,9 +25,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
     private readonly IProcessDefinitionService _processDefinitionService;
     private readonly ISectionNameDisplayService _sectionNameDisplayService;
     private readonly IOperatorNameValidator _operatorNameValidator;
-
-    /// <summary>附件张数上限（单一出口见 QualityPhotoLimits）</summary>
-    private const int MaxAttachments = QualityPhotoLimits.PerRecord;
+    private readonly IConfigParameterService? _configService;
+    private readonly Dictionary<string, Dictionary<string, decimal>> _configMaps = new(StringComparer.OrdinalIgnoreCase);
 
     public NonconformingFeedbackService(
         AppDbContext context,
@@ -34,7 +34,8 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         IAttachmentStorage storage,
         IProcessDefinitionService processDefinitionService,
         ISectionNameDisplayService sectionNameDisplayService,
-        IOperatorNameValidator operatorNameValidator)
+        IOperatorNameValidator operatorNameValidator,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _cache = cache;
@@ -42,9 +43,30 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         _processDefinitionService = processDefinitionService;
         _sectionNameDisplayService = sectionNameDisplayService;
         _operatorNameValidator = operatorNameValidator;
+        _configService = configService;
     }
 
-    public int MaxAttachmentCount => MaxAttachments;
+    /// <summary>读取配置参数（实例内按类别缓存；未注入配置服务时回退默认值，便于既有单测）</summary>
+    private async Task<decimal> GetConfigAsync(string category, string key, decimal defaultValue)
+    {
+        if (_configService == null) return defaultValue;
+        if (!_configMaps.TryGetValue(category, out var map))
+        {
+            map = await _configService.GetConfigMapAsync(category)
+                  ?? new Dictionary<string, decimal>(StringComparer.OrdinalIgnoreCase);
+            _configMaps[category] = map;
+        }
+        return map.GetValueOrDefault(key, defaultValue);
+    }
+
+    /// <summary>附件张数上限（按记录计数，QualityThreshold.PhotoMaxPerRecord，默认 4，单一出口见 QualityPhotoLimits）</summary>
+    private async Task<int> GetPhotoMaxPerRecordAsync()
+        => QualityPhotoLimits.ResolvePerRecord(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PhotoMaxPerRecordKey,
+            QualityThresholdKeys.PhotoMaxPerRecordDefault));
+
+    public int MaxAttachmentCount => QualityPhotoLimits.PerRecord;
 
     public long MaxAttachmentSizeBytes => _storage.MaxFileSizeBytes;
 
@@ -350,8 +372,9 @@ public class NonconformingFeedbackService : INonconformingFeedbackService
         if (!exists) throw new BusinessException("自检反馈单不存在");
 
         var count = await _context.NonconformingFeedbackAttachments.CountAsync(a => a.FeedbackId == feedbackId);
-        if (count >= MaxAttachments)
-            throw new BusinessException($"附件数量已达上限（{MaxAttachments} 张）");
+        var maxCount = await GetPhotoMaxPerRecordAsync();
+        if (count >= maxCount)
+            throw new BusinessException($"附件数量已达上限（{maxCount} 张）");
 
         // 文件大小在上传流可寻址时先取（IFormFile 流可寻址），否则交给存储层写入后由返回名兜底为 0
         var sizeBytes = content.CanSeek ? content.Length : 0L;

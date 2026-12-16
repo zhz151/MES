@@ -48,9 +48,10 @@ public class ProcessGroup : BaseEntity
     public string? ManufacturingLength { get; set; }
 
     /// <summary>
-    /// 断切倍率（整数，空 = 1）。逐道累乘：本道产出 = 本道投入 × 本道断切倍率
+    /// 断切倍率（decimal，最多 1 位小数，空 = 1）。逐道累乘：本道产出 = 本道投入 × 本道断切倍率；
+    /// 为小数时该生产模式「备注」必填。
     /// </summary>
-    public int? CuttingTreatment { get; set; }
+    public decimal? CuttingTreatment { get; set; }
 
     /// <summary>
     /// 内模规（可现场调整，不与外径/壁厚公差联动计算）

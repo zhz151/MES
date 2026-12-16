@@ -35,15 +35,50 @@ public class BatchTrackingVisualDto
     /// <summary>当前工段仓库入库明细（仅入库工段有值）</summary>
     public List<WarehouseDetailDto>? CurrentWarehouseDetails { get; set; }
 
+    // ===== 批次基础信息（进度卡查询辅助用，2026-12-16 新增） =====
+    public string? TagNo { get; set; }
+    public ProductionType? ProductionType { get; set; }
+    public OrderMatch? ManufacturingItem { get; set; }
+    public DeliveryState? ManufacturingStatus { get; set; }
+    public string? ManufacturingStatusAppendix { get; set; }
+    public int ProductionRatio { get; set; }
+
+    // ===== 投料基础信息（进度卡查询辅助用，2026-12-16 新增） =====
+    public BatchInputType? InputType { get; set; }
+    public MaterialForm? SourceMaterialType { get; set; }
+    public string? SourceName { get; set; }
+    public string? SourceHeatNo { get; set; }
+    public string? SourcePlantGrade { get; set; }
+    public string? SourceSpecification { get; set; }
+    public LengthStatus? SourceLengthStatus { get; set; }
+    /// <summary>领料支数（批次 InputQuantity，区别于下文 InputQuantity=现有效原料支数）</summary>
+    public int? SourceInputQuantity { get; set; }
+    /// <summary>领料重量(kg)（批次 InputWeight）</summary>
+    public decimal? SourceInputWeight { get; set; }
+
+    // ===== 工单基础信息（进度卡查询辅助用，2026-12-16 新增） =====
+    public string? WorkOrderNo { get; set; }
+    public DeliveryState? DeliveryState { get; set; }
+    public string? DeliveryStateAppendix { get; set; }
+    public string? PlantGrade { get; set; }
+    public string? Specification { get; set; }
+    public decimal OuterDiameterNegative { get; set; }
+    public decimal OuterDiameterPositive { get; set; }
+    public decimal WallThicknessNegative { get; set; }
+    public decimal WallThicknessPositive { get; set; }
+    public LengthStatus? LengthStatus { get; set; }
+    public decimal? MinLength { get; set; }
+    public decimal? MaxLength { get; set; }
+
     // ===== 投料与目标统计 =====
 
-    /// <summary>投料支数 = 批次领料支数</summary>
+    /// <summary>原料投料支数 = 批次现有效原料支数（CurrentValidQty）</summary>
     public int? InputQuantity { get; set; }
-    /// <summary>投料重量(kg) = 批次领料重量</summary>
+    /// <summary>原料投料重量(kg) = 批次现有效原料重量（CurrentValidWeight）</summary>
     public int? InputWeight { get; set; }
-    /// <summary>目标支数 = 投料支数 × 制成倍数</summary>
+    /// <summary>成品目标支数 = 原料投料支数 × 制成倍数</summary>
     public int? TargetQuantity { get; set; }
-    /// <summary>目标重量(kg) = 投料重量 × 生产模式折扣系数</summary>
+    /// <summary>成品目标重量(kg) = 按各生产模式折扣系数递减后的最终重量</summary>
     public int? TargetWeight { get; set; }
 
     /// <summary>实时成品支数 = 批次 RealtimeTheoreticalOutputQty（与批次列表「实时成品支」同源）</summary>
@@ -53,6 +88,14 @@ public class BatchTrackingVisualDto
 
     // ===== 生产模式列表（含工段级数据） =====
     public List<ProcessGroupVisualDto> ProcessGroups { get; set; } = new();
+
+    // ===== 炉号化学成分与批次理化检测（2026-12-16 新增，进度卡最下方展示） =====
+    /// <summary>第1行：质量-炉号登记（按批次投料炉号取最新一条；无关联炉号时为 null，有关联炉号但未登记时仅含 HeatNo）</summary>
+    public HeatChemicalRowDto? HeatRegistration { get; set; }
+    /// <summary>第2行：质量-化学检验（按批次投料炉号取最新一条；无关联炉号或无记录时为 null）</summary>
+    public HeatChemicalRowDto? HeatChemicalAnalysis { get; set; }
+    /// <summary>批次理化检测 8 类分属块（无数据的分属块不入列表）</summary>
+    public List<LabTestBlockDto> LabTests { get; set; } = new();
 }
 
 /// <summary>
@@ -64,6 +107,8 @@ public class ProcessGroupVisualDto
     public int SequenceNumber { get; set; }
     public string ProcessName { get; set; } = null!;
     public string? ManufacturingSpec { get; set; }
+    /// <summary>断切倍率（null=1；进度卡组标题展示用，1 或空不显示）</summary>
+    public decimal? CuttingTreatment { get; set; }
 
     /// <summary>组内工段总数</summary>
     public int TotalSections { get; set; }
@@ -151,4 +196,59 @@ public class WarehouseDetailDto
     public int? Quantity { get; set; }
     public decimal? Weight { get; set; }
     public DateTime? InboundDate { get; set; }
+}
+
+/// <summary>
+/// 炉号化学成分行（进度卡最下方：第1行=来料炉号登记，第2行=炉号化学检验）
+/// </summary>
+public class HeatChemicalRowDto
+{
+    /// <summary>炉号</summary>
+    public string? HeatNo { get; set; }
+    /// <summary>第1行=登记牌号（RegisteredGrade）、第2行=化学检验牌号（Grade）</summary>
+    public string? Grade { get; set; }
+    /// <summary>第1行=来料日期、第2行=检验日期</summary>
+    public DateTime? Date { get; set; }
+    /// <summary>第1行=来料单位（RawMaterialUnit）、第2行=检验员（Analyst）</summary>
+    public string? UnitOrInspector { get; set; }
+
+    public decimal? C { get; set; }
+    public decimal? Si { get; set; }
+    public decimal? Mn { get; set; }
+    public decimal? P { get; set; }
+    public decimal? S { get; set; }
+    public decimal? Ni { get; set; }
+    public decimal? Cr { get; set; }
+    public decimal? Mo { get; set; }
+    public decimal? Cu { get; set; }
+    public decimal? N { get; set; }
+    public decimal? Nb { get; set; }
+    public decimal? Ti { get; set; }
+    public decimal? Fe { get; set; }
+    public decimal? Al { get; set; }
+    public decimal? W { get; set; }
+    public decimal? V { get; set; }
+}
+
+/// <summary>
+/// 批次理化检测分属块（室温拉伸 / 硬度 / 压扁 / 扩口 / 晶粒度 / 金相 / 晶间腐蚀 / 点腐蚀）
+/// </summary>
+public class LabTestBlockDto
+{
+    /// <summary>分属块标题（如「室温拉伸」）</summary>
+    public string Title { get; set; } = null!;
+    /// <summary>检验日期（yyyy-MM-dd，展示在标题后）</summary>
+    public string Date { get; set; } = null!;
+    /// <summary>检验员（展示在标题后，与检验日期并列）</summary>
+    public string Inspector { get; set; } = null!;
+    public List<LabTestFieldDto> Fields { get; set; } = new();
+}
+
+/// <summary>
+/// 理化检测字段（Label/Value 均为已格式化的展示文本）
+/// </summary>
+public class LabTestFieldDto
+{
+    public string Label { get; set; } = null!;
+    public string Value { get; set; } = null!;
 }

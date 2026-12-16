@@ -120,10 +120,21 @@
                             {
                                 <div class="d-flex align-center" style="min-width: 300px; border:1px solid #eee; border-radius:6px; padding:4px 8px;">
                                     <MudText Typo="Typo.body2" Class="mr-1" Style="min-width:100px;">@item.DisplayName</MudText>
-                                    <MudTextField T="string" Value="item.Value"
-                                                  ValueChanged="@((string v) => item.Value = v)"
-                                                  Label="值" Dense="true" Variant="Variant.Outlined"
-                                                  Style="width:150px; margin-right:6px;" />
+                                    @if (item.Key == ProcessCardStyleKeys.HeaderTitle)
+                                    {
+                                        <MudTextField T="string" Value="item.Value"
+                                                      ValueChanged="@((string v) => item.Value = v)"
+                                                      Label="值（可换行，最多 2 行）" Dense="true" Variant="Variant.Outlined"
+                                                      Lines="2"
+                                                      Style="width:240px; margin-right:6px;" />
+                                    }
+                                    else
+                                    {
+                                        <MudTextField T="string" Value="item.Value"
+                                                      ValueChanged="@((string v) => item.Value = v)"
+                                                      Label="值" Dense="true" Variant="Variant.Outlined"
+                                                      Style="width:150px; margin-right:6px;" />
+                                    }
                                     @if (!string.IsNullOrEmpty(item.Remark))
                                     {
                                         <MudText Typo="Typo.caption" Color="Color.Secondary">@item.Remark</MudText>
@@ -507,7 +518,7 @@
         new() { BlockKey = "ProcessGroup", Key = "WallThicknessTolerance", Label = "壁厚公差", Visible = true, RowIndex = 1, ColumnIndex = 5, ColumnWeight = 4 },
         new() { BlockKey = "ProcessGroup", Key = "CuttingTreatment", Label = "断切倍率", Visible = true, RowIndex = 1, ColumnIndex = 6, ColumnWeight = 2 },
         new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true, RowIndex = 1, ColumnIndex = 7, ColumnWeight = 5 },
-        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentSoak", Label = "热处理保温", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 2 },
+        new() { BlockKey = "ProcessGroup", Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true, RowIndex = 1, ColumnIndex = 8, ColumnWeight = 2 },
         new() { BlockKey = "ProcessGroup", Key = "ManufacturingLength", Label = "制造长度", Visible = true, RowIndex = 1, ColumnIndex = 9, ColumnWeight = 2 },
         new() { BlockKey = "ProcessGroup", Key = "Remark", Label = "备注", Visible = true, RowIndex = 1, ColumnIndex = 10, ColumnWeight = 3 },
         };
@@ -807,14 +818,15 @@
     /// <summary>默认版式配置：真库 ProcessCardStyleDefinitions 当前配置快照（2026-12-09 起「当前设置即默认设置」），与 ProcessCardPrintHelper 硬编码回退值一致</summary>
     private static List<ProcessCardStyleDefinitionDto> GetDefaultStyleItems() => new()
     {
+        new() { Key = ProcessCardStyleKeys.HeaderTitle, Value = "常州神能金属制品有限公司\n工 艺 流 转 卡", DisplayName = "主标题", Remark = "页眉主标题，可自由填写，支持换行 1~2 行" },
         new() { Key = ProcessCardStyleKeys.PageFontFamily, Value = "华文仿宋", DisplayName = "正文字体", Remark = "页面默认字体族" },
-        new() { Key = ProcessCardStyleKeys.PageFontSize, Value = "10", DisplayName = "正文字号", Remark = "页面默认字号" },
+        new() { Key = ProcessCardStyleKeys.PageFontSize, Value = "18", DisplayName = "正文字号", Remark = "页面默认字号" },
         new() { Key = ProcessCardStyleKeys.HeaderFontFamily, Value = "SimSun", DisplayName = "主标题字体", Remark = "主标题字体族" },
         new() { Key = ProcessCardStyleKeys.HeaderFontSize, Value = "18", DisplayName = "主标题字号", Remark = "工艺流转卡标题" },
-        new() { Key = ProcessCardStyleKeys.BatchNoFontSize, Value = "10", DisplayName = "生产批号字号", Remark = "页眉生产批号" },
+        new() { Key = ProcessCardStyleKeys.BatchNoFontSize, Value = "14", DisplayName = "生产批号字号", Remark = "页眉生产批号" },
         new() { Key = ProcessCardStyleKeys.BlockTitleFontSize, Value = "10", DisplayName = "区块标题字号", Remark = "区块标题" },
         new() { Key = ProcessCardStyleKeys.TableHeaderFontSize, Value = "10", DisplayName = "表头字号", Remark = "表格表头" },
-        new() { Key = ProcessCardStyleKeys.CellFontSize, Value = "10", DisplayName = "数据字号", Remark = "数据单元格" },
+        new() { Key = ProcessCardStyleKeys.CellFontSize, Value = "12", DisplayName = "数据字号", Remark = "数据单元格" },
     };
 
     /// <summary>从数据库加载版式配置：DB 权威覆盖默认，缺项保留默认；失败/无配置回退默认</summary>

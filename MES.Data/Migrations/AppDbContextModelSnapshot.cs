@@ -490,8 +490,9 @@ namespace MES.Data.Migrations
                     b.Property<int?>("CutToLength")
                         .HasColumnType("int");
 
-                    b.Property<int?>("CuttingTreatment")
-                        .HasColumnType("int");
+                    b.Property<decimal?>("CuttingTreatment")
+                        .HasPrecision(18, 1)
+                        .HasColumnType("decimal(18,1)");
 
                     b.Property<int?>("Degrease")
                         .HasColumnType("int");

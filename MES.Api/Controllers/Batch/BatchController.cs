@@ -153,7 +153,10 @@ public class BatchController : ControllerBase
         if (!ModelState.IsValid)
             return BadRequest(ApiResponse<SaveBatchResponse>.Fail("请求参数无效"));
         var result = await _service.SaveAllAsync(id, request);
-        return Ok(ApiResponse<SaveBatchResponse>.Ok(result, "批量保存成功"));
+        var message = result.RequiresCleanupConfirm
+            ? "待删除生产模式存在关联记录，请确认是否一并清理后保存"
+            : "批量保存成功";
+        return Ok(ApiResponse<SaveBatchResponse>.Ok(result, message));
     }
 
     // ========== 批次拆分（先拆再改） ==========

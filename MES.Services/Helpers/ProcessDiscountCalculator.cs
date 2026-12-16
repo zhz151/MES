@@ -101,7 +101,7 @@ public static class ProcessDiscountCalculator
         ProcessGroup target,
         int currentValidQty)
     {
-        var ratio = 1;
+        decimal ratio = 1;
         foreach (var pg in processGroups
             .Where(p => p.SequenceNumber < target.SequenceNumber)
             .Where(p => p.GetNonEmptySections().Count > 0)

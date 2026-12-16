@@ -42,11 +42,18 @@ public class InspectionPatrolServiceTests : TestBase
             .ReturnsAsync(new Dictionary<string, string>());
     }
 
-    private InspectionPatrolService CreateService(AppDbContext ctx)
+    private InspectionPatrolService CreateService(AppDbContext ctx, IConfigParameterService? configService = null)
         => new(ctx,
             new MemoryCache(new MemoryCacheOptions()), _storage.Object,
             _processDefinitionService.Object, _sectionNameDisplayService.Object,
-            _operatorNameValidator.Object);
+            _operatorNameValidator.Object, configService);
+
+    private static IConfigParameterService CreateConfigService(Dictionary<string, decimal> map)
+    {
+        var mock = new Mock<IConfigParameterService>();
+        mock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>())).ReturnsAsync(map);
+        return mock.Object;
+    }
 
     private async Task<ProductionBatch> SeedBatchAsync(AppDbContext ctx, string batchNo = "BATCH001")
     {
@@ -542,6 +549,28 @@ public class InspectionPatrolServiceTests : TestBase
             new MemoryStream(new byte[1]), "x.jpg", "image/jpeg");
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限*");
+    }
+
+    [Fact]
+    public async Task AddAttachmentAsync_张数上限读配置表()
+    {
+        var ctx = CreateDbContext();
+        var batch = await SeedBatchAsync(ctx);
+        await SeedProcessGroupAsync(ctx, batch.Id);
+        var svc = CreateService(ctx, CreateConfigService(new Dictionary<string, decimal>
+        {
+            [QualityThresholdKeys.PhotoMaxPerTypeKey] = 2m
+        }));
+        var created = await svc.CreateAsync(CreateRequest());
+        await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
+            new MemoryStream(new byte[1]), "p0.jpg", "image/jpeg");
+        await svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
+            new MemoryStream(new byte[1]), "p1.jpg", "image/jpeg");
+
+        var act = () => svc.AddAttachmentAsync(created.Id, InspectionPatrolPhotoTypes.Patrol,
+            new MemoryStream(new byte[1]), "p2.jpg", "image/jpeg");
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限（2 张）*");
     }
 
     [Fact]

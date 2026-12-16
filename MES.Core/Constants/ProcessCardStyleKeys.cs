@@ -12,6 +12,9 @@ public static class ProcessCardStyleKeys
     /// <summary>正文字号（页面默认字号）</summary>
     public const string PageFontSize = "PageFontSize";
 
+    /// <summary>页眉主标题文字（可自由填写，支持换行 1~2 行）</summary>
+    public const string HeaderTitle = "HeaderTitle";
+
     /// <summary>主标题字体族（工艺流转卡标题）</summary>
     public const string HeaderFontFamily = "HeaderFontFamily";
 

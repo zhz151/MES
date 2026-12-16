@@ -1,6 +1,8 @@
 using FluentAssertions;
+using MES.Core.Constants;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Data;
 using MES.Data.Entities.Quality;
@@ -29,6 +31,9 @@ public class QualityTestAttachmentServiceTests : TestBase
     }
 
     private QualityTestAttachmentService CreateService(AppDbContext ctx) => new(ctx, _storage.Object);
+
+    private QualityTestAttachmentService CreateService(AppDbContext ctx, IConfigParameterService configService)
+        => new(ctx, _storage.Object, configService);
 
     private static async Task<HardnessTest> SeedHardnessAsync(AppDbContext ctx, string batchNo = "B001")
     {
@@ -135,6 +140,27 @@ public class QualityTestAttachmentServiceTests : TestBase
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限*");
         (await svc.GetAttachmentsAsync(QualityTestType.HardnessTest, record.Id))
             .Should().HaveCount(svc.MaxAttachmentCount);
+    }
+
+    [Fact]
+    public async Task 新增_张数上限读配置表()
+    {
+        using var ctx = CreateDbContext();
+        var record = await SeedHardnessAsync(ctx);
+        var configMock = new Mock<IConfigParameterService>();
+        configMock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>()))
+            .ReturnsAsync(new Dictionary<string, decimal>
+            {
+                [QualityThresholdKeys.PhotoMaxPerRecordKey] = 2m
+            });
+        var svc = CreateService(ctx, configMock.Object);
+
+        await svc.AddAttachmentAsync(QualityTestType.HardnessTest, record.Id, Bytes(1), "p0.jpg", "image/jpeg");
+        await svc.AddAttachmentAsync(QualityTestType.HardnessTest, record.Id, Bytes(1), "p1.jpg", "image/jpeg");
+        var act = async () => await svc.AddAttachmentAsync(
+            QualityTestType.HardnessTest, record.Id, Bytes(1), "p2.jpg", "image/jpeg");
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限（2 张）*");
     }
 
     [Fact]

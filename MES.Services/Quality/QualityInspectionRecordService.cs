@@ -117,7 +117,7 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         int? sectionQuantity = null;
         if (batch.CurrentValidQty.HasValue)
         {
-            var ratio = 1;
+            decimal ratio = 1;
             foreach (var pg in groups
                 .Where(p => p.GetNonEmptySections().Count > 0)
                 .OrderBy(p => p.SequenceNumber)
@@ -2204,6 +2204,13 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
 
     public int MaxAttachmentCount => QualityPhotoLimits.PerRecord;
 
+    /// <summary>照片张数上限（按记录计数，QualityThreshold.PhotoMaxPerRecord，默认 4）</summary>
+    private async Task<int> GetPhotoMaxPerRecordAsync()
+        => QualityPhotoLimits.ResolvePerRecord(await GetConfigAsync(
+            QualityThresholdKeys.Category,
+            QualityThresholdKeys.PhotoMaxPerRecordKey,
+            QualityThresholdKeys.PhotoMaxPerRecordDefault));
+
     public long MaxAttachmentSizeBytes => _storage.MaxFileSizeBytes;
 
     public async Task<List<QualityInspectionRecordAttachmentDto>> GetAttachmentsAsync(int id)
@@ -2231,8 +2238,9 @@ public class QualityInspectionRecordService : IQualityInspectionRecordService
         if (!exists) throw new BusinessException($"成品检验记录不存在(Id={id})");
 
         var count = await _context.QualityInspectionRecordAttachments.CountAsync(a => a.QualityInspectionRecordId == id);
-        if (count >= QualityPhotoLimits.PerRecord)
-            throw new BusinessException($"照片数量已达上限（{QualityPhotoLimits.PerRecord} 张）");
+        var maxCount = await GetPhotoMaxPerRecordAsync();
+        if (count >= maxCount)
+            throw new BusinessException($"照片数量已达上限（{maxCount} 张）");
 
         // IFormFile 流可寻址，直接取长度；不可寻址时由后端兜底为 0（仅展示用途）
         var sizeBytes = content.CanSeek ? content.Length : 0L;

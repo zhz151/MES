@@ -23,14 +23,20 @@ public class ProductionSummaryQueryService : IProductionSummaryQueryService
         _context = context;
     }
 
-    // 冷轧工段按生产模式分化时允许保留的生产模式（含暂未收录 ProcessKeys 的 90 冷轧）；
+    // 冷轧工段按生产模式分化时允许保留的生产模式（含 ProcessKeys.All 未收录的 90 冷轧）；
     // 其余生产模式的冷轧工段记录视为脏数据丢弃（与旧「冷轧拔分化行」口径一致）。
     private static readonly HashSet<string> ColdRollingSectionProcesses = new(StringComparer.Ordinal)
     {
         ProcessKeys.ColdRoll60, ProcessKeys.ColdRoll50, ProcessKeys.ColdRoll30,
         ProcessKeys.ColdRoll20, ProcessKeys.ThreeRollColdRoll, ProcessKeys.ColdDraw,
-        "90冷轧"
+        ProcessKeys.ColdRoll90
     };
+
+    // 90 冷轧历史数据可能以中文「90冷轧」存储（ProcessKeys 未收录其中文名），归一为稳定 Key ProcessKeys.ColdRoll90。
+    private const string ColdRoll90LegacyName = "90冷轧";
+
+    // 90 冷轧排同工段最前（与旧分化行序一致）。
+    private const int ColdRoll90SortIndex = -1;
 
     // 工段规范中文 → SectionDefs.All 序号（行排序用）
     private static readonly Dictionary<string, int> SectionOrderIndex = BuildSectionOrderIndex();
@@ -303,12 +309,12 @@ public class ProductionSummaryQueryService : IProductionSummaryQueryService
             ? "内抛+内修磨"
             : SectionKeys.ToChinese(sectionKey) ?? sectionKey;
 
-    /// <summary>生产模式归一为 Key（中文/别名 → Key；90 冷轧统一「90冷轧」；空 → null）。</summary>
+    /// <summary>生产模式归一为 Key（中文/别名 → Key；90 冷轧统一 ColdRoll90；空 → null）。</summary>
     private static string? NormalizeProcessKey(string? processName)
     {
         if (string.IsNullOrWhiteSpace(processName)) return null;
         var trimmed = processName.Trim();
-        if (trimmed == "ColdRoll90" || trimmed == "90冷轧") return "90冷轧";
+        if (trimmed == ProcessKeys.ColdRoll90 || trimmed == ColdRoll90LegacyName) return ProcessKeys.ColdRoll90;
         return ProcessKeys.ToKey(trimmed) ?? trimmed;
     }
 
@@ -335,7 +341,7 @@ public class ProductionSummaryQueryService : IProductionSummaryQueryService
     private static int ProcessIndex(string? process)
     {
         if (process == null) return int.MaxValue;
-        if (process == "90冷轧") return -1; // 90 冷轧排最前（与旧分化行序一致）
+        if (process == ProcessKeys.ColdRoll90) return ColdRoll90SortIndex;
         var idx = Array.IndexOf(ProcessKeys.All, process);
         return idx >= 0 ? idx : ProcessKeys.All.Length;
     }

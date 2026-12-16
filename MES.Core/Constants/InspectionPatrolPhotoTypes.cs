@@ -9,8 +9,8 @@ public static class InspectionPatrolPhotoTypes
     /// <summary>巡检照片</summary>
     public const string Patrol = "Patrol";
 
-    /// <summary>照片张数上限</summary>
-    public const int MaxPerType = QualityPhotoLimits.PerType;
+    /// <summary>照片张数上限（配置表 QualityThreshold.PhotoMaxPerType，默认 4）</summary>
+    public static int MaxPerType => QualityPhotoLimits.PerType;
 
     /// <summary>全部类型（校验用）</summary>
     public static readonly string[] All = { Patrol };

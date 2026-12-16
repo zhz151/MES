@@ -1631,14 +1631,14 @@ public class BatchPlanServiceTests : TestBase
         using var ctx = CreateDbContext();
         var today = DateTime.Today;
         await AddRecord(ctx, ProcessKeys.ColdRoll30, SectionKeys.ColdRolling, today, 500m);   // 冷轧 | 30冷轧
-        await AddRecord(ctx, "90冷轧", SectionKeys.ColdRolling, today, 700m);                  // 冷轧 | 90冷轧（中文，暂未收录 ProcessKeys）
+        await AddRecord(ctx, "90冷轧", SectionKeys.ColdRolling, today, 700m);                  // 冷轧 | 90冷轧（中文历史值 → 归一为 ColdRoll90）
         await AddRecord(ctx, ProcessKeys.RoughTubeProcessing, SectionKeys.ColdRolling, today, 999m); // 非冷轧生产模式 → 丢弃
 
         var svc = CreateService(ctx);
         var rows = await svc.GetSummaryAsync();
 
         Row(rows, "冷轧", ProcessKeys.ColdRoll30).TodayWeight.Should().Be(500m);
-        Row(rows, "冷轧", "90冷轧").TodayWeight.Should().Be(700m);
+        Row(rows, "冷轧", ProcessKeys.ColdRoll90).TodayWeight.Should().Be(700m);
         Row(rows, "合计").TodayWeight.Should().Be(1200m);   // 999 丢弃不计入合计
     }
 

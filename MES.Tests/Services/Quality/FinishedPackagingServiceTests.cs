@@ -6,6 +6,7 @@ using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
 using MES.Core.Exceptions;
 using MES.Core.Interfaces.Batch;
+using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.Infrastructure;
 using MES.Core.Models;
 using MES.Data;
@@ -33,6 +34,17 @@ public class FinishedPackagingServiceTests : TestBase
     private static FinishedPackagingService CreateService(
         AppDbContext ctx, IProductionRecordService productionRecordService)
         => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object, productionRecordService);
+
+    private static FinishedPackagingService CreateService(AppDbContext ctx, IConfigParameterService configService)
+        => new(ctx, new MemoryCache(new MemoryCacheOptions()), CreateStorageMock().Object,
+            Mock.Of<IProductionRecordService>(), configService: configService);
+
+    private static IConfigParameterService CreateConfigService(Dictionary<string, decimal> map)
+    {
+        var mock = new Mock<IConfigParameterService>();
+        mock.Setup(s => s.GetConfigMapAsync(It.IsAny<string>())).ReturnsAsync(map);
+        return mock.Object;
+    }
 
     /// <summary>附件存储 mock：上限 5MB、落盘返回固定文件名</summary>
     private static Mock<IAttachmentStorage> CreateStorageMock()
@@ -498,6 +510,43 @@ public class FinishedPackagingServiceTests : TestBase
     }
 
     [Fact]
+    public async Task CreateAsync_包装编号前缀与位数读配置表()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
+        await SeedBatchAsync(ctx, "PB-2", LengthStatus.NonFixed);
+        var cfg = CreateConfigService(new Dictionary<string, decimal>
+        {
+            [QualityThresholdKeys.PackagingNoPrefixAsciiKey] = 66m, // 'B'
+            [QualityThresholdKeys.PackagingSeqDigitsKey] = 4m
+        });
+        var svc = CreateService(ctx, cfg);
+
+        var d1 = await svc.CreateAsync(NewRequest("PB-1"));
+        var d2 = await svc.CreateAsync(NewRequest("PB-2"));
+
+        d1.PackagingNo.Should().Be("B261115-0001");
+        d2.PackagingNo.Should().Be("B261115-0002");
+    }
+
+    [Fact]
+    public async Task CreateAsync_包装编号配置非法值_回退默认前缀与3位()
+    {
+        var ctx = CreateDbContext();
+        await SeedBatchAsync(ctx, "PB-1", LengthStatus.NonFixed);
+        var cfg = CreateConfigService(new Dictionary<string, decimal>
+        {
+            [QualityThresholdKeys.PackagingNoPrefixAsciiKey] = 10m, // 非可见 ASCII → 回退 'P'
+            [QualityThresholdKeys.PackagingSeqDigitsKey] = 0m        // 非正 → 回退 3 位
+        });
+        var svc = CreateService(ctx, cfg);
+
+        var dto = await svc.CreateAsync(NewRequest("PB-1"));
+
+        dto.PackagingNo.Should().Be("P261115-001");
+    }
+
+    [Fact]
     public async Task UpdateAsync_包装编号保持不变()
     {
         var ctx = CreateDbContext();
@@ -825,6 +874,25 @@ public class FinishedPackagingServiceTests : TestBase
 
         await act.Should().ThrowAsync<BusinessException>().WithMessage("*照片数量已达上限*");
         (await svc.GetAttachmentsAsync(created.Id)).Should().HaveCount(4);
+    }
+
+    [Fact]
+    public async Task AddAttachmentAsync_张数上限读配置表()
+    {
+        var ctx = CreateDbContext();
+        var cfg = CreateConfigService(new Dictionary<string, decimal>
+        {
+            [QualityThresholdKeys.PhotoMaxPerRecordKey] = 2m
+        });
+        var svc = CreateService(ctx, cfg);
+        await SeedBatchAsync(ctx, "PB-P", LengthStatus.NonFixed);
+        var created = await svc.CreateAsync(NewRequest("PB-P"));
+
+        await svc.AddAttachmentAsync(created.Id, new MemoryStream(new byte[4]), "p0.png", "image/png");
+        await svc.AddAttachmentAsync(created.Id, new MemoryStream(new byte[4]), "p1.png", "image/png");
+        var act = async () => await svc.AddAttachmentAsync(created.Id, new MemoryStream(new byte[4]), "p2.png", "image/png");
+
+        await act.Should().ThrowAsync<BusinessException>().WithMessage("*上限（2 张）*");
     }
 
     [Fact]

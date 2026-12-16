@@ -17,6 +17,56 @@ else if (_visual == null)
 }
 else
 {
+    <!-- 基础信息（批次 / 投料 / 工单）——2026-12-16：置于已执行进度条上方；无标题，由不同底色区分；无数据字段不显示 -->
+    var batchBasics = BuildBatchBasics(_visual);
+    var materialBasics = BuildMaterialBasics(_visual);
+    var workOrderBasics = BuildWorkOrderBasics(_visual);
+    var heatRows = BuildHeatChemRows(_visual);
+    <div class="detail-basics mb-3">
+        @if (batchBasics.Count > 0)
+        {
+            <div class="detail-basics-block" Style="background:#e3f2fd;">
+                <div class="detail-basics-fields">
+                    @foreach (var f in batchBasics)
+                    {
+                        <div>
+                            <div class="detail-basics-field-label">@f.Label</div>
+                            <div class="detail-basics-field-value">@f.Value</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        @if (materialBasics.Count > 0)
+        {
+            <div class="detail-basics-block" Style="background:#e8f5e9;">
+                <div class="detail-basics-fields">
+                    @foreach (var f in materialBasics)
+                    {
+                        <div>
+                            <div class="detail-basics-field-label">@f.Label</div>
+                            <div class="detail-basics-field-value">@f.Value</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+        @if (workOrderBasics.Count > 0)
+        {
+            <div class="detail-basics-block" Style="background:#f3e5f5;">
+                <div class="detail-basics-fields">
+                    @foreach (var f in workOrderBasics)
+                    {
+                        <div>
+                            <div class="detail-basics-field-label">@f.Label</div>
+                            <div class="detail-basics-field-value">@f.Value</div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
     <!-- 顶部统计条 -->
     <div class="d-flex flex-wrap align-center mb-3" Style="gap: 8px 24px;">
         <MudChip Size="Size.Small" Color="Color.Tertiary">
@@ -97,8 +147,7 @@ else
             <div class="detail-group-card">
                 <!-- 组标题 -->
                 <div class="detail-group-header">
-                    @ProcessDisplayHelper.GetProcessNameText(group.ProcessName)
-                    <span class="detail-group-count">(@group.CompletedSections/@group.TotalSections)</span>
+                    @FormatGroupHeader(group)
                 </div>
                 <!-- 工段卡片列表 -->
                 <div class="detail-section-list">
@@ -145,6 +194,76 @@ else
         }
 
     </div>
+
+    <!-- 炉号化学成分：按批次投料炉号取质量上下文，第1行炉号登记，第2行化学检验 -->
+    <div class="mt-3">
+        <div class="detail-quality-title">炉号化学成分</div>
+        <div class="detail-heat-table-wrap">
+            <table class="detail-heat-table">
+                <thead>
+                    <tr>
+                        <th>炉号</th>
+                        <th>牌号登记/工厂</th>
+                        <th>日期来料/检验</th>
+                        <th>单位/检验员</th>
+                        @foreach (var label in HeatChemLabels)
+                        {
+                            <th>@label</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (heatRows.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="@(HeatChemLabels.Length + 4)" class="detail-heat-empty">炉号未登记</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        @foreach (var row in heatRows)
+                        {
+                            <tr>
+                                <td>@row.HeatNo</td>
+                                <td>@row.Grade</td>
+                                <td>@row.Date</td>
+                                <td>@row.UnitOrInspector</td>
+                                @foreach (var value in row.Values)
+                                {
+                                    <td>@value</td>
+                                }
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 批次理化检测：8 类分属块，无数据的分属块不显示，全部无数据则整块不显示 -->
+    @if (_visual.LabTests.Count > 0)
+    {
+        <div class="mt-3">
+            <div class="detail-quality-title">批次理化检测</div>
+            <div class="detail-lab-grid">
+                @foreach (var block in _visual.LabTests)
+                {
+                    <div class="detail-lab-block">
+                        <div class="detail-lab-block-title">@block.Title <span class="detail-lab-block-meta">[@block.Date @block.Inspector]</span></div>
+                        <div class="detail-basics-fields">
+                            @foreach (var f in block.Fields)
+                            {
+                                <div>
+                                    <div class="detail-basics-field-label">@f.Label</div>
+                                    <div class="detail-basics-field-value">@f.Value</div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
 }
 
 @code {
@@ -283,20 +402,127 @@ else
 
     private static string FormatWt(decimal? v) => v.HasValue ? DisplayHelper.FormatWeight1(v.Value) : "0";
 
-    private static void AddQtyWtSegs(List<string> segs, SectionVisualDto s)
+    private static string FormatLength(decimal? value)
+        => value.HasValue ? $"{DisplayHelper.FormatNullableDecimal(value)} mm" : "-";
+
+    // ========== 基础信息（批次 / 投料 / 工单）==========
+    // 2026-12-16：置于已执行进度条上方；无标题，用不同底色区分；无数据值的字段不显示
+
+    private static void AddField(List<(string Label, string Value)> list, string label, string? value)
     {
-        // 支数仅 断切/冷轧拔/油管断 + 8 个检验项 + 委外 显示，去油酸洗及其它工段不显支数，只显重量
-        if (IsPieceCountKind(s) && s.Quantity.HasValue) segs.Add($"{s.Quantity}支");
-        if (s.Weight.HasValue) segs.Add($"{s.Weight:G29}kg");
+        if (!string.IsNullOrWhiteSpace(value))
+            list.Add((label, value));
     }
 
-    /// <summary>卡片数量是否带"支数"：断切/冷轧拔/油管断 + 全部 8 个检验项，或委外（发出量）。</summary>
-    private static bool IsPieceCountKind(SectionVisualDto s)
+    private static List<(string Label, string Value)> BuildBatchBasics(BatchTrackingVisualDto v)
     {
-        if (s.OutsourceVendor != null) return true; // 委外发出/回收带支数
-        var key = SectionKeys.ToKey(s.SectionName);
-        return key is SectionKeys.CutToLength or SectionKeys.ColdRolling or SectionKeys.OilPipeCut
-            || InspectionItemDefs.IsInspectionItemField(key);
+        var fields = new List<(string Label, string Value)>();
+        AddField(fields, "生产批号", v.ProductionBatchNo);
+        AddField(fields, "挂牌号", v.TagNo);
+        if (v.ProductionType.HasValue) AddField(fields, "生产类型", DisplayHelper.GetProductionTypeText(v.ProductionType.Value));
+        if (v.ManufacturingItem.HasValue) AddField(fields, "制造物品", DisplayHelper.GetOrderMatchText(v.ManufacturingItem.Value));
+        if (v.ManufacturingStatus.HasValue) AddField(fields, "制造状态", DisplayHelper.GetDeliveryStateText(v.ManufacturingStatus.Value));
+        AddField(fields, "制态附录", v.ManufacturingStatusAppendix);
+        if (v.ProductionRatio > 0) AddField(fields, "制成倍数", v.ProductionRatio.ToString());
+        return fields;
+    }
+
+    private static List<(string Label, string Value)> BuildMaterialBasics(BatchTrackingVisualDto v)
+    {
+        var fields = new List<(string Label, string Value)>();
+        if (v.InputType.HasValue) AddField(fields, "投料类型", DisplayHelper.GetInputTypeText(v.InputType.Value));
+        if (v.SourceMaterialType.HasValue) AddField(fields, "原料类型", DisplayHelper.GetMaterialFormText(v.SourceMaterialType.Value));
+        AddField(fields, "来料单位", v.SourceName);
+        AddField(fields, "炉号", v.SourceHeatNo);
+        AddField(fields, "工厂牌号", v.SourcePlantGrade);
+        AddField(fields, "规格", v.SourceSpecification);
+        if (v.SourceLengthStatus.HasValue) AddField(fields, "长度状态", DisplayHelper.GetLengthStatusText(v.SourceLengthStatus.Value));
+        if (v.SourceInputQuantity.HasValue) AddField(fields, "领料支数", $"{v.SourceInputQuantity} 支");
+        if (v.SourceInputWeight.HasValue) AddField(fields, "领料重量", $"{DisplayHelper.FormatWeight1(v.SourceInputWeight)} kg");
+        return fields;
+    }
+
+    private static List<(string Label, string Value)> BuildWorkOrderBasics(BatchTrackingVisualDto v)
+    {
+        var fields = new List<(string Label, string Value)>();
+        AddField(fields, "工单号", v.WorkOrderNo);
+        if (v.DeliveryState.HasValue) AddField(fields, "交货状态", DisplayHelper.GetDeliveryStateText(v.DeliveryState.Value));
+        AddField(fields, "交态附录", v.DeliveryStateAppendix);
+        AddField(fields, "工厂牌号", v.PlantGrade);
+        AddField(fields, "成品规格", DisplayHelper.FormatSpecification(v.Specification));
+        if (v.OuterDiameterNegative != 0 || v.OuterDiameterPositive != 0)
+            AddField(fields, "外径公差", DisplayHelper.FormatTolerance(v.OuterDiameterNegative, v.OuterDiameterPositive));
+        if (v.WallThicknessNegative != 0 || v.WallThicknessPositive != 0)
+            AddField(fields, "壁厚公差", DisplayHelper.FormatTolerance(v.WallThicknessNegative, v.WallThicknessPositive));
+        if (v.LengthStatus.HasValue) AddField(fields, "长度状态", DisplayHelper.GetLengthStatusText(v.LengthStatus.Value));
+        if (v.MinLength.HasValue) AddField(fields, "最小长度", FormatLength(v.MinLength));
+        if (v.MaxLength.HasValue) AddField(fields, "最大长度", FormatLength(v.MaxLength));
+        return fields;
+    }
+
+    // ========== 炉号化学成分（2026-12-16，卡片最下方） ==========
+
+    private static readonly string[] HeatChemLabels =
+    {
+        "C%", "Si%", "Mn%", "P%", "S%", "Ni%", "Cr%", "Mo%",
+        "Cu%", "N%", "Nb%", "Ti%", "Fe%", "Al%", "W%", "V%"
+    };
+
+    private sealed record HeatChemDisplayRow(string HeatNo, string Grade, string Date, string UnitOrInspector, List<string> Values);
+
+    /// <summary>
+    /// 炉号化学成分展示行：无关联炉号（SourceHeatNo 为空）返回空列表 → 首行合并显示「炉号未登记」；
+    /// 有关联炉号时第1行=炉号登记、第2行=化学检验（化学检验无记录时不出现第2行）。
+    /// </summary>
+    private static List<HeatChemDisplayRow> BuildHeatChemRows(BatchTrackingVisualDto v)
+    {
+        var rows = new List<HeatChemDisplayRow>();
+        if (string.IsNullOrWhiteSpace(v.SourceHeatNo)) return rows;
+        if (v.HeatRegistration != null)
+            rows.Add(ToHeatChemDisplayRow(v.HeatRegistration));
+        if (v.HeatChemicalAnalysis != null)
+            rows.Add(ToHeatChemDisplayRow(v.HeatChemicalAnalysis));
+        return rows;
+    }
+
+    private static HeatChemDisplayRow ToHeatChemDisplayRow(HeatChemicalRowDto r)
+    {
+        decimal?[] values =
+        {
+            r.C, r.Si, r.Mn, r.P, r.S, r.Ni, r.Cr, r.Mo,
+            r.Cu, r.N, r.Nb, r.Ti, r.Fe, r.Al, r.W, r.V
+        };
+        return new HeatChemDisplayRow(
+            FmtChemText(r.HeatNo),
+            FmtChemText(r.Grade),
+            r.Date.HasValue ? r.Date.Value.ToString("yyyy-MM-dd") : "-",
+            FmtChemText(r.UnitOrInspector),
+            // 2026-12-16：元素值为空或 0 不显示（留空）
+            values.Select(v => v.HasValue && v.Value != 0m ? v.Value.ToString("G29") : "").ToList());
+    }
+
+    private static string FmtChemText(string? value)
+        => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
+
+    /// <summary>
+    /// 生产模式组标题：生产模式-[制造规格]-[1断断切倍率]-(已完成/总数)。
+    /// 制造规格为空省略；断切倍率为空或 1 省略断切段。
+    /// </summary>
+    private static string FormatGroupHeader(ProcessGroupVisualDto group)
+    {
+        var parts = new List<string> { ProcessDisplayHelper.GetProcessNameText(group.ProcessName) };
+        if (!string.IsNullOrWhiteSpace(group.ManufacturingSpec))
+            parts.Add($"[{group.ManufacturingSpec}]");
+        if (group.CuttingTreatment.HasValue && group.CuttingTreatment.Value != 1m)
+            parts.Add($"[1断{group.CuttingTreatment.Value.ToString("G29")}]");
+        parts.Add($"({group.CompletedSections}/{group.TotalSections})");
+        return string.Join("-", parts);
+    }
+
+    private static void AddQtyWtSegs(List<string> segs, SectionVisualDto s)
+    {
+        if (s.Quantity.HasValue) segs.Add($"{s.Quantity}支");
+        if (s.Weight.HasValue) segs.Add($"{s.Weight:G29}kg");
     }
 
     /// <summary>

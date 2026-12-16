@@ -20,6 +20,7 @@
 @inject ProcessDefinitionService ProcessDefinitionService
 @inject DictValueDefinitionService DictValueDefinitionService
 @inject GradeMappingService GradeMappingService
+@inject ConfigParameterService ConfigParameterService
 @attribute [Authorize(Roles = Roles.Policies.BatchEdit)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4" id="batch-edit-form">
@@ -63,7 +64,7 @@
                     </div>
                 </CardHeaderContent>
                 <CardHeaderActions>
-                    @if (!_isSplitMode)
+                    @if (!_isSplitMode && _selectedSources.Any(s => s.SourceType == BatchInputType.Warehouse))
                     {
                         <MudButton Variant="Variant.Outlined" Color="Color.Info" Size="Size.Small"
                                    StartIcon="@Icons.Material.Filled.Refresh"
@@ -111,8 +112,8 @@
                     </div>
                     <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">炉号</span>
-                        <!-- 炉号以仓库出库为准，只读（2026-11-08） -->
-                        <MudTextField T="string" @bind-Value="request.SourceHeatNo" Disabled="true" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
+                        <!-- 炉号编辑生产批次时可手动修改（2026-12-16），非空保存优先于仓库快照 -->
+                        <MudTextField T="string" @bind-Value="request.SourceHeatNo" Dense="true" Variant="Variant.Outlined" Size="Size.Small" FullWidth="true" />
                     </div>
                     <div style="display:flex; flex-direction:column; flex:1 1 160px; min-width:0;">
                         <span style="font-size:12px; line-height:1.5; color:var(--mud-palette-text-secondary); margin-bottom:2px;">工厂牌号</span>
@@ -165,7 +166,7 @@
                         <MudTable Breakpoint="Breakpoint.None" T="SelectedSourceItem" Items="@_selectedSources" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
                                 <MudTh Style="min-width:100px;">来源类型</MudTh>
-                                <MudTh Style="min-width:140px;">来源批号</MudTh>
+                                <MudTh Style="min-width:140px;">来源入库号/批号</MudTh>
                                 <MudTh Style="min-width:100px;">原料类型</MudTh>
                                 <MudTh Style="min-width:100px;">入库来源</MudTh>
                                 <MudTh Style="min-width:100px;">来料单位</MudTh>
@@ -216,7 +217,10 @@
                                 <MudTd>@item.WarehouseName</MudTd>
                                 <MudTd>@item.WorkOrderNo</MudTd>
                                 <MudTd>
-                                    <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Info" Size="Size.Small" Title="按来源库存批次填充" OnClick="@(() => FillFromSourceItem(item))" />
+                                    @if (item.SourceType == BatchInputType.Warehouse)
+                                    {
+                                        <MudIconButton Icon="@Icons.Material.Filled.Refresh" Color="Color.Info" Size="Size.Small" Title="按来源库存批次填充" OnClick="@(() => FillFromSourceItem(item))" />
+                                    }
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" Title="删除" OnClick="@(() => RemoveSourceItem(item))" />
                                 </MudTd>
                             </RowTemplate>
@@ -241,7 +245,7 @@
                         <MudTable Breakpoint="Breakpoint.None" T="string" Items="@(new[] { originalBatch.ProductionBatchNo })" Dense="true" Hover="true" Elevation="0" Class="auto-table compact-table">
                             <HeaderContent>
                                 <MudTh Style="min-width:100px;">来源类型</MudTh>
-                                <MudTh Style="min-width:140px;">来源批号</MudTh>
+                                <MudTh Style="min-width:140px;">来源入库号/批号</MudTh>
                                 <MudTh Style="min-width:100px;">领料支数</MudTh>
                                 <MudTh Style="min-width:110px;">领料重量(kg)</MudTh>
                             </HeaderContent>
@@ -743,7 +747,7 @@
                                 @if (GetPgCol("CuttingTreatment").Visible) { <MudTh Style="min-width:80px;">断切倍率</MudTh> }
                                 @if (GetPgCol("InnerDieSpec").Visible) { <MudTh Style="min-width:80px;">内模规</MudTh> }
                                 @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTh Style="min-width:90px;">热处理温度</MudTh> }
-                                @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">热处理保温</MudTh> }
+                                @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTh Style="min-width:90px;">保温时长</MudTh> }
                                 @if (GetPgCol("Remark").Visible) { <MudTh Style="min-width:120px;">备注</MudTh> }
                                 @foreach (var sc in _sectionCols)
                                 {
@@ -772,7 +776,7 @@
                                 @if (GetPgCol("OuterDiameterTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.OuterDiameterTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                                 @if (GetPgCol("WallThicknessTolerance").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.WallThicknessTolerance" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                                 @if (GetPgCol("ManufacturingLength").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.ManufacturingLength" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
-                                @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="int?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" HideSpinButtons="true" Min="1" /></MudTd> }
+                                @if (GetPgCol("CuttingTreatment").Visible) { <MudTd><MudNumericField T="decimal?" @bind-Value="pg.CuttingTreatment" Dense="true" Variant="Variant.Outlined" Size="Size.Small" Format="G29" HideSpinButtons="true" /></MudTd> }
                                 @if (GetPgCol("InnerDieSpec").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.InnerDieSpec" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                                 @if (GetPgCol("HeatTreatmentTemp").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentTemp" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
                                 @if (GetPgCol("HeatTreatmentSoak").Visible) { <MudTd><MudTextField T="string" @bind-Value="pg.HeatTreatmentSoak" Dense="true" Variant="Variant.Outlined" Size="Size.Small" /></MudTd> }
@@ -806,6 +810,10 @@
     private bool isLoading = true;
     private bool _isSubmitting;
     private bool _isArrowNavSetup;
+    /// <summary>每生产模式加工损耗率（配置表 ProcessingDiscount/GroupDiscountRate，缺省 0.025）</summary>
+    private decimal _groupDiscountRate = 0.025m;
+    /// <summary>投料单重偏差容差（配置表 ProductionThreshold/UnitWeightToleranceRatio，缺省 0.10）</summary>
+    private decimal _unitWeightToleranceRatio = 0.10m;
 
     // ========== 批次拆分模式（先拆再改：只创建子批次，不动原批次） ==========
     private bool _isSplitMode;
@@ -835,7 +843,7 @@
         /// <summary>来源库存批次 Id（仅「仓库投料」行有值）</summary>
         public int? InventoryBatchId { get; set; }
         public long? OutboundRecordId { get; set; }
-        /// <summary>来源批号（仓库投料 = 入库号；原批次拆分 = 源生产批号）</summary>
+        /// <summary>来源入库号/批号（仓库投料 = 入库号；原批次拆分 = 源生产批号）</summary>
         public string InventoryBatchNo { get; set; } = null!;
         public MaterialForm? MaterialType { get; set; }
         public string? InboundSource { get; set; }
@@ -1076,7 +1084,7 @@
         public string? OuterDiameterTolerance { get; set; }
         public string? WallThicknessTolerance { get; set; }
         public string? ManufacturingLength { get; set; }
-        public int? CuttingTreatment { get; set; }
+        public decimal? CuttingTreatment { get; set; }
         public string? InnerDieSpec { get; set; }
         public string? HeatTreatmentTemp { get; set; }
         public string? HeatTreatmentSoak { get; set; }
@@ -1155,7 +1163,8 @@
             LoadAvailableBatchesAsync(),
             InitWorkOrderColumnsAsync(),
             InitTechReqColumnsAsync(),
-            InitProcessGroupColumnsAsync());
+            InitProcessGroupColumnsAsync(),
+            LoadWeightConfigsAsync());
 
         // 用仓库实时数据更新来源工单号
         if (originalBatch != null && !string.IsNullOrEmpty(originalBatch.SourceInventoryBatchNo))
@@ -1163,6 +1172,31 @@
             var realTime = availableBatches.FirstOrDefault(b => b.InventoryBatchNo == originalBatch.SourceInventoryBatchNo);
             if (realTime != null)
                 editSourceWorkOrderNo = realTime.WorkOrderNo;
+        }
+    }
+
+    /// <summary>加载加工损耗率与投料单重偏差容差配置（失败保持缺省值，不阻断页面）</summary>
+    private async Task LoadWeightConfigsAsync()
+    {
+        try
+        {
+            var discountTask = ConfigParameterService.GetConfigMapAsync("ProcessingDiscount");
+            var thresholdTask = ConfigParameterService.GetConfigMapAsync("ProductionThreshold");
+            await Task.WhenAll(discountTask, thresholdTask);
+
+            var discount = await discountTask;
+            if (discount.Success && discount.Data != null
+                && discount.Data.TryGetValue("GroupDiscountRate", out var groupDiscountRate))
+                _groupDiscountRate = groupDiscountRate;
+
+            var threshold = await thresholdTask;
+            if (threshold.Success && threshold.Data != null
+                && threshold.Data.TryGetValue("UnitWeightToleranceRatio", out var toleranceRatio))
+                _unitWeightToleranceRatio = toleranceRatio;
+        }
+        catch
+        {
+            // 配置读取失败保持默认值（0.025 / 0.10）
         }
     }
 
@@ -1399,14 +1433,19 @@
 
     private void FillFromSourceItem(SelectedSourceItem item)
     {
-        request.SourceInventoryBatchNo = item.InventoryBatchNo;
+        // 仅仓库投料行才回填「来源入库号」；编辑页来源行来自 SourceBatchItemDto（无长度状态/单支重），
+        // 这两项为空时保留批次头原值，避免被强制改成非定尺或清空（拆分行的批号是源生产批号，不是入库号）
+        if (item.SourceType == BatchInputType.Warehouse)
+            request.SourceInventoryBatchNo = item.InventoryBatchNo;
         request.SourceMaterialType = item.MaterialType;
         request.SourceName = item.SourceName;
         request.SourceHeatNo = item.HeatNo;
         request.SourcePlantGrade = item.PlantGrade;
         request.SourceSpecification = item.Specification;
-        request.SourceLengthStatus = string.IsNullOrEmpty(item.LengthStatus) ? LengthStatus.NonFixed : Enum.Parse<LengthStatus>(item.LengthStatus);
-        request.SourceUnitWeight = item.UnitWeight;
+        if (!string.IsNullOrEmpty(item.LengthStatus))
+            request.SourceLengthStatus = Enum.Parse<LengthStatus>(item.LengthStatus);
+        if (item.UnitWeight.HasValue)
+            request.SourceUnitWeight = item.UnitWeight;
         request.InputQuantity = item.InputQuantity;
         request.InputWeight = item.InputWeight;
         request.InputType = item.SourceType;
@@ -1433,14 +1472,17 @@
     {
         if (_selectedSources.Count == 0) return;
         var first = _selectedSources[0];
-        request.SourceInventoryBatchNo = first.InventoryBatchNo;
+        if (first.SourceType == BatchInputType.Warehouse)
+            request.SourceInventoryBatchNo = first.InventoryBatchNo;
         request.SourceMaterialType = first.MaterialType;
         request.SourceName = first.SourceName;
         request.SourceHeatNo = first.HeatNo;
         request.SourcePlantGrade = first.PlantGrade;
         request.SourceSpecification = first.Specification;
-        request.SourceLengthStatus = string.IsNullOrEmpty(first.LengthStatus) ? LengthStatus.NonFixed : Enum.Parse<LengthStatus>(first.LengthStatus);
-        request.SourceUnitWeight = first.UnitWeight;
+        if (!string.IsNullOrEmpty(first.LengthStatus))
+            request.SourceLengthStatus = Enum.Parse<LengthStatus>(first.LengthStatus);
+        if (first.UnitWeight.HasValue)
+            request.SourceUnitWeight = first.UnitWeight;
         request.InputType = _selectedSources.Any(s => s.SourceType == BatchInputType.Warehouse)
             ? BatchInputType.Warehouse
             : _selectedSources.Any(s => s.SourceType == BatchInputType.EntrustedProcessing)
@@ -1883,7 +1925,7 @@
         }
     }
 
-    // ========== 生产模式行自动填充（内模规 / 热处理温度 / 热处理保温） ==========
+    // ========== 生产模式行自动填充（内模规 / 热处理温度 / 保温时长） ==========
 
     // 建议固溶温度缓存（工厂牌号 → 建议固溶温度），避免逐行重复请求
     private readonly Dictionary<string, decimal?> _solutionTempCache = new(StringComparer.OrdinalIgnoreCase);
@@ -1893,7 +1935,7 @@
         => string.IsNullOrWhiteSpace(request.PlantGrade) ? originalBatch?.PlantGrade : request.PlantGrade;
 
     /// <summary>
-    /// 制造规格变更：内模规与热处理保温都依赖它，两项一并重算
+    /// 制造规格变更：内模规与保温时长都依赖它，两项一并重算
     /// </summary>
     private async Task OnManufacturingSpecChanged(EditProcessGroupItem pg)
         => await AutoFillProcessGroupAsync(pg, innerDie: true, heatTreatment: true);
@@ -1922,7 +1964,7 @@
                 : null;
         }
 
-        // 热处理温度 = 牌号对照建议固溶温度 + ±10℃ 标注；热处理保温 = 壁厚 × 2.5
+        // 热处理温度 = 牌号对照建议固溶温度 + ±10℃ 标注；保温时长 = 壁厚 × 2.5
         // （固溶 / 光亮退火有值时；两者都无值 → 清空）
         if (heatTreatment)
         {
@@ -1968,7 +2010,7 @@
             new() { Key = "CuttingTreatment", Label = "断切倍率", Visible = true },
             new() { Key = "InnerDieSpec", Label = "内模规", Visible = true },
             new() { Key = "HeatTreatmentTemp", Label = "热处理温度", Visible = true },
-            new() { Key = "HeatTreatmentSoak", Label = "热处理保温", Visible = true },
+            new() { Key = "HeatTreatmentSoak", Label = "保温时长", Visible = true },
             new() { Key = "Remark", Label = "备注", Visible = true },
         };
 
@@ -2354,12 +2396,15 @@
             errors.Add("生产模式存在名称为空的记录");
         ValidateEditProcessGroups(editProcessGroups, errors, _processOptions);
 
-        // 断切倍率累乘（空 = 1）必须等于制成倍数
-        var cuttingProduct = 1L;
-        foreach (var pg in editProcessGroups)
-            cuttingProduct *= pg.CuttingTreatment ?? 1;
-        if (cuttingProduct != effectiveProductionRatio)
-            errors.Add($"断切倍率累乘（{cuttingProduct}）与制成倍数（{effectiveProductionRatio}）不一致，请核对各生产模式的断切倍率");
+        // 断切倍率累乘（空 = 1）必须等于制成倍数（有生产模式时校验，与后端 SaveAllAsync 同口径）
+        if (editProcessGroups.Count > 0)
+        {
+            var cuttingProduct = 1m;
+            foreach (var pg in editProcessGroups)
+                cuttingProduct *= pg.CuttingTreatment ?? 1;
+            if (cuttingProduct != effectiveProductionRatio)
+                errors.Add($"断切倍率累乘（{cuttingProduct.ToString("G29")}）与制成倍数（{effectiveProductionRatio}）不一致，请核对各生产模式的断切倍率");
+        }
 
         // 最大生产模式序号的制造规格必须等于工单成品规格
         var effectiveWoNo3 = request.WorkOrderNo ?? originalBatch!.WorkOrderNo;
@@ -2420,14 +2465,16 @@
         {
             var woUnitWeight = effectiveTotalWeight / (decimal)effectiveTotalQuantity;
             var theoUnitWeight = ComputeEditTheoreticalUnitWeight();
+            var tolerancePercent = _unitWeightToleranceRatio * 100m;
 
             if (theoUnitWeight.HasValue
-                && (woUnitWeight > theoUnitWeight.Value * 1.10m || woUnitWeight < theoUnitWeight.Value * 0.90m))
+                && (woUnitWeight > theoUnitWeight.Value * (1m + _unitWeightToleranceRatio)
+                    || woUnitWeight < theoUnitWeight.Value * (1m - _unitWeightToleranceRatio)))
             {
                 var dialog = await DialogService.ShowAsync<ConfirmDialog>("投料单重存疑", new DialogParameters
                 {
                     ["Title"] = "投料单重存疑",
-                    ["ContentText"] = $"投料推算的成品单支重量（{theoUnitWeight:0.#}kg）与工单平均单支重量（{woUnitWeight:0.#}kg）偏差超过10%，请确认投料数据是否正确。",
+                    ["ContentText"] = $"投料推算的成品单支重量（{theoUnitWeight:0.#}kg）与工单平均单支重量（{woUnitWeight:0.#}kg）偏差超过{tolerancePercent:0.#}%，请确认投料数据是否正确。",
                     ["ConfirmText"] = "仍然保存"
                 });
                 var result = await dialog.Result;
@@ -2449,6 +2496,56 @@
             {
                 Snackbar.Add(result.Message ?? "保存失败", Severity.Error);
                 return;
+            }
+
+            // 删除的生产模式存在关联记录：两次确认后才携 ForceDeleteRelated + CleanupToken 强制清理并保存
+            if (result.Data?.RequiresCleanupConfirm == true && result.Data.CleanupImpact != null)
+            {
+                var impact = result.Data.CleanupImpact;
+                var processNames = impact.RemovedProcessNames.Count > 0
+                    ? string.Join("、", impact.RemovedProcessNames)
+                    : "（未知）";
+                var detail = $"生产记录 {impact.ProductionRecordCount} 个、委外记录 {impact.SectionOutsourceCount} 个"
+                    + $"（含回收记录 {impact.OutsourceRecoveryCount} 条）、"
+                    + $"检验记录 {impact.QualityInspectionCount} 个、巡检记录 {impact.InspectionPatrolCount} 个、"
+                    + $"自检反馈 {impact.NonconformingFeedbackCount} 个、称重记录 {impact.BatchWeighingCount} 个";
+
+                var firstDialog = await DialogService.ShowAsync<ConfirmDialog>("删除生产模式将一并清理关联记录", new DialogParameters
+                {
+                    ["Title"] = "删除生产模式将一并清理关联记录",
+                    ["ContentText"] = $"以下生产模式将被删除：{processNames}；其关联记录将被一并清理：{detail}（合计 {impact.TotalCount} 条）。"
+                        + "清理将永久删除上述记录及附件，并重算批次跟踪；巡检关联的不合格报告会保留但断开来源引用。"
+                        + "本次尚未保存，点击「继续」后将再次确认。",
+                    ["ConfirmText"] = "继续",
+                    ["Color"] = Color.Warning
+                });
+                if ((await firstDialog.Result).Canceled)
+                {
+                    Snackbar.Add("已取消保存", Severity.Info);
+                    return;
+                }
+
+                var secondDialog = await DialogService.ShowAsync<ConfirmDialog>("再次确认删除并保存", new DialogParameters
+                {
+                    ["Title"] = "再次确认删除并保存",
+                    ["ContentText"] = $"请再次确认：将删除生产模式「{processNames}」并永久清理 {impact.TotalCount} 条关联记录（{detail}），此操作不可恢复。",
+                    ["ConfirmText"] = "确认删除并保存",
+                    ["Color"] = Color.Error
+                });
+                if ((await secondDialog.Result).Canceled)
+                {
+                    Snackbar.Add("已取消保存", Severity.Info);
+                    return;
+                }
+
+                saveRequest.ForceDeleteRelated = true;
+                saveRequest.CleanupToken = result.Data.CleanupToken;
+                var forced = await BatchService.SaveAllAsync(Id, saveRequest);
+                if (!forced.Success)
+                {
+                    Snackbar.Add(forced.Message ?? "保存失败", Severity.Error);
+                    return;
+                }
             }
 
             Snackbar.Add("保存成功", Severity.Success);
@@ -2783,9 +2880,14 @@
             if (pg.ProcessName == ProcessKeys.ColdDraw && pg.ColdRolling.HasValue)
                 errors.Add($"生产模式第{i + 1}行：生产模式「{ProcessDisplayHelper.GetProcessNameText(ProcessKeys.ColdDraw)}」不允许填写「{SectionDefs.ColdRolling}」工段，应改为「{SectionDefs.ColdDraw}」");
 
-            // 断切倍率只允许 ≥1 的整数（空 = 1）
+            // 断切倍率只允许 ≥1、最多 1 位小数（空 = 1）；为小数时备注必填
             if (pg.CuttingTreatment is < 1)
-                errors.Add($"生产模式第{i + 1}行：断切倍率必须为 ≥1 的整数");
+                errors.Add($"生产模式第{i + 1}行：断切倍率必须为 ≥1 的数（最多 1 位小数）");
+            else if (pg.CuttingTreatment.HasValue && decimal.Round(pg.CuttingTreatment.Value, 1) != pg.CuttingTreatment.Value)
+                errors.Add($"生产模式第{i + 1}行：断切倍率最多只能有 1 位小数");
+            else if (pg.CuttingTreatment.HasValue && decimal.Truncate(pg.CuttingTreatment.Value) != pg.CuttingTreatment.Value
+                     && string.IsNullOrWhiteSpace(pg.Remark))
+                errors.Add($"生产模式第{i + 1}行：断切倍率为小数时，备注不能为空");
 
             // 只有「断切」或「定尺」工段才涉及断切倍率；有其中一个时必须填写
             if ((pg.OilPipeCut.HasValue || pg.CutToLength.HasValue) && !pg.CuttingTreatment.HasValue)
@@ -2864,7 +2966,7 @@
     /// <summary>
     /// 与服务端 ComputeTheoreticalOutput 一致：基于当前表单数据重算理论单支重
     /// 理论成品支 = 有效支数 × 制成倍数
-    /// 理论成品重 = 有效重量 × MAX(0, 1 - 有效生产模式数 × 0.025)
+    /// 理论成品重 = 有效重量 × MAX(0, 1 - 有效生产模式数 × GroupDiscountRate（配置表 ProcessingDiscount，缺省 0.025）)
     /// 理论单支重 = 理论成品重 / 理论成品支（1位小数）
     /// </summary>
     private decimal? ComputeEditTheoreticalUnitWeight()
@@ -2883,7 +2985,7 @@
                 && pg.ProcessName != ProcessKeys.AdditionalFinalInspection
                 && HasNonEmptyEditSection(pg));
 
-        var discount = Math.Max(0, 1.0m - effectiveGroupCount * 0.025m);
+        var discount = Math.Max(0, 1.0m - effectiveGroupCount * _groupDiscountRate);
         var outputWeight = (int?)(weight.Value * discount);
 
         if (!outputWeight.HasValue || outputWeight.Value <= 0) return null;

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components.Authorization;
 using MES.Blazor.Services;
+using MES.Core.Constants;
 using MES.Core.Helpers;
 
 namespace MES.Blazor.Helpers;
@@ -63,5 +64,10 @@ public static class DisplayMapPreloader
         var dictDisplayMap = await services.GetRequiredService<DictValueDefinitionService>().GetDisplayMapAsync();
         if (dictDisplayMap != null)
             DictValueDisplayHelper.OverrideMap = dictDisplayMap;
+
+        // 预加载质量阈值配置（QualityThreshold）：注入质量照片张数上限（QualityPhotoLimits，缺项/失败回退默认值）
+        var qualityThresholdResp = await services.GetRequiredService<ConfigParameterService>()
+            .GetConfigMapAsync(QualityThresholdKeys.Category);
+        QualityPhotoLimits.ApplyConfig(qualityThresholdResp?.Success == true ? qualityThresholdResp.Data : null);
     }
 }
