@@ -1,0 +1,152 @@
+@namespace MES.Blazor.Shared
+@using MES.Blazor.Services
+@using MES.Core.Constants
+@using MES.Core.DTOs.Quality
+@inject NdtInspectionParamConfigService ConfigService
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6" Class="font-weight-bold">
+            <MudIcon Icon="@Icons.Material.Filled.Settings" Class="mr-2" Color="Color.Primary" />
+            参数配置
+        </MudText>
+    </TitleContent>
+    <DialogContent>
+        @if (_isLoading)
+        {
+            <div class="d-flex justify-center ma-4">
+                <MudProgressCircular Indeterminate Size="Size.Small" />
+            </div>
+        }
+        else
+        {
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                按检验项目维护新建无损检验报告时的参数默认值；新建页选中检验项目自动带出（仍可单条手工修改，不影响已保存报告）。
+                标样尺寸两组均为空、按报告手填；各类型不适用项留空并禁用。
+            </MudText>
+            <MudTabs>
+                <MudTabPanel Text="涡流">
+                    @RenderConfigFields(_eddy, isEddy: true)
+                </MudTabPanel>
+                <MudTabPanel Text="超声波">
+                    @RenderConfigFields(_ultra, isEddy: false)
+                </MudTabPanel>
+            </MudTabs>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton Variant="Variant.Text" Color="Color.Default"
+                   OnClick="Cancel" Disabled="@_isSubmitting">
+            取消
+        </MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   OnClick="SaveAsync" Disabled="@(_isLoading || _isSubmitting)"
+                   StartIcon="@Icons.Material.Filled.Save">
+            保存
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private MudDialogInstance MudDialog { get; set; } = default!;
+
+    private NdtInspectionParamConfigDto _eddy = new() { InspectionType = nameof(SectionKeys.EddyCurrent) };
+    private NdtInspectionParamConfigDto _ultra = new() { InspectionType = nameof(SectionKeys.Ultrasonic) };
+    private bool _isLoading = true;
+    private bool _isSubmitting;
+
+    private sealed class FieldDef
+    {
+        public string Label { get; init; } = string.Empty;
+        public Func<NdtInspectionParamConfigDto, string?> Get { get; init; } = _ => null;
+        public Action<NdtInspectionParamConfigDto, string?> Set { get; init; } = (_, _) => { };
+        /// <summary>涡流类型下不适用（留空并禁用）</summary>
+        public bool DisabledForEddy { get; init; }
+        /// <summary>超声波类型下不适用（留空并禁用）</summary>
+        public bool DisabledForUltrasonic { get; init; }
+    }
+
+    private static readonly List<FieldDef> Fields = new()
+    {
+        new() { Label = "检验仪器型号", Get = c => c.InstrumentModel, Set = (c, v) => c.InstrumentModel = v },
+        new() { Label = "检验方式", Get = c => c.NdtMethod, Set = (c, v) => c.NdtMethod = v },
+        new() { Label = "标样人工缺陷", Get = c => c.StandardSampleDefect, Set = (c, v) => c.StandardSampleDefect = v },
+        new() { Label = "探头类型", Get = c => c.ProbeType, Set = (c, v) => c.ProbeType = v, DisabledForEddy = true },
+        new() { Label = "耦合剂", Get = c => c.Couplant, Set = (c, v) => c.Couplant = v, DisabledForEddy = true },
+        new() { Label = "检测设备校准频率", Get = c => c.CalibrationFrequency, Set = (c, v) => c.CalibrationFrequency = v },
+        new() { Label = "检测频率", Get = c => c.DetectionFrequency, Set = (c, v) => c.DetectionFrequency = v },
+        new() { Label = "检测灵敏度", Get = c => c.DetectionSensitivity, Set = (c, v) => c.DetectionSensitivity = v, DisabledForUltrasonic = true },
+        new() { Label = "检测相位", Get = c => c.DetectionPhase, Set = (c, v) => c.DetectionPhase = v, DisabledForUltrasonic = true },
+        new() { Label = "检测速度", Get = c => c.DetectionSpeed, Set = (c, v) => c.DetectionSpeed = v },
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        var resp = await ConfigService.GetAllAsync();
+        if (resp.Success && resp.Data != null)
+        {
+            _eddy = resp.Data.FirstOrDefault(c =>
+                string.Equals(c.InspectionType, nameof(SectionKeys.EddyCurrent), StringComparison.OrdinalIgnoreCase))
+                ?? _eddy;
+            _ultra = resp.Data.FirstOrDefault(c =>
+                string.Equals(c.InspectionType, nameof(SectionKeys.Ultrasonic), StringComparison.OrdinalIgnoreCase))
+                ?? _ultra;
+        }
+        else
+        {
+            Snackbar.Add(resp.Message ?? "加载参数配置失败", Severity.Error);
+        }
+        _isLoading = false;
+    }
+
+    private RenderFragment RenderConfigFields(NdtInspectionParamConfigDto cfg, bool isEddy) => __builder =>
+    {
+        <MudGrid>
+            @foreach (var field in Fields)
+            {
+                var f = field;
+                var disabled = (isEddy && f.DisabledForEddy) || (!isEddy && f.DisabledForUltrasonic);
+                <MudItem xs="12" sm="6">
+                    <MudTextField T="string"
+                                  Label="@f.Label"
+                                  Value="@(disabled ? null : f.Get(cfg))"
+                                  ValueChanged="@(v => f.Set(cfg, string.IsNullOrWhiteSpace(v) ? null : v.Trim()))"
+                                  Disabled="@disabled"
+                                  Dense="true"
+                                  Variant="Variant.Outlined" />
+                </MudItem>
+            }
+        </MudGrid>
+    };
+
+    private void Cancel() => MudDialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        // 不适用项置空（服务端同口径清空）
+        _eddy.ProbeType = null;
+        _eddy.Couplant = null;
+        _ultra.DetectionSensitivity = null;
+        _ultra.DetectionPhase = null;
+
+        _isSubmitting = true;
+        try
+        {
+            var resp = await ConfigService.SaveAsync(new List<NdtInspectionParamConfigDto> { _eddy, _ultra });
+            if (resp.Success)
+            {
+                Snackbar.Add("参数配置已保存", Severity.Success);
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+            else
+            {
+                Snackbar.Add(resp.Message ?? "保存失败", Severity.Error);
+            }
+        }
+        finally
+        {
+            _isSubmitting = false;
+        }
+    }
+}

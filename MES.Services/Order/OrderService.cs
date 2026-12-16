@@ -483,7 +483,7 @@ public class OrderService : IOrderService
     {
         var now = DateTime.Today;
 
-        // 桶边界走配置表 DateBucket（与现负荷总量表同源）：默认 7/15/30/45/60
+        // 桶边界走配置表 DateBucket（与现负荷总量表同源）：默认 7/15/30/45/60（原硬编码兜底）
         var bucket1 = (int)await GetConfigAsync("DateBucket", "Bucket1", 7m);
         var bucket2 = (int)await GetConfigAsync("DateBucket", "Bucket2", 15m);
         var bucket3 = (int)await GetConfigAsync("DateBucket", "Bucket3", 30m);
@@ -2018,7 +2018,9 @@ public class OrderService : IOrderService
         if (salesOrder == null || salesOrder.Status != SalesOrderStatus.Confirmed)
             return;
 
-        var hasRecent = await _notificationService.HasRecentItemChangedNotificationAsync(salesOrder.OrderNumber, 5);
+        var dedupeMinutes = NotificationThresholdKeys.ResolveMinutes(
+            await GetConfigAsync(NotificationThresholdKeys.Category, NotificationThresholdKeys.OrderChangedDedupeMinutesKey, NotificationThresholdKeys.OrderChangedDedupeMinutesDefault));
+        var hasRecent = await _notificationService.HasRecentItemChangedNotificationAsync(salesOrder.OrderNumber, dedupeMinutes);
         if (hasRecent) return;
 
         await _notificationService.CreateAsync(

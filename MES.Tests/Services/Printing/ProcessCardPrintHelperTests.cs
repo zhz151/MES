@@ -206,7 +206,6 @@ public class ProcessCardPrintHelperTests
 
     private static byte[] Generate(Dictionary<string, string> style) =>
         ProcessCardPrintHelper.GeneratePdf(
-            "工 艺 流 转 卡",
             new List<ProductionBatch> { BuildBatch() },
             RealColumns(),
             companyName: null,

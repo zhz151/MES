@@ -522,6 +522,7 @@ public static class DbInitializer
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseCompleteDeviation", ParamValue = 200m, Remark = "采购完工绝对偏差(kg)" },
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseOverRatio", ParamValue = 1.05m, Remark = "采购超额比率阈值(实际采购/委外量>计划量×此比率判定超额采购/超额穿孔)" },
                 new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseOverDeviation", ParamValue = 100m, Remark = "采购超额绝对偏差(kg)：到料重量>计划×超额比率且超出量>此阈值判定超量到货" },
+                new() { Category = "PurchaseThreshold", CategoryDisplay = "物料-采购阈值", Context = "物料", ParamKey = "PurchaseDefaultLeadDays", ParamValue = 30m, Remark = "采购订单默认交货日期(今天+N 天)" },
                 // 委外侧（含委外回收比率；所属上下文由「批次」更正为「物料」，与实际消费点一致）
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverRatio", ParamValue = 1.05m, Remark = "工段委外超额回收比率阈值(工段委外回收重量>需求重量×此比率判定超量回收；穿孔子表见 SubcontractPiercingOverRatio)" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractOverDeviation", ParamValue = 100m, Remark = "工段委外超额回收绝对偏差(kg)：回收重量>需求×超额比率且超出量>此阈值判定超量到货" },
@@ -529,6 +530,9 @@ public static class DbInitializer
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "MultiSectionRecoveryRatio", ParamValue = 0.90m, Remark = "多工段委外回收比率阈值（起止工段不同时按此比率判定完成）" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverRatio", ParamValue = 1.05m, Remark = "穿孔委外超额回收比率阈值(子表净回收重量>需求重量×此比率，与工段委外分开配置)" },
                 new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "SubcontractPiercingOverDeviation", ParamValue = 100m, Remark = "穿孔委外超额回收绝对偏差(kg)：子表净回收>需求×比率且超出量>此阈值才判超量到货" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "PiercingMissingMinDisplayKg", ParamValue = 0.5m, Remark = "圆钢待穿孔缺少量进表下限(kg)：缺少量小于此值不列入待穿孔表并显示" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "DefaultRecoveryRate", ParamValue = 96.5m, Remark = "工段委外新建/编辑默认要求回收率(%)" },
+                new() { Category = "SubcontractThreshold", CategoryDisplay = "物料-委外阈值", Context = "物料", ParamKey = "RecoveryProgressCompleteThreshold", ParamValue = 95m, Remark = "工段委外收回进度条完成阈值(%)：已收回重量÷发出重量×100 ≥ 此值进度条显示完成" },
 
                 // ===== 受托加工阈值（完成存疑判定）=====
                 new() { Category = "EntrustedProcessingThreshold", CategoryDisplay = "订单-受托加工阈值", Context = "订单", ParamKey = "InboundOverRatePercent", ParamValue = 105m, Remark = "受托加工完成存疑阈值(%)：实时入库率(成品入库重量÷实收来料重量×100)超过此百分比判「完成存疑」" },
@@ -544,6 +548,8 @@ public static class DbInitializer
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "UnitWeightToleranceRatio", ParamValue = 0.10m, Remark = "投料单重存疑容差比率：投料推算成品单支重与工单平均单支重偏差超过此比率时弹出确认提示" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "SplitWeightMaxRatio", ParamValue = 1.1m, Remark = "批次拆分重量可疑判定上限倍率：子批次投料重量合计>源批次投料重量×此比率判可疑" },
                 new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "SplitWeightMinRatio", ParamValue = 0.8m, Remark = "批次拆分重量可疑判定下限倍率：子批次投料重量合计<源批次投料重量×此比率判可疑" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "RawMaterialLockInputRatio", ParamValue = 100m, Remark = "原料锁定档门槛：有效投料比率(%)低于此值且流转状态为未投产/在产时归入原料锁定档" },
+                new() { Category = "ProductionThreshold", CategoryDisplay = "批次-生产阈值", Context = "批次", ParamKey = "PhotoMaxPerRecord", ParamValue = 4m, Remark = "生产记录/轧拉坯称重记录照片张数上限（按记录计数，默认 4）" },
 
                 // ===== BatchPreLossRatio 投料预损系数（2026-11-13；仅定尺族批次，按生产模式逐个累加） =====
                 new() { Category = "BatchPreLossRatio", CategoryDisplay = "批次-投料预损系数", Context = "批次", ParamKey = "ColdRollRatio", ParamValue = 0.005m, Remark = "冷轧类生产模式预损系数(拉断定尺管不可交付)" },
@@ -585,6 +591,7 @@ public static class DbInitializer
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "FixedSatisfied", ParamValue = 110m, Remark = "定尺超量阈值(%)" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "NonFixedSatisfied", ParamValue = 112m, Remark = "非定尺超量阈值(%)" },
                 new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "SupplySatisfiedRate", ParamValue = 100m, Remark = "投料满足率(%)" },
+                new() { Category = "MaterialPlanStatus", CategoryDisplay = "工单-用料测算·状态阈值", Context = "工单", ParamKey = "DefaultDensity", ParamValue = 7.93m, Remark = "用料测算默认密度(g/cm³)，牌号密度缺失时兜底" },
                 // 2026-11-13：QualifiedRate「理论成品合格率」删除（唯一消费点在已恒空的返整批次循环内，2026-11-10 生产类型「返整」删除后失效）
 
                 // ===== ProcessingDiscount 加工折扣率 =====
@@ -623,6 +630,44 @@ public static class DbInitializer
                 new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PhotoMaxPerType", ParamValue = 4m, Remark = "质量照片张数上限（按照片类型计数）：巡检单每类照片最多张数（默认 4）" },
                 new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PackagingSeqDigits", ParamValue = 3m, Remark = "成品包装编号流水号位数（默认 3 位，如 P261115-001）" },
                 new() { Category = "QualityThreshold", CategoryDisplay = "质量-质量阈值", Context = "质量", ParamKey = "PackagingNoPrefixAscii", ParamValue = 80m, Remark = "成品包装编号前缀字符 ASCII 码（默认 80 = 字母 P）" },
+
+                // ===== 包装入库阈值（2026-12-16）=====
+                new() { Category = "PackagingThreshold", CategoryDisplay = "仓库-包装入库阈值", Context = "仓库", ParamKey = "WeightTolerance", ParamValue = 0.05m, Remark = "包装入库重量比较容差(kg)：入库容量校验与候选「已入完」判定共用" },
+
+                // ===== 仓库阈值（2026-12-16，与工单-入库完结阈值 WorkOrderWarehouseThreshold 不同类目）=====
+                new() { Category = "WarehouseThreshold", CategoryDisplay = "仓库-仓库阈值", Context = "仓库", ParamKey = "InboundCompleteProgressWindow", ParamValue = 4m, Remark = "普通入库完成判定进度窗口：批次当前进度距路线末端不超过该工位数即视为收尾阶段" },
+
+                // ===== 设备阈值（2026-12-16）=====
+                new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "PhotoMaxPerRecord", ParamValue = 4m, Remark = "维修记录照片张数上限（按记录计数，默认 4）" },
+                new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "DefaultInspectionCycleDays", ParamValue = 7m, Remark = "新建设备默认点检周期(天)" },
+                new() { Category = "EquipmentThreshold", CategoryDisplay = "设备-设备阈值", Context = "设备", ParamKey = "DefaultMaintCycleDays", ParamValue = 30m, Remark = "新建设备默认保养周期(天)" },
+
+                // ===== 排程阈值（2026-12-16）=====
+                new() { Category = "SchedulingThreshold", CategoryDisplay = "排程-排程阈值", Context = "排程", ParamKey = "ColdRollNearDays", ParamValue = 6m, Remark = "冷轧排程「近期」窗口(天)：PositionDiff ≤ 此值视为近期" },
+
+                // ===== 通知阈值（2026-12-16）=====
+                new() { Category = "NotificationThreshold", CategoryDisplay = "系统-通知阈值", Context = "系统", ParamKey = "WorkOrderChangedDedupeHours", ParamValue = 24m, Remark = "工单变更通知去重窗口(小时)" },
+                new() { Category = "NotificationThreshold", CategoryDisplay = "系统-通知阈值", Context = "系统", ParamKey = "OrderChangedDedupeMinutes", ParamValue = 5m, Remark = "订单变更通知去重窗口(分钟)" },
+
+                // ===== 订单阈值（2026-12-16）=====
+                new() { Category = "OrderThreshold", CategoryDisplay = "订单-订单阈值", Context = "订单", ParamKey = "ThroughputWindowMonths", ParamValue = 12m, Remark = "投料产出总况默认统计月数（近 N 个月）" },
+
+                // ===== 班次阈值（2026-12-16）=====
+                new() { Category = "ShiftThreshold", CategoryDisplay = "系统-班次阈值", Context = "系统", ParamKey = "DayShiftStartHour", ParamValue = 6m, Remark = "白班开始时刻(0~23 时)" },
+                new() { Category = "ShiftThreshold", CategoryDisplay = "系统-班次阈值", Context = "系统", ParamKey = "MiddleShiftStartHour", ParamValue = 18m, Remark = "中班开始时刻(0~23 时)" },
+
+                // ===== 单据编号规则（2026-12-16，仅流水号位数；前缀字符/日期格式由共享 Helper 常量承载）=====
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "PurchaseOrderSeqDigits", ParamValue = 3m, Remark = "采购订单号流水号位数（CG+yyMMdd+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "SubcontractOrderSeqDigits", ParamValue = 3m, Remark = "委外订单号流水号位数（WW+yyMMdd+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "SubcontractFinishedSeqDigits", ParamValue = 3m, Remark = "委外制成品单号流水号位数（WZ+yyMMdd+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EntrustedProcessingSeqDigits", ParamValue = 2m, Remark = "受托加工单号流水号位数（JG+yyMMdd+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EntrustedInventorySeqDigits", ParamValue = 3m, Remark = "受托加工台账单号流水号位数（DW+yyMMdd+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "WarehouseInboundSeqDigits", ParamValue = 3m, Remark = "仓库入库号流水号位数（CK+yyMMdd+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EquipmentSeqDigits", ParamValue = 3m, Remark = "设备编号流水号位数（EQ-+流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "EquipmentOrderSeqDigits", ParamValue = 3m, Remark = "设备域单据编号流水号位数（点检 DJ- / 保养 BY- / 维修 WX-）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "ArchiveSeqDigits", ParamValue = 4m, Remark = "档案编码流水号位数（客户 CU / 供应商 SU / 委外单位 WV）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "BatchNoSeqDigits", ParamValue = 4m, Remark = "生产批号流水号位数（yyMM-流水）" },
+                new() { Category = "NumberingRule", CategoryDisplay = "系统-单据编号规则", Context = "系统", ParamKey = "CertificateSeqDigits", ParamValue = 2m, Remark = "质量证明书编号流水号位数（订单号-流水）" },
 
                 // ===== DefaultValue 默认值 =====
                 // ⚠️ 2026-11-04：StandardCycle / DefaultProcessCycle 已拆至「周期-默认天数」配置表（ProcessCycleDefaults，

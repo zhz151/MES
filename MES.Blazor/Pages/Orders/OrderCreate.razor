@@ -994,16 +994,16 @@
                 {
                     // 计算合同重量与理算重量的比值
                     var ratio = item.ContractWeight / item.TheoreticalWeight;
-                    var lowerBound = 0.94m;   // 94%
-                    var upperBound = 1.06m;   // 106%
-                    
+                    var lowerBound = MES.Core.Constants.ContractWeightLimits.LowerBound;
+                    var upperBound = MES.Core.Constants.ContractWeightLimits.UpperBound;
+
                     if (ratio < lowerBound)
                     {
-                        warnings.Add($"项次 {seq}: 合同重量 {item.ContractWeight:F1} kg 低于理算重量 {item.TheoreticalWeight:F1} kg 的94%，可能亏损，是否继续？");
+                        warnings.Add($"项次 {seq}: 合同重量 {item.ContractWeight:F1} kg 低于理算重量 {item.TheoreticalWeight:F1} kg 的{lowerBound * 100:0.##}%，可能亏损，是否继续？");
                     }
                     else if (ratio > upperBound)
                     {
-                        warnings.Add($"项次 {seq}: 合同重量 {item.ContractWeight:F1} kg 高于理算重量 {item.TheoreticalWeight:F1} kg 的106%，请确认");
+                        warnings.Add($"项次 {seq}: 合同重量 {item.ContractWeight:F1} kg 高于理算重量 {item.TheoreticalWeight:F1} kg 的{upperBound * 100:0.##}%，请确认");
                     }
                 }
             }

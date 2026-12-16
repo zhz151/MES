@@ -24,8 +24,19 @@ namespace MES.Services.Helpers;
 /// </summary>
 public static class WarehouseCompletionHelper
 {
-    /// <summary>进度窗口：批次当前进度距路线末端不超过该工位数即视为「已进入收尾阶段」。</summary>
-    public const int ProgressWindow = 4;
+    /// <summary>进度窗口默认值：批次当前进度距路线末端不超过该工位数即视为「已进入收尾阶段」。</summary>
+    public const int DefaultProgressWindow = 4;
+
+    /// <summary>
+    /// 进度窗口当前值（配置表 WarehouseThreshold / InboundCompleteProgressWindow 驱动，
+    /// 由 API 启动 + ConfigParameterService 写操作刷新；未注入回退默认 4）。
+    /// </summary>
+    public static int ProgressWindow { get; private set; } = DefaultProgressWindow;
+
+    /// <summary>按配置表映射注入进度窗口（null / 缺项 / 非正 → 回退默认值）</summary>
+    public static void ApplyConfig(IReadOnlyDictionary<string, decimal>? map)
+        => ProgressWindow = MES.Core.Constants.WarehouseThresholdKeys.ResolveInboundCompleteProgressWindow(
+            map != null && map.TryGetValue(MES.Core.Constants.WarehouseThresholdKeys.InboundCompleteProgressWindowKey, out var v) ? v : null);
 
     /// <summary>
     /// 是否对外加工批次（以「加工单号」为判据：<c>BatchService</c> 仅在

@@ -125,7 +125,7 @@ public class ConfigParameterService : IConfigParameterService
         }
 
         await _context.SaveChangesAsync();
-        await RefreshMaterialPlanToleranceSnapshotAsync(dto.Category);
+        await RefreshStaticConfigSnapshotsAsync(dto.Category);
         await RefreshReadModelsIfAffectedAsync(dto.Category);
         return true;
     }
@@ -140,7 +140,7 @@ public class ConfigParameterService : IConfigParameterService
         var category = entity.Category;
         _context.ConfigParameters.Remove(entity);
         await _context.SaveChangesAsync();
-        await RefreshMaterialPlanToleranceSnapshotAsync(category);
+        await RefreshStaticConfigSnapshotsAsync(category);
         await RefreshReadModelsIfAffectedAsync(category);
         return true;
     }
@@ -172,16 +172,53 @@ public class ConfigParameterService : IConfigParameterService
     private const string MaterialPlanToleranceCategory = "MaterialPlanTolerance";
 
     /// <summary>
-    /// MaterialPlanTolerance 类目写操作后刷新 MaterialPlanToleranceProvider 静态快照，
-    /// 使缺口降噪容差（未购量 / 原料未至 / 理论缺失）改配置表保存即生效（与 DictValueDefinitionService.RefreshStaticSnapshotAsync 同模式）。
+    /// 静态快照类配置写操作后刷新对应 Provider/Helper（配置变更低频，按类目定向刷新）。
+    /// 覆盖 MaterialPlanTolerance / ProductionThreshold / EquipmentThreshold / WarehouseThreshold /
+    /// ShiftThreshold / ContractWeight，保存即生效（与 DictValueDefinitionService.RefreshStaticSnapshotAsync 同模式）。
     /// </summary>
-    private async Task RefreshMaterialPlanToleranceSnapshotAsync(string? category)
+    private async Task RefreshStaticConfigSnapshotsAsync(string? category)
     {
-        if (!string.Equals(category, MaterialPlanToleranceCategory, StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(category))
             return;
-        var map = await GetConfigMapAsync(MaterialPlanToleranceCategory);
-        MaterialPlanToleranceProvider.Apply(map.GetValueOrDefault("InputConsistencyTolerance"),
-            map.GetValueOrDefault("GapMinWeight"));
+
+        if (string.Equals(category, MaterialPlanToleranceCategory, StringComparison.OrdinalIgnoreCase))
+        {
+            var map = await GetConfigMapAsync(MaterialPlanToleranceCategory);
+            MaterialPlanToleranceProvider.Apply(map.GetValueOrDefault("InputConsistencyTolerance"),
+                map.GetValueOrDefault("GapMinWeight"));
+            return;
+        }
+
+        if (string.Equals(category, ProductionRecordPhotoLimits.ConfigCategory, StringComparison.OrdinalIgnoreCase))
+        {
+            ProductionRecordPhotoLimits.ApplyConfig(await GetConfigMapAsync(category));
+            return;
+        }
+
+        if (string.Equals(category, EquipmentThresholdKeys.Category, StringComparison.OrdinalIgnoreCase))
+        {
+            var equipMap = await GetConfigMapAsync(category);
+            RepairOrderPhotoLimits.ApplyConfig(equipMap);
+            EquipmentDefaults.ApplyConfig(equipMap);
+            return;
+        }
+
+        if (string.Equals(category, WarehouseThresholdKeys.Category, StringComparison.OrdinalIgnoreCase))
+        {
+            WarehouseCompletionHelper.ApplyConfig(await GetConfigMapAsync(category));
+            return;
+        }
+
+        if (string.Equals(category, ShiftThresholdKeys.Category, StringComparison.OrdinalIgnoreCase))
+        {
+            ShiftHelper.ApplyConfig(await GetConfigMapAsync(category));
+            return;
+        }
+
+        if (string.Equals(category, ContractWeightLimits.Category, StringComparison.OrdinalIgnoreCase))
+        {
+            ContractWeightLimits.ApplyConfig(await GetConfigMapAsync(category));
+        }
     }
 
     /// <summary>
@@ -195,7 +232,9 @@ public class ConfigParameterService : IConfigParameterService
         // DefaultValue 改名 BatchSequence（批次流水号，不影响物化读模型）；
         // 2026-11-13：MaterialPlanRatio 类目整体删除（全仓零消费），从白名单移除。
         "WorkOrderWarehouseThreshold", "UrgencyThreshold", "ProcessingDiscount",
-        "MaterialPlanStatus", "MaterialPlanTolerance"
+        "MaterialPlanStatus", "MaterialPlanTolerance",
+        // 2026-12-16：RawMaterialLockInputRatio 被工单执行读模型使用（原料锁定档门槛）
+        "ProductionThreshold"
     };
 
     /// <summary>

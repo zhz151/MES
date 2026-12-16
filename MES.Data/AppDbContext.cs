@@ -115,6 +115,8 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<FlaringTest> FlaringTests { get; set; } = null!;
     /// <summary>无损检验报告（涡流 / 超声波，2026-11-01）</summary>
     public DbSet<NdtInspectionReport> NdtInspectionReports { get; set; } = null!;
+    /// <summary>无损检验报告参数默认值配置（按检验项目一行，2026-12-17）</summary>
+    public DbSet<NdtInspectionParamConfig> NdtInspectionParamConfigs { get; set; } = null!;
     public DbSet<Ncr> Ncrs { get; set; } = null!;
     public DbSet<NonconformingFeedback> NonconformingFeedbacks { get; set; } = null!;
 
@@ -260,6 +262,7 @@ public partial class AppDbContext : IdentityDbContext<AppUser>
         ConfigureFlatteningTest(builder);
         ConfigureFlaringTest(builder);
         ConfigureNdtInspectionReport(builder);
+        ConfigureNdtInspectionParamConfig(builder);
         ConfigureNcr(builder);
         ConfigureFinishedPackaging(builder);
         ConfigureNonconformingFeedback(builder);

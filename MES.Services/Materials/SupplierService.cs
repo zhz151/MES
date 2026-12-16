@@ -14,11 +14,24 @@ public class SupplierService : ISupplierService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IConfigParameterService? _configService;
 
-    public SupplierService(AppDbContext context, IMemoryCache cache)
+    public SupplierService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null)
     {
         _context = context;
         _cache = cache;
+        _configService = configService;
+    }
+
+    private async Task<int> ResolveArchiveSeqDigitsAsync()
+    {
+        decimal? configured = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.ArchiveSeqDigitsKey, out var v)) configured = v;
+        }
+        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
     }
 
     public async Task<PagedResult<SupplierProfileDto>> GetPagedAsync(QueryParams query)
@@ -762,7 +775,7 @@ public class SupplierService : ISupplierService
         ValidateCategoryXor(request.MaterialCategory, request.IsOutsourcePiercing, request.IsOutsourceFinished);
 
         var supplierCode = await CodeGenerator.GenerateNextAsync(
-            _context.SupplierProfiles.Select(s => s.SupplierCode), "SU");
+            _context.SupplierProfiles.Select(s => s.SupplierCode), "SU", await ResolveArchiveSeqDigitsAsync());
 
         var entity = new SupplierProfile
         {
@@ -789,15 +802,12 @@ public class SupplierService : ISupplierService
         if (requests.Count == 0) return new List<SupplierProfileDto>();
 
         // 预生成编码
-        var maxCode = await _context.SupplierProfiles
-            .Where(s => s.SupplierCode.StartsWith("SU") && s.SupplierCode.Length == 6)
-            .OrderByDescending(s => s.SupplierCode)
+        var seqDigits = await ResolveArchiveSeqDigitsAsync();
+        var existingCodes = await _context.SupplierProfiles
+            .Where(s => s.SupplierCode.StartsWith("SU") && s.SupplierCode.Length == 2 + seqDigits)
             .Select(s => s.SupplierCode)
-            .FirstOrDefaultAsync();
-
-        int sequence = 1;
-        if (maxCode != null && int.TryParse(maxCode[2..], out var lastSeq))
-            sequence = lastSeq + 1;
+            .ToListAsync();
+        var sequence = DocumentNumberHelper.ComputeMaxSequence(existingCodes, "SU", seqDigits) + 1;
 
         var entities = new List<SupplierProfile>(requests.Count);
         for (int i = 0; i < requests.Count; i++)
@@ -805,7 +815,7 @@ public class SupplierService : ISupplierService
             var r = requests[i];
             ValidateNames(r.SupplierFullName, r.SupplierName, $"第{i + 1}行：");
             ValidateCategoryXor(r.MaterialCategory, r.IsOutsourcePiercing, r.IsOutsourceFinished, $"第{i + 1}行：");
-            var code = $"SU{sequence + i:D4}";
+            var code = DocumentNumberHelper.FormatSequence("SU", sequence + i, seqDigits);
             entities.Add(new SupplierProfile
             {
                 SupplierCode = code,

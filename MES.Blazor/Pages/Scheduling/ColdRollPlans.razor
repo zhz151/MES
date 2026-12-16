@@ -393,18 +393,24 @@
                     排程汇总
                 </MudText>
                 <div class="d-flex align-center" style="gap: 4px;">
-                    <MudButton Variant="@(_summaryMaxDiff == 2 ? Variant.Filled : Variant.Outlined)"
-                               Color="@(_summaryMaxDiff == 2 ? Color.Primary : Color.Default)"
-                               Size="Size.Small"
-                               OnClick="@(() => OnSummaryMaxDiffChanged(2))">近2天</MudButton>
-                    <MudButton Variant="@(_summaryMaxDiff == 4 ? Variant.Filled : Variant.Outlined)"
-                               Color="@(_summaryMaxDiff == 4 ? Color.Primary : Color.Default)"
-                               Size="Size.Small"
-                               OnClick="@(() => OnSummaryMaxDiffChanged(4))">近4天</MudButton>
+                    @if (_summaryNearDays > 2)
+                    {
+                        <MudButton Variant="@(_summaryMaxDiff == 2 ? Variant.Filled : Variant.Outlined)"
+                                   Color="@(_summaryMaxDiff == 2 ? Color.Primary : Color.Default)"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OnSummaryMaxDiffChanged(2))">近2天</MudButton>
+                    }
+                    @if (_summaryNearDays > 4)
+                    {
+                        <MudButton Variant="@(_summaryMaxDiff == 4 ? Variant.Filled : Variant.Outlined)"
+                                   Color="@(_summaryMaxDiff == 4 ? Color.Primary : Color.Default)"
+                                   Size="Size.Small"
+                                   OnClick="@(() => OnSummaryMaxDiffChanged(4))">近4天</MudButton>
+                    }
                     <MudButton Variant="@(!_summaryMaxDiff.HasValue ? Variant.Filled : Variant.Outlined)"
                                Color="@(!_summaryMaxDiff.HasValue ? Color.Primary : Color.Default)"
                                Size="Size.Small"
-                               OnClick="@(() => OnSummaryMaxDiffChanged(null))">近6天</MudButton>
+                               OnClick="@(() => OnSummaryMaxDiffChanged(null))">近@(_summaryNearDays)天</MudButton>
                 </div>
                 <MudIconButton Icon="@Icons.Material.Filled.Print"
                                Size="Size.Small"

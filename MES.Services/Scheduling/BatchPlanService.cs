@@ -840,24 +840,9 @@ public class BatchPlanService : IBatchPlanService
     private static bool RollTypeMatchesBatch(
         string? rollType, string? urgencyLevel, bool isUrgent, bool isNormal,
         string? attentionProcess, string? layerProcessType)
-    {
-        bool attentionMatchesThisLayer = false;
-        if (!string.IsNullOrEmpty(attentionProcess) && !string.IsNullOrEmpty(layerProcessType))
-        {
-            var attnKey = ProcessKeys.ToKey(attentionProcess) ?? attentionProcess;
-            var layerKey = ProcessKeys.ToKey(layerProcessType) ?? layerProcessType;
-            attentionMatchesThisLayer = string.Equals(attnKey, layerKey, StringComparison.OrdinalIgnoreCase);
-        }
-        return rollType switch
-        {
-            "All" or "Subsequent" => true,
-            "CrOnly" => isUrgent && isNormal && attentionMatchesThisLayer,
-            "Urgent" or "Partial1" => isUrgent && isNormal,
-            "Partial2" => isUrgent,
-            "Partial3" => isUrgent || urgencyLevel == UrgencyLevelKeys.BOrder,
-            _ => false,
-        };
-    }
+        => ScheduleTierMatcher.Matches(
+            rollType, isUrgent, isNormal,
+            ScheduleTierMatcher.AttentionMatchesLayer(attentionProcess, layerProcessType), urgencyLevel);
 
     /// <summary>
     /// 批次是否已轧过某冷轧层的冷轧拔工段（与冷轧排程 BuildAllocationsAsync「工作序对比」口径一致，V5.31）：

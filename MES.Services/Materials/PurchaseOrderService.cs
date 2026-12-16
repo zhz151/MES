@@ -445,17 +445,15 @@ public class PurchaseOrderService : IPurchaseOrderService
                 // 一次查询，批量生成所有唯一单号（基于数值计算，避免字符串排序的009>010问题）
                 var today = DateTime.Now.ToString("yyMMdd");
                 var prefix = $"CG{today}";
+                var seqDigits = DocumentNumberHelper.ResolveDigits(
+                    await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.PurchaseOrderSeqDigitsKey, NumberingRuleKeys.PurchaseOrderSeqDigitsDefault),
+                    NumberingRuleKeys.PurchaseOrderSeqDigitsDefault);
                 var existingNos = await _context.PurchaseOrders
-                    .Where(p => p.OrderNo.StartsWith(prefix) && p.OrderNo.Length == prefix.Length + 3)
+                    .Where(p => p.OrderNo.StartsWith(prefix) && p.OrderNo.Length == prefix.Length + seqDigits)
                     .Select(p => p.OrderNo)
                     .ToListAsync();
 
-                int maxSeq = 0;
-                foreach (var no in existingNos)
-                {
-                    if (int.TryParse(no[^3..], out var s) && s > maxSeq)
-                        maxSeq = s;
-                }
+                int maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
                 int seq = maxSeq + 1;
 
                 // 批量查询供应商简称（无简称时回退全称）
@@ -466,7 +464,7 @@ public class PurchaseOrderService : IPurchaseOrderService
 
                 foreach (var request in requests)
                 {
-                    var orderNo = $"{prefix}{seq:D3}";
+                    var orderNo = DocumentNumberHelper.FormatSequence(prefix, seq, seqDigits);
                     seq++;
 
                     var pricingUnit = request.PricingUnit ?? MaterialPricingDefaults.DefaultPricingUnit;
@@ -689,19 +687,17 @@ public class PurchaseOrderService : IPurchaseOrderService
     {
         var today = DateTime.Now.ToString("yyMMdd");
         var prefix = $"CG{today}";
+        var seqDigits = DocumentNumberHelper.ResolveDigits(
+            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.PurchaseOrderSeqDigitsKey, NumberingRuleKeys.PurchaseOrderSeqDigitsDefault),
+            NumberingRuleKeys.PurchaseOrderSeqDigitsDefault);
         var existingNos = await _context.PurchaseOrders
-            .Where(p => p.OrderNo.StartsWith(prefix) && p.OrderNo.Length == prefix.Length + 3)
+            .Where(p => p.OrderNo.StartsWith(prefix) && p.OrderNo.Length == prefix.Length + seqDigits)
             .Select(p => p.OrderNo)
             .ToListAsync();
 
-        int maxSeq = 0;
-        foreach (var no in existingNos)
-        {
-            if (int.TryParse(no[^3..], out var s) && s > maxSeq)
-                maxSeq = s;
-        }
+        int maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
 
-        return $"{prefix}{maxSeq + 1:D3}";
+        return DocumentNumberHelper.FormatSequence(prefix, maxSeq + 1, seqDigits);
     }
 
     private static PurchaseOrderDto ToDto(PurchaseOrder entity) => new()

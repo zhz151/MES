@@ -37,14 +37,22 @@ namespace MES.Services.Order;
 public class OrderThroughputQueryService : IOrderThroughputQueryService
 {
     private readonly AppDbContext _context;
+    private readonly IConfigParameterService? _configService;
 
-    public OrderThroughputQueryService(AppDbContext context)
+    public OrderThroughputQueryService(AppDbContext context, IConfigParameterService? configService = null)
     {
         _context = context;
+        _configService = configService;
     }
 
-    /// <summary>默认报表窗口：最近 12 个月（含当月）；未传日期区间时生效</summary>
-    private const int WindowMonths = 12;
+    /// <summary>默认报表窗口：最近 N 个月（含当月，配置 OrderThreshold/ThroughputWindowMonths，默认 12）；未传日期区间时生效</summary>
+    private async Task<int> ResolveWindowMonthsAsync()
+    {
+        if (_configService == null) return OrderThresholdKeys.ResolveThroughputWindowMonths(null);
+        var map = await _configService.GetConfigMapAsync(OrderThresholdKeys.Category);
+        return OrderThresholdKeys.ResolveThroughputWindowMonths(
+            map.TryGetValue(OrderThresholdKeys.ThroughputWindowMonthsKey, out var v) ? v : null);
+    }
 
     public async Task<OrderThroughputSummaryDto> GetMonthlySummaryAsync(
         string? scope, DateTime? dateFrom = null, DateTime? dateTo = null)
@@ -265,7 +273,8 @@ public class OrderThroughputQueryService : IOrderThroughputQueryService
         var rangeTo = (dateTo ?? DateTime.MaxValue).Date;
 
         var today = DateTime.Today;
-        var windowStart = new DateTime(today.Year, today.Month, 1).AddMonths(-(WindowMonths - 1));
+        var windowMonths = await ResolveWindowMonthsAsync();
+        var windowStart = new DateTime(today.Year, today.Month, 1).AddMonths(-(windowMonths - 1));
 
         foreach (var group in wes.GroupBy(e => e.SalesOrderNo ?? "", StringComparer.OrdinalIgnoreCase))
         {

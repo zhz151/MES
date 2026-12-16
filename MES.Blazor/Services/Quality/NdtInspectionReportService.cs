@@ -79,4 +79,14 @@ public class NdtInspectionReportService
         }
         catch (Exception ex) { return ApiResponse<Dictionary<string, List<string>>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
     }
+
+    public async Task<ApiResponse<List<PendingNdtInspectionRecordDto>>> GetPendingRecordsAsync()
+    {
+        try
+        {
+            return await _http.GetFromJsonAsync<ApiResponse<List<PendingNdtInspectionRecordDto>>>($"{BaseUrl}/pending-records")
+                   ?? ApiResponse<List<PendingNdtInspectionRecordDto>>.Fail("获取待建无损检验记录失败");
+        }
+        catch (Exception ex) { return ApiResponse<List<PendingNdtInspectionRecordDto>>.Fail(ErrorMessageHelper.ToChinese(ex)); }
+    }
 }

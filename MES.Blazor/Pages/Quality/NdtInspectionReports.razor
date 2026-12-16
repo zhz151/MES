@@ -39,7 +39,7 @@
             <MudGrid>
                 <MudItem xs="12" md="6">
                     <MudTextField T="string"
-                                  Label="模糊搜索 - 检验员/生产批号/牌号/规格"
+                                  Label="模糊搜索 - 检验员/生产批号/关联工单号/炉号/工厂牌号/标准牌号/产品标准/制造规格"
                                   Value="_searchKeyword" ValueExpression="@(() => _searchKeyword)"
                                   ValueChanged="@OnSearchChanged"
                                   Immediate="true"
@@ -76,6 +76,14 @@
                     </MudButton>
                 </div>
                 <div class="d-flex align-center" style="margin-left:auto;">
+                    <MudButton Variant="Variant.Text"
+                               Size="Size.Small"
+                               Color="Color.Default"
+                               StartIcon="@Icons.Material.Filled.Print"
+                               OnClick="PrintSelectedReport"
+                               Class="mr-2">
+                        打印选中报告
+                    </MudButton>
                     <MudButton Variant="Variant.Outlined"
                                Size="Size.Small"
                                Color="Color.Info"
@@ -87,6 +95,25 @@
                     <MudText Typo="Typo.body2" Class="ml-4">
                         共 @_totalCount 条记录
                     </MudText>
+                </div>
+            </div>
+            @{
+                var _groupHeaders = GetGroupHeaders();
+                var _totalTableWidth = CheckboxColumnWidth + ActionColumnWidth
+                    + _visibleColumns.Sum(c => int.TryParse(c.Width, out var w) ? w : 90);
+            }
+            @* 分组标题栏：紧贴表格列头上方 *@
+            <div class="col-group-header-scroll">
+                <div class="col-group-header-bar" style="width: @(_totalTableWidth)px">
+                    @foreach (var gh in _groupHeaders)
+                    {
+                        <div class="col-group-header-item @gh.CssClass" style="width: @(gh.TotalWidth)px">
+                            @if (!string.IsNullOrEmpty(gh.GroupName))
+                            {
+                                <span class="col-group-badge">@gh.GroupName</span>
+                            }
+                        </div>
+                    }
                 </div>
             </div>
             <MudTable Breakpoint="Breakpoint.None" @ref="table"
@@ -102,9 +129,14 @@
                     <MudTh Class="col-selection-th" Style="width:40px;padding:0 4px;">
                         <MudCheckBox T="bool" @bind-Value="allSelected" Dense="true" />
                     </MudTh>
+                    @{
+                        int? _prevGk = null;
+                    }
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTh>
+                        var _isGroupStart = col.GroupKey.HasValue && col.GroupKey != _prevGk;
+                        _prevGk = col.GroupKey;
+                        <MudTh Class="@GetHeaderGroupCss(col.GroupKey, _isGroupStart)">
                             <div style="display:inline-flex; align-items:center; gap:4px; width:@col.Width">
                                 <span @onclick='() => ToggleSort(col.Key)' style="cursor:pointer" class="th-label">
                                     @col.Label@if (sortColumn == col.Key) {@(sortDescending ? " ▼" : " ▲")}
@@ -131,9 +163,14 @@
                                          Dense="true" />
                         }
                     </MudTd>
+                    @{
+                        int? _prevGk2 = null;
+                    }
                     @foreach (var col in _visibleColumns)
                     {
-                        <MudTd>@RenderCell(item, col)</MudTd>
+                        var _isGroupStart2 = col.GroupKey.HasValue && col.GroupKey != _prevGk2;
+                        _prevGk2 = col.GroupKey;
+                        <MudTd Class="@GetCellGroupCss(col.GroupKey, _isGroupStart2)">@RenderCell(item, col)</MudTd>
                     }
                     <MudTd Style="white-space: nowrap; width: 90px;">
                         @{

@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Equipment;
@@ -13,11 +14,14 @@ public class RepairOrderService : IRepairOrderService
 {
     private readonly AppDbContext _context;
     private readonly IAttachmentStorage _storage;
+    private readonly IConfigParameterService? _configService;
 
-    public RepairOrderService(AppDbContext context, IAttachmentStorage storage)
+    public RepairOrderService(AppDbContext context, IAttachmentStorage storage,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _storage = storage;
+        _configService = configService;
     }
 
     public async Task<PagedResult<RepairOrderListDto>> GetPagedAsync(RepairOrderQueryParams query)
@@ -607,17 +611,23 @@ public class RepairOrderService : IRepairOrderService
     {
         var today = DateTime.Now.ToString("yyyyMMdd");
         var pattern = $"{prefix}-{today}-";
+        decimal? configuredDigits = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.EquipmentOrderSeqDigitsKey, out var v))
+                configuredDigits = v;
+        }
+        var seqDigits = DocumentNumberHelper.ResolveDigits(
+            configuredDigits, NumberingRuleKeys.EquipmentOrderSeqDigitsDefault);
 
-        var maxNo = await _context.RepairOrders
+        var existingNos = await _context.RepairOrders
             .Where(r => r.RepairOrderNo.StartsWith(pattern))
-            .OrderByDescending(r => r.RepairOrderNo)
             .Select(r => r.RepairOrderNo)
-            .FirstOrDefaultAsync();
+            .ToListAsync();
 
-        if (maxNo == null) return $"{pattern}001";
-
-        var seq = int.Parse(maxNo[^3..]) + 1;
-        return $"{pattern}{seq:D3}";
+        var maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, pattern, seqDigits);
+        return DocumentNumberHelper.FormatSequence(pattern, maxSeq + 1, seqDigits);
     }
 
     private async Task<RepairOrderListDto> ToDtoAsync(RepairOrder entity)

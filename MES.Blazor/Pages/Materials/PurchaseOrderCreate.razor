@@ -10,6 +10,7 @@
 @inject PurchaseOrderService PurchaseService
 @inject SupplierService SupplierService
 @inject WorkOrderService WorkOrderService
+@inject ConfigParameterService ConfigSvc
 @inject NavigationManager Navigation
 @inject ISnackbar Snackbar
 @inject IDialogService DialogService
@@ -269,6 +270,7 @@
     private List<SupplierProfileDto> allSuppliers = new();
     private List<ProcurementStatusDto> procurementItems = new();
     private bool showProcurementStatus = false;
+    private int _purchaseDefaultLeadDays = 30;
 
     class PurchaseOrderRow
     {
@@ -325,6 +327,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            var cfg = await ConfigSvc.GetConfigMapAsync("PurchaseThreshold");
+            if (cfg.Success && cfg.Data != null
+                && cfg.Data.TryGetValue("PurchaseDefaultLeadDays", out var leadDays) && leadDays > 0)
+                _purchaseDefaultLeadDays = (int)Math.Clamp(leadDays, 1m, 365m);
+        }
+        catch { /* 读取失败保持默认 30 天 */ }
+
         allSuppliers = await SupplierService.GetActiveAsync();
         try
         {
@@ -546,7 +557,7 @@
             {
                 SupplierId = supplierId,
                 OrderDate = DateTime.Parse(r.OrderDateStr),
-                RequiredDate = string.IsNullOrWhiteSpace(r.RequiredDateStr) ? DateTime.Today.AddDays(30) : DateTime.Parse(r.RequiredDateStr),
+                RequiredDate = string.IsNullOrWhiteSpace(r.RequiredDateStr) ? DateTime.Today.AddDays(_purchaseDefaultLeadDays) : DateTime.Parse(r.RequiredDateStr),
                 MaterialCategory = r.MaterialCategory,
                 PlantGrade = r.PlantGrade,
                 Specification = r.Specification,

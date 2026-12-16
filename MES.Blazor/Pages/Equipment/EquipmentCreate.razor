@@ -327,10 +327,10 @@
         public UsageType UsageType { get; set; } = UsageType.Primary;
         public bool NeedInspection { get; set; }
         public string? InspectionPerson { get; set; }
-        public int? InspectionCycleDays { get; set; } = 7;
+        public int? InspectionCycleDays { get; set; } = MES.Core.Constants.EquipmentDefaults.InspectionCycleDays;
         public bool NeedMaintenance { get; set; }
         public string? MaintPerson { get; set; }
-        public int? MaintCycleDays { get; set; } = 30;
+        public int? MaintCycleDays { get; set; } = MES.Core.Constants.EquipmentDefaults.MaintCycleDays;
         public string? Remark { get; set; }
     }
 
@@ -374,6 +374,7 @@
     // ========== 设备编码自动填入（EQ-### 连续流水，只读） ==========
     private const string EquipmentCodePrefix = "EQ-";
     private int _lastCodeSeq;
+    private int _codeDigits = 3;
 
     /// <summary>加载时为第一行取下一个可用编码</summary>
     private async Task AssignFirstCodeAsync()
@@ -384,6 +385,7 @@
             if (r.Success && r.Data is { Count: > 0 })
             {
                 _lastCodeSeq = ParseCodeSeq(r.Data[0]);
+                _codeDigits = ParseCodeDigits(r.Data[0]);
                 var first = _rows.FirstOrDefault(x => string.IsNullOrWhiteSpace(x.EquipmentCode));
                 if (first != null) first.EquipmentCode = r.Data[0];
             }
@@ -405,6 +407,14 @@
         return int.TryParse(code[EquipmentCodePrefix.Length..], out var seq) ? seq : 0;
     }
 
+    private static int ParseCodeDigits(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || !code.StartsWith(EquipmentCodePrefix, StringComparison.OrdinalIgnoreCase))
+            return 3;
+        var suffix = code[EquipmentCodePrefix.Length..];
+        return suffix.Length > 0 ? suffix.Length : 3;
+    }
+
     /// <summary>提交后对已创建失败的行重新分配编码（成功行保留原编码，避免重复创建设备）</summary>
     private async Task ReassignCodesAsync(List<int> rowIndexes)
     {
@@ -418,6 +428,7 @@
             row.EquipmentCode = r.Data[i];
         }
         _lastCodeSeq = ParseCodeSeq(r.Data[^1]);
+        _codeDigits = ParseCodeDigits(r.Data[^1]);
     }
 
     // ========== 关联工段候选（工段枚举，来自参数表启用工段） ==========
@@ -600,7 +611,7 @@
         if (_lastCodeSeq > 0)
         {
             _lastCodeSeq++;
-            row.EquipmentCode = $"{EquipmentCodePrefix}{_lastCodeSeq:D3}";
+            row.EquipmentCode = $"{EquipmentCodePrefix}{_lastCodeSeq.ToString().PadLeft(_codeDigits, '0')}";
         }
         _rows.Add(row);
     }
@@ -658,10 +669,10 @@
                 RelatedSection = r.RelatedSection,
                 NeedInspection = r.NeedInspection,
                 InspectionPerson = r.InspectionPerson,
-                InspectionCycleDays = r.InspectionCycleDays ?? 7,
+                InspectionCycleDays = r.InspectionCycleDays ?? MES.Core.Constants.EquipmentDefaults.InspectionCycleDays,
                 NeedMaintenance = r.NeedMaintenance,
                 MaintPerson = r.MaintPerson,
-                MaintCycleDays = r.MaintCycleDays ?? 30,
+                MaintCycleDays = r.MaintCycleDays ?? MES.Core.Constants.EquipmentDefaults.MaintCycleDays,
                 LifecycleStatus = r.LifecycleStatus,
                 UsageType = r.UsageType
             };

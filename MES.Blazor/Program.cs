@@ -102,6 +102,7 @@ builder.Services.AddScoped<MetallographicTestService>();
 builder.Services.AddScoped<FlatteningTestService>();
 builder.Services.AddScoped<FlaringTestService>();
 builder.Services.AddScoped<NdtInspectionReportService>();
+builder.Services.AddScoped<NdtInspectionParamConfigService>();
 builder.Services.AddScoped<NcrService>();
 builder.Services.AddScoped<NonconformingFeedbackService>();
 builder.Services.AddScoped<InspectionPatrolService>();

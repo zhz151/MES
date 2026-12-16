@@ -988,7 +988,7 @@ public class FinishedPackagingService : IFinishedPackagingService
             || snapshot.WallThickness is null)
             return null;
 
-        var unitWeight = (decimal)Math.PI / 1000m
+        var unitWeight = MathConstants.Pi / 1000m
                          * snapshot.WallThickness.Value
                          * (snapshot.OuterDiameter.Value - snapshot.WallThickness.Value)
                          * snapshot.Density.Value;
@@ -1182,7 +1182,7 @@ public class FinishedPackagingService : IFinishedPackagingService
             QualityThresholdKeys.PackagingSeqDigitsKey,
             QualityThresholdKeys.PackagingSeqDigitsDefault));
 
-        var prefix = $"{prefixChar}{packagingDate:yyMMdd}-";
+        var prefix = $"{prefixChar}{packagingDate.ToString(QualityThresholdKeys.PackagingNoDateFormat)}-";
 
         if (!nextByPrefix.TryGetValue(prefix, out var next))
         {

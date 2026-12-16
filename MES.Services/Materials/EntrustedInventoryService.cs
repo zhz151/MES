@@ -23,11 +23,26 @@ public class EntrustedInventoryService : IEntrustedInventoryService
 
     private readonly AppDbContext _context;
     private readonly IProductionRecordService _productionRecordService;
+    private readonly IConfigParameterService? _configService;
 
-    public EntrustedInventoryService(AppDbContext context, IProductionRecordService productionRecordService)
+    public EntrustedInventoryService(AppDbContext context, IProductionRecordService productionRecordService,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _productionRecordService = productionRecordService;
+        _configService = configService;
+    }
+
+    private async Task<int> ResolveBatchNoSeqDigitsAsync()
+    {
+        decimal? configured = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.EntrustedInventorySeqDigitsKey, out var v))
+                configured = v;
+        }
+        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.EntrustedInventorySeqDigitsDefault);
     }
 
     // ==================== 查询 ====================
@@ -448,7 +463,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         using (transaction)
         {
-            var (prefix, maxSeq) = await GetBatchNoSeedAsync();
+            var (prefix, maxSeq, seqDigits) = await GetBatchNoSeedAsync();
             var lineCache = new Dictionary<string, EntrustedProcessingOrder>(StringComparer.OrdinalIgnoreCase);
             var entities = new List<EntrustedInventoryBatch>();
 
@@ -473,7 +488,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
 
                 var entity = new EntrustedInventoryBatch
                 {
-                    EntrustedBatchNo = $"{prefix}{++maxSeq:D3}",
+                    EntrustedBatchNo = DocumentNumberHelper.FormatSequence(prefix, ++maxSeq, seqDigits),
                     Stage = EntrustedInventoryStage.Raw,
                     InboundType = EntrustedInboundType.Incoming,
                     CustomerId = line.CustomerId,
@@ -534,7 +549,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
         var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         using (transaction)
         {
-            var (prefix, maxSeq) = await GetBatchNoSeedAsync();
+            var (prefix, maxSeq, seqDigits) = await GetBatchNoSeedAsync();
             var lineCache = new Dictionary<string, EntrustedProcessingOrder>(StringComparer.OrdinalIgnoreCase);
             var entities = new List<EntrustedInventoryBatch>();
 
@@ -561,7 +576,7 @@ public class EntrustedInventoryService : IEntrustedInventoryService
 
                 var entity = new EntrustedInventoryBatch
                 {
-                    EntrustedBatchNo = $"{prefix}{++maxSeq:D3}",
+                    EntrustedBatchNo = DocumentNumberHelper.FormatSequence(prefix, ++maxSeq, seqDigits),
                     Stage = EntrustedInventoryStage.Finished,
                     InboundType = r.InboundType ?? EntrustedInboundType.Production,
                     CustomerId = line.CustomerId,
@@ -1090,22 +1105,18 @@ public class EntrustedInventoryService : IEntrustedInventoryService
     }
 
     /// <summary>取当天台账编号前缀与已用最大流水号（批量入库时在内存中自增，避免逐条查库）。</summary>
-    private async Task<(string Prefix, int MaxSeq)> GetBatchNoSeedAsync()
+    private async Task<(string Prefix, int MaxSeq, int SeqDigits)> GetBatchNoSeedAsync()
     {
         var prefix = $"{BatchNoPrefix}{DateTime.Now:yyMMdd}";
+        var seqDigits = await ResolveBatchNoSeqDigitsAsync();
         var existingNos = await _context.EntrustedInventoryBatches
-            .Where(s => s.EntrustedBatchNo.StartsWith(prefix) && s.EntrustedBatchNo.Length == prefix.Length + 3)
+            .Where(s => s.EntrustedBatchNo.StartsWith(prefix) && s.EntrustedBatchNo.Length == prefix.Length + seqDigits)
             .Select(s => s.EntrustedBatchNo)
             .ToListAsync();
 
-        int maxSeq = 0;
-        foreach (var no in existingNos)
-        {
-            if (int.TryParse(no[^3..], out var s) && s > maxSeq)
-                maxSeq = s;
-        }
+        int maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
 
-        return (prefix, maxSeq);
+        return (prefix, maxSeq, seqDigits);
     }
 
     private static EntrustedInventoryDto ToDto(EntrustedInventoryBatch entity) => new()

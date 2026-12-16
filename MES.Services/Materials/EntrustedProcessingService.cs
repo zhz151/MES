@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Materials;
@@ -366,20 +368,18 @@ public class EntrustedProcessingService : IEntrustedProcessingService
     private async Task<string> GenerateOrderNoAsync()
     {
         var prefix = $"{OrderNoPrefix}{DateTime.Now:yyMMdd}";
+        var seqDigits = DocumentNumberHelper.ResolveDigits(
+            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.EntrustedProcessingSeqDigitsKey, NumberingRuleKeys.EntrustedProcessingSeqDigitsDefault),
+            NumberingRuleKeys.EntrustedProcessingSeqDigitsDefault);
         var existingNos = await _context.EntrustedProcessingOrders
-            .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + 2)
+            .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + seqDigits)
             .Select(s => s.OrderNo)
             .Distinct()
             .ToListAsync();
 
-        int maxSeq = 0;
-        foreach (var no in existingNos)
-        {
-            if (int.TryParse(no[^2..], out var s) && s > maxSeq)
-                maxSeq = s;
-        }
+        int maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
 
-        return $"{prefix}{maxSeq + 1:D2}";
+        return DocumentNumberHelper.FormatSequence(prefix, maxSeq + 1, seqDigits);
     }
 
     private static EntrustedProcessingDto ToDto(EntrustedProcessingOrder entity, EntrustedAggregate? agg = null,

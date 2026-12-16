@@ -32,6 +32,9 @@ public static class QualityThresholdKeys
     /// <summary>默认前缀字符（'P'）</summary>
     public const char DefaultPackagingNoPrefix = 'P';
 
+    /// <summary>包装编号日期段格式（固定 yyMMdd，如 261115；格式串不适合 decimal 参数表，收口为常量）</summary>
+    public const string PackagingNoDateFormat = "yyMMdd";
+
     /// <summary>解析包装编号前缀字符：仅接受可见 ASCII 字符（33~126），非法值回退 'P'</summary>
     public static char ResolvePackagingPrefix(decimal configured)
     {

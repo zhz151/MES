@@ -61,6 +61,8 @@ public static class ApiEndpoints
     public const string FlaringTest = "api/flaring-test";
     // 2026-11-01：无损检验报告（涡流/超声波），与理化检测同范式
     public const string NdtInspectionReport = "api/ndt-inspection-report";
+    // 2026-12-17：无损检验报告参数默认值配置（按检验项目一行，新建页参数配置弹窗）
+    public const string NdtInspectionParamConfig = "api/ndt-inspection-param-config";
     public const string IntergranularCorrosionTest = "api/intergranular-corrosion-test";
     public const string MetallographicTest = "api/metallographic-test";
     public const string PittingCorrosionTest = "api/pitting-corrosion-test";

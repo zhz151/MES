@@ -61,7 +61,6 @@ public class OrderThroughputQueryServiceTests : TestBase
             InputWeight = inputWeight,
             WorkOrderNo = workOrderNo ?? $"WO-{batchNo}",
             SalesOrderNo = orderNo,
-            // 主号列为 3e 待删的 vestigial 必填列，暂置空串占位（业务不再使用）
             Salesman = "测试业务员",
             MaterialName = "无缝管",
             SettlementMethod = "电汇",

@@ -387,8 +387,20 @@ public partial class AppDbContext
             entity.Property(e => e.ProductionBatchNo).IsRequired().HasMaxLength(50);
             entity.Property(e => e.InspectionDate).IsRequired().HasColumnType("datetime2");
             entity.Property(e => e.Inspector).IsRequired().HasMaxLength(50);
-            entity.Property(e => e.Shift).HasConversion(new NullableEnumStringConverter<ShiftType>()).HasMaxLength(20);
             entity.Property(e => e.InspectionType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.FurnaceNo).HasMaxLength(50);
+            entity.Property(e => e.WorkOrderNo).HasMaxLength(50);
+            entity.Property(e => e.PlantGrade).HasMaxLength(50);
+            entity.Property(e => e.StandardGrade).HasMaxLength(50);
+            entity.Property(e => e.ProductStandard).HasMaxLength(100);
+            entity.Property(e => e.ManufacturingSpec).HasMaxLength(100);
+            entity.Property(e => e.ProductStatus).HasMaxLength(20);
+            entity.Property(e => e.IsFixedLength);
+            entity.Property(e => e.FixedLength).HasMaxLength(50);
+            entity.Property(e => e.Quantity);
+            entity.Property(e => e.QualifiedQuantity);
+            entity.Property(e => e.DefectTotalQuantity);
+            entity.Property(e => e.DefectDescription).HasMaxLength(500);
             entity.Property(e => e.QualificationLevel).HasMaxLength(100);
             entity.Property(e => e.InspectionStandard).HasMaxLength(100);
             entity.Property(e => e.InspectionGrade).HasMaxLength(50);
@@ -403,12 +415,35 @@ public partial class AppDbContext
             entity.Property(e => e.DetectionSensitivity).HasMaxLength(50);
             entity.Property(e => e.DetectionPhase).HasMaxLength(50);
             entity.Property(e => e.DetectionSpeed).HasMaxLength(50);
-            entity.Property(e => e.Judgment).HasMaxLength(50);
-            entity.Property(e => e.Remark).HasMaxLength(1000);
 
             entity.HasIndex(e => e.ProductionBatchNo).HasDatabaseName("IX_NdtInspectionReport_ProductionBatchNo");
             entity.HasIndex(e => e.InspectionType).HasDatabaseName("IX_NdtInspectionReport_InspectionType");
             entity.HasIndex(e => e.InspectionDate).HasDatabaseName("IX_NdtInspectionReport_InspectionDate");
+        });
+    }
+    /// <summary>无损检验报告参数默认值配置（按检验项目一行，唯一索引 UK_NdtInspectionParamConfig_InspectionType）</summary>
+    private static void ConfigureNdtInspectionParamConfig(ModelBuilder builder)
+    {
+        builder.Entity<NdtInspectionParamConfig>(entity =>
+        {
+            entity.ToTable("NdtInspectionParamConfig");
+            entity.HasKey(e => e.Id);
+
+            entity.Property(e => e.InspectionType).IsRequired().HasMaxLength(50);
+            entity.Property(e => e.InstrumentModel).HasMaxLength(100);
+            entity.Property(e => e.NdtMethod).HasMaxLength(50);
+            entity.Property(e => e.StandardSampleDefect).HasMaxLength(100);
+            entity.Property(e => e.ProbeType).HasMaxLength(50);
+            entity.Property(e => e.Couplant).HasMaxLength(50);
+            entity.Property(e => e.CalibrationFrequency).HasMaxLength(50);
+            entity.Property(e => e.DetectionFrequency).HasMaxLength(50);
+            entity.Property(e => e.DetectionSensitivity).HasMaxLength(50);
+            entity.Property(e => e.DetectionPhase).HasMaxLength(50);
+            entity.Property(e => e.DetectionSpeed).HasMaxLength(50);
+
+            entity.HasIndex(e => e.InspectionType)
+                .IsUnique()
+                .HasDatabaseName("UK_NdtInspectionParamConfig_InspectionType");
         });
     }
     private static void ConfigureNcr(ModelBuilder builder)

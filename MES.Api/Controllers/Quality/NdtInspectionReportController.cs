@@ -97,6 +97,14 @@ public class NdtInspectionReportController : ControllerBase
         return Ok(ApiResponse<Dictionary<string, List<string>>>.Ok(result));
     }
 
+    [HttpGet("pending-records")]
+    [Authorize(Roles = Roles.Policies.QualityEdit)]
+    public async Task<ActionResult<ApiResponse<List<PendingNdtInspectionRecordDto>>>> GetPendingRecords()
+    {
+        var result = await _service.GetPendingInspectionRecordsAsync();
+        return Ok(ApiResponse<List<PendingNdtInspectionRecordDto>>.Ok(result));
+    }
+
     [HttpPost("print-batch-file")]
     [Authorize(Roles = Roles.Policies.QualityView)]
     public async Task<IActionResult> PrintBatchFile([FromBody] NdtInspectionReportPrintBatchRequest request)
@@ -105,5 +113,16 @@ public class NdtInspectionReportController : ControllerBase
             return BadRequest(ApiResponse<object>.Fail("请至少选择一条记录"));
         var pdfBytes = await _service.PrintBatchAsync(request.Ids, request.Columns);
         return File(pdfBytes, "application/pdf", "无损检验报告-选中.pdf");
+    }
+
+    /// <summary>打印选中的无损检验报告（单据式 PDF，仿不合格报告「打印选中报告」）</summary>
+    [HttpPost("print-selected-file")]
+    [Authorize(Roles = Roles.Policies.QualityView)]
+    public async Task<IActionResult> PrintSelectedFile([FromBody] NdtInspectionReportPrintSelectedRequest request)
+    {
+        if (request.Ids.Length == 0)
+            return BadRequest(ApiResponse<object>.Fail("请至少选择一条记录"));
+        var pdfBytes = await _service.PrintSelectedAsync(request.Ids);
+        return File(pdfBytes, "application/pdf", $"无损检验报告_{DateTime.Now:yyyyMMdd_HHmmss}.pdf");
     }
 }

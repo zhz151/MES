@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 
@@ -11,10 +12,12 @@ namespace MES.Services.Equipment;
 public class EquipmentService : IEquipmentService
 {
     private readonly AppDbContext _context;
+    private readonly IConfigParameterService? _configService;
 
-    public EquipmentService(AppDbContext context)
+    public EquipmentService(AppDbContext context, IConfigParameterService? configService = null)
     {
         _context = context;
+        _configService = configService;
     }
 
     public async Task<PagedResult<EquipmentListDto>> GetPagedAsync(EquipmentQueryParams query)
@@ -431,8 +434,17 @@ public class EquipmentService : IEquipmentService
                 maxSeq = seq;
         }
 
+        decimal? configuredDigits = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.EquipmentSeqDigitsKey, out var v))
+                configuredDigits = v;
+        }
+        var seqDigits = DocumentNumberHelper.ResolveDigits(configuredDigits, NumberingRuleKeys.EquipmentSeqDigitsDefault);
+
         return Enumerable.Range(maxSeq + 1, count)
-            .Select(seq => $"{EquipmentCodePrefix}{seq:D3}")
+            .Select(seq => $"{EquipmentCodePrefix}{seq.ToString().PadLeft(seqDigits, '0')}")
             .ToList();
     }
 

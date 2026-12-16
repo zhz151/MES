@@ -3562,7 +3562,7 @@ public class BatchService : IBatchService
 
         var columns = await MergeProcessCardColumnsAsync(request.Columns);
         var style = await _processCardStyleDefinitionService.GetStyleMapAsync();
-        return ProcessCardPrintHelper.GeneratePdf("工 艺 流 转 卡", entities, columns,
+        return ProcessCardPrintHelper.GeneratePdf(entities, columns,
             sectionNameMap: await _sectionNameDisplay.GetSectionNameMapAsync(),
             processNameMap: await _processDefService.GetProcessNameMapAsync(),
             style: style);
@@ -3785,28 +3785,25 @@ public class BatchService : IBatchService
     private async Task<string> GenerateBatchNoAsync()
     {
         var now = DateTime.Now;
-        var prefix = now.ToString("yyMM");
+        var monthPrefix = now.ToString("yyMM");
         var batchMaxSequence = (int)await GetConfigAsync("BatchSequence", "BatchMaxSequence", 9999m);
+        var seqDigits = MES.Core.Helpers.DocumentNumberHelper.ResolveDigits(
+            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.BatchNoSeqDigitsKey, NumberingRuleKeys.BatchNoSeqDigitsDefault),
+            NumberingRuleKeys.BatchNoSeqDigitsDefault);
 
         // 查找当月最大序号
-        var maxNo = await _context.ProductionBatches
-            .Where(b => b.ProductionBatchNo.StartsWith(prefix))
-            .OrderByDescending(b => b.ProductionBatchNo)
+        var existingNos = await _context.ProductionBatches
+            .Where(b => b.ProductionBatchNo.StartsWith(monthPrefix))
             .Select(b => b.ProductionBatchNo)
-            .FirstOrDefaultAsync();
+            .ToListAsync();
 
-        int nextSeq = 1;
-        if (!string.IsNullOrEmpty(maxNo) && maxNo.Length >= 9)
-        {
-            var seqStr = maxNo[5..9]; // 取后4位
-            if (int.TryParse(seqStr, out var lastSeq))
-                nextSeq = lastSeq + 1;
-        }
+        var pattern = $"{monthPrefix}-";
+        int nextSeq = MES.Core.Helpers.DocumentNumberHelper.ComputeMaxSequence(existingNos, pattern, seqDigits) + 1;
 
         if (nextSeq > batchMaxSequence)
             throw new BusinessException($"当月生产批号已用尽（最大序号 {batchMaxSequence}）");
 
-        return $"{prefix}-{nextSeq:D4}";
+        return $"{pattern}{nextSeq.ToString().PadLeft(seqDigits, '0')}";
     }
 
     public async Task<List<DefectRateBatchDto>> GetDefectRateAlertsAsync()

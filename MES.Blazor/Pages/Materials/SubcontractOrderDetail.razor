@@ -11,6 +11,7 @@
 @inject ISnackbar Snackbar
 @inject ColumnPrefsService ColumnPrefs
 @inject IJSRuntime JS
+@inject ConfigParameterService ConfigSvc
 @attribute [Authorize(Roles = Roles.Policies.MaterialView)]
 
 <MudContainer MaxWidth="MaxWidth.False" Class="mt-4">
@@ -82,7 +83,7 @@
                     {
                         var receivedPct = _order.InQuantity.HasValue ? Math.Min(100, (double)_order.InQuantity.Value / (double)_order.OutQuantity * 100) : 0;
                         <div style="flex:1; max-width:300px;" class="mr-4">
-                            <MudProgressLinear Value="@receivedPct" Color="@(receivedPct >= 95 ? Color.Success : Color.Primary)" />
+                            <MudProgressLinear Value="@receivedPct" Color="@(receivedPct >= (double)_recoveryProgressCompleteThreshold ? Color.Success : Color.Primary)" />
                         </div>
                         <MudText Typo="Typo.body2">@_order.InQuantity?.ToString("G29") / @_order.OutQuantity.ToString("G29") 支</MudText>
                     }
@@ -162,6 +163,8 @@
     private string _dateText = "";
     private string _returnDeadlineText = "";
     private string _requiredRecoveryRateStr = "96.5";
+    private decimal _defaultRecoveryRate = 96.5m;
+    private decimal _recoveryProgressCompleteThreshold = 95m;
     private string _outQuantityStr = "";
     private string _outWeightStr = "";
     private List<SupplierProfileDto> _suppliers = new();
@@ -273,6 +276,20 @@
     // ========== 初始化 ==========
     protected override async Task OnInitializedAsync()
     {
+        try
+        {
+            var cfg = await ConfigSvc.GetConfigMapAsync("SubcontractThreshold");
+            if (cfg.Success && cfg.Data != null)
+            {
+                if (cfg.Data.TryGetValue("DefaultRecoveryRate", out var rate) && rate > 0m && rate <= 100m)
+                    _defaultRecoveryRate = rate;
+                if (cfg.Data.TryGetValue("RecoveryProgressCompleteThreshold", out var pct) && pct > 0m && pct <= 100m)
+                    _recoveryProgressCompleteThreshold = pct;
+            }
+        }
+        catch { /* 读取失败保持默认值 */ }
+        _requiredRecoveryRateStr = _defaultRecoveryRate.ToString("0.0");
+
         InitHeaderColumns();
         InitDetailColumns();
         await LoadColumnPrefs();
@@ -844,7 +861,7 @@
                     builder.AddAttribute(3, "Dense", true);
                     builder.AddAttribute(4, "Variant", Variant.Outlined);
                     builder.AddAttribute(5, "Size", Size.Small);
-                    builder.AddAttribute(6, "Placeholder", "如 96.5");
+                    builder.AddAttribute(6, "Placeholder", $"如 {_defaultRecoveryRate:0.##}");
                     builder.CloseComponent();
                 }
                 else { builder.AddContent(0, item.RequiredRecoveryRate.ToString("0.0") + "%"); }

@@ -1188,11 +1188,12 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
            && i.ProcessStatus is not (SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived);
 
     /// <summary>
-    /// 待穿孔缺少量进表下限（kg）：缺少量在前端一律按整数展示（`FormatKg` 取整），
-    /// 小于 0.5 的尾差（穿孔计划重量保 3 位小数、委外子项需求重量取整）会显示成「0」引起误解，
+    /// 待穿孔缺少量进表下限（kg，配置 SubcontractThreshold/PiercingMissingMinDisplayKg，默认 0.5）：
+    /// 缺少量在前端一律按整数展示（`FormatKg` 取整），
+    /// 小于下限的尾差（穿孔计划重量保 3 位小数、委外子项需求重量取整）会显示成「0」引起误解，
     /// 故按「四舍五入后仍 &gt; 0」判定，与展示口径对齐。
     /// </summary>
-    private const decimal MissingWeightMinDisplayable = 0.5m;
+    private const string PiercingMissingMinDisplayKgKey = "PiercingMissingMinDisplayKg";
 
     /// <summary>
     /// 加载全部子项执行数据（含序号级退货量 + 工单实时关注），供三个穿孔汇总表复用。
@@ -1304,6 +1305,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     /// </summary>
     public async Task<List<SubcontractPiercingPendingDto>> GetPiercingPendingAsync()
     {
+        var minDisplayKg = await GetConfigAsync("SubcontractThreshold", PiercingMissingMinDisplayKgKey, 0.5m);
         // 1. 圆棒穿孔计划（需要穿孔的圆钢需求）
         var planRows = await _context.RoundBarPiercingPlans
             .AsNoTracking()
@@ -1360,7 +1362,7 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
                     ExecutionRawMaterialLockRemark = lockRemark
                 };
             })
-            .Where(x => x.MissingWeight >= MissingWeightMinDisplayable && !string.IsNullOrEmpty(x.WorkOrderNo))
+            .Where(x => x.MissingWeight >= minDisplayKg && !string.IsNullOrEmpty(x.WorkOrderNo))
             .OrderBy(x => x.WorkOrderNo)
             .ToList();
     }
@@ -2068,19 +2070,17 @@ public async Task UpdateStatusAsync(int id, UpdateOrderStatusRequest request)
     {
         var today = DateTime.Now.ToString("yyMMdd");
         var prefix = $"WW{today}";
+        var seqDigits = DocumentNumberHelper.ResolveDigits(
+            await GetConfigAsync(NumberingRuleKeys.Category, NumberingRuleKeys.SubcontractOrderSeqDigitsKey, NumberingRuleKeys.SubcontractOrderSeqDigitsDefault),
+            NumberingRuleKeys.SubcontractOrderSeqDigitsDefault);
         var existingNos = await _context.SubcontractOrders
-            .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + 3)
+            .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + seqDigits)
             .Select(s => s.OrderNo)
             .ToListAsync();
 
-        int maxSeq = 0;
-        foreach (var no in existingNos)
-        {
-            if (int.TryParse(no[^3..], out var s) && s > maxSeq)
-                maxSeq = s;
-        }
+        int maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
 
-        return $"{prefix}{maxSeq + 1:D3}";
+        return DocumentNumberHelper.FormatSequence(prefix, maxSeq + 1, seqDigits);
     }
 
     private static SubcontractOrderDto ToDto(SubcontractOrder entity)

@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
+using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Equipment;
@@ -11,10 +13,12 @@ namespace MES.Services.Equipment;
 public class InspectionRecordService : IInspectionRecordService
 {
     private readonly AppDbContext _context;
+    private readonly IConfigParameterService? _configService;
 
-    public InspectionRecordService(AppDbContext context)
+    public InspectionRecordService(AppDbContext context, IConfigParameterService? configService = null)
     {
         _context = context;
+        _configService = configService;
     }
 
     public async Task<PagedResult<InspectionRecordListDto>> GetPagedAsync(InspectionRecordQueryParams query)
@@ -347,17 +351,23 @@ public class InspectionRecordService : IInspectionRecordService
     {
         var today = DateTime.Now.ToString("yyyyMMdd");
         var pattern = $"{prefix}-{today}-";
+        decimal? configuredDigits = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.EquipmentOrderSeqDigitsKey, out var v))
+                configuredDigits = v;
+        }
+        var seqDigits = DocumentNumberHelper.ResolveDigits(
+            configuredDigits, NumberingRuleKeys.EquipmentOrderSeqDigitsDefault);
 
-        var maxNo = await _context.InspectionRecords
+        var existingNos = await _context.InspectionRecords
             .Where(r => r.RecordNo.StartsWith(pattern))
-            .OrderByDescending(r => r.RecordNo)
             .Select(r => r.RecordNo)
-            .FirstOrDefaultAsync();
+            .ToListAsync();
 
-        if (maxNo == null) return $"{pattern}001";
-
-        var seq = int.Parse(maxNo[^3..]) + 1;
-        return $"{pattern}{seq:D3}";
+        var maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, pattern, seqDigits);
+        return DocumentNumberHelper.FormatSequence(pattern, maxSeq + 1, seqDigits);
     }
 
     private async Task<InspectionRecordListDto> ToDtoAsync(InspectionRecord entity)

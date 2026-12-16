@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using MES.Core.Constants;
 using MES.Core.Exceptions;
+using MES.Core.Helpers;
 using MES.Core.Models;
 using MES.Data;
 using MES.Data.Entities.Batch;
@@ -19,11 +20,24 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
 
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IConfigParameterService? _configService;
 
-    public OutsourceVendorProfileService(AppDbContext context, IMemoryCache cache)
+    public OutsourceVendorProfileService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null)
     {
         _context = context;
         _cache = cache;
+        _configService = configService;
+    }
+
+    private async Task<int> ResolveArchiveSeqDigitsAsync()
+    {
+        decimal? configured = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.ArchiveSeqDigitsKey, out var v)) configured = v;
+        }
+        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
     }
 
     public async Task<PagedResult<OutsourceVendorProfileDto>> GetPagedAsync(QueryParams query)
@@ -473,7 +487,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         await EnsureUniqueAsync(name, section, excludeId: 0);
 
         var code = await CodeGenerator.GenerateNextAsync(
-            _context.OutsourceVendorProfiles.Select(v => v.VendorCode), VendorPrefix);
+            _context.OutsourceVendorProfiles.Select(v => v.VendorCode), VendorPrefix, await ResolveArchiveSeqDigitsAsync());
 
         var entity = new OutsourceVendorProfile
         {
@@ -500,15 +514,12 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
         if (requests.Count == 0) return new List<OutsourceVendorProfileDto>();
 
         // 预生成编码起始流水
-        var maxCode = await _context.OutsourceVendorProfiles
-            .Where(v => v.VendorCode.StartsWith(VendorPrefix) && v.VendorCode.Length == 6)
-            .OrderByDescending(v => v.VendorCode)
+        var seqDigits = await ResolveArchiveSeqDigitsAsync();
+        var existingCodes = await _context.OutsourceVendorProfiles
+            .Where(v => v.VendorCode.StartsWith(VendorPrefix) && v.VendorCode.Length == VendorPrefix.Length + seqDigits)
             .Select(v => v.VendorCode)
-            .FirstOrDefaultAsync();
-
-        int sequence = 1;
-        if (maxCode != null && int.TryParse(maxCode[2..], out var lastSeq))
-            sequence = lastSeq + 1;
+            .ToListAsync();
+        var sequence = DocumentNumberHelper.ComputeMaxSequence(existingCodes, VendorPrefix, seqDigits) + 1;
 
         var entities = new List<OutsourceVendorProfile>(requests.Count);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -523,7 +534,7 @@ public class OutsourceVendorProfileService : IOutsourceVendorProfileService
 
             entities.Add(new OutsourceVendorProfile
             {
-                VendorCode = $"{VendorPrefix}{sequence + i:D4}",
+                VendorCode = DocumentNumberHelper.FormatSequence(VendorPrefix, sequence + i, seqDigits),
                 VendorName = name,
                 VendorFullName = string.IsNullOrWhiteSpace(requests[i].VendorFullName)
                     ? BuildFullName(name, requests[i].IsWorkshop)

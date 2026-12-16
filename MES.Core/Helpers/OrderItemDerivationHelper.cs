@@ -1,3 +1,4 @@
+using MES.Core.Constants;
 using MES.Core.Enums;
 
 namespace MES.Core.Helpers;
@@ -71,7 +72,7 @@ public static class OrderItemDerivationHelper
         decimal wallThicknessPositive,
         decimal meters)
     {
-        const decimal pi = 3.1416m;
+        const decimal pi = MathConstants.Pi;
         var effectiveWallThickness = wallThickness - 0.5m * wallThicknessNegative + 0.5m * wallThicknessPositive;
         var effectiveOuterDiameter = outerDiameter - 0.5m * outerDiameterNegative + 0.5m * outerDiameterPositive;
 

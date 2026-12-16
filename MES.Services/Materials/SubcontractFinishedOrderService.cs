@@ -20,14 +20,17 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     private readonly AppDbContext _context;
     private readonly IWorkOrderExecutionService? _workOrderExecutionService;
     private readonly ILogger<SubcontractFinishedOrderService>? _logger;
+    private readonly IConfigParameterService? _configService;
 
     public SubcontractFinishedOrderService(AppDbContext context,
         IWorkOrderExecutionService? workOrderExecutionService = null,
-        ILogger<SubcontractFinishedOrderService>? logger = null)
+        ILogger<SubcontractFinishedOrderService>? logger = null,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
         _logger = logger;
+        _configService = configService;
     }
 
     /// <summary>
@@ -779,19 +782,23 @@ public class SubcontractFinishedOrderService : ISubcontractFinishedOrderService
     private async Task<string> GenerateOrderNoAsync()
     {
         var prefix = $"WZ{DateTime.Now:yyMMdd}";
+        decimal? configuredDigits = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.SubcontractFinishedSeqDigitsKey, out var v))
+                configuredDigits = v;
+        }
+        var seqDigits = DocumentNumberHelper.ResolveDigits(
+            configuredDigits, NumberingRuleKeys.SubcontractFinishedSeqDigitsDefault);
         var existingNos = await _context.SubcontractFinishedOrders
-            .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + 3)
+            .Where(s => s.OrderNo.StartsWith(prefix) && s.OrderNo.Length == prefix.Length + seqDigits)
             .Select(s => s.OrderNo)
             .ToListAsync();
 
-        int maxSeq = 0;
-        foreach (var no in existingNos)
-        {
-            if (int.TryParse(no[^3..], out var s) && s > maxSeq)
-                maxSeq = s;
-        }
+        int maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
 
-        return $"{prefix}{maxSeq + 1:D3}";
+        return DocumentNumberHelper.FormatSequence(prefix, maxSeq + 1, seqDigits);
     }
 
     private static SubcontractFinishedOrderDto ToDto(SubcontractFinishedOrder entity) => new()

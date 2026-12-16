@@ -43,6 +43,7 @@ public partial class ColdRollPlans
     private List<ColdRollPlanSummaryDto> _scheduleSummaryData = new();
     private bool _summaryLoading = false;
     private int? _summaryMaxDiff = null; // null=全部(待轧近), 2=近2天, 4=近4天
+    private int _summaryNearDays = SchedulingThresholdKeys.ResolveColdRollNearDays(null); // 近 N 天窗口（SchedulingThreshold/ColdRollNearDays）
 
     // ========== 排机估算 ==========
     private bool _showMachineEstimate = false;
@@ -201,10 +202,12 @@ public partial class ColdRollPlans
     [Inject] private IJSRuntime JS { get; set; } = default!;
     [Inject] private IDialogService DialogService { get; set; } = default!;
     [Inject] private PageStateService PageState { get; set; } = default!;
+    [Inject] private ConfigParameterService ConfigSvc { get; set; } = default!;
     protected override async Task OnInitializedAsync()
     {
         RebuildColumnDefs();
 
+        await LoadSummaryNearDaysAsync();
         await LoadMachineTypeOptionsAsync();
 
         var savedState = await PageState.LoadAsync("coldrollplans");
@@ -1011,6 +1014,24 @@ public partial class ColdRollPlans
             // 始终传 null（全部工段）
             _scheduleSummaryData = await ColdRollSvc.GetScheduleSummaryAsync(null, _summaryMaxDiff);
             _summaryLoading = false;
+        }
+    }
+
+    /// <summary>加载排程窗口天数（SchedulingThreshold/ColdRollNearDays，默认 6）</summary>
+    private async Task LoadSummaryNearDaysAsync()
+    {
+        try
+        {
+            var r = await ConfigSvc.GetConfigMapAsync(SchedulingThresholdKeys.Category);
+            if (r.Success && r.Data != null
+                && r.Data.TryGetValue(SchedulingThresholdKeys.ColdRollNearDaysKey, out var v))
+            {
+                _summaryNearDays = SchedulingThresholdKeys.ResolveColdRollNearDays(v);
+            }
+        }
+        catch
+        {
+            // 读取失败保持默认 6 天
         }
     }
 

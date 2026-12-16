@@ -807,6 +807,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             kv => kv.Value.Any(b =>
                 b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended),
             StringComparer.OrdinalIgnoreCase);
+        var rawMaterialLockInputRatio = await GetConfigAsync("ProductionThreshold", "RawMaterialLockInputRatio", 100m);
         foreach (var summary in summaries)
         {
             var hasProducingBatch = producingByWo.GetValueOrDefault(summary.WorkOrderNo);
@@ -818,7 +819,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summary.ScheduleStage = summary.IsPaused ? 0
                 : summary.IsForceCompleted ? 1
                 : summary.WoWarehousingStatus >= 2 ? 1
-                : (summary.FlowStatus is 0 or 1 && effectiveInputRatio < 100m) ? 2
+                : (summary.FlowStatus is 0 or 1 && effectiveInputRatio < rawMaterialLockInputRatio) ? 2
                 : (!hasProducingBatch && subProdEnded) ? 4
                 : 3;
         }
@@ -896,7 +897,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
             // 暂停（档0）按「前态档」（档2/3/4 之一）取值：暂停只冻结推进、不换取值算法
             var timeStage = summary.ScheduleStage == 0
-                ? ComputePrePauseStage(summary, producingByWo.GetValueOrDefault(summary.WorkOrderNo))
+                ? ComputePrePauseStage(summary, producingByWo.GetValueOrDefault(summary.WorkOrderNo), rawMaterialLockInputRatio)
                 : summary.ScheduleStage;
 
             // 工艺剩余总工量（本工单值）：TotalRemainingWorkDays 显示口径保持「自然日等待 + 生产日」直加（页面列不变）
@@ -1471,6 +1472,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             kv => kv.Value.Any(b =>
                 b.Status == BatchStatus.None || b.Status == BatchStatus.InProgress || b.Status == BatchStatus.Suspended),
             StringComparer.OrdinalIgnoreCase);
+        var rawMaterialLockInputRatio = await GetConfigAsync("ProductionThreshold", "RawMaterialLockInputRatio", 100m);
         foreach (var summary in summaries)
         {
             var hasProducingBatch = producingByWo.GetValueOrDefault(summary.WorkOrderNo);
@@ -1482,7 +1484,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
             summary.ScheduleStage = summary.IsPaused ? 0
                 : summary.IsForceCompleted ? 1
                 : summary.WoWarehousingStatus >= 2 ? 1
-                : (summary.FlowStatus is 0 or 1 && effectiveInputRatio < 100m) ? 2
+                : (summary.FlowStatus is 0 or 1 && effectiveInputRatio < rawMaterialLockInputRatio) ? 2
                 : (!hasProducingBatch && subProdEnded) ? 4
                 : 3;
         }
@@ -1544,7 +1546,7 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
 
             // 暂停（档0）按「前态档」（档2/3/4 之一）取值：暂停只冻结推进、不换取值算法
             var timeStage = summary.ScheduleStage == 0
-                ? ComputePrePauseStage(summary, producingByWo.GetValueOrDefault(summary.WorkOrderNo))
+                ? ComputePrePauseStage(summary, producingByWo.GetValueOrDefault(summary.WorkOrderNo), rawMaterialLockInputRatio)
                 : summary.ScheduleStage;
 
             // 工艺剩余总工量（显示口径不变）+ ETA 起点/固定生产日数拆分（2026-12-09 工作日历，与全量路径同口径）
@@ -2965,14 +2967,14 @@ public class WorkOrderExecutionService : IWorkOrderExecutionService
     /// 暂停只冻结推进、不换取值算法 → 按与 ScheduleStage 同源的判据推导「若未暂停本应处于哪一档」，
     /// 再据此取对应的工艺剩余工量与产能口径。
     /// </summary>
-    private static int ComputePrePauseStage(WorkOrderExecutionSummary summary, bool hasProducingBatch)
+    private static int ComputePrePauseStage(WorkOrderExecutionSummary summary, bool hasProducingBatch, decimal rawMaterialLockInputRatio)
     {
         var subProdEnded = summary.SubProdRecoveryStatus is null
             or SubcontractOrderStatus.Completed or SubcontractOrderStatus.OverReceived;
         var effectiveInputRatio = summary.FlowOutputRatio
             + (ComputeEffectiveSubProdMadeRatio(summary) ?? 0m)
             + (summary.OrderExemptTransferRatio ?? 0m);
-        return (summary.FlowStatus is 0 or 1 && effectiveInputRatio < 100m) ? 2
+        return (summary.FlowStatus is 0 or 1 && effectiveInputRatio < rawMaterialLockInputRatio) ? 2
             : (!hasProducingBatch && subProdEnded) ? 4
             : 3;
     }

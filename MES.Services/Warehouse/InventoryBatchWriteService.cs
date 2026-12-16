@@ -22,6 +22,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
     private readonly INotificationService _notificationService;
     private readonly IFixedLengthWorkOrderService _fixedLengthWorkOrderService;
     private readonly IWorkOrderListSummaryRefreshService? _listSummaryService;
+    private readonly IConfigParameterService? _configService;
     private static readonly SemaphoreSlim _batchNoLock = new(1, 1);
 
     private static InventoryBatchDto BatchToDto(
@@ -290,7 +291,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         INotificationService notificationService,
         IFixedLengthWorkOrderService fixedLengthWorkOrderService,
         ILogger<InventoryBatchWriteService> logger,
-        IWorkOrderListSummaryRefreshService? listSummaryService = null)
+        IWorkOrderListSummaryRefreshService? listSummaryService = null,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _workOrderExecutionService = workOrderExecutionService;
@@ -300,6 +302,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         _fixedLengthWorkOrderService = fixedLengthWorkOrderService;
         _logger = logger;
         _listSummaryService = listSummaryService;
+        _configService = configService;
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -643,8 +646,14 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             $"{rowPrefix}包装编号「{packagingNo}」的入库向为「{actualText}」，不能入「{warehouseText}」");
     }
 
-    /// <summary>包装入库重量容差(kg)，与候选查询同口径。</summary>
-    private const decimal PackagingWeightTolerance = 0.05m;
+    /// <summary>包装入库重量容差(kg)：读 PackagingThreshold/WeightTolerance，与候选查询同口径（默认 0.05）。</summary>
+    private async Task<decimal> ResolvePackagingWeightToleranceAsync()
+    {
+        if (_configService == null) return PackagingThresholdKeys.WeightToleranceDefault;
+        var map = await _configService.GetConfigMapAsync(PackagingThresholdKeys.Category);
+        return PackagingThresholdKeys.ResolveWeightTolerance(
+            map.TryGetValue(PackagingThresholdKeys.WeightToleranceKey, out var v) ? v : null);
+    }
 
     /// <summary>
     /// 包装入库容量校验（2026-11-19）：同一包装编号累计入库量不得超过包装记录的量。
@@ -664,6 +673,8 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
             .Select(i => (PackagingNo: i.PackagingNo!.Trim(), i.MinLength, i.MaxLength, i.Quantity, i.Weight))
             .ToList();
         if (normalized.Count == 0) return;
+
+        var weightTolerance = await ResolvePackagingWeightToleranceAsync();
 
         var nos = normalized.Select(i => i.PackagingNo)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -759,7 +770,7 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
 
             var submittedWeight = group.Sum(i => i.Weight);
             var alreadyWeight = inboundTotalMap.TryGetValue(group.Key, out var tw) ? tw.Weight : 0m;
-            if (alreadyWeight + submittedWeight > record.Weight + PackagingWeightTolerance)
+            if (alreadyWeight + submittedWeight > record.Weight + weightTolerance)
                 throw new BusinessException(
                     $"包装编号「{group.Key}」已入库 {alreadyWeight:G29} kg，本次 {submittedWeight:G29} kg，超出包装重量 {record.Weight:G29} kg");
         }
@@ -1777,6 +1788,18 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         await TryRefreshBatchTrackingForBatchNosAsync(CollectRelatedBatchNos(entity));
     }
 
+    private async Task<int> ResolveInboundSeqDigitsAsync()
+    {
+        decimal? configured = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.WarehouseInboundSeqDigitsKey, out var v))
+                configured = v;
+        }
+        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.WarehouseInboundSeqDigitsDefault);
+    }
+
     private async Task<string> GenerateBatchNoAsync()
     {
         await _batchNoLock.WaitAsync();
@@ -1784,20 +1807,17 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         {
             var today = DateTime.Now.ToString("yyMMdd");
             var prefix = $"CK{today}";
+            var seqDigits = await ResolveInboundSeqDigitsAsync();
 
-            var lastBatch = await _context.InventoryBatches
+            var existingNos = await _context.InventoryBatches
                 .AsNoTracking()
                 .Where(b => b.InventoryBatchNo.StartsWith(prefix))
-                .OrderByDescending(b => b.InventoryBatchNo)
-                .FirstOrDefaultAsync();
+                .Select(b => b.InventoryBatchNo)
+                .ToListAsync();
 
-            int sequence = 1;
-            if (lastBatch != null && int.TryParse(lastBatch.InventoryBatchNo[^3..], out var lastSeq))
-            {
-                sequence = lastSeq + 1;
-            }
+            var maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
 
-            return $"{prefix}{sequence:D3}";
+            return DocumentNumberHelper.FormatSequence(prefix, maxSeq + 1, seqDigits);
         }
         finally
         {
@@ -1812,23 +1832,21 @@ public class InventoryBatchWriteService : IInventoryBatchWriteService
         {
             var today = DateTime.Now.ToString("yyMMdd");
             var prefix = $"CK{today}";
+            var seqDigits = await ResolveInboundSeqDigitsAsync();
 
-            var lastBatch = await _context.InventoryBatches
+            var existingNos = await _context.InventoryBatches
                 .AsNoTracking()
                 .Where(b => b.InventoryBatchNo.StartsWith(prefix))
-                .OrderByDescending(b => b.InventoryBatchNo)
-                .FirstOrDefaultAsync();
+                .Select(b => b.InventoryBatchNo)
+                .ToListAsync();
 
-            int sequence = 1;
-            if (lastBatch != null && int.TryParse(lastBatch.InventoryBatchNo[^3..], out var lastSeq))
-            {
-                sequence = lastSeq + 1;
-            }
+            var maxSeq = DocumentNumberHelper.ComputeMaxSequence(existingNos, prefix, seqDigits);
+            var sequence = maxSeq + 1;
 
             var results = new List<string>(count);
             for (int i = 0; i < count; i++)
             {
-                results.Add($"{prefix}{sequence + i:D3}");
+                results.Add(DocumentNumberHelper.FormatSequence(prefix, sequence + i, seqDigits));
             }
             return results;
         }

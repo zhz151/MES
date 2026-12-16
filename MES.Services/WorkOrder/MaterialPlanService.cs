@@ -758,7 +758,7 @@ public class MaterialPlanService : IMaterialPlanService
             .Where(g => g.PlantGrade == workOrder.PlantGrade)
             .Select(g => g.Density)
             .FirstOrDefaultAsync();
-        if (density == 0) density = 7.93m; // 默认密度
+        if (density == 0) density = await GetConfigAsync("MaterialPlanStatus", "DefaultDensity", 7.93m); // 默认密度（配置化）
 
         // 从配置表读取尺寸公差系数和默认长度
         var odLowerRatio = await GetConfigAsync("DimensionTolerance", "OdLower", 1.002m);
@@ -770,7 +770,7 @@ public class MaterialPlanService : IMaterialPlanService
 
         // 单米重量 = π × 密度 × WT_实际 × (OD_实际 - WT_实际) / 1000
         var unitWeightPerMeter = Math.Round(
-            (decimal)Math.PI * density * wtActual * (odActual - wtActual) / 1000m, 6);
+            MathConstants.Pi * density * wtActual * (odActual - wtActual) / 1000m, 6);
 
         decimal requiredUnitWeight;
         if (workOrder.LengthStatus == LengthStatus.NonFixed)
@@ -895,10 +895,10 @@ public class MaterialPlanService : IMaterialPlanService
             .Where(g => g.PlantGrade == workOrder.PlantGrade)
             .Select(g => g.Density)
             .FirstOrDefaultAsync();
-        if (density == 0) density = 7.93m;
+        if (density == 0) density = await GetConfigAsync("MaterialPlanStatus", "DefaultDensity", 7.93m);
 
         var unitWeightPerMeter = Math.Round(
-            (decimal)Math.PI * density * calculatedWt * (calculatedOd - calculatedWt) / 1000m, 6);
+            MathConstants.Pi * density * calculatedWt * (calculatedOd - calculatedWt) / 1000m, 6);
 
         // 从配置表读取默认长度和改制系数
         var unitWeightLength = await GetConfigAsync("LengthDefault", "UnitWeightLength", 4500m);
@@ -1424,7 +1424,7 @@ public class MaterialPlanService : IMaterialPlanService
         var gradeMapping = await _context.StandardGradeMappings
             .AsNoTracking()
             .FirstOrDefaultAsync(g => g.PlantGrade == workOrder.PlantGrade);
-        result.Density = gradeMapping?.Density ?? 7.93m; // 默认密度
+        result.Density = gradeMapping?.Density ?? await GetConfigAsync("MaterialPlanStatus", "DefaultDensity", 7.93m); // 默认密度（配置化）
 
         // 从配置表读取默认长度
         var pipeLength = await GetConfigAsync("LengthDefault", "PipeLength", 6000m);
@@ -1437,7 +1437,7 @@ public class MaterialPlanService : IMaterialPlanService
         if (odOrNull.HasValue)
         {
             result.UnitWeightPerMeter = Math.Round(
-                (decimal)Math.PI * result.Density * adjustedWT * (odOrNull.Value - adjustedWT) / 1000m, 6);
+                MathConstants.Pi * result.Density * adjustedWT * (odOrNull.Value - adjustedWT) / 1000m, 6);
         }
 
         // 4. 非定尺：不计算单重

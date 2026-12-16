@@ -1,3 +1,4 @@
+using MES.Core.Constants;
 using MES.Core.DTOs.Shared;
 using MES.Core.Enums;
 namespace MES.Core.DTOs.Equipment;
@@ -122,12 +123,12 @@ public class CreateEquipmentRequest
     // 点检
     public bool NeedInspection { get; set; }
     public string? InspectionPerson { get; set; }
-    public int InspectionCycleDays { get; set; } = 7;
+    public int InspectionCycleDays { get; set; } = EquipmentDefaults.InspectionCycleDays;
 
     // 保养
     public bool NeedMaintenance { get; set; }
     public string? MaintPerson { get; set; }
-    public int MaintCycleDays { get; set; } = 30;
+    public int MaintCycleDays { get; set; } = EquipmentDefaults.MaintCycleDays;
 
     // 状态
     public LifecycleStatus LifecycleStatus { get; set; } = LifecycleStatus.Active;
@@ -154,12 +155,12 @@ public class UpdateEquipmentRequest
     // 点检
     public bool NeedInspection { get; set; }
     public string? InspectionPerson { get; set; }
-    public int InspectionCycleDays { get; set; } = 7;
+    public int InspectionCycleDays { get; set; } = EquipmentDefaults.InspectionCycleDays;
 
     // 保养
     public bool NeedMaintenance { get; set; }
     public string? MaintPerson { get; set; }
-    public int MaintCycleDays { get; set; } = 30;
+    public int MaintCycleDays { get; set; } = EquipmentDefaults.MaintCycleDays;
 
     // 状态（不含点检/保养/运行状态）
     public LifecycleStatus LifecycleStatus { get; set; }

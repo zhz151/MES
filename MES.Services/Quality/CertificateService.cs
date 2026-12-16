@@ -21,17 +21,20 @@ public class CertificateService : ICertificateService
     private readonly ICertificatePrintSettingService _printSettingService;
     private readonly ICertificatePrintColumnDefinitionService _printColumnService;
     private readonly IWebHostEnvironment _env;
+    private readonly IConfigParameterService? _configService;
 
     public CertificateService(AppDbContext context, ILogger<CertificateService> logger,
         ICertificatePrintSettingService printSettingService,
         ICertificatePrintColumnDefinitionService printColumnService,
-        IWebHostEnvironment env)
+        IWebHostEnvironment env,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _logger = logger;
         _printSettingService = printSettingService;
         _printColumnService = printColumnService;
         _env = env;
+        _configService = configService;
     }
 
     public async Task<PagedResult<CertificateDto>> GetAllAsync(QueryParams query)
@@ -456,7 +459,17 @@ public class CertificateService : ICertificateService
             }
         }
 
-        return $"{prefix}{maxSeq + 1:D2}";
+        decimal? configuredDigits = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.CertificateSeqDigitsKey, out var v))
+                configuredDigits = v;
+        }
+        var seqDigits = MES.Core.Helpers.DocumentNumberHelper.ResolveDigits(
+            configuredDigits, NumberingRuleKeys.CertificateSeqDigitsDefault);
+
+        return $"{prefix}{(maxSeq + 1).ToString().PadLeft(seqDigits, '0')}";
     }
 
     public async Task<byte[]> PrintFileAsync(CertificatePrintRequest request)

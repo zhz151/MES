@@ -35,13 +35,15 @@ public class WorkOrderService : IWorkOrderService
     private readonly IWorkOrderExecutionService _workOrderExecutionService;
     private readonly IOperationLogService _operationLogService;
     private readonly IMemoryCache _cache;
+    private readonly IConfigParameterService? _configService;
     private static readonly SemaphoreSlim _workOrderNoSemaphore = new SemaphoreSlim(1, 1);
 
     public WorkOrderService(AppDbContext context, ILogger<WorkOrderService> logger,
         IOperationLogService operationLogService,
         IMemoryCache cache,
         IWorkOrderListSummaryRefreshService? listSummaryService = null,
-        IWorkOrderExecutionService? workOrderExecutionService = null)
+        IWorkOrderExecutionService? workOrderExecutionService = null,
+        IConfigParameterService? configService = null)
     {
         _context = context;
         _logger = logger;
@@ -49,6 +51,14 @@ public class WorkOrderService : IWorkOrderService
         _workOrderExecutionService = workOrderExecutionService!;
         _operationLogService = operationLogService;
         _cache = cache;
+        _configService = configService;
+    }
+
+    private async Task<int> ResolveWorkOrderChangedDedupeHoursAsync()
+    {
+        if (_configService == null) return (int)NotificationThresholdKeys.WorkOrderChangedDedupeHoursDefault;
+        var map = await _configService.GetConfigMapAsync(NotificationThresholdKeys.Category);
+        return NotificationThresholdKeys.ResolveHours(map.GetValueOrDefault(NotificationThresholdKeys.WorkOrderChangedDedupeHoursKey));
     }
 
     private async Task TryRefreshExecutionSummaryAsync(string? workOrderNo)
@@ -103,7 +113,8 @@ public class WorkOrderService : IWorkOrderService
 
             if (batchCounts.Count == 0) return;
 
-            var cutoff = DateTimeOffset.Now.AddHours(-24);
+            var dedupeHours = await ResolveWorkOrderChangedDedupeHoursAsync();
+            var cutoff = DateTimeOffset.Now.AddHours(-dedupeHours);
             var now = DateTimeOffset.Now;
             var hasNewNotification = false;
 

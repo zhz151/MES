@@ -18,11 +18,24 @@ public class CustomerService : ICustomerService
 {
     private readonly AppDbContext _context;
     private readonly IMemoryCache _cache;
+    private readonly IConfigParameterService? _configService;
 
-    public CustomerService(AppDbContext context, IMemoryCache cache)
+    public CustomerService(AppDbContext context, IMemoryCache cache, IConfigParameterService? configService = null)
     {
         _context = context;
         _cache = cache;
+        _configService = configService;
+    }
+
+    private async Task<int> ResolveArchiveSeqDigitsAsync()
+    {
+        decimal? configured = null;
+        if (_configService != null)
+        {
+            var map = await _configService.GetConfigMapAsync(NumberingRuleKeys.Category);
+            if (map.TryGetValue(NumberingRuleKeys.ArchiveSeqDigitsKey, out var v)) configured = v;
+        }
+        return DocumentNumberHelper.ResolveDigits(configured, NumberingRuleKeys.ArchiveSeqDigitsDefault);
     }
 
     /// <summary>
@@ -499,7 +512,7 @@ public class CustomerService : ICustomerService
 
         // 客户编码：留空则自动生成 CU0001、CU0002…（对齐供应商编码模式）
         var customerCode = string.IsNullOrWhiteSpace(request.CustomerCode)
-            ? await CodeGenerator.GenerateNextAsync(_context.CustomerProfiles.Select(c => c.CustomerCode), "CU")
+            ? await CodeGenerator.GenerateNextAsync(_context.CustomerProfiles.Select(c => c.CustomerCode), "CU", await ResolveArchiveSeqDigitsAsync())
             : request.CustomerCode.Trim();
 
         // Check customer code uniqueness

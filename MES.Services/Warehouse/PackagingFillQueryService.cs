@@ -10,18 +10,27 @@ namespace MES.Services.Warehouse;
 /// </summary>
 public class PackagingFillQueryService : IPackagingFillQueryService
 {
-    /// <summary>重量比较容差(kg)：与入库校验同口径，避免浮点尾差导致「已入完」判断失效。</summary>
-    private const decimal WeightTolerance = 0.05m;
-
     private readonly AppDbContext _context;
+    private readonly IConfigParameterService? _configService;
 
-    public PackagingFillQueryService(AppDbContext context)
+    public PackagingFillQueryService(AppDbContext context, IConfigParameterService? configService = null)
     {
         _context = context;
+        _configService = configService;
+    }
+
+    /// <summary>重量比较容差(kg)：读 PackagingThreshold/WeightTolerance，与入库校验同口径（默认 0.05），避免浮点尾差导致「已入完」判断失效。</summary>
+    private async Task<decimal> ResolveWeightToleranceAsync()
+    {
+        if (_configService == null) return PackagingThresholdKeys.WeightToleranceDefault;
+        var map = await _configService.GetConfigMapAsync(PackagingThresholdKeys.Category);
+        return PackagingThresholdKeys.ResolveWeightTolerance(
+            map.TryGetValue(PackagingThresholdKeys.WeightToleranceKey, out var v) ? v : null);
     }
 
     public async Task<List<PackagingInboundOptionDto>> GetOptionsAsync(string? keyword = null, string? warehouseCode = null, PackagingDestination? destination = null)
     {
+        var weightTolerance = await ResolveWeightToleranceAsync();
         var query = _context.FinishedPackagingRecords.AsNoTracking();
 
         // 「一包一库」：成品库只收成品库去向的包，备料库只收备料库去向的包；
@@ -219,7 +228,7 @@ public class PackagingFillQueryService : IPackagingFillQueryService
                 ? dto.RemainingQuantity <= 0
                 : dto.Quantity.HasValue
                     ? dto.RemainingQuantity <= 0
-                    : dto.RemainingWeight <= WeightTolerance;
+                    : dto.RemainingWeight <= weightTolerance;
             if (fullyInbound) continue;
 
             result.Add(dto);

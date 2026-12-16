@@ -24,13 +24,9 @@ namespace MES.Services.Batch;
 /// </summary>
 public class BatchWeighingService : IBatchWeighingService
 {
-    /// <summary>变形工段（中文显示名，与 SectionDefs 一致）</summary>
-    private static readonly HashSet<string> DeformationSectionNames =
-    [
-        SectionDefs.ColdRolling,
-        SectionDefs.ColdDraw,
-        SectionDefs.OtherDeformation
-    ];
+    /// <summary>变形工段判定统一走 <see cref="ProductionRecordSectionRules"/>（Key / 中文名均可归一），避免与生产记录唯一性口径漂移</summary>
+    private static bool IsDeformationSection(string? sectionName)
+        => ProductionRecordSectionRules.GetUniqueness(sectionName) == ProductionSectionUniqueness.Deformation;
 
     private readonly AppDbContext _context;
     private readonly IAttachmentStorage _storage;
@@ -283,7 +279,7 @@ public class BatchWeighingService : IBatchWeighingService
         HashSet<int> weighedGroupIds)
     {
         var hasDeformation = orderedGroups
-            .Select(pg => pg.GetNonEmptySections().Any(s => DeformationSectionNames.Contains(s.SectionName)))
+            .Select(pg => pg.GetNonEmptySections().Any(s => IsDeformationSection(s.SectionName)))
             .ToList();
 
         var options = new List<BatchWeighingProcessGroupOptionDto>(orderedGroups.Count);
@@ -532,7 +528,7 @@ public class BatchWeighingService : IBatchWeighingService
         foreach (var pg in orderedGroups)
         {
             if (pg.SequenceNumber <= selected.SequenceNumber) continue;
-            if (pg.GetNonEmptySections().Any(s => DeformationSectionNames.Contains(s.SectionName)))
+            if (pg.GetNonEmptySections().Any(s => IsDeformationSection(s.SectionName)))
                 return pg;
         }
         return null;
@@ -751,7 +747,7 @@ public class BatchWeighingService : IBatchWeighingService
             DeformationSections = pg == null
                 ? new List<string>()
                 : pg.GetNonEmptySections()
-                    .Where(s => DeformationSectionNames.Contains(s.SectionName))
+                    .Where(s => IsDeformationSection(s.SectionName))
                     .Select(s => s.SectionName)
                     .ToList(),
             Quantity = entity.Quantity,

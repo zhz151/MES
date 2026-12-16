@@ -69,5 +69,26 @@ public static class DisplayMapPreloader
         var qualityThresholdResp = await services.GetRequiredService<ConfigParameterService>()
             .GetConfigMapAsync(QualityThresholdKeys.Category);
         QualityPhotoLimits.ApplyConfig(qualityThresholdResp?.Success == true ? qualityThresholdResp.Data : null);
+
+        // 预加载生产阈值（ProductionThreshold）：注入生产记录照片张数上限（ProductionRecordPhotoLimits）
+        var productionThresholdResp = await services.GetRequiredService<ConfigParameterService>()
+            .GetConfigMapAsync(ProductionRecordPhotoLimits.ConfigCategory);
+        ProductionRecordPhotoLimits.ApplyConfig(productionThresholdResp?.Success == true ? productionThresholdResp.Data : null);
+
+        // 预加载设备阈值（EquipmentThreshold）：注入维修记录照片张数上限（RepairOrderPhotoLimits）与默认周期
+        var equipmentThresholdResp = await services.GetRequiredService<ConfigParameterService>()
+            .GetConfigMapAsync(EquipmentThresholdKeys.Category);
+        RepairOrderPhotoLimits.ApplyConfig(equipmentThresholdResp?.Success == true ? equipmentThresholdResp.Data : null);
+        EquipmentDefaults.ApplyConfig(equipmentThresholdResp?.Success == true ? equipmentThresholdResp.Data : null);
+
+        // 预加载班次阈值（ShiftThreshold）：注入班次时间窗（ShiftHelper）
+        var shiftThresholdResp = await services.GetRequiredService<ConfigParameterService>()
+            .GetConfigMapAsync(ShiftThresholdKeys.Category);
+        ShiftHelper.ApplyConfig(shiftThresholdResp?.Success == true ? shiftThresholdResp.Data : null);
+
+        // 预加载合同重量校验（ContractWeight）：注入上下限（ContractWeightLimits，订单新建/详情用）
+        var contractWeightResp = await services.GetRequiredService<ConfigParameterService>()
+            .GetConfigMapAsync(ContractWeightLimits.Category);
+        ContractWeightLimits.ApplyConfig(contractWeightResp?.Success == true ? contractWeightResp.Data : null);
     }
 }

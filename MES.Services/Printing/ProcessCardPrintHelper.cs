@@ -20,7 +20,7 @@ namespace MES.Services.Printing;
 /// </summary>
 public static class ProcessCardPrintHelper
 {
-    public static byte[] GeneratePdf(string title, List<ProductionBatch> batches, List<ProcessCardColumnDef> columns, string? companyName = null, IReadOnlyDictionary<string, string>? sectionNameMap = null, IReadOnlyDictionary<string, string>? processNameMap = null, IReadOnlyDictionary<string, string>? style = null)
+    public static byte[] GeneratePdf(List<ProductionBatch> batches, List<ProcessCardColumnDef> columns, string? companyName = null, IReadOnlyDictionary<string, string>? sectionNameMap = null, IReadOnlyDictionary<string, string>? processNameMap = null, IReadOnlyDictionary<string, string>? style = null)
     {
         var visibleCols = columns.Where(c => c.Visible).ToList();
 

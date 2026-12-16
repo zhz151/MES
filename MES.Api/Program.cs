@@ -37,6 +37,8 @@ using MES.Services.StandardRegister;
 using MES.Services.Scheduling;
 using MES.Shared.Settings;
 using MES.Core.Helpers;
+using MES.Core.Constants;
+using MES.Services.Helpers;
 using MES.Core.Interfaces.Batch;
 using MES.Core.Interfaces.Configuration;
 using MES.Core.Interfaces.DataExchange;
@@ -260,6 +262,7 @@ builder.Services.AddScoped<IMetallographicTestService, MetallographicTestService
 builder.Services.AddScoped<IFlatteningTestService, FlatteningTestService>();
 builder.Services.AddScoped<IFlaringTestService, FlaringTestService>();
 builder.Services.AddScoped<INdtInspectionReportService, NdtInspectionReportService>();
+builder.Services.AddScoped<INdtInspectionParamConfigService, NdtInspectionParamConfigService>();
 builder.Services.AddScoped<INcrService, NcrService>();
 builder.Services.AddScoped<INonconformingFeedbackService, NonconformingFeedbackService>();
 builder.Services.AddScoped<IInspectionPatrolService, InspectionPatrolService>();
@@ -396,6 +399,14 @@ using (var scope = app.Services.CreateScope())
     var configMap = await configParamService.GetConfigMapAsync("MaterialPlanTolerance");
     MaterialPlanToleranceProvider.Apply(configMap.GetValueOrDefault("InputConsistencyTolerance"),
         configMap.GetValueOrDefault("GapMinWeight"));
+
+    // 2026-12-16 新增静态快照配置（保存配置表时由 ConfigParameterService 即时刷新）
+    ProductionRecordPhotoLimits.ApplyConfig(await configParamService.GetConfigMapAsync(ProductionRecordPhotoLimits.ConfigCategory));
+    RepairOrderPhotoLimits.ApplyConfig(await configParamService.GetConfigMapAsync(EquipmentThresholdKeys.Category));
+    EquipmentDefaults.ApplyConfig(await configParamService.GetConfigMapAsync(EquipmentThresholdKeys.Category));
+    WarehouseCompletionHelper.ApplyConfig(await configParamService.GetConfigMapAsync(WarehouseThresholdKeys.Category));
+    ShiftHelper.ApplyConfig(await configParamService.GetConfigMapAsync(ShiftThresholdKeys.Category));
+    ContractWeightLimits.ApplyConfig(await configParamService.GetConfigMapAsync(ContractWeightLimits.Category));
 
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     logger.LogInformation("读模型刷新已移除，使用实时查询模式");

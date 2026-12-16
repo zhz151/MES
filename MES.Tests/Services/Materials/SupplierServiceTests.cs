@@ -748,6 +748,12 @@ public class SupplierServiceTests : TestBase
             new InventoryBatch { InventoryBatchNo = "CK0104", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Purchase", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "CG000004", InitialQuantity = 10, InitialWeight = 1000m, RemainingQuantity = 0, RemainingWeight = 0m },
             new InventoryBatch { InventoryBatchNo = "CK0105", WarehouseId = 1, MaterialForm = MaterialForm.Finished, QualityStatus = QualityStatus.Qualified,PlantGrade = "Q345B", Specification = "219*6", InboundSource = "Subcontract", SourceName = "供应商", InboundDate = cur, SourceOrderNo = "WW000001", InitialQuantity = 10, InitialWeight = 2000m, RemainingQuantity = 0, RemainingWeight = 0m }
         );
+        // 委外穿孔单实发（2026-11-24 起出单吨位/单数/金额按实发口径：SubcontractOut 出库汇总，未出库整单不计）
+        ctx.OutboundRecords.Add(new OutboundRecord
+        {
+            OutboundType = OutboundType.SubcontractOut, SourceOrderNo = "WW000001",
+            OutboundDate = cur, OutboundQuantity = 10, OutboundWeight = 3000m
+        });
         await ctx.SaveChangesAsync();
 
         var svc = CreateService(ctx);
